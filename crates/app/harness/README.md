@@ -817,6 +817,9 @@ a Set changes it with no hand edit (a conversation already open is told the chan
 lines, as its system prompt is kept until its next summary), and a Set that changes no
 declaration leaves the prompt, and its cache, as it was.
 
+What several programs say word for word, as one code that runs under many names does
+(`model-adapter-hosted`), stands once, after all their names.
+
 Each program's line is read in a run of its own and kept (`network-line/`) by the program's code and
 harness's, so a Set has one line read again. The first question after it books those runs, a page of
 them where many moved, and asks once they ran (`Step::List`, `### What one run does`): what a question

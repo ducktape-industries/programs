@@ -1,4 +1,8 @@
 {
+  "account": [
+    "Account",
+    "계정"
+  ],
   "account_cannot_vote_yet": [
     "Your account can't approve changes yet",
     "내 계정이 아직 변경을 승인할 수 없습니다"
@@ -10,6 +14,10 @@
   "account_not_there_yet": [
     "Your account isn't there yet",
     "내 계정이 아직 없습니다"
+  ],
+  "account_or_api_key": [
+    "Account or API key",
+    "계정 또는 API 키"
   ],
   "accounts_do_not_answer": [
     "No {provider} account answers: {why}",
@@ -103,6 +111,10 @@
     "Ask \"What can you do for me?\"",
     "\"무엇을 해 줄 수 있어?\" 물어보기"
   ],
+  "blank_on_providers_page": [
+    "You find it on the provider's page (for example {example}).",
+    "제공자의 페이지에서 확인할 수 있습니다(예: {example})."
+  ],
   "checking_the_model_account": [
     "Checking the team's model account",
     "팀이 쓸 AI 계정을 확인하는 중"
@@ -148,8 +160,8 @@
     "AI 계정 연결하기"
   ],
   "connect_an_account_about": [
-    "Agents are AI assistants that answer questions and do work for you. To use them, open Models and connect one account. Sign in with a Claude or ChatGPT subscription, or paste an API key from Claude, OpenAI or Gemini. Gemini takes only an API key. Everything else works without an AI account.",
-    "에이전트는 질문에 답하고 일을 맡아 하는 AI입니다. 에이전트를 쓰려면 ‘모델’에서 AI 계정을 하나 연결하세요. Claude나 ChatGPT 구독 계정으로 로그인하거나, Claude, OpenAI, Gemini에서 발급받은 API 키를 넣으면 됩니다. Gemini는 API 키로만 연결할 수 있습니다. 다른 기능은 AI 계정 없이도 모두 쓸 수 있습니다."
+    "Agents are AI assistants that answer questions and do work for you. To use them, open Models and connect one account. Sign in with a subscription you already have, such as Claude or ChatGPT, or paste an API key from any service listed there. Everything else works without an AI account.",
+    "에이전트는 질문에 답하고 일을 맡아 하는 AI입니다. 에이전트를 쓰려면 ‘모델’에서 AI 계정을 하나 연결하세요. 이미 쓰고 있는 Claude나 ChatGPT 같은 구독 계정으로 로그인하거나, 목록에 있는 서비스에서 발급받은 API 키를 넣으면 됩니다. 다른 기능은 AI 계정 없이도 모두 쓸 수 있습니다."
   ],
   "conversation_closed": [
     "The team's conversation in #{room} closed.",
@@ -190,6 +202,10 @@
   "files_has_no_home_for": [
     "files has no home for {name}.",
     "files에 {name}의 폴더가 없습니다."
+  ],
+  "fill_this_in": [
+    "Fill this in to go on.",
+    "계속하려면 이 칸을 채워 주세요."
   ],
   "finding_agents_a_place": [
     "Finding your agents a place to work",

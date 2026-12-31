@@ -1,0 +1,11 @@
+[package]
+name = "gemini-generate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+model-adapter-trait = { path = "../../traits/model-adapter" }
+model-wire = { path = "../model-wire" }
+serde = { workspace = true }
+serde_json = { workspace = true }

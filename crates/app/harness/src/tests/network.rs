@@ -1152,10 +1152,12 @@ fn every_request_carries_the_programs_as_their_live_code_declares_them_and_a_new
         &interface::<chat::Chat>(),
         &<chat::Chat as Program>::tools(),
     );
+    let mut own = <chat::Chat as Program>::tools();
+    own.about = "A program of its own.";
     let codes = [
-        (chat::PROGRAM, chat_code.clone()),
+        (chat::PROGRAM, chat_code),
         (files::PROGRAM, packed::<files::Files>()),
-        ("fresh", chat_code),
+        ("fresh", described_code(&interface::<chat::Chat>(), &own)),
     ];
     listed(chain, &codes);
     turn(chain, 3, &[("d_all", "network_schema", json!({}))]);
@@ -1166,7 +1168,7 @@ fn every_request_carries_the_programs_as_their_live_code_declares_them_and_a_new
     );
     let (request, _) = open_request(chain);
     let said = super::adapted::provider_body(chain, &request)["messages"].to_string();
-    let fresh = format!("- fresh: {}", told.about);
+    let fresh = format!("- fresh: {}", own.about);
     assert!(said.contains(&fresh), "{said}");
 }
 
@@ -1174,7 +1176,10 @@ fn every_request_carries_the_programs_as_their_live_code_declares_them_and_a_new
 fn the_list_of_however_many_programs_is_read_a_page_at_a_time_before_a_question() {
     let many = 3 * store::LISTED;
     let named = |n: u64| format!("program-{n:02}");
-    let more = (0..many).map(|n| (&*named(n).leak(), module(&[])));
+    let mut shared = <chat::Chat as Program>::tools();
+    shared.about = "One code under many names.";
+    let code = described_code(&interface::<chat::Chat>(), &shared);
+    let more = (0..many).map(|n| (&*named(n).leak(), code.clone()));
     let world = schemed_listing(tooled::<files::Files>(), more.collect());
     let chain = &world.chain;
     {
@@ -1192,9 +1197,13 @@ fn the_list_of_however_many_programs_is_read_a_page_at_a_time_before_a_question(
     let (request, _) = open_request(chain);
     let asked = super::adapted::provider_body(chain, &request)["system"].to_string();
     for n in 0..many {
-        let line = format!("- {}: ", named(n));
-        assert!(asked.contains(&line), "{line} is not in {asked}");
+        assert!(asked.contains(&named(n)), "{} is not in {asked}", named(n));
     }
+    let alike = format!("{}, {}, ", named(1), named(2));
+    assert!(
+        asked.contains(&alike),
+        "what they say alike stands once: {asked}"
+    );
     assert!(asked.contains(super::own_runs::WHY), "{asked}");
 }
 

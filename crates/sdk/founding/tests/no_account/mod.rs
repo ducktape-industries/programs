@@ -113,6 +113,7 @@ fn closed() -> (MockChain, Vec<Offer>) {
     for program in built.filter(|program| !offered.contains(*program)) {
         let left_out = Offer {
             id: format!("ducktape-industries/{program}"),
+            built: program.into(),
             params: String::new(),
             roles: Vec::new(),
             needs: Vec::new(),

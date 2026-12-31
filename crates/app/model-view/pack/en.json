@@ -28,6 +28,7 @@
     "code": "Code",
     "continue_": "Continue",
     "couldnt_ask_which_login_this": "Couldn't ask which login this is: {why}",
+    "fill_this_in": "Fill this in.",
     "finish": "Finish",
     "give_account_name": "Give the account a name.",
     "item_limit_reached": "{item} limit reached",

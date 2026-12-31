@@ -6,11 +6,16 @@ use contract::AdapterOf;
 use model_adapter_trait::{About, Query, Reply, Way, asked};
 use program::{Called, Error, MockChain};
 
-const HERE: [(&str, &str, u8); 4] = [
+const AZURE: &str = "ducktape-industries/model-adapter-azure";
+const OPENROUTER: &str = "ducktape-industries/model-adapter-openrouter";
+
+const HERE: [(&str, &str, u8); 6] = [
     ("anthropic", model_adapter_anthropic::PROGRAM, 1),
     ("google", model_adapter_google::PROGRAM, 2),
     ("llamacpp", model_adapter_llamacpp::PROGRAM, 3),
     ("openai", model_adapter_openai::PROGRAM, 4),
+    ("azure", AZURE, 5),
+    ("openrouter", OPENROUTER, 6),
 ];
 
 thread_local! {
@@ -23,6 +28,8 @@ fn seated() -> MockChain {
     chain.seat::<model_adapter_google::ModelAdapterGoogle>(model_adapter_google::PROGRAM);
     chain.seat::<model_adapter_llamacpp::ModelAdapterLlamacpp>(model_adapter_llamacpp::PROGRAM);
     chain.seat::<model_adapter_openai::ModelAdapterOpenai>(model_adapter_openai::PROGRAM);
+    chain.seat::<model_adapter_hosted::ModelAdapterHosted>(AZURE);
+    chain.seat::<model_adapter_hosted::ModelAdapterHosted>(OPENROUTER);
     chain
 }
 

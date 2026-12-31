@@ -14,6 +14,7 @@
     "calls_waiting_means": "How many calls to an AI model wait for an account that can take them."
   },
   "no_network_may_word": {
+    "account": "{brand} account",
     "ai_accounts": "AI accounts",
     "api_key": "{brand} API key",
     "next_full": "Next full",

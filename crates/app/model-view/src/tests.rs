@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use abi::open::Open;
 use model::login::{Answer, Drawn, Request, sealed};
-use model::sign_in::Offered;
+use model::sign_in::{Gives, WayToAdd};
 use model::{Account, AccountStatus, Kind, Observation, Observations, OriginOfReading, State};
 use view::methods::{
     CallLane, ChainDoor, ClipboardWrite, HostRandom, KeySign, LinkCatch, LinkPlace, StoreSecretGet,
@@ -77,18 +77,22 @@ fn seen(name: &str, used: u64) -> Observation {
     }
 }
 
-fn way(provider: &str, provider_name: &str, way: &str, name: &str, plan: bool) -> Offered {
-    Offered {
+fn way(provider: &str, provider_name: &str, way: &str, name: &str, plan: bool) -> WayToAdd {
+    WayToAdd {
         provider: provider.into(),
         provider_name: provider_name.into(),
         way: way.into(),
         name: name.into(),
-        plan,
+        gives: match plan {
+            true => Gives::Subscription,
+            false => Gives::Key,
+        },
         terms: None,
+        blanks: Vec::new(),
     }
 }
 
-pub(crate) fn offered_ways() -> Vec<Offered> {
+pub(crate) fn offered_ways() -> Vec<WayToAdd> {
     vec![
         way(
             "anthropic",
@@ -104,8 +108,8 @@ pub(crate) fn offered_ways() -> Vec<Offered> {
     ]
 }
 
-pub(crate) fn providers() -> Vec<Offered> {
-    let mut providers: Vec<Offered> = Vec::new();
+pub(crate) fn providers() -> Vec<WayToAdd> {
+    let mut providers: Vec<WayToAdd> = Vec::new();
     for offered in offered_ways() {
         if !providers
             .iter()
@@ -188,7 +192,10 @@ fn answering(cx: &TestAppContext, accounts: Vec<AccountStatus>, calls: &[(&str, 
             model::Query::Limits { .. } => model::Reply::Limits(page(Vec::new())),
             model::Query::Unreached { .. } => model::Reply::Unreached(page(Vec::new())),
             model::Query::UnderWay { .. } => model::Reply::UnderWay(page(calls.clone()).into()),
-            model::Query::Ways { .. } => model::Reply::Ways(page(offered_ways())),
+            model::Query::WaysToAdd { .. } => {
+                let ways = offered_ways();
+                model::Reply::WaysToAdd(page(ways.iter().map(Open::of).collect()))
+            }
             model::Query::SignIn { way, state, .. } => {
                 model::Reply::SignIn(Some(opening(&way, &state)))
             }

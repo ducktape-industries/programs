@@ -15,6 +15,6 @@ describe = { path = "../../sdk/describe" }
 model-adapter-openai-contract = { path = "contract" }
 model-adapter-trait = { path = "../../traits/model-adapter" }
 model-wire = { path = "../../lib/model-wire" }
+openai-responses = { path = "../../lib/openai-responses" }
 program = { path = "../../sdk/program" }
-serde = { workspace = true }
 serde_json = { workspace = true }

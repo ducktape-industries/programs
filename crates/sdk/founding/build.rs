@@ -29,9 +29,14 @@ fn run() -> Result<(), String> {
     let outside: Vec<&str> = offers
         .iter()
         .filter(|offer| offer.packed.is_some())
-        .map(|offer| catalog::crate_of(&offer.id))
+        .map(catalog::Offer::program)
         .collect();
-    let mut founded = derive::founded(&founding)?;
+    let crate_of = |id: &str| {
+        let offered = offers.iter().find(|offer| offer.id == id);
+        let runs = offered.map_or(catalog::crate_of(id), catalog::Offer::program);
+        runs.to_owned()
+    };
+    let mut founded = derive::founded(&founding, crate_of)?;
     founded.retain(|name| !outside.contains(&name.as_str()));
     for (seat, optional, each) in [
         ("founding", false, "each program and role"),
@@ -69,11 +74,11 @@ fn run() -> Result<(), String> {
     }
     let unbuilt = offers.iter().find(|offer| {
         let built_here = offer.view.is_none() && offer.packed.is_none();
-        built_here && !found.programs.contains(catalog::crate_of(&offer.id))
+        built_here && !found.programs.contains(offer.program())
     });
     if let Some(offer) = unbuilt {
         return Err(format!(
-            "catalog.toml offers {}, which is no program crate under crates/system, crates/app or an extension's chain",
+            "catalog.toml offers {}, whose code (`runs`, else its name) is no program crate under crates/system, crates/app or an extension's chain",
             offer.id
         ));
     }

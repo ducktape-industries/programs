@@ -1,5 +1,6 @@
-//! Where a call of an account goes: always to the account's own server, whoever wrote the rest of the
-//! address, since the account's key goes with it.
+//! Where a call of an account goes: always to the account's own server, whoever wrote the rest of the address, since
+//! the account's key goes with it. An address may leave blank what is each customer's own, a name in braces,
+//! `https://{resource}.example.com/v1`, which letters, digits and hyphens fill, so that it leads to no other server.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
@@ -94,6 +95,65 @@ pub fn same_server(one: &str, other: &str) -> bool {
     server.is_some() && server == origin(other)
 }
 
+fn fills(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'-'
+}
+
+/// An address with each of its blanks filled by what `with` holds under its name.
+pub fn filled(address: &str, with: &[(String, String)]) -> Result<String, String> {
+    let mut parts = address.split('{');
+    let mut whole = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let (blank, rest) = part.split_once('}').unwrap_or((part, ""));
+        let given = with.iter().find(|(name, _)| name == blank);
+        let given = given.map_or("", |(_, given)| given.trim());
+        let leads_nowhere_else = !given.is_empty() && given.bytes().all(fills);
+        if !leads_nowhere_else {
+            return Err(format!(
+                "{address} takes letters, digits and hyphens for {blank}, not \"{given}\""
+            ));
+        }
+        whole.push_str(given);
+        whole.push_str(rest);
+    }
+    Ok(whole)
+}
+
+/// Whether an address is on the server that `named` says, whatever fills its blanks.
+pub fn is_served_by(named: &str, address: &str) -> bool {
+    if same_server(named, address) {
+        return true;
+    }
+    let (server, _) = parted(named);
+    origin(address).is_some_and(|said| fits(&server.to_ascii_lowercase(), &said))
+}
+
+/// Whether an address is the very one that `named` says, whatever fills its blanks. Two providers may
+/// share a server and differ by the path alone.
+pub fn is_at(named: &str, address: &str) -> bool {
+    let ((_, named_path), (_, path)) = (parted(named), parted(address));
+    let same_path = fits(named_path.trim_end_matches('/'), path.trim_end_matches('/'));
+    same_path && is_served_by(named, address)
+}
+
+/// An address in two: its server, blanks and all, and the path after it.
+fn parted(address: &str) -> (&str, &str) {
+    let host = address.find("://").map_or(0, |at| at + "://".len());
+    let path = address[host..].find('/').map(|at| host + at);
+    address.split_at(path.unwrap_or(address.len()))
+}
+
+fn fits(named: &str, said: &str) -> bool {
+    let Some((before, rest)) = named.split_once('{') else {
+        return named == said;
+    };
+    let (Some((_, after)), Some(said)) = (rest.split_once('}'), said.strip_prefix(before)) else {
+        return false;
+    };
+    let filled = said.bytes().take_while(|byte| fills(*byte)).count();
+    filled > 0 && fits(after, &said[filled..])
+}
+
 /// The address of a path under an account's base, or from the root of its server.
 pub fn under(base: &str, path: &str) -> Result<String, String> {
     joined(base, base.trim_end_matches('/'), path)
@@ -163,6 +223,98 @@ mod tests {
             "http://[::1%25lo]:8080",
         ] {
             assert_eq!(origin(none), None, "{none}");
+        }
+    }
+
+    const LEFT: &str = "https://{resource}.api.example.com/v1/{account}/ai";
+
+    fn with(resource: &str, account: &str) -> Vec<(String, String)> {
+        vec![
+            ("resource".to_owned(), resource.to_owned()),
+            ("account".to_owned(), account.to_owned()),
+        ]
+    }
+
+    #[test]
+    fn a_blank_is_filled_with_what_leads_to_no_other_server() {
+        let base = filled(LEFT, &with(" contoso-east ", "023e")).unwrap();
+        assert_eq!(base, "https://contoso-east.api.example.com/v1/023e/ai");
+        assert_eq!(
+            filled("https://a.example", &[]).unwrap(),
+            "https://a.example"
+        );
+        for other in [
+            "",
+            "evil.example/",
+            "a.b",
+            "a:1",
+            "a@b",
+            "a?b",
+            "{account}",
+            "한글",
+        ] {
+            assert!(filled(LEFT, &with(other, "023e")).is_err(), "{other}");
+            assert!(filled(LEFT, &with("contoso", other)).is_err(), "{other}");
+        }
+        assert!(filled(LEFT, &with("contoso", "023e")[..1]).is_err());
+    }
+
+    #[test]
+    fn an_address_is_told_from_the_ones_no_blank_makes() {
+        for its_own in [
+            "https://contoso-east.api.example.com/v1/023e/ai",
+            "https://CONTOSO.api.example.com",
+            "https://contoso.api.example.com:443/v2",
+        ] {
+            assert!(is_served_by(LEFT, its_own), "{its_own}");
+        }
+        for other in [
+            "https://api.example.com/v1",
+            "https://.api.example.com/v1",
+            "https://a.b.api.example.com/v1",
+            "https://contoso.api.example.com.evil.example/v1",
+            "https://evil.example/contoso.api.example.com",
+            "http://contoso.api.example.com/v1",
+            "https://contoso.api.example.com:8443/v1",
+        ] {
+            assert!(!is_served_by(LEFT, other), "{other}");
+        }
+        let in_the_path = "https://api.example.com/accounts/{account}/ai";
+        assert!(is_served_by(
+            in_the_path,
+            "https://api.example.com/accounts/023e/ai"
+        ));
+        assert!(!is_served_by(
+            in_the_path,
+            "https://evil.example/accounts/023e/ai"
+        ));
+        assert_eq!(origin(LEFT), None);
+    }
+
+    #[test]
+    fn two_addresses_on_one_server_are_told_apart_by_their_paths() {
+        let (whole, part) = (
+            "https://api.example.com/ai",
+            "https://api.example.com/ai/go",
+        );
+        for (named, address) in [
+            (whole, whole),
+            (part, part),
+            (part, "https://API.example.com:443/ai/go/"),
+            ("https://api.example.com", "https://api.example.com/"),
+            (LEFT, "https://contoso.api.example.com/v1/023e/ai"),
+        ] {
+            assert!(is_at(named, address), "{named} {address}");
+        }
+        for (named, address) in [
+            (whole, part),
+            (part, whole),
+            (whole, "https://api.example.com"),
+            (whole, "https://evil.example/ai"),
+            (LEFT, "https://contoso.api.example.com/v1/023e/other"),
+            (LEFT, "https://contoso.api.example.com/v1//ai"),
+        ] {
+            assert!(!is_at(named, address), "{named} {address}");
         }
     }
 

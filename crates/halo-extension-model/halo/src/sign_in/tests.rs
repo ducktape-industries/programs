@@ -2,7 +2,9 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
 
-use super::{Signed, Tokens, code_of, exchange_body, granted, keyed, planned};
+use model_adapter_trait::{Entry, Plan, Way};
+
+use super::{Key, Signed, Tokens, code_of, exchange_body, granted, keyed};
 use crate::accounts::Auth;
 use crate::adapters_here::way;
 
@@ -26,10 +28,25 @@ fn tokens(id_token: Option<String>) -> Tokens {
     }
 }
 
+fn given<'a>(key: &'a str, blanks: &'a [(String, String)]) -> Key<'a> {
+    Key {
+        name: "work".to_owned(),
+        key,
+        blanks,
+    }
+}
+
+fn planned(way: &Way) -> &Plan {
+    let Entry::Plan(plan) = &way.entry else {
+        panic!("{} is no plan", way.id);
+    };
+    plan
+}
+
 #[test]
 fn a_key_is_sent_in_the_header_its_way_names() {
     let keyed = |provider: &str, id: &str, key: &str| {
-        keyed(provider, &way(provider, id), "work".to_owned(), key).unwrap()
+        keyed(provider, &way(provider, id), given(key, &[])).unwrap()
     };
     let anthropic = keyed("anthropic", "anthropic-key", " sk-ant \n");
     assert_eq!(anthropic.key(), ("anthropic".to_owned(), "work".to_owned()));
@@ -62,16 +79,30 @@ fn a_key_is_sent_in_the_header_its_way_names() {
 
 #[test]
 fn a_key_is_refused_for_a_sign_in_or_when_empty() {
-    let named = |id: &str, key: &str| keyed("anthropic", &way("anthropic", id), "a".into(), key);
+    let named = |id: &str, key: &str| keyed("anthropic", &way("anthropic", id), given(key, &[]));
     assert!(named("claude", "sk").is_err());
     assert!(named("anthropic-key", "  ").is_err());
-    assert!(planned(&way("openai", "openai-key")).is_err());
+}
+
+#[test]
+fn a_key_goes_to_the_address_its_giver_filled_and_to_none_left_blank() {
+    let azure = way("azure", "azure-key");
+    let filled = |resource: &str| {
+        let blanks = [("resource".to_owned(), resource.to_owned())];
+        keyed("azure", &azure, given("sk", &blanks))
+    };
+    assert_eq!(
+        filled("contoso-east").unwrap().base,
+        "https://contoso-east.openai.azure.com/openai/v1"
+    );
+    assert!(filled("evil.example/").is_err());
+    assert!(keyed("azure", &azure, given("sk", &[])).is_err());
 }
 
 #[test]
 fn a_code_is_traded_with_its_verifier_in_the_body_its_plan_asks() {
     let claude = way("anthropic", "claude");
-    let claude = planned(&claude).unwrap();
+    let claude = planned(&claude);
     let (kind, body) = exchange_body(claude, "the-code", "the-state", "the-verifier");
     assert_eq!(kind, "application/json");
     let body: Value = serde_json::from_slice(&body).unwrap();
@@ -81,7 +112,7 @@ fn a_code_is_traded_with_its_verifier_in_the_body_its_plan_asks() {
     assert_eq!(body["code_verifier"], "the-verifier");
     assert_eq!(body["redirect_uri"], claude.redirect_uri);
     let chatgpt = way("openai", "chatgpt");
-    let chatgpt = planned(&chatgpt).unwrap();
+    let chatgpt = planned(&chatgpt);
     let (kind, body) = exchange_body(chatgpt, "a b", "s", "v");
     assert_eq!(kind, "application/x-www-form-urlencoded");
     let body = String::from_utf8(body).unwrap();
@@ -91,7 +122,7 @@ fn a_code_is_traded_with_its_verifier_in_the_body_its_plan_asks() {
 #[test]
 fn a_chatgpt_grant_carries_the_account_its_id_token_names_and_needs_a_refresh_token() {
     let way = &way("openai", "chatgpt");
-    let plan = planned(way).unwrap();
+    let plan = planned(way);
     let claims = json!({"https://api.openai.com/auth": {"chatgpt_account_id": "acct-9"}});
     let signed = || Signed {
         provider: "openai",

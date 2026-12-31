@@ -160,7 +160,7 @@ pub enum Registration {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = later, description = "Sent by the screen or client that signs an account in: add an account to a computer model runs on, or add one of the sender's own again, which replaces it and moves it to that computer. It takes the account sealed to that computer, credential included, which the computer itself makes of the key or the sign-in it was handed over model's sign-in lane, never through an op; the guide's ## Add an account from a client of your own has the steps. The server base is on says the provider (Adapters has the address of each); Join names it instead. A name another account added is refused. Its end is the computer's word: ready, or failed and why; Status says how it stands. A replaced account takes no call until then.", example = crate::examples::add)]
+    #[tool_op(ends = later, description = "Sent by the screen or client that signs an account in: add an account to a computer model runs on, or add one of the sender's own again, which replaces it and moves it to that computer. It takes the account sealed to that computer, credential included, which the computer itself makes of the key or the sign-in it was handed over model's sign-in lane, never through an op; the guide's ## Add an account from a client of your own has the steps. base says the provider, by its address or its server (Adapters has the address of each); Join names it instead. A name another account added is refused. Its end is the computer's word: ready, or failed and why; Status says how it stands. A replaced account takes no call until then.", example = crate::examples::add)]
     Add {
         node: Vec<u8>,
         name: String,
@@ -467,7 +467,7 @@ pub enum Query {
         usage: UsageCheck,
     },
     #[ask(Reply::Ways(PageResponse<crate::sign_in::Offered>))]
-    #[tool_query(description = "How a person can give the network an account, by provider: a key the provider issues (plan false) or a subscription they sign in to (plan true, with the provider's terms where it names any). The provider here is the one a Models link names. A page at a time.", example = crate::asks::ways)]
+    #[tool_query(description = "How a person can give the network an account, by provider: a key the provider issues (plan false) or a subscription they sign in to (plan true, with the provider's terms where it names any). WaysToAdd has those too that ask for more than a key. The provider here is the one a Models link names. A page at a time.", example = crate::asks::ways)]
     Ways { page: PageRequest },
     #[ask(Reply::DeliveringCalls(PageResponse<halo_queue::OpenCall>))]
     #[tool_query(description = "For the program that asked: its calls with this streaming delivery that are still open, a page at a time, each with its id, the node it is named to (null while it waits in the queue) and the height it was named or began to wait at.", example = crate::asks::delivering_calls)]
@@ -560,6 +560,12 @@ pub enum Query {
     #[ask(Reply::UnderWay(PageRows<Open<crate::CallUnderWay>>))]
     #[tool_query(description = "The answers that are open right now, account by account and each one's oldest first: which account each is asked of, and the account it is for (asker), an agent most often. It says which accounts are at work and for whom; an account that is ready and not here has nothing to do. A list of models or a login's name is read by a call too, and is no answer. Calls that wait for an account are Queued's. Empty while no call is under way. A page at a time.", example = crate::asks::under_way)]
     UnderWay { page: PageRequest },
+    #[ask(Reply::WaysToAdd(PageResponse<Open<crate::sign_in::WayToAdd>>))]
+    #[tool_query(description = "Every way a person can give the network an account, by provider, in the first of languages (tags such as ko-KR, most wanted first) that it is said in. gives is what they give: a key the provider issues, or a sign-in on its page, to a subscription or to an account there that makes a key. terms is what the provider holds whoever adds one to, said to them before they add it. blanks is what the way asks for beside the key, since that provider gives each customer an address of their own: each with what the provider's page calls it and an example. The provider here is the one a Models link names. A page at a time.", example = crate::asks::ways_to_add)]
+    WaysToAdd {
+        languages: Vec<String>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -600,6 +606,7 @@ pub enum Reply {
     Adapters(PageResponse<Open<Adapter>>),
     AdapterOf(AdapterOf),
     UnderWay(PageRows<Open<CallUnderWay>>),
+    WaysToAdd(PageResponse<Open<crate::sign_in::WayToAdd>>),
 }
 
 pub struct Contract;

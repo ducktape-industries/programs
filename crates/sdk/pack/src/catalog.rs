@@ -14,6 +14,7 @@ pub struct Offer {
     pub view: Option<String>,
     pub packed: Option<String>,
     pub params: Option<String>,
+    pub runs: Option<String>,
 }
 
 /// What a program's code states that a bundle is written with.
@@ -28,8 +29,15 @@ impl Offer {
     pub fn code(&self) -> String {
         match &self.view {
             Some(module) => format!("{module}.wasm"),
-            None => format!("{}.wasm", crate_of(&self.id)),
+            None => format!("{}.wasm", self.program()),
         }
+    }
+
+    /// The crate whose code it runs: the one its id names, or `runs`, for a code that several offers run,
+    /// each under a name of its own.
+    pub fn program(&self) -> &str {
+        let named = || crate_of(&self.id);
+        self.runs.as_deref().unwrap_or_else(named)
     }
 }
 
@@ -73,7 +81,7 @@ pub fn unanswered<'a>(
     let (offers, left_out) = (offers(catalog)?, left_out(catalog)?);
     let offered = |name: &str| {
         let offers = offers.iter().filter(|offer| offer.view.is_none());
-        offers.into_iter().any(|offer| crate_of(&offer.id) == name)
+        offers.into_iter().any(|offer| offer.program() == name)
     };
     let left = |name: &str| left_out.iter().any(|left| crate_of(&left.id) == name);
     let built: Vec<&str> = built.collect();
@@ -139,6 +147,7 @@ pub fn offers(catalog: &str) -> Result<Vec<Offer>, String> {
                 view: optional("view"),
                 packed: optional("packed"),
                 params: optional("params"),
+                runs: optional("runs"),
                 id,
             })
         })
@@ -522,6 +531,27 @@ mod tests {
         let whole = written(CATALOG, FOUNDING, true, here, &stated());
         let refused = whole.unwrap_err();
         assert!(refused.contains("o/game is offered"), "{refused}");
+    }
+
+    #[test]
+    fn a_code_offered_under_several_names_is_one_file_and_answers_for_its_crate() {
+        let named = |id: &str| {
+            format!(
+                "\n[[programs]]\nid = \"{id}\"\nruns = \"hosted\"\ntitle = \"T\"\nsummary = \"s\"\n"
+            )
+        };
+        let catalog = format!("{CATALOG}{}{}", named("o/one"), named("o/two"));
+        let programs = programs(&written(&catalog, FOUNDING, true, all, &stated()).unwrap());
+        let ids: Vec<_> = programs[5..].iter().map(|p| p["id"].as_str()).collect();
+        assert_eq!(ids, [Some("o/one"), Some("o/two")]);
+        assert!(
+            programs[5..]
+                .iter()
+                .all(|p| p["code"].as_str() == Some("hosted.wasm"))
+        );
+        assert!(programs[5].get("runs").is_none());
+        let built = ["programs", "forge", "town", "game", "hosted"];
+        assert_eq!(unanswered(&catalog, built.into_iter()).unwrap(), [""; 0]);
     }
 
     #[test]

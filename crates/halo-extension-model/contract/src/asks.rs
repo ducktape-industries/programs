@@ -122,6 +122,13 @@ pub(crate) fn ways_in() -> Query {
     }
 }
 
+pub(crate) fn ways_to_add() -> Query {
+    Query::WaysToAdd {
+        languages: vec!["ko-KR".into(), "en-US".into()],
+        page: page(),
+    }
+}
+
 pub(crate) fn how_many_wait() -> Query {
     Query::HowManyWait
 }

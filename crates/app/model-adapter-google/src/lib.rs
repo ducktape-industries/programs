@@ -4,7 +4,6 @@
 //! trait that model takes the turns of agents whose settings name it.
 mod about;
 mod program;
-pub mod wire;
 
 pub use model_adapter_google_contract::*;
 pub use program::ModelAdapterGoogle;

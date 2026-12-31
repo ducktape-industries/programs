@@ -765,6 +765,29 @@
       }
     ],
     [
+      "Blank",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "label",
+                "String"
+              ],
+              [
+                "example",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BlobId",
       {
         "enum": {
@@ -1202,6 +1225,68 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Gives",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Key",
+              "Gives__Key"
+            ],
+            [
+              1,
+              "Subscription",
+              "Gives__Subscription"
+            ],
+            [
+              2,
+              "Account",
+              "Gives__Account"
+            ],
+            [
+              255,
+              "Other",
+              "Gives__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Gives__Account",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Gives__Key",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Gives__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Gives__Subscription",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -3907,6 +3992,19 @@
       }
     ],
     [
+      "Open<Blank>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<CallUnderWay>",
       {
         "sequence": {
@@ -3986,6 +4084,19 @@
     ],
     [
       "Open<Standstill>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<WayToAdd>",
       {
         "sequence": {
           "elements": "u8",
@@ -4880,6 +4991,29 @@
               [
                 "items",
                 "Vec<Open<Adapter>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<WayToAdd>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<WayToAdd>>"
               ],
               [
                 "next",
@@ -6537,6 +6671,11 @@
               39,
               "UnderWay",
               "Query__UnderWay"
+            ],
+            [
+              40,
+              "WaysToAdd",
+              "Query__WaysToAdd"
             ]
           ]
         }
@@ -7087,6 +7226,25 @@
       }
     ],
     [
+      "Query__WaysToAdd",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "languages",
+                "Vec<String>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Words",
       {
         "struct": {
@@ -7486,6 +7644,11 @@
               39,
               "UnderWay",
               "Reply__UnderWay"
+            ],
+            [
+              40,
+              "WaysToAdd",
+              "Reply__WaysToAdd"
             ]
           ]
         }
@@ -7882,6 +8045,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Offered>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__WaysToAdd",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<WayToAdd>>"
             ]
           }
         }
@@ -9726,6 +9901,19 @@
       }
     ],
     [
+      "Vec<Open<Blank>>",
+      {
+        "sequence": {
+          "elements": "Open<Blank>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<CallUnderWay>>",
       {
         "sequence": {
@@ -9782,6 +9970,19 @@
       {
         "sequence": {
           "elements": "Open<PanelRow>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<WayToAdd>>",
+      {
+        "sequence": {
+          "elements": "Open<WayToAdd>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -10097,6 +10298,45 @@
               [
                 "needs",
                 "Needs"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WayToAdd",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "provider_name",
+                "String"
+              ],
+              [
+                "way",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "gives",
+                "Gives"
+              ],
+              [
+                "terms",
+                "Option<String>"
+              ],
+              [
+                "blanks",
+                "Vec<Open<Blank>>"
               ]
             ]
           }

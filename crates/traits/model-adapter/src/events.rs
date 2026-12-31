@@ -1,7 +1,7 @@
 //! For a provider that answers in server-sent events, as most do: its events folded, one after the
 //! other, into what they say in the harness wire. The adapter gives the fold, and what stands between
 //! two pieces, the event begun and the fold so far, goes back and forth as the state.
-use model_wire::{Class, Event, Failure, SummaryEvent, event_data};
+use model_wire::{Class, Event, Failure, Lane, SummaryEvent, event_data};
 use program::EventSplitter;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -48,7 +48,8 @@ impl Says for SummaryEvent {
 pub trait Fold: Serialize + DeserializeOwned {
     type Said: Says;
 
-    fn begun(model: &str) -> Self;
+    /// An answer of the model of `lane`, which the reply it ends in names.
+    fn begun(lane: Lane) -> Self;
 
     /// What one event's data says.
     fn event(&mut self, data: &str) -> Vec<Self::Said>;
@@ -59,8 +60,10 @@ pub trait Fold: Serialize + DeserializeOwned {
 
 type State = (EventSplitter, bool, Writing, Vec<u8>);
 
-pub fn heard<F: Fold>(piece: Piece) -> Heard {
-    let read = begun::<F>(&piece).and_then(|(split, ended, writing, fold)| {
+/// What a piece of an answer of `provider`, by its word, says.
+pub fn heard<F: Fold>(piece: Piece, provider: &str) -> Heard {
+    let lane = Lane::of(provider, &piece.model);
+    let read = begun::<F>(&piece, &lane).and_then(|(split, ended, writing, fold)| {
         let mut hearing = Hearing {
             fold,
             ended,
@@ -80,16 +83,16 @@ pub fn heard<F: Fold>(piece: Piece) -> Heard {
                 EventSplitter::default(),
                 true,
                 Writing::default(),
-                json(&F::begun(&piece.model)),
+                json(&F::begun(lane)),
             )),
             said: vec![json(&F::Said::failed(Failure::new(Class::Wire, why)))],
         },
     }
 }
 
-fn begun<F: Fold>(piece: &Piece) -> Result<(EventSplitter, bool, Writing, F), String> {
+fn begun<F: Fold>(piece: &Piece, lane: &Lane) -> Result<(EventSplitter, bool, Writing, F), String> {
     if piece.state.is_empty() {
-        let fold = F::begun(&piece.model);
+        let fold = F::begun(lane.clone());
         return Ok((EventSplitter::default(), false, Writing::default(), fold));
     }
     let unread = |why: String| {
@@ -155,7 +158,7 @@ mod tests {
     impl Fold for Words {
         type Said = Event;
 
-        fn begun(_: &str) -> Words {
+        fn begun(_: Lane) -> Words {
             Words { index: 0 }
         }
 
@@ -182,13 +185,16 @@ mod tests {
         let mut state = Vec::new();
         let mut said = Vec::new();
         for (place, bytes) in pieces.iter().enumerate() {
-            let heard = heard::<Words>(Piece {
-                ask: Ask::Turn,
-                model: "one".to_owned(),
-                state,
-                bytes: bytes.to_vec(),
-                last: place + 1 == pieces.len(),
-            });
+            let heard = heard::<Words>(
+                Piece {
+                    ask: Ask::Turn,
+                    model: "one".to_owned(),
+                    state,
+                    bytes: bytes.to_vec(),
+                    last: place + 1 == pieces.len(),
+                },
+                "acme",
+            );
             state = heard.state;
             said.extend(
                 heard
@@ -227,13 +233,16 @@ mod tests {
 
     #[test]
     fn a_state_another_build_of_the_adapter_wrote_ends_the_answer_saying_so() {
-        let heard = heard::<Words>(Piece {
-            ask: Ask::Turn,
-            model: "one".to_owned(),
-            state: vec![9],
-            bytes: b"data: a\n\n".to_vec(),
-            last: false,
-        });
+        let heard = heard::<Words>(
+            Piece {
+                ask: Ask::Turn,
+                model: "one".to_owned(),
+                state: vec![9],
+                bytes: b"data: a\n\n".to_vec(),
+                last: false,
+            },
+            "acme",
+        );
         let [event] = heard.said.as_slice() else {
             panic!("one event, not {}", heard.said.len());
         };

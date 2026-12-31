@@ -1,8 +1,8 @@
 //! The Anthropic adapter against the streams harness's own Anthropic wire was recorded from: each
 //! folds into the reply harness reads today, a request goes out as harness writes it today, and what
 //! another model or provider sealed is left out or goes as its words.
+use anthropic_messages::{self as anthropic, Ask, Fold, Gather};
 use model_adapter_anthropic::ModelAdapterAnthropic as Anthropic;
-use model_adapter_anthropic::wire::{self as anthropic, Ask, Fold, Gather};
 use model_adapter_trait::events::Fold as _;
 use model_adapter_trait::{
     Account, Adapter, Answer, Ask as Asked, Call, Method, Path, Piece, Said, Told, Window,
@@ -23,7 +23,7 @@ const MODEL: &str = "claude-sonnet-4-5";
 const CHANGED_IN_PLACE: &str = "claude-opus-5-5";
 
 fn folded(fixture: &str) -> Vec<Event> {
-    let mut fold = Fold::begun(MODEL);
+    let mut fold = Fold::begun(Lane::of(anthropic::PROVIDER, MODEL));
     let mut events: Vec<Event> = fixture
         .lines()
         .filter(|line| !line.is_empty())
@@ -75,7 +75,7 @@ fn call(ask: Asked, signed_in: bool, request: &Request) -> Call {
         base: "https://api.anthropic.com".into(),
         signed_in,
     };
-    match Anthropic::write(ask, account, request.clone()) {
+    match Anthropic.write(ask, account, request.clone()) {
         Ok(Said::Call(call)) => call,
         Ok(Said::Known(_)) => panic!("nothing is known of it unasked"),
         Err(failure) => panic!("it can be asked: {}", failure.message),
@@ -255,7 +255,7 @@ fn an_error_part_way_fails_the_stream_as_overloaded() {
 
 #[test]
 fn a_stream_that_ends_before_message_stop_is_dropped() {
-    let mut fold = Fold::begun(MODEL);
+    let mut fold = Fold::begun(Lane::of(anthropic::PROVIDER, MODEL));
     for line in TEXT.lines().take(5) {
         fold.event(line);
     }
@@ -276,7 +276,7 @@ fn a_delta_for_a_block_not_forming_breaks_the_stream() {
         "index": 3,
         "delta": { "type": "text_delta", "text": "x" },
     });
-    let mut fold = Fold::begun(MODEL);
+    let mut fold = Fold::begun(Lane::of(anthropic::PROVIDER, MODEL));
     let events = fold.event(&delta.to_string());
     let broke = "a text_delta for block 3, which is not the block forming";
     assert_eq!(events, [Event::Failed(Failure::new(Class::Wire, broke))]);
@@ -289,7 +289,7 @@ fn an_overflow_mid_reply_fails_as_overflow() {
         json!({ "type": "message_delta", "delta": { "stop_reason": "model_context_window_exceeded" }, "usage": {} }),
         json!({ "type": "message_stop" }),
     ];
-    let mut fold = Fold::begun(MODEL);
+    let mut fold = Fold::begun(Lane::of(anthropic::PROVIDER, MODEL));
     let events: Vec<Event> = lines
         .iter()
         .flat_map(|line| fold.event(&line.to_string()))
@@ -605,7 +605,7 @@ fn a_turn_that_wrote_only_a_blank_line_after_its_thinking_goes_back_as_one_anthr
 
 #[test]
 fn what_anthropic_sealed_or_cited_reads_as_words_to_anyone_else() {
-    let plain: Vec<_> = said().iter().map(Anthropic::plain).collect();
+    let plain: Vec<_> = said().iter().map(|block| Anthropic.plain(block)).collect();
     let words: Vec<Option<&str>> = plain.iter().map(|plain| plain.words.as_deref()).collect();
     let expected = [
         None,
@@ -629,7 +629,7 @@ fn a_failed_fetch_is_not_a_page() {
     let block = Block::ServerToolResult {
         sealed: failed.to_string(),
     };
-    let plain = Anthropic::plain(&block);
+    let plain = Anthropic.plain(&block);
     assert_eq!(
         plain.words.as_deref(),
         Some("The request failed: url_not_allowed")
@@ -711,7 +711,7 @@ fn a_refusal_reads_as_the_class_harness_acts_on() {
 }
 
 fn gathered(events: &[Value]) -> Result<model_wire::Summarized, Failure> {
-    let mut gather = Gather::begun(MODEL);
+    let mut gather = Gather::begun(Lane::of(anthropic::PROVIDER, MODEL));
     let read = events
         .iter()
         .flat_map(|event| gather.event(&event.to_string()))
@@ -1332,11 +1332,15 @@ fn each_ask_goes_to_its_place_on_the_accounts_own_server() {
         base: "https://api.anthropic.com".into(),
         signed_in: false,
     };
-    assert!(Anthropic::write(Asked::Usage, key, Request::default()).is_err());
+    assert!(
+        Anthropic
+            .write(Asked::Usage, key, Request::default())
+            .is_err()
+    );
 }
 
 fn read(ask: Asked, status: u16, body: &[u8]) -> Told {
-    Anthropic::read(Answer {
+    Anthropic.read(Answer {
         ask,
         account: Account {
             base: "https://api.anthropic.com".into(),
@@ -1472,7 +1476,7 @@ fn an_answer_heard_in_pieces_says_what_it_says_whole() {
     let mut heard = Vec::new();
     let pieces: Vec<&[u8]> = stream.as_bytes().chunks(17).collect();
     for (at, bytes) in pieces.iter().enumerate() {
-        let said = Anthropic::hear(Piece {
+        let said = Anthropic.hear(Piece {
             ask: Asked::Turn,
             model: MODEL.into(),
             state,

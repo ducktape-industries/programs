@@ -1,11 +1,11 @@
 //! llama.cpp's adapter as a program: what each question of the `model-adapter` trait is to such a server is
-//! `chat-completions`'s to say, but for what stands in `server`.
+//! `chat-completions`'s to say.
 use model_adapter_trait::{
     About, Account, Adapter, Answer, Ask, Failure, Heard, Piece, Request, Said, Told,
 };
 
 use crate::PROGRAM;
-use crate::server::LlamaCpp;
+use crate::about::SERVER;
 
 pub struct ModelAdapterLlamacpp;
 
@@ -16,19 +16,23 @@ model_adapter_trait::program!(
 );
 
 impl Adapter for ModelAdapterLlamacpp {
-    fn about() -> About {
+    fn under(_program: &str) -> Option<ModelAdapterLlamacpp> {
+        Some(ModelAdapterLlamacpp)
+    }
+
+    fn about(&self) -> About {
         crate::about::about()
     }
 
-    fn write(ask: Ask, _account: Account, request: Request) -> Result<Said, Failure> {
-        chat_completions::write::<LlamaCpp>(ask, request)
+    fn write(&self, ask: Ask, _account: Account, request: Request) -> Result<Said, Failure> {
+        SERVER.write(ask, request)
     }
 
-    fn hear(piece: Piece) -> Heard {
-        chat_completions::hear::<LlamaCpp>(piece)
+    fn hear(&self, piece: Piece) -> Heard {
+        SERVER.hear(piece)
     }
 
-    fn read(answer: Answer) -> Told {
-        chat_completions::read::<LlamaCpp>(answer)
+    fn read(&self, answer: Answer) -> Told {
+        SERVER.read(answer)
     }
 }

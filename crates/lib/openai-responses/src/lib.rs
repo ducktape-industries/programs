@@ -227,6 +227,29 @@ pub fn body(request: &Request) -> Value {
     body
 }
 
+/// The body as a server that is not OpenAI's own takes it: without what only that one is sure to know, and
+/// with a model of another maker told to think as hard as every one of them can.
+pub fn elsewhere(mut body: Value, request: &Request) -> Value {
+    let Value::Object(fields) = &mut body else {
+        return body;
+    };
+    for ours in ["instructions", "tool_choice", "parallel_tool_calls"] {
+        fields.remove(ours);
+    }
+    if fields["tools"].as_array().is_some_and(Vec::is_empty) {
+        fields.remove("tools");
+    }
+    let others = (request.thinking).filter(|_| !request.model.contains("gpt-"));
+    if let Some(thinking) = others {
+        body["reasoning"]["effort"] = json!(match thinking {
+            Thinking::Off | Thinking::Low => "low",
+            Thinking::Medium => "medium",
+            Thinking::High | Thinking::Xhigh | Thinking::Max => "high",
+        });
+    }
+    body
+}
+
 fn user(input: &mut Vec<Value>, blocks: &[UserBlock]) {
     let mut content: Vec<Value> = Vec::new();
     for block in blocks {
@@ -447,7 +470,7 @@ fn opened_item(item: &Value) -> Option<Block> {
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Fold {
     reported_usage: Option<Usage>,
-    asked: String,
+    lane: Lane,
     model: String,
     places: BTreeMap<u64, u64>,
     streamed: BTreeMap<u64, String>,
@@ -460,10 +483,10 @@ pub struct Fold {
 impl events::Fold for Fold {
     type Said = Event;
 
-    fn begun(asked: &str) -> Fold {
+    fn begun(lane: Lane) -> Fold {
         Fold {
             reported_usage: None,
-            asked: asked.to_owned(),
+            lane,
             model: String::new(),
             places: BTreeMap::new(),
             streamed: BTreeMap::new(),
@@ -598,7 +621,7 @@ impl Fold {
         self.reported_usage = complete.then_some(usage);
         Event::Reply(Reply {
             model,
-            lane: Lane::of(PROVIDER, &self.asked),
+            lane: self.lane.clone(),
             said,
             stop,
             usage,

@@ -198,6 +198,9 @@ pub struct Models {
     owners: Accounts,
     #[serde(skip)]
     linked: Option<linked::Linked>,
+    /// What its reader reads, the most wanted first.
+    #[serde(skip)]
+    languages: Vec<String>,
     /// The route of a link that names nothing here, until the reader goes on.
     #[serde(skip)]
     nowhere: Option<String>,
@@ -238,7 +241,8 @@ impl View for Models {
     const SHARED_LANES: &'static [&'static str] = &[model_contract::feed::NAME];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
-    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.languages = window.locale();
         self.owners = Accounts::follow(cx, |view| &mut view.owners);
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.seated(session, cx),

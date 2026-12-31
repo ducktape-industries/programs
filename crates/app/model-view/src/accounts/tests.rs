@@ -1,3 +1,5 @@
+use model::sign_in::Gives;
+
 use super::*;
 use crate::sifted::same_provider;
 
@@ -460,4 +462,68 @@ fn a_provider_picked_keeps_its_own_way_and_else_takes_its_first() {
     assert_eq!(draft.chosen, chosen("google", "gemini-key"));
     draft.press(Press::Provider(place("openai")), Some(15));
     assert_eq!(draft.chosen, chosen("openai", "chatgpt"));
+}
+
+fn azure() -> WayToAdd {
+    let resource = Blank {
+        name: "resource".into(),
+        label: "Resource name".into(),
+        example: "contoso-east".into(),
+    };
+    WayToAdd {
+        provider: "azure".into(),
+        provider_name: "Microsoft".into(),
+        way: "azure-key".into(),
+        name: "Azure API key".into(),
+        gives: Gives::Key,
+        terms: None,
+        blanks: vec![Open::of(&resource)],
+    }
+}
+
+fn offering(ways: Vec<WayToAdd>) -> Drafting {
+    let mut form = draft(&[1], Vec::new());
+    let mut placed = form.served.model_nodes.ready().cloned().unwrap();
+    placed.ways = ways;
+    form.served.model_nodes = Loadable::Ready(placed).into();
+    form
+}
+
+#[test]
+fn a_way_goes_on_once_each_blank_is_filled_and_sends_them_by_name() {
+    let mut form = offering(vec![azure()]);
+    form.key = TextField::new("sk-made-up".to_owned());
+    assert_eq!(form.press(Press::Add, Some(31)), Then::Stay);
+    let missing = Problem::Empty(Needed::Blank(0));
+    assert_eq!(form.problem, Some(missing));
+
+    let [(blank, mut field)] = <[_; 1]>::try_from(form.blanks(&azure())).unwrap();
+    assert_eq!(blank.label, "Resource name");
+    field.reset(" contoso-east ");
+    let Step::Make { given, .. } = sent(form.press(Press::Add, Some(31))) else {
+        panic!("a key is made into an account");
+    };
+    let Given::KeyAt { blanks, way, .. } = given else {
+        panic!("{given:?} says nothing of the address");
+    };
+    assert_eq!(way, "azure-key");
+    let filled = ("resource".to_owned(), "contoso-east".to_owned());
+    assert_eq!(blanks, [filled]);
+}
+
+#[test]
+fn a_new_key_goes_by_the_way_the_account_came_by() {
+    let key = |way: &str| WayToAdd {
+        way: way.into(),
+        blanks: Vec::new(),
+        ..azure()
+    };
+    let mut form = offering(vec![key("zai-plan-key"), key("zai-key")]);
+    let mut lapsed = account("zai-key-31-1", "azure");
+    lapsed.kind = model::Kind::Key;
+    form.again(lapsed.clone());
+    assert_eq!(form.chosen, chosen("azure", "zai-key"));
+    lapsed.name = "a name of somebody else's making".into();
+    form.again(lapsed);
+    assert_eq!(form.chosen, chosen("azure", "zai-plan-key"));
 }

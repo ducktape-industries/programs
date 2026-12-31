@@ -844,7 +844,10 @@ fn a_pdf_refused_as_the_reply_streams_is_words_in_the_request_asked_again() {
         "code": "invalid_value",
         "message": "The PDF could not be read.",
     }}});
-    let events = told::<openai::Fold>(MODEL, [failed.to_string().as_str()]);
+    let events = told::<openai::Fold>(
+        model_wire::Lane::of(openai::PROVIDER, MODEL),
+        [failed.to_string().as_str()],
+    );
     let sent = events
         .iter()
         .map(|event| model_wire::sse(event).into_bytes());

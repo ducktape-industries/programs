@@ -1,12 +1,13 @@
-//! An ask on the sign-in lane, answered on its stream: what was sealed to this node opened, a key made
-//! into its account or a plan sign-in's code traded at the plan's token address from here, and the
-//! account sealed back to this node for model; anything else is answered with why.
+//! An ask on the sign-in lane, answered on its stream: what was sealed to this node opened, a key made into its
+//! account or a sign-in's code traded from here, for a plan's login or for a key, and the account sealed back to this
+//! node for model; anything else is answered with why.
 use abi::open::Open;
 use abi::role::halo::{LaneAsk, StreamId};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use contract::address;
 use contract::sign_in::{Answer, Given, Request};
-use model_adapter_trait::{Entry, Plan, Way};
+use model_adapter_trait::{Entry, KeyPage, Keyed, Plan, Way};
 use program::{Ctx, Error, invalid, wrong_state};
 
 use crate::accounts::{self, Account, Auth, Grant, Owned, Tokens};
@@ -28,43 +29,48 @@ async fn offered(ctx: &Ctx, provider: &str, way: &str) -> Result<Way, String> {
         .ok_or_else(|| format!("{provider} offers no way called {way}"))
 }
 
-fn called_at(way: &Way) -> Result<String, String> {
-    way.base
-        .clone()
-        .ok_or_else(|| format!("{} names no server its accounts are called at", way.id))
+/// The address its accounts are called at, `blanks` holding what fills each it leaves.
+fn called_at(way: &Way, blanks: &[(String, String)]) -> Result<String, String> {
+    let base = way.base.as_deref();
+    let base = base.ok_or_else(|| format!("{} names no server its accounts are called at", way.id));
+    address::filled(base?, blanks)
 }
 
-pub(crate) fn keyed(
-    provider: &str,
-    offered: &Way,
-    name: String,
-    key: &str,
-) -> Result<Account, String> {
-    let Entry::Key(keyed) = &offered.entry else {
-        return Err(format!("{} takes no key", offered.id));
+/// What came with an ask to make a key's account: the name it is to have, the key, and what fills each
+/// blank of its address.
+pub(crate) struct Key<'a> {
+    pub name: String,
+    pub key: &'a str,
+    pub blanks: &'a [(String, String)],
+}
+
+pub(crate) fn keyed(provider: &str, offered: &Way, given: Key<'_>) -> Result<Account, String> {
+    let keyed = match &offered.entry {
+        Entry::Key(keyed) => keyed,
+        Entry::KeyAt(at) => &at.keyed,
+        Entry::Nothing | Entry::Plan(_) | Entry::KeyPage(_) => {
+            return Err(format!("{} takes no key", offered.id));
+        }
     };
-    let key = key.trim();
+    with_key(provider, offered, keyed, given)
+}
+
+fn with_key(provider: &str, way: &Way, keyed: &Keyed, given: Key<'_>) -> Result<Account, String> {
+    let key = given.key.trim();
     if key.is_empty() {
         return Err("no key was given".to_owned());
     }
     Ok(Account {
         registration: None,
-        name,
+        name: given.name,
         provider: provider.to_owned(),
-        base: called_at(offered)?,
+        base: called_at(way, given.blanks)?,
         auth: Auth::Key {
             header: keyed.header.clone(),
             value: format!("{}{key}", keyed.prefix),
         },
         headers: Vec::new(),
     })
-}
-
-fn planned(offered: &Way) -> Result<&Plan, String> {
-    match &offered.entry {
-        Entry::Plan(plan) => Ok(plan),
-        Entry::Key(_) | Entry::Nothing => Err(format!("{} is no sign-in", offered.id)),
-    }
 }
 
 pub(crate) fn exchange_body(
@@ -82,6 +88,20 @@ pub(crate) fn exchange_body(
         ("state", state.to_owned()),
     ];
     accounts::token_body(&fields, plan.form)
+}
+
+fn key_body(code: &str, verifier: &str) -> (String, Vec<u8>) {
+    let fields = [
+        ("code", code.to_owned()),
+        ("code_verifier", verifier.to_owned()),
+        ("code_challenge_method", "S256".to_owned()),
+    ];
+    accounts::token_body(&fields, false)
+}
+
+#[derive(serde::Deserialize)]
+struct Handed {
+    key: String,
 }
 
 pub(crate) fn code_of(returned: &str, state: &str) -> Result<String, String> {
@@ -204,7 +224,7 @@ pub(crate) fn granted(signed: Signed<'_>, tokens: Tokens, now_ms: u64) -> Result
         registration: None,
         name,
         provider: provider.to_owned(),
-        base: called_at(way)?,
+        base: called_at(way, &[])?,
         auth: Auth::Grant(grant),
         headers,
     })
@@ -232,32 +252,59 @@ async fn traded(ctx: &Ctx, traded: Traded) -> Result<Result<Account, String>, Er
         Ok(way) => way,
         Err(why) => return Ok(Err(why)),
     };
-    let plan = match planned(&way) {
-        Ok(plan) => plan,
-        Err(why) => return Ok(Err(why)),
-    };
     let code = match code_of(&returned, &state) {
         Ok(code) => code,
         Err(why) => return Ok(Err(why)),
     };
-    let now_ms = ctx.env().time;
-    let asked = exchange_body(plan, &code, &state, &verifier);
-    let answered = accounts::asked_for_tokens(ctx, &plan.token_url, asked).await?;
-    if !accounts::grants(answered.status) {
-        let said = accounts::refusal(&plan.token_url, answered.status, &answered.body);
-        return Ok(Err(said));
+    match &way.entry {
+        Entry::Plan(plan) => {
+            let asked = exchange_body(plan, &code, &state, &verifier);
+            let answered = answered_at(ctx, &plan.token_url, asked).await?;
+            let tokens = answered.and_then(|body| accounts::tokens(&plan.token_url, &body));
+            let signed = Signed {
+                provider: &provider,
+                way: &way,
+                plan,
+                name,
+            };
+            Ok(tokens.and_then(|tokens| granted(signed, tokens, ctx.env().time)))
+        }
+        Entry::KeyPage(KeyPage { key_url, keyed, .. }) => {
+            let answered = answered_at(ctx, key_url, key_body(&code, &verifier)).await?;
+            let handed = answered.and_then(|body| {
+                let handed: Result<Handed, String> = accounts::unquoted(&body);
+                handed.map_err(|why| format!("{key_url} answered no key: {why}"))
+            });
+            Ok(handed.and_then(|Handed { key }| {
+                let given = Key {
+                    name,
+                    key: &key,
+                    blanks: &[],
+                };
+                with_key(&provider, &way, keyed, given)
+            }))
+        }
+        Entry::Nothing | Entry::Key(_) | Entry::KeyAt(_) => {
+            Ok(Err(format!("{} is no sign-in", way.id)))
+        }
     }
-    let tokens = match accounts::tokens(&plan.token_url, &answered.body) {
-        Ok(tokens) => tokens,
-        Err(why) => return Ok(Err(why)),
-    };
-    let signed = Signed {
-        provider: &provider,
-        way: &way,
-        plan,
-        name,
-    };
-    Ok(granted(signed, tokens, now_ms))
+}
+
+/// What the address a code is traded at answered, or why it refused.
+async fn answered_at(
+    ctx: &Ctx,
+    url: &str,
+    asked: (String, Vec<u8>),
+) -> Result<Result<Vec<u8>, String>, Error> {
+    let answered = accounts::asked_for_tokens(ctx, url, asked).await?;
+    Ok(match accounts::grants(answered.status) {
+        true => Ok(answered.body),
+        false => Err(accounts::refusal(url, answered.status, &answered.body)),
+    })
+}
+
+async fn key_made(ctx: &Ctx, provider: &str, way: &str, given: Key<'_>) -> Result<Account, String> {
+    keyed(provider, &offered(ctx, provider, way).await?, given)
 }
 
 async fn made(ctx: &Ctx, given: Given) -> Result<Result<Owned, String>, Error> {
@@ -269,9 +316,27 @@ async fn made(ctx: &Ctx, given: Given) -> Result<Result<Owned, String>, Error> {
             name,
             key,
         } => {
-            let way = offered(ctx, &provider, &way).await;
-            let account = way.and_then(|way| keyed(&provider, &way, name, &key));
-            (owner, account)
+            let given = Key {
+                name,
+                key: &key,
+                blanks: &[],
+            };
+            (owner, key_made(ctx, &provider, &way, given).await)
+        }
+        Given::KeyAt {
+            owner,
+            provider,
+            way,
+            name,
+            key,
+            blanks,
+        } => {
+            let given = Key {
+                name,
+                key: &key,
+                blanks: &blanks,
+            };
+            (owner, key_made(ctx, &provider, &way, given).await)
         }
         Given::Code {
             owner,

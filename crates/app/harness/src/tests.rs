@@ -136,11 +136,11 @@ mod workspace;
 mod written;
 
 use ::program::{Error, MockChain, Origin, Principal, code};
+use anthropic_messages as anthropic;
 use egress::{Egress, RELAY, Request, RequestRow, http};
+use gemini_generate as google;
 use model::{Answer, Model};
-use model_adapter_anthropic::wire as anthropic;
-use model_adapter_google::wire as google;
-use model_adapter_openai::wire as openai;
+use openai_responses as openai;
 use serde_json::{Value, json};
 use valset::{Genesis, Member, Valset};
 

@@ -2,7 +2,6 @@
 //! live yet): text, a function call, reasoning summaries, usage with a cached share, a refusal, an
 //! incomplete reply, a failure, a stream cut short, and a request and its headers.
 use model_adapter_openai::ModelAdapterOpenai as OpenAi;
-use model_adapter_openai::wire::{self as codex, Fold};
 use model_adapter_trait::events::Fold as _;
 use model_adapter_trait::summary::{Metered, Summing};
 use model_adapter_trait::{
@@ -12,6 +11,7 @@ use model_wire::{
     Block, Class, Event, Lane, Message, PDF, Reply, Request, Shown, Stop, SummaryEvent, Target,
     Thinking, Tool, Usage, UserBlock,
 };
+use openai_responses::{self as codex, Fold};
 use serde_json::{Value, json};
 
 const MODEL: &str = "gpt-test";
@@ -21,7 +21,7 @@ fn lines(events: &[Value]) -> Vec<String> {
 }
 
 fn folded(events: &[Value]) -> Vec<Event> {
-    let mut fold = Fold::begun(MODEL);
+    let mut fold = Fold::begun(Lane::of(codex::PROVIDER, MODEL));
     let mut out: Vec<Event> = lines(events)
         .iter()
         .flat_map(|line| fold.event(line))
@@ -89,7 +89,7 @@ fn text(text: &str) -> Block {
 fn heard(events: &[Value]) -> Vec<Vec<Event>> {
     let mut state = Vec::new();
     let pieces = events.iter().map(|event| {
-        let heard = OpenAi::hear(Piece {
+        let heard = OpenAi.hear(Piece {
             ask: Ask::Turn,
             model: MODEL.into(),
             state: std::mem::take(&mut state),
@@ -818,7 +818,7 @@ fn hello() -> Request {
 }
 
 fn call(ask: Ask) -> Call {
-    match OpenAi::write(ask, account(true), hello()) {
+    match OpenAi.write(ask, account(true), hello()) {
         Ok(Said::Call(call)) => call,
         Ok(Said::Known(_)) => panic!("nothing is known of it unasked"),
         Err(failure) => panic!("it can be asked: {}", failure.message),
@@ -826,7 +826,7 @@ fn call(ask: Ask) -> Call {
 }
 
 fn read(ask: Ask, status: u16, body: &[u8]) -> Told {
-    OpenAi::read(Answer {
+    OpenAi.read(Answer {
         ask,
         account: account(true),
         status,
@@ -853,14 +853,14 @@ fn each_ask_goes_to_its_place_on_the_accounts_own_server() {
     for ask in [Ask::Usage, Ask::Login] {
         let usage = Path::OfServer("/backend-api/wham/usage".into());
         assert_eq!(call(ask.clone()).path, usage);
-        assert!(OpenAi::write(ask, account(false), hello()).is_err());
+        assert!(OpenAi.write(ask, account(false), hello()).is_err());
     }
 }
 
 #[test]
 fn a_model_is_known_without_asking() {
     let ask = Ask::Model { name: "m".into() };
-    let Ok(Said::Known(Told::Model(known))) = OpenAi::write(ask, account(true), hello()) else {
+    let Ok(Said::Known(Told::Model(known))) = OpenAi.write(ask, account(true), hello()) else {
         panic!("OpenAI is not asked");
     };
     let known: model_wire::Model = serde_json::from_slice(&known).unwrap();
@@ -943,7 +943,7 @@ fn a_summary_openai_finished_without_is_refused_and_one_that_failed_on_the_way_i
     ];
     for (kind, response, class) in ends {
         let event = json!({ "type": kind, "response": response }).to_string();
-        let said = Summing::<Fold>::begun(MODEL).event(&event);
+        let said = Summing::<Fold>::begun(Lane::of(codex::PROVIDER, MODEL)).event(&event);
         let [SummaryEvent::Failed(failure)] = said.as_slice() else {
             panic!("it ends in a failure: {said:?}");
         };
@@ -969,7 +969,7 @@ fn a_summary_counts_what_openai_reported_whole_and_makes_up_nothing() {
         ),
         (cached, Some(used(7, 7, 3))),
     ] {
-        let mut fold = Fold::begun("requested-alias");
+        let mut fold = Fold::begun(Lane::of(codex::PROVIDER, "requested-alias"));
         assert_eq!(fold.used(), None);
         let done = json!({ "model": "reported-model", "usage": usage });
         let done = json!({ "type": "response.completed", "response": done });
@@ -1007,7 +1007,7 @@ fn a_pdf_goes_as_a_file_and_a_refusal_that_names_one_is_over_the_requests_pictur
         "code": "invalid_value",
         "message": "The PDF could not be read.",
     }}});
-    let events = Fold::begun(MODEL).event(&streamed.to_string());
+    let events = Fold::begun(Lane::of(codex::PROVIDER, MODEL)).event(&streamed.to_string());
     let Some(Event::Failed(failure)) = events.last() else {
         panic!("the reply fails: {events:?}");
     };

@@ -24,11 +24,11 @@ An agent's `thinking` goes to the model as its reasoning effort, and some models
 vLLM's adapter: a model that runs on a computer of the network's own, behind vLLM's server (`vllm serve`), by its
 chat completions (`/v1/chat/completions`). It answers the `model-adapter` trait (`crates/traits/model-adapter`), and
 by the `harness-provider` trait that model takes the turns of agents whose settings name it. `src/about.rs` says
-what a person knows of it, and `src/server.rs` what this server does in its own way; all else it shares with every
-server of chat completions, by `crates/lib/chat-completions`.
+what a person knows of it and how the server is told a conversation; what it answers is read as any server of chat
+completions's is, by `crates/lib/chat-completions`.
 
-- The model's reasoning comes, and goes back, in `reasoning`. Servers older than that name said `reasoning_content`,
-  and what they say there is not read.
+- The model's reasoning goes back in `reasoning`, the field it comes in. A server older than that name says it in
+  `reasoning_content`, which is read too.
 - The window is the `max_model_len` of the model's row in `/v1/models`. A LoRA adapter's row names none, so it is
   its parent's.
 - A conversation too long for the model is refused in words alone, with no kind of its own, so `Overflow` is read off

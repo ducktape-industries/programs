@@ -9,7 +9,9 @@
 # programs are the default pick, and their params are founding.toml's. A founding founds
 # them, and a later add sets them, in this order: each after what its init calls. An id with no
 # owner (no `/`) is offered only if founding.toml founds it: programs refuses a new one later. A
-# program built here and not offered is under [[left_out]], below, with why.
+# program built here and not offered is under [[left_out]], below, with why. `runs` names the crate whose
+# code an app runs, where that isn't the one its id names: one code that several apps run, each under a name
+# of its own.
 
 [[programs]]
 id = "programs"
@@ -135,6 +137,162 @@ summary = "lets agents use ChatGPT's models, by a ChatGPT plan or an API key"
 id = "ducktape-industries/model-adapter-google"
 title = "Google models"
 summary = "lets agents use Gemini, by an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-amazon-bedrock"
+runs = "model-adapter-hosted"
+title = "Amazon Bedrock models"
+summary = "lets agents use the models Amazon Bedrock serves, by a Bedrock API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-ant-ling"
+runs = "model-adapter-hosted"
+title = "Ant Ling models"
+summary = "lets agents use Ling, by an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-azure"
+runs = "model-adapter-hosted"
+title = "Azure OpenAI models"
+summary = "lets agents use the models you deployed on Azure, by an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-baseten"
+runs = "model-adapter-hosted"
+title = "Baseten models"
+summary = "lets agents use the open models Baseten serves, by an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-cerebras"
+runs = "model-adapter-hosted"
+title = "Cerebras models"
+summary = "lets agents use the open models Cerebras serves, by an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-cloudflare"
+runs = "model-adapter-hosted"
+title = "Cloudflare models"
+summary = "lets agents use the models of Workers AI, by a Cloudflare API token"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-deepseek"
+runs = "model-adapter-hosted"
+title = "DeepSeek models"
+summary = "lets agents use DeepSeek, by an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-fireworks"
+runs = "model-adapter-hosted"
+title = "Fireworks AI models"
+summary = "lets agents use the open models Fireworks AI serves, by an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-groq"
+runs = "model-adapter-hosted"
+title = "Groq models"
+summary = "lets agents use the open models Groq serves, by an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-huggingface"
+runs = "model-adapter-hosted"
+title = "Hugging Face models"
+summary = "lets agents use the open models Hugging Face leads to, by an access token"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-kimi-code"
+runs = "model-adapter-hosted"
+title = "Kimi Code models"
+summary = "lets agents use Kimi, by the key of a Kimi Code plan"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-meta"
+runs = "model-adapter-hosted"
+title = "Meta models"
+summary = "lets agents use Muse, by an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-minimax"
+runs = "model-adapter-hosted"
+title = "MiniMax models"
+summary = "lets agents use MiniMax, by an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-mistral"
+runs = "model-adapter-hosted"
+title = "Mistral models"
+summary = "lets agents use Mistral, by an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-moonshot"
+runs = "model-adapter-hosted"
+title = "Kimi models"
+summary = "lets agents use Kimi, by an API key of Moonshot AI"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-nvidia"
+runs = "model-adapter-hosted"
+title = "NVIDIA models"
+summary = "lets agents use the open models NVIDIA serves, by an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-opencode"
+runs = "model-adapter-hosted"
+title = "OpenCode Zen models"
+summary = "lets agents use the models OpenCode Zen leads to, by an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-opencode-go"
+runs = "model-adapter-hosted"
+title = "OpenCode Go models"
+summary = "lets agents use open models, by the key of an OpenCode Go plan"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-openrouter"
+runs = "model-adapter-hosted"
+title = "OpenRouter models"
+summary = "lets agents use hundreds of models of every company, by an OpenRouter account"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-qwen"
+runs = "model-adapter-hosted"
+title = "Qwen models"
+summary = "lets agents use Qwen, by the key of an Alibaba token plan"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-together"
+runs = "model-adapter-hosted"
+title = "Together AI models"
+summary = "lets agents use the open models Together AI serves, by an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-vercel"
+runs = "model-adapter-hosted"
+title = "Vercel AI Gateway models"
+summary = "lets agents use models of many companies, by a Vercel AI Gateway key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-vertex-ai"
+runs = "model-adapter-hosted"
+title = "Google Vertex AI models"
+summary = "lets agents use Gemini through Google Cloud, by a Vertex AI API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-xai"
+runs = "model-adapter-hosted"
+title = "Grok models"
+summary = "lets agents use Grok, by an API key of xAI"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-xiaomi"
+runs = "model-adapter-hosted"
+title = "Xiaomi MiMo models"
+summary = "lets agents use MiMo, by an API key or a MiMo plan"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-zai"
+runs = "model-adapter-hosted"
+title = "GLM models"
+summary = "lets agents use GLM, by a Z.ai coding plan or an API key"
 
 [[programs]]
 id = "ducktape-industries/workspace"

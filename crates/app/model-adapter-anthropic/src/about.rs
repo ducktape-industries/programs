@@ -1,5 +1,5 @@
 //! Anthropic as a person knows it: a Claude plan they sign in to, or a key they paste.
-use abi::open::Open;
+use abi::open::{Later, Open};
 use model_adapter_trait::{About, Entry, Keyed, Naming, Plan, Seals, Way};
 
 const BASE: &str = "https://api.anthropic.com";
@@ -35,6 +35,7 @@ fn way(id: &str, entry: Entry) -> Open<Way> {
         brand: "Claude".to_owned(),
         base: Some(BASE.to_owned()),
         entry,
+        terms: Later::default(),
     })
 }
 
@@ -44,7 +45,7 @@ pub(crate) fn about() -> About {
         prefix: String::new(),
     };
     About {
-        provider: crate::wire::PROVIDER.to_owned(),
+        provider: anthropic_messages::PROVIDER.to_owned(),
         name: "Anthropic".to_owned(),
         product: "Claude".to_owned(),
         ways: vec![

@@ -735,6 +735,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "anthropic-messages"
+version = "0.1.0"
+dependencies = [
+ "model-adapter-trait",
+ "model-wire",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "anyhow"
 version = "1.0.104"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5691,6 +5701,7 @@ dependencies = [
  "model",
  "model-adapter-anthropic",
  "model-adapter-google",
+ "model-adapter-hosted",
  "model-adapter-llamacpp",
  "model-adapter-openai",
  "model-adapter-trait",
@@ -5931,6 +5942,16 @@ dependencies = [
  "abi",
  "sentences",
  "view",
+]
+
+[[package]]
+name = "gemini-generate"
+version = "0.1.0"
+dependencies = [
+ "model-adapter-trait",
+ "model-wire",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -6428,6 +6449,7 @@ dependencies = [
  "model",
  "model-adapter-anthropic",
  "model-adapter-google",
+ "model-adapter-hosted",
  "model-adapter-llamacpp",
  "model-adapter-openai",
  "model-adapter-trait",
@@ -6644,6 +6666,7 @@ dependencies = [
  "acp-adapter-claude-code",
  "activity",
  "agents-trait",
+ "anthropic-messages",
  "approvals",
  "approvals-trait",
  "asker-trait",
@@ -6673,6 +6696,7 @@ dependencies = [
  "files-trait",
  "forge",
  "forge-trait",
+ "gemini-generate",
  "gitcore",
  "halo",
  "halo-extension-compute-contract",
@@ -6697,6 +6721,7 @@ dependencies = [
  "moves",
  "notifications-trait",
  "notifier-trait",
+ "openai-responses",
  "other-messaging",
  "other-rooms",
  "ownership",
@@ -9053,6 +9078,7 @@ dependencies = [
  "identity-role",
  "model-adapter-anthropic",
  "model-adapter-google",
+ "model-adapter-hosted",
  "model-adapter-llamacpp",
  "model-adapter-openai",
  "model-adapter-trait",
@@ -9080,12 +9106,12 @@ name = "model-adapter-anthropic"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "anthropic-messages",
  "describe",
  "model-adapter-anthropic-contract",
  "model-adapter-trait",
  "model-wire",
  "program",
- "serde",
  "serde_json",
 ]
 
@@ -9118,11 +9144,11 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "describe",
+ "gemini-generate",
  "model-adapter-google-contract",
  "model-adapter-trait",
  "model-wire",
  "program",
- "serde",
  "serde_json",
 ]
 
@@ -9146,6 +9172,48 @@ name = "model-adapter-google-program"
 version = "0.1.0"
 dependencies = [
  "model-adapter-google",
+ "program",
+]
+
+[[package]]
+name = "model-adapter-hosted"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "anthropic-messages",
+ "chat-completions",
+ "describe",
+ "gemini-generate",
+ "model-adapter-hosted-contract",
+ "model-adapter-trait",
+ "model-wire",
+ "openai-responses",
+ "program",
+ "sentence",
+ "sentences",
+ "serde_json",
+]
+
+[[package]]
+name = "model-adapter-hosted-contract"
+version = "0.1.0"
+dependencies = [
+ "program",
+]
+
+[[package]]
+name = "model-adapter-hosted-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "model-adapter-hosted",
+]
+
+[[package]]
+name = "model-adapter-hosted-program"
+version = "0.1.0"
+dependencies = [
+ "model-adapter-hosted",
  "program",
 ]
 
@@ -9195,8 +9263,8 @@ dependencies = [
  "model-adapter-openai-contract",
  "model-adapter-trait",
  "model-wire",
+ "openai-responses",
  "program",
- "serde",
  "serde_json",
 ]
 
@@ -9228,11 +9296,13 @@ name = "model-adapter-trait"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "anthropic-messages",
  "borsh",
  "harness-provider-trait",
  "model-adapter-anthropic",
  "model-adapter-openai",
  "model-wire",
+ "openai-responses",
  "pack",
  "program",
  "records",
@@ -9864,6 +9934,16 @@ name = "opaque-debug"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
+
+[[package]]
+name = "openai-responses"
+version = "0.1.0"
+dependencies = [
+ "model-adapter-trait",
+ "model-wire",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "openmls"
@@ -11282,6 +11362,7 @@ dependencies = [
  "model",
  "model-adapter-anthropic",
  "model-adapter-google",
+ "model-adapter-hosted",
  "model-adapter-llamacpp",
  "model-adapter-openai",
  "model-adapter-vllm",

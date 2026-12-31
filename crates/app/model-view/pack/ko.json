@@ -123,6 +123,10 @@
     "Everyone on the network sees this name, so leave the login's address out of it. Left empty, the account shows the key it was added under.",
     "이름은 네트워크의 모든 사람에게 공개됩니다. 로그인 이메일을 포함하지 마세요. 비워 두면 계정 등록 시 부여된 식별자가 표시됩니다."
   ],
+  "fill_this_in": [
+    "Fill this in.",
+    "이 칸을 채워 주세요."
+  ],
   "finish": [
     "Finish",
     "마치기"

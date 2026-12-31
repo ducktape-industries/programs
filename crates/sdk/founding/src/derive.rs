@@ -478,24 +478,22 @@ fn program_at<'a>(folders: &'a BTreeMap<PathBuf, String>, folder: &Path) -> Opti
         .map(|(_, program)| program.as_str())
 }
 
-pub fn crate_of(id: &str) -> &str {
-    id.rsplit_once('/').map_or(id, |(_, name)| name)
-}
-
-pub fn founded(founding: &str) -> Result<Vec<String>, String> {
+// The crates whose code a founding runs, `crate_of` each id it founds, each once however many names run it.
+pub fn founded(founding: &str, crate_of: impl Fn(&str) -> String) -> Result<Vec<String>, String> {
     let table: Table = toml::from_str(founding).map_err(|why| format!("founding.toml: {why}"))?;
     let programs = table
         .get("programs")
         .and_then(Value::as_array)
         .ok_or("founding.toml founds no [[programs]]")?;
-    programs
-        .iter()
-        .map(|program| {
-            let id = program.get("id").and_then(Value::as_str);
-            id.map(|id| crate_of(id).to_owned())
-                .ok_or_else(|| "founding.toml: a [[programs]] entry has no id".to_owned())
-        })
-        .collect()
+    let mut crates = Vec::new();
+    for program in programs {
+        let id = program.get("id").and_then(Value::as_str);
+        let name = crate_of(id.ok_or("founding.toml: a [[programs]] entry has no id")?);
+        if !crates.contains(&name) {
+            crates.push(name);
+        }
+    }
+    Ok(crates)
 }
 
 pub fn lists(crates: &Crates, founded: &[String]) -> Result<Lists, String> {
@@ -747,8 +745,19 @@ mod tests {
         (program.to_owned(), view.to_owned())
     }
 
+    fn named(id: &str) -> String {
+        pack::catalog::crate_of(id).to_owned()
+    }
+
     fn derived(root: &Path) -> Result<Lists, String> {
-        lists(&read(root)?, &founded(FOUNDING)?)
+        lists(&read(root)?, &founded(FOUNDING, named)?)
+    }
+
+    #[test]
+    fn a_code_that_runs_under_several_names_is_founded_once() {
+        let founding = "[[programs]]\nid = \"o/one\"\n\n[[programs]]\nid = \"o/two\"\n";
+        let crates = founded(founding, |_| "hosted".to_owned());
+        assert_eq!(crates.unwrap(), ["hosted"]);
     }
 
     #[test]
@@ -762,7 +771,7 @@ mod tests {
             write(path, "app/chat-view", "chat-view", &view);
             let crates = read(path).unwrap();
             let reads = reads(&crates, "", path).unwrap();
-            let founded = founded(FOUNDING).unwrap();
+            let founded = founded(FOUNDING, named).unwrap();
             reads_the_absent(&crates, &reads, &founded, &[])
         };
         let unsaid = refusal("").unwrap();
@@ -953,10 +962,10 @@ mod tests {
     fn a_program_founded_under_an_owner_is_its_name_s_crate() {
         let root = tree();
         let owned = FOUNDING.replace("\"chat\"", "\"ducktape-industries/chat\"");
-        assert_eq!(founded(&owned).unwrap(), ["base", "chat"]);
-        let lists = lists(&read(root.path()).unwrap(), &founded(&owned).unwrap()).unwrap();
+        let founded = founded(&owned, named).unwrap();
+        assert_eq!(founded, ["base", "chat"]);
+        let lists = lists(&read(root.path()).unwrap(), &founded).unwrap();
         assert_eq!(lists.viewed, [pair("chat", "chat_view")]);
-        assert_eq!(crate_of("base"), "base");
     }
 
     #[test]

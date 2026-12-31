@@ -1,11 +1,13 @@
 //! The lane rule over two real adapters: one conversation that moved between Claude and Codex, replayed to
 //! each in both directions. What each block becomes depends on who wrote it and who reads the call, and
 //! nothing a reader can't take is ever sent to it.
-use model_adapter_anthropic::{ModelAdapterAnthropic as Anthropic, wire as anthropic};
-use model_adapter_openai::{ModelAdapterOpenai as OpenAi, wire as openai};
+use anthropic_messages as anthropic;
+use model_adapter_anthropic::ModelAdapterAnthropic as Anthropic;
+use model_adapter_openai::ModelAdapterOpenai as OpenAi;
 use model_adapter_trait::fit::{Plains, Reader, fit, unread};
 use model_adapter_trait::{Account, Adapter, Ask, Plain, Said};
 use model_wire::{Block, Lane, Message, Request, Shown, Target, Thinking, UserBlock};
+use openai_responses as openai;
 use serde_json::{Value, json};
 
 const CLAUDE: &str = "claude-opus-5-5";
@@ -14,16 +16,16 @@ const GPT: &str = "gpt-6.1-sol";
 fn plainly(provider: &str, block: &[u8]) -> Plain {
     let block: Block = serde_json::from_slice(block).unwrap();
     match provider {
-        anthropic::PROVIDER => Anthropic::plain(&block),
-        openai::PROVIDER => OpenAi::plain(&block),
+        anthropic::PROVIDER => Anthropic.plain(&block),
+        openai::PROVIDER => OpenAi.plain(&block),
         other => panic!("no adapter of {other} is asked here"),
     }
 }
 
 fn fitted(request: &Request, provider: &str) -> Request {
     let seals = match provider {
-        anthropic::PROVIDER => Anthropic::about().seals,
-        _ => OpenAi::about().seals,
+        anthropic::PROVIDER => Anthropic.about().seals,
+        _ => OpenAi.about().seals,
     };
     let plains: Plains = unread(request)
         .iter()
@@ -35,23 +37,23 @@ fn fitted(request: &Request, provider: &str) -> Request {
     fit(request, Reader { provider, seals }, &plains)
 }
 
-fn sent_by<A: Adapter>(request: &Request, provider: &str) -> Value {
+fn sent_by(adapter: impl Adapter, request: &Request, provider: &str) -> Value {
     let account = Account {
         base: "https://api.example.org".into(),
         signed_in: false,
     };
-    let Ok(Said::Call(call)) = A::write(Ask::Turn, account, fitted(request, provider)) else {
+    let Ok(Said::Call(call)) = adapter.write(Ask::Turn, account, fitted(request, provider)) else {
         panic!("a turn is a call");
     };
     serde_json::from_slice(&call.body).unwrap()
 }
 
 fn to_claude(request: &Request) -> Value {
-    sent_by::<Anthropic>(request, anthropic::PROVIDER)
+    sent_by(Anthropic, request, anthropic::PROVIDER)
 }
 
 fn to_gpt(request: &Request) -> Value {
-    sent_by::<OpenAi>(request, openai::PROVIDER)
+    sent_by(OpenAi, request, openai::PROVIDER)
 }
 
 fn lane(provider: &str, model: &str, service: &str, account: &str) -> Lane {
@@ -271,7 +273,7 @@ fn an_unnamed_search_stays_out_of_the_reply_and_precedes_the_next_question() {
     assert_eq!(original, &question);
     let reader = Reader {
         provider: openai::PROVIDER,
-        seals: OpenAi::about().seals,
+        seals: OpenAi.about().seals,
     };
     let missing = fit(&asked, reader, &Plains::new());
     let Message::Assistant { blocks, .. } = &missing.messages[1] else {

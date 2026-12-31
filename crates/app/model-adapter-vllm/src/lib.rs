@@ -4,11 +4,9 @@
 //! of agents whose settings name it.
 mod about;
 mod program;
-mod server;
 
 pub use model_adapter_vllm_contract::*;
 pub use program::ModelAdapterVllm;
-pub use server::Vllm;
 
 pub fn describe(op: &Op) -> describe::Description {
     match *op {}

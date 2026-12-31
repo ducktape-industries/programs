@@ -1,7 +1,7 @@
 //! OpenAI's hosted image generation: the tool a turn names, and the picture its item folds into.
-use model_adapter_openai::wire::{self as codex, Fold};
 use model_adapter_trait::events::Fold as _;
-use model_wire::{Block, Class, Event, Image, ImageMask, Request, ServerTool};
+use model_wire::{Block, Class, Event, Image, ImageMask, Lane, Request, ServerTool};
+use openai_responses::{self as codex, Fold};
 use serde_json::{Value, json};
 
 fn asked(image: Image) -> Request {
@@ -22,7 +22,7 @@ fn folded(done: Value) -> Vec<Block> {
 
 fn events(done: Value) -> Vec<Event> {
     let opened = json!({ "type": "image_generation_call", "id": "ig_1", "status": "in_progress" });
-    let mut fold = Fold::begun("gpt-test");
+    let mut fold = Fold::begun(Lane::of(codex::PROVIDER, "gpt-test"));
     let mut events = fold.event(
         &json!({ "type": "response.output_item.added", "output_index": 0, "item": opened })
             .to_string(),
@@ -216,7 +216,8 @@ fn a_reply_moderation_ends_is_refused_with_its_details_streamed_or_whole() {
     let failed = json!({ "type": "response.failed", "response": { "error": error } });
     let nested = json!({ "type": "error", "error": error });
     for event in [failed, nested] {
-        let mut events = Fold::begun("gpt-test").event(&event.to_string());
+        let mut events =
+            Fold::begun(Lane::of(codex::PROVIDER, "gpt-test")).event(&event.to_string());
         let Some(Event::Failed(failure)) = events.pop() else {
             panic!("{event} fails the reply");
         };

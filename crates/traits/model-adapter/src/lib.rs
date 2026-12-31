@@ -12,7 +12,7 @@ pub mod usage;
 mod whole;
 
 pub use abi::role::halo::http::Method;
-pub use about::{About, Entry, Keyed, Plan, Seals, Way};
+pub use about::{About, Blank, Entry, KeyAt, KeyPage, Keyed, Plan, Seals, Way};
 pub use harness_provider_trait;
 pub use model_wire::naming::{self, Naming};
 pub use model_wire::{Block, Event, Failure, Model, Offered, Request, SummaryEvent};
@@ -21,7 +21,7 @@ use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use model_wire::Class;
 use program::within::{Nothing, Sealed, ask_of};
-use program::{Error, ProgramId, QueryCtx, unexpected_reply};
+use program::{Error, ProgramId, QueryCtx, unexpected_reply, wrong_state};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -225,21 +225,25 @@ pub enum Said {
 
 /// An adapter. None of its functions is handed anything to read or keep by, since each answers from
 /// what it is asked alone.
-pub trait Adapter {
-    fn about() -> About;
+pub trait Adapter: Sized {
+    /// The adapter that a program of this name is: one code may adapt several providers, each as a program
+    /// of its own. None: it adapts none by that name.
+    fn under(program: &str) -> Option<Self>;
 
-    fn write(ask: Ask, account: Account, request: Request) -> Result<Said, Failure>;
+    fn about(&self) -> About;
 
-    fn hear(piece: Piece) -> Heard;
+    fn write(&self, ask: Ask, account: Account, request: Request) -> Result<Said, Failure>;
 
-    fn read(answer: Answer) -> Told;
+    fn hear(&self, piece: Piece) -> Heard;
 
-    fn limits(_headers: Vec<(String, String)>) -> Vec<Window> {
+    fn read(&self, answer: Answer) -> Told;
+
+    fn limits(&self, _headers: Vec<(String, String)>) -> Vec<Window> {
         Vec::new()
     }
 
     /// By default a text without its citations, and nothing of any other block.
-    fn plain(block: &Block) -> Plain {
+    fn plain(&self, block: &Block) -> Plain {
         let words = match block {
             Block::Text { text, .. } => Some(text.clone()),
             _ => None,
@@ -250,8 +254,8 @@ pub trait Adapter {
         }
     }
 
-    fn draws(_offered: Vec<Offered>, _asked: Option<String>) -> Result<String, String> {
-        Err(format!("{} draws no pictures", Self::about().name))
+    fn draws(&self, _offered: Vec<Offered>, _asked: Option<String>) -> Result<String, String> {
+        Err(format!("{} draws no pictures", self.about().name))
     }
 }
 
@@ -259,28 +263,35 @@ pub fn take<T: Adapter>(_ctx: &program::Ctx, op: Op) -> Result<(), Error> {
     match op.0 {}
 }
 
-pub fn answer<T: Adapter>(_ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+pub fn answer<T: Adapter>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+    let env = ctx.env();
+    let program = env.program.as_str();
+    let adapter = T::under(program).ok_or_else(|| {
+        wrong_state(format!(
+            "{program} is the name of no provider this code calls"
+        ))
+    })?;
     Ok(match query {
-        Query::About => Reply::About(Open::of(&T::about())),
-        Query::Write(writing) => Reply::Written(written::<T>(writing)),
-        Query::Hear(piece) => Reply::Heard(T::hear(piece)),
-        Query::Read(answer) => Reply::Read(T::read(answer)),
-        Query::Limits { headers } => Reply::Limits(T::limits(headers)),
+        Query::About => Reply::About(Open::of(&adapter.about())),
+        Query::Write(writing) => Reply::Written(written(&adapter, writing)),
+        Query::Hear(piece) => Reply::Heard(adapter.hear(piece)),
+        Query::Read(answer) => Reply::Read(adapter.read(answer)),
+        Query::Limits { headers } => Reply::Limits(adapter.limits(headers)),
         Query::Plain { blocks } => {
             let blocks = blocks
                 .iter()
                 .map(|block| read_json::<Block>("Block", block));
-            let plain = blocks.map(|block| block.map(|block| T::plain(&block)));
+            let plain = blocks.map(|block| block.map(|block| adapter.plain(&block)));
             Reply::Plain(plain.collect::<Result<_, _>>()?)
         }
         Query::Draws { offered, asked } => {
             let offered = offered.iter().map(|model| read_json("Offered", model));
-            Reply::Draws(T::draws(offered.collect::<Result<_, _>>()?, asked))
+            Reply::Draws(adapter.draws(offered.collect::<Result<_, _>>()?, asked))
         }
     })
 }
 
-fn written<T: Adapter>(writing: Writing) -> Written {
+fn written<T: Adapter>(adapter: &T, writing: Writing) -> Written {
     let Writing {
         ask,
         account,
@@ -292,7 +303,7 @@ fn written<T: Adapter>(writing: Writing) -> Written {
         }),
         Ask::Model { .. } | Ask::Models | Ask::Usage | Ask::Login => Ok(Request::default()),
     };
-    match request.and_then(|request| T::write(ask, account, request)) {
+    match request.and_then(|request| adapter.write(ask, account, request)) {
         Ok(Said::Call(call)) => Written::Call(call),
         Ok(Said::Known(told)) => Written::Known(told),
         Err(failure) => Written::Failed(json(&failure)),

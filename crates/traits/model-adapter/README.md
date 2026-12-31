@@ -14,6 +14,10 @@ and nothing waits on another computer while an answer comes. Run so, an adapter 
 to read. It does read each conversation it is asked about and writes what its model is heard to say, so the
 network's owners turn one on.
 
+A way to an account (`Way`) may keep a part of its address for whoever adds one, such as the name of their own
+resource (`KeyAt`). The model program fills it with letters, digits and hyphens alone, so what a person writes
+there can never send their key to another server, and it goes by the filled address as by any other from then on.
+
 Beside the questions stand what most adapters share, each written once: server-sent events cut anywhere
 (`events`), the end of an answer whose model has lost its place in a tool call (`input`), a summary asked as
 one more turn (`summary`), a provider's limits read by their length (`usage`), one list of tools for a model

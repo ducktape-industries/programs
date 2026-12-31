@@ -10,10 +10,10 @@ chat-completions = { path = "../../lib/chat-completions" }
 describe = { path = "../../sdk/describe" }
 model-adapter-vllm-contract = { path = "contract" }
 model-adapter-trait = { path = "../../traits/model-adapter" }
-model-wire = { path = "../../lib/model-wire" }
 program = { path = "../../sdk/program" }
-serde_json = { workspace = true }
 
 [dev-dependencies]
 # what harness makes of the events an answer is heard as
 harness-contract = { path = "../harness/contract" }
+model-wire = { path = "../../lib/model-wire" }
+serde_json = { workspace = true }

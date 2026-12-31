@@ -10,6 +10,8 @@ chat-completions = { path = "../../lib/chat-completions" }
 describe = { path = "../../sdk/describe" }
 model-adapter-llamacpp-contract = { path = "contract" }
 model-adapter-trait = { path = "../../traits/model-adapter" }
-model-wire = { path = "../../lib/model-wire" }
 program = { path = "../../sdk/program" }
+
+[dev-dependencies]
+model-wire = { path = "../../lib/model-wire" }
 serde_json = { workspace = true }

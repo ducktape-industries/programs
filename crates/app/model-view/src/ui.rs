@@ -1,5 +1,6 @@
 //! Models drawn: the page and the forms that open over it as sheets. `controls` draws what picks and
 //! sorts the accounts and every menu, `rows` the accounts. Both layouts take their words from `words`.
+use model_contract::sign_in::{Blank, WayToAdd};
 use view::accounts::Principal;
 use view::design::{Ladder, Nav, space, width};
 use view::prelude::*;
@@ -341,6 +342,27 @@ fn picker_list(
     Some(choices.into_iter().fold(list, design::PickerList::choice))
 }
 
+fn blanks(
+    form: &Form,
+    draft: &Adding,
+    way: &WayToAdd,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let asked = draft.blanks(way).into_iter().enumerate();
+    let field = |(place, (blank, typed)): (usize, (Blank, TextField))| {
+        let id = SharedString::from(format!("account-blank-{}", blank.name));
+        let input = Input::new(id, &typed, blank.label.clone()).placeholder(blank.example);
+        let field = design::field(input, ladder, theme);
+        let missed = missed(form, Needed::Blank(place), &typed);
+        let field = field
+            .label(blank.label)
+            .when_some(missed, design::Field::problem);
+        field.into_any_element()
+    };
+    asked.map(field).collect()
+}
+
 fn adding(
     view: &Models,
     form: &Form,
@@ -354,7 +376,7 @@ fn adding(
     let title = match &draft.again {
         Some(again) => {
             let named = titled(view, &again.provider, &again.name);
-            match offered.is_some_and(|offered| offered.plan) {
+            match offered.is_some_and(WayToAdd::signs_in) {
                 true => say!(sign_in_again_named, named),
                 false => say!(new_key_named, named),
             }
@@ -404,7 +426,12 @@ fn adding(
         parts.extend(terms);
     }
     parts.extend(node_choice(view, draft, cx, theme, ladder));
-    if !offered.is_some_and(|offered| offered.plan) {
+    parts.extend(
+        offered
+            .into_iter()
+            .flat_map(|way| blanks(form, draft, way, theme, ladder)),
+    );
+    if !offered.is_some_and(WayToAdd::signs_in) {
         let input = Input::new("account-key", &draft.key, say!(api_key)).secure(true);
         let field = design::field(input, ladder, theme)
             .label(say!(api_key))
@@ -454,7 +481,7 @@ fn adding(
             parts.extend(problem(form, theme));
             parts.extend(awaited);
             let add = pressing(Press::Add, cx);
-            let goes_on = offered.is_some_and(|offered| offered.plan);
+            let goes_on = offered.is_some_and(WayToAdd::signs_in);
             let word = match (goes_on, &draft.again) {
                 (true, _) => say!(continue_),
                 (false, None) => say!(add),

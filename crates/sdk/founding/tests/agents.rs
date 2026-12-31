@@ -16,11 +16,11 @@ fn onboarding() -> toml::Value {
 
 fn names_of_every_provider_and_its_models() -> Vec<String> {
     let providers = [
-        ModelAdapterAnthropic::about(),
-        ModelAdapterGoogle::about(),
-        ModelAdapterLlamacpp::about(),
-        ModelAdapterOpenai::about(),
-        ModelAdapterVllm::about(),
+        ModelAdapterAnthropic.about(),
+        ModelAdapterGoogle.about(),
+        ModelAdapterLlamacpp.about(),
+        ModelAdapterOpenai.about(),
+        ModelAdapterVllm.about(),
     ];
     let names = providers.into_iter().flat_map(|provider| {
         let models = provider.naming.map(|naming| naming.prefix);

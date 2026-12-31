@@ -29,7 +29,7 @@ fn account() -> Account {
 }
 
 fn written(request: Request) -> Value {
-    let Ok(Said::Call(call)) = Vllm::write(Ask::Turn, account(), request) else {
+    let Ok(Said::Call(call)) = Vllm.write(Ask::Turn, account(), request) else {
         panic!("a turn is a call");
     };
     serde_json::from_slice(&call.body).unwrap()
@@ -41,7 +41,7 @@ fn heard(model: &str, answer: &str, size: usize) -> Vec<Event> {
     let mut state = Vec::new();
     let mut said = Vec::new();
     while let Some(bytes) = pieces.next() {
-        let heard = Vllm::hear(Piece {
+        let heard = Vllm.hear(Piece {
             ask: Ask::Turn,
             model: model.into(),
             state,
@@ -75,7 +75,7 @@ fn reply(model: &str, answer: &str) -> Reply {
 }
 
 fn read(ask: Ask, status: u16, body: &str) -> Told {
-    Vllm::read(Answer {
+    Vllm.read(Answer {
         ask,
         account: account(),
         status,

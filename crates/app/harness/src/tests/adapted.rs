@@ -1,8 +1,9 @@
 //! The model's service stood in for: what a test answers in Anthropic's own words reaches harness
 //! on the harness wire, read by Anthropic's adapter as the service reads it, and a call
 //! harness sent reads back as the body the service sends Anthropic.
-use model_adapter_anthropic::wire::{Ask, Fold, Gather};
+use anthropic_messages::{Ask, Fold, Gather, PROVIDER};
 use model_adapter_trait::events::Fold as _;
+use model_wire::Lane;
 
 use super::*;
 
@@ -122,7 +123,7 @@ pub(super) fn streamed(message: &Value) -> Vec<Vec<u8>> {
 }
 
 pub(super) fn adapted(events: &[Vec<u8>]) -> Vec<Vec<u8>> {
-    let mut fold = Fold::begun(MODEL);
+    let mut fold = Fold::begun(Lane::of(PROVIDER, MODEL));
     let each = events.iter().map(|event| {
         let data = model_wire::event_data(event);
         let folded = data.map(|data| fold.event(&data)).unwrap_or_default();
@@ -203,7 +204,7 @@ fn summary(chain: &MockChain, row: &Called, response: http::Response) -> Adapted
         return Adapted::Whole(whole(response.status, headers, &failure));
     }
     let message: Value = serde_json::from_slice(&response.body).unwrap_or(Value::Null);
-    let mut gather = Gather::begun(&asked_model(chain, row));
+    let mut gather = Gather::begun(Lane::of(PROVIDER, &asked_model(chain, row)));
     let events = streamed(&message);
     let each = events.iter();
     let mut data = each.filter_map(|event| model_wire::event_data(event));

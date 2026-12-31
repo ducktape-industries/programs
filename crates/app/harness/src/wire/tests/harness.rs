@@ -2,7 +2,7 @@
 //! a request reaches Anthropic through its adapter.
 use ::program::{BlobId, Principal};
 use abi::role::halo::http::Response;
-use model_adapter_anthropic::wire::{Ask, Fold};
+use anthropic_messages::{Ask, Fold, PROVIDER};
 
 use super::*;
 use crate::as_sent::to_anthropic;
@@ -13,7 +13,7 @@ const MODEL: &str = "claude-sonnet-4-5";
 
 pub(crate) fn adapted(fixture: &str) -> Vec<Vec<u8>> {
     let events = fixture.lines().filter(|line| !line.is_empty());
-    crate::as_sent::told::<Fold>(MODEL, events)
+    crate::as_sent::told::<Fold>(model_wire::Lane::of(PROVIDER, MODEL), events)
         .iter()
         .map(|event| model_wire::sse(event).into_bytes())
         .collect()

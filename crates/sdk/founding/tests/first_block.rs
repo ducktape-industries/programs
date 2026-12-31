@@ -24,6 +24,8 @@ const FOUNDER: &[u8] = b"the founder's key";
 
 struct Offer {
     id: String,
+    /// The crate whose code it runs.
+    built: String,
     params: String,
     roles: Vec<String>,
     needs: Vec<String>,
@@ -32,9 +34,7 @@ struct Offer {
 
 impl Offer {
     fn built(&self) -> &str {
-        self.id
-            .rsplit_once('/')
-            .map_or(self.id.as_str(), |(_, name)| name)
+        &self.built
     }
 }
 
@@ -57,6 +57,10 @@ fn offers() -> Vec<Offer> {
             let id = entry["id"].as_str().unwrap();
             Offer {
                 id: id.into(),
+                built: (entry["code"].as_str().unwrap())
+                    .strip_suffix(".wasm")
+                    .unwrap()
+                    .into(),
                 params: entry
                     .get("params")
                     .map(|file| file.as_str().unwrap().into())

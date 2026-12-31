@@ -3,10 +3,11 @@
 /// Makes `$adapter`, an `Adapter`, the whole program of the name `$program`: it takes no op, answers no
 /// query of its own and keeps nothing. `$about` is what it tells the network it is for. An agent's settings
 /// may name it as the provider, and it says then that whoever fills the role `harness-provider` takes the
-/// turns.
+/// turns. With `of_many_names` the code runs under other names too, each of them an adapter
+/// (`Adapter::under`).
 #[macro_export]
 macro_rules! program {
-    ($adapter:ty, $program:expr, $about:literal) => {
+    (@runs_as $runs_as:expr, $adapter:ty, $program:expr, $about:literal) => {
         impl $crate::harness_provider_trait::HarnessProvider for $adapter {
             fn through(
                 ctx: &::program::QueryCtx,
@@ -20,6 +21,7 @@ macro_rules! program {
 
         impl ::program::Program for $adapter {
             const NAME: &'static str = $program;
+            const RUNS_AS: ::core::option::Option<&'static str> = $runs_as;
             const IMPLEMENTS: ::core::option::Option<::program::implements::Implements> = {
                 use $crate::harness_provider_trait;
                 ::core::option::Option::Some(::program::implements::Implements {
@@ -58,5 +60,11 @@ macro_rules! program {
                 ::core::result::Result::Ok(())
             }
         }
+    };
+    ($adapter:ty, $program:expr, $about:literal) => {
+        $crate::program!(@runs_as ::core::option::Option::Some($program), $adapter, $program, $about);
+    };
+    ($adapter:ty, $program:expr, $about:literal, of_many_names) => {
+        $crate::program!(@runs_as ::core::option::Option::None, $adapter, $program, $about);
     };
 }

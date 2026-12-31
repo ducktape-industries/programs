@@ -7,9 +7,9 @@ license.workspace = true
 [dependencies]
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
+gemini-generate = { path = "../../lib/gemini-generate" }
 model-adapter-google-contract = { path = "contract" }
 model-adapter-trait = { path = "../../traits/model-adapter" }
 model-wire = { path = "../../lib/model-wire" }
 program = { path = "../../sdk/program" }
-serde = { workspace = true }
 serde_json = { workspace = true }

@@ -1,0 +1,7 @@
+{
+  "a_network_may_word": {},
+  "no_network_may_word": {
+    "azure_terms": "Azure is asked for a model by the name of its deployment, so give each deployment the name of its model, like gpt-5.5.",
+    "kimi_code_terms": "Kimi gives this plan to one person for work they are at themselves, and may limit it for work that runs by itself. For agents a team shares, use a key of the Kimi platform instead."
+  }
+}

@@ -1,0 +1,183 @@
+{
+  "declaration": "Interface<Nothing, (), (), Returns<Nothing>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "Interface<Nothing, (), (), Returns<Nothing>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Nothing"
+              ],
+              [
+                "query",
+                "()"
+              ],
+              [
+                "reply",
+                "()"
+              ],
+              [
+                "returns",
+                "Returns<Nothing>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Nothing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Returns<Nothing>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": []
+          }
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              533999076270068354,
+              "model-adapter",
+              "()"
+            ],
+            [
+              246840435881268694,
+              "model-adapter/query/About",
+              "()"
+            ],
+            [
+              8896727520790922819,
+              "model-adapter/query/Write",
+              "()"
+            ],
+            [
+              6248522912051706148,
+              "model-adapter/query/Hear",
+              "()"
+            ],
+            [
+              9115357541998139334,
+              "model-adapter/query/Read",
+              "()"
+            ],
+            [
+              7151487785404208836,
+              "model-adapter/query/Limits",
+              "()"
+            ],
+            [
+              428098239957112614,
+              "model-adapter/query/Plain",
+              "()"
+            ],
+            [
+              4161344827868741205,
+              "model-adapter/query/Draws",
+              "()"
+            ],
+            [
+              4808163178600425399,
+              "harness-provider",
+              "()"
+            ],
+            [
+              5262722700913303020,
+              "harness-provider/op/Request",
+              "()"
+            ],
+            [
+              6837959447464870815,
+              "harness-provider/op/Returned",
+              "()"
+            ],
+            [
+              8695646489419091757,
+              "harness-provider/op/HideSteps",
+              "()"
+            ],
+            [
+              3061867874078730847,
+              "harness-provider/query/Through",
+              "()"
+            ],
+            [
+              4550401464767954874,
+              "harness-provider/query/Answering",
+              "()"
+            ],
+            [
+              5693864089595840955,
+              "harness-provider/query/Turns",
+              "()"
+            ],
+            [
+              6047446773620292110,
+              "harness-provider/query/Waiting",
+              "()"
+            ],
+            [
+              3543172670317947480,
+              "harness-provider/query/Feed",
+              "()"
+            ],
+            [
+              6251213978343454842,
+              "harness-provider/query/Of",
+              "()"
+            ],
+            [
+              6307102934241030162,
+              "harness-provider/query/Draws",
+              "()"
+            ],
+            [
+              3795275341154517992,
+              "harness-provider/query/Providers",
+              "()"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ]
+  ]
+}

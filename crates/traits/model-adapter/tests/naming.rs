@@ -5,7 +5,7 @@ use model_adapter_trait::naming::{Model, newest, shown};
 use model_adapter_trait::{Adapter, Naming};
 
 fn namings() -> Vec<(String, Naming)> {
-    let abouts = [Anthropic::about(), OpenAi::about()];
+    let abouts = [Anthropic.about(), OpenAi.about()];
     let named = abouts.map(|about| Some((about.provider, about.naming?)));
     named.into_iter().flatten().collect()
 }

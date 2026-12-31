@@ -35,6 +35,7 @@ halo = { path = "../../system/halo" }
 # the programs that call each provider, as the tests have them asked
 model-adapter-anthropic = { path = "../../app/model-adapter-anthropic" }
 model-adapter-google = { path = "../../app/model-adapter-google" }
+model-adapter-hosted = { path = "../../app/model-adapter-hosted" }
 model-adapter-llamacpp = { path = "../../app/model-adapter-llamacpp" }
 model-adapter-openai = { path = "../../app/model-adapter-openai" }
 store = { path = "../../sdk/store" }

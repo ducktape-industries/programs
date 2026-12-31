@@ -87,6 +87,7 @@ mls = { path = "../../app/mls" }
 model = { path = "../../halo-extension-model/chain" }
 model-adapter-anthropic = { path = "../../app/model-adapter-anthropic" }
 model-adapter-google = { path = "../../app/model-adapter-google" }
+model-adapter-hosted = { path = "../../app/model-adapter-hosted" }
 model-adapter-llamacpp = { path = "../../app/model-adapter-llamacpp" }
 model-adapter-openai = { path = "../../app/model-adapter-openai" }
 model-adapter-vllm = { path = "../../app/model-adapter-vllm" }

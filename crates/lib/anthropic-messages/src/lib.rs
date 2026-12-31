@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use serde_json::{Map, Value, json};
 
 use model_adapter_trait::events;
+use model_adapter_trait::summary::Metered;
 use model_adapter_trait::usage::{share, windows_in};
 use model_adapter_trait::{Naming, Window, header, naming, tools};
 use model_wire::{
@@ -258,6 +259,44 @@ pub fn body(request: &Request, ask: Ask) -> Value {
         body.insert("compaction".into(), compaction);
     }
     Value::Object(body)
+}
+
+fn unmarked_for_an_hour(blocks: Option<&mut Value>) {
+    let blocks = blocks.and_then(Value::as_array_mut);
+    for block in blocks.into_iter().flatten() {
+        if let Some(Value::Object(mark)) = block.get_mut("cache_control") {
+            mark.remove("ttl");
+        }
+    }
+}
+
+/// The body as a server that is not Anthropic's own takes it: without what only that one is sure to know,
+/// and with how to think told to Claude alone, since a model of another maker decides that itself.
+pub fn elsewhere(mut body: Value) -> Value {
+    let claude = body["model"]
+        .as_str()
+        .is_some_and(|model| model.contains("claude"));
+    let Value::Object(fields) = &mut body else {
+        return body;
+    };
+    if !claude {
+        fields.remove("thinking");
+        fields.remove("output_config");
+    }
+    let tools = fields.get("tools").and_then(Value::as_array);
+    if tools.is_some_and(Vec::is_empty) {
+        fields.remove("tools");
+    }
+    let tools = fields.get_mut("tools").and_then(Value::as_array_mut);
+    for tool in tools.into_iter().flatten().filter_map(Value::as_object_mut) {
+        tool.remove("eager_input_streaming");
+    }
+    unmarked_for_an_hour(fields.get_mut("tools"));
+    unmarked_for_an_hour(fields.get_mut("system"));
+    let messages = fields.get_mut("messages").and_then(Value::as_array_mut);
+    let last = messages.and_then(|messages| messages.last_mut());
+    unmarked_for_an_hour(last.and_then(|last| last.get_mut("content")));
+    body
 }
 
 /// The body as the account's own kind of access has it: a login's opens with the words that name the
@@ -788,7 +827,7 @@ enum Forming {
 // a streamed reply as it folds: the blocks so far and the block forming, by the provider's index
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Fold {
-    asked: String,
+    lane: Lane,
     model: String,
     said: Vec<Block>,
     forming: Forming,
@@ -805,9 +844,9 @@ pub struct Fold {
 impl events::Fold for Fold {
     type Said = Event;
 
-    fn begun(asked: &str) -> Fold {
+    fn begun(lane: Lane) -> Fold {
         Fold {
-            asked: asked.to_owned(),
+            lane,
             model: String::new(),
             said: Vec::new(),
             forming: Forming::Nothing,
@@ -832,6 +871,13 @@ impl events::Fold for Fold {
             self.events
         );
         Event::Failed(Failure::new(Class::Dropped, message))
+    }
+}
+
+/// By what each event reports, so for whoever serves these words and says no more of a summary than a turn.
+impl Metered for Fold {
+    fn used(&self) -> Option<Usage> {
+        Some(self.usage)
     }
 }
 
@@ -994,7 +1040,7 @@ impl Fold {
         }
         Event::Reply(Reply {
             model: self.model.clone(),
-            lane: Lane::of(PROVIDER, &self.asked),
+            lane: self.lane.clone(),
             said: std::mem::take(&mut self.said),
             stop: self.stop.unwrap_or(Stop::EndTurn),
             usage: self.usage,
@@ -1088,7 +1134,7 @@ pub fn refused(status: u16, headers: &[(String, String)], body: &[u8], now: u64)
 /// A summary's message as it is put together out of its events.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Gather {
-    asked: String,
+    lane: Lane,
     message: Value,
     events: u64,
 }
@@ -1096,9 +1142,9 @@ pub struct Gather {
 impl events::Fold for Gather {
     type Said = SummaryEvent;
 
-    fn begun(asked: &str) -> Gather {
+    fn begun(lane: Lane) -> Gather {
         Gather {
-            asked: asked.to_owned(),
+            lane,
             message: json!({ "content": [] }),
             events: 0,
         }
@@ -1130,7 +1176,7 @@ impl Gather {
             "content_block_start" => self.block_started(&event["content_block"]),
             "content_block_delta" => self.block_grown(&event["index"], &event["delta"]),
             "message_delta" => self.message_grown(&event),
-            "message_stop" => return Some(summary_read(&self.asked, &self.message)),
+            "message_stop" => return Some(summary_read(&self.lane, &self.message)),
             "error" => return Some(Err(stream_failure(&event["error"]))),
             _ => {}
         }
@@ -1185,7 +1231,7 @@ impl Gather {
     }
 }
 
-fn summary_read(asked: &str, value: &Value) -> Result<Summarized, Failure> {
+fn summary_read(lane: &Lane, value: &Value) -> Result<Summarized, Failure> {
     let stopped = value["stop_reason"].as_str().unwrap_or_default();
     if stopped != "compaction" {
         let details = &value["stop_details"];
@@ -1229,7 +1275,7 @@ fn summary_read(asked: &str, value: &Value) -> Result<Summarized, Failure> {
         usage: summary_usage(&value["usage"]),
         text: text_of(block, "content"),
         sealed: changes_no_tool.then(|| Value::Object(present).to_string()),
-        lane: Lane::of(PROVIDER, asked),
+        lane: lane.clone(),
         tokens,
     })
 }

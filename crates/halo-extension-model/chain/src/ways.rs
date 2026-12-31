@@ -1,11 +1,12 @@
-//! The ways model offers a person to give its pool an account, in the language its reader reads, a page
-//! at a time: each key or plan sign-in the program that calls a provider names; and the page a plan's
-//! sign-in opens for what its signer drew, with the loopback address it returns to.
+//! The ways model offers a person to give its pool an account, in the language its reader reads, a page at a time,
+//! as the program that calls a provider names them; and the page a sign-in opens, a plan's or one that hands over a
+//! key, for what its signer drew, with the loopback address it returns to.
 use ::program::{Error, QueryCtx, invalid};
+use abi::open::Open;
 use abi::role::halo::MAX_PAGE;
-use contract::address::is_outside;
-use contract::sign_in::{Offered, Opening};
-use model_adapter_trait::{Entry, Plan, Way};
+use contract::address::{filled, is_outside};
+use contract::sign_in::{Blank, Gives, Offered, Opening, WayToAdd};
+use model_adapter_trait::{Entry, KeyPage, Plan, Way};
 use store::{PageRequest, PageResponse};
 
 use crate::adapters;
@@ -13,35 +14,70 @@ use crate::sentences::PACK;
 
 /// A way a person takes on their own screen. One whose account holds nothing, or whose server is the
 /// adder's to say or inside the computer that calls it, is added by Join.
-fn offered_way(provider: &str, provider_name: &str, way: &Way) -> Option<Offered> {
+fn way_to_add(
+    provider: &str,
+    provider_name: &str,
+    way: &Way,
+    languages: &[String],
+) -> Option<WayToAdd> {
     let brand = way.brand.as_str();
-    let (name, plan) = match &way.entry {
-        Entry::Plan(_) => (say!(subscription, brand), true),
-        Entry::Key(_) => (say!(api_key, brand), false),
+    let (name, gives) = match &way.entry {
+        Entry::Plan(_) => (say!(subscription, brand), Gives::Subscription),
+        Entry::KeyPage(_) => (say!(account, brand), Gives::Account),
+        Entry::Key(_) | Entry::KeyAt(_) => (say!(api_key, brand), Gives::Key),
         Entry::Nothing => return None,
     };
-    way.base.as_deref().filter(|base| is_outside(base))?;
-    Some(Offered {
+    let blanks = match &way.entry {
+        Entry::KeyAt(at) => at.blanks.iter().filter_map(Open::read).collect(),
+        _ => Vec::new(),
+    };
+    let each_named = blanks
+        .iter()
+        .map(|blank| (blank.name.clone(), blank.name.clone()));
+    let address = filled(way.base.as_deref()?, &each_named.collect::<Vec<_>>()).ok()?;
+    is_outside(&address).then(|| WayToAdd {
         provider: provider.to_owned(),
         provider_name: provider_name.to_owned(),
         way: way.id.clone(),
         name,
-        plan,
-        terms: None,
+        gives,
+        terms: terms(way, languages),
+        blanks: blanks
+            .into_iter()
+            .map(asked)
+            .map(|blank| Open::of(&blank))
+            .collect(),
     })
 }
 
-fn offered(ctx: &QueryCtx) -> Result<Vec<Offered>, Error> {
-    let mut offered = Vec::new();
+fn asked(blank: model_adapter_trait::Blank) -> Blank {
+    Blank {
+        name: blank.name,
+        label: blank.label,
+        example: blank.example,
+    }
+}
+
+fn terms(way: &Way, languages: &[String]) -> Option<String> {
+    let said = &way.terms.0;
+    let (first, _) = said.first()?;
+    let others: Vec<&str> = said.iter().map(|(language, _)| language.as_str()).collect();
+    let language = abi::locale::pick(languages, first, &others);
+    let (_, words) = said.iter().find(|(said_in, _)| said_in == language)?;
+    Some(words.clone())
+}
+
+fn every_way(ctx: &QueryCtx, languages: &[String]) -> Result<Vec<WayToAdd>, Error> {
+    let mut every = Vec::new();
     for provider in adapters::providers(ctx)? {
         let Some(about) = adapters::about(ctx, &provider)? else {
             continue;
         };
         let ways = adapters::ways(&about);
         let ways = ways.iter();
-        offered.extend(ways.filter_map(|way| offered_way(&provider, &about.name, way)));
+        every.extend(ways.filter_map(|way| way_to_add(&provider, &about.name, way, languages)));
     }
-    Ok(offered)
+    Ok(every)
 }
 
 /// A page of a list made for the ask, `cursor` naming each of its items.
@@ -66,20 +102,37 @@ pub(crate) fn page_of<T>(
     Ok((items, next))
 }
 
-fn cursor(offered: &Offered) -> Vec<u8> {
-    abi::encode(&(offered.provider.clone(), offered.way.clone()))
-}
-
 pub(crate) fn ways(
     ctx: &QueryCtx,
     languages: &[String],
     page: &PageRequest,
 ) -> Result<PageResponse<Offered>, Error> {
-    let offered = PACK.speech(languages).saying(|| offered(ctx))?;
+    let every = PACK
+        .speech(languages)
+        .saying(|| every_way(ctx, languages))?;
+    let offered = every.into_iter().filter_map(WayToAdd::offered).collect();
+    let cursor = |offered: &Offered| abi::encode(&(&offered.provider, &offered.way));
     let (items, next) = page_of(offered, page, cursor)?;
     Ok(PageResponse {
         height: ctx.env().height,
         items,
+        next,
+    })
+}
+
+pub(crate) fn to_add(
+    ctx: &QueryCtx,
+    languages: &[String],
+    page: &PageRequest,
+) -> Result<PageResponse<Open<WayToAdd>>, Error> {
+    let every = PACK
+        .speech(languages)
+        .saying(|| every_way(ctx, languages))?;
+    let cursor = |way: &WayToAdd| abi::encode(&(&way.provider, &way.way));
+    let (items, next) = page_of(every, page, cursor)?;
+    Ok(PageResponse {
+        height: ctx.env().height,
+        items: items.iter().map(Open::of).collect(),
         next,
     })
 }
@@ -93,20 +146,20 @@ pub(crate) fn opening(
 ) -> Result<Option<Opening>, Error> {
     let ways = adapters::about(ctx, provider)?.map(|about| adapters::ways(&about));
     let way = ways.into_iter().flatten().find(|way| way.id == way_id);
-    let Some(Entry::Plan(plan)) = way.map(|way| way.entry) else {
-        return Ok(None);
+    let (url, back) = match way.map(|way| way.entry) {
+        Some(Entry::Plan(plan)) => (page(&plan, challenge, state), plan.redirect_uri),
+        Some(Entry::KeyPage(page)) => (key_page(&page, challenge), page.redirect_uri),
+        _ => return Ok(None),
     };
-    Ok(Some(Opening {
-        url: page(&plan, challenge, state),
-        back: match comes_back_here(&plan) {
-            true => plan.redirect_uri,
-            false => String::new(),
-        },
-    }))
+    let back = match comes_back_here(&back) {
+        true => back,
+        false => String::new(),
+    };
+    Ok(Some(Opening { url, back }))
 }
 
-fn comes_back_here(plan: &Plan) -> bool {
-    let Some(rest) = plan.redirect_uri.strip_prefix("http://") else {
+fn comes_back_here(redirect_uri: &str) -> bool {
+    let Some(rest) = redirect_uri.strip_prefix("http://") else {
         return false;
     };
     let host = rest.split(['/', ':']).next().unwrap_or_default();
@@ -128,11 +181,24 @@ fn page(plan: &Plan, challenge: &str, state: &str) -> String {
     }
     let params = plan.params.iter();
     pairs.extend(params.map(|(name, value)| (name.as_str(), value.as_str())));
+    address(&plan.authorize_url, &pairs)
+}
+
+fn key_page(page: &KeyPage, challenge: &str) -> String {
+    let pairs = [
+        ("callback_url", page.redirect_uri.as_str()),
+        ("code_challenge", challenge),
+        ("code_challenge_method", "S256"),
+    ];
+    address(&page.page_url, &pairs)
+}
+
+fn address(url: &str, pairs: &[(&str, &str)]) -> String {
+    let pairs = pairs.iter();
     let query: Vec<String> = pairs
-        .into_iter()
         .map(|(name, value)| format!("{}={}", encoded(name), encoded(value)))
         .collect();
-    format!("{}?{}", plan.authorize_url, query.join("&"))
+    format!("{url}?{}", query.join("&"))
 }
 
 fn encoded(text: &str) -> String {
@@ -149,6 +215,9 @@ fn encoded(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use abi::open::Later;
+    use model_adapter_trait::Keyed;
+
     use super::*;
 
     fn way(id: &str, base: Option<&str>, entry: Entry) -> Way {
@@ -157,6 +226,7 @@ mod tests {
             brand: "Acme".to_owned(),
             base: base.map(str::to_owned),
             entry,
+            terms: Later::default(),
         }
     }
 
@@ -174,11 +244,15 @@ mod tests {
         }
     }
 
+    fn bearer() -> Keyed {
+        Keyed {
+            header: "authorization".to_owned(),
+            prefix: "Bearer ".to_owned(),
+        }
+    }
+
     fn keyed() -> Entry {
-        Entry::Key(model_adapter_trait::Keyed {
-            header: "x-api-key".to_owned(),
-            prefix: String::new(),
-        })
+        Entry::Key(bearer())
     }
 
     #[test]
@@ -215,8 +289,8 @@ mod tests {
             let tags: Vec<String> = tags.iter().map(|tag| (*tag).to_owned()).collect();
             let offered = PACK
                 .speech(&tags)
-                .saying(|| offered_way("acme", "Acme Inc", way));
-            offered.map(|offered| (offered.name, offered.plan))
+                .saying(|| way_to_add("acme", "Acme Inc", way, &tags));
+            offered.map(|offered| (offered.name.clone(), offered.signs_in()))
         };
         let subscription = way("acme", base, Entry::Plan(plan("https://acme.example/code")));
         let key = way("acme-key", base, keyed());
@@ -236,13 +310,85 @@ mod tests {
     #[test]
     fn a_way_no_person_takes_on_their_screen_is_not_offered_there() {
         assert_eq!(
-            offered_way("acme", "Acme", &way("server", None, Entry::Nothing)),
+            way_to_add("acme", "Acme", &way("server", None, Entry::Nothing), &[]),
             None
         );
         assert_eq!(
-            offered_way("acme", "Acme", &way("own", None, keyed())),
+            way_to_add("acme", "Acme", &way("own", None, keyed()), &[]),
             None
         );
+    }
+
+    fn at_an_address_of_ones_own(base: &str) -> Way {
+        let blank = model_adapter_trait::Blank {
+            name: "resource".to_owned(),
+            label: "Resource name".to_owned(),
+            example: "contoso-east".to_owned(),
+        };
+        let at = model_adapter_trait::KeyAt {
+            keyed: bearer(),
+            blanks: vec![Open::of(&blank)],
+        };
+        way("acme-cloud", Some(base), Entry::KeyAt(at))
+    }
+
+    #[test]
+    fn a_way_says_what_it_asks_beside_the_key_and_is_kept_from_who_could_not_take_it() {
+        let its_own = at_an_address_of_ones_own("https://{resource}.acme.example/v1");
+        let added = way_to_add("acme", "Acme", &its_own, &[]).unwrap();
+        let asked: Vec<String> = added.blanks().into_iter().map(|one| one.label).collect();
+        assert_eq!(
+            (added.gives, asked),
+            (Gives::Key, vec!["Resource name".to_owned()])
+        );
+        assert_eq!(added.offered(), None);
+        for unlike in [
+            "https://{another}.acme.example/v1",
+            "http://127.0.0.1/{resource}",
+        ] {
+            let way = at_an_address_of_ones_own(unlike);
+            assert_eq!(way_to_add("acme", "Acme", &way, &[]), None, "{unlike}");
+        }
+    }
+
+    #[test]
+    fn terms_are_said_in_the_language_of_whoever_is_held_to_them() {
+        let said = |languages: &[&str], terms: &[(&str, &str)]| {
+            let of = |(language, says): &(&str, &str)| (language.to_string(), says.to_string());
+            let mut key = way("acme-key", Some("https://acme.example"), keyed());
+            key.terms = Later(terms.iter().map(of).collect());
+            let languages: Vec<String> = languages.iter().map(|tag| tag.to_string()).collect();
+            way_to_add("acme", "Acme", &key, &languages).unwrap().terms
+        };
+        let terms = [("en", "for you alone"), ("ko", "본인만")];
+        assert_eq!(said(&["ko-KR", "en"], &terms).unwrap(), "본인만");
+        assert_eq!(said(&["ja"], &terms).unwrap(), "for you alone");
+        assert_eq!(said(&["ko"], &[]), None);
+    }
+
+    #[test]
+    fn a_page_that_hands_over_a_key_is_told_where_to_come_back_and_what_its_signer_drew() {
+        let page = KeyPage {
+            page_url: "https://acme.example/auth".to_owned(),
+            key_url: "https://acme.example/keys".to_owned(),
+            redirect_uri: "http://localhost:1456/callback".to_owned(),
+            keyed: bearer(),
+        };
+        assert_eq!(
+            key_page(&page, "the-challenge"),
+            "https://acme.example/auth?callback_url=http%3A%2F%2Flocalhost%3A1456%2Fcallback\
+             &code_challenge=the-challenge&code_challenge_method=S256"
+        );
+        let way = way("acme", Some("https://acme.example"), Entry::KeyPage(page));
+        let added = PACK
+            .speech(&[])
+            .saying(|| way_to_add("acme", "Acme", &way, &[]))
+            .unwrap();
+        assert_eq!(
+            (added.name.as_str(), added.gives),
+            ("Acme account", Gives::Account)
+        );
+        assert!(added.offered().is_some_and(|offered| offered.plan));
     }
 
     #[test]
@@ -255,10 +401,8 @@ mod tests {
              &code_challenge=the-challenge&code_challenge_method=S256&state=the%20state\
              &scope=openid%20email&originator=a%26b"
         );
-        assert!(comes_back_here(&here));
-        assert!(!comes_back_here(&plan("https://acme.example/code")));
-        assert!(!comes_back_here(&plan(
-            "http://localhost.acme.example/code"
-        )));
+        assert!(comes_back_here(&here.redirect_uri));
+        assert!(!comes_back_here("https://acme.example/code"));
+        assert!(!comes_back_here("http://localhost.acme.example/code"));
     }
 }

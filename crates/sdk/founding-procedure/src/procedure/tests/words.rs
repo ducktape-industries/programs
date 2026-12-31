@@ -35,11 +35,11 @@ fn foundings() -> Vec<Fake> {
             ..unpooled(vec![choose("later")])
         },
         Fake {
-            alone: Some(true),
+            alone: Some(Gives::Subscription),
             ..unpooled(vec![choose("acme"), choose("later")])
         },
         Fake {
-            alone: Some(false),
+            alone: Some(Gives::Key),
             ..unpooled(vec![choose("later")])
         },
         Fake {

@@ -122,7 +122,7 @@ fn a_provider_named_by_the_program_that_adapts_it_is_kept_by_its_word() {
     assert_eq!(accounts_of(model_adapter_openai::PROGRAM), its_word);
     assert_eq!(accounts_of(openai::PROVIDER), its_word);
     assert_eq!(accounts_of(files::PROGRAM), None);
-    let name = model_adapter_openai::ModelAdapterOpenai::about().name;
+    let name = model_adapter_openai::ModelAdapterOpenai.about().name;
     for named in [model_adapter_openai::PROGRAM, openai::PROVIDER] {
         assert_eq!(crate::model_program::called(&ctx, named), name);
     }

@@ -94,7 +94,7 @@ const MOVES: &[Moved] = &[
                 ),
                 (files::PROGRAM, tooled::<files::Files>()),
                 (PROGRAM, packed::<Harness>()),
-                ("fresh", packed::<chat::Chat>()),
+                ("fresh", packed::<Egress>()),
             ];
             listed(&world.chain, &codes);
         },

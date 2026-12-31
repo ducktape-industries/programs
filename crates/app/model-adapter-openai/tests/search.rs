@@ -1,10 +1,10 @@
 //! OpenAI's hosted search: the request that asks for it, the evidence it returns, and how the
 //! conversation goes on from it.
 use model_adapter_openai::ModelAdapterOpenai as OpenAi;
-use model_adapter_openai::wire::{self as codex, Fold};
 use model_adapter_trait::Adapter;
 use model_adapter_trait::events::Fold as _;
 use model_wire::{Block, Event, Lane, Message, Request, ServerTool, Stop, Target, Tool, UserBlock};
+use openai_responses::{self as codex, Fold};
 use serde_json::{Value, json};
 
 fn request() -> Request {
@@ -34,7 +34,7 @@ fn lane() -> Lane {
 }
 
 fn reply(items: &[Value]) -> model_wire::Reply {
-    let mut fold = Fold::begun("gpt-test");
+    let mut fold = Fold::begun(Lane::of(codex::PROVIDER, "gpt-test"));
     let mut events = Vec::new();
     for (index, item) in items.iter().enumerate() {
         events.extend(
@@ -174,7 +174,7 @@ fn search_actions_and_optional_metadata_survive_without_becoming_client_calls() 
     };
     let words = blocks
         .iter()
-        .filter_map(|block| OpenAi::plain(block).words)
+        .filter_map(|block| OpenAi.plain(block).words)
         .collect::<Vec<_>>()
         .join("\n");
     for detail in ["a, b", "https://example.org", "word"] {
@@ -186,7 +186,7 @@ fn search_actions_and_optional_metadata_survive_without_becoming_client_calls() 
 #[test]
 fn what_openai_searched_and_cited_reads_as_words_to_anyone_else() {
     let reply = reply(&[search(json!({"type":"search", "query":"news"})), cited()]);
-    let plain = reply.said.iter().map(OpenAi::plain);
+    let plain = reply.said.iter().map(|block| OpenAi.plain(block));
     let words: Vec<String> = plain.filter_map(|plain| plain.words).collect();
     let words = words.join("\n");
     assert!(words.contains("news"), "{words}");

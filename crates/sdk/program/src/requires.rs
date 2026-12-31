@@ -141,7 +141,7 @@ pub fn of<P: Program>() -> Stated {
         );
     }
     Stated {
-        id: Some(P::NAME.to_owned()),
+        id: P::RUNS_AS.map(str::to_owned),
         programs: owned(P::REQUIRES.programs),
         roles: owned(P::REQUIRES.roles),
         halo: P::REQUIRES.halo.map(|halo| StatedHalo {

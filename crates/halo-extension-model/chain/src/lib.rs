@@ -361,6 +361,7 @@ impl Program for Model {
     Queued(ctx, request) => halo_queue::queued(ctx, &request.page),
     Ways(ctx, request) => ways::ways(ctx, &[], &request.page),
     WaysIn(ctx, request) => ways::ways(ctx, &request.languages, &request.page),
+    WaysToAdd(ctx, request) => ways::to_add(ctx, &request.languages, &request.page),
     LinkGlances(ctx, ask::LinkGlances(asked)) => {
         store::glance::answer(ctx, asked, |path| glance(ctx, path))
     },

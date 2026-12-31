@@ -248,7 +248,7 @@ fn what_an_asker_has_to_know_of_a_provider_is_what_its_adapter_says() {
         };
         known.map(|known| known.read().unwrap())
     };
-    let said = model_adapter_anthropic::ModelAdapterAnthropic::about();
+    let said = model_adapter_anthropic::ModelAdapterAnthropic.about();
     let known = knows("anthropic").expect("its adapter is here");
     assert_eq!(known.remembers, said.remembers);
     assert_eq!(known.name.0, Some(said.name));

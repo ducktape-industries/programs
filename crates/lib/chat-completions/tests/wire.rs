@@ -1,8 +1,8 @@
-//! A server of chat completions with a way of its own for each thing one may have: words, reasoning, a call
-//! of a tool in pieces, usage after the reason it stopped, a refusal and a stream cut short; what a
-//! conversation is asked as; and what the server says of its model.
-use chat_completions::wire::{self, Wrong};
-use chat_completions::{Server, wire::Fold};
+//! A server of chat completions: words, reasoning, a call of a tool in pieces, usage after the reason it
+//! stopped, a refusal and a stream cut short, each in every way a server has of saying it; what a
+//! conversation is asked as; and what the server says of its models.
+use chat_completions::wire::{self, Fold};
+use chat_completions::{Reasoning, Server};
 use harness_contract::{Flow, Partial, Wire};
 use model_adapter_trait::events::Fold as _;
 use model_adapter_trait::summary::{Metered, Summing};
@@ -15,21 +15,7 @@ use serde_json::{Value, json};
 
 const MODEL: &str = "cadence-9b";
 
-enum Desk {}
-
-impl Server for Desk {
-    const PROVIDER: &'static str = "desk";
-    const NAME: &'static str = "Desk";
-    const REASONING: &'static str = "thought";
-
-    fn window(row: &Value, _: &[Value]) -> Option<u64> {
-        row["holds"].as_u64()
-    }
-
-    fn class(wrong: &Wrong) -> Option<Class> {
-        wrong.says(&["too long"]).then_some(Class::Overflow)
-    }
-}
+const DESK: Server = Server::own("desk", "Desk", |_| Reasoning::Sent("reasoning_content"));
 
 fn chunk(delta: Value, finish: Option<&str>) -> Value {
     json!({
@@ -54,7 +40,7 @@ fn used(prompt: u64, cached: u64, output: u64) -> Value {
 }
 
 fn heard(chunks: &[Value], done: bool) -> Vec<Event> {
-    let mut fold = Fold::<Desk>::begun(MODEL);
+    let mut fold = Fold::begun(Lane::of("desk", MODEL));
     let lines = chunks.iter().map(Value::to_string);
     let mut events: Vec<Event> = lines.flat_map(|line| fold.event(&line)).collect();
     match done {
@@ -89,7 +75,7 @@ fn piece(index: u64, id: Option<&str>, arguments: &str) -> Value {
 }
 
 fn call(ask: Ask, request: &Request) -> Call {
-    match chat_completions::write::<Desk>(ask, request.clone()) {
+    match DESK.write(ask, request.clone()) {
         Ok(Said::Call(call)) => call,
         Ok(Said::Known(_)) => panic!("nothing is known of it unasked"),
         Err(failure) => panic!("it can be asked: {}", failure.message),
@@ -101,7 +87,7 @@ fn read(ask: Ask, status: u16, body: &str) -> Told {
         base: "http://127.0.0.1:8080".into(),
         signed_in: false,
     };
-    chat_completions::read::<Desk>(Answer {
+    DESK.read(Answer {
         ask,
         account,
         status,
@@ -140,8 +126,8 @@ fn reasoning_words_and_a_call_in_pieces_fold_into_one_reply() {
     let events = heard(
         &[
             chunk(json!({ "role": "assistant", "content": null }), None),
-            chunk(json!({ "thought": "Look " }), None),
-            chunk(json!({ "thought": "first." }), None),
+            chunk(json!({ "reasoning_content": "Look " }), None),
+            chunk(json!({ "reasoning_content": "first." }), None),
             chunk(json!({ "content": "Reading." }), None),
             chunk(named, None),
             chunk(more, None),
@@ -199,7 +185,7 @@ fn a_call_ends_as_the_next_block_opens_and_harness_runs_each_once() {
                 None,
             ),
             chunk(
-                json!({ "thought": "Then b.", "tool_calls": [piece(0, None, "\"/a\"}")] }),
+                json!({ "reasoning_content": "Then b.", "tool_calls": [piece(0, None, "\"/a\"}")] }),
                 None,
             ),
             chunk(
@@ -361,7 +347,7 @@ fn a_conversation_goes_out_as_chat_messages() {
         messages: conversation(),
         ..Request::default()
     };
-    let body = wire::body::<Desk>(&asked);
+    let body = wire::body(&DESK, &asked);
     let picture =
         json!({ "type": "image_url", "image_url": { "url": "data:image/png;base64,AAAA" } });
     let function = json!({ "name": "files_read", "arguments": "{}" });
@@ -385,7 +371,7 @@ fn a_conversation_goes_out_as_chat_messages() {
             {
                 "role": "assistant",
                 "content": "Reading.",
-                "thought": "Look first.",
+                "reasoning_content": "Look first.",
                 "tool_calls": [{ "id": "call-a", "type": "function", "function": function }],
             },
             {
@@ -415,7 +401,7 @@ fn a_summary_is_told_to_the_model_so_that_somebody_always_asks() {
             messages,
             ..Request::default()
         };
-        let messages = wire::body::<Desk>(&asked)["messages"].clone();
+        let messages = wire::body(&DESK, &asked)["messages"].clone();
         let messages = messages.as_array().unwrap().iter();
         let messages = messages.map(|message| {
             let role = message["role"].as_str().unwrap().to_owned();
@@ -466,9 +452,9 @@ fn a_model_with_tools_is_never_kept_from_thinking() {
         messages: vec![says("hi")],
         ..Request::default()
     };
-    assert_eq!(wire::body::<Desk>(&asked)["reasoning_effort"], "none");
+    assert_eq!(wire::body(&DESK, &asked)["reasoning_effort"], "none");
     asked.tools = vec![tool("files_read")];
-    assert!(wire::body::<Desk>(&asked).get("reasoning_effort").is_none());
+    assert!(wire::body(&DESK, &asked).get("reasoning_effort").is_none());
 }
 
 #[test]
@@ -502,7 +488,7 @@ fn a_turn_tells_the_tools_as_they_stand_now() {
 #[test]
 fn the_server_says_its_models_and_a_name_it_does_not_know_is_told() {
     let listed = json!({ "object": "list", "data": [
-        { "id": MODEL, "object": "model", "holds": 131_072 },
+        { "id": MODEL, "object": "model", "max_model_len": 131_072 },
     ]});
     let listed = listed.to_string();
     let Told::Models(models) = read(Ask::Models, 200, &listed) else {
@@ -522,7 +508,7 @@ fn the_server_says_its_models_and_a_name_it_does_not_know_is_told() {
     let other = failure(read(named("cadence-70b"), 200, &listed));
     assert!(other.message.contains(MODEL), "{}", other.message);
     assert_eq!(other.class, Class::Provider);
-    let unread = failure(read(Ask::Models, 200, "[]"));
+    let unread = failure(read(Ask::Models, 200, "{}"));
     assert_eq!(unread.class, Class::Wire);
 }
 
@@ -533,9 +519,9 @@ fn a_refusal_is_told_in_the_servers_words_and_read_as_what_harness_acts_on() {
     let cases = [
         (
             400,
-            error("It is TOO long"),
+            error("The prompt is TOO long"),
             Class::Overflow,
-            "It is TOO long",
+            "The prompt is TOO long",
         ),
         (
             400,
@@ -576,7 +562,7 @@ fn a_summary_is_a_turn_without_tools_and_counts_what_the_server_said() {
     assert!(body.get("tools").is_none());
     let words = json!("Read it.\n\nKeep the names.");
     assert_eq!(body["messages"][0]["content"], words);
-    let mut summing = Summing::<Fold<Desk>>::begun(MODEL);
+    let mut summing = Summing::<Fold>::begun(Lane::of("desk", MODEL));
     let chunks = [
         chunk(json!({ "content": "So far." }), None),
         chunk(json!({}), Some("stop")),
@@ -589,5 +575,180 @@ fn a_summary_is_a_turn_without_tools_and_counts_what_the_server_said() {
         panic!("one summary: {said:?}");
     };
     assert_eq!((summary.text.as_str(), summary.tokens), ("So far.", 3));
-    assert_eq!(Fold::<Desk>::begun(MODEL).used(), None);
+    assert_eq!(Fold::begun(Lane::of("desk", MODEL)).used(), None);
+}
+
+#[test]
+fn a_service_is_told_only_what_it_takes() {
+    let service = Server {
+        call_id: |id| id.replace('-', ""),
+        asks_for_usage: false,
+        ..Server::hosted("harbour", "Harbour")
+    };
+    let mut asked = Request {
+        model: MODEL.into(),
+        thinking: Some(Thinking::High),
+        max_tokens: 4096,
+        messages: conversation(),
+        ..Request::default()
+    };
+    let body = wire::body(&service, &asked);
+    assert!(body.get("stream_options").is_none());
+    assert!(body.get("reasoning_effort").is_none());
+    let messages = &body["messages"];
+    assert_eq!(messages[1]["tool_calls"][0]["id"], "calla");
+    assert_eq!(messages[2]["tool_call_id"], "calla");
+    let answered = &messages[1];
+    assert!(answered.get("reasoning_content").is_none());
+    asked.model = "openai/gpt-oss-120b".into();
+    asked.messages = vec![Message::Assistant {
+        lane: Lane::of("harbour", MODEL),
+        blocks: vec![Block::Text {
+            text: "Done.".into(),
+            citations: Vec::new(),
+        }],
+    }];
+    let body = wire::body(&service, &asked);
+    assert_eq!(body["reasoning_effort"], "high");
+    assert_eq!(body["max_completion_tokens"], 4096);
+    let answered = &body["messages"][0];
+    assert!(answered.get("reasoning_content").is_none());
+    asked.model = "maker/DeepSeek-V4-Pro".into();
+    let body = wire::body(&service, &asked);
+    assert_eq!(body["messages"][0]["reasoning_content"], "");
+}
+
+#[test]
+fn the_newest_release_of_the_line_offered_first_leads() {
+    let service = Server {
+        first: &["maker/kestrel-*9", "maker/kestrel-", "maker/heron"],
+        ..Server::hosted("harbour", "Harbour")
+    };
+    let rows = [
+        "other/owl-9",
+        "maker/heron-2",
+        "maker/kestrel-3-32b",
+        "maker/kestrel-3.8-flash",
+        "maker/kestrel-3.8",
+        "maker/kestrel-4-0709",
+        "maker/kestrel-3.10",
+        "maker/kestrel-2-9b",
+    ];
+    let mut rows: Vec<Value> = rows.iter().map(|id| json!({ "id": id })).collect();
+    rows.push(json!({ "id": "maker/kestrel-7-TTS" }));
+    let listed = json!(rows).to_string();
+    let offered = wire::offered(&service, listed.as_bytes()).unwrap();
+    let ids: Vec<&str> = offered.iter().map(|model| model.id.as_str()).collect();
+    let expected = [
+        "maker/kestrel-4-0709",
+        "maker/kestrel-2-9b",
+        "maker/kestrel-3.10",
+        "maker/kestrel-3.8",
+        "maker/kestrel-3.8-flash",
+        "maker/kestrel-3-32b",
+        "maker/heron-2",
+        "other/owl-9",
+    ];
+    assert_eq!(ids, expected);
+    let unlisted = wire::model(&service, listed.as_bytes(), "maker/new").unwrap();
+    assert_eq!(unlisted.window, None);
+}
+
+#[test]
+fn a_window_is_read_wherever_a_server_says_it() {
+    let rows = [
+        json!({ "id": MODEL, "meta": { "n_ctx": 8192 } }),
+        json!({ "id": MODEL, "context_length": 8192 }),
+        json!({ "id": MODEL, "context_window": 8192 }),
+        json!({ "id": MODEL, "max_context_length": 8192 }),
+        json!({ "id": MODEL, "limit": { "context": 8192 } }),
+        json!({ "id": MODEL, "providers": [{ "context_length": 8192 }] }),
+    ];
+    for row in rows {
+        let listed = json!({ "data": [row] }).to_string();
+        let model = wire::model(&DESK, listed.as_bytes(), MODEL).unwrap();
+        assert_eq!(model.window, Some(8192), "{listed}");
+    }
+    let base = json!({ "id": "cadence", "max_model_len": 4096 });
+    let tuned = json!({ "id": MODEL, "max_model_len": null, "parent": "cadence" });
+    let listed = json!({ "data": [base, tuned] }).to_string();
+    let model = wire::model(&DESK, listed.as_bytes(), MODEL).unwrap();
+    assert_eq!(model.window, Some(4096));
+}
+
+#[test]
+fn thoughts_and_words_that_come_as_parts_are_heard_as_any_others() {
+    let thinking = json!([{ "type": "text", "text": "Look first." }]);
+    let events = heard(
+        &[
+            chunk(
+                json!({ "content": [{ "type": "thinking", "thinking": thinking }] }),
+                None,
+            ),
+            chunk(
+                json!({ "content": [{ "type": "text", "text": "Do" }] }),
+                None,
+            ),
+            chunk(json!({ "content": "ne." }), Some("model_length")),
+        ],
+        true,
+    );
+    let Some(Event::Reply(reply)) = events.last() else {
+        panic!("it ends in a reply: {events:?}");
+    };
+    let said = [
+        Block::Reasoning {
+            text: "Look first.".into(),
+            sealed: None,
+        },
+        Block::Text {
+            text: "Done.".into(),
+            citations: Vec::new(),
+        },
+    ];
+    assert_eq!(reply.said, said);
+    assert_eq!(reply.stop, Stop::MaxTokens);
+}
+
+#[test]
+fn what_was_read_from_memory_is_counted_wherever_a_server_says_it() {
+    let used = [
+        json!({ "prompt_tokens": 9, "completion_tokens": 1, "prompt_cache_hit_tokens": 5 }),
+        json!({ "prompt_tokens": 9, "completion_tokens": 1, "cached_tokens": 5 }),
+    ];
+    for used in used {
+        let mut last = chunk(json!({ "content": "Done." }), Some("stop"));
+        last["usage"] = used;
+        let Some(Event::Reply(reply)) = heard(&[last], true).pop() else {
+            panic!("it ends in a reply");
+        };
+        assert_eq!((reply.usage.input, reply.usage.cache_read), (4, 5));
+    }
+}
+
+#[test]
+fn a_refusal_is_read_in_every_shape_a_server_gives_it() {
+    let shapes = [
+        json!({ "message": "No such model" }),
+        json!({ "detail": "No such model" }),
+        json!([{ "error": { "message": "No such model" } }]),
+        json!({ "error": [{ "message": "No such model" }] }),
+    ];
+    for shape in shapes {
+        let refused = wire::refused(404, &[], shape.to_string().as_bytes(), 0);
+        assert!(
+            refused.message.contains("No such model"),
+            "{shape}: {}",
+            refused.message
+        );
+        assert_eq!(refused.class, Class::Provider);
+    }
+    let wait = [("Retry-After".to_owned(), "30".to_owned())];
+    let busy = br#"{"error":{"message":"Too many tokens, please wait"}}"#;
+    let limited = wire::refused(429, &wait, busy, 100);
+    assert_eq!((limited.class, limited.reset), (Class::Limited, Some(130)));
+    assert_eq!(wire::refused(429, &[], busy, 100).class, Class::Overloaded);
+    let unknown = br#"{"code":"invalid-argument","error":"Incorrect API key provided: xa***"}"#;
+    assert!(wire::refuses_account(400, unknown));
+    assert!(!wire::refuses_account(400, busy));
 }

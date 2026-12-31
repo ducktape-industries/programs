@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, invalid, wrong_state};
 use abi::open::{Later, Open};
 use adapter_rule::Stands;
-use contract::address::{is_outside, origin, same_server};
+use contract::address::{is_at, is_outside, is_served_by, origin};
 use contract::{Adapter, AdapterOf, Chosen, Needs, WayIn};
 use identity_role::AsksAccount as _;
 use model_adapter_trait::{self as model_adapter, About, Entry, Way};
@@ -141,8 +141,8 @@ fn way_in(way: Way) -> WayIn {
 fn needs_of(entry: &Entry) -> Needs {
     match entry {
         Entry::Nothing => Needs::Nothing,
-        Entry::Key(_) => Needs::Key,
-        Entry::Plan(_) => Needs::SignIn,
+        Entry::Key(_) | Entry::KeyAt(_) => Needs::Key,
+        Entry::Plan(_) | Entry::KeyPage(_) => Needs::SignIn,
     }
 }
 
@@ -182,24 +182,37 @@ pub(crate) fn turned_on(
 }
 
 /// The provider an address is of, by the ways every adapter here says, for an account added without
-/// naming one.
+/// naming one: the one whose address it is, else the one whose server it is on.
 pub(crate) fn provider_at(ctx: &QueryCtx, base: &str) -> Result<String, Error> {
     let mut called = Vec::new();
     for provider in providers(ctx)? {
         let about = about(ctx, &provider)?;
-        for theirs in about.iter().flat_map(ways).filter_map(|way| way.base) {
-            if same_server(&theirs, base) {
-                return Ok(provider);
-            }
-            called.extend(origin(&theirs));
+        let theirs = about.iter().flat_map(ways).filter_map(|way| way.base);
+        called.extend(theirs.map(|theirs| (theirs, provider.clone())));
+    }
+    let who = |has: fn(&str, &str) -> bool| -> BTreeSet<&str> {
+        let theirs = called.iter().filter(|(theirs, _)| has(theirs, base));
+        theirs.map(|(_, provider)| provider.as_str()).collect()
+    };
+    let mut of = who(is_at);
+    if of.is_empty() {
+        of = who(is_served_by);
+    }
+    let mut of = of.into_iter();
+    match (of.next(), of.next()) {
+        (Some(provider), None) => Ok(provider.to_owned()),
+        (Some(one), Some(other)) => Err(invalid(format!(
+            "{base} is {one}'s and {other}'s alike: Join adds an account of the provider it names"
+        ))),
+        (None, _) => {
+            let called: BTreeSet<&str> = called.iter().map(|(theirs, _)| theirs.as_str()).collect();
+            let called: Vec<&str> = called.into_iter().collect();
+            Err(invalid(format!(
+                "{base} is no provider's: an account calls one of {}. Join adds an account of a server of your own",
+                called.join(", ")
+            )))
         }
     }
-    called.sort();
-    called.dedup();
-    Err(invalid(format!(
-        "{base} is no provider's: an account calls one of {}. Join adds an account of a server of your own",
-        called.join(", ")
-    )))
 }
 
 /// Refuses an account at an address its provider's adapter does not call: its key would go there. An
@@ -216,7 +229,7 @@ pub(crate) fn calls(ctx: &ExecCtx, provider: &str, base: &str, node: &[u8]) -> R
         )));
     }
     let theirs: Vec<&str> = ways.iter().filter_map(|way| way.base.as_deref()).collect();
-    let is_theirs = theirs.iter().any(|theirs| same_server(theirs, base));
+    let is_theirs = theirs.iter().any(|theirs| is_served_by(theirs, base));
     if is_theirs && is_outside(base) {
         return Ok(());
     }

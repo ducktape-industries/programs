@@ -420,7 +420,7 @@ enum Streaming {
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Fold {
-    asked: String,
+    lane: Lane,
     model: String,
     response: String,
     open: Option<(u64, Streaming)>,
@@ -434,9 +434,9 @@ pub struct Fold {
 impl events::Fold for Fold {
     type Said = Event;
 
-    fn begun(asked: &str) -> Fold {
+    fn begun(lane: Lane) -> Fold {
         Fold {
-            asked: asked.to_owned(),
+            lane,
             model: String::new(),
             response: String::new(),
             open: None,
@@ -696,12 +696,12 @@ impl Fold {
             None => (Usage::default(), None),
         };
         let model = match self.model.is_empty() {
-            true => self.asked.clone(),
+            true => self.lane.model.clone(),
             false => self.model.clone(),
         };
         Event::Reply(Reply {
             model,
-            lane: Lane::of(PROVIDER, &self.asked),
+            lane: self.lane.clone(),
             said,
             stop,
             usage,

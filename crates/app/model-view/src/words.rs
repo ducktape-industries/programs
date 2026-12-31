@@ -213,7 +213,7 @@ pub(crate) fn node(
 
 pub(crate) fn provider<'a>(
     provider: &str,
-    mut ways: impl Iterator<Item = &'a model_contract::sign_in::Offered>,
+    mut ways: impl Iterator<Item = &'a model_contract::sign_in::WayToAdd>,
 ) -> String {
     let offered = ways.find(|offered| offered.provider == provider);
     offered.map_or_else(

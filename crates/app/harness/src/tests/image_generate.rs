@@ -173,7 +173,10 @@ fn the_png_a_drawing_turn_answers_is_committed_as_the_agent() {
 
 fn openai_streams(events: &[Value]) -> Vec<Event> {
     let events: Vec<String> = events.iter().map(Value::to_string).collect();
-    crate::as_sent::told::<openai::Fold>("gpt-test", events.iter().map(String::as_str))
+    crate::as_sent::told::<openai::Fold>(
+        Lane::of(openai::PROVIDER, "gpt-test"),
+        events.iter().map(String::as_str),
+    )
 }
 
 fn openai_replies(items: &[Value]) -> Vec<Event> {

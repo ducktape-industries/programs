@@ -62,6 +62,7 @@ identity = { path = "../../system/identity" }
 # the programs the tests have call each provider
 model-adapter-anthropic = { path = "../../app/model-adapter-anthropic" }
 model-adapter-google = { path = "../../app/model-adapter-google" }
+model-adapter-hosted = { path = "../../app/model-adapter-hosted" }
 model-adapter-llamacpp = { path = "../../app/model-adapter-llamacpp" }
 model-adapter-openai = { path = "../../app/model-adapter-openai" }
 notifications-contract = { path = "../../app/attribution/contract" }

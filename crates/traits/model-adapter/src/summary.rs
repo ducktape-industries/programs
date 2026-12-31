@@ -1,7 +1,7 @@
 //! For a provider that has no way of its own to summarize a conversation: the summary asked as one more
 //! turn, and read off that turn's reply.
 use model_wire::{
-    Block, Class, Event, Failure, Message, Request, Stop, Summarized, SummaryEvent, Usage,
+    Block, Class, Event, Failure, Lane, Message, Request, Stop, Summarized, SummaryEvent, Usage,
     UserBlock,
 };
 use serde::{Deserialize, Serialize};
@@ -38,8 +38,8 @@ pub struct Summing<F>(F);
 impl<F: Metered> Fold for Summing<F> {
     type Said = SummaryEvent;
 
-    fn begun(model: &str) -> Summing<F> {
-        Summing(F::begun(model))
+    fn begun(lane: Lane) -> Summing<F> {
+        Summing(F::begun(lane))
     }
 
     fn event(&mut self, data: &str) -> Vec<SummaryEvent> {

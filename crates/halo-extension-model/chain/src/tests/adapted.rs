@@ -2,7 +2,7 @@
 //! else once an owner of the network turns on the code they read, until that code changes.
 use super::*;
 use abi::BlobId;
-use abi::open::Later;
+use abi::open::{Later, Open};
 use harness_provider_trait as provider;
 use model_adapter_llamacpp::{ModelAdapterLlamacpp as LlamaCpp, PROGRAM as LLAMACPP};
 use model_adapter_trait::Adapter as _;
@@ -24,8 +24,12 @@ mod nearby {
     model_adapter_trait::program!(AtItsUsualAddress, PROGRAM, "A test's.");
 
     impl Adapter for AtItsUsualAddress {
-        fn about() -> About {
-            let about = LlamaCpp::about();
+        fn under(_program: &str) -> Option<AtItsUsualAddress> {
+            Some(AtItsUsualAddress)
+        }
+
+        fn about(&self) -> About {
+            let about = LlamaCpp.about();
             let way = about.ways[0].read().expect("this build reads it");
             let named = Way {
                 base: Some(super::INSIDE.to_owned()),
@@ -37,16 +41,16 @@ mod nearby {
             }
         }
 
-        fn write(ask: Ask, account: Account, request: Request) -> Result<Said, Failure> {
-            LlamaCpp::write(ask, account, request)
+        fn write(&self, ask: Ask, account: Account, request: Request) -> Result<Said, Failure> {
+            LlamaCpp.write(ask, account, request)
         }
 
-        fn hear(piece: Piece) -> Heard {
-            LlamaCpp::hear(piece)
+        fn hear(&self, piece: Piece) -> Heard {
+            LlamaCpp.hear(piece)
         }
 
-        fn read(answer: Answer) -> Told {
-            LlamaCpp::read(answer)
+        fn read(&self, answer: Answer) -> Told {
+            LlamaCpp.read(answer)
         }
     }
 }
@@ -338,7 +342,7 @@ fn models_offers_the_keys_and_sign_ins_of_every_provider_and_adapters_also_a_ser
     );
     let said = adapters(&chain);
     let claude = said.iter().find(|one| one.provider == "anthropic").unwrap();
-    let about = model_adapter_anthropic::ModelAdapterAnthropic::about();
+    let about = model_adapter_anthropic::ModelAdapterAnthropic.about();
     assert_eq!(claude.product, Later(Some(about.product)));
     assert_eq!(claude.naming, Later(about.naming));
     let named: Vec<_> = said
@@ -353,6 +357,72 @@ fn models_offers_the_keys_and_sign_ins_of_every_provider_and_adapters_also_a_ser
         ("OpenAI", 2),
     ];
     assert_eq!(named, expected);
+}
+
+#[test]
+fn an_account_at_an_address_of_ones_own_is_offered_with_what_it_asks_and_let_in_there_alone() {
+    const AZURE: &str = "ducktape-industries/model-adapter-azure";
+    let mut chain = MockChain::founded(MockHost::roles());
+    seated(&mut chain);
+    chain.seat::<model_adapter_hosted::ModelAdapterHosted>(AZURE);
+    founded_with(&chain, &[AZURE]);
+    let languages = vec!["ko-KR".to_owned()];
+    let page = PageRequest::first(10);
+    let asked = Query::WaysToAdd { languages, page };
+    let Reply::WaysToAdd(ways) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("WaysToAdd answered in another shape");
+    };
+    let ways = ways.items.iter().filter_map(Open::read);
+    let azure = ways
+        .into_iter()
+        .find(|way| way.provider == "azure")
+        .unwrap();
+    assert_eq!(azure.name, "Azure OpenAI API 키");
+    assert_eq!(azure.blanks()[0].label, "Resource name");
+    assert!(azure.terms.is_some_and(|terms| !terms.is_ascii()));
+    let page = PageRequest::first(10);
+    let Reply::Ways(older) = chain.query(PROGRAM, &Query::Ways { page }).unwrap() else {
+        panic!("Ways answered in another shape");
+    };
+    assert!(older.items.iter().all(|way| way.provider != "azure"));
+
+    let at = |base: &str| join(&chain, OWNER_KEY, "azure", base, b"sealed");
+    let refused = at("https://contoso.openai.azure.com.evil.example/openai/v1").unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT, "{}", refused.message);
+    at("https://contoso.openai.azure.com/openai/v1").unwrap();
+}
+
+#[test]
+fn two_providers_on_one_server_each_get_the_accounts_of_their_own_address() {
+    const ZEN: &str = "ducktape-industries/model-adapter-opencode";
+    const GO: &str = "ducktape-industries/model-adapter-opencode-go";
+    let mut chain = MockChain::founded(MockHost::roles());
+    seated(&mut chain);
+    chain.seat::<model_adapter_hosted::ModelAdapterHosted>(ZEN);
+    chain.seat::<model_adapter_hosted::ModelAdapterHosted>(GO);
+    founded_with(&chain, &[ZEN, GO]);
+    let add = |name: &str, base: &str| {
+        let op = Op::Add {
+            node: NODE.to_vec(),
+            name: name.into(),
+            base: base.into(),
+            kind: Kind::Key,
+            sealed: b"sealed".to_vec(),
+        };
+        chain.submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &op)
+    };
+    add("zen", "https://opencode.ai/inference").unwrap();
+    add("go", "https://opencode.ai/inference/go").unwrap();
+    let kept = held(&chain).into_iter();
+    let kept: Vec<_> = kept.map(|kept| (kept.name, kept.provider)).collect();
+    assert_eq!(kept.len(), 2, "{kept:?}");
+    for (name, provider) in [("zen", "opencode"), ("go", "opencode-go")] {
+        assert!(kept.contains(&(name.into(), provider.into())), "{kept:?}");
+    }
+
+    let refused = add("either", "https://opencode.ai").unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT, "{}", refused.message);
+    assert!(refused.message.contains("Join"), "{}", refused.message);
 }
 
 #[test]

@@ -2,7 +2,8 @@
 //! ops and queries, one list every agent's system prompt carries, built again when what runs moves;
 //! with it, which of them find what they keep by a text, for `network_search` to ask. A program's
 //! line is read in a run of its own, so neither how many run nor one that is too much to read keeps a
-//! question from being asked.
+//! question from being asked. What several say word for word, as one code that runs under many names
+//! does, stands once, after all their names.
 use std::collections::BTreeMap;
 
 use ::program::{BlobId, Error, ExecCtx, QueryCtx};
@@ -73,14 +74,18 @@ pub(crate) fn told(
     }
     let read_by = own_code(ctx)?;
     let mut lines: BTreeMap<String, Line> = LINES.all(ctx)?.into_iter().collect();
-    let mut told = vec![OPENING.to_owned()];
+    let mut told: Vec<(String, String)> = Vec::new();
     let mut finders = Vec::new();
     let mut unread = Vec::new();
     for (program, code) in roster {
         let line = lines.remove(program);
         match line.filter(|line| line.code == *code && line.read_by == read_by) {
             Some(line) => {
-                told.push(line.said);
+                let (named, says) = line.said.split_once(": ").unwrap_or_default();
+                match told.iter_mut().find(|(_, others)| others == says) {
+                    Some((names, _)) => names.push_str(&format!(", {program}")),
+                    None => told.push((named.to_owned(), says.to_owned())),
+                }
                 finders.extend(line.finder);
             }
             None => unread.push((program.clone(), *code)),
@@ -93,7 +98,10 @@ pub(crate) fn told(
     for program_that_left in lines.keys() {
         LINES.remove(ctx, program_that_left);
     }
-    let text = told.join("\n");
+    let lines = told
+        .iter()
+        .map(|(names, says)| format!("\n{names}: {says}"));
+    let text = OPENING.to_owned() + &lines.collect::<String>();
     let listed = Listed {
         roster: roster.to_vec(),
         text: text.clone(),

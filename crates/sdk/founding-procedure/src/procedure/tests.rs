@@ -18,6 +18,7 @@ use borsh_json::Interface;
 use crosspond_contract as crosspond;
 use halo_contract as halo;
 use identity_contract as identity;
+use model_contract::sign_in::{Blank, Gives, WayToAdd};
 use model_wire::naming::Naming;
 use ownership_contract as ownership;
 use release_contract as release;
@@ -186,7 +187,7 @@ struct Fake {
     unpooled: bool,
     packs_web: bool,
     way: &'static str,
-    alone: Option<bool>,
+    alone: Option<Gives>,
     said: RefCell<VecDeque<Reply>>,
     refuses: Option<&'static str>,
     vote_refused: Option<&'static str>,
@@ -198,6 +199,11 @@ struct Fake {
     halo: Knows,
     /// From before an agent's settings could name an adapter.
     has_an_older_harness: bool,
+    /// From before it told of its adapters, let an account name its provider, or knew a way that asks for
+    /// more than a key.
+    has_an_older_model: bool,
+    /// Whether Acme's way asks where the founder's own server stands.
+    asks_where: bool,
     coordinators: Vec<halo::Coordinator>,
     /// From before a network was found by its link.
     has_an_older_halo: bool,
@@ -346,6 +352,41 @@ fn decoded<T: BorshDeserialize>(bytes: &[u8]) -> T {
 }
 
 impl Fake {
+    /// What model offers, in the first of `languages`.
+    fn ways(&self, languages: &[String]) -> Vec<WayToAdd> {
+        let korean = languages == ["ko"];
+        assert_eq!(korean, self.language == "ko");
+        let said = |english: &str, other: &str| match korean {
+            true => other.to_owned(),
+            false => english.to_owned(),
+        };
+        let resource = Blank {
+            name: "resource".into(),
+            label: "Resource name".into(),
+            example: "contoso-west".into(),
+        };
+        let blanks = self.asks_where.then(|| Open::of(&resource));
+        let way = |name: &str, way: &str, gives: Gives| WayToAdd {
+            provider: name.to_lowercase(),
+            provider_name: name.into(),
+            way: way.into(),
+            name: said(way, &format!("{way} 계정")),
+            gives,
+            terms: (gives != Gives::Key)
+                .then(|| said(TERMS, "제공자가 보낸 말을 검토할 수 있습니다.")),
+            blanks: blanks.iter().cloned().collect(),
+        };
+        match self.alone {
+            Some(gives) => vec![way("Acme", "acme-way", gives)],
+            None => vec![
+                way("Anthropic", "claude", Gives::Subscription),
+                way("Anthropic", "anthropic-key", Gives::Key),
+                way("OpenAI", "chatgpt", Gives::Subscription),
+                way("OpenAI", "openai-key", Gives::Key),
+            ],
+        }
+    }
+
     fn read(&self, program: &str, f: impl FnOnce(&Interface) -> String) -> String {
         let mut interfaces = self.interfaces.borrow_mut();
         let read = (interfaces.entry(program.to_owned())).or_insert_with(|| interface(program));
@@ -550,33 +591,24 @@ impl Fake {
                     };
                     abi::encode(&model::Reply::Adapters(page))
                 }
-                model::Query::WaysIn { languages, .. } => {
-                    let korean = languages == ["ko"];
-                    assert_eq!(korean, self.language == "ko");
-                    let said = |english: &str, other: &str| match korean {
-                        true => other.to_owned(),
-                        false => english.to_owned(),
-                    };
-                    let way = |name: &str, way: &str, plan: bool| model::sign_in::Offered {
-                        provider: name.to_lowercase(),
-                        provider_name: name.into(),
-                        way: way.into(),
-                        name: said(way, &format!("{way} 계정")),
-                        plan,
-                        terms: plan.then(|| said(TERMS, "제공자가 보낸 말을 검토할 수 있습니다.")),
-                    };
-                    let items = match self.alone {
-                        Some(plan) => vec![way("Acme", "acme-way", plan)],
-                        None => vec![
-                            way("Anthropic", "claude", true),
-                            way("Anthropic", "anthropic-key", false),
-                            way("OpenAI", "chatgpt", true),
-                            way("OpenAI", "openai-key", false),
-                        ],
-                    };
+                model::Query::WaysToAdd { languages, .. } => {
+                    let items = self.ways(&languages).iter().map(Open::of).collect();
                     let page = model::PageResponse {
                         height: 1,
                         items,
+                        next: None,
+                    };
+                    abi::encode(&model::Reply::WaysToAdd(page))
+                }
+                model::Query::WaysIn { languages, .. } => {
+                    assert!(
+                        self.has_an_older_model,
+                        "a newer one is asked for WaysToAdd"
+                    );
+                    let ways = self.ways(&languages).into_iter();
+                    let page = model::PageResponse {
+                        height: 1,
+                        items: ways.filter_map(WayToAdd::offered).collect(),
                         next: None,
                     };
                     abi::encode(&model::Reply::WaysIn(page))
@@ -819,8 +851,20 @@ impl Fake {
             model::PROGRAM => {
                 match decoded::<model::Op>(op) {
                     model::Op::Add { node, name, .. } => {
+                        assert!(self.has_an_older_model, "a newer one is told the provider");
                         assert_eq!(node, HALO);
                         chain.added.push(name);
+                    }
+                    model::Op::Join {
+                        provider,
+                        node,
+                        name,
+                        label: None,
+                        ..
+                    } => {
+                        assert!(!self.has_an_older_model, "an older one knows no Join");
+                        assert_eq!(node, HALO);
+                        chain.added.push(format!("{provider}/{name}"));
                     }
                     model::Op::AskUsage => match chain.account {
                         Some(model::Availability::NeedsUsage { .. }) => (),
@@ -1091,6 +1135,17 @@ impl Port for Fake {
                 if self.has_an_older_harness
                     && program == harness::PROGRAM
                     && matches!(decoded(&query), harness::Query::AccountsOf { .. }) =>
+            {
+                let refusal = Refusal::new(abi::reason::INVALID_INPUT, "no such query");
+                Answer::Queried(Err(refusal))
+            }
+            Request::Query { program, query }
+                if self.has_an_older_model
+                    && program == model::PROGRAM
+                    && matches!(
+                        decoded(&query),
+                        model::Query::WaysToAdd { .. } | model::Query::Adapters { .. }
+                    ) =>
             {
                 let refusal = Refusal::new(abi::reason::INVALID_INPUT, "no such query");
                 Answer::Queried(Err(refusal))
@@ -1496,11 +1551,11 @@ fn a_network_with_no_model_account_signs_one_in_with_a_key_and_goes_on() {
         })
         .collect();
     assert_eq!(kinds, ["choose", "choose", "secret"]);
-    assert_eq!(fake.chain.borrow().added, ["anthropic-key"]);
+    assert_eq!(fake.chain.borrow().added, [KEY]);
     assert_eq!(
         ops(&fake, model::PROGRAM),
         [
-            "ducktape-industries/model Add",
+            "ducktape-industries/model Join",
             "ducktape-industries/model AskUsage"
         ]
     );
@@ -1625,19 +1680,20 @@ fn the_products_are_asked_by_the_names_shown_and_one_pressed_shows_its_ways_and_
 
 #[test]
 fn a_product_with_one_way_opens_it_at_once_unless_it_has_terms_to_tell() {
-    let last = "Sign in: acme-way";
+    let signed_in = vec!["Sign in to Acme", "Sign in: acme-way"];
     let alone = [
-        (false, "API key", vec!["acme-way"]),
-        (true, "Subscription", vec!["Sign in to Acme", last]),
+        (Gives::Key, "API key", vec!["acme-way"]),
+        (Gives::Subscription, "Subscription", signed_in.clone()),
+        (Gives::Account, "Account", signed_in),
     ];
-    for (plan, takes, then) in alone {
-        let presses = match plan {
-            true => vec!["acme", "acme/acme-way", "later"],
-            false => vec!["acme", "later"],
+    for (gives, takes, then) in alone {
+        let presses = match gives {
+            Gives::Key => vec!["acme", "later"],
+            _ => vec!["acme", "acme/acme-way", "later"],
         };
         let fake = Fake {
             unpooled: true,
-            alone: Some(plan),
+            alone: Some(gives),
             said: RefCell::new(presses.into_iter().map(choose).collect()),
             ..Fake::default()
         };
@@ -1647,6 +1703,59 @@ fn a_product_with_one_way_opens_it_at_once_unless_it_has_terms_to_tell() {
         let asked = asked[1..].iter().map(|input| input.title.as_str());
         assert_eq!(asked.collect::<Vec<_>>(), then);
     }
+}
+
+#[test]
+fn a_way_that_stands_at_the_founders_own_address_asks_for_it_before_the_key() {
+    let why = "no such resource";
+    let fake = Fake {
+        unpooled: true,
+        alone: Some(Gives::Key),
+        asks_where: true,
+        refuses: Some(why),
+        said: RefCell::new(VecDeque::from([
+            choose("acme"),
+            Reply::Text(" ".into()),
+            Reply::Text("contoso-east".into()),
+            Reply::Text("sk-example".into()),
+            choose("later"),
+        ])),
+        ..Fake::default()
+    };
+    run(&fake, new()).unwrap();
+    let asked = fake.asked.borrow();
+    let [_, first, unfilled, key, again] = asked.as_slice() else {
+        panic!("{asked:?}");
+    };
+    let text = |default: &str| InputKind::Text {
+        default: default.into(),
+    };
+    assert_eq!((&*first.title, &first.kind), ("Resource name", &text("")));
+    assert!(first.caption.contains("contoso-west"), "{}", first.caption);
+    assert_eq!(unfilled.title, "Resource name");
+    assert!(unfilled.caption.starts_with("Fill this in to go on."));
+    assert_eq!((&*key.title, &key.kind), ("acme-way", &InputKind::Secret));
+    assert_eq!(again.kind, text("contoso-east"));
+    assert!(again.caption.contains(why), "{}", again.caption);
+}
+
+#[test]
+fn an_older_model_offers_the_ways_it_has_and_is_told_no_provider() {
+    let fake = Fake {
+        unpooled: true,
+        has_an_older_model: true,
+        way: KEY,
+        ..Fake::default()
+    };
+    run(&fake, new()).unwrap();
+    let asked = fake.asked.borrow();
+    let both = "Subscription or API key";
+    assert_eq!(
+        offered(&asked[0])[1..],
+        [("anthropic", "Anthropic", both), ("openai", "OpenAI", both)]
+    );
+    assert_eq!(asked[2].kind, InputKind::Secret);
+    assert_eq!(fake.chain.borrow().added, ["anthropic-key"]);
 }
 
 #[test]
@@ -1713,7 +1822,7 @@ fn a_plan_sign_in_opens_its_page_and_takes_back_the_address_it_returns_to() {
     };
     assert!(url.starts_with("https://") && url.contains("state="));
     assert!(back.starts_with("http://"));
-    assert_eq!(fake.chain.borrow().added, ["chatgpt"]);
+    assert_eq!(fake.chain.borrow().added, ["openai/chatgpt"]);
 }
 
 #[test]
@@ -1857,7 +1966,7 @@ fn a_founding_taken_up_again_asks_anew_while_no_account_answers() {
         ..Fake::default()
     };
     run(&fake, new()).unwrap();
-    assert_eq!(fake.chain.borrow().added, ["anthropic-key"]);
+    assert_eq!(fake.chain.borrow().added, [KEY]);
     for action in [Action::Continue, Action::Retry] {
         fake.asked.borrow_mut().clear();
         fake.said.borrow_mut().push_back(choose("later"));

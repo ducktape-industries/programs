@@ -1,4 +1,8 @@
 {
+  "account": [
+    "{brand} account",
+    "{brand} 계정"
+  ],
   "account_answers": [
     "Answers from an AI account",
     "AI 계정 응답 횟수"

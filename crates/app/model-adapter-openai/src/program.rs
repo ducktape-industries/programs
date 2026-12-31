@@ -7,9 +7,10 @@ use model_adapter_trait::{
     Said, Told, Window, events, failed, json, tools,
 };
 use model_wire::{Block, Class, Failure, Request};
+use openai_responses as wire;
 use serde_json::Value;
 
-use crate::{PROGRAM, wire};
+use crate::PROGRAM;
 
 pub struct ModelAdapterOpenai;
 
@@ -89,11 +90,15 @@ fn read(answer: &Answer) -> Result<Told, Failure> {
 }
 
 impl Adapter for ModelAdapterOpenai {
-    fn about() -> About {
+    fn under(_program: &str) -> Option<ModelAdapterOpenai> {
+        Some(ModelAdapterOpenai)
+    }
+
+    fn about(&self) -> About {
         crate::about::about()
     }
 
-    fn write(ask: Ask, account: Account, request: Request) -> Result<Said, Failure> {
+    fn write(&self, ask: Ask, account: Account, request: Request) -> Result<Said, Failure> {
         match ask {
             Ask::Turn => Ok(turn(request)),
             Ask::Summary => Ok(turn(as_a_turn(request))),
@@ -112,14 +117,14 @@ impl Adapter for ModelAdapterOpenai {
         }
     }
 
-    fn hear(piece: Piece) -> Heard {
+    fn hear(&self, piece: Piece) -> Heard {
         match piece.ask {
-            Ask::Summary => events::heard::<Summing<wire::Fold>>(piece),
-            _ => events::heard::<wire::Fold>(piece),
+            Ask::Summary => events::heard::<Summing<wire::Fold>>(piece, wire::PROVIDER),
+            _ => events::heard::<wire::Fold>(piece, wire::PROVIDER),
         }
     }
 
-    fn read(answer: Answer) -> Told {
+    fn read(&self, answer: Answer) -> Told {
         if wire::refuses_account(answer.status) {
             let refused = wire::refused(answer.status, &[], &answer.body, 0);
             return Told::Refused(refused.message);
@@ -127,18 +132,18 @@ impl Adapter for ModelAdapterOpenai {
         read(&answer).unwrap_or_else(|failure| failed(&failure))
     }
 
-    fn limits(headers: Vec<(String, String)>) -> Vec<Window> {
+    fn limits(&self, headers: Vec<(String, String)>) -> Vec<Window> {
         wire::limits(&headers)
     }
 
-    fn plain(block: &Block) -> Plain {
+    fn plain(&self, block: &Block) -> Plain {
         Plain {
             words: wire::plain(block),
             answers: None,
         }
     }
 
-    fn draws(offered: Vec<Offered>, _asked: Option<String>) -> Result<String, String> {
+    fn draws(&self, offered: Vec<Offered>, _asked: Option<String>) -> Result<String, String> {
         wire::draws(&offered)
             .ok_or_else(|| "OpenAI ranks none of its models to draw with".to_owned())
     }

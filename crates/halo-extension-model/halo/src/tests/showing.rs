@@ -108,7 +108,12 @@ fn taken((provided, way): Key, provider: Option<(u16, &str)>, handed: Handed) ->
         SECRETS => match abi::decode(&call.payload).unwrap() {
             SecretAsk::Open { sealed } => {
                 let name = String::from_utf8(sealed).unwrap();
-                let account = crate::sign_in::keyed(provided, &way, name, KEY).unwrap();
+                let given = crate::sign_in::Key {
+                    name,
+                    key: KEY,
+                    blanks: &[],
+                };
+                let account = crate::sign_in::keyed(provided, &way, given).unwrap();
                 Ok(abi::encode(&owned(OWNER, account)))
             }
             SecretAsk::Get { .. } => Ok(abi::encode(&None::<Vec<u8>>)),

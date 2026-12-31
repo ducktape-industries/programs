@@ -28,6 +28,11 @@ pub trait Program {
     type Query: BorshSerialize + BorshDeserialize + Debug;
     type Reply: BorshSerialize + BorshDeserialize;
 
+    // The name its code says it is founded and published under. `None` for one code that runs under
+    // several names and reads in `Env::program` which one it is asked as: a founding's catalog then says
+    // which names those are (`runs`).
+    const RUNS_AS: Option<&'static str> = Some(Self::NAME);
+
     // Every table the program keeps (store's `Map::table`), `&[]` for one that keeps none: an
     // interface is written only of a program that says.
     const TABLES: &'static [crate::schema::Table] = crate::schema::UNSAID;

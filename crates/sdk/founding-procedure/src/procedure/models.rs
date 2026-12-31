@@ -5,7 +5,7 @@
 use abi::founding::{Action, Choice, Input, InputKind, Reply};
 use abi::open::Open;
 use awaits_contract::Ticket;
-use model_contract::sign_in::{Answer, Begun, DRAWN, Given, Offered, SEALING};
+use model_contract::sign_in::{Answer, Begun, Blank, DRAWN, Given, Gives, SEALING, WayToAdd};
 use model_contract::{Adapter, Availability, PROGRAM, PageRequest, UsageCheck};
 use model_wire::naming::{self, Model};
 use store::LISTED;
@@ -57,7 +57,28 @@ async fn pooled(port: &impl Port) -> Result<Vec<String>, Refused> {
     }
 }
 
-async fn ways(port: &impl Port) -> Result<Vec<Offered>, Refused> {
+async fn ways(port: &impl Port) -> Result<Vec<WayToAdd>, Refused> {
+    let mut ways = Vec::new();
+    let mut after = None;
+    loop {
+        let page = PageRequest { after, limit: None };
+        let ask = model_contract::ask::WaysToAdd {
+            languages: super::languages(),
+            page,
+        };
+        let Some(listed) = call::asked_where_known(port, PROGRAM, ask).await? else {
+            return ways_in(port).await;
+        };
+        ways.extend(listed.items.iter().filter_map(Open::read));
+        match listed.next {
+            Some(next) => after = Some(next),
+            None => return Ok(ways),
+        }
+    }
+}
+
+/// Of a model from before a way could ask for more than a key.
+async fn ways_in(port: &impl Port) -> Result<Vec<WayToAdd>, Refused> {
     let mut ways = Vec::new();
     let mut after = None;
     loop {
@@ -67,7 +88,7 @@ async fn ways(port: &impl Port) -> Result<Vec<Offered>, Refused> {
             page,
         };
         let listed = call::asked(port, PROGRAM, ask).await?;
-        ways.extend(listed.items);
+        ways.extend(listed.items.into_iter().map(WayToAdd::from));
         match listed.next {
             Some(next) => after = Some(next),
             None => return Ok(ways),
@@ -98,10 +119,10 @@ async fn adapters(port: &impl Port) -> Result<Vec<Adapter>, Refused> {
 struct Product {
     id: String,
     name: String,
-    ways: Vec<Offered>,
+    ways: Vec<WayToAdd>,
 }
 
-fn products(ways: Vec<Offered>, adapters: &[Adapter]) -> Vec<Product> {
+fn products(ways: Vec<WayToAdd>, adapters: &[Adapter]) -> Vec<Product> {
     let known_as = |provider: &str| {
         let adapter = adapters
             .iter()
@@ -127,12 +148,14 @@ fn products(ways: Vec<Offered>, adapters: &[Adapter]) -> Vec<Product> {
 
 impl Product {
     fn takes(&self) -> &'static str {
-        let plan = self.ways.iter().any(|way| way.plan);
-        let key = self.ways.iter().any(|way| !way.plan);
-        match (plan, key) {
-            (true, true) => say!(subscription_or_api_key),
-            (true, false) => say!(subscription),
-            (false, _) => say!(api_key),
+        let given = |gives| self.ways.iter().any(|way| way.gives == gives);
+        let key = given(Gives::Key);
+        match (given(Gives::Subscription), given(Gives::Account)) {
+            (true, _) if key => say!(subscription_or_api_key),
+            (true, _) => say!(subscription),
+            (false, true) if key => say!(account_or_api_key),
+            (false, true) => say!(account),
+            (false, false) => say!(api_key),
         }
     }
 
@@ -148,7 +171,7 @@ impl Product {
 enum At<'a> {
     Products,
     Ways(&'a Product),
-    Way(&'a Offered),
+    Way(&'a WayToAdd),
 }
 
 impl<'a> At<'a> {
@@ -161,7 +184,7 @@ impl<'a> At<'a> {
     }
 }
 
-fn id_of(way: &Offered) -> String {
+fn id_of(way: &WayToAdd) -> String {
     format!("{}/{}", way.provider, way.way)
 }
 
@@ -233,6 +256,42 @@ fn ways_of(product: &Product, refused: Option<Refused>) -> Input {
     }
 }
 
+/// What the founder wrote in the blanks of a way. Refused, they are asked again from the first, each
+/// holding what stood in it.
+#[derive(Default)]
+struct Written {
+    blanks: Vec<(String, String)>,
+    /// How many of them were written since.
+    since: usize,
+}
+
+impl Written {
+    fn next(&self, way: &WayToAdd) -> Option<Blank> {
+        way.blanks().into_iter().nth(self.since)
+    }
+
+    fn write(&mut self, blank: Blank, text: &str) {
+        let written = (blank.name, text.to_owned());
+        match self.blanks.get_mut(self.since) {
+            Some(before) => *before = written,
+            None => self.blanks.push(written),
+        }
+        self.since += 1;
+    }
+
+    fn asking(&self, blank: Blank, refused: Option<Refused>) -> Input {
+        let example = say!(blank_on_providers_page, example = blank.example);
+        let before = self.blanks.get(self.since);
+        Input {
+            title: blank.label,
+            caption: told([refused.as_deref(), Some(&example)]),
+            kind: InputKind::Text {
+                default: before.map(|(_, text)| text.clone()).unwrap_or_default(),
+            },
+        }
+    }
+}
+
 struct Asked {
     begun: Option<Begun>,
     input: Input,
@@ -246,11 +305,11 @@ impl Asked {
 
 async fn asking(
     port: &impl Port,
-    way: &Offered,
+    way: &WayToAdd,
     refused: Option<Refused>,
 ) -> Result<Asked, Refused> {
     let caption = |said: &str| told([refused.as_deref(), Some(said), way.terms.as_deref()]);
-    if !way.plan {
+    if !way.signs_in() {
         let input = Input {
             title: way.name.clone(),
             caption: caption(say!(node_keeps_the_key_sealed)),
@@ -288,7 +347,13 @@ async fn asking(
     })
 }
 
-fn given(owner: u64, way: &Offered, begun: Option<&Begun>, text: &str) -> Result<Given, Refused> {
+fn given(
+    owner: u64,
+    way: &WayToAdd,
+    begun: Option<&Begun>,
+    blanks: &[(String, String)],
+    text: &str,
+) -> Result<Given, Refused> {
     let (provider, name) = (way.provider.as_str(), way.way.as_str());
     if text.is_empty() {
         let missing = match begun {
@@ -301,13 +366,8 @@ fn given(owner: u64, way: &Offered, begun: Option<&Begun>, text: &str) -> Result
         let given = begun.given(owner, provider, name, name, text);
         return given.map_err(unsigned);
     }
-    Ok(Given::Key {
-        owner,
-        provider: provider.to_owned(),
-        way: name.to_owned(),
-        name: name.to_owned(),
-        key: text.to_owned(),
-    })
+    let blanks = blanks.to_vec();
+    Ok(Given::key(owner, provider, name, name, text, blanks))
 }
 
 fn unsigned(why: String) -> Refused {
@@ -317,7 +377,8 @@ fn unsigned(why: String) -> Refused {
 async fn sign_in(
     port: &impl Port,
     node: &[u8],
-    way: &Offered,
+    way: &WayToAdd,
+    names_providers: bool,
     given: Given,
     action: &Action,
 ) -> Result<Selected, Refused> {
@@ -330,12 +391,24 @@ async fn sign_in(
         Answer::Made { base, kind, sealed } => (base, kind, sealed),
         Answer::Failed(why) => return Err(unsigned(why)),
     };
-    let op = model_contract::Op::Add {
-        node: node.to_vec(),
-        name: way.way.clone(),
-        base,
-        kind,
-        sealed,
+    let (node, name) = (node.to_vec(), way.way.clone());
+    let op = match names_providers {
+        true => model_contract::Op::Join {
+            provider: way.provider.clone(),
+            node,
+            name,
+            base,
+            kind,
+            sealed,
+            label: None,
+        },
+        false => model_contract::Op::Add {
+            node,
+            name,
+            base,
+            kind,
+            sealed,
+        },
     };
     call::send(port, PROGRAM, &op).await?;
     ready(port, &way.provider, action).await?;
@@ -350,20 +423,32 @@ async fn signed_in(
     mut refused: Option<Refused>,
     action: &Action,
 ) -> Result<Option<Selected>, Refused> {
-    let products = products(ways(port).await?, &adapters(port).await?);
+    let adapters = adapters(port).await?;
+    // A model that tells of no adapters has no Join either: it finds the provider by the address.
+    let names_providers = !adapters.is_empty();
+    let products = products(ways(port).await?, &adapters);
     let mut at = At::Products;
+    let mut written = Written::default();
     loop {
+        let blank = match at {
+            At::Way(way) => written.next(way),
+            _ => None,
+        };
         let Asked { begun, input } = match at {
             At::Products => {
                 let held = !pooled(port).await?.is_empty();
                 Asked::plain(which(&products, held, works, refused.take()))
             }
             At::Ways(product) => Asked::plain(ways_of(product, refused.take())),
-            At::Way(way) => asking(port, way, refused.take()).await?,
+            At::Way(way) => match blank.clone() {
+                Some(blank) => Asked::plain(written.asking(blank, refused.take())),
+                None => asking(port, way, refused.take()).await?,
+            },
         };
         let (way, text) = match (call::answered(port, input).await?, at) {
             (Reply::Text(text), At::Way(way)) => (way, text),
             (Reply::Chosen(ids), _) => {
+                written = Written::default();
                 match ids.first().map(String::as_str) {
                     None => at = At::Products,
                     Some(LATER) => return Ok(None),
@@ -384,14 +469,22 @@ async fn signed_in(
             }
             _ => continue,
         };
-        let tried = match given(founder, way, begun.as_ref(), text.trim()) {
-            Ok(given) => sign_in(port, node, way, given, action).await,
+        if let Some(blank) = blank {
+            match text.trim() {
+                "" => refused = Some(say!(fill_this_in).to_owned()),
+                text => written.write(blank, text),
+            }
+            continue;
+        }
+        let tried = match given(founder, way, begun.as_ref(), &written.blanks, text.trim()) {
+            Ok(given) => sign_in(port, node, way, names_providers, given, action).await,
             Err(why) => Err(why),
         };
         match tried {
             Ok(model) => return Ok(Some(model)),
             Err(why) => refused = Some(why),
         }
+        written.since = 0;
     }
 }
 

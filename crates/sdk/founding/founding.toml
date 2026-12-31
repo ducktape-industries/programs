@@ -117,6 +117,110 @@ id = "ducktape-industries/model-adapter-google"
 code = "model-adapter-google.wasm"
 
 [[programs]]
+id = "ducktape-industries/model-adapter-amazon-bedrock"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-ant-ling"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-azure"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-baseten"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-cerebras"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-cloudflare"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-deepseek"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-fireworks"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-groq"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-huggingface"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-kimi-code"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-meta"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-minimax"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-mistral"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-moonshot"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-nvidia"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-opencode"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-opencode-go"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-openrouter"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-qwen"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-together"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-vercel"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-vertex-ai"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-xai"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-xiaomi"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-zai"
+code = "model-adapter-hosted.wasm"
+
+[[programs]]
 id = "ducktape-industries/workspace"
 code = "workspace.wasm"
 

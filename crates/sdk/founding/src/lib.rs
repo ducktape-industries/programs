@@ -8,11 +8,12 @@ pub mod anchors;
 mod derive;
 mod schema;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
 use halo_role::{Class, Founded, Genesis};
-use pack::catalog::{crate_of, offers};
+use pack::catalog::{Offer, offers};
 use pack::{Built, Interfaces, Source, View};
 use program::requires::Stated;
 
@@ -94,11 +95,11 @@ pub fn halo_lanes() -> Genesis {
 }
 
 pub fn stated() -> Result<Vec<(String, Stated)>> {
-    let states = |id: String| Some((id.clone(), requires(crate_of(&id))?));
+    let states = |offer: Offer| Some((offer.id.clone(), requires(offer.program())?));
     let programs = offers(CATALOG)?
         .into_iter()
         .filter(|offer| offer.view.is_none());
-    Ok(programs.filter_map(|offer| states(offer.id)).collect())
+    Ok(programs.filter_map(states).collect())
 }
 
 pub fn offered() -> Result<String> {
@@ -164,8 +165,8 @@ pub fn pack_offered(release: &Path, out: &Path, source: &Source) -> Result<()> {
     let here = offered.iter().filter(|offer| offer.packed.is_none());
     let programs = here
         .filter(|offer| offer.view.is_none())
-        .map(|offer| crate_of(&offer.id));
-    let every: Vec<&str> = programs.chain(VIEWS.iter().copied()).collect();
+        .map(Offer::program);
+    let every: BTreeSet<&str> = programs.chain(VIEWS.iter().copied()).collect();
     fs::create_dir_all(out)?;
     for name in every {
         let packed = pack(release, name, source)?;

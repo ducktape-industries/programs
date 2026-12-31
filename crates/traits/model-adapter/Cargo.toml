@@ -24,6 +24,8 @@ records = { path = "../../sdk/records" }
 
 [dev-dependencies]
 # tests/fit.rs holds the lane rule to what two real adapters are sent by it
+anthropic-messages = { path = "../../lib/anthropic-messages" }
 model-adapter-anthropic = { path = "../../app/model-adapter-anthropic" }
 model-adapter-openai = { path = "../../app/model-adapter-openai" }
+openai-responses = { path = "../../lib/openai-responses" }
 pack = { path = "../../sdk/pack" }

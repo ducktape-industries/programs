@@ -4,7 +4,6 @@
 //! model takes the turns of agents whose settings name it.
 mod about;
 mod program;
-pub mod wire;
 
 pub use model_adapter_anthropic_contract::*;
 pub use program::ModelAdapterAnthropic;

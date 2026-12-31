@@ -1,5 +1,6 @@
 //! What each question of the `model-adapter` trait is to Google: which call asks it, and how its answer
 //! reads.
+use gemini_generate as wire;
 use model_adapter_trait::summary::{Summing, as_a_turn};
 use model_adapter_trait::{
     About, Account, Adapter, Answer, Ask, Call, Heard, Method, Offered, Path, Piece, Plain, Said,
@@ -7,7 +8,7 @@ use model_adapter_trait::{
 };
 use model_wire::{Block, Class, Failure, Request};
 
-use crate::{PROGRAM, wire};
+use crate::PROGRAM;
 
 pub struct ModelAdapterGoogle;
 
@@ -67,11 +68,15 @@ fn read(answer: &Answer) -> Result<Told, Failure> {
 }
 
 impl Adapter for ModelAdapterGoogle {
-    fn about() -> About {
+    fn under(_program: &str) -> Option<ModelAdapterGoogle> {
+        Some(ModelAdapterGoogle)
+    }
+
+    fn about(&self) -> About {
         crate::about::about()
     }
 
-    fn write(ask: Ask, _account: Account, request: Request) -> Result<Said, Failure> {
+    fn write(&self, ask: Ask, _account: Account, request: Request) -> Result<Said, Failure> {
         match ask {
             Ask::Turn => Ok(turn(request)),
             Ask::Summary => Ok(turn(as_a_turn(request))),
@@ -84,14 +89,14 @@ impl Adapter for ModelAdapterGoogle {
         }
     }
 
-    fn hear(piece: Piece) -> Heard {
+    fn hear(&self, piece: Piece) -> Heard {
         match piece.ask {
-            Ask::Summary => events::heard::<Summing<wire::Fold>>(piece),
-            _ => events::heard::<wire::Fold>(piece),
+            Ask::Summary => events::heard::<Summing<wire::Fold>>(piece, wire::PROVIDER),
+            _ => events::heard::<wire::Fold>(piece, wire::PROVIDER),
         }
     }
 
-    fn read(answer: Answer) -> Told {
+    fn read(&self, answer: Answer) -> Told {
         if wire::refuses_account(answer.status, &answer.body) {
             let refused = wire::refused(answer.status, &[], &answer.body, 0);
             return Told::Refused(refused.message);
@@ -99,14 +104,14 @@ impl Adapter for ModelAdapterGoogle {
         read(&answer).unwrap_or_else(|failure| failed(&failure))
     }
 
-    fn plain(block: &Block) -> Plain {
+    fn plain(&self, block: &Block) -> Plain {
         Plain {
             words: wire::plain(block),
             answers: None,
         }
     }
 
-    fn draws(offered: Vec<Offered>, asked: Option<String>) -> Result<String, String> {
+    fn draws(&self, offered: Vec<Offered>, asked: Option<String>) -> Result<String, String> {
         let model = wire::draws(&offered, asked.as_deref());
         model.ok_or_else(|| "Google offers no model that draws".to_owned())
     }

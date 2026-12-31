@@ -94,10 +94,13 @@ acp-adapter-claude-code = { path = "../acp-adapter-claude-code" }
 acp-adapter-antigravity = { path = "../acp-adapter-antigravity" }
 halo-queue = { path = "../../lib/halo-queue" }
 # the programs that call each provider for model, which it asks what an account may be of
+anthropic-messages = { path = "../../lib/anthropic-messages" }
+gemini-generate = { path = "../../lib/gemini-generate" }
 model-adapter-anthropic = { path = "../model-adapter-anthropic" }
 model-adapter-google = { path = "../model-adapter-google" }
 model-adapter-openai = { path = "../model-adapter-openai" }
 model-adapter-trait = { path = "../../traits/model-adapter" }
+openai-responses = { path = "../../lib/openai-responses" }
 ownership = { path = "../../system/ownership" }
 access = { path = "../../system/access" }
 programs = { path = "../../system/programs" }

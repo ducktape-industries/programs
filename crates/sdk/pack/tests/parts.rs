@@ -386,6 +386,21 @@ fn what_runs_from_the_first_block_has_to_be_among_the_released_codes() {
 
     fs::write(released.join("bells/bell.wasm"), &code).unwrap();
     found(Some(&released)).unwrap();
+
+    let more = "[[programs]]\nid = \"bells/gong\"\nruns = \"bell\"\ntitle = \"Gong\"\nsummary = \"rings low\"\n";
+    let catalog = fs::read_to_string(config.join("catalog.toml")).unwrap() + more;
+    fs::write(config.join("catalog.toml"), catalog).unwrap();
+    fs::write(released.join("bells/gong.wasm"), &code).unwrap();
+    found(Some(&released)).unwrap();
+
+    let later = Source {
+        repo: "bells".into(),
+        commit: COMMIT.chars().rev().collect(),
+    };
+    let another = bell.pack(Some(&later)).unwrap();
+    fs::write(released.join("bells/gong.wasm"), another).unwrap();
+    let refused = found(Some(&released)).unwrap_err();
+    assert!(refused.to_string().contains("run one code"), "{refused}");
 }
 
 #[test]

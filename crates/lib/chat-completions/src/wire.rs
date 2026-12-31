@@ -1,83 +1,188 @@
 //! OpenAI's chat completions as the harness wire: a request as the body of one, the streamed chunks folded
 //! into harness events, a refusal read as a failure, and what a server says of the models it serves.
-use std::marker::PhantomData;
+use std::cmp::Reverse;
 
 use serde_json::{Value, json};
 
-use model_adapter_trait::events;
 use model_adapter_trait::summary::Metered;
+use model_adapter_trait::{events, header};
 use model_wire::{
     Block, Class, Event, Failure, Lane, Message, Model, Offered, PDF, Reply, Request, Shown, Stop,
     Thinking, Usage, UserBlock, page_words,
 };
 
-use crate::Server;
+use crate::{Reasoning, Server};
 
-pub const COMPLETIONS: &str = "/v1/chat/completions";
-pub const LISTED: &str = "/v1/models";
 const DONE: &str = "[DONE]";
 const MADE_ID: &str = "chat-call-";
 const UNREAD_PDF: &str = "[a PDF, which this model can't read]";
 const FAILED: &str = "Error: ";
+const RETRY_AFTER: &str = "retry-after";
+const NAMED: usize = 20;
+/// Where a delta holds what a model thought, by the servers there are.
+const THOUGHT: [&str; 2] = ["reasoning_content", "reasoning"];
+/// Where a row of a list says how many tokens a conversation may have.
+const WINDOWS: [&str; 7] = [
+    "/max_model_len",
+    "/meta/n_ctx",
+    "/context_length",
+    "/context_window",
+    "/max_context_length",
+    "/limit/context",
+    "/providers/0/context_length",
+];
+/// Where what an answer used says how much of it was read from memory.
+const CACHED: [&str; 3] = [
+    "/prompt_tokens_details/cached_tokens",
+    "/prompt_cache_hit_tokens",
+    "/cached_tokens",
+];
 
-fn rows<S: Server>(body: &[u8]) -> Result<Vec<Value>, Failure> {
-    let mut value: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
-    match value.get_mut("data").map(Value::take) {
-        Some(Value::Array(rows)) => Ok(rows),
-        _ => {
-            let why = format!("{} named no list of models that reads", S::NAME);
-            Err(Failure::new(Class::Wire, why))
-        }
+/// The rows of a list as OpenAI has them, in `data`, or of one that is the list itself.
+pub fn rows(listed: Value) -> Option<Vec<Value>> {
+    let rows = match listed {
+        Value::Object(mut listed) => listed.remove("data")?,
+        listed => listed,
+    };
+    match rows {
+        Value::Array(rows) => Some(rows),
+        _ => None,
     }
+}
+
+/// What a model does that is no conversation, as its name says it.
+const ELSEWISE: [&str; 14] = [
+    "embed",
+    "rerank",
+    "guard",
+    "safety",
+    "moderation",
+    "whisper",
+    "transcribe",
+    "speech",
+    "voice",
+    "tts",
+    "image",
+    "imagine",
+    "video",
+    "ocr",
+];
+
+/// Whether a row is of a model that converses, where the list says no more of it than its name. `others`
+/// are what else the server's models are for.
+pub fn converses(row: &Value, others: &[&str]) -> bool {
+    let id = id_of(row).unwrap_or_default().to_ascii_lowercase();
+    let mut elsewise = ELSEWISE.iter().chain(others);
+    !elsewise.any(|does| id.contains(does))
+}
+
+fn listed(server: &Server, body: &[u8]) -> Result<Vec<Value>, Failure> {
+    let listed = serde_json::from_slice(body).unwrap_or(Value::Null);
+    (server.rows)(listed).ok_or_else(|| {
+        let why = format!("{} named no list of models that reads", server.name);
+        Failure::new(Class::Wire, why)
+    })
 }
 
 fn id_of(row: &Value) -> Option<&str> {
     row["id"].as_str()
 }
 
-/// The models a server says it serves, by the names it gives them: a file's, or an alias.
-pub fn offered<S: Server>(body: &[u8]) -> Result<Vec<Offered>, Failure> {
-    let rows = rows::<S>(body)?;
-    let offered = rows.iter().filter_map(id_of).map(|id| Offered {
-        id: id.to_owned(),
-        name: id.to_owned(),
-        priority: None,
-        draws: false,
+/// The numbers in a model's name that say which release it is, up to one that counts something else: a
+/// date, or how many billion weights it has (`32b`).
+fn release(id: &str) -> Vec<u64> {
+    let ended = id.split_inclusive(|letter: char| !letter.is_ascii_digit());
+    let numbers = ended.filter_map(|piece| {
+        let digits = piece.trim_end_matches(|letter: char| !letter.is_ascii_digit());
+        let number: u64 = digits.parse().ok()?;
+        let counts = matches!(&piece[digits.len()..], "b" | "B" | "t" | "T" | "k" | "K");
+        Some(number).filter(|_| !counts).or(Some(u64::MAX))
     });
-    Ok(offered.collect())
+    numbers.take_while(|number| *number < 100).collect()
+}
+
+/// The models a server says it serves, by the names it gives them: a file's, an alias or a maker's. Those
+/// its adapter offers first come first, of each the newest release, and of one release the plainest name.
+pub fn offered(server: &Server, body: &[u8]) -> Result<Vec<Offered>, Failure> {
+    let rows = listed(server, body)?;
+    let talk = rows.iter().filter(|row| (server.talks)(row));
+    let mut offered: Vec<Offered> = talk
+        .filter_map(|row| {
+            let id = id_of(row)?;
+            let name = row["name"]
+                .as_str()
+                .or_else(|| row["display_name"].as_str());
+            Some(Offered {
+                id: id.to_owned(),
+                name: name
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or(id)
+                    .to_owned(),
+                priority: None,
+                draws: false,
+            })
+        })
+        .collect();
+    let mut first = Vec::new();
+    for named in server.first {
+        let (begins, holds) = named.split_once('*').unwrap_or((named, ""));
+        let (mut line, others): (Vec<_>, Vec<_>) = offered.into_iter().partition(|model| {
+            let rest = model.id.strip_prefix(begins);
+            rest.is_some_and(|rest| rest.contains(holds))
+        });
+        line.sort_by_key(|model| (Reverse(release(&model.id)), model.id.len()));
+        first.extend(line);
+        offered = others;
+    }
+    first.extend(offered);
+    Ok(first)
+}
+
+fn window(row: &Value, rows: &[Value]) -> Option<u64> {
+    let said = |row: &Value| {
+        let mut windows = WINDOWS.iter();
+        windows.find_map(|at| row.pointer(at)?.as_u64().filter(|tokens| *tokens > 0))
+    };
+    let loaded_over = || rows.iter().find(|other| other["id"] == row["parent"]);
+    said(row).or_else(|| said(loaded_over()?))
 }
 
 /// What a server says of one of its models. One that lacks it is told here, since some servers answer a
 /// call for a model they don't serve with the one they do.
-pub fn model<S: Server>(body: &[u8], name: &str) -> Result<Model, Failure> {
-    let rows = rows::<S>(body)?;
-    let Some(row) = rows.iter().find(|row| id_of(row) == Some(name)) else {
-        let served: Vec<&str> = rows.iter().filter_map(id_of).collect();
+pub fn model(server: &Server, body: &[u8], name: &str) -> Result<Model, Failure> {
+    let rows = listed(server, body)?;
+    let row = rows.iter().find(|row| id_of(row) == Some(name));
+    let is_lacking = row.is_none() && server.lists_all;
+    if is_lacking {
+        let served: Vec<&str> = rows.iter().filter_map(id_of).take(NAMED).collect();
         let why = format!(
             "this {} server has no model {name}: it has {}",
-            S::NAME,
+            server.name,
             served.join(", ")
         );
         return Err(Failure::new(Class::Provider, why));
-    };
+    }
     Ok(Model {
-        provider: S::PROVIDER.to_owned(),
-        window: S::window(row, &rows).filter(|tokens| *tokens > 0),
+        provider: server.provider.to_owned(),
+        window: row.and_then(|row| window(row, &rows)),
         pictures: None,
     })
 }
 
 /// How hard a model is told to think. One kept from thinking calls few of its tools right (4 of 24, and
 /// 24 of 24 where it thought), so with tools it is never told not to.
-fn effort(request: &Request, thinking: Thinking) -> Option<&'static str> {
-    match thinking {
-        Thinking::Off => request.tools.is_empty().then_some("none"),
-        Thinking::Low => Some("low"),
-        Thinking::Medium => Some("medium"),
-        Thinking::High => Some("high"),
-        Thinking::Xhigh => Some("xhigh"),
-        Thinking::Max => Some("max"),
-    }
+pub fn effort(request: &Request) -> Value {
+    let effort = match request.thinking {
+        None => return Value::Null,
+        Some(Thinking::Off) if !request.tools.is_empty() => return Value::Null,
+        Some(Thinking::Off) => "none",
+        Some(Thinking::Low) => "low",
+        Some(Thinking::Medium) => "medium",
+        Some(Thinking::High) => "high",
+        Some(Thinking::Xhigh) => "xhigh",
+        Some(Thinking::Max) => "max",
+    };
+    json!({ "reasoning_effort": effort })
 }
 
 enum Said {
@@ -116,7 +221,7 @@ fn user_message(said: Vec<Said>) -> Option<Value> {
     (!said.is_empty()).then(|| json!({ "role": "user", "content": content(said) }))
 }
 
-fn user_messages(mut said: Vec<Said>, blocks: &[UserBlock]) -> Vec<Value> {
+fn user_messages(server: &Server, mut said: Vec<Said>, blocks: &[UserBlock]) -> Vec<Value> {
     let mut messages = Vec::new();
     for block in blocks {
         match block {
@@ -144,7 +249,7 @@ fn user_messages(mut said: Vec<Said>, blocks: &[UserBlock]) -> Vec<Value> {
                 };
                 messages.push(json!({
                     "role": "tool",
-                    "tool_call_id": call,
+                    "tool_call_id": (server.call_id)(call),
                     "content": format!("{begins}{}", words.join("\n")),
                 }));
             }
@@ -164,7 +269,7 @@ fn summaries(blocks: &[Block]) -> impl Iterator<Item = Said> {
     })
 }
 
-fn assistant_message<S: Server>(blocks: &[Block]) -> Option<Value> {
+fn assistant_message(server: &Server, model: &str, blocks: &[Block]) -> Option<Value> {
     let mut said = Vec::new();
     let mut reasoning = Vec::new();
     let mut calls = Vec::new();
@@ -178,7 +283,7 @@ fn assistant_message<S: Server>(blocks: &[Block]) -> Option<Value> {
                     false => input.as_str(),
                 };
                 calls.push(json!({
-                    "id": id,
+                    "id": (server.call_id)(id),
                     "type": "function",
                     "function": { "name": name, "arguments": arguments },
                 }));
@@ -190,8 +295,12 @@ fn assistant_message<S: Server>(blocks: &[Block]) -> Option<Value> {
         return None;
     }
     let mut message = json!({ "role": "assistant", "content": said.join("\n\n") });
-    if !reasoning.is_empty() {
-        message[S::REASONING] = json!(reasoning.join("\n\n"));
+    match (server.reasoning)(model) {
+        Reasoning::Left => {}
+        Reasoning::Sent(_) if reasoning.is_empty() => {}
+        Reasoning::Sent(field) | Reasoning::Always(field) => {
+            message[field] = json!(reasoning.join("\n\n"));
+        }
     }
     if !calls.is_empty() {
         message["tool_calls"] = json!(calls);
@@ -199,7 +308,7 @@ fn assistant_message<S: Server>(blocks: &[Block]) -> Option<Value> {
     Some(message)
 }
 
-pub fn body<S: Server>(request: &Request) -> Value {
+pub fn body(server: &Server, request: &Request) -> Value {
     let system: Vec<&str> = (request.system.iter())
         .map(String::as_str)
         .filter(|text| !text.is_empty())
@@ -212,11 +321,12 @@ pub fn body<S: Server>(request: &Request) -> Value {
     for message in &request.messages {
         match message {
             Message::User { blocks } => {
-                messages.extend(user_messages(std::mem::take(&mut told), blocks));
+                let said = std::mem::take(&mut told);
+                messages.extend(user_messages(server, said, blocks));
             }
             Message::Assistant { blocks, .. } => {
                 told.extend(summaries(blocks));
-                if let Some(said) = assistant_message::<S>(blocks) {
+                if let Some(said) = assistant_message(server, &request.model, blocks) {
                     messages.extend(user_message(std::mem::take(&mut told)));
                     messages.push(said);
                 }
@@ -228,16 +338,17 @@ pub fn body<S: Server>(request: &Request) -> Value {
         "model": request.model,
         "messages": messages,
         "stream": true,
-        "stream_options": { "include_usage": true },
     });
-    if request.max_tokens > 0 {
-        body["max_tokens"] = json!(request.max_tokens);
+    if server.asks_for_usage {
+        body["stream_options"] = json!({ "include_usage": true });
     }
-    if let Some(effort) = request
-        .thinking
-        .and_then(|thinking| effort(request, thinking))
-    {
-        body["reasoning_effort"] = json!(effort);
+    if request.max_tokens > 0 {
+        body[server.length] = json!(request.max_tokens);
+    }
+    if let Value::Object(beside) = (server.says)(request) {
+        for (field, says) in beside {
+            body[field] = says;
+        }
     }
     if !request.tools.is_empty() {
         let tools = request.tools.iter().map(|tool| {
@@ -264,9 +375,8 @@ enum Forming {
 
 /// A server says why it stopped, then what it used, then that it is done: the reply is made at the last.
 #[derive(serde::Serialize, serde::Deserialize)]
-#[serde(bound = "")]
-pub struct Fold<S> {
-    asked: String,
+pub struct Fold {
+    lane: Lane,
     model: String,
     response: String,
     /// The last of them is the one forming, while one is.
@@ -277,16 +387,14 @@ pub struct Fold<S> {
     usage: Option<Value>,
     used: Option<Usage>,
     events: u64,
-    #[serde(skip)]
-    server: PhantomData<S>,
 }
 
-impl<S: Server> events::Fold for Fold<S> {
+impl events::Fold for Fold {
     type Said = Event;
 
-    fn begun(asked: &str) -> Fold<S> {
+    fn begun(lane: Lane) -> Fold {
         Fold {
-            asked: asked.to_owned(),
+            lane,
             model: String::new(),
             response: String::new(),
             said: Vec::new(),
@@ -296,7 +404,6 @@ impl<S: Server> events::Fold for Fold<S> {
             usage: None,
             used: None,
             events: 0,
-            server: PhantomData,
         }
     }
 
@@ -313,13 +420,13 @@ impl<S: Server> events::Fold for Fold<S> {
     }
 }
 
-impl<S: Server> Metered for Fold<S> {
+impl Metered for Fold {
     fn used(&self) -> Option<Usage> {
         self.used
     }
 }
 
-impl<S: Server> Fold<S> {
+impl Fold {
     fn last(&mut self) -> Event {
         match self.finish.take() {
             Some(reason) => self.reply(&reason),
@@ -338,7 +445,7 @@ impl<S: Server> Fold<S> {
             let message = format!("event {} is not JSON", self.events);
             return vec![Event::Failed(Failure::new(Class::Wire, message))];
         };
-        if let Some(failure) = streamed_failure::<S>(&chunk) {
+        if let Some(failure) = streamed_failure(&chunk) {
             return vec![Event::Failed(failure)];
         }
         if let Some(model) = chunk["model"].as_str().filter(|model| !model.is_empty()) {
@@ -371,16 +478,14 @@ impl<S: Server> Fold<S> {
         for call in more {
             events.extend(self.call(call));
         }
-        let thought = (delta[S::REASONING].as_str()).filter(|text| !text.is_empty());
-        if let Some(text) = thought {
+        for text in thought(delta) {
             let block = Block::Reasoning {
                 text: String::new(),
                 sealed: None,
             };
             events.extend(self.says(Forming::Thought, block, text));
         }
-        let text = delta["content"].as_str().filter(|text| !text.is_empty());
-        if let Some(text) = text {
+        for text in said(delta) {
             let block = Block::Text {
                 text: String::new(),
                 citations: Vec::new(),
@@ -466,7 +571,7 @@ impl<S: Server> Fold<S> {
     /// harness runs a call as it ends, so one that the model did not finish never ends and is no part of
     /// the answer.
     fn stopped(&mut self, reason: &str) -> Option<Event> {
-        let finished = matches!(reason, "stop" | "tool_calls");
+        let finished = matches!(reason, "stop" | "end" | "eos" | "tool_calls");
         if !finished && matches!(self.forming, Some(Forming::Call { .. })) {
             self.forming = None;
             self.said.pop();
@@ -477,10 +582,10 @@ impl<S: Server> Fold<S> {
     fn reply(&mut self, reason: &str) -> Event {
         let calls = (self.said.iter()).any(|block| matches!(block, Block::ToolUse { .. }));
         let (stop, stop_details) = match (reason, calls) {
-            ("length", _) => (Stop::MaxTokens, None),
-            ("content_filter", _) => (Stop::Refusal, Some(reason.to_owned())),
-            ("stop" | "tool_calls", true) => (Stop::ToolUse, None),
-            ("stop", false) => (Stop::EndTurn, None),
+            ("length" | "model_length", _) => (Stop::MaxTokens, None),
+            ("content_filter" | "sensitive", _) => (Stop::Refusal, Some(reason.to_owned())),
+            ("stop" | "end" | "eos" | "tool_calls", true) => (Stop::ToolUse, None),
+            ("stop" | "end" | "eos", false) => (Stop::EndTurn, None),
             _ => {
                 let message = format!("the model's reply ended with {reason}");
                 return Event::Failed(Failure::new(Class::Provider, message));
@@ -489,12 +594,12 @@ impl<S: Server> Fold<S> {
         let read = self.usage.as_ref().and_then(usage_of);
         self.used = read.map(|(usage, _)| usage);
         let model = match self.model.is_empty() {
-            true => self.asked.clone(),
+            true => self.lane.model.clone(),
             false => self.model.clone(),
         };
         Event::Reply(Reply {
             model,
-            lane: Lane::of(S::PROVIDER, &self.asked),
+            lane: self.lane.clone(),
             said: std::mem::take(&mut self.said),
             stop,
             usage: read.map_or_else(Usage::default, |(usage, _)| usage),
@@ -505,11 +610,36 @@ impl<S: Server> Fold<S> {
     }
 }
 
+fn filled(text: &Value) -> Option<&str> {
+    text.as_str().filter(|text| !text.is_empty())
+}
+
+/// The parts of a content that comes as a list of them, each of a kind.
+fn parts<'a>(content: &'a Value, kind: &'a str) -> impl Iterator<Item = &'a Value> {
+    let parts = content.as_array().into_iter().flatten();
+    parts.filter(move |part| part["type"] == kind)
+}
+
+/// What a delta says its model thought: in a field of its own, or as parts of its content.
+fn thought(delta: &Value) -> Vec<&str> {
+    let field = THOUGHT.iter().find_map(|field| filled(&delta[*field]));
+    let within =
+        parts(&delta["content"], "thinking").flat_map(|part| parts(&part["thinking"], "text"));
+    let within = within.filter_map(|part| filled(&part["text"]));
+    field.into_iter().chain(within).collect()
+}
+
+fn said(delta: &Value) -> Vec<&str> {
+    let content = &delta["content"];
+    let within = parts(content, "text").filter_map(|part| filled(&part["text"]));
+    filled(content).into_iter().chain(within).collect()
+}
+
 fn usage_of(usage: &Value) -> Option<(Usage, u64)> {
     let prompt = usage["prompt_tokens"].as_u64()?;
-    let cached = usage["prompt_tokens_details"]["cached_tokens"]
-        .as_u64()
-        .unwrap_or_default();
+    let mut cached = CACHED.iter();
+    let cached = cached.find_map(|at| usage.pointer(at)?.as_u64());
+    let cached = cached.unwrap_or_default();
     let usage = Usage {
         input: prompt.saturating_sub(cached),
         output: usage["completion_tokens"].as_u64().unwrap_or_default(),
@@ -519,26 +649,78 @@ fn usage_of(usage: &Value) -> Option<(Usage, u64)> {
     Some((usage, prompt))
 }
 
+fn first_of(value: &Value) -> &Value {
+    let several = value.as_array();
+    several.and_then(|several| several.first()).unwrap_or(value)
+}
+
 /// What a server says went wrong.
-pub struct Wrong {
-    pub kind: Option<String>,
-    pub said: Option<String>,
+struct Wrong {
+    kind: Option<String>,
+    said: Option<String>,
 }
 
 impl Wrong {
+    /// It stands in `error`, as words or as a record, or is the answer itself, and either may be a list.
     fn of(value: &Value) -> Option<Wrong> {
-        let error = value.get("error").filter(|error| !error.is_null())?;
-        let said = error.as_str().or_else(|| error["message"].as_str());
-        Some(Wrong {
-            kind: error["type"].as_str().map(str::to_owned),
-            said: said.map(str::to_owned),
-        })
+        let value = first_of(value);
+        let within = value.get("error").filter(|error| !error.is_null());
+        let error = within.unwrap_or(value);
+        let error = first_of(error);
+        let text = |field: &str| error[field].as_str().map(str::to_owned);
+        let words = || match &error["detail"] {
+            Value::Null => None,
+            Value::String(detail) => Some(detail.clone()),
+            detail => Some(detail.to_string()),
+        };
+        let wrong = Wrong {
+            kind: text("type").or_else(|| text("code")),
+            said: (error.as_str().map(str::to_owned))
+                .or_else(|| text("message"))
+                .or_else(words),
+        };
+        (wrong.said.is_some() || within.is_some()).then_some(wrong)
     }
 
     /// Whether its words hold one of `words`, which are given in small letters.
-    pub fn says(&self, words: &[&str]) -> bool {
-        let said = self.said.as_deref().unwrap_or_default().to_lowercase();
-        words.iter().any(|words| said.contains(words))
+    fn says(&self, words: &[&str]) -> bool {
+        let said = [&self.kind, &self.said].into_iter().flatten();
+        let said: Vec<String> = said.map(|said| said.to_lowercase()).collect();
+        let mut words = words.iter();
+        words.any(|words| said.iter().any(|said| said.contains(words)))
+    }
+
+    /// What harness can do something about, by the words the servers there are say it in: none has a kind
+    /// for it that another has too.
+    fn class(&self) -> Option<Class> {
+        let too_long = [
+            "context length",
+            "context_length",
+            "context size",
+            "context_size",
+            "context window",
+            "model length",
+            "prompt is too long",
+            "input is too long",
+            "too many tokens",
+            "input tokens exceed",
+            "input token count",
+            "request too large",
+        ];
+        let sees_nothing = [
+            "not a multimodal model",
+            "image(s) may be provided",
+            "image input",
+            "image_url",
+            "multimodal",
+            "does not support image",
+            "support vision",
+        ];
+        match (self.says(&too_long), self.says(&sees_nothing)) {
+            (true, _) => Some(Class::Overflow),
+            (false, true) => Some(Class::Pictures),
+            (false, false) => None,
+        }
     }
 
     fn words(&self) -> String {
@@ -551,29 +733,51 @@ impl Wrong {
     }
 }
 
-fn streamed_failure<S: Server>(chunk: &Value) -> Option<Failure> {
+fn streamed_failure(chunk: &Value) -> Option<Failure> {
+    let _ = chunk.get("error").filter(|error| !error.is_null())?;
     let wrong = Wrong::of(chunk)?;
     let message = format!("the model's reply failed as it streamed, {}", wrong.words());
-    let class = S::class(&wrong).unwrap_or(Class::Provider);
+    let class = wrong.class().unwrap_or(Class::Provider);
     Some(Failure::new(class, message))
 }
 
-pub fn refuses_account(status: u16) -> bool {
-    status == 401
+fn wrong_in(body: &[u8]) -> Option<Wrong> {
+    let value: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+    Wrong::of(&value)
 }
 
-pub fn refused<S: Server>(status: u16, body: &[u8]) -> Failure {
-    let value: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
-    let wrong = Wrong::of(&value);
+/// Whether the account itself is refused. Some services answer a key they don't know as any other bad
+/// request, and say so in words alone.
+pub fn refuses_account(status: u16, body: &[u8]) -> bool {
+    let blames_the_key = || {
+        let wrong = wrong_in(body);
+        wrong.is_some_and(|wrong| {
+            wrong.says(&["incorrect api key", "invalid api key", "api key not valid"])
+        })
+    };
+    status == 401 || (matches!(status, 400 | 403) && blames_the_key())
+}
+
+/// `now` is in seconds since 1970, as a failure's `reset` is.
+pub fn refused(status: u16, headers: &[(String, String)], body: &[u8], now: u64) -> Failure {
+    let wrong = wrong_in(body);
     let message = match (&wrong, page_words(body)) {
         (Some(wrong), _) => format!("the model's server answered {status}, {}", wrong.words()),
         (None, Some(page)) => format!("the model's server answered {status}: {page}"),
         (None, None) => format!("the model's server answered {status}"),
     };
-    let class = match (wrong.as_ref().and_then(S::class), status) {
-        (Some(class), _) => class,
-        (None, 429 | 500..) => Class::Overloaded,
-        (None, _) => Class::Provider,
+    let after = header(headers, RETRY_AFTER).and_then(|after| after.parse::<u64>().ok());
+    let class = match (status, after, wrong.as_ref().and_then(Wrong::class)) {
+        (429, Some(_), _) => Class::Limited,
+        (429, None, _) => Class::Overloaded,
+        (_, _, Some(class)) => class,
+        (500.., _, None) => Class::Overloaded,
+        (_, _, None) => Class::Provider,
     };
-    Failure::new(class, message)
+    let waits = matches!(class, Class::Limited | Class::Overloaded);
+    let reset = after.filter(|_| waits);
+    Failure {
+        reset: reset.map(|after| now.saturating_add(after)),
+        ..Failure::new(class, message)
+    }
 }

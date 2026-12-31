@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 const MODEL: &str = "cadence-9b";
 
 fn read(ask: Ask, status: u16, body: &Value) -> Told {
-    LlamaCpp::read(Answer {
+    LlamaCpp.read(Answer {
         ask,
         account: Account {
             base: "http://127.0.0.1:8080".into(),
@@ -68,7 +68,7 @@ fn its_reasoning_is_heard_as_reasoning() {
     ];
     let lines = chunks.iter().map(|chunk| format!("data: {chunk}\n\n"));
     let stream: String = lines.chain(["data: [DONE]\n\n".to_owned()]).collect();
-    let heard = LlamaCpp::hear(Piece {
+    let heard = LlamaCpp.hear(Piece {
         ask: Ask::Turn,
         model: MODEL.into(),
         state: Vec::new(),

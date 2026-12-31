@@ -1,31 +1,29 @@
 //! What a provider is sent of a request harness makes, as `model` has it put: fitted to who reads it, then
 //! written by that provider's adapter.
-use model_adapter_anthropic::{ModelAdapterAnthropic as Anthropic, wire as anthropic};
+use anthropic_messages as anthropic;
+use model_adapter_anthropic::ModelAdapterAnthropic as Anthropic;
 use model_adapter_google::ModelAdapterGoogle as Google;
-use model_adapter_openai::{ModelAdapterOpenai as OpenAi, wire as openai};
+use model_adapter_openai::ModelAdapterOpenai as OpenAi;
 use model_adapter_trait::fit::{self, Plains, Reader};
 use model_adapter_trait::{About, Adapter, Plain, read_json};
-use model_wire::{Block, Event, Request};
+use model_wire::{Block, Event, Lane, Request};
+use openai_responses as openai;
 use serde_json::Value;
 
 pub(crate) struct Seated {
     pub(crate) about: About,
-    plain: fn(&Block) -> Plain,
+    plain: Box<dyn Fn(&Block) -> Plain>,
 }
 
-fn seated<T: Adapter>() -> Seated {
+fn seated(adapter: impl Adapter + 'static) -> Seated {
     Seated {
-        about: T::about(),
-        plain: T::plain,
+        about: adapter.about(),
+        plain: Box::new(move |block| adapter.plain(block)),
     }
 }
 
 pub(crate) fn adapters() -> [Seated; 3] {
-    [
-        seated::<Anthropic>(),
-        seated::<OpenAi>(),
-        seated::<Google>(),
-    ]
+    [seated(Anthropic), seated(OpenAi), seated(Google)]
 }
 
 pub(crate) fn fitted(request: &Request, provider: &str) -> Request {
@@ -62,11 +60,11 @@ pub(crate) fn to_openai(request: &Request) -> Value {
 }
 
 /// What a provider's events say on the harness wire, once no more of them come.
-pub(crate) fn told<'a, F>(model: &str, events: impl IntoIterator<Item = &'a str>) -> Vec<Event>
+pub(crate) fn told<'a, F>(lane: Lane, events: impl IntoIterator<Item = &'a str>) -> Vec<Event>
 where
     F: model_adapter_trait::events::Fold<Said = Event>,
 {
-    let mut fold = F::begun(model);
+    let mut fold = F::begun(lane);
     let mut said: Vec<Event> = events
         .into_iter()
         .flat_map(|event| fold.event(event))

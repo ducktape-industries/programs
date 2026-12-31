@@ -19,14 +19,13 @@ fn programs_and_all_it_calls_fill_only_roles_an_older_programs_takes() {
     let mut first = BTreeSet::new();
     let mut next = vec![programs::PROGRAM.to_owned()];
     while let Some(id) = next.pop() {
-        let is_offered = offered.iter().any(|offer| offer.id == id);
-        if !is_offered {
+        let Some(offer) = offered.iter().find(|offer| offer.id == id) else {
             continue;
-        }
+        };
         if !first.insert(id.clone()) {
             continue;
         }
-        let name = crate_of(&id);
+        let name = offer.program();
         founding::write_schemas(written.path(), &[name]).unwrap();
         let calls = fs::read(written.path().join(format!("{name}.calls"))).unwrap();
         let calls: Calls = abi::decode(&calls).unwrap();

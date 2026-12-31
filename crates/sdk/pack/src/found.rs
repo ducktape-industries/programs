@@ -55,7 +55,7 @@ pub fn found(config: &Path, codes: Codes, out: &Path) -> Result<()> {
         fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))
     };
     let (founding, catalog) = (text(FOUNDING)?, text(CATALOG)?);
-    let mut held = BTreeMap::new();
+    let mut held: BTreeMap<String, (String, Vec<u8>)> = BTreeMap::new();
     let mut stated = Vec::new();
     let offers = catalog::offers(&catalog)?;
     if let Some(channel) = codes.released {
@@ -72,7 +72,18 @@ pub fn found(config: &Path, codes: Codes, out: &Path) -> Result<()> {
             let states = requires::read(&section).map_err(|refusal| at(refusal.message))?;
             stated.push((offer.id.clone(), states));
         }
-        held.insert(offer.id.clone(), (offer.code(), bytes));
+        let file = offer.code();
+        let other = held
+            .iter()
+            .find(|(_, (of, code))| *of == file && *code != bytes);
+        if let Some((other, _)) = other {
+            return Err(format!(
+                "{} and {other} run one code, {file}, and these are two: release both from one commit",
+                offer.id
+            )
+            .into());
+        }
+        held.insert(offer.id.clone(), (file, bytes));
     }
     if let Some(channel) = codes.released {
         met_as_it_is(&held, &stated, channel)?;

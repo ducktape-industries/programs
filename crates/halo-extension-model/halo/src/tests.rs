@@ -28,8 +28,12 @@ fn attempt(call: u64) -> Attempt {
     }
 }
 
+fn made<T: Adapter>() -> T {
+    T::under("").expect("one code of one provider")
+}
+
 fn periods<T: Adapter>(headers: &[(String, String)]) -> Vec<contract::UsageWindow> {
-    windows(T::limits(headers.to_vec()))
+    windows(made::<T>().limits(headers.to_vec()))
 }
 
 fn reset_of<T: Adapter>(headers: &[(String, String)]) -> Option<u64> {
@@ -1060,7 +1064,7 @@ fn refused<T: Adapter>(headers: &[(String, String)], body: &[u8]) -> adapter::Fa
         body: body.to_vec(),
         now: 1_000_000,
     };
-    let Told::Failed(failure) = T::read(answer) else {
+    let Told::Failed(failure) = made::<T>().read(answer) else {
         panic!("a refused call reads as another answer");
     };
     adapter::read_json("Failure", &failure).unwrap()

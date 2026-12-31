@@ -1,0 +1,82 @@
+{
+ "amazon-bedrock": {
+  "status": 401,
+  "body": "{\"error\":{\"code\":\"invalid_api_key\",\"message\":\"Invalid bearer token\",\"param\":null,\"type\":\"permission_denied_error\"}}"
+ },
+ "ant-ling": {
+  "status": 401,
+  "body": "{\"id\":\"218edb8f17986998063268686e1e03\",\"type\":\"error\",\"error\":{\"code\":401,\"message\":\"授权令牌无效\",\"type\":\"ling_auth_not_exist\"}}"
+ },
+ "baseten": {
+  "status": 401,
+  "body": "{\"error\":\"Unauthorized\"}\n"
+ },
+ "cerebras": {
+  "status": 401,
+  "body": "{\"message\":\"Wrong API Key\",\"type\":\"invalid_request_error\",\"param\":\"api_key\",\"code\":\"wrong_api_key\"}"
+ },
+ "deepseek": {
+  "status": 401,
+  "body": "{\"error\":{\"message\":\"Authentication Fails, Your api key: ****-key is invalid (request_id: 297f3f6a-646c-4a3a-bc63-174ed3148b9e)\",\"type\":\"authentication_error\",\"param\":null,\"code\":\"authentication_error\"}}"
+ },
+ "fireworks": {
+  "status": 401,
+  "body": "{\"error\":{\"message\":\"The API key you provided is invalid.\",\"param\":null,\"code\":\"UNAUTHORIZED\",\"type\":\"error\"},\"request_id\":\"8773d316-c00f-486f-bd65-fead091f1548\"}"
+ },
+ "groq": {
+  "status": 401,
+  "body": "{\"error\":{\"message\":\"Invalid API Key\",\"type\":\"invalid_request_error\",\"code\":\"invalid_api_key\"}}\n"
+ },
+ "kimi-code": {
+  "status": 401,
+  "body": "{\"error\":{\"message\":\"The API Key appears to be invalid or may have expired. Please verify your credentials and try again.\",\"type\":\"invalid_authentication_error\"}}"
+ },
+ "meta": {
+  "status": 401,
+  "body": "{\"error\":{\"code\":\"invalid_api_key\",\"message\":\"Unauthorized\",\"param\":null,\"type\":\"authentication_error\"}}"
+ },
+ "minimax": {
+  "status": 401,
+  "body": "{\"type\":\"error\",\"error\":{\"type\":\"authorized_error\",\"message\":\"login fail: Please carry the API secret key in the 'Authorization' field of the request header (1004)\",\"http_code\":\"401\"},\"request_id\":\"07852e30fc442b6a21ab9809f9885e18\"}"
+ },
+ "mistral": {
+  "status": 401,
+  "body": "{\"detail\":\"Invalid API Key\"}\n"
+ },
+ "moonshot": {
+  "status": 401,
+  "body": "{\"error\":{\"message\":\"Invalid Authentication\",\"type\":\"invalid_authentication_error\"}}"
+ },
+ "opencode": {
+  "status": 401,
+  "body": "{\"error\":{\"type\":\"authentication_error\",\"message\":\"Invalid credential\"}}"
+ },
+ "opencode-go": {
+  "status": 401,
+  "body": "{\"error\":{\"type\":\"authentication_error\",\"message\":\"Invalid credential\"}}"
+ },
+ "qwen": {
+  "status": 401,
+  "body": "{\"request_id\":\"37d8a9f9-1fb9-97b4-9733-112338295cb3\",\"code\":\"InvalidApiKey\",\"message\":\"Invalid API-key provided.\"}"
+ },
+ "together": {
+  "status": 401,
+  "body": "{\"error\":{\"message\":\"Unauthorized\"}}"
+ },
+ "vercel": {
+  "status": 401,
+  "body": "{\"error\":{\"message\":\"Authentication failed. Create an API key and set in AI_GATEWAY_API_KEY environment variable: https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys%3FshowCreateKeyModal\",\"type\":\"authentication_error\"}}"
+ },
+ "xai": {
+  "status": 400,
+  "body": "{\"code\":\"invalid-argument\",\"error\":\"Incorrect API key provided. You can obtain an API key from https://console.x.ai.\"}"
+ },
+ "xiaomi": {
+  "status": 401,
+  "body": "{\n    \"error\": {\n        \"message\": \"Invalid API Key\",\n        \"param\": \"Please provide valid API Key\",\n        \"code\": \"401\",\n        \"type\": \"invalid_key\"\n    }\n}\n"
+ },
+ "zai": {
+  "status": 401,
+  "body": "{\"error\":{\"code\":\"401\",\"message\":\"token expired or incorrect\"}}"
+ }
+}

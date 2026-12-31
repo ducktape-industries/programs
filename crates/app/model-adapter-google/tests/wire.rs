@@ -1,8 +1,8 @@
 //! The Google adapter against chunks in the shape of Gemini's documented `streamGenerateContent`
 //! answers: streamed thought and text, a signed function call, usage with an implicit cached share,
 //! a refusal, a stream cut short, and a request's body under Gemini's rules.
+use gemini_generate::{self as google, Fold};
 use model_adapter_google::ModelAdapterGoogle as Google;
-use model_adapter_google::wire::{self as google, Fold};
 use model_adapter_trait::events::Fold as _;
 use model_adapter_trait::summary::Summing;
 use model_adapter_trait::{Account, Adapter, Answer, Ask, Call, Method, Path, Said, Told};
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 const MODEL: &str = "gemini-test";
 
 fn folded(chunks: &[Value]) -> Vec<Event> {
-    let mut fold = Fold::begun(MODEL);
+    let mut fold = Fold::begun(Lane::of(google::PROVIDER, MODEL));
     let mut out: Vec<Event> = chunks
         .iter()
         .flat_map(|chunk| fold.event(&chunk.to_string()))
@@ -74,7 +74,7 @@ fn account() -> Account {
 }
 
 fn call(ask: Ask, request: &Request) -> Call {
-    match Google::write(ask, account(), request.clone()) {
+    match Google.write(ask, account(), request.clone()) {
         Ok(Said::Call(call)) => call,
         Ok(Said::Known(_)) => panic!("nothing is known of it unasked"),
         Err(failure) => panic!("it can be asked: {}", failure.message),
@@ -82,7 +82,7 @@ fn call(ask: Ask, request: &Request) -> Call {
 }
 
 fn read(ask: Ask, status: u16, body: &[u8]) -> Told {
-    Google::read(Answer {
+    Google.read(Answer {
         ask,
         account: account(),
         status,
@@ -476,9 +476,9 @@ fn google_generate_content_image_generation_skips_thought_images_and_tags_mask()
             draws: true,
         },
     ];
-    let drawn_with = Google::draws(offered, None);
+    let drawn_with = Google.draws(offered, None);
     assert_eq!(drawn_with.as_deref(), Ok(google::DEFAULT_IMAGE_MODEL));
-    assert!(Google::draws(Vec::new(), None).is_err());
+    assert!(Google.draws(Vec::new(), None).is_err());
 }
 
 #[test]
@@ -513,7 +513,8 @@ fn a_summary_google_finished_without_is_refused_and_one_that_failed_on_the_way_i
         ),
     ];
     for (event, class) in ends {
-        let said = Summing::<Fold>::begun(MODEL).event(&event.to_string());
+        let said =
+            Summing::<Fold>::begun(Lane::of(google::PROVIDER, MODEL)).event(&event.to_string());
         let [SummaryEvent::Failed(failure)] = said.as_slice() else {
             panic!("it ends in a failure: {said:?}");
         };
@@ -548,6 +549,6 @@ fn another_account_gets_the_search_terms_without_the_call_or_signature() {
     let block = Block::ServerToolResult {
         sealed: sealed.to_string(),
     };
-    let words = Google::plain(&block).words.unwrap();
+    let words = Google.plain(&block).words.unwrap();
     assert_eq!(words, "Earlier use of GOOGLE_SEARCH: queries: pond, lake");
 }

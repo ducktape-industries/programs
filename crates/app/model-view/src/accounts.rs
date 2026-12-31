@@ -1,13 +1,14 @@
 //! What the network holds of model (`Served`): its accounts, each provider's in the order model asks
 //! them, the nodes that run it and the ways it offers; and the form that adds an account (`Adding`):
 //! what the person gives, sealed to the chosen node, made into an account on model's sign-in lane.
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
 use computers_view::Door;
 use futures::future::try_join_all;
 use halo_role as halo;
-use model_contract::sign_in::{Answer, Begun, DRAWN, Given, Offered, Opening, SEALING};
+use model_contract::sign_in::{Answer, Begun, Blank, DRAWN, Given, Opening, SEALING, WayToAdd};
 use ownership_role::{WhichGroup, WhichMembers};
 use serde::{Deserialize, Serialize};
 use view::host::all_pages;
@@ -24,7 +25,7 @@ pub(crate) struct Chosen {
 }
 
 impl Chosen {
-    pub(crate) fn of(offered: &Offered) -> Chosen {
+    pub(crate) fn of(offered: &WayToAdd) -> Chosen {
         Chosen {
             provider: offered.provider.clone(),
             way: offered.way.clone(),
@@ -72,7 +73,7 @@ pub(crate) struct ModelNodes {
     pub owners: BTreeMap<Vec<u8>, u64>,
     pub runs_as: Option<String>,
     pub catches: bool,
-    pub ways: Vec<Offered>,
+    pub ways: Vec<WayToAdd>,
 }
 
 /// What the network holds, as the page and the form that adds to it both read it.
@@ -89,13 +90,13 @@ impl Served {
         held.map_or(&[][..], |held| held.accounts.as_slice())
     }
 
-    pub(crate) fn ways(&self) -> impl Iterator<Item = &Offered> {
+    pub(crate) fn ways(&self) -> impl Iterator<Item = &WayToAdd> {
         let placed = self.model_nodes.ready().into_iter();
         placed.flat_map(|placed| &placed.ways)
     }
 
-    pub(crate) fn providers(&self) -> Vec<&Offered> {
-        let mut providers: Vec<&Offered> = Vec::new();
+    pub(crate) fn providers(&self) -> Vec<&WayToAdd> {
+        let mut providers: Vec<&WayToAdd> = Vec::new();
         for offered in self.ways() {
             if !providers
                 .iter()
@@ -137,7 +138,7 @@ impl Served {
     }
 
     fn free_name(&self, chosen: &Chosen, me: u64) -> String {
-        let stem = format!("{}-{me}-", chosen.way);
+        let stem = stem(&chosen.way, me);
         let taken = |n: &usize| {
             let mut held = self.accounts().iter();
             held.any(|row| row.account.name == format!("{stem}{n}"))
@@ -145,6 +146,11 @@ impl Served {
         let free = (1..).find(|n| !taken(n)).unwrap_or(1);
         format!("{stem}{free}")
     }
+}
+
+/// What the name of an account that came by a way opens with.
+fn stem(way: &str, owner: u64) -> String {
+    format!("{way}-{owner}-")
 }
 
 /// The form that adds an account or signs one in again. It holds what it asks for, so closing it ends
@@ -155,6 +161,7 @@ pub(crate) struct Adding {
     pub chosen: Chosen,
     pub node: Option<Vec<u8>>,
     pub label: TextField,
+    pub filled: RefCell<BTreeMap<String, TextField>>,
     #[serde(skip)]
     pub key: TextField,
     #[serde(skip)]
@@ -214,6 +221,8 @@ pub(crate) enum Stepped {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Needed {
     Name,
+    /// What the way asks for beside the key, by its place.
+    Blank(usize),
     Key,
     Code,
 }
@@ -229,6 +238,7 @@ impl Problem {
     pub(crate) fn words(&self) -> &str {
         match self {
             Problem::Empty(Needed::Name) => say!(give_account_name),
+            Problem::Empty(Needed::Blank(_)) => say!(fill_this_in),
             Problem::Empty(Needed::Key) => say!(paste_api_key),
             Problem::Empty(Needed::Code) => say!(paste_code_sign_in_page),
             Problem::Told(words) => words,
@@ -254,8 +264,13 @@ impl Adding {
         served: &Served,
     ) -> Result<Adding, String> {
         let signs_in = account.kind == model_contract::Kind::Grant;
-        let mut ways = served.ways();
-        let way = ways.find(|way| way.provider == account.provider && way.plan == signs_in);
+        let ways = || {
+            let ways = served.ways();
+            ways.filter(|way| way.provider == account.provider)
+        };
+        let named = |way: &&WayToAdd| account.name.starts_with(&stem(&way.way, account.owner));
+        let alike = |way: &&WayToAdd| way.signs_in() == signs_in;
+        let way = ways().find(named).or_else(|| ways().find(alike));
         let way = way.ok_or_else(|| match signs_in {
             true => say!(provider_offers_no_sign_in, provider = account.provider),
             false => say!(provider_takes_no_key, provider = account.provider),
@@ -276,7 +291,7 @@ impl Adding {
         })
     }
 
-    pub(crate) fn offered<'a>(&self, served: &'a Served) -> Option<&'a Offered> {
+    pub(crate) fn offered<'a>(&self, served: &'a Served) -> Option<&'a WayToAdd> {
         let (provider, way) = (&self.chosen.provider, &self.chosen.way);
         let chosen =
             (served.ways()).find(|offered| &offered.provider == provider && &offered.way == way);
@@ -284,7 +299,7 @@ impl Adding {
         chosen.or_else(same).or_else(|| served.ways().next())
     }
 
-    pub(crate) fn provider_ways<'a>(&self, served: &'a Served) -> Vec<&'a Offered> {
+    pub(crate) fn provider_ways<'a>(&self, served: &'a Served) -> Vec<&'a WayToAdd> {
         let Some(chosen) = self.offered(served) else {
             return Vec::new();
         };
@@ -361,21 +376,40 @@ impl Adding {
             },
             (None, None) => return Err(say!(to_add_model_account_create).into()),
         };
-        if offered.plan {
+        if offered.signs_in() {
             return Ok(Then::Ask(Box::new(Step::Begin { chosen, to })));
         }
+        let blanks = self.filled(offered)?;
         let key = self.key.text().trim().to_owned();
         if key.is_empty() {
             return Err(Problem::Empty(Needed::Key));
         }
-        let given = Given::Key {
-            owner: to.owner,
-            provider: chosen.provider,
-            way: chosen.way,
-            name: to.name.clone(),
-            key,
-        };
+        let Chosen { provider, way } = &chosen;
+        let given = Given::key(to.owner, provider, way, &to.name, &key, blanks);
         Ok(Then::Ask(Box::new(Step::Make { given, to, label })))
+    }
+
+    /// What a way asks for beside the key, each with the field it is typed in.
+    pub(crate) fn blanks(&self, way: &WayToAdd) -> Vec<(Blank, TextField)> {
+        let mut filled = self.filled.borrow_mut();
+        let field = |blank: Blank| {
+            let of = format!("{}/{}", way.way, blank.name);
+            let field = filled.entry(of).or_default().clone();
+            (blank, field)
+        };
+        way.blanks().into_iter().map(field).collect()
+    }
+
+    fn filled(&self, way: &WayToAdd) -> Result<Vec<(String, String)>, Problem> {
+        let asked = self.blanks(way).into_iter().enumerate();
+        let filled = asked.map(|(place, (blank, field))| {
+            let typed = field.text().trim().to_owned();
+            match typed.is_empty() {
+                true => Err(Problem::Empty(Needed::Blank(place))),
+                false => Ok((blank.name, typed)),
+            }
+        });
+        filled.collect()
     }
 
     fn open(&self, served: &Served) -> Then {
@@ -476,7 +510,7 @@ pub(crate) fn beside<'a>(
     [before, same.get(place + 1).copied()]
 }
 
-pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
+pub(crate) async fn model_nodes(host: Host, languages: Vec<String>) -> Result<ModelNodes, Error> {
     let asked = programs_role::ask::Program(model_contract::PROGRAM.to_owned());
     let Some(running) = host.query(asked).await?.1 else {
         return Ok(ModelNodes::default());
@@ -503,7 +537,10 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
         let listed = host.query(halo::ask::Node { key: node.clone() });
         async move { Ok::<_, Error>(listed.await?.and_then(|listed| Some((node, listed.owner?)))) }
     });
-    let ways = host.query_all(|page| model_contract::ask::Ways { page });
+    let ways = host.query_all(|page| model_contract::ask::WaysToAdd {
+        languages: languages.clone(),
+        page,
+    });
     let (owners, ways) = futures::try_join!(try_join_all(listed), ways)?;
     let owners = owners.into_iter().flatten().collect();
     Ok(ModelNodes {
@@ -511,7 +548,7 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
         owners,
         runs_as: Some(running.program),
         catches: catches(&host).await,
-        ways,
+        ways: ways.iter().filter_map(Open::read).collect(),
     })
 }
 
@@ -680,7 +717,7 @@ impl Models {
         cx.reread_then(
             self,
             |view| &mut view.served.model_nodes,
-            |_, reading| model_nodes(reading.host()),
+            |view, reading| model_nodes(reading.host(), view.languages.clone()),
             Self::read_model_nodes,
             Self::open_linked,
         );

@@ -101,9 +101,11 @@ again** or **Enter a new key** stands under the standing that asks for it and ta
   (halo's `Node`, then identity's name) and picked the same way where there is more than one. While
   no node is known to run model the form holds none of these: it says it is reading, why it could not
   with a way to try again, or that no node runs Model, with **Open Nodes**. Then come either an API key
-  or the provider's sign-in page. The providers and their ways are what model answers to `Ways`
+  or the provider's sign-in page. The providers and their ways are what model answers to `WaysToAdd`
   (read with the nodes that run model), so a provider or a way model adds joins the picker and the
-  form with no change here and no app release; this view holds no fact of any provider. What
+  form with no change here and no app release; this view holds no fact of any provider. A way may ask for more
+  than the key, as Azure's does for the name of its owner's resource: the form has a field for each blank it
+  names, and the node makes the account's address of them. What
   the person gives is made into an account by the chosen node (see The sign-in below); the view
   sends `Join`, which names the provider. A way with a `terms` line shows it under the provider, before and after the
   sign-in page is opened.
