@@ -18,10 +18,11 @@ has verified them, and people rely on what we put up.
 
 Whoever builds outside this repository builds against the SDK and cannot add a line to it, and what we
 build here has to go up the same way. So a feature of a program or a view changes nothing in the SDK,
-whether in its own change or in one made for it: what it needs is written in its own crates, and where
-those cannot carry it, or a second view needs the same piece, it waits until one of Ducktape's owners
-has decided whether the SDK lacks something or the feature asks for too much. A fault of the SDK
-itself is mended in the SDK, as a change of its own.
+whether in its own change or in one made for it: what it needs is written in its own crates, and what
+those cannot carry is left out of the feature, since what one screen wants is no reason to change what
+everybody builds on. One of Ducktape's owners is asked only for a piece worth having in the SDK for
+programs that are not ours, however many of ours want it. A fault of the SDK itself is mended in the
+SDK, as a change of its own.
 
 The SDK is every library written to serve more than one program (`crates/sdk/view`, `view-wire`,
 `program`, `design` and the shared parts `docs/sdk.md` lists, among them) and every crate those are

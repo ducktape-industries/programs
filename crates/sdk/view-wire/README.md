@@ -21,8 +21,9 @@ whole display on a press where the system had no picker.
 
 A name here is a promise to people we will not meet. Their views ask by it on networks that run
 none of our programs, and every app installed so far has to be told apart by whether it knows it. So
-nothing enters because one of our screens needs it. Nor does a feature add a name: where it seems to
-need one, one of Ducktape's owners first decides that the SDK lacks it
+nothing enters because one of our screens needs it: what a feature cannot do without a new name is left
+out of the feature. One of Ducktape's owners is asked for a name only where it is worth having for views
+that are not ours, and decides before it is added
 ([AGENTS.md](../../../AGENTS.md), "A feature uses the SDK, it does not edit it"). Whoever adds a method, a node, a field, an event
 or a command answers five questions in the change, and its reviewer asks them again:
 
