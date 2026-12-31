@@ -140,7 +140,8 @@ fills a role (a network may fill it with another program that honours the contra
 interface that holds nothing but the trait ([docs/roles.md](../../../docs/roles.md), "Traits"), unless
 `Program::ASKS_WHERE_KNOWN` names it.
 A role's own crate (`crates/roles`, `Interface::BY_ROLE`) is a callee as a program's contract is, and none of
-the program that fills that role itself. `schema::contract` is the interface such a caller knows, with the
+the program that answers that role itself, which its contract's `Interface::ROLE` or its `Program::FILLS` names
+(`conformance::answers` holds it to that). `schema::contract` is the interface such a caller knows, with the
 features the role names (`Interface::OPTIONAL`); `Program::LEAVES_OUT` stands in the interface of the program
 that has one not, and `features::less` takes it from what the caller asks before `schema::judge::meets`
 holds the two together.

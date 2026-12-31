@@ -22,6 +22,7 @@ const TAKES_A_SEAT: BlobId = BlobId::Sha256([26; 32]);
 const ASKS_THAT_SEAT: BlobId = BlobId::Sha256([27; 32]);
 const TAKES_A_SEAT_AND_CALLS_THIS_BOARD: BlobId = BlobId::Sha256([28; 32]);
 const TAKES_A_SEAT_AND_ASKS_THIS_BOARD: BlobId = BlobId::Sha256([29; 32]);
+const TAKES_A_SEAT_IT_NEEDS_AND_CALLS: BlobId = BlobId::Sha256([41; 32]);
 const LETS_NOTHING_DO_MORE: BlobId = BlobId::Sha256([35; 32]);
 /// Nobody fills it here. The code TAKES_A_SEAT answers its trait, and FILLS_A_NEW_ROLE none.
 const SEAT: &str = "gone";
@@ -67,11 +68,10 @@ fn follows() -> MockHost {
             versions: vec![[1; 32]],
         }]
     };
-    let takes_a_seat = |calls, asks| {
+    let takes_a_seat = |calls, stated: requires::Stated| {
         let fills = requires::Stated {
             fills: vec![SEAT.to_owned()],
-            asks,
-            ..requires::Stated::default()
+            ..stated
         };
         let mut code = module_declaring(&ours, Some(calls), Some(fills));
         custom(&mut code, answers::SECTION, answers::routes::<Release>());
@@ -85,16 +85,27 @@ fn follows() -> MockHost {
         asks: asks_by_a_trait(SEAT),
         ..needs(&[], &[SEAT]).unwrap()
     };
-    let asks_that_seat = module_declaring(&ours, Some(asks_it), Some(needs_it));
+    let asks_this_board = requires::Stated {
+        asks: asks_by_a_trait(BOARD_ROLE),
+        ..requires::Stated::default()
+    };
+    let asks_that_seat = module_declaring(&ours, Some(asks_it.clone()), Some(needs_it));
     let bodies = [
-        (TAKES_A_SEAT, takes_a_seat(Vec::new(), Vec::new())),
+        (
+            TAKES_A_SEAT,
+            takes_a_seat(Vec::new(), requires::Stated::default()),
+        ),
         (
             TAKES_A_SEAT_AND_CALLS_THIS_BOARD,
-            takes_a_seat(calls_this(BOARD), Vec::new()),
+            takes_a_seat(calls_this(BOARD), requires::Stated::default()),
         ),
         (
             TAKES_A_SEAT_AND_ASKS_THIS_BOARD,
-            takes_a_seat(calls_this(BOARD), asks_by_a_trait(BOARD_ROLE)),
+            takes_a_seat(calls_this(BOARD), asks_this_board),
+        ),
+        (
+            TAKES_A_SEAT_IT_NEEDS_AND_CALLS,
+            takes_a_seat(asks_it.clone(), needs(&[], &[SEAT]).unwrap()),
         ),
         (ASKS_THAT_SEAT, asks_that_seat),
         (LIVE_OLDER, module_declaring(&older, Some(Vec::new()), None)),
@@ -295,6 +306,31 @@ fn all_a_channel_brought_is_one_vote_with_each_program_after_the_one_it_needs() 
         step(CHAT, NEW, LIVE_OLDER, &[]),
     ];
     assert_eq!(steps(role, op), both);
+}
+
+#[test]
+fn a_program_that_calls_its_own_newer_interface_lands_after_nothing() {
+    let host = follows();
+    arrives(
+        &host,
+        1,
+        chat(CALLS_THIS_CHAT, Params::Kept),
+        CALLS_THIS_CHAT,
+    );
+    hears_they_go_together(&host, "Rooms open faster.");
+    let (motion, _) = the_one_ask(&host);
+    let alone = [step(CHAT, CALLS_THIS_CHAT, LIVE_OLDER, &[])];
+    assert_eq!(programs_asked_for(&motion), alone);
+}
+
+#[test]
+fn a_program_that_needs_the_seat_it_takes_lands_after_nothing() {
+    let host = follows();
+    let takes = TAKES_A_SEAT_IT_NEEDS_AND_CALLS;
+    arrives(&host, 1, chat(takes, Params::Kept), takes);
+    hears_they_go_together(&host, "Rooms open faster.");
+    let (motion, _) = the_one_ask(&host);
+    assert_eq!(programs_asked_for(&motion), [seated(takes, &[])]);
 }
 
 #[test]

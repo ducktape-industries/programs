@@ -428,7 +428,8 @@ stateDiagram-v2
   Where a program it calls meets it only by such a booked Set, and not by the code that runs now,
   the release is Set to land after that one (programs `Schedule`): it lands in a later block,
   and not at all if that Set does not land. One that meets all that runs is Set after none, which tells
-  programs that it was judged.
+  programs that it was judged. None is Set after itself: what new code calls of its own program, it answers
+  itself.
   Releases of an `auto` channel that need each other each find the other's old code, so by themselves
   both would be held, each until the other moved. So a release held only for programs it calls is judged
   once more beside the releases that wait here for those, held or for the vote

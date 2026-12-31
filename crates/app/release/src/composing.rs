@@ -315,9 +315,9 @@ fn meet_beside_each_other(
         let seats = roles.iter().map(|role| (role.clone(), name.clone()));
         brought.seats.extend(seats);
     }
-    for proposed in proposed.values_mut() {
+    for (name, proposed) in proposed.iter_mut() {
         if let Some(code) = proposed.change.code() {
-            proposed.met = met(codes, (code, proposed.over), &brought)?;
+            proposed.met = met(codes, name, (code, proposed.over), &brought)?;
         }
     }
     Ok(brought)
@@ -354,7 +354,7 @@ pub(crate) fn fit_only_together(codes: &Codes<'_>, arrived: &Arrival) -> Result<
             continue;
         }
         if let Some(code) = one.change.code() {
-            let met = met(codes, (code, one.over), &Beside::default())?.into_iter();
+            let met = met(codes, &name, (code, one.over), &Beside::default())?.into_iter();
             for callee in met.filter_map(|met| met.now.and(met.callee)) {
                 next.extend(held_under(codes, &callee)?);
             }
@@ -624,9 +624,7 @@ fn step(codes: &Codes<'_>, proposed: Proposed) -> Result<Step, Error> {
     let mut after: BTreeSet<ProgramId> = of_this_update
         .filter_map(|met| met.callee.clone())
         .collect();
-    if let Some(code) = change.code() {
-        after.extend(comes_after(codes, (code, over))?);
-    }
+    after.extend(comes_after(codes, &change, over)?);
     Ok(Step {
         change,
         expected: comes_with.is_none().then_some(over),

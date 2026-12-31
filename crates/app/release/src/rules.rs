@@ -2093,7 +2093,9 @@ fn review(
         }
     }
     if let What::Program { code, .. } | What::View { code, .. } = what {
-        let met = met(codes, (code.blob, over), &Beside::default())?.into_iter();
+        let runs_as = standing.and_then(|standing| standing.names.first());
+        let runs_as = runs_as.map_or("", String::as_str);
+        let met = met(codes, runs_as, (code.blob, over), &Beside::default())?.into_iter();
         reasons.extend(met.filter_map(|met| {
             Some(Holds {
                 whom: met.callee,
@@ -2122,10 +2124,11 @@ pub(crate) fn held_under(codes: &Codes<'_>, callee: &str) -> Result<Vec<Arrival>
     Ok(may_go)
 }
 
-/// How `code`, put in over the other, meets each program it calls, one it does not reach here left out,
-/// and what it lands after, beside what an update brings at the same time.
+/// How `code`, put in under `program` over the other, meets each other program it calls, one it does not
+/// reach here left out, and what it lands after, beside what an update brings at the same time.
 pub(crate) fn met(
     codes: &Codes<'_>,
+    program: &str,
     (code, over): (crate::BlobId, crate::BlobId),
     brought: &Beside,
 ) -> Result<Vec<Met>, Error> {
@@ -2166,16 +2169,22 @@ pub(crate) fn met(
         let callee = match callee {
             Ok(callee) => callee,
             Err(why) => {
-                found.extend(at_an_empty_role(codes, call, stops.then_some(why), brought));
+                found.extend(at_an_empty_role(
+                    codes,
+                    program,
+                    call,
+                    stops.then_some(why),
+                    brought,
+                ));
                 continue;
             }
         };
         let standing = called.next();
         let runs = standing.and_then(|standing| standing.program.as_ref());
         let judged = stops | runs.is_some();
-        if judged {
-            let runs_as = standing.and_then(|standing| standing.names.first());
-            let runs_as = runs_as.unwrap_or(&callee);
+        let runs_as = standing.and_then(|standing| standing.names.first());
+        let runs_as = runs_as.unwrap_or(&callee);
+        if judged && runs_as != program {
             let meets = |code: Option<crate::BlobId>| codes.meets(call, &callee, code);
             let reason = |unmet: judge::Unmet| unmet.reason(runs_as);
             let now = meets(runs.map(|entry| entry.code));
@@ -2191,10 +2200,11 @@ pub(crate) fn met(
     Ok(found)
 }
 
-/// How new code meets a role nobody fills here. `now` is why it can't do without one that does, none
-/// where it can.
+/// How new code of `program` meets a role nobody fills here, but for one it takes itself. `now` is why it
+/// can't do without one that does, none where it can.
 fn at_an_empty_role(
     codes: &Codes<'_>,
+    program: &str,
     call: &Call,
     now: Option<judge::Reason>,
     brought: &Beside,
@@ -2203,6 +2213,9 @@ fn at_an_empty_role(
         return None;
     };
     let filled_by = brought.seats.get(role);
+    if filled_by.is_some_and(|filled_by| filled_by == program) {
+        return None;
+    }
     let then = filled_by.and_then(|program| {
         let code = brought.codes.get(program)?;
         let unmet = codes.meets(call, program, Some(*code));
@@ -2217,11 +2230,16 @@ fn at_an_empty_role(
     })
 }
 
+/// The other programs whose changes still to land `change`, over the code `over`, has to land after.
 pub(crate) fn comes_after(
     codes: &Codes<'_>,
-    (code, over): (crate::BlobId, crate::BlobId),
+    change: &Change,
+    over: crate::BlobId,
 ) -> Result<BTreeSet<ProgramId>, Error> {
     let ctx = codes.ctx;
+    let Some(code) = change.code() else {
+        return Ok(BTreeSet::new());
+    };
     let mut after: BTreeSet<ProgramId> =
         (along::scheduled_before(codes, (code, over))?.into_iter()).collect();
     let calls = codes.calls(code);
@@ -2243,8 +2261,9 @@ pub(crate) fn comes_after(
         let code = runs.map(|entry| entry.code);
         let judged = stops | runs.is_some();
         let fits_only_later = judged && codes.meets(call, &callee, code).is_some();
-        if fits_only_later {
-            after.insert(runs.map_or(callee, |entry| entry.program.clone()));
+        let runs_as = runs.map_or(callee, |entry| entry.program.clone());
+        if fits_only_later && runs_as != change.program() {
+            after.insert(runs_as);
         }
     }
     Ok(after)
@@ -2378,10 +2397,7 @@ struct Setting {
 }
 
 fn setting(codes: &Codes<'_>, (change, over): (Change, crate::BlobId)) -> Result<Setting, Error> {
-    let after = match change.code() {
-        Some(code) => comes_after(codes, (code, over))?,
-        None => BTreeSet::new(),
-    };
+    let after = comes_after(codes, &change, over)?;
     Ok(Setting {
         change,
         over,

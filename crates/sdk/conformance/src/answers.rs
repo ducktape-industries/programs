@@ -1,12 +1,13 @@
 //! Whether a program answers what a role is asked (`crates/roles`): each op and query of the role at its
 //! own tag, read as it is written, and each query answered by the reply the role says. A feature of the
-//! role is there whole, or the program says that it leaves it out.
+//! role is there whole, or the program says that it leaves it out. What answers a role calls it not: an
+//! update would then wait for what it brings itself.
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::BorshSchema;
 use borsh::schema::{BorshSchemaContainer, Definition};
 use program::answers::{Routes, read, routes};
-use program::schema::{diff, roots};
+use program::schema::{Callee, diff, roots};
 use program::{Feature, Interface, LeftOut, Program, features};
 
 /// The last tag a role asks or answers at: a program's own ops, queries and replies come after it.
@@ -62,6 +63,15 @@ where
     if !(R::BY_ROLE & is_named) {
         told.push(format!(
             "{}: a role's own crate is named after the role, with -role behind it, and says BY_ROLE",
+            R::NAME
+        ));
+    }
+    let is_the_role =
+        |callee: &Callee| matches!(callee, Callee::Role(role) if R::ROLE == Some(role.as_str()));
+    let calls = P::calls().unwrap_or_default();
+    if calls.iter().any(|(callee, _)| is_the_role(callee)) {
+        told.push(format!(
+            "{}: the program links this crate for what it answers and says that it calls it: name the role in the ROLE of its own contract, or in FILLS",
             R::NAME
         ));
     }
