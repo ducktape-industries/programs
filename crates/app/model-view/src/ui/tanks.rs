@@ -250,7 +250,9 @@ fn foot(told: &Told, theme: &Theme) -> Div {
             .child(sign)
     };
     match (stand, &told.left.back) {
-        (Stand::Limited, Some(back)) => line.text_color(theme.warning).child(back.short.clone()),
+        (Stand::Limited, Some(back)) => line
+            .text_color(theme.warning)
+            .child(by_the_word(&back.short)),
         (Stand::Limited, None) => line.child(sign("clock", theme.warning)),
         (Stand::Waiting, _) => line.child(sign("clock", theme.muted)),
         (Stand::NotReached, _) => line.child(sign("circle-alert", theme.warning)),
@@ -263,6 +265,15 @@ fn foot(told: &Told, theme: &Theme) -> Div {
             line.child(sign("circle-alert", theme.danger))
         }
     }
+}
+
+/// Words that part between one another and never inside one: a Korean day is wider than a narrow tank, and
+/// text would break it after any letter.
+fn by_the_word(words: &str) -> Div {
+    let words = words.split(' ');
+    let words = words.map(|word| div().flex_none().child(word.to_owned()));
+    let line = div().flex().flex_wrap().justify_center();
+    line.gap_x(space::XXS).children(words)
 }
 
 /// What stands for the accounts while the network has none.

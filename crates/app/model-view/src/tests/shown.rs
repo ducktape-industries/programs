@@ -142,6 +142,13 @@ fn the_picture_is_drawn_only_where_some_amount_was_read() {
 }
 
 #[test]
+fn a_time_under_a_tank_parts_only_between_its_words() {
+    let (cx, _) = seated(three());
+    let shown = cx.texts();
+    assert!(shown.iter().any(|said| said == "PM"), "{shown:?}");
+}
+
+#[test]
 fn accounts_that_all_stand_alike_have_no_tabs() {
     let alike = ["one", "two"].map(|name| held(name, None, State::Ready));
     let (cx, _) = seated(alike.to_vec());
