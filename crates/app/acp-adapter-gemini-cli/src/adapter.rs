@@ -54,7 +54,7 @@ impl Adapter for AcpAdapterGeminiCli {
         }
     }
 
-    fn set_up(folder: &str, _server: &str) -> SetUp {
+    fn set_up(folder: &str, _server: &str) -> Result<SetUp, program::Error> {
         let bin = format!("{folder}/bin");
         let by_a_key = json!({ "security": { "auth": { "selectedType": "gemini-api-key" } } });
         let key = format!("{folder}/home/.gemini/.env");
@@ -66,7 +66,7 @@ impl Adapter for AcpAdapterGeminiCli {
             .starts("gemini", &[TRUSTS_ITS_FOLDER], &starts)
             .at_home(".gemini/settings.json", &by_a_key.to_string())
             .then(&sign_in);
-        SetUp {
+        Ok(SetUp {
             install: line.text(),
             sign_in: alone(&sign_in),
             file: format!("{bin}/start/gemini"),
@@ -74,7 +74,7 @@ impl Adapter for AcpAdapterGeminiCli {
             parts: Some(bin),
             folder: format!("{folder}/home"),
             connect: vec![53, 443],
-        }
+        })
     }
 
     fn opens(initialized: &Value, _system: &str) -> Option<Opening> {

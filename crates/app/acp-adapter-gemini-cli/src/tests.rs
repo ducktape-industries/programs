@@ -50,7 +50,7 @@ fn a_step_is_a_call_by_the_id_gemini_cli_gives_it() {
 
 #[test]
 fn its_key_is_typed_at_the_computer_and_stands_in_no_command() {
-    let set_up = It::set_up(FOLDER, "ducktape");
+    let set_up = It::set_up(FOLDER, "ducktape").unwrap();
     assert_eq!(set_up.file, format!("{FOLDER}/bin/start/gemini"));
     assert!(
         set_up.install.contains("gemini.js --acp"),

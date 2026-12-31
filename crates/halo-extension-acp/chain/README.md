@@ -52,7 +52,8 @@ what that is before you ask.
    anything where the folder holds something else than that agent, fetches the agent from its maker in one version,
    stops where a file isn't the one its adapter names, and signs them in with its maker where the agent needs that. Send
    it to them as it is, and say what it does. The sign-in they already have on that computer isn't used: it lies in
-   their own home, which the agent can't read.
+   their own home, which the agent can't read. Where no line installs a product, `set_up` is refused with the reason,
+   and the guide of its adapter says what to do instead of this step and which command to approve in step 7.
 5. **Make the agent**, by harness's guide (`## Make an agent`), with this in its settings file:
 
    ```
@@ -79,7 +80,7 @@ what that is before you ask.
    {"place": {"node": "<key>", "program": "ducktape-industries/acp", "does": ["command"], "callers": {"named": [12]}}}
    ```
 
-   Both are halo's. `command` is the one `set_up` answered, as it stands there.
+   Both are halo's. `command` is the one `set_up` answered, as it stands there, or the one its adapter's guide has.
    Nothing says which agent runs by which command: acp finds the command itself, among those the person who manages the
    agent approved. So they have to manage it when somebody writes to it; hand it over if you made it (identity's
    `set_manager`), and they have to say that they want it. Leave `place` out where acp runs on that computer
@@ -98,7 +99,9 @@ to ask them (identity's guide, `## Have nobody ask me`), or once they said so fo
 That may be a third op of the approval in step 7, and with `false` it is taken back. The computer keeps the agent to its
 folder and its ports either way, so it is a fair choice where nothing in the folder is precious. That is what holds an
 agent, and its questions don't: most keep their settings in that same folder, so a yes to a step that writes there can
-change what the agent asks about afterwards. Say so before somebody relies on being asked.
+change what the agent asks about afterwards. Say so before somebody relies on being asked. A product that never asks
+here says so in its adapter's guide. What it is to ask about first then stands in its settings file, and only its own
+model keeps to it.
 
 A second agent of theirs on the same product needs steps 5 and 6 alone. It runs by the same command, so the two share
 the folder and the sign-in, and each keeps its own talks.
@@ -174,11 +177,12 @@ neither does another file, folder or product approved on the same computer. An a
 computer of theirs, where they approved a command for it. Nobody chooses a computer for one agent by hand.
 
 To give a command another folder, other ports or another file, ask for `approve_command` once more with `sha256` null,
-as in step 7. Step 8 then comes again too: acp asks the person to approve the file that is there.
+as in step 7, or for `approve_command_that_reaches` where it was approved by that. Step 8 then comes again too: acp asks
+the person to approve the file that is there.
 
 A newer version of a product comes with a newer version of its adapter: `set_up` with the same folder then answers
 another line. The person pastes it, the agent's home and its talks stay, and they approve the new file as acp asks them
-to.
+to. How one that no line installs is kept up to date, the guide of its adapter says.
 
 `take_back_command` ends every agent that runs by that command, and what is running too. To end one of several, pause it
 (identity's guide, `## Pause, hand on or end an agent`): another provider in its settings file counts only for the
@@ -220,8 +224,10 @@ is on, and asks it on chain how a person sets the agent up. It does have a say i
 and what it answers to `set_up` people paste into a terminal. So the network's owners turn one on.
 
 1. Get the source and make a workspace (programs' `### Get the source, and a repository of your own`), and name the
-   program `<publisher>/acp-adapter-<product>`. The last part is small letters, digits and `-`. Copy the
-   nearest there is: `programs/crates/app/acp-adapter-opencode` for an agent that is one file, `acp-adapter-codex` for one that is a package of npm's. `acp_adapter_trait::program!` makes the type that implements
+   program `<publisher>/acp-adapter-<product>`. The last part is small letters, digits and `-`. Copy the nearest there
+   is of `programs/crates/app`: `acp-adapter-opencode` for an agent that is one file, `acp-adapter-codex` for one that is
+   a package of npm's, and `acp-adapter-aside` for a product that doesn't speak the protocol and has a small program
+   beside it that does. `acp_adapter_trait::program!` makes the type that implements
    `Adapter` the whole program, with no op, query or table of its own. It also has the program answer that acp takes the
    turns of the agents whose settings name it.
 2. Start the agent by hand and write down what it says, line by line, before you write any of it: what it answers to
@@ -243,7 +249,8 @@ and what it answers to `set_up` people paste into a terminal. So the network's o
    version and its sha256 for every system, and of the steps after it. Never fetch what is newest: the line runs with
    all the person may do, before any computer confines the agent, and a file that isn't the one you read has to stop it.
    So run nothing a package brings, such as npm's install scripts. An approved command has no variables of its own;
-   `Line::starts` writes a file that sets them.
+   `Line::starts` writes a file that sets them. Where the agent needs what no approved command reaches, such as a Mac's
+   keychain, refuse with that reason, and say in your guide which command to approve instead.
 5. `opens` says whether an agent that answered so is this one and no other, and how its session begins: the mode in
    which it asks before each step, and the network's words to it, where it takes those in a `_meta` of its own. It also
    says whether the agent takes a further `session/prompt` while it works (`takes_prompts_meanwhile`), which is how it
@@ -483,12 +490,13 @@ is its own.
 ## Its questions
 
 Every session is put in the mode in which its adapter says that the agent asks before a step, whatever its own settings
-say, and put back where it leaves that. Where its steps are allowed ahead (`questions/`) acp allows each once. That yes
-is of one agent, one command, its file and its folder: another file under the same name is asked about again. Else acp
-asks a person by approvals, with the step's title and what it would do; what was too long to show says how much is
-missing. Of an agent that hides its steps it says the kind of step alone, by what the agent said as the step began where
-it doesn't say it again, and that the rest stays on the computer (`STAYS_THERE`). The turn's run on the computer ends
-meanwhile, since a person may answer hours later, and starts again with the answer.
+say, and put back where it leaves that. An adapter that names none leaves it as it opens. Where its steps are allowed
+ahead (`questions/`) acp allows each once. That yes is of one agent, one command, its file and its folder: another file
+under the same name is asked about again. Else acp asks a person by approvals, with the step's title and what it would
+do; what was too long to show says how much is missing. Of an agent that hides its steps it says the kind of step alone,
+by what the agent said as the step began where it doesn't say it again, and that the rest stays on the computer
+(`STAYS_THERE`). The turn's run on the computer ends meanwhile, since a person may answer hours later, and starts again
+with the answer.
 
 The step is taken on somebody's computer with their sign-in, so the person asked is whoever had approved the command as
 the turn came to it (`Handed.by`), and nobody else's answer counts. They say yes in person, never through somebody they

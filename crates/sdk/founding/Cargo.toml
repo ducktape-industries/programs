@@ -49,6 +49,7 @@ serde_json = { workspace = true }
 access = { path = "../../system/access" }
 acp = { path = "../../halo-extension-acp/chain" }
 acp-adapter-antigravity = { path = "../../app/acp-adapter-antigravity" }
+acp-adapter-aside = { path = "../../app/acp-adapter-aside" }
 acp-adapter-claude-code = { path = "../../app/acp-adapter-claude-code" }
 acp-adapter-codex = { path = "../../app/acp-adapter-codex" }
 acp-adapter-copilot = { path = "../../app/acp-adapter-copilot" }

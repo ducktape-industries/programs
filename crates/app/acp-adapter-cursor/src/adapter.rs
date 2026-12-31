@@ -64,7 +64,7 @@ impl Adapter for AcpAdapterCursor {
         }
     }
 
-    fn set_up(folder: &str, server: &str) -> SetUp {
+    fn set_up(folder: &str, server: &str) -> Result<SetUp, program::Error> {
         let bin = format!("{folder}/bin");
         let file = format!("{bin}/dist-package/cursor-agent");
         let allowed = json!({
@@ -76,7 +76,7 @@ impl Adapter for AcpAdapterCursor {
         let line = Line::new(folder, "Cursor", &BUILDS)
             .at_home(".cursor/cli-config.json", &allowed.to_string())
             .then(&sign_in);
-        SetUp {
+        Ok(SetUp {
             install: line.text(),
             sign_in: alone(&sign_in),
             file,
@@ -84,7 +84,7 @@ impl Adapter for AcpAdapterCursor {
             parts: Some(bin),
             folder: format!("{folder}/home"),
             connect: vec![53, 443],
-        }
+        })
     }
 
     fn opens(initialized: &Value, _system: &str) -> Option<Opening> {

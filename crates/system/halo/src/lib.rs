@@ -107,15 +107,20 @@ fn limits(node: &[u8], to: &Open<Share>) -> (String, Vec<describe::Field>) {
     )
 }
 
-fn starts(node: &[u8], command: &Command) -> Vec<describe::Field> {
+fn starts(node: &[u8], command: &Command, place: Option<&String>) -> Vec<describe::Field> {
     use describe::{Value, field};
     let version = match command.sha256 {
         Some(sum) => Value::Hash(sum.to_vec()),
         None => Value::text("not known yet, so nothing starts before the next approval names it"),
     };
-    let reaches = match command.connect.is_empty() {
+    let internet = match command.connect.is_empty() {
+        true => None,
+        false => Some(format!("the internet at port {}", command.ports())),
+    };
+    let reaches: Vec<String> = internet.into_iter().chain(place.cloned()).collect();
+    let reaches = match reaches.is_empty() {
         true => "nothing".to_owned(),
-        false => format!("the internet at port {}", command.ports()),
+        false => reaches.join(" and "),
     };
     let parts = (command.parts.as_ref()).map(|parts| field("with", Value::text(parts.clone())));
     let first = [
@@ -372,7 +377,17 @@ pub fn describe(op: &Op) -> describe::Description {
             command,
         } => (
             format!("Let {program} start a command on a computer · {name}"),
-            starts(node, command),
+            starts(node, command, None),
+        ),
+        Op::ApproveCommandThatReaches {
+            node,
+            program,
+            name,
+            command,
+            reaches,
+        } => (
+            format!("Let {program} start a command on a computer · {name}"),
+            starts(node, command, Some(reaches)),
         ),
         Op::TakeBackCommand {
             node,

@@ -63,14 +63,14 @@ impl Adapter for AcpAdapterCopilot {
     /// it asks a person in its replies, not by a form (`--no-ask-user`). A person signs in by a code, since
     /// its other way opens a browser on this very computer. The sign-in is kept in its home, because the
     /// system's own store isn't there for an agent that runs without a desktop.
-    fn set_up(folder: &str, server: &str) -> SetUp {
+    fn set_up(folder: &str, server: &str) -> Result<SetUp, program::Error> {
         let file = format!("{folder}/bin/copilot");
         let sign_in = at_home(folder, &format!("{file} login --device-code"));
         let kept_here = json!({ "storeTokenPlaintext": true });
         let line = Line::new(folder, "GitHub Copilot", &BUILDS)
             .at_home(".copilot/settings.json", &kept_here.to_string())
             .then(&sign_in);
-        SetUp {
+        Ok(SetUp {
             install: line.text(),
             sign_in: alone(&sign_in),
             file,
@@ -82,7 +82,7 @@ impl Adapter for AcpAdapterCopilot {
             parts: None,
             folder: format!("{folder}/home"),
             connect: vec![53, 443],
-        }
+        })
     }
 
     fn opens(initialized: &Value, _system: &str) -> Option<Opening> {

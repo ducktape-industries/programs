@@ -42,7 +42,7 @@ fn a_call_is_known_by_the_name_of_its_tool_and_never_by_a_title() {
 
 #[test]
 fn it_is_told_to_ask_where_it_cannot_change_that() {
-    let set_up = It::set_up(FOLDER, "ducktape");
+    let set_up = It::set_up(FOLDER, "ducktape").unwrap();
     assert_eq!(set_up.file, format!("{FOLDER}/bin/start/opencode"));
     let (start, _) = set_up.install.split_once("mv new bin").unwrap();
     assert!(start.contains("OPENCODE_CONFIG_CONTENT"), "{start}");

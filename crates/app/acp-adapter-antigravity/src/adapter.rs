@@ -146,14 +146,14 @@ impl Adapter for AcpAdapterAntigravity {
         }
     }
 
-    fn set_up(folder: &str, _server: &str) -> SetUp {
+    fn set_up(folder: &str, _server: &str) -> Result<SetUp, program::Error> {
         let file = format!("{folder}/bin/antigravity");
         let sign_in = at_home(folder, &format!("{file} acp --login"));
         let home = format!("{folder}/home");
         let line = Line::new(folder, "Antigravity", &BUILDS)
             .at_home(&format!("{KEEPS}/settings.json"), &settings(&home))
             .then(&sign_in);
-        SetUp {
+        Ok(SetUp {
             install: line.text(),
             sign_in: alone(&sign_in),
             file,
@@ -161,7 +161,7 @@ impl Adapter for AcpAdapterAntigravity {
             parts: None,
             folder: home,
             connect: vec![53, 443],
-        }
+        })
     }
 
     fn opens(initialized: &Value, system: &str) -> Option<Opening> {

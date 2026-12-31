@@ -120,7 +120,7 @@ pub trait Adapter {
 
     /// `folder` is a whole path of plain letters. What the agent is made of goes under its `bin`, and
     /// what it writes under its `home`.
-    fn set_up(folder: &str, server: &str) -> SetUp;
+    fn set_up(folder: &str, server: &str) -> Result<SetUp, Error>;
 
     /// `initialized` is what an agent answered to `initialize`. None unless it can be no other agent.
     fn opens(initialized: &Value, system: &str) -> Option<Opening>;
@@ -145,7 +145,7 @@ pub fn answer<T: Adapter>(_ctx: &QueryCtx, query: Query) -> Result<Reply, Error>
     Ok(match query {
         Query::About => Reply::About(Open::of(&T::about())),
         Query::SetUp { folder, server } => {
-            Reply::SetUp(Open::of(&T::set_up(set_up::plain(&folder)?, &server)))
+            Reply::SetUp(Open::of(&T::set_up(set_up::plain(&folder)?, &server)?))
         }
         Query::Opens(hello) => Reply::Opens(
             T::opens(&read(&hello.initialized)?, &hello.system).map(|opening| Open::of(&opening)),

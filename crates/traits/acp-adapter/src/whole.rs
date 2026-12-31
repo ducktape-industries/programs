@@ -67,7 +67,14 @@ macro_rules! program {
         #[test]
         fn the_file_it_is_set_up_by_has_a_name_it_is_known_by() {
             use ::acp_adapter_trait::Adapter as _;
-            let file = <$adapter>::set_up("/home/ada/agents/garden", "ducktape").file;
+            let setup = <$adapter>::set_up("/home/ada/agents/garden", "ducktape");
+            let file = match setup {
+                Ok(setup) => setup.file,
+                Err(why) => {
+                    assert_eq!(why.code, ::program::code::WRONG_STATE, "{why}");
+                    return;
+                }
+            };
             let name = file.rsplit('/').next().unwrap_or_default().to_owned();
             assert!(<$adapter>::about().files.contains(&name), "{file}");
         }

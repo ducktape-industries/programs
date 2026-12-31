@@ -175,6 +175,7 @@ fn commands(
         command: approval.command.clone(),
         by: approval.by,
         at: approval.at,
+        reaches: Later(None),
     });
     let (page, next) = cut(approved, limit);
     let next = next.map(|last| (last.program, last.name));

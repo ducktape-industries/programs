@@ -59,7 +59,14 @@ pub fn warning(op: &Op) -> Description {
             program,
             command,
             ..
-        } => starts(node, program, command),
+        } => starts(node, program, command, None),
+        Op::ApproveCommandThatReaches {
+            node,
+            program,
+            command,
+            reaches,
+            ..
+        } => starts(node, program, command, Some(reaches)),
         Op::Open { .. }
         | Op::Set { .. }
         | Op::Close { .. }
@@ -216,7 +223,7 @@ fn asked(node: &[u8], program: &str, add: &[Capability]) -> Description {
 
 /// The card shows each part of the approval: `line` the file and its words, the rest here. A part added
 /// later doesn't compile until it has its place too.
-fn starts(node: &[u8], program: &str, command: &Command) -> Description {
+fn starts(node: &[u8], program: &str, command: &Command, reaches: Option<&String>) -> Description {
     let program = [Value::Program(program.to_owned())];
     let computer = [Value::Key(node.to_vec())];
     let Command {
@@ -244,7 +251,9 @@ fn starts(node: &[u8], program: &str, command: &Command) -> Description {
             command.line(),
             say!(it_can_write_only_in_folder, folder = folder),
         ];
+        let place = reaches.map(|place| say!(it_can_reach_one_place, place = place));
         let told = told.into_iter().chain(reads).chain([internet]);
+        let told = told.chain(place);
         let told = told.map(|told| vec![Value::text(told)]);
         let decides = around(say!(program_decides_for_you, program = DRAWN), &program);
         let ends = around(say!(that_computer_is, computer = DRAWN), &computer);

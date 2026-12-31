@@ -49,7 +49,7 @@ fn a_call_of_a_servers_tool_is_told_from_a_command_that_only_looks_like_one() {
 
 #[test]
 fn it_runs_as_one_file_and_signs_in_by_itself() {
-    let set_up = It::set_up(FOLDER, "ducktape");
+    let set_up = It::set_up(FOLDER, "ducktape").unwrap();
     assert_eq!(set_up.file, format!("{FOLDER}/bin/antigravity"));
     assert_eq!(set_up.words, ["acp", "--disable-telemetry"]);
     let sign_in = format!("{FOLDER}/bin/antigravity acp --login'");
@@ -59,7 +59,7 @@ fn it_runs_as_one_file_and_signs_in_by_itself() {
 
 #[test]
 fn it_is_refused_its_own_sign_in_from_the_start() {
-    let line = It::set_up(FOLDER, "ducktape").install;
+    let line = It::set_up(FOLDER, "ducktape").unwrap().install;
     let kept = format!("{FOLDER}/home/.gemini/antigravity-cli");
     let refused = [
         format!("read_file({kept}/antigravity-oauth-token)"),

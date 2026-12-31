@@ -39,7 +39,7 @@ fn a_step_of_no_kind_titled_by_the_server_and_its_tool_is_a_call_of_it() {
 
 #[test]
 fn the_networks_tools_pass_by_its_own_word() {
-    let set_up = It::set_up(FOLDER, "ducktape");
+    let set_up = It::set_up(FOLDER, "ducktape").unwrap();
     assert_eq!(
         set_up.words,
         ["--acp", "--no-ask-user", "--allow-tool=ducktape"]
@@ -48,7 +48,7 @@ fn the_networks_tools_pass_by_its_own_word() {
 
 #[test]
 fn a_person_signs_in_by_a_code_and_the_sign_in_stays_in_its_home() {
-    let set_up = It::set_up(FOLDER, "ducktape");
+    let set_up = It::set_up(FOLDER, "ducktape").unwrap();
     assert!(set_up.sign_in.contains("/bin/copilot login --device-code"));
     let (install, _) = set_up.install.split_once("login --device-code").unwrap();
     let kept = r#"{\"storeTokenPlaintext\":true}" > "$d/home/.copilot/settings.json""#;

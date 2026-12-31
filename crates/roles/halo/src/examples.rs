@@ -70,6 +70,23 @@ pub fn place() -> Op {
     }
 }
 
+pub fn approve_command_that_reaches() -> Op {
+    Op::ApproveCommandThatReaches {
+        node: node_key(),
+        program: "ducktape-industries/acp".into(),
+        name: "aside".into(),
+        command: Command {
+            file: "/home/ada/agents/aside/bin/aside".into(),
+            words: Vec::new(),
+            parts: Some("/home/ada/agents/aside/bin".into()),
+            sha256: None,
+            folder: "/home/ada/agents/aside/home".into(),
+            connect: Vec::new(),
+        },
+        reaches: "192.168.1.9:22".into(),
+    }
+}
+
 pub fn approve_command() -> Op {
     Op::ApproveCommand {
         node: node_key(),

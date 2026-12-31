@@ -248,6 +248,15 @@ pub enum Op {
         add: Grants,
         optional: Vec<Capability>,
     } = 48,
+    /// `ApproveCommand` for a command that reaches one place on the computer's own network besides, an IPv4
+    /// address and a TCP port of it, as text, so that the card shows what the person signs.
+    ApproveCommandThatReaches {
+        node: Vec<u8>,
+        program: String,
+        name: String,
+        command: Command,
+        reaches: String,
+    } = 49,
 }
 
 /// What a node takes: `allowed`, what its owner placed its programs with, and `takes`, those of it that its
@@ -654,6 +663,7 @@ impl program::Interface for Contract {
         ::program::schema::returns::<Removed>("AllowProgram"),
         ::program::schema::returns::<Removed>("ApproveCommand"),
         ::program::schema::returns::<Placed>("Place"),
+        ::program::schema::returns::<Removed>("ApproveCommandThatReaches"),
     ];
 }
 
@@ -710,7 +720,8 @@ fn op_variants_only_append() {
             "Place",
             "OpenMachine",
             "SendWork",
-            "Permit"
+            "Permit",
+            "ApproveCommandThatReaches"
         ]
     );
 }

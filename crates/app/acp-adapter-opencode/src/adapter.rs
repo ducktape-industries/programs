@@ -89,7 +89,7 @@ impl Adapter for AcpAdapterOpencode {
     }
 
     /// It needs no sign-in, so the line ends without one.
-    fn set_up(folder: &str, server: &str) -> SetUp {
+    fn set_up(folder: &str, server: &str) -> Result<SetUp, program::Error> {
         let bin = format!("{folder}/bin");
         let settings = settings(server);
         let variables = [
@@ -101,7 +101,7 @@ impl Adapter for AcpAdapterOpencode {
             &variables,
             &format!("{bin}/opencode acp"),
         );
-        SetUp {
+        Ok(SetUp {
             install: line.text(),
             sign_in: alone(&at_home(folder, &format!("{bin}/opencode auth login"))),
             file: format!("{bin}/start/opencode"),
@@ -109,7 +109,7 @@ impl Adapter for AcpAdapterOpencode {
             parts: Some(bin),
             folder: format!("{folder}/home"),
             connect: vec![53, 443],
-        }
+        })
     }
 
     fn opens(initialized: &Value, _system: &str) -> Option<Opening> {

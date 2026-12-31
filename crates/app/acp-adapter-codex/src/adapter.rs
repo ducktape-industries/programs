@@ -99,7 +99,7 @@ impl Adapter for AcpAdapterCodex {
         }
     }
 
-    fn set_up(folder: &str, _server: &str) -> SetUp {
+    fn set_up(folder: &str, _server: &str) -> Result<SetUp, program::Error> {
         let bin = format!("{folder}/bin");
         let codex = format!("{bin}/codex/bin/codex");
         let sign_in = at_home(folder, &format!("{codex} login --device-auth"));
@@ -111,7 +111,7 @@ impl Adapter for AcpAdapterCodex {
         let line = Line::new(folder, "Codex", &BUILDS)
             .starts("codex-acp", &variables, &starts)
             .then(&sign_in);
-        SetUp {
+        Ok(SetUp {
             install: line.text(),
             sign_in: alone(&sign_in),
             file: format!("{bin}/start/codex-acp"),
@@ -119,7 +119,7 @@ impl Adapter for AcpAdapterCodex {
             parts: Some(bin),
             folder: format!("{folder}/home"),
             connect: vec![53, 443],
-        }
+        })
     }
 
     fn opens(initialized: &Value, _system: &str) -> Option<Opening> {

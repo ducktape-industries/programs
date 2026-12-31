@@ -290,6 +290,40 @@ fn the_card_of_a_command_shows_it_whole_and_all_that_limits_it() {
 }
 
 #[test]
+fn the_card_of_a_command_that_reaches_a_place_names_that_place() {
+    let command = Command {
+        file: "/home/ada/aside/bin/aside".into(),
+        words: Vec::new(),
+        parts: None,
+        sha256: None,
+        folder: "/home/ada/aside/home".into(),
+        connect: Vec::new(),
+    };
+    let without = lines(&Op::ApproveCommand {
+        node: vec![7; 2],
+        program: "o/acp".into(),
+        name: "aside".into(),
+        command: command.clone(),
+    });
+    let said = lines(&Op::ApproveCommandThatReaches {
+        node: vec![7; 2],
+        program: "o/acp".into(),
+        name: "aside".into(),
+        command,
+        reaches: "192.168.1.9:22".into(),
+    });
+    assert_eq!(
+        said[0].1[4],
+        "On its own network, it can reach 192.168.1.9:22 and nothing else."
+    );
+    for ((language, mut each), (_, without)) in said.into_iter().zip(without) {
+        assert!(each[4].contains("192.168.1.9:22"), "{language}: {each:?}");
+        each.remove(4);
+        assert_eq!(each, without, "{language}: nothing else differs");
+    }
+}
+
+#[test]
 fn each_power_over_a_computer_has_words_of_its_own() {
     let powers = || {
         let all = Capability::ALL.into_iter();

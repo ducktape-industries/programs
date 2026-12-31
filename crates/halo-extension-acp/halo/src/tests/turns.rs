@@ -620,6 +620,7 @@ fn of_the_others(program: &str, query: &[u8]) -> Vec<u8> {
         },
         by: 4,
         at: 1,
+        reaches: halo_role::Later(None),
     };
     assert_eq!(program, abi::role::HALO);
     let asked: halo_role::Query = abi::decode(query).unwrap();

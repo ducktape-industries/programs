@@ -54,6 +54,10 @@
               [
                 "at",
                 "u64"
+              ],
+              [
+                "reaches",
+                "Later<Option<String>>"
               ]
             ]
           }
@@ -636,6 +640,21 @@
       }
     ],
     [
+      "Feature<halo/reaching>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op ApproveCommandThatReaches",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Features<halo>",
       {
         "struct": {
@@ -652,6 +671,10 @@
               [
                 "halo/commands",
                 "Feature<halo/commands>"
+              ],
+              [
+                "halo/reaching",
+                "Feature<halo/reaching>"
               ],
               [
                 "halo/permitting",
@@ -764,6 +787,16 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Later<Option<String>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<String>"
+          ]
         }
       }
     ],
@@ -907,6 +940,11 @@
               48,
               "Permit",
               "Op__Permit"
+            ],
+            [
+              49,
+              "ApproveCommandThatReaches",
+              "Op__ApproveCommandThatReaches"
             ]
           ]
         }
@@ -933,6 +971,37 @@
               [
                 "command",
                 "Command"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ApproveCommandThatReaches",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "command",
+                "Command"
+              ],
+              [
+                "reaches",
+                "String"
               ]
             ]
           }
@@ -2034,6 +2103,10 @@
               [
                 "Place",
                 "Placed"
+              ],
+              [
+                "ApproveCommandThatReaches",
+                "Removed"
               ]
             ]
           }

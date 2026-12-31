@@ -12,7 +12,7 @@ An adapter is asked and does nothing else. It keeps nothing, sends nothing and s
   its keys and sign-ins begin, and which PDFs, films and sounds its models read. acp takes one that names none to read
   none, so that nobody is handed a file that fills its talk with letters.
 - `SetUp`: the one line that installs it on a person's computer, the line that signs them in, and the command they
-  approve.
+  approve. Where no such installation can work, the adapter refuses the query with the reason and what to do instead.
 - `Opens`: whether an agent that answered `initialize` so is this one, in which mode it asks before a step, where it
   takes the network's words, whether it takes a further prompt while it works, and the words it is asked with how much of
   its person's plan is left.

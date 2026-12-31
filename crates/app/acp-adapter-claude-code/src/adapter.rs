@@ -71,11 +71,11 @@ impl Adapter for AcpAdapterClaudeCode {
         }
     }
 
-    fn set_up(folder: &str, _server: &str) -> SetUp {
+    fn set_up(folder: &str, _server: &str) -> Result<SetUp, program::Error> {
         let bin = format!("{folder}/bin");
         let sign_in = at_home(folder, &format!("{bin}/claude auth login"));
         let line = Line::new(folder, "Claude Code", &BUILDS).then(&sign_in);
-        SetUp {
+        Ok(SetUp {
             install: line.text(),
             sign_in: alone(&sign_in),
             file: format!("{bin}/claude-agent-acp"),
@@ -83,7 +83,7 @@ impl Adapter for AcpAdapterClaudeCode {
             parts: Some(bin),
             folder: format!("{folder}/home"),
             connect: vec![53, 443],
-        }
+        })
     }
 
     fn opens(initialized: &Value, _system: &str) -> Option<Opening> {

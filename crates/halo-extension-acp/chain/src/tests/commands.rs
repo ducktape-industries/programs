@@ -573,6 +573,35 @@ fn a_changed_file_is_asked_about_once_for_each_checksum() {
 }
 
 #[test]
+fn a_changed_file_of_a_command_that_reaches_a_place_is_asked_about_with_that_place() {
+    let world = world();
+    let approve = |sha256| halo::Op::ApproveCommandThatReaches {
+        node: NODE.to_vec(),
+        program: PROGRAM.into(),
+        name: CODER.into(),
+        command: command(CODER, sha256),
+        reaches: "192.168.1.9:22".into(),
+    };
+    let first = world
+        .chain
+        .submit(by(OWNER_KEY), halo::PROGRAM, &approve(None));
+    first.unwrap();
+    let id = world.asks_for_a_turn();
+    let found = Op::Changed {
+        id,
+        sha256: [4; 32],
+    };
+    world.says(NODE, &found).unwrap();
+    let asked = world.waiting_for_ada();
+    let target = approvals_contract::Target::Op {
+        program: halo::PROGRAM.into(),
+        payload: abi::encode(&approve(Some([4; 32]))),
+    };
+    let targets: Vec<_> = asked.into_iter().map(|asked| asked.target).collect();
+    assert_eq!(targets, [target]);
+}
+
+#[test]
 fn a_file_is_asked_about_again_once_another_approval_stands_and_first_in_words_of_its_own() {
     let world = world();
     let id = world.asks_for_a_turn();

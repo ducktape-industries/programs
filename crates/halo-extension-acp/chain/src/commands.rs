@@ -391,22 +391,15 @@ pub(crate) fn changed(ctx: &ExecCtx, id: u64, sha256: [u8; 32]) -> Result<(), Er
     };
     ASKED_FOR.put(ctx, &command, &asks);
     let why = why(&command.1, approved.command.sha256.is_some());
-    let approve = halo_role::Op::ApproveCommand {
-        node: command.0,
-        program: approved.program,
-        name: approved.name,
-        command: halo_role::Command {
-            sha256: Some(sha256),
-            ..approved.command
-        },
-    };
+    let by = approved.by;
+    let approve = approved.once_more(command.0, sha256);
     let to_sign = ToSign {
         target: Target::Op {
             program: ctx.env().role(abi::role::HALO)?.clone(),
             op: abi::encode(&approve),
         },
         why,
-        signers: vec![approved.by],
+        signers: vec![by],
         from,
     };
     call_of(ctx, seat, &Asked::AskToSign(to_sign));

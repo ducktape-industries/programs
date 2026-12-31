@@ -86,20 +86,33 @@ fn allow(add: &[Capability], remove: &[Capability]) -> Op {
     }
 }
 
-fn approve() -> Op {
-    let command = Command {
+fn command() -> Command {
+    Command {
         file: "/usr/bin/agent".into(),
         words: Vec::new(),
         parts: None,
         sha256: None,
         folder: "/home/ada/agent".into(),
         connect: Vec::new(),
-    };
+    }
+}
+
+fn approve() -> Op {
     Op::ApproveCommand {
         node: key(NODE),
         program: COMPUTE.into(),
         name: "agent".into(),
-        command,
+        command: command(),
+    }
+}
+
+fn approve_reaching() -> Op {
+    Op::ApproveCommandThatReaches {
+        node: key(NODE),
+        program: COMPUTE.into(),
+        name: "agent".into(),
+        command: command(),
+        reaches: "192.168.1.9:22".into(),
     }
 }
 
@@ -130,6 +143,7 @@ fn a_program_or_a_person_comes_onto_a_computer_by_its_owners_guard_alone() {
         lend(&[STRANGER], &[]),
         allow(&BUILDS, &[]),
         approve(),
+        approve_reaching(),
     ];
     for op in counted.iter().chain(&older) {
         assert!(counts(op), "{op:?}");

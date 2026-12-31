@@ -5,6 +5,7 @@
     "it_can_keep_files_in_folder": "It can keep files in a folder of its own.",
     "it_can_keep_keys_there": "It can keep keys and sign-ins there, sealed.",
     "it_can_move_mouse_and_type": "It can move the mouse and type.",
+    "it_can_reach_one_place": "On its own network, it can reach {place} and nothing else.",
     "it_can_read_all_in_folder": "It can also read everything in {folder}.",
     "it_can_run_any_command": "It can run any command there, as you.",
     "it_can_run_commands_in_sandbox": "It can run commands there, shut in a sandbox.",

@@ -150,6 +150,7 @@ impl Program for Yard {
         LeftOut::of::<halo_role::Contract>("beside"),
         LeftOut::of::<halo_role::Contract>("lacking"),
         LeftOut::of::<halo_role::Contract>("lending"),
+        LeftOut::of::<halo_role::Contract>("reaching"),
     ];
 
     fn anyone() -> program::schema::Anyone {

@@ -31,7 +31,7 @@ fn a_call_is_known_by_its_input_and_never_by_a_title() {
 
 #[test]
 fn it_starts_on_its_own_node_and_is_told_that_it_runs_confined() {
-    let set_up = It::set_up(FOLDER, "ducktape");
+    let set_up = It::set_up(FOLDER, "ducktape").unwrap();
     assert_eq!(set_up.file, format!("{FOLDER}/bin/start/codex-acp"));
     assert_eq!(set_up.parts, Some(format!("{FOLDER}/bin")));
     let starts = format!("exec {FOLDER}/bin/node {FOLDER}/bin/codex-acp/dist/index.js");

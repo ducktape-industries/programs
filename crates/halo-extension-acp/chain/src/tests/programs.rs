@@ -138,8 +138,14 @@ macro_rules! knows {
                     about($product, $file, $sign_in)
                 }
 
-                fn set_up(folder: &str, server: &str) -> acp_adapter_trait::SetUp {
-                    acp_adapter_trait::SetUp {
+                fn set_up(
+                    folder: &str,
+                    server: &str,
+                ) -> Result<acp_adapter_trait::SetUp, program::Error> {
+                    if $product == "cook" {
+                        return Err(program::wrong_state("Cook needs its own kitchen"));
+                    }
+                    Ok(acp_adapter_trait::SetUp {
                         install: format!("get gardener {folder}"),
                         sign_in: format!("gardener login {folder}"),
                         file: format!("{folder}/bin/{}", $file),
@@ -147,7 +153,7 @@ macro_rules! knows {
                         parts: None,
                         folder: format!("{folder}/home"),
                         connect: vec![443],
-                    }
+                    })
                 }
 
                 fn opens(_: &Value, _: &str) -> Option<Opening> {

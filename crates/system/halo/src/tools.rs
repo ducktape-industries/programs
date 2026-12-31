@@ -20,7 +20,7 @@ pub const ENDS: &str = "\
     RegisterInvited at_once\nAllowProgram at_once\nOpenByLink at_once\n\
     ApproveCommand at_once\nTakeBackCommand at_once\nLimitUse at_once\n\
     Lends at_once\nPlace at_once\nOpenMachine at_once\nSendWork at_once\n\
-    Permit at_once\n";
+    Permit at_once\nApproveCommandThatReaches at_once\n";
 
 pub(crate) struct Ops;
 
@@ -220,9 +220,10 @@ impl Described for Ops {
             ),
             of_role::<role::Op>("Permit"),
             of_role::<role::Op>("ApproveCommand"),
+            of_role::<role::Op>("ApproveCommandThatReaches"),
             op(
                 "TakeBackCommand",
-                "Take back a command approved for a program on a computer (ApproveCommand), by the name it was approved under: the computer stops it where it runs and starts it no more. The computer's owner, an agent too, or the person who manages that agent. The program keeps its power command, which starts nothing by itself, and every other command approved for it. One that is not approved changes nothing.",
+                "Take back a command approved for a program on a computer (ApproveCommand, ApproveCommandThatReaches), by the name it was approved under: the computer stops it where it runs and starts it no more. The computer's owner, an agent too, or the person who manages that agent. The program keeps its power command, which starts nothing by itself, and every other command approved for it. One that is not approved changes nothing.",
                 Op::TakeBackCommand {
                     node: node_key(),
                     program: "ducktape-industries/acp".into(),

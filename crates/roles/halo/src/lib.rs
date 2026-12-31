@@ -21,6 +21,7 @@ pub use asking::{
     signed_by_an_account_or_node, slot_asked, slot_of, slot_told, slots_of, standing_asked, takes,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use commands::{place_named, place_said};
 pub use powers::{
     all_it_does, allows, asks_an_owner, asks_to, lacking, letting_in, offering, over_a_computer,
     placing, unheld, waits_for_owners,
@@ -67,7 +68,7 @@ pub enum Op {
         proof: Vec<u8>,
     } = 35,
     /// A person lets one program start one command on one computer, and talk with it while it runs.
-    #[tool_op(ends = at_once, returns = Removed, description = "Let one program start one command that is on one computer, and talk with it while it runs, such as a coding agent signed in to its person's own account. A person alone sends it: whoever owns the computer or, where an agent owns it, manages that agent. An agent, one they entrusted with this op too, and the validators' vote are refused, so ask that person through approvals: their app shows them a card of the network's own with the command, its folder and its ports before their key signs. Where they agreed ahead to all you ask, that request goes through at once. name is what the program calls the command by, 1 to 64 bytes; one approved under it before is replaced, and stopped where it runs. In command, file is the file to start, words what it is started with, folder its home and the one place it writes, made there if it is missing, connect the TCP ports it reaches (443 for the web, and 53 to resolve names). The computer takes all of that from here and nothing from the program. sha256 is the checksum of the file, compared at each start, so an update of it starts only once a new approval names it. Send null at first: nothing starts then, the program is told the checksum the computer finds, and a second approval names that one. Where the command is more than one file, parts is the folder of the rest, which the checksum covers too, else null. What starts runs shut in a sandbox as the computer's user: it reads its folder, its own files and the system's, on Linux it reaches nothing of that computer or its network, on a Mac the ports in connect there too, where other programs also reach what it serves, and nobody is asked again once it may start. This lets the program have its power command there as well, which it has to have in its grants, and Place puts the program there, before this or after. The approval ends as the program is taken off, and as the computer leaves the list or changes hands. Refused where a path is not whole (from / down, no . or ..) and where a text holds a character that would not show on the card.", example = crate::examples::approve_command)]
+    #[tool_op(ends = at_once, returns = Removed, description = "Let one program start one command that is on one computer, and talk with it while it runs, such as a coding agent signed in to its person's own account. A person alone sends it: whoever owns the computer or, where an agent owns it, manages that agent. An agent, one they entrusted with this op too, and the validators' vote are refused, so ask that person through approvals: their app shows them a card of the network's own with the command, its folder and its ports before their key signs. Where they agreed ahead to all you ask, that request goes through at once. name is what the program calls the command by, 1 to 64 bytes; one approved under it before is replaced, and stopped where it runs. In command, file is the file to start, words what it is started with, folder its home and the one place it writes, made there if it is missing, connect the TCP ports it reaches (443 for the web, and 53 to resolve names). The computer takes all of that from here and nothing from the program. sha256 is the checksum of the file, compared at each start, so an update of it starts only once a new approval names it. Send null at first: nothing starts then, the program is told the checksum the computer finds, and a second approval names that one. Where the command is more than one file, parts is the folder of the rest, which the checksum covers too, else null. What starts runs shut in a sandbox as the computer's user: it reads its folder, its own files and the system's, on Linux it reaches nothing of that computer or its network (ApproveCommandThatReaches lets it reach one place there), on a Mac the ports in connect there too, where other programs also reach what it serves, and nobody is asked again once it may start. This lets the program have its power command there as well, which it has to have in its grants, and Place puts the program there, before this or after. The approval ends as the program is taken off, and as the computer leaves the list or changes hands. Refused where a path is not whole (from / down, no . or ..) and where a text holds a character that would not show on the card.", example = crate::examples::approve_command)]
     ApproveCommand {
         node: Vec<u8>,
         program: String,
@@ -92,6 +93,15 @@ pub enum Op {
         add: Grants,
         optional: Vec<Capability>,
     } = 48,
+    /// A person approves a command as `ApproveCommand` does, and one place on their own network it reaches.
+    #[tool_op(ends = at_once, returns = Removed, description = "ApproveCommand for a command that also has to reach one place on the computer's own network, such as a NAS or another computer at home: the same approval by the same person, with reaches, one IPv4 address and a TCP port of it, like 192.168.1.9:22, no name. The card shows them that place. It takes only an address a private network gives out: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, or 100.64.0.0/10, as a private network over the internet does. The command reaches that place and nothing else there; connect stays the ports of the internet, so leave it empty where the place is all the command needs. Either op takes the place of what the other approved under that name. Only a computer on Linux can hold a command to one address: a Mac doesn't start one approved so and says why, and a computer whose core is older than this op starts it and lets it reach no such place. All else is as ApproveCommand says it.", example = crate::examples::approve_command_that_reaches)]
+    ApproveCommandThatReaches {
+        node: Vec<u8>,
+        program: String,
+        name: String,
+        command: Command,
+        reaches: String,
+    } = 49,
 }
 
 #[derive(
@@ -131,7 +141,7 @@ pub enum Query {
     OpensByLink = 38,
     /// The commands a person approved on one computer.
     #[ask(Reply::Commands { height: u64, commands: Vec<Open<ApprovedCommand>>, next: Option<(String, String)> })]
-    #[tool_query(description = "The commands people approved on one computer (ApproveCommand): for each, the program that may start it, the name it calls it by, the command itself with its folder, ports and checksum, and by, the person who approved it. In the order of program and name after the pair given, at most limit (100 if omitted), with next to read on. Empty for a computer nobody approved one on.", example = crate::examples::commands)]
+    #[tool_query(description = "The commands people approved on one computer (ApproveCommand): for each, the program that may start it, the name it calls it by, the command itself with its folder, ports and checksum, by, the person who approved it, and reaches, the one place on the computer's own network it reaches, null for none. In the order of program and name after the pair given, at most limit (100 if omitted), with next to read on. Empty for a computer nobody approved one on.", example = crate::examples::commands)]
     Commands {
         node: Vec<u8>,
         after: Option<(String, String)>,
@@ -370,6 +380,8 @@ pub struct ApprovedCommand {
     pub command: Command,
     pub by: AccountNumber,
     pub at: u64,
+    /// The one place on the computer's own network it reaches, as the card named it.
+    pub reaches: Later<Option<String>>,
 }
 
 /// The slots an op took off a node, and whether more are left for the same op sent again.
@@ -407,6 +419,11 @@ impl Interface for Contract {
             name: "commands",
             without: "nobody can approve a command that a program runs on their computer",
             asked: &["op ApproveCommand", "query Commands"],
+        },
+        Feature {
+            name: "reaching",
+            without: "nobody can let a command on their computer reach a place on that computer's own network",
+            asked: &["op ApproveCommandThatReaches"],
         },
         Feature {
             name: "permitting",

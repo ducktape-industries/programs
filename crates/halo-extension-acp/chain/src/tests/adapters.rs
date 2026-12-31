@@ -95,6 +95,19 @@ fn an_adapter_of_acps_own_publisher_is_on_as_it_runs_and_says_how_its_product_is
 }
 
 #[test]
+fn an_adapter_can_explain_why_its_agent_needs_another_arrangement() {
+    let mut world = owned(&[(COOKS, 2, HOLDER)]);
+    world.chain.seat::<Cook>(COOKS);
+    assert_eq!(only(&world).off, None);
+    let refused = set_up(&world, COOKS).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+    assert!(
+        refused.message.contains("Cook needs its own kitchen"),
+        "{refused}"
+    );
+}
+
+#[test]
 fn an_adapter_that_does_not_run_here_is_refused_with_how_it_comes() {
     let world = owned(&[]);
     assert_eq!(adapters(&world), []);

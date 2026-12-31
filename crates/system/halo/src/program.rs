@@ -177,7 +177,14 @@ impl Program for Halo {
                 program,
                 name,
                 command,
-            } => commands::approve(ctx, node, program, name, command),
+            } => commands::approve(ctx, node, program, name, command, None),
+            Op::ApproveCommandThatReaches {
+                node,
+                program,
+                name,
+                command,
+                reaches,
+            } => commands::approve(ctx, node, program, name, command, Some(reaches)),
             Op::TakeBackCommand {
                 node,
                 program,

@@ -266,7 +266,7 @@ sent it:
 | who else may act for them, and acting for whoever entrusted them something | here `Entrust`, `AgreeAhead`, `AgreeAheadTo`, `ActAs` |
 | a yes to a request | approvals' `Ran` and `RanAs`, connect's `Approve` |
 | a vote, and asking for one, which casts the votes others entrusted to them | valset's `Vote`, `VoteSince`, `Propose` |
-| what runs on a computer of theirs and who may use it there | halo's `Place`, `ApproveCommand`, `OpenMachine` that opens one, `ChangeTerms` and `Terms` that let somebody in; workspace's `Reach` and `ChangeReach` that open something |
+| what runs on a computer of theirs and who may use it there | halo's `Place`, `ApproveCommand`, `ApproveCommandThatReaches`, `OpenMachine` that opens one, `ChangeTerms` and `Terms` that let somebody in; workspace's `Reach` and `ChangeReach` that open something |
 | handing over what is theirs, and who is in a team or manages it | ownership's `Transfer`, `SetMembers`, `EditGroup`, `AmendGroup` that names a manager |
 | letting somebody read a secret | secrets' `Offer` |
 | the code of an app, and who changes it | programs' `Schedule`, `ScheduleOver`, `ScheduleOverIn`, `ScheduleAfter`, `ScheduleTogether`, `Own`, `OwnNamespace`, `LetUpdate` that lets; release's `Go` and `GoLatest` |

@@ -9,6 +9,7 @@ pub fn counts(op: &Op) -> bool {
         | Op::PlaceOn { .. }
         | Op::PlaceFor { .. }
         | Op::ApproveCommand { .. }
+        | Op::ApproveCommandThatReaches { .. }
         | Op::OpenMachine { open: true, .. }
         | Op::Attach { attached: true, .. } => true,
         Op::AllowProgram { add, .. } => !add.is_empty(),

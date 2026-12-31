@@ -115,6 +115,29 @@
               [
                 "at",
                 "u64"
+              ],
+              [
+                "reaches",
+                "Later<Option<String>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ApprovedPlace",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ip",
+                "[u8; 4]"
+              ],
+              [
+                "port",
+                "u16"
               ]
             ]
           }
@@ -762,6 +785,16 @@
       }
     ],
     [
+      "Later<Option<String>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Option<Vec<u64>>>",
       {
         "tuple": {
@@ -1118,6 +1151,11 @@
               "Op__Permit"
             ],
             [
+              49,
+              "ApproveCommandThatReaches",
+              "Op__ApproveCommandThatReaches"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1193,6 +1231,37 @@
               [
                 "command",
                 "Command"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ApproveCommandThatReaches",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "command",
+                "Command"
+              ],
+              [
+                "reaches",
+                "String"
               ]
             ]
           }
@@ -1928,6 +1997,19 @@
     ],
     [
       "Open<ApprovedCommand>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<ApprovedPlace>",
       {
         "sequence": {
           "elements": "u8",
@@ -4422,6 +4504,10 @@
               [
                 "Place",
                 "Placed"
+              ],
+              [
+                "ApproveCommandThatReaches",
+                "Removed"
               ]
             ]
           }
@@ -4752,6 +4838,10 @@
               [
                 "approved/",
                 "Approved"
+              ],
+              [
+                "approved-places/",
+                "Open<ApprovedPlace>"
               ],
               [
                 "approved-at/",
@@ -5421,6 +5511,19 @@
           "length_range": {
             "end": 32,
             "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 4]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4,
+            "start": 4
           },
           "length_width": 0
         }

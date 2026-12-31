@@ -3,7 +3,7 @@
 //! role keeps those in these shapes. Every other row is halo's own to move.
 use abi::BlobId;
 use abi::open::Open;
-use abi::role::halo::{Approved, Share};
+use abi::role::halo::{Approved, ApprovedPlace, Share};
 use store::{Item, Map, Set, Shrunk};
 
 use crate::{Capability, Coordinators, Grants, Node, PlacementId, Terms};
@@ -29,6 +29,10 @@ pub(crate) const MAY: Map<(String, Vec<u8>), Vec<Capability>> = Map::new("may/")
 /// it at each start and takes nothing of it from the program.
 pub(crate) const APPROVED: Map<(Vec<u8>, String, String), Approved> =
     Map::new(abi::role::halo::APPROVED);
+/// The one place on its own network a computer lets such a command reach, under the same key. The computer
+/// reads it with the row above. No row is none.
+pub(crate) const APPROVED_PLACES: Map<(Vec<u8>, String, String), Open<ApprovedPlace>> =
+    Map::new(abi::role::halo::APPROVED_PLACES);
 /// How much of each computer its owner lets the network use, which its halo holds what it starts to. No row
 /// is no limit.
 pub(crate) const SHARES: Map<Vec<u8>, Open<Share>> = Map::new(abi::role::halo::SHARES);

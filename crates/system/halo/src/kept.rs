@@ -13,8 +13,8 @@ use crate::placements::{
 use crate::rules::{LANES, NEXT};
 use crate::share::MOST_LENT;
 use crate::tables::{
-    ACCEPTS, APPROVED, COORDINATORS, COUNTS_BY_NAME, GRANTS, HEARS, MAY, NODES, OPEN_SLOTS,
-    OPENS_BY_LINK, OWNER_GRANTS, PLACED_FOR, SHARES, STARTS_AGAIN, TERMS, UNRUNNABLE,
+    ACCEPTS, APPROVED, APPROVED_PLACES, COORDINATORS, COUNTS_BY_NAME, GRANTS, HEARS, MAY, NODES,
+    OPEN_SLOTS, OPENS_BY_LINK, OWNER_GRANTS, PLACED_FOR, SHARES, STARTS_AGAIN, TERMS, UNRUNNABLE,
 };
 use crate::waiting::{NEXT_WAITING, WAITING, WAITS_AT};
 use ::program::schema::Table;
@@ -51,6 +51,7 @@ pub(crate) const TABLES: &[Table] = &[
     OWNER_GRANTS.table(),
     MAY.table(),
     APPROVED.table(),
+    APPROVED_PLACES.table(),
     APPROVED_AT.table(),
     ALL_SAID.table(),
     COUNTS_BY_NAME.table(),

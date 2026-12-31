@@ -1,10 +1,10 @@
 //! What a program may start on a computer: one command, by the signature of the person who answers for that
 //! computer and nobody else's, in a row the computer reads itself, and gone with the slot it was approved for.
 
-use crate::tables::APPROVED;
+use crate::tables::{APPROVED, APPROVED_PLACES};
 use ::program::{Error, MockChain, MockHost, Program as _, code};
 use abi::carrier::halo;
-use abi::role::halo::Approved;
+use abi::role::halo::{Approved, ApprovedPlace};
 use conformance::heard_to_change;
 use identity_role::mock::HostIdentity as _;
 
@@ -49,6 +49,24 @@ fn approving(program: &str, name: &str, command: Command) -> Op {
         name: name.into(),
         command,
     }
+}
+
+fn reaching(program: &str, reaches: &str) -> Op {
+    Op::ApproveCommandThatReaches {
+        node: key(NODE),
+        program: program.into(),
+        name: "agy".into(),
+        command: agy(),
+        reaches: reaches.into(),
+    }
+}
+
+/// The place the computer reads for `program`'s agy.
+fn place_of(chain: &MockChain, program: &str) -> Option<ApprovedPlace> {
+    let ctx = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
+    let row = (key(NODE), program.to_owned(), "agy".to_owned());
+    let place = APPROVED_PLACES.get(&ctx, &row).unwrap();
+    place.map(|place| place.read().unwrap())
 }
 
 fn approves(chain: &MockChain, by: u8, command: Command) -> Result<Removed, Error> {
@@ -137,6 +155,69 @@ fn a_person_approves_a_command_and_the_computer_reads_it_as_they_signed_it() {
     let (now, _) = listed(&chain, None, 10);
     assert_eq!(now.len(), 1, "the newer approval takes the older's place");
     assert_eq!(now[0].command, updated);
+}
+
+#[test]
+fn a_place_stands_with_its_approval_alone_and_moves_with_it() {
+    let chain = offered();
+    let nas = ApprovedPlace {
+        ip: [192, 168, 1, 9],
+        port: 22,
+    };
+    let approves_reaching = |program: &str| {
+        let op = reaching(program, "192.168.1.9:22");
+        took(&chain, OPERATOR_KEY, &op).unwrap()
+    };
+    assert_eq!(approves_reaching(ACP), all_of(&[]));
+    assert_eq!(place_of(&chain, ACP), Some(nas));
+    let said = || listed(&chain, None, 10).0.remove(0).reaches.0;
+    assert_eq!(said(), Some("192.168.1.9:22".into()));
+    approves(&chain, OPERATOR_KEY, agy()).unwrap();
+    assert_eq!((place_of(&chain, ACP), said()), (None, None));
+    approves_reaching(ACP);
+    takes_back(&chain, OPERATOR_KEY, "agy").unwrap();
+    assert_eq!(place_of(&chain, ACP), None);
+    approves_reaching(ACP);
+    let renamed = "ducktape-industries/acp";
+    renaming(&chain, ACP, renamed).unwrap();
+    assert_eq!(place_of(&chain, ACP), None);
+    assert_eq!(place_of(&chain, renamed), Some(nas));
+    assert_eq!(said(), Some("192.168.1.9:22".into()));
+}
+
+#[test]
+fn a_place_is_an_address_and_a_port_written_the_one_way_a_card_shows_it() {
+    let chain = offered();
+    for other in [
+        "",
+        "nas.local:22",
+        "192.168.1.9",
+        "192.168.1.9:0",
+        "192.168.1.9:022",
+        "192.168.001.9:22",
+        " 192.168.1.9:22",
+        "[fd00::9]:22",
+        "192.168.1.0/24:22",
+        "203.0.114.7:22",
+        "127.0.0.1:22",
+        "0.0.0.0:22",
+        "224.0.0.1:22",
+        "172.32.0.1:22",
+        "100.128.0.7:22",
+    ] {
+        let refused = took(&chain, OPERATOR_KEY, &reaching(ACP, other)).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT, "{other:?}");
+        assert!(refused.message.contains("192.168.1.9:22"), "{refused}");
+    }
+    assert_eq!((approved(&chain), said(&chain)), (Vec::new(), Vec::new()));
+    for private in [
+        "10.0.0.9:22",
+        "172.31.0.9:22",
+        "100.64.0.7:22",
+        "100.127.0.7:22",
+    ] {
+        took(&chain, OPERATOR_KEY, &reaching(ACP, private)).unwrap();
+    }
 }
 
 #[test]

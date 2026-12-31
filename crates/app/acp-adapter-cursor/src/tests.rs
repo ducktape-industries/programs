@@ -36,7 +36,7 @@ fn a_call_is_known_by_its_input_and_never_by_a_title() {
 
 #[test]
 fn it_may_use_the_networks_tools_without_a_question_of_its_own() {
-    let set_up = It::set_up(FOLDER, "ducktape");
+    let set_up = It::set_up(FOLDER, "ducktape").unwrap();
     assert!(
         set_up.install.contains("Mcp(ducktape:*)"),
         "{}",

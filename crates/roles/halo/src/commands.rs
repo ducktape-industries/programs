@@ -1,7 +1,11 @@
-//! What a person sees of a command before they approve it (`Op::ApproveCommand`).
-use ::program::{Error, invalid};
+//! What a person sees of a command before they approve it (`Op::ApproveCommand`), with the one place on
+//! their own network it reaches where it has one (`Op::ApproveCommandThatReaches`).
+use std::net::{Ipv4Addr, SocketAddrV4};
 
-use crate::{Command, MAX_NAME};
+use ::program::{Error, invalid};
+use abi::role::halo::ApprovedPlace;
+
+use crate::{ApprovedCommand, Command, MAX_NAME, Op};
 
 impl Command {
     /// Refused where the command, or the `name` a program calls it by, holds what the card a person agrees
@@ -33,6 +37,65 @@ impl Command {
             false => Ok(()),
         }
     }
+}
+
+impl ApprovedCommand {
+    /// The op by which its person approves it once more, with a file of this checksum and all else as it is.
+    pub fn once_more(self, node: Vec<u8>, sha256: [u8; 32]) -> Op {
+        let command = Command {
+            sha256: Some(sha256),
+            ..self.command
+        };
+        let (program, name) = (self.program, self.name);
+        match self.reaches.0 {
+            None => Op::ApproveCommand {
+                node,
+                program,
+                name,
+                command,
+            },
+            Some(reaches) => Op::ApproveCommandThatReaches {
+                node,
+                program,
+                name,
+                command,
+                reaches,
+            },
+        }
+    }
+}
+
+/// The place `reaches` names, refused where it reads as another than it is, such as `192.168.001.9:22`,
+/// and where no private network gives its address out: the card says that it stands on the computer's own.
+pub fn place_named(reaches: &str) -> Result<ApprovedPlace, Error> {
+    let place: Option<SocketAddrV4> = reaches.parse().ok();
+    let place = place.filter(|place| place.to_string() == reaches);
+    let Some(place) = place.filter(|place| place.port() != 0) else {
+        return Err(invalid(format!(
+            "{reaches:?} is no place a command could reach: reaches is one IPv4 address and a TCP port of it, like 192.168.1.9:22, and no name"
+        )));
+    };
+    if !is_private(*place.ip()) {
+        return Err(invalid(format!(
+            "{reaches:?} is no place on a computer's own network: reaches takes an address of 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 or 100.64.0.0/10, like 192.168.1.9:22, and connect lets a command reach the internet"
+        )));
+    }
+    Ok(ApprovedPlace {
+        ip: place.ip().octets(),
+        port: place.port(),
+    })
+}
+
+/// Whether networks at home or in an office give the address out, or one laid over the internet does, which
+/// takes them from the range providers share (`100.64.0.0/10`).
+fn is_private(ip: Ipv4Addr) -> bool {
+    let [first, second, ..] = ip.octets();
+    ip.is_private() || (first, second & 0b1100_0000) == (100, 64)
+}
+
+/// `place` as [`place_named`] reads it, and as a card shows it.
+pub fn place_said(place: ApprovedPlace) -> String {
+    SocketAddrV4::new(place.ip.into(), place.port).to_string()
 }
 
 fn shows(said: &str) -> bool {

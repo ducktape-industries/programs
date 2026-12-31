@@ -15,6 +15,7 @@ parts = { path = "../parts" }
 access = { path = "../../system/access", optional = true }
 acp = { path = "../../halo-extension-acp/chain", optional = true }
 acp-adapter-antigravity = { path = "../../app/acp-adapter-antigravity", optional = true }
+acp-adapter-aside = { path = "../../app/acp-adapter-aside", optional = true }
 acp-adapter-claude-code = { path = "../../app/acp-adapter-claude-code", optional = true }
 acp-adapter-codex = { path = "../../app/acp-adapter-codex", optional = true }
 acp-adapter-copilot = { path = "../../app/acp-adapter-copilot", optional = true }

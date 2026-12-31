@@ -60,7 +60,7 @@ impl Adapter for Gardener {
         }
     }
 
-    fn set_up(folder: &str, _server: &str) -> SetUp {
+    fn set_up(folder: &str, _server: &str) -> Result<SetUp, Error> {
         panic!("a computer sets nothing up in {folder}");
     }
 

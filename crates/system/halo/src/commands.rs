@@ -1,11 +1,14 @@
 //! The commands a person approved a program to start on a computer (`Op::ApproveCommand`): one file, the
-//! words after it, its folder and its ports each. The computer reads the row itself at each start (core's
-//! `Approved`), so the program says no more than which one. An approval is the yes to `command` spelled out
-//! and stands only beside it: `may` writes every yes, and ends here what a yes no longer covers.
-use crate::tables::APPROVED;
+//! words after it, its folder and its ports each, and the one place on that computer's own network it reaches
+//! where they said one (`Op::ApproveCommandThatReaches`). The computer reads the rows itself at each start
+//! (core's `Approved` and `ApprovedPlace`), so the program says no more than which one. An approval is the yes
+//! to `command` spelled out and stands only beside it: `may` writes every yes, and ends here what a yes no
+//! longer covers.
+use crate::tables::{APPROVED, APPROVED_PLACES};
 use ::program::{Error, ExecCtx, QueryCtx, unauthorized, unexpected_reply};
-use abi::open::Open;
-use abi::role::halo::Approved;
+use abi::open::{Later, Open};
+use abi::role::halo::{Approved, ApprovedPlace};
+use halo_role::{place_named, place_said};
 use identity_role::{AccountNumber, AsksAccount as _, Kind};
 use store::Map;
 
@@ -25,12 +28,14 @@ pub(crate) fn approve(
     program: String,
     name: String,
     command: Command,
+    reaches: Option<String>,
 ) -> Result<(), Error> {
     may::settled(ctx)?;
     let listed = listed_node(ctx, &node)?;
     let by = the_person(ctx, &listed)?;
     identity_role::in_person_or_agreed(ctx)?;
     command.shows_whole(&name)?;
+    let place = reaches.as_deref().map(place_named).transpose()?;
     let mut now = may::may(ctx, &node, &program)?;
     if !now.contains(&Capability::Command) {
         now.push(Capability::Command);
@@ -53,22 +58,45 @@ pub(crate) fn approve(
         connect,
         by,
     };
-    stands(ctx, &(node, program, name), &approved, ctx.env().height);
+    let stands = Stands {
+        approved,
+        place: place.map(|place| Open::of(&place)),
+        at: ctx.env().height,
+    };
+    stands.put(ctx, &(node, program, name));
     Ok(())
 }
 
-fn stands(ctx: &ExecCtx, named: &Named, approved: &Approved, at: u64) {
-    APPROVED.put(ctx, named, approved);
-    APPROVED_AT.put(ctx, named, &at);
+/// All that is kept of one approval.
+struct Stands {
+    approved: Approved,
+    place: Option<Open<ApprovedPlace>>,
+    at: u64,
+}
+
+impl Stands {
+    fn beside(ctx: &QueryCtx, named: &Named, approved: Approved) -> Result<Stands, Error> {
+        Ok(Stands {
+            approved,
+            place: APPROVED_PLACES.get(ctx, named)?,
+            at: APPROVED_AT.get(ctx, named)?.unwrap_or_default(),
+        })
+    }
+
+    fn put(&self, ctx: &ExecCtx, named: &Named) {
+        APPROVED.put(ctx, named, &self.approved);
+        APPROVED_AT.put(ctx, named, &self.at);
+        match &self.place {
+            Some(place) => APPROVED_PLACES.put(ctx, named, place),
+            None => APPROVED_PLACES.remove(ctx, named),
+        }
+    }
 }
 
 fn goes(ctx: &ExecCtx, named: &Named) {
     APPROVED.remove(ctx, named);
+    APPROVED_PLACES.remove(ctx, named);
     APPROVED_AT.remove(ctx, named);
-}
-
-fn at(ctx: &QueryCtx, named: &Named) -> Result<u64, Error> {
-    Ok(APPROVED_AT.get(ctx, named)?.unwrap_or_default())
 }
 
 pub(crate) fn take_back(
@@ -154,10 +182,10 @@ pub(crate) fn end(ctx: &ExecCtx, node: &[u8], program: &str) -> Result<(), Error
 /// What was approved under the id a program had goes to the one it has now, with its yes.
 pub(crate) fn follow(ctx: &ExecCtx, node: &[u8], from: &str, to: &str) -> Result<(), Error> {
     for (named, approved) in of(ctx, node, from)? {
-        let at = at(ctx, &named)?;
+        let stands = Stands::beside(ctx, &named, approved)?;
         goes(ctx, &named);
         let (node, _, name) = named;
-        stands(ctx, &(node, to.to_owned(), name), &approved, at);
+        stands.put(ctx, &(node, to.to_owned(), name));
     }
     Ok(())
 }
@@ -178,7 +206,12 @@ pub(crate) fn listed(
     let last = cut_page(&mut rows, page_size(limit));
     let next = last.map(|((_, program, name), _)| (program.clone(), name.clone()));
     let commands = rows.into_iter().map(|(named, approved)| {
-        let at = at(ctx, &named)?;
+        let Stands {
+            approved,
+            place,
+            at,
+        } = Stands::beside(ctx, &named, approved)?;
+        let place = place.and_then(|place| place.read());
         let (_, program, name) = named;
         let Approved {
             file,
@@ -203,6 +236,7 @@ pub(crate) fn listed(
             command,
             by,
             at,
+            reaches: Later(place.map(place_said)),
         }))
     });
     Ok((commands.collect::<Result<_, Error>>()?, next))

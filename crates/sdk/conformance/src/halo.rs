@@ -8,7 +8,7 @@ use std::marker::PhantomData;
 use abi::carrier::halo::{Act, Answer, Held, Read};
 use abi::carrier::{Runs, WentBack};
 use abi::open::{Later, Open};
-use abi::role::halo::Approved;
+use abi::role::halo::{Approved, ApprovedPlace};
 use abi::{AccountNumber, BlobId, carrier, role};
 use halo_role::{
     ApprovedCommand, Call, Callers, Capability, Class, Command, Computer, Coordinators, Grants,
@@ -48,6 +48,9 @@ pub fn run<F: Fixture>(fixture: &F) {
     if approves_commands::<F>() {
         a_person_approves_a_command_and_the_computer_reads_it_as_they_signed_it(fixture);
     }
+    if has::<halo_role::Contract, F::Program>("reaching") {
+        a_command_reaches_the_one_place_its_person_signed(fixture);
+    }
     a_computer_taken_out_leaves_nothing_and_whoever_ran_there_hears_of_it(fixture);
     the_rows_a_halo_proves_are_what_the_role_answers(fixture);
     whoever_follows_an_answer_hears_it_change(fixture);
@@ -76,6 +79,8 @@ const GRANTS: Map<String, Grants> = Map::new(role::halo::GRANTS);
 const OPTIONAL: Map<String, Vec<Capability>> = Map::new(role::halo::OPTIONAL);
 const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> = Map::new(role::halo::OWNER_GRANTS);
 const APPROVED: Map<(Vec<u8>, String, String), Approved> = Map::new(role::halo::APPROVED);
+const APPROVED_PLACES: Map<(Vec<u8>, String, String), Open<ApprovedPlace>> =
+    Map::new(role::halo::APPROVED_PLACES);
 
 fn key(n: u8) -> Vec<u8> {
     vec![n; 32]
@@ -140,6 +145,16 @@ fn approve(command: Command) -> Op {
         program: WORKS.into(),
         name: "agy".into(),
         command,
+    }
+}
+
+fn approve_reaching(reaches: &str) -> Op {
+    Op::ApproveCommandThatReaches {
+        node: key(SHED),
+        program: WORKS.into(),
+        name: "agy".into(),
+        command: agy(),
+        reaches: reaches.into(),
     }
 }
 
@@ -898,6 +913,7 @@ pub fn a_person_approves_a_command_and_the_computer_reads_it_as_they_signed_it<F
         command: command.clone(),
         by: ADA.into(),
         at,
+        reaches: Later(None),
     };
     assert_eq!(network.commands(SHED), [approved(&agy(), START)]);
     let named = (key(SHED), WORKS.to_owned(), "agy".to_owned());
@@ -943,6 +959,56 @@ pub fn a_person_approves_a_command_and_the_computer_reads_it_as_they_signed_it<F
         "halo: a command ends with the slot of its program"
     );
     assert_eq!(row().expect("halo: the row reads as core's"), None);
+}
+
+/// The person who owns a computer names the one place on its own network a command reaches, which the computer
+/// reads in the row core names. One that reads as another place, or as none, or that no private network gives
+/// out, is refused. An approval that names no place leaves none, and the place ends with the slot of its program.
+pub fn a_command_reaches_the_one_place_its_person_signed<F: Fixture>(fixture: &F) {
+    let network = Network::founded(fixture);
+    network.does(the_vote(), &permit(&[Capability::Command], &[]));
+    network.owned(SHED, ADA);
+    network.signs(SHED, describe(&[Capability::Command]));
+    let named = (key(SHED), WORKS.to_owned(), "agy".to_owned());
+    let row = || {
+        let place = APPROVED_PLACES.get(&network.rows(), &named);
+        let place = place.expect("halo: the row reads as core's");
+        place.map(|place| place.read().expect("halo: the row reads as core's"))
+    };
+    let nas = ApprovedPlace {
+        ip: [192, 168, 1, 9],
+        port: 22,
+    };
+    let said = "192.168.1.9:22";
+    for who in [by(BEN), by(ADAS_AGENT), the_vote()] {
+        network.refuses(who, &approve_reaching(said), code::UNAUTHORIZED);
+    }
+    for other in [
+        "nas.local:22",
+        "192.168.1.9",
+        "192.168.1.9:0",
+        "192.168.1.9:022",
+        "203.0.114.7:22",
+        "127.0.0.1:22",
+    ] {
+        network.refuses(by(ADA), &approve_reaching(other), code::INVALID_INPUT);
+    }
+    assert_eq!(row(), None);
+    network.does(by(ADA), &approve_reaching(said));
+    assert_eq!(row(), Some(nas));
+    assert_eq!(network.commands(SHED)[0].reaches, Later(Some(said.into())));
+    network.does(by(ADA), &approve(agy()));
+    assert_eq!(row(), None, "halo: the newer approval names no place");
+    assert_eq!(network.commands(SHED)[0].reaches, Later(None));
+    network.does(by(ADA), &approve_reaching(said));
+    let id = network.puts(by(ADA), &place(SHED, &[], &[])).slot;
+    assert_eq!(row(), Some(nas));
+    network.signs(SHED, Act::Unplace { id });
+    assert_eq!(
+        row(),
+        None,
+        "halo: a place ends with the slot of its program"
+    );
 }
 
 /// `TakeOut` is its owner's, its own key's or the vote's. Of that computer nothing is left, the validators'
