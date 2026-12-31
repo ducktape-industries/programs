@@ -13,11 +13,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 flatbuffers = "25.12.19"
 unicode-segmentation = "1"
-rstar = "0.12"
 seahash = "4.1.0"
 rustc-hash = "2"
 taffy = "0.9.2"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+# 9.1 and later put getrandom's wasm_js, and so JavaScript imports, into every wasm build.
+zip = { version = "~9.0.5", default-features = false, features = ["deflate"] }
 
 [lints.rust]
 warnings = "allow"
