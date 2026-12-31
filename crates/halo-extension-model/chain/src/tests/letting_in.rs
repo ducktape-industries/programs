@@ -114,6 +114,58 @@ fn looks_again(chain: &MockChain, node: [u8; 32]) {
     node_says(chain, node, &looks).unwrap();
 }
 
+fn held_while_model_is_off_rival() -> (MockChain, [AccountNumber; 2]) {
+    let chain = people_are_asked();
+    say(&chain, OTHER_KEY, RIVAL, "rival");
+    let theirs = agent_of(&chain, OTHER_KEY, "Argon");
+    let neon = agent(&chain, "Neon");
+    halo::mock::taken_off(&chain, OTHER_KEY, &RIVAL, PROGRAM);
+    chain.at(chain.env(PROGRAM).height + 2, 0);
+    for agent in [theirs, neon] {
+        asks_at(&chain, agent, model_wire::TURN);
+    }
+    assert_eq!(queued(&chain), [1, 2]);
+    (chain, [theirs, neon])
+}
+
+#[test]
+fn calls_held_while_model_is_off_go_out_as_its_owner_and_the_vote_let_the_computer_answer_again() {
+    let (chain, _) = held_while_model_is_off_rival();
+    halo::mock::serves(&chain, OTHER_KEY, &RIVAL, PROGRAM, &USES);
+    assert_eq!(queued(&chain), [1, 2], "nobody looked again yet");
+    looks_again(&chain, RIVAL);
+    let both = [(1, "rival".to_owned()), (2, "rival".to_owned())];
+    assert_eq!(pending(&chain, RIVAL), both);
+    assert!(queued(&chain).is_empty());
+}
+
+#[test]
+fn a_held_call_the_computer_may_not_answer_as_it_is_back_ends_with_the_vote_it_takes() {
+    let (chain, [_, neon]) = held_while_model_is_off_rival();
+    let everyone = halo::Callers::Everyone;
+    halo::mock::places(&chain, OTHER_KEY, &RIVAL, PROGRAM, &USES, everyone);
+    looks_again(&chain, RIVAL);
+    assert_eq!(pending(&chain, RIVAL), [(1, "rival".to_owned())]);
+    assert!(queued(&chain).is_empty());
+    let [ended] = answers(&chain, HARNESS).try_into().unwrap();
+    let why = ended.unwrap_err();
+    assert_eq!(why.code, code::WRONG_STATE);
+    assert!(
+        why.message.contains("The validators' vote"),
+        "{}",
+        why.message
+    );
+
+    let slot = halo::mock::slot_on(&chain, &RIVAL, PROGRAM).unwrap();
+    let chosen = halo::Op::Terms {
+        id: slot,
+        terms: None,
+    };
+    halo::mock::by_the_vote(&chain, &chosen);
+    asks_at(&chain, neon, model_wire::TURN);
+    assert_eq!(pending(&chain, RIVAL).len(), 2);
+}
+
 #[test]
 fn an_owner_is_asked_once_of_an_agent_and_its_calls_wait_for_their_yes() {
     let chain = people_are_asked();

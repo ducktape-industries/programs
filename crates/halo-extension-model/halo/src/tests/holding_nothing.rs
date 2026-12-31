@@ -12,11 +12,11 @@ use super::*;
 const BASE: &str = "http://127.0.0.1:9009";
 const ADDED: u64 = 4;
 
-fn key() -> (String, String) {
+pub(super) fn key() -> (String, String) {
     ("llamacpp".to_owned(), "desk".to_owned())
 }
 
-fn node_beside(state: State) -> MockHost {
+pub(super) fn chain_beside(state: State) -> Chain {
     let chain = Chain::of(&[], State::Ready);
     let held = chain.0.clone();
     let ctx = held.exec(MockHost::env(contract::PROGRAM));
@@ -30,8 +30,12 @@ fn node_beside(state: State) -> MockHost {
     if state == State::Waiting {
         WAITING.insert(&ctx, &here);
     }
+    chain
+}
+
+fn node_beside(state: State) -> MockHost {
     let host = MockHost::placed();
-    chain.read_by(&host);
+    chain_beside(state).read_by(&host);
     host
 }
 

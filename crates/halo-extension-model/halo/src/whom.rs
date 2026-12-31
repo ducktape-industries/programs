@@ -1,5 +1,6 @@
-//! Whom this computer answers, followed where that is kept: a call that waited for the owner's yes is taken
-//! as that comes.
+//! Whom this computer answers, followed where that is kept, and the calls held for it looked at again at each
+//! answer: the first as model begins here, for what was held while it was away, and every other as its owner or
+//! the network says another.
 use halo_role::{Contract, slot_asked};
 use program::{Ctx, Error};
 
