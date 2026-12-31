@@ -325,7 +325,8 @@ fn goes(ctx: &QueryCtx, thread: &ThreadRow, to: Destination) -> Result<Goes, Err
         thread: reply_to,
     } = to;
     let its_thread = crate::timelines::thread_at(at.clone(), reply_to);
-    let is_buried = crate::buried::is_buried(ctx, thread.agent, &its_thread, None);
+    let is_buried =
+        crate::buried::is_buried(ctx, thread.agent, &its_thread, crate::buried::When::Now);
     if !is_buried.unwrap_or(false) {
         return Ok(Goes {
             at,

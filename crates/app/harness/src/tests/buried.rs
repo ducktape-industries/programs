@@ -1,6 +1,5 @@
-//! A thread five newer posts were started since a person last wrote in it takes no post of an agent:
-//! its answer lands at the top level with the thread's link, which settles what it owed there and
-//! hands the turn back to where the thread is heard; a page's block goes by the same rule.
+//! An agent's late answer goes above the thread with its link, which settles the answer and hands
+//! the turn back. Chat goes by time and a page by the posts since a person last wrote there.
 use super::covers::{job, opened_for, seat_work, takes_in};
 use super::places::agents_room;
 use super::schedule::{answered, refused, schemed, succeeded, turn};
@@ -36,19 +35,16 @@ pub(super) fn in_thread(world: &World, key: &[u8], id: &str, text: &str) {
     in_thread_of(world, 1, key, id, text);
 }
 
-pub(super) fn starts(world: &World, posts: u64) {
-    starts_in(world, "general", BO, posts);
+pub(super) const TEN_MINUTES: u64 = 600_000;
+
+pub(super) fn ten_minutes_later(world: &World) {
+    let now = world.chain.env(PROGRAM);
+    world.chain.at(now.height, now.time + TEN_MINUTES);
 }
 
-fn starts_in(world: &World, room: &str, key: &[u8], posts: u64) {
-    for n in 0..posts {
-        world.post_owing(key, room, &format!("s{n}"), "another matter");
-    }
-}
-
-fn noticed(world: &World, id: &str) {
+fn noticed(world: &World, id: &str, thread: Option<u64>) {
     let op = ::conversations::Op::Notify {
-        at: ::conversations::Address::of(chat::room("general")),
+        at: ::conversations::Address::in_thread(chat::room("general"), thread),
         message_id: id.into(),
         notice: ::conversations::Notice {
             kind: "task".into(),
@@ -124,12 +120,15 @@ pub(super) fn heard(chain: &MockChain, thread: u64, words: &str) -> bool {
 }
 
 #[test]
-fn a_thread_fewer_newer_posts_were_started_since_takes_the_answer() {
+fn a_busy_room_does_not_bury_a_thread_before_ten_minutes() {
     let world = linked();
     let chain = &world.chain;
     let thread = asked_in_the_thread(&world);
-    starts(&world, NEWER_POSTS - 1);
-    noticed(&world, "n1");
+    chain.at(2, TEN_MINUTES - 1);
+    for n in 0..6 {
+        world.post_owing(BO, "general", &format!("s{n}"), "another matter");
+    }
+    noticed(&world, "n1", None);
     turn(&world, 3, &[("p1", "post", answer_in_the_thread())]);
     succeeded(chain, thread, "p1");
     assert!(owed_lines(chain, world.agent).is_empty());
@@ -142,10 +141,11 @@ fn a_buried_thread_sends_the_answer_to_the_top_level_with_the_link_that_settles_
     let thread = asked_in_the_thread(&world);
     let owed = owed_lines(chain, world.agent);
     assert_eq!(owed.len(), 1);
-    starts(&world, NEWER_POSTS);
+    ten_minutes_later(&world);
     turn(&world, 3, &[("p1", "post", answer_in_the_thread())]);
     let told = refused(chain, thread, "p1");
     assert!(told.contains("nothing was sent"), "{told}");
+    assert!(told.contains("10 minutes"), "{told}");
     assert!(
         told.contains("message 1 in chat channel general is buried"),
         "{told}"
@@ -178,7 +178,7 @@ fn an_answer_above_a_buried_thread_without_its_link_is_refused_with_the_link() {
     let chain = &world.chain;
     let thread = asked_in_the_thread(&world);
     let owed = owed_lines(chain, world.agent);
-    starts(&world, NEWER_POSTS);
+    ten_minutes_later(&world);
     let unlinked = answer_above("it builds", &owed);
     turn(&world, 3, &[("p1", "post", unlinked)]);
     let told = refused(chain, thread, "p1");
@@ -192,13 +192,37 @@ fn an_answer_above_a_buried_thread_without_its_link_is_refused_with_the_link() {
 }
 
 #[test]
-fn a_persons_word_opens_a_buried_thread_again() {
+fn another_persons_word_opens_a_buried_thread_again_for_ten_minutes() {
     let world = linked();
     let thread = asked_in_the_thread(&world);
-    starts(&world, NEWER_POSTS);
+    ten_minutes_later(&world);
     in_thread(&world, BO, "m9", "any news?");
-    turn(&world, 3, &[("p1", "post", answer_in_the_thread())]);
+    world.chain.at(2, 2 * TEN_MINUTES - 1);
+    let mut first = answer_in_the_thread();
+    first["ends_turn"] = json!(false);
+    turn(&world, 3, &[("p1", "post", first)]);
     succeeded(&world.chain, thread, "p1");
+    world.chain.at(4, 2 * TEN_MINUTES);
+    turn(&world, 5, &[("p2", "post", answer_in_the_thread())]);
+    assert!(refused(&world.chain, thread, "p2").contains("10 minutes"));
+}
+
+#[test]
+fn a_deleted_reply_does_not_reopen_the_thread() {
+    let world = linked();
+    let thread = asked_in_the_thread(&world);
+    ten_minutes_later(&world);
+    in_thread(&world, BO, "m3", "wrong thread");
+    let delete = ::conversations::Op::Delete {
+        resource: chat::room("general"),
+        seq: 3,
+    };
+    world
+        .chain
+        .submit(signed(BO), ::conversations::PROGRAM, &delete)
+        .unwrap();
+    turn(&world, 3, &[("p1", "post", answer_in_the_thread())]);
+    assert!(refused(&world.chain, thread, "p1").contains("10 minutes"));
 }
 
 fn listens_in_general(world: &World, agent: AccountNumber) {
@@ -223,7 +247,7 @@ fn answered_above_what_nobody_was_tagged_in() -> (World, u64) {
     chain.at(2, 0);
     learn(chain, Some(WINDOW));
     let owed = owed_lines(chain, world.agent);
-    starts(&world, NEWER_POSTS);
+    ten_minutes_later(&world);
     let text = format!("no, green {}", link_to_the_thread(chain));
     turn(&world, 3, &[("p1", "post", answer_above(&text, &owed))]);
     succeeded(chain, thread, "p1");
@@ -270,7 +294,7 @@ fn a_link_to_a_thread_the_agent_had_no_turn_in_only_cites_it() {
     let thread = world.opened_owing("m1", "keep an eye on the builds", Some(WINDOW));
     let owed = owed_lines(chain, world.agent);
     world.post_owing(ADA, "general", "m2", "the build is red");
-    starts(&world, NEWER_POSTS);
+    ten_minutes_later(&world);
     let text = format!("seen {}", link_to_thread(chain, 2));
     turn(&world, 3, &[("p1", "post", answer_above(&text, &owed))]);
     succeeded(chain, thread, "p1");
@@ -291,7 +315,7 @@ fn a_link_takes_no_thread_from_the_agent_tagged_in_it() {
     let ask = format!("<@{other}> you look");
     in_thread(&world, ADA, "m2", &ask);
     answered_by(chain, world.agent);
-    starts(&world, NEWER_POSTS);
+    ten_minutes_later(&world);
     let text = format!("unrelated, see {}", link_to_the_thread(chain));
     turn(&world, 3, &[("p1", "post", answer_above(&text, &[]))]);
     succeeded(chain, thread, "p1");
@@ -301,11 +325,12 @@ fn a_link_takes_no_thread_from_the_agent_tagged_in_it() {
 }
 
 #[test]
-fn another_agents_word_does_not() {
+fn neither_another_agent_nor_a_notice_reopens_the_thread() {
     let world = linked();
     let chief = another_agent(&world, "Chief");
     let thread = asked_in_the_thread(&world);
-    starts(&world, NEWER_POSTS);
+    ten_minutes_later(&world);
+    noticed(&world, "n1", Some(1));
     in_thread(&world, &key_of(chief), "m9", "I looked at it too");
     turn(&world, 3, &[("p1", "post", answer_in_the_thread())]);
     let told = refused(&world.chain, thread, "p1");
@@ -331,7 +356,7 @@ fn an_answer_above_reaches_the_conversation_that_asked_in_the_thread() {
     let thread = world.threads()[0].id;
     chain.at(2, 0);
     learn(chain, Some(WINDOW));
-    starts(&world, NEWER_POSTS);
+    ten_minutes_later(&world);
     let text = format!("it builds {}", link_to_the_thread(chain));
     turn(&world, 3, &[("p1", "post", answer_above(&text, &[]))]);
     succeeded(chain, thread, "p1");
@@ -362,7 +387,7 @@ fn one_answer_above_several_buried_threads_reaches_each_conversation_that_asked(
     learn(chain, Some(WINDOW));
     let owed = owed_lines(chain, world.agent);
     assert_eq!(owed.len(), 3);
-    starts(&world, NEWER_POSTS);
+    ten_minutes_later(&world);
     let links = [1, 2, 3].map(|root| link_to_thread(chain, root));
     let text = format!("it builds {}", links.join(" "));
     turn(&world, 3, &[("p1", "post", answer_above(&text, &owed))]);
@@ -404,13 +429,13 @@ fn a_conversation_bound_elsewhere_may_reply_under_the_answer_that_reached_it() {
     let thread = world.threads()[0].id;
     chain.at(2, 0);
     learn(chain, Some(WINDOW));
-    starts_in(&world, "yard", &key_of(chief), NEWER_POSTS);
+    ten_minutes_later(&world);
     let text = format!("it builds {}", link_into(chain, "yard", 1));
     let above = json!({ "at": room_at("yard"), "text": text });
     turn(&world, 3, &[("p1", "post", above)]);
     succeeded(chain, thread, "p1");
     assert!(heard(chain, asking, "it builds"));
-    let its_seq = 2 + NEWER_POSTS + 1;
+    let its_seq = 3;
     let under_it = json!({ "at": room_at("yard"), "reply_to": its_seq, "text": "good" });
     turn(&world, 5, &[("c1", "post", under_it)]);
     succeeded(chain, asking, "c1");
@@ -428,7 +453,7 @@ fn a_conversation_bound_elsewhere_answers_above_the_thread_it_heard_and_nowhere_
     chain.at(2, 0);
     learn(chain, Some(WINDOW));
     let owed = owed_lines(chain, world.agent);
-    starts_in(&world, "yard", &chief, NEWER_POSTS);
+    ten_minutes_later(&world);
     let there = |text: &str, reply_to: Option<u64>, owed: &[u64]| json!({ "at": room_at("yard"), "reply_to": reply_to, "text": text, "owed": owed });
     let in_it = there("it builds", Some(1), &[]);
     turn(&world, 3, &[("p1", "post", in_it)]);
@@ -463,8 +488,8 @@ fn a_booked_post_is_judged_as_it_runs() {
     chain.at(5, 0);
     let words = json!([{ "type": "text", "text": "Booked." }]);
     model_says(chain, words, "end_turn");
-    starts(&world, NEWER_POSTS);
-    chain.at(11, 0);
+    chain.at(10, TEN_MINUTES);
+    chain.at(11, TEN_MINUTES);
     let Reply::Booking(Some(booking)) = chain.query(PROGRAM, &Query::Booking { entry }).unwrap()
     else {
         panic!("harness answers a booking")
@@ -600,6 +625,7 @@ fn block_five() -> Value {
 #[test]
 fn a_blocks_comments_stay_open_through_the_notices_other_blocks_leave_on_the_page() {
     let (world, thread) = asked_on_a_block();
+    ten_minutes_later(&world);
     starts_on_the_sheet(&world, NEWER_POSTS - 1);
     for n in 0..NEWER_POSTS {
         on_block(&world, "6", &format!("o{n}"), "elsewhere on the page");
@@ -692,7 +718,8 @@ fn conversations_of(world: &World, agent: AccountNumber) -> Vec<u64> {
 
 #[test]
 fn the_post_tool_says_the_rule_harness_holds() {
-    let rule = format!("once {NEWER_POSTS} newer posts were started");
+    let rule = format!("{NEWER_POSTS} newer posts");
     let said = crate::tools::find("post").unwrap().description;
+    assert!(said.contains("10 minutes"), "{said}");
     assert!(said.contains(&rule), "{said}");
 }

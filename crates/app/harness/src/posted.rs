@@ -353,7 +353,7 @@ fn answered_in(
 pub(crate) fn buried_threads(ctx: &QueryCtx, agent: AccountNumber, row: &Message) -> Vec<Address> {
     let at = crate::timelines::thread_at(crate::timelines::address(row), row.thread());
     let links = crate::messages::links_in(row);
-    crate::buried::spoken_for(ctx, agent, &at, &links, Some(row.seq))
+    crate::buried::spoken_for(ctx, agent, &at, &links, Some(row))
 }
 
 fn stopped(place: &Gathered, tags: &[AccountNumber]) -> Result<Vec<Stopped>, Error> {

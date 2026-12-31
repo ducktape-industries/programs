@@ -1,15 +1,80 @@
-//! Recorded public diagnostics for successful chat posts, with where each post's conversation is.
+//! The conversation and turn behind a post, and what its readers can see of them.
 pub(crate) use harness_contract::{PostDetails, PostFacts, PostTurn};
 use program::{Error, ExecCtx, QueryCtx};
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use crate::conversations::{binding_of, is_current};
-
 use crate::sight::Sight;
-use crate::state::{POST_ORIGINS, POST_THINKING, POST_TURNS};
+use crate::state::{CALL_POSITIONS, FRAMES, PARTIALS, POST_ORIGINS, POST_THINKING, POST_TURNS};
 use crate::threads::lasting;
-use crate::{PageRequest, PageResponse, Place};
+use crate::tools::Tool;
+use crate::tools::gather::Gather;
+use crate::{Body, PageRequest, PageResponse, Place, Said};
+
+pub(crate) struct Position {
+    frame: (u64, u64),
+    index: u64,
+}
+
+impl Position {
+    pub(crate) fn of_call(ctx: &QueryCtx, call: &(u64, String)) -> Result<Option<Self>, Error> {
+        let at = CALL_POSITIONS.get(ctx, call)?;
+        Ok(at.map(|(frame, index)| Self {
+            frame: (call.0, frame),
+            index,
+        }))
+    }
+
+    fn of_post(ctx: &QueryCtx, message: &String) -> Result<Option<Self>, Error> {
+        let Some(call) = POST_ORIGINS.get(ctx, message)? else {
+            return Ok(None);
+        };
+        Self::of_call(ctx, &call)
+    }
+
+    pub(crate) fn follows(&self, ctx: &QueryCtx, message: &String) -> Result<bool, Error> {
+        let Some(previous) = Self::of_post(ctx, message)? else {
+            return Ok(false);
+        };
+        if self.frame != previous.frame {
+            return Ok(false);
+        }
+        match self.index.checked_sub(previous.index) {
+            None => return Ok(false),
+            Some(0) => return Ok(true),
+            _ => {}
+        }
+        let said = match FRAMES.get(ctx, &self.frame)?.map(|frame| frame.body) {
+            Some(Body::Turn { said, .. }) => said,
+            Some(_) => return Ok(false),
+            None => match PARTIALS.get(ctx, &self.frame.0)? {
+                Some(reply) => reply.said,
+                None => return Ok(false),
+            },
+        };
+        let (Ok(start), Ok(end)) = (usize::try_from(previous.index), usize::try_from(self.index))
+        else {
+            return Ok(false);
+        };
+        let Some([sent_by, between @ ..]) = said.get(start..end) else {
+            return Ok(false);
+        };
+        let gathered =
+            matches!(sent_by, Said::ToolUse { name, .. } if name == <Gather as Tool>::NAME);
+        let worked = between.iter().any(|block| {
+            matches!(
+                block,
+                Said::ToolUse { .. } | Said::ServerToolUse { .. } | Said::ServerToolResult(_)
+            )
+        });
+        Ok(!gathered && !worked)
+    }
+}
+
+pub(crate) fn frame_of_post(ctx: &QueryCtx, message: &String) -> Result<Option<(u64, u64)>, Error> {
+    Ok(Position::of_post(ctx, message)?.map(|at| at.frame))
+}
 
 pub(crate) fn recorded(
     ctx: &ExecCtx,

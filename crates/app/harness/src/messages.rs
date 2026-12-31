@@ -57,11 +57,20 @@ pub(crate) fn said_at(
     resource: &Resource,
     seq: u64,
 ) -> Option<Message> {
-    let resource = now_named(ctx, resource).ok()?;
-    let said = crate::readers::read(ctx, agent, &keeper(ctx).ok()?, |ctx| {
+    read_at(ctx, agent, resource, seq).ok().flatten()
+}
+
+pub(crate) fn read_at(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    resource: &Resource,
+    seq: u64,
+) -> Result<Option<Message>, Error> {
+    let resource = now_named(ctx, resource)?;
+    let said = crate::readers::read(ctx, agent, &keeper(ctx)?, |ctx| {
         messaging_trait::at(ctx, resource, seq, Some(agent))
-    });
-    place_names::message(ctx, said.ok()??).ok()
+    })?;
+    said.map(|said| place_names::message(ctx, said)).transpose()
 }
 
 pub(crate) fn newest_first(

@@ -13,7 +13,7 @@ use serde_json::Value;
 use crate::gathered::{GATHER, calls_of};
 use crate::public_activity::Does;
 use crate::sight::{Seen, Sight};
-use crate::state::{CALL_ENDS, CALL_POSITIONS, CALLS, FRAMES, POST_ORIGINS, THREADS};
+use crate::state::{CALL_ENDS, CALLS, FRAMES, THREADS};
 use crate::threads::lasting;
 use crate::tools::turn_end::{self, After, ENDS_TURN, ends_turn};
 use crate::tools::{self, Answer, Known, file};
@@ -50,22 +50,13 @@ enum Oldest {
     Time(u64),
 }
 
-/// The conversation and frame that made the post of this message id.
-fn made(ctx: &QueryCtx, message: &String) -> Result<Option<(u64, u64)>, Error> {
-    let Some(call) = POST_ORIGINS.get(ctx, message)? else {
-        return Ok(None);
-    };
-    let at = CALL_POSITIONS.get(ctx, &call)?;
-    Ok(at.map(|(frame, _)| (call.0, frame)))
-}
-
 fn ends(ctx: &QueryCtx, stretch: &Stretch) -> Result<Option<Ends>, Error> {
     let Some(row) = THREADS.get(ctx, &stretch.thread)? else {
         return Ok(None);
     };
     let held = row.frames;
     let newest = match &stretch.to {
-        Some(message) => made(ctx, message)?
+        Some(message) => crate::post_facts::frame_of_post(ctx, message)?
             .filter(|(thread, _)| *thread == stretch.thread)
             .map(|(_, frame)| frame.min(held)),
         None => Some(held),
@@ -73,7 +64,7 @@ fn ends(ctx: &QueryCtx, stretch: &Stretch) -> Result<Option<Ends>, Error> {
     let oldest = match &stretch.since {
         Since::Time(time) => Some(Oldest::Time(*time)),
         Since::Frame(frame) => Some(Oldest::Frame((*frame).max(1))),
-        Since::Post(message) => match made(ctx, message)? {
+        Since::Post(message) => match crate::post_facts::frame_of_post(ctx, message)? {
             Some((thread, frame)) if thread == stretch.thread => Some(Oldest::Frame(frame)),
             Some(elsewhere) => (FRAMES.get(ctx, &elsewhere)?).map(|frame| Oldest::Time(frame.time)),
             None => None,

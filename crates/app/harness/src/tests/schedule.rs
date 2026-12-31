@@ -64,7 +64,7 @@ pub(super) fn codes_listed(
 }
 
 pub(super) fn turn(world: &World, at: u64, calls: &[(&str, &str, Value)]) {
-    turn_timed(world, at, 0, calls);
+    turn_timed(world, at, world.chain.env(PROGRAM).time, calls);
 }
 
 pub(super) fn turn_timed(world: &World, at: u64, time: u64, calls: &[(&str, &str, Value)]) {

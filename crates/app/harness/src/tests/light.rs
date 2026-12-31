@@ -27,7 +27,7 @@ fn light() -> World {
 }
 
 fn writes(chain: &MockChain, at: u64, text: &str) {
-    chain.at(at, 0);
+    chain.at(at, chain.env(PROGRAM).time);
     let said = json!([{ "type": "text", "text": text }]);
     model_says(chain, said, "end_turn");
 }
@@ -46,7 +46,7 @@ pub(super) fn last_answer(chain: &MockChain) -> String {
 // what it wrote last, once the post harness made of it ran
 pub(super) fn posted(chain: &MockChain, thread: u64, at: u64) -> ::conversations::MsgRow {
     let call = last_answer(chain);
-    chain.at(at, 0);
+    chain.at(at, chain.env(PROGRAM).time);
     let_call_run(chain, &call);
     let asked = ::conversations::Query::MessageById {
         message_id: crate::post_input::message_id(thread, &call),
@@ -475,7 +475,7 @@ fn an_answer_whose_thread_is_buried_goes_to_the_top_level_with_the_threads_link(
     let chain = &world.chain;
     starts_light(&world, &[]);
     let thread = world.opened_owing("m1", LUNCH, Some(WINDOW));
-    super::buried::starts(&world, crate::buried::NEWER_POSTS);
+    super::buried::ten_minutes_later(&world);
     writes(chain, 3, AT_NOON);
     let answer = posted(chain, thread, 4);
     assert_eq!(answer.thread, None);

@@ -2,7 +2,7 @@
 //! there, whole and as its own words, hears what is answered to it, and owes it until it did.
 use super::buried::{
     answer_above, asked_in_the_thread, heard, in_thread, in_thread_of, link_to_the_thread, opened,
-    starts,
+    ten_minutes_later,
 };
 use super::conversations::renew_of;
 use super::covers::asks_at;
@@ -17,7 +17,6 @@ use super::speaks::{
 };
 use super::*;
 use crate::HeardWhy;
-use crate::buried::NEWER_POSTS;
 use crate::speaks::SPEAKS;
 
 const SHOT: &str = "/shared/qa/shot.png";
@@ -303,7 +302,7 @@ fn words_above_a_buried_thread_are_for_the_one_that_has_the_thread() {
     let Talk { world, first, task } = talking();
     let chain = &world.chain;
     let room = super::places::opened_at(&world, "general");
-    starts(&world, NEWER_POSTS);
+    ten_minutes_later(&world);
     asks_the_task(&world);
     let text = format!("{} {RESULT}", link_to_the_thread(chain));
     calls(&world, task, 5, ("t1", "post", answer_above(&text, &[])));

@@ -11,12 +11,11 @@ use acp_adapter_claude_code::PROGRAM as CLAUDE_CODE;
 use harness_provider_trait::Answering;
 use model_wire::{Block, Class, Event as Says, Failure, Filled, Over, Stop as Stops, Usage};
 
-use super::buried::{link_to_the_thread, linked, starts};
+use super::buried::{TEN_MINUTES, link_to_the_thread, linked};
 use super::conversations::bind;
 use super::pictures::{attached, put, put_with};
 use super::under_way::{YARD, discussed_yard_on, finish, shut};
 use super::*;
-use crate::buried::NEWER_POSTS;
 use crate::schema::tests::packed;
 use crate::{Draft, DraftHeld, PostFate, PostHeard};
 
@@ -160,7 +159,7 @@ impl Turn {
 
 fn next_block(chain: &MockChain) {
     let height = chain.env(PROGRAM).height;
-    chain.at(height + 1, 0);
+    chain.at(height + 1, chain.env(PROGRAM).time);
 }
 
 fn turns_open(chain: &MockChain) -> Vec<u64> {
@@ -864,13 +863,11 @@ fn the_words_of_a_turn_that_answers_no_message_are_posted_where_its_talk_is_held
     assert!(turns_open(chain).is_empty(), "its own words wake nobody");
 }
 
-/// Whether the last words of a turn that answers no message are posted beside a post of its own, which
-/// it makes once so many newer posts were started in the room.
-fn is_posted_beside(world: &World, newer: u64, own: Value) -> bool {
+fn is_posted_beside(world: &World, elapsed: u64, own: Value) -> bool {
     let chain = &world.chain;
     ends_with_a_call_under_way(world);
     let second = turn(chain);
-    starts(world, newer);
+    chain.at(chain.env(PROGRAM).height, elapsed);
     begins(chain, &second);
     says(chain, &second, 1, a_call("c2", "post", own));
     runs(chain, "c2");
@@ -883,6 +880,98 @@ fn is_posted_beside(world: &World, newer: u64, own: Value) -> bool {
 
 fn in_its_thread() -> Value {
     json!({ "at": room_at(ROOM), "reply_to": 1, "text": "Scout does." })
+}
+
+#[test]
+fn consecutive_posts_of_one_answer_stay_together_across_ten_minutes() {
+    let world = brought(&["post"]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "who works here?");
+    let first = turn(chain);
+    begins(chain, &first);
+    for (index, call, time, words) in [
+        (1, "c1", TEN_MINUTES - 1, "Scout does."),
+        (2, "c2", TEN_MINUTES, "So does Robin."),
+        (4, "c3", TEN_MINUTES + 1, "Both work here on Fridays."),
+    ] {
+        chain.at(chain.env(PROGRAM).height, time);
+        if index == 4 {
+            says(chain, &first, 3, text("One more detail."));
+        }
+        let own = json!({ "at": room_at(ROOM), "reply_to": 1, "text": words });
+        says(chain, &first, index, a_call(call, "post", own));
+        runs(chain, call);
+        let result = returned(chain, &first, call).unwrap();
+        assert_eq!(result["failed"], false, "{result}");
+        has(chain, &first, call);
+        let id = crate::post_input::message_id(the_thread(&world), call);
+        let row = super::refusals::line(chain, id).unwrap();
+        assert_eq!((row.thread, row.time), (Some(1), time));
+    }
+    ends(chain, &first);
+}
+
+#[test]
+fn a_first_word_sent_from_a_gather_opens_no_way_for_later_parts() {
+    let world = brought_to(linked(), &["gather", "post"]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "who works here?");
+    let first = turn(chain);
+    begins(chain, &first);
+    let checking = json!({ "at": room_at(ROOM), "reply_to": 1, "text": "I’ll check." });
+    let calls = json!([{ "tool": "post", "input": checking }]);
+    says(
+        chain,
+        &first,
+        1,
+        a_call("g", "gather", json!({ "calls": calls })),
+    );
+    runs(chain, "g");
+    runs(chain, "g-gather-0");
+    assert_eq!(returned(chain, &first, "g").unwrap()["failed"], false);
+    has(chain, &first, "g");
+    chain.at(chain.env(PROGRAM).height, 4 * TEN_MINUTES);
+    says(chain, &first, 2, a_call("c3", "post", in_its_thread()));
+    runs(chain, "c3");
+    let result = returned(chain, &first, "c3").unwrap();
+    assert_eq!(result["failed"], true, "{result}");
+    assert!(
+        result.to_string().contains(&link_to_the_thread(chain)),
+        "{result}"
+    );
+    has(chain, &first, "c3");
+    ends(chain, &first);
+}
+
+#[test]
+fn work_after_the_first_word_breaks_the_sequence_even_in_one_whole_turn() {
+    let world = brought_to(linked(), &[A_LIST, "post"]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "who works here?");
+    let first = turn(chain);
+    begins(chain, &first);
+    let checking = json!({ "at": room_at(ROOM), "reply_to": 1, "text": "I’ll check." });
+    says(chain, &first, 1, a_call("c1", "post", checking));
+    runs(chain, "c1");
+    assert_eq!(returned(chain, &first, "c1").unwrap()["failed"], false);
+    has(chain, &first, "c1");
+    says(chain, &first, 2, a_call("c2", A_LIST, json!({})));
+    runs(chain, "c2");
+    assert_eq!(returned(chain, &first, "c2").unwrap()["failed"], false);
+    has(chain, &first, "c2");
+    chain.at(chain.env(PROGRAM).height, 4 * TEN_MINUTES);
+    says(chain, &first, 3, a_call("c3", "post", in_its_thread()));
+    runs(chain, "c3");
+    let result = returned(chain, &first, "c3").unwrap();
+    assert_eq!(result["failed"], true, "{result}");
+    assert!(
+        result.to_string().contains(&link_to_the_thread(chain)),
+        "{result}"
+    );
+    let id = crate::post_input::message_id(the_thread(&world), "c3");
+    assert!(super::refusals::line(chain, id).is_none());
+    has(chain, &first, "c3");
+    ends(chain, &first);
 }
 
 #[test]
@@ -902,10 +991,10 @@ fn a_turns_own_post_in_the_stead_of_a_buried_thread_is_its_word_there() {
     let world = brought_to(linked(), &[A_LIST, "post"]);
     let link = link_to_the_thread(&world.chain);
     let above = json!({ "at": room_at(ROOM), "text": format!("Scout does. {link}") });
-    assert!(!is_posted_beside(&world, NEWER_POSTS, above));
+    assert!(!is_posted_beside(&world, TEN_MINUTES, above));
     let elsewhere = brought_to(linked(), &[A_LIST, "post"]);
     let unlinked = json!({ "at": room_at(ROOM), "text": "Scout does." });
-    assert!(is_posted_beside(&elsewhere, NEWER_POSTS, unlinked));
+    assert!(is_posted_beside(&elsewhere, TEN_MINUTES, unlinked));
 }
 
 fn now(chain: &MockChain, thread: u64) -> Option<crate::TurnNow> {

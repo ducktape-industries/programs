@@ -4,7 +4,7 @@
 //! the thread hears the post; anywhere else its words are handed to that one (`errands`).
 use super::buried::{
     another_agent, answer_above, answer_in_the_thread, asked_in_the_thread, heard, in_thread,
-    in_thread_of, link_in, opened, starts,
+    in_thread_of, link_in, opened, ten_minutes_later,
 };
 use super::covers::{asks_at, job, opened_for, seat_work, takes_in};
 use super::places::{channel, opened_at, post};
@@ -12,7 +12,6 @@ use super::post_facts::facts;
 use super::refusals::line as message;
 use super::schedule::{refused, schemed_and_linked, succeeded, turn};
 use super::*;
-use crate::buried::NEWER_POSTS;
 
 /// Ada asked in a thread of general and `first` answered her there; `task` is another conversation of
 /// the agent's, whose task takes that thread in.
@@ -78,7 +77,8 @@ pub(super) fn tries(
     (call, tool, input): (&str, &str, Value),
 ) {
     let chain = &world.chain;
-    chain.at(at, 0);
+    let time = chain.env(PROGRAM).time;
+    chain.at(at, time);
     let its_own = crate::turns::delivered(conversation);
     let asked = called(chain)
         .into_iter()
@@ -86,7 +86,7 @@ pub(super) fn tries(
         .expect("it is asked");
     let says = json!([tool_use(call, tool, input)]);
     answer(chain, &asked, Answer::Output(reply(says, "tool_use", 10)));
-    chain.at(at + 1, 0);
+    chain.at(at + 1, time);
     let_call_run(chain, call);
 }
 
@@ -366,7 +366,7 @@ fn an_agent_that_asked_the_first_waits_for_its_answer_whatever_another_posts_the
 fn what_another_says_above_a_buried_thread_is_heard_by_the_one_that_has_it() {
     let Talk { world, first, task } = talking_where_each_may_post();
     let chain = &world.chain;
-    starts(&world, NEWER_POSTS);
+    ten_minutes_later(&world);
     asks_the_task(&world);
     turn(&world, 5, &[("t1", "post", into_the_thread(RESULT))]);
     let told = refused(chain, task, "t1");

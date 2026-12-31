@@ -329,13 +329,23 @@ pub(crate) fn said_by(payload: &[u8]) -> Vec<u8> {
 }
 
 /// What a call's conversation may send itself of its ops, and the words another one is to say.
-fn may_go_out(ctx: &QueryCtx, writer: &ThreadRow, writes: Vec<Write>) -> Result<Parted, Error> {
+fn may_go_out(
+    ctx: &QueryCtx,
+    writer: &ThreadRow,
+    call: &str,
+    writes: Vec<Write>,
+) -> Result<Parted, Error> {
     let (agent, id) = (writer.agent, writer.id);
     let parted = crate::errands::parted(ctx, agent, id, writes)?;
     crate::conversations::in_place(ctx, writer, &parted.does)?;
     for (write, does) in parted.own.iter().zip(&parted.does) {
         crate::speaks::taking_refused(ctx, agent, id, &write.target, &write.payload)?;
-        crate::buried::refused(ctx, agent, does)?;
+        crate::buried::refused(
+            ctx,
+            agent,
+            does,
+            crate::buried::When::Sending { writer: id, call },
+        )?;
     }
     Ok(parted)
 }
@@ -1267,7 +1277,7 @@ async fn performed(
             own: writes,
             does,
             errands,
-        } = match may_go_out(ctx, &owner, writes) {
+        } = match may_go_out(ctx, &owner, call, writes) {
             Ok(parted) => parted,
             Err(error) => return Ok(Performed::failed(refusal(&error))),
         };

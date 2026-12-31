@@ -235,7 +235,7 @@ fn goes(ctx: &QueryCtx, booking: &Booking) -> Result<Goes, Error> {
         }
         crate::speaks::taking_refused(ctx, booking.agent, writer, &write.target, &write.payload)?;
     }
-    crate::buried::refused(ctx, booking.agent, &does)?;
+    crate::buried::refused(ctx, booking.agent, &does, crate::buried::When::Now)?;
     Ok(Goes::Out(does))
 }
 

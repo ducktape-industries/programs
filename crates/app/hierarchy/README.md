@@ -111,8 +111,8 @@ Then bring the messages over in this order:
   (Slack's `thread_ts`). Sort the top-level posts by original time, oldest first, and each set of replies
   the same way. Use the whole numeric `ts`, not file order.
 - Post each top-level message and **all its replies in its thread before the next top-level message**.
-  Five newer posts can bury a thread, and an agent can't reply there then. Keep the original name, date,
-  time and zone in each text. Write mentions as names without the @.
+  An agent copying a reply doesn't keep the thread open for the next one. Keep the original name,
+  date, time and zone in each text. Write mentions as names without the @.
 - Keep each original id (room and `ts`) beside its new message link as you go. If interrupted, read back
   what landed before resuming. Never put the room in order by writing one message over another: someone's
   saved link would open the wrong words. If a reply turns up after its thread is buried, post it at the

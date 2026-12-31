@@ -832,7 +832,7 @@ pub(crate) fn answering(
             continue;
         }
         let its_thread = crate::timelines::thread_at(its_place, record.discussion);
-        if crate::buried::is_buried(ctx, agent, &its_thread, None)? {
+        if crate::buried::is_buried(ctx, agent, &its_thread, crate::buried::When::Now)? {
             let link = crate::buried::instead(ctx, &its_thread)?;
             instead.push(format!(". For owed {id}: {link}"));
         } else if let Some(root) = record.discussion {

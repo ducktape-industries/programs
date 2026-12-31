@@ -1,6 +1,5 @@
-//! Where an agent's late word goes. A thread is buried once `NEWER_POSTS` posts were started at its
-//! place's top level after a person last wrote in it: an agent's post there is refused, and its post
-//! at the top level that links the thread carries it on, counted as its answer there.
+//! A late answer goes above the thread, with its link. In chat the last person's word decides by
+//! time; elsewhere it decides by how many posts have since started above it.
 use ::program::{AccountNumber, Error, QueryCtx, wrong_state};
 use messaging_trait::{Address, Message};
 use store::PageRequest;
@@ -9,12 +8,25 @@ use crate::Place;
 use crate::tools::deeds::Deeds;
 
 pub(crate) const NEWER_POSTS: u64 = 5;
+const CHAT_MINUTES: u64 = 10;
 
-pub(crate) fn refused(ctx: &QueryCtx, agent: AccountNumber, does: &Deeds) -> Result<(), Error> {
+#[derive(Clone, Copy)]
+pub(crate) enum When<'a> {
+    Now,
+    Sending { writer: u64, call: &'a str },
+    Posted(&'a Message),
+}
+
+pub(crate) fn refused(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    does: &Deeds,
+    when: When<'_>,
+) -> Result<(), Error> {
     let Some(said) = does.says_now() else {
         return Ok(());
     };
-    match is_buried(ctx, agent, said.at, None)? {
+    match is_buried(ctx, agent, said.at, when)? {
         true => Err(wrong_state(format!(
             "nothing was sent: {}",
             instead(ctx, said.at)?
@@ -24,11 +36,18 @@ pub(crate) fn refused(ctx: &QueryCtx, agent: AccountNumber, does: &Deeds) -> Res
 }
 
 pub(crate) fn instead(ctx: &QueryCtx, thread: &Address) -> Result<String, Error> {
+    let place = Place::of(thread.clone(), thread.thread());
+    let why = match place.is_a_room() {
+        true => format!(
+            "{CHAT_MINUTES} minutes have passed since a person last wrote there or, if nobody did, since the thread started"
+        ),
+        false => format!(
+            "{NEWER_POSTS} or more newer posts were started at the top level since a person last wrote there"
+        ),
+    };
     Ok(format!(
-        "{} is buried: {NEWER_POSTS} or more newer posts were started at the top level since a \
-         person last wrote there, so a word there would not be found. Say it at the top level: \
-         {}, which counts as said in that thread",
-        Place::of(thread.clone(), thread.thread()).words(),
+        "{} is buried: {why}. Say it at the top level: {}, which counts as said in that thread",
+        place.words(),
         above(ctx, thread)?
     ))
 }
@@ -46,28 +65,84 @@ fn above(ctx: &QueryCtx, thread: &Address) -> Result<String, Error> {
     ))
 }
 
+enum Cutoff {
+    Chat { now: u64 },
+    Elsewhere { newer: u64 },
+}
+
+impl Cutoff {
+    fn passed(&self, message: &Message) -> bool {
+        match *self {
+            Self::Chat { now } => now.saturating_sub(message.time) >= CHAT_MINUTES * 60_000,
+            Self::Elsewhere { newer } => message.seq < newer,
+        }
+    }
+}
+
 pub(crate) fn is_buried(
     ctx: &QueryCtx,
     agent: AccountNumber,
     at: &Address,
-    before: Option<u64>,
+    when: When<'_>,
 ) -> Result<bool, Error> {
     if at.anchor.is_empty() {
         return Ok(false);
     }
-    let Some(newer) = started_since(ctx, agent, at, before)? else {
-        return Ok(false);
+    let before = match when {
+        When::Posted(post) => Some(post.seq),
+        _ => None,
     };
-    match at.thread() {
-        Some(root) if root >= newer => return Ok(false),
-        Some(_) | None => {}
-    }
+    let cutoff = match Place::of(at.clone(), at.thread()) {
+        Place::Thread { root, .. } => {
+            let now = match when {
+                When::Posted(post) => post.time,
+                _ => ctx.env().time,
+            };
+            let cutoff = Cutoff::Chat { now };
+            let opened = crate::messages::read_at(ctx, agent, &at.resource, root)?;
+            if !opened.is_some_and(|post| cutoff.passed(&post)) {
+                return Ok(false);
+            }
+            cutoff
+        }
+        _ => {
+            let Some(newer) = started_since(ctx, agent, at, before)? else {
+                return Ok(false);
+            };
+            if at.thread().is_some_and(|root| root >= newer) {
+                return Ok(false);
+            }
+            Cutoff::Elsewhere { newer }
+        }
+    };
+    let sending = match (&cutoff, when) {
+        (Cutoff::Chat { .. }, When::Sending { writer, call }) => {
+            crate::post_facts::Position::of_call(ctx, &(writer, call.to_owned()))?
+        }
+        _ => None,
+    };
     let mut page = PageRequest::default();
     loop {
         let said = crate::messages::newest_first(ctx, agent, at, page)?;
         for message in said.items {
-            if message.seq < newer {
+            if before.is_some_and(|seq| message.seq >= seq) {
+                continue;
+            }
+            let chat_notice = matches!(cutoff, Cutoff::Chat { .. }) && message.notice().is_some();
+            let own_word =
+                !chat_notice && !message.deleted && message.author.account() == Some(agent);
+            let another_part = match &sending {
+                Some(at) if own_word => at.follows(ctx, &message.message_id)?,
+                _ => false,
+            };
+            if another_part {
+                return Ok(false);
+            }
+            if cutoff.passed(&message) {
                 return Ok(true);
+            }
+            if chat_notice {
+                continue;
             }
             if is_a_persons_word(ctx, &message)? {
                 return Ok(false);
@@ -126,10 +201,11 @@ pub(crate) fn spoken_for(
     agent: AccountNumber,
     at: &Address,
     links: &[String],
-    before: Option<u64>,
+    before: Option<&Message>,
 ) -> Vec<Address> {
+    let when = before.map_or(When::Now, When::Posted);
     let mut threads = linked(ctx, at, links);
-    threads.retain(|thread| is_buried(ctx, agent, thread, before).unwrap_or(false));
+    threads.retain(|thread| is_buried(ctx, agent, thread, when).unwrap_or(false));
     threads
 }
 

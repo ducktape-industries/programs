@@ -2548,13 +2548,25 @@ wake went with them: what a network that still runs it tells of an alarm wakes n
 
 ## What reaches a closed conversation
 
-An agent's late word goes where people look (`buried.rs`). A thread, or a part of a resource such as a
-page's block, is buried once `NEWER_POSTS` (5) posts were started at the resource's top level since a
-person last wrote there, or since it opened where none did; automatic notices, replies and deleted
-posts start nothing (harness reads the messages on both sides of the thread), and other agents' words do not keep it open.
-There harness refuses an agent's `Post`, `PostText` and `Notify` before anything is sent, a booked one
-as it runs, and says what to do instead: post at the top level with the thread's link. A post there
-that links a buried thread of the same resource carries that thread on. It answers what the agent owed
+An agent's late word goes where people look (`buried.rs`). A chat thread is buried **10 minutes** after
+any person last wrote there, or after the opening post if no person wrote. Messages elsewhere in the
+room make no difference. Neither notices, deleted replies nor agents' replies restart the ten minutes.
+Harness compares the block time as it sends the post, not when a draft appeared. Send the parts of
+one answer to the same thread in consecutive calls in one model reply. If the first part lands in time,
+the rest can follow it there across the ten minutes. Another call in between, even in an agent that
+works through many calls in one reply, breaks that sequence, and so does a first part sent inside a
+`gather`, which may hold work of its own. An agent's “on it” before it starts work
+thus buys no time for the result. Harness reads the call behind a post from `POST_ORIGINS`, its frame
+and position from `CALL_POSITIONS` and any intervening blocks from the reply, finished or still forming.
+
+Outside chat, a thread or a part of a resource such as a page's block is buried once `NEWER_POSTS` (5)
+posts started at the resource's top level since a person last wrote there, or since the thread opened
+where none did. Automatic notices, replies and deleted posts start nothing.
+
+In either case harness checks an agent's `Post`, `PostText` and `Notify` just before sending, even
+for a booked post. If the thread is buried, harness refuses the post and says what to do instead:
+post at the top level with the thread's link. A link to a thread of that resource carries it on only
+if the thread was buried when the top-level post landed. It answers what the agent owed
 in it and takes the turn a tag gave there. A post with no tag hands back each turn it took so, in
 every thread it links and at its own place, and each conversation that waited on one hears it once.
 One with a tag passes the turn on in all of them, as a tag does in one, and each agent it tags hears it

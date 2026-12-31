@@ -1,5 +1,5 @@
-//! Posts land despite input received after their model request, unless it buried their thread:
-//! whatever arrives, one of each kind and of every kind at once, before the read or after it.
+//! A post is judged when it goes out. Messages arriving while the model answers do not bury a
+//! chat thread, but the last person's word there can reach ten minutes old.
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,7 +60,6 @@ struct Rig {
     thread: u64,
     dm: String,
     sent: u64,
-    newer: u64,
     stale: bool,
 }
 
@@ -79,7 +78,6 @@ impl Rig {
             thread,
             dm,
             sent: 0,
-            newer: 0,
             stale: false,
         }
     }
@@ -110,18 +108,9 @@ impl Rig {
             .chain
             .submit(signed(key), ::conversations::PROGRAM, &op)
             .unwrap();
-        match spot {
-            Spot::Foot => self.newer += 1,
-            Spot::Thread => self.newer = 0,
-            Spot::Dm => {}
-        }
         let held_now = held(&self.world.chain, self.thread).len() > before;
         let after_read = arrival.phase != Phase::Learning;
         self.stale |= held_now && after_read && spot == post;
-    }
-
-    fn buried(&self, post: Spot) -> bool {
-        post == Spot::Thread && self.newer >= crate::buried::NEWER_POSTS
     }
 
     fn post(&self, spot: Spot, text: &str) -> Value {
@@ -149,7 +138,7 @@ impl Rig {
     }
 }
 
-fn posted(arrivals: &[Arrival], post: Spot) -> (Rig, (String, bool)) {
+fn posted(arrivals: &[Arrival], post: Spot, time: u64) -> (Rig, (String, bool)) {
     let mut rig = Rig::open();
     let arrive = |rig: &mut Rig, phase: Phase| {
         for arrival in arrivals.iter().filter(|arrival| arrival.phase == phase) {
@@ -160,29 +149,23 @@ fn posted(arrivals: &[Arrival], post: Spot) -> (Rig, (String, bool)) {
     rig.world.chain.at(2, 0);
     learn(&rig.world.chain, Some(WINDOW));
     arrive(&mut rig, Phase::Asked);
-    rig.world.chain.at(3, 0);
+    rig.world.chain.at(3, time);
     let first = tool_use("toolu_p", "post", rig.post(post, "first"));
     model_says(&rig.world.chain, json!([first]), "tool_use");
     arrive(&mut rig, Phase::Running);
-    rig.world.chain.at(4, 0);
+    rig.world.chain.at(4, time);
     let_call_run(&rig.world.chain, "toolu_p");
     let result = result_of(&rig.world.chain, rig.thread, "toolu_p");
     (rig, result)
 }
 
-fn a_post_is_refused_only_by_burying_its_thread(post: Spot) {
-    let (alone, (today, failed)) = posted(&[], post);
+fn a_post_lands_whatever_arrives(post: Spot) {
+    let (alone, (today, failed)) = posted(&[], post, 0);
     assert!(!failed && !alone.stale, "{today}");
-    let mut buried = 0;
     for arrivals in cases() {
-        let (rig, (text, failed)) = posted(&arrivals, post);
-        assert_eq!(failed, rig.buried(post), "{text}: {arrivals:?}");
+        let (rig, (text, failed)) = posted(&arrivals, post, 0);
+        assert!(!failed, "{text}: {arrivals:?}");
         let landed = rig.landed("toolu_p");
-        if failed {
-            assert_eq!(landed, None, "{arrivals:?}");
-            buried += 1;
-            continue;
-        }
         let row = landed.unwrap_or_else(|| panic!("{text}: {arrivals:?}"));
         assert_eq!(row.author, Principal::Account(rig.world.agent));
         assert_eq!(crate::timelines::room(&message_of(&row)), rig.channel(post));
@@ -192,22 +175,28 @@ fn a_post_is_refused_only_by_burying_its_thread(post: Spot) {
             assert_eq!(text, today, "{arrivals:?}");
         }
     }
-    assert_eq!(buried, usize::from(post == Spot::Thread));
+}
+
+#[test]
+fn a_reply_started_in_time_but_sent_too_late_leaves_no_part_in_the_thread() {
+    let (rig, (text, failed)) = posted(&[], Spot::Thread, super::buried::TEN_MINUTES);
+    assert!(failed && text.contains("10 minutes"), "{text}");
+    assert_eq!(rig.landed("toolu_p"), None);
 }
 
 #[test]
 fn a_post_at_a_rooms_foot_lands_whatever_arrives_after_its_read() {
-    a_post_is_refused_only_by_burying_its_thread(Spot::Foot);
+    a_post_lands_whatever_arrives(Spot::Foot);
 }
 
 #[test]
 fn a_reply_lands_whatever_arrives_after_its_read_until_its_thread_is_buried() {
-    a_post_is_refused_only_by_burying_its_thread(Spot::Thread);
+    a_post_lands_whatever_arrives(Spot::Thread);
 }
 
 #[test]
 fn a_direct_message_lands_whatever_arrives_after_its_read() {
-    a_post_is_refused_only_by_burying_its_thread(Spot::Dm);
+    a_post_lands_whatever_arrives(Spot::Dm);
 }
 
 fn notified(world: &World, id: &str) {
