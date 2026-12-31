@@ -255,6 +255,7 @@ fn a_proposed_time_waits_on_whoever_asked_others_and_moves_the_meeting_at_their_
         ("2027-02-04 10:00", "2027-02-04 11:30")
     );
     assert!(world.stage(&path).is_over());
+    assert_eq!(world.called(&path), "Tasting → Thu 4 Feb");
     assert!(world.offered(&path, world.mina).is_empty());
 }
 
@@ -290,6 +291,8 @@ fn a_proposal_for_one_time_of_many_is_called_by_the_day_it_leaves_and_the_day_it
     });
     let path = proposed(&["2027-02-05T1500", "Asia", "Seoul"]);
     assert_eq!(world.called(&path), "Weekly · Thu 4 Feb → Fri 5 Feb");
+    world.does(MINA, world.offered(&path, world.mina)[0].clone());
+    assert_eq!(world.called(&path), "Weekly → Fri 5 Feb");
 }
 
 #[test]

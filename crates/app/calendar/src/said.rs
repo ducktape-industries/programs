@@ -35,16 +35,19 @@ pub(crate) fn called(event: &Timed, one: Option<&Occasion>) -> String {
     }
 }
 
-/// Where a time is proposed to go: to which day, and to which hour where it stays on its day. How long it
-/// takes there is for whoever knows the reader's clock.
-pub(crate) fn goes(one: &Occasion, goes: &Occasion) -> String {
-    let zone = goes.zone.as_deref().map(Zone::named);
-    match (goes.span.starts, zone) {
+/// What a proposal to move one time is called: by the day it would go to, and by the hour too while that would
+/// move it within its day. How long it takes there is for whoever knows the reader's clock.
+pub(crate) fn proposed(event: &Timed, one: &Occasion, goes: &Occasion) -> String {
+    let leaves = Some(one).filter(|one| one.span.from != goes.span.from);
+    let zone = goes.zone.as_deref().filter(|_| leaves.is_some());
+    let zone = zone.map(Zone::named);
+    let to = match (goes.span.starts, zone) {
         (Clock::At(at), Some(Ok(zone))) if zone.clock(one.span.from).date() == at.date() => {
             format!("{}, {} ({})", date(at.date()), clock(at), zone.name())
         }
         _ => day_of(goes),
-    }
+    };
+    format!("{} → {to}", called(event, leaves))
 }
 
 fn between(starts: Clock, ends: Clock) -> String {

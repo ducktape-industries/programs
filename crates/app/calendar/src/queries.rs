@@ -107,12 +107,9 @@ fn preview(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
         return Ok(Some(day));
     }
     let led = at(ctx, path)?;
-    Ok(led.map(|led| {
-        let name = said::called(&led.event, Some(&led.one).filter(|_| led.is_to_a_time));
-        match &led.goes {
-            Some(goes) => format!("{name} → {}", said::goes(&led.one, goes)),
-            None => name,
-        }
+    Ok(led.map(|led| match &led.goes {
+        Some(goes) => said::proposed(&led.event, &led.one, goes),
+        None => said::called(&led.event, Some(&led.one).filter(|_| led.is_to_a_time)),
     }))
 }
 
