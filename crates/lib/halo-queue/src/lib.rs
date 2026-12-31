@@ -209,6 +209,8 @@ pub fn placed_on(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Placement>, Error
     Ok(slot_on(ctx, node)?.map(|slot| slot.placement))
 }
 
+/// An agent's op reaches this only in a program that implements the `pending` trait: harness sends it on
+/// under a name there, and as the agent's own, which may not wait, anywhere else.
 pub async fn request<O: BorshSerialize>(
     ctx: &Ctx,
     asked: Asked,

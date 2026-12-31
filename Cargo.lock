@@ -3388,6 +3388,7 @@ dependencies = [
  "halo-queue",
  "halo-role",
  "identity",
+ "pending-trait",
  "placed-trait",
  "program",
  "programs-role",

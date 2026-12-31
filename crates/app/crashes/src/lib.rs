@@ -1,6 +1,7 @@
 //! crashes: whether a crash report of an app is this network's to mend (`made_here`), and which computers keep
 //! crashes nobody has read, with the reads that wait for one of them (`reading`). The reports are not here:
 //! whoever sends one has no account and may have made it up, so they lie on the computer that takes them.
+mod by_trait;
 mod figures;
 mod made_here;
 mod reading;
@@ -12,6 +13,7 @@ use ::program::schema::Table;
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
 use abi::role::halo::Capability;
+use halo_queue::Delivery;
 use halo_role::Class;
 
 pub use crashes_contract::*;
@@ -48,7 +50,7 @@ impl Program for Crashes {
     });
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Crashes: figures_trait, placed_trait));
+        Some(::program::implements!(Crashes: figures_trait, pending_trait, placed_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
     const LANDS_AFTER: &'static [&'static str] = &["halo"];
 
@@ -90,7 +92,7 @@ impl Awaiting for Crashes {
         halo_role::signed_by_an_account_or_node(&ctx)?;
         match op {
             Op::Arrived { from } => reading::arrived(&ctx, from),
-            Op::Read { node, from } => reading::read(&ctx, node, from).await,
+            Op::Read { node, from } => reading::read(&ctx, node, from, Delivery::Whole).await,
             Op::Answer { id, found } => reading::answer(&ctx, id, found).await,
             Op::Lost { node, limit } => reading::lost(&ctx, node, limit).await,
             Op::OpenLanes => open_lanes(&ctx),

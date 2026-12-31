@@ -19,3 +19,4 @@ mod test_files;
 mod tools;
 mod updating;
 mod views;
+mod waits;

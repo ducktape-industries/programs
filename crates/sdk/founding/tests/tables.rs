@@ -18,7 +18,7 @@ const KEEPS_NO_ROW_OF: [(&str, &str); 5] = [
     ("storage-folder", "halo-queue"),
 ];
 
-fn programs() -> Vec<&'static str> {
+pub fn programs() -> Vec<&'static str> {
     founding::PROGRAMS
         .iter()
         .map(|(program, _)| *program)
@@ -27,7 +27,7 @@ fn programs() -> Vec<&'static str> {
         .collect()
 }
 
-fn folder(program: &str) -> PathBuf {
+pub fn folder(program: &str) -> PathBuf {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let chain = crates
         .join(format!("halo-extension-{program}"))
@@ -52,7 +52,7 @@ fn contract(program: &str) -> PathBuf {
         .join(folder)
 }
 
-fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
+pub fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         let name = path

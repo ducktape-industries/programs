@@ -1,16 +1,12 @@
-//! What of a computer's crashes nobody has read, and a read of them, which waits for that computer. The
-//! program at the role `halo` tells it of one that keeps them no more (the `placed` trait).
-use std::future::Future;
-
+//! What of a computer's crashes nobody has read, and a read of them, which waits for that computer.
 use ::program::schema::{Table, joined};
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, not_found};
 use abi::open::Open;
 use abi::role::halo::MAX_PAGE;
 use halo_queue::{Asked, Delivery};
-use placed_trait::Placed;
 use store::Map;
 
-use crate::{Crashes, Found, Op, Page, Unread, made_here};
+use crate::{Found, Op, Page, Unread, made_here};
 
 /// The computers that said so, by key.
 pub const UNREAD: Map<Vec<u8>, Unread> = Map::new("unread/");
@@ -46,7 +42,12 @@ pub(crate) fn unread(ctx: &QueryCtx) -> Result<Vec<Open<Unread>>, Error> {
     Ok(rows.into_iter().map(|(_, unread)| unread.into()).collect())
 }
 
-pub(crate) async fn read(ctx: &Ctx, node: Vec<u8>, from: u64) -> Result<(), Error> {
+pub(crate) async fn read(
+    ctx: &Ctx,
+    node: Vec<u8>,
+    from: u64,
+    delivery: Delivery,
+) -> Result<(), Error> {
     if halo_queue::placed_on(ctx, &node)?.is_none() {
         return Err(not_found(
             "no computer of that key takes crash reports: halo's slots names those that do",
@@ -55,7 +56,7 @@ pub(crate) async fn read(ctx: &Ctx, node: Vec<u8>, from: u64) -> Result<(), Erro
     let asked = Asked {
         ask: abi::encode(&from),
         node,
-        delivery: Delivery::Whole,
+        delivery,
         wait: None,
     };
     halo_queue::request(ctx, asked, |_| ()).await.map(drop)
@@ -75,13 +76,6 @@ pub(crate) async fn answer(ctx: &Ctx, id: u64, found: Found) -> Result<(), Error
             Ok(())
         }
         None => Ok(()),
-    }
-}
-
-impl Placed for Crashes {
-    fn takes_less(ctx: &Ctx, node: Vec<u8>) -> impl Future<Output = Result<(), Error>> + 'static {
-        let ctx = ctx.clone();
-        async move { lost(&ctx, node, u64::from(MAX_PAGE)).await }
     }
 }
 

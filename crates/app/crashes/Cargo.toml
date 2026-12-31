@@ -17,6 +17,8 @@ forge-trait = { path = "../../traits/forge" }
 halo-queue = { path = "../../lib/halo-queue" }
 # its lane
 halo-role = { path = "../../roles/halo" }
+# a read an agent waits for, which harness sends on under a name
+pending-trait = { path = "../../traits/pending" }
 # hears of a computer that keeps its crashes no more
 placed-trait = { path = "../../traits/placed" }
 program = { path = "../../sdk/program" }

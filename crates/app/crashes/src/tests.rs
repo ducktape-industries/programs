@@ -1,12 +1,14 @@
 //! crashes on a chain with the real identity, and a stand-in for each program it asks: a forge that holds the
 //! commits of the app and its programs, a roster that runs one of them, a halo that places crashes on two
-//! computers until one leaves, and whoever reads, which waits for its answer as harness does for an agent's.
+//! computers until one leaves, and whoever reads, which sends an agent's read on as harness does.
 use ::program::{
-    Awaiting, Ctx, Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
-    invalid,
+    AccountNumber, Awaiting, Ctx, Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx,
+    Scheme, code, invalid,
 };
 use abi::open::Open;
+use borsh::{BorshDeserialize, BorshSerialize};
 use forge_trait::Lineage;
+use halo_queue::Delivery;
 use halo_role::{Computer, Later, Lent, Placement, Share, Terms, Which, Working};
 use identity::{Op as Identities, PROGRAM as IDENTITY};
 use programs_role::{Entry, UnderName};
@@ -172,11 +174,23 @@ fn computer(key: Vec<u8>) -> Open<Computer> {
 /// What the last read answered.
 const HEARD: Item<Result<Vec<u8>, Error>> = Item::new("heard");
 
+/// The agent it runs.
+const AGENT: Item<AccountNumber> = Item::new("agent");
+const NAMED: &[u8] = b"the read";
+
+#[derive(Debug, BorshSerialize, BorshDeserialize)]
+enum Asks {
+    Runs(AccountNumber),
+    Sends(Op),
+    LetsGo,
+}
+
+/// Sends its agent's op on under a name where the program it goes to takes one, else as the agent's own.
 struct Reader;
 
 impl Program for Reader {
     const NAME: &'static str = "reader";
-    type Op = Op;
+    type Op = Asks;
     type Query = ();
     type Reply = Option<Result<Vec<u8>, Error>>;
 
@@ -186,11 +200,57 @@ impl Program for Reader {
 }
 
 impl Awaiting for Reader {
-    async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
-        let heard = ctx.call_raw(PROGRAM, abi::encode(&op)).await;
+    async fn execute(ctx: Ctx, asks: Asks) -> Result<(), Error> {
+        let op = match asks {
+            Asks::Runs(agent) => {
+                AGENT.put(&ctx, &agent);
+                return Ok(());
+            }
+            Asks::LetsGo => {
+                let name = NAMED.to_vec();
+                let withdrawal = pending_trait::withdrawal(Delivery::Named { name });
+                return ctx.call_raw(PROGRAM, withdrawal.bytes()).await.map(drop);
+            }
+            Asks::Sends(op) => abi::encode(&op),
+        };
+        let agent = AGENT.get(&ctx)?.expect("an agent it runs");
+        let named = pending_trait::sent_on(&ctx, &PROGRAM.to_owned(), NAMED.to_vec(), &op);
+        let heard = match named {
+            Some(named) => ctx.call_raw_as(agent, PROGRAM, named.bytes()).await,
+            None => ctx.carry_raw_as(agent, PROGRAM, op).await,
+        };
         HEARD.put(&ctx, &heard);
         Ok(())
     }
+}
+
+/// Ada's agent, which the reader runs.
+fn agent(chain: &MockChain) {
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: Reader::NAME.into(),
+    };
+    chain
+        .kernel(IDENTITY, abi::kernel::Ask::Identity(register))
+        .unwrap();
+    let ada = Origin::Signed(ADA.to_vec());
+    let create = Identities::CreateAgent { name: "Bo".into() };
+    let made = chain.submit(ada.clone(), IDENTITY, &create).unwrap();
+    let agent: AccountNumber = abi::decode(&made).unwrap();
+    let script = Identities::SetScript {
+        account: agent,
+        script: Some(identity::Script {
+            calls: Reader::NAME.into(),
+            config: "/bo.md".into(),
+        }),
+    };
+    chain.submit(ada, IDENTITY, &script).unwrap();
+    says(chain, Asks::Runs(agent));
+}
+
+fn says(chain: &MockChain, asks: Asks) {
+    chain
+        .submit(Origin::Signed(ADA.to_vec()), Reader::NAME, &asks)
+        .unwrap();
 }
 
 fn chain() -> MockChain {
@@ -211,6 +271,7 @@ fn chain() -> MockChain {
     chain
         .submit(Origin::Signed(ADA.to_vec()), IDENTITY, &create)
         .unwrap();
+    agent(&chain);
     let params = Params {
         repos: vec!["app".into(), "programs".into()],
     };
@@ -234,13 +295,10 @@ fn unread(chain: &MockChain) -> Vec<(Vec<u8>, u64, u64)> {
     }
 }
 
-/// Asks for a read as an agent does, whose call waits for the answer.
+/// An agent asks for a read, and its call waits for the answer.
 fn asks(chain: &MockChain, node: &[u8], from: u64) {
     let node = node.to_vec();
-    let read = Op::Read { node, from };
-    chain
-        .submit(Origin::Signed(ADA.to_vec()), Reader::NAME, &read)
-        .unwrap();
+    says(chain, Asks::Sends(Op::Read { node, from }));
 }
 
 /// The computer answers from the block after the one it was asked in.
@@ -349,6 +407,20 @@ fn a_read_that_failed_says_so_and_leaves_all_unread() {
     let refused = heard(&chain).unwrap().unwrap_err();
     assert!(refused.message.contains("the disk is full"), "{refused:?}");
     assert_eq!(unread(&chain).len(), 1);
+}
+
+#[test]
+fn a_read_that_is_let_go_is_over_and_leaves_all_unread() {
+    let chain = chain();
+    sent(&chain, &DOOR, Op::Arrived { from: 1 }).unwrap();
+    asks(&chain, &DOOR, 1);
+    says(&chain, Asks::LetsGo);
+    let over = heard(&chain).unwrap().unwrap_err();
+    assert_eq!(over.code, pending_trait::WITHDRAWN);
+    chain.at(2, 2 * HOUR);
+    let found = Found::Page(page(vec![crash(1)], None));
+    sent(&chain, &DOOR, Op::Answer { id: 1, found }).unwrap_err();
+    assert_eq!(unread(&chain), [(DOOR.to_vec(), 1, HOUR)]);
 }
 
 #[test]

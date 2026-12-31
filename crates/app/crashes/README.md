@@ -59,7 +59,8 @@ anyone can read, so a report can be made up all the same. Look at the source bef
    namespace of the programs you make (`PROGRAMS`). An app built without them offers to copy a report and sends none.
 4. Set a trigger on this program's figure `ducktape-industries.crashes:unread`, over 0, that wakes whoever mends the app
    (triggers, `## Set one`). It wakes them once however many come, and again for the first that comes after they read
-   everything.
+   everything. One that comes within the five minutes after a read, before the figure is read again, keeps it up and
+   wakes nobody, so set a second trigger on it over a day: that one tells of whatever lay unread all day.
 5. Send one of your own to see it work (`## Send a report from another client`), and read it.
 
 Nothing here keeps or sees a sender's internet address, so one sender can fill those 1,000 with made-up ones. To slow
