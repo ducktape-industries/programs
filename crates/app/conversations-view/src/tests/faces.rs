@@ -39,6 +39,81 @@ fn an_authors_card_offers_send_message_only_while_a_program_keeps_rooms() {
 }
 
 #[test]
+fn a_picture_opened_from_the_card_fills_its_surface_as_the_pane_turns() {
+    use view::methods::{BlobGet, FrameLayout, Framing, FramingGiven};
+    use view::testing::laid::laid_within;
+    use view::wire::FullBleed;
+
+    for (touch, fit) in [(true, false), (false, false), (true, true), (false, true)] {
+        let talk = Talk::new();
+        *talk.rows.borrow_mut() = vec![row(1, 9, "hello")];
+        let (mut cx, _view, _) = open_on(talk, |cx| {
+            cx.simulate_touch(touch);
+            cx.simulate_resize(390., 844.);
+            let mut author = person(9, "Clara Alvarez");
+            author.card.avatar = Some(files::BlobId::Sha256([8; 32]));
+            roster(cx, vec![author, person(7, "Lee")]);
+            cx.host()
+                .handle::<BlobGet>(|_| Ok(Some(attachments::png(512, 512))));
+        });
+        let overlay = match fit {
+            true => {
+                cx.host().stream::<FramingGiven>().send(Framing {
+                    given: conversations::frame::encode(&conversations::frame::Given::default()),
+                    layout: FrameLayout::Fit,
+                    ..Framing::default()
+                });
+                cx.run_until_parked();
+                "chat-picture-overlay-modal"
+            }
+            false => crate::ui::attachment::WHOLE_OVERLAY,
+        };
+        cx.simulate_click("chat-message-m1-avatar");
+        cx.run_until_parked();
+        cx.simulate_click("chat-card-picture");
+        cx.run_until_parked();
+        assert!(cx.find("chat-card").is_none());
+        let stage = &cx.node(overlay).children()[1];
+        assert_eq!(stage.key(), Some("chat-picture/stage"));
+        let mark = stage.interactivity().unwrap().full_bleed;
+        assert_eq!(mark, Some(FullBleed { dark: true }));
+        let panes = match fit {
+            true => [(390., 250., 202.), (390., 400., 342.), (390., 300., 252.)],
+            false => [(390., 844., 342.), (844., 390., 342.), (1440., 900., 512.)],
+        };
+        for (width, height, side) in panes {
+            if !fit {
+                cx.simulate_resize(width, height);
+                cx.run_until_parked();
+            }
+            let layer = (width, height);
+            let laid = laid_within(cx.node(overlay), cx.styles(), layer);
+            let room = laid.place("chat-picture/room").unwrap();
+            let origin = (room.left, room.top);
+            cx.simulate_bounds("chat-picture/room", origin, (room.width(), room.height()));
+            cx.run_until_parked();
+            let laid = laid_within(cx.node(overlay), cx.styles(), layer);
+            let surface = laid.place("chat-picture").unwrap();
+            assert_eq!((surface.width(), surface.height()), (side, side));
+            assert_eq!(laid.place("chat-picture/image"), Some(surface));
+            assert!(surface.left >= room.left && surface.right <= room.right);
+            assert!(surface.top >= room.top && surface.bottom <= room.bottom);
+        }
+        assert!(cx.style("chat-picture").background.is_some());
+        let fill = cx.style(overlay).background.as_ref().unwrap();
+        let ground = cx.style("chat-picture/stage").background.as_ref().unwrap();
+        assert_eq!(ground, fill);
+        assert_eq!(fill.color().unwrap().as_solid().unwrap().a, 1.);
+        match fit {
+            true => cx.simulate_click("chat-picture/outside"),
+            false => cx.simulate_dismiss(overlay),
+        }
+        cx.run_until_parked();
+        assert!(cx.find("chat-picture").is_none());
+    }
+}
+
+#[test]
 fn a_computers_face_offers_its_profile_but_no_message() {
     for touch in [false, true] {
         let talk = Talk::new();

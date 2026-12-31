@@ -232,7 +232,11 @@ pub(crate) fn plays_video(file: &Attachment, shows: Shows, host_plays_videos: bo
 
 pub(crate) enum Enlarged {
     Gallery(view::Entity<gallery::Gallery>),
-    Face { account: u64, name: String },
+    Face {
+        account: u64,
+        name: String,
+        room: Option<Size<Pixels>>,
+    },
 }
 
 pub(crate) fn release(file: Option<u64>, cx: &mut Context<Conversation>) {
@@ -1129,7 +1133,11 @@ impl Conversation {
 
     pub(crate) fn enlarge_face(&mut self, account: u64, name: String, cx: &mut Context<Self>) {
         self.close_menu();
-        self.enlarge(Some(Enlarged::Face { account, name }));
+        self.enlarge(Some(Enlarged::Face {
+            account,
+            name,
+            room: None,
+        }));
         cx.notify();
     }
 

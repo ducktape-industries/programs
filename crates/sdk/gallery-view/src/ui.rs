@@ -99,6 +99,17 @@ impl Around {
         }
     }
 
+    pub fn plain() -> Self {
+        Self {
+            inset: INSET,
+            backdrop: ground::plain(),
+        }
+    }
+
+    pub fn backdrop(self) -> Hsla {
+        self.backdrop
+    }
+
     pub fn a_gallery(reads_colours: bool) -> Self {
         match reads_colours {
             true => Self {

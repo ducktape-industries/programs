@@ -64,17 +64,6 @@ fn not_drawn(name: &str, theme: &Theme) -> Div {
         .overflow_hidden()
 }
 
-fn bounded(image: Img, (width, height): (u32, u32)) -> Img {
-    image
-        .w(px(width as f32))
-        .h(px(height as f32))
-        .min_w(px(0.))
-        .min_h(px(0.))
-        .max_w_full()
-        .max_h_full()
-        .object_fit(ObjectFit::Contain)
-}
-
 fn standing(
     id: String,
     place: InPlace,
@@ -592,10 +581,6 @@ pub(crate) fn over(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
-        chat.enlarge(None);
-        cx.notify();
-    });
     let (label, around, whole) = match chat.enlarged.as_ref() {
         Some(Enlarged::Gallery(gallery)) => {
             let gallery = gallery.get();
@@ -605,32 +590,87 @@ pub(crate) fn over(
             let name = seen(&gallery).name.clone();
             (name, around, Some(whole.into_any_element()))
         }
-        Some(Enlarged::Face { account, name }) => {
-            (name.clone(), Around::dim(), face(chat, *account, name))
+        Some(Enlarged::Face {
+            account,
+            name,
+            room,
+        }) => {
+            let around = Around::plain();
+            let whole = face(chat, *account, name, *room, around.backdrop(), cx);
+            (name.clone(), around, whole)
         }
         None => (String::new(), Around::dim(), None),
     };
     gallery_view::over(WHOLE_OVERLAY, (label, around), screen, whole)
         .fit_base(chat.fits_frame())
-        .on_dismiss(dismiss)
+        .on_dismiss(cx.listener(dismiss))
         .into_any_element()
 }
 
-fn face(chat: &Conversation, account: u64, name: &str) -> Option<AnyElement> {
+fn dismiss<E>(chat: &mut Conversation, _: &E, _: &mut Window, cx: &mut Context<Conversation>) {
+    chat.enlarge(None);
+    cx.notify();
+}
+
+fn face(
+    chat: &Conversation,
+    account: u64,
+    name: &str,
+    room: Option<Size<Pixels>>,
+    backdrop: Hsla,
+    cx: &mut Context<Conversation>,
+) -> Option<AnyElement> {
     let image = chat.faces().of(account).picture.drawn()?;
     let size = view::picture::picture_size(image.bytes())?;
-    let picture = bounded(img(image), size)
-        .id(format!("{WHOLE}/image"))
-        .role(Role::Image)
-        .aria_label(name.to_owned());
-    let whole = div()
-        .id(WHOLE)
-        .min_w(px(0.))
-        .min_h(px(0.))
-        .max_w_full()
-        .max_h_full()
+    let bounds = cx.listener(|chat, bounds: &Bounds<Pixels>, _, cx| {
+        if let Some(Enlarged::Face { room, .. }) = &mut chat.enlarged {
+            *room = Some(bounds.size);
+            cx.notify();
+        }
+    });
+    let outside = div()
+        .id("chat-picture/outside")
+        .absolute()
+        .inset_0()
+        .role(Role::Button)
+        .aria_label(say!(close))
+        .focusable()
+        .on_click(cx.listener(dismiss));
+    let whole = room.map(|room| {
+        let space = (room.width.into(), room.height.into());
+        let (width, height) = view::picture::fit(size, space);
+        let picture = img(image)
+            .id(format!("{WHOLE}/image"))
+            .size_full()
+            .object_fit(ObjectFit::Contain)
+            .role(Role::Image)
+            .aria_label(name.to_owned());
+        div()
+            .id(WHOLE)
+            .w(px(width))
+            .h(px(height))
+            .flex_none()
+            .occlude()
+            .bg(cx.global::<Theme>().surface)
+            .child(picture)
+    });
+    let inside = div()
+        .relative()
+        .size_full()
+        .overflow_hidden()
         .flex()
-        .flex_col()
-        .child(picture);
-    Some(whole.into_any_element())
+        .items_center()
+        .justify_center()
+        .child(outside)
+        .children(whole);
+    let room = sensor("chat-picture/room", inside)
+        .size_full()
+        .on_bounds(bounds);
+    let stage = div()
+        .id("chat-picture/stage")
+        .size_full()
+        .full_bleed(view::wire::FullBleed { dark: true })
+        .bg(backdrop)
+        .child(room);
+    Some(stage.into_any_element())
 }

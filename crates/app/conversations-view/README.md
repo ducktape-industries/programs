@@ -1073,6 +1073,12 @@ Pressing the author's face opens a card. When a program keeps rooms, the card of
 for another person or an agent (`rooms_trait::direct::offers`). A computer or program keeps its
 profile link without an invitation to write to it.
 
+Pressing the picture on the card closes the card and shows just that picture on a plain dark ground,
+so the card is not seen leaving behind it. The picture and the surface backing transparent pixels
+fit together inside the measured dialog, which can be shorter than the height reported to a frame.
+The dark ground extends under a phone's clock and home bar, but the measured room stays clear of
+both. Pressing outside the picture closes it.
+
 The custom status an account sets on its profile (identity's `Who`) stands last in the head of
 its posts, after the name and the time, on every width. One that changes while its post is on screen
 rolls up out of the way of the next (`design::rolls`), and a post that scrolls into view shows what
