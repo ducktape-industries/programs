@@ -503,16 +503,7 @@ fn an_open_lane_is_in_sight_even_when_the_day_itself_is_wider_than_the_window() 
 
 /// The pointer over the hours of a week whose day has 1344 pixels, an hour 56 of them.
 fn over_the_hours(cx: &mut TestAppContext, on: &str, clock: f32) {
-    let moved = view::MouseMoveEvent {
-        position: view::Point {
-            x: view::px(500.),
-            y: view::px(clock * 56.),
-        },
-        pressed_button: Some(view::MouseButton::Left),
-        modifiers: view::Modifiers::default(),
-    };
-    cx.simulate_mouse_move(on, moved);
-    cx.run_until_parked();
+    goes_over(cx, on, (500., clock * 56.));
 }
 
 fn button_goes(cx: &mut TestAppContext, on: &str, clock: f32, is_down: bool) {

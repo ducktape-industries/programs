@@ -27,6 +27,10 @@
     "AM",
     "오전"
   ],
+  "another_time_for": [
+    "Another time for {name}",
+    "{name}, 다른 시간 제안"
+  ],
   "app_too_old_to_open_it": [
     "This app is too old to open it. Update it to read it.",
     "이 앱이 오래되어 열 수 없습니다. 업데이트하면 볼 수 있습니다."
@@ -315,6 +319,10 @@
     "Hours",
     "시간표"
   ],
+  "how_about_this_time": [
+    "How about this time instead?",
+    "이 시간은 어떠세요?"
+  ],
   "how_the_days_are_shown": [
     "How the days are shown",
     "날짜 보기"
@@ -351,6 +359,10 @@
     "{name} is called off",
     "{name, particle, 을/를} 취소했습니다"
   ],
+  "it_is_now_at": [
+    "Now {when}",
+    "지금은 {when}"
+  ],
   "it_isnt_done": [
     "It isn’t done after all",
     "아직 안 끝났다고 표시하기"
@@ -370,6 +382,10 @@
   "it_takes_no_move": [
     "The app it is from doesn’t let it be moved.",
     "이 항목을 가진 앱에서 옮기기를 받지 않습니다."
+  ],
+  "it_was_moved_there": [
+    "It takes place then by now",
+    "이 시간으로 옮겼습니다"
   ],
   "its_address": [
     "Its address",
@@ -690,6 +706,18 @@
   "private_event": [
     "Private event",
     "비공개 일정"
+  ],
+  "propose_another_time": [
+    "Propose another time",
+    "다른 시간 제안하기"
+  ],
+  "propose_it": [
+    "Propose it",
+    "제안하기"
+  ],
+  "proposed_to": [
+    "Proposed {when} to {who}",
+    "{who}에게 {when, particle, 을/를} 제안했습니다"
   ],
   "put_away": [
     "Put this away",

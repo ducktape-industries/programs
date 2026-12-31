@@ -1,3 +1,5 @@
+use store::standings::On;
+
 use super::*;
 
 fn seats(world: &World, event: EventId) -> Vec<(AccountNumber, Option<Answer>)> {
@@ -185,4 +187,120 @@ fn a_meeting_stands_as_to_come_as_under_way_and_as_over() {
     assert_eq!(stands().stage, Stage::UnderWay);
     world.at(START + 8 * HOUR);
     assert!(stands().stage.is_over());
+}
+
+/// A link that proposes another time for the one meeting of the world.
+fn proposed(tail: &[&str]) -> Vec<String> {
+    let steps = ["1", "1", "1", "to"].iter().chain(tail);
+    steps.map(|step| (*step).to_owned()).collect()
+}
+
+impl World {
+    fn offered(&self, path: &[String], reader: AccountNumber) -> Vec<Op> {
+        let asked = Query::LinkActions {
+            path: path.to_vec(),
+            reader,
+        };
+        let actions = self.asks(asked, |reply| match reply {
+            Reply::LinkActions(actions) => Some(actions),
+            _ => None,
+        });
+        let sends = actions.into_iter().flat_map(|action| action.sends);
+        sends.map(|send| abi::decode(&send.op).unwrap()).collect()
+    }
+
+    fn stage(&self, path: &[String]) -> Stage {
+        let ask = store::standings::LinkStandings {
+            paths: vec![path.to_vec()],
+            page: PageRequest::first(1),
+        };
+        let standing = self.asks(Query::LinkStandings(ask), |reply| match reply {
+            Reply::LinkStandings(standings) => standings.items.into_iter().next()?.1,
+            _ => None,
+        });
+        standing.stage
+    }
+
+    fn called(&self, path: &[String]) -> String {
+        let ask = store::labels::LinkPreviews {
+            paths: vec![path.to_vec()],
+            page: PageRequest::first(1),
+        };
+        self.asks(Query::LinkPreviews(ask), |reply| match reply {
+            Reply::LinkPreviews(labels) => labels.items.into_iter().next()?.1,
+            _ => None,
+        })
+    }
+}
+
+#[test]
+fn a_proposed_time_waits_on_whoever_asked_others_and_moves_the_meeting_at_their_word() {
+    let world = world();
+    let event = world.makes(Make {
+        people: vec![world.mina, world.jun],
+        ..meeting("Tasting", "2027-02-03 15:00", "2027-02-03 16:30")
+    });
+    assert_eq!(event, 1);
+    let path = proposed(&["2027-02-04T0900", "Asia", "Taipei"]);
+    assert_eq!(
+        world.called(&path),
+        "Tasting → Thu 4 Feb, 09:00–10:30 (Asia/Taipei)"
+    );
+    let on = On::Accounts(vec![world.mina]);
+    assert_eq!(world.stage(&path), Stage::Waiting { on });
+    assert!(world.offered(&path, world.jun).is_empty());
+    let offered = world.offered(&path, world.mina);
+    assert_eq!(offered.len(), 1);
+    world.does(MINA, offered[0].clone());
+    let shown = world.whole(event, None).shown;
+    assert_eq!(
+        (shown.starts.as_str(), shown.ends.as_str()),
+        ("2027-02-04 10:00", "2027-02-04 11:30")
+    );
+    assert!(world.stage(&path).is_over());
+    assert!(world.offered(&path, world.mina).is_empty());
+}
+
+#[test]
+fn a_proposal_that_fits_no_such_event_or_comes_too_late_offers_nothing() {
+    let world = world();
+    world.makes(Make {
+        people: vec![world.mina, world.jun],
+        ..meeting("Tasting", "2027-02-03 15:00", "2027-02-03 16:30")
+    });
+    let of_a_day = proposed(&["2027-02-05"]);
+    let into_the_past = proposed(&["2027-01-04T0900", "Asia", "Seoul"]);
+    let nowhere = proposed(&["2027-02-04T0900", "Asia", "Atlantis"]);
+    for path in [&of_a_day, &into_the_past, &nowhere] {
+        let moves = world.offered(path, world.mina);
+        let is_a_move = |op: &Op| matches!(op, Op::Move { .. });
+        assert!(!moves.iter().any(is_a_move), "{path:?}");
+    }
+    let later = proposed(&["2027-02-04T0900", "Asia", "Seoul"]);
+    assert_eq!(world.offered(&later, world.mina).len(), 1);
+    world.does(
+        MINA,
+        Op::CallOff {
+            event: 1,
+            time: None,
+        },
+    );
+    assert!(world.offered(&later, world.mina).is_empty());
+}
+
+#[test]
+fn whole_days_are_proposed_by_their_first_day() {
+    let world = world();
+    let event = world.makes(Make {
+        people: vec![world.mina, world.jun],
+        ..meeting("Fair", "2027-02-03", "2027-02-05")
+    });
+    let path = proposed(&["2027-02-10"]);
+    assert_eq!(world.called(&path), "Fair → Wed 10 Feb – Fri 12 Feb");
+    world.does(MINA, world.offered(&path, world.mina)[0].clone());
+    let shown = world.whole(event, None).shown;
+    assert_eq!(
+        (shown.starts.as_str(), shown.ends.as_str()),
+        ("2027-02-10", "2027-02-12")
+    );
 }

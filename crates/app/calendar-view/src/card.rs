@@ -1,5 +1,5 @@
 //! An event in the card of its link, whose own line says what it is called: when it is, how far it
-//! is, who comes and what its agents do.
+//! is, who comes and what its agents do. A link that proposes another time says that one instead.
 use view::design::{self, Ladder, space};
 use view::prelude::*;
 use view::{Given, Linked, fitted};
@@ -74,12 +74,15 @@ impl Calendar {
             .bg(theme.background)
             .text_color(theme.foreground)
             .text_type(ladder.body)
-            .children(self.event_card(ladder, &theme));
+            .children(self.event_card(ladder, &theme, cx));
         let card = fitted(card, |size, style| style.max_h(size.height));
         Some(self.card.opens.shows("calendar-card", card))
     }
 
-    fn event_card(&self, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+    fn event_card(&self, ladder: &Ladder, theme: &Theme, cx: &Context<Self>) -> Vec<AnyElement> {
+        if let Some(lines) = self.proposal_card(ladder, theme, cx) {
+            return lines;
+        }
         let Some(whole) = self.open.whole() else {
             return Vec::new();
         };

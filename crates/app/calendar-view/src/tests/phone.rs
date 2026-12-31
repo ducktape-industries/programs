@@ -81,10 +81,60 @@ fn holds(cx: &mut TestAppContext, name: &str) {
     cx.run_until_parked();
 }
 
+const PAY_REVIEW: &str = "calendar-1-1-1-on-20852";
+/// Where the row of the pay review lies on the screen, and the days after it.
+const WEDNESDAY: (f32, f32) = (0., 150.);
+const FRIDAY: (f32, f32) = (0., 250.);
+
+/// A finger holds the pay review until it is lifted, and the days have told where they lie.
+fn lifts_the_pay_review(cx: &mut TestAppContext) {
+    holds(cx, PAY_REVIEW);
+    assert!(cx.find("calendar-lifted").is_some());
+    for (day, (left, middle)) in [(20_852, WEDNESDAY), (20_854, FRIDAY)] {
+        let lies = format!("calendar-day-{day}-all-lies");
+        cx.simulate_bounds(&lies, (left, middle - 50.), (PHONE.0, 100.));
+    }
+    goes_over(cx, PAY_REVIEW, WEDNESDAY);
+}
+
+#[test]
+fn a_finger_takes_a_thing_to_another_day_at_the_same_hour() {
+    let mut cx = on_a_phone(Net::of(week()), "");
+    lifts_the_pay_review(&mut cx);
+    goes_over(&mut cx, PAY_REVIEW, FRIDAY);
+    lets_go_at(&mut cx, PAY_REVIEW, FRIDAY);
+    let sent = sent(&cx);
+    let [Op::Move { moves }] = sent.as_slice() else {
+        panic!("it goes at once: {sent:?}");
+    };
+    let to = (moves[0].starts.as_str(), moves[0].ends.as_deref());
+    assert_eq!(to, ("2027-02-05 16:00", Some("2027-02-05 16:30")));
+    assert!(cx.find("calendar-lifted").is_none());
+    assert!(cx.find("calendar-menu").is_none());
+}
+
+#[test]
+fn what_a_finger_brings_back_or_is_cut_off_with_stays() {
+    let mut cx = on_a_phone(Net::of(week()), "");
+    lifts_the_pay_review(&mut cx);
+    goes_over(&mut cx, PAY_REVIEW, FRIDAY);
+    lets_go_at(&mut cx, PAY_REVIEW, WEDNESDAY);
+    assert!(cx.find("calendar-lifted").is_none());
+    assert!(cx.find("calendar-menu").is_none(), "it was no press");
+    lifts_the_pay_review(&mut cx);
+    goes_over(&mut cx, PAY_REVIEW, FRIDAY);
+    cx.simulate_press_cancel(PAY_REVIEW);
+    cx.run_until_parked();
+    assert!(cx.find("calendar-lifted").is_none());
+    assert!(cx.find("calendar-day-20854-all-lies").is_none());
+    assert!(sent(&cx).is_empty());
+}
+
 #[test]
 fn what_a_finger_holds_is_acted_on_where_it_stands() {
     let mut cx = on_a_phone(Net::of(week()), "");
-    holds(&mut cx, "calendar-1-1-1-on-20852");
+    holds(&mut cx, PAY_REVIEW);
+    lets_go_at(&mut cx, PAY_REVIEW, WEDNESDAY);
     picks(&mut cx, say!(move_it));
     assert!(cx.find("calendar-move").is_some());
     cx.simulate_dismiss("calendar-move");

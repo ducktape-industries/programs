@@ -198,11 +198,12 @@ pub(super) fn offers(
 ) -> Stateful<Div> {
     let lies = lies(view, &id, look, cx);
     let of = (on, id);
-    let holds = asks(of.clone(), cx);
+    let held = of.clone();
+    let holds = cx.listener(move |view: &mut Calendar, press: &ClickEvent, window, cx| {
+        view.is_held(held.clone(), press.position(), window, cx);
+    });
     let element = by_keys(pressed(element, of.clone(), look, cx), of, look, cx);
     element
-        .when(look.ladder.touch, |element| {
-            element.on_aux_click(move |_, window, app| holds(&(), window, app))
-        })
+        .when(look.ladder.touch, |element| element.on_aux_click(holds))
         .when_some(lies, |element, lies| element.relative().child(lies))
 }

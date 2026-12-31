@@ -71,7 +71,9 @@ pub(crate) fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, 
         What::Object { kind, id, part } if part.is_empty() => (kind, id),
         What::Object { .. } | What::Item { .. } => return Ok(None),
         What::Link { tail } => match crate::Address::read(&tail) {
-            Some(crate::Address::Time { event, time }) => (TIME.to_owned(), id_of(event, time)),
+            Some(crate::Address::Time { event, time } | crate::Address::To { event, time, .. }) => {
+                (TIME.to_owned(), id_of(event, time))
+            }
             _ => return Ok(None),
         },
     };

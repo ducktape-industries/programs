@@ -988,7 +988,7 @@ fn grip(
         let was = was.filter(|drag| (&drag.of, drag.is_end) == (&of, is_end));
         let (right, down) = match was.map(|drag| drag.went) {
             Some(Went::Hand { right, down, .. }) => (right, down),
-            Some(Went::Keys(..)) | None => (0., 0.),
+            Some(Went::Keys(..) | Went::Finger(_)) | None => (0., 0.),
         };
         let went = Went::Hand {
             right: right + f32::from(by.0),

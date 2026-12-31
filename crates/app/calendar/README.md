@@ -111,6 +111,17 @@ An agent that prepares something for that day has an event of its own before it.
 - **What comes after it**. An event may come after others (`after`), such as a tasting that needs the menus. When the
   first moves, ask `shifts` what would come too early, and where each would have to go. Tell whoever asked you, and send
   what they want of it in one `move` beside the first. Nothing moves by itself.
+- **What somebody else asked you to**: propose another time instead, and let them move it. Post in the talk of that time
+  a link that says where it would go, its clock after a `T` and without a colon, then whose clock it is, and mention
+  whoever asked you:
+
+  ```
+  duck://example-0a1b2c3d/@ducktape-industries/calendar/7/1/12/to/2027-02-04T1500/Asia/Seoul
+  ```
+
+  Whole days go to a day, `…/7/1/12/to/2027-02-05`. It lasts as long there as it does now. The link waits on whoever
+  asked others to the event until it is moved there or over, and `link_actions` gives them the `move`, which the card of
+  the link sends at one press.
 - **Not at all**: `call_off`, one time or all of it from now on. `bring_back` takes that back.
 
 People are told of each, so ask first where you weren't asked to move it and somebody else is in it.
@@ -162,7 +173,9 @@ no line as each meeting ends.
 
 A task can wait on an event, or on one time of it, by its link. A meeting is over with its end, an agent's work once
 the agent said something or was asked for the next time, and what is due once it is done or its thing is over. Nothing
-would end a wait on an event that repeats without an end, so a task refuses that one: name the time you mean.
+would end a wait on an event that repeats without an end, so a task refuses that one: name the time you mean. Nor does
+anything end a wait on a link that proposes another time, since a proposal is that link and nothing more. Whether it was
+moved there says the link itself, and `moved` is announced at the time it is about.
 
 ## Links
 
@@ -170,6 +183,8 @@ would end a wait on an event that repeats without an end, so a task refuses that
 - `duck://example-0a1b2c3d/@ducktape-industries/calendar/7` opens event 7 at the time that is on or comes next.
 - `duck://example-0a1b2c3d/@ducktape-industries/calendar/7/1/12` opens one time of it, with what was said there. Send
   this one when you mean that Thursday.
+- `duck://example-0a1b2c3d/@ducktape-industries/calendar/7/1/12/to/2027-02-04T1500/Asia/Seoul` proposes to move that
+  time there, and opens it with the sheet that moves it set to then.
 - `duck://example-0a1b2c3d/@ducktape-industries/calendar/day/2027-02-04` opens that day.
 - `duck://example-0a1b2c3d/@ducktape-industries/calendar/new/%40ducktape-industries/task/3186` opens the form that
   makes an event, with that task in it. `…/calendar/new` opens it empty.
@@ -235,6 +250,18 @@ whether they come; something due is done by those in it, so it asks nobody.
 What can be taken elsewhere is a handle, on which an app hears the left button alone, so what hears the right press
 lies over it. No code gives the keys back after a menu: the app returns them to what had them as it opened, and
 it gives a handle no keys that a view asks for.
+
+In the list of a phone a finger that rests on a thing lifts it (`lifts.rs`). A copy follows the finger, the day it is
+over is lit, and letting go moves it to that day at the same hour, as a drag over the hours does. Let go before it was
+over another day, it opens its menu, and what can't be moved opens it at the hold. The days tell where they lie for that
+long alone, for places told all the time would be told again with every frame of a scroll. The row that was held is
+what hears the finger wherever it goes, so it goes on being drawn, and nothing scrolls under a finger that holds
+something: a day further off is chosen in the sheet.
+
+Whoever was asked to an event proposes another time with the same sheet a move has (`proposals.rs`). What it sends is a
+post in the talk of that time with the link of the proposal, so an agent or another app does it as well by posting one,
+and nothing of it is kept here. The link has the clock and the zone of whoever proposed it, and each reader sees it on
+their own.
 
 A pointer that goes down on an empty hour and strays from there sweeps over a time, by quarters of an hour, and
 letting go opens the form for just that long (`sweep.rs`). Until it strayed it is a press, which makes an hour.

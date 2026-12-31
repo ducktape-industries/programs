@@ -6,11 +6,11 @@ mod model;
 
 pub use abi::AccountNumber;
 use abi::open::Open;
-pub use address::{Address, EVENT, TIME, WORDS, announced, id_of, of_id};
+pub use address::{Address, EVENT, Goes, TIME, WORDS, announced, id_of, of_id};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use encryption_role::Sealed;
 pub use model::*;
-use program::preview::LinkAction;
+pub use program::preview::{LinkAction, LinkOp};
 use scheduler_role::RunRefused;
 use store::ends::Endings;
 use store::glance::Glances;
@@ -202,10 +202,10 @@ pub enum Query {
     #[tool_query(description = "The lists with dates that other programs keep, by their addresses, and which of them stand on everyone's calendar (show), the first 200 of each program.", example = crate::examples::lists)]
     Lists { page: PageRequest } = 7,
     #[ask(Reply::LinkPreviews(Labels))]
-    #[tool_query(description = "What a link into calendar is called: an event by its title, a time of it with when it is, a day by its date.", example = crate::examples::link_previews)]
+    #[tool_query(description = "What a link into calendar is called: an event by its title, a time of it with when it is, a proposed time with where it would go, a day by its date.", example = crate::examples::link_previews)]
     LinkPreviews(store::labels::LinkPreviews) = 8,
     #[ask(Reply::LinkActions(Vec<LinkAction>))]
-    #[tool_query(description = "What reader may answer from a link to an event or a time of it: Yes, Maybe and No, for one who is in it and hasn't answered.", example = crate::examples::link_actions)]
+    #[tool_query(description = "What reader may answer from a link to an event or a time of it: Yes, Maybe and No, for one who is in it and hasn't answered. From a link that proposes another time, .../to/2027-02-04T1500/Asia/Seoul: Move it, for whoever asked others to it.", example = crate::examples::link_actions)]
     LinkActions {
         path: Vec<String>,
         reader: AccountNumber,
@@ -235,7 +235,7 @@ pub enum Query {
     #[tool_query(description = "The few words beside a link into calendar in a list: when the event, or the time of it the link names, takes place, on its own clock.", example = crate::examples::link_glances)]
     LinkGlances(store::glance::LinkGlances) = 16,
     #[ask(Reply::LinkEnds(Endings))]
-    #[tool_query(description = "What ends a wait at a link: at one time of an event, that it is over, is called off or takes place no more; at an event, that nothing of it is to come. At an event that goes on without an end nothing does: wait at one of its times.", example = crate::examples::link_ends)]
+    #[tool_query(description = "What ends a wait at a link: at one time of an event, that it is over, is called off or takes place no more; at an event, that nothing of it is to come. At an event that goes on without an end nothing does, and at a link that proposes another time neither: wait at one of its times.", example = crate::examples::link_ends)]
     LinkEnds(store::ends::LinkEnds) = 17,
     #[ask(Reply::Found(PageRows<Open<Shown>>))]
     #[tool_query(description = "The events whose title has every word of a text, the last as the start of one, the newest made first: each at the time of it that is on or comes next, else at its last, on zone's clock. So this finds the meeting somebody half remembers, also one long over. A private event has no title anybody can look through.", example = crate::examples::find)]

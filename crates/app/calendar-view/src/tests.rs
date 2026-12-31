@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use abi::open::Open;
 use calendar_contract::{
-    Answer, Contract, Does, Item, Moved, Op, Query, Reply, Shift, Shifted, Silent, Takes, When,
-    Whole,
+    Answer, Contract, Does, Item, LinkAction, LinkOp, Moved, Op, Query, Reply, Shift, Shifted,
+    Silent, Takes, When, Whole,
 };
 use identity_role::mock::found;
 use identity_role::{Kind as Whose, Known, Profile, Query as Who, Reply as Told};
@@ -24,6 +24,7 @@ mod month;
 mod pasted;
 mod phone;
 mod private;
+mod proposals;
 mod screen;
 mod zones;
 
@@ -41,6 +42,8 @@ struct Net {
     silent: Vec<Silent>,
     whole: Option<Whole>,
     shifts: Vec<Shift>,
+    /// What the link of a proposal offers its reader.
+    offers: Vec<LinkAction>,
     /// What the programs make of an address, as it is now.
     takes: Rc<RefCell<Vec<Takes>>>,
 }
@@ -113,6 +116,7 @@ impl Net {
                 })
             }
             Query::ClockOf { .. } => Reply::ClockOf(None),
+            Query::LinkActions { .. } => Reply::LinkActions(self.offers.clone()),
             Query::Pasted { .. } => {
                 let takes = self.takes.borrow();
                 Reply::Pasted(takes.iter().cloned().map(Open::from).collect())
@@ -171,6 +175,34 @@ fn types(cx: &mut TestAppContext, field: &str, words: &str) {
 /// Whether the keys are in this field.
 fn has_the_keys(cx: &TestAppContext, field: &str) -> bool {
     cx.focused().and_then(view::wire::Node::key) == Some(field)
+}
+
+/// The pointer or a finger, pressed down, goes here.
+fn goes_over(cx: &mut TestAppContext, on: &str, (x, y): (f32, f32)) {
+    let moved = view::MouseMoveEvent {
+        position: view::Point {
+            x: view::px(x),
+            y: view::px(y),
+        },
+        pressed_button: Some(view::MouseButton::Left),
+        modifiers: view::Modifiers::default(),
+    };
+    cx.simulate_mouse_move(on, moved);
+    cx.run_until_parked();
+}
+
+fn lets_go_at(cx: &mut TestAppContext, on: &str, (x, y): (f32, f32)) {
+    let up = view::MouseUpEvent {
+        button: view::MouseButton::Left,
+        position: view::Point {
+            x: view::px(x),
+            y: view::px(y),
+        },
+        modifiers: view::Modifiers::default(),
+        click_count: 1,
+    };
+    cx.simulate_mouse_up(on, up);
+    cx.run_until_parked();
 }
 
 /// The menu of the event beside the days, once the screen has told where its button lies.

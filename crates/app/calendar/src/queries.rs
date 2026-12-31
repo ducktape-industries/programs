@@ -1,6 +1,5 @@
 //! What calendar answers of its events, and of its links: what one is called, how it stands, what ends a wait
 //! there, what a reader may answer from it and which event it leads into.
-use ::program::preview::{LinkAction, LinkOp};
 use ::program::{AccountNumber, Error, QueryCtx};
 use abi::open::Open;
 use recurring::Zone;
@@ -8,7 +7,7 @@ use store::PageResponse;
 use store::ends::WaitEnd;
 use store::found::{FoundBy, FoundLink};
 use store::glance::{Glance, GlanceMark};
-use store::standings::{Stage, Standing, Tone};
+use store::standings::{On, Stage, Standing, Tone};
 use store::things::Thing;
 
 use crate::days::{self, zone};
@@ -16,22 +15,25 @@ use crate::shown::{Reader, SEATED, Seen};
 use crate::state::{ANSWERS, CALLED, SEATS, ZONES, seats};
 use crate::times::{Occasion, Timed, moment, of_moment};
 use crate::{
-    Address, Answer, EventId, Op, PageRequest, PageRows, Query, Reply, Seat, Shown, Time, Zones,
-    ended, filed, free, joined, listed, said, shown, telling,
+    Address, Answer, EventId, LinkAction, LinkOp, Moved, Op, PageRequest, PageRows, Query, Reply,
+    Seat, Shown, Time, Zones, ended, filed, free, joined, listed, said, shown, telling,
 };
 
 const OVER: &str = "Over";
 const CALLED_OFF: &str = "Called off";
 const TO_COME: &str = "To come";
+const MOVED_THERE: &str = "Moved there";
 
 /// As many times as one page looks back through where most were called off.
 const LOOKED_BACK: u32 = 400;
 
-/// What a path leads to: an event, with the time it names, else the one that is on or comes next.
+/// What a path leads to: an event, with the time it names, else the one that is on or comes next, and where
+/// that time is to go, if the path proposes it.
 struct Led {
     event: Timed,
     one: Occasion,
     is_to_a_time: bool,
+    goes: Option<Occasion>,
 }
 
 impl Led {
@@ -45,6 +47,31 @@ impl Led {
     fn is_on(&self) -> bool {
         self.is_off_since().is_none() && self.one.is_on()
     }
+
+    /// Whether it takes place by now where it was proposed to go.
+    fn is_there(&self) -> bool {
+        let goes = self.goes.as_ref().filter(|_| self.is_on());
+        goes.is_some_and(|goes| goes.span.from == self.one.span.from)
+    }
+
+    /// Where it is still to go. What is over goes nowhere, and nobody moves something into the past.
+    fn proposed(&self, ctx: &QueryCtx) -> Option<&Occasion> {
+        let now = of_moment(ctx.env().time);
+        let last = |goes: &Occasion| goes.span.to.min(self.one.span.to);
+        let goes = self.goes.as_ref().filter(|goes| last(goes) >= now);
+        goes.filter(|_| self.is_on() && !self.is_there())
+    }
+
+    /// Whoever asked others to it, and so decides where it goes.
+    fn hosts(&self, ctx: &QueryCtx) -> Result<Vec<AccountNumber>, Error> {
+        let seats = seats(ctx, self.event.id)?.into_iter();
+        let asked = seats.filter(|(who, seat)| seat.by != *who);
+        let mut hosts: Vec<AccountNumber> = asked.map(|(_, seat)| seat.by).collect();
+        hosts.push(self.event.row.made.by);
+        hosts.sort_unstable();
+        hosts.dedup();
+        Ok(hosts)
+    }
 }
 
 fn at(ctx: &QueryCtx, path: &[String]) -> Result<Option<Led>, Error> {
@@ -57,16 +84,19 @@ fn at(ctx: &QueryCtx, path: &[String]) -> Result<Option<Led>, Error> {
     let Some(event) = Timed::find(ctx, event)? else {
         return Ok(None);
     };
-    let time = match address {
-        Address::Time { time, .. } => Some(time),
-        _ => None,
+    let (time, goes) = match address {
+        Address::Time { time, .. } => (Some(time), None),
+        Address::To { time, goes, .. } => (Some(time), Some(goes)),
+        _ => (None, None),
     };
     let one = match time {
         Some(time) => event.occasion(ctx, time)?,
         None => event.nearest(ctx)?,
     };
+    let goes = goes.filter(|_| !event.row.is_private());
     Ok(one.map(|one| Led {
         event,
+        goes: goes.and_then(|goes| one.gone_to(&goes)),
         one,
         is_to_a_time: time.is_some(),
     }))
@@ -77,11 +107,17 @@ fn preview(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
         return Ok(Some(day));
     }
     let led = at(ctx, path)?;
-    Ok(led.map(|led| said::called(&led.event, Some(&led.one).filter(|_| led.is_to_a_time))))
+    Ok(led.map(|led| {
+        let name = said::called(&led.event, Some(&led.one).filter(|_| led.is_to_a_time));
+        match &led.goes {
+            Some(goes) => format!("{name} → {}", said::when(goes)),
+            None => name,
+        }
+    }))
 }
 
 fn glance(ctx: &QueryCtx, path: &[String]) -> Result<Option<Glance>, Error> {
-    let led = at(ctx, path)?.filter(Led::is_on);
+    let led = at(ctx, path)?.filter(|led| led.is_on() && led.goes.is_none());
     Ok(led.map(|led| Glance {
         words: said::when(&led.one),
         mark: GlanceMark::Rests,
@@ -94,6 +130,24 @@ fn standing(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standing>, Error> 
         return Ok(None);
     };
     let is_off_since = led.is_off_since();
+    let changed = led.one.row.as_ref().map(|row| row.changed.at);
+    let changed = changed.unwrap_or(led.event.row.stretched);
+    if led.proposed(ctx).is_some() {
+        let on = On::Accounts(led.hosts(ctx)?);
+        return Ok(Some(Standing {
+            stage: Stage::Waiting { on },
+            since: changed,
+        }));
+    }
+    if led.is_there() {
+        return Ok(Some(Standing {
+            stage: Stage::Over {
+                word: MOVED_THERE.to_owned(),
+                tone: Tone::Good,
+            },
+            since: changed,
+        }));
+    }
     let Led { event, one, .. } = led;
     let now = of_moment(ctx.env().time);
     let over = |word: &str, tone: Tone| Stage::Over {
@@ -124,14 +178,38 @@ fn standing(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standing>, Error> 
     Ok(Some(Standing { stage, since }))
 }
 
+/// Nothing ends a wait at a proposal, which is a link alone: what comes of it is announced at its time.
 fn end(ctx: &QueryCtx, path: &[String]) -> Result<Option<WaitEnd>, Error> {
+    if matches!(Address::read(path), Some(Address::To { .. })) {
+        return Ok(None);
+    }
     match at(ctx, path)? {
         Some(led) => ended::of_a_wait(ctx, &led.event, &led.one, led.is_to_a_time),
         None => Ok(None),
     }
 }
 
-/// Yes, Maybe and No, for one who is in it and hasn't answered.
+/// Moves a time to where it was proposed.
+fn takes_it(ctx: &QueryCtx, event: EventId, goes: &Occasion) -> LinkAction {
+    let (starts, ends) = (goes.span.starts, goes.span.ends);
+    let moved = Moved {
+        event,
+        time: goes.time,
+        starts: starts.to_string(),
+        ends: (ends != starts).then(|| ends.to_string()),
+        zone: goes.zone.clone(),
+    };
+    LinkAction {
+        label: "Move it".to_owned(),
+        sends: vec![LinkOp {
+            program: ctx.env().program.to_string(),
+            op: abi::encode(&Op::Move { moves: vec![moved] }),
+        }],
+    }
+}
+
+/// Yes, Maybe and No, for one who is in it and hasn't answered. Where a path proposes another time, the move
+/// there, for whoever asked others to it.
 fn actions(
     ctx: &QueryCtx,
     path: &[String],
@@ -140,6 +218,12 @@ fn actions(
     let Some(led) = at(ctx, path)?.filter(Led::is_on) else {
         return Ok(Vec::new());
     };
+    if led.goes.is_some() {
+        let is_asked = led.hosts(ctx)?.contains(&reader);
+        let goes = led.proposed(ctx).filter(|_| is_asked);
+        let takes_it = goes.map(|goes| takes_it(ctx, led.event.id, goes));
+        return Ok(takes_it.into_iter().collect());
+    }
     let is_of_one = led.is_to_a_time && !led.event.is_single();
     let Led { event, one, .. } = led;
     let seat = SEATS.get(ctx, &(event.id, reader))?;

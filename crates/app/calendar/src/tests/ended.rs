@@ -194,6 +194,8 @@ fn what_goes_on_without_an_end_has_none_to_wait_for_and_each_time_of_it_has() {
     thursdays(&world, "FREQ=WEEKLY");
     assert_eq!(world.ends(&["1"]), None);
     assert_eq!(world.ends(&["1", "1", "1"]), Some(WaitEnd::Comes));
+    let proposed = ["1", "1", "1", "to", "2027-02-05T1500", "Asia", "Seoul"];
+    assert_eq!(world.ends(&proposed), None);
     let event = world.makes(Make {
         repeats: Some("FREQ=MONTHLY;COUNT=2"),
         ..due("Pay the rent", "2027-02-05")

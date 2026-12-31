@@ -1,5 +1,6 @@
 //! Moving something to another time: by hand over the days, or on the sheet that asks where to. The
 //! sheet says what would come too early then, and of what repeats whether only this time is meant.
+use abi::AccountNumber;
 use calendar_contract::{EventId, Moved, OUTSIDE, Op, Shift, Shifted, Time, When, Whole, ask};
 use view::host::{Error, Host};
 use view::methods::BulkStep;
@@ -9,6 +10,7 @@ use view::{Div, Pixels, Size, Stateful};
 use crate::Calendar;
 use crate::days::{At, Day, FULL, HOUR, Minute, QUARTER, WEEK, typed_clock};
 use crate::held::{Gone, Of, Span, Thing};
+use crate::lifts::Finger;
 use crate::offers::Over;
 use crate::sends::{ActId, Then};
 use crate::ui::week_h;
@@ -38,6 +40,8 @@ pub(crate) enum Went {
     },
     /// By the keys, in days and minutes.
     Keys(Day, Minute),
+    /// To another day of a list.
+    Finger(Finger),
 }
 
 impl Drag {
@@ -45,6 +49,7 @@ impl Drag {
         match self.went {
             Went::Hand { right, down, .. } => (right.abs() < PRESS) & (down.abs() < PRESS),
             Went::Keys(days, minutes) => (days, minutes) == (0, 0),
+            Went::Finger(finger) => finger.is_press(),
         }
     }
 
@@ -97,6 +102,7 @@ pub(crate) fn dragged(
     let has_hours = stands_in_the_hours(span, (starts, ends));
     let (days, minutes) = match drag.went {
         Went::Keys(days, minutes) => (days, minutes),
+        Went::Finger(finger) => (finger.days(), 0),
         Went::Hand { right, down, lane } => {
             let columns = ground.shares.len().max(1);
             let (day, within) = lane.unwrap_or((starts.day, 0.5));
@@ -128,7 +134,7 @@ pub(crate) fn dragged(
         return (starts.later(days, 0), ends.later(days, 0));
     };
     // the day it is over is the one it begins on, however far up or down it was taken
-    let minute = (minute + minutes).clamp(0, FULL - QUARTER);
+    let minute = (minute + minutes).clamp(0, minute.max(FULL - QUARTER));
     let begins = At::of(starts.day + days, minute);
     let lasts = ends.count() - starts.count();
     (begins, begins.later(0, lasts as Minute))
@@ -181,6 +187,8 @@ pub(crate) struct Moving {
     /// A day of the month that is shown to choose from.
     pub(crate) month: Day,
     pub(crate) clock: TextField,
+    /// It isn't moved but proposed, to whoever asked the reader to come.
+    pub(crate) proposed_to: Option<AccountNumber>,
     /// It was let go of by hand, and the sheet opens only where there is something to ask.
     pub(crate) is_dropped: bool,
     /// What was sent for it, and it waits for how that ends.
@@ -197,7 +205,9 @@ pub(crate) struct Answers {
     pub(crate) whole: Reread<Option<Whole>>,
     /// The zone the reader told the others.
     pub(crate) told: Reread<Option<String>>,
-    asks: Option<Task<()>>,
+    pub(crate) asks: Option<Task<()>>,
+    /// What moves the event to where a link proposes, for whoever may take it.
+    pub(crate) takes_it: Reread<Vec<BulkStep>>,
 }
 
 fn ends(starts: At, ends: At) -> Option<String> {
@@ -223,6 +233,7 @@ impl Moving {
             to: (starts, last),
             month: starts.day,
             clock: TextField::new(starts.minute.map(words::clock).unwrap_or_default()),
+            proposed_to: None,
             is_dropped: false,
             out: None,
             refused: None,
@@ -253,6 +264,13 @@ impl Moving {
             let day = self.to.0.day;
             self.begins(At::of(day, minute));
         }
+    }
+
+    /// Where a link has it go.
+    pub(crate) fn goes_to(&mut self, starts: At) {
+        self.month = starts.day;
+        self.clock = TextField::new(starts.minute.map(words::clock).unwrap_or_default());
+        self.begins(starts);
     }
 
     pub(crate) fn takes_the_day(&mut self, day: Day) {
@@ -325,12 +343,14 @@ impl Calendar {
         cx.notify();
     }
 
-    fn begins_to_move(&self, of: &Of) -> Option<Moving> {
-        let open = self
-            .open
-            .whole()
-            .map(|whole| Thing::Event(whole.shown.clone()));
-        let item = self.held.find(of).cloned().or(open)?;
+    /// The event that is open, as a thing of the days.
+    pub(crate) fn the_open(&self) -> Option<Thing> {
+        let whole = self.open.whole()?;
+        Some(Thing::Event(whole.shown.clone()))
+    }
+
+    pub(crate) fn begins_to_move(&self, of: &Of) -> Option<Moving> {
+        let item = self.held.find(of).cloned().or_else(|| self.the_open())?;
         let drawn = self.drawn(&item)?;
         Some(Moving::of(&item, drawn.title, (drawn.starts, drawn.ends)))
     }
@@ -478,7 +498,8 @@ impl Calendar {
         let Some(zone) = self.zone() else {
             return;
         };
-        let Some(moving) = self.moving() else {
+        let moving = self.moving();
+        let Some(moving) = moving.filter(|moving| moving.proposed_to.is_none()) else {
             return;
         };
         let What::Event {
@@ -541,7 +562,8 @@ impl Calendar {
         let Some(moved) = moving.moved(zone, moving.to) else {
             return Some(Vec::new());
         };
-        if moving.repeats() | !moving.has_moved() {
+        let is_proposed = moving.proposed_to.is_some();
+        if is_proposed | moving.repeats() | !moving.has_moved() {
             return Some(Vec::new());
         }
         let (of, shifted) = self.answers.shifts.ready()?;
@@ -598,7 +620,7 @@ impl Calendar {
     }
 
     /// The sheet, and what stands where it was let go of, go by how this act ends.
-    fn waits_for_the_move(&mut self, act: ActId) {
+    pub(crate) fn waits_for_the_move(&mut self, act: ActId) {
         let Some(moving) = self.moving_mut() else {
             return;
         };
@@ -634,7 +656,7 @@ impl Calendar {
         cx.notify();
     }
 
-    fn does_not_move(&mut self, act: ActId, why: String, cx: &mut Context<Self>) {
+    pub(crate) fn does_not_move(&mut self, act: ActId, why: String, cx: &mut Context<Self>) {
         self.over.take_if(|over| over.waits_for(act));
         self.held.comes_back(Some(act));
         self.refuses(why);

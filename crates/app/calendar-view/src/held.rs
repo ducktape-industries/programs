@@ -499,6 +499,7 @@ impl Calendar {
             }
         }
         self.held.settle();
+        self.drops_what_is_gone();
         self.only.sees(&self.held.items);
         self.opens_private(cx);
         self.asks_of_links(cx);
@@ -556,6 +557,8 @@ impl Calendar {
             }
             self.held.sight.bring(starts, self.open.of());
         }
+        self.asks_who_takes_it(cx);
+        self.opens_the_proposal(cx);
         self.opens_private(cx);
         self.asks_of_links(cx);
         cx.notify();

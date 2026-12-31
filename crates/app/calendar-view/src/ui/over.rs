@@ -1,6 +1,7 @@
 //! Sheets over the days: the actions on an event, how the days are shown, where something moves to,
 //! which clock to go by, whose days stand here and the event form.
 use calendar_contract::{List, Shift, Step};
+use view::Div;
 use view::design::{self, space};
 use view::prelude::*;
 use view::wire::TextChange;
@@ -217,9 +218,14 @@ fn moves(view: &Calendar, moving: &Moving, look: Look, cx: &Context<Calendar>) -
     }
     body.extend(moving.refused.clone().map(|why| problem(why, look)));
     let foot = verbs(moving, others, shifts.is_some(), look, cx);
+    let name = moving.title.clone();
+    let title = match moving.proposed_to {
+        Some(_) => say!(another_time_for, name),
+        None => say!(move_name_to, name),
+    };
     let asks = Asks {
         id: "calendar-move",
-        title: say!(move_name_to, name = moving.title.clone()),
+        title,
         stays: None,
         body,
         foot: Some(foot),
@@ -333,6 +339,15 @@ fn verbs(
     let Look { ladder, theme, .. } = look;
     let may = moving.has_moved() & is_answered;
     let alone = cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| view.moves(false, cx));
+    if moving.proposed_to.is_some() {
+        let proposes = cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| view.proposes(cx));
+        let words = say!(propose_it);
+        let button = design::button("calendar-propose-it", words, ladder, theme, proposes)
+            .kind(design::Kind::Primary)
+            .busy(moving.out.is_some())
+            .enabled(may);
+        return foot(look).child(button).into_any_element();
+    }
     let button = |id: &'static str, words: String| (id, words);
     let (first, second) = match (moving.repeats(), others) {
         (true, _) => {
@@ -371,13 +386,16 @@ fn verbs(
                 .into_any_element()
         }
     });
+    foot(look).child(first).children(second).into_any_element()
+}
+
+fn foot(look: Look) -> Div {
     let foot = div().flex().gap(space::SM);
-    let foot = if look.alone {
+    if look.alone {
         foot.flex_col()
     } else {
         foot.flex_wrap()
-    };
-    foot.child(first).children(second).into_any_element()
+    }
 }
 
 pub(super) fn search(

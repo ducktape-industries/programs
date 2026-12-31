@@ -4,13 +4,15 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use ::program::{Error, QueryCtx, invalid};
-use recurring::{Clock, Date, Series, Span, Unread, Zone, goes_on_from};
+use recurring::{Clock, Date, Series, Span, Unread, Zone, days_from, goes_on_from};
 
 use crate::state::{Day, EVENTS, EventRow, Gap, How, MOVED, NEVER, Place, TimeRow, of_time};
-use crate::{EventId, Moved, OUTSIDE, Stands, Stretch, Time, When};
+use crate::{EventId, Goes, Moved, OUTSIDE, Stands, Stretch, Time, When};
 
 /// As many times in a row as are passed over because each was called off or moved.
 const PASSED_OVER: usize = 400;
+
+const DAY: i64 = 24 * 60 * 60_000;
 
 pub(crate) fn unread(why: Unread) -> Error {
     invalid(why.to_string())
@@ -132,6 +134,41 @@ pub(crate) struct Occasion {
 }
 
 impl Occasion {
+    /// The same time where somebody proposes to move it, for as long as it takes now. What has a clock goes to
+    /// a clock, and whole days to a day.
+    pub(crate) fn gone_to(&self, goes: &Goes) -> Option<Occasion> {
+        let zone = goes.zone.as_deref().map(Zone::named);
+        let zone = zone.transpose().ok()?;
+        let was = self.span;
+        let span = match (Clock::read(&goes.starts).ok()?, was.starts, was.ends, zone) {
+            (Clock::At(starts), Clock::At(_), Clock::At(_), Some(zone)) => {
+                let from = zone.moment(starts);
+                let to = from + was.to - was.from;
+                Span {
+                    starts: Clock::At(starts),
+                    ends: Clock::At(zone.clock(to)),
+                    from,
+                    to,
+                }
+            }
+            (Clock::Day(starts), Clock::Day(first), Clock::Day(last), None) => {
+                let days = i64::from(first.until(starts).ok()?.get_days());
+                Span {
+                    starts: Clock::Day(starts),
+                    ends: Clock::Day(days_from(last, days)),
+                    from: was.from + days * DAY,
+                    to: was.to + days * DAY,
+                }
+            }
+            _ => return None,
+        };
+        Some(Occasion {
+            span,
+            zone: goes.zone.clone(),
+            ..self.clone()
+        })
+    }
+
     pub(crate) fn is_whole_days(&self) -> bool {
         matches!(self.span.starts, Clock::Day(_))
     }

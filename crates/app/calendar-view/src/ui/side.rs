@@ -764,6 +764,16 @@ fn answers(
         .small()
         .enabled(!view.sends.is_out())
     });
+    let proposes = invited_by.filter(|_| view.takes_proposals() & !whole.shown.is_private);
+    let proposes = proposes.map(|by| {
+        let asks = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
+            view.asks_which_time(by, cx);
+        });
+        let words = say!(propose_another_time);
+        design::button("calendar-propose", words, ladder, theme, asks)
+            .kind(design::Kind::Quiet)
+            .small()
+    });
     div()
         .flex()
         .flex_wrap()
@@ -777,6 +787,7 @@ fn answers(
                 .child(picker.when(ladder.touch, Styled::w_full)),
         )
         .children(for_all)
+        .children(proposes)
         .into_any_element()
 }
 
