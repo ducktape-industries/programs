@@ -163,10 +163,7 @@ pub fn config(release: &Path, anchors: Option<&Path>, out: &Path) -> Result<()> 
 pub fn pack_offered(release: &Path, out: &Path, source: &Source) -> Result<()> {
     let offered = offers(CATALOG)?;
     let here = offered.iter().filter(|offer| offer.packed.is_none());
-    let programs = here
-        .filter(|offer| offer.view.is_none())
-        .map(Offer::program);
-    let every: BTreeSet<&str> = programs.chain(VIEWS.iter().copied()).collect();
+    let every: BTreeSet<&str> = here.map(Offer::module).collect();
     fs::create_dir_all(out)?;
     for name in every {
         let packed = pack(release, name, source)?;
@@ -175,8 +172,8 @@ pub fn pack_offered(release: &Path, out: &Path, source: &Source) -> Result<()> {
     Ok(())
 }
 
-// The view a founding packs into `program`, by the module name `make wasm-modules` builds it as, or
-// `program` itself where it is a view a founding lists alone. Refused for one no founding holds.
+// The view packed into a program or built alone, by the name `make wasm-modules` builds it as.
+// A code can still be packed on its own when this founding no longer offers it.
 pub fn module(program: &str) -> Result<Option<&'static str>> {
     if let Some(view) = view_listed_alone(program) {
         return Ok(Some(view));

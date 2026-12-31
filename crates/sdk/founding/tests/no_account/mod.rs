@@ -112,7 +112,7 @@ fn closed() -> (MockChain, Vec<Offer>) {
     let offered: BTreeSet<String> = every.iter().map(|offer| offer.built().into()).collect();
     for program in built.filter(|program| !offered.contains(*program)) {
         let left_out = Offer {
-            id: format!("ducktape-industries/{program}"),
+            id: founding::name(program).unwrap().to_owned(),
             built: program.into(),
             params: String::new(),
             roles: Vec::new(),

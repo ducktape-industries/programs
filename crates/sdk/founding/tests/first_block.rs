@@ -201,9 +201,8 @@ fn at_genesis(
 ) -> MockChain {
     let mut chain = MockChain::founded(roles(picked));
     chain.at(0, 0);
-    let first = |offer: &&&Offer| {
-        ["programs", "valset", "identity", "blobs", "access"].contains(&offer.built())
-    };
+    let first =
+        |offer: &&&Offer| ["programs", "valset", "identity", "blobs"].contains(&offer.built());
     for offer in picked.iter().filter(first) {
         start(&mut chain, offer, picked);
     }

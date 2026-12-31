@@ -372,7 +372,7 @@ rest), its warning module (`warning`) where it ships one and any view embedded (
 `crates/sdk/pack`), stamped with the commit it was built from (`ducktape.source`, which the programs
 role's `Sources` reads back), as each view listed with no program behind it is, `forge.params`, a
 `founding.toml` that `ducktape init` reads once its network, time, key and
-address are filled, and `catalog.toml`: every program and view a network may run, founded with it
+address are filled, and `catalog.toml`: every program and view the pack offers, founded with it
 or added later from the app (`crates/sdk/founding/catalog.toml`, each with its title and line and,
 written in, its code file, params and the roles and needs its own code states), every one it offers
 packed beside the founded ones.
@@ -382,7 +382,9 @@ the change and the pack fails, as `make wasm-program`'s does. So commit before p
 builds are `--locked`, so none of them writes the Cargo.lock it builds from.
 A program built here that a founder is not offered stands under the catalog's `[[left_out]]` with why,
 and the build refuses one that is in neither place.
-A new network starts with every offer.
+A new network starts with every offer. A standalone view marked `ships` can be packed on its own,
+but goes into the founding pack only if the catalog offers it. For example, the app carries its own
+Spotlight. We still build the standalone view for the app and for networks that already run it.
 `founding.toml` lists the programs under `[[programs]]` and the standalone views under `[[blobs]]`.
 Installing a program does not put it to work on a computer. The founding procedure does that separately.
 The programs stand in catalog order, each after what its `init` calls. The build refuses a missing

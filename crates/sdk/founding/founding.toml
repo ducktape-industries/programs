@@ -45,10 +45,6 @@ id = "scheduler"
 code = "scheduler.wasm"
 
 [[programs]]
-id = "access"
-code = "access.wasm"
-
-[[programs]]
 id = "ownership"
 code = "ownership.wasm"
 
@@ -348,7 +344,3 @@ code = "canvas_view.wasm"
 [[blobs]]
 name = "ducktape-industries/notices"
 code = "notices_view.wasm"
-
-[[blobs]]
-name = "ducktape-industries/spotlight"
-code = "spotlight_view.wasm"

@@ -27,10 +27,11 @@ pub struct Said {
 
 impl Offer {
     pub fn code(&self) -> String {
-        match &self.view {
-            Some(module) => format!("{module}.wasm"),
-            None => format!("{}.wasm", self.program()),
-        }
+        format!("{}.wasm", self.module())
+    }
+
+    pub fn module(&self) -> &str {
+        self.view.as_deref().unwrap_or_else(|| self.program())
     }
 
     /// The crate whose code it runs: the one its id names, or `runs`, for a code that several offers run,

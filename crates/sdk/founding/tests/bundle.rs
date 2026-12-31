@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -70,6 +71,11 @@ fn bundle(built: &Path, out: &Path, source: &pack::Source, anchors: Option<&Path
     let (config, here) = (made.path().join("config"), made.path().join("packed"));
     founding::config(built, anchors, &config).unwrap();
     founding::pack_offered(built, &here, source).unwrap();
+    let packed: BTreeSet<_> = fs::read_dir(&here)
+        .unwrap()
+        .map(|file| file.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(packed, offered_here());
     let codes = pack::Codes {
         built: &here,
         packed: &[],
@@ -250,6 +256,15 @@ fn a_bundle_offers_the_networks_its_publisher_names() {
     assert_eq!(offered, ["example"]);
 }
 
+fn offered_here() -> BTreeSet<String> {
+    pack::catalog::offers(founding::CATALOG)
+        .unwrap()
+        .iter()
+        .filter(|offer| offer.packed.is_none())
+        .map(pack::catalog::Offer::code)
+        .collect()
+}
+
 #[test]
 fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
     let built = tempfile::tempdir().unwrap();
@@ -257,18 +272,18 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
     release(built.path());
     let source = stamp(COMMIT);
     bundle(built.path(), out.path(), &source, None);
-    let offered: Vec<String> = pack::catalog::offers(founding::CATALOG)
-        .unwrap()
-        .iter()
-        .filter(|offer| offer.packed.is_none())
-        .map(pack::catalog::Offer::code)
-        .collect();
+    let offered = offered_here();
     let viewed = founding::PROGRAMS.iter().map(|(program, _)| *program);
     let founded = viewed.chain(founding::UNVIEWED.iter().copied());
-    for program in founded.chain(founding::VIEWS) {
-        let bundled = fs::read(out.path().join(format!("{program}.wasm"))).unwrap();
-        let packed = founding::pack(built.path(), program, &source).unwrap();
-        assert_eq!(packed, bundled);
+    for name in founded.chain(founding::VIEWS) {
+        let file = format!("{name}.wasm");
+        let path = out.path().join(&file);
+        let packed = founding::pack(built.path(), name, &source).unwrap();
+        if offered.contains(&file) {
+            assert_eq!(packed, fs::read(path).unwrap());
+        } else {
+            assert!(!path.exists(), "{name} is not offered");
+        }
     }
     assert_eq!(founding::module("chat").unwrap(), Some("chat_view"));
     assert_eq!(founding::module("files").unwrap(), Some("files_view"));

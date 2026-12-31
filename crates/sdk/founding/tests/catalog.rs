@@ -33,6 +33,19 @@ fn a_new_network_starts_with_every_offer() {
 }
 
 #[test]
+fn a_new_network_leaves_permissions_to_ownership_and_spotlight_to_the_app() {
+    for entry in programs() {
+        let id = entry["id"].as_str().unwrap();
+        assert_ne!(id, "access");
+        assert_ne!(id, "ducktape-industries/spotlight");
+        let roles = entry.get("roles").and_then(toml::Value::as_array);
+        for role in roles.into_iter().flatten() {
+            assert_ne!(role.as_str(), Some(abi::role::ACCESS), "{id}");
+        }
+    }
+}
+
+#[test]
 fn the_shipped_catalog_offers_every_program_and_view_the_founding_founds() {
     let programs = programs();
     let harness = programs

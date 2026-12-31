@@ -284,6 +284,7 @@ fn an_app_that_runs_is_left_out() {
 fn every_app_that_is_not_here_is_listed_and_says_whether_it_is_on_its_way() {
     let at = |app: &str| ducklink::path(PROGRAM, &["ducktape-industries", app]).unwrap();
     let whole = offered(&stands_here(&[], &[]), 1_000);
+    assert!(!whole.iter().any(|offer| offer.address == at("spotlight")));
     let email = whole.iter().find(|offer| offer.address == at("email"));
     let email = email.expect("a network without Email is offered it");
     assert_eq!((email.title.as_str(), email.coming), ("Email", false));

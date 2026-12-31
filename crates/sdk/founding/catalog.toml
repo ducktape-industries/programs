@@ -54,11 +54,6 @@ title = "Scheduler"
 summary = "ops run later, when they are due"
 
 [[programs]]
-id = "access"
-title = "Access"
-summary = "read and write lists, in force once the network approves giving it the access role"
-
-[[programs]]
 id = "ownership"
 title = "Ownership"
 summary = "owners, policies and groups"
@@ -434,12 +429,6 @@ title = "Notifications"
 summary = "the list under the app's bell and in a phone's Notifications tab"
 
 [[programs]]
-id = "ducktape-industries/spotlight"
-view = "spotlight_view"
-title = "Spotlight"
-summary = "how the app's search window orders what it finds, for whoever picks it in Settings"
-
-[[programs]]
 id = "ducktape-industries/pages"
 title = "Pages"
 summary = "documents that people and agents write, edit and comment on together"
@@ -465,8 +454,12 @@ title = "Calendar"
 summary = "when people meet, agents work and things are due, with every date the other apps keep beside them"
 
 # Each program built here that a founder is not offered, and why. The build refuses one that is
-# neither offered nor here. A network that runs without one adds it like any program: its code put
-# and scheduled through the programs role (its guide, "Build an app of your own").
+# neither offered nor here. Only a namespaced id can be added after founding (programs' guide,
+# "Build an app of your own").
+
+[[left_out]]
+id = "access"
+why = "Ownership judges writes on a new network. Only networks that already have Access can give it the extra check under this name."
 
 [[left_out]]
 id = "ducktape-industries/acp"

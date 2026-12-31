@@ -33,7 +33,6 @@ fn founded() -> MockChain {
         .flat_map(|(program, roles)| roles.iter().map(|role| (*role, *program)));
     let mut chain = MockChain::founded(Roles::from_iter(bound));
     answer_identity(&chain);
-    chain.seat::<access::Access>("access");
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.seat::<hierarchy::Hierarchy>(hierarchy::PROGRAM);
