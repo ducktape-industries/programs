@@ -78,10 +78,11 @@ git commit --quiet --message "tally and its view, as scaffolded"
 ```
 
 The first line has git, and so cargo, read that address from its public copy; what you build names its SDK by the
-address, so the line stays. A git that was never used on that computer wants a name before it commits (`git config --global
-user.name`, and `user.email`). The clone takes all of its history, some 120 MB, since the copy serves no shallow one, and
-cargo's first build fetches it once more with core's, some 160 MB. A copy is made as a stable release goes out and ends at
-that release's commits.
+address, so the line stays. A copy is made as a stable release goes out and ends at that release's commits. On the network the
+address names, leave the first line out: its own forge answers there, with the source this guide was written beside. A git that
+was never used on that computer wants a name before it commits (`git config --global user.name`, and `user.email`). The clone
+takes all of its history, some 120 MB, since the copy serves no shallow one, and cargo's first build fetches it once more with
+core's, some 160 MB.
 
 `yourteam/tally` is the id it will run under and `tally` its crate. Put your own words in both places
 here and below. `mine` then holds an app that keeps a list of things and counts them, whole and working, with every screen
