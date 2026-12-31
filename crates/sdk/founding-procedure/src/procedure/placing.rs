@@ -8,13 +8,14 @@ use halo_contract::{self as halo, Callers, Capability};
 use super::call::{self, Batch};
 use super::folder::WORKSPACE;
 use super::network::{self, HALO, Vote};
-use super::{EGRESS, MODEL, older};
+use super::{EGRESS, METRICS, MODEL, older};
 use crate::port::{Port, Refused};
 
-pub const FROM_THE_START: [(&str, &[Capability]); 3] = [
+pub const FROM_THE_START: [(&str, &[Capability]); 4] = [
     (MODEL, &[Capability::Http, Capability::Secrets]),
     (WORKSPACE, &[Capability::Workdir, Capability::Shell]),
     (EGRESS, &[Capability::Http]),
+    (METRICS, &[Capability::Counts]),
 ];
 
 /// Whose work names no computer: every agent's call of a model, and each page and update the network fetches.

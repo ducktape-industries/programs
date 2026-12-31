@@ -8,6 +8,7 @@ use abi::carrier;
 use crate::changed::{self, Changed};
 use crate::commands;
 use crate::coordinators::{coordinators, found, name, open_by_link, opens_by_link};
+use crate::counts;
 use crate::does::{does, does_there};
 use crate::older;
 use crate::open_slots::newest;
@@ -32,6 +33,7 @@ impl Program for Halo {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const LANDS_AFTER: &'static [&'static str] = &["ducktape-industries/metrics"];
     const ENDS: &'static str = crate::tools::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
@@ -65,6 +67,7 @@ impl Program for Halo {
             })?;
         init(ctx, genesis)?;
         moves::founded(ctx, crate::upgrade::MOVES);
+        counts::are_by_name(ctx);
         match rest.is_empty() {
             true => Ok(()),
             false => found(ctx, decoded::<Coordinators>(PROGRAM, "Coordinators", rest)?),

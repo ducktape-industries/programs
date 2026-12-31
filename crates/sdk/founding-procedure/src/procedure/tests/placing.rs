@@ -25,7 +25,7 @@ pub(super) fn takes_off(fake: &Fake, program: &str) {
 }
 
 #[test]
-fn the_three_work_from_the_start_by_the_powers_named_for_them_and_nothing_is_asked() {
+fn each_works_from_the_start_by_the_powers_named_for_it_and_nothing_is_asked() {
     let fake = Fake::default();
     run(&fake, new()).unwrap();
     assert!(fake.asked.borrow().is_empty());
@@ -64,10 +64,11 @@ fn an_agents_call_and_a_page_from_outside_come_here_for_everyone_and_the_rest_an
 
 #[test]
 fn each_is_let_in_to_all_it_needs_there_and_to_nothing_its_code_does_not_name() {
-    let stated: [(&str, Option<Halo>); 3] = [
+    let stated: [(&str, Option<Halo>); 4] = [
         (MODEL, model::Model::REQUIRES.halo),
         (WORKSPACE, workspace::Workspace::REQUIRES.halo),
         (EGRESS, egress::Egress::REQUIRES.halo),
+        (METRICS, metrics::Metrics::REQUIRES.halo),
     ];
     for ((program, powers), (stating, stated)) in FROM_THE_START.into_iter().zip(stated) {
         assert_eq!(program, stating);

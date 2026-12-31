@@ -4762,6 +4762,10 @@
                 "bool"
               ],
               [
+                "counts-by-name",
+                "bool"
+              ],
+              [
                 "open-to-everyone/",
                 "()"
               ],
@@ -5267,6 +5271,10 @@
               ],
               [
                 "what owners and the vote said beside placements",
+                "()"
+              ],
+              [
+                "programs told what the others did on a computer",
                 "()"
               ]
             ]
