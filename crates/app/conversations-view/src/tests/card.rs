@@ -523,7 +523,7 @@ fn unfolds_as(
     (cx, view)
 }
 
-fn unfolding_as(
+pub(super) fn unfolding_as(
     framing: Framing,
     talk: &Talk,
     seq: Option<u64>,

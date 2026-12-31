@@ -170,8 +170,8 @@ impl Hosted {
         newest.is_some_and(|newest| newest.key == row.key)
     }
 
-    fn are_on_their_way(&self) -> bool {
-        self.rev.is_some() && self.read == Read::Unread && !self.refused
+    fn reads_on(&self) -> bool {
+        self.rev.is_some() && !self.refused && self.read != Read::Ended
     }
 
     fn has_every_row_under_a_place_of(&self, time: Option<u64>) -> bool {
@@ -180,8 +180,7 @@ impl Hosted {
 
     /// Whether a row that stands below a place of `time` may be on its way.
     pub(crate) fn may_bring_a_row_below(&self, time: Option<u64>) -> bool {
-        let reads_on = self.rev.is_some() && !self.refused && self.read != Read::Ended;
-        reads_on && !self.has_every_row_under_a_place_of(time)
+        self.reads_on() && !self.has_every_row_under_a_place_of(time)
     }
 
     fn wants(
@@ -324,10 +323,21 @@ impl Conversation {
         if !holds_no_row {
             return false;
         }
-        let has_no_message = self.messages(pane).is_empty();
-        let shows_none = has_no_message || self.timeline_drawn.borrow().listing.is_none();
-        let waits_for_rows = shows_none && self.hosted.are_on_their_way();
-        waits_for_rows || (has_no_message && self.looks_for_words())
+        if self.looks_for_words() {
+            return true;
+        }
+        if !self.hosted.reads_on() {
+            return false;
+        }
+        let messages = self.messages(pane);
+        if self.hosted.read == Read::Unread {
+            return messages.is_empty() || self.timeline_drawn.borrow().listing.is_none();
+        }
+        messages.is_empty() && self.has_places_for_rows(&messages) && self.nothing_beside_rows(pane)
+    }
+
+    pub(crate) fn nothing_beside_rows(&self, pane: Pane) -> bool {
+        self.intro.is_none() && self.answering(pane).is_empty() && !crate::working::ends(self, pane)
     }
 
     /// Over a screen that is not its own it draws nothing before its first messages, so its embedder

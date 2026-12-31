@@ -387,9 +387,9 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   are letters alone, their mentions named. What such a row itself opens (`Row::link`) lies under its name and
   time, never under its words: the host hands a press on a link in a text to what lies under the text too. A
   message right under a row says its author, and a day
-  is said once, over whichever row opens it. Until the first page of rows is answered, a room with nothing else to show
-  holds its placeholders. Only
-  accepted messages divide the rows by block time. Rows after the last accepted message (all rows
+  is said once, over whichever row opens it. A room with nothing else to show keeps its placeholders
+  through empty pages that name a next page. Only when both sources end does the pane or card say that nobody
+  has spoken. A refusal ends the wait for supplied rows. Only accepted messages divide the rows by block time. Rows after the last accepted message (all rows
   if none are accepted) stay above any pending posts. While older messages are not read, no row
   older than the oldest one read is listed or asked for, whether that message is drawn or left out; while a window around a landing may have
   newer messages below it, no row newer than its last one is listed.
