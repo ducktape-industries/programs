@@ -1,5 +1,5 @@
 //! The task supplies the message it was opened from. As the conversation pages back through the
-//! steps, gather the reviewers for the task record under Details.
+//! steps, gather the reviewers and where each reviewed.
 use ::task_contract::{Happened, Step, TaskRow, What};
 use conversation::frame::{Piece, Row, Rows, RowsAsk};
 use messaging_trait::{Message, Principal, plain_text};
@@ -17,18 +17,18 @@ const ASKED: &str = "asked";
 pub(crate) struct Page {
     pub(crate) rows: Rows,
     pub(crate) asked_in: Option<Row>,
-    pub(crate) reviewers: Vec<u64>,
+    pub(crate) reviewers: Vec<(u64, String)>,
 }
 
-fn reviewer(step: &Step, owner: Option<u64>) -> Option<u64> {
+fn reviewer(step: &Step, owner: Option<u64>) -> Option<(u64, String)> {
     let What::Happened {
-        link: Some(_),
+        link: Some(link),
         happened: Happened::Review { .. } | Happened::Reviewed { .. },
     } = &step.what
     else {
         return None;
     };
-    Some(step.at.by).filter(|by| owner != Some(*by))
+    (owner != Some(step.at.by)).then(|| (step.at.by, link.clone()))
 }
 
 fn asked_in((link, message): (String, Message)) -> Option<Row> {
@@ -149,7 +149,10 @@ mod tests {
     #[test]
     fn who_reviewed_is_known_by_the_review_alone_and_never_the_owner() {
         let reviewed_by = |by: u64, what: What| reviewer(&step(5, by, what), Some(21));
-        assert_eq!(reviewed_by(56, reviewing("approve")), Some(56));
+        assert_eq!(
+            reviewed_by(56, reviewing("approve")),
+            Some((56, CHANGE.into()))
+        );
         assert_eq!(reviewed_by(21, reviewing("comment")), None);
         assert_eq!(reviewed_by(56, What::Title("Tasks".into())), None);
     }

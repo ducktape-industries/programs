@@ -6,8 +6,11 @@ use std::rc::Rc;
 
 use days_view::OnDays;
 use error::code::UNAUTHORIZED;
+use identity_role::Kind;
+use messaging_trait::Speaker;
 use store::said::Line;
 use view::Paged;
+use view::accounts::Read;
 use view::labels::{Labels, Standings};
 use view::prelude::*;
 
@@ -31,7 +34,8 @@ pub(crate) struct OpenTask {
     pub(crate) unfolded: BTreeSet<String>,
     pub(crate) labels: Labels,
     pub(crate) standings: Standings,
-    pub(crate) speakers: Reread<Vec<u64>>,
+    pub(crate) speakers: Reread<Vec<Speaker>>,
+    pub(crate) summary: Option<bool>,
     pub(crate) days: OnDays,
     pub(crate) flow: Flow,
     pub(crate) sessions: Option<Entity<Sessions>>,
@@ -65,6 +69,10 @@ impl OpenTask {
         }
     }
 
+    pub(crate) fn shows_summary(&self) -> bool {
+        self.summary == Some(true)
+    }
+
     pub(crate) fn told_brief(&self) -> Option<&Said> {
         self.brief.ready()?.as_ref()
     }
@@ -77,6 +85,36 @@ impl days_view::HasDays for Tasks {
 }
 
 impl Tasks {
+    fn opens_summary(&self) -> Option<bool> {
+        let task = self.open.head()?;
+        if task.now.trim().is_empty() {
+            return Some(false);
+        }
+        let names = self.accounts.names();
+        let speakers = self.open.speakers.ready()?;
+        let mut reading = false;
+        for account in speakers.iter().filter_map(|s| s.who.account()) {
+            if Some(account) == task.owner {
+                continue;
+            }
+            match names.read(account) {
+                Read::Coming => reading = true,
+                Read::Is(who) if matches!(who.kind(), Some(Kind::System(_))) => {}
+                Read::Is(_) | Read::Nobody => return Some(false),
+            }
+        }
+        (!reading).then_some(true)
+    }
+
+    pub(crate) fn settle_summary(&mut self, cx: &mut Context<Self>) {
+        if self.open.summary.is_none() {
+            self.open.summary = self.opens_summary();
+            if self.open.shows_summary() {
+                cx.notify();
+            }
+        }
+    }
+
     pub(crate) fn open(&mut self, task: Option<u32>, cx: &mut Context<Self>) {
         self.list().update(cx, List::leave_pictures);
         if self.opened != task {
@@ -92,7 +130,9 @@ impl Tasks {
     pub(crate) fn read_anew(&mut self, cx: &mut Context<Self>) {
         let (landing, named) = (self.open.landing.take(), self.open.named);
         let called = self.open.called.take();
+        let summary = self.open.summary;
         self.show(cx);
+        self.open.summary = summary;
         self.open.called = called;
         self.open.landing = landing;
         self.open.named = named;

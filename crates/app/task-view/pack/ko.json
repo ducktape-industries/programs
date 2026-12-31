@@ -367,10 +367,6 @@
     "Design",
     "설계"
   ],
-  "last_active_last": [
-    "last active {last}",
-    "마지막 활동: {last}"
-  ],
   "link_to_page_file_code": [
     "A link to a page, a file, a code change or a message",
     "페이지·파일·변경안·메시지 링크"
@@ -410,10 +406,6 @@
   "name_via_agent": [
     "{name} via {agent}",
     "{name} ({agent, particle, 이/가} 대행)"
-  ],
-  "names_helped_earlier": [
-    "{names} helped earlier",
-    "{names, particle, 이/가} 이전에 이 작업에 참여했습니다"
   ],
   "new_task": [
     "New task",
@@ -527,10 +519,6 @@
     "Opens where it was asked",
     "질문이 올라온 곳을 엽니다"
   ],
-  "others_more_at_work": [
-    "{others} more at work",
-    "추가로 {others}명 작업 중"
-  ],
   "page": [
     "a page",
     "페이지"
@@ -571,13 +559,17 @@
     "Resize the task list",
     "할 일 목록 크기 조절"
   ],
+  "reviewed": [
+    "Reviewed",
+    "검토했습니다"
+  ],
+  "wrote_here": [
+    "Wrote here",
+    "여기에 글을 남겼습니다"
+  ],
   "resting": [
     "Resting",
     "쉬는 중"
-  ],
-  "reviewing_called": [
-    "Reviewing {called}",
-    "{called} 검토 중"
   ],
   "save": [
     "Save",
@@ -590,10 +582,6 @@
   "search_tasks": [
     "Search tasks",
     "할 일 검색"
-  ],
-  "session_conversation": [
-    "Session {conversation}",
-    "세션 {conversation}"
   ],
   "sessions": [
     "sessions",
@@ -723,10 +711,6 @@
     "Waiting",
     "기다리는 중"
   ],
-  "waiting_held": [
-    "waiting {held}",
-    "{held} 기다리는 중"
-  ],
   "waiting_in_text": [
     "waiting",
     "기다리는 중"
@@ -794,10 +778,6 @@
   "word_owner_owner": [
     "{word}. Owner: {owner}",
     "{word}. 담당자: {owner}"
-  ],
-  "working_place": [
-    "Working {place}",
-    "{place} 작업 중"
   ],
   "write_brief": [
     "Write a brief",

@@ -584,6 +584,34 @@ fn posted_beside_calls(world: &World, thread: u64) -> u64 {
     frame
 }
 
+#[test]
+fn counts_stop_at_the_post_within_a_turn_even_when_another_turn_has_the_same_time() {
+    let world = world();
+    let thread = world.opened("m1", "do it", Some(WINDOW));
+    let chain = &world.chain;
+    chain.at(10, 10_000);
+    let call = |id| uses(id, "files_read", json!({"path": "/shared/a"}));
+    kept(chain, thread, vec![turn(vec![call("first")])]);
+    let frame = posted_beside_calls(&world, thread);
+    kept(chain, thread, vec![turn(vec![call("last")])]);
+    let stretch = |since, to| agents_trait::Stretch {
+        conversation: thread,
+        since,
+        to,
+    };
+    let message = posted(thread, "b");
+    let counts = super::by_trait::steps(
+        chain,
+        vec![
+            stretch(Since::Time(10_000), Some(message.clone())),
+            stretch(Since::Frame(frame), Some(message.clone())),
+            stretch(Since::Post(message), None),
+            stretch(Since::Time(10_001), None),
+        ],
+    );
+    assert_eq!(counts, [Some(5), Some(4), Some(1), Some(0)]);
+}
+
 fn ends_told(chain: &MockChain, stretch: Stretch) -> Vec<GistTold> {
     let asked = Query::GistsBetween {
         stretches: vec![stretch],

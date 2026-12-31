@@ -296,6 +296,24 @@ fn rests(conversation: u64, waits_on: Option<On>) -> There {
     }
 }
 
+#[test]
+fn a_session_waiting_on_a_stream_says_what_runs_but_not_that_it_began_when_last_heard_of() {
+    let running = works(4);
+    let now = Now {
+        moved: Some(9_000),
+        ..runs_a_tool(turn(1, "running a build", None))
+    };
+    assert_eq!(holding(now.clone()).since(&running), Some(9_000));
+    let turns = holding(Now {
+        does: Some(ActivityState::Waiting),
+        ..now
+    });
+    assert_eq!(turns.in_session(&running).act(), "running a build");
+    assert_eq!(turns.moved(&running), Some(9_000));
+    assert_eq!(turns.since(&running), None);
+    assert_eq!(turns.since(&rests(4, None)), Some(4_000));
+}
+
 fn standing(stage: Stage) -> Standing {
     Standing { stage, since: 500 }
 }

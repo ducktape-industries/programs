@@ -5,7 +5,7 @@ use view::design::{Ladder, Ring, space};
 use view::prelude::*;
 use view::{Div, ElementId, Stateful, relative};
 
-use crate::story::{Did, Step, runs, taken, totals};
+use crate::story::{Did, Step, runs, totals};
 use crate::{Doing, picture};
 
 pub const LOG: Words = crate::sentences::open_full_log;
@@ -55,6 +55,7 @@ fn over(index: usize, did: &Did, just_now: bool, theme: &Theme, ladder: &Ladder)
 pub fn under_way(
     steps: &[Step],
     doing: &Doing,
+    since: Option<u64>,
     watched: bool,
     theme: &Theme,
     ladder: &Ladder,
@@ -66,7 +67,12 @@ pub fn under_way(
         .text_color(theme.highlight)
         .when(watched, |now| now.motion(design::arrives()))
         .children(kind)
-        .child(words(design::capital(&doing.act()), ladder));
+        .child(words(design::capital(&doing.act()), ladder))
+        .children(since.map(|then| {
+            div()
+                .text_color(theme.muted)
+                .child(design::aged("elapsed", then, once_long))
+        }));
     let last = did.len().saturating_sub(1);
     let drawn = |(index, did)| over(index, did, watched && index == last, theme, ladder);
     let first = did.len().saturating_sub(ROWS - 1);
@@ -144,13 +150,29 @@ pub fn log(id: impl Into<ElementId>, theme: &Theme, ladder: &Ladder) -> Stateful
         .child(words(LOG.to_owned(), ladder))
 }
 
-/// How many of `steps` were taken and how long it `took` (ms), as the line they fold into says it.
-pub fn said(steps: &[Step], took: Option<u64>) -> String {
-    let taken = taken(steps);
+/// How many steps were taken and how long it `took` (ms), as the line they fold into says it.
+pub fn said(taken: u64, took: Option<u64>) -> String {
     let steps = say!(steps, taken);
     match took {
         Some(took) => say!(steps_in_took, steps, took = lasted(took)),
         None => steps,
+    }
+}
+
+/// Nothing while a step is a short one, whose seconds would only flicker by.
+fn once_long(now: u64, then: u64) -> String {
+    match now.saturating_sub(then) < MINUTE {
+        true => String::new(),
+        false => elapsed(now, then),
+    }
+}
+
+/// How long it has been since `then`: in seconds, then as a finished story says it.
+pub fn elapsed(now: u64, then: u64) -> String {
+    let age = now.saturating_sub(then);
+    match age < MINUTE {
+        true => design::ago(now, then),
+        false => lasted(age),
     }
 }
 

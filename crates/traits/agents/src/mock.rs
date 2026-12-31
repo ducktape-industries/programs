@@ -74,7 +74,7 @@ impl Agents {
                 let now = of.iter().filter_map(|one| self.does(one));
                 Some(Reply::Now(now.map(|now| Open::of(&now)).collect()))
             }
-            Query::Askable { .. } | Query::Told { .. } => None,
+            Query::Askable { .. } | Query::Told { .. } | Query::Steps { .. } => None,
         }
     }
 

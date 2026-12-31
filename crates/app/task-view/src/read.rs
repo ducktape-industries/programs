@@ -11,7 +11,7 @@ use agents_trait::{Which, Work};
 use conversation::frame::RowsAsk;
 use gallery_view::Still;
 use messaging_trait::message::{Attachment, Block};
-use messaging_trait::{Address, Message, every_block, plain_text};
+use messaging_trait::{Address, Message, Speaker, every_block, plain_text};
 use view::file_preview::{Shows, is_picture};
 use view::pictures::picture_in_chunks;
 use view::prelude::*;
@@ -368,7 +368,7 @@ pub(crate) async fn is_left_out_of_the_flow(
     Ok(message.is_some_and(is_a_notice_alone))
 }
 
-pub(crate) async fn read_speakers(host: Host, task: u32) -> Result<Vec<u64>, Error> {
+pub(crate) async fn read_speakers(host: Host, task: u32) -> Result<Vec<Speaker>, Error> {
     let spoken = host
         .query(messaging_trait::ask::Speakers {
             at: Address::in_thread(::task_contract::resource(task), None),
@@ -379,10 +379,7 @@ pub(crate) async fn read_speakers(host: Host, task: u32) -> Result<Vec<u64>, Err
         .filter_map(|speaker| speaker.read())
         .collect();
     speakers.sort_by_key(|speaker| speaker.first);
-    let speakers = speakers.into_iter();
-    Ok(speakers
-        .filter_map(|speaker| speaker.who.account())
-        .collect())
+    Ok(speakers)
 }
 
 pub(crate) async fn read_counts(host: Host) -> Result<Vec<(Word, u64)>, Error> {

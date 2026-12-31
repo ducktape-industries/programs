@@ -24,7 +24,7 @@ const SMALL_FACE: Rems = design::rem(18.);
 const FACES_LAP: Rems = design::rem(-6.);
 const MOST_FACES: usize = 4;
 
-fn small_faces(chat: &Conversation, who: &[u64], theme: &Theme) -> Div {
+pub(super) fn small_faces(chat: &Conversation, who: &[u64], theme: &Theme) -> Div {
     let faces = who.iter().take(MOST_FACES).enumerate().map(|(at, one)| {
         div()
             .flex_none()

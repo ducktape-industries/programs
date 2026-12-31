@@ -1,6 +1,4 @@
-//! Whose turn it is, at the head of an opened task: the owner and whoever is at it or at what it waits
-//! for, each with what they do, those past the first few behind one line, who helped before, and what
-//! is left once it is over.
+//! The action kept at the head and what the frame is told of each session, wait and helper.
 use ::task::{Wait, WaitState};
 use view::prelude::Role;
 
@@ -137,124 +135,88 @@ fn opened(stands: Stands, touch: bool) -> TestAppContext {
     cx
 }
 
-fn heard(cx: &TestAppContext, account: u64) -> Option<String> {
-    let turn = cx.find(&format!("turn-{account}"))?.interactivity()?;
-    turn.aria.label.as_ref().map(|label| label.to_string())
+fn end(cx: &TestAppContext) -> conversation::frame::AtTheEnd {
+    talk_given(cx).at_the_end.expect("work at the end")
 }
 
 #[test]
-fn everyone_at_a_task_stands_at_its_head_with_what_they_do_its_owner_first() {
+fn the_frame_gets_all_the_sessions_and_who_leads_but_no_copy_of_any_turn() {
     for touch in [false, true] {
-        let here = ::task::resource(TASK);
+        let here = |agent| (agent, ::task::resource(TASK));
+        let agents = [21, 71, 72, 73, 74, 75];
         let mut cx = opened(
             Stands {
-                works: vec![(66, here.clone()), (21, here)],
+                works: agents.map(here).to_vec(),
                 ..Stands::default()
             },
             touch,
         );
-        reads_in_order(&cx, &["Payment words", "tech", "reading files"]);
-        assert_eq!(heard(&cx, 66), None);
+        let work = end(&cx);
+        assert_eq!(work.conversations, agents);
+        assert_eq!(work.first.as_ref().unwrap().agent, 21);
+        assert!(cx.find("task-turns").is_none());
         press(&mut cx, "task-summary");
-        reads_in_order(&cx, &["tech", "reading files", "grace"]);
-        assert_eq!(heard(&cx, 21).as_deref(), Some("tech. reading files"));
-        assert_eq!(heard(&cx, 66).as_deref(), Some("grace. reading files"));
-        assert!(cx.find("task-others-at-work").is_none());
+        assert_eq!(end(&cx), work);
+        assert!(cx.find("task-turns").is_none());
     }
 }
 
 #[test]
-fn an_owner_waiting_on_a_review_stands_after_the_reviewer_at_it() {
-    let mut cx = opened(
-        Stands {
-            status: Status::Waiting,
-            waits: vec![waits_for(CHANGE, Some(56))],
-            works: vec![(56, the_change())],
-            ..Stands::default()
-        },
-        false,
-    );
-    has(&cx, &["reviewer", "Reviewing programs #1490"]);
-    press(&mut cx, "task-summary");
-    reads_in_order(
-        &cx,
-        &[
-            "reviewer",
-            "Reviewing programs #1490",
-            "tech",
-            "Waits for reviewer",
-        ],
-    );
-    press(&mut cx, "turn-21");
-    assert_eq!(cx.host().visited(LinkPlace::Beside), [CHANGE]);
-}
-
-#[test]
-fn whoever_is_where_a_wait_is_answered_counts_only_where_it_may_be_them_it_waits_for() {
-    let at_the_other = |awaited| {
+fn a_wait_names_the_other_session_only_where_it_may_answer_and_keeps_the_owner_first() {
+    let at = |awaited| {
         opened(
             Stands {
                 status: Status::Waiting,
-                waits: vec![waits_for(OTHER_TASK, awaited)],
-                works: vec![(66, ::task::resource(1624))],
+                waits: vec![waits_for(CHANGE, awaited)],
+                works: vec![(56, the_change())],
                 ..Stands::default()
             },
-            false,
+            true,
         )
     };
-    let mut anyones = at_the_other(None);
-    press(&mut anyones, "task-summary");
-    has(
-        &anyones,
-        &["grace", "Working on another task", "Waits for grace"],
-    );
-    let eddys = at_the_other(Some(18));
-    has(&eddys, &["Waits for eddy"]);
-    lacks(&eddys, &["grace"]);
+    for awaited in [None, Some(56)] {
+        let cx = at(awaited);
+        let work = end(&cx);
+        assert_eq!(work.conversations, [56]);
+        let first = work.first.unwrap();
+        assert_eq!(first.agent, 21);
+        let rests = first.rests.unwrap();
+        assert_eq!(rests.said, "Waits for reviewer");
+        assert_eq!(rests.since, Some(NOW - HOUR));
+        assert_eq!(rests.opens.as_deref(), Some(CHANGE));
+    }
+    let eddys = end(&at(Some(18)));
+    assert!(eddys.conversations.is_empty());
+    assert_eq!(eddys.first.unwrap().rests.unwrap().said, "Waits for eddy");
 }
 
 #[test]
-fn past_two_beside_the_owner_the_others_at_work_are_one_line_that_opens_onto_each() {
-    let here = |agent| (agent, ::task::resource(TASK));
+fn who_reviewed_or_wrote_on_an_ended_task_comes_with_where_they_did() {
     let mut cx = opened(
         Stands {
-            works: [21, 71, 72, 73, 74, 75].map(here).to_vec(),
-            ..Stands::default()
-        },
-        true,
-    );
-    has(&cx, &["tech", "+5"]);
-    lacks(&cx, &["one", "two", "3 more at work"]);
-    press(&mut cx, "task-summary");
-    has(&cx, &["tech", "one", "two", "3 more at work"]);
-    lacks(&cx, &["three", "four", "five"]);
-    press(&mut cx, "task-others-at-work");
-    has(&cx, &["three", "four", "five"]);
-    press(&mut cx, "task-others-at-work");
-    lacks(&cx, &["three", "four", "five"]);
-}
-
-#[test]
-fn agents_who_wrote_in_it_or_reviewed_for_it_and_are_not_at_it_helped_earlier() {
-    let mut cx = opened(
-        Stands {
+            status: Status::Done,
             works: vec![(66, ::task::resource(TASK))],
-            spoke: &[66, 39, 18, 21],
+            spoke: &[39, 18, 21],
             ..Stands::default()
         },
         false,
     );
-    assert!(cx.find("task-helped").is_none());
-    press(&mut cx, "task-summary");
-    has(&cx, &["chiikawa helped earlier"]);
+    assert!(end(&cx).finished);
+    assert!(end(&cx).conversations.is_empty());
+    assert!(end(&cx).first.is_none());
+    assert_eq!(end(&cx).helped.len(), 1);
     rows_asked(&mut cx, 1, None);
-    has(&cx, &["chiikawa and reviewer helped earlier"]);
+    let helpers = end(&cx).helped;
+    assert_eq!(helpers.len(), 2);
+    assert_eq!(helpers[0].agent, 56);
+    assert_eq!(helpers[0].opens, CHANGE);
+    assert_eq!(helpers[1].agent, 39);
+    assert!(helpers[1].opens.ends_with("/1700/3"), "{helpers:?}");
 }
 
 #[test]
 fn a_task_no_one_is_at_says_how_its_owner_stands() {
     let cases = [
-        (Status::Active, Some(21), "tech", "Resting"),
         (Status::Active, Some(15), "orthory", "Under way"),
         (Status::Todo, None, "No one yet", "Not started"),
         (Status::Cancelled, Some(21), "tech", "Cancelled"),

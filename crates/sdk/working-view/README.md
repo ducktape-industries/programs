@@ -1,10 +1,16 @@
 # working-view
 
 What an agent is doing in a conversation, and beside which message: what every conversation view
-(chat-view, conversations-view, pages-view) shares to draw a mark for each agent at work there, and what conversations-view, in a frame given `story`, draws
+(chat-view, conversations-view, pages-view) shares to draw a mark for each agent at work there, and what conversations-view, in a frame given `story` or `at_the_end`, draws
 the `Gist`s of its work with. It asks the program that fills the role `agents`, by the trait of that name
 (`crates/traits/agents`), and names no program.
 
+- `session_line`: a session's topic (its number where it has none), what it does or waits for and
+  its age, in one line or two under a finger. An agent is named where the sessions are not already
+  under its name. The label includes the session number, model and when it last moved. `Turns::since`
+  gives that time for a turn at work and the start of a rest for one at rest. Where `Turns::in_session`
+  still names a running call after its turn ended, the line gives no age: a notice of its progress
+  moves the conversation too, and says nothing of when the call began.
 - `spot`: where one agent's work stands in a pane. In the conversation's own list it stands
   beside the message it answers (its place's thread root) when the list draws that message, and
   at the end otherwise. A thread open in a pane of its own shows only the work answering it, at
@@ -143,10 +149,15 @@ the `Gist`s of its work with. It asks the program that fills the role `agents`, 
   refused is no step and its post is none, since the agent went on from it; the whole of it is in the record.
   `made` is what steps wrote, `are_over` whether each has ended, and `Stories::end` ends in steps read earlier
   the calls a frame folded since says ended. `Did` is a kind of step and how often it was taken, which
-  harness-view counts by itself, over more frames than it folds.
+  harness-view counts by itself, over more frames than it folds. A view that shows only the latest work
+  uses `fold_latest` instead of `fold`: it keeps one page and calls still out, so notices of progress
+  do not displace their starts. `began` gives the time of the newest such call matching the work in
+  hand. Without its frame there is no time to give.
 - `steps` (`src/steps.rs`): the pieces a story is drawn with, none of them with a face, a name or an answer:
-  `under_way`, the last steps of an agent at work over the one it is at; `folded`, the one line a finished
-  story's steps fold into, which the view makes a press, and `said`, its words with how long they took; `all`,
+  `under_way`, the last steps of an agent at work over the one it is at, which says how long it runs, from a minute on,
+  where the view knows since when; `folded`, the one line a finished
+  story's steps fold into, which the view makes a press, and `said`, its words for as many steps with how long they
+  took; `elapsed`, how long something goes on; `all`,
   the rows that line opens to; and `log`, the row that leads on to the conversation's page, a press too. The ring
   round the face of an agent at work is the design crate's `rimmed`.
 

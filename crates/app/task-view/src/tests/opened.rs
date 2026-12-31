@@ -32,7 +32,11 @@ fn keys(rows: &Rows) -> Vec<&str> {
 fn an_opened_task_is_one_flow_under_whose_turn_it_is_and_no_number_or_record() {
     for size in [PHONE, WINDOW] {
         let cx = shown("1111", size);
-        reads_in_order(&cx, &["Op cards", "tech", "committing code"]);
+        reads_in_order(&cx, &["Op cards", "tech", "Under way"]);
+        assert_eq!(
+            talk_given(&cx).at_the_end.unwrap().conversations,
+            [41, 42, 43]
+        );
         lacks(&cx, &["1111", "Number", "Asked by", "Agent record"]);
         let given = talk_given(&cx);
         assert!(given.latest && given.said_alone && !given.compose && !given.fold);
@@ -333,12 +337,14 @@ fn the_details_say_who_how_and_which_number_and_hold_the_record_a_page_at_a_time
             "Asked by",
             "Who does it",
             "Status",
-            "Under way",
             "Opened",
             "Number",
             "1111",
         ],
     );
+    let said = cx.texts();
+    let status = said.iter().position(|text| text == "Status").unwrap();
+    assert_eq!(said[status + 1], "Under way", "{said:?}");
     has(&cx, &["Brief", "Ops read as cards"]);
     let steps =
         |cx: &TestAppContext| reads_of(cx, |query| matches!(query, Query::NewestSteps { .. }));
@@ -482,23 +488,28 @@ fn code_changes_stand_in_one_line_that_opens_onto_each() {
 
 #[test]
 fn the_record_of_the_agents_stays_folded_until_it_is_opened_and_a_session_opens_its_own() {
-    let mut cx = in_a_window("1111");
-    details(&mut cx);
-    has(&cx, &["Agent record", "3 sessions, 1 working now"]);
-    assert!(cx.find("session-41").is_none());
-    press(&mut cx, "task-sessions");
-    has(
-        &cx,
-        &[
-            "Committing code · tool 3",
-            "Waiting on Forge · programs/change/1902",
-            "Waiting on eddy",
-        ],
-    );
-    press(&mut cx, "session-41");
-    let opened =
-        working_view::work_link(CHAIN, agents_trait::NAME, 21, 41).expect("a session's link");
-    assert_eq!(cx.host().visited(LinkPlace::Beside), [opened]);
+    for size in [PHONE, WINDOW] {
+        let mut cx = shown("1111", size);
+        details(&mut cx);
+        has(&cx, &["Agent record", "3 sessions, 1 working now"]);
+        assert!(cx.find("session-41").is_none());
+        press(&mut cx, "task-sessions");
+        has(
+            &cx,
+            &[
+                "Committing code",
+                "Session 41",
+                "Design boards",
+                "Waiting on Forge · programs/change/1902",
+                "Waiting on eddy",
+            ],
+        );
+        assert!(!cx.texts().iter().any(|word| word.contains("tool 3")));
+        press(&mut cx, "session-41");
+        let opened =
+            working_view::work_link(CHAIN, agents_trait::NAME, 21, 41).expect("a session's link");
+        assert_eq!(cx.host().visited(LinkPlace::Beside), [opened]);
+    }
 }
 
 fn handed_to_the_reviewer(cx: &mut TestAppContext) {

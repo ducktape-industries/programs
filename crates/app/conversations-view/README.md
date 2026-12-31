@@ -313,8 +313,15 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   frame of one thread, as the list comes to rest. Shown an earlier number again, it stands there
   again and drops what it kept of the later ones, whatever links took the same room or thread
   elsewhere since. The route and the number come apart, in either order.
-- `Given { said_alone: true, .. }`: the embedder tells a person what was said there (a task's talk), and says itself who
-  works on it, so no agent at work stands at the end and no badge says who manages the author.
+- `Given { at_the_end: Some(AtTheEnd { .. }), .. }`: the conversation is of a thing agents work on (a task), and
+  the embedder names their conversations, wherever they talk. Under the last message stands who works on it
+  (`at_the_end.rs`, `ui/at_the_end.rs`; Work on the thing a conversation is of, below), in place of the marks of who is at
+  work here. The rows begin at the top and follow their end (`Shape::Flow`), so a short talk leaves its empty space
+  under it. `conversations` is only the set: what each does is read here, and no step of theirs moves what the
+  embedder says. `more` says that it knows some of them only, and a press on Show more tells it so
+  (`conversations.more_sessions`). With `finished` the work is over, and `helped` stand there in its place.
+- `Given { said_alone: true, .. }`: the embedder tells a person what was said there (a task's talk), so the marks of who is
+  at work here do not end it and no badge says who manages the author.
   The notices programs post in the room are left out of its rows, save one someone replied to, which stands
   over what was written under it (`MsgRow::is_a_notice_alone`), older pages are read until there are
   words or no older page, a reader at the foot of a window reads on past a newer page that draws no row, and
@@ -605,14 +612,21 @@ Each part keeps its own state and its own reads, and moves alone (view SDK READM
   where agents work, so each mark, card and foot asks for its own line of them (`Entity::tells`) and is
   drawn alone. The conversation hears `Working` too, for what follows from it (the answers being
   written, the stories), and is drawn again only where the row of marks that ends a pane comes or goes.
+  Given `at_the_end` it holds two things more: the conversations the embedder names, at work or not, as a
+  second standing question, and `Latest`, the last page of frames of the one whose steps are in view, which
+  asks on from the last of them.
 - The links the shown rows name (`src/links_shown.rs`) are read off the rows once a settle, and what
   follows from them, names, quotes and cards, is told by that and walks no row again.
-- `Telling`, the room's own (`src/story.rs`), only where the frame says `story`: the steps that led to
+- `Telling`, the room's own (`src/story.rs`), only where the frame says `story` or `at_the_end`. For a
+  `story` it holds the steps that led to
   each agent post shown, read once and kept by message since a frame never changes, and one standing
   read for each conversation at work here, which asks on from the last frame it folded. What it told
   of its posts is kept as its mark leaves. A call made beside a post may end after it: the frames its
   conversation goes on with end it, and a post left with one that had not ended when its agent came to
-  rest is read once more. The room's rows alone say where a post's steps begin.
+  rest is read once more. The room's rows alone say where a post's steps begin. A task's conversation can have
+  led to its posts over thousands of frames, so given `at_the_end` it asks how many steps led to each (the
+  `agents` trait's `Steps`) and reads the steps themselves only of an answer a reader opens. The question stands
+  until each number is known; an agents program that knows no such question leaves the posts without the line.
 - `Draft`, one a composer (`src/drafts.rs`): the words, the files staged, the posts on their way. A
   key press moves its draft, so its composer is drawn again and no message is. What a draft asks of the
   conversation around it is `settle_drafts`.
@@ -1057,6 +1071,32 @@ In a frame given `story`, work on the timeline itself is drawn as its story in p
 keep the mark. Where a model did not answer, `Open to try again` opens the conversation on the screen of the
 program that runs its agent, where the model is asked again.
 
+## Work on the thing a conversation is of
+
+In a frame given `at_the_end` each agent at work on the thing has one place under the last message, whether its turn
+goes on, waits for a build it started, or belongs to a conversation that never spoke here. `Working::agents`
+says who stands there, from the marks of this place and the conversations the embedder named, each of those once:
+
+- The one named `first`, a task's owner, comes first and stays while it rests, with what the embedder says it
+  waits for. At work it shows its latest steps, the one under way last. It says when this stretch of work
+  began, from its last words here or the message here that asked it. With neither in view it gives no time.
+- Two more have a line each, in the order their conversations began, with what they do and for how long. The
+  rest are faces in one line that opens to such lines.
+- A press on an agent with one conversation opens that. One with several lists them right under its name, those at
+  work first, each by its topic, what it does and since when (working-view's `session_line`, as a task's Details draw
+  them), and the first one's list takes the place of its steps, which are the steps of one of them alone. While
+  the embedder knows some only, one conversation is listed too, never opened as if there were no other.
+- An answer being written stands for the conversation that writes it. Its agent has a place at the end meanwhile only
+  by another conversation it is at work in.
+
+Nothing stands there over older messages, since that is not where the work goes on, nor in a sealed conversation, whose
+steps nobody tells. `Latest` reads the newest page of frames, then only what came since. It keeps one page
+and the calls still out. A build that started before the agent wrote here can thus say how long it has run
+from a minute on. Only its call gives that time: a progress notice moves the session too. Without that frame,
+as in a helper's line or the list of sessions, the build has no age. The line over an answer never takes its
+count from these frames. It has the number the program that runs the agents counted, a refused call and a
+post elsewhere among them, which the steps it opens to leave out.
+
 A reader who turned the murmur on feels an answer being written here: while `host.felt` says so and
 the view is on screen, `Haptic::Murmur` goes out as the words of an answer already drawn grow. An
 answer opened midway comes whole at once, and its first pieces may be felt at once with it.
@@ -1114,8 +1154,8 @@ The newest face of an agent in a list says whether the agent is at work there (`
 stands as it is called, glad and then asleep again once its work is over. The older faces only say who
 wrote, and so do those of an agent whose marks are not all read, whose turn stopped here, or whom
 another network runs. The face on its card says what the newest one does, whichever face was pressed.
-Where that agent's story stands at the end, its own face says it is at work, and every older one stays
-still.
+Where that agent's story stands at the end, or its line in a frame given `at_the_end`, its own face there says it
+is at work, and every older one stays still.
 
 ## What a linked thing stands at
 

@@ -1,11 +1,11 @@
 //! Where agents are working in the open conversation: who the `agents` trait says is at work there, one
-//! standing question for the whole conversation, each mark beside the message it answers or at the end of its pane,
-//! saying what its turn is doing. A step an agent takes draws the marks that say it, and nothing
-//! around them.
+//! standing question, each mark beside the message it answers or at the end of its pane, saying what its
+//! turn is doing, and one more for the sessions the embedder names (`at_the_end.rs`). A step an agent
+//! takes draws the marks that say it, and nothing around them.
 use crate::message::ChatMessage;
 use crate::{Control, Conversation, Pane};
 use abi::open::Open;
-use agents_trait::{PageRequest, PageRows, Which, Work as Mark};
+use agents_trait::{PageRequest, PageRows, Stood, Which, Work as Mark};
 use std::collections::BTreeMap;
 use view::design::Ladder;
 use view::prelude::*;
@@ -21,16 +21,30 @@ struct Work {
 
 /// Who is at work in the open conversation: its first marks, as many as the reader asked to see,
 /// what each one's turn does and, where a row says the work first (`names_on`, the network it is
-/// read on), what gave it. It moves at every step an agent takes, so a part that draws some of it
-/// asks for just that (`Entity::tells`) and is drawn again when that alone moved.
+/// read on), what gave it. `related` are the sessions an embedder names, at work or not, and `latest`
+/// the steps of the one whose steps are in view. It moves at every step an agent takes, so a part that
+/// draws some of it asks for just that (`Entity::tells`) and is drawn again when that alone moved.
 #[derive(Default)]
 pub(crate) struct Working {
     room: String,
     limit: u64,
     marks: Reread<Work>,
-    turns: Turns,
+    related: Reread<Work>,
+    says_since_when: bool,
+    pub(crate) turns: Turns,
+    pub(crate) latest: Option<Entity<crate::at_the_end::Latest>>,
     names_on: Option<String>,
     given: GivenHere,
+}
+
+/// What is drawn of a conversation's turn: `at`, since when it does that, only where that is said.
+#[derive(PartialEq)]
+struct Moved {
+    doing: Doing,
+    writes: bool,
+    unanswered: Option<Unanswered>,
+    at: Option<u64>,
+    last_active: Option<u64>,
 }
 
 /// One mark, what its turn is doing and what gave it, where that is read.
@@ -51,7 +65,14 @@ impl From<PageRows<Open<Mark>>> for Work {
 }
 
 impl Working {
-    fn follow(&mut self, room: &str, rows: u64, names_on: Option<&str>, cx: &mut Context<Self>) {
+    fn follow(
+        &mut self,
+        room: &str,
+        rows: u64,
+        names_on: Option<&str>,
+        related: Option<&[u64]>,
+        cx: &mut Context<Self>,
+    ) {
         if self.room != room {
             *self = Working {
                 room: room.to_owned(),
@@ -65,7 +86,43 @@ impl Working {
             self.follow_given(cx);
             cx.notify();
         }
+        self.says_since_when = related.is_some();
         self.ask(cx);
+        let Some(related) = related.filter(|related| !related.is_empty()) else {
+            if !self.related.is_idle() {
+                self.related = Reread::default();
+                self.follow_turns(cx);
+                cx.notify();
+            }
+            return;
+        };
+        let asked = agents_trait::ask::At {
+            which: Which::These(related.to_vec()),
+            page: PageRequest::first(related.len() as u64),
+        };
+        cx.stand(
+            self,
+            |work| &mut work.related,
+            asked,
+            Work::from,
+            Self::follow_turns,
+        );
+    }
+
+    pub(crate) fn related(&self) -> &[Mark] {
+        self.related.ready().map_or(&[], |work| &work.marks)
+    }
+
+    /// Whether the sessions the embedder names were asked for and nothing of them came yet.
+    pub(crate) fn is_asking_of_related(&self) -> bool {
+        let nothing_came = self.related.ready().is_none() && self.related.failed().is_none();
+        nothing_came && !self.related.is_idle()
+    }
+
+    /// Whether the work is done in this conversation or held for it, not only linked to it.
+    pub(crate) fn belongs_here(&self, work: &Mark) -> bool {
+        let is_this = |stood: &Stood| crate::place::of_address(&stood.at) == self.room;
+        work.at.is_some() || work.held_for.as_ref().is_some_and(is_this)
     }
 
     fn ask(&mut self, cx: &mut Context<Self>) {
@@ -86,7 +143,10 @@ impl Working {
     }
 
     fn follow_turns(&mut self, cx: &mut Context<Self>) {
-        let working: Vec<u64> = (self.marks().iter())
+        let working: Vec<u64> = self
+            .marks()
+            .iter()
+            .chain(self.related())
             .map(|mark| mark.conversation)
             .collect();
         let of: fn(&mut Self) -> &mut Turns = |work| &mut work.turns;
@@ -120,7 +180,7 @@ impl Working {
         self.marks.ready().map_or(&[], |work| &work.marks)
     }
 
-    fn more(&self) -> bool {
+    pub(crate) fn more(&self) -> bool {
         self.marks.ready().is_some_and(|work| work.more)
     }
 
@@ -136,10 +196,19 @@ impl Working {
             .collect()
     }
 
-    fn shows(&self) -> Vec<(Doing, bool, Option<Unanswered>)> {
-        let shown = self.marks().iter().map(|mark| {
+    fn shows(&self) -> Vec<Moved> {
+        let shown = self.marks().iter().chain(self.related()).map(|mark| {
             let still = self.turns.unanswered(mark.conversation);
-            (self.doing(mark), self.turns.writes(mark), still.cloned())
+            Moved {
+                doing: match self.says_since_when {
+                    true => self.turns.in_session(mark),
+                    false => self.doing(mark),
+                },
+                writes: self.turns.writes(mark),
+                unanswered: still.cloned(),
+                at: self.turns.since(mark).filter(|_| self.says_since_when),
+                last_active: self.turns.moved(mark).filter(|_| self.says_since_when),
+            }
         });
         shown.collect()
     }
@@ -209,8 +278,14 @@ impl Conversation {
         let rows = self.working_rows(cx);
         let work = self.work().clone();
         let names_on = crate::ui::strip::stands(self).then_some(self.session.chain_id.as_str());
+        let related = self
+            .task_end(Pane::Timeline)
+            .filter(|end| !end.finished)
+            .map(|end| end.conversations.as_slice());
         match &self.room {
-            Some(room) => work.update(cx, |work, cx| work.follow(&room.id, rows, names_on, cx)),
+            Some(room) => work.update(cx, |work, cx| {
+                work.follow(&room.id, rows, names_on, related, cx)
+            }),
             None => work.update(cx, Working::rest),
         }
     }
@@ -222,13 +297,22 @@ impl Conversation {
             return;
         }
         self.follow_forming(cx);
-        self.settle_story(cx);
+        match self.at_the_end.is_some() {
+            true => {
+                self.follow_latest(cx);
+                self.follow_holds_here(cx);
+            }
+            false => self.settle_story(cx),
+        }
         for pane in self.panes() {
             self.keep_the_line_of_work(pane);
         }
         let is_laid = |pane: Pane| {
             let listing = self.listing(pane);
-            listing.is_none_or(|listing| listing.activity == ends_the_rows(self, pane))
+            listing.map_or_else(
+                || !self.task_foot(pane),
+                |listing| listing.activity == ends_the_rows(self, pane),
+            )
         };
         let are_laid = self.panes().into_iter().all(is_laid);
         if !are_laid {
@@ -380,7 +464,7 @@ pub(crate) fn standstills(chat: &Conversation, pane: Pane) -> Vec<Unanswered> {
     chat.work().tells(move |work| work.standstills(root, &open))
 }
 
-fn drawn(chat: &Conversation, pane: Pane) -> impl Fn(u64) -> bool + use<> {
+pub(crate) fn drawn(chat: &Conversation, pane: Pane) -> impl Fn(u64) -> bool + use<> {
     let messages = chat.messages(pane);
     move |seq| (messages.iter()).any(|message| message.seq == seq && !message.deleted)
 }
@@ -430,6 +514,9 @@ pub(crate) fn is_told_above(chat: &Conversation, pane: Pane) -> bool {
 
 /// Whether the agent stands at the pane's end as a face of its own, told as a story.
 pub(crate) fn stands_at_the_end(chat: &Conversation, pane: Pane, agent: u64) -> bool {
+    if chat.in_flow(pane) {
+        return chat.agent_at_foot(pane, Some(agent));
+    }
     let tells_stories = chat.tells && !is_told_above(chat, pane);
     if !tells_stories {
         return false;
@@ -439,6 +526,9 @@ pub(crate) fn stands_at_the_end(chat: &Conversation, pane: Pane, agent: u64) -> 
 }
 
 pub(crate) fn ends(chat: &Conversation, pane: Pane) -> bool {
+    if chat.in_flow(pane) {
+        return chat.task_foot(pane);
+    }
     let stand = more(chat) || !at_the_end(chat, pane).is_empty();
     stand && !is_told_above(chat, pane)
 }
@@ -446,6 +536,9 @@ pub(crate) fn ends(chat: &Conversation, pane: Pane) -> bool {
 /// Whether a row of marks ends the pane's list, or keeps the room of those that did: over the field
 /// they are said there instead.
 pub(crate) fn ends_the_rows(chat: &Conversation, pane: Pane) -> bool {
+    if chat.in_flow(pane) {
+        return chat.task_foot(pane);
+    }
     !crate::ui::strip::stands(chat) && (ends(chat, pane) || keeps_their_line(chat, pane))
 }
 
@@ -457,6 +550,9 @@ pub(crate) fn keeps_their_line(chat: &Conversation, pane: Pane) -> bool {
 /// Whether a line of its own says who is at work in the pane: over the field, or as marks at the
 /// pane's end. A story there is none, since the answer it tells of takes its place.
 fn says_in_a_line(chat: &Conversation, pane: Pane) -> bool {
+    if chat.in_flow(pane) {
+        return false;
+    }
     if crate::ui::strip::stands(chat) {
         return is_under_way_in(chat, pane);
     }
@@ -537,6 +633,12 @@ fn end_of(
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
 ) -> Stateful<Div> {
+    if let Some(task) = chat.task_end(pane) {
+        return end
+            .w_full()
+            .px(edge)
+            .child(crate::ui::at_the_end::draw(chat, task, cx, theme, ladder));
+    }
     let (mut stories, mut marks) = (Vec::new(), Vec::new());
     for one in at_the_end(chat, pane) {
         let shown = shown(chat, &one, cx);
@@ -588,13 +690,17 @@ pub(crate) fn show_more(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
-    let expand = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        let rows = chat.working_rows(cx);
-        chat.work().clone().update(cx, |work, cx| {
+    let expand = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.more_work(cx));
+    let id = format!("working-more-{pane:?}");
+    crate::ui::button(id, say!(show_more), ladder, theme, expand)
+}
+
+impl Conversation {
+    pub(crate) fn more_work(&self, cx: &mut Context<Self>) {
+        let rows = self.working_rows(cx);
+        self.work().clone().update(cx, |work, cx| {
             work.limit = work.limit.saturating_add(rows);
             work.ask(cx);
         });
-    });
-    let id = format!("working-more-{pane:?}");
-    crate::ui::button(id, say!(show_more), ladder, theme, expand)
+    }
 }

@@ -70,6 +70,7 @@ fn a_link_to_a_message_shows_that_message_and_nothing_of_the_screen_around_it() 
             }
             let given = talk_given(&cx);
             assert!(given.inline & given.in_a_card);
+            assert!(given.at_the_end.is_none());
             assert!(!given.said_alone, "whatever it is, it was linked");
             assert!(flows(&cx), "as tall as it is");
             let named = talk_link(&cx);
@@ -91,6 +92,7 @@ fn a_task_says_what_it_says_now_once_over_its_conversation_in_what_the_card_leav
         let given = talk_given(&cx);
         assert!(given.inline & given.in_a_card & given.said_alone & given.latest);
         assert!(!given.fold);
+        assert!(given.at_the_end.is_none());
         assert!(!flows(&cx), "it stands at its newest");
         cx.simulate_bounds("task-card-now", (0., 0.), (size.0, NOW_H));
         cx.run_until_parked();

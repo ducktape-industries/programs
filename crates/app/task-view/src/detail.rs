@@ -8,7 +8,7 @@ use view::{Div, FontWeight, Stateful};
 use crate::measures::OpenedLook;
 use crate::panes::{Details, Panes};
 use crate::ui::READING;
-use crate::{Head, Tasks, Word, facts, flow, steer, turns, went, words};
+use crate::{Head, Tasks, Word, facts, flow, stages, steer, turns, went, words};
 
 const SUMMARY: &str = "task-summary";
 
@@ -48,7 +48,7 @@ fn title(
         .min_w_0()
         .text_type(look.sizes.title)
         .font_weight(FontWeight::SEMIBOLD);
-    let folded = !view.open.unfolded.contains(SUMMARY);
+    let folded = !is_a_phones && !view.open.shows_summary();
     let text = match folded {
         true => div().truncate().child(says.replace(['\r', '\n'], " ")),
         false => div().child(says.to_owned()),
@@ -98,7 +98,7 @@ fn now(view: &Tasks, task: &Head, look: &OpenedLook, cx: &App) -> Option<Statefu
     if task.now.trim().is_empty() {
         return None;
     }
-    if !view.open.unfolded.contains(SUMMARY) {
+    if !view.open.shows_summary() {
         let preview = words::on_one_line(view.faces(), &task.now);
         let line = div()
             .id("task-now")
@@ -124,7 +124,7 @@ fn now(view: &Tasks, task: &Head, look: &OpenedLook, cx: &App) -> Option<Statefu
 /// Where the network keeps a calendar, by when it is due; unfolded, which meetings are about it too.
 fn days(view: &Tasks, look: &OpenedLook, cx: &Context<Tasks>) -> Option<Stateful<Div>> {
     let (days, chain) = (&view.open.days, view.chain.as_deref()?);
-    match view.open.unfolded.contains(SUMMARY) {
+    match view.open.shows_summary() {
         true => days_view::ui::lines(days, chain, &look.ladder, &look.theme, cx),
         false => days_view::ui::due(days, chain, &look.ladder, &look.theme, cx),
     }
@@ -147,12 +147,12 @@ fn titled(
     }
 }
 
-fn toggle(open: bool, more: usize, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {
+fn toggle(open: bool, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {
     let ladder = &look.ladder;
     let toggle = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| {
-        view.toggle_card(SUMMARY, cx);
+        view.open.summary = Some(!view.open.shows_summary());
+        cx.notify();
     });
-    let count = (more > 0).then(|| format!("+{more}"));
     let mark = div()
         .id(SUMMARY)
         .flex_none()
@@ -164,7 +164,6 @@ fn toggle(open: bool, more: usize, look: &OpenedLook, cx: &mut Context<Tasks>) -
         .gap(space::XS)
         .text_type(look.sizes.line)
         .text_color(look.theme.muted)
-        .children(count)
         .child(design::fold_mark(open, ladder.icon_row));
     design::pressed(mark, ladder)
         .role(Role::Button)
@@ -207,27 +206,35 @@ fn head(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Di
     let Some(task) = view.open.head() else {
         return head_to_come(view, is_a_phones, look, cx);
     };
-    let turns = turns::Turns::of(view, task);
-    let lead = turns.leading(view, task, look, cx);
+    let lead = turns::leading(view, task, look, cx);
     let row = div().flex().items_start().gap(space::XS);
     let head = framed(is_a_phones, look).flex_none();
-    if view.open.unfolded.contains(SUMMARY) {
-        let row = row
-            .child(lead.flex_1().min_w_0())
-            .child(toggle(true, 0, look, cx));
+    if view.open.shows_summary() {
+        let named = (task.id, task.title.as_str());
+        let lead = match lead {
+            Some(lead) => lead.flex_1().min_w_0().into_any_element(),
+            None => titled(view, named, is_a_phones, look, cx)
+                .flex_1()
+                .min_w_0()
+                .into_any_element(),
+        };
+        let row = row.child(lead).child(toggle(true, look, cx));
         return head.child(row);
     }
     let row = row
         .child(says(view, task, is_a_phones, look, cx).flex_1())
-        .child(toggle(false, turns.more(), look, cx));
+        .child(toggle(false, look, cx));
     let refused = refusal(view, task, look, cx).map(|line| line.truncate());
-    head.child(row).child(lead).children(refused)
+    head.child(row).children(lead).children(refused)
 }
 
 fn body(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {
     let is_a_phones = phone_row(view, look, cx);
     let rest = view.open.head().map(|task| {
-        let turns = turns::Turns::of(view, task);
+        let named = (task.id, task.title.as_str());
+        let title = turns::keeps_title_in_body(view, task)
+            .then(|| titled(view, named, is_a_phones, look, cx));
+        let stages = (!task.stages.is_empty()).then(|| stages::way(task, look));
         div()
             .flex()
             .flex_col()
@@ -235,8 +242,10 @@ fn body(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Di
             .px(look.sizes.side)
             .py(space::SM)
             .children(refusal(view, task, look, cx))
-            .child(says(view, task, is_a_phones, look, cx))
-            .child(turns.remaining(view, task, look, cx))
+            .children(title)
+            .children(days(view, look, cx))
+            .children(now(view, task, look, cx))
+            .children(stages)
     });
     let body = div()
         .id("task-summary-body")
@@ -287,7 +296,7 @@ fn column(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> AnyElemen
     let head = cx.part("task-summary-part", move |view, _, cx| {
         head(view, &drawing, cx)
     });
-    let open = view.open.head().is_some() && view.open.unfolded.contains(SUMMARY);
+    let open = view.open.head().is_some() && view.open.shows_summary();
     let body = open.then(|| {
         cx.part("task-summary-rest", move |view, _, cx| {
             body(view, &drawing, cx)

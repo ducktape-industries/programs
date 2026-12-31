@@ -164,7 +164,11 @@ impl Linked {
         working_view::follow_waits(self, &chain, holds, cx);
     }
 
-    fn naming<T>(&self, names: &Names, says: impl FnOnce(&mut working_view::Names) -> T) -> T {
+    pub(crate) fn naming<T>(
+        &self,
+        names: &Names,
+        says: impl FnOnce(&mut working_view::Names) -> T,
+    ) -> T {
         says(&mut working_view::Names {
             account: &mut |account| {
                 names.member(&conversations_contract::Principal::Account(account))
@@ -256,11 +260,15 @@ impl Conversation {
 
     // What the lines wait for is followed, and which of the things want the reader's answer.
     fn linked_moved(&mut self, cx: &mut Context<Self>) {
+        self.follow_holds_here(cx);
+        self.settle_offers(cx);
+    }
+
+    pub(crate) fn follow_holds_here(&self, cx: &mut Context<Self>) {
         let linked = self.linked().clone();
         let here = self.holds_here().map(|(_, hold)| hold);
         let holds: Vec<Hold> = linked.get().holds().chain(here).collect();
         linked.update(cx, |linked, cx| linked.follow_holds(holds, cx));
-        self.settle_offers(cx);
     }
 
     fn names_a_thing_here(&self, link: &str) -> bool {

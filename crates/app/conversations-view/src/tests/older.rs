@@ -754,6 +754,55 @@ fn an_account_known_after_its_rows_leaves_the_reader_at_the_row_they_left() {
 }
 
 #[test]
+fn the_reader_of_an_earlier_message_stays_there_as_a_helpers_work_changes_and_ends() {
+    for (touch, tall) in [(false, 44.), (true, 160.)] {
+        let mut reading = Reading::of(talk_of(60, 0), tall);
+        reading.cx.simulate_touch(touch);
+        let helper = Rc::new(RefCell::new(Agents {
+            works: vec![agents_trait::Work::of(8, 41)],
+            now: vec![agents_trait::mock::turned(41, 1, "reading code")],
+            ..Agents::default()
+        }));
+        let work = helper.clone();
+        agents_are_at(&reading.cx, move || work.borrow().clone());
+        given(
+            &mut reading.cx,
+            Given {
+                said_alone: true,
+                at_the_end: Some(conversations::frame::AtTheEnd {
+                    conversations: vec![41],
+                    ..Default::default()
+                }),
+                ..visit(1)
+            },
+            true,
+        );
+        let mut reading = reading.settled();
+        let has_work = |reading: &Reading| {
+            reading
+                .view
+                .read(|chat| chat.listing(Pane::Timeline).unwrap().activity)
+        };
+        assert!(has_work(&reading));
+        let newest = reading.top();
+        reading.reader.wheel(250.);
+        let mut reading = reading.settled();
+        let stood = reading.top();
+        assert!(stood.0.is_some() && stood != newest);
+        let node = reading.cx.host().stand::<agents_trait::Asked>();
+        helper.borrow_mut().now[0] = agents_trait::mock::turned(41, 2, "writing a file");
+        node.moved();
+        reading.holds("the helper writes", &stood);
+        assert!(has_work(&reading));
+        helper.borrow_mut().works[0].is_at_work = false;
+        node.moved();
+        reading.holds("the helper rests", &stood);
+        assert!(!has_work(&reading));
+        assert!(!reading.reader.is_following());
+    }
+}
+
+#[test]
 fn a_reader_far_up_stays_as_the_field_goes_and_comes_back() {
     let goes: Act<'_> = ("the account goes", &|cx| holding(cx, None));
     let comes: Act<'_> = ("the account comes", &|cx| holding(cx, Some(7)));

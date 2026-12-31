@@ -5,10 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use abi::open::Open;
 use agents_trait::{CallPart, Gist, Told, ToolKind};
 
+use crate::Doing;
+
 /// One call it made, in its tool's words. `over` once it came back, with the duck:// links it
 /// answered where it writes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
+    seq: u64,
     part: CallPart,
     pub doing: String,
     pub kind: Option<ToolKind>,
@@ -31,6 +34,7 @@ impl Step {
 /// What it posted, by the message's id, and how many steps came before it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Post {
+    seq: u64,
     part: CallPart,
     message: String,
     time: u64,
@@ -73,6 +77,17 @@ pub fn made(steps: &[Step]) -> Vec<String> {
 /// Whether each of `steps` has ended.
 pub fn are_over(steps: &[Step]) -> bool {
     steps.iter().all(|step| step.over)
+}
+
+/// When the call was made that still runs and that `doing` says, the newest of them where it runs more
+/// than once.
+pub fn began(steps: &[Step], doing: &Doing) -> Option<u64> {
+    let Doing::Tool { words, .. } = doing else {
+        return None;
+    };
+    let mut newest_first = steps.iter().rev();
+    let running = newest_first.find(|step| !step.over && step.doing == *words)?;
+    Some(running.time)
 }
 
 /// How many of `steps` were taken, a refused one left out.
@@ -168,13 +183,20 @@ impl Stories {
             }
             None => (self.steps.len(), self.until),
         };
-        let from = after.and_then(|message| self.post(message));
-        let from = match from {
-            Some(post) => post.after,
-            None => self.steps.partition_point(|step| step.time < since),
-        };
+        let from = self.from(after, since);
         let steps = self.steps.get(from..to).unwrap_or_default().to_vec();
         Some(Led { steps, until })
+    }
+
+    fn from(&self, after: Option<&str>, since: u64) -> usize {
+        match after.and_then(|message| self.post(message)) {
+            Some(post) => post.after,
+            None => self.steps.partition_point(|step| step.time < since),
+        }
+    }
+
+    pub fn since(&self, after: Option<&str>, since: u64) -> &[Step] {
+        &self.steps[self.from(after, since)..]
     }
 
     /// Ends in `steps`, read earlier, the calls that a frame folded here says ended. One that was
@@ -194,18 +216,44 @@ impl Stories {
     }
 
     pub fn fold(&mut self, gists: &[Gist]) {
+        self.extend(gists);
+    }
+
+    fn extend(&mut self, gists: &[Gist]) -> bool {
+        let mut changed = false;
         let next = self.next;
         for gist in gists.iter().filter(|gist| gist.seq >= next) {
             self.next = gist.seq + 1;
             let told = gist.told.iter().filter_map(Open::read);
-            told.for_each(|told| self.one(gist.time, told));
+            for told in told {
+                changed |= !matches!(told, Told::Asked | Told::Spoke);
+                self.one(gist.seq, gist.time, told);
+            }
         }
+        changed
     }
 
-    fn one(&mut self, time: u64, told: Told) {
+    /// Keep one page and the calls still out, and say whether anything but the time and cursor moved.
+    pub fn fold_latest(&mut self, gists: &[Gist], page: u64) -> bool {
+        let changed = self.extend(gists);
+        let first = self.next.saturating_sub(page);
+        let before = self.steps.len();
+        self.steps.retain(|step| step.seq >= first || !step.over);
+        let dropped = before - self.steps.len();
+        let posts = self.posts.len();
+        self.posts.retain(|post| post.seq >= first);
+        for post in &mut self.posts {
+            post.after -= dropped;
+        }
+        self.made_before.clear();
+        changed || dropped > 0 || self.posts.len() != posts
+    }
+
+    fn one(&mut self, seq: u64, time: u64, told: Told) {
         match told {
             Told::Asked | Told::Spoke => {}
             Told::Called { part, doing, kind } => self.steps.push(Step {
+                seq,
                 part,
                 doing,
                 kind,
@@ -215,6 +263,7 @@ impl Stories {
                 time,
             }),
             Told::Posted { part, message } => self.posts.push(Post {
+                seq,
                 part,
                 message,
                 time,
@@ -222,7 +271,11 @@ impl Stories {
             }),
             Told::CameBack { call, links } => {
                 if !self.has_made(&call) {
-                    self.made_before.entry(call).or_default().links = links;
+                    self.made_before
+                        .entry(call)
+                        .or_default()
+                        .links
+                        .extend(links);
                     return;
                 }
                 let mut links = links;
@@ -381,6 +434,28 @@ mod tests {
     }
 
     #[test]
+    fn the_latest_page_keeps_earlier_calls_only_while_they_run() {
+        let mut latest = Stories::of(&[
+            gist(1, vec![does("a", "reading"), does("b", "building")]),
+            gist(2, vec![back("a"), posts("first", 0)]),
+        ]);
+        let posted = gist(3, vec![posts("next", 0), does("c", "looking")]);
+        latest.fold_latest(&[posted, gist(4, vec![back("c")])], 2);
+        assert!(!latest.has_posted("harness-1-first-0"));
+        let after = latest.since(Some("harness-1-next-0"), 0);
+        assert_eq!(after.len(), 1);
+        assert_eq!(after[0].doing, "looking");
+        let steps = latest.since(None, 0);
+        assert_eq!(steps.len(), 2);
+        assert!(!are_over(steps));
+        latest.fold_latest(&[gist(5, vec![back("b")])], 2);
+        assert!(latest.since(None, 0).is_empty());
+        assert!(latest.posted().next().is_none());
+        assert!(!latest.fold_latest(&[gist(6, vec![Told::Asked])], 2));
+        assert_eq!(latest.next, 7);
+    }
+
+    #[test]
     fn steps_read_earlier_end_by_the_frames_folded_since() {
         let turn = vec![
             does("wrote", "wrote"),
@@ -398,7 +473,7 @@ mod tests {
         };
         let ends = [
             gist(5, vec![wrote]),
-            gist(6, vec![back("bad"), refused("bad", &[])]),
+            gist(6, vec![back("wrote"), back("bad"), refused("bad", &[])]),
         ];
         let from_the_post = Stories::of(&[gist(4, turn), ends[0].clone(), ends[1].clone()]);
         for since in [Stories::of(&ends), from_the_post] {

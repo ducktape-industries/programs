@@ -9,7 +9,6 @@ use view::faces::{Faces, Worn};
 use view::prelude::*;
 use working_view::{AtWork, Kinds, lists};
 
-use crate::waits::Place;
 use crate::words::{on_this_chain, task_linked};
 use crate::{Wait, Word};
 
@@ -17,6 +16,7 @@ use crate::{Wait, Word};
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct AtIt {
     pub(crate) agent: u64,
+    pub(crate) conversation: u64,
     pub(crate) icon: String,
     pub(crate) does: String,
 }
@@ -57,6 +57,7 @@ fn at_each_task(at_work: &AtWork) -> BTreeMap<u32, Vec<AtIt>> {
             let doing = at_work.doing(work.conversation);
             hands.entry(task).or_default().push(AtIt {
                 agent: busy.agent,
+                conversation: work.conversation,
                 icon: doing.drawn_as().to_owned(),
                 does: doing.act(),
             });
@@ -69,8 +70,8 @@ pub(crate) fn at_a_wait(
     at_work: &AtWork,
     owner: Option<u64>,
     wait: &Wait,
-    (place, kinds): (&Place, &Kinds),
-) -> Vec<AtIt> {
+    kinds: &Kinds,
+) -> Vec<(u64, u64)> {
     let change_at = |link: &str| {
         let link = on_this_chain(link, at_work.chain())?;
         let change = kinds.change(&link)?;
@@ -91,14 +92,7 @@ pub(crate) fn at_a_wait(
         }
         let works = busy.works.iter();
         let works = works.filter(|work| work.link.as_deref().is_some_and(is_there));
-        there.extend(works.map(|work| AtIt {
-            agent: busy.agent,
-            icon: at_work.doing(work.conversation).drawn_as().to_owned(),
-            does: match is_awaited && change.is_some() {
-                true => say!(reviewing_called, called = place.called),
-                false => say!(working_place, place = place.said()),
-            },
-        }));
+        there.extend(works.map(|work| (busy.agent, work.conversation)));
     }
     there
 }

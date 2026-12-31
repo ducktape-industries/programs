@@ -28,7 +28,7 @@ pub(crate) const NEW_MESSAGES: Words = crate::sentences::new_messages;
 pub(crate) const LATEST: Words = crate::sentences::latest;
 pub(crate) const SHOWS_ITS_ACTIONS: Words = crate::sentences::enter_shows_messages_actions;
 pub(crate) const SENT: Words = crate::sentences::sent;
-const AGENT: Words = crate::sentences::agent;
+pub(crate) const AGENT: Words = crate::sentences::agent;
 
 /// What the way to the newest message shows, and its name: how many are `new` below the reader.
 pub(crate) fn latest(new: usize) -> [String; 2] {
@@ -777,8 +777,18 @@ pub(crate) const MODEL_DID_NOT_ANSWER: Words = crate::sentences::model_did_not_a
 pub(crate) const OPEN_TO_TRY_AGAIN: Words = crate::sentences::open_to_try_again;
 pub(crate) const TRY_AGAIN: Words = crate::sentences::try_again;
 
-pub(crate) fn working_since(time: u64) -> String {
-    say!(working_since_time, time = design::clock(time))
+pub(crate) fn working_since(time: u64, app: &App) -> String {
+    say!(working_since_time, time = moment(time, app))
+}
+
+/// A time by its clock, with its day before that once that day is over.
+pub(crate) fn moment(time: u64, app: &App) -> String {
+    let is_today = app.timed(move |now| design::day(now) == design::day(time));
+    let clock = design::clock(time);
+    match is_today {
+        Some(false) => format!("{} {clock}", design::day(time)),
+        Some(true) | None => clock,
+    }
 }
 
 pub(crate) fn waiting(hold: &str) -> String {

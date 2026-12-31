@@ -428,6 +428,7 @@ fn agents_are_at(cx: &TestAppContext, at: impl Fn() -> Agents + 'static) {
 fn sessions_of_1111(cx: &TestAppContext) {
     let here = crate::task_link(CHAIN, 1111).expect("a task's link");
     let waiting = Work {
+        topic: Some("Design boards".into()),
         waits_on: Some(On::Link(AWAITED.to_owned())),
         ..session(42, 56)
     };
@@ -477,7 +478,7 @@ fn talk(query: messaging_trait::Query) -> Result<messaging_trait::Reply, Error> 
         Query::Messages {
             around: Some(seq), ..
         } => Reply::Messages(spoken(vec![message(seq)])),
-        Query::Speakers { .. } => speakers(&[]),
+        Query::Speakers { .. } => speakers(&[15]),
         other => panic!("unexpected question of what was said: {other:?}"),
     })
 }

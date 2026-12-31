@@ -13,6 +13,13 @@ fn asked(chain: &MockChain, question: &Question) -> Answer {
     chain.query(PROGRAM, &question).unwrap()
 }
 
+pub(super) fn steps(chain: &MockChain, stretches: Vec<Stretch>) -> Vec<Option<u64>> {
+    let Answer::Steps(counts) = asked(chain, &Question::Steps { stretches }) else {
+        panic!("Steps answers once per stretch")
+    };
+    counts
+}
+
 pub(super) fn works(chain: &MockChain, which: Which) -> Vec<Work> {
     let page = PageRequest::every();
     let Answer::At(works) = asked(chain, &Question::At { which, page }) else {
@@ -114,6 +121,23 @@ fn who_works_where_and_what_led_to_a_post_is_told_to_other_programs_screens() {
         since: Since::Frame(1),
         to: None,
     }];
+    let before = Stretch {
+        conversation,
+        since: Since::Time(0),
+        to: Some(message.clone()),
+    };
+    let after = Stretch {
+        conversation,
+        since: Since::Post(message.clone()),
+        to: None,
+    };
+    let missing = Stretch {
+        conversation,
+        since: Since::Time(0),
+        to: Some("not his".into()),
+    };
+    let counts = steps(chain, vec![before, missing, stretches[0].clone(), after]);
+    assert_eq!(counts, [Some(0), None, Some(1), Some(0)]);
     let question = Question::Told {
         stretches,
         page: PageRequest::every(),

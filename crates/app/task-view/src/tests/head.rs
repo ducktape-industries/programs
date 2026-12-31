@@ -106,6 +106,62 @@ fn what_the_task_says_now_stands_once_under_its_title_and_is_no_message() {
     }
 }
 
+fn spoken_by(cx: &TestAppContext, accounts: &'static [u64]) {
+    cx.host()
+        .handle::<Asked<messaging_trait::Asked>>(move |query| match query {
+            messaging_trait::Query::Speakers { .. } => Ok(speakers(accounts)),
+            query => talk(query),
+        });
+}
+
+#[test]
+fn notices_and_the_owners_words_leave_now_open_until_the_reader_folds_it() {
+    for touch in [false, true] {
+        let mut cx = hosted(false);
+        cx.host().handle::<Asked<identity_role::Contract>>(|query| {
+            let mut faces: Vec<_> = PEOPLE
+                .map(|(number, name)| {
+                    identity_role::Known::from(identity_role::Profile {
+                        number,
+                        name: name.into(),
+                        kind: identity_role::Kind::User,
+                    })
+                })
+                .into();
+            faces.push(identity_role::Known::from(identity_role::Profile {
+                number: 80,
+                name: "tasks".into(),
+                kind: identity_role::Kind::System(::task::PROGRAM.into()),
+            }));
+            Ok(identity_role::mock::found(&faces, &query)
+                .unwrap_or(identity_role::Reply::Account(None)))
+        });
+        cx.open::<Tasks>();
+        in_session(&mut cx, touch);
+        let open = |cx: &TestAppContext| cx.interactivity("task-summary").aria.expanded;
+        for writers in [&[][..], &[80], &[21], &[21, 80]] {
+            spoken_by(&cx, writers);
+            route(&mut cx, "1111");
+            assert_eq!(open(&cx), Some(true), "{writers:?}");
+            assert!(holds(cx.node("task-summary-body"), "task-now"));
+            spoken_by(&cx, &[15, 21, 80]);
+            cx.host().stand::<messaging_trait::Asked>().moved();
+            cx.run_until_parked();
+            assert_eq!(open(&cx), Some(true));
+            press(&mut cx, "task-summary");
+            spoken_by(&cx, &[]);
+            cx.host().stand::<messaging_trait::Asked>().moved();
+            cx.run_until_parked();
+            assert_eq!(open(&cx), Some(false));
+            route(&mut cx, "1188");
+            assert_eq!(open(&cx), Some(false));
+        }
+        spoken_by(&cx, &[15, 21, 80]);
+        route(&mut cx, "1111");
+        assert_eq!(open(&cx), Some(false));
+    }
+}
+
 #[test]
 fn a_task_that_says_nothing_now_has_its_turns_right_under_its_title() {
     let mut cx = alone(PHONE, true);
@@ -177,7 +233,8 @@ fn a_long_head_opens_in_place_and_stays_open_through_a_new_now_and_details() {
         route(&mut cx, "1111");
         let seat = talk_seat(&cx, false);
         assert_eq!(open(&cx), Some(false));
-        for words in [title, now, "tech", "committing code"] {
+        assert_eq!(cx.cut().iter().any(|text| text == title), !touch);
+        for words in [now, "tech", "Under way"] {
             assert!(cx.cut().iter().any(|text| text == words), "{words}");
         }
         press(&mut cx, "task-summary");

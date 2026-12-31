@@ -236,7 +236,13 @@ impl Conversation {
         self.in_a_card = given.in_a_card;
         self.intro = given.intro.clone();
         self.opens_latest = given.latest | given.inline;
-        self.tells = given.story;
+        let end = given.at_the_end.filter(|_| !self.inline && !self.in_a_card);
+        let changes_story = self.at_the_end.is_some() != end.is_some();
+        if let Some(room) = self.room.as_mut().filter(|_| changes_story) {
+            room.telling = crate::story::Telling::default();
+        }
+        self.at_the_end = end;
+        self.tells = given.story && self.at_the_end.is_none();
         self.said_alone = given.said_alone;
         self.writes_to = given.writes_to;
         self.hosted.given(given.rows);

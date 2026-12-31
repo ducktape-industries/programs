@@ -176,6 +176,8 @@ pub struct Conversation {
     pub(crate) opens_latest: bool,
     #[serde(default)]
     pub(crate) tells: bool,
+    #[serde(skip)]
+    pub(crate) at_the_end: Option<conversations_contract::frame::AtTheEnd>,
     #[serde(default)]
     pub(crate) said_alone: bool,
     #[serde(default)]
@@ -442,7 +444,8 @@ impl Drawn {
     /// push that up.
     pub(crate) fn goes_on_off_its_tail(&self) -> bool {
         let held = self.list.as_ref().map(|(held, _)| *held);
-        matches!(held, Some(Shape::Tail | Shape::OffItsTail)) && !self.rests_at_its_end()
+        matches!(held, Some(Shape::Tail | Shape::Flow | Shape::OffItsTail))
+            && !self.rests_at_its_end()
     }
 
     /// Whether the list rests past its last row: read down to there, or sent there and not laid yet.
@@ -495,17 +498,20 @@ impl Drawn {
     pub(crate) fn gives_way_to(&mut self, shape: Shape) {
         let was = self.list.as_ref().map(|(held, _)| *held);
         match (was, shape) {
-            (Some(Shape::Tail | Shape::OffItsTail | Shape::Landed), Shape::Tagged) => {
+            (
+                Some(Shape::Tail | Shape::Flow | Shape::OffItsTail | Shape::Landed),
+                Shape::Tagged,
+            ) => {
                 self.stood_before_a_tag = self.stood_at();
             }
-            (Some(Shape::Tail | Shape::OffItsTail), Shape::Landed) => {
+            (Some(Shape::Tail | Shape::Flow | Shape::OffItsTail), Shape::Landed) => {
                 self.aim = self.aim.take().or_else(|| self.stood_at());
             }
-            (Some(Shape::Tagged), Shape::Tail | Shape::Landed) => {
+            (Some(Shape::Tagged), Shape::Tail | Shape::Flow | Shape::Landed) => {
                 let stood = self.stood_before_a_tag.take();
                 self.aim = self.aim.take().or(stood);
             }
-            (Some(Shape::Landed | Shape::OffItsTail), Shape::Tail) => {
+            (Some(Shape::Landed | Shape::OffItsTail), Shape::Tail | Shape::Flow) => {
                 let opened_at = self.short_of_rows_below.take().map(|short| short.stands);
                 let stands = opened_at.or_else(|| {
                     let (row, offset) = self.row_the_reader_stands_at()?;
@@ -594,6 +600,7 @@ impl Aim {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Shape {
     Tail,
+    Flow,
     /// The list of a room at its newest that let go of those rows, in the hands of its reader still.
     OffItsTail,
     Landed,

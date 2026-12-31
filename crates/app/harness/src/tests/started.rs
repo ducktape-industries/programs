@@ -95,6 +95,32 @@ fn a_note_and_a_message_are_each_asked_at_once_while_the_stream_goes_on() {
 }
 
 #[test]
+fn a_call_that_only_started_its_work_is_told_back_when_that_work_is_over() {
+    for mode in MODES {
+        let world = configured(local(world()), mode);
+        let chain = &world.chain;
+        let thread = world.opened("m1", "build it", Some(WINDOW));
+        let is_back = |from: u64| {
+            let told = super::gists::told(chain, thread, from).concat();
+            told.contains(&super::gists::came_back("b1", &[]))
+        };
+        turn(chain, 3, &[("b1", "bash", bash())]);
+        let row = streams(chain);
+        assert!(!is_back(1), "its answer says only that it started");
+        event(chain, &row, 0, "event: note\ndata: {\"line\":\"placed\"}");
+        assert!(sent(chain).contains("placed"));
+        let placed = json!([{ "type": "text", "text": "Placed." }]);
+        model_says(chain, placed, "end_turn");
+        assert!(!is_back(1), "a note is no end");
+        let heard = thread_row(chain, thread).frames;
+        event(chain, &row, 1, ENDED);
+        assert!(sent(chain).contains("exit_code"));
+        assert!(is_back(heard + 1), "to who read all before its end");
+        assert!(is_back(1), "to who reads it from the start");
+    }
+}
+
+#[test]
 fn a_streamed_call_beside_a_result_call_asks_once_the_result_is_in() {
     for mode in MODES {
         let world = configured(local(world()), mode);

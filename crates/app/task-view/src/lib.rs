@@ -490,6 +490,7 @@ impl Tasks {
 
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.settle_spoken(cx);
+        self.settle_summary(cx);
         self.point_at_the_title(window);
         self.look_for_whom(cx);
         self.say_where(cx);

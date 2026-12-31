@@ -6,7 +6,7 @@ use agents_trait::Work;
 use view::design::{Ladder, Rim, Stirs, Type};
 use view::prelude::*;
 use view::{Div, FontWeight, Hsla, Rems, Stateful};
-use working_view::{Doing, Shown, steps, story};
+use working_view::{Doing, Shown, steps};
 
 use crate::message::ChatMessage;
 use crate::origins::WIDEST;
@@ -26,6 +26,10 @@ type Look<'a> = (&'a Theme, &'a Ladder);
 
 fn steps_key(id: &str) -> String {
     format!("{id}-steps")
+}
+
+pub(crate) fn steps_open(chat: &Conversation, message: &str) -> bool {
+    chat.opened(&steps_key(&format!("chat-message-{message}")))
 }
 
 fn cards_key(id: &str) -> String {
@@ -67,7 +71,7 @@ pub(crate) fn controls(chat: &Conversation, message: &ChatMessage) -> Vec<Contro
         return controls;
     };
     let id = message_id(message);
-    if story::taken(&led.steps) > 0 {
+    if led.taken > 0 {
         let key = steps_key(&id);
         let open = chat.opened(&key);
         controls.push(Control::Unfold(key));
@@ -128,7 +132,7 @@ fn writes(chat: &Conversation, message: &ChatMessage, led: &Led, theme: &Theme) 
 }
 
 /// How an agent stands that can't go on by itself.
-fn held_up(
+pub(super) fn held_up(
     chat: &Conversation,
     conversation: u64,
     doing: &Doing,
@@ -160,12 +164,12 @@ fn folded(
     cx: &mut Context<Conversation>,
     (theme, ladder): Look,
 ) -> Option<AnyElement> {
-    if story::taken(&led.steps) == 0 {
+    if led.taken == 0 {
         return None;
     }
     let key = steps_key(id);
     let open = chat.opened(&key);
-    let said = steps::said(&led.steps, led.took);
+    let said = steps::said(led.taken, led.took);
     let line = steps::folded(key.clone(), said.clone(), open, theme, ladder)
         .aria_label(said)
         .aria_expanded(open);
@@ -273,13 +277,14 @@ pub(crate) fn at_work(
         design::badge(id, label, ladder, theme.highlight, theme.highlight_soft)
     });
     let (said, ink) = held_up(chat, shown.conversation, &shown.doing, theme)
-        .unwrap_or_else(|| (words::working_since(now.since), theme.highlight));
+        .unwrap_or_else(|| (words::working_since(now.since, cx), theme.highlight));
     let press: Press = &mut |_, control, drawn, cx| pressed(chat, control, drawn, cx);
     let steps = match under_way {
         true => Some(steps_under_way(&id, shown, &now, press, cx, look)),
         false => folded(chat, &id, &now.led, press, cx, look),
     };
-    let stopped = (shown.doing == Doing::Stopped).then(|| stopped(chat, &id, &now.led, cx, look));
+    let stopped = (shown.doing == Doing::Stopped)
+        .then(|| stopped(chat, &id, shown.agent, shown.conversation, cx, look));
     let column = div()
         .flex_1()
         .min_w(px(0.))
@@ -340,20 +345,20 @@ fn steps_under_way(
 ) -> AnyElement {
     let key = steps_key(id);
     let (taken, doing) = (&now.led.steps, &shown.doing);
-    let drawn = steps::under_way(taken, doing, now.watched, theme, ladder);
+    let drawn = steps::under_way(taken, doing, None, now.watched, theme, ladder);
     let drawn = div().id(key.clone()).aria_label(steps::LOG).child(drawn);
     as_wide_as_it_is(press(key, log_of(&now.led), drawn, cx)).into_any_element()
 }
 
 /// That its model did not answer, and the press to its conversation, where it is asked again.
-fn stopped(
+pub(super) fn stopped(
     chat: &Conversation,
     id: &str,
-    led: &Led,
+    agent: u64,
+    conversation: u64,
     cx: &mut Context<Conversation>,
     (theme, ladder): Look,
 ) -> AnyElement {
-    let (agent, conversation) = (led.agent, led.conversation);
     let open = cx.listener(move |chat, _: &ClickEvent, _, cx| {
         chat.open_work(agent, conversation, cx);
     });
@@ -382,7 +387,7 @@ fn stopped(
 }
 
 // a press is the width of what it says, in a column that stretches what it holds
-fn as_wide_as_it_is(pressed: AnyElement) -> Div {
+pub(super) fn as_wide_as_it_is(pressed: AnyElement) -> Div {
     div().flex().max_w_full().child(pressed)
 }
 

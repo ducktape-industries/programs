@@ -295,6 +295,10 @@
     "{count} messages not sent: {why}",
     "보내지 못한 메시지 {count}개: {why}"
   ],
+  "count_more_at_work": [
+    "{count, plural, one {# more at work} other {# more at work}}",
+    "{count}명 더 작업 중"
+  ],
   "count_of_messages": [
     "{count, plural, one {# message} other {# messages}}",
     "메시지 {count}개"
@@ -302,6 +306,10 @@
   "count_of_replies": [
     "{count, plural, one {# reply} other {# replies}}",
     "답글 {count}개"
+  ],
+  "count_of_sessions": [
+    "{count, plural, one {# session} other {# sessions}}",
+    "세션 {count}개"
   ],
   "custom": [
     "Custom",
@@ -750,6 +758,10 @@
   "names_files_attached": [
     "{names} files attached",
     "파일 {names}개 첨부됨"
+  ],
+  "names_helped": [
+    "{names} helped",
+    "{names} 참여"
   ],
   "names_is_still_in_files": [
     "{names} is still in Files: {why}",
@@ -1215,6 +1227,10 @@
     "{room} thread",
     "{room} 스레드"
   ],
+  "said_since_time": [
+    "{said} since {time}",
+    "{time}부터 {said}"
+  ],
   "save": [
     "Save",
     "저장"
@@ -1322,6 +1338,10 @@
   "sent_encrypted": [
     "Sent · Encrypted",
     "보냄 · 암호화됨"
+  ],
+  "sessions_so_far": [
+    "{count}+ sessions",
+    "세션 {count}개 이상"
   ],
   "settled": [
     "Settled",

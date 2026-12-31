@@ -49,7 +49,7 @@ fn a_task_open_and_at_rest_sends_nothing_for_blocks_that_move_no_shown_word() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
-    has(&cx, &["1h", "committing code"]);
+    has(&cx, &["1h", "Under way"]);
     let renders = cx.renders();
     for second in 1..=10 {
         head_at(&mut cx, NOW + second * SECOND);

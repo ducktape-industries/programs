@@ -30,6 +30,8 @@ pub const SHOWN: &str = "conversations.shown";
 
 pub const THREAD_FOLLOWED: &str = "conversations.thread.followed";
 
+pub const MORE_SESSIONS: &str = "conversations.more_sessions";
+
 pub const ROWS: &str = "conversations.rows";
 
 pub const SEALED_OPEN: &str = "conversations.sealed.open";
@@ -100,6 +102,39 @@ pub struct Given {
     /// Which start of the embedder's view hands this, counted from 1, and 0 from one that does not say. An
     /// ask an earlier start left unanswered ended with it: a post is handed on again to the next.
     pub start: u64,
+    /// Work belonging to this conversation even where it happens elsewhere. The frame asks the agents
+    /// what they do, and tells the steps that led to each answer, even under `said_alone`.
+    pub at_the_end: Option<AtTheEnd>,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct AtTheEnd {
+    pub conversations: Vec<u64>,
+    /// Not all sessions are known. A press for the next page tells the embedder `MORE_SESSIONS`.
+    pub more: bool,
+    pub first: Option<First>,
+    pub finished: bool,
+    pub helped: Vec<Helped>,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct First {
+    pub agent: u64,
+    pub rests: Option<Rests>,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Rests {
+    pub said: String,
+    pub since: Option<u64>,
+    pub opens: Option<String>,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Helped {
+    pub agent: u64,
+    pub said: String,
+    pub opens: String,
 }
 
 /// What an earlier embedder drew beside and over the field of a conversation that floats.
@@ -201,6 +236,7 @@ impl BorshDeserialize for Given {
         let floats = Option::<RoomLeft>::deserialize(&mut rest).unwrap_or_default();
         let floats_on = Option::<Ground>::deserialize(&mut rest).unwrap_or_default();
         let start = u64::deserialize(&mut rest).unwrap_or_default();
+        let at_the_end = Option::<AtTheEnd>::deserialize(&mut rest).unwrap_or_default();
         Ok(Given {
             entry,
             rows,
@@ -232,6 +268,7 @@ impl BorshDeserialize for Given {
             floats,
             floats_on,
             start,
+            at_the_end,
         })
     }
 }
@@ -654,6 +691,7 @@ mod tests {
             floats: None,
             floats_on: None,
             start: 0,
+            at_the_end: None,
         };
         let handed = Given {
             root_row: vec![1, 2, 3],
@@ -675,10 +713,24 @@ mod tests {
                 between: 36,
             }),
             start: 7,
+            at_the_end: Some(AtTheEnd {
+                first: Some(First {
+                    agent: 9,
+                    rests: Some(Rests {
+                        said: "Waiting".into(),
+                        since: Some(88),
+                        opens: None,
+                    }),
+                }),
+                conversations: vec![41, 42],
+                ..AtTheEnd::default()
+            }),
             ..now.clone()
         };
         assert_eq!(decode::<Given>(&encode(&handed)), Some(handed));
         let mut previous = encode(&now);
+        previous.pop();
+        assert_eq!(decode::<Given>(&previous), Some(now.clone()));
         previous.truncate(previous.len() - 8);
         assert_eq!(decode::<Given>(&previous), Some(now.clone()));
         for _floats_on_then_floats_then_files_then_writes_to_then_topics_then_followed_beside_then_in_a_card in
@@ -786,6 +838,7 @@ mod tests {
             floats: Some(RoomLeft::default()),
             floats_on: Some(Ground::default()),
             start: 7,
+            at_the_end: Some(AtTheEnd::default()),
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }

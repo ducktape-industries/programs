@@ -91,8 +91,12 @@ impl Forming {
         self.row.seq == 0
     }
 
-    pub(crate) fn is_by(&self, conversation: u64) -> bool {
+    fn is_by(&self, conversation: u64) -> bool {
         self.conversation == conversation
+    }
+
+    pub(crate) fn conversation(&self) -> u64 {
+        self.conversation
     }
 
     fn as_heard(&self) -> PostHeard {

@@ -3042,7 +3042,8 @@ room, or a message sent there by `network_call`, is told to everyone.
 `TurnsNow` gives it, a `gather` as the calls it holds, what it posted and where, where a turn ended and
 the words it ended on, which calls came back or were refused, and the duck:// links a call that writes
 answered, each once and under the id its program runs under now (`runs_as`), which is what the work has
-made so far. No tool input, no result and no model text but the words a turn ends on crosses, and what the agent does for its own
+made so far. A call whose answer says only that its work started (a stream) comes back in the frame that says
+how that work ended, so whoever follows it sees a build go on until it is over. No tool input, no result and no model text but the words a turn ends on crosses, and what the agent does for its own
 affairs (its topic and bookings) is left out, so a reader can
 go back over a long piece of work to the ask that began it. The words are the tools' of today, whenever
 the call was made. Those of a tool file come of its text alone, so they are found in what a model call
@@ -3071,6 +3072,12 @@ before, so a frame that makes calls tells their ends too where a frame after the
 (`call-end/` keeps which frame does); a call that has not ended tells none, and a reader that shows
 such a post asks again. A good end harness keeps quiet, and one from before `call-end/` was kept, is
 told from the call's own row, with no links.
+
+The `agents` trait's `Steps` answers one count per stretch, in order, from those same ends and the
+running counts below. It counts calls, including refusals and posts, but not either post named as a
+boundary. A time or frame is inclusive. Only the turns sharing a boundary's timestamp can need opening:
+a single turn may make several calls, including several posts, even inside one gather. No count is told
+where either post is unknown or the conversation is still being noted. No words of a turn are returned.
 
 `Moments { thread, kinds, page }` answers what a person follows a conversation by, newest first,
 without the frames between (`src/moments.rs`): what was said to it, what it posted, the links its writes

@@ -31,12 +31,13 @@ impl Shape {
             (Pane::Timeline, true, _) => Self::Tagged,
             (Pane::Timeline, false, true) if goes_on() => Self::OffItsTail,
             (Pane::Timeline, false, true) => Self::Landed,
+            (Pane::Timeline, false, false) if chat.at_the_end.is_some() => Self::Flow,
             (Pane::Timeline, false, false) => Self::Tail,
         }
     }
     pub(crate) fn id(self) -> &'static str {
         match self {
-            Self::Tail | Self::OffItsTail => "chat-message-rows",
+            Self::Tail | Self::Flow | Self::OffItsTail => "chat-message-rows",
             Self::Landed => "chat-landed-rows",
             Self::Thread => "chat-thread-rows",
             Self::Tagged => "chat-tagged-rows",
@@ -45,18 +46,18 @@ impl Shape {
     fn alignment(self) -> ListAlignment {
         match self {
             Self::Tail | Self::OffItsTail | Self::Tagged => ListAlignment::Bottom,
-            Self::Landed | Self::Thread => ListAlignment::Top,
+            Self::Landed | Self::Thread | Self::Flow => ListAlignment::Top,
         }
     }
     fn follow(self, whole: bool) -> FollowMode {
         match (self, whole) {
-            (Self::Tail | Self::Tagged, _) | (Self::Thread, true) => FollowMode::Tail,
+            (Self::Tail | Self::Flow | Self::Tagged, _) | (Self::Thread, true) => FollowMode::Tail,
             (Self::OffItsTail | Self::Landed, _) | (Self::Thread, false) => FollowMode::Normal,
         }
     }
     /// Whether a list laid as `held` is this one still.
     fn goes_on_from(self, held: Self) -> bool {
-        held == self || (held, self) == (Self::Tail, Self::OffItsTail)
+        held == self || matches!((held, self), (Self::Tail | Self::Flow, Self::OffItsTail))
     }
 }
 
@@ -179,7 +180,7 @@ impl Conversation {
         if !cx.touch() || is_away {
             let messages = self.messages(pane);
             let has_rows = !messages.is_empty() || !self.hosted_among(pane, &messages).is_empty();
-            return has_rows || self.stands_under_its_intro_alone(pane);
+            return has_rows || self.stands_under_its_intro_alone(pane) || self.task_foot(pane);
         }
         let thread = pane.root().and_then(|root| room.threads.get(root));
         let rows = match pane {
@@ -297,7 +298,7 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
             .and_then(|at| row_of(at, &places))
             .map(|row| row + lead),
         Shape::Thread => thread_landing(chat, pane, messages).and_then(|at| row_of(at, &places)),
-        Shape::Tail | Shape::OffItsTail | Shape::Tagged => None,
+        Shape::Tail | Shape::Flow | Shape::OffItsTail | Shape::Tagged => None,
     };
     let has_newer = thread.as_ref().is_some_and(|thread| thread.has_newer);
     let whole = is_read && !has_newer;

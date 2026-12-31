@@ -27,6 +27,10 @@
     "{hours, plural, one {# hour} other {# hours}}",
     "{hours}시간"
   ],
+  "last_active_last": [
+    "last active {last}",
+    "마지막 활동: {last}"
+  ],
   "many_things_wait_on_you": [
     "{many} things wait on you",
     "답할 요청 {many}건"
@@ -63,6 +67,10 @@
     "received, waiting its turn",
     "접수됨 · 순서 대기 중"
   ],
+  "resting": [
+    "Resting",
+    "쉬는 중"
+  ],
   "retrying": [
     "retrying",
     "다시 시도하는 중"
@@ -70,6 +78,10 @@
   "running_tool": [
     "running a tool",
     "도구 실행 중"
+  ],
+  "session_conversation": [
+    "Session {conversation}",
+    "세션 {conversation}"
   ],
   "show_them_all": [
     "Show them all",
@@ -114,6 +126,10 @@
   "waiting_for_its_computer": [
     "waiting for its computer, {computer}",
     "{computer} 컴퓨터를 기다리는 중"
+  ],
+  "waiting_held": [
+    "waiting {held}",
+    "{held} 기다리는 중"
   ],
   "waiting_on": [
     "Waiting on",

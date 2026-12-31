@@ -15,6 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use view::methods::{Framing, FramingGiven, LinkPlace};
 use view::testing::laid::{Said, laid};
 
+mod flow;
+
 const ANSWER: &str = "harness-41-answer";
 const EIGHT_IN_THE_MORNING: u64 = 1_800_000_000_000;
 
@@ -50,6 +52,12 @@ struct Works {
     tells_nothing: bool,
     stretches: Vec<Stretch>,
     read_on_from: Vec<u64>,
+    sessions: Vec<Work>,
+    turns: Vec<Now>,
+    counts: BTreeMap<String, u64>,
+    counted: Vec<Stretch>,
+    refuses: bool,
+    pages: Vec<agents_trait::PageRequest>,
 }
 
 #[derive(Clone, Default)]
@@ -221,15 +229,23 @@ impl Works {
     fn answer(&mut self, asked: Query) -> Result<Reply, view::host::Error> {
         let untold = || view::host::Error::new("unsupported", "no such query here");
         let its = |one: &&Followed| one.conversation == 41;
+        let has = |id| self.sessions.iter().any(|work| work.conversation == id);
         let agents = Agents {
             marks: self.state.map(mark).into_iter().collect(),
             works: (self.frames.keys().copied().chain([41]))
                 .collect::<BTreeSet<u64>>()
                 .into_iter()
+                .filter(|id| !has(*id))
                 .map(|id| self.work(id))
+                .chain(self.sessions.iter().cloned())
                 .collect(),
             now: match &asked {
-                Query::Now { of } => of.iter().filter(its).map(|one| self.now(one)).collect(),
+                Query::Now { of } => self
+                    .turns
+                    .iter()
+                    .cloned()
+                    .chain(of.iter().filter(its).map(|one| self.now(one)))
+                    .collect(),
                 _ => Vec::new(),
             },
             ..Agents::default()
@@ -237,24 +253,44 @@ impl Works {
         if let Some(answer) = agents.answer(&asked) {
             return Ok(answer);
         }
-        let Query::Told { stretches, .. } = asked else {
+        if let Query::Steps { stretches } = asked {
+            if self.tells_nothing {
+                return Err(untold());
+            }
+            let counts = stretches
+                .iter()
+                .map(|stretch| self.counts.get(stretch.to.as_ref()?).copied())
+                .collect();
+            self.counted.extend(stretches);
+            return Ok(Reply::Steps(counts));
+        }
+        let Query::Told { stretches, page } = asked else {
             panic!("unexpected question of agents: {asked:?}");
         };
-        if self.tells_nothing {
+        let unavailable = self.tells_nothing || self.refuses;
+        if unavailable {
             return Err(untold());
         }
         let told = (0u32..).zip(&stretches).flat_map(|(nth, stretch)| {
             let gists = self.between(stretch).into_iter();
             gists.map(move |gist| (nth, Open::of(&gist)))
         });
-        let items = told.collect();
+        let start = page.after.as_ref().map_or(0, |after| {
+            u64::from_le_bytes(after.as_slice().try_into().unwrap()) as usize
+        });
+        let mut told = told.skip(start);
+        let items: Vec<_> = told.by_ref().take(page.limit() as usize).collect();
+        let next = told
+            .next()
+            .map(|_| ((start + items.len()) as u64).to_le_bytes().to_vec());
+        self.pages.push(page);
         for stretch in stretches {
             match stretch.since {
                 Since::Frame(from) => self.read_on_from.push(from),
                 _ => self.stretches.push(stretch),
             }
         }
-        Ok(Reply::Told(agents_trait::PageRows { items, next: None }))
+        Ok(Reply::Told(agents_trait::PageRows { items, next }))
     }
 }
 

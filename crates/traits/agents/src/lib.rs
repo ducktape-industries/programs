@@ -72,6 +72,9 @@ pub enum Query {
         stretches: Vec<Stretch>,
         page: PageRequest,
     } = 3,
+    /// Calls between the two ends, excluding the posts named, in order; none where not known.
+    #[ask(Reply::Steps(Vec<Option<u64>>))]
+    Steps { stretches: Vec<Stretch> } = 4,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -82,6 +85,7 @@ pub enum Reply {
     At(PageRows<Open<Work>>) = 1,
     Now(Vec<Open<crate::Now>>) = 2,
     Told(PageRows<(u32, Open<Gist>)>) = 3,
+    Steps(Vec<Option<u64>>) = 4,
 }
 
 pub trait Agents {
@@ -101,6 +105,8 @@ pub trait Agents {
         stretches: Vec<Stretch>,
         page: PageRequest,
     ) -> Result<PageRows<(u32, Open<Gist>)>, Error>;
+
+    fn steps(ctx: &QueryCtx, stretches: Vec<Stretch>) -> Result<Vec<Option<u64>>, Error>;
 }
 
 pub fn take<A: Agents>(_: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -113,6 +119,7 @@ pub fn answer<A: Agents>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Query::At { which, page } => Reply::At(A::at(ctx, which, page)?),
         Query::Now { of } => Reply::Now(A::now(ctx, of)?),
         Query::Told { stretches, page } => Reply::Told(A::told(ctx, stretches, page)?),
+        Query::Steps { stretches } => Reply::Steps(A::steps(ctx, stretches)?),
     })
 }
 

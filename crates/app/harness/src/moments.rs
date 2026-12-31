@@ -180,6 +180,54 @@ fn steps_at(ctx: &QueryCtx, thread: u64, time: u64) -> Result<StepsBy, Error> {
     Ok(row.map_or_else(StepsBy::default, |(_, by)| by))
 }
 
+pub(crate) fn before_time(ctx: &QueryCtx, thread: u64, time: u64) -> Result<u64, Error> {
+    match time.checked_sub(1) {
+        None => Ok(0),
+        Some(earlier) => steps_at(ctx, thread, earlier).map(|by| by.steps),
+    }
+}
+
+pub(crate) fn before(
+    ctx: &QueryCtx,
+    row: &ThreadRow,
+    seq: u64,
+    post: Option<&str>,
+) -> Result<Option<u64>, Error> {
+    let Some(frame) = FRAMES.get(ctx, &(row.id, seq))? else {
+        return Ok(None);
+    };
+    let by = steps_at(ctx, row.id, frame.time)?;
+    let mut steps = by.steps;
+    let mut toolbox = Toolbox::of_agent(ctx, row);
+    let mut back = FRAMES.back_from(row.id, by.frame);
+    for _ in seq..by.frame {
+        let Some(later) = back.next(ctx)? else {
+            return Ok(None);
+        };
+        if let crate::Body::Turn { .. } = &later.body {
+            let told = toolbox.told(later.body);
+            steps = steps.saturating_sub(told.iter().filter(|item| is_a_step(item)).count() as u64);
+        }
+    }
+    let told = match frame.body {
+        body @ crate::Body::Turn { .. } => toolbox.told(body),
+        _ => Vec::new(),
+    };
+    for item in told.iter().rev().filter(|item| is_a_step(item)) {
+        steps = steps.saturating_sub(1);
+        let found =
+            matches!(item, GistTold::Posted { message, .. } if post == Some(message.as_str()));
+        if found {
+            return Ok(Some(steps));
+        }
+    }
+    Ok(post.is_none().then_some(steps))
+}
+
+pub(crate) fn total(ctx: &QueryCtx, thread: u64) -> Result<u64, Error> {
+    Ok(NOTED.get(ctx, &thread)?.unwrap_or_default().steps)
+}
+
 pub(crate) fn steps_at_each(
     ctx: &QueryCtx,
     thread: u64,

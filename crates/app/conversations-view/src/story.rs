@@ -1,6 +1,6 @@
 //! An agent's part of a conversation told as a story, where the embedder asks for it
-//! (`Given::story`): the gists the `agents` trait tells of the frames that led to each of its posts here, read once
-//! and kept by message, and of what it does now, followed on while it works.
+//! (`Given::story`): the gists that led to each post and those of its work now. With `at_the_end`
+//! only the count comes before the reader unfolds the steps; the running session is read by Working.
 use std::collections::{BTreeMap, BTreeSet};
 
 use agents_trait::{Gist, Since, Stretch, Work};
@@ -10,6 +10,7 @@ use view::prelude::*;
 use working_view::Hold;
 use working_view::story::{self, Step, Stories};
 
+use crate::forming::Forming;
 use crate::room::{room_of, screenful};
 use crate::working::Working;
 use crate::{Conversation, Pane};
@@ -18,19 +19,26 @@ use view::stamped::fresh_stamp;
 /// Where what led to a post begins: when the first of what it answers was written here, else when
 /// its agent last posted here.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Begun {
+pub(crate) struct Begun {
     time: u64,
     since: Since,
 }
 
 impl Begun {
     /// What `stories` tell of the steps from here to the post `to`, or to where they end.
-    fn led(&self, stories: &Stories, to: Option<&str>) -> Option<story::Led> {
-        let after = match &self.since {
+    pub(crate) fn led(&self, stories: &Stories, to: Option<&str>) -> Option<story::Led> {
+        stories.led(self.after(), self.time, to)
+    }
+
+    fn after(&self) -> Option<&str> {
+        match &self.since {
             Since::Post(message) => Some(message.as_str()),
             Since::Time(_) | Since::Frame(_) => None,
-        };
-        stories.led(after, self.time, to)
+        }
+    }
+
+    pub(crate) fn steps_in<'a>(&self, stories: &'a Stories) -> &'a [Step] {
+        stories.since(self.after(), self.time)
     }
 }
 
@@ -127,7 +135,12 @@ pub(crate) struct Telling {
     pub(crate) stamp: u64,
     begins: Begins,
     answers: BTreeMap<String, Answer>,
+    counts: BTreeMap<String, (Wanted, u64)>,
+    counting: Option<(Vec<Wanted>, Task<()>)>,
     reading: Reread<Vec<(String, Answer)>>,
+    /// The messages of the read that is out, and those whose steps were refused.
+    asked: Vec<String>,
+    refused: BTreeSet<String>,
     lives: BTreeMap<u64, Live>,
 }
 
@@ -137,6 +150,7 @@ pub(crate) struct Telling {
 pub(crate) struct Led {
     pub(crate) agent: u64,
     pub(crate) conversation: u64,
+    pub(crate) taken: u64,
     pub(crate) steps: Vec<Step>,
     pub(crate) made: Vec<String>,
     pub(crate) took: Option<u64>,
@@ -150,10 +164,21 @@ pub(crate) struct Now {
 }
 
 /// A post whose steps are to be read.
+#[derive(Clone, PartialEq)]
 struct Wanted {
     message: String,
     conversation: u64,
     begun: Begun,
+}
+
+impl Wanted {
+    fn stretch(&self) -> Stretch {
+        Stretch {
+            conversation: self.conversation,
+            since: self.begun.since.clone(),
+            to: Some(self.message.clone()),
+        }
+    }
 }
 
 impl Telling {
@@ -241,7 +266,33 @@ impl Telling {
         let kept = self.answers.get(message);
         let on_its_way = (self.lives.get(&conversation))
             .is_some_and(|live| live.covers(begun) && !live.is_refused());
-        on_its_way || kept.is_some_and(|answer| answer.begun.as_ref() == Some(begun))
+        on_its_way
+            || kept.is_some_and(|answer| {
+                answer.conversation == conversation && answer.begun.as_ref() == Some(begun)
+            })
+    }
+
+    fn counted(&self, row: &MsgRow, open: bool) -> Option<Led> {
+        let (asked, taken) = self.counts.get(&row.message_id)?;
+        let begun = self.begins.posts.get(&row.message_id)?;
+        let shows = *taken > 0 && asked.begun == *begun;
+        if !shows {
+            return None;
+        }
+        let details = self.answers.get(&row.message_id).filter(|_| open);
+        let details = details.filter(|answer| {
+            answer.conversation == asked.conversation && answer.begun.as_ref() == Some(begun)
+        });
+        Some(Led {
+            agent: row.author.account()?,
+            conversation: asked.conversation,
+            taken: *taken,
+            steps: details
+                .map(|answer| answer.steps.clone())
+                .unwrap_or_default(),
+            made: Vec::new(),
+            took: Some(row.time.saturating_sub(begun.time)),
+        })
     }
 
     fn led(&self, row: &MsgRow) -> Option<Led> {
@@ -280,7 +331,9 @@ impl Telling {
             Some((conversation, steps, until))
         };
         let (conversation, steps, until) = told.or_else(kept).or_else(being_written)?;
-        if !is_written && story::taken(&steps) == 0 {
+        let taken = story::taken(&steps);
+        let nothing_to_tell = !is_written && taken == 0;
+        if nothing_to_tell {
             return None;
         }
         let until = match is_written {
@@ -292,6 +345,7 @@ impl Telling {
         Some(Led {
             agent,
             conversation,
+            taken,
             made: made.filter(|link| !named.contains(link)).collect(),
             steps,
             took: Some(until.saturating_sub(begun.time)),
@@ -317,21 +371,55 @@ fn is_told(work: &Work) -> bool {
 }
 
 impl Conversation {
+    fn tells_stories(&self) -> bool {
+        self.tells || (self.at_the_end.is_some() && self.room_unsealed())
+    }
+
+    /// Where the steps begin that no post of the agent's here has told yet, none before its first.
+    pub(crate) fn since_its_words(&self, agent: u64) -> Option<Begun> {
+        let begun = self.room.as_ref()?.telling.begins.now.get(&agent)?;
+        Some(begun.clone())
+    }
+
+    /// Since when the agent of this session works on what it has told nothing of here: since its own last
+    /// words, else since the message here that asked it. None where neither is known.
+    pub(crate) fn works_here_since(&self, session: &Work) -> Option<u64> {
+        if let Some(begun) = self.since_its_words(session.agent) {
+            return Some(begun.time);
+        }
+        let asked = session.asked.as_ref()?;
+        let is_here = crate::place::of_address(&asked.place.at) == self.room.as_ref()?.id;
+        let shown = self.shown(Pane::Timeline);
+        let mut rows = shown.rows().filter(|_| is_here);
+        let its = rows.find(|row| row.seq == asked.seq)?;
+        Some(its.time)
+    }
+
     pub(crate) fn settle_story(&mut self, cx: &mut Context<Self>) {
+        let tells = self.tells_stories();
         let Some(room) = &mut self.room else { return };
-        if !self.tells {
+        if !tells {
             room.telling = Telling::default();
-            return;
+        } else {
+            let begins = self.begins();
+            let telling = &mut room_of(self).telling;
+            if telling.begins != begins {
+                telling.begins = begins;
+                telling.moved();
+                cx.notify();
+            }
+            if self.tells {
+                self.follow_work(cx);
+            } else {
+                self.count_steps(cx);
+                self.let_refusals_go();
+            }
+            self.read_what_led(cx);
         }
-        let begins = self.begins();
-        let telling = &mut room_of(self).telling;
-        if telling.begins != begins {
-            telling.begins = begins;
-            telling.moved();
-            cx.notify();
+        let follows = self.at_the_end.is_some() || self.work().read(|work| work.latest.is_some());
+        if follows {
+            self.follow_latest(cx);
         }
-        self.follow_work(cx);
-        self.read_what_led(cx);
     }
 
     fn begins(&self) -> Begins {
@@ -339,11 +427,13 @@ impl Conversation {
         let working = self.work().get();
         let works = working.marks();
         let is_agent = |row: &MsgRow, account: &u64| {
-            let at_work = works.iter().any(|work| work.agent == *account);
+            let at_work = self.tells && works.iter().any(|work| work.agent == *account);
             at_work || crate::message::agent(names, &row.author)
         };
         let shown = self.shown(Pane::Timeline);
         let listed = shown.rows().filter(|row| row.seq != 0);
+        let listed = listed.filter(|row| crate::room::is_told(row, self.said_alone));
+        let listed = listed.filter(|row| self.tells || row.message_id == row.source_message_id());
         Begins::of(listed.map(|row| {
             let account = row.author.account();
             (row, account.filter(|account| is_agent(row, account)))
@@ -432,40 +522,115 @@ impl Conversation {
         cx.notify();
     }
 
+    fn wanted(&self) -> impl Iterator<Item = Wanted> + '_ {
+        let facts = &self.origins.facts;
+        let shown = self.shown(Pane::Timeline);
+        let posts = shown.rows().filter_map(|row| {
+            let telling = &self.room.as_ref()?.telling;
+            let begun = telling.begins.posts.get(&row.message_id)?;
+            let conversation = facts.post(row)?.work.conversation;
+            Some(Wanted {
+                message: row.message_id.clone(),
+                conversation,
+                begun: begun.clone(),
+            })
+        });
+        posts.collect::<Vec<_>>().into_iter().rev()
+    }
+
+    fn count_steps(&mut self, cx: &mut Context<Self>) {
+        let Some(room) = &self.room else { return };
+        let counts = &room.telling.counts;
+        let missing = |post: &Wanted| {
+            counts
+                .get(&post.message)
+                .is_none_or(|(asked, _)| asked != post)
+        };
+        let wanted: Vec<_> = self.wanted().filter(missing).collect();
+        let counting = &mut room_of(self).telling.counting;
+        if wanted.is_empty() {
+            *counting = None;
+            return;
+        }
+        if counting.as_ref().is_some_and(|(asked, _)| *asked == wanted) {
+            return;
+        }
+        let stretches: Vec<_> = wanted.iter().map(Wanted::stretch).collect();
+        let heard = cx.keep(
+            move |_, reading| {
+                reading.host().query_where_known(agents_trait::ask::Steps {
+                    stretches: stretches.clone(),
+                })
+            },
+            |chat: &mut Self, read, cx| {
+                let counts = match read {
+                    Ok(Some(counts)) => counts,
+                    Ok(None) => return,
+                    Err(why) => return cx.log_refused("how many steps led to the answers", &why),
+                };
+                let telling = &mut room_of(chat).telling;
+                let Some((asked, _)) = &telling.counting else {
+                    return;
+                };
+                for (post, count) in asked.iter().zip(counts) {
+                    if let Some(count) = count {
+                        telling
+                            .counts
+                            .insert(post.message.clone(), (post.clone(), count));
+                    }
+                }
+                telling.moved();
+                cx.notify();
+            },
+        );
+        *counting = Some((wanted, heard));
+    }
+
     fn unread_answers(&self) -> Vec<Wanted> {
         let Some(room) = &self.room else {
             return Vec::new();
         };
-        let facts = &self.origins.facts;
         let telling = &room.telling;
-        let shown = self.shown(Pane::Timeline);
-        let mut wanted: Vec<Wanted> = (shown.rows())
-            .filter_map(|row| {
-                let begun = telling.begins.posts.get(&row.message_id)?;
-                let conversation = facts.post(row)?.work.conversation;
-                let known = telling.knows(&row.message_id, conversation, begun);
-                (!known).then(|| Wanted {
-                    message: row.message_id.clone(),
-                    conversation,
-                    begun: begun.clone(),
-                })
+        self.wanted()
+            .filter(|post| {
+                let message = &post.message;
+                let is_told = telling.refused.contains(message)
+                    || telling.knows(message, post.conversation, &post.begun);
+                if is_told {
+                    return false;
+                }
+                let counted = telling
+                    .counts
+                    .get(message)
+                    .is_some_and(|(asked, n)| asked == post && *n > 0);
+                self.tells || (counted && crate::ui::story::steps_open(self, message))
             })
-            .collect();
-        wanted.reverse();
-        wanted
+            .collect()
+    }
+
+    /// Steps that were refused are asked for again once a reader folds that answer and opens it anew.
+    fn let_refusals_go(&mut self) {
+        let Some(room) = &self.room else { return };
+        let refused = room.telling.refused.iter();
+        let kept = refused.filter(|message| crate::ui::story::steps_open(self, message));
+        let kept: BTreeSet<String> = kept.cloned().collect();
+        room_of(self).telling.refused = kept;
     }
 
     fn read_what_led(&mut self, cx: &mut Context<Self>) {
-        let reading = &room_of(self).telling.reading;
-        let refused = reading.failed().is_some() || reading.refused().is_some();
-        if refused || self.unread_answers().is_empty() {
+        if self.unread_answers().is_empty() {
             return;
         }
         let page = screenful(cx) as u64;
         cx.reread_then(
             self,
             |chat| &mut room_of(chat).telling.reading,
-            move |chat, reading| answers(reading.host(), chat.unread_answers(), page),
+            move |chat, reading| {
+                let wanted = chat.unread_answers();
+                let asked = wanted.iter().map(|post| post.message.clone());
+                room_of(chat).telling.asked = asked.collect();
+                answers(reading.host(), wanted, page)
+            },
             Self::read_what_led,
             Self::what_led_landed,
         );
@@ -473,26 +638,39 @@ impl Conversation {
 
     fn what_led_landed(&mut self, cx: &mut Context<Self>) {
         let telling = &mut room_of(self).telling;
-        let refusal = telling.reading.failed().or(telling.reading.refused());
-        if let Some(refusal) = refusal {
+        let mut landed = std::mem::take(&mut telling.reading);
+        let asked = std::mem::take(&mut telling.asked);
+        if let Some(refusal) = landed.failed().or(landed.refused()) {
             cx.log_refused("what led to the posts here", refusal);
+            telling.refused.extend(asked);
         }
-        let read = telling.reading.ready_mut().map(std::mem::take);
+        let read = landed.ready_mut().map(std::mem::take);
         telling.answers.extend(read.into_iter().flatten());
-        telling.reading.rest();
         telling.moved();
         cx.notify();
     }
 
     /// What each conversation waiting here waits for.
     pub(crate) fn holds_here(&self) -> impl Iterator<Item = (u64, Hold)> {
-        let told = self.told_here().into_iter();
-        told.filter_map(|work| Some((work.conversation, Hold::by(work.waits_on.as_ref()?))))
+        let working = self.work().get();
+        let told = working
+            .marks()
+            .iter()
+            .filter(|work| self.tells && is_told(work));
+        let holds = told
+            .chain(working.related())
+            .filter_map(|work| Some((work.conversation, Hold::by(work.waits_on.as_ref()?))));
+        holds.collect::<Vec<_>>().into_iter()
     }
 
     pub(crate) fn led(&self, row: &MsgRow) -> Option<Led> {
-        let room = self.room.as_ref().filter(|_| self.tells)?;
-        room.telling.led(row)
+        let room = self.room.as_ref().filter(|_| self.tells_stories())?;
+        match &self.at_the_end {
+            Some(_) => room
+                .telling
+                .counted(row, crate::ui::story::steps_open(self, &row.message_id)),
+            None => room.telling.led(row),
+        }
     }
 
     /// What this work has come to, told at the timeline's end: none where it stands as a chip, one
@@ -512,6 +690,7 @@ impl Conversation {
             led: Led {
                 agent: work.agent,
                 conversation: work.conversation,
+                taken: done.as_ref().map_or(0, |led| story::taken(&led.steps)),
                 steps: done.map_or_else(Vec::new, |led| led.steps),
                 made: Vec::new(),
                 took,
@@ -525,16 +704,17 @@ impl Conversation {
     /// stands for it at the pane's end meanwhile. The room may list the message before the marks say
     /// that it is written, since a node answers each program's questions apart.
     pub(crate) fn told_by_its_answer(&self, pane: Pane, work: &Work) -> bool {
-        let is_written = || {
-            let forming = self.forming(pane);
-            forming.iter().any(|one| one.is_by(work.conversation))
-        };
-        let is_listed = || {
-            let conversation = work.conversation;
-            let is_writer = move |work: &Working| work.writers().contains_key(&conversation);
-            self.work().tells(is_writer) && self.lists_its_answer(pane, conversation)
-        };
-        self.now(pane, work).is_some() && (is_written() || is_listed())
+        self.now(pane, work).is_some() && self.written_by(pane).contains(&work.conversation)
+    }
+
+    /// The conversations whose answer the pane shows while it is written.
+    pub(crate) fn written_by(&self, pane: Pane) -> BTreeSet<u64> {
+        let writers = self.work().tells(Working::writers);
+        let listed = writers
+            .into_keys()
+            .filter(|conversation| self.lists_its_answer(pane, *conversation));
+        let formed = self.forming(pane).into_iter().map(Forming::conversation);
+        formed.chain(listed).collect()
     }
 }
 
@@ -572,13 +752,7 @@ async fn answers(
     wanted: Vec<Wanted>,
     page: u64,
 ) -> Result<Vec<(String, Answer)>, Error> {
-    let stretches: Vec<Stretch> = (wanted.iter())
-        .map(|post| Stretch {
-            conversation: post.conversation,
-            since: post.begun.since.clone(),
-            to: Some(post.message.clone()),
-        })
-        .collect();
+    let stretches = wanted.iter().map(Wanted::stretch).collect();
     let mut gists: BTreeMap<u32, Vec<Gist>> = BTreeMap::new();
     for (nth, gist) in told(&host, stretches, page).await? {
         gists.entry(nth).or_default().push(gist);

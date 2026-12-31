@@ -2,17 +2,15 @@
 //! time, how it stands, and what a working one's turn is doing. They move at every step of a turn, so
 //! they are drawn apart from the rest of the task.
 use agents_trait::Work as Session;
-use view::design::{Further, rem, space};
+use view::design::Further;
 use view::prelude::*;
-use view::{Div, FontWeight, Memo, Paged, Stateful};
+use view::{Div, Memo, Paged, Stateful};
 use working_view::{Doing, Hold, Names, SaysWaits, Turns, Waits};
 
 use crate::Tasks;
 use crate::facts::{self, Fold, fold_line};
 use crate::measures::OpenedLook;
 use crate::read::{here_page, linked_page};
-
-const FACE: f64 = 28.;
 
 pub(crate) struct Sessions {
     chain: String,
@@ -65,6 +63,16 @@ impl Sessions {
         working_view::follow_waits(self, &chain, holds, cx);
     }
 
+    /// The conversations read, and whether more follow; none while one of the lists is on its way.
+    pub(crate) fn for_the_flow(&self) -> Option<(Vec<u64>, bool)> {
+        if self.pages().any(|pages| pages.is_loading()) {
+            return None;
+        }
+        let rows = self.pages().flat_map(|pages| pages.rows());
+        let conversations = rows.map(|row| row.conversation).collect();
+        Some((conversations, self.goes_on()))
+    }
+
     fn read_more(&mut self, cx: &mut Context<Self>) {
         for pages in self.here.iter_mut().chain(&mut self.linked) {
             if pages.goes_on() {
@@ -73,10 +81,17 @@ impl Sessions {
         }
     }
 
-    fn doings(&self) -> Vec<Doing> {
-        let working = self.working();
-        working
-            .map(|conversation| self.turns.doing_at_work(conversation))
+    fn doings(&self) -> Vec<(Doing, Option<u64>, Option<u64>)> {
+        self.rows()
+            .into_iter()
+            .filter(|row| row.is_at_work)
+            .map(|row| {
+                (
+                    self.turns.in_session(row),
+                    self.turns.since(row),
+                    self.turns.moved(row),
+                )
+            })
             .collect()
     }
 
@@ -107,6 +122,7 @@ impl Sessions {
                 rows.push(row);
             }
         }
+        rows.sort_by_key(|row| !row.is_at_work);
         rows
     }
 
@@ -117,40 +133,13 @@ impl Sessions {
     }
 }
 
-enum Standing {
-    Working(String),
-    Waiting(String),
-    Resting,
-}
-
-impl Standing {
-    fn of(
-        row: &Session,
-        turns: &Turns,
-        account: &mut dyn FnMut(u64) -> String,
-        waits: &Waits,
-    ) -> Standing {
-        if row.is_at_work {
-            return Standing::Working(turns.doing_at_work(row.conversation).words());
-        }
-        match &row.waits_on {
-            Some(on) => {
-                let held = Hold::by(on).said(&mut Names { account, waits });
-                Standing::Waiting(say!(waiting_held, held))
-            }
-            None => Standing::Resting,
-        }
-    }
-
-    fn words(&self) -> String {
-        match self {
-            Standing::Working(words) | Standing::Waiting(words) => design::capital(words),
-            Standing::Resting => say!(resting).into(),
-        }
-    }
-}
-
 impl Tasks {
+    pub(crate) fn more_sessions(&mut self, cx: &mut Context<Self>) {
+        if let Some(sessions) = &self.open.sessions {
+            sessions.update(cx, Sessions::read_more);
+        }
+    }
+
     pub(crate) fn read_sessions(&mut self, cx: &mut Context<Self>) {
         let read = self.opened.zip(self.chain.clone());
         let read = read.map(|(task, chain)| cx.new(|cx| Sessions::of(chain, task, cx)));
@@ -210,9 +199,7 @@ fn lines(view: &Tasks, sessions: &Sessions, look: &OpenedLook, cx: &mut Context<
         .map(|row| line(view, sessions, row, look, cx))
         .collect();
     let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| {
-        if let Some(sessions) = &view.open.sessions {
-            sessions.update(cx, Sessions::read_more);
-        }
+        view.more_sessions(cx);
     });
     let more = facts::more(
         sessions.further(),
@@ -230,25 +217,6 @@ fn line(
     look: &OpenedLook,
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
-    let OpenedLook {
-        sizes,
-        ladder,
-        theme,
-    } = look;
-    let mut account = |account| view.who(Some(account));
-    let standing = Standing::of(row, &sessions.turns, &mut account, &sessions.waits);
-    let name = view.who(Some(row.agent));
-    let facts = [
-        Some(say!(session_conversation, conversation = row.conversation)),
-        row.model.clone(),
-        (sessions.turns.moved(row)).map(|last| say!(last_active_last, last = design::date(last))),
-    ];
-    let facts: Vec<String> = facts.into_iter().flatten().collect();
-    let heard = design::heard([name.clone(), standing.words(), facts.join(", ")]);
-    let tint = match standing {
-        Standing::Working(_) => theme.highlight,
-        Standing::Waiting(_) | Standing::Resting => theme.muted,
-    };
     let link = (view.agents.program()).and_then(|agents| {
         working_view::work_link(&sessions.chain, agents, row.agent, row.conversation)
     });
@@ -258,51 +226,20 @@ fn line(
             cx.host().open_link_beside(link);
         }
     });
-    let said = div()
-        .flex()
-        .flex_col()
-        .flex_1()
-        .min_w_0()
-        .child(
-            div()
-                .text_type(sizes.said)
-                .font_weight(FontWeight::MEDIUM)
-                .child(name),
-        )
-        .child(
-            div()
-                .text_type(sizes.line)
-                .text_color(tint)
-                .child(standing.words()),
-        )
-        .child(
-            div()
-                .text_type(sizes.small)
-                .text_color(theme.muted)
-                .child(facts.join(", ")),
-        );
-    let line = facts::lined(look)
-        .id(format!("session-{}", row.conversation))
-        .items_start()
-        .py(space::SM)
-        .child(design::face(view.face(row.agent), rem(FACE), theme))
-        .child(said)
-        .child(design::chevron(ladder, theme));
-    design::pressed_row(line, ladder)
-        .when_some(address, |line, address| line.resource(address))
-        .role(Role::Link)
-        .aria_label(heard)
-        .focusable()
-        .on_click(open)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_session_says_what_it_does_and_one_at_rest_says_so() {
-        assert_eq!(Standing::Working("thinking".into()).words(), "Thinking");
-        assert_eq!(Standing::Resting.words(), say!(resting));
-    }
+    let mut account = |account| view.who(Some(account));
+    let mut names = Names {
+        account: &mut account,
+        waits: &sessions.waits,
+    };
+    working_view::session_line(
+        format!("session-{}", row.conversation),
+        row,
+        &sessions.turns,
+        &mut names,
+        true,
+        &look.theme,
+        &look.ladder,
+    )
+    .when_some(address, |line, address| line.resource(address))
+    .on_click(open)
 }

@@ -1743,7 +1743,9 @@ is as tall as the field in it once the first messages are read, which is how its
 the view draws nothing before that, but an app draws a line of its own in a frame whose view loads, so any height will not do;
 `Given { story }` says the conversation is one agent's own work told to one reader, so the view draws
 that work as a story; `Given { start }` numbers the starts of the embedder's view from 1, so a post an earlier start of it left unanswered
-is handed to this one; `Given { said_alone }` shows what people and agents wrote and leaves out notices
+is handed to this one; `Given { at_the_end }` says the conversation is of a thing agents work on and names their
+conversations, whom it waits for and, once it is finished, who helped, so the view shows that work under the last
+message; `Given { said_alone }` shows what people and agents wrote and leaves out notices
 nobody replied to; a row's `Piece::Said` is words of the row's
 first actor, drawn as a message, whose links, mentions and marks the row's `blocks` hold: the view never reads
 markdown out of the words, since only the embedder knows how they were written. The two views ship on separate Sets, so

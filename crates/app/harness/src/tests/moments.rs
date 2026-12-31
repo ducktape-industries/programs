@@ -332,6 +332,17 @@ fn the_walk_notes_what_was_kept_before_and_a_frame_kept_meanwhile_waits_for_it()
     unnoted(chain, thread);
     chain.at(40, 40_000);
     kept(chain, thread, vec![turn(vec![posts("later", "And more.")])]);
+    let count = || {
+        super::by_trait::steps(
+            chain,
+            vec![agents_trait::Stretch {
+                conversation: thread,
+                since: agents_trait::Since::Time(0),
+                to: None,
+            }],
+        )
+    };
+    assert_eq!(count(), [None]);
     assert!(!answers_whole(chain, thread), "no answer leaves any out");
 
     upgraded(chain);
@@ -339,6 +350,7 @@ fn the_walk_notes_what_was_kept_before_and_a_frame_kept_meanwhile_waits_for_it()
     assert_eq!(walked[1..], live);
     assert_eq!(walked[0].time, 40_000);
     assert_eq!(steps_at(chain, thread, &[40_000]), [5]);
+    assert_eq!(count(), [Some(5)]);
 
     chain.at(50, 50_000);
     kept(chain, thread, vec![turn(vec![writes("after")])]);

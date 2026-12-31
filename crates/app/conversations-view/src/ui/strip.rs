@@ -95,7 +95,8 @@ pub(super) fn strip(
             || crate::working::keeps_their_line(chat, pane)
             || pane.root().is_some_and(has_unfinished)
     };
-    if !(stands(chat) && says_something()) {
+    let draws = !chat.in_flow(pane) && stands(chat) && says_something();
+    if !draws {
         return None;
     }
     let (theme, ladder) = (*theme, *ladder);

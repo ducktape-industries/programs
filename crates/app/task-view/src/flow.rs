@@ -1,7 +1,7 @@
 //! The opened task as one flow: its conversation framed at its newest, and the rows the task puts
 //! among what people and agents wrote there. An ask for rows that is refused is answered as unread,
 //! and once it can be read the conversation is told to ask again.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use conversation::frame::{
     self, Given, LANDED, Landed, ROWS, Row, RowsAsk, THREAD_OPEN, ThreadOpened,
@@ -37,12 +37,14 @@ pub(crate) struct Flow {
     /// How many steps the task had when the conversation last heard of them.
     counted: Option<u32>,
     asked_in: Option<Row>,
-    reviewers: BTreeSet<u64>,
+    reviewers: BTreeMap<u64, String>,
 }
 
 impl Flow {
-    pub(crate) fn reviewers(&self) -> impl Iterator<Item = u64> {
-        self.reviewers.iter().copied()
+    pub(crate) fn reviewers(&self) -> impl Iterator<Item = (u64, &str)> {
+        self.reviewers
+            .iter()
+            .map(|(agent, link)| (*agent, link.as_str()))
     }
 }
 
@@ -85,12 +87,15 @@ impl Tasks {
         }
     }
 
-    fn talk_link(&self, seq: Option<u64>) -> Option<String> {
+    pub(crate) fn talk_link(&self, seq: Option<u64>) -> Option<String> {
         let chain = self.chain.as_ref()?;
         view::talk::link_to(chain, self.talks.program()?, &self.talk_at()?, seq)
     }
 
     fn frame_asked(&mut self, asked: &view::FrameAsked, cx: &mut Context<Self>) {
+        if asked.kind == frame::MORE_SESSIONS {
+            return self.more_sessions(cx);
+        }
         if asked.kind == LANDED {
             return self.landed(frame::decode::<Landed>(&asked.body), cx);
         }
@@ -235,7 +240,13 @@ pub(crate) fn frame(
     look: &OpenedLook,
     cx: &mut Context<Tasks>,
 ) -> AnyElement {
-    let given = with_its_rows(view);
+    let given = Given {
+        at_the_end: view
+            .open
+            .head()
+            .map(|task| crate::turns::at_the_end(view, task)),
+        ..with_its_rows(view)
+    };
     let Some(frame) = embedded(view, view.landing_at(), &given, cx) else {
         let talk = design::coming("task-talk-reading", READING, &look.ladder, &look.theme);
         let talk = talk.rows(design::Lead::Face, design::placeholder::PAGE);

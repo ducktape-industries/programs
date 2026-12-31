@@ -10,7 +10,6 @@ use program::{Error, QueryCtx, invalid};
 use serde_json::Value;
 
 use crate::gathered::{GATHER, calls_of};
-use crate::post_input;
 use crate::public_activity::Does;
 use crate::sight::{Seen, Sight};
 use crate::state::{CALL_ENDS, CALL_POSITIONS, CALLS, FRAMES, POST_ORIGINS, THREADS};
@@ -18,9 +17,10 @@ use crate::threads::lasting;
 use crate::tools::turn_end::{self, After, ENDS_TURN, ends_turn};
 use crate::tools::{self, Answer, Known, file};
 use crate::{
-    Asked, Body, CallState, Frame, Gist, GistPart, GistTold, PageRequest, PageResponse, PageRows,
-    Place, RefusedCall, Said, Since, Stretch, ThreadRow, ToolKind,
+    Asked, Body, CallSaid, CallState, Frame, Gist, GistPart, GistTold, HarnessNotice, PageRequest,
+    PageResponse, PageRows, Place, RefusedCall, Said, Since, Stretch, ThreadRow, ToolKind,
 };
+use crate::{moments, post_input};
 
 const LINK: &str = "duck://";
 
@@ -38,6 +38,7 @@ pub(crate) fn from(
 
 /// Where a stretch's newest frame lies, and where it begins.
 struct Ends {
+    row: ThreadRow,
     newest: u64,
     oldest: Oldest,
 }
@@ -57,9 +58,10 @@ fn made(ctx: &QueryCtx, message: &String) -> Result<Option<(u64, u64)>, Error> {
 }
 
 fn ends(ctx: &QueryCtx, stretch: &Stretch) -> Result<Option<Ends>, Error> {
-    let Some(held) = THREADS.get(ctx, &stretch.thread)?.map(|row| row.frames) else {
+    let Some(row) = THREADS.get(ctx, &stretch.thread)? else {
         return Ok(None);
     };
+    let held = row.frames;
     let newest = match &stretch.to {
         Some(message) => made(ctx, message)?
             .filter(|(thread, _)| *thread == stretch.thread)
@@ -76,7 +78,44 @@ fn ends(ctx: &QueryCtx, stretch: &Stretch) -> Result<Option<Ends>, Error> {
         },
     };
     let ends = newest.zip(oldest);
-    Ok(ends.map(|(newest, oldest)| Ends { newest, oldest }))
+    Ok(ends.map(|(newest, oldest)| Ends {
+        row,
+        newest,
+        oldest,
+    }))
+}
+
+pub(crate) fn steps(ctx: &QueryCtx, stretch: &Stretch) -> Result<Option<u64>, Error> {
+    let Some(Ends {
+        row,
+        newest,
+        oldest,
+    }) = ends(ctx, stretch)?
+    else {
+        return Ok(None);
+    };
+    if !moments::are_noted(ctx, &row)? {
+        return Ok(None);
+    }
+    let from = match oldest {
+        Oldest::Time(time) => moments::before_time(ctx, row.id, time)?,
+        Oldest::Frame(seq) if seq > newest => return Ok(Some(0)),
+        Oldest::Frame(seq) => {
+            let post = match &stretch.since {
+                Since::Post(message) => Some(message.as_str()),
+                _ => None,
+            };
+            let Some(before) = moments::before(ctx, &row, seq, post)? else {
+                return Ok(None);
+            };
+            before + u64::from(post.is_some())
+        }
+    };
+    let until = match stretch.to.as_deref() {
+        Some(message) => moments::before(ctx, &row, newest, Some(message))?,
+        None => Some(moments::total(ctx, row.id)?),
+    };
+    Ok(until.map(|until| until.saturating_sub(from)))
 }
 
 pub(crate) fn between(
@@ -158,6 +197,7 @@ pub(crate) struct Toolbox<'a> {
     kept: OnceCell<file::Kept>,
     known: BTreeMap<String, Option<Known>>,
     runs_as: BTreeMap<(String, String), Option<String>>,
+    streaming: BTreeSet<String>,
 }
 
 impl<'a> Toolbox<'a> {
@@ -166,6 +206,7 @@ impl<'a> Toolbox<'a> {
         sight: &'a Sight<'a>,
         thread: u64,
     ) -> Result<Toolbox<'a>, Error> {
+        let streams = crate::threads::streams(ctx, thread)?;
         Ok(Toolbox {
             ctx,
             seen: Some(sight.of_conversation(thread)),
@@ -174,6 +215,7 @@ impl<'a> Toolbox<'a> {
             kept: OnceCell::new(),
             known: BTreeMap::new(),
             runs_as: BTreeMap::new(),
+            streaming: streams.into_iter().map(|stream| stream.call).collect(),
         })
     }
 
@@ -186,6 +228,7 @@ impl<'a> Toolbox<'a> {
             kept: OnceCell::new(),
             known: BTreeMap::new(),
             runs_as: BTreeMap::new(),
+            streaming: BTreeSet::new(),
         }
     }
 
@@ -257,6 +300,9 @@ impl<'a> Toolbox<'a> {
         let Some(CallState::Done { failed, .. }) = state else {
             return Ok(Vec::new());
         };
+        if self.streaming.contains(&call.1) {
+            return Ok(Vec::new());
+        }
         let parts = crate::gather::failed_parts(self.ctx, &call)?;
         let call = call.1;
         let back = GistTold::CameBack {
@@ -337,6 +383,12 @@ impl<'a> Toolbox<'a> {
                 let its_calls = its_calls.flatten().unwrap_or_default();
                 self.came_back(call, &tool, &its_calls, false)
             }
+            Body::Harness {
+                notice: HarnessNotice::Call { call, said, .. },
+            } if !matches!(said, CallSaid::Notes { .. }) => vec![GistTold::CameBack {
+                call,
+                links: Vec::new(),
+            }],
             Body::Receipt { .. }
             | Body::Notice { .. }
             | Body::Compaction { .. }
@@ -513,6 +565,9 @@ impl<'a> Toolbox<'a> {
     }
 
     fn came_back(&mut self, call: String, tool: &str, text: &str, failed: bool) -> Vec<GistTold> {
+        if self.streaming.contains(&call) {
+            return Vec::new();
+        }
         let parts = match tool {
             GATHER => results_of(text),
             _ => None,

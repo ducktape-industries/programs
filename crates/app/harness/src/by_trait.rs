@@ -97,14 +97,7 @@ impl Agents for Harness {
         stretches: Vec<Stretch>,
         page: PageRequest,
     ) -> Result<PageRows<(u32, Open<Gist>)>, Error> {
-        let stretches = stretches
-            .into_iter()
-            .map(|stretch| harness_contract::Stretch {
-                thread: stretch.conversation,
-                since: stretch.since,
-                to: stretch.to,
-            });
-        let stretches: Vec<_> = stretches.collect();
+        let stretches: Vec<_> = stretches.into_iter().map(of_conversation).collect();
         let told = gists::between(ctx, &Sight::of(ctx), &stretches, &page)?;
         let items = told.items.iter();
         Ok(PageRows {
@@ -113,6 +106,22 @@ impl Agents for Harness {
                 .collect(),
             next: told.next,
         })
+    }
+
+    fn steps(ctx: &QueryCtx, stretches: Vec<Stretch>) -> Result<Vec<Option<u64>>, Error> {
+        stretches
+            .into_iter()
+            .map(of_conversation)
+            .map(|stretch| gists::steps(ctx, &stretch))
+            .collect()
+    }
+}
+
+fn of_conversation(stretch: Stretch) -> harness_contract::Stretch {
+    harness_contract::Stretch {
+        thread: stretch.conversation,
+        since: stretch.since,
+        to: stretch.to,
     }
 }
 
