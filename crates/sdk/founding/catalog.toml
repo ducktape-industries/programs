@@ -19,7 +19,7 @@ summary = "the roster of programs and its changes"
 [[programs]]
 id = "valset"
 title = "Operations"
-summary = "the votes that are open, and the network's settings"
+summary = "what waits for approval, and the network's settings"
 
 [[programs]]
 id = "identity"
@@ -44,12 +44,12 @@ summary = "the lanes nodes talk over"
 [[programs]]
 id = "scheduler"
 title = "Scheduler"
-summary = "ops run at a later block"
+summary = "ops run later, when they are due"
 
 [[programs]]
 id = "access"
 title = "Access"
-summary = "read and write lists, in force once the validators' vote gives it the access role"
+summary = "read and write lists, in force once the network approves giving it the access role"
 
 [[programs]]
 id = "ownership"
@@ -270,7 +270,7 @@ summary = "blocks, frames and programs"
 [[programs]]
 id = "ducktape-industries/updates"
 title = "Software"
-summary = "what this network runs, from its nodes to each app, and the vote that brings what is new"
+summary = "what this network runs, from its nodes to each app, and how to ask for what is new"
 
 [[programs]]
 id = "ducktape-industries/canvas"
