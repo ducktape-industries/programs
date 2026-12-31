@@ -387,6 +387,7 @@
     "make_invite": "Make invite",
     "make_computers_invite": "Make computer invite",
     "make_it_full_node_instead": "Make full node invite",
+    "make_it_where_you_approve": "Only the device you approve with can show this line, so make the invite there.",
     "make_it_mine": "Make it mine",
     "name_server": "Name a server",
     "network_has_few_validators": "This network has {validators} validators, so it stops whenever one of them is off.",

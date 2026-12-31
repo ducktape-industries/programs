@@ -17,9 +17,9 @@ use validators_role::{
     Decision, Motion, Outcome as Went, PassedVote, VoteStands, Voted, Voter, WhichVotes,
 };
 use view::methods::{
-    BlobSection, ChainDoor, DeviceInvite, HaloAt, HaloDoor, HostNavigate, HostRoute, HostSession,
-    InviteCreate, InviteDevice, LinkPlace, OpBulk, OpOut, ProgramDescribe, Sectioned, Session,
-    Submit, Submitted, refusal,
+    BlobSection, ChainDoor, DeviceInvite, GuardHere, HaloAt, HaloDoor, HostNavigate, HostRoute,
+    HostSession, InviteCreate, InviteDevice, LinkPlace, OpBulk, OpOut, PersonCheck,
+    ProgramDescribe, Sectioned, Session, Submit, Submitted, WatchGuard, refusal,
 };
 use view::testing::laid::laid;
 
@@ -1068,6 +1068,50 @@ fn declining_the_second_invite_never_repeats_the_first() {
     assert_eq!(host.requests::<Submit<identity_role::Contract>>().len(), 2);
     click(&mut cx, "nodes-line-copy");
     assert_eq!(copied(&cx), Some(format!("{LINE} 'NODE-INVITE'")));
+}
+
+const GUARD: [u8; 32] = [9; 32];
+
+#[test]
+fn a_device_that_cannot_sign_the_invite_says_where_to_make_it_and_offers_no_press() {
+    let (mut cx, _) = opens(&THIS, Vec::new());
+    let host = cx.host();
+    host.handle::<Query<identity_role::Contract>>(|query| match query {
+        identity_role::Query::Guards { account, .. } => {
+            assert_eq!(account, READER);
+            let guard = identity_role::Key {
+                scheme: abi::Scheme::Ed25519,
+                key: GUARD.to_vec(),
+                label: Some("iPhone (Face ID)".into()),
+                added_at: 0,
+            };
+            Ok(identity_role::Reply::Guards(identity_role::PageResponse {
+                height: 0,
+                items: vec![guard],
+                next: None,
+            }))
+        }
+        query => Ok(identity_role::mock::held(&[], &query).expect("nobody is there")),
+    });
+    host.stand::<identity_role::Contract>().moved();
+    cx.run_until_parked();
+    click(&mut cx, "nodes-add-computer");
+    let there = say!(make_it_where_you_approve);
+    assert!(shows(&cx, there), "{:?}", cx.texts());
+    assert!(cx.find("nodes-line-make").is_none());
+    assert!(cx.find("nodes-full").is_none());
+    host.stream::<WatchGuard>().hold(GuardHere {
+        check: Some(PersonCheck::Finger),
+        key: Some(GUARD.to_vec()),
+    });
+    cx.run_until_parked();
+    assert!(!shows(&cx, there), "{:?}", cx.texts());
+    make_line(&mut cx);
+    assert_eq!(
+        host.requests::<Submit<identity_role::Contract>>().len(),
+        1,
+        "the device that signs makes it"
+    );
 }
 
 #[test]

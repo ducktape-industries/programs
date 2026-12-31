@@ -1,4 +1,5 @@
-//! A go of somebody who has a guard: by that guard alone, and what takes it back by any key of theirs.
+//! A go and a publish of somebody who has a guard: by that guard alone, and what takes a go back by any key
+//! of theirs.
 
 use super::*;
 use crate::counts;
@@ -26,4 +27,16 @@ fn whoever_has_a_guard_lets_an_arrived_release_in_by_it_alone() {
 
     run(&host, by_the_face(), go()).unwrap();
     assert_eq!(arrival(&host, 1).state, State::Requesting);
+}
+
+#[test]
+fn whoever_has_a_guard_publishes_by_it_alone() {
+    let host = host();
+    host.guarded_identity(who_is_here(), HOLDER, FACE);
+    let refused = run(&host, signed(HOLDER), publishes(STABLE, PUBLISHED)).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert!(refused.message.contains("your face"), "{refused}");
+
+    let by_the_face = base().signed(FACE.to_vec(), Some(HOLDER));
+    run(&host, by_the_face, publishes(STABLE, PUBLISHED)).unwrap();
 }

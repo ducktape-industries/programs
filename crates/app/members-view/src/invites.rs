@@ -78,6 +78,7 @@ pub(crate) struct DeviceInviting {
     pub(crate) next: Next,
     pub(crate) out: Option<InviteWrite>,
     withdrawn: BTreeSet<Vec<u8>>,
+    pub(crate) waiting: Option<WaitingInvite>,
     problem: Option<InviteRefused>,
     handing: Option<Task<()>>,
     pub(crate) hand_refused: Option<String>,
@@ -99,6 +100,21 @@ pub(crate) enum Next {
     },
     Unsupported,
     Refused(String),
+}
+
+/// An invite asked for on another device of the person's, which this one can't make by itself: its card
+/// comes once it is approved there. `said` is how the app says that it waits.
+pub(crate) struct WaitingInvite {
+    invite: DeviceInvite,
+    pub(crate) said: String,
+    _kept: Standing,
+}
+
+/// What a press of Make invite came to.
+enum Asked {
+    Kept { invite: DeviceInvite, until: u64 },
+    Elsewhere { invite: DeviceInvite, said: String },
+    Declined,
 }
 
 /// What an invite's write was refused for: the making of one, or the withdrawal of the one whose
@@ -145,6 +161,7 @@ impl DeviceInviting {
             self.out = None;
         }
         self.made = None;
+        self.waiting = None;
         self.next = Next::None;
         self.lasts = Lasts::default();
         self.handing = None;
@@ -160,7 +177,8 @@ impl DeviceInviting {
     }
 
     fn prepares(&self) -> bool {
-        self.maker.is_some() && self.made.is_none() && !self.makes()
+        let has_one = self.made.is_some() || self.waiting.is_some() || self.makes();
+        self.maker.is_some() && !has_one
     }
 
     pub(crate) fn makes(&self) -> bool {
@@ -176,10 +194,12 @@ impl DeviceInviting {
     }
 
     /// Whether the key's invite stands among the others. The one being made doesn't: identity lists it before its
-    /// write answers, and its card comes only with that answer.
+    /// write answers, or before this view hears that it was approved elsewhere, and its card comes only then.
     pub(crate) fn lists(&self, key: &[u8]) -> bool {
         let is_gone = self.withdrawn.contains(key);
-        let is_being_made = self.makes() && self.out.as_ref().is_some_and(|out| out.key == key);
+        let is_out = self.makes() && self.out.as_ref().is_some_and(|out| out.key == key);
+        let waits = (self.waiting.as_ref()).is_some_and(|waiting| waiting.invite.key == key);
+        let is_being_made = is_out | waits;
         !(is_gone | is_being_made | self.has_made(key))
     }
 
@@ -221,7 +241,7 @@ async fn device_invite(
     made: DeviceInvite,
     lasts: Lasts,
     stray: Option<String>,
-) -> Result<Option<(DeviceInvite, u64)>, String> {
+) -> Result<Asked, String> {
     if let Some(why) = stray.filter(|_| !meeting_view::says_where(&made.text)) {
         return Err(why);
     }
@@ -231,13 +251,20 @@ async fn device_invite(
     };
     let ended = ended(host, keep).await;
     if ended.is_declined() {
-        return Ok(None);
+        return Ok(Asked::Declined);
     }
-    let Ended::Applied(output) = &ended else {
-        return Err(design::ended(&ended).unwrap_or_default());
-    };
-    let until = abi::decode(output).map_err(|fault| fault.sentence)?;
-    Ok(Some((made, until)))
+    let said = || design::ended(&ended).unwrap_or_default();
+    match &ended {
+        Ended::Applied(output) => Ok(Asked::Kept {
+            until: abi::decode(output).map_err(|fault| fault.sentence)?,
+            invite: made,
+        }),
+        Ended::Unsent(why) if why.code == refusal::ASKED_ELSEWHERE => Ok(Asked::Elsewhere {
+            invite: made,
+            said: said(),
+        }),
+        _ => Err(said()),
+    }
 }
 
 impl Members {
@@ -277,10 +304,10 @@ impl Members {
         let making = cx.hear(making, |view: &mut Self, made, cx| {
             view.device.out = None;
             match made {
-                Ok(None) => {}
-                Ok(Some(made)) => {
-                    view.device.made = Some(Self::made_invite(made, cx));
-                    view.results.say(say!(invite_made));
+                Ok(Asked::Declined) => {}
+                Ok(Asked::Kept { invite, until }) => view.shows_invite(invite, until, cx),
+                Ok(Asked::Elsewhere { invite, said }) => {
+                    view.device.waiting = Some(Self::waiting_invite(invite, said, cx))
                 }
                 Err(said) => {
                     view.device.problem = Some(InviteRefused {
@@ -298,6 +325,30 @@ impl Members {
             _sending: making,
         });
         cx.notify();
+    }
+
+    fn shows_invite(&mut self, invite: DeviceInvite, until: u64, cx: &mut Context<Self>) {
+        self.device.made = Some(Self::made_invite((invite, until), cx));
+        self.results.say(say!(invite_made));
+    }
+
+    fn waiting_invite(invite: DeviceInvite, said: String, cx: &mut Context<Self>) -> WaitingInvite {
+        let key = invite.key.clone();
+        let kept = cx.watch(ask::UnusedInvite { key }, |view: &mut Self, unused, cx| {
+            let kept = unused.ok().flatten().and_then(|invite| invite.read());
+            let Some(kept) = kept else {
+                return;
+            };
+            if let Some(waiting) = view.device.waiting.take() {
+                view.shows_invite(waiting.invite, kept.until, cx);
+            }
+            cx.notify();
+        });
+        WaitingInvite {
+            invite,
+            said,
+            _kept: kept,
+        }
     }
 
     fn made_invite((invite, until): (DeviceInvite, u64), cx: &mut Context<Self>) -> MadeInvite {

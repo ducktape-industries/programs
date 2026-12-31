@@ -83,7 +83,10 @@ lead here and prepares a secret with the host’s `invite.device`. Opening it le
 servers replaces the unsent link or the request for it. A refusal to prepare can be tried again without
 making an invite. The maker chooses one hour, one day or three days (the default). Only Make invite sends
 `InviteFor` with the chosen lifetime. Ducktape asks before signing. A decline or refusal prepares a fresh
-secret without sending it. A link that identity kept is shown as a QR code
+secret without sending it. Where the reader's account has a guard and this device isn't one, the app asks for the invite
+in Approvals on a device that is (`asked_elsewhere`). The card keeps the link, says that it waits, and shows it once
+`UnusedInvite` answers that identity keeps it. Closing the card forgets it, and Make a new invite is there for whoever
+declined it on the other device. A link that identity kept is shown as a QR code
 (`design::Qr`) for a phone's camera and copied for a message. Over the code stands until when it works, which
 identity answered as it kept it, and that whoever uses it first comes in. The card also says that this hands
 nobody the maker's account: the link carries the way in and no consent of an account, so a new person makes

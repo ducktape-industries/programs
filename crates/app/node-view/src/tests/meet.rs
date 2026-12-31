@@ -144,8 +144,8 @@ fn nodes_on(net: Net) -> (TestAppContext, Shared, Held) {
     let (members, votes, people) = (net.clone(), held.clone(), held.clone());
     let host = cx.host();
     host.handle::<Query<identity_role::Contract>>(move |query| match query {
-        identity_role::Query::Find { .. } => {
-            Ok(identity_role::mock::found(&[], &query).expect("nobody is found"))
+        identity_role::Query::Find { .. } | identity_role::Query::Guards { .. } => {
+            Ok(identity_role::mock::found(&[], &query).expect("nobody is found, nor a guard"))
         }
         query => Ok(people.borrow().identity(&query)),
     });

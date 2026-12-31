@@ -2,8 +2,8 @@
 //! signed by one alone.
 use crate::{Change, Op};
 
-/// Whether an op of identity's counts: it changes who acts as the person or as an agent of theirs, or
-/// uses what somebody entrusted to them.
+/// Whether an op of identity's counts: it changes who acts as the person or as an agent of theirs, uses
+/// what somebody entrusted to them, lets somebody or a computer into the network, or ends an agent for good.
 pub fn counts(op: &Op) -> bool {
     match op {
         Op::AddGuard { .. }
@@ -20,7 +20,12 @@ pub fn counts(op: &Op) -> bool {
         | Op::AgreeAheadTo { .. }
         | Op::DoAgreed { .. }
         | Op::ActFor { .. }
-        | Op::ActAs { .. } => true,
+        | Op::ActAs { .. }
+        | Op::Invite { .. }
+        | Op::InviteFor { .. }
+        | Op::InviteNode { .. }
+        | Op::Revoke { .. }
+        | Op::RevokeMany { .. } => true,
         Op::SetAccount { changes, .. } | Op::MakeAgent { changes, .. } => {
             changes.iter().any(names_a_program)
         }
@@ -40,14 +45,9 @@ pub fn counts(op: &Op) -> bool {
         | Op::AnswerParty { .. }
         | Op::NarrowTo { .. }
         | Op::SetScript { script: None, .. }
-        | Op::Revoke { .. }
-        | Op::RevokeMany { .. }
         | Op::AddReaderKey { .. }
         | Op::Block { .. }
         | Op::SetStandIns { .. }
-        | Op::Invite { .. }
-        | Op::InviteFor { .. }
-        | Op::InviteNode { .. }
         | Op::WithdrawInvite { .. }
         | Op::SetEphemeralKey { .. }
         | Op::AddEphemeralKey { .. }

@@ -391,6 +391,18 @@ fn line_page(
     };
     let instead = (!is_full).then_some(instead);
     let (line, asks, nearby, notes) = match &view.owned.line {
+        Line::Ready(_) if view.signs_elsewhere() => {
+            let words = say!(make_it_where_you_approve);
+            let words = toned(
+                "nodes-line-signed-elsewhere",
+                words,
+                theme.foreground,
+                ladder,
+            );
+            let needs_none = needs_none.map(|words| design::section(theme).child(words));
+            let lead = lead.child(design::announced(words));
+            return page.child(lead).children(needs_none);
+        }
         Line::Ready(prepared) if view.owned().is_some() => {
             let make = moves(None, cx, Nodes::make_line);
             let label = if is_full {

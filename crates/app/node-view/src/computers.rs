@@ -1,7 +1,10 @@
 //! The reader's own computers: the line that adds one, what each may do and for whom, those that ask
 //! to be the reader's, and taking one out (README).
 use computers_view::door;
-use identity_role::{ComputerInvite, Kind, Known, Nature, Reference, Standing, Which, act, ask};
+use identity_role::{
+    ComputerInvite, Key, Kind, Known, Nature, PageRequest, Reference, Standing, Which, act, ask,
+    is_a_passkey,
+};
 use meeting_view::{Meeting, Meets, Way};
 use schedule_view::Reader;
 use view::Ended;
@@ -23,6 +26,8 @@ const FULL_NODE_DAYS: u64 = 3;
 #[derive(Default)]
 pub(crate) struct Owned {
     pub(crate) read: Reread<Read>,
+    /// The keys of the reader's account that sign only once they were checked.
+    guards: Reread<Vec<Key>>,
     pub(crate) line: Line,
     pub(crate) meeting: Meeting,
     pub(crate) came: Option<Vec<u8>>,
@@ -462,6 +467,33 @@ impl Nodes {
             Self::read_computers,
             Self::computers_landed,
         );
+    }
+
+    pub(crate) fn read_guards(&mut self, cx: &mut Context<Self>) {
+        self.owned.guards = Reread::default();
+        let Some(account) = self.reader.account else {
+            return;
+        };
+        let page = PageRequest::default();
+        cx.stand(
+            self,
+            |view| &mut view.owned.guards,
+            ask::Guards { account, page },
+            |guards| guards.items,
+            |_, _| {},
+        );
+    }
+
+    /// Whether only another device signs an invite for the reader. The line is in the answer to the op, which goes
+    /// to the device that signs it, so this one would ask there and never have a line to show.
+    pub(crate) fn signs_elsewhere(&self) -> bool {
+        let guards = self.owned.guards.ready().map(Vec::as_slice);
+        let guards = guards.unwrap_or_default();
+        let is_here = |guard: &Key| {
+            let is_a_passkey = is_a_passkey(guard.scheme, guard.label.as_deref());
+            self.guard.signs_with(&guard.key, is_a_passkey)
+        };
+        !guards.is_empty() && !guards.iter().any(is_here)
     }
 
     fn computers_landed(&mut self, cx: &mut Context<Self>) {

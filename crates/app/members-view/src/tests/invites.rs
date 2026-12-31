@@ -222,6 +222,37 @@ fn declining_makes_no_invite_and_the_next_press_uses_a_fresh_key() {
     assert_eq!(host.requests::<Submit<Identity>>(), keys);
 }
 
+#[test]
+fn an_invite_that_another_device_approves_shows_here_once_identity_keeps_it() {
+    let waits = "It waits for you in Approvals on your other device.";
+    let says_so = |cx: &TestAppContext| cx.texts().iter().any(|text| text.starts_with(waits));
+    for touch in [false, true] {
+        let mut is_kept = Rc::default();
+        let mut cx = opened("invites", touch, |cx| {
+            is_kept = made_by_maya(cx, LINK);
+            is_kept.set(false);
+        });
+        let host = cx.host();
+        host.refuse::<Submit<Identity>>(view::methods::refusal::ASKED_ELSEWHERE, waits);
+        tap(&mut cx, "invites/device/button");
+        assert!(says_so(&cx), "{:?}", cx.texts());
+        assert!(!shows(&cx, "code"));
+        tap(&mut cx, "invites/device/new");
+        assert!(!says_so(&cx), "declined there, another is asked for");
+        tap(&mut cx, "invites/device/button");
+        assert_eq!(host.requests::<Submit<Identity>>().len(), 2);
+
+        is_kept.set(true);
+        identity_moves(&mut cx);
+        assert!(!says_so(&cx), "{:?}", cx.texts());
+        assert!(shows(&cx, "code"));
+        assert!(!is_listed(&cx, 0x6b));
+        host.handle::<ClipboardWrite>(|_| Ok(()));
+        tap(&mut cx, "invites/device/copy");
+        assert_eq!(host.requests::<ClipboardWrite>(), [LINK]);
+    }
+}
+
 /// Maya made an older invite, and the one this makes, which is unused for as long as the cell says.
 pub(super) fn made_by_maya(cx: &TestAppContext, text: &str) -> Rc<Cell<bool>> {
     let is_unused = Rc::new(Cell::new(true));

@@ -747,6 +747,10 @@
     "Make it mine",
     "내 컴퓨터로 등록"
   ],
+  "make_it_where_you_approve": [
+    "Only the device you approve with can show this line, so make the invite there.",
+    "이 명령어는 승인하는 기기에만 표시됩니다. 그 기기에서 초대를 만드세요."
+  ],
   "making_line": [
     "Making the line",
     "명령어 생성 중"

@@ -1,5 +1,6 @@
 //! Guards: the keys that sign only once their person was checked, and what is refused without one.
 
+use super::invites::INVITE;
 use super::*;
 use crate::{Change, Holder, counts};
 
@@ -257,7 +258,13 @@ fn what_only_gives_a_power_up_counts_nowhere_and_what_gives_one_does() {
     assert!(counts(&agent_key(account, BOT, 0)));
     for gives_up in [
         Op::Suspend { account },
-        Op::Revoke { account },
+        Op::Pause {
+            account,
+            paused: true,
+        },
+        Op::WithdrawInvite {
+            key: INVITE.to_vec(),
+        },
         Op::AskMeAgain,
         Op::SetScript {
             account,
@@ -266,6 +273,65 @@ fn what_only_gives_a_power_up_counts_nowhere_and_what_gives_one_does() {
     ] {
         assert!(!counts(&gives_up), "{gives_up:?}");
     }
+}
+
+#[test]
+fn nobody_is_let_in_without_the_persons_guard_and_an_invite_is_withdrawn_by_any_key() {
+    let (store, alice) = guarded();
+    super::nodes::leads_by(&store, vec![super::nodes::relay()], &[]);
+    let key = || INVITE.to_vec();
+    for op in [
+        Op::Invite { key: key() },
+        Op::InviteFor {
+            key: key(),
+            minutes: 60,
+        },
+        Op::InviteNode {
+            key: Some(key()),
+            owner: None,
+        },
+    ] {
+        wants_a_guard(&store, ALICE, op.clone());
+        Identity::execute(&store.exec(signed(&store, FACE)), op).unwrap();
+        store.take_output();
+        assert_eq!(super::nodes::invite_stands(&store), Some(alice));
+        let withdraw = Op::WithdrawInvite { key: key() };
+        run(&store, &signed(&store, ALICE), withdraw).unwrap();
+    }
+}
+
+#[test]
+fn any_key_pauses_an_agent_and_only_the_guard_ends_it() {
+    let (store, _) = guarded();
+    let [one, another] = ["Scout", "Pager"].map(|name| create_agent(&store, ALICE, name));
+    let account = one;
+    for paused in [true, false] {
+        run(
+            &store,
+            &signed(&store, ALICE),
+            Op::Pause { account, paused },
+        )
+        .unwrap();
+    }
+    let accounts = vec![another];
+    for op in [Op::Revoke { account }, Op::RevokeMany { accounts }] {
+        wants_a_guard(&store, ALICE, op.clone());
+        run(&store, &signed(&store, FACE), op).unwrap();
+    }
+    for agent in [one, another] {
+        assert!(get(&store, agent).revoked());
+    }
+}
+
+#[test]
+fn a_reader_key_needs_no_guard_since_it_goes_with_the_key_that_added_it() {
+    let (store, alice) = guarded();
+    let reads = || super::readers::reads_as(&store, BOT).unwrap();
+    let adds = super::readers::add_reader(alice, BOT);
+    run(&store, &signed(&store, ALICE), adds).unwrap();
+    assert_eq!(reads(), Some(alice));
+    run(&store, &signed(&store, FACE), remove(alice, ALICE)).unwrap();
+    assert_eq!(reads(), None);
 }
 
 #[test]

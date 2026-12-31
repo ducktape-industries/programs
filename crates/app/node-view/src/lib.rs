@@ -13,7 +13,7 @@ use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
 use setting_view::Setting;
 use view::accounts::{Accounts, Holder, Principal};
-use view::methods::Lead;
+use view::methods::{GuardHere, Lead};
 use view::prelude::*;
 use vote_view::ui::COMPUTER;
 
@@ -100,6 +100,9 @@ pub struct Nodes {
     pub(crate) storage: Told<Storage>,
     #[serde(skip)]
     pub(crate) owned: computers::Owned,
+    /// How this device checks that the reader is there.
+    #[serde(skip)]
+    pub(crate) guard: GuardHere,
     #[serde(skip)]
     pub(crate) review: Option<preview::Review>,
     #[serde(skip)]
@@ -312,6 +315,7 @@ impl View for Nodes {
             |view, route: String, cx| view.go_to(&route, cx),
         );
         self.connect(cx);
+        cx.follow_guard(|view| &mut view.guard);
         cx.observe_drawn(Self::drawn).detach();
         self.visits = view::Visits::follow(
             cx,

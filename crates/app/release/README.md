@@ -115,7 +115,8 @@ as long as that one's code names it (`SPLIT_OFF`, programs `### The next version
    could still read what this one writes, since that decides if they can take it back. The note stands as you send it: the same code with
    other words is refused. Name the commit in `source`: it is what they check when something is wrong, and a core without it is
    refused, since they tell by it whether they run that one or a newer one. An app that calls
-   another's new op goes out after that other one.
+   another's new op goes out after that other one. A person whose account has a guard (identity, `## Let nobody approve or
+   vote without my face`) publishes by it alone, since nothing takes a release back.
 4. **Say `bundle`** when all of it is out, one app too. It names what the whole brings, and until it is said the networks that vote on
    updates ask nobody.
 5. **Read `answers`** for what each made of it.

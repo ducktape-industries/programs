@@ -124,7 +124,9 @@ A person brings somebody in themselves, since the invite works for whoever holds
 everybody reads. Answer "invite Mina" with `duck://example-0a1b2c3d/identity/invites`: it opens the card that makes
 the link and its QR code. They find it under their own name, then Invite someone…, and on a phone in Settings.
 Opening it lets nobody in. They choose how long the invite works, press to make it and confirm in Ducktape. The app
-asks even on this card because any page could ask it to sign the same invite.
+asks even on this card because any page could ask it to sign the same invite. Somebody with a guard
+(`## Let nobody approve or vote without my face`) is checked for it as well: on a device that can't check them the
+card waits for their yes on one that can, and shows the link then.
 
 One invite is for one person, on one device, once, and for 3 days at most: whoever makes it can choose less on that
 card (`InviteFor`). One nobody used ends by itself then, and whoever opens it later is told to ask for a new one, so
@@ -270,19 +272,23 @@ sent it:
 |---|---|
 | which keys act for the person or for an agent they manage, and who runs that agent | here `AddGuard`, `SetGuards`, `AddKey`, `AddKeyInvited`, `RemoveKey`, `SetManager`, and `SetScript`, `SetAccount` or `MakeAgent` with a script that names a program |
 | who else may act for them, and acting for whoever entrusted them something | here `Entrust`, `AgreeAhead`, `AgreeAheadTo`, `ActAs` and its older forms `ActFor` and `DoAgreed` |
+| letting somebody or a computer into the network | here `Invite`, `InviteFor`, `InviteNode` |
+| ending an agent for good | here `Revoke`, `RevokeMany` |
 | a yes to a request | approvals' `Ran` and `RanAs`, connect's `Approve` |
 | a vote, and asking for one, which casts the votes others entrusted to them | valset's `Vote`, `VoteSince`, `Propose` |
 | what runs on a computer of theirs and who may use it there | halo's `PlaceWithin`, `Place`, `ApproveCommand`, `ApproveCommandThatReaches`, `OpenMachine` that opens one, `ChangeTerms` and `Terms` that let somebody in; workspace's `Reach` and `ChangeReach` that open something |
 | handing over what is theirs, and who is in a team or manages it | ownership's `Transfer`, `SetMembers`, `EditGroup`, `AmendGroup` that names a manager |
 | letting somebody read a secret | secrets' `Offer` |
 | the code of an app, and who changes it | programs' `Schedule`, `ScheduleOver`, `ScheduleOverIn`, `ScheduleAfter`, `ScheduleTogether`, `Own`, `OwnNamespace`, `LetUpdate` that lets; release's `Go` and `GoLatest` |
+| handing an app's code to other networks, which nobody takes back | release's `Publish` |
 
 Another app may ask for the person too: its own guide says of what. The app they sign in reads each program's answer
 before it signs, so nobody has to know this table.
 
-Messages and other work go on with any key, and so does what only gives something up: a no, a vote or a right taken back,
-an agent paused or ended, a program taken off a computer, a folder closed, a secret no longer shared, a change of an app
-taken back. What an agent does as itself changes in nothing.
+Messages and other work go on with any key, and so does what only gives something up and can be given again: a no, a vote,
+an invite or a right taken back, an agent paused, a program taken off a computer, a folder closed, a secret no longer
+shared, a change of an app taken back. An agent that has to stop now is paused, by whichever device is at hand. What an
+agent does as itself changes in nothing.
 
 - `{"guards": {"account": 7, "page": {"after": null, "limit": 20}}}` lists the guards of account 7, with the name each was
   added under. An account with none is as accounts always were.
@@ -611,7 +617,7 @@ op in order, by the receiving program's schema, and what that program says it wi
 account and destination on the card. Identity never asks itself to describe a nested op. `UseEntrusted` and
 `Doing::Own` take the sending program's word for its own op: a page signing as a person has no such program.
 
-The card and the choice of signing key are separate. `AddReaderKey` and invites ask on the card but need no guard.
+The card and the choice of signing key are separate. `AddReaderKey` asks on the card but needs no guard (`## Guards`).
 When the app itself registers reader keys for notifications or to connect by link, no page asks it to sign and no
 card appears. Where the op does need a guard, the app asks once about the op, then uses a guard to sign.
 
@@ -637,6 +643,13 @@ account without a row is judged as before there were guards.
 - **Letting a key in is judged by whose yes lets it in** (`rules::add_key`): the key that consents, on a person's account;
   the manager's that signs, on an agent's. Else whoever has the everyday key would put a key of their own on an agent
   that holds the person's vote. For the same reason `SetManager` counts, and a script that names a program.
+- **Whoever is let in outlasts the key that let them in,** so an invite counts: it brings in an account of its own, which
+  reads everything and stays when the key goes. **A reader key doesn't count.** It signs nothing, reads what the key that
+  added it reads already, and goes with that key (`READER_KEYS_BY`), so a thief of the everyday key gains nothing by one.
+  Counting it would cost the person instead: the app adds them by itself for notices, for the network's link and for its
+  halo, with nobody there to check, and a device that is no guard would silently go without.
+- **Ending an agent counts and pausing it doesn't** (`Revoke`, `Pause`): nobody brings one back that was ended, while a
+  pause is what stops one in a hurry, from whichever device is at hand.
 - **Taking a key off** (`rules::remove_key`): any key takes itself off; a guard takes off any key that is none, at once;
   among guards the order they came in decides, as it does for keys without them. A key that comes back is no guard
   until it is made one again, since its row goes with it.

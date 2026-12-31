@@ -6,7 +6,7 @@ use view::{Div, FontWeight, Stateful};
 
 use super::lines::{day, head, row};
 use crate::invites::{
-    COPY, DeviceInviting, GiveBy, InvitePart, Lasts, MadeInvite, Next, Presentation,
+    COPY, DeviceInviting, GiveBy, InvitePart, Lasts, MadeInvite, Next, Presentation, WaitingInvite,
 };
 use crate::roster::Invitation;
 use crate::{Members, Page, words};
@@ -257,6 +257,9 @@ fn device_invite(
             .children(problem)
             .child(actions);
     }
+    if let Some(waiting) = &device.waiting {
+        return waiting_invite(waiting, cx, ladder, theme);
+    }
     let names = view.computers.mint(&view.chain, &[halo_role::link::MEET]);
     let elsewhere = meeting_view::ui::elsewhere(&view.meeting, (network, names), ladder, theme, cx)
         .map(|elsewhere| elsewhere.py(space::XL));
@@ -286,6 +289,31 @@ fn device_invite(
         .children(problem)
         .children(failed)
         .children(elsewhere)
+}
+
+/// What stands in the card while another device of the person's is asked for the invite, and the press that
+/// asks for a new one, for whoever declined it there.
+fn waiting_invite(
+    waiting: &WaitingInvite,
+    cx: &mut Context<Members>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let words = format!("{} {}", waiting.said, say!(invite_shows_here_once_approved));
+    let words = said("invites/device/waiting", &words, ladder, theme);
+    let again = cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| v.another_invite(cx));
+    let again = design::button(
+        "invites/device/new",
+        say!(make_new_invite),
+        ladder,
+        theme,
+        again,
+    )
+    .kind(design::Kind::Quiet)
+    .flush();
+    column("invites/device")
+        .child(design::announced(words.text_color(theme.foreground)))
+        .child(div().flex().child(again))
 }
 
 /// Whether an invite that works until then lets nobody in any more, by the chain's time.

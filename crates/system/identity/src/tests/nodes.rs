@@ -280,7 +280,7 @@ fn made_by(store: &MockHost, maker: &[u8], owner: Option<u64>) -> Option<(u64, b
     made
 }
 
-fn invite_stands(store: &MockHost) -> Option<u64> {
+pub(super) fn invite_stands(store: &MockHost) -> Option<u64> {
     let asked = Query::Invite {
         key: INVITE.to_vec(),
     };

@@ -188,6 +188,7 @@ impl Nodes {
         self.voting.confirming.clear();
         self.read_voices(cx);
         self.read_computers(cx);
+        self.read_guards(cx);
         self.pane_moved(cx);
         cx.notify();
     }

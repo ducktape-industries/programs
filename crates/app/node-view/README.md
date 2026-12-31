@@ -149,6 +149,9 @@ opening it makes an invite. The page finds out where a computer can reach the ne
 secret. It says whose computer this will be before the reader presses Make invite. That press sends `InviteNode`
 straight to the program the page follows for identity. Ducktape asks before signing it. Only after it lands is there
 a line to copy. The first computer to use the secret becomes the reader's at once. No person can join by this line.
+Where the reader's account has guards (identity's `Guards`) and this device signs with none of them, the app would ask for
+the invite on one that does, and identity answers its line to the device that signs. So in place of the press the page
+says to make the invite there, and nothing is sent.
 
 `ducktape invite-computer` makes the same line. With no secret of their own, as when an agent sends `InviteNode`,
 identity answers a public line. A browser that answers `invite_unsupported` to `invite.device` uses that way too.

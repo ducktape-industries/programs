@@ -6,7 +6,7 @@ use crate::ReaderKey;
 
 const READER: &[u8] = b"alice-reader-key";
 
-fn add_reader(account: u64, key: &[u8]) -> Op {
+pub(super) fn add_reader(account: u64, key: &[u8]) -> Op {
     Op::AddReaderKey {
         account,
         scheme: Scheme::Ed25519,
@@ -15,7 +15,7 @@ fn add_reader(account: u64, key: &[u8]) -> Op {
     }
 }
 
-fn reads_as(store: &MockHost, key: &[u8]) -> Result<Option<u64>, ::program::Error> {
+pub(super) fn reads_as(store: &MockHost, key: &[u8]) -> Result<Option<u64>, ::program::Error> {
     let asked = Query::ReadsAs { key: key.to_vec() };
     match Identity::query(&store.query(env(Origin::Root, None, 100)), asked)? {
         Reply::Number(number) => Ok(number),

@@ -84,12 +84,12 @@
     "{check}로 승인"
   ],
   "approving_takes_your_check": [
-    "Each of these takes your {check}: approving, adding a device, letting somebody or an app onto your computer, handing over what is yours, changing a team, sharing a secret and changing an app.",
-    "다음 작업을 할 때마다 {check}로 본인 확인을 합니다: 요청 승인, 기기 추가, 컴퓨터 접근 허용(사람 또는 앱), 소유권 이전, 팀 변경, 비밀 정보 공유, 앱 변경."
+    "Each of these takes your {check}: approving, inviting somebody or a computer, adding a device, letting somebody or an app onto your computer, handing over what is yours, changing a team, sharing a secret, changing an app, publishing one to other networks and stopping an agent for good.",
+    "다음 작업을 할 때마다 {check}로 본인 확인을 합니다: 요청 승인, 사람 또는 컴퓨터 초대, 기기 추가, 컴퓨터 접근 허용(사람 또는 앱), 소유권 이전, 팀 변경, 비밀 정보 공유, 앱 변경, 다른 네트워크에 앱 배포, 에이전트 영구 중지."
   ],
   "approving_would_take_your_check": [
-    "Each of these would take your {check}: approving, adding a device, letting somebody or an app onto your computer, handing over what is yours, changing a team, sharing a secret and changing an app. Nobody could do any of it as you with your device unlocked, or with a copy of its key.",
-    "이 설정을 켜면 다음 작업을 할 때마다 {check}로 본인 확인을 합니다: 요청 승인, 기기 추가, 컴퓨터 접근 허용(사람 또는 앱), 소유권 이전, 팀 변경, 비밀 정보 공유, 앱 변경. 잠금이 풀린 기기나 복사한 키만으로는 다른 사람이 이 작업을 대신할 수 없습니다."
+    "Each of these would take your {check}: approving, inviting somebody or a computer, adding a device, letting somebody or an app onto your computer, handing over what is yours, changing a team, sharing a secret, changing an app, publishing one to other networks and stopping an agent for good. Nobody could do any of it as you with your device unlocked, or with a copy of its key.",
+    "이 설정을 켜면 다음 작업을 할 때마다 {check}로 본인 확인을 합니다: 요청 승인, 사람 또는 컴퓨터 초대, 기기 추가, 컴퓨터 접근 허용(사람 또는 앱), 소유권 이전, 팀 변경, 비밀 정보 공유, 앱 변경, 다른 네트워크에 앱 배포, 에이전트 영구 중지. 잠금이 풀린 기기나 복사한 키만으로는 다른 사람이 이 작업을 대신할 수 없습니다."
   ],
   "ask_me_about_name": [
     "Ask me again about what {name} asks",
@@ -211,6 +211,10 @@
     "Invite a person or a device",
     "사람이나 기기 초대하기"
   ],
+  "invite_shows_here_once_approved": [
+    "The invite shows here once you approve it.",
+    "승인하면 초대가 여기에 표시됩니다."
+  ],
   "invite_someone": [
     "Invite someone…",
     "사람 초대…"
@@ -270,6 +274,10 @@
   "make_invite": [
     "Make invite",
     "초대 만들기"
+  ],
+  "make_new_invite": [
+    "Make a new invite",
+    "새 초대 만들기"
   ],
   "make_recovery_words": [
     "Make recovery words",
