@@ -24,7 +24,7 @@ pub fn kinds() -> [(&'static str, Kind); 5] {
                 media: "image/".to_owned(),
             },
         ),
-        ("bio", Kind::Text),
+        (BIO, Kind::Text),
         (REPORTS, Kind::Text),
         (LINKS, Kind::Text),
         (PUBLISHER, Kind::Text),

@@ -125,7 +125,7 @@ pub(super) fn unread(id: &'static str, words: String, theme: &Theme) -> Stateful
 pub(super) enum Elsewhere {
     Software,
     NetworkSettings,
-    /// Network settings, from beside what they hold back.
+    /// About this network, from beside what they hold back.
     WhatHoldsItBack,
     /// Where the network's files are kept.
     Storage,

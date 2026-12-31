@@ -1,11 +1,13 @@
 //! Each setting's value as the list shows it, the vote a press or an entry starts, and what comes of
 //! it once enough validators agree, or why none can be started.
 use valset::{Motion, NextBlockTime, Op, QueryPolicy, Setting as Voted, Valset};
-use view::methods::{Lead, Query, Submit, refusal};
+use view::methods::{Lead, Query, ShareText, Submit, refusal};
 use view::wire;
 
 use super::host::*;
 
+const SHARE: &str = "network-link-share";
+const BACK: &str = "network-pane-page-back";
 const START: &str = "network-start";
 const CHANGES_AT: &str = "Changes at 3:40 PM";
 const YOURS: &str = "This waits for your approval.";
@@ -23,7 +25,7 @@ fn waiting(motion: &Motion, voters: &[usize]) -> Net {
 }
 
 #[test]
-fn every_setting_stands_in_the_list_with_its_value() {
+fn the_page_shows_the_values_it_knows_and_leaves_the_others_to_their_own_screens() {
     let cx = settings(Net {
         keepers: KEEPERS,
         ..Net::default()
@@ -31,17 +33,23 @@ fn every_setting_stands_in_the_list_with_its_value() {
     reads(
         &cx,
         &[
-            "Network settings",
-            "5 validators · 11 computers · you are one of those who approve changes",
+            "wasabi",
+            "wasabi-725bcad1",
+            "A club for cooks",
+            "Members",
+            "6, and 2 agents",
+            "Nodes",
+            "11",
+            "Operations",
+            "Nothing waiting",
             "New computers",
             "By invite",
             "Computer limit",
             "16",
             "Reading",
             "Anyone",
-            "Network link",
-            "How it is found from anywhere",
-            "None yet",
+            "Reached from anywhere",
+            "Not yet",
             "Save interval",
             "1 second",
             "Work limits",
@@ -50,7 +58,7 @@ fn every_setting_stands_in_the_list_with_its_value() {
             "1,024 MB",
             "Web access",
             "Updates from",
-            "Logo",
+            "Logo and introduction",
         ],
     );
     assert!(!cx.has_text(say!(in_vote)), "{:?}", cx.texts());
@@ -68,6 +76,16 @@ fn a_setting_another_program_keeps_is_changed_on_the_screen_of_whichever_fills_i
                 touch,
                 ..Net::default()
             });
+            for value in ["On", "No network", "Edit"] {
+                assert!(!cx.has_text(value));
+            }
+            let asks = cx.host().requests::<view::methods::NamedQuery>();
+            let to_keepers = asks
+                .iter()
+                .filter(|ask| KEEPERS.iter().any(|(_, program)| ask.target == *program));
+            let public = cx.host().requests::<Query<profile_trait::Asked>>();
+            assert!(!public.is_empty());
+            assert_eq!(to_keepers.count(), public.len());
             press(&mut cx, setting);
             let framed = format!("network-{setting}");
             let Some(wire::Node::Embed { link, .. }) = cx.find(&framed) else {
@@ -148,38 +166,74 @@ fn what_the_readers_app_says_leads_here_stands_to_scan_and_to_copy() {
                 reading,
                 ..Net::default()
             });
-            assert_eq!(under(&cx, "Network link")[0], to);
-            press(&mut cx, "short-link");
+            reads(&cx, &[to]);
             assert!(cx.find("network-link-code").is_some(), "{:?}", cx.texts());
             assert_eq!(copied(&mut cx, "network-link-copy"), to);
             reads(&cx, &[does]);
+            assert!(cx.host().requests::<ShareText>().is_empty());
+            if touch {
+                cx.host().handle::<ShareText>(|_| Ok(()));
+                press(&mut cx, SHARE);
+                assert_eq!(cx.host().requests::<ShareText>(), [to]);
+            } else {
+                has_none(&cx, &[SHARE]);
+            }
+            press(&mut cx, "short-link");
+            has_none(&cx, &["network-link-copy", "network-link-code", SHARE]);
         }
     }
 }
 
 #[test]
+fn a_phone_offers_share_only_if_the_app_does_and_says_when_it_refuses() {
+    let mut cx = settings(Net {
+        touch: true,
+        lead: by_its_link(),
+        without_share: true,
+        ..Net::default()
+    });
+    has_none(&cx, &[SHARE]);
+    assert_eq!(copied(&mut cx, "network-link-copy"), LINK);
+    let mut cx = settings(Net {
+        touch: true,
+        lead: by_its_link(),
+        ..Net::default()
+    });
+    cx.host()
+        .refuse::<ShareText>("needs_gesture", "Press again.");
+    press(&mut cx, SHARE);
+    assert_eq!(cx.answers(), [(1, say!(could_not_share))]);
+}
+
+#[test]
 fn a_network_that_nothing_leads_to_says_what_still_works() {
-    let mut cx = settings(Net::default());
-    press(&mut cx, "short-link");
+    let mut cx = settings(Net {
+        touch: true,
+        ..Net::default()
+    });
+
     let still = say!(yours_and_invited_still_get_in);
     reads(&cx, &["wasabi has no link yet", still]);
-    has_none(&cx, &["network-link-code", "network-link-copy"]);
+    has_none(&cx, &["network-link-code", "network-link-copy", SHARE]);
+    press(&mut cx, "network-give-link");
+    assert_eq!(visited(&cx), "duck://wasabi-725bcad1/halo/meet");
 }
 
 #[test]
 fn under_an_app_that_does_not_say_what_leads_here_nothing_is_claimed_of_the_link() {
-    let mut cx = settings(Net {
+    let cx = settings(Net {
         lead: None,
         ..Net::default()
     });
     assert!(!cx.has_text(say!(none_yet)), "{:?}", cx.texts());
-    press(&mut cx, "short-link");
+
     has_none(
         &cx,
         &[
             "network-link-title",
             "network-link-code",
             "network-link-copy",
+            SHARE,
         ],
     );
 }
@@ -243,7 +297,6 @@ fn a_press_starts_a_vote_and_the_setting_changes_once_enough_validators_agree() 
     reads(
         &cx,
         &[
-            say!(in_vote),
             "Save interval: 0.5 seconds",
             "0 of 4 approved",
             YOURS,
@@ -320,10 +373,12 @@ fn a_time_a_setting_changes_at_moves_with_blocks_that_come_late() {
 #[test]
 fn the_only_validator_approves_what_they_started_too() {
     let (mut cx, held) = settings_on_chain(Net::alone());
+    press(&mut cx, "network-to-votes");
     reads(
         &cx,
         &["1 validator · 3 computers · you approve its changes"],
     );
+    press(&mut cx, "network-to-settings");
     press(&mut cx, "new-computers");
     press(&mut cx, "network-door-open");
     let motion = Motion::Door { open: true };
@@ -337,6 +392,7 @@ fn the_only_validator_approves_what_they_started_too() {
 fn a_vote_that_is_open_leads_to_its_own_page_and_keeps_no_one_from_proposing_another_value() {
     let minute = seconds(60_000);
     let mut cx = settings(waiting(&minute, &[1]));
+    reads(&cx, &[say!(in_vote), "1 waiting"]);
     press(&mut cx, "block-time");
     reads(
         &cx,
@@ -409,6 +465,7 @@ fn who_joins_and_who_reads_are_each_turned_by_a_press() {
         asked.push(ask(motion));
         assert_eq!(sent(&cx), asked);
         reads(&cx, &[reads_now]);
+        press(&mut cx, BACK);
     }
 }
 
@@ -425,6 +482,7 @@ fn a_network_only_its_people_read_says_what_stays_open_and_takes_computers_by_in
         &cx,
         &["Only people here", read, "Still open to people here"],
     );
+    press(&mut cx, BACK);
     press(&mut cx, "new-computers");
     reads(&cx, &["By invite"]);
     has_none(&cx, &["network-door-open", "network-door-shut"]);
@@ -471,6 +529,7 @@ fn the_most_computers_and_the_work_limits_take_what_is_entered() {
     press(&mut cx, "computer-limit");
     enter(&mut cx, "network-members", "40");
     press(&mut cx, START);
+    press(&mut cx, BACK);
     press(&mut cx, "work-limits");
     has_none(&cx, &["network-no-limits"]);
     enter(&mut cx, "network-run-work", "900");
@@ -534,7 +593,7 @@ fn a_row_says_what_one_run_may_use_and_its_page_what_a_block_may_too() {
     assert_eq!(under(&cx, "Work limits")[0], short);
     assert!(!cx.has_text(whole), "{:?}", cx.texts());
     press(&mut cx, "work-limits");
-    assert_eq!(under(&cx, "Work limits")[0], short);
+    assert!(!cx.has_text(short));
     reads(&cx, &[whole]);
 }
 
@@ -577,6 +636,7 @@ fn what_cannot_be_read_as_a_value_is_said_and_not_sent() {
         enter(&mut cx, id, text);
         press(&mut cx, START);
         reads(&cx, &[says]);
+        press(&mut cx, BACK);
     }
     assert!(sent(&cx).is_empty());
 }
@@ -592,9 +652,11 @@ fn a_setting_whose_rules_have_not_begun_says_what_it_waits_for() {
         press(&mut cx, row);
         reads(&cx, &[waits]);
         has_none(&cx, &[START]);
+        press(&mut cx, "network-to-software");
+        assert!(visited(&cx).ends_with("/software"));
+        press(&mut cx, BACK);
     }
-    press(&mut cx, "network-to-software");
-    assert!(visited(&cx).ends_with("/software"));
+
     press(&mut cx, "new-computers");
     assert!(cx.find("network-door-open").is_some(), "{:?}", cx.texts());
 }
@@ -613,6 +675,7 @@ fn a_valset_too_old_to_say_leaves_what_it_can_say() {
     press(&mut cx, "block-time");
     let first = "The part of this network that counts approvals is from before this could be changed. Update Operations in Software first.";
     reads(&cx, &[first]);
+    press(&mut cx, BACK);
     press(&mut cx, "new-computers");
     for id in ["network-door-open", "network-door-shut"] {
         assert!(cx.find(id).is_some(), "{id}: {:?}", cx.texts());
@@ -625,7 +688,9 @@ fn whoever_has_an_account_starts_a_vote_and_a_reader_without_one_is_told_who_can
         voices: 0,
         ..Net::default()
     });
+    press(&mut cx, "network-to-votes");
     reads(&cx, &["5 validators · 11 computers"]);
+    press(&mut cx, "network-to-settings");
     press(&mut cx, "new-computers");
     press(&mut cx, "network-door-open");
     assert_eq!(sent(&cx), [ask(Motion::Door { open: true })]);
@@ -642,23 +707,26 @@ fn whoever_has_an_account_starts_a_vote_and_a_reader_without_one_is_told_who_can
             &["Only someone with an account here can ask for this."],
         );
         has_none(&cx, &["network-door-open", "network-seconds", START]);
+        press(&mut cx, BACK);
     }
 }
 
 #[test]
-fn a_phone_opens_a_setting_on_a_page_of_its_own() {
-    let mut cx = settings(Net {
-        touch: true,
-        ..Net::alone()
-    });
-    has_none(&cx, &["network-pane-page"]);
-    press(&mut cx, "new-computers");
-    assert!(cx.find("network-pane-page").is_some(), "{:?}", cx.texts());
-    let texts = cx.texts();
-    let named = texts.iter().filter(|text| *text == "New computers");
-    assert_eq!(named.count(), 1, "its head alone names it: {texts:?}");
-    press(&mut cx, "network-door-open");
-    assert_eq!(sent(&cx), [ask(Motion::Door { open: true })]);
+fn a_setting_gets_a_page_of_its_own_on_both_screens() {
+    for touch in [true, false] {
+        let mut cx = settings(Net {
+            touch,
+            ..Net::alone()
+        });
+        has_none(&cx, &["network-pane-page"]);
+        press(&mut cx, "new-computers");
+        assert!(cx.find("network-pane-page").is_some(), "{:?}", cx.texts());
+        let texts = cx.texts();
+        let named = texts.iter().filter(|text| *text == "New computers");
+        assert_eq!(named.count(), 1, "its head alone names it: {texts:?}");
+        press(&mut cx, "network-door-open");
+        assert_eq!(sent(&cx), [ask(Motion::Door { open: true })]);
+    }
 }
 
 #[test]

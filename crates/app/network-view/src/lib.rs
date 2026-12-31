@@ -1,5 +1,5 @@
-//! Operations: the votes that are open on a network, and Network settings, what has one value for the
-//! whole of it and what starts a vote to change one (README).
+//! The network page and Operations: what the network is, how to join it, the settings shared by
+//! everyone here and the votes that can change them.
 
 #[macro_use(say)]
 extern crate view as _;
@@ -14,7 +14,7 @@ use view::methods::{
 };
 use view::prelude::*;
 
-mod logo;
+mod about;
 mod network;
 mod passed;
 mod setting;
@@ -77,7 +77,9 @@ pub struct Operations {
     #[serde(skip)]
     roles: Reread<abi::Roles>,
     #[serde(skip)]
-    has_a_logo: Reread<Option<bool>>,
+    about: about::About,
+    #[serde(skip)]
+    device: about::Device,
     #[serde(skip)]
     whose: view::Whose,
     #[serde(skip)]
@@ -126,13 +128,13 @@ impl View for Operations {
     const GROUP: &'static str = crate::sentences::monitor.english();
     const PLACES: &'static [view::Place] = &[view::Place {
         route: SETTINGS_ROUTE,
-        icon: "icons/settings.svg",
+        icon: "icons/info.svg",
         name: crate::sentences::network_settings.english(),
     }];
     const MENUS: &'static [view::MenuRow] = &[view::MenuRow {
         menu: view::Menu::Network,
         route: SETTINGS_ROUTE,
-        icon: "icons/sliders-horizontal.svg",
+        icon: "icons/info.svg",
         name: crate::sentences::network_settings.english(),
         about: "",
     }];
@@ -151,6 +153,7 @@ impl View for Operations {
         if !self.opened {
             self.vote = None;
         }
+        Self::ask_device(cx);
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.session_changed(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
@@ -196,7 +199,7 @@ impl Operations {
         self.read_network(cx);
         self.read_roles(cx);
         if self.screen == Screen::Settings {
-            self.read_logo(cx);
+            self.read_about(cx);
         }
     }
 
@@ -218,15 +221,6 @@ impl Operations {
                 async move { votes::filled(&host).await }
             },
             Self::read_roles,
-        );
-    }
-
-    fn read_logo(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.has_a_logo,
-            |_, reading| logo::read(reading.host()),
-            Self::read_logo,
         );
     }
 
@@ -257,6 +251,7 @@ impl Operations {
                 opened: self.opened,
                 visits: std::mem::take(&mut self.visits),
                 offers_nodes: self.offers_nodes,
+                device: std::mem::take(&mut self.device),
                 whose: std::mem::take(&mut self.whose),
                 ..Self::default()
             };
@@ -334,11 +329,14 @@ impl Operations {
     }
 
     fn show(&mut self, screen: Screen, cx: &mut Context<Self>) {
-        let comes_to_the_settings = screen != self.screen && screen == Screen::Settings;
+        let changed = screen != self.screen;
         self.screen = screen;
         self.opened = false;
-        if comes_to_the_settings {
-            self.read_logo(cx);
+        if changed {
+            match screen {
+                Screen::Settings => self.read_about(cx),
+                Screen::Votes => self.about = about::About::default(),
+            }
         }
         cx.notify();
     }
@@ -389,10 +387,7 @@ impl Operations {
                 let first = first.map(|vote| vote.open.id.clone());
                 self.vote.clone().or(first).map(Place::Vote)
             }
-            Screen::Settings => {
-                let picked = self.setting.filter(|setting| self.has(*setting));
-                Some(Place::Setting(picked.unwrap_or(Setting::Door)))
-            }
+            Screen::Settings => Some(Place::Setting(self.setting.unwrap_or(Setting::Door))),
         }
     }
 
@@ -437,7 +432,7 @@ impl Operations {
 
     /// Beside the list a picked row only turns the pane; on a page of its own it is a visit.
     fn select(&mut self, place: Place, cx: &mut Context<Self>) {
-        let is_beside = !design::one_page(design::widths::SIDE, cx);
+        let is_beside = self.screen == Screen::Votes && !design::one_page(design::widths::SIDE, cx);
         if is_beside {
             self.visits.replaces();
         }
@@ -462,7 +457,7 @@ impl Operations {
         match self.visits.pops(1) {
             true => {
                 self.back(cx);
-                ui::gives_the_list_the_keys(window);
+                ui::return_the_keys(window);
             }
             false => self.visits.back(cx),
         }
@@ -472,7 +467,7 @@ impl Operations {
     fn step_under(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.visits.steps_under();
         self.back(cx);
-        ui::gives_the_list_the_keys(window);
+        ui::return_the_keys(window);
     }
 
     fn ask_for_what_is_entered(

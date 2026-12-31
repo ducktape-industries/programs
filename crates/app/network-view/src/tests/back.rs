@@ -109,17 +109,20 @@ fn a_setting_the_window_returns_to_is_shown_again_and_so_is_the_list() {
         assert_eq!(cx.find(PAGE).is_some(), shown, "{place}");
         assert_eq!(cx.back_handler(), None, "{place}: the window's to leave");
     }
-    reads(&cx, &["Network settings"]);
+    reads(&cx, &["wasabi-725bcad1"]);
 }
 
 #[test]
-fn beside_the_list_a_picked_row_and_the_other_screen_are_the_visit_that_stands() {
+fn a_setting_is_a_visit_even_where_operations_shows_a_vote_beside_its_list() {
     let mut cx = a_link_opens_the_vote(false);
     press(&mut cx, "network-to-settings");
     press(&mut cx, "block-time");
     let kept = |place: &str| Navigation::Replace(place.into());
-    let stood = [visit(&vote()), kept(""), kept("settings/block-time")];
+    let stood = [visit(&vote()), kept(""), visit("settings/block-time")];
     assert_eq!(steps(&cx), stood);
+    press(&mut cx, BACK);
+    reads(&cx, &["wasabi-725bcad1"]);
+    assert_eq!(steps(&cx).last(), Some(&kept("")));
 }
 
 fn pages_told(cx: &TestAppContext) -> Vec<String> {
@@ -184,7 +187,7 @@ fn new_code_leaves_the_reader_on_the_setting_or_the_vote_they_stood_on() {
         ..Net::alone()
     });
     is_redeployed(&mut cx);
-    reads(&cx, &["Network settings"]);
+    reads(&cx, &["wasabi-725bcad1"]);
     has_none(&cx, &[PAGE]);
     press(&mut cx, "block-time");
     is_redeployed(&mut cx);

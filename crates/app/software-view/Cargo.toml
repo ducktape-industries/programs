@@ -31,7 +31,7 @@ program = { path = "../../sdk/program" }
 # the part of an app that runs on a node: what its code asks for there that the network does not allow it
 # yet, and the vote that does
 computers-view = { path = "../../sdk/computers-view" }
-# mints the links to an open vote and to Network settings
+# mints the links to an open vote and to About this network
 ducklink = { workspace = true }
 futures.workspace = true
 # whoever says what runs, takes the votes, places apps on computers and lets linked networks in

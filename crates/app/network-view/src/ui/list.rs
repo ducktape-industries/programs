@@ -112,15 +112,17 @@ fn row(
         .children(status);
     let words = design::row_words(head)
         .min_w(px(0.))
-        .child(design::row_caption(shown.note, ladder, theme));
+        .when(!is_setting, |row| {
+            row.child(design::row_caption(shown.note, ladder, theme))
+        });
     let icon = shown.icon;
     let lead = icon.map(|icon| design::icon(icon, ladder.icon_row).text_color(theme.muted));
     let row = design::row(ElementId::Name(key.into()), ladder, theme)
-        .min_h(ladder.row_tall)
+        .when(!is_setting, |row| row.min_h(ladder.row_tall).items_start())
         .flex_none()
-        .items_start()
         .children(lead.map(design::lead))
-        .child(words);
+        .child(words)
+        .when(is_setting, |row| row.child(design::chevron(ladder, theme)));
     let row = design::pressed(row, ladder)
         .when(is_picked, |row| row.bg(theme.accent_soft))
         .aria_label(heard)
@@ -143,7 +145,11 @@ pub fn side(
         .position(|place| Some(place) == stands.as_ref());
     let is_beside = chosen.is_some();
     let (moved, pressed) = (places.clone(), places);
-    let list = design::composite(ID, Role::ListBox, super::title(on.view))
+    let name = match on.view.screen {
+        crate::Screen::Votes => say!(operations),
+        crate::Screen::Settings => say!(settings_list),
+    };
+    let list = design::composite(ID, Role::ListBox, name)
         .active(active.unwrap_or_default(), moved.len())
         .on_move(
             cx.processor(move |view: &mut Operations, index: usize, _, cx| {
@@ -178,6 +184,8 @@ pub fn side(
         .id("network-side")
         .flex()
         .flex_col()
-        .overflow_y_scroll()
+        .when(on.view.screen == crate::Screen::Votes, |side| {
+            side.overflow_y_scroll()
+        })
         .child(list)
 }

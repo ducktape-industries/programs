@@ -138,7 +138,7 @@ What people see of all this is on the Software page, which updates' guide links 
 
 ## Links
 
-- `duck://example-0a1b2c3d/valset/settings` opens Network settings, where Updates from stands: whose new versions this
+- `duck://example-0a1b2c3d/valset/settings` opens **About this network**, where **Updates from** shows whose new versions this
   network takes and whether they install by themselves, each with the button that asks for the vote that changes it. Send
   it to a person who wants to look or change that themselves.
 
@@ -754,7 +754,7 @@ the code before it.
 
 ## On a screen
 
-`release-view` is release's screen, **Updates from**, which Network settings frames for whichever program fills release's role.
+`release-view` is release's screen, **Updates from**, which **About this network** frames for whichever program fills release's role.
 It asks and tells release by the name it runs under (crates/sdk/releaser). It has a line for each network release could
 follow (`Followable`), follows, or will follow once there is a link to it (`Wanted`), as a founded network's first one:
 

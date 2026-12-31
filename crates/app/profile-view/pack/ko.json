@@ -39,6 +39,10 @@
     "Everyone on this network will see the letter {letter} in its place.",
     "이 네트워크의 모든 사람에게 로고 대신 {letter, particle, 이/가} 표시됩니다."
   ],
+  "introduction": [
+    "Introduction",
+    "네트워크 소개"
+  ],
   "keep": [
     "Keep",
     "그대로 두기"
@@ -64,8 +68,8 @@
     "{name}에 로고가 없어 대신 {letter, particle, 이/가} 표시됩니다"
   ],
   "network_logo": [
-    "Network logo",
-    "네트워크 로고"
+    "Logo and introduction",
+    "로고와 소개"
   ],
   "network_profile": [
     "Network profile",
@@ -91,6 +95,14 @@
     "Remove the network logo",
     "네트워크 로고 지우기"
   ],
+  "save": [
+    "Save",
+    "저장"
+  ],
+  "saved": [
+    "Introduction saved.",
+    "소개를 저장했습니다."
+  ],
   "saving": [
     "Saving",
     "저장하는 중"
@@ -107,8 +119,12 @@
     "Uploading",
     "올리는 중"
   ],
+  "what_is_this_network_for": [
+    "What is this network for?",
+    "어떤 네트워크인가요?"
+  ],
   "what_it_is": [
-    "See this network’s logo. Owners can change or remove it.",
-    "네트워크 로고를 확인합니다. 소유자는 로고를 바꾸거나 지울 수 있습니다."
+    "See the network’s logo and introduction. Owners can edit both.",
+    "네트워크 로고와 소개를 확인합니다. 소유자는 둘 다 바꿀 수 있습니다."
   ]
 }

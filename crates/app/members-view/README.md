@@ -95,9 +95,11 @@ new member can read even what was shared before they joined. It leaves this out 
 Ducktape”). Neither goes in the code or the copy: Ducktape opens the link on its own.
 
 The link preview shows only the kind of link, never any of its contents. Copy invite link copies
-the whole link, even if it is too long for a QR code. Withdraw invite ends it and disables Copy while
-the write is out. Invite someone else returns to the lifetime choice. Closing the card drops its secret and
-its pending reads. Even if a write lands after the card closed, its code never appears in a later card.
+the whole link, even if it is too long for a QR code. A phone listing `host.share_text` offers Share
+beside Copy. Only that press gives the phone’s chooser the same whole invite, never the shortened preview.
+The view gets no recipient or delivery report. Withdraw invite disables both actions while the write is out.
+Invite someone else returns to the lifetime choice. Closing the card drops its secret and its pending
+reads. Even if a write lands after the card closed, its code never appears in a later card.
 The code goes once identity's `UnusedInvite` query answers none, which is a device having come in
 with it or a withdraw elsewhere, or once the chain's time (`ChainHeads`) is past its end: identity goes on
 answering one that ran out, so the card never says of it that somebody came in.

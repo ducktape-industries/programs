@@ -1,4 +1,4 @@
-//! The logo and what may be done with it, under whatever head the screen has.
+//! The logo and introduction, and the controls their owners see.
 use view::design::{Kind, Ladder, space};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -17,26 +17,40 @@ impl Logo {
     fn body(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let page = div()
             .id("logo")
+            .w_full()
             .relative()
             .flex()
             .flex_col()
             .items_start()
             .gap(space::BLOCK)
             .child(self.results.told(cx));
-        let error = self.shown.failed().or_else(|| self.access.failed());
+        let error = self
+            .shown
+            .failed()
+            .or(self.shown.refused())
+            .or(self.access.failed())
+            .or(self.access.refused());
         if let Some(error) = error {
             let retry = cx.listener(|editor, _: &ClickEvent, _, cx| editor.read_again(cx));
             let words = design::sentence(error);
             let refused = design::refused("profile", words, ladder, theme, retry);
             return page.child(refused.px_0());
         }
-        let (Some(logo), Some(access)) = (self.shown.ready(), self.access.ready()) else {
+        let (Some(shown), Some(permissions)) = (self.shown.ready(), self.access.ready()) else {
             let tile = design::placeholder::bar(theme.surface_raised).size(ladder.control * 2.);
             let tile = div().child(tile);
             let id = "profile-loading";
             return page.child(design::placeholder::region(id, say!(reading_logo), tile));
         };
-        if *access == Access::Unsupported {
+        let owner = matches!(permissions.access, Access::Membership { member: true, .. });
+        let page = match (permissions.bio, owner) {
+            (true, true) => page.child(self.introduction(&shown.bio, ladder, theme, cx)),
+            (true, false) => page.child(div().child(shown.bio.clone())),
+            _ => page,
+        };
+        let logo = &shown.logo;
+        let access = &permissions.access;
+        if !permissions.logo {
             return page.child(design::quiet(say!(this_network_does_not_support), theme));
         }
         let tile = div()
@@ -82,7 +96,7 @@ impl Logo {
         if *access == Access::Unowned {
             return page.child(design::quiet(say!(nobody_may_change_logo_yet), theme));
         }
-        if !matches!(access, Access::Membership { member: true, .. }) {
+        if !owner {
             return page.child(design::quiet(say!(only_networks_owners_can_change), theme));
         }
         let row = div().flex().flex_wrap().gap(space::SM);

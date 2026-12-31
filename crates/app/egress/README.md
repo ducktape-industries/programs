@@ -131,7 +131,7 @@ A request stays open for as long as the other side takes. It ends early when its
 
 ## Links
 
-- `duck://example-0a1b2c3d/valset/settings` opens Network settings, where Web access stands with what is on now and the button that asks for the vote that turns it. Send it to a person who wants agents here to read the web, or not to. A request itself has no screen: how one went is in the answer to `request`.
+- `duck://example-0a1b2c3d/valset/settings` opens **About this network**, where **Web access** opens the screen that shows what is on now and the button that asks for the vote that turns it. Send it to a person who wants agents here to read the web, or not to. A request itself has no screen: how one went is in the answer to `request`.
 
 # Inside egress
 
@@ -151,7 +151,7 @@ Who owns a service is ownership's record of its row (`service/<name>`), so an ow
 
 A new network has the public web from its first block: egress chooses `Servers` `Anyone` for `http` as it starts, and its code states `http` among the grants a node may hand it (`Program::REQUIRES`, optional, since a node whose owner keeps `http` back still serves the rest). Either `Servers` or `Assign` replaces the other, so one vote is enough whatever stood before. An `Endpoint` for `http` is refused, naming `Servers`, so the switch has one owner.
 
-`egress-view` is egress's screen of it, **Web access**, which Network settings frames for whichever program fills the role `egress`:
+`egress-view` is egress's screen of it, **Web access**, which **About this network** frames for whichever program fills the role `egress`:
 
 - On where a node serves `http` now (`ServingPage`); its press asks for `Servers` `Nobody`.
 - On with no computer that answers, where `Servers` names someone and halo offers egress `http` but no node serves it, an owner's own node that takes no one else's requests among them.

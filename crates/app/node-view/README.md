@@ -9,7 +9,7 @@ header names the view, how many validators are in sync, the residents and the bl
 
 The view rides halo, the program of a network's computers, and is about computers alone. It asks halo by its
 whole contract and everybody else by the role they fill (crates/roles). What the whole network agrees on is in
-Network settings, a screen of Operations (crates/app/network-view) that also shows the votes that are open, and
+**About this network**, a screen of Operations (crates/app/network-view) that also shows the votes that are open, and
 the network's pane says so; where a device meets the network from elsewhere is here, since halo keeps it. What
 the computers run and what is new for them is in Software (crates/app/software-view), and where the contents of
 the network's files are is in Storage (crates/app/storage-view).
@@ -413,7 +413,7 @@ Once there are enough, the network's own pane says so to a reader who votes (`ui
 all that are to be validators have to be on before the first vote. A computer that caught up once is
 counted though it has been off for months, so beside the count the pane says how many of them the connected
 node reaches now, and nothing where that node can't tell of each. Where the network can have no more validators
-yet, since no memory limit is voted, that stands in place of both, with the way to Network settings.
+yet, since no memory limit is voted, that stands in place of both, with the way to **About this network**.
 
 ### A computer voted in
 

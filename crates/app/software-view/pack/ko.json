@@ -828,8 +828,8 @@
     "Core 열기"
   ],
   "open_network_settings": [
-    "Open Network settings",
-    "네트워크 설정 열기"
+    "About this network",
+    "이 네트워크 보기"
   ],
   "part_of_this_app_runs": [
     "Part of this app runs on a node, one of the computers that hold this network. There it asks to:",

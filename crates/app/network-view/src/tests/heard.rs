@@ -36,17 +36,35 @@ fn moves(cx: &mut TestAppContext, key: &str) {
 }
 
 #[test]
-fn the_list_is_one_stop_and_an_arrow_shows_the_next_setting_beside_it() {
+fn the_list_is_one_stop_arrows_point_and_enter_opens_the_setting() {
     let mut cx = settings(Net::default());
     assert_eq!(cx.interactivity(LIST).role, Some(Role::ListBox));
+    assert_eq!(named(&cx, LIST), "Settings");
     cx.simulate_focus(LIST);
     assert!(is_met(&cx, "new-computers"));
     moves(&mut cx, "down");
     assert!(is_met(&cx, "computer-limit"));
     let row = cx.interactivity("computer-limit");
-    assert_eq!(row.aria.selected, Some(true));
-    assert!(cx.find("network-members").is_some(), "{:?}", cx.texts());
+    assert_eq!(row.aria.selected, Some(false));
+    has_none(&cx, &["network-members"]);
     assert_eq!(holds_the_keys(&cx), Some(LIST));
+    moves(&mut cx, "enter");
+    has_none(&cx, &[LIST]);
+    assert!(cx.find("network-members").is_some(), "{:?}", cx.texts());
+    assert_eq!(holds_the_keys(&cx), Some(BACK));
+}
+
+#[test]
+fn leaving_the_profile_returns_the_keys_to_its_row() {
+    let mut cx = settings(Net {
+        keepers: KEEPERS,
+        ..Net::default()
+    });
+    press(&mut cx, "logo");
+    assert_eq!(holds_the_keys(&cx), Some(BACK));
+    press(&mut cx, BACK);
+    assert_eq!(holds_the_keys(&cx), Some(LIST));
+    assert!(is_met(&cx, "logo"));
 }
 
 #[test]
@@ -123,7 +141,7 @@ fn an_entry_that_is_no_value_cuts_in_and_gives_its_field_the_keys() {
 
 #[test]
 fn larger_letters_open_a_setting_on_its_page_and_back_gives_the_keys_to_its_row() {
-    for width in [567., 353., 300.] {
+    for width in [1100., 567., 353., 300.] {
         let mut cx = settings(Net::alone());
         cx.simulate_resize(width, 420.);
         cx.run_until_parked();

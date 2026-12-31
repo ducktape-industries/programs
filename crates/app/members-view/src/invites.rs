@@ -2,6 +2,7 @@
 //! and only when the reader presses Make invite. Members lists unused invites by public key.
 use std::collections::BTreeSet;
 
+use futures::future::Either;
 use identity_contract::{AccountNumber, LONGEST_INVITE_MINUTES, Op, UnusedInvite, ask};
 use meeting_view::Way;
 use store::PageRequest;
@@ -13,6 +14,12 @@ use crate::approvals::ended;
 use crate::{Members, words};
 
 pub(crate) const COPY: &str = "invites/device/copy";
+
+#[derive(Clone, Copy)]
+pub(crate) enum GiveBy {
+    Clipboard,
+    Share,
+}
 
 impl meeting_view::Meets for Members {
     fn meeting(&mut self) -> &mut meeting_view::Meeting {
@@ -72,8 +79,8 @@ pub(crate) struct DeviceInviting {
     pub(crate) out: Option<InviteWrite>,
     withdrawn: BTreeSet<Vec<u8>>,
     problem: Option<InviteRefused>,
-    copying: Option<Task<()>>,
-    pub(crate) uncopied: Option<String>,
+    handing: Option<Task<()>>,
+    pub(crate) hand_refused: Option<String>,
     pub(crate) answers: design::Answers,
 }
 
@@ -140,8 +147,8 @@ impl DeviceInviting {
         self.made = None;
         self.next = Next::None;
         self.lasts = Lasts::default();
-        self.copying = None;
-        self.uncopied = None;
+        self.handing = None;
+        self.hand_refused = None;
         self.answers.rest();
     }
 
@@ -436,19 +443,28 @@ impl Members {
         cx.notify();
     }
 
-    pub(crate) fn copy_device_invite(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn give_invite(&mut self, by: GiveBy, cx: &mut Context<Self>) {
         let Some(made) = self.device.made.as_ref() else {
             return;
         };
-        let ask = cx.host().ask::<ClipboardWrite>(made.invite.text.clone());
-        self.device.uncopied = None;
-        let landed = cx.land(ask, |view, written, cx| {
-            match written {
-                Ok(()) => view.device.answers.give(COPY, cx),
-                Err(refusal) => view.device.uncopied = Some(design::sentence(&refusal)),
+        let text = made.invite.text.clone();
+        let asked = match by {
+            GiveBy::Clipboard => Either::Left(cx.host().ask::<ClipboardWrite>(text)),
+            GiveBy::Share => Either::Right(cx.host().ask::<ShareText>(text)),
+        };
+        self.device.hand_refused = None;
+        self.device.handing = Some(cx.land(asked, move |view, handed, cx| {
+            match (by, handed) {
+                (GiveBy::Clipboard, Ok(())) => view.device.answers.give(COPY, cx),
+                (GiveBy::Share, Ok(())) => {}
+                (GiveBy::Clipboard, Err(refusal)) => {
+                    view.device.hand_refused = Some(design::sentence(&refusal))
+                }
+                (GiveBy::Share, Err(_)) => {
+                    view.device.hand_refused = Some(say!(could_not_share).to_owned())
+                }
             }
             cx.notify();
-        });
-        self.device.copying = Some(landed);
+        }));
     }
 }

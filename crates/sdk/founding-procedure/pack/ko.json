@@ -280,8 +280,8 @@
     "연결되어 있습니다."
   ],
   "link_not_made": [
-    "{network} could not connect to {linked}. Open Network settings and choose “Updates from” to see why, and how to try again.",
-    "{network} 네트워크를 {linked} 네트워크에 연결하지 못했습니다. ‘네트워크 설정’에서 ‘업데이트 출처’를 누르면 원인과 다시 연결하는 방법을 확인할 수 있습니다."
+    "{network} could not connect to {linked}. Open “About this network” and choose “Updates from” to see why, and how to try again.",
+    "{network} 네트워크를 {linked} 네트워크에 연결하지 못했습니다. ‘이 네트워크 보기’에서 ‘업데이트 출처’를 누르면 원인과 다시 연결하는 방법을 확인할 수 있습니다."
   ],
   "link_not_yet": [
     "Not connected yet.",
@@ -352,8 +352,8 @@
     "네트워크가 아직 실행되지 않았습니다"
   ],
   "network_settings": [
-    "Network settings",
-    "네트워크 설정"
+    "About this network",
+    "이 네트워크 보기"
   ],
   "no_account_for_releases": [
     "identity holds no account for Releases, which installs updates.",
@@ -812,8 +812,8 @@
     "할 일 두 가지 해 보기"
   ],
   "turned_off_in_network_settings": [
-    "{count, plural, one {You can turn that off in Network settings.} other {You can turn both off in Network settings.}}",
-    "네트워크 설정에서 끌 수 있습니다."
+    "{count, plural, one {You can turn that off in “About this network”.} other {You can turn both off in “About this network”.}}",
+    "‘이 네트워크 보기’에서 끌 수 있습니다."
   ],
   "tutorials": [
     "Tutorials",
@@ -832,8 +832,8 @@
     "업데이트"
   ],
   "updates_about": [
-    "While {network} is connected to {linked}, new versions of these apps come from there and install by themselves, so {linked} decides how the apps change. To look at each update first, open Network settings, choose “Updates from” and turn off Automatic. You then get a request to change this setting. Once you approve it, each new version waits in Software until you approve it too.",
-    "{network} 네트워크가 {linked} 네트워크에 연결돼 있으면 상대 네트워크에서 제공하는 앱 업데이트가 자동으로 설치됩니다. 앱의 변경 사항도 상대 네트워크에서 결정합니다. 업데이트마다 먼저 검토하려면 ‘네트워크 설정’의 ‘업데이트 출처’에서 ‘자동’을 끄고 설정 변경 요청을 승인하세요. 이후에는 ‘소프트웨어’에서 직접 승인한 업데이트만 설치됩니다."
+    "While {network} is connected to {linked}, new versions of these apps come from there and install by themselves, so {linked} decides how the apps change. To look at each update first, open “About this network”, choose “Updates from” and turn off Automatic. You then get a request to change this setting. Once you approve it, each new version waits in Software until you approve it too.",
+    "{network} 네트워크가 {linked} 네트워크에 연결돼 있으면 상대 네트워크에서 제공하는 앱 업데이트가 자동으로 설치됩니다. 앱의 변경 사항도 상대 네트워크에서 결정합니다. 업데이트마다 먼저 검토하려면 ‘이 네트워크 보기’의 ‘업데이트 출처’에서 ‘자동’을 끄고 설정 변경 요청을 승인하세요. 이후에는 ‘소프트웨어’에서 직접 승인한 업데이트만 설치됩니다."
   ],
   "updates_install_by_themselves": [
     "Updates come from {from} and install by themselves.",

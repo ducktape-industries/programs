@@ -1,5 +1,5 @@
-//! How the two screens read: a list beside the picked row's pane; on a phone, and where the two do
-//! not fit, the list on its page and each row on one of its own.
+//! The network page leads to a page per setting. Operations shows a vote beside its list
+//! where they fit and one at a time on a phone.
 use view::design::{Ladder, Nav};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
@@ -8,6 +8,7 @@ use self::list::State;
 use crate::network::Network;
 use crate::{Operations, Place, Screen};
 
+mod about;
 mod kept;
 mod link;
 mod list;
@@ -109,14 +110,14 @@ fn caption(on: On) -> String {
     said.into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
-fn title(view: &Operations) -> &'static str {
+fn title(view: &Operations) -> String {
     match view.screen {
-        Screen::Votes => say!(operations),
-        Screen::Settings => say!(network_settings),
+        Screen::Votes => say!(operations).to_owned(),
+        Screen::Settings => design::network_called(&view.chain).to_owned(),
     }
 }
 
-pub fn gives_the_list_the_keys(window: &mut Window) {
+pub fn return_the_keys(window: &mut Window) {
     if !window.touch() {
         window.focus(list::ID);
     }
@@ -136,36 +137,13 @@ fn over_the_list(view: &Operations, cx: &mut Context<Operations>) -> Nav {
     Nav::landed(1, back, title(view), list)
 }
 
-/// The way to the other screen: a pane brought in front by hand stands where it stood, so neither
-/// screen may be one a reader can only leave by a link.
-fn other_screen(
+fn nodes_button(
     view: &Operations,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Operations>,
-) -> AnyElement {
-    let (id, label, screen) = match view.screen {
-        Screen::Votes => (
-            "network-to-settings",
-            say!(network_settings),
-            Screen::Settings,
-        ),
-        Screen::Settings => ("network-to-votes", say!(operations), Screen::Votes),
-    };
-    let pressed = cx.listener(move |view: &mut Operations, _: &ClickEvent, _, cx| {
-        view.turn_to(screen, cx);
-    });
-    let verb = design::button(id, label, ladder, theme, pressed);
-    verb.kind(design::Kind::Outline).small().into_any_element()
-}
-
-fn page(
-    view: &Operations,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Operations>,
-) -> design::Page {
-    let to_nodes = view.offers_nodes.then(|| {
+) -> Option<AnyElement> {
+    view.offers_nodes.then(|| {
         let press = cx.listener(|view: &mut Operations, _: &ClickEvent, _, cx| {
             view.go_to_nodes(cx);
         });
@@ -179,22 +157,37 @@ fn page(
         .kind(design::Kind::Outline)
         .leads_to(view.nodes_link())
         .small()
+        .into_any_element()
+    })
+}
+
+fn page(
+    view: &Operations,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Operations>,
+) -> design::Page {
+    let to_nodes = nodes_button(view, ladder, theme, cx);
+    let other = (view.screen == Screen::Votes).then(|| {
+        let pressed = cx.listener(|view: &mut Operations, _: &ClickEvent, _, cx| {
+            view.turn_to(Screen::Settings, cx)
+        });
+        design::button(
+            "network-to-settings",
+            say!(network_settings),
+            ladder,
+            theme,
+            pressed,
+        )
+        .small()
     });
-    let other = other_screen(view, ladder, theme, cx);
     let nowhere = view
         .visits
         .led_nowhere(|view| &mut view.visits, ladder, theme, cx);
     design::page(PAGE, title(view), Nav::Child, ladder, theme)
         .over_content(nowhere)
         .when_some(to_nodes, |page, to_nodes| page.trailing(to_nodes))
-        .trailing(other)
-}
-
-fn side(on: On, chosen: Option<&Place>, cx: &mut Context<Operations>) -> Stateful<Div> {
-    match on.view.screen {
-        Screen::Votes => operations::side(on, chosen, cx),
-        Screen::Settings => settings::side(on, chosen, cx),
-    }
+        .when_some(other, |page, other| page.trailing(other))
 }
 
 fn pane(
@@ -256,11 +249,16 @@ fn shown(on: On, one_page: bool, cx: &mut Context<Operations>) -> AnyElement {
         theme,
         ..
     } = on;
+    let is_about = view.screen == Screen::Settings;
+    let on_main = is_about && !view.opened;
+    if on_main {
+        return about::screen(on, one_page, cx);
+    }
     let page = |cx: &mut Context<Operations>| page(view, ladder, theme, cx).caption(caption(on));
     let Some(place) = view.place() else {
         return page(cx).child(operations::none_open(on)).into_any_element();
     };
-    let on_its_page = one_page & view.opened;
+    let on_its_page = (is_about || one_page) && view.opened;
     if on_its_page {
         let nav = over_the_list(view, cx);
         let title_of_it = view.title(&place);
@@ -274,10 +272,10 @@ fn shown(on: On, one_page: bool, cx: &mut Context<Operations>) -> AnyElement {
             .into_any_element();
     }
     if one_page {
-        let side = side(on, None, cx).flex_1();
+        let side = operations::side(on, None, cx).flex_1();
         return page(cx).child(side).into_any_element();
     }
-    let side = side(on, Some(&place), cx)
+    let side = operations::side(on, Some(&place), cx)
         .w(design::widths::SIDE)
         .flex_none()
         .border_r_1()
@@ -328,7 +326,8 @@ impl Render for Operations {
             None => not_read(self, ladder, &theme, cx),
         };
         let pops = self.opened && self.visits.pops(1);
-        let deeper = one_page && network.is_some() && pops;
+        let separate = self.screen == Screen::Settings || one_page;
+        let deeper = separate && network.is_some() && pops;
         div()
             .id("operations")
             .relative()

@@ -16,8 +16,8 @@
     "컴퓨터에서 보낸 요청의 저장 지연"
   ],
   "late_writes_why": [
-    "The network saves what happened every so often, and where all is well what a computer sends is in the next save or the one after. After more than five, every answer of a model and every command that goes through this computer comes that much later. Look at how the computer is linked with the one that saves, and at how busy it is. After the save interval was changed in Network settings, set this again by the new one.",
-    "네트워크는 일정한 간격으로 변경 사항을 저장합니다. 컴퓨터가 보낸 요청은 보통 한두 번 이내에 반영됩니다. 다섯 번이 지나도 반영되지 않으면 이 컴퓨터를 거치는 모델 응답과 명령도 그만큼 늦어집니다. 저장을 담당하는 컴퓨터와의 연결 상태와 부하를 확인하세요. ‘네트워크 설정’에서 저장 간격을 변경했다면 새 간격에 맞춰 조건을 다시 설정하세요."
+    "The network saves what happened every so often, and where all is well what a computer sends is in the next save or the one after. After more than five, every answer of a model and every command that goes through this computer comes that much later. Look at how the computer is linked with the one that saves, and at how busy it is. If the network’s save interval changes, set this again by the new one.",
+    "네트워크는 일정한 간격으로 변경 사항을 저장합니다. 컴퓨터가 보낸 요청은 보통 한두 번 이내에 반영됩니다. 다섯 번이 지나도 반영되지 않으면 이 컴퓨터를 거치는 모델 응답과 명령도 그만큼 늦어집니다. 저장을 담당하는 컴퓨터와의 연결 상태와 부하를 확인하세요. 네트워크의 저장 간격이 바뀌면 새 간격에 맞춰 조건을 다시 설정하세요."
   ],
   "little_memory": [
     "A computer is nearly out of memory",
@@ -44,16 +44,16 @@
     "네트워크 저장 속도가 설정값의 절반 미만"
   ],
   "slow_blocks_why": [
-    "Everything people and agents do waits until the network saves it. The limit is half of the pace this network was set to when this was made. Look at what went live around then, at which program the time goes to (metrics block-time) and at the computer that does the saving. After the save interval was changed in Network settings, set this again at half of the new pace.",
-    "사람과 에이전트가 요청한 작업은 네트워크에서 저장해야 반영됩니다. 기준은 이 조건을 만들 때 설정한 저장 속도의 절반입니다. 최근 배포 내역과 프로그램별 소요 시간(metrics block-time), 저장을 담당하는 컴퓨터의 상태를 확인하세요. ‘네트워크 설정’에서 저장 간격을 변경했다면 새 속도의 절반으로 기준을 다시 설정하세요."
+    "Everything people and agents do waits until the network saves it. The limit is half of the pace this network was set to when this was made. Look at what went live around then, at which program the time goes to (metrics block-time) and at the computer that does the saving. If the network’s save interval changes, set this again at half of the new pace.",
+    "사람과 에이전트가 요청한 작업은 네트워크에서 저장해야 반영됩니다. 기준은 이 조건을 만들 때 설정한 저장 속도의 절반입니다. 최근 배포 내역과 프로그램별 소요 시간(metrics block-time), 저장을 담당하는 컴퓨터의 상태를 확인하세요. 네트워크의 저장 간격이 바뀌면 새 속도의 절반으로 기준을 다시 설정하세요."
   ],
   "slow_op": [
     "One op holds up everybody each time it runs",
     "한 작업이 실행될 때마다 다른 작업이 지연됨"
   ],
   "slow_op_why": [
-    "It takes over half of the time from one save of the network to the next, and everybody else waits that long. The thing that crossed is the program and its op. Have it do less at once, or spread what it does over several runs. After the save interval was changed in Network settings, set this again by the new one.",
-    "작업 한 건에 네트워크 저장 간격의 절반이 넘는 시간이 걸려 다른 작업도 그만큼 지연됩니다. 기준을 넘은 항목의 이름에서 프로그램과 작업(op)을 확인하세요. 한 번에 처리하는 양을 줄이거나 여러 번에 나눠 실행하세요. ‘네트워크 설정’에서 저장 간격을 변경했다면 새 간격에 맞춰 조건을 다시 설정하세요."
+    "It takes over half of the time from one save of the network to the next, and everybody else waits that long. The thing that crossed is the program and its op. Have it do less at once, or spread what it does over several runs. If the network’s save interval changes, set this again by the new one.",
+    "작업 한 건에 네트워크 저장 간격의 절반이 넘는 시간이 걸려 다른 작업도 그만큼 지연됩니다. 기준을 넘은 항목의 이름에서 프로그램과 작업(op)을 확인하세요. 한 번에 처리하는 양을 줄이거나 여러 번에 나눠 실행하세요. 네트워크의 저장 간격이 바뀌면 새 간격에 맞춰 조건을 다시 설정하세요."
   ],
   "team_was_just_set_up": [
     "This network's team was just set up",

@@ -13,6 +13,9 @@ pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/profile";
 
+/// The entry that says what the network is for.
+pub const BIO: &str = "bio";
+
 /// The item whose policy in ownership says who puts the network's words (`Say`).
 pub const SAY_KEY: &str = "say";
 

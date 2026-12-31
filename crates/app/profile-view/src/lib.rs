@@ -1,9 +1,9 @@
-//! Network profile: the network's own picture, and its owners' actions to replace or remove it. A screen that
-//! frames it, such as Network settings, gets the picture and the actions alone, at their own height.
+//! Owners edit the picture and introduction together. A screen framing the editor supplies its own heading.
 
 #[macro_use(as_is, say)]
 extern crate view as _;
 
+mod bio;
 mod headless;
 mod logo;
 mod logo_drawn;

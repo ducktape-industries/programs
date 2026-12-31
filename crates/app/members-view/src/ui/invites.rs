@@ -5,7 +5,9 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use super::lines::{day, head, row};
-use crate::invites::{COPY, DeviceInviting, InvitePart, Lasts, MadeInvite, Next, Presentation};
+use crate::invites::{
+    COPY, DeviceInviting, GiveBy, InvitePart, Lasts, MadeInvite, Next, Presentation,
+};
 use crate::roster::Invitation;
 use crate::{Members, Page, words};
 
@@ -211,7 +213,7 @@ fn device_invite(
         let content = match stands {
             Stands::Used => used_invite(ladder, theme),
             Stands::Late => late_invite(ladder, theme),
-            Stands::Open => made_invite(device, (made, nearby), cx, ladder, theme),
+            Stands::Open => made_invite(view, (made, nearby), cx, ladder, theme),
         };
         let again = cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| v.another_invite(cx));
         let again = design::button(
@@ -291,17 +293,16 @@ fn ran_out(until: u64, cx: &App) -> bool {
     cx.timed(move |now| until <= now).unwrap_or_default()
 }
 
-/// What the invite lets somebody do and where to get the app stand before the code and the copy.
-/// Under a finger the copy stands in the middle, as wide as its words: across the page, the Quickchat
-/// circle lies over its end.
 fn made_invite(
-    device: &DeviceInviting,
+    view: &Members,
     (made, nearby): (&MadeInvite, Option<String>),
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let copy = cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| v.copy_device_invite(cx));
+    let device = &view.device;
+    let copy =
+        cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| v.give_invite(GiveBy::Clipboard, cx));
     let is_going = device.withdraws(&made.invite.key);
     let (label, preview) = match &made.presentation {
         Presentation::Link { preview, .. } => (say!(copy_invite_link), *preview),
@@ -311,6 +312,21 @@ fn made_invite(
         .kind(design::Kind::Primary)
         .result(say!(copied), device.answers.of(COPY, cx))
         .enabled(!is_going);
+    let actions = div()
+        .flex()
+        .flex_wrap()
+        .justify_center()
+        .gap(space::SM)
+        .child(copy)
+        .when(ladder.touch && view.offers_share, |actions| {
+            let press = cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| {
+                v.give_invite(GiveBy::Share, cx)
+            });
+            let share = design::button("invites/device/share", say!(share), ladder, theme, press)
+                .named(say!(share_invite))
+                .enabled(!is_going);
+            actions.child(share)
+        });
     let preview = preview.map(|address| {
         div()
             .id("invites/device/link")
@@ -319,13 +335,13 @@ fn made_invite(
             .text_color(theme.muted)
             .child(address)
     });
-    let copy = div()
+    let give = div()
         .flex()
         .flex_col()
         .items_center()
         .gap(space::XS)
         .children(preview)
-        .child(copy);
+        .child(actions);
     let (day, clock) = day(made.until, cx);
     let until = say!(works_until_once, day, clock);
     let until = title("invites/device/until", until, ladder, theme);
@@ -341,8 +357,8 @@ fn made_invite(
         let how = say!(get_the_app, address);
         said("invites/device/download", &how, ladder, theme)
     });
-    let refused = device.uncopied.clone().map(|why| {
-        design::alerted(secondary("invites/device/copied", why, theme))
+    let refused = device.hand_refused.clone().map(|why| {
+        design::alerted(secondary("invites/device/hand-refused", why, theme))
             .text_color(theme.danger)
             .motion(view::design::arrives())
     });
@@ -373,7 +389,7 @@ fn made_invite(
         .children(reading)
         .children(download)
         .child(shown.pt(space::XS))
-        .child(copy)
+        .child(give)
         .children(refused)
 }
 

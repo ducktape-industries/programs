@@ -7,7 +7,7 @@ use abi::open::Open;
 use std::cell::Cell;
 use std::rc::Rc;
 use validators_role::QueryPolicy;
-use view::methods::{DeviceInvite, InviteDevice};
+use view::methods::{DeviceInvite, InviteDevice, ShareText};
 use view::testing::laid::laid;
 
 pub(super) const LINK: &str = "duck://#B7K2Q9";
@@ -161,7 +161,10 @@ fn the_invite_being_made_is_not_listed_before_its_card_stands() {
 
 #[test]
 fn under_a_finger_the_copy_stands_in_the_middle_as_wide_as_its_words() {
-    let mut cx = opened("invites", true, |cx| drop(made_by_maya(cx, LINK)));
+    let mut cx = opened("invites", true, |cx| {
+        cx.host().is_older_than::<ShareText>();
+        drop(made_by_maya(cx, LINK));
+    });
     tap(&mut cx, "invites/device/button");
     let made = cx.find("invites/device/made").expect("the invite made");
     let card = laid(made, cx.styles(), 390.);
@@ -176,6 +179,7 @@ fn under_a_finger_the_copy_stands_in_the_middle_as_wide_as_its_words() {
     assert!(reading.bottom <= download.top);
     assert!(download.bottom <= code.top);
     assert!(copy.left > 80. && copy.right < 310., "{copy:?}");
+    assert!(!shows(&cx, "share"));
 }
 
 #[test]
@@ -242,8 +246,12 @@ pub(super) fn made_by_maya(cx: &TestAppContext, text: &str) -> Rc<Cell<bool>> {
 }
 
 fn made(text: &str) -> (TestAppContext, Rc<Cell<bool>>) {
+    made_on(text, false)
+}
+
+fn made_on(text: &str, touch: bool) -> (TestAppContext, Rc<Cell<bool>>) {
     let mut is_unused = Rc::default();
-    let mut cx = opened("invites", false, |cx| is_unused = made_by_maya(cx, text));
+    let mut cx = opened("invites", touch, |cx| is_unused = made_by_maya(cx, text));
     tap(&mut cx, "invites/device/button");
     (cx, is_unused)
 }
@@ -267,6 +275,46 @@ fn shows(cx: &TestAppContext, id: &str) -> bool {
 }
 
 #[test]
+fn the_phone_gets_the_whole_invite_only_on_share_and_says_nothing_about_delivery() {
+    let share = "invites/device/share";
+    for text in [
+        LINK,
+        OLDER_LINK,
+        "https://private.example/path?ticket=sample#part",
+        "duck-device-invite:example",
+    ] {
+        let mut cx = opened("", true, |cx| drop(made_by_maya(cx, text)));
+        cx.simulate_event(view::wire::Event::InCard);
+        goes_to(&mut cx, "invites");
+        tap(&mut cx, "invites/device/button");
+        assert_eq!(named(&cx, share), "Share invite");
+        assert!(!cx.texts().iter().any(|line| line.contains("ticket=")));
+        let made = cx.find("invites/device/made").expect("the invite made");
+        let card = laid(made, cx.styles(), 390.);
+        let copy = card.place("invites/device/copy").unwrap();
+        let offer = card.place(share).unwrap();
+        assert!(
+            copy.right <= offer.left && offer.right < 390.,
+            "{copy:?} {offer:?}"
+        );
+        assert!(cx.host().requests::<ShareText>().is_empty());
+        cx.host().handle::<ShareText>(|_| Ok(()));
+        tap(&mut cx, share);
+        assert!(cx.answers().is_empty());
+        assert!(cx.host().requests::<ClipboardWrite>().is_empty());
+        cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+        tap(&mut cx, "invites/device/copy");
+        assert_eq!(cx.host().requests::<ShareText>(), [text]);
+        assert_eq!(cx.host().requests::<ClipboardWrite>(), [text]);
+        assert_eq!(cx.answers(), [(1, "Copied")]);
+        cx.host()
+            .refuse::<ShareText>("needs_gesture", "Press again.");
+        tap(&mut cx, share);
+        assert!(cx.has_text("Couldn’t open sharing."));
+    }
+}
+
+#[test]
 fn an_invite_link_stands_as_a_code_and_is_copied_as_the_link() {
     for (link, preview) in [
         (LINK, "duck://#…"),
@@ -277,6 +325,7 @@ fn an_invite_link_stands_as_a_code_and_is_copied_as_the_link() {
         ),
     ] {
         let (mut cx, _) = made(link);
+        assert!(!shows(&cx, "share"));
         assert!(shows(&cx, "code"), "{:?}", cx.texts());
         assert!(!shows(&cx, "text"));
         assert!(!cx.has_text(link));
@@ -392,6 +441,26 @@ fn an_older_hosts_text_stands_as_itself() {
     assert!(cx.has_text("duck-device-invite:example"));
     assert!(shows(&cx, "reading") && shows(&cx, "download"));
     assert_eq!(named(&cx, "invites/device/copy"), "Copy invite");
+}
+
+#[test]
+fn the_phone_no_longer_offers_to_share_an_invite_that_has_ended_or_is_being_withdrawn() {
+    let (mut cx, is_unused) = made_on(LINK, true);
+    assert!(shows(&cx, "share"));
+    is_unused.set(false);
+    identity_moves(&mut cx);
+    assert!(!shows(&cx, "share"));
+
+    let (mut cx, _) = made_on(LINK, true);
+    time_is(&mut cx, ends(LONGEST));
+    assert!(!shows(&cx, "share"));
+
+    let (mut cx, _) = made_on(LINK, true);
+    cx.host().never::<Submit<Identity>>();
+    tap(&mut cx, "invites/device/withdraw");
+    for id in ["invites/device/copy", "invites/device/share"] {
+        assert_eq!(cx.interactivity(id).aria.disabled, Some(true));
+    }
 }
 
 #[test]
@@ -625,7 +694,7 @@ fn a_copy_error_from_a_closed_card_does_not_follow_the_next_invite() {
         .refuse::<ClipboardWrite>("unavailable", "Clipboard unavailable.");
     cx.host().answer_held::<ClipboardWrite>();
     cx.run_until_parked();
-    assert!(shows(&cx, "code") && !shows(&cx, "copied"));
+    assert!(shows(&cx, "code") && !shows(&cx, "hand-refused"));
 }
 
 #[test]

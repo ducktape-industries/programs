@@ -10,6 +10,9 @@ name was fixed as it was founded and is changed nowhere. A person's or an agent'
 
 ## Change the logo or the line about the network
 
+Press the network's name, then **Logo and introduction**. If you own the network, you can pick a picture
+or write the introduction and press **Save**. Saving an empty introduction removes it. To write the same line from a client, send:
+
 ```json
 {"set": {"name": "bio", "value": {"text": "The boatyard and its berths"}}}
 ```
@@ -166,23 +169,27 @@ program).
 
 ## Links
 
-- `duck://example-0a1b2c3d/@ducktape-industries/profile`: the network's logo, to look at, and for an owner to change or
-  take away.
-- `duck://example-0a1b2c3d/valset/settings`: everything the network has one value of, this logo among it.
+- `duck://example-0a1b2c3d/@ducktape-industries/profile`: the logo and introduction, for an owner to change or clear.
+- `duck://example-0a1b2c3d/valset/settings`: **About this network**, with the logo and introduction together.
 
 # Inside profile
 
 It fills the role `profile`, and every other program's screen reads it by the trait of that name
 (`crates/traits/profile`, `src/by_trait.rs`): `Entries`, `LinkedLogos` and `Said`. Nothing is written by the trait.
 What the profile takes, who writes it and which languages are listed is asked and set on its own screen, by its own
-`Kinds`, `Owners`, `Languages`, `Set` and `Clear`, and a screen that offers the logo, as Network settings does, frames
-that one. `Say` is an owner's or whoever they let in.
+`Kinds`, `Owners`, `Languages`, `Set` and `Clear`, and **About this network** frames that screen for editing. `Say` is an owner's or whoever they let in.
 
 ## The network mark
 
 The program ships `profile-view`. Its headless half reads `Entries` for `logo` on connection and again after changes. It passes the digest of the stored picture or an explicit clear to shells advertising `host.network_mark`. A failed read is not a clear. Other shells can still use the profile screen. The shell does not need to understand this program's entries or watch its tables.
 
-The screen shows the logo (`profile-view`'s `logo.rs`), and for a member of the network's owners group a press that takes another file or clears it. Network settings (crates/app/network-view) frames it, and in a frame it has no head of its own. It reads `Kinds`, `Owners` and ownership's `InGroup` before offering edits. The program still authorizes each write. Picking a file puts its bytes on the network; only after the network holds the blob does the view submit `Set`. Pictures are drawn from the network, never from the file picker. `Clear` removes the logo without changing any other entry.
+The page and the editor ask `Entries` for `logo` and `bio` together through the `profile` trait.
+The editor has no heading where the page frames it. It checks both entry kinds in `Kinds`, the group from
+`Owners` and the writer's membership by ownership's `GroupWith` before offering edits. The program authorizes
+both writes. A refused save leaves the writer's words in place, as does a new reading while they type. Only a
+change of account or network discards an unsaved draft while the editor stays open.
+
+Picking a file puts its bytes on the network; only after the network holds the blob does the view submit `Set`. Pictures are drawn from the network, never from the file picker. `Clear` removes the logo without changing any other entry.
 
 By ear the picture says whose logo it is, or that the network has none and which letter stands for it, and a logo changed or removed is said as it lands, since the picture alone shows it. Remove asks first, since nothing brings the picture back: Remove and Keep stand in the presses' place, with what everyone will see instead, until it is kept or the network has answered. The question is about the logo it was asked of, so it ends where that one is gone or another stands.
 

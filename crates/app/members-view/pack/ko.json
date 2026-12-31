@@ -139,6 +139,10 @@
     "Copy invite link",
     "초대 링크 복사"
   ],
+  "could_not_share": [
+    "Couldn’t open sharing.",
+    "공유 화면을 열 수 없습니다."
+  ],
   "count_of_devices": [
     "{count, plural, one {# device} other {# devices}}",
     "기기 {count}대"
@@ -514,6 +518,14 @@
   "set_by_parties": [
     "Set by {parties}",
     "{parties, particle, 이/가} 정함"
+  ],
+  "share": [
+    "Share…",
+    "공유…"
+  ],
+  "share_invite": [
+    "Share invite",
+    "초대 공유"
   ],
   "status_cleared": [
     "Status cleared",

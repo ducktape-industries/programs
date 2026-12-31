@@ -1432,7 +1432,7 @@ fn a_pack_that_recommends_a_network_links_with_it_and_lets_its_updates_install_t
         origin,
     } = RECOMMENDED;
     let told = format!(
-        "Updates come from {name} and install by themselves. You can turn that off in Network settings."
+        "Updates come from {name} and install by themselves. You can turn that off in “About this network”."
     );
     assert_eq!(what_is_on(&fake), ["", told.as_str()]);
     let chain = fake.chain.borrow();

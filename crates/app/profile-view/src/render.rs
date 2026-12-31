@@ -1,4 +1,4 @@
-//! The network's logo on desktop and phone, under a head that names the network, and with none in a frame.
+//! The network's profile on desktop and phone, under a head that names the network, and with none in a frame.
 use super::*;
 use view::design::{Nav, space};
 

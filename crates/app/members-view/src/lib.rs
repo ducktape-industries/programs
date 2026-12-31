@@ -1,5 +1,5 @@
 //! Members lists accounts, the reader's unused invites and the selected account or approvals.
-//! The invite card opens over the list. Both layouts draw from the same model.
+//! The app can open the invite card on its own. Both layouts draw from the same model.
 
 #[macro_use(as_is, say)]
 extern crate view as _;
@@ -109,6 +109,8 @@ pub struct Members {
     #[serde(skip)]
     device: invites::DeviceInviting,
     #[serde(skip)]
+    offers_share: bool,
+    #[serde(skip)]
     meeting: meeting_view::Meeting,
     #[serde(skip)]
     computers: view::Seat,
@@ -146,6 +148,7 @@ impl Default for Members {
             acting: approvals::Acting::default(),
             guarding: guarding::Guarding::default(),
             device: invites::DeviceInviting::default(),
+            offers_share: false,
             meeting: meeting_view::Meeting::default(),
             computers: Default::default(),
             results: design::Results::default(),
@@ -479,6 +482,12 @@ impl View for Members {
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        let hosted = cx.host().hosted();
+        cx.hear(hosted, |view, hosted, cx| {
+            view.offers_share = hosted.is_some_and(|hosted| hosted.has(ShareText::KIND));
+            cx.notify();
+        })
+        .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.read_as(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),

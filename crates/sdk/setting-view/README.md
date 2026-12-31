@@ -2,7 +2,7 @@
 
 One setting that a program keeps for the whole network and the validators' vote changes, as a screen of that program's own:
 where egress lets agents open web pages (crates/app/egress-view), whose updates release takes (crates/app/release-view),
-and where blobs keeps what files hold (crates/app/storage-view). Network settings (crates/app/network-view) frames the
+and where blobs keeps what files hold (crates/app/storage-view). **About this network** (crates/app/network-view) frames the
 first two, and knows neither program: it asks `programs` which one fills the role a setting is of, so another program in
 that role brings its own screen.
 

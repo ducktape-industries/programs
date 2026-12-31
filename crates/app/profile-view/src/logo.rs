@@ -1,19 +1,55 @@
-//! The network's logo: reading it, and what its owners do to replace or remove it.
+//! The logo and introduction, who edits them, and putting up or removing the picture.
 use abi::BlobId;
 use ownership_role::ask::GroupWith;
 use ownership_role::{WhichGroup, lists_any};
-use profile_contract::{Contract, GroupId, Kind, LARGEST_LOGO, LOGO, Op, PROGRAM, Value, ask};
+use profile_contract::{BIO, Contract, GroupId, Kind, LARGEST_LOGO, LOGO, Op, PROGRAM, Value, ask};
 use view::Ended;
 use view::prelude::*;
 
 pub type Digest = [u8; 32];
 
+/// The two entries a reader sees together under the network's name.
+#[derive(Default, PartialEq)]
+pub(super) struct Introduction {
+    pub logo: Option<Digest>,
+    pub bio: String,
+}
+
+impl Introduction {
+    fn ask() -> profile_trait::ask::Entries {
+        profile_trait::ask::Entries {
+            names: vec![LOGO.into(), BIO.into()],
+        }
+    }
+
+    fn from_entries(entries: Vec<Option<Value>>) -> Self {
+        let mut entries = entries.into_iter();
+        let logo = Self::picture(entries.next().flatten());
+        let bio = match entries.next().flatten() {
+            Some(Value::Text(words)) => words,
+            _ => String::new(),
+        };
+        Self { logo, bio }
+    }
+
+    fn picture(entry: Option<Value>) -> Option<Digest> {
+        match entry {
+            Some(Value::Blob {
+                id: BlobId::Sha256(id),
+                media,
+            }) if media.starts_with("image/") => Some(id),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Logo {
     session: Session,
     whose: view::Whose,
-    pub(super) shown: Reread<Option<Digest>>,
-    pub(super) access: Reread<Access>,
+    pub(super) shown: Reread<Introduction>,
+    pub(super) access: Reread<Permissions>,
+    pub(super) bio: crate::bio::Draft,
     /// What stood before the picture saved last, shown until that one is drawn.
     pub(super) before: Option<Digest>,
     pub(super) edit: Edit,
@@ -21,8 +57,14 @@ pub struct Logo {
 }
 
 #[derive(PartialEq)]
+pub(super) struct Permissions {
+    pub logo: bool,
+    pub bio: bool,
+    pub access: Access,
+}
+
+#[derive(PartialEq)]
 pub(super) enum Access {
-    Unsupported,
     Unowned,
     ReadOnly,
     Membership {
@@ -53,13 +95,7 @@ pub(super) enum Edit {
 pub async fn logo(host: Host) -> Result<Option<Digest>, Error> {
     let names = vec![LOGO.into()];
     let entries = host.query(profile_trait::ask::Entries { names }).await?;
-    Ok(match entries.into_iter().next().flatten() {
-        Some(Value::Blob {
-            id: BlobId::Sha256(id),
-            media,
-        }) if media.starts_with("image/") => Some(id),
-        _ => None,
-    })
+    Ok(Introduction::picture(entries.into_iter().next().flatten()))
 }
 
 impl Logo {
@@ -94,12 +130,24 @@ impl Logo {
         self.permissions(cx);
     }
 
-    fn read_shown(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+    pub(super) fn read_shown(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
             self,
             |editor| &mut editor.shown,
-            |_, reading| logo(reading.host()),
+            |_, reading| {
+                let host = reading.host();
+                async move {
+                    host.query(Introduction::ask())
+                        .await
+                        .map(Introduction::from_entries)
+                }
+            },
             Self::read_shown,
+            |editor, _| {
+                if let Some(standing) = editor.shown.ready() {
+                    editor.bio.show(&standing.bio);
+                }
+            },
         );
     }
 
@@ -186,7 +234,7 @@ impl Logo {
     }
 
     pub(super) fn shown_logo(&self) -> Option<Digest> {
-        self.shown.ready().copied().flatten()
+        self.shown.ready().and_then(|shown| shown.logo)
     }
 
     pub(super) fn ask_to_remove(&mut self, cx: &mut Context<Self>) {
@@ -207,19 +255,24 @@ impl Logo {
     }
 }
 
-async fn access(host: Host, account: Option<u64>) -> Result<Access, Error> {
+async fn access(host: Host, account: Option<u64>) -> Result<Permissions, Error> {
     let kinds = host.query(ask::Kinds).await?;
-    let supported = kinds
-        .into_iter()
+    let logo = kinds
+        .iter()
         .any(|(name, kind)| name == LOGO && matches!(kind, Kind::Blob { .. }));
-    if !supported {
-        return Ok(Access::Unsupported);
-    }
+    let bio = kinds
+        .iter()
+        .any(|(name, kind)| name == BIO && matches!(kind, Kind::Text));
+    let access = match (logo || bio, account) {
+        (true, Some(account)) => membership(host, account).await?,
+        _ => Access::ReadOnly,
+    };
+    Ok(Permissions { logo, bio, access })
+}
+
+async fn membership(host: Host, account: u64) -> Result<Access, Error> {
     let Some(group) = host.query(ask::Owners).await? else {
         return Ok(Access::Unowned);
-    };
-    let Some(account) = account else {
-        return Ok(Access::ReadOnly);
     };
     let asked = GroupWith::listing(WhichGroup::Number(group), account);
     let member = lists_any(host.query(asked).await?);
@@ -241,6 +294,10 @@ async fn write(host: Host, picture: Option<(Digest, &'static str)>) -> Ended {
             Op::Set { name, value }
         }
     };
+    submit(host, op).await
+}
+
+pub(super) async fn submit(host: Host, op: Op) -> Ended {
     let sent = host.ask::<Submit<Contract>>(op).await;
     host.ended(PROGRAM, sent).await
 }

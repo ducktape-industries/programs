@@ -612,7 +612,7 @@ fn each_screen_leads_to_the_other() {
     let mut cx = open(Net::default());
     reads(&cx, &["Operations", NONE]);
     press(&mut cx, "network-to-settings");
-    reads(&cx, &["Network settings", "Save interval"]);
+    reads(&cx, &["wasabi-725bcad1", "Save interval"]);
     press(&mut cx, "network-to-votes");
     reads(&cx, &["Operations", NONE]);
 }
@@ -624,7 +624,7 @@ fn the_route_of_an_older_app_to_its_own_computer_offers_nodes() {
         route: Some("here".into()),
         ..Net::default()
     });
-    reads(&cx, &["Network settings"]);
+    reads(&cx, &["wasabi-725bcad1"]);
     let opened = |cx: &TestAppContext| cx.host().visited(LinkPlace::Here);
     assert!(
         opened(&cx).is_empty(),

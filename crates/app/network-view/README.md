@@ -1,9 +1,8 @@
 # network-view
 
-What the validators decide for a whole network, on two screens of one view that rides valset:
-**Operations**, the votes that are open now, and **Network settings**, everything the network has one
-value of. Software (crates/app/software-view) is what it runs and what is new for it, and Nodes
-(crates/app/node-view) its computers.
+Press the network's name to open **About this network**. Here a member can read its introduction, copy its
+link, invite somebody, add a device and see what the network agrees on. **Operations**, the other screen of
+this view, shows the votes still open. Members, Nodes and Software have their own screens.
 
 It is carried by valset on purpose. The page shows the validators what they are asked to agree to, so only
 the validators' vote may change the page. An app's name can be held by an account, and an account that
@@ -14,10 +13,11 @@ answers a request in Approvals, wherever they are. A press on this page asks, an
 
 ## The two screens
 
-The view's own door opens Operations. The settings are a place inside it (route `settings`), which `MENUS`
-puts on the network's page in the app's own Settings and `PLACES` names for search and for older apps. Each
-screen's header leads to the other, a press inside the view, since a pane brought to the front by hand stands
-where it stood and only a link carries a route.
+The view's own door opens Operations. Its header opens the network page, whose Operations row leads back.
+`MENUS` offers the page under `Menu::Network` at `settings`; `PLACES` names it for search and older apps.
+The app follows the menu row when the reader presses the current network. A phone shows the name beside the
+logo and brings the name into the header as the page scrolls. A wide window puts the rows beside the introduction.
+
 The screen, the setting and the vote a reader opened are kept: new code of the view, or a node heard again after
 a silence, leaves them there, also where the vote is over by then. A vote that only stands beside the list is
 not kept.
@@ -29,20 +29,18 @@ never the view's own door, and a view that starts again is handed the page as a 
 | Route | Opens |
 | --- | --- |
 | `vote/<id>` | that vote; `id` is the sha256 of its motion's bytes in hex, as valset links it |
-| `settings` | the settings |
+| `settings` | About this network |
 | `settings/<setting>` | that setting, by its key (`Setting::key`) |
-| `here` | the settings, with a button that opens this computer in Nodes: older apps send it, and the app opens a link by a person's press only |
+| `here` | About this network, with a button that opens this computer in Nodes: older apps send it, and the app opens a link by a person's press only |
 
-A vote or a setting on a page of its own is a visit of the window's history, named by the same address: Back from
-one a link opened leaves for where the link was pressed, and its list is the button beside its title. The two
-lists are one first page, the view's root: the button from one to the other is no step, and a return shows
-the one that was left. Beside the list a picked row only renames the visit that stands, and so does that
-button where a vote or a setting is open.
+Each setting opens on its own page, as does a vote under a finger or where both panes do not fit. That is a
+visit in window history: Back leaves a link for where it was pressed; the button beside the title opens the
+list instead. Switching between Operations and the network page replaces the root visit. A wide Operations
+window shows a vote beside the list, so moving between votes there only renames the visit.
 
-Each list is one Tab stop: an arrow shows the next row beside it, and where the two do not fit, on a
-phone or in large letters, Enter opens it on a page of its own and Back returns to its row. The head of that
-page names the setting, once. What a vote does can take more than a head holds, so the head says that it is
-a vote and the page says what it does, whole. A row is read
+Each list is one Tab stop. Arrows point, Enter opens and Back returns to the row. Beside a list an arrow also
+opens what it points at. The heading names the setting once. A vote can take more than a heading holds, so its
+page says what it does in full. A row is read
 by its name, its value and its note. A setting's name always stands whole: its value is a word or two
 (`values::in_short`), goes under the name where the row has no room beside it, and is said in full in the
 pane. A press turns, alone, until the page has read what came of it (`Operations::shows_what_came`), so the
@@ -96,7 +94,23 @@ says, in vote-view's words (`stops_with`), when a network of so few stops.
 There is no press against a vote: valset has none, and leaving one alone keeps the network as it is, which
 the pane says.
 
-## Network settings
+## About this network
+
+`src/about.rs` reads each fact independently and only while this screen is open. A refused read never counts
+as none. Members uses the totals of identity's `Find` for people and agents, one result requested of each;
+Nodes counts the member computers from valset; Operations counts the open votes and marks any waiting for the
+reader. The links go to the programs filling the roles, not to programs named by the view.
+
+The picture and introduction are profile's `Entries` for `logo` and `bio`. Without a profile the page still
+shows the network's name and full address. Where there is a profile, Logo and introduction opens `settings/logo` for every reader.
+The profile's own screen decides whether to offer edits. A setting that has lost its program says so
+instead of showing another setting.
+
+With an account, Invite someone opens identity's `invites` over the page (`LinkPlace::Card`), or in its
+place on an older app. Add a device asks the app for `Place::AddDevice` when it supports that place.
+This device's own connection settings open by `HostShow` only when the app lists `networks` in `WatchHostPages`.
+
+### Settings
 
 `setting.rs` holds the settings, each with its group and the words under it, `values.rs` what each is now
 and what a vote would make it:
@@ -106,22 +120,20 @@ and what a vote would make it:
 | Who joins and reads | New computers | valset `Door` | `Door` |
 | | Computer limit | valset `MemberCap` | `MemberCap` |
 | | Reading | valset `QueryPolicy` | `Queries` |
-| | Network link | what the reader's app says leads here (`Session::lead`) | on the screen of the program that fills `halo`, a press away |
+| | Reached from anywhere | what the reader's app says leads here (`Session::lead`) | on the screen of the program that fills `halo`, a press away |
 | How it runs | Save interval | valset `BlockTime`, else the node's status | `BlockTime` |
 | | Work limits | valset `Limits` | `Limits` |
 | | Preparing updates | valset `PreparationMemory` | `PreparationMemory` |
-| | Web access | on the screen of the program that fills `egress`, framed | there |
-| New versions | Updates from | on the screen of the program that fills `crosspond/release`, framed | there |
-| How it looks | Logo | the `profile` trait's `Entries` | on the screen of the program that fills `profile`, framed |
+| | Web access | the screen of the program filling `egress` | there |
+| New versions | Updates from | the screen of the program filling `release` | there |
+| How it looks | Logo and introduction | the profile's own screen | there |
 
 A block a setting changes in is said as the time it comes, which each head corrects once it is a minute off
 (`BlockClock::heard`). No row moves as that block passes, so the page asks valset anew once it hears of a
 block that an answer it holds calls yet to come (`Network::blocks_to_come`), whatever the tip was when it
 read.
 
-Network link, Updates from, Web access and Logo stand only where a program fills their role, which is known before the
-page draws anything, since its votes are asked by role too. Whether there is a logo is read only while the settings
-are shown. A valset too old to answer `Door` gives both presses, open and
+Rows kept by another program stand only while a program fills that role. A valset too old to answer `Door` gives both presses, open and
 shut. A setting whose rules have not begun (`MemberCap` and `BlockTime` with `Version::Growth`, `Limits` with
 `Version::Limits`, `PreparationMemory` with `Version::Prepared`, `Queries` with `Version::Closed`) shows what holds now
 and that it waits for the new rules, which are asked for in Software.
@@ -140,20 +152,14 @@ sends every request anew.
 
 ### What another program keeps
 
-The network's own link is what a reader hands to somebody who asks where this network is, so its row says it and its
-pane shows it as a QR code and to copy, with who gets in by it (`src/ui/link.rs`). What leads here is the app's to say
-(`Session::lead`), since an app asks one server which network a link names, and a link that this server doesn't keep
-opens nothing: the network's link where it leads any device here, else a web address of it, else nothing, and then the
-pane says what still brings people in. The app shows the same under the network's name. Under an app that doesn't say,
-the row says nothing and the pane only leads on. Whether the network has a link is halo's to keep, beside the servers
-the network's computers meet at: the row stands while a program fills that role, and the pane leads to that
-program's screen (`halo/meet`), where a vote turns it on or off. A vote for it is told on Operations in halo's own
-words, which say what a server keeps, who can look it up and for how long, so nobody agrees to it unread.
+The app says what will reach this network (`Session::lead`): a link its server knows, else a web address,
+else neither. The page shows that answer with the QR code and Copy, and says separately who can join.
+A phone that lists `host.share_text` gets Share beside Copy. A press hands the same link or address to the
+phone’s chooser. The view never learns where it went. With neither link nor web address the page explains
+how invitations and devices still work. An older app that gives no answer gets no claim about a link.
+Reached from anywhere (`settings/short-link`) explains the choice and opens `halo/meet`
+to change it. The vote in Operations is in halo's words, including what a server keeps and who can look it up.
 
-Web access, Updates from and the logo are other programs' to keep: egress's, release's and that of the role `profile`.
-Each row stands while a program fills the role (`Setting::role`), and its pane frames that program's own screen
-(`src/ui/kept.rs`), so a program put in the role brings its own and this page knows none of its ops. Such a screen says
-what the setting stands at, starts the votes that change it and shows those that are open
-([setting-view](../../sdk/setting-view/README.md)). A row therefore says neither, but for the link and for the logo,
-which the `profile` trait tells whether it is there. A vote for one is told on Operations in the words of the program
-that takes it.
+For Web access, Updates from and Logo and introduction, `src/ui/kept.rs` frames the screen of the program filling the role.
+It alone knows what changes the setting and who may change it. A program that asks for a vote shows the
+open vote there ([setting-view](../../sdk/setting-view/README.md)); Operations tells it in that program's words.

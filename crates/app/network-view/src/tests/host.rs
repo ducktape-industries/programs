@@ -17,8 +17,8 @@ use valset::{
     VoteStands, Voter, Waiting, WhichVotes,
 };
 use view::methods::{
-    ChainHeads, ClipboardWrite, Description, Head, HostRoute, HostSession, Lead, LinkVisit,
-    NodeStatus, ProgramDescribe, Session, Submit,
+    ChainHeads, ClipboardWrite, Description, Head, HostPage, HostPages, HostRoute, HostSession,
+    HostShow, Lead, LinkVisit, NodeStatus, ProgramDescribe, Session, Submit, WatchHostPages,
 };
 use view::prelude::*;
 use view::testing::TestAppContext;
@@ -73,8 +73,12 @@ pub struct Net {
     /// Whoever fills the role of a setting this page does not keep itself.
     pub keepers: &'static [(&'static str, &'static str)],
     pub touch: bool,
+    pub before_add_device: bool,
+    pub without_share: bool,
     /// identity tells the reader whose each key is.
     pub tells_whose: bool,
+    pub people: Option<u64>,
+    pub profile_readable: bool,
     /// Who agreed ahead to whatever the reader asks of them.
     pub agreed: Vec<u64>,
     pub account: Option<u64>,
@@ -143,7 +147,11 @@ impl Default for Net {
             lead: Some(Lead::Nothing),
             keepers: &[],
             touch: false,
+            before_add_device: false,
+            without_share: false,
             tells_whose: true,
+            people: Some(6),
+            profile_readable: true,
             agreed: Vec::new(),
             account: Some(READER),
             route: None,
@@ -524,6 +532,20 @@ fn identity_answers(cx: &TestAppContext, held: Held) {
         use identity_role::{Query as Ask, Reply};
         let net = held.borrow();
         Ok(match query {
+            Ask::Find { which, page } => {
+                use identity_role::{KnownPage, Sort, Which};
+                assert_eq!(page.limit, Some(1));
+                let all = match which {
+                    Which::Of(Sort::Person) => net.people,
+                    Which::Of(Sort::Agent) => Some(2),
+                    _ => panic!("only the totals of people and agents are needed"),
+                };
+                let accounts = PageRows {
+                    items: Vec::new(),
+                    next: None,
+                };
+                Reply::Listed(KnownPage { accounts, all })
+            }
             Ask::Who { are } => {
                 let asks_whose = are.iter().any(|named| matches!(named, Reference::Key(_)));
                 if asks_whose & !net.tells_whose {
@@ -555,10 +577,17 @@ fn identity_answers(cx: &TestAppContext, held: Held) {
     });
 }
 
-fn logo_answers(cx: &TestAppContext) {
+fn about_answers(cx: &TestAppContext, held: Held) {
     cx.host()
-        .handle::<Query<profile_trait::Asked>>(|query| match query {
-            profile_trait::Query::Entries { .. } => Ok(profile_trait::Reply::Entries(vec![None])),
+        .handle::<Query<profile_trait::Asked>>(move |query| match query {
+            profile_trait::Query::Entries { names } => {
+                assert_eq!(names, [profile_trait::LOGO, "bio"]);
+                if !held.borrow().profile_readable {
+                    return Err(Error::new(abi::reason::UNAUTHORIZED, "not told"));
+                }
+                let text = profile_trait::Value::Text("A club for cooks".to_owned());
+                Ok(profile_trait::Reply::Entries(vec![None, Some(text)]))
+            }
             other => panic!("unexpected query: {other:?}"),
         });
 }
@@ -606,6 +635,7 @@ pub fn valset_reads(cx: &TestAppContext, held: Held) {
 fn fills_the_roles(cx: &TestAppContext, net: &Net) {
     let host = cx.host();
     host.fills(abi::role::VALIDATORS, Some(valset::PROGRAM));
+    host.fills(abi::role::IDENTITY, Some("identity"));
     host.fills(abi::role::HALO, net.halo.then_some(halo::PROGRAM));
     host.fills(approvals_trait::NAME, Some("acme/approvals"));
     host.fills(software_trait::NAME, Some("acme/software"));
@@ -618,6 +648,20 @@ fn fills_the_roles(cx: &TestAppContext, net: &Net) {
 pub fn on_chain(net: Net) -> (TestAppContext, Held) {
     let mut cx = TestAppContext::new();
     let (touch, account, route) = (net.touch, net.account, net.route.clone());
+    if net.before_add_device {
+        cx.host().handle::<view::methods::HostMethods>(|()| {
+            Ok(view::methods::Hosted {
+                level: view::methods::Place::ADD_DEVICE_SINCE_LEVEL - 1,
+                kinds: view::methods::ALL
+                    .iter()
+                    .filter(|kind| **kind != ShareText::KIND)
+                    .map(|kind| (*kind).to_owned())
+                    .collect(),
+            })
+        });
+    } else if net.without_share {
+        cx.host().is_older_than::<ShareText>();
+    }
     let lead = net.lead.clone();
     let held = Rc::new(RefCell::new(net));
     valset_reads(&cx, held.clone());
@@ -629,7 +673,9 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
     fills_the_roles(&cx, &held.borrow());
     approvals_answers(&cx, held.clone());
     identity_answers(&cx, held.clone());
-    logo_answers(&cx);
+    about_answers(&cx, held.clone());
+    let pages = cx.host().stream::<WatchHostPages>();
+    cx.host().handle::<HostShow>(|_| Ok(()));
     takes_submits(&cx, &held);
     cx.host()
         .handle::<ProgramDescribe>(|(program, op)| match program.as_str() {
@@ -652,6 +698,14 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
     cx.open::<Operations>();
     cx.run_until_parked();
     stands_unheard_at(&cx, HEIGHT);
+    let networks = HostPage {
+        key: "networks".into(),
+        name: "Networks".into(),
+        ..HostPage::default()
+    };
+    pages.send(HostPages {
+        pages: vec![networks],
+    });
     if let Some(route) = route {
         routes.send(route);
     }

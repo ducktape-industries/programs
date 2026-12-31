@@ -193,8 +193,19 @@ fn profile_answers(host: &FakeHost, supported: bool) {
 }
 
 fn logo_stands(host: &FakeHost, logo: Option<Digest>) {
+    profile_stands(host, logo, None);
+}
+
+fn profile_stands(host: &FakeHost, logo: Option<Digest>, bio: Option<&'static str>) {
     host.handle::<Query<Profile>>(move |query| match query {
-        profile_trait::Query::Entries { .. } => Ok(entries(logo)),
+        profile_trait::Query::Entries { names } => {
+            assert_eq!(names, [LOGO, profile_contract::BIO]);
+            let profile_trait::Reply::Entries(mut shown) = entries(logo) else {
+                unreachable!()
+            };
+            shown.push(bio.map(|text| profile_trait::Value::Text(text.into())));
+            Ok(profile_trait::Reply::Entries(shown))
+        }
         other => panic!("{other:?}"),
     });
 }
@@ -203,7 +214,10 @@ fn may_be_changed(host: &FakeHost, supported: bool, owners: Option<u64>) {
     use profile_contract::{Kind, Query as Asks, Reply};
     let media = "image/".to_owned();
     let logo = (LOGO.to_owned(), Kind::Blob { media });
-    let kinds: Vec<_> = supported.then_some(logo).into_iter().collect();
+    let kinds = match supported {
+        true => vec![logo, (profile_contract::BIO.into(), Kind::Text)],
+        false => vec![],
+    };
     host.handle::<Query<Contract>>(move |query| {
         Ok(match query {
             Asks::Kinds => Reply::Kinds(kinds.clone()),
@@ -325,7 +339,7 @@ fn a_picture_goes_up_in_the_place_of_its_press_and_the_one_that_stands_stays_dra
 }
 
 #[test]
-fn a_screen_that_frames_it_gets_the_logo_and_what_may_be_done_with_it_alone() {
+fn a_screen_that_frames_it_gets_both_entries_without_another_head() {
     for touch in [false, true] {
         let mut cx = opened(true, true);
         cx.simulate_touch(touch);
@@ -335,6 +349,7 @@ fn a_screen_that_frames_it_gets_the_logo_and_what_may_be_done_with_it_alone() {
         });
         cx.run_until_parked();
         assert!(cx.find("change").is_some(), "{:?}", cx.texts());
+        assert!(cx.field_text("bio").is_some());
         for head in ["profile-title", "profile-page-title"] {
             assert!(cx.find(head).is_none(), "touch {touch}: {:?}", cx.texts());
         }
@@ -397,6 +412,7 @@ fn removing_does_not_upload_and_neither_guests_nor_unknown_names_get_controls() 
         let cx = opened(member, supported);
         assert!(cx.find("change").is_none());
         assert!(cx.find("remove").is_none());
+        assert!(cx.field_text("bio").is_none());
     }
     let mut cx = opened(true, true);
     removes_the_logo(&mut cx);
@@ -557,4 +573,84 @@ fn the_logo_is_named_and_what_became_of_it_is_said() {
     cx.run_until_parked();
     let larger = "Choose an image of at most 1 MB.";
     assert!(says(&cx, larger), "{:?}", cx.heard());
+}
+
+#[test]
+fn a_changed_profile_keeps_the_draft_and_a_refused_save_can_be_corrected() {
+    let mut cx = opened(true, true);
+    let host = cx.host();
+    cx.simulate_input("bio", "A boatyard");
+    profile_stands(&host, None, Some("Boats"));
+    host.stand::<Profile>().moved();
+    cx.run_until_parked();
+    assert_eq!(cx.field_text("bio").as_deref(), Some("A boatyard"));
+    host.refuse::<Submit<Contract>>("refused", "The introduction was not saved.");
+    cx.simulate_click("save-bio");
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("That didn’t go through: The introduction was not saved."),
+        "{:?}",
+        cx.texts()
+    );
+    assert_eq!(cx.field_text("bio").as_deref(), Some("A boatyard"));
+    host.handle::<Submit<Contract>>(|_| Ok(applied()));
+    cx.simulate_input("bio", "Our boatyard");
+    cx.run_until_parked();
+    profile_stands(&host, None, Some("Our boatyard"));
+    cx.simulate_click("save-bio");
+    cx.run_until_parked();
+    assert_eq!(
+        host.requests::<Submit<Contract>>().last(),
+        Some(&profile_contract::Op::Set {
+            name: profile_contract::BIO.into(),
+            value: profile_trait::Value::Text("Our boatyard".into())
+        })
+    );
+    assert!(cx.heard().iter().any(|said| said == "Introduction saved."));
+}
+
+#[test]
+fn when_ownership_stops_answering_the_previous_answer_does_not_offer_an_edit() {
+    let mut cx = opened(true, true);
+    let host = cx.host();
+    cx.simulate_input("bio", "Boats");
+    host.refuse::<Query<ownership_role::Contract>>("unavailable", "Membership was not read.");
+    host.stand::<ownership_role::Contract>().moved();
+    cx.run_until_parked();
+    assert!(cx.find("change").is_none());
+    assert!(cx.find("save-bio").is_none());
+    assert!(cx.has_text("Membership was not read."));
+    host.handle::<Query<ownership_role::Contract>>(|query| {
+        Ok(owners_with_reader(true).answer(&query))
+    });
+    cx.simulate_click("profile-retry");
+    cx.run_until_parked();
+    assert_eq!(cx.field_text("bio").as_deref(), Some("Boats"));
+}
+
+#[test]
+fn clearing_the_introduction_and_switching_networks_do_not_carry_words_over() {
+    let mut cx = opened(true, true);
+    let host = cx.host();
+    profile_stands(&host, None, Some("Boats"));
+    host.stand::<Profile>().moved();
+    cx.run_until_parked();
+    assert_eq!(cx.field_text("bio").as_deref(), Some("Boats"));
+    cx.simulate_input("bio", "");
+    cx.run_until_parked();
+    host.never::<Submit<Contract>>();
+    cx.simulate_click("save-bio");
+    cx.run_until_parked();
+    assert!(cx.interactivity("save-bio").aria.busy);
+    assert_eq!(
+        host.requests::<Submit<Contract>>(),
+        [profile_contract::Op::Clear {
+            name: profile_contract::BIO.into()
+        }]
+    );
+    profile_stands(&host, None, Some("The orchard"));
+    host.stream::<HostSession>()
+        .send(on_the_network("den#12345678"));
+    cx.run_until_parked();
+    assert_eq!(cx.field_text("bio").as_deref(), Some("The orchard"));
 }

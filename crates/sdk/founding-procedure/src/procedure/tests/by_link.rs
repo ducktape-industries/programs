@@ -4,7 +4,7 @@
 use super::*;
 
 const TOLD: &str = "You and people you invite can open this network from anywhere by its network link. For that, its name and its computers\u{2019} public keys are kept at relay.example:9100, never their addresses.";
-const ONE_IS_ON: &str = "You can turn that off in Network settings.";
+const ONE_IS_ON: &str = "You can turn that off in “About this network”.";
 
 fn server(key: u8, at: &str) -> halo::Coordinator {
     halo::Coordinator {
@@ -46,7 +46,7 @@ fn what_else_is_on_is_told_beside_it() {
     let fake = listing_one();
     recommending(Some(RECOMMENDED), &fake, new()).unwrap();
     let told = format!(
-        "Updates come from {} and install by themselves. {TOLD} You can turn both off in Network settings.",
+        "Updates come from {} and install by themselves. {TOLD} You can turn both off in “About this network”.",
         RECOMMENDED.name
     );
     assert_eq!(what_is_on(&fake), ["", told.as_str()]);

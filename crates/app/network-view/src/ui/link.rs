@@ -1,5 +1,4 @@
-//! What leads any device to this network, as the reader's app says: in the list, and in its pane as a QR code and to copy,
-//! with who gets in by it. Nodes keeps whether the network has a link, so the pane leads there to change it.
+//! The link is for copying or sharing on the network page. Whether the network has one is decided in Nodes.
 use view::methods::Lead;
 use view::prelude::*;
 use view::{Div, Memo};
@@ -9,32 +8,54 @@ use super::{On, group, heading, opens, quiet};
 use crate::Operations;
 
 const CODE: &str = "network-link-code";
-const CODE_SIDE: f32 = 148.;
+const DESKTOP: u16 = 132;
+const PHONE: u16 = 164;
 const COPY: &str = "network-link-copy";
+const SHARE: &str = "network-link-share";
 const TITLE: &str = "network-link-title";
 const WORDS: view::Rems = view::design::rem(240.);
 
 /// None under an app that doesn't say what leads here.
 pub fn stands(on: On) -> Option<State> {
     let word = match on.view.lead.as_ref()? {
-        Lead::Link(to) | Lead::Address(to) => to.as_str(),
+        Lead::Link(_) => say!(by_link),
+        Lead::Address(_) => say!(by_address),
         Lead::Nothing => say!(none_yet),
     };
     Some(State::plain(word))
 }
 
-/// The name a person knows this network by.
-fn network_name(chain: &str) -> String {
-    let known = chain.parse::<ducklink::ChainId>();
-    known.map_or_else(|_| chain.to_owned(), |chain| chain.label)
+fn code(to: &str, side: u16) -> Memo {
+    let to = to.to_owned();
+    view::memo(CODE, (to.clone(), side), move |_, _| {
+        match design::Qr::of(&to) {
+            Some(code) => code.drawn(CODE, say!(qr_code_of_the_link), px(f32::from(side))),
+            None => div().id(CODE),
+        }
+    })
 }
 
-fn code(to: &str) -> Memo {
-    let to = to.to_owned();
-    view::memo(CODE, to.clone(), move |_, _| match design::Qr::of(&to) {
-        Some(code) => code.drawn(CODE, say!(qr_code_of_the_link), px(CODE_SIDE)),
-        None => div().id(CODE),
-    })
+fn share(on: On, what: &'static str, to: &str, cx: &Context<Operations>) -> Div {
+    let value = to.to_owned();
+    let press = cx.listener(move |_: &mut Operations, _: &ClickEvent, _, cx| {
+        let asked = cx.host().ask::<ShareText>(value.clone());
+        cx.land(asked, |view, handed, cx| {
+            if handed.is_err() {
+                view.answers.refuse(SHARE, cx);
+                cx.notify();
+            }
+        })
+        .detach();
+    });
+    let words = design::AnswerWords {
+        done: say!(share).into(),
+        refused: say!(could_not_share).into(),
+    };
+    let share = design::button(SHARE, say!(share), on.ladder, on.theme, press)
+        .icon("share-2")
+        .named(say!(share_what, what))
+        .result(words, on.view.answers.of(SHARE, cx));
+    design::beside(group()).child(share)
 }
 
 fn led(
@@ -43,22 +64,48 @@ fn led(
     does: &'static str,
     cx: &Context<Operations>,
 ) -> Div {
-    // the pane is titled by the link already
-    let is_an_address = matches!(on.view.lead, Some(Lead::Address(_)));
-    let title = is_an_address.then(|| heading(TITLE, what, on));
-    let copied = design::value_to_copy(COPY, what, to, on.ladder, on.theme)
-        .mono()
-        .copies(&on.view.answers, |view| &mut view.answers, cx);
+    let On { ladder, theme, .. } = on;
+    let value = to.to_owned();
+    let press = cx.listener(move |_: &mut Operations, _: &ClickEvent, _, cx| {
+        design::copies(value.clone(), value.clone(), |view| &mut view.answers, cx);
+    });
+    let copy = design::button(COPY, say!(copy), ladder, theme, press)
+        .named(say!(copy_what, what))
+        .result(say!(copied), on.view.answers.of(to, cx));
+    let url = design::mono(to.to_owned()).whitespace_normal();
+    if ladder.touch {
+        return group()
+            .items_center()
+            .gap(design::space::LG)
+            .child(code(to, PHONE))
+            .child(
+                group()
+                    .child(url.text_center())
+                    .child(quiet(does, on).text_center()),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .w_full()
+                    .gap(design::space::SM)
+                    .child(design::beside(group()).child(copy.icon("copy")))
+                    .when(on.view.device.share, |row| {
+                        row.child(share(on, what, to, cx))
+                    }),
+            );
+    }
     let words = design::room(group(), WORDS)
-        .children(title)
-        .child(copied)
-        .child(quiet(does, on));
+        .child(heading(TITLE, what, on))
+        .child(url)
+        .child(quiet(does, on))
+        .child(div().flex().child(copy.small()));
     div()
         .flex()
         .flex_wrap()
         .items_start()
         .gap(design::space::LG)
-        .child(code(to))
+        .child(code(to, DESKTOP))
         .child(words)
 }
 
@@ -66,10 +113,19 @@ fn led_by_nothing(on: On, network: &str) -> Div {
     let none = say!(network_has_no_link_yet, network);
     group()
         .child(heading(TITLE, none, on))
-        .child(quiet(say!(yours_and_invited_still_get_in), on))
+        .when(on.view.reader.account.is_some(), |body| {
+            body.child(quiet(say!(yours_and_invited_still_get_in), on))
+        })
+        .children(opens(
+            on,
+            ("network-give-link", say!(give_it_a_link)),
+            abi::role::HALO,
+            &[halo_role::link::MEET],
+        ))
 }
 
-fn leads_here(on: On, network: &str, cx: &Context<Operations>) -> Option<Div> {
+pub fn lead(on: On, cx: &Context<Operations>) -> Option<Div> {
+    let network = design::network_called(&on.view.chain);
     let by_invite = on.network.answers_its_own_alone();
     Some(match on.view.lead.as_ref()? {
         Lead::Link(to) => {
@@ -90,8 +146,8 @@ fn leads_here(on: On, network: &str, cx: &Context<Operations>) -> Option<Div> {
     })
 }
 
-pub fn sections(on: On, cx: &Context<Operations>) -> Vec<Div> {
-    let network = network_name(&on.view.chain);
+pub fn sections(on: On) -> Vec<Div> {
+    let network = design::network_called(&on.view.chain);
     let (decides, turns) = match on.view.lead {
         Some(Lead::Address(_) | Lead::Nothing) => {
             (say!(with_a_link_it_is_found, network), say!(give_it_a_link))
@@ -105,6 +161,5 @@ pub fn sections(on: On, cx: &Context<Operations>) -> Vec<Div> {
         &[halo_role::link::MEET],
     );
     let decided = group().child(quiet(decides, on)).children(there);
-    let leads_here = leads_here(on, &network, cx);
-    leads_here.into_iter().chain([decided]).collect()
+    vec![decided]
 }

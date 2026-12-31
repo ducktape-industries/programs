@@ -37,11 +37,11 @@ This takes no Tailscale, no web address and no port opened by hand. Every networ
 
    Where the computer of every validator declares `browsers-by-address` (`speaks` in `{"computers": {"of": "validators"}}`), leave out the note's last two sentences. It says so for as long as a computer of the network is registered at a web address, one that begins with `wss://`: public links are read there, and it answers no browser, so nobody learns from one where it is. A computer with an older ducktape doesn't say it and may answer a browser all the same, so leave the sentences in, or update it first. An address that only a tunnel knows, as `### Give it a web address` sets one up, is not registered, and the computers behind it say nothing of the kind.
 
-   A person can do the same in Nodes, beside the servers the computers meet at (`duck://example-0a1b2c3d/halo/meet`); Network settings leads there under Network link. `{"open_by_link": {"through": []}}` takes it back.
+   A person can do the same in Nodes, beside the servers the computers meet at (`duck://example-0a1b2c3d/halo/meet`). On **About this network**, choose **Reached from anywhere** to get there. `{"open_by_link": {"through": []}}` takes it back.
 3. The computer that keeps the network stays on and awake. While it sleeps, nobody gets in from anywhere.
 4. Where the network chose to be found by its link, see that it leads there. A coordinator it chose takes it for as long as the computer declares `found-by-link`: `{"computers": {"of": "validators"}}` has it in `speaks`. Without that word there are three possible causes. Its ducktape is older, and an update brings the word (`## Change what the network runs on`). Or the coordinator finds no networks by their links: whoever runs it starts it with the two numbers of step 1, and the computers then register there by themselves. Or the network is of an early release, whose first block does not say which computers keep it. `ducktape link` on one of them then says so, and a coordinator takes the card from none of them by itself. `ducktape card` there prints a line, and whoever runs the coordinator enters that once.
 5. How each person comes in. All of them open the app, and under Join a network put in what they have:
-   - **Somebody with an account** puts in the network's link and is in, on any device they used here before. It stands under the network's name in the app and in Network settings, with a QR code, to copy or read out. Where the network chose no link, its web address stands there, if it has one.
+   - **Somebody with an account** puts in the network's link and is in, on any device they used here before. Press the network’s name in the app to see the link and its QR code, to copy or read out. Where the network chose no link, its web address stands there, if it has one.
    - **A new phone of somebody here** scans the code that Add a device… shows on a device they are in on, whether the network chose its link or not (identity's guide, `## Add a device, or take a lost one off`).
    - **Somebody new** opens an invite and makes an account. An invite is the same link with a secret after it. Whoever invites them makes it on [the Invite someone… card](duck://example-0a1b2c3d/identity/invites). An invite made while the list was empty never leads in: withdraw it and make another.
 6. See that it works: with Wi-Fi and any VPN off, open the network on a phone. Its page under Settings, Networks then says "Linked straight to the node".
@@ -204,8 +204,8 @@ Passed and nothing happened: `{"votes": {"of": {"these": ["<id>"]}}}` has the `d
 
 - `duck://example-0a1b2c3d/valset/vote/<id>` opens one vote: what it changes, who asked and why, how many agreed and, once it is over, what became of it. `<id>` is the hex of the motion's sha256, which the request and the notice of a vote already link. Send it to somebody who asks how a vote stands.
 - `duck://example-0a1b2c3d/valset` opens Operations, the votes that are open now. Send it to somebody who wants to see what waits.
-- `duck://example-0a1b2c3d/valset/settings` opens Network settings: everything this network has one value of, with a button that asks for the vote that changes it. Send it to a person who wants to look or change one themselves.
-- `duck://example-0a1b2c3d/valset/settings/short-link` opens it at the network link, or the web address where the network chose no link, with a QR code. Send it to somebody who asks where this network is.
+- `duck://example-0a1b2c3d/valset/settings` opens **About this network**: its introduction, link or web address with a QR code, invitations, devices and the settings the network agrees on. Send it to a member who asks where to find the link.
+- `duck://example-0a1b2c3d/valset/settings/short-link` explains who decides whether to give the network a link and leads to the change in Nodes.
 - `duck://example-0a1b2c3d/valset/here` opens the same page with a way on to the computer they are at.
 
 # Inside valset

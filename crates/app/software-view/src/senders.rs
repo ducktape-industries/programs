@@ -1,5 +1,5 @@
 //! The networks whose updates come here: the name each goes by, and whether what it sends installs by
-//! itself. Who is followed is changed on release's own screen, which Network settings frames (README).
+//! itself. Who is followed is changed on release's own screen, which About this network frames (README).
 use futures::future::try_join_all;
 use release_contract::{Follow, LinkId, STABLE};
 use serde::{Deserialize, Serialize};
