@@ -182,9 +182,10 @@ fn a_room_is_filed_in_the_teams_folder_right_after_it_opens_and_only_where_a_wor
     };
     let (chat, tree) = (chat_contract::PROGRAM, hierarchy_contract::PROGRAM);
     let made = targets(Filed::InTheFolderMadeForThem);
-    assert_eq!(made, [tree, chat, tree, chat, tree]);
-    assert_eq!(targets(Filed::InTheFolder), [chat, tree, chat, tree]);
-    assert_eq!(targets(Filed::Nowhere), [chat, chat]);
+    let each = rooms().count();
+    assert_eq!(made, [vec![tree], [chat, tree].repeat(each)].concat());
+    assert_eq!(targets(Filed::InTheFolder), [chat, tree].repeat(each));
+    assert_eq!(targets(Filed::Nowhere), [chat].repeat(each));
     let none_to_open = Unopened {
         rooms: Vec::new(),
         filed: Filed::InTheFolderMadeForThem,

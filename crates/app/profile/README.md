@@ -28,11 +28,12 @@ For a person with the picture on their own computer the screen is shorter: send 
 
 ## Report a problem
 
-`{"entries": {"names": ["reports"]}}` answers the link of the conversation where this network's problems are read, and
-null means its open room called `qa`. Post there what somebody did, what they saw, and what they expected, once, and
-give the person who told you the link. An owner points it elsewhere with
+`{"entries": {"names": ["reports"]}}` answers the link of the conversation where this network's problems are read. Post
+there what somebody did, what they saw, and what they expected, once, and give the person who told you the link. Null
+means that nobody named one: say it in a room whoever runs this network reads, and have an owner name one with
 `{"set": {"name": "reports", "value": {"text": "duck://example-0a1b2c3d/@ducktape-industries/chat/harbor-desk"}}}`,
-which may be a room shared with another network that looks after this one.
+which may be a room shared with another network that looks after this one. A screen or an app that stopped is reported
+from the screen that says so, straight to whoever makes the app, and needs no post here.
 
 ## Say which web page opens this network's links
 
@@ -186,11 +187,9 @@ A profile takes the names `kinds()` lists (lib.rs), each with the kind of value 
 
 - `logo`: a blob whose media type starts with `image/`, of at most 1 MB (`LARGEST_LOGO`), by its sha256 id. Every linked network keeps a copy of it, without anybody there having asked for it, so `Set` refuses a larger one and a network takes no larger one from another. A linked network can ask for a blob by no other id, so `Set` refuses a sha1 one. One stored before either rule is told as no logo.
 - `bio`: a text.
-- `reports`: a text, the `duck://` link of the conversation of this network, such as a room, where
-  problem reports are posted: the sidebar's notifier posts one there when a person reports a view that
-  stopped, and an agent that has a problem to report asks this entry and posts there the same way. With
-  no value they go to the network's one open room called `qa`. A network whose reports are read by
-  another names the pond room it shares with it.
+- `reports`: a text, the `duck://` link of the conversation of this network, such as a room, where an
+  agent that has a problem to report posts it. A network whose reports are read by another names the pond
+  room it shares with it.
 - `links` (`LINKS`): a text, the `https://` address of the web page that opens this network's links for people with no
   account. `shareable-view` puts a link's own part after it and a `#`, and offers no link where there is no value.
 - `publisher` (`PUBLISHER`): a text, the `https://` address under which people here get Ducktape and read its guides.

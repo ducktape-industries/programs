@@ -2408,7 +2408,7 @@
     "누구나 에이전트에게 일을 요청할 수 있습니다. 본인 소유의 컴퓨터에서 명령을 실행하기 전에는 컴퓨터마다 한 번씩 허락을 요청합니다."
   ],
   "they_work_in_rooms_which": [
-    "They work in {rooms}, which open if they are not here yet. {lead} writes to you first, in #{room}.",
+    "They work in {rooms}. A room that is not here yet opens as they start. {lead} writes to you first, in #{room}.",
     "{rooms}에서 작업합니다. 없는 대화방은 자동으로 만들고, {lead, particle, 이/가} #{room}에 먼저 메시지를 보냅니다."
   ],
   "things": [

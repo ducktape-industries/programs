@@ -7,7 +7,7 @@
 # (`first_day`).
 folder = "Engineering"
 room = "founders"
-rooms = ["qa"]
+rooms = []
 max_tokens = 32000
 
 [[members]]
@@ -15,7 +15,7 @@ name = "chief"
 about = "The one you talk to: answers your questions, gives tech what is to be built and sees it through."
 prompt = "agents/chief.md"
 face = "agents/chief"
-listen = ["founders", "qa"]
+listen = ["founders"]
 single_conversation = true
 
 [[members]]

@@ -548,7 +548,7 @@
     "내 이름을 누르고 ‘복구 단어 만들기…’를 고른 뒤, 나오는 단어를 적어 두세요."
   ],
   "rooms_not_open_yet": [
-    "{rooms} aren't open yet",
+    "Couldn't open {rooms} yet",
     "{rooms} 방이 아직 열리지 않았습니다"
   ],
   "say_what_you_want": [

@@ -468,7 +468,7 @@ fn the_words_name_the_team_and_the_rooms_as_they_are() {
     names.sort_unstable();
     assert_eq!(names, ["chief", "reviewer", "tech"]);
     let rooms: Vec<&str> = starting_team::rooms().collect();
-    assert_eq!(rooms, ["founders", "qa"]);
+    assert_eq!(rooms, ["founders"]);
     assert_eq!(super::super::team::room(), "founders");
     let mut members = ONBOARDING.members.iter();
     let chief = members.find(|member| member.name == "chief").unwrap();

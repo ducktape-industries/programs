@@ -31,6 +31,7 @@ chat = { path = "../../app/chat", optional = true }
 compute = { path = "../../halo-extension-compute/chain", optional = true }
 connect = { path = "../../app/connect", optional = true }
 conversations = { path = "../../app/conversations", optional = true }
+crashes = { path = "../../app/crashes", optional = true }
 crosspond = { path = "../../system/crosspond", optional = true }
 egress = { path = "../../app/egress", optional = true }
 email = { path = "../../app/email", optional = true }

@@ -1,0 +1,1360 @@
+{
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/crashes>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(u64, End)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "End"
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Call",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "requester",
+                "String"
+              ],
+              [
+                "ask",
+                "Vec<u8>"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "assigned",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Crash",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
+                "u64"
+              ],
+              [
+                "count",
+                "u64"
+              ],
+              [
+                "first",
+                "u64"
+              ],
+              [
+                "last",
+                "u64"
+              ],
+              [
+                "on",
+                "Vec<String>"
+              ],
+              [
+                "report",
+                "Open<Report>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Whole",
+              "Delivery__Whole"
+            ],
+            [
+              1,
+              "Events",
+              "Delivery__Events"
+            ],
+            [
+              2,
+              "Batches",
+              "Delivery__Batches"
+            ],
+            [
+              3,
+              "Named",
+              "Delivery__Named"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Delivery__Batches",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery__Events",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery__Named",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery__Whole",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "End",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Complete",
+              "End__Complete"
+            ],
+            [
+              1,
+              "Cut",
+              "End__Cut"
+            ],
+            [
+              2,
+              "Lost",
+              "End__Lost"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "End__Complete",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "End__Cut",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "End__Lost",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Found",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Page",
+              "Found__Page"
+            ],
+            [
+              1,
+              "Failed",
+              "Found__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Found__Failed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Found__Page",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<Page>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Frame",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "function",
+                "Option<u32>"
+              ],
+              [
+                "offset",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HeldCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "Call"
+              ],
+              [
+                "ticket",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "StoredAs",
+              "Name__StoredAs"
+            ],
+            [
+              1,
+              "Now",
+              "Name__Now"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Name__Now",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name__StoredAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Arrived",
+              "Op__Arrived"
+            ],
+            [
+              1,
+              "Read",
+              "Op__Read"
+            ],
+            [
+              2,
+              "Answer",
+              "Op__Answer"
+            ],
+            [
+              3,
+              "Lost",
+              "Op__Lost"
+            ],
+            [
+              4,
+              "OpenLanes",
+              "Op__OpenLanes"
+            ],
+            [
+              255,
+              "ByTrait",
+              "TraitsByName"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Answer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "found",
+                "Found"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Arrived",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Lost",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__OpenLanes",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Read",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "from",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<Crash>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Frame>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Page>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Ran>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Report>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Unread>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<(u64, End)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, End)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Ran>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Ran>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u32>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u32"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Page",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "crashes",
+                "Vec<Open<Crash>>"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ],
+              [
+                "unread",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Unread",
+              "Query__Unread"
+            ],
+            [
+              1,
+              "Takes",
+              "Query__Takes"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Takes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "app",
+                "String"
+              ],
+              [
+                "program",
+                "Option<Open<Ran>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Unread",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Queued",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "requester",
+                "String"
+              ],
+              [
+                "ask",
+                "Vec<u8>"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "made",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ran",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "code",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Unread",
+              "Reply__Unread"
+            ],
+            [
+              1,
+              "Takes",
+              "Reply__Takes"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Takes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Takes"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Unread",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<Unread>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Report",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "app",
+                "String"
+              ],
+              [
+                "on",
+                "String"
+              ],
+              [
+                "program",
+                "Option<Open<Ran>>"
+              ],
+              [
+                "place",
+                "Option<String>"
+              ],
+              [
+                "trap",
+                "String"
+              ],
+              [
+                "stack",
+                "Vec<Open<Frame>>"
+              ],
+              [
+                "binary",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "Read",
+                "Open<Page>"
+              ],
+              [
+                "Lost",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Row",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "requester",
+                "String"
+              ],
+              [
+                "ask",
+                "Vec<u8>"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "assigned",
+                "u64"
+              ],
+              [
+                "expiry",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/crashes>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ducktape-industries/crashes>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stored",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "row",
+                "Row"
+              ],
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "wait",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stream",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "next",
+                "u64"
+              ],
+              [
+                "moved",
+                "u64"
+              ],
+              [
+                "ending",
+                "Option<(u64, End)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<ducktape-industries/crashes>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "unread/",
+                "Unread"
+              ],
+              [
+                "queue/request/",
+                "Stored"
+              ],
+              [
+                "queue/queued/",
+                "Waiting"
+              ],
+              [
+                "queue/assigned/",
+                "()"
+              ],
+              [
+                "queue/count",
+                "u64"
+              ],
+              [
+                "queue/wait",
+                "u64"
+              ],
+              [
+                "queue/stream/",
+                "Stream"
+              ],
+              [
+                "queue/early/",
+                "Vec<u8>"
+              ],
+              [
+                "queue/expiry/",
+                "u64"
+              ],
+              [
+                "queue/delivering/",
+                "()"
+              ],
+              [
+                "queue/program-name/",
+                "Name"
+              ],
+              [
+                "queue/call/",
+                "HeldCall"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Takes",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Ours",
+              "Takes__Ours"
+            ],
+            [
+              1,
+              "NotOurs",
+              "Takes__NotOurs"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Takes__NotOurs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Takes__Ours",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "TraitsByName",
+      {
+        "enum": {
+          "tag_width": 8,
+          "variants": [
+            [
+              7013947173763757255,
+              "figures",
+              "()"
+            ],
+            [
+              8775261293732232239,
+              "figures/query/Figures",
+              "()"
+            ],
+            [
+              692871924115584772,
+              "placed",
+              "()"
+            ],
+            [
+              7232271677389940840,
+              "placed/op/TakesLess",
+              "()"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Unread",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<Open<Crash>>",
+      {
+        "sequence": {
+          "elements": "Open<Crash>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Frame>>",
+      {
+        "sequence": {
+          "elements": "Open<Frame>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Unread>>",
+      {
+        "sequence": {
+          "elements": "Open<Unread>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "queued",
+                "Queued"
+              ],
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "wait",
+                "u64"
+              ],
+              [
+                "expiry",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

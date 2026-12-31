@@ -27,8 +27,6 @@ hierarchy-trait = { path = "../../traits/hierarchy" }
 notifications-trait = { path = "../../traits/notifications" }
 notifier-trait = { path = "../../traits/notifier" }
 messaging-trait = { path = "../../traits/messaging" }
-# Where a report the person sends from the app is posted: the profile's `reports`, else the qa room
-profile-trait = { path = "../../traits/profile" }
 rooms-trait = { path = "../../traits/rooms" }
 # Now: the newest activity of each account in words, and the program whose screen shows them all
 newest-view = { path = "../../sdk/newest-view" }

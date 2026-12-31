@@ -1,28 +1,19 @@
 //! What the person pressed in the app itself for this network, which its sidebar's notifier does:
-//! whom they can ask, each question they send one of them, and each report of a view that stopped.
-//! The app draws both and names no program; it hands each under a key that a retry keeps, so what was
-//! posted once is found and never posted again. An errand is the account's that pressed it, and ends
-//! with its seat.
+//! whom they can ask, and each question they send one of them. The app draws both and names no
+//! program; it hands each question under a key that a retry keeps, so what was posted once is found and
+//! never posted again. An errand is the account's that pressed it, and ends with its seat.
 use std::collections::BTreeMap;
 
 use agents_trait::Whom;
-use messaging_trait::{Address, Block, Post, Resource, Said};
-use profile_trait::Value;
 use question_view::{Asked, Question, Talk};
-use rooms_trait::RoomName;
 use view::design::sentence;
 use view::methods::{
     Call, EndSlotErrand, Session, SetSlotAskable, SlotAskable, SlotAskee, SlotDone, SlotEnd,
-    SlotOp, SlotQuestion, SlotReport, SlotSend, Submitted, WatchSlotQuestions, WatchSlotReports,
-    refusal,
+    SlotOp, SlotQuestion, SlotSend, Submitted, WatchSlotQuestions, refusal,
 };
 use view::prelude::*;
-use view::talk;
 
 use crate::notifier::{SidebarNotices, log_refused};
-
-/// The network's profile entry that names where its reports go.
-const QA: &str = "qa";
 
 #[derive(Default)]
 pub(crate) struct Errands {
@@ -30,7 +21,6 @@ pub(crate) struct Errands {
     is_asked: bool,
     askable: Option<Task<()>>,
     questions: Vec<SlotQuestion>,
-    reports: Vec<SlotReport>,
     /// The errands taken up and still open in the app: none where another account took the seat.
     out: BTreeMap<String, Option<Task<()>>>,
 }
@@ -47,15 +37,6 @@ pub(crate) fn follow(cx: &mut Context<SidebarNotices>) {
         }
         Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
         Err(refused) => log_refused(cx, "what the person asks", &refused),
-    })
-    .detach();
-    cx.follow::<WatchSlotReports>((), |notices, sent, cx| match sent {
-        Ok(sent) => {
-            notices.errands.reports = sent.open;
-            notices.run_errands(cx);
-        }
-        Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
-        Err(refused) => log_refused(cx, "what the person reports", &refused),
     })
     .detach();
 }
@@ -107,28 +88,18 @@ impl SidebarNotices {
         let Errands {
             session,
             questions,
-            reports,
             out,
             ..
         } = errands;
         out.retain(|key, _| {
-            let asked = questions.iter().map(|question| &question.key);
-            asked
-                .chain(reports.iter().map(|report| &report.key))
-                .any(|open| open == key)
+            let mut asked = questions.iter().map(|question| &question.key);
+            asked.any(|open| open == key)
         });
         for question in questions {
             if !out.contains_key(&question.key) {
                 let answer = ask(cx.host(), session.chain_id.clone(), question.clone());
                 let doing = cx.hear(answer, Self::errand_done);
                 out.insert(question.key.clone(), Some(doing));
-            }
-        }
-        for report in reports {
-            if !out.contains_key(&report.key) {
-                let answer = post(cx.host(), session.chain_id.clone(), report.clone());
-                let doing = cx.hear(answer, Self::errand_done);
-                out.insert(report.key.clone(), Some(doing));
             }
         }
     }
@@ -203,117 +174,6 @@ async fn asked(host: Host, key: &str, question: &Question) -> Asked {
         Some(sent) => question_view::settled(host, question, sent).await,
         None => Asked::InDoubt,
     }
-}
-
-async fn post(host: Host, chain: String, report: SlotReport) -> SlotDone {
-    let key = report.key.clone();
-    let end = match posted(&host, &chain, report).await {
-        Ok(end) => end,
-        Err(refused) => SlotEnd::Refused(sentence(&refused)),
-    };
-    SlotDone { key, end }
-}
-
-async fn posted(host: &Host, chain: &str, report: SlotReport) -> Result<SlotEnd, Error> {
-    let message_id = format!("report-{}", report.key);
-    match posted_in(host, &message_id).await {
-        Ok(Some(place)) => return Ok(reported(host, place).await),
-        Ok(None) => {}
-        Err(_) => return Ok(SlotEnd::InDoubt),
-    }
-    let place = where_reports_go(host, chain).await?;
-    let post = Post {
-        at: Address::of(place.clone()),
-        message_id: message_id.clone(),
-        said: Said::Blocks(vec![
-            Block::paragraph(report.title),
-            Block::Code {
-                lang: None,
-                text: report.details,
-            },
-        ]),
-        author: None,
-    };
-    let posts = host.addressed(messaging_trait::act::Post(post));
-    let undone = match send(host, &report.key, posts).await {
-        Some(Ok(Submitted::Applied { .. })) => return Ok(reported(host, place).await),
-        Some(Ok(Submitted::Refused { refusal, .. }) | Err(refusal)) => {
-            SlotEnd::Refused(sentence(&refusal))
-        }
-        Some(Ok(Submitted::InDoubt { .. })) | None => SlotEnd::InDoubt,
-    };
-    match posted_in(host, &message_id).await {
-        Ok(Some(place)) => Ok(reported(host, place).await),
-        Ok(None) | Err(_) => Ok(undone),
-    }
-}
-
-/// The conversation a message was posted in, once it is.
-async fn posted_in(host: &Host, message_id: &str) -> Result<Option<Resource>, Error> {
-    let asked = messaging_trait::ask::Message {
-        message_id: message_id.to_owned(),
-        reader: None,
-    };
-    let said = host.query(asked).await?;
-    Ok(said.map(|said| said.at.resource))
-}
-
-/// A report that is there, and what the person knows its place by.
-async fn reported(host: &Host, resource: Resource) -> SlotEnd {
-    let rooms = host.seat(rooms_trait::NAME).await.ok();
-    let is_room = rooms.is_some_and(|rooms| resource == rooms_trait::room(&rooms, &resource.id));
-    let id = resource.id.clone();
-    let label = talk::label(host, &Address::of(resource)).await;
-    let title = label.ok().flatten().map_or(id, |label| label.title);
-    SlotEnd::Done {
-        link: String::new(),
-        place: if is_room { format!("#{title}") } else { title },
-    }
-}
-
-/// Where this network reads reports: the conversation its profile's `reports` links to, or without one
-/// its room called qa.
-async fn where_reports_go(host: &Host, chain: &str) -> Result<Resource, Error> {
-    let names = vec![profile_trait::REPORTS.to_owned()];
-    let entries = host.query(profile_trait::ask::Entries { names }).await?;
-    match entries.into_iter().next().flatten() {
-        None => the_qa_room(host).await,
-        Some(Value::Text(link)) => the_linked(host, chain, &link).await,
-        Some(Value::Blob { .. }) => Err(misplaced()),
-    }
-}
-
-async fn the_linked(host: &Host, chain: &str, link: &str) -> Result<Resource, Error> {
-    match talk::named(host, chain, link).await? {
-        Some((at, None)) if at.anchor.is_empty() => Ok(at.resource),
-        Some(_) | None => Err(misplaced()),
-    }
-}
-
-async fn the_qa_room(host: &Host) -> Result<Resource, Error> {
-    let rooms = host.query_all(|page| rooms_trait::ask::Named {
-        starts: QA.to_owned(),
-        by: rooms_trait::By::Name,
-        page,
-    });
-    let is_qa = |room: &RoomName| room.name.rsplit('/').next() == Some(QA);
-    let mut named_qa = rooms.await?.into_iter().filter(is_qa);
-    match (named_qa.next(), named_qa.next()) {
-        (Some(room), None) => {
-            let keeper = host.seat(rooms_trait::NAME).await?;
-            Ok(rooms_trait::room(&keeper, &room.id))
-        }
-        (None, _) => Err(nowhere(say!(this_network_has_no_open))),
-        (Some(_), Some(_)) => Err(nowhere(say!(this_network_has_more_than))),
-    }
-}
-
-fn misplaced() -> Error {
-    nowhere(say!(what_this_network_says_of))
-}
-
-fn nowhere(why: &str) -> Error {
-    Error::new(refusal::MALFORMED_REQUEST, why)
 }
 
 #[cfg(test)]

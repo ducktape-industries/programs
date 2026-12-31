@@ -1,18 +1,15 @@
 //! The notifier on a network whose programs answer as they do there: whom it says the person can ask,
-//! what it sends for a question and a report, and that a key handed again is posted once.
+//! what it sends for a question, and that a key handed again is posted once.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use agents_trait::AskableAgent;
-use messaging_trait::Message;
+use messaging_trait::{Address, Message, Resource};
 use programs_role::Contract as Programs;
 use questions_trait::Opened;
-use resource_trait::{Described, Label, What};
-use rooms_trait::PageRows;
 use view::methods::{
-    HostSession, Interface, Method, Query as Asked, Session, SlotAskee, SlotQuestions, SlotReports,
-    Submit,
+    HostSession, Interface, Method, Query as Asked, Session, SlotAskee, SlotQuestions, Submit,
 };
 use view::testing::{FakeHost, StreamSender, TestNotifier, applied, refused};
 
@@ -20,17 +17,12 @@ use super::*;
 
 const ME: u64 = 7;
 const CHAIN: &str = "testnet#0a1b2c3d";
-const QA_ROOM: &str = "channel-qa";
 const TALKS: &str = "acme/talks";
-const ROOMS: &str = "acme/rooms";
 
-/// What the network holds: who takes questions, its rooms, where its profile sends reports, and the
-/// conversation each posted message stands in.
+/// What the network holds: who takes questions, and the conversation each posted message stands in.
 #[derive(Clone)]
 struct Net {
     takes_questions: Option<&'static str>,
-    rooms: Vec<(&'static str, &'static str)>,
-    reports: Option<&'static str>,
     posted: Rc<RefCell<BTreeMap<String, Resource>>>,
 }
 
@@ -38,8 +30,6 @@ impl Default for Net {
     fn default() -> Self {
         Self {
             takes_questions: Some(TALKS),
-            rooms: vec![(QA_ROOM, "qa"), ("channel-other", "qa-notes")],
-            reports: None,
             posted: Rc::default(),
         }
     }
@@ -49,7 +39,6 @@ struct Seat {
     cx: TestNotifier<SidebarNotices>,
     host: FakeHost,
     questions: StreamSender<WatchSlotQuestions>,
-    reports: StreamSender<WatchSlotReports>,
     sessions: StreamSender<HostSession>,
 }
 
@@ -57,7 +46,6 @@ impl Net {
     fn answers(&self, host: &FakeHost) {
         host.never::<Asked<notifications_trait::Asked>>();
         host.fills(questions_trait::NAME, self.takes_questions);
-        host.fills(rooms_trait::NAME, Some(ROOMS));
         host.handle::<Asked<Programs>>(|query| match query {
             programs_role::Query::Program(program) => Ok(programs_role::Reply::Program {
                 height: 1,
@@ -81,30 +69,6 @@ impl Net {
             }
             other => panic!("unexpected query: {other:?}"),
         });
-        let rooms = self.rooms.clone();
-        host.handle::<Asked<rooms_trait::Asked>>(move |query| match query {
-            rooms_trait::Query::Named { starts, .. } => {
-                assert_eq!(starts, "qa");
-                let items = rooms.iter().map(|(id, name)| RoomName {
-                    id: (*id).into(),
-                    name: (*name).into(),
-                });
-                Ok(rooms_trait::Reply::Rooms(PageRows {
-                    items: items.collect(),
-                    next: None,
-                }))
-            }
-            other => panic!("unexpected query: {other:?}"),
-        });
-        let reports = self.reports;
-        host.handle::<Asked<profile_trait::Asked>>(move |query| match query {
-            profile_trait::Query::Entries { names } => {
-                assert_eq!(names, ["reports"]);
-                let link = reports.map(|link| Value::Text(link.into()));
-                Ok(profile_trait::Reply::Entries(vec![link]))
-            }
-            other => panic!("unexpected query: {other:?}"),
-        });
         let posted = self.posted.clone();
         host.handle::<Asked<messaging_trait::Asked>>(move |query| match query {
             messaging_trait::Query::Message { message_id, .. } => {
@@ -116,30 +80,6 @@ impl Net {
                 Ok(messaging_trait::Reply::Message(said))
             }
             other => panic!("unexpected query: {other:?}"),
-        });
-        host.handle::<Asked<resource_trait::Asked>>(|query| {
-            let resource_trait::Query::Describe { what } = query else {
-                panic!("unexpected query: {query:?}");
-            };
-            let (at, title) = match what {
-                What::Link { tail } => {
-                    assert_eq!(tail, ["3"]);
-                    (Resource::new("guild/bugs", "board", "3"), "Bugs")
-                }
-                What::Object { kind, id, .. } => {
-                    let title = if id == QA_ROOM { "qa" } else { "Bugs" };
-                    (Resource::new("", &kind, &id), title)
-                }
-                What::Item { .. } => return Ok(resource_trait::Reply::Described(None)),
-            };
-            Ok(resource_trait::Reply::Described(Some(Described {
-                at: Address::of(at),
-                seq: None,
-                label: Some(Label {
-                    title: title.into(),
-                    path: Vec::new(),
-                }),
-            })))
         });
     }
 
@@ -153,14 +93,12 @@ impl Net {
         self.answers(&host);
         host.handle_or_hold::<SlotSend>(answer);
         let questions = host.stream::<WatchSlotQuestions>();
-        let reports = host.stream::<WatchSlotReports>();
         let sessions = host.stream::<HostSession>();
         cx.start();
         let mut seat = Seat {
             cx,
             host,
             questions,
-            reports,
             sessions,
         };
         seat.is_of(ME);
@@ -187,13 +125,6 @@ impl Seat {
         self.cx.run_until_parked();
     }
 
-    fn reports(&mut self, open: &[SlotReport]) {
-        self.reports.send(SlotReports {
-            open: open.to_vec(),
-        });
-        self.cx.run_until_parked();
-    }
-
     fn ends(&self) -> Vec<(String, SlotEnd)> {
         let ends = self.host.requests::<EndSlotErrand>().into_iter();
         ends.map(|done| (done.key, done.end)).collect()
@@ -212,21 +143,6 @@ fn question(text: &str) -> SlotQuestion {
     }
 }
 
-fn report() -> SlotReport {
-    SlotReport {
-        key: "k2".into(),
-        title: "Chat stopped".into(),
-        details: "app 1.2.3".into(),
-    }
-}
-
-fn there(place: &str) -> SlotEnd {
-    SlotEnd::Done {
-        link: String::new(),
-        place: place.into(),
-    }
-}
-
 fn opened(talk: u64) -> Submitted {
     let at = asked_in(talk);
     applied(abi::encode(&Opened { at }))
@@ -235,18 +151,6 @@ fn opened(talk: u64) -> Submitted {
 fn sent_by<P: Interface>(op: &SlotOp) -> P::Op {
     let sent = Submit::<P>::decode_request(&view::wire::encode(&op.call));
     sent.expect("an op of the trait")
-}
-
-fn posts_to(op: &SlotOp) -> (Address, String, Vec<Block>) {
-    match sent_by::<messaging_trait::Asked>(op) {
-        messaging_trait::Op::Post(Post {
-            at,
-            message_id,
-            said: Said::Blocks(blocks),
-            author: None,
-        }) => (at, message_id, blocks),
-        other => panic!("a report is posted in a thread of its own: {other:?}"),
-    }
 }
 
 #[test]
@@ -368,9 +272,7 @@ fn what_cannot_be_looked_for_is_in_doubt_and_nothing_is_sent() {
     let mut seat = Net::default().seat(|_| None);
     (seat.host).refuse::<Asked<messaging_trait::Asked>>("not_connected", "the node is away");
     seat.asks(&[question("where is the spec?")]);
-    seat.reports(&[report()]);
-    let doubts = ["k1", "k2"].map(|key| (key.to_owned(), SlotEnd::InDoubt));
-    assert_eq!(seat.ends(), doubts);
+    assert_eq!(seat.ends(), [("k1".to_owned(), SlotEnd::InDoubt)]);
     assert!(seat.sent().is_empty());
 }
 
@@ -379,27 +281,23 @@ fn an_errand_whose_op_the_notifier_before_sent_is_in_doubt() {
     let out_already = || Error::new(refusal::NEEDS_GESTURE, "its op was sent");
     let mut seat = Net::default().seat(move |_| Some(Err(out_already())));
     seat.asks(&[question("where is the spec?")]);
-    seat.reports(&[report()]);
-    let doubts = ["k1", "k2"].map(|key| (key.to_owned(), SlotEnd::InDoubt));
-    assert_eq!(seat.ends(), doubts);
+    assert_eq!(seat.ends(), [("k1".to_owned(), SlotEnd::InDoubt)]);
 }
 
 #[test]
 fn an_errand_ends_in_doubt_with_the_seat_of_who_pressed_it_and_goes_only_as_it_is_sent_again() {
     let mut seat = Net::default().seat(|_| None);
     seat.asks(&[question("where is the spec?")]);
-    seat.reports(&[report()]);
-    assert_eq!(seat.sent().len(), 2);
+    assert_eq!(seat.sent().len(), 1);
     seat.is_of(ME + 1);
-    let doubts = ["k1", "k2"].map(|key| (key.to_owned(), SlotEnd::InDoubt));
-    assert_eq!(seat.ends(), doubts);
+    assert_eq!(seat.ends(), [("k1".to_owned(), SlotEnd::InDoubt)]);
     seat.asks(&[question("where is the spec?")]);
-    assert_eq!(seat.sent().len(), 2, "another account sends none of them");
+    assert_eq!(seat.sent().len(), 1, "another account sends nothing");
     seat.is_of(ME);
-    assert_eq!(seat.ends().len(), 2, "each ends once");
+    assert_eq!(seat.ends().len(), 1, "it ends once");
     seat.asks(&[]);
     seat.asks(&[question("where is the spec?")]);
-    assert_eq!(seat.sent().len(), 3);
+    assert_eq!(seat.sent().len(), 2);
 }
 
 #[test]
@@ -418,67 +316,10 @@ fn a_question_whose_end_is_not_known_is_in_doubt_and_goes_again_only_as_the_pers
 }
 
 #[test]
-fn a_report_goes_to_the_one_open_qa_room_and_says_where_it_went() {
-    let mut seat = Net::default().seat(|_| Some(Ok(applied(Vec::new()))));
-    seat.reports(&[report()]);
-    let (at, message_id, blocks) = posts_to(&seat.sent()[0]);
-    assert_eq!(at, Address::of(rooms_trait::room(ROOMS, QA_ROOM)));
-    assert_eq!(message_id, "report-k2");
-    let details = Block::Code {
-        lang: None,
-        text: "app 1.2.3".into(),
-    };
-    assert_eq!(blocks, [Block::paragraph("Chat stopped"), details]);
-    assert_eq!(seat.ends(), [("k2".to_owned(), there("#qa"))]);
-}
-
-#[test]
-fn a_report_goes_where_the_networks_profile_sends_it_before_any_room() {
-    let net = Net {
-        reports: Some("duck://testnet-0a1b2c3d/@guild/bugs/3"),
-        ..Net::default()
-    };
-    let mut seat = net.seat(|_| Some(Ok(applied(Vec::new()))));
-    seat.reports(&[report()]);
-    let (at, _, _) = posts_to(&seat.sent()[0]);
-    assert_eq!(at, Address::of(Resource::new("guild/bugs", "board", "3")));
-    assert_eq!(seat.ends(), [("k2".to_owned(), there("Bugs"))]);
-}
-
-#[test]
-fn a_report_with_no_one_place_to_go_is_refused_and_nothing_is_sent() {
-    let rooms = [vec![], vec![("a", "qa"), ("b", "app/qa")]];
-    for rooms in rooms {
-        let net = Net {
-            rooms,
-            ..Net::default()
-        };
-        let mut seat = net.seat(|_| None);
-        seat.reports(&[report()]);
-        let ends = seat.ends();
-        assert!(
-            matches!(&ends[..], [(_, SlotEnd::Refused(why))] if why.contains("#qa")),
-            "{ends:?}"
-        );
-        assert!(seat.sent().is_empty());
-    }
-}
-
-#[test]
-fn a_report_already_posted_under_its_key_is_not_posted_again() {
-    let net = Net::default();
-    (net.posted.borrow_mut()).insert("report-k2".into(), rooms_trait::room(ROOMS, QA_ROOM));
-    let mut seat = net.seat(|_| None);
-    seat.reports(&[report()]);
-    assert!(seat.sent().is_empty());
-    assert_eq!(seat.ends(), [("k2".to_owned(), there("#qa"))]);
-}
-
-#[test]
 fn what_a_program_refuses_is_said_to_the_person() {
     let refusal = || refused("unauthorized", "only members post here");
     let mut seat = Net::default().seat(move |_| Some(Ok(refusal())));
-    seat.reports(&[report()]);
+    seat.asks(&[question("where is the spec?")]);
     let ends = seat.ends();
     assert!(
         matches!(&ends[..], [(_, SlotEnd::Refused(why))] if !why.is_empty()),

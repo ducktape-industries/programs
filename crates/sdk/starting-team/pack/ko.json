@@ -1,7 +1,7 @@
 {
   "folder_of_the_first_rooms": [
-    "Where you and your agents talk about what to make (#founders) and what isn't working (#qa).",
-    "에이전트와 함께 만들 것은 #founders에서, 작동하지 않는 기능은 #qa에서 이야기하세요."
+    "Where you and your agents talk about what to make and what isn't working (#founders).",
+    "만들 것과 작동하지 않는 기능을 #founders에서 에이전트와 이야기하세요."
   ],
   "full_disk": [
     "A computer that keeps this network's files is nearly full",

@@ -138,7 +138,7 @@
     "recovery_words_about": "If you lose this computer, you get your account back with your recovery words, or with another phone or computer where you are already signed in. If you have neither, nobody can bring it back.",
     "recovery_words_are_made": "You have made your words. Keep what you wrote down somewhere safe, away from this computer.",
     "recovery_words_to_make": "Press your name, then Make recovery words…, and write down the words you see.",
-    "rooms_not_open_yet": "{rooms} aren't open yet",
+    "rooms_not_open_yet": "Couldn't open {rooms} yet",
     "say_what_you_want": "Say what you want to make",
     "say_what_you_want_about": "Once you have an AI account and your team, write it in #founders. chief reads every message there and answers.",
     "second_task": "**{task}.** Do this one yourself. Open it, press Details and read the Brief. When you have a new picture, come back to the same Details and press Mark done.",

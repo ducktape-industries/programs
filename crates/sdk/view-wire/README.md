@@ -739,7 +739,7 @@ what the person's other devices show and this one has not taken in yet.
 The app works for networks whose programs it never heard of, so whatever takes knowing one is done
 by a program of that network. Which one is the network's to say: the one in its `sidebar` role. Its
 view stands in the app's place above, and its notifier runs on every connected network, whichever is
-in front, and does eight things for the app. A network may seat any program there, and one that leaves
+in front, and does seven things for the app. A network may seat any program there, and one that leaves
 a thing out has an app without it and nothing broken: the app offers only what is answered.
 
 | Name | What it does |
@@ -751,8 +751,7 @@ a thing out has an app without it and nothing broken: the app offers only what i
 | `slot.found` | What was found for either on this network. |
 | `slot.askable` | Whom the person can ask here. |
 | `slot.questions` | The questions they asked that have no answer yet. |
-| `slot.reports` | The reports of a stopped view they sent that nobody answered yet. |
-| `slot.send` | The one op a question or a report takes. |
+| `slot.send` | The one op a question takes. |
 | `slot.done` | How one ended. |
 
 - **It files notices** (level 118). The app keeps no program's notices apart from another's: it shows
@@ -783,11 +782,9 @@ a thing out has an app without it and nothing broken: the app offers only what i
   row of its own that opens the whole list, which is all there is until something is said. An app on a
   device with no menu bar leaves `notify.menu` out of `host.methods`, and a notifier that finds it
   missing follows nothing for it.
-- **It posts reports** (level 118) where this network reads them, and says where that is. A stopped
-  view offers to report itself only where a notifier follows `slot.reports`.
 
-A question and a report are each an errand: the person pressed for it, and the app holds it, under a
-`key` of its own making. It ends in one of three ways, and no time ends it:
+A question is an errand: the person pressed for it, and the app holds it, under a `key` of its own
+making. It ends in one of three ways, and no time ends it:
 
 - `slot.done` answers its key.
 - Whoever waits for it in the app lets go of it, and the list comes without it.
@@ -972,6 +969,7 @@ Each row says what a view that still asks is left without, and whoever ends a na
 | `slot.act` | An act on an item, asked of the view that does it. |
 | `slot.actables` | Which acts there are to offer on an item. |
 | `slot.opened` | Each item a pane comes to show; `slot.showing_from` tells it. |
+| `slot.reports` | Posting a report of a stopped view on its own network. The app sends one to whoever makes it, once the person presses for that. |
 | `socket.open` | A socket of the view's own to the outside. |
 | `socket.send` | A message on that socket. |
 | `voice.answer` | A peer's answer to a call as plain text; `voice.accept` takes it sealed. |

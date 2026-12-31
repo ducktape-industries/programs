@@ -1,0 +1,36 @@
+[package]
+name = "crashes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+crashes-contract = { path = "contract" }
+describe = { path = "../../sdk/describe" }
+# the computers with unread crashes, as a figure
+figures-trait = { path = "../../traits/figures" }
+# whether the app and the program of a report were built from commits here
+forge-trait = { path = "../../traits/forge" }
+# a read, which waits for the computer that keeps the crashes
+halo-queue = { path = "../../lib/halo-queue" }
+# its lane
+halo-role = { path = "../../roles/halo" }
+# hears of a computer that keeps its crashes no more
+placed-trait = { path = "../../traits/placed" }
+program = { path = "../../sdk/program" }
+# what runs here, and the params that name the repositories
+programs-role = { path = "../../roles/programs" }
+sentence = { path = "../../sdk/sentence" }
+store = { path = "../../sdk/store" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
+[dev-dependencies]
+access = { path = "../../system/access" }
+awaits = { path = "../../system/awaits" }
+borsh-json = { workspace = true }
+identity = { path = "../../system/identity" }
+serde_json = { workspace = true }

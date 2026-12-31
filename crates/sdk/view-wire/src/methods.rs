@@ -215,6 +215,7 @@ pub const GONE: &[&str] = &[
     "slot.act",
     "slot.actables",
     "slot.opened",
+    "slot.reports",
     "socket.open",
     "socket.send",
     "voice.answer",
@@ -3203,11 +3204,9 @@ methods! {
     SetSlotAskable, "slot.askable", 118, SlotAskable, ();
     /// `slot.questions`: a subscription for that notifier: every question the person asked there that has no answer yet, whole each time, an item at subscribe and one per change. Each is answered with `slot.done`. `unknown_request` before.
     WatchSlotQuestions, "slot.questions", 118, (), SlotQuestions;
-    /// `slot.reports`: a subscription for that notifier: every report of a view that stopped that the person sent and nobody answered yet, as `slot.questions` tells its own. Where nobody subscribes, the app offers no report. `unknown_request` before.
-    WatchSlotReports, "slot.reports", 118, (), SlotReports;
-    /// `slot.send`: the one op a question or a report takes, judged and answered as `op.submit` is, the person's card included. A notifier has no person in front of it and may not declare `op`: it sends for what they pressed alone, while that is open and once for it. `unknown_request` before.
+    /// `slot.send`: the one op a question takes, judged and answered as `op.submit` is, the person's card included. A notifier has no person in front of it and may not declare `op`: it sends for what they pressed alone, while that is open and once for it. `unknown_request` before.
     SlotSend, "slot.send", 118, SlotOp, Submitted;
-    /// `slot.done`: how a question or a report ended, by its key. One that ended already is let go. `unknown_request` before.
+    /// `slot.done`: how a question ended, by its key. One that ended already is let go. `unknown_request` before.
     EndSlotErrand, "slot.done", 118, SlotDone, ();
     /// `notify.held`: a subscription to every notice this device holds for the person on this network, read or not: all of them at subscribe, then what came or changed and which went ([`HeldNotices`]). They carry the words of every program, so two hear it: the view the app seats as the person's list, there alone, which the network's sidebar names ([`crate::manifest::notices`]), and the notifier of the program in the `sidebar` role. `unknown_request` to any other view, that program's own among them, and before.
     WatchNotifyHeld, "notify.held", 119, (), HeldNotices;
@@ -3971,33 +3970,14 @@ pub struct SlotQuestion {
     pub account: u64,
     pub text: String,
 }
-/// The person's reports that nobody answered yet.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct SlotReports {
-    pub open: Vec<SlotReport>,
-}
-/// A view that stopped, as the person sends it: what happened in a line, and what the app knows of it.
-/// `key` is as a question's.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct SlotReport {
-    pub key: String,
-    pub title: String,
-    pub details: String,
-}
-/// The op a question or a report takes, by its key.
+/// The op a question takes, by its key.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct SlotOp {
     pub key: String,
     pub call: Call,
 }
-/// How the question or the report of `key` ended.
+/// How the question of `key` ended.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct SlotDone {
@@ -4007,8 +3987,8 @@ pub struct SlotDone {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub enum SlotEnd {
-    /// It is there: a question's `duck://` link, which the app opens, and in a report's `place` what
-    /// the person knows the place it was posted in by.
+    /// It is there: a question's `duck://` link, which the app opens. `place` is empty: it said where
+    /// a report was posted, and no notifier posts one.
     Done { link: String, place: String },
     /// It is not, for the reason given in the person's language.
     Refused(String),

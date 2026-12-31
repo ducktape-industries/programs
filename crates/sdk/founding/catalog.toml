@@ -348,6 +348,10 @@ id = "ducktape-industries/acp-adapter-opencode"
 why = "acp alone asks it, and acp is left out; it is an entry above once acp is"
 
 [[left_out]]
+id = "ducktape-industries/crashes"
+why = "it takes the crash reports of an app its network publishes, and a network that publishes none has nothing for it to take; one that does adds it like any program"
+
+[[left_out]]
 id = "ducktape-industries/huddle"
 why = "calls are not finished enough to offer yet; once they are, they are an entry above"
 

@@ -66,6 +66,7 @@ forge-ci = { path = "../../app/forge-ci" }
 compute = { path = "../../halo-extension-compute/chain" }
 connect = { path = "../../app/connect" }
 conversations = { path = "../../app/conversations" }
+crashes = { path = "../../app/crashes" }
 crosspond = { path = "../../system/crosspond" }
 egress = { path = "../../app/egress" }
 email = { path = "../../app/email" }

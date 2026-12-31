@@ -1,6 +1,6 @@
 {
   "a_network_may_word": {
-    "folder_of_the_first_rooms": "Where you and your agents talk about what to make (#founders) and what isn't working (#qa).",
+    "folder_of_the_first_rooms": "Where you and your agents talk about what to make and what isn't working (#founders).",
     "full_disk": "A computer that keeps this network's files is nearly full",
     "full_disk_why": "Less than 10 GB is left, and a full disk stops the computer and, where it is the only one, the network. metrics says what of this network grows there (stored, blobs-kept, blobs-to-free). Where it is something else on that computer, tell its owner how much is left.",
     "late_writes": "What a computer sends reaches the network late",

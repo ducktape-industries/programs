@@ -148,6 +148,9 @@ fn params(offer: &Offer, picked: &[&Offer]) -> Raw {
         }
         "" => match offer.built() {
             "valset" => abi::encode(&seated(Version::NEWEST)),
+            "crashes" => abi::encode(&crashes::Params {
+                repos: vec!["app".into()],
+            }),
             _ => Vec::new(),
         },
         other => panic!(

@@ -88,13 +88,26 @@ async fn lane(ctx: &Ctx, ask: &LaneAsk) -> Result<Vec<u8>, Error> {
 }
 
 pub async fn body(ctx: &Ctx, stream: StreamId) -> Result<Vec<u8>, Error> {
+    let body = body_within(ctx, stream, usize::MAX).await?;
+    Ok(body.unwrap_or_default())
+}
+
+/// The body asked, or none once it is longer than `most` bytes, the rest unread.
+pub async fn body_within(
+    ctx: &Ctx,
+    stream: StreamId,
+    most: usize,
+) -> Result<Option<Vec<u8>>, Error> {
     let mut body = Vec::new();
     loop {
         let bytes = lane(ctx, &LaneAsk::Read { stream }).await?;
         if bytes.is_empty() {
-            return Ok(body);
+            return Ok(Some(body));
         }
         body.extend(bytes);
+        if body.len() > most {
+            return Ok(None);
+        }
     }
 }
 

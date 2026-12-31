@@ -179,7 +179,6 @@ slot.listed None () -> SlotListed
 slot.oldest_unread None SlotItem -> Option<String>
 slot.questions None () -> SlotQuestions
 slot.rail None () -> SlotRail
-slot.reports None () -> SlotReports
 slot.send None SlotOp -> Submitted
 slot.showing None () -> SlotShowing
 slot.showing_from None () -> SlotShowingFrom
@@ -651,8 +650,6 @@ SlotPane = Struct { fields: NamedFields([("program", "String"), ("item", "String
 SlotQuestion = Struct { fields: NamedFields([("key", "String"), ("account", "u64"), ("text", "String")]) }
 SlotQuestions = Struct { fields: NamedFields([("open", "Vec<SlotQuestion>")]) }
 SlotRail = Struct { fields: NamedFields([("rows", "Vec<SlotRow>")]) }
-SlotReport = Struct { fields: NamedFields([("key", "String"), ("title", "String"), ("details", "String")]) }
-SlotReports = Struct { fields: NamedFields([("open", "Vec<SlotReport>")]) }
 SlotRow = Struct { fields: NamedFields([("program", "String"), ("label", "String"), ("group", "Option<String>"), ("badge", "i64")]) }
 SlotShowing = Struct { fields: NamedFields([("window", "u32"), ("program", "String"), ("item", "String"), ("title", "String"), ("retitled", "bool"), ("before", "String")]) }
 SlotShowingFrom = Struct { fields: NamedFields([("showing", "SlotShowing"), ("origin", "Option<u64>")]) }
@@ -796,7 +793,6 @@ Vec<SlotAskee> = Sequence { length_width: 4, length_range: 0..=4294967295, eleme
 Vec<SlotFoundRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotFoundRow" }
 Vec<SlotPane> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotPane" }
 Vec<SlotQuestion> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotQuestion" }
-Vec<SlotReport> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotReport" }
 Vec<SlotRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotRow" }
 Vec<SlotUnreadItem> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotUnreadItem" }
 Vec<SlotWindow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotWindow" }

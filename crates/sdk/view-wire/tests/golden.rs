@@ -1785,16 +1785,6 @@ fn every_method() -> Vec<Sampled> {
                 }],
             },
         ),
-        exchange::<methods::WatchSlotReports>(
-            (),
-            methods::SlotReports {
-                open: vec![methods::SlotReport {
-                    key: "2c3d".into(),
-                    title: "View crash: chat".into(),
-                    details: "trap stack".into(),
-                }],
-            },
-        ),
         exchange::<methods::SlotSend>(
             methods::SlotOp {
                 key: "0a1b".into(),

@@ -573,7 +573,7 @@
     "there_is_no_such_conversation": "There is no such conversation.",
     "these_accounts": "These accounts…",
     "they_all_start_with_settings": "They all start with the settings below. Change each one later in its own Setup.",
-    "they_work_in_rooms_which": "They work in {rooms}, which open if they are not here yet. {lead} writes to you first, in #{room}.",
+    "they_work_in_rooms_which": "They work in {rooms}. A room that is not here yet opens as they start. {lead} writes to you first, in #{room}.",
     "things": "{many, plural, one {# thing} other {# things}}",
     "thinking": "Thinking",
     "thinking_and_writing": "Thinking and writing",

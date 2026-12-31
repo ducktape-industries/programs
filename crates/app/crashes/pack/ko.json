@@ -1,0 +1,10 @@
+{
+  "crashes_unread": [
+    "Unread crash reports",
+    "읽지 않은 고장 보고"
+  ],
+  "crashes_unread_means": [
+    "How many computers keep a crash of the app that nobody has read yet.",
+    "아직 아무도 읽지 않은 앱 고장을 가지고 있는 컴퓨터의 수입니다."
+  ]
+}

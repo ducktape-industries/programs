@@ -59,8 +59,9 @@ name.
 
 An app in Resources is a program whose view has a screen of its own.
 
-When a view stops, the app offers to report it, and the sidebar posts that report where profile's `reports` entry links
-to, or in the one open room named `qa`. A network with neither has nowhere for it, so set `reports` early.
+When a view of yours stops, the person sees that and can copy what happened: ask them to paste it to you. The report
+they can send with a press goes to whoever makes the app, who can't mend your view, so the app offers it for their own
+views alone.
 
 Another sidebar altogether is a program of yours in the `sidebar` role, with a view that sits in the app's sidebar slot.
 
@@ -175,15 +176,13 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   program answers `links_found` for is left out too, since that program is asked (below), but for a thing
   the program says it finds by no such title (`Thing::is_found`), as an HTML page of Files, which is found
   by its name and called by the title inside it. A host before it is handed every row.
-- `slot.askable`, `slot.questions` and `slot.reports` (level 118): what the person presses in the app itself
+- `slot.askable` and `slot.questions` (level 118): what the person presses in the app itself
   for this network, which the notifier does (`errands.rs`). They can ask the agents that hear them (`agents`' `Askable`), while a program here takes
   questions (the trait `questions`); a question goes on in the conversation the person has going with that agent
-  (`Talk::Going`), under the message id `ask-<key>`, and with no words it opens that one (`Open`). A
-  report of a view that stopped is posted, as `report-<key>`, in the conversation this network's profile
-  entry `reports` links to, or without one in its one open room called `qa`; with neither, or with two such
-  rooms, the person is told so and nothing is posted. Each key is posted once: it is looked for before it is
-  sent and after an answer that does not say, so what the person sends again is found where it is there
-  already. What is out as another account takes the seat ends in doubt, since it was not that one's press.
+  (`Talk::Going`), under the message id `ask-<key>`, and with no words it opens that one (`Open`). Each
+  key is posted once: it is looked for before it is sent and after an answer that does not say, so what
+  the person sends again is found where it is there already. What is out as another account takes the seat
+  ends in doubt, since it was not that one's press.
 - `slot.typed` and `slot.found` (level 116): what a person looks for in Search, told to this program's
   notifier on every connected network, and what it finds there (`finding.rs`). What a session outside the
   app asks beside it (`SlotTyped::asks`) is answered apart, once and whole, and moves nothing the person sees. It asks every program whose

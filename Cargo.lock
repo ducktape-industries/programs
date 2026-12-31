@@ -3376,6 +3376,58 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c69d2f8978c83c433dd156570a5511469bd0df0d70767fee51322c3a838c0b5"
 
 [[package]]
+name = "crashes"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "access",
+ "awaits",
+ "borsh",
+ "borsh-json",
+ "crashes-contract",
+ "describe",
+ "figures-trait",
+ "forge-trait",
+ "halo-queue",
+ "halo-role",
+ "identity",
+ "placed-trait",
+ "program",
+ "programs-role",
+ "sentence",
+ "sentences",
+ "serde_json",
+ "store",
+]
+
+[[package]]
+name = "crashes-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "program",
+]
+
+[[package]]
+name = "crashes-describe"
+version = "0.1.0"
+dependencies = [
+ "crashes",
+ "describe",
+]
+
+[[package]]
+name = "crashes-program"
+version = "0.1.0"
+dependencies = [
+ "crashes",
+ "halo-extension-crashes-halo",
+ "program",
+]
+
+[[package]]
 name = "crc-fast"
 version = "1.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5474,6 +5526,7 @@ dependencies = [
  "compute",
  "connect",
  "conversations",
+ "crashes",
  "crosspond",
  "crosspond-role",
  "describe",
@@ -6088,6 +6141,22 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "workspace-trait",
+]
+
+[[package]]
+name = "halo-extension-crashes-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "crashes-contract",
+ "halo-http",
+ "halo-queue",
+ "halo-role",
+ "program",
+ "serde",
+ "serde_json",
+ "store",
 ]
 
 [[package]]
@@ -11101,6 +11170,7 @@ dependencies = [
  "compute",
  "connect",
  "conversations",
+ "crashes",
  "crosspond",
  "egress",
  "email",
@@ -13479,7 +13549,6 @@ dependencies = [
  "notifications-trait",
  "notifier-trait",
  "ownership",
- "profile-trait",
  "program",
  "programs-role",
  "question-view",
