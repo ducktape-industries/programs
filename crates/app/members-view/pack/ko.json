@@ -616,8 +616,8 @@
     "별도 확인 없이 실행한 작업"
   ],
   "whoever_uses_it_first_comes_in": [
-    "Whoever uses it first comes in, so send it only to the person you invite.",
-    "먼저 사용한 사람이 참여하니 초대할 사람에게만 보내세요."
+    "Whoever uses it first comes in, so send it only to the person you invite. Someone new makes their own account; your other device joins yours only once you approve it.",
+    "먼저 사용한 사람이 참여하니 초대할 사람에게만 보내세요. 새로 오는 사람은 자기 계정을 만들고, 내 다른 기기는 승인해야 내 계정에 추가됩니다."
   ],
   "whom_you_add_is_approved": [
     "What the people and agents you add here ask you to approve is done at once, as you. Only those you add count, not the agents under them.",

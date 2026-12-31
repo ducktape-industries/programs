@@ -84,12 +84,14 @@ three days. Ducktape asks before signing. A refusal to prepare can be tried agai
 A decline leaves the last link alone. After either a decline or a send the page prepares a fresh secret, never
 another write. A link that identity kept is shown as a QR code
 (`design::Qr`) for a phone's camera and copied for a message. Over the code stands until when it works, which
-identity answered as it kept it, and that whoever uses it first comes in; under it, or beside it where there
-is room, the one filled button copies the link, and the press that makes another is quiet meanwhile. The
-press that ends it comes last and says so by name, and the link is not copied while it is on its way. The
-code goes once identity's `UnusedInvite` query answers none, which is a
-device having come in with it or a withdraw elsewhere, or once the chain's time (`ChainHeads`) is past
-its end: identity goes on answering one that ran out, so the card never says of it that somebody came in.
+identity answered as it kept it, and that whoever uses it first comes in. The card also says that this hands
+nobody the maker's account: the link carries the way in and no consent of an account, so a new person makes
+their own, and a device joins an account only once that account lets it in. Under the code, or beside it
+where there is room, the one filled button copies the link, and the press that makes another is quiet
+meanwhile. The press that ends it comes last and says so by name, and the link is not copied while it is on
+its way. The code goes once identity's `UnusedInvite` query answers none, which is a device having come in
+with it or a withdraw elsewhere, or once the chain's time (`ChainHeads`) is past its end: identity goes on
+answering one that ran out, so the card never says of it that somebody came in.
 A host whose text is no link shows the text alone. Where the network names no server that leads a device
 in, an invite brings in only one on the same Wi-Fi or a private network with a computer of it
 (meeting-view): the row that makes one says so, and below it stands what brings in one from anywhere
