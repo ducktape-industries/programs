@@ -371,3 +371,7 @@ pub(crate) fn refuses() -> Query {
         why: Refusal::Blocked,
     }
 }
+
+pub(crate) fn guests_answered_by() -> Query {
+    Query::GuestsAnsweredBy
+}

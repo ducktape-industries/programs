@@ -2,7 +2,8 @@
 //! answers (`Refuses`, unanswered), what comes back to what it did itself. That is the word of
 //! whoever it wrote to, where it wrote to them, a result a program tells it, and a program's notice
 //! at a place that is its own. Narrowing keeps others from asking the agent, and none of these asks
-//! it anything.
+//! it anything. A guest's words do, also as an answer, so where one agent answers this network's
+//! guests they reach no other.
 use ::program::{Error, ExecCtx, Principal, QueryCtx, unexpected_reply};
 use identity_role::{AccountNumber, Query, Reply};
 use messaging_trait::Message;
@@ -80,6 +81,9 @@ pub(crate) fn is_its_to_hear(
     let Some(said) = said else {
         return Ok(heard == Heard::Notice);
     };
+    if crate::guests::named_for(ctx, *from)?.is_some() {
+        return Ok(false);
+    }
     let there = where_it_is_answered(said)?;
     let wrote_to_them = |at: &String| WROTE_TO.has(ctx, &(agent, at.clone(), *from));
     if heard_first_at.iter().chain([&there]).any(wrote_to_them) {

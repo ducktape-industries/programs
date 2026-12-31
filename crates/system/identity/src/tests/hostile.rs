@@ -7,6 +7,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use super::entrusted::{HARNESS, every_program_runs};
 use super::nodes::{leads_by, relay};
+use super::operators::seat_owners;
 use super::*;
 
 /// What counts the votes, as far as identity reads its code.
@@ -81,6 +82,7 @@ fn gives_it_something_to_gain(store: &MockHost, victim: &Victim, attempt: &Attem
             run(store, &signed(store, ALICE), stops).unwrap();
         }
         "InviteNode" => leads_by(store, vec![relay()], &["stated-frames"]),
+        "AnswerGuestsBy" => seat_owners(store, victim.account),
         _ => {}
     }
 }

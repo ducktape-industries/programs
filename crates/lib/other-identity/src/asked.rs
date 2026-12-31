@@ -136,4 +136,7 @@ pub enum Query {
         pairs: Vec<(AccountNumber, AccountNumber)>,
         why: Refusal,
     } = 89,
+    #[ask(Reply::Number(Option<AccountNumber>))]
+    #[tool_query(role = identity_role::Query)]
+    GuestsAnsweredBy = 92,
 }

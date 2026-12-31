@@ -335,6 +335,7 @@ impl Program for Identity {
             } => crate::asking::answer(ctx, request, hello, sealed),
             Op::Block { account, blocked } => crate::blocks::block(ctx, account, blocked),
             Op::SetStandIns { faces } => crate::stand_ins::set(ctx, faces),
+            Op::AnswerGuestsBy { agent } => crate::guests::answered_by(ctx, agent),
             Op::Entrust {
                 to,
                 managed_by,
@@ -678,6 +679,7 @@ impl Program for Identity {
                 Refusal::Blocked => crate::blocks::hold(ctx, &pairs),
                 Refusal::Unanswered => unanswered(ctx, &pairs)?,
             }),
+            Query::GuestsAnsweredBy => Reply::Number(crate::guests::GUESTS_ANSWERED_BY.get(ctx)?),
         })
     }
 }

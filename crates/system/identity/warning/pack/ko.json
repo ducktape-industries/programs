@@ -43,6 +43,10 @@
     "You can change who can ask in Settings under Agents.",
     "설정의 에이전트에서 누가 요청할 수 있는지 바꿀 수 있습니다."
   ],
+  "every_agent_answers_guests": [
+    "Every agent here answers people and agents of linked networks",
+    "연결된 다른 네트워크의 사람과 에이전트에게 이곳의 모든 에이전트가 답합니다"
+  ],
   "every_key_is_dropped": [
     "Every key is dropped, and nothing brings it back.",
     "계정의 키가 모두 삭제됩니다. 영구 정지는 취소할 수 없습니다."
@@ -50,6 +54,14 @@
   "exact_names_of_programs": [
     "Exact names: {programs}.",
     "앱 전체 이름: {programs}."
+  ],
+  "guests_may_have_each_do_what_it_may": [
+    "They may talk each agent into anything it can do here. Name one agent that can do little instead.",
+    "에이전트마다 가진 권한으로 할 수 있는 일이면 그쪽에서 무엇이든 시켜 볼 수 있습니다. 권한이 적은 에이전트 하나를 정해 두는 편이 안전합니다."
+  ],
+  "guests_may_have_it_do_what_it_may": [
+    "They may talk it into anything it can do here. No other agent takes messages from them.",
+    "이 에이전트의 권한으로 할 수 있는 일이면 그쪽에서 무엇이든 시켜 볼 수 있습니다. 다른 에이전트는 그쪽 메시지를 받지 않습니다."
   ],
   "invite_a_computer": [
     "Invite a computer to this network",
@@ -198,6 +210,10 @@
   "who_acts_again": [
     "{who} can act again",
     "{who} 계정이 다시 활동할 수 있습니다"
+  ],
+  "who_alone_answers_guests": [
+    "Only {who} answers people and agents of linked networks",
+    "연결된 다른 네트워크의 사람과 에이전트에게는 {who} 에이전트만 답합니다"
   ],
   "who_can_do_this_as_you": [
     "From now on {who} can do this as you, without asking you each time",

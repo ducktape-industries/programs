@@ -1828,6 +1828,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::AnswerAsking { .. }
         | Op::Block { .. }
         | Op::SetStandIns { .. }
+        | Op::AnswerGuestsBy { .. }
         | Op::Entrust { .. }
         | Op::TakeBack { .. }
         | Op::GiveBack { .. }
@@ -2310,13 +2311,17 @@ fn answered(ctx: &QueryCtx, held: &Account, from: AccountNumber) -> Result<Optio
     let Control::Program { manager, .. } = held.control else {
         return Ok(None);
     };
-    let answers = narrowed_to(ctx, held.number)?.unwrap_or(Ownership::Anyone);
-    let program = ACCOUNTS
-        .get(ctx, &from)?
-        .and_then(|sender| match sender.control {
-            Control::System { program } => Some(Party::Program(program)),
-            Control::User { .. } | Control::Program { .. } | Control::Foreign { .. } => None,
-        });
+    let sent_by = ACCOUNTS.get(ctx, &from)?.map(|sender| sender.control);
+    let is_a_guest = matches!(sent_by, Some(Control::Foreign { .. }));
+    let answers = match narrowed_to(ctx, held.number)? {
+        Some(narrowed) => narrowed,
+        None if is_a_guest && crate::guests::go_past(ctx, held.number)? => Ownership::Owner,
+        None => Ownership::Anyone,
+    };
+    let program = sent_by.and_then(|control| match control {
+        Control::System { program } => Some(Party::Program(program)),
+        Control::User { .. } | Control::Program { .. } | Control::Foreign { .. } => None,
+    });
     let sender: Vec<Party> = std::iter::once(Party::Account(from))
         .chain(program)
         .collect();

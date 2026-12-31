@@ -259,6 +259,7 @@ pub(crate) fn is_signed_alone(person: AccountNumber, op: &Op) -> bool {
         | Op::NarrowTo { .. }
         | Op::SetScript { .. }
         | Op::SetStandIns { .. }
+        | Op::AnswerGuestsBy { .. }
         | Op::Invite { .. }
         | Op::InviteFor { .. }
         | Op::InviteNode { .. }

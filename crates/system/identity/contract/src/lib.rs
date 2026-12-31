@@ -670,6 +670,8 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Invite, for a time its maker chose: minutes, from 1 to 4320, which is the 3 days Invite gives, counted from the block this runs in. A person's own device sends it as it sends Invite: they choose on the Invites screen. Returns when the invite ends, in milliseconds since 1970.", returns = u64, example = examples::invite_for)]
     InviteFor { key: Vec<u8>, minutes: u32 },
+    #[tool_op(ends = at_once, description = "Have one agent answer the people and agents of every linked network, or with null every agent again. Until it is said otherwise, whoever of another network writes to an agent here is answered by it, under all the rights that agent has, and nothing but its own judgement keeps it from being talked into using them. Name one that can do little: from then on it alone hears them, it answers in each room shared with a linked network (chat), and what they send to another agent isn't delivered, which they are told with its name. An agent narrowed to a list (SetAccount, answers) goes on answering whoever stands on that list, a guest too. An operator of the network (Operators) or the validators' vote.", example = examples::answer_guests_by)]
+    AnswerGuestsBy { agent: Option<AccountNumber> },
 }
 
 #[derive(
@@ -1079,6 +1081,9 @@ pub enum Query {
     #[ask(Reply::UnusedInvite(Option<Open<UnusedInvite>>))]
     #[tool_query(description = "Whether anybody used an invite, by its key: until when it works, in milliseconds since 1970, for as long as nobody did, also once that time is past; null once it was used or withdrawn, and for one never made. Invite says whether it lets somebody in now.", example = examples::unused_invite)]
     UnusedInvite { key: Vec<u8> },
+    #[ask(Reply::Number(Option<AccountNumber>))]
+    #[tool_query(role = identity_role::Query)]
+    GuestsAnsweredBy,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1275,6 +1280,7 @@ fn op_variants_only_append() {
             "SetComputer",
             "SetEphemeralKey",
             "InviteFor",
+            "AnswerGuestsBy",
         ]
     );
 }
@@ -1376,6 +1382,7 @@ fn query_and_reply_variants_only_append() {
             "Refuses",
             "UnusedInvites",
             "UnusedInvite",
+            "GuestsAnsweredBy",
         ]
     );
     assert_eq!(

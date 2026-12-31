@@ -42,6 +42,7 @@ mod gather;
 mod gather_measure;
 mod gathered_streams;
 mod gists;
+mod guests;
 mod hand;
 mod handoff;
 mod heard_live;
@@ -159,6 +160,11 @@ thread_local! {
 
 fn harness() -> String {
     SEATED.with(|seated| seated.borrow().clone())
+}
+
+/// The id of the notice an agent leaves whoever wrote a message it never read.
+fn undelivered(agent: AccountNumber, message_id: &str) -> String {
+    messaging_trait::message_id(&harness(), &format!("undelivered-{agent}-{message_id}"))
 }
 const SERVICE: &str = PROVIDER;
 const ADA: &[u8] = b"ada-key";

@@ -9,7 +9,7 @@ use ::program::{
 };
 use abi::Refusal;
 use crosspond_trait::{Holder, Link, MAX_PAGE, OpenedBy};
-use identity_role::{CallsAccount as _, FOREIGN};
+use identity_role::{CallsAccount as _, FOREIGN, Moderation as _};
 use messaging_protocol::{Chunk, Edit, File, Named, Notified, Op as Wire, Post, Sealed, Seats};
 use messaging_trait::foreign::issued;
 use messaging_trait::message::{Attachment, every_block};
@@ -817,8 +817,10 @@ pub(crate) fn open_pond(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
         return kept_as_its_holder_has_it(ctx, &id, &peer, &holder);
     }
     let owner = holder_of_links(ctx)?;
+    let answers_there = ctx.guests_answered_by()?.map(Principal::Account);
+    let seated = answers_there.unwrap_or_else(|| owner.clone());
     let name = format!("pond/{}-{}", row.name, first_eight_hex_digits(&row.network));
-    crate::ops::open_pond(ctx, &owner, &id, name)?;
+    crate::ops::open_pond(ctx, &owner, seated, &id, name)?;
     PEERS.put(ctx, &id, &peer);
     record_handed_to(ctx, &id, &owner)
 }

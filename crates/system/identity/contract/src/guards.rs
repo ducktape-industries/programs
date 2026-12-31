@@ -45,6 +45,7 @@ pub fn counts(op: &Op) -> bool {
         | Op::AddReaderKey { .. }
         | Op::Block { .. }
         | Op::SetStandIns { .. }
+        | Op::AnswerGuestsBy { .. }
         | Op::Invite { .. }
         | Op::InviteFor { .. }
         | Op::InviteNode { .. }

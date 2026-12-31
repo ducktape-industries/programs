@@ -546,6 +546,10 @@ fn a_program_that_can_act_or_a_party_the_agent_will_answer_is_named() {
             party,
             answered: true,
         },
+        Op::AnswerGuestsBy {
+            agent: Some(account),
+        },
+        Op::AnswerGuestsBy { agent: None },
     ] {
         for text in card(&op) {
             if matches!(op, Op::SetAccount { .. } | Op::MakeAgent { .. }) {

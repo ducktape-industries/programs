@@ -30,6 +30,7 @@ mod ephemeral;
 mod finding;
 mod groups;
 mod guards;
+mod guests;
 mod invites;
 mod kept;
 mod let_in;
@@ -150,6 +151,14 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::SetStandIns { faces } => (
             "Set the faces of accounts with no picture".into(),
             vec![field("faces", Value::text(faces.len().to_string()))],
+        ),
+        Op::AnswerGuestsBy { agent: Some(agent) } => (
+            "Have one agent answer the people of other networks".into(),
+            vec![account(agent)],
+        ),
+        Op::AnswerGuestsBy { agent: None } => (
+            "Have every agent answer the people of other networks".into(),
+            vec![],
         ),
         Op::SetBio {
             account: number,

@@ -182,7 +182,7 @@ fn a_listen_pattern_seeds_every_open_room_it_names_as_it_appears() {
     assert_eq!(listened_to(chain, world.agent), ["j-1", "j-3"]);
 }
 
-const LINK: LinkId = 1;
+pub(super) const LINK: LinkId = 1;
 
 pub(super) struct Heard;
 
@@ -231,7 +231,7 @@ fn issue(chain: &MockChain, account: u64, name: &str) -> u64 {
     }
 }
 
-fn an_agent_there(chain: &MockChain, account: u64, name: &str) -> u64 {
+pub(super) fn an_agent_there(chain: &MockChain, account: u64, name: &str) -> u64 {
     let active = identity_role::Nature::Agent {
         standing: identity_role::Standing::Active,
     };
@@ -264,7 +264,13 @@ fn linked_to_their_lobby(chain: &MockChain) {
     chain.submit(signed(ADA), chat::PROGRAM, &link).unwrap();
 }
 
-fn posted_there(chain: &MockChain, author: AccountNumber, room: &str, id: &str, text: &str) {
+pub(super) fn posted_there(
+    chain: &MockChain,
+    author: AccountNumber,
+    room: &str,
+    id: &str,
+    text: &str,
+) {
     let post = Wire::Post {
         room: room.into(),
         message_id: id.into(),
@@ -285,7 +291,7 @@ fn posted_there(chain: &MockChain, author: AccountNumber, room: &str, id: &str, 
         .unwrap();
 }
 
-fn linked() -> World {
+pub(super) fn linked() -> World {
     let roles = MockHost::roles_with(abi::role::CROSSPOND, "crosspond");
     let mut world = world_founded(PROGRAM, roles);
     world.chain.seat::<Heard>("crosspond");

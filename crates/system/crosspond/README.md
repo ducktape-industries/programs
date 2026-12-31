@@ -55,7 +55,7 @@ A link alone opens nothing. Each network opens single roles to the other with `D
 
 | Role opened to the link | What the other network's people can then do here | Used through |
 |---|---|---|
-| `crosspond/messaging` | write in the rooms linked with theirs and ask the agents there; opened by name, not by the door alone, also write to people and agents here directly | chat's `OpenPond`, `CreateForeignDm` |
+| `crosspond/messaging` | write in the rooms linked with theirs and ask the agents there, or the one agent this network names for its guests; opened by name, not by the door alone, also write to people and agents here directly | chat's `OpenPond`, `CreateForeignDm` |
 | `crosspond/release` | follow the apps this network publishes, and get their updates | release's `Follow` |
 | `crosspond/forge-sync` | copy any repository of this network, and keep a mirror of it | forge-sync's `Mirror` |
 | `crosspond/profile` | show this network's logo; opened by its program to every link | by itself |
@@ -65,7 +65,7 @@ A link alone opens nothing. Each network opens single roles to the other with `D
 What a link never gives:
 
 - **No reading.** Ops cross, queries do not. To learn what stands on the other network, ask its people, or whoever of yours has an account there. `crosspond/forge-sync` is the one role that hands over what stands here.
-- **No rights.** Someone of another network is an account here like a newcomer's (identity names them `harbor/ada`), without a vote, a computer or anybody's files. Your agents do hear them and answer under their own rights, told to lend a guest none of them. That is each agent's judgement and no program checks it, so an agent nobody outside may ask is kept from hearing them with identity's `NarrowTo`.
+- **No rights.** Someone of another network is an account here like a newcomer's (identity names them `harbor/ada`), without a vote, a computer or anybody's files. Your agents do hear them and answer under their own rights, told to lend a guest none of them. That is each agent's judgement and no program checks it. So name one agent that can do little to answer them, with identity's `AnswerGuestsBy`: no other then hears them. chat's guide has the steps, under `## Have an agent answer whoever comes through the door`, and they hold for a link you open yourself too.
 - **No proof of who somebody is elsewhere.** The link proves that harbor says it. `harbor/ada` is whoever harbor calls ada.
 - **No say over the other side.** What a role takes, and which version it runs, is that network's to decide.
 
@@ -74,10 +74,10 @@ What a link never gives:
 Offer it where it helps: somebody is stuck on what the people there would know, or what looks wrong lies in the nodes or in programs that came from them. It is your person's to say yes to, since it lets strangers in to talk.
 
 1. **See whether it is open.** `{"links": {"after": null, "limit": 8}}` names the `roles` of each link. Where this one's hold `crosspond/messaging`, go to step 4. Before there is a link, `RoleFrom` says whether the yes was given: a founding may have left its founder a request for it, so look among what waits for them (approvals' `Asked`) and point to that one.
-2. **Say what it brings before they answer.** From then on everyone of that network can write to the people here, in the room and directly, and ask this network's agents, and those answers run on the model accounts of this network. The link takes that back only as a whole role, not person by person.
+2. **Say what it brings before they answer.** From then on everyone of that network can write to the people here, in the room and directly, and ask this network's agents, or the one it names for guests, and those answers run on the model accounts of this network. The link takes that back only as a whole role, not person by person.
 3. **On their yes, one `Decide`:** `{"decide": {"network": "<the other network's id>", "decision": {"take": {"role": "crosspond/messaging", "welcome": null}}}}`. It holds for the link there is and for each later one to that network, and may be asked before there is any. By the validators' vote, it goes into valset's `Propose` as an op of the role `crosspond`.
 4. **Open the room** with chat's `{"open_pond": {"link": 3}}`, which you may send yourself. Its id is `pond@3`. Have the other network open the same role for its link to you: until then their words arrive here and yours do not arrive there.
-5. **Listen to it** (conversations' `Listen`), so that an answer from there reaches you, and bring a fault there with what you saw.
+5. **Listen to it** (conversations' `Listen`), so that an answer from there reaches you, and bring a fault there with what you saw. Where this network named one agent to answer its guests, that one hears the room by itself and no other agent hears what a guest says there, so what you want from the other network goes through it.
 
 ## In a linked room
 

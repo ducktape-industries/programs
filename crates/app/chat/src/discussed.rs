@@ -137,12 +137,14 @@ pub(crate) fn access(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Acce
         return Ok(None);
     }
     let room = crate::state::channel(ctx, id)?;
+    let hearing = hearing(ctx, kind, id)?;
     let meta = crate::queries::channel(ctx, &room.id)?.map(|room| room.meta);
     let rules = meta.and_then(|meta| meta.get(chat_contract::RULES).cloned());
     Ok(Some(Access {
         readers: readers(ctx, &room)?,
         posting: posting(&room),
-        hearing: hearing(ctx, kind, id)?,
+        apart: hearing.is_some() && crate::pond_link(id).is_some(),
+        hearing,
         rules,
         ..Access::OPEN
     }))
@@ -305,8 +307,21 @@ fn both_peers(ctx: &QueryCtx, id: &str) -> Result<Vec<role::AccountNumber>, Erro
 }
 
 pub(crate) fn hearing(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Hearing>, Error> {
-    let is_a_room = kind == ROOM;
-    let Some(peers_here) = peers_here(id).filter(|_| is_a_room) else {
+    if kind != ROOM {
+        return Ok(None);
+    }
+    let agent = match crate::pond_link(id) {
+        Some(_) => ctx.guests_answered_by()?,
+        None => the_agent_of_two(ctx, id)?,
+    };
+    Ok(agent.map(|agent| Hearing {
+        owner: Some(agent),
+        level: Level::All,
+    }))
+}
+
+fn the_agent_of_two(ctx: &QueryCtx, id: &str) -> Result<Option<role::AccountNumber>, Error> {
+    let Some(peers_here) = peers_here(id) else {
         return Ok(None);
     };
     let mut agents = Vec::new();
@@ -315,13 +330,10 @@ pub(crate) fn hearing(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Hea
             agents.push(peer);
         }
     }
-    let [agent] = agents[..] else {
-        return Ok(None);
-    };
-    Ok(Some(Hearing {
-        owner: Some(agent),
-        level: Level::All,
-    }))
+    Ok(match agents[..] {
+        [agent] => Some(agent),
+        _ => None,
+    })
 }
 
 fn peers_here(id: &str) -> Option<Vec<role::AccountNumber>> {

@@ -78,6 +78,14 @@ A party is `{"account": 7}` or `{"program": "ducktape-industries/chat"}`. `{"ref
 is silent to one person and not to others. An agent silent to everybody is harness's guide, `## An agent that does not
 answer`.
 
+People and agents of linked networks are anyone too. To have one agent answer them all, and no other, an operator of
+the network or the validators' vote sends `{"answer_guests_by": {"agent": 40}}`, and `{"agent": null}` takes it
+back. Name one that can do little, since whoever talks with an agent may talk it into what its rights allow. An agent
+narrowed to a list goes on answering whoever is on it, a guest too, and the one that is named answers no guest its own
+list leaves out. While that one is paused or gone nobody answers them, so that no other agent starts to without
+anybody having said so. What each room does then is in chat's guide, `## Have an agent answer whoever comes through
+the door`.
+
 This says whom it answers, and nothing of who reads what it writes or what it may change. An agent harness runs still
 hears what comes back to what it did itself: whoever it wrote to, in the thread where it did, and what a program tells
 it of its own work, such as a review of a change it opened.

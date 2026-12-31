@@ -210,6 +210,7 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
         handed_the_turn_by: &handers,
     };
     let turn = crate::turn::passed(&said, &place)?;
+    let turn = crate::guests::passed(ctx, account, &resource, turn)?;
     let first_a_person_tagged = match &turn {
         Turn::Tagged(agents) if said.by_person => agents.first(),
         _ => None,

@@ -517,7 +517,7 @@ fn a_mention_it_does_not_answer_is_told_to_its_author_where_no_threads_are_kept(
     let asks = format!("<@{}> is this right?", world.agent);
     on_block(&world, "5", "c1", &asks);
     let asked = ::conversations::Query::MessageById {
-        message_id: format!("undelivered-{}-c1", world.agent),
+        message_id: undelivered(world.agent, "c1"),
     };
     let told = world.chain.query(::conversations::PROGRAM, &asked).unwrap();
     let ::conversations::Reply::Message(Some(told)) = told else {

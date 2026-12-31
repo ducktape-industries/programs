@@ -172,6 +172,19 @@ pub fn warning(op: &Op) -> Description {
             Value::Account(*account),
             &[Change::Answers(Answering::NarrowedTo(party.clone()))],
         ),
+        Op::AnswerGuestsBy { agent } => said(|| match agent {
+            Some(agent) => [
+                around(
+                    say!(who_alone_answers_guests, who = DRAWN),
+                    &[Value::Account(*agent)],
+                ),
+                vec![Value::text(say!(guests_may_have_it_do_what_it_may))],
+            ],
+            None => [
+                vec![Value::text(say!(every_agent_answers_guests))],
+                vec![Value::text(say!(guests_may_have_each_do_what_it_may))],
+            ],
+        }),
         Op::SetEphemeralKey {
             opens: Some(Opening { rights, .. }),
             ..

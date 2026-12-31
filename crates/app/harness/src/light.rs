@@ -16,7 +16,7 @@ use crate::agents::{Agent, listed};
 use crate::config::Light;
 use crate::owed::{RECORDS, Record, held_by, owed_in, waited_for};
 use crate::post_input::posting;
-use crate::state::{CALLS, FRAMES};
+use crate::state::{CALLS, FRAMES, POST_ORIGINS};
 use crate::threads::lasting;
 use crate::unsettled::{Between, Stretch};
 use crate::{Body, CallState, HeardInput, Place, Said, Stop, ThreadRow, Via, wire};
@@ -541,21 +541,27 @@ pub(crate) fn is_posting(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
     }))
 }
 
-/// The messages a post names as what it answers, where it is a light agent's text: a message that
-/// came while the text was written stands before it and was not read.
+/// The messages a post of an agent answers, where it is a light agent's: those its text names, since one
+/// that came while the text was written stands before it and was not read, and none where a tool of its
+/// says something on the way.
 pub(crate) fn names(
     ctx: &QueryCtx,
     agent: AccountNumber,
-    message_id: &str,
+    message_id: &String,
 ) -> Result<Option<Vec<u64>>, Error> {
-    let its_call = crate::post_input::call_of(message_id);
-    let Some((thread, call)) = its_call.filter(|(_, call)| is_answer(call)) else {
+    let Some((thread, call)) = POST_ORIGINS.get(ctx, message_id)? else {
         return Ok(None);
     };
     let is_its_own = lasting(ctx, thread)?.is_some_and(|one| one.agent == agent);
-    let post = CALLS.get(ctx, &(thread, call.to_owned()))?;
-    let post = post.filter(|_| is_its_own);
-    Ok(post.map(|post| owed_in(&post.input)))
+    if !is_its_own {
+        return Ok(None);
+    }
+    if is_answer(&call) {
+        let post = CALLS.get(ctx, &(thread, call))?;
+        return Ok(post.map(|post| owed_in(&post.input)));
+    }
+    let answers_with_a_text = ASKED.has(ctx, &thread) && !crate::whole_turns::asks(ctx, thread);
+    Ok(answers_with_a_text.then(Vec::new))
 }
 
 // a text that could not be posted is asked for once more; where that fails too nothing asks again,
