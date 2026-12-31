@@ -1,6 +1,8 @@
 //! Columns of a kind somebody made: how one is picked, and what its cells show, take and open.
 use tables_contract::examples;
 use view::methods::LinkVisit;
+use view::testing::drawn_px;
+use view::testing::laid::laid;
 
 use super::*;
 
@@ -88,6 +90,22 @@ fn a_new_money_column_offers_the_money_of_the_readers_country_or_else_of_their_l
         let offered = cx.field_text("tables-currency");
         assert_eq!(offered.as_deref(), Some(money), "read in {reads}");
     }
+}
+
+#[test]
+fn a_kind_somebody_made_is_in_view_as_the_form_opens() {
+    let net = Net::started();
+    net.does(BO, roast());
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "table-add-column");
+    let said = cx.style("tables-kind-Money");
+    let row = drawn_px(said.size.height.or(said.min_size.height)).unwrap();
+    let laid = laid(cx.root(), cx.styles(), 400.);
+    let place = |key: &str| laid.place(key).unwrap_or_else(|| panic!("no {key}"));
+    let money = place("tables-kind-Money").height();
+    assert_eq!(money, row, "no kind is squeezed");
+    let (list, made) = (place("tables-kinds"), place("tables-kind-made-1"));
+    assert!(made.bottom <= list.bottom, "{made:?} under {list:?}");
 }
 
 #[test]

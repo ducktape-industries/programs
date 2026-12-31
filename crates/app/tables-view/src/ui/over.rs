@@ -413,8 +413,11 @@ fn column(view: &Tables, form: &ColumnForm, look: Look, cx: &Context<Tables>) ->
         let id = SharedString::from(format!("tables-kind-{kind:?}"));
         let row = design::sheet_row(id, words::kind(kind), ladder, theme, picks);
         let row = row.icon(words::kind_icon(&kind)).picked(form.is_of(kind));
-        row.into_any_element()
+        row.into_element().w(view::relative(0.5)).into_any_element()
     });
+    // Two to a line, so that a kind somebody made stands in view under them as the sheet opens. The
+    // list that scrolls is a block: in a flex column its rows would be squeezed before it scrolls.
+    let built_in = div().flex().flex_wrap().children(kinds);
     let kinds = div()
         .id("tables-kinds")
         .role(Role::RadioGroup)
@@ -422,9 +425,7 @@ fn column(view: &Tables, form: &ColumnForm, look: Look, cx: &Context<Tables>) ->
         .mx(-space::BLOCK)
         .max_h(design::rem(300.))
         .overflow_y_scroll()
-        .flex()
-        .flex_col()
-        .children(kinds)
+        .child(built_in)
         .children(kinds_made(view, form, look, cx));
     body.push(kinds.into_any_element());
     if form.made.is_some() {
