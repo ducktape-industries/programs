@@ -1315,6 +1315,11 @@
               "Op__Uses"
             ],
             [
+              25,
+              "KeepForFirst",
+              "Op__KeepForFirst"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1462,6 +1467,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__KeepForFirst",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "places",
+                "u32"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2406,6 +2430,11 @@
               16,
               "EndedRuns",
               "Query__EndedRuns"
+            ],
+            [
+              17,
+              "KeptForFirst",
+              "Query__KeptForFirst"
             ]
           ]
         }
@@ -2499,6 +2528,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__KeptForFirst",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2749,6 +2793,11 @@
               16,
               "EndedRuns",
               "Reply__EndedRuns"
+            ],
+            [
+              17,
+              "KeptForFirst",
+              "Reply__KeptForFirst"
             ]
           ]
         }
@@ -2821,6 +2870,18 @@
           "fields": {
             "unnamed_fields": [
               "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__KeptForFirst",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u32"
             ]
           }
         }
@@ -3246,6 +3307,10 @@
               ],
               [
                 "at_once/",
+                "OwnersAtOnce"
+              ],
+              [
+                "kept_for_first/",
                 "OwnersAtOnce"
               ],
               [

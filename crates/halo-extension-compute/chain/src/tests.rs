@@ -1111,6 +1111,130 @@ fn a_run_nobody_waits_on_gives_its_accounts_others_no_earlier_turn() {
     goes_in_turn(&chain, &[(1, 3), (3, 4), (4, 2)]);
 }
 
+fn keep_for_first(
+    chain: &MockChain,
+    key: &[u8],
+    node: [u8; 32],
+    places: u32,
+) -> Result<Vec<u8>, Error> {
+    let op = Op::KeepForFirst {
+        node: node.to_vec(),
+        places,
+    };
+    chain.submit(Origin::Signed(key.to_vec()), PROGRAM, &op)
+}
+
+fn kept_there(chain: &MockChain, node: [u8; 32]) -> u32 {
+    let asked = Query::KeptForFirst {
+        node: node.to_vec(),
+    };
+    match chain.query(PROGRAM, &asked).unwrap() {
+        Reply::KeptForFirst(places) => places,
+        other => panic!("{other:?}"),
+    }
+}
+
+const FIRST_TURN: &[u8] = br#"{"command":["true"],"turn":"first"}"#;
+const LAST_TURN: &[u8] = br#"{"command":["true"],"turn":"last"}"#;
+
+#[test]
+fn a_place_its_owner_keeps_goes_to_a_run_whose_turn_is_first_though_another_waited_before_it() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(2)).unwrap();
+    assert_eq!(kept_there(&chain, NODE), 0);
+    let stranger = keep_for_first(&chain, OTHER_KEY, NODE, 1).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    keep_for_first(&chain, OWNER_KEY, NODE, 1).unwrap();
+    assert_eq!(kept_there(&chain, NODE), 1);
+    run_asking(&chain, agent, FIRST_TURN, &[], None, None);
+    run(&chain, agent, &[]);
+    run_asking(&chain, agent, LAST_TURN, &[], None, None);
+    assert_eq!(handed(&chain, 1), Some(NODE));
+    assert_eq!(
+        handed(&chain, 2),
+        None,
+        "one place is free, and it is the one kept"
+    );
+    chain.at(2, 0);
+    ends(&chain, 1);
+    assert_eq!(
+        handed(&chain, 2),
+        Some(NODE),
+        "more than the kept one is free"
+    );
+    assert_eq!(
+        handed(&chain, 3),
+        None,
+        "the place a first run left waits for the next of them, not for whoever waits"
+    );
+    run_asking(&chain, agent, FIRST_TURN, &[], None, None);
+    assert_eq!(handed(&chain, 4), Some(NODE), "it finds its place at once");
+    run_asking(&chain, agent, FIRST_TURN, &[], None, None);
+    assert_eq!(handed(&chain, 5), None, "the computer runs two and no more");
+    chain.at(3, 0);
+    ends(&chain, 2);
+    assert_eq!(handed(&chain, 5), Some(NODE), "it takes any place");
+    keep_for_first(&chain, OWNER_KEY, NODE, 0).unwrap();
+    assert_eq!(kept_there(&chain, NODE), 0);
+    chain.at(4, 0);
+    ends(&chain, 4);
+    assert_eq!(handed(&chain, 3), Some(NODE), "none is kept any more");
+}
+
+#[test]
+fn a_place_let_go_of_is_filled_at_once_and_one_kept_ends_no_run() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(2)).unwrap();
+    for _ in 1..=3 {
+        run(&chain, agent, &[]);
+    }
+    keep_for_first(&chain, OWNER_KEY, NODE, 5).unwrap();
+    assert_eq!(handed(&chain, 1), Some(NODE), "what runs goes on");
+    chain.at(2, 0);
+    ends(&chain, 1);
+    assert_eq!(handed(&chain, 3), None, "all its places are kept");
+    keep_for_first(&chain, OWNER_KEY, NODE, 0).unwrap();
+    assert_eq!(handed(&chain, 3), Some(NODE));
+}
+
+#[test]
+fn a_run_goes_where_most_places_are_open_to_its_turn_and_a_kept_one_is_open_to_first_alone() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    offered(&chain, OTHER_KEY, RESERVED, Some(offer(&["host=b"], false))).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(4)).unwrap();
+    keep_for_first(&chain, OWNER_KEY, NODE, 3).unwrap();
+    at_once(&chain, OTHER_KEY, RESERVED, Some(2)).unwrap();
+    run(&chain, agent, &[]);
+    assert_eq!(
+        handed(&chain, 1),
+        Some(RESERVED),
+        "two are open there, and one of the four that are free here"
+    );
+    run_asking(&chain, agent, FIRST_TURN, &[], None, None);
+    assert_eq!(handed(&chain, 2), Some(NODE), "all four are open to it");
+    run(&chain, agent, &[]);
+    assert_eq!(handed(&chain, 3), Some(RESERVED));
+    run(&chain, agent, &[]);
+    assert_eq!(handed(&chain, 4), None, "the three left are kept");
+}
+
+#[test]
+fn a_computer_that_changed_hands_keeps_no_place_its_earlier_owner_kept() {
+    let World { chain, .. } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    keep_for_first(&chain, OWNER_KEY, NODE, 1).unwrap();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let of_another = OwnersAtOnce {
+        owner: AccountNumber::MAX,
+        runs: 1,
+    };
+    KEPT_FOR_FIRST.put(&ctx, &NODE.to_vec(), &of_another);
+    assert_eq!(kept_there(&chain, NODE), 0);
+}
+
 fn goes_in_turn(chain: &MockChain, turns: &[(u64, u64)]) {
     for (block, (ended, next)) in (2..).zip(turns.iter().copied()) {
         chain.at(block, 0);
@@ -1853,6 +1977,7 @@ fn a_computer_off_halos_list_takes_its_offer_along_and_one_without_its_slot_keep
     let World { chain, .. } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     at_once(&chain, OWNER_KEY, NODE, Some(AT_ONCE + 1)).unwrap();
+    keep_for_first(&chain, OWNER_KEY, NODE, 1).unwrap();
     let lost = || {
         let anyone = Origin::Signed(OTHER_KEY.to_vec());
         let lost = Op::Lost {
@@ -1862,16 +1987,17 @@ fn a_computer_off_halos_list_takes_its_offer_along_and_one_without_its_slot_keep
         chain.submit(anyone, PROGRAM, &lost).unwrap();
         let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
         let offers = OFFERS.get(&ctx, &NODE.to_vec()).unwrap().is_some();
-        let at_once = AT_ONCE_SAID.get(&ctx, &NODE.to_vec()).unwrap().is_some();
-        (offers, at_once)
+        let [at_once, kept] = [AT_ONCE_SAID, KEPT_FOR_FIRST]
+            .map(|said| said.get(&ctx, &NODE.to_vec()).unwrap().is_some());
+        (offers, at_once, kept)
     };
     unplaced(&chain, &NODE);
-    assert_eq!(lost(), (true, true));
+    assert_eq!(lost(), (true, true, true));
     let its_key = Origin::Signed(NODE.to_vec());
     chain
         .submit(its_key, halo::PROGRAM, &halo::Op::Leave)
         .unwrap();
-    assert_eq!(lost(), (false, false));
+    assert_eq!(lost(), (false, false, false));
 }
 
 fn disks(chain: &MockChain) -> Vec<Disk> {

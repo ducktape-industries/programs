@@ -102,6 +102,13 @@ pub(crate) fn at_once() -> Op {
     }
 }
 
+pub(crate) fn keep_for_first() -> Op {
+    Op::KeepForFirst {
+        node: NODE.to_vec(),
+        places: 1,
+    }
+}
+
 pub(crate) fn fill() -> Op {
     Op::Fill {
         node: NODE.to_vec(),

@@ -46,6 +46,7 @@ pub const TAKES_SINCE: Item<u64> = Item::new("takes-since");
 pub const OFFERING: Set<(String, Vec<u8>)> = Set::new("offering/");
 pub const OFFERING_NOTED: Indexed = Indexed::new("offering-noted");
 pub const AT_ONCE_SAID: Map<Vec<u8>, OwnersAtOnce> = Map::new("at_once/");
+pub const KEPT_FOR_FIRST: Map<Vec<u8>, OwnersAtOnce> = Map::new("kept_for_first/");
 pub const WAITING: Set<(Vec<u8>, u64)> = Set::new("waiting/");
 pub const FIRST: Set<(Vec<u8>, u64)> = Set::new("first/");
 pub const AHEAD: Set<(Vec<u8>, u64)> = Set::new("ahead/");
@@ -76,6 +77,7 @@ const OWN: &[Table] = &[
     migrate::OFFERED.table(),
     migrate::UNREPORTED.table(),
     AT_ONCE_SAID.table(),
+    KEPT_FOR_FIRST.table(),
     WAITING.table(),
     ROOMS.table(),
     ROOM_OF.table(),
@@ -172,6 +174,7 @@ impl Program for Compute {
                 Ok(Reply::Handed(halo_queue::pending_calls(ctx, &node, &page)?))
             }
             Query::AtOnce { node } => Ok(Reply::AtOnce(at_once(ctx, &node)?)),
+            Query::KeptForFirst { node } => Ok(Reply::KeptForFirst(kept_for_first(ctx, &node)?)),
             Query::Glances { node, page } => {
                 Ok(Reply::Glances(glances(ctx, node.as_deref(), &page)?))
             }
@@ -285,7 +288,12 @@ async fn executed(ctx: &Ctx, op: Op) -> Result<(), Error> {
         Op::Hear => Ok(()),
         Op::CarryOn => crate::upgrade::carried_on(ctx).await,
         Op::AtOnce { node, runs } => {
-            said_at_once(ctx, &node, runs)?;
+            say_how_many(ctx, AT_ONCE_SAID, &node, runs)?;
+            fill(ctx, &node).await
+        }
+        Op::KeepForFirst { node, places } => {
+            let kept = Some(places).filter(|places| *places > 0);
+            say_how_many(ctx, KEPT_FOR_FIRST, &node, kept)?;
             fill(ctx, &node).await
         }
         Op::Fill { node } => fill(ctx, &node).await,
@@ -326,7 +334,7 @@ async fn asked(
         )));
     }
     let kind = Kind::of(&run);
-    let node = roomiest(ctx, &kind)?;
+    let node = roomiest(ctx, &kind, turn(&run))?;
     let untaken = match &node {
         Some(_) => None,
         None => why_untaken(ctx, &kind)?,
@@ -637,37 +645,55 @@ impl Kept {
     }
 }
 
+type HowMany = Map<Vec<u8>, OwnersAtOnce>;
+
 fn at_once(ctx: &QueryCtx, node: &[u8]) -> Result<u32, Error> {
-    let Some(said) = AT_ONCE_SAID.get(ctx, &node.to_vec())? else {
-        return Ok(AT_ONCE);
-    };
-    let current = claimed_owner(ctx, node)? == Some(said.owner);
-    Ok(match current {
-        true => said.runs,
-        false => AT_ONCE,
-    })
+    Ok(how_many(ctx, AT_ONCE_SAID, node)?.unwrap_or(AT_ONCE))
 }
 
-fn said_at_once(ctx: &ExecCtx, node: &[u8], runs: Option<u32>) -> Result<(), Error> {
+fn kept_for_first(ctx: &QueryCtx, node: &[u8]) -> Result<u32, Error> {
+    Ok(how_many(ctx, KEPT_FOR_FIRST, node)?.unwrap_or(0))
+}
+
+/// What the computer's owner of today said there.
+fn how_many(ctx: &QueryCtx, said: HowMany, node: &[u8]) -> Result<Option<u32>, Error> {
+    let Some(said) = said.get(ctx, &node.to_vec())? else {
+        return Ok(None);
+    };
+    let current = claimed_owner(ctx, node)? == Some(said.owner);
+    Ok(current.then_some(said.runs))
+}
+
+fn say_how_many(ctx: &ExecCtx, said: HowMany, node: &[u8], runs: Option<u32>) -> Result<(), Error> {
     let owner = halo_queue::owner_of(ctx, node)?;
     if ctx.sender_account()? != owner {
         return Err(unauthorized(format!(
-            "only node {}'s owner, account {owner}, says how many runs it runs at once. {}",
+            "only node {}'s owner, account {owner}, says how many runs it runs at once and which places it keeps. {}",
             abi::hex(node),
             ctx.ask_account_to_sign(owner, "this op")?
         )));
     }
     match runs {
-        Some(runs) => AT_ONCE_SAID.put(ctx, &node.to_vec(), &OwnersAtOnce { owner, runs }),
-        None => AT_ONCE_SAID.remove(ctx, &node.to_vec()),
+        Some(runs) => said.put(ctx, &node.to_vec(), &OwnersAtOnce { owner, runs }),
+        None => said.remove(ctx, &node.to_vec()),
     }
     Ok(())
+}
+
+/// Of a computer's free places those a run of this turn takes: the last ones, which its owner keeps, are
+/// for a run whose turn is first alone.
+fn open_to(turn: Turn, free: u64, kept: u32) -> u64 {
+    match turn {
+        Turn::First => free,
+        Turn::Ahead | Turn::Usual | Turn::Last => free.saturating_sub(u64::from(kept)),
+    }
 }
 
 struct Room {
     taker: Taker,
     held: u64,
     runs: u64,
+    kept: u32,
 }
 
 impl Room {
@@ -677,7 +703,13 @@ impl Room {
         };
         let runs = u64::from(at_once(ctx, node)?);
         let held = halo_queue::held(ctx, node, runs)?;
-        Ok(Some(Room { taker, held, runs }))
+        let kept = kept_for_first(ctx, node)?;
+        Ok(Some(Room {
+            taker,
+            held,
+            runs,
+            kept,
+        }))
     }
 
     fn free(&self) -> u64 {
@@ -702,27 +734,37 @@ fn seat(ctx: &ExecCtx, node: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-fn roomiest(ctx: &QueryCtx, kind: &Kind) -> Result<Option<Vec<u8>>, Error> {
+/// The node that takes a run of this kind and has the most places open to its turn. `ROOMS` goes by all
+/// that are free, so the search ends at the first with no more of those than the best has open.
+fn roomiest(ctx: &QueryCtx, kind: &Kind, turn: Turn) -> Result<Option<Vec<u8>>, Error> {
     let mut rooms = ROOMS.prefix_of(&()).reverse();
+    let (mut most, mut best) = (0, None);
     loop {
         let page = ROOMS.scan(ctx, rooms.clone().limit(u64::from(MAX_PAGE)))?;
         let Some(last) = page.last() else {
-            return Ok(None);
+            return Ok(best);
         };
         rooms.end = Some(ROOMS.key(last));
-        for (_, node) in page {
+        for (free, node) in page {
+            if free <= most {
+                return Ok(best);
+            }
+            let open = open_to(turn, free, kept_for_first(ctx, &node)?);
+            if open <= most {
+                continue;
+            }
             let Some(taker) = Taker::of(ctx, &node)? else {
                 continue;
             };
             if taker.takes(kind) {
-                return Ok(Some(node));
+                (most, best) = (open, Some(node));
             }
         }
     }
 }
 
 async fn hand(ctx: &Ctx, id: u64, run: &Run) -> Result<(), Error> {
-    let node = roomiest(ctx, &Kind::of(run))?;
+    let node = roomiest(ctx, &Kind::of(run), turn(run))?;
     handed_to(ctx, id, run, node).await
 }
 
@@ -762,10 +804,7 @@ async fn fill(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
             0 => BTreeMap::new(),
             _ => holders(ctx, node)?,
         };
-        while room.free() > 0 {
-            let Some(next) = next_taken(ctx, &room.taker, &holders)? else {
-                break;
-            };
+        while let Some(next) = next_taken(ctx, &room, &holders)? {
             waiting_line(next.turn).remove(ctx, &(next.kind, next.id));
             assign(ctx, next.id, node.to_vec()).await?;
             room.held += 1;
@@ -799,10 +838,12 @@ struct Waits {
     id: u64,
 }
 
-fn next_taken(ctx: &QueryCtx, taker: &Taker, holders: &Holders) -> Result<Option<Waits>, Error> {
+fn next_taken(ctx: &QueryCtx, room: &Room, holders: &Holders) -> Result<Option<Waits>, Error> {
     let mut firsts = Vec::new();
     for turn in Turn::ALL {
-        firsts.extend(first_taken_of_each_kind(ctx, taker, turn)?);
+        if open_to(turn, room.free(), room.kept) > 0 {
+            firsts.extend(first_taken_of_each_kind(ctx, &room.taker, turn)?);
+        }
     }
     let nobody_waits = |first: &Waits| first.turn == Turn::Last;
     let mut waiting_since: BTreeMap<(bool, AccountNumber), u64> = BTreeMap::new();
@@ -952,6 +993,7 @@ async fn given_back(ctx: &Ctx, node: &Vec<u8>, limit: u64) -> Result<LostRuns, E
     if halo_queue::off_the_list(ctx, node)? {
         keep_offer(ctx, node, None)?;
         AT_ONCE_SAID.remove(ctx, node);
+        KEPT_FOR_FIRST.remove(ctx, node);
     }
     used::forget(ctx, node);
     seat(ctx, node)?;
@@ -1462,6 +1504,13 @@ pub fn describe(op: &Op) -> describe::Description {
                 "runs",
                 Value::count(u64::from(runs.unwrap_or(AT_ONCE))),
             )],
+        ),
+        Op::KeepForFirst { node, places } => (
+            format!(
+                "Keep {places} places on node {} for runs whose turn is first",
+                abi::hex(node)
+            ),
+            vec![field("places", Value::count(u64::from(*places)))],
         ),
         Op::Fill { node } => (
             format!(

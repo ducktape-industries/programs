@@ -31,8 +31,10 @@ pub struct Job {
     pub turn: Option<Turn>,
 }
 
-/// When a waiting run goes among its account's others, by who waits on it: `last` is a run nobody
-/// waits on, which goes after every account's others too. `ahead: true` in a job is `Turn::Ahead`.
+/// When a waiting run goes among its account's others, by who waits on it. The two ends reach past the
+/// account: `last` is a run nobody waits on, which goes after every account's others too, and `first` is
+/// one that others wait behind, for which alone a computer may keep places. The asker's word is taken as
+/// it is. `ahead: true` in a job is `Turn::Ahead`.
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
 )]

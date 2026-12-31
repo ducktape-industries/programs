@@ -1,5 +1,6 @@
-//! The compute extension's ops: a node owner's offer of confined runs and how many its slot runs at
-//! once, a run compute hands to a node with room, and the kept ends its placements send back.
+//! The compute extension's ops: a node owner's offer of confined runs, how many its slot runs at once
+//! and how many of those places it keeps for runs that go first, a run compute hands to a node with
+//! room, and the kept ends its placements send back.
 //! What a run does and what it tells its caller are the `runner` trait's words, by which it is asked.
 // describe's derive names every variant, those marked deprecated too
 #![allow(deprecated)]
@@ -126,7 +127,7 @@ pub enum Op {
     Expire { id: u64 } = 7,
     #[tool_op(ends = at_once, description = "A computer's node alone, for a run handed to it that its halo lost, as when it restarted while the run ran: compute tells its caller a note whose requeued names the node and why, and hands the run out again under its id, from its start.", example = crate::examples::requeue)]
     Requeue { id: u64, why: String } = 9,
-    #[tool_op(ends = at_once, description = "Sent by itself: once a node stopped running compute or took less of its work, compute goes through what it had been handed, a page a block. Any account, or a node an account claimed, may send it once a node holds compute's placement no more: up to limit of the runs handed to it are handed out again under their ids, each telling its caller a note whose requeued names the node and why, and of a computer off halo's list, its offer and how many runs it ran at once go too. Answers Back with whether more of its runs are left, which a scheduled run books itself again for in the next block, or Placed, doing nothing, while the node still holds the placement.", returns = LostRuns, example = crate::examples::lost)]
+    #[tool_op(ends = at_once, description = "Sent by itself: once a node stopped running compute or took less of its work, compute goes through what it had been handed, a page a block. Any account, or a node an account claimed, may send it once a node holds compute's placement no more: up to limit of the runs handed to it are handed out again under their ids, each telling its caller a note whose requeued names the node and why, and of a computer off halo's list, its offer, how many runs it ran at once and how many places it kept go too. Answers Back with whether more of its runs are left, which a scheduled run books itself again for in the next block, or Placed, doing nothing, while the node still holds the placement.", returns = LostRuns, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 } = 13,
     #[tool_op(ends = at_once, description = "A computer's node alone, for a run handed to it: how it ended and what it kept, each file with whether the run left it executable. compute commits the log and out to files under the folder the run's asker named, as itself, so one whose write list leaves compute out keeps nothing, tells the caller its end and ends its stream.", example = crate::examples::kept_files)]
     KeptFiles {
@@ -134,7 +135,7 @@ pub enum Op {
         events: u64,
         kept: KeptFiles,
     } = 14,
-    #[tool_op(ends = at_once, description = "A computer's owner alone: how many runs it takes at a time, or null for the usual 8. 0 empties it before it restarts: it is handed nothing more, and what it runs goes on to its end. Withdrawing its offer for that would leave the runs only it takes with nobody to wait for.", example = crate::examples::at_once)]
+    #[tool_op(ends = at_once, description = "A computer's owner alone: how many runs it takes at a time, or null for the usual 8. How many of them it keeps for runs whose turn is first is KeepForFirst's to say. 0 empties it before it restarts: it is handed nothing more, and what it runs goes on to its end. Withdrawing its offer for that would leave the runs only it takes with nobody to wait for.", example = crate::examples::at_once)]
     AtOnce { node: Vec<u8>, runs: Option<u32> } = 17,
     #[tool_op(ends = at_once, description = "Sent by itself: a computer's placed code sends it whenever it reads its slot's terms, and compute then hands that computer the queued runs it takes until it holds as many as it runs at once. Any account, or a node an account claimed, may.", example = crate::examples::fill)]
     Fill { node: Vec<u8> } = 18,
@@ -157,6 +158,8 @@ pub enum Op {
     DiskFree { free: u64 } = 23,
     #[tool_op(ends = at_once, description = "A computer's node alone, where compute is placed: what the network uses of that computer as its halo counts it, and what each run there uses, one that has just ended too. Its placed code sends it as a run starts where none ran, as each one ends, and every 60 blocks while any goes on, so a computer that runs nothing sends nothing. null is what a computer doesn't measure. after is the block of its last word, as it read that before it counted: a lower cpu_us than the last is of a halo that began again from nothing where after names that word, and else a count that lands late, which changes nothing measured since. Uses answers what each said last, EndedRuns what the runs that ended had used.", example = crate::examples::uses)]
     Uses { used: Open<InUse> } = 24,
+    #[tool_op(ends = at_once, description = "A computer's owner alone: how many of the places it has for runs (AtOnce) it keeps for the runs that others wait behind, those whose turn is first, as the tests are that forge-ci runs before a merge. Any other run is handed to it only while more places than these are free, so one whose turn is first finds a place as it is asked for. They are among what AtOnce says: raise that too where the other runs are to have as many places as before. 0 keeps none, which is how a computer begins. Where all of its places are kept it takes no run of another turn. A run says its turn itself and nobody checks it: whoever may have runs there, as its halo slot's terms name them (callers), takes a kept place by saying first. KeptForFirst answers it.", example = crate::examples::keep_for_first)]
+    KeepForFirst { node: Vec<u8>, places: u32 } = 25,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -227,6 +230,9 @@ pub enum Query {
     #[ask(Reply::EndedRuns(Vec<Open<crate::EndedRun>>))]
     #[tool_query(description = "The last 20 runs that ended on one computer, the newest first: what each was, how it ended and whether memory ran out, how long it was there, the CPU time it took (over took_ms that is its CPUs on average), the most memory it was seen to hold, with how many other runs it shared the computer, and how much of the computer its owner let the network use then. Read it to see whether a build is short of something, and what a run had to share.", example = crate::asks::ended_runs)]
     EndedRuns { node: Vec<u8> } = 16,
+    #[ask(Reply::KeptForFirst(u32))]
+    #[tool_query(description = "How many of the places one computer has for runs, which AtOnce answers, it keeps for those whose turn is first: what its owner said with KeepForFirst, else 0. Read it where a run waits though the computer runs fewer than AtOnce says.", example = crate::asks::kept_for_first)]
+    KeptForFirst { node: Vec<u8> } = 17,
 }
 
 /// The disk one computer's runs are built on: the bytes free there, and the block it said so in.
@@ -268,6 +274,7 @@ pub enum Reply {
     Disks(PageResponse<Disk>) = 14,
     Uses(PageResponse<Open<ComputerUse>>) = 15,
     EndedRuns(Vec<Open<EndedRun>>) = 16,
+    KeptForFirst(u32) = 17,
 }
 
 pub struct Contract;

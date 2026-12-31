@@ -53,7 +53,7 @@ The words of a run's `body`. compute refuses one it doesn't know, by its name, s
 | `workdir` | the folder among the inputs where the command starts |
 | `env` | variables by name. `WORK`, `OUT` and `CACHE` are set for you |
 | `cache` | `{line, writes}`: the folder at `$CACHE` that outlives the run, by a name of yours. `writes` false only reads it |
-| `turn` | `first`, `ahead`, nothing, `last`: when it goes among the runs you have waiting |
+| `turn` | `first`, `ahead`, nothing, `last`: when it goes among the runs you have waiting. A computer may keep places for `first` alone |
 | `label` | what people read it as while it runs |
 | `keep` | `to`, the folder; `outputs = "blobs"`, or a `kind`, puts each output as a blob in place of a file, as a program's wasm is wanted |
 
@@ -71,7 +71,7 @@ A computer takes runs once compute is put to work on it. An agent does that with
    {"offer": {"node": "<key>", "offer": {"read": [], "toolchains": [["node-26", "/opt/node-26"]], "connect": [443, 53]}}}
    ```
 
-   A computer takes 8 runs at once until its owner says another number with `at_once`. Two is kinder on a laptop somebody works at. Runs take what CPUs, memory and disk the computer has, unless its owner limits what this network may use of it, all its programs together (halo's `## Limit how much of a computer the network uses`): nothing has to be said for a computer to take runs.
+   A computer takes 8 runs at once until its owner says another number with `at_once`. Two is kinder on a laptop somebody works at. Where others wait behind some runs, as every change of a merge line waits behind its tests, the owner keeps places for those with `keep_for_first`: of `at_once` 6 with 2 kept, other runs get four, and one whose `turn` is `first` finds a place as it is asked for. Runs take what CPUs, memory and disk the computer has, unless its owner limits what this network may use of it, all its programs together (halo's `## Limit how much of a computer the network uses`): nothing has to be said for a computer to take runs.
 4. **Try it** with a run of a second: the tool above with `command = ["uname", "-a"]`, no `inputs` and `turn = "ahead"`. It passed, and its log names the computer's system. For checks, push a workflow file as forge-ci's guide shows and read the check.
 
 | The computer or a run's end says | What mends it |
@@ -116,7 +116,7 @@ profile pasta /usr/bin/pasta{,.avx2} flags=(unconfined) {
 
 ## See what runs and what waits
 
-`glances` with a computer's key lists what it runs, and without one what waits, each with who asked and since when. A run that waits while computers stand idle wants something none of them has: its first note says what. `cancel` ends one of yours by the number its first note gave.
+`glances` with a computer's key lists what it runs, and without one what waits, each with who asked and since when. A run that waits while computers stand idle wants something none of them has, as its first note says, or the places left there are kept for runs whose turn is `first` (`kept_for_first`). `cancel` ends one of yours by the number its first note gave.
 
 A task that waits for a run waits on the run's own address, `duck://example-0a1b2c3d/@ducktape-industries/compute/run/<n>`, and wakes as the run ends.
 
@@ -140,6 +140,8 @@ Of its own answers compute names six worth following (`figures.rs`, the `figures
 compute hands a run at once to the node whose compute slot's terms take its want, whose offer holds the toolchain it names and which holds fewer runs than its slot runs at once, the one with the most places free: a small machine fills last, which leaves its places for the runs no other takes. A run handed so books no `unclaimed` expiry, which only a run left waiting needs. With no such node the run waits in one queue, indexed by its kind (account, labels, toolchain), until a place frees: when a node's run ends, its node gives it back or the node's offer, limit or terms move (`fill`), compute hands that node queued runs it takes.
 
 Each place goes to the account that holds the fewest of that node's places, the one waiting longest when several hold as few, so one account's many runs hold up no other's. Within an account it goes by turn, and of one turn to the oldest. A run counts only the places its account's runs of its own turn and of those before it hold, so what an account asks for later turns holds up none of what is waited on. A run whose turn is `last` goes only while no other waits for the place, whoever's it is, and how long it has waited puts no other run of its account earlier.
+
+The last places of a node may be kept for runs whose turn is `first` (`keep_for_first`): any other run is handed to it only while more than those are free, so `first` runs that go on there leave the others fewer places and never more. Without that a merge line loses its place between any two rounds. A place is given away in the block its run ends in, and the next round is asked for some blocks later, once forge has landed the change and made the next squash. Whoever waits in between takes the place for as long as it runs, one whose turn is `last` too, since nobody else waits then. A kept place stands empty for that while. A run says its turn itself, and compute takes its word: whoever the node's slot lets have runs there may take a kept place. Its owner chose who those are (`callers` in the slot's terms), so nobody checks the word.
 
 The node starts every run it is handed at once and the machine's OS shares its cores among them. A stopped node holds at most its slot's runs and is handed nothing more; `lost` hands its runs again once it holds compute's placement no more. A run ends once, on the chain, and that end is what its asker hears: `cancel` ends it there and then, without waiting for a node that may answer no more, and leaves a row that asks the node to stop the run. The node follows those rows, also the ones written while it was away, stops the run, keeps nothing of it and takes the row away with `stopped`; `lost` takes away a gone node's.
 

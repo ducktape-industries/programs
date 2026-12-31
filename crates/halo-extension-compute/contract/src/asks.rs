@@ -76,6 +76,12 @@ pub(crate) fn at_once() -> Query {
     }
 }
 
+pub(crate) fn kept_for_first() -> Query {
+    Query::KeptForFirst {
+        node: NODE.to_vec(),
+    }
+}
+
 pub(crate) fn link_ends() -> Query {
     Query::LinkEnds(::store::ends::LinkEnds {
         paths: vec![vec!["run".into(), "7".into()]],
