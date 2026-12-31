@@ -18,7 +18,7 @@ use crate::ui::{
 use crate::waits::under_way_words;
 use crate::words::{
     closes, context_words, conversation_label, first_line, held_rest, is_uncounted, mentions,
-    opened_words, problem_of, quoted, status, usage_words, waiting_words,
+    opened_words, problem_of, quoted, status, stays_open, usage_words, waiting_words,
 };
 use crate::{Agents, Arm, links};
 
@@ -188,7 +188,8 @@ fn head(view: &Agents, shown: &Transcript, look: &Look, cx: &mut Context<Agents>
                 .children(current),
         )
         .children(topic)
-        .child(small(opened_words(shown, called), look));
+        .child(small(opened_words(shown, called), look))
+        .children(stays_open(shown, called).map(|words| small(words, look)));
     let acts = (!ladder.touch).then(|| acts(view, shown, look, cx));
     look.inset(div())
         .py(space::LG)
@@ -262,7 +263,7 @@ fn closing(
     let cancel = design::button("thread-close-cancel", say!(cancel), ladder, theme, cancel)
         .kind(design::Kind::Outline);
     let asks = panel("thread-closing", theme.danger_soft, theme)
-        .child(closes(shown))
+        .child(closes(shown, view.called()))
         .child(
             div()
                 .flex()

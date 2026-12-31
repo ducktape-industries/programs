@@ -738,6 +738,15 @@ pub(crate) fn opened_words(shown: &Transcript, called: Called) -> String {
     }
 }
 
+/// That its agent goes on between messages, for as long as that is so.
+pub(crate) fn stays_open(shown: &Transcript, called: Called) -> Option<String> {
+    let stays_open = (shown.closing_ends == Some(true)) & !shown.thread.closed;
+    stays_open.then(|| {
+        let agent = called.name(shown.thread.agent);
+        say!(stays_open_until_closed, agent)
+    })
+}
+
 pub(crate) fn held_rest(shown: &Transcript) -> Option<String> {
     let rest = shown.thread.held.saturating_sub(shown.held.len() as u64);
     (rest > 0).then(|| say!(and_rest_more, rest))
@@ -777,16 +786,21 @@ pub(crate) fn serving_words(serving: usize, theme: &Theme) -> (String, Hsla) {
     }
 }
 
-pub(crate) fn closes(shown: &Transcript) -> String {
+pub(crate) fn closes(shown: &Transcript, called: Called) -> String {
     let current = shown
         .setup
         .as_ref()
         .is_some_and(|setup| setup.current == Some(shown.thread.id));
-    let mut cost = match current {
-        true => say!(close_this_conversation_it_is),
-        false => say!(close_this_conversation_it_is_not),
+    let agent = called.name(shown.thread.agent);
+    let mut cost = match (current, shown.closing_ends.is_some()) {
+        (true, true) => say!(close_this_conversation_it_remembers, agent),
+        (true, false) => say!(close_this_conversation_it_is).to_owned(),
+        (false, _) => say!(close_this_conversation_it_is_not).to_owned(),
+    };
+    if shown.closing_ends == Some(true) {
+        cost.push(' ');
+        cost.push_str(&say!(what_it_left_running_ends, agent));
     }
-    .to_owned();
     if shown.thread.held > 0 {
         cost.push(' ');
         cost.push_str(&say!(

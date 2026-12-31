@@ -39,6 +39,7 @@ fn asked(request: Request, session: Option<&str>, questions_allowed: bool) -> Ta
         session: session.map(str::to_owned),
         questions_allowed,
         sign_ins: SignIns::beginning([A_SIGN_IN.to_owned()]),
+        asks_past: 0,
     })
 }
 
@@ -964,7 +965,7 @@ fn an_agent_that_refuses_once_it_was_told_the_messages_ends_its_answer_saying_so
     let words = json!({ "sessionUpdate": "agent_message_chunk", "content": words });
     hears(&mut talk, &update(words));
     let steps = refuses(&mut talk, &prompt, -32603, "quota used up");
-    assert_eq!(steps, [Step::Over(Over::Said)]);
+    assert_eq!(steps, [Step::Over(Over::Said)], "it can be asked again");
     let refused = "words: \n\nThe agent on its computer refused: quota used up";
     assert_eq!(
         said(&mut talk),

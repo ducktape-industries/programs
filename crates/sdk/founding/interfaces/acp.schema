@@ -856,6 +856,11 @@
               "Op__HideSteps"
             ],
             [
+              19,
+              "StaysOpen",
+              "Op__StaysOpen"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1126,6 +1131,37 @@
       }
     ],
     [
+      "Op__StaysOpen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "last",
+                "Vec<Event>"
+              ],
+              [
+                "events",
+                "u64"
+              ],
+              [
+                "answer",
+                "Vec<u8>"
+              ],
+              [
+                "kept",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Stopped",
       {
         "struct": {
@@ -1215,6 +1251,19 @@
     ],
     [
       "Open<SetUp>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<StandsOpen>",
       {
         "sequence": {
           "elements": "u8",
@@ -1449,6 +1498,29 @@
       }
     ],
     [
+      "PageResponse<Open<StandsOpen>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<StandsOpen>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Plan",
       {
         "struct": {
@@ -1516,6 +1588,11 @@
               9,
               "HidesSteps",
               "Query__HidesSteps"
+            ],
+            [
+              10,
+              "Open",
+              "Query__Open"
             ]
           ]
         }
@@ -1579,6 +1656,25 @@
               [
                 "has_worked",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Open",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -1770,6 +1866,11 @@
               8,
               "HidesSteps",
               "Reply__HidesSteps"
+            ],
+            [
+              9,
+              "Open",
+              "Reply__Open"
             ]
           ]
         }
@@ -1806,6 +1907,18 @@
           "fields": {
             "unnamed_fields": [
               "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Open",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<StandsOpen>>"
             ]
           }
         }
@@ -2107,6 +2220,45 @@
       }
     ],
     [
+      "StandsOpen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "talk",
+                "String"
+              ],
+              [
+                "command",
+                "String"
+              ],
+              [
+                "started_by",
+                "u64"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "turn",
+                "Option<u64>"
+              ],
+              [
+                "goes_on",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/acp>>",
       {
         "struct": {
@@ -2139,6 +2291,49 @@
               [
                 "walks",
                 "Walks<ducktape-industries/acp>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stays",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "started_by",
+                "u64"
+              ],
+              [
+                "command",
+                "String"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "turn",
+                "Option<u64>"
+              ],
+              [
+                "kept",
+                "Vec<u8>"
+              ],
+              [
+                "is_over",
+                "bool"
+              ],
+              [
+                "asked_by",
+                "String"
               ]
             ]
           }
@@ -2253,6 +2448,10 @@
               [
                 "stopping/",
                 "()"
+              ],
+              [
+                "staying/",
+                "Stays"
               ],
               [
                 "asked-for/",
@@ -2567,6 +2766,16 @@
               7232271677389940840,
               "placed/op/TakesLess",
               "()"
+            ],
+            [
+              7728696416041888801,
+              "subscriber",
+              "()"
+            ],
+            [
+              4493109722917200356,
+              "subscriber/op/Heard",
+              "()"
             ]
           ]
         }
@@ -2667,6 +2876,19 @@
       {
         "sequence": {
           "elements": "Open<Plan>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<StandsOpen>>",
+      {
+        "sequence": {
+          "elements": "Open<StandsOpen>",
           "length_range": {
             "end": 4294967295,
             "start": 0

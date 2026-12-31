@@ -26,8 +26,12 @@ pub(crate) const UNKNOWN_METHOD: i64 = -32601;
 pub(crate) const SIDE_BY_SIDE: &str = "Other talks of yours may be at work in this same folder right now. Read a file again right before you change it.";
 /// What a product would show as a form reaches nobody here, and an answer in words does.
 pub(crate) const ASKS_IN_WORDS: &str = "Nobody sees a form, a menu or a terminal of yours. To ask a person something, write the question with its options as your answer and end your turn there: their reply comes as the next message.";
+/// Nobody can tell which of it still matters but the agent.
+pub(crate) const NOBODY_HEARD: &str = "(Nobody here read what you wrote after your last answer: between that answer and this message no word of yours reaches anybody. Say again what of it still matters.)";
 /// The update that holds words of the agent's.
 const WORDS: &str = "agent_message_chunk";
+const THOUGHTS: &str = "agent_thought_chunk";
+const ASKS_FIRST: &str = "session/request_permission";
 /// What the person asked about a step is shown in place of what it would do.
 pub(crate) const STAYS_THERE: &str = "Its steps are hidden, so what exactly it would do stays on the computer it runs on. If what you asked of it doesn't tell you, say no: it goes on without this step, and you can ask it what it wanted to do.";
 const LONGEST_TITLE: usize = 300;
@@ -46,8 +50,10 @@ pub(crate) enum Step {
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Over {
-    /// Its answer is whole.
+    /// Its answer is whole, or says what the agent refused it for. Its command can be asked again.
     Said,
+    /// It had begun and could not go on, which its answer says, and neither can its command.
+    BrokeOff,
     /// It never began, and the agent was told nothing.
     Failed(Failure),
     /// It never began, since the agent no longer has the session it was to go on in.
@@ -143,6 +149,9 @@ pub(crate) struct Asked {
     pub(crate) session: Option<String>,
     pub(crate) questions_allowed: bool,
     pub(crate) sign_ins: SignIns,
+    /// Its asks are numbered on from here. A command hears more than one turn, and may answer what one
+    /// asked that was taken back only in the next.
+    pub(crate) asks_past: u64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -182,9 +191,11 @@ pub(crate) struct Talk {
     /// The prompts of this turn before the awaited one that have no answer yet.
     #[serde(default)]
     earlier: Vec<u64>,
-    /// What the turn used by the answers to its earlier prompts.
+    /// What was used by the answers to its earlier prompts, and how much of that by the turns before.
     #[serde(default)]
     used: Usage,
+    #[serde(default)]
+    used_before: Usage,
     /// Each of those answers holds what the ones before it told, by its adapter.
     #[serde(default)]
     sums_usage: bool,
@@ -218,6 +229,20 @@ pub(crate) struct Talk {
     /// What the agent said since it was asked to stop. None: it was not.
     #[serde(default)]
     since_the_stop: Option<Vec<Value>>,
+    /// The turn goes on in a command that stayed open after the one before.
+    #[serde(default)]
+    stayed_open: bool,
+    /// What the agent said before the turn began, in such a command.
+    #[serde(skip)]
+    meanwhile: Vec<Value>,
+    /// Where the line that is heard now begins in what the command writes, and where the two did that a
+    /// later turn goes on from (`stands_by`).
+    #[serde(default)]
+    line: u64,
+    #[serde(default)]
+    said_hello: Option<u64>,
+    #[serde(default)]
+    said_opened: Option<u64>,
 }
 
 /// What every agent is told of its client before anything else.
@@ -340,6 +365,7 @@ impl Talk {
             session,
             questions_allowed,
             sign_ins,
+            asks_past,
         } = asked;
         let mut system = request.system;
         system.extend([SIDE_BY_SIDE, ASKS_IN_WORDS].map(str::to_owned));
@@ -361,10 +387,11 @@ impl Talk {
             begins_with: None,
             asking_mode: None,
             ours: BTreeSet::new(),
-            asked: 0,
+            asked: asks_past,
             awaited: 0,
             earlier: Vec::new(),
             used: Usage::default(),
+            used_before: Usage::default(),
             sums_usage: false,
             waiting: VecDeque::new(),
             takes_prompts_meanwhile: false,
@@ -377,11 +404,51 @@ impl Talk {
             calls: BTreeSet::new(),
             kinds: BTreeMap::new(),
             since_the_stop: None,
+            stayed_open: false,
+            meanwhile: Vec::new(),
+            line: 0,
+            said_hello: None,
+            said_opened: None,
         }
     }
 
     pub(crate) fn begins(&mut self) -> Vec<Step> {
         vec![self.goes_on(Phase::Initialize, "initialize", of_ourselves())]
+    }
+
+    /// Has the turn go on in a command that stayed open. What it says from here on until the turn begins was
+    /// said while nobody heard it.
+    pub(crate) fn goes_on_in_an_open_one(&mut self, summed: Usage) {
+        self.stayed_open = true;
+        self.used = summed;
+        self.used_before = summed;
+    }
+
+    /// What the next turn begins to count at.
+    pub(crate) fn summed(&self) -> Usage {
+        match self.sums_usage {
+            true => self.used,
+            false => Usage::default(),
+        }
+    }
+
+    pub(crate) fn has_stayed_open(&self) -> bool {
+        self.stayed_open
+    }
+
+    pub(crate) fn hears_at(&mut self, line: u64) {
+        self.line = line;
+    }
+
+    /// Where the command said what it can and how the session stood as it was opened: the two lines another
+    /// turn hears again (`awaits`) to go on in it. None: this turn did not hear them.
+    pub(crate) fn stands_by(&self) -> Option<(u64, u64)> {
+        self.said_hello.zip(self.said_opened)
+    }
+
+    /// Has a line that was the answer to an ask of an earlier turn be one to this.
+    pub(crate) fn awaits(&mut self, said: &Value) {
+        self.awaited = said["id"].as_u64().unwrap_or_default();
     }
 
     /// What its steps hold stays on this computer from here on, until the turn is over.
@@ -431,7 +498,7 @@ impl Talk {
                 true => waiting.yes,
                 false => waiting.no,
             };
-            decided(&waiting.id, option)
+            Step::Write(decided(&waiting.id, option))
         };
         let decided = waiting.map(chosen);
         decided.into_iter().chain(self.asks_quota()).collect()
@@ -466,7 +533,7 @@ impl Talk {
             "session/update" if params["update"]["sessionUpdate"] == "tool_call" => {
                 &params["update"]
             }
-            "session/request_permission" if !self.questions_allowed => &params["toolCall"],
+            ASKS_FIRST if !self.questions_allowed => &params["toolCall"],
             _ => return None,
         };
         // what shows an input is read by it, whatever its beginning was
@@ -512,10 +579,10 @@ impl Talk {
         }
         match (said["method"].as_str(), said.get("id")) {
             (Some("session/update"), None) => self.updated(&params["update"]),
-            (Some("session/request_permission"), Some(id)) => self.is_asked(id, params),
-            (Some(method), Some(id)) => {
-                let why = format!("this client offers no {method}");
-                vec![Step::Write(mcp::refused(id, UNKNOWN_METHOD, &why))]
+            (Some(ASKS_FIRST), Some(id)) if self.has_begun() => self.is_asked(id, params),
+            (Some(_), Some(_)) => {
+                let answer = between_turns(said, self.questions_allowed);
+                answer.map(Step::Write).into_iter().collect()
             }
             (None, Some(id)) => match id.as_u64() {
                 Some(id) => self.came_back(id, said),
@@ -655,7 +722,8 @@ impl Talk {
             return self.has_stopped();
         }
         self.answer.breaks_off(why);
-        self.answer.over(&self.model, Stop::EndTurn, self.used);
+        let used = self.its_usage();
+        self.answer.over(&self.model, Stop::EndTurn, used);
     }
 
     fn write(&mut self, method: &str, params: Value) -> Step {
@@ -685,7 +753,13 @@ impl Talk {
         match self.phase {
             Phase::Prompt => {
                 self.breaks_off(&said_no(error, &self.answer));
-                vec![Step::Over(Over::Said)]
+                // An agent that says no lives on, and so may what it started. A sign-in that is made again
+                // is surely read only by a new command, and one that lost the session has it no more.
+                let over = match is_gone | is_signed_out {
+                    true => Over::BrokeOff,
+                    false => Over::Said,
+                };
+                vec![Step::Over(over)]
             }
             Phase::Load if is_gone => vec![Step::Over(Over::Gone)],
             // a resume is refused in one word for a session that is gone and for one that only can't be
@@ -712,6 +786,11 @@ impl Talk {
             );
         }
         self.agent = Agent::of(result);
+        self.said_hello = Some(self.line);
+        if self.stayed_open {
+            self.phase = Phase::Resume;
+            return self.asks_quota().into_iter().collect();
+        }
         let (phase, method) = match (self.is_new, self.agent.reopens()) {
             (true, _) => (Phase::New, "session/new"),
             (false, Some(method)) if self.agent.resumes => (Phase::Resume, method),
@@ -753,6 +832,7 @@ impl Talk {
             };
             self.session = Some(session.to_owned());
         }
+        self.said_opened = Some(self.line);
         match self.set_as_asked(result) {
             Ok(sets) => {
                 self.sets = sets;
@@ -814,20 +894,58 @@ impl Talk {
         let has_a_place = self.agent.takes_system_words | self.begins_with.take().is_some();
         let stands_nowhere_else = self.is_new & !has_a_place;
         let system = stands_nowhere_else.then_some(system);
+        let was_unheard = self.tells_what_it_did_meanwhile();
+        let unheard = was_unheard.then(|| NOBODY_HEARD.to_owned());
         let messages = std::mem::take(&mut self.messages).into_iter();
         let told = messages.flat_map(|message| match message {
             Message::User { blocks } => blocks,
             Message::Assistant { .. } => Vec::new(),
         });
-        let prompt: Vec<Value> = system
+        let ahead = system.into_iter().chain(unheard);
+        let prompt: Vec<Value> = ahead
             .map(|text| UserBlock::Text { text })
-            .into_iter()
             .chain(told)
             .flat_map(|block| self.agent.told(block))
             .collect();
         let params = json!({ "sessionId": session, "prompt": kept_apart(prompt) });
         let prompt = self.goes_on(Phase::Prompt, "session/prompt", params);
         vec![Step::Begins { session }, prompt]
+    }
+
+    /// Shows what the agent did while no turn was open, and says whether it wrote words then. They answer
+    /// nothing, so they show as thoughts.
+    fn tells_what_it_did_meanwhile(&mut self) -> bool {
+        let mut has_written = false;
+        let mut of = Value::Null;
+        for mut update in std::mem::take(&mut self.meanwhile) {
+            if update["messageId"] != of {
+                self.answer.close();
+                of = update["messageId"].clone();
+            }
+            if update["sessionUpdate"] == WORDS {
+                has_written = true;
+                update["sessionUpdate"] = json!(THOUGHTS);
+            }
+            self.takes_in(&update);
+        }
+        self.answer.begins_to_answer();
+        has_written
+    }
+
+    /// What this turn used.
+    fn its_usage(&self) -> Usage {
+        let Usage {
+            input,
+            output,
+            cache_read,
+            cache_write,
+        } = self.used_before;
+        Usage {
+            input: self.used.input.saturating_sub(input),
+            output: self.used.output.saturating_sub(output),
+            cache_read: self.used.cache_read.saturating_sub(cache_read),
+            cache_write: self.used.cache_write.saturating_sub(cache_write),
+        }
     }
 
     fn uses(&mut self, result: &Value) {
@@ -873,7 +991,8 @@ impl Talk {
     /// its calls it may not have read, so nothing says that it did.
     fn has_stopped(&mut self) {
         self.takes_in_what_came_since(|update| update["sessionUpdate"] != WORDS);
-        self.answer.over(&self.model, Stop::ToolUse, self.used);
+        let used = self.its_usage();
+        self.answer.over(&self.model, Stop::ToolUse, used);
     }
 
     fn takes_in_what_came_since(&mut self, heeds: impl Fn(&Value) -> bool) {
@@ -893,14 +1012,18 @@ impl Talk {
 
     fn is_over(&mut self, stop: Stop) -> Vec<Step> {
         self.has_heard();
-        self.answer.over(&self.model, stop, self.used);
+        let used = self.its_usage();
+        self.answer.over(&self.model, stop, used);
         vec![Step::Over(Over::Said)]
     }
 
-    /// What the agent says while it works. Before that it only says again what an opened session holds, and
-    /// once it was asked to stop, how it ends says what it was.
+    /// What the agent says while it works. Before that it only says again what an opened session holds, but
+    /// where it stayed open, and once it was asked to stop, how it ends says what it was.
     fn updated(&mut self, update: &Value) -> Vec<Step> {
         if !self.has_begun() {
+            if self.stayed_open {
+                self.meanwhile.push(update.clone());
+            }
             return Vec::new();
         }
         if update["sessionUpdate"] == "current_mode_update" {
@@ -919,7 +1042,7 @@ impl Talk {
             Some(WORDS) => {
                 self.answer.words_of(update["messageId"].as_str(), words);
             }
-            Some("agent_thought_chunk") => self.answer.thoughts(words),
+            Some(THOUGHTS) => self.answer.thoughts(words),
             Some("tool_call") => self.begins_a_step(update),
             Some("tool_call_update") => self.goes_on_with_a_step(update),
             Some("usage_update") => self.fills(update),
@@ -1001,24 +1124,19 @@ impl Talk {
     /// in words (`ASKS_IN_WORDS`).
     fn is_asked(&mut self, id: &Value, params: &Value) -> Vec<Step> {
         if self.is_stopping() {
-            return vec![decided(id, None)];
+            return vec![Step::Write(decided(id, None))];
         }
         let step = &params["toolCall"];
-        let offered = params["options"].as_array();
-        let options = |kind: &'static str| {
-            let of_that_kind = offered
-                .into_iter()
-                .flatten()
-                .filter(move |option| option["kind"] == kind);
-            of_that_kind.map(|option| option["optionId"].as_str().map(str::to_owned))
-        };
-        let no = options("reject_once").next().flatten();
-        if options("allow_once").count() > 1 {
-            return vec![decided(id, no)];
+        let Offered {
+            yes,
+            no,
+            is_a_choice,
+        } = Offered::of(params);
+        if is_a_choice {
+            return vec![Step::Write(decided(id, no))];
         }
-        let yes = options("allow_once").next().flatten();
         if self.questions_allowed | self.ours.contains(id_of(step)) {
-            return vec![decided(id, yes)];
+            return vec![Step::Write(decided(id, yes))];
         }
         let title = step["title"].as_str().unwrap_or("a step it does not name");
         let of_the_step = self.kinds.get(id_of(step)).map(String::as_str);
@@ -1049,13 +1167,60 @@ fn is_still_written(step: &Value) -> bool {
     has_no_input_yet & (step["status"] == "pending")
 }
 
+/// The agent's own answers to choose from.
+struct Offered {
+    yes: Option<String>,
+    no: Option<String>,
+    /// It offers more than one way to say yes.
+    is_a_choice: bool,
+}
+
+impl Offered {
+    fn of(params: &Value) -> Offered {
+        let offered = params["options"].as_array();
+        let options = |kind: &'static str| {
+            let of_that_kind = offered
+                .into_iter()
+                .flatten()
+                .filter(move |option| option["kind"] == kind);
+            of_that_kind.map(|option| option["optionId"].as_str().map(str::to_owned))
+        };
+        Offered {
+            yes: options("allow_once").next().flatten(),
+            no: options("reject_once").next().flatten(),
+            is_a_choice: options("allow_once").count() > 1,
+        }
+    }
+}
+
+pub(crate) fn asks_first(said: &Value) -> bool {
+    said["method"] == ASKS_FIRST
+}
+
+/// What an agent is answered that asks something while no turn of its talk is open. Nobody is there to be
+/// asked about a step then: it is taken where its person allowed all of them, and given up where not.
+pub(crate) fn between_turns(said: &Value, questions_allowed: bool) -> Option<Value> {
+    let (method, id) = said["method"].as_str().zip(said.get("id"))?;
+    if method != ASKS_FIRST {
+        let why = format!("this client offers no {method}");
+        return Some(mcp::refused(id, UNKNOWN_METHOD, &why));
+    }
+    let Offered {
+        yes, is_a_choice, ..
+    } = Offered::of(&said["params"]);
+    Some(decided(
+        id,
+        yes.filter(|_| questions_allowed & !is_a_choice),
+    ))
+}
+
 /// The agent's own answer to choose, or that nobody chose, where it offers none for that.
-fn decided(id: &Value, option: Option<String>) -> Step {
+fn decided(id: &Value, option: Option<String>) -> Value {
     let outcome = match option {
         Some(option) => json!({ "outcome": "selected", "optionId": option }),
         None => json!({ "outcome": "cancelled" }),
     };
-    Step::Write(json!({ "jsonrpc": "2.0", "id": id, "result": { "outcome": outcome } }))
+    json!({ "jsonrpc": "2.0", "id": id, "result": { "outcome": outcome } })
 }
 
 /// What a step would do, a line for each thing the agent says of it.

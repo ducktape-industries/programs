@@ -9,9 +9,12 @@ How one product is set up, and what it does its own way, a program of its own kn
 settings name that program as the provider. `adapters` lists those this network has, and an agent without one runs too
 (`### An agent nobody here knows`).
 
-It differs in four ways from an agent that harness runs on a model's key, so say them before somebody counts on it:
+It differs in five ways from an agent that harness runs on a model's key, so say them before somebody counts on it:
 
 - It works where its computer is on. While that is off or asleep, what people write waits and is answered later.
+- It stays open there between messages, once for each of its conversations, and so does what it started, such as a
+  server it tries its work on. That takes memory, 200 to 450 MB for each, until its conversation is closed
+  (`## See where an agent runs, and end it`).
 - What it remembers of a talk is kept on that computer, by the agent. The agent follows the same conversation rules
   as every other agent here. You can ask under one paragraph and follow up under another. A task it was given or a
   place somebody opened a separate conversation for has its own talk.
@@ -190,8 +193,19 @@ to. How one that no line installs is kept up to date, the guide of its adapter s
 conversations it begins from then on. The account and all it wrote stay, and nobody deletes the folder or the sign-in
 in it but the person.
 
+**It stays open between messages**, as its maker built it, and so does what it started: a server it tries its work on, a
+test that runs for hours. `{"open": {"node": "<key>", "page": {"after": null, "limit": 20}}}` lists what is open on a
+computer: the agent, its talk, since when, and the turn that goes on in it, or `null` while it waits for the next
+message. No time ends it. It ends as its conversation is closed or renewed, as the agent may run there no more, and as
+that computer is turned off; what it started ends with it. The next message begins it anew, and it remembers the talk.
+Close a conversation nobody needs any more, since each open one takes memory. A person who wants less taken at once
+says how much acp may take there, with halo's `limit_use`.
+
+On Linux a command has a network of its own, so a server the agent starts there is reached by the agent alone, not by
+its person's browser. On macOS it is one of that Mac's own.
+
 To stop one answer, close or renew its conversation as you would another agent's (harness's guide): acp stops the
-command, and nothing it had not done yet is done.
+command with all it started, and nothing it had not done yet is done.
 
 ## When it does not answer
 
@@ -261,8 +275,9 @@ and what it answers to `set_up` people paste into a terminal. So the network's o
    Try `session/cancel` as well, while its model writes and while a step runs: the agent has to answer the prompt with
    `cancelled` soon after, and with the `usage` until then. acp stops every agent so for a person's message, and what
    one leaves out there is counted nowhere.
-   Send a second prompt once the first is answered, too, with the same command still open. Where the `usage` of the
-   second holds the first one's as well, say so (`sums_usage`), so that nobody counts the first twice.
+   Send a second prompt once the first is answered, too, in the same command: that is how acp asks every turn but the
+   first (`## Between turns`). Where the `usage` of the second holds the first one's as well, say so (`sums_usage`), or
+   each turn would count all before it again.
    Last, `asks_left` is what the agent is asked with how much of its person's plan is left, such as a command it answers
    by itself, never one that uses its model. `left` reads that answer into limits, or answers none where any of it is
    written in a way you haven't seen: a person takes a wrong figure for a true one. Leave both out where the agent has
@@ -361,14 +376,15 @@ that out by one function (`fits`), so nothing kept goes stale. `turns/` says how
 | `Asking` | the agent asks something before a step, a person is asked, and nothing runs on the computer for it |
 | `Told` | the person answered; the computer goes on with the turn and says so (`GoesOn`) |
 
-`End` closes it with the last events and how many there were. One that counts more than were heard is refused, so an
-answer never ends short of what was said. A turn taken back is kept in `stopping/` until its computer says that the
-command runs no more. When a computer stops running acp, halo has `Lost` run, which ends its turns.
+`StaysOpen` closes a turn that came to its end, and leaves its command open for the next one (`## Between turns`). `End`
+closes one whose command runs no more. Both bring the last events and how many there were. One that counts more than
+were heard is refused, so an answer never ends short of what was said. A turn taken back is kept in `stopping/` until its
+computer says that the command runs no more. When a computer stops running acp, halo has `Lost` run, which ends its
+turns.
 
-On the computer (`halo/`) a turn is one start of the command. The code waits on four things and does whichever comes
-first: a line of the agent's, a call of a tool, a result that came back, and an op of its own that landed. It writes to
-the chain one op at a time, so what the agent said keeps its order. The command is stopped before the `End` lands, so
-one session is never open in two processes.
+On the computer (`halo/`) the code waits on four things and does whichever comes first: a line of the agent's, a call of
+a tool, a result that came back, and an op of its own that landed. It writes to the chain one op at a time, so what the
+agent said keeps its order.
 
 A turn may stop early for something its asker heard that can't wait, as a person's message. Only the computer knows what
 the agent is at, so it says where that may be (`Talk::may_stop`): no step of the agent's runs, no call of its waits for
@@ -390,14 +406,69 @@ runs as an agent nobody knows where they name acp. From then on it is asked of e
 question that shows an input (`Calls`). What a turn waiting for a person keeps names that adapter, so one turned off
 meanwhile has its agent go on as one nobody knows.
 
+## Between turns
+
+A coding agent is made to stay open: it takes one message after another, and what it started goes on while its person
+thinks about the next. So a talk has one command, which the first turn starts and every later one goes on in. `staying/`
+says which, by the turn that started it, whose number names it on its computer. One session open in two commands would
+be ruined, so three rules hold on the chain:
+
+- **A command that runs is always written down**: by the open turn it was started for, by its row in `staying/`, or by
+  one in `stopping/`. The row is made as `Began` lands, before the agent is told anything.
+- **A talk has one turn at a time.** `Began` is refused for a second.
+- **Another is started only once the one before is confirmed to be stopped** (`Stopped`).
+
+**It ends by something that happens, and never by a clock**: nobody can say of a quiet command whether somebody still
+needs what runs in it. These end it:
+
+| what happens | who sees it |
+|---|---|
+| its talk is over | whoever asked for the talk's last turn announces it (`docs/harness-wire.md`, "A talk that is over"), and nobody else is believed (`Stays::asked_by`). acp subscribes as a turn begins that somebody new asked for. Where the network has no `subscriptions`, or refuses that, a closed conversation ends nothing, and `Provider::closing_ends` says so of the first |
+| the agent may not run by it any more: its approval is gone or changed, it is paused, handed on or answers anyone | core stops a command whose approval changes; the rest its computer asks about as identity or halo says something new (`Open`) |
+| the turn was taken back | `stopping/`, so what the agent started is stopped too. Whoever closes a conversation wants an end to it |
+| the agent answers that its sign-in is missing or that it has the session no more | the computer, before the `End`. A new sign-in is surely read only by a new command, and a lost session doesn't come back in the one that lost it. The next message begins another |
+| what it writes can't be read, or it takes nothing more | the computer, before the `End` |
+| what the agent is told as it begins has changed: its system prompt, its model, how hard it thinks, which tools it has and what each takes | the next turn, which compares a digest (`StoodAt::begun_with`) and begins another. A tool that is only described in other words changes nothing: programs reword them often, and all the agent started would end for it. It reads the new words once its command begins anew |
+| the talk goes on elsewhere, or by another command | `Began` |
+| the command ended by itself, or its computer was off | the computer, which says `Stopped` |
+
+A turn that stopped for a person's message leaves its command open, as one does that came to its end. So does one whose
+prompt the agent refused, as where its plan is used up or its provider answers nothing: the agent lives on, and what it
+started has nothing to do with it. Claude Code, Codex and OpenCode answered the next prompt in the same command.
+
+**The next turn goes on where the last one stopped.** `StaysOpen` keeps what that takes (`StoodAt`): how far the computer
+had read, and where in what the agent said its answers to `initialize` and to the opening of the session stand. It is
+numbers and a digest, since the chain is public. The turn first hears all that the agent said since, then reads those two
+answers again, and is in the same place as one that opened the session itself. What acp asks of an agent is numbered from
+the turn's own number on (`ASKS_A_TURN`), so an answer is never taken for that of another turn. Where the agent refuses
+to be set as the turn wants it, the command is stopped and another begun in the same turn.
+
+**In between somebody has to answer it**, since a process whose question nobody answers waits for ever. A run of its own
+does (`halo/src/staying.rs`), from the end of one turn until the next begins:
+
+- A call of one of this network's tools is answered that it is not made (`NOBODY_HEARS`): harness runs calls only for a
+  turn.
+- A step it asks permission for is allowed where whoever approved the command allowed all of them ahead, and otherwise
+  answered `cancelled`, which says of nobody that they refused.
+- The list of its tools waits for the next turn, which knows it.
+
+Some agents begin to work by themselves in between, as where a command they left running ends. What they do and say then
+comes with the next answer, the steps as steps and the words as thoughts, and the agent is told that nobody read them
+(`NOBODY_HEARD`), so it says again what matters. acp starts no turn for it, because nobody asked for one and it would be
+paid from the owner's plan. What the agent used for it by itself is in no answer's count.
+
+A new version of acp and a new start of core leave such a command running. What it writes is kept on its computer until
+it is stopped, so a talk of many weeks keeps all the agent ever said to acp there.
+
 ## What is used of a plan
 
-Once the `End` of an answer landed, the same run on the computer finds out how much of the plan is used
+Once the end of an answer landed, the same run on the computer finds out how much of the plan is used
 (`halo/src/plan.rs`), so no answer waits for it. An agent with the protocol's `quota` was asked in the turn itself
 (`quota/status`), and tells every change after that (`quota/status_update`): the last of them counts. One whose adapter
-names words to ask with (`Opening::asks_left`) is asked by a start of the command for that alone, under a name no turn
-has. It has none of this network's tools, asks in a session of its own, which the next look goes on in, and is stopped
-as it has answered. So nothing of it stands in a talk, and a person's own product gains one session by it, not one an
+names words to ask with (`Opening::asks_left`) is asked by a start of the command for that alone, beside the one that
+stays open, under a name no turn has. It has none of this network's tools, asks in a session of its own, which the next
+look goes on in, and is stopped as it has answered. So nothing of it stands in a talk, and a person's own product gains
+one session by it, not one an
 answer. A look that hangs is waited for by nobody: the next one stops it and takes its place.
 
 The computer then sends `Left`, after every answer, so that its time is that of the last look. It is taken of a command
@@ -405,11 +476,12 @@ that is approved on that computer now. Only of a product that tells nothing is i
 a product gives its limits pass the filter for sign-ins, and one with an address in it is left out. Limits with no whole
 beside them, such as credits, have no share to tell and are left out too.
 
-What a turn used, in tokens, is what the agent's answers to its prompts say (`usage`): each prompt's added up, or the
-last one's where the agent sums them itself (`Opening::sums_usage`), as Copilot does. Claude Code, Codex, OpenCode,
-Copilot and Antigravity say it of one that was stopped too; Gemini CLI (0.74.1) doesn't, so a turn of its that stops for
-a message counts as nothing. What helpers that an agent starts itself used isn't in it for Antigravity (1.6.5) and Claude
-Code (0.120.1), so a turn that had some used more than it counts.
+What a turn used, in tokens, is what the agent's answers to its prompts say (`usage`): each prompt's added up. An agent
+that sums them itself since its command opened the session (`Opening::sums_usage`), as Copilot does, says it by the last
+one, less what the turns before in that command used (`StoodAt::summed`). Claude Code, Codex, OpenCode, Copilot and
+Antigravity say it of one that was stopped too; Gemini CLI (0.74.1) doesn't, so a turn of its that stops for a message
+counts as nothing. What helpers that an agent starts itself used isn't in it for Antigravity (1.6.5) and Claude Code
+(0.120.1), so a turn that had some used more than it counts.
 
 A turn that began uses of the plan however it ends, so its end marks what was read before as `used_since`. The look after
 one that broke off is what shows a plan that is used up. A turn that was taken back, or that this program was started
@@ -425,7 +497,8 @@ talk. Starting afresh gets another name. `sessions/` holds the session the agent
 and command that keep it. It counts for nothing once that command is approved no more by the person who manages the
 agent, its computer runs acp no more, or the settings name another product: the talk then begins anew.
 
-A known session is resumed. Where the agent answers that it can't, it is asked to load it, since only that tells apart a
+A turn whose talk has a command open goes on in it and opens nothing. In a command that was started for the turn a
+known session is resumed. Where the agent answers that it can't, it is asked to load it, since only that tells apart a
 session that is gone from one that can't be opened now; the old talk that a load plays back is passed over. A session
 that is gone is forgotten and the turn ends unbegun, so harness asks again with what the network's record holds. One
 that only can't be opened stays, and so does one whose sign-in ran out.
@@ -567,8 +640,11 @@ no program that does approvals' work nobody can be asked, so the turn's failure 
 - `turns/` turn → the agent and the stage.
 - `returned/`, `under-way/` (turn, call): the blobs a call's result is in, and the calls the turn goes on without. One
   that was let go stands in both once its result is there. Both go with the turn.
-- `told/`, `stopping/` (computer, turn): what a computer has to look at beside its new turns: an answer that came, and a
-  turn to stop.
+- `staying/` (computer, agent, talk) → the command that is open for the talk: the turn that started it, the turn that
+  goes on in it or none, by whose approval it runs, since when, and what the next turn goes on from. One whose talk is
+  over stands there until it is stopped, and no turn begins in it.
+- `told/` (computer, turn): an answer that came, which that computer looks at beside its new turns.
+- `stopping/` (computer, turn): a command it has to stop, by the turn that started it.
 - `asked-for/` (computer, command) → the checksum somebody was last asked to approve, and the block of the approval that
   stood then.
 - `plans/` (computer, command) → what the command said last of its person's plan, who had approved it then with its file

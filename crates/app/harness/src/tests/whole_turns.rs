@@ -345,21 +345,59 @@ fn breaks_off(chain: &MockChain, turn: &Turn, place: u64) {
 }
 
 fn ends_at(chain: &MockChain, turn: &Turn, mut last: Vec<acp::Event>, over: Over) {
-    let over = Says::Over(over);
-    let answer = http::Response {
-        status: 200,
-        headers: vec![("content-type".into(), "text/event-stream".into())],
-        body: Vec::new(),
-    };
-    last.push(event(turn, &over));
+    last.push(event(turn, &Says::Over(over)));
     let end = acp::Op::End {
         id: turn.id,
         last,
         events: turn.next.get(),
-        answer: abi::encode(&answer),
+        answer: answered(),
         forgets: None,
     };
     by_the_computer(chain, end);
+}
+
+fn answered() -> Vec<u8> {
+    abi::encode(&http::Response {
+        status: 200,
+        headers: vec![("content-type".into(), "text/event-stream".into())],
+        body: Vec::new(),
+    })
+}
+
+/// The turn is over as it ends (`ends`), and its command stays open.
+fn ends_staying(chain: &MockChain, turn: &Turn) {
+    let over = Says::Over(Over {
+        model: acp::ITS_OWN_CHOICE.into(),
+        stop: Stops::EndTurn,
+        usage: Usage::default(),
+        context: None,
+    });
+    let stays_open = acp::Op::StaysOpen {
+        id: turn.id,
+        last: vec![event(turn, &over)],
+        events: turn.next.get(),
+        answer: answered(),
+        kept: Vec::new(),
+    };
+    by_the_computer(chain, stays_open);
+}
+
+/// The whole of a turn that says one thing, whose command stays open.
+fn answers_and_stays(chain: &MockChain, words: &str) -> Turn {
+    let turn = turn(chain);
+    begins(chain, &turn);
+    says(chain, &turn, 1, text(words));
+    ends_staying(chain, &turn);
+    turn
+}
+
+/// The commands the computer is to stop, by the turn that started each.
+fn stopping(chain: &MockChain) -> Vec<u64> {
+    let env = chain.env(PROGRAM);
+    chain.at(env.height + 2, env.time);
+    let ctx = chain.host(acp::PROGRAM).query(chain.env(acp::PROGRAM));
+    let stopping = acp::STOPPING.all(&ctx).unwrap().into_iter();
+    stopping.map(|(_, started_by)| started_by).collect()
 }
 
 /// The whole of a turn that says one thing.
@@ -711,6 +749,40 @@ fn renewing_the_single_conversation_starts_fresh_and_reopening_it_keeps_that_tal
         .unwrap();
     mentions(&world, "m3", "and now?");
     assert_eq!(turn(chain).talk(), bo.talk());
+}
+
+#[test]
+fn a_command_is_stopped_once_nothing_goes_on_with_its_talk() {
+    let world = with_one_conversation();
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    let lunch = answers_and_stays(chain, "At noon.");
+    let first = the_thread(&world);
+    posted(chain, first);
+    assert_eq!(stopping(chain), Vec::<u64>::new());
+    let renewed = super::conversations::renew_of(&world, first).unwrap();
+    assert_eq!(stopping(chain), [lunch.id], "its talk is another");
+    by_the_computer(chain, acp::Op::Stopped { id: lunch.id });
+    let afresh = answers_and_stays(chain, "Starting afresh.");
+    assert_eq!(stopping(chain), Vec::<u64>::new());
+    let close = Op::Close { thread: renewed };
+    chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    assert_eq!(stopping(chain), [afresh.id]);
+}
+
+#[test]
+fn a_command_goes_on_where_its_place_is_opened_again() {
+    let (world, thread, turn) = builds_the_ark();
+    let chain = &world.chain;
+    says(chain, &turn, 1, text("I began."));
+    ends_staying(chain, &turn);
+    let heir = super::conversations::renew_of(&world, thread).unwrap();
+    assert_eq!(stopping(chain), Vec::<u64>::new(), "its talk goes on");
+    let next = answers_and_stays(chain, "I went on.");
+    assert_eq!(next.talk(), turn.talk());
+    let close = Op::Close { thread: heir };
+    chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    assert_eq!(stopping(chain), [turn.id]);
 }
 
 #[test]

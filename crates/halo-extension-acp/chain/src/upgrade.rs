@@ -10,7 +10,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use moves::Move;
 use store::Map;
 
-use crate::commands::{self, Place};
+use crate::commands;
 use crate::questions::{ALLOWED, Allowed};
 use crate::{AccountNumber, HOMES, Handed, Op, SESSIONS, Session, TURNS};
 
@@ -124,12 +124,8 @@ fn steps_allowed(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<Vec<u8>
         let Some(command) = approved.filter(|command| Some(command.by) == allowed_by) else {
             continue;
         };
-        let place = Place {
-            node: tie.node,
-            command,
-        };
-        let allowed = Allowed::of(&place);
-        ALLOWED.put(ctx, &(agent, place.node, tie.command), &allowed);
+        let allowed = Allowed::of(&command);
+        ALLOWED.put(ctx, &(agent, tie.node, tie.command), &allowed);
     }
     Ok(ties.next)
 }

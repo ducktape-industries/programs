@@ -53,6 +53,22 @@ pub enum Told {
     Read(Vec<Open<Limit>>) = 2,
 }
 
+/// A command that stands open on a computer for one talk of an agent.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct StandsOpen {
+    pub agent: AccountNumber,
+    pub talk: String,
+    /// The name it is approved under.
+    pub command: String,
+    /// The turn that started it, by whose number its computer knows it.
+    pub started_by: u64,
+    pub since: u64,
+    /// The turn that goes on in it. None: it waits for the next.
+    pub turn: Option<u64>,
+    /// Its talk is not over, and its agent may run by it still.
+    pub goes_on: bool,
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
@@ -78,7 +94,7 @@ pub enum Op {
     GoesOn { id: u64 } = 6,
     #[tool_op(ends = at_once, description = "From the computer a turn is on: the command waits no longer for a call of a tool, and the agent goes on. Its result is told to the agent once it is there. Refused where the result is here.", example = crate::examples::under_way)]
     UnderWay { id: u64, call: String } = 7,
-    #[tool_op(ends = at_once, description = "From the computer a turn is on: it is over, with the last of its events, how many there were, and the HTTP response it is answered with. forgets names a talk whose session the command no longer has. A turn that may not begin any more (Began says when) ends as lost instead, whatever this carries, and is asked for anew.", example = crate::examples::end)]
+    #[tool_op(ends = at_once, description = "From the computer a turn is on: it is over, with the last of its events, how many there were, and the HTTP response it is answered with, and its command runs no more. One whose command stays open says StaysOpen in place of this. forgets names a talk whose session the command no longer has. A turn that may not begin any more (Began says when) ends as lost instead, whatever this carries, and is asked for anew.", example = crate::examples::end)]
     End {
         id: u64,
         last: Vec<Event>,
@@ -88,7 +104,7 @@ pub enum Op {
     } = 8,
     #[tool_op(ends = at_once, description = "From the computer a turn is on: the approved file has another checksum now, so it doesn't start. Whoever approved it is asked, once for each checksum, to approve the file as it is.", example = crate::examples::changed)]
     Changed { id: u64, sha256: [u8; 32] } = 9,
-    #[tool_op(ends = at_once, description = "From a computer: the command of a turn that was taken back runs no more.", example = crate::examples::stopped)]
+    #[tool_op(ends = at_once, description = "From a computer: the command that this turn started there runs no more, be it that it was to stop (its turn was taken back, or its talk is over) or that it ended by itself while it stood open between two turns.", example = crate::examples::stopped)]
     Stopped { id: u64 } = 10,
     #[tool_op(ends = at_once, description = "Sent by itself, once a computer stopped running this program: the turns it had end, saying so. Anyone may send it once that computer is gone.", returns = bool, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 } = 11,
@@ -118,6 +134,14 @@ pub enum Op {
     } = 17,
     #[tool_op(ends = at_once, description = "Say whether what an agent reads, types and thinks stays on the computer it runs on. While hidden is true each of its steps still shows as it comes, as the kind of step it was (searched, opened something on the web, ran a command), and nothing of what the step held or the agent thought, nor of the notes it writes between steps, is in any op: it never leaves that computer, so nobody can read it on the chain either. Its answer shows whole once it is done instead of as it is written, and a step it asks about first names its kind alone. Its calls of this network's tools and their results are the network's own and show as ever. It holds from the next thing the agent says, in a turn that goes on too, which then stays so to its end. What was said before stays, and nobody can take that back. While nobody said so, all of it shows. Whoever manages the agent.", example = crate::examples::hide_steps)]
     HideSteps { agent: AccountNumber, hidden: bool } = 18,
+    #[tool_op(ends = at_once, description = "From the computer a turn is on: it is over, as End says it, and its command stays open, with all it started, until the next turn of the talk goes on in it. kept is what the computer goes on from then. The command is stopped once its talk is over (its conversation is closed), its agent may run by it no more, or the approval is taken back, and by no clock.", example = crate::examples::stays_open)]
+    StaysOpen {
+        id: u64,
+        last: Vec<Event>,
+        events: u64,
+        answer: Vec<u8>,
+        kept: Vec<u8>,
+    } = 19,
 }
 
 #[derive(
@@ -162,6 +186,9 @@ pub enum Query {
     #[tool_query(description = "Whether what an agent reads, types and thinks stays on the computer it runs on (HideSteps), or shows, as it does while nobody said so.", example = crate::examples::hides_steps)]
     #[ask(Reply::HidesSteps(bool))]
     HidesSteps { agent: AccountNumber } = 9,
+    #[tool_query(description = "Which agents run on a computer now, by commands that stand open there: each with its agent and the talk it is in (as harness names it: everywhere, everywhere/<conversation>, or the place a conversation was opened at), the approved command, since when it runs in ms, and the turn that goes on in it, or null while it waits for the next message. Such a command keeps running what its agent started, and takes memory, until its conversation is closed. goes_on is false for one that is about to be stopped, since its talk is over or its agent may not run by it any more.", example = crate::examples::open)]
+    #[ask(Reply::Open(PageResponse<Open<StandsOpen>>))]
+    Open { node: Vec<u8>, page: PageRequest } = 10,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -175,6 +202,7 @@ pub enum Reply {
     Enough(bool) = 6,
     Plans(Vec<Open<Plan>>) = 7,
     HidesSteps(bool) = 8,
+    Open(PageResponse<Open<StandsOpen>>) = 9,
 }
 
 pub struct Contract;

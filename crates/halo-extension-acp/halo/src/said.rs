@@ -202,6 +202,12 @@ impl Answer {
         self.is_another = true;
     }
 
+    /// What it did until now was no work on what it is asked next.
+    pub(crate) fn begins_to_answer(&mut self) {
+        self.close();
+        self.has_worked = false;
+    }
+
     pub(crate) fn is_writing(&self) -> bool {
         self.grows == Some(Grows::Words)
     }

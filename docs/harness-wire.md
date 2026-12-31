@@ -121,6 +121,22 @@ same, read so:
   What the context holds is told beside it, `{"context": {"tokens": 83000, "window": 200000}}`, as the agent itself says
   it. An `over` without it says that nobody knows, and harness shows none then; it works none out of the sum.
 
+### A talk that is over
+
+Whoever does whole turns may keep something running between the turns of a talk, as acp keeps the agent's command open.
+Only harness knows that no turn will come any more, so it announces that by `subscriptions`:
+
+- the address is `<the name harness runs as>/talks/<agent's number>`;
+- `kind` is `talk-over`;
+- `event` is the talk's name as `cache_key` gave it, a borsh string.
+
+It is said as a conversation closes that had asked for turns, and as its agent's turns are not whole any more. It is not
+said where another conversation goes on with the talk. The talk isn't gone: a conversation opened at the same place
+later names it again, and its turn is asked for as any other. `closed` is therefore false in it. It comes a block after
+the close, so a turn of the talk may be asked for before it is heard: whoever does the turns ends nothing in which one
+goes on, and believes it only of the program that asked it for the talk's last turn. Nobody has to subscribe. What is
+kept for a talk that is over then stays until something else ends it.
+
 ## Accounts
 
 `Request.target` names the account a service answers as: `pinned {service, account}` that

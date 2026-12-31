@@ -11,6 +11,9 @@ const RELAY: &str = "relay";
 const PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const UNKNOWN_METHOD: i64 = -32601;
 const NOT_JSON: i64 = -32700;
+const LISTS: &str = "tools/list";
+pub(crate) const COMMANDS_ALONE: &str =
+    "here `ducktape` only relays the lines of an MCP server: `ducktape relay`";
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Heard {
@@ -36,6 +39,18 @@ pub(crate) fn refused(id: &Value, code: i64, why: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": why } })
 }
 
+/// The line that a `ducktape` beside the agent hands on. None: it was started for something else.
+pub(crate) fn line_of(ask: &[u8]) -> Option<String> {
+    let ask: Value = serde_json::from_slice(ask).unwrap_or_default();
+    ask["line"].as_str().map(str::to_owned)
+}
+
+/// Whether a line asks for the tools, which a turn alone knows.
+pub(crate) fn asks_for_the_tools(line: &str) -> bool {
+    let said: Value = serde_json::from_str(line).unwrap_or_default();
+    said["method"] == LISTS
+}
+
 /// What the agent's line to the server asks; a notice asks nothing.
 pub(crate) fn heard(line: &str, tools: &[Tool]) -> Heard {
     let Ok(said) = serde_json::from_str::<Value>(line) else {
@@ -58,7 +73,7 @@ pub(crate) fn heard(line: &str, tools: &[Tool]) -> Heard {
             answered(id, opened)
         }
         "ping" => answered(id, json!({})),
-        "tools/list" => {
+        LISTS => {
             let listed: Vec<Value> = tools.iter().map(listed).collect();
             answered(id, json!({ "tools": listed }))
         }
@@ -112,6 +127,11 @@ pub(crate) fn came_back(id: &Value, result: &UserBlock) -> Value {
         _ => (true, vec![words("What came back is no result of a tool.")]),
     };
     answered(id, json!({ "content": content, "isError": failed }))
+}
+
+/// The answer to a call that was not made, and why.
+pub(crate) fn not_made(id: &Value, why: &str) -> Value {
+    answered(id, json!({ "content": [words(why)], "isError": true }))
 }
 
 pub(crate) fn goes_on_under_way(id: &Value, call: &str) -> Value {

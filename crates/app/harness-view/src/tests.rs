@@ -769,6 +769,8 @@ struct Net {
     fails_at_plans: bool,
     /// Whether an agent of `TAKES_TURNS` hides its steps. None: what takes them there can hide none.
     hides_steps: Option<bool>,
+    /// What takes the turns of an agent of `TAKES_TURNS` says of closing its conversations.
+    closing_ends: Option<bool>,
 }
 
 const FORGE_CODE: [u8; 32] = [7; 32];
@@ -920,6 +922,7 @@ impl Default for Net {
             plans: Vec::new(),
             fails_at_plans: false,
             hides_steps: None,
+            closing_ends: None,
             runs_no_model: false,
             account_glance: None,
             harness_runs_as: harness::PROGRAM,
@@ -3953,7 +3956,7 @@ fn takes_turns(net: &Net, asker: Option<u64>) -> Open<harness_provider_trait::Pr
         standstill: Later(None),
         hides_steps: Later(net.hides_steps.filter(|_| asker.is_some())),
         takes: Later(None),
-        closing_ends: Later(None),
+        closing_ends: Later(net.closing_ends),
     })
 }
 

@@ -423,6 +423,10 @@
     "Close this conversation? It is not the agent's current one, so nothing more reaches it.",
     "이 대화를 닫을까요? 현재 사용 중인 대화가 아니므로 새 메시지는 더 이상 들어오지 않습니다."
   ],
+  "close_this_conversation_it_remembers": [
+    "Close this conversation? The next message opens it again, and {agent} still remembers it.",
+    "이 대화를 닫을까요? 다음 메시지가 오면 다시 열리고, {agent, particle, 은/는} 나눈 이야기를 계속 기억합니다."
+  ],
   "closed": [
     "Closed",
     "닫힘"
@@ -2483,6 +2487,10 @@
     "Stats",
     "통계"
   ],
+  "stays_open_until_closed": [
+    "{agent} stays open between messages, and so does what it started, until this conversation is closed.",
+    "{agent, particle, 은/는} 메시지가 없을 때도 켜 둔 작업과 함께 계속 열려 있고, 이 대화를 닫으면 종료됩니다."
+  ],
   "step_changes": [
     "changing something",
     "수정 중"
@@ -3054,6 +3062,10 @@
   "what_it_is_asked_and": [
     "What it is asked and what comes of it shows here.",
     "받은 요청과 그 결과가 여기에 보입니다."
+  ],
+  "what_it_left_running_ends": [
+    "What {agent} left running ends.",
+    "{agent, particle, 이/가} 켜 둔 작업은 종료됩니다."
   ],
   "what_it_was_at": [
     "What it was at",

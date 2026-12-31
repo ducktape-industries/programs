@@ -16,9 +16,7 @@ use identity_role::{
     AsksAccount as _, CallsAccount as _, Kind, Known, Ownership, Standing, known, under,
 };
 
-use crate::{
-    ASKED_FOR, AccountNumber, Adapter, AskedFor, HOMES, Handed, SESSIONS, Stage, adapters, turns,
-};
+use crate::{ASKED_FOR, AccountNumber, Adapter, AskedFor, HOMES, SESSIONS, Stage, adapters, turns};
 
 /// A command somebody approved, on the computer it is on.
 pub(crate) struct Place {
@@ -175,14 +173,20 @@ pub(crate) fn its_manager(
     )))
 }
 
-/// Whether the command a turn was handed to is its agent's still: the agent runs on the computers of the
-/// person who had approved it, and they approve it there.
-pub(crate) fn is_its_agents(ctx: &QueryCtx, node: &[u8], handed: &Handed) -> Result<bool, Error> {
-    if !matches!(whose(ctx, handed.agent)?, Ok(by) if by == handed.by) {
+/// Whether a command is still one its agent runs by: the agent runs on the computers of the person who had
+/// approved it, and they approve it there.
+pub(crate) fn is_its_agents(
+    ctx: &QueryCtx,
+    node: &[u8],
+    agent: AccountNumber,
+    by: AccountNumber,
+    command: &str,
+) -> Result<bool, Error> {
+    if !matches!(whose(ctx, agent)?, Ok(person) if person == by) {
         return Ok(false);
     }
-    let approved = approved(ctx, node, &handed.command)?;
-    Ok(approved.is_some_and(|command| command.by == handed.by))
+    let approved = approved(ctx, node, command)?;
+    Ok(approved.is_some_and(|command| command.by == by))
 }
 
 /// Whether this program is placed on a computer, also while that can't run it, as before it has a core new

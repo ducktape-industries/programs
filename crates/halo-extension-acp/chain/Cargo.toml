@@ -37,6 +37,8 @@ scheduler-role = { path = "../../roles/scheduler" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 store = { path = "../../sdk/store" }
+subscriber-trait = { path = "../../traits/subscriber" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
 
 [dev-dependencies]
 access = { path = "../../system/access" }
@@ -49,3 +51,4 @@ halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
 ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }
+subscriptions = { path = "../../app/subscriptions" }

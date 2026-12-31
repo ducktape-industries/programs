@@ -64,6 +64,16 @@ pub(crate) fn end() -> Op {
     }
 }
 
+pub(crate) fn stays_open() -> Op {
+    Op::StaysOpen {
+        id: 9,
+        last: Vec::new(),
+        events: 2,
+        answer: Vec::new(),
+        kept: b"{}".to_vec(),
+    }
+}
+
 pub(crate) fn changed() -> Op {
     Op::Changed {
         id: 9,
@@ -177,4 +187,11 @@ pub(crate) fn hide_steps() -> Op {
 
 pub(crate) fn hides_steps() -> Query {
     Query::HidesSteps { agent: 42 }
+}
+
+pub(crate) fn open() -> Query {
+    Query::Open {
+        node: node(),
+        page: PageRequest::first(20),
+    }
 }

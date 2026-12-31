@@ -24,6 +24,7 @@ mod commands;
 mod hiding;
 mod plans;
 mod programs;
+mod staying;
 mod turns;
 mod upgrade;
 
@@ -40,6 +41,7 @@ const KITCHEN: &str = "room/kitchen";
 enum Fake {
     Call(Option<AccountNumber>, Vec<u8>),
     Heard(Event),
+    Announces(subscriptions_trait::Announced),
 }
 
 const HEARD_AS: u8 = 1;
@@ -80,6 +82,7 @@ impl Awaiting for Harness {
                 heard.push(event);
                 HEARD.put(&ctx, &heard);
             }
+            Fake::Announces(announced) => subscriptions_trait::announce(&ctx, announced, None),
         }
         Ok(())
     }
@@ -299,6 +302,7 @@ fn founded(roles: ::program::Roles) -> World {
     chain.seat::<programs::Listed>(abi::role::PROGRAMS);
     chain.seat::<approvals::Approvals>(approvals::PROGRAM);
     chain.seat::<Links>(crosspond_trait::NAME);
+    chain.seat::<subscriptions::Subscriptions>(subscriptions::PROGRAM);
     chain.seat_awaiting::<Acp>(PROGRAM);
     chain.seat_awaiting::<Harness>(HARNESS);
     chain
@@ -306,7 +310,14 @@ fn founded(roles: ::program::Roles) -> World {
         .unwrap();
     let owner = user(&chain, OWNER_KEY, "Ada");
     let other = user(&chain, OTHER_KEY, "Bo");
-    for program in [HARNESS, "valset", PROGRAM, approvals::PROGRAM] {
+    let registered = [
+        HARNESS,
+        "valset",
+        PROGRAM,
+        approvals::PROGRAM,
+        subscriptions::PROGRAM,
+    ];
+    for program in registered {
         let register = abi::kernel::identity::Ask::RegisterProgram {
             program: program.into(),
         };
@@ -358,6 +369,14 @@ fn event(id: u64, seq: u64, data: &str) -> Event {
         id,
         seq,
         data: data.into(),
+    }
+}
+
+fn answered() -> Response {
+    Response {
+        status: 200,
+        headers: Vec::new(),
+        body: Vec::new(),
     }
 }
 
@@ -528,16 +547,11 @@ impl World {
     }
 
     fn ends_on(&self, node: [u8; 32], id: u64, forgets: Option<&str>) -> Result<(), Error> {
-        let answer = Response {
-            status: 200,
-            headers: Vec::new(),
-            body: Vec::new(),
-        };
         let end = Op::End {
             id,
             last: vec![event(id, 1, "over")],
             events: 2,
-            answer: abi::encode(&answer),
+            answer: abi::encode(&answered()),
             forgets: forgets.map(str::to_owned),
         };
         self.says(node, &end)

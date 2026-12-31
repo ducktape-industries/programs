@@ -1,5 +1,7 @@
 //! Turns on a computer that is played: what an approved command writes and asks comes from a script, and
 //! what lands on the chain is written down.
+mod staying;
+
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
@@ -13,8 +15,9 @@ use abi::role::halo::{
 };
 use abi::{Blob, BlobId};
 use acp::{
-    Adapter, HIDDEN, HOMES, Handed, LastRead, Op, PLANS, PROGRAM, PageResponse, Query, Reply,
-    SESSIONS, STOPPING, Said, Session, Stage, TOLD, TURNS, Told, Turn, UNDER_WAY,
+    ALLOWED, Adapter, Allowed, HIDDEN, HOMES, Handed, LastRead, Op, PLANS, PROGRAM, PageResponse,
+    Query, Reply, SESSIONS, STAYING, STOPPING, Said, Session, Stage, StandsOpen, Stays, TOLD,
+    TURNS, Told, Turn, UNDER_WAY,
 };
 use halo_queue::{Call, Come};
 use halo_role::{ApprovedCommand, Command};
@@ -28,8 +31,10 @@ use program::{
 use serde_json::{Value, json};
 use store::Map;
 
-use super::{A_SIGN_IN, GARDENER, Gardener, HEARS_PROMPTS, TELLS_WHEN_ASKED, a_week, told};
-use crate::{AcpHalo, TOLD_OR_TAKEN_BACK, WAITING, WHERE_THEY_RUN, WHO_WAITS, run};
+use super::{
+    A_SIGN_IN, GARDENER, Gardener, HEARS_PROMPTS, SUMS_USAGE, TELLS_WHEN_ASKED, a_week, told,
+};
+use crate::{AcpHalo, STAY_OPEN, TOLD_OR_TAKEN_BACK, WAITING, WHERE_THEY_RUN, WHO_WAITS, run};
 
 const NODE: [u8; 32] = [7; 32];
 /// The computer the agent stays on, which is another.
@@ -68,20 +73,35 @@ enum Hides {
     Unread,
 }
 
-struct Desk {
-    script: Script,
+/// The approved command, started under a name.
+struct Process {
+    name: String,
     output: Vec<u8>,
-    asks: VecDeque<(String, Vec<u8>)>,
     ended: Option<Option<i32>>,
+}
+
+/// The row of the command that stands open for the talk, as acp keeps it by what lands.
+type Stands = Rc<RefCell<Option<Stays>>>;
+
+struct Desk {
+    /// The turn that is handed to the computer.
+    turn: u64,
+    script: Script,
+    /// All that were started here, each by its place.
+    processes: Vec<Process>,
+    stands: Stands,
+    /// Whether the person allowed the agent every step ahead.
+    allows_all: bool,
+    /// Whether the agent may run by its command still.
+    may_run: bool,
+    /// Whether the chain hears that the talk is over right before the next turn begins.
+    is_over_meanwhile: bool,
+    asks: VecDeque<(String, Vec<u8>)>,
     landed: Vec<Op>,
     /// What the computer said of the plan, each time after the turn's end.
     of_the_plan: Vec<Op>,
     /// What stands of it on the chain before the turn.
     last_read: Option<LastRead>,
-    /// How many commands were started for the plan alone, and one that still runs from another turn.
-    looks: usize,
-    an_older_look: Option<u64>,
-    has_started: bool,
     landed_before_it_stopped: Option<usize>,
     /// The block a call's result is on the chain from.
     returns_at: Option<u64>,
@@ -142,16 +162,17 @@ impl Desk {
     fn with(script: impl FnMut(&Value) -> Vec<Does> + 'static) -> Desk {
         let json = |value: Value| serde_json::to_vec(&value).unwrap();
         Desk {
+            turn: TURN,
             script: Box::new(script),
-            output: Vec::new(),
+            processes: Vec::new(),
+            stands: Stands::default(),
+            allows_all: false,
+            may_run: true,
+            is_over_meanwhile: false,
             asks: VecDeque::new(),
-            ended: None,
             landed: Vec::new(),
             of_the_plan: Vec::new(),
             last_read: None,
-            looks: 0,
-            an_older_look: None,
-            has_started: false,
             landed_before_it_stopped: None,
             returns_at: None,
             goes_on_without: false,
@@ -173,93 +194,153 @@ impl Desk {
         }
     }
 
-    fn hears(&mut self, line: &Value) {
-        let does = (self.script)(line);
-        self.does(does);
+    /// Has the command run under a name, and answers its number.
+    fn runs(&mut self, name: impl ToString) -> u64 {
+        let name = name.to_string();
+        self.processes.push(Process {
+            name,
+            output: Vec::new(),
+            ended: None,
+        });
+        self.processes.len() as u64
     }
 
-    fn does(&mut self, does: Vec<Does>) {
+    fn at(&mut self, id: u64) -> &mut Process {
+        &mut self.processes[id as usize - 1]
+    }
+
+    /// The command of the talk that was started last, by its number.
+    fn command(&self) -> u64 {
+        let its = |process: &Process| process.name != A_LOOK;
+        let last = self.processes.iter().rposition(its);
+        last.expect("its command was started") as u64 + 1
+    }
+
+    fn started(&self, its: impl Fn(&str) -> bool) -> usize {
+        let of_that_name = self.processes.iter();
+        of_that_name.filter(|process| its(&process.name)).count()
+    }
+
+    /// How many were started for the plan alone.
+    fn looks(&self) -> usize {
+        self.started(|name| name == A_LOOK)
+    }
+
+    fn hears(&mut self, id: u64, line: &Value) {
+        let does = (self.script)(line);
+        self.does(id, does);
+    }
+
+    fn does(&mut self, id: u64, does: Vec<Does>) {
         for does in does {
             match does {
-                Does::Says(line) => self.output.extend(format!("{line}\n").bytes()),
-                Does::Logs(line) => self.output.extend(format!("{line}\n").bytes()),
+                Does::Says(line) => self.at(id).output.extend(format!("{line}\n").bytes()),
+                Does::Logs(line) => self.at(id).output.extend(format!("{line}\n").bytes()),
                 Does::Asks(token, line) => {
                     let body = json!({ "line": line.to_string() }).to_string();
                     self.asks.push_back((token.to_owned(), body.into_bytes()));
                 }
-                Does::Ends(code) => self.ended = Some(Some(code)),
+                Does::Ends(code) => self.at(id).ended = Some(Some(code)),
             }
         }
     }
 
     fn process(&mut self, ask: ProcessAsk) -> Option<Vec<u8>> {
-        let command = Started {
-            id: 5,
+        let started = |id: u64| Started {
+            id,
             pid: 1,
             log: None,
         };
         Some(match ask {
-            ProcessAsk::StartApproved { name, command: _ } if name == A_LOOK => {
-                assert_eq!(self.an_older_look, None, "one look runs at a time");
-                assert!(self.ended.is_some(), "the turn's own command runs on");
-                self.looks += 1;
-                self.output.clear();
-                self.ended = None;
-                abi::encode(&ApprovedStart::Started(command))
-            }
             ProcessAsk::StartApproved { name, command: _ } => {
-                assert_eq!(name, TURN.to_string());
-                self.has_started = true;
-                abi::encode(&ApprovedStart::Started(command))
+                let is_a_look = name == A_LOOK;
+                assert!(is_a_look | (name == self.turn.to_string()));
+                let mut run = self.processes.iter().filter(|its| its.ended.is_none());
+                let is_beside = run.any(|its| (its.name == A_LOOK) == is_a_look);
+                assert!(
+                    !is_beside,
+                    "one look runs at a time, and one command of a talk"
+                );
+                abi::encode(&ApprovedStart::Started(started(self.runs(name))))
             }
-            ProcessAsk::Held { name } if name == A_LOOK => {
-                let older = self.an_older_look.map(|id| Started { id, ..command });
-                abi::encode(&older)
+            ProcessAsk::Held { name } => {
+                let runs = |process: &Process| (process.name == name) & process.ended.is_none();
+                let held = self.processes.iter().position(runs);
+                abi::encode(&held.map(|place| started(place as u64 + 1)))
             }
-            ProcessAsk::Held { .. } => abi::encode(&self.ended.is_none().then_some(command)),
-            ProcessAsk::WriteApproved { bytes, .. } => {
-                self.hears(&serde_json::from_slice(&bytes).unwrap());
+            ProcessAsk::WriteApproved { id, bytes } => {
+                self.hears(id, &serde_json::from_slice(&bytes).unwrap());
                 abi::encode(&())
             }
-            ProcessAsk::ReadApproved { from, .. } => {
-                let more = self.output.split_off(from as usize);
-                self.output.extend(&more);
-                match (more.is_empty(), self.ended) {
-                    (false, _) => abi::encode(&ApprovedSaid::Output(more)),
-                    (true, Some(exit_code)) => abi::encode(&ApprovedSaid::Ended {
+            ProcessAsk::ReadApproved { id, from } => {
+                let Process { output, ended, .. } = self.at(id);
+                match (&output[from as usize..], *ended) {
+                    ([], None) => return None,
+                    ([], Some(exit_code)) => abi::encode(&ApprovedSaid::Ended {
                         exit_code,
                         signal: None,
                         stderr: b"what it logged".to_vec(),
                     }),
-                    (true, None) => return None,
+                    (more, _) => abi::encode(&ApprovedSaid::Output(more.to_vec())),
                 }
             }
-            ProcessAsk::HearApproved { held, .. } => {
+            ProcessAsk::HearApproved { id, held } => {
                 let mut asks = self.asks.iter().filter(|(ask, _)| !held.contains(ask));
                 let next = asks.next().cloned();
                 let next = next.map(|(ask, body)| ApprovedAsk { ask, body });
-                if next.is_none() & self.ended.is_none() {
+                if next.is_none() & self.at(id).ended.is_none() {
                     return None;
                 }
                 abi::encode(&next)
             }
-            ProcessAsk::AnswerApproved { ask, answer, .. } => {
+            ProcessAsk::AnswerApproved { id, ask, answer } => {
                 self.asks.retain(|(asked, _)| *asked != ask);
-                self.hears(&serde_json::from_slice(&answer).unwrap());
+                self.hears(id, &serde_json::from_slice(&answer).unwrap());
                 abi::encode(&())
             }
-            ProcessAsk::Stop { id } if self.an_older_look == Some(id) => {
-                self.an_older_look = None;
-                abi::encode(&None::<Stopped>)
-            }
-            ProcessAsk::Stop { .. } => {
-                self.ended = self.ended.or(Some(None));
-                let before = self.landed_before_it_stopped.unwrap_or(self.landed.len());
-                self.landed_before_it_stopped = Some(before);
+            ProcessAsk::Stop { id } => {
+                let landed = self.landed.len();
+                let process = self.at(id);
+                process.ended = process.ended.or(Some(None));
+                if process.name != A_LOOK {
+                    self.landed_before_it_stopped.get_or_insert(landed);
+                }
                 abi::encode(&None::<Stopped>)
             }
             other => panic!("a turn asks for no {other:?}"),
         })
+    }
+
+    /// Keeps the row of the command that stands open, as acp does when this lands.
+    fn stands_as(&mut self, op: &Op) {
+        let stood = self.stands.take();
+        let stands = match (op, stood) {
+            (Op::Began { id, .. }, stood) => {
+                let turn = Some(*id);
+                Some(stood.map_or_else(
+                    || Stays {
+                        started_by: *id,
+                        command: CODER.to_owned(),
+                        by: 4,
+                        since: 1,
+                        turn,
+                        kept: Vec::new(),
+                        is_over: false,
+                        asked_by: "harness".into(),
+                    },
+                    |stood| Stays { turn, ..stood },
+                ))
+            }
+            (Op::StaysOpen { kept, .. }, Some(stood)) => Some(Stays {
+                turn: None,
+                kept: kept.clone(),
+                ..stood
+            }),
+            (Op::End { id, .. }, Some(stood)) if stood.turn == Some(*id) => None,
+            (Op::Stopped { id }, Some(stood)) if stood.started_by == *id => None,
+            (_, stood) => stood,
+        };
+        *self.stands.borrow_mut() = stands;
     }
 
     fn answers(&mut self, call: &Called, env: &mut Env) -> Option<Answer> {
@@ -269,11 +350,20 @@ impl Desk {
                 let (_, op): (String, Vec<u8>) = abi::decode(&call.payload).unwrap();
                 match abi::decode(&op).unwrap() {
                     left @ Op::Left { .. } => {
-                        let is_over = matches!(self.landed.last(), Some(Op::End { .. }));
+                        let last = self.landed.last();
+                        let is_over = matches!(last, Some(Op::End { .. } | Op::StaysOpen { .. }));
                         assert!(is_over, "the answer waits for the plan");
                         self.of_the_plan.push(left);
                     }
-                    op => self.landed.push(op),
+                    Op::Began { .. } if std::mem::take(&mut self.is_over_meanwhile) => {
+                        let mut stands = self.stands.borrow_mut();
+                        stands.as_mut().expect("it stands open").is_over = true;
+                        return Some(Err(invalid("that command is to stop")));
+                    }
+                    op => {
+                        self.stands_as(&op);
+                        self.landed.push(op);
+                    }
                 }
                 Vec::new()
             }
@@ -318,13 +408,21 @@ impl Desk {
                         Reply::Takes(takes.collect())
                     }
                     Query::Enough { id } => {
-                        assert_eq!(id, TURN);
+                        assert_eq!(id, self.turn);
                         Reply::Enough(self.enough_at.is_some_and(|at| at <= env.height))
                     }
                     Query::Interrupts { id, has_worked } => {
-                        assert_eq!(id, TURN);
+                        assert_eq!(id, self.turn);
                         self.asked_whether.push(has_worked);
                         Reply::Enough(self.interrupts)
+                    }
+                    Query::Open { node, .. } => {
+                        assert_eq!(node, NODE);
+                        Reply::Open(PageResponse {
+                            height: env.height,
+                            items: self.stands_open().iter().map(Open::of).collect(),
+                            next: None,
+                        })
                     }
                     other => panic!("a computer asks acp for no {other:?}"),
                 })
@@ -358,7 +456,8 @@ impl Desk {
                     .into_iter()
                     .partition(|(at, _)| *at <= height);
                 self.later = later;
-                self.does(now.into_iter().map(|(_, does)| does).collect());
+                let now = now.into_iter().map(|(_, does)| does).collect();
+                self.does(self.command(), now);
                 let is_here = self.returns_at.is_some_and(|at| at <= height);
                 let returned = is_here.then(|| vec![RESULT]);
                 abi::encode(&Reply::Returned(vec![returned; calls.len()]))
@@ -367,18 +466,50 @@ impl Desk {
         }))
     }
 
+    fn stands_open(&self) -> Vec<StandsOpen> {
+        let stands = self.stands.borrow();
+        let open = stands.iter().map(|stays| StandsOpen {
+            agent: AGENT,
+            talk: TALK.to_owned(),
+            command: stays.command.clone(),
+            started_by: stays.started_by,
+            since: stays.since,
+            turn: stays.turn,
+            goes_on: self.may_run,
+        });
+        open.collect()
+    }
+
     fn plays(&mut self, session: Option<&str>) {
         let host = MockHost::placed();
         self.keeps(&host, session, None);
-        let named = self.named.to_owned();
+        let handed = (self.named.to_owned(), self.turn);
         let (ran, _) =
-            host.run_placed_as_answers_come::<Runs>(&named, |call, env| self.answers(call, env));
+            host.run_placed_as_answers_come::<Runs>(&handed, |call, env| self.answers(call, env));
         ran.unwrap();
+    }
+
+    /// The next turn of the talk, by which nothing has landed yet.
+    fn plays_the_next(&mut self) {
+        self.turn += 1;
+        self.landed.clear();
+        self.landed_before_it_stopped = None;
+        self.plays(Some("s-1"));
+    }
+
+    /// The computer hears that the command of the talk waits for a turn, and answers it until it ends or a
+    /// turn goes on in it.
+    fn listens(&mut self) {
+        self.landed.clear();
+        let row = STAYING.key(&(NODE.to_vec(), AGENT, TALK.to_owned()));
+        let host = MockHost::placed();
+        self.keeps(&host, Some("s-1"), None);
+        self.follows(&host, STAY_OPEN, row);
     }
 
     /// The computer hears that the turn's person answered.
     fn is_told(&mut self, yes: bool, kept: Vec<u8>) {
-        let told = TOLD.key(&(NODE.to_vec(), TURN));
+        let told = TOLD.key(&(NODE.to_vec(), self.turn));
         self.hears_of(told, Some(Stage::Told { yes, kept }));
     }
 
@@ -391,12 +522,15 @@ impl Desk {
 
     /// The computer hears of a row it follows, with these turns not begun and another that has.
     fn hears_with(&mut self, waiting: &[u64], follow: u32, row: Vec<u8>) {
-        self.follows(&waited_for(waiting), follow, row);
+        self.follows(&self.waited_for(waiting), follow, row);
     }
 
     /// The computer hears that a question it follows may be answered otherwise now.
     fn hears_an_answer(&mut self, waiting: &[u64], question: u32) {
-        self.runs_at(&waited_for(waiting), &followed_trait::mock::moved(question));
+        self.runs_at(
+            &self.waited_for(waiting),
+            &followed_trait::mock::moved(question),
+        );
     }
 
     /// The questions to a program whose answers the computer follows.
@@ -422,7 +556,18 @@ impl Desk {
     }
 
     fn call(&self) -> Call {
-        call(self.named)
+        call(self.named, self.turn)
+    }
+
+    /// The rows acp has with these turns not begun and another that has.
+    fn waited_for(&self, waiting: &[u64]) -> MockHost {
+        let host = MockHost::placed();
+        let waiting = waiting.iter().map(|id| at_stage(*id, Stage::Handed));
+        let begun = at_stage(TURN, Stage::Begun);
+        let home = (HOMES.key(&AGENT), abi::encode(&ITS_HOME.to_vec()));
+        let rows = waiting.chain([begun, home]).collect();
+        reads(&host, rows, Hides::No, self.stands.clone());
+        host
     }
 
     /// The rows acp has of the turn, with what was said of it on the chain.
@@ -436,17 +581,22 @@ impl Desk {
         let sessions = session.map(|session| (talk, abi::encode(&session)));
         let on_the_chain = self.events().len() as u64;
         let stream = abi::encode(&(on_the_chain, 0_u64, None::<u8>));
-        let stream = (STREAMS.key(&TURN), stream);
-        let held = (CALLS.key(&TURN), abi::encode(&(self.call(), 1_u64)));
-        let turn = stage.map(|stage| at_stage(TURN, stage));
-        let its_call = UNDER_WAY.key(&(TURN, format!("{TURN}-01")));
+        let stream = (STREAMS.key(&self.turn), stream);
+        let held = (CALLS.key(&self.turn), abi::encode(&(self.call(), 1_u64)));
+        let turn = stage.map(|stage| at_stage(self.turn, stage));
+        let its_call = UNDER_WAY.key(&(self.turn, format!("{}-01", self.turn)));
         let under_way = self.goes_on_without.then(|| (its_call, abi::encode(&())));
         let of_the_command = PLANS.key(&(NODE.to_vec(), CODER.to_owned()));
         let last_read = self.last_read.as_ref();
         let last_read = last_read.map(|last| (of_the_command, abi::encode(last)));
+        let allowed = self.allows_all.then(|| {
+            let of_the_agent = ALLOWED.key(&(AGENT, NODE.to_vec(), CODER.to_owned()));
+            (of_the_agent, abi::encode(&Allowed::of(&approved())))
+        });
         let of_acp = sessions.into_iter().chain(turn).chain(under_way);
-        let of_acp = of_acp.chain(last_read).chain([stream, held]).collect();
-        reads(host, PROGRAM, of_acp, self.hides);
+        let of_acp = of_acp.chain(last_read).chain(allowed);
+        let of_acp = of_acp.chain([stream, held]).collect();
+        reads(host, of_acp, self.hides, self.stands.clone());
     }
 
     /// Whether these words stand in anything the computer sent.
@@ -455,6 +605,7 @@ impl Desk {
         String::from_utf8_lossy(&sent).contains(words)
     }
 
+    /// How the turn ended, with its command stopped right before.
     fn end(&self) -> (Response, Option<String>) {
         let Some(Op::End {
             answer, forgets, ..
@@ -464,9 +615,21 @@ impl Desk {
         };
         match self.landed_before_it_stopped {
             Some(before) => assert_eq!(before, self.landed.len() - 1),
-            None => assert!(!self.has_started, "its command runs on"),
+            None => assert_eq!(self.started(|name| name != A_LOOK), 0, "it runs on"),
         }
         (abi::decode(answer).unwrap(), forgets.clone())
+    }
+
+    /// The turn is answered, and its command runs on for the next.
+    fn has_answered(&self) {
+        let Some(Op::StaysOpen { answer, .. }) = self.landed.last() else {
+            panic!("the turn is over: {:?}", self.landed);
+        };
+        let answer: Response = abi::decode(answer).unwrap();
+        assert_eq!(answer.status, 200);
+        assert_eq!(self.landed_before_it_stopped, None);
+        let command = &self.processes[self.command() as usize - 1];
+        assert_eq!(command.ended, None);
     }
 
     fn failure(&self) -> Failure {
@@ -480,18 +643,31 @@ impl Desk {
         let mut events = Vec::new();
         for op in &self.landed {
             match op {
-                Op::Began { .. } => events.push(acp::begins(TURN)),
-                Op::Events(said) | Op::End { last: said, .. } => events.extend(said.clone()),
+                Op::Began { .. } => events.push(acp::begins(self.turn)),
+                Op::Events(said)
+                | Op::End { last: said, .. }
+                | Op::StaysOpen { last: said, .. } => events.extend(said.clone()),
                 _ => {}
             }
         }
         for (place, event) in events.iter().enumerate() {
-            assert_eq!((event.id, event.seq), (TURN, place as u64));
+            assert_eq!((event.id, event.seq), (self.turn, place as u64));
         }
-        if let Some(Op::End { events: count, .. }) = self.landed.last() {
+        let last = self.landed.last();
+        if let Some(Op::End { events: count, .. } | Op::StaysOpen { events: count, .. }) = last {
             assert_eq!(*count, events.len() as u64);
         }
         events
+    }
+
+    /// How many tokens the newest turn read by its last event.
+    fn read_tokens(&self) -> u64 {
+        let last = self.events().pop().expect("it says something");
+        let data = model_wire::event_data(&last.data).unwrap();
+        match serde_json::from_str(&data).unwrap() {
+            model_wire::Event::Over(over) => over.usage.input,
+            other => panic!("the last event ends the turn, not {other:?}"),
+        }
     }
 
     fn said(&self) -> Vec<String> {
@@ -519,7 +695,7 @@ fn adapter(program: &str, file: &str) -> Adapter {
     }
 }
 
-fn call(named: &str) -> Call {
+fn call(named: &str, id: u64) -> Call {
     let handed = Handed {
         agent: AGENT,
         provider: named.to_owned(),
@@ -529,7 +705,7 @@ fn call(named: &str) -> Call {
         body: vec![REQUEST],
     };
     Call {
-        id: TURN,
+        id,
         requester: "harness".into(),
         ask: abi::encode(&handed),
         node: NODE.to_vec(),
@@ -543,7 +719,7 @@ struct Runs;
 
 impl Program for Runs {
     const NAME: &'static str = PROGRAM;
-    type Op = String;
+    type Op = (String, u64);
     type Query = ();
     type Reply = ();
 
@@ -553,8 +729,8 @@ impl Program for Runs {
 }
 
 impl Awaiting for Runs {
-    async fn execute(ctx: Ctx, named: String) -> Result<(), Error> {
-        run::handed(&ctx, &NODE, &call(&named)).await;
+    async fn execute(ctx: Ctx, (named, id): (String, u64)) -> Result<(), Error> {
+        run::handed(&ctx, &NODE, &call(&named, id)).await;
         Ok(())
     }
 }
@@ -575,7 +751,7 @@ impl Program for Restarts {
 
 impl Awaiting for Restarts {
     async fn execute(ctx: Ctx, (): ()) -> Result<(), Error> {
-        crate::turn(&ctx, &NODE, call(PROGRAM), Come::Left).await;
+        crate::turn(&ctx, &NODE, call(PROGRAM, TURN), Come::Left).await;
         Ok(())
     }
 }
@@ -584,17 +760,6 @@ impl Awaiting for Restarts {
 const STREAMS: Map<u64, (u64, u64, Option<u8>)> = Map::new("queue/stream/");
 /// The calls it holds, each with the ticket its caller waits on.
 const CALLS: Map<u64, (Call, u64)> = Map::new("queue/call/");
-
-/// The rows acp has with these turns not begun and another that has.
-fn waited_for(waiting: &[u64]) -> MockHost {
-    let host = MockHost::placed();
-    let waiting = waiting.iter().map(|id| at_stage(*id, Stage::Handed));
-    let begun = at_stage(TURN, Stage::Begun);
-    let home = (HOMES.key(&AGENT), abi::encode(&ITS_HOME.to_vec()));
-    let rows = waiting.chain([begun, home]).collect();
-    reads(&host, PROGRAM, rows, Hides::No);
-    host
-}
 
 fn at_stage(id: u64, stage: Stage) -> (Vec<u8>, Vec<u8>) {
     let agent = AGENT;
@@ -607,7 +772,18 @@ fn of_the_others(program: &str, query: &[u8]) -> Vec<u8> {
     if let Some(roster) = followed(program, query) {
         return roster;
     }
-    let approved = ApprovedCommand {
+    assert_eq!(program, abi::role::HALO);
+    let asked: halo_role::Query = abi::decode(query).unwrap();
+    assert_eq!(asked, halo_role::commands_asked(PROGRAM, &NODE, ""));
+    abi::encode(&halo_role::Reply::Commands {
+        height: 1,
+        commands: vec![Open::of(&approved())],
+        next: None,
+    })
+}
+
+fn approved() -> ApprovedCommand {
+    ApprovedCommand {
         program: PROGRAM.to_owned(),
         name: CODER.to_owned(),
         command: Command {
@@ -621,15 +797,7 @@ fn of_the_others(program: &str, query: &[u8]) -> Vec<u8> {
         by: 4,
         at: 1,
         reaches: halo_role::Later(None),
-    };
-    assert_eq!(program, abi::role::HALO);
-    let asked: halo_role::Query = abi::decode(query).unwrap();
-    assert_eq!(asked, halo_role::commands_asked(PROGRAM, &NODE, ""));
-    abi::encode(&halo_role::Reply::Commands {
-        height: 1,
-        commands: vec![Open::of(&approved)],
-        next: None,
-    })
+    }
 }
 
 fn followed(program: &str, query: &[u8]) -> Option<Vec<u8>> {
@@ -648,7 +816,7 @@ fn followed(program: &str, query: &[u8]) -> Option<Vec<u8>> {
     })
 }
 
-fn reads(host: &MockHost, program: &str, rows: Vec<(Vec<u8>, Vec<u8>)>, hides: Hides) {
+fn reads(host: &MockHost, rows: Vec<(Vec<u8>, Vec<u8>)>, hides: Hides, stands: Stands) {
     let hidden = (HIDDEN.key(&AGENT), abi::encode(&()));
     let answers: program::Sibling = Box::new(move |env, request| {
         let scan: abi::Scan = abi::decode(request).map_err(program::kernel::error_from)?;
@@ -659,7 +827,15 @@ fn reads(host: &MockHost, program: &str, rows: Vec<(Vec<u8>, Vec<u8>)>, hides: H
             Hides::From(block) => block <= env.height,
             Hides::No | Hides::Unread => false,
         };
-        let rows = rows.iter().chain(is_hidden.then_some(&hidden));
+        let of_the_talk = || STAYING.key(&(NODE.to_vec(), AGENT, TALK.to_owned()));
+        let stands = stands.borrow();
+        let stands = stands
+            .as_ref()
+            .map(|stays| (of_the_talk(), abi::encode(stays)));
+        let rows = rows
+            .iter()
+            .chain(is_hidden.then_some(&hidden))
+            .chain(&stands);
         let admitted = rows.filter(|(key, _)| scan.admits(key));
         let rows = admitted.cloned().map(|(key, value)| Row { key, value });
         let rows = rows.collect();
@@ -667,7 +843,7 @@ fn reads(host: &MockHost, program: &str, rows: Vec<(Vec<u8>, Vec<u8>)>, hides: H
     });
     host.borrow_mut()
         .siblings
-        .insert(program.to_owned(), answers);
+        .insert(PROGRAM.to_owned(), answers);
 }
 
 fn answer(line: &Value, result: Value) -> Does {
@@ -746,7 +922,7 @@ fn asks_for_a_post() -> Does {
 }
 
 #[test]
-fn a_turn_begins_on_the_chain_before_the_command_is_told_it_and_ends_there_once_it_runs_no_more() {
+fn a_turn_begins_on_the_chain_before_the_command_is_told_it_and_leaves_that_running_at_its_end() {
     let mut desk = gardener(|line| vec![words("Bed 3"), words(" is dry."), over(line)]);
     desk.plays(None);
     let talk = acp::Talk {
@@ -754,8 +930,7 @@ fn a_turn_begins_on_the_chain_before_the_command_is_told_it_and_ends_there_once_
         session: "s-1".into(),
     };
     assert_eq!(desk.landed[0], Op::Began { id: TURN, talk });
-    let (response, forgets) = desk.end();
-    assert_eq!((response.status, forgets), (200, None));
+    desk.has_answered();
     assert_eq!(
         desk.said(),
         ["begins", "words: Bed 3 is dry.", "over: EndTurn"]
@@ -949,7 +1124,7 @@ fn a_call_that_takes_longer_than_the_command_waits_is_answered_as_going_on() {
     let call = format!("{TURN}-01");
     let under_way = Op::UnderWay { id: TURN, call };
     assert!(desk.landed.contains(&under_way));
-    assert_eq!(desk.end().0.status, 200);
+    desk.has_answered();
     let said = desk.said();
     assert!(!said.contains(&"had 9-01".to_owned()), "{said:?}");
 }
@@ -997,7 +1172,7 @@ fn a_slow_call_the_turn_goes_on_without_is_answered_so_soon_and_its_result_told_
     desk.goes_on_without = true;
     desk.returns_at = Some(IT_ASKS_AT + 4);
     desk.plays(None);
-    assert_eq!(desk.end().0.status, 200);
+    desk.has_answered();
     let waited = |op: &Op| matches!(op, Op::UnderWay { .. });
     assert!(!desk.landed.iter().any(waited), "it waited no 45 seconds");
     assert_eq!(
@@ -1067,7 +1242,7 @@ fn a_result_is_told_to_an_agent_that_waited_for_a_person_once_they_answered() {
         panic!("it asks a person: {:?}", desk.landed);
     };
     desk.is_told(true, kept);
-    assert_eq!(desk.end().0.status, 200);
+    desk.has_answered();
     let said = desk.said();
     assert_eq!(said[3..], ["words: Told.", "had 9-01", "over: EndTurn"]);
 }
@@ -1131,7 +1306,7 @@ fn an_agent_with_nothing_left_to_say_is_told_what_its_call_brings_in_the_turn_th
         let mut desk = rests_until_it_is_told(its);
         desk.returns_at = Some(30);
         desk.plays(None);
-        assert_eq!(desk.end().0.status, 200);
+        desk.has_answered();
         assert_eq!(
             desk.said(),
             [
@@ -1152,7 +1327,7 @@ fn a_turn_that_only_waits_for_a_call_ends_once_its_asker_has_had_enough() {
     let mut desk = rests_until_it_is_told(json!({ "agentInfo": { "name": "Gardener" } }));
     desk.enough_at = Some(20);
     desk.plays(None);
-    assert_eq!(desk.end().0.status, 200);
+    desk.has_answered();
     let said = desk.said();
     assert_eq!(
         said[2..],
@@ -1213,7 +1388,7 @@ fn a_message_that_cannot_wait_stops_the_agent_between_two_steps_and_what_it_used
     let said = desk.said();
     assert_eq!(said, ["begins", LOOKS, has_looked, "over: ToolUse"]);
     assert_eq!(used(&desk), (200, 40));
-    assert_eq!(desk.end().0.status, 200);
+    desk.has_answered();
     assert!(!desk.of_the_plan.is_empty(), "its plan is read after it");
 }
 
@@ -1379,12 +1554,13 @@ fn questions_asked_while_a_call_runs_are_put_to_a_person_one_after_the_other() {
         assert_eq!(question.title, title);
         desk.is_told(true, kept);
     }
-    assert_eq!(desk.end().0.status, 200);
+    desk.has_answered();
 }
 
 #[test]
 fn a_turn_that_was_taken_back_has_its_command_stopped() {
     let mut desk = gardener(|_| Vec::new());
+    desk.runs(TURN);
     desk.hears_of(STOPPING.key(&(NODE.to_vec(), TURN)), None);
     assert_eq!(desk.landed, [Op::Stopped { id: TURN }]);
     assert_eq!(desk.landed_before_it_stopped, Some(0));
@@ -1410,6 +1586,7 @@ fn a_turn_the_program_was_started_again_in_stops_its_command_and_may_be_asked_on
         session: "s-1".into(),
     };
     desk.landed.push(Op::Began { id: TURN, talk });
+    desk.runs(TURN);
     let host = MockHost::placed();
     let begun = Some(Stage::Begun);
     desk.keeps(&host, Some("s-1"), begun);
@@ -1470,7 +1647,7 @@ fn a_command_that_asks_the_network_itself_is_refused() {
     });
     desk.plays(None);
     assert_eq!(hears.try_iter().count(), 1);
-    assert_eq!(desk.end().0.status, 200);
+    desk.has_answered();
 }
 
 /// What the last turn told of a plan, which is one thing.
@@ -1513,7 +1690,7 @@ fn a_plan_nobody_tells_of_is_said_to_be_that_once() {
     desk.last_read = Some(last_read("/home/ada/shed", Said::Unsaid));
     desk.plays(None);
     assert_eq!(told_of_the_plan(&desk), (None, &Told::Unsaid));
-    assert_eq!(desk.looks, 0);
+    assert_eq!(desk.looks(), 0);
 }
 
 /// An agent that answers `/left` with these words, and what it was asked to open for that.
@@ -1544,9 +1721,9 @@ fn an_agent_is_asked_about_its_plan_once_the_answer_is_over_and_in_the_session_o
         }
     });
     desk.last_read = Some(last_read("/home/ada/garden", Said::Unread { at: 1 }));
-    desk.an_older_look = Some(3);
+    let an_older_look = desk.runs(A_LOOK);
     desk.plays(None);
-    assert_eq!(desk.end().0.status, 200);
+    desk.has_answered();
     assert_eq!(
         desk.said(),
         ["begins", "words: Bed 3 is dry.", "over: EndTurn"]
@@ -1556,7 +1733,8 @@ fn an_agent_is_asked_about_its_plan_once_the_answer_is_over_and_in_the_session_o
     assert_eq!(*resumed.borrow(), [look]);
     let read = Told::Read(vec![a_week(410_000).into()]);
     assert_eq!(told_of_the_plan(&desk), (Some("s-0"), &read));
-    assert_eq!((desk.looks, desk.an_older_look), (1, None));
+    assert!(desk.at(an_older_look).ended.is_some());
+    assert_eq!(desk.looks(), 2, "that one and one more");
 }
 
 #[test]
@@ -1574,7 +1752,7 @@ fn an_answer_about_a_plan_that_cannot_be_read_is_told_as_that() {
         }
     });
     desk.plays(None);
-    assert_eq!(desk.end().0.status, 200);
+    desk.has_answered();
     assert_eq!(told_of_the_plan(&desk), (Some("s-1"), &Told::Unread));
 }
 
@@ -1610,7 +1788,7 @@ fn an_agent_with_the_protocols_quota_tells_of_its_plan_in_the_turn_and_is_asked_
     desk.plays(None);
     let read = Told::Read(vec![a_week(410_000).into()]);
     assert_eq!(told_of_the_plan(&desk), (None, &read));
-    assert_eq!(desk.looks, 0);
+    assert_eq!(desk.looks(), 0);
     let mut no_plan = says_its_quota(json!([]), false);
     no_plan.plays(None);
     assert_eq!(told_of_the_plan(&no_plan), (None, &Told::Unsaid));

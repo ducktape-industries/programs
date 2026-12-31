@@ -1,6 +1,7 @@
 //! The acp extension's placed code. It follows on the chain the turns handed to this computer, each a run
 //! of its own beside the others (`run`), which says once it is over how much of its person's plan is used
-//! (`plan`), those whose person answered or that were taken back, and those that wait for a computer with a
+//! (`plan`), the commands that stay open between two turns, which it answers meanwhile (`staying`), those
+//! whose person answered or that were taken back, and those that wait for a computer with a
 //! command for them, which it takes where one is approved here and ends where none is waited for any more.
 //! While a turn has not begun it follows what that rests on, on the computer the turn is at too: another may
 //! begin an agent's talks only once the one the agent stays on may not, and that one may be off for good.
@@ -13,6 +14,7 @@ mod mcp;
 mod plan;
 mod run;
 mod said;
+mod staying;
 mod talk;
 #[cfg(test)]
 mod tests;
@@ -20,7 +22,7 @@ mod tests;
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::role::halo::{Event, FollowAsk, Heads, MAX_PAGE};
-use acp::{HOMES, Op, PROGRAM, Query, Reply, STOPPING, Stage, TOLD, TURNS};
+use acp::{HOMES, Op, PROGRAM, Query, Reply, STAYING, STOPPING, Stage, TOLD, TURNS};
 use followed_trait::{follow, follow_each, is_of};
 use halo_queue::{Call, Come};
 use identity_role::Reference;
@@ -29,6 +31,7 @@ use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, all, unexpected_r
 const TOLD_OR_TAKEN_BACK: u32 = 1;
 const WAITING: u32 = 2;
 const CHOSEN_ADAPTERS: u32 = 3;
+const STAY_OPEN: u32 = 4;
 /// The questions to other programs whose answers may make a turn that has not begun one to take here, one
 /// that waits in vain or one to ask for anew, as this code's choice of adapters may.
 const WHAT_RUNS: u32 = 1;
@@ -63,6 +66,15 @@ impl Awaiting for AcpHalo {
             all(stands.map(|(key, _)| goes_on(&ctx, key))).await;
             return Ok(());
         }
+        if let Some(written) = halo_queue::written(&event, STAY_OPEN) {
+            let stands = written.into_iter().filter(|(_, stands)| *stands);
+            follows_what_they_rest_on(&ctx, &node).await?;
+            all(stands.map(|(key, _)| staying::answers(&ctx, key))).await;
+            return Ok(());
+        }
+        if is_of(&event, WHO_WAITS) | is_of(&event, WHERE_THEY_RUN) {
+            staying::ends_what_may_not_go_on(&ctx, &node).await?;
+        }
         let waiting = may_be_taken(&ctx, &event)?;
         if !waiting.is_empty() {
             takes(&ctx, &node, &waiting).await?;
@@ -87,7 +99,8 @@ async fn follows(ctx: &Ctx, node: &Vec<u8>) -> Result<(), Error> {
             vec![TOLD.key(node), STOPPING.key(node)],
         ),
         (WAITING, own.clone(), vec![turns]),
-        (CHOSEN_ADAPTERS, own, vec![acp::chosen_rows()]),
+        (CHOSEN_ADAPTERS, own.clone(), vec![acp::chosen_rows()]),
+        (STAY_OPEN, own, vec![STAYING.key(node)]),
     ];
     for (id, program, prefixes) in follow {
         let ask = FollowAsk {
@@ -107,12 +120,13 @@ fn not_begun(ctx: &Ctx) -> Result<BTreeMap<u64, u64>, Error> {
     Ok(handed.map(|(id, turn)| (id, turn.agent)).collect())
 }
 
-/// Follows what such turns rest on: which adapters run; what is known of each one's agent, since who
-/// manages it and whom it answers decide on whose computers it runs, and whether it does; and whether acp
-/// is placed here and on the computer each is at, and by which commands.
+/// Follows what such turns rest on, and the commands that stay open here: which adapters run; what is known
+/// of each one's agent, since who manages it and whom it answers decide on whose computers it runs, and
+/// whether it does; and whether acp is placed here and on the computer each is at, and by which commands.
 async fn follows_what_they_rest_on(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
     let turns = not_begun(ctx)?;
-    if turns.is_empty() {
+    let stay_open = staying::on(ctx, node)?;
+    if turns.is_empty() & stay_open.is_empty() {
         return Ok(());
     }
     let running = programs_role::Query::Roster;
@@ -122,8 +136,9 @@ async fn follows_what_they_rest_on(ctx: &Ctx, node: &[u8]) -> Result<(), Error> 
     for (id, agent) in &turns {
         computers.extend(is_at(ctx, *id, *agent)?);
     }
-    let agents = BTreeSet::from_iter(turns.into_values()).into_iter();
-    let agents: Vec<Reference> = agents.map(Reference::Account).collect();
+    let stay_open = stay_open.into_iter().map(|((_, agent, _), _)| agent);
+    let agents = BTreeSet::from_iter(turns.into_values().chain(stay_open));
+    let agents: Vec<Reference> = agents.into_iter().map(Reference::Account).collect();
     let who = agents.chunks(MAX_PAGE as usize);
     let who = who.map(|some| identity_role::Query::Who { are: some.to_vec() });
     follow_each::<identity_role::Contract>(ctx, WHO_WAITS, &who.collect::<Vec<_>>()).await?;
@@ -203,7 +218,7 @@ async fn turn(ctx: &Ctx, node: &[u8], call: Call, come: Come) {
             Err(error) => Some(error.message),
         },
     };
-    run::left(ctx, call.id, &stage, why).await;
+    run::left(ctx, node, call.id, &stage, why).await;
 }
 
 /// A talk whose turn was taken back is asked again at once, and its session is not to be open twice.
@@ -211,12 +226,12 @@ async fn stops_what_was_taken_back(ctx: &Ctx, node: &[u8]) {
     let program = &ctx.env().program;
     let here = STOPPING.prefix_of(&node.to_vec());
     let stopping = STOPPING.rows_of(ctx, program, here).unwrap_or_default();
-    all(stopping.into_iter().map(|(_, id)| run::taken_back(ctx, id))).await;
+    all(stopping.into_iter().map(|(_, id)| run::stops(ctx, id))).await;
 }
 
 async fn goes_on(ctx: &Ctx, key: Vec<u8>) {
     if let Ok((_, id)) = STOPPING.key_of(&key) {
-        return run::taken_back(ctx, id).await;
+        return drop(run::stops(ctx, id).await);
     }
     let Ok((_, id)) = TOLD.key_of(&key) else {
         return;

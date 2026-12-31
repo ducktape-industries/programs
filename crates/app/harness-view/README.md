@@ -642,3 +642,8 @@ The same answer says whether the agent hides what it reads and thinks (`hides_st
 hide none. `src/ui/hiding.rs` draws it as a switch on the Setup tab, for whoever manages the agent and nobody else, since
 only they may send the trait's `HideSteps`, which goes to the program that answered. `src/tests/hiding.rs` holds that,
 and how a hidden step reads.
+
+It also says whether closing a conversation ends the agent there (`closing_ends`), or nothing of an agent that is handed
+its conversation anew for each answer. Where it does, a conversation's usage says that the agent stays open between
+messages. The question before one is closed says that the agent remembers it all the same, and that what it left running
+ends if that is so. `src/tests/coding_agent.rs` holds both.

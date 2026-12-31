@@ -1,6 +1,9 @@
-//! A turn on this computer. Its command starts, is told what `talk` says and heard until the turn is
-//! over, and is stopped before the end is said, so a session is never open in two at once. What is used of
-//! its person's plan is told after that (`plan`), so no answer waits for it. What it says goes to the chain
+//! A turn on this computer. It goes on in the command that stayed open after the turn before it (`staying`),
+//! or else in one it starts, which is told what `talk` says and heard until the turn is over. That command
+//! stays open for the next turn. One whose turn broke off is stopped before the end is said, so a session is
+//! never open in two at once, and a turn that can't begin in the one that stayed open stops it and begins
+//! anew. What is used of its person's plan is told after the end (`plan`), so no answer waits for it. What
+//! it says goes to the chain
 //! as it comes, one op at a time, and less of it from the moment whoever manages the agent has it hide its
 //! steps: the row that says so is read before what was heard is taken in and before anything of it lands. A
 //! question to a person ends the run and leaves the command standing; the answer goes on with it in a run of
@@ -22,6 +25,7 @@ use serde_json::Value;
 use crate::adapting::{self, Knows};
 use crate::lines::Lines;
 use crate::said::Answer;
+use crate::staying::{self, StoodAt, TakenUp};
 use crate::talk::{Asked, Asks, Over, Step, Talk, Told};
 use crate::{hosted, mcp, plan};
 
@@ -31,8 +35,8 @@ const MILLISECONDS_A_CALL_IS_WAITED_FOR: u64 = 45_000;
 /// Most calls that wait for nothing outside the network are back by then: a block to reach it, and two to
 /// run in.
 const BLOCKS_A_QUICK_CALL_TAKES: u64 = 3;
-const COMMANDS_ALONE: &str =
-    "here `ducktape` only relays the lines of an MCP server: `ducktape relay`";
+/// How far apart the numbers of two turns' asks begin.
+const ASKS_A_TURN: u64 = 1 << 20;
 const STOPS_HERE: &str =
     "Your turn ends here for a message that comes next, so this call was not made.";
 const RESTARTED: &str = "(This was cut off: the program that runs this agent on its computer started again in the middle. What was done until then stays done, and the next message goes on from there.)";
@@ -62,9 +66,19 @@ type Landing = Pin<Box<dyn Future<Output = Result<(), Error>>>>;
 enum Left {
     Asking,
     Over(Over),
+    /// The chain has it begin no more, so its command was told nothing.
+    NotBegun(Failure),
     Broken(String),
     /// Something it said did not reach the chain.
     Unheard(String),
+}
+
+/// What becomes of a turn after a run.
+#[derive(PartialEq)]
+enum Next {
+    Over,
+    /// It has not begun: the command that stayed open could not take it, and runs no more.
+    BeginsAnew,
 }
 
 /// A call of one of this network's tools the command waits for.
@@ -87,8 +101,10 @@ struct Turn {
     /// The computer, and the approved command by its name.
     node: Vec<u8>,
     approved: String,
-    /// The command, as this computer numbers it.
+    /// The command, as this computer numbers it, and the turn that started it.
     command: u64,
+    started_by: u64,
+    begun_with: String,
     /// The program that knows the agent. None: it runs as one nobody here knows.
     adapter: Option<Knows>,
     tools: Vec<Tool>,
@@ -101,6 +117,7 @@ struct Turn {
     /// The place of the next event.
     seq: u64,
     lands: Option<Landing>,
+    asks: Option<Wait>,
     waits: Vec<Wait>,
 }
 
@@ -165,10 +182,8 @@ fn events(id: u64, from: u64, said: &[model_wire::Event]) -> Vec<acp::Event> {
 }
 
 /// Ends what an earlier run left of a turn, begun or not, and why the turn didn't go on.
-pub(crate) async fn left(ctx: &Ctx, id: u64, stage: &Stage, why: Option<String>) {
-    if let Ok(Some(command)) = hosted::held(ctx, id).await {
-        let _ = hosted::stop(ctx, command.id).await;
-    }
+pub(crate) async fn left(ctx: &Ctx, node: &[u8], id: u64, stage: &Stage, why: Option<String>) {
+    stops_that_of(ctx, node, id).await;
     if *stage == Stage::Handed {
         let class = match why {
             Some(_) => Class::Provider,
@@ -184,22 +199,31 @@ pub(crate) async fn left(ctx: &Ctx, id: u64, stage: &Stage, why: Option<String>)
     }
 }
 
-/// Stops the command of a turn that was taken back.
-pub(crate) async fn taken_back(ctx: &Ctx, id: u64) {
-    if let Ok(Some(command)) = hosted::held(ctx, id).await {
+async fn stops_that_of(ctx: &Ctx, node: &[u8], id: u64) {
+    if let Ok(Some(command)) = staying::of_turn(ctx, node, id).await {
         let _ = hosted::stop(ctx, command.id).await;
     }
-    let _ = hosted::land(ctx, &Op::Stopped { id }).await;
 }
 
-/// A turn whose command was told nothing yet, from its start to where this run leaves it.
+/// Stops the command that a turn started, where it runs still, and says that it runs no more.
+pub(crate) async fn stops(ctx: &Ctx, started_by: u64) -> Result<(), Error> {
+    if let Some(command) = hosted::held(ctx, started_by).await? {
+        hosted::stop(ctx, command.id).await?;
+    }
+    hosted::land(ctx, &Op::Stopped { id: started_by }).await
+}
+
+/// A turn whose command was told nothing of it yet, from there to where this run leaves it.
 pub(crate) async fn handed(ctx: &Ctx, node: &[u8], call: &Call) {
-    match Turn::starts(ctx, node, call).await {
-        Ok(mut turn) => {
-            let first = turn.talk.begins();
-            turn.runs(first).await;
-        }
-        Err(failure) => never_began(ctx, call.id, failure, None).await,
+    let mut next = Next::BeginsAnew;
+    while next == Next::BeginsAnew {
+        next = match Turn::starts(ctx, node, call).await {
+            Ok((turn, first)) => turn.runs(first).await,
+            Err(failure) => {
+                never_began(ctx, call.id, failure, None).await;
+                Next::Over
+            }
+        };
     }
 }
 
@@ -215,9 +239,7 @@ pub(crate) async fn told(ctx: &Ctx, call: &Call, yes: bool, kept: &[u8]) {
             turn.runs(first).await;
         }
         Err(why) => {
-            if let Ok(Some(command)) = hosted::held(ctx, id).await {
-                let _ = hosted::stop(ctx, command.id).await;
-            }
+            stops_that_of(ctx, &call.node, id).await;
             cut_off(ctx, id, &why, Stop::EndTurn).await;
         }
     }
@@ -241,8 +263,21 @@ async fn request_of(ctx: &Ctx, body: Vec<BlobId>) -> Result<Request, Failure> {
     })
 }
 
+/// What the command wrote, or that it ended.
+fn output(said: Result<ApprovedSaid, Error>) -> Result<Vec<u8>, String> {
+    match said {
+        Ok(ApprovedSaid::Output(bytes)) => Ok(bytes),
+        Ok(ApprovedSaid::Ended {
+            exit_code, signal, ..
+        }) => Err(ended(exit_code, signal)),
+        Err(error) => Err(error.message),
+    }
+}
+
 impl Turn {
-    async fn starts(ctx: &Ctx, node: &[u8], call: &Call) -> Result<Turn, Failure> {
+    /// The turn before it began, in the command that waits for it or in one it starts, and what that is told
+    /// first.
+    async fn starts(ctx: &Ctx, node: &[u8], call: &Call) -> Result<(Turn, Vec<Step>), Failure> {
         let handed: Handed = decoded(PROGRAM, "Handed", &call.ask).map_err(unread)?;
         let mut request = request_of(ctx, handed.body.clone()).await?;
         let pictures = hosted::with_its_pictures(ctx, &mut request).await;
@@ -261,18 +296,31 @@ impl Turn {
         let adapters = adapting::every(ctx).await.map_err(unread)?;
         let adapter = adapting::who_knows(ctx, &handed, &approved.command.file, &adapters)
             .map_err(|why| Failure::new(Class::Provider, why))?;
-        let started = hosted::start(ctx, call.id, handed.command.clone()).await;
-        let command = match started.map_err(unread)? {
-            ApprovedStart::Started(started) => started.id,
-            ApprovedStart::Unapproved => return Err(unapproved(&handed.command)),
-            ApprovedStart::Another { sha256 } => {
-                let changed = Op::Changed {
-                    id: call.id,
-                    sha256,
-                };
-                let _ = hosted::land(ctx, &changed).await;
-                let had_a_file = approved.command.sha256.is_some();
-                return Err(another(&handed.command, had_a_file, &sha256));
+        let at = (node.to_vec(), handed.agent, name.clone());
+        let begun_with = staying::begun_with(ctx, &request);
+        let (command, has_a_session) = (&handed.command, session.is_some());
+        let taken_up = staying::taken_up(ctx, &at, command, &begun_with, has_a_session).await?;
+        let (command, goes_on) = match taken_up {
+            Some(TakenUp {
+                command,
+                started_by,
+                stood_at,
+            }) => (command, Some((started_by, stood_at))),
+            None => {
+                let started = hosted::start(ctx, call.id, handed.command.clone()).await;
+                match started.map_err(unread)? {
+                    ApprovedStart::Started(started) => (started.id, None),
+                    ApprovedStart::Unapproved => return Err(unapproved(&handed.command)),
+                    ApprovedStart::Another { sha256 } => {
+                        let changed = Op::Changed {
+                            id: call.id,
+                            sha256,
+                        };
+                        let _ = hosted::land(ctx, &changed).await;
+                        let had_a_file = approved.command.sha256.is_some();
+                        return Err(another(&handed.command, had_a_file, &sha256));
+                    }
+                }
             }
         };
         let tools = request.tools.clone();
@@ -282,16 +330,76 @@ impl Turn {
             session: session.map(|talk| talk.session),
             questions_allowed: handed.questions_allowed,
             sign_ins: adapting::sign_ins(&adapters),
+            asks_past: call.id * ASKS_A_TURN,
         });
         let mut turn = Turn::new(ctx, call, handed, name, command, tools, talk);
         turn.adapter = adapter;
-        Ok(turn)
+        turn.begun_with = begun_with;
+        let first = match goes_on {
+            Some((started_by, stood_at)) => {
+                turn.started_by = started_by;
+                turn.takes_up(&stood_at).await
+            }
+            None => turn.talk.begins(),
+        };
+        Ok((turn, first))
+    }
+
+    /// What the command that stayed open is told first. Where it can't go on, the turn fails before it begins.
+    async fn takes_up(&mut self, stood_at: &StoodAt) -> Vec<Step> {
+        self.lines = Lines::past(stood_at.read);
+        self.talk.goes_on_in_an_open_one(stood_at.summed);
+        match self.goes_on_from(stood_at).await {
+            Ok(first) => first,
+            Err(why) => {
+                let failure = Failure::new(Class::Provider, why);
+                vec![Step::Over(Over::Failed(failure))]
+            }
+        }
+    }
+
+    /// Hears all that the command said since its last turn, before it is told anything, and then once more
+    /// how its session was opened, which says what it is to be set to.
+    async fn goes_on_from(&mut self, stood_at: &StoodAt) -> Result<Vec<Step>, String> {
+        self.heeds_the_choice();
+        let mut is_all = false;
+        while !is_all {
+            let past = self.lines.heard().saturating_sub(1);
+            let bytes = output(hosted::read(&self.ctx, self.command, past).await)?;
+            is_all = bytes.len() < 2;
+            self.lines.hears(past, bytes);
+            while let Some(said) = self.lines.next() {
+                let steps = self.talk.heard(&said, Told::Nothing);
+                self.takes(steps).await;
+            }
+        }
+        let mut first = Vec::new();
+        for at in [stood_at.hello, stood_at.opened] {
+            let said = self.line_at(at).await?;
+            self.talk.hears_at(at);
+            self.talk.awaits(&said);
+            let told = self.told(&said).await?;
+            first.extend(self.talk.heard(&said, told));
+        }
+        Ok(first)
+    }
+
+    async fn line_at(&self, at: u64) -> Result<Value, String> {
+        let mut lines = Lines::past(at);
+        loop {
+            if let Some(line) = lines.next() {
+                return Ok(line);
+            }
+            let past = lines.heard();
+            let said = hosted::read(&self.ctx, self.command, past).await;
+            lines.hears(past, output(said)?);
+        }
     }
 
     /// The turn as it was left when a person was asked, or why it can't go on.
     async fn goes_on(ctx: &Ctx, call: &Call, kept: &[u8]) -> Result<Turn, String> {
         let gone = || GONE_WHILE_ASKED.to_owned();
-        let held = hosted::held(ctx, call.id).await;
+        let held = staying::of_turn(ctx, &call.node, call.id).await;
         let command = held.ok().flatten().ok_or_else(gone)?;
         let cut_off = |error: Error| format!("(This was cut off: {}.)", error.message);
         let adapters = adapting::every(ctx).await.map_err(cut_off)?;
@@ -303,6 +411,7 @@ impl Turn {
         let request = request_of(ctx, handed.body.clone()).await;
         let request =
             request.map_err(|failure| format!("(This was cut off: {}.)", failure.message))?;
+        let begun_with = staying::begun_with(ctx, &request);
         let name = request.cache_key.unwrap_or_default();
         let next = halo_queue::placed_stream_at(ctx, call.id)
             .map_err(cut_off)?
@@ -310,6 +419,7 @@ impl Turn {
         let (command, tools) = (command.id, request.tools);
         let mut turn = Turn::new(ctx, call, handed, name, command, tools, kept.talk);
         turn.adapter = adapter;
+        turn.begun_with = begun_with;
         turn.lines = Lines::past(kept.read);
         turn.seq = next;
         Ok(turn)
@@ -332,6 +442,8 @@ impl Turn {
             node: call.node.clone(),
             approved: handed.command,
             command,
+            started_by: call.id,
+            begun_with: String::new(),
             adapter: None,
             tools,
             talk,
@@ -341,15 +453,20 @@ impl Turn {
             asked_at: None,
             seq: 0,
             lands: None,
+            asks: None,
             waits: Vec::new(),
         }
     }
 
-    async fn runs(mut self, first: Vec<Step>) {
+    async fn runs(mut self, first: Vec<Step>) -> Next {
         let left = self.goes(first).await;
         let over = match left {
-            Left::Asking => return self.asks_a_person().await,
+            Left::Asking => {
+                self.asks_a_person().await;
+                return Next::Over;
+            }
             Left::Over(over) => over,
+            Left::NotBegun(failure) => return self.never_begins(failure).await,
             Left::Broken(why) => self.breaks_off(&why),
             Left::Unheard(why) => {
                 let stands = halo_queue::placed_stream_at(&self.ctx, self.id);
@@ -358,7 +475,27 @@ impl Turn {
                 self.breaks_off(&why)
             }
         };
-        self.ends(over).await;
+        self.ends(over).await
+    }
+
+    async fn stops(&self) {
+        let _ = hosted::stop(&self.ctx, self.command).await;
+    }
+
+    /// The chain has the turn not begin. Where that is for the command alone, which is to stop by now, it
+    /// begins in another, and otherwise one that stayed open waits on as it did.
+    async fn never_begins(self, failure: Failure) -> Next {
+        let has_stayed_open = self.talk.has_stayed_open();
+        let at = (self.node.clone(), self.agent, self.name.clone());
+        let is_let_go = has_stayed_open && staying::is_let_go(&self.ctx, &at);
+        if is_let_go && stops(&self.ctx, self.started_by).await.is_ok() {
+            return Next::BeginsAnew;
+        }
+        if !has_stayed_open {
+            self.stops().await;
+        }
+        never_began(&self.ctx, self.id, failure, None).await;
+        Next::Over
     }
 
     fn breaks_off(&mut self, why: &str) -> Over {
@@ -366,7 +503,7 @@ impl Turn {
             return Over::Failed(Failure::new(Class::Provider, why));
         }
         self.talk.breaks_off(&format!("(This was cut off: {why}.)"));
-        Over::Said
+        Over::BrokeOff
     }
 
     async fn goes(&mut self, first: Vec<Step>) -> Left {
@@ -412,6 +549,11 @@ impl Turn {
             self.lands = None;
             return Poll::Ready(Heard::Landed(landed));
         }
+        let asked = self.asks.as_mut().map(|asks| asks.as_mut().poll(context));
+        if let Some(Poll::Ready(asked)) = asked {
+            self.asks = None;
+            return Poll::Ready(asked);
+        }
         for at in 0..self.waits.len() {
             if let Poll::Ready(heard) = self.waits[at].as_mut().poll(context) {
                 drop(self.waits.swap_remove(at));
@@ -432,7 +574,7 @@ impl Turn {
     fn waits_for_an_ask(&mut self) {
         let (ctx, command) = (self.ctx.clone(), self.command);
         let held = self.calls.iter().map(|waited| waited.ask.clone()).collect();
-        self.waits.push(Box::pin(async move {
+        self.asks = Some(Box::pin(async move {
             Heard::Asked(hosted::next_ask(&ctx, command, held).await)
         }));
     }
@@ -532,9 +674,11 @@ impl Turn {
                     let began = Op::Began { id: self.id, talk };
                     if let Err(refused) = hosted::land(&self.ctx, &began).await {
                         let failure = Failure::new(Class::Provider, refused.message);
-                        return Some(Left::Over(Over::Failed(failure)));
+                        return Some(Left::NotBegun(failure));
                     }
                     self.seq = 1;
+                    // the one before may be of a call that was answered while no turn was open
+                    self.waits_for_an_ask();
                 }
                 Step::Over(over) => return Some(Left::Over(over)),
             }
@@ -543,16 +687,14 @@ impl Turn {
     }
 
     async fn said(&mut self, past: u64, said: Result<ApprovedSaid, Error>) -> Option<Left> {
-        let bytes = match said {
-            Ok(ApprovedSaid::Output(bytes)) => bytes,
-            Ok(ApprovedSaid::Ended {
-                exit_code, signal, ..
-            }) => return Some(Left::Broken(ended(exit_code, signal))),
-            Err(error) => return Some(Left::Broken(error.message)),
+        let bytes = match output(said) {
+            Ok(bytes) => bytes,
+            Err(why) => return Some(Left::Broken(why)),
         };
         self.heeds_the_choice();
         self.lines.hears(past, bytes);
         while let Some(said) = self.lines.next() {
+            self.talk.hears_at(self.lines.begins());
             let told = match self.told(&said).await {
                 Ok(told) => told,
                 Err(why) => {
@@ -601,13 +743,11 @@ impl Turn {
             Ok(None) => return None,
             Err(error) => return Some(Left::Broken(error.message)),
         };
-        let body: Value = serde_json::from_slice(&body).unwrap_or_default();
-        let heard = body["line"]
-            .as_str()
-            .map(|line| mcp::heard(line, &self.tools));
+        let line = mcp::line_of(&body);
+        let heard = line.map(|line| mcp::heard(&line, &self.tools));
         let answer = match heard {
             Some(mcp::Heard::Call { id, .. }) if self.talk.is_stopping() => {
-                Ok(mcp::came_back(&id, &failed(STOPS_HERE.to_owned())))
+                Ok(mcp::not_made(&id, STOPS_HERE))
             }
             Some(mcp::Heard::Call { id, name, input }) if self.talk.has_begun() => {
                 let call = format!("{}-{ask}", self.id);
@@ -621,6 +761,8 @@ impl Turn {
                     at: self.ctx.env().height,
                 });
                 if let Some(left) = self.hears_what_it_said_first().await {
+                    // the network was told of no such call, and whoever hears the command next says so
+                    self.calls.retain(|waited| waited.call != call);
                     return Some(left);
                 }
                 self.talk.answer.call(call, name, &input);
@@ -630,10 +772,10 @@ impl Turn {
                 self.waits_for_an_ask();
                 return None;
             }
-            Some(mcp::Heard::Call { .. }) => Err("no turn has begun for this call"),
+            Some(mcp::Heard::Call { id, .. }) => Ok(mcp::not_made(&id, staying::NOBODY_HEARS)),
             Some(mcp::Heard::Answer(answer)) => Ok(answer),
             Some(mcp::Heard::Nothing) => Ok(Value::Null),
-            None => Err(COMMANDS_ALONE),
+            None => Err(mcp::COMMANDS_ALONE),
         };
         self.answers(ask, answer).await;
         self.waits_for_an_ask();
@@ -796,15 +938,15 @@ impl Turn {
         }
     }
 
-    /// Stops the command and says the end. Where that is refused the turn is over already.
-    async fn ends(mut self, over: Over) {
-        let _ = hosted::stop(&self.ctx, self.command).await;
+    /// Says the end. Where that is refused the turn is over already.
+    async fn ends(mut self, over: Over) -> Next {
         let (failure, forgets) = match over {
-            Over::Said => {
-                self.says_the_end().await;
+            Over::Said | Over::BrokeOff => {
+                let stands_at = self.stands_at().filter(|_| over == Over::Said);
+                self.says_the_end(stands_at).await;
                 let adapter = self.adapter.as_ref();
-                return plan::tells(&self.ctx, &self.node, &self.approved, &self.talk, adapter)
-                    .await;
+                plan::tells(&self.ctx, &self.node, &self.approved, &self.talk, adapter).await;
+                return Next::Over;
             }
             Over::Failed(failure) => (failure, None),
             Over::Gone => {
@@ -812,23 +954,70 @@ impl Turn {
                 (Failure::new(Class::Dropped, why), Some(self.name.clone()))
             }
         };
+        if self.talk.has_stayed_open() && stops(&self.ctx, self.started_by).await.is_ok() {
+            return Next::BeginsAnew;
+        }
+        self.stops().await;
         never_began(&self.ctx, self.id, failure, forgets).await;
+        Next::Over
     }
 
-    async fn says_the_end(&mut self) {
+    fn stands_at(&self) -> Option<StoodAt> {
+        let (hello, opened) = self.talk.stands_by()?;
+        Some(StoodAt {
+            read: self.lines.read(),
+            hello,
+            opened,
+            begun_with: self.begun_with.clone(),
+            summed: self.talk.summed(),
+        })
+    }
+
+    /// Says the end of an answer, and with `stands_at` that its command stays open from there. Where the
+    /// chain takes that no more the command is stopped, as it is where the answer broke off.
+    async fn says_the_end(&mut self, stands_at: Option<StoodAt>) {
         let an_end_carries = MAX_PAGE as usize;
+        if stands_at.is_none() {
+            self.stops().await;
+        }
         if let Err(refused) = self.lands_all_but(an_end_carries).await {
+            self.stops().await;
             return cut_off(&self.ctx, self.id, &refused.message, Stop::EndTurn).await;
         }
         let last = self.says(an_end_carries);
+        let (id, events, answer) = (self.id, self.seq, answered());
+        if let Some(stands_at) = stands_at {
+            self.lets_its_calls_go().await;
+            let stays_open = Op::StaysOpen {
+                id,
+                last: last.clone(),
+                events,
+                answer: answer.clone(),
+                kept: serde_json::to_vec(&stands_at).expect("where it stands is JSON"),
+            };
+            if hosted::land(&self.ctx, &stays_open).await.is_ok() {
+                return;
+            }
+            self.stops().await;
+        }
+        let forgets = None;
         let end = Op::End {
-            id: self.id,
+            id,
             last,
-            events: self.seq,
-            answer: answered(),
-            forgets: None,
+            events,
+            answer,
+            forgets,
         };
         let _ = hosted::land(&self.ctx, &end).await;
+    }
+
+    /// Tells the command that the calls it waits for still go on. What comes of them is told with the next
+    /// turn, since nothing says that the agent had it.
+    async fn lets_its_calls_go(&mut self) {
+        for waited in std::mem::take(&mut self.calls) {
+            let answer = mcp::goes_on_under_way(&waited.id, &waited.call);
+            self.answers(waited.ask, Ok(answer)).await;
+        }
     }
 }
 

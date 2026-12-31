@@ -5,13 +5,15 @@
 //! before a step goes to that same person through approvals (`questions`), unless they allowed all of it at
 //! once. What an agent read and thought stays on its computer where they chose that (`hiding`). How much of
 //! that person's plan is used their computer says once an answer is over (`plans`). What is true of one
-//! coding agent alone, a program of its own says (`adapters`), which the agent's settings name.
+//! coding agent alone, a program of its own says (`adapters`), which the agent's settings name. A command
+//! stays open from one turn of a talk to the next, until the talk is over (`staying`).
 mod adapters;
 mod by_trait;
 mod commands;
 mod hiding;
 mod plans;
 mod questions;
+mod staying;
 #[cfg(test)]
 mod tests;
 mod turns;
@@ -31,6 +33,8 @@ pub use commands::{Fits, fits};
 pub use contract::*;
 pub use hiding::HIDDEN;
 pub use plans::{LastRead, PLANS, Said};
+pub use questions::{ALLOWED, Allowed};
+pub use staying::{STAYING, Stays};
 use store::{Map, Set};
 pub use turns::{begins, event};
 
@@ -108,13 +112,14 @@ pub const RETURNED: Map<(u64, String), Vec<BlobId>> = Map::new("returned/");
 pub const UNDER_WAY: Set<(u64, String)> = Set::new("under-way/");
 /// The turns whose person answered, by the computer that is to tell their command.
 pub const TOLD: Set<(Vec<u8>, u64)> = Set::new("told/");
-/// The turns taken back, by the computer their command may still run on.
+/// What is to be stopped, by its computer: the command of a turn that was taken back, or one that may stay
+/// open no more, each by the number of the turn that started it.
 pub const STOPPING: Set<(Vec<u8>, u64)> = Set::new("stopping/");
 const ASKED_FOR: Map<(Vec<u8>, String), AskedFor> = Map::new("asked-for/");
 
 const OWN: &[Table] = &[
     adapters::CHOSEN.table(),
-    questions::ALLOWED.table(),
+    ALLOWED.table(),
     HIDDEN.table(),
     SESSIONS.table(),
     HOMES.table(),
@@ -124,6 +129,7 @@ const OWN: &[Table] = &[
     UNDER_WAY.table(),
     TOLD.table(),
     STOPPING.table(),
+    STAYING.table(),
     ASKED_FOR.table(),
     PLANS.table(),
     upgrade::TIES.table(),
@@ -144,7 +150,7 @@ impl Program for Acp {
     /// answers a provider that is no program.
     const IMPLEMENTS: Option<Implements> = Some(Implements {
         roles: Vec::new,
-        ..::program::implements!(Acp: acp_trait, ahead_trait, harness_provider_trait, pending_trait, placed_trait)
+        ..::program::implements!(Acp: acp_trait, ahead_trait, harness_provider_trait, pending_trait, placed_trait, subscriber_trait)
     });
     const ASKS: ::program::implements::Traits = ::program::asks!();
     const LANDS_AFTER: &'static [&'static str] = &["halo"];
@@ -219,6 +225,7 @@ impl Program for Acp {
                 Ok(Reply::Plans(plans.iter().map(Open::of).collect()))
             }
             Query::HidesSteps { agent } => Ok(Reply::HidesSteps(hiding::hides(ctx, agent))),
+            Query::Open { node, page } => staying::open(ctx, &node, &page).map(Reply::Open),
         }
     }
 }
@@ -260,6 +267,13 @@ impl Awaiting for Acp {
                 left,
             } => plans::read(&ctx, command, session, left),
             Op::HideSteps { agent, hidden } => hiding::hide(&ctx, agent, hidden),
+            Op::StaysOpen {
+                id,
+                last,
+                events,
+                answer,
+                kept,
+            } => turns::stays_open(&ctx, id, last, events, answer, kept).await,
         }
     }
 }
@@ -290,6 +304,10 @@ pub fn describe(op: &Op) -> describe::Description {
             ("An agent waits no longer for a call", fields)
         }
         Op::End { id, .. } => ("An agent's turn is over", turn(id)),
+        Op::StaysOpen { id, .. } => (
+            "An agent's turn is over, and its command stays open",
+            turn(id),
+        ),
         Op::Changed { id, sha256 } => {
             let mut fields = turn(id);
             fields.push(field("checksum", Value::Hash(sha256.to_vec())));

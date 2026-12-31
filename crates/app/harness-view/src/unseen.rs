@@ -69,7 +69,7 @@ impl Agents {
 
     fn asks(&self, arm: Arm) -> Option<String> {
         match arm {
-            Arm::Close(_) => self.transcript().map(|shown| closes(&shown)),
+            Arm::Close(_) => self.transcript().map(|shown| closes(&shown, self.called())),
             Arm::Remove(_) | Arm::Rename(_) | Arm::Suspend(_) | Arm::Resume(_) | Arm::Revoke(_) => {
                 None
             }

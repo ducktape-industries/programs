@@ -962,7 +962,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     crate::kept_tools::let_go(ctx, thread.id);
     crate::prepared::let_go(ctx, thread.id);
     crate::light::let_go(ctx, thread.id);
-    whole_turns::let_go(ctx, thread.id);
+    whole_turns::let_go(ctx, thread)?;
     crate::conversations::carry_to_heir(ctx, thread.id)?;
     unseal(thread);
     match hears_more(ctx, thread) {

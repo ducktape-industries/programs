@@ -494,6 +494,8 @@ pub(crate) struct DoneWhole {
     /// The plans of a person's own that its answers use up.
     pub plans: Vec<Plan>,
     pub hiding: Option<Hiding>,
+    /// Whether closing a conversation ends the agent there. None: nothing of it goes on between answers.
+    pub closing_ends: Option<bool>,
 }
 
 /// Whether an agent hides what its steps hold, by the program that has it do so.
@@ -587,6 +589,7 @@ async fn said_by_who_does(host: &Host, provider: String, asker: u64) -> Result<D
     Ok(DoneWhole {
         plans: known.plans.0.iter().filter_map(Open::read).collect(),
         hiding,
+        closing_ends: known.closing_ends.0,
     })
 }
 
@@ -718,6 +721,8 @@ pub(crate) struct Transcript {
     pub under_way: Vec<UnderWay>,
     pub opening: Option<Opening>,
     pub failing: Option<FinalError>,
+    /// `DoneWhole::closing_ends`.
+    pub closing_ends: Option<bool>,
 }
 
 impl Transcript {
@@ -743,6 +748,7 @@ impl Transcript {
             under_way: parts.under_way,
             opening: parts.opening,
             failing: parts.failing,
+            closing_ends: parts.closing_ends,
         }
     }
 
@@ -757,6 +763,7 @@ impl Transcript {
         self.under_way = parts.under_way;
         self.opening = parts.opening;
         self.failing = parts.failing;
+        self.closing_ends = parts.closing_ends;
     }
 }
 
@@ -787,6 +794,7 @@ pub(crate) struct Parts {
     pub tally: Tally,
     pub under_way: Vec<UnderWay>,
     pub failing: Option<FinalError>,
+    pub closing_ends: Option<bool>,
 }
 
 pub(crate) async fn parts(
@@ -812,7 +820,11 @@ pub(crate) async fn parts(
         under_way(&host, id),
         host.query(harness_contract::ask::FinalError { thread: id }),
     )?;
-    let opening = Opening::of_thread(&host, &thread).await;
+    let (opening, done_whole) = futures::join!(
+        Opening::of_thread(&host, &thread),
+        done_whole(&host, thread.agent, setup.as_ref()),
+    );
+    let closing_ends = done_whole?.closing_ends;
     Ok(Some(Parts {
         thread,
         opening,
@@ -824,6 +836,7 @@ pub(crate) async fn parts(
         tally,
         under_way,
         failing,
+        closing_ends,
     }))
 }
 

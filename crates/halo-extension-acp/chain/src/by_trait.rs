@@ -1,11 +1,11 @@
 //! What acp does for harness, or whoever else asks for an agent's turn: the `harness-provider` trait, whose
 //! turns are whole here, since the command keeps the talk and does the work itself, the `pending` trait,
 //! by which a turn is taken back, and the `placed` trait, by which halo tells it of a computer that takes
-//! less of its work. And for whoever offers a person to agree ahead, the `ahead` trait: which agent a step
-//! asked about is of.
+//! less of its work. As a `subscriber` it hears of a talk that is over. And for whoever offers a person to
+//! agree ahead, the `ahead` trait: which agent a step asked about is of.
 use std::future::Future;
 
-use ::program::{AccountNumber, Ctx, Error, ProgramId, QueryCtx, code, invalid};
+use ::program::{AccountNumber, Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, invalid};
 use abi::open::{Later, Open};
 use abi::role::halo::MAX_PAGE;
 use abi::role::halo::http::{Method, Response};
@@ -18,9 +18,10 @@ use model_wire::{LISTED, MODELS, Offered, TURN};
 use pending_trait::Pending;
 use placed_trait::Placed;
 use store::PageRequest;
+use subscriber_trait::{Announcement, Subscriber};
 
 use crate::commands::{Stands, stands};
-use crate::{Acp, ITS_OWN_CHOICE, adapters, hiding, plans, questions, turns};
+use crate::{Acp, ITS_OWN_CHOICE, adapters, hiding, plans, questions, staying, turns};
 
 fn waits(ctx: &QueryCtx, asker: &ProgramId, delivery: Delivery) -> Result<Option<Waits>, Error> {
     let one = PageRequest::first(1);
@@ -132,7 +133,7 @@ impl HarnessProvider for Acp {
             standstill: Later(None),
             hides_steps: Later(asker.map(|agent| hiding::hides(ctx, agent))),
             takes: Later(None),
-            closing_ends: Later(None),
+            closing_ends: Later(Some(subscriptions_trait::seated(ctx).is_some())),
         }))
     }
 
@@ -174,6 +175,12 @@ impl Placed for Acp {
     fn takes_less(ctx: &Ctx, node: Vec<u8>) -> impl Future<Output = Result<(), Error>> + 'static {
         let ctx = ctx.clone();
         async move { turns::lost(&ctx, node, u64::from(MAX_PAGE)).await }
+    }
+}
+
+impl Subscriber for Acp {
+    fn heard(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
+        staying::heard(ctx, &activity)
     }
 }
 

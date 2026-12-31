@@ -114,7 +114,7 @@ fn actions_sheet(
                 .listener(|view: &mut Agents, _: &ClickEvent, window, cx| view.disarm(window, cx));
             confirm_card(
                 "thread-closing",
-                closes(shown),
+                closes(shown, called),
                 design::form_verbs(
                     design::button("thread-close-cancel", say!(cancel), ladder, theme, cancel)
                         .kind(design::Kind::Quiet),

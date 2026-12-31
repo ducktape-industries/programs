@@ -4,13 +4,21 @@ use serde_json::Value;
 #[derive(Default)]
 pub(crate) struct Lines {
     read: u64,
+    /// Where the line that was read last begins.
+    begins: u64,
     line: Vec<u8>,
 }
 
 impl Lines {
     pub(crate) fn past(read: u64) -> Lines {
-        let line = Vec::new();
-        Lines { read, line }
+        Lines {
+            read,
+            ..Lines::default()
+        }
+    }
+
+    pub(crate) fn begins(&self) -> u64 {
+        self.begins
     }
 
     /// How much of it was read, up to the end of a line.
@@ -35,6 +43,7 @@ impl Lines {
         while let Some(end) = self.line.iter().position(|byte| *byte == b'\n') {
             let rest = self.line.split_off(end + 1);
             let line = std::mem::replace(&mut self.line, rest);
+            self.begins = self.read;
             self.read += line.len() as u64;
             if let Ok(said) = serde_json::from_str(&String::from_utf8_lossy(&line)) {
                 return Some(said);

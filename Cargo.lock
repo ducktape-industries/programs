@@ -120,6 +120,9 @@ dependencies = [
  "serde",
  "serde_json",
  "store",
+ "subscriber-trait",
+ "subscriptions",
+ "subscriptions-trait",
 ]
 
 [[package]]

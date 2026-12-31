@@ -2389,6 +2389,9 @@ editing a file.
   the closed conversation hears nothing they bring, and what it used counts as any turn's. Closed by anyone else, it is
   withdrawn. An agent has one session of a talk, so where another conversation goes on with the talk meanwhile, the turn
   is withdrawn then (`whole_turns::lost_its_talk`).
+- **It says when a talk is over** (`docs/harness-wire.md`, "A talk that is over"), since whoever does the turns may keep
+  the agent open between them, and ends it then. That is as the conversation closes, unless its heir goes on with the
+  same talk, as at a place that is opened again.
 - **A turn that has begun is not asked for again.** Its first event says so. Whatever breaks after, what was
   said stands in the transcript, and the message is asked once more only if nothing answered it.
 - **A turn that broke off through nothing its agent did** (the wire's `pause`), as where its computer takes a new

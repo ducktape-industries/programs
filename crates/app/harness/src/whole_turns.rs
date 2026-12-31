@@ -8,7 +8,9 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use harness_provider_trait::{Returned, Turns, Waits};
 use identity_role::CallsAccount as _;
 use messaging_trait::{Address, Message, PageRequest, Resource};
+use scheduler_role::run_apart;
 use store::{Map, Set};
+use subscriptions_trait::{Announced, announcement};
 
 use crate::agents::{Agent, name_of, running, thread};
 use crate::config::{Pin, ToolContinuation};
@@ -35,6 +37,11 @@ pub(crate) const ASKED_ON: Map<u64, bool> = Map::new("whole-turns-asked-on/");
 /// How many tokens fit in the context of a conversation's agent, as the agent said last. Two agents of
 /// one provider differ in it, and one agent's talks do where each chooses its own model.
 pub(crate) const FITS: Map<u64, u64> = Map::new("whole-turns-fits/");
+
+/// Where harness says below its own name, by the agent's number, that a talk is over, and the word for
+/// it (`docs/harness-wire.md`, "A talk that is over").
+const OVER_AT: &str = "talks";
+const IS_OVER: &str = "talk-over";
 
 /// The talk of a conversation that is held at no one place.
 const EVERYWHERE: &str = "everywhere";
@@ -135,12 +142,15 @@ pub(crate) fn plan(
     provider: &str,
 ) -> Result<Option<Known>, Error> {
     let talk = talk(ctx, thread)?;
-    let turns = model_program::turns(ctx, provider, thread.agent, talk)?;
+    let turns = model_program::turns(ctx, provider, thread.agent, talk.clone())?;
     let is_new_to_it = matches!(turns, Turns::Replies) == asks(ctx, thread.id);
     if is_new_to_it {
         crate::prepared::let_go(ctx, thread.id);
     }
     let Turns::Whole { knows_the_talk } = turns else {
+        if is_new_to_it {
+            says_it_is_over(ctx, thread.agent, &talk);
+        }
         TOLD.remove(ctx, &thread.id);
         return Ok(None);
     };
@@ -197,10 +207,44 @@ pub(crate) fn lost_its_talk(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     Ok(talk(ctx, &heir)? == talk(ctx, &row)?)
 }
 
-pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {
-    TOLD.remove(ctx, &thread);
-    FITS.remove(ctx, &thread);
-    ASKED_ON.remove(ctx, &thread);
+/// A conversation that is closed asks for no turn any more. Its talk is over where no other goes on with
+/// it.
+pub(crate) fn let_go(ctx: &ExecCtx, thread: &ThreadRow) -> Result<(), Error> {
+    let id = thread.id;
+    if asks(ctx, id) {
+        let talk = talk(ctx, thread)?;
+        let heir = crate::conversations::heir(ctx, id)?;
+        let goes_on_in = heir.map(|heir| self::talk(ctx, &heir)).transpose()?;
+        if goes_on_in.as_ref() != Some(&talk) {
+            says_it_is_over(ctx, thread.agent, &talk);
+        }
+    }
+    TOLD.remove(ctx, &id);
+    FITS.remove(ctx, &id);
+    ASKED_ON.remove(ctx, &id);
+    Ok(())
+}
+
+/// Whoever did the turns of a talk may keep something running for the next one, which it ends then.
+fn says_it_is_over(ctx: &ExecCtx, agent: u64, talk: &str) {
+    let by_number = agent.to_string();
+    let Some(address) = ducklink::path(&ctx.env().program, &[OVER_AT, &by_number]) else {
+        return;
+    };
+    let over = Announced {
+        addresses: vec![address],
+        kind: IS_OVER.to_owned(),
+        by: None,
+        text: format!("a talk of agent {agent} is over"),
+        settles: false,
+        asks: false,
+        closed: false,
+        related: Vec::new(),
+        event: abi::encode(&talk.to_owned()),
+    };
+    if let Some((subscriptions, announce)) = announcement(ctx, over) {
+        run_apart(ctx, subscriptions, announce);
+    }
 }
 
 /// Whether a turn that broke off through nothing its agent did (`Stop::Pause`) is asked on. It is once,

@@ -67,6 +67,47 @@ fn its_pages_say_nothing_of_accounts_while_its_turns_are_taken() {
     }
 }
 
+fn whose_closing_ends(closing_ends: Option<bool>) -> Net {
+    run_by_a_program(Net {
+        closing_ends,
+        ..Net::default()
+    })
+}
+
+#[test]
+fn it_stays_open_until_its_conversation_is_closed_where_that_ends_it() {
+    const STAYS: &str = "Scout stays open between messages, and so does what it started, until this conversation is closed.";
+    for listed in LISTED {
+        for closing_ends in [Some(true), Some(false), None] {
+            let (mut cx, _) = listed(whose_closing_ends(closing_ends));
+            presses(
+                &mut cx,
+                &["agent-12", "agent-tab-conversations", "thread-7"],
+            );
+            opens_its_usage(&mut cx);
+            let says_so = cx.has_text(STAYS);
+            assert_eq!(says_so, closing_ends == Some(true), "{:?}", cx.texts());
+        }
+    }
+}
+
+#[test]
+fn who_closes_its_conversation_reads_that_it_remembers_and_whether_what_it_left_running_ends() {
+    let remembers =
+        "Close this conversation? The next message opens it again, and Scout still remembers it.";
+    let ends = format!("{remembers} What Scout left running ends.");
+    for (closing_ends, asks) in [(Some(true), ends.as_str()), (Some(false), remembers)] {
+        let (mut cx, _) = in_a_window(whose_closing_ends(closing_ends));
+        presses(
+            &mut cx,
+            &["agent-12", "agent-tab-conversations", "thread-7"],
+        );
+        opens_its_usage(&mut cx);
+        presses(&mut cx, &["thread-close"]);
+        assert!(cx.has_text(asks), "{:?}", cx.texts());
+    }
+}
+
 #[test]
 fn one_nobody_can_start_says_why_and_leads_to_no_accounts_until_somebody_can() {
     for listed in LISTED {

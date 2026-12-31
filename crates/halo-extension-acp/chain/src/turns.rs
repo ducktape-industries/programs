@@ -16,7 +16,7 @@ use crate::commands::{self, Place, Stands, stands};
 use crate::plans;
 use crate::{
     Event, FIRST_WORDS, HOMES, Handed, Op, PROGRAM, RETURNED, SESSIONS, STOPPING, Session, Stage,
-    TOLD, TURNS, Talk, Turn, UNDER_WAY, Wanted, questions,
+    TOLD, TURNS, Talk, Turn, UNDER_WAY, Wanted, questions, staying,
 };
 
 /// One event of an answer as it goes to whoever asked, `said` in the words of the harness wire.
@@ -174,7 +174,13 @@ fn waits(ctx: &QueryCtx, id: u64, node: &[u8]) -> Result<Waits, Error> {
 /// or its agent is another person's now, is paused, or runs on nobody's computer.
 fn is_left(ctx: &QueryCtx, call: &Call, turn: &Turn) -> Result<bool, Error> {
     let waits_to_begin = turn.stage == Stage::Handed;
-    Ok(waits_to_begin && !commands::is_its_agents(ctx, &call.node, &handed_of(call)?)?)
+    if !waits_to_begin {
+        return Ok(false);
+    }
+    let handed = handed_of(call)?;
+    let is_its_agents =
+        commands::is_its_agents(ctx, &call.node, handed.agent, handed.by, &handed.command)?;
+    Ok(!is_its_agents)
 }
 
 /// Ends such a turn as lost with its computer, which has whoever asked for it ask anew.
@@ -252,14 +258,17 @@ pub(crate) async fn began(ctx: &Ctx, id: u64, talk: Talk) -> Result<(), Error> {
             "the command turn {id} was handed to is its agent's no more: End it, and it is asked for anew"
         )));
     }
+    let handed = handed_of(&call)?;
     let Talk { name, session } = talk;
+    let talk = (turn.agent, name);
+    let before = SESSIONS.get(ctx, &talk)?;
+    staying::begins(ctx, &call, &handed, &talk.1, before.as_ref())?;
     let session = Session {
         session,
-        command: handed_of(&call)?.command,
+        command: handed.command,
         node: call.node,
     };
-    let talk = (turn.agent, name);
-    if SESSIONS.get(ctx, &talk)?.as_ref() != Some(&session) {
+    if before.as_ref() != Some(&session) {
         FIRST_WORDS.put(ctx, &id, &talk.1);
     }
     SESSIONS.put(ctx, &talk, &session);
@@ -355,6 +364,31 @@ pub(crate) async fn end(
     if let Some(name) = forgets {
         SESSIONS.remove(ctx, &(turn.agent, name));
     }
+    answered(ctx, &call, last, events, answer).await
+}
+
+pub(crate) async fn stays_open(
+    ctx: &Ctx,
+    id: u64,
+    last: Vec<Event>,
+    events: u64,
+    answer: Vec<u8>,
+    kept: Vec<u8>,
+) -> Result<(), Error> {
+    let (call, _) = mine(ctx, id)?;
+    staying::rests(ctx, &call, &handed_of(&call)?, kept)?;
+    FIRST_WORDS.remove(ctx, &id);
+    answered(ctx, &call, last, events, answer).await
+}
+
+async fn answered(
+    ctx: &Ctx,
+    call: &Call,
+    last: Vec<Event>,
+    events: u64,
+    answer: Vec<u8>,
+) -> Result<(), Error> {
+    let id = call.id;
     if !last.is_empty() {
         halo_queue::events_untimed(ctx, last).await?;
     }
@@ -364,14 +398,16 @@ pub(crate) async fn end(
             "turn {id} said fewer events than the {events} its end counts"
         )));
     }
-    over(ctx, &call)
+    over(ctx, call).map(drop)
 }
 
 /// Lets go of all that stood for a turn, whoever ended it, and of the talk it began where its agent had
-/// said nothing yet.
-fn over(ctx: &ExecCtx, call: &Call) -> Result<(), Error> {
+/// said nothing yet. Answers the number that names its command on its computer.
+fn over(ctx: &ExecCtx, call: &Call) -> Result<u64, Error> {
     let id = call.id;
+    let mut started_by = id;
     if let Some(turn) = TURNS.get(ctx, &id)? {
+        started_by = staying::ends(ctx, call, turn.agent)?;
         questions::over(ctx, id, &turn.stage);
         if turn.stage != Stage::Handed {
             plans::used(ctx, call)?;
@@ -389,15 +425,15 @@ fn over(ctx: &ExecCtx, call: &Call) -> Result<(), Error> {
     for under_way in UNDER_WAY.scan(ctx, UNDER_WAY.prefix_of(&id))? {
         UNDER_WAY.remove(ctx, &under_way);
     }
-    Ok(())
+    Ok(started_by)
 }
 
 pub(crate) async fn withdrawn(ctx: &Ctx, delivery: Delivery) -> Result<(), Error> {
     let id = halo_queue::open_call(ctx, &delivery)?;
     match halo_queue::call_of(ctx, id)? {
         Some(call) => {
-            STOPPING.insert(ctx, &(call.node.clone(), id));
-            over(ctx, &call)?;
+            let started_by = over(ctx, &call)?;
+            STOPPING.insert(ctx, &(call.node, started_by));
         }
         None => TURNS.remove(ctx, &id),
     }
@@ -408,6 +444,7 @@ pub(crate) async fn withdrawn(ctx: &Ctx, delivery: Delivery) -> Result<(), Error
 
 pub(crate) fn stopped(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let node = ctx.env().signer()?;
+    staying::stopped(ctx, &node, id)?;
     STOPPING.remove(ctx, &(node, id));
     Ok(())
 }
@@ -428,6 +465,7 @@ pub(crate) async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Err
         for stopping in stopping.iter().take(limit as usize) {
             STOPPING.remove(ctx, stopping);
         }
+        more |= staying::lost(ctx, &node, limit)?;
     }
     halo_queue::lost_on(ctx, more, &Op::Lost { node, limit }).await?;
     ctx.set_return_data(abi::encode(&more));

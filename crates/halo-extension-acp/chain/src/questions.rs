@@ -8,6 +8,7 @@ use ::program::within::{call_of, filled_by};
 use ::program::{Error, ExecCtx, QueryCtx, not_found, unauthorized, wrong_state};
 use approvals_trait::{Choice, Op as Asked, Settled};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use halo_role::ApprovedCommand;
 use identity_role::{AsksAccount as _, CallsAccount as _, agreed_to};
 use store::Map;
 
@@ -17,25 +18,24 @@ use crate::{AccountNumber, FIRST_WORDS, Handed, Op, Question, Stage, TOLD, TURNS
 /// Who allowed an agent's steps ahead, and the command as they had approved it then. Another file or
 /// folder under the same name is another command, which they said nothing of.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub(crate) struct Allowed {
+pub struct Allowed {
     pub by: AccountNumber,
     pub file: String,
     pub folder: String,
 }
 
 impl Allowed {
-    pub(crate) fn of(place: &Place) -> Allowed {
-        let command = &place.command;
+    pub fn of(approved: &ApprovedCommand) -> Allowed {
         Allowed {
-            by: command.by,
-            file: command.command.file.clone(),
-            folder: command.command.folder.clone(),
+            by: approved.by,
+            file: approved.command.file.clone(),
+            folder: approved.command.folder.clone(),
         }
     }
 }
 
 /// By agent, computer and command.
-pub(crate) const ALLOWED: Map<(AccountNumber, Vec<u8>, String), Allowed> = Map::new("questions/");
+pub const ALLOWED: Map<(AccountNumber, Vec<u8>, String), Allowed> = Map::new("questions/");
 
 pub(crate) fn are_allowed(
     ctx: &QueryCtx,
@@ -43,7 +43,7 @@ pub(crate) fn are_allowed(
     place: &Place,
 ) -> Result<bool, Error> {
     let of_this = (agent, place.node.clone(), place.command.name.clone());
-    Ok(ALLOWED.get(ctx, &of_this)? == Some(Allowed::of(place)))
+    Ok(ALLOWED.get(ctx, &of_this)? == Some(Allowed::of(&place.command)))
 }
 
 pub(crate) fn allow(
@@ -73,12 +73,7 @@ pub(crate) fn allow(
         )));
     }
     identity_role::in_person_or_agreed(ctx)?;
-    let place = Place {
-        node,
-        command: approved,
-    };
-    let allowed = Allowed::of(&place);
-    ALLOWED.put(ctx, &(agent, place.node, command), &allowed);
+    ALLOWED.put(ctx, &(agent, node, command), &Allowed::of(&approved));
     Ok(())
 }
 
