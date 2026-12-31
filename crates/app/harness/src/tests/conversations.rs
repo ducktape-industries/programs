@@ -566,17 +566,48 @@ fn an_agent_is_told_that_an_account_of_a_linked_network_has_no_rights_here_to_le
 }
 
 #[test]
+fn even_an_agent_without_tools_is_told_how_to_answer_about_personal_records() {
+    for light in [false, true] {
+        let world = world();
+        if light {
+            super::light::starts_light(&world, &[]);
+        }
+        let ask = "take out who hasn't come for a month and write me the text message i send them";
+        world.opened_owing("m1", ask, Some(WINDOW));
+        world.chain.at(3, 0);
+        let told = manual(&world.chain);
+        for words in [
+            "deleting a post can't take that back",
+            "say in your first lines who can read the message and the file",
+            "including people who join later, can read unsealed files",
+            "open or unsealed members-only rooms",
+            "app shows a direct room with an agent to just the two in it",
+            "its words are unencrypted on the computers that run the network",
+            "Keep those details out of replies, shared copies and tool calls and results",
+            "give the count and any draft without names",
+            "folder the sender approved on their own computer",
+            "exact filter to see them in the original",
+            "keep the next file on that computer instead of uploading it",
+        ] {
+            assert!(told.contains(words), "light={light}, missing: {words}");
+        }
+    }
+}
+
+#[test]
 fn the_guides_have_each_heading_the_manual_sends_an_agent_to() {
     let world = world();
     world.opened("m1", "why is chief silent?", Some(WINDOW));
     let told = manual(&world.chain);
     let own = include_str!("../../README.md");
     let halo = include_str!("../../../../system/halo/README.md");
+    let workspace = include_str!("../../../../halo-extension-workspace/chain/README.md");
     for (guide, heading) in [
         (own, "## What an agent is told, and what it remembers"),
         (own, "## An agent that does not answer"),
         (own, "## Later, and when something happens"),
         (halo, "## When a computer is in trouble"),
+        (workspace, "## Open a folder to an agent"),
     ] {
         assert!(told.contains(heading), "the manual names no {heading}");
         assert!(guide.lines().any(|line| line == heading), "{heading}");

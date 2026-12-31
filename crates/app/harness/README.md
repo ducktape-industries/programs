@@ -837,8 +837,9 @@ draws and sees.
 Where the settings say `light` (`src/light.rs`), the manual is a few lines (`light::manual`), there is
 no program list, and the tools are those the file names, picked from what the agent would be offered
 (`Loaded::only`). What the short manual leaves out is help with ops and tools the agent does not have:
-what it may do is judged by the programs, as for any account. One rule is held by words alone, that an
-account of another network has nothing done for it here, so an agent with any tool is told that too.
+what it may do is judged by the programs, as for any account. An agent with any tool is told to do
+nothing here for an account of another network. Even one with no tools can repeat private details in
+a reply, so both manuals carry the same words about who can read them (`agents::WHO_CAN_READ`).
 
 harness keeps what the conversation was asked with, until it is asked again (`light-ask/`): the
 newest frame then, the tools, and the messages the text answers. A call of any other tool is refused
@@ -1056,7 +1057,8 @@ conversation keeps its model. A model call then sends each paragraph of the syst
 own system block, in order,
 then harness's own block, the ducktape resource manual: the agent's account and its
 manager, that a message's `from=` is whom its "me" means, that what a message asks is done by calls
-and not by a post that promises it, the agent's own settings file, how a rule is
+and not by a post that promises it, how to warn someone who shared personal records and return the
+result without publishing those records again, the agent's own settings file, how a rule is
 written, how writes, tool calls and chat replies work, and that nothing wakes it later but what it set up. Harness reads the file at the head at each model call. No block reads what a file holds (files' README), so
 harness goes by its own copy (`copies.rs`), of this file and of every other it runs an agent by (the
 files that open the prompt, the network's context, a room's rules, tool files): the turn waits while

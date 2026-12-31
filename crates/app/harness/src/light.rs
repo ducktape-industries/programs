@@ -667,7 +667,8 @@ pub(crate) fn manual(agent: &Agent, network: &Result<String, String>, light: &Li
          from=\"<name> (account <n>)\" names: \"you\" in it is you, \"I\" and \"my\" are that account.\n\
          - Answer by writing: the text you end on is posted for you, as it stands, where the newest \
          message was said. Markdown works, and <@N> calls account N. A message said elsewhere that \
-         still waits comes to you again by itself.",
+         still waits comes to you again by itself. {who_can_read}",
+        who_can_read = crate::agents::WHO_CAN_READ,
         name = agent.name,
         number = agent.number,
         manager = agent.manager,

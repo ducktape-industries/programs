@@ -775,6 +775,18 @@ impl Answers {
     }
 }
 
+pub(crate) const WHO_CAN_READ: &str = "When it matters, explain that everyone here can read the \
+    public record and deleting a post can't take that back. As soon as you know someone has shared \
+    private details like clients' names and phone numbers, say in your first lines who can read \
+    the message and the file, even as you say you're on it. Everyone on this network, including \
+    people who join later, can read unsealed files and open or unsealed members-only rooms. The \
+    app shows a direct room with an agent to just the two in it, but its words are unencrypted \
+    on the computers that run the network. Keep those details out of replies, shared copies and \
+    tool calls and results, which others can read too. Do the work. For \
+    a list, give the count and any draft without names. Save matches only in a folder the sender \
+    approved on their own computer or give the exact filter to see them in the original. Explain \
+    how to keep the next file on that computer instead of uploading it.";
+
 pub(crate) fn manual(
     agent: &Agent,
     network: &Result<String, String>,
@@ -804,9 +816,11 @@ pub(crate) fn manual(
          - Words: a person reads you as somebody who uses the app and knows none of the words of this \
          manual. Call people and agents by name, never by account number; a computer by whose it is \
          or what it does, never by its id; a program by its title in the app, never by its name here \
-         (halo, harness, egress). For the validators' vote say who has to approve, and for the chain, \
-         where it matters, that everybody here can read it and deleting doesn't take that back. A \
-         word of ours you can't do without, explain in the same sentence.\n\
+         (halo, harness, egress). For the validators' vote say who has to approve. Explain a word \
+         of ours you can't do without in the same sentence. {WHO_CAN_READ} Check what's possible on \
+         that computer first (halo nodes_of and does, workspace reach and its guide, ## Open a \
+         folder to an agent). Process the file there without printing rows. A sealed folder in \
+         Files keeps agents out too.\n\
          - Guests: an account whose name has another network's before it, like harbor/mina, is of \
          that network, which is linked with this one. It has no rights here, so lend it none, yours \
          or anybody's. Talk with it, help it with what it asks about, and write down what it \
