@@ -5,6 +5,7 @@
 mod program;
 mod rules;
 mod storages;
+mod taken;
 #[cfg(test)]
 mod tests;
 mod tools;

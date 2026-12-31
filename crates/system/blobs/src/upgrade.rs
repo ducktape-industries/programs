@@ -1,5 +1,6 @@
 //! What an upgrade does before anyone meets the new code: the rows earlier builds kept are brought to
-//! what this one reads, a page a run. Core owns the ops blobs takes, so the run it books is `Index`.
+//! what this one reads, a page a run. Core owns the ops blobs takes, so the run blobs books for itself
+//! is `Index`, whether for this or, once this is done, for what a long `Taken` left.
 use ::program::{Error, ExecCtx};
 use moves::Move;
 
@@ -20,12 +21,16 @@ pub(crate) const MOVES: &[Move] = &[
     .out_of(&["indexed"]),
 ];
 
-const CARRY_ON: Op = Op::Index { limit: PAGE };
+pub(crate) const CARRY_ON: Op = Op::Index { limit: PAGE };
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
     moves::land(ctx, &[], &CARRY_ON, carry_on)
 }
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
-    moves::carry_on(ctx, MOVES, &CARRY_ON)
+    moves::carry_on(ctx, MOVES, &CARRY_ON)?;
+    match moves::are_done(ctx, MOVES)? {
+        true => crate::taken::carry_on(ctx),
+        false => Ok(()),
+    }
 }

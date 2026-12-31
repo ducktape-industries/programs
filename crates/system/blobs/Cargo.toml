@@ -11,11 +11,12 @@ blobs-role = { path = "../../roles/blobs" }
 validators-role = { path = "../../roles/validators" }
 abi = { workspace = true }
 blob = { workspace = true }
+borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
-# moves asks it for each page of an upgrade's walk
+# each page of an upgrade's walk and of a long Taken is a run it books
 scheduler-role = { path = "../../roles/scheduler" }
 store = { path = "../../sdk/store" }
 

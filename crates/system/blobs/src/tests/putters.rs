@@ -4,20 +4,20 @@ use super::*;
 use crate::rules::{CLAIMS, HELD, PUTTERS, putter_key};
 use ::program::{Range, Work};
 
-fn as_account(account: u64, height: u64) -> Env {
+pub(super) fn as_account(account: u64, height: u64) -> Env {
     Env {
         sender: Some(::program::Principal::Account(account)),
         ..at(height)
     }
 }
 
-fn put_as(host: &MockHost, account: u64, blobs: Vec<Entry>) -> u64 {
+pub(super) fn put_as(host: &MockHost, account: u64, blobs: Vec<Entry>) -> u64 {
     host.attempt(|| Blobs::execute(&host.exec(as_account(account, 5)), Op::Put { blobs }))
         .unwrap();
     abi::decode(&host.take_output()).unwrap()
 }
 
-fn recorded_before_the_index(host: &MockHost) {
+pub(super) fn recorded_before_the_index(host: &MockHost) {
     let noted: Vec<Vec<u8>> = [PUTTERS, CLAIMS, HELD, b"claims-indexed", b"moves/"]
         .into_iter()
         .flat_map(|table| host.query(at(6)).scan(Range::prefix(table)))
@@ -146,7 +146,7 @@ fn blobs_own_run(host: &MockHost) -> Result<(), Error> {
 
 const CROWD: u64 = 200;
 
-fn held_beside_a_crowd() -> (MockHost, Entry, u64) {
+pub(super) fn held_beside_a_crowd() -> (MockHost, Entry, u64) {
     let host = host(&[1]);
     let wasm = b"\0asm".to_vec();
     host.exec(at(4))
@@ -185,7 +185,7 @@ fn taken_reads_only_the_senders_claims_however_many_others_name_the_blob() {
 }
 
 #[test]
-fn a_blob_is_held_and_taken_as_before_until_the_older_bundles_are_indexed() {
+fn a_blob_is_held_as_before_until_the_older_bundles_are_indexed() {
     let (host, shared, own) = held_beside_a_crowd();
     recorded_before_the_index(&host);
     assert_eq!(held(&host, shared.id).map(|held| held.bundle), Some(own));
@@ -193,9 +193,6 @@ fn a_blob_is_held_and_taken_as_before_until_the_older_bundles_are_indexed() {
     host.borrow_mut().work = Work::default();
     assert_eq!(held(&host, shared.id).map(|held| held.bundle), Some(own));
     assert_eq!(host.borrow().work.scanned, 1);
-    recorded_before_the_index(&host);
-    assert_eq!(taken(&host, at(10), vec![shared.id]), 1);
-    assert_eq!(bundle(&host, own), None);
 }
 
 #[test]

@@ -187,7 +187,8 @@ a key that acts as no account puts nothing; only a current validator's key recei
 once, and the bundle's row names it; a quorum's receipts hold its blobs from that block and not
 before, in `Held` and in the row; a bundle whose every blob a held bundle names is held from its
 own put, with no receipt, and keeps them held once the earlier one is let go; only its putter's
-`Taken` ends custody of a blob, and only of one that stays readable without its bundle; `Release`
+`Taken` ends custody of a blob, and only of one that stays readable without its bundle, as the op lands
+or, of a long list, in runs of the program's own after it; `Release`
 ends one kind in the sender's own bundles from `from` up to `to`, a page at a time, and leaves the
 rest; a put ends as its bundle is held or let go, and whoever waited for it hears which. Where the program
 has the feature `storages`, bodies stay with the validators until a storage is listed, a storage stands as the

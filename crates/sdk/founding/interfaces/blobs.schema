@@ -19,6 +19,17 @@
       }
     ],
     [
+      "(u64, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "Amount",
       {
         "struct": {
@@ -284,6 +295,29 @@
               [
                 "since",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Listed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "putter",
+                "u64"
+              ],
+              [
+                "before",
+                "u64"
+              ],
+              [
+                "blobs",
+                "Vec<BlobId>"
               ]
             ]
           }
@@ -1533,6 +1567,18 @@
               [
                 "o/",
                 "String"
+              ],
+              [
+                "taken/",
+                "Listed"
+              ],
+              [
+                "taken-left",
+                "(u64, u64)"
+              ],
+              [
+                "taken-asked",
+                "BlobId"
               ],
               [
                 "moves/",

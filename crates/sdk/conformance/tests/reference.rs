@@ -174,7 +174,10 @@ impl conformance::blobs::Fixture for Blobs {
     type Program = blobs::Blobs;
 
     fn host(&self) -> MockHost {
-        MockHost::default()
+        let host = MockHost::default();
+        let root = env(blobs::PROGRAM, 1, Origin::Root, None);
+        blobs::Blobs::init(&host.exec(root), &[]).unwrap();
+        host
     }
 
     fn keeps_in(&self, host: &MockHost, storage: blobs::storage::Storage, copies: u32) {

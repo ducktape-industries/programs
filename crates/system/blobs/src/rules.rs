@@ -1,12 +1,12 @@
 // The rules: an account puts a numbered bundle and indexes each blob and its putter to it, a current
 // validator's key receipts it once, a quorum's receipt marks it held, and its putter's Taken (a blob a
-// program holds) or Release (a kind over a range of its own bundles) unindexes a blob and unnames it.
+// program holds, in taken.rs) or Release (a kind over a range of its own bundles) unindexes a blob and
+// unnames it.
 
 use ::program::schema::{Table, joined, table_at};
 use ::program::{
     Error, ExecCtx, QueryCtx, Range, already_exists, invalid, not_found, unauthorized, wrong_state,
 };
-use abi::stowed::HeldAs;
 use abi::{AccountNumber, BlobId};
 use awaits_role::{Ending, Ends as _, Unhindered, WorkEnd};
 use blob::contract::storage::{
@@ -19,8 +19,8 @@ use blob::contract::{
 use store::{Indexed, Map};
 use validators_role::validators;
 
-use crate::Released;
 use crate::storages::OFFERS;
+use crate::{Released, taken};
 
 pub(crate) const RELEASE_PAGE: u64 = 1024;
 
@@ -30,8 +30,9 @@ pub(crate) const HELD: &[u8] = b"held/";
 pub(crate) const CLAIMS_INDEXED: Indexed = Indexed::new("claims-indexed");
 const RECORDED: Map<u64, Bundle> = Map::new("b/");
 
-pub(crate) const TABLES: &[Table] =
-    &joined::<{ OWN.len() + moves::TABLES.len() }>(&[OWN, moves::TABLES]);
+pub(crate) const TABLES: &[Table] = &joined::<
+    { OWN.len() + taken::TABLES.len() + moves::TABLES.len() },
+>(&[OWN, taken::TABLES, moves::TABLES]);
 
 pub(crate) const CLAIMED: &[Table] = &[table_at::<()>(CLAIMS), table_at::<Holding>(HELD)];
 
@@ -63,11 +64,11 @@ pub(crate) fn bundle(ctx: &QueryCtx, n: u64) -> Result<Option<Bundle>, Error> {
     ctx.record(bundle_key(n))
 }
 
-fn claim_prefix(putter: AccountNumber, blob: &BlobId) -> Vec<u8> {
+pub(crate) fn claim_prefix(putter: AccountNumber, blob: &BlobId) -> Vec<u8> {
     [CLAIMS, &putter.to_be_bytes(), &index_prefix(blob)].concat()
 }
 
-fn claim_key(putter: AccountNumber, blob: &BlobId, n: u64) -> Vec<u8> {
+pub(crate) fn claim_key(putter: AccountNumber, blob: &BlobId, n: u64) -> Vec<u8> {
     [CLAIMS, &putter.to_be_bytes(), &index_key(blob, n)].concat()
 }
 
@@ -75,7 +76,7 @@ fn held_prefix(blob: &BlobId) -> Vec<u8> {
     [HELD, &index_prefix(blob)].concat()
 }
 
-fn held_key(blob: &BlobId, n: u64) -> Vec<u8> {
+pub(crate) fn held_key(blob: &BlobId, n: u64) -> Vec<u8> {
     [HELD, &index_key(blob, n)].concat()
 }
 
@@ -195,69 +196,7 @@ fn note_held(ctx: &ExecCtx, n: u64, bundle: &Bundle) {
     }
 }
 
-pub(crate) fn taken(ctx: &ExecCtx, blobs: Vec<BlobId>) -> Result<(), Error> {
-    let sender = ctx.sender_account()?;
-    let mut taken: u64 = 0;
-    for blob in blobs {
-        let custody = claimed_by(ctx, sender, &blob)?;
-        if custody.is_empty() {
-            continue;
-        }
-        let mut claims = Vec::new();
-        for (n, _) in &custody {
-            for key in [index_key(&blob, *n), held_key(&blob, *n)] {
-                if let Some(row) = ctx.get(&key) {
-                    ctx.delete(key.clone());
-                    claims.push((key, row));
-                }
-            }
-        }
-        let stowed = ctx.blob_stowed(blob).and_then(|stowed| stowed.read());
-        let left_to_uploads = stowed.is_some_and(|stowed| stowed.holding == HeldAs::Uploaded);
-        let held_by_a_program = ctx.blob_stat(blob).is_some() && !left_to_uploads;
-        if !held_by_a_program {
-            for (key, row) in claims {
-                ctx.set(key, row);
-            }
-            continue;
-        }
-        ctx.blob_release(blob);
-        for (n, put) in custody {
-            unname(ctx, n, put, |entry| entry.id == blob)?;
-        }
-        taken += 1;
-    }
-    ctx.set_return_data(abi::encode(&taken));
-    Ok(())
-}
-
-fn claimed_by(
-    ctx: &QueryCtx,
-    putter: AccountNumber,
-    blob: &BlobId,
-) -> Result<Vec<(u64, Bundle)>, Error> {
-    let whole = CLAIMS_INDEXED.whole(ctx)?;
-    let within = if whole {
-        claim_prefix(putter, blob)
-    } else {
-        index_prefix(blob)
-    };
-    let mut custody = Vec::new();
-    for entry in ctx.scan(Range::prefix(within.clone())) {
-        let Some(n) = numbered(&entry.key, &within) else {
-            continue;
-        };
-        let Some(put) = bundle(ctx, n)? else {
-            continue;
-        };
-        if put.putter == putter {
-            custody.push((n, put));
-        }
-    }
-    Ok(custody)
-}
-
-fn numbered(key: &[u8], prefix: &[u8]) -> Option<u64> {
+pub(crate) fn numbered(key: &[u8], prefix: &[u8]) -> Option<u64> {
     let number = key.strip_prefix(prefix)?;
     Some(u64::from_be_bytes(number.try_into().ok()?))
 }
@@ -346,7 +285,7 @@ pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     })
 }
 
-fn unname(
+pub(crate) fn unname(
     ctx: &ExecCtx,
     n: u64,
     mut put: Bundle,
@@ -378,6 +317,9 @@ fn unname(
 }
 
 pub(crate) fn held(ctx: &QueryCtx, blob: BlobId) -> Result<Option<Holding>, Error> {
+    if taken::is_asked_about(ctx, &blob)? {
+        return Ok(None);
+    }
     let oldest = Range::prefix(held_prefix(&blob)).limit(1);
     if let Some(entry) = ctx.scan(oldest).first() {
         return ctx.record(&entry.key);

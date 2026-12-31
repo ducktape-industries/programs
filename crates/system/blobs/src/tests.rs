@@ -10,6 +10,7 @@ use blob::contract::index_key;
 
 mod putters;
 mod storages;
+mod taken;
 
 fn key(n: u8) -> Vec<u8> {
     vec![n; 32]
@@ -339,8 +340,12 @@ fn a_blob_only_its_bundles_keep_is_never_taken_from_them() {
     let first = put(&host, vec![uploaded.clone()]).unwrap();
     assert!(!readable(6), "no quorum holds it yet");
     receipt(&host, 1, first).unwrap();
-    put(&host, vec![uploaded]).unwrap();
-    assert!(readable(8), "its bundles alone keep it");
+    put(&host, vec![uploaded.clone()]).unwrap();
+    putters::put_as(&host, 2, vec![uploaded]);
+    assert!(
+        readable(8),
+        "its bundles and another account's alone keep it"
+    );
     let before = host.borrow().state.clone();
     assert_eq!(taken(&host, at(10), vec![id]), 0);
     assert_eq!(host.borrow().state, before, "every row stands as it was");

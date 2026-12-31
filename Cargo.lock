@@ -1568,6 +1568,7 @@ dependencies = [
  "blob",
  "blobs-contract",
  "blobs-role",
+ "borsh",
  "conformance",
  "describe",
  "moves",

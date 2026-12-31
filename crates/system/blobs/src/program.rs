@@ -6,7 +6,8 @@ use abi::open::Open;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
-use crate::rules::{bundle, held, index, put, receipt, release, taken};
+use crate::rules::{bundle, held, index, put, receipt, release};
+use crate::taken::taken;
 use crate::{Op, PROGRAM, Query, Reply, storages};
 
 pub struct Blobs;
