@@ -238,6 +238,7 @@ mod tests {
         host.never::<view::methods::Query<pages::Pages>>();
         host.never::<view::methods::Query<identity_role::Contract>>();
         host.never::<view::methods::Query<chat::Chat>>();
+        host.never::<view::methods::Query<messaging_trait::Asked>>();
         host.never::<view::methods::Submit<pages::Pages>>();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);

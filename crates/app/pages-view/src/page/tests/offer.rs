@@ -1,7 +1,7 @@
 //! What a page nobody has written in offers, from the line pressed to the comment heard on the page,
 //! and how a page just made has its title in hand and is anyone's to write in.
 use conversation::frame::{self, Given};
-use messaging_trait::{Block, Head, Message, Notice, PageRows, Principal, Said, Status};
+use messaging_trait::{Gist, Head, PageRows, Said};
 use resource_trait::before::Access;
 use resource_trait::{Posting, Readers};
 use view::methods::{CreateAsk, HostTitle, WatchCreateAsks};
@@ -27,48 +27,25 @@ fn unasked<T>() -> Result<T, view::host::Error> {
     Err(view::host::malformed("not asked in this test".to_owned()))
 }
 
-/// That the page was edited, as its own conversation tells it of everyone who edits.
-fn edited(at: messaging_trait::Address) -> Message {
-    let notice = Notice {
-        kind: "edit".into(),
-        group: String::new(),
-        subject: String::new(),
-        link: None,
-        status: Status::Note,
-        detail: String::new(),
-        concerns: Vec::new(),
-    };
-    Message {
-        at,
-        seq: 1,
-        blocks: vec![Block::Notice(notice)],
-        ..Message::by(Principal::Account(ME))
-    }
-}
-
-fn conversations_hold(cx: &TestAppContext, comments: &'static [u64]) {
+fn conversations_hold(cx: &TestAppContext, comments: u64) {
     let host = cx.host();
     host.handle::<Asked<messaging_trait::Asked>>(move |query| match query {
         messaging_trait::Query::Heads { .. } => {
             Ok(messaging_trait::Reply::Heads(answered(Vec::new())))
         }
-        messaging_trait::Query::Messages {
-            at, around: None, ..
-        } if at.anchor.is_empty() => {
-            let comment = |seq: &u64| Message {
-                at: at.clone(),
-                seq: *seq,
-                ..Message::by(Principal::Account(ME))
+        messaging_trait::Query::Gist { .. } => {
+            let said = Gist {
+                count: comments,
+                ..Gist::default()
             };
-            let said = comments.iter().map(comment).chain([edited(at.clone())]);
-            Ok(messaging_trait::Reply::Messages(answered(said.collect())))
+            Ok(messaging_trait::Reply::Gist(said.into()))
         }
         _ => unasked(),
     });
 }
 
 fn a_comment_stands_on_the_page(cx: &mut TestAppContext) {
-    conversations_hold(cx, &[2]);
+    conversations_hold(cx, 1);
     cx.host().stand::<messaging_trait::Asked>().moved();
     cx.run_until_parked();
 }
@@ -107,7 +84,7 @@ fn new_page_in(
         Query::Discussable { .. } => Ok(Reply::Discussable(Some(access.clone()))),
         _ => unasked(),
     });
-    conversations_hold(&cx, &[]);
+    conversations_hold(&cx, 0);
     host.handle::<Asked<agents_trait::Asked>>(move |query| match query {
         agents_trait::Query::Askable { account: ME, .. } => {
             let listed = askable.map(|(agent, name)| agents_trait::AskableAgent {

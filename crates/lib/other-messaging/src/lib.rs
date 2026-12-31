@@ -7,10 +7,10 @@ use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSerialize};
 use files_trait::Snapshot;
 use messaging_trait::{
-    ACCESS_KIND, AccessChanged, Address, Block, Brought, Head, Hears, Message, Messaging, News, Op,
-    POSTED_KIND, PageRequest, PageResponse, PageRows, Place, Places, Post, Posted, ReadTo,
-    Resource, Said, Speaker, Which, Within, every_block, link, mentioned, parse_message,
-    plain_text,
+    ACCESS_KIND, AccessChanged, Address, Block, Brought, FirstLine, Gist, Head, Hears, Message,
+    Messaging, News, Op, POSTED_KIND, PageRequest, PageResponse, PageRows, Place, Places, Post,
+    Posted, ReadTo, Resource, Said, Speaker, Which, Within, every_block, first_line, link,
+    mentioned, parse_message, plain_text,
 };
 use program::{
     Error, ExecCtx, MockChain, Principal, Program, QueryCtx, already_exists, not_found,
@@ -559,6 +559,25 @@ impl Messaging for Board {
         });
         said.reverse();
         paged(ctx, &page, &said)?.try_map(|one| read(ctx, None, one))
+    }
+
+    fn gist(ctx: &QueryCtx, at: Address, count: u64, writers: u64) -> Result<Gist, Error> {
+        let mut said = all(ctx)?;
+        said.retain(|one| (one.at == at) & !one.deleted & !is_notice(one));
+        let mut gist = Gist::default();
+        for one in said.into_iter().rev().take(count as usize) {
+            gist.count += 1;
+            let has_room = (gist.writers.len() as u64) < writers;
+            if has_room & !gist.writers.contains(&one.author) {
+                gist.writers.push(one.author.clone());
+            }
+            gist.newest.get_or_insert_with(|| FirstLine {
+                seq: one.seq,
+                author: one.author,
+                words: first_line(&one.blocks),
+            });
+        }
+        Ok(gist)
     }
 
     fn attached(ctx: &QueryCtx, path: String, snapshot: [u8; 32]) -> Result<Option<BlobId>, Error> {

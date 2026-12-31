@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use fence_view::{Fence, Key, Source, Stance};
+use pages_contract::TITLE;
 use view::design::{self, placeholder, space};
 use view::motion::Motion;
 use view::prelude::*;
@@ -34,7 +35,7 @@ use crate::pictures::{To, Upload};
 use crate::sight::{Owed, Sight};
 use crate::slides::{self, Leaving, Spot};
 use crate::ui::light::reads_over;
-use crate::ui::{Stands, follows, fresh, offer};
+use crate::ui::{Stands, follows, fresh, offer, talk_line};
 use crate::{Cx, Kit, MenuKind, Pages, words};
 use working_view::Shown;
 
@@ -226,9 +227,11 @@ fn drawn_line(view: &Pages, line: Line, marks: &Marks, cx: Cx, k: &Kit) -> AnyEl
         0 => block(view, row, 0, marks, cx, k),
         at => table_line_row(view, row, (at, 0), marks, cx, k),
     };
+    let talk = (line == Line::Block(TITLE)).then(|| talk_line::line(view, cx, k));
     div()
         .id(named_by_line(row, at, "-whole"))
         .child(drawn)
+        .children(talk.flatten())
         .into_any_element()
 }
 
@@ -848,7 +851,7 @@ fn lane_and_the_least_it_keeps(
 }
 
 fn offers_comment(view: &Pages, id: u64, k: &Kit) -> bool {
-    if view.only_reads() {
+    if view.only_reads() | (id == TITLE) {
         return false;
     }
     if !k.ladder.touch {

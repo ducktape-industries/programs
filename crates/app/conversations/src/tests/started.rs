@@ -38,7 +38,7 @@ fn at_block(id: &str) -> Address {
     Address::at(room(GENERAL), vec![Part::new("block", id)])
 }
 
-fn on_block(id: &str, message: &str) -> Op {
+pub(super) fn on_block(id: &str, message: &str) -> Op {
     Op::Post {
         at: at_block(id),
         message_id: message.into(),
@@ -47,7 +47,7 @@ fn on_block(id: &str, message: &str) -> Op {
     }
 }
 
-fn noticed(message: &str) -> Op {
+pub(super) fn noticed(message: &str) -> Op {
     Op::Notify {
         at: Address::of(room(GENERAL)),
         message_id: message.into(),

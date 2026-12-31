@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use mention_view::MentionChoice;
-use messaging_trait::{Address, Head, Message, PageRequest, PageResponse, Places};
+use messaging_trait::{Address, Gist, Head, Message, PageRequest, Places};
 use pages_contract::{BlockId, Marked, PageId, Style, TITLE};
 use view::accounts::Principal;
 use view::faces::Faces;
@@ -19,9 +19,6 @@ use crate::doc::Row;
 use crate::find::Place;
 use crate::focus::Focus;
 use crate::page_lines::{self, Beside, Line, drawn_at};
-
-/// How many of a page's newest messages say whether it was spoken on.
-const NEWEST_SAID: u64 = 20;
 
 /// How many messages around a block's comment are looked through for the one that tells of it.
 const TOLD_BESIDE: u64 = 5;
@@ -47,7 +44,7 @@ enum Jump {
 pub(crate) struct Talk {
     jump: Jump,
     pub(crate) parts: Reread<Vec<Head>>,
-    pub(crate) is_page_spoken_on: Reread<bool>,
+    pub(crate) gist: Reread<Option<Gist>>,
     /// Each block with comments, and its newest.
     heads: BTreeMap<BlockId, u64>,
     pub(crate) commenters: BTreeMap<BlockId, Commenters>,
@@ -56,6 +53,7 @@ pub(crate) struct Talk {
     pub(crate) open: Option<BlockId>,
     pub(crate) stopped: bool,
     pub(crate) opened_to_write: bool,
+    pub(crate) asks_for_words: bool,
 }
 
 impl Talk {
@@ -122,13 +120,6 @@ async fn parts(host: Host, page: Option<PageId>) -> Result<Vec<Head>, Error> {
     });
     let heads = heads.await?;
     Ok(heads.iter().filter_map(|head| head.read()).collect())
-}
-
-/// Whether somebody commented, among these messages of a page's own conversation: a notice of an edit or
-/// of a block's comment is told there too.
-fn holds_a_comment(newest: PageResponse<Message>) -> bool {
-    let mut said = newest.items.iter();
-    said.any(|said| said.notice().is_none() & !said.deleted)
 }
 
 /// Whether a notice of the page's own conversation links the comment `seq` at `at`. The program its link
@@ -200,22 +191,6 @@ impl Pages {
             |view, reading| parts(reading.host(), view.shown_page()),
             Self::read_parts,
             Self::hear_parts,
-        );
-    }
-
-    pub(crate) fn read_spoken_on(&mut self, page: PageId, cx: &mut Context<Self>) {
-        let newest = messaging_trait::ask::Messages {
-            at: Address::of(pages_contract::discussed::resource(page)),
-            around: None,
-            reader: None,
-            page: PageRequest::first(NEWEST_SAID),
-        };
-        cx.stand(
-            self,
-            |view| &mut view.open_page.talk.is_page_spoken_on,
-            newest,
-            holds_a_comment,
-            |_, _| {},
         );
     }
 
@@ -332,6 +307,7 @@ impl Pages {
 
     fn show_message(&mut self, seq: u64) {
         self.side = crate::Side::Discussion;
+        self.open_page.talk.asks_for_words = false;
         self.open_page.talk.jump = Jump::To(seq);
     }
 

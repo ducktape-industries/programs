@@ -28,6 +28,7 @@ mod emojis;
 mod finding;
 mod following;
 mod gate;
+mod gist;
 mod heads;
 mod hearing;
 mod in_person;

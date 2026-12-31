@@ -3,7 +3,6 @@
 //! nothing of it is kept but that comment.
 use agents_trait::{AskableAgent, PageRequest, Whom};
 use pages_contract::PageId;
-use resource_trait::before::Access;
 use resource_trait::{Posting, Readers};
 use view::host::Ended;
 use view::prelude::*;
@@ -62,7 +61,7 @@ pub(crate) struct Offer {
     is_asked_in_words: bool,
 }
 
-fn is_blank(doc: &Doc) -> bool {
+pub(crate) fn is_blank(doc: &Doc) -> bool {
     let mut lines = doc.rows.iter().skip(1).map(|line| &line.block);
     lines.all(|line| (line.kind == Kind::Paragraph) & line.inline.text.is_empty())
 }
@@ -72,10 +71,6 @@ fn is_no_block_spoken_on(talk: &Talk) -> bool {
     parts.is_some_and(|parts| parts.iter().all(|part| part.shown.unwrap_or_default() == 0))
 }
 
-fn lets_anyone_in(access: &Access) -> bool {
-    (access.readers == Readers::Anyone) & (access.posting == Posting::Anyone)
-}
-
 impl Pages {
     /// Blank and with no comment on a line of it, which leaves the page's own conversation to look at.
     fn may_be_untouched(&self) -> bool {
@@ -83,19 +78,21 @@ impl Pages {
     }
 
     fn is_untouched(&self) -> bool {
-        let is_unsaid = self.open_page.talk.is_page_spoken_on.ready() == Some(&false);
-        self.may_be_untouched() & is_unsaid
+        self.may_be_untouched() & (self.messages() == Some(0))
+    }
+
+    pub(crate) fn lets_anyone_in(&self) -> bool {
+        let access = self.open_page.access.ready().and_then(Option::as_ref);
+        access.is_some_and(|access| {
+            (access.readers == Readers::Anyone) & (access.posting == Posting::Anyone)
+        })
     }
 
     pub(crate) fn settle_offer(&mut self, cx: Cx) {
         let Some((page, account)) = self.shown_page().zip(self.me) else {
             return;
         };
-        let is_asked = self.may_be_untouched() | self.jobs_sent.contains_key(&page);
-        if is_asked {
-            self.read_spoken_on(page, cx);
-        }
-        let is_heard = self.open_page.talk.is_page_spoken_on.ready() == Some(&true);
+        let is_heard = self.messages().is_some_and(|count| count > 0);
         if is_heard {
             self.goes_on_in_discussion(page, cx);
         }
@@ -125,9 +122,8 @@ impl Pages {
     pub(crate) fn offered(&self) -> Option<Offered> {
         let page = self.shown_page()?;
         let offer = &self.open_page.offer;
-        let access = self.open_page.access.ready()?.as_ref()?;
         let agent = offer.first_askable.ready()?.clone()?;
-        (lets_anyone_in(access) & self.is_untouched()).then_some(Offered {
+        (self.lets_anyone_in() & self.is_untouched()).then_some(Offered {
             agent,
             sent: self.jobs_sent.get(&page).copied(),
         })

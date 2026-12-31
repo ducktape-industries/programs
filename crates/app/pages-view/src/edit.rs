@@ -1043,6 +1043,7 @@ impl Pages {
 
     pub(crate) fn show_side(&mut self, side: Side, cx: &mut Context<Self>) {
         self.open_page.talk.cancel_jump();
+        self.open_page.talk.asks_for_words = false;
         self.asks_in_words_no_more();
         self.side = match self.side == side {
             true => Side::None,

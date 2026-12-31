@@ -573,6 +573,7 @@ mod tests {
     mod pictures;
     mod removed;
     mod sub_page;
+    mod talk_line;
     mod ticks;
     mod tree_keys;
     mod tree_steps;

@@ -114,7 +114,10 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
             intro: Some(words::say_what_to_keep(&agent.name)),
             ..Given::default()
         },
-        None => Given::default(),
+        None => Given {
+            compose: view.open_page.talk.asks_for_words,
+            ..Given::default()
+        },
     };
     let frame = (view.embedded_conversation_link(None)).map(|link| {
         view::embed("pages-discussion-frame", link)

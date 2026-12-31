@@ -526,6 +526,11 @@ again when a program's links move.
 bounded read: how many posts the top level started since the last word that counts. Which word counts, and how many are too
 many, is the asker's rule (harness's, for where an agent may still post).
 
+The `messaging` trait's `Gist` (`src/gist.rs`) reads `STARTED` too, for a program that shows beside a thing of its own that
+people talk about it. It counts keys and stops at the number asked for, so nobody waits on a long conversation and the
+asker writes "99+", and it reads messages only until it has the writers asked for. It answers the first line of the newest
+and not the message, which can be a page long.
+
 ## Attachments
 
 An `Attachment` block names a file of files by `path` and `snapshot`, and files lets a

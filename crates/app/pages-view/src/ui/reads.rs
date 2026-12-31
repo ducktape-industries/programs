@@ -25,6 +25,7 @@ use crate::page_lines::{Beside, Laid, Line, position};
 use crate::present::Person;
 use crate::slides::Placing;
 use crate::store::Picture;
+use crate::talk_line::TalkLine;
 use crate::{Kit, Pages};
 
 /// What stands beside the page's blocks, each at its block.
@@ -171,6 +172,7 @@ pub(super) struct Reads {
     placed: BTreeMap<Line, Placing>,
     slides_within: Option<Line>,
     offered: Option<Offered>,
+    talk: Option<TalkLine>,
 }
 
 impl Reads {
@@ -251,6 +253,7 @@ impl Reads {
             placed: open.listed.placed(),
             slides_within: open.listed.slides_within(),
             offered: view.offered(),
+            talk: view.talk_line(),
         }
     }
 
@@ -333,6 +336,12 @@ impl Reads {
         if self.offered.as_ref().is_some_and(asks_another_face) {
             lines.stand([Line::End]);
         }
+        if let Some(TalkLine::Said(gist)) = &self.talk {
+            let newest = gist.newest.iter().map(|newest| &newest.author);
+            let mut shown = gist.writers.iter().chain(newest);
+            let is_read_otherwise = shown.any(|by| by.account().is_some_and(&mut reads_otherwise));
+            lines.at(is_read_otherwise.then_some(TITLE));
+        }
     }
 
     fn names_acts(&self, was: &Reads, lines: &mut Lines) {
@@ -353,6 +362,7 @@ impl Reads {
         if was.offered != self.offered {
             lines.stand([Line::End]);
         }
+        lines.at((was.talk != self.talk).then_some(TITLE));
         if was.under_a_finger != self.under_a_finger {
             lines.whole(was.under_a_finger.into_iter().chain(self.under_a_finger));
         }

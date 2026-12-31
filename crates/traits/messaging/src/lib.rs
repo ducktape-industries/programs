@@ -209,6 +209,16 @@ pub enum Query {
     /// stands: its program has let go of that snapshot long before.
     #[ask(Reply::Attached(Option<BlobId>))]
     Attached { path: String, snapshot: [u8; 32] } = 6,
+    /// What people say at a place, in short, for whoever shows that they do beside the thing itself: how
+    /// many messages, counted up to `count`, the last `writers` who wrote one of these, and what the newest
+    /// begins with. A reply in a thread, a notice and a deleted message are none of them. Somebody the
+    /// asker blocks is neither a writer nor quoted. A place named by a thread of it is refused.
+    #[ask(Reply::Gist(Open<crate::Gist>))]
+    Gist {
+        at: Address,
+        count: u64,
+        writers: u64,
+    } = 7,
 }
 
 /// Which conversations are searched, of those the asker may read.
@@ -283,6 +293,22 @@ impl Head {
 pub struct Speaker {
     pub who: Principal,
     pub first: u64,
+}
+
+/// What is said at a place, in short: its messages up to as many as were asked for, and who wrote last.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Gist {
+    pub count: u64,
+    pub writers: Vec<Principal>,
+    pub newest: Option<FirstLine>,
+}
+
+/// A message by the line it begins with, each account it mentions by its name.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct FirstLine {
+    pub seq: u64,
+    pub author: Principal,
+    pub words: String,
 }
 
 /// How far an account has read a place: everything up to `since`, its own timeline up to `timeline`,
@@ -416,6 +442,7 @@ pub enum Reply {
     Speakers(PageRows<Open<Speaker>>) = 4,
     Found(PageResponse<Message>) = 5,
     Attached(Option<BlobId>) = 6,
+    Gist(Open<Gist>) = 7,
 }
 
 /// What a program does to keep a network's conversations.
@@ -480,6 +507,7 @@ pub trait Messaging {
     ) -> Result<PageResponse<Message>, Error>;
 
     fn attached(ctx: &QueryCtx, path: String, snapshot: [u8; 32]) -> Result<Option<BlobId>, Error>;
+    fn gist(ctx: &QueryCtx, at: Address, count: u64, writers: u64) -> Result<Gist, Error>;
 }
 
 pub fn take<M: Messaging>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -539,6 +567,10 @@ pub fn answer<M: Messaging>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error
         Query::Speakers { at, page } => Reply::Speakers(M::speakers(ctx, at, page)?),
         Query::Find { text, within, page } => Reply::Found(M::find(ctx, text, within, page)?),
         Query::Attached { path, snapshot } => Reply::Attached(M::attached(ctx, path, snapshot)?),
+        Query::Gist { at, count, writers } => {
+            names_no_thread(&Places::one(at.clone()))?;
+            Reply::Gist(M::gist(ctx, at, count, writers)?.into())
+        }
     })
 }
 

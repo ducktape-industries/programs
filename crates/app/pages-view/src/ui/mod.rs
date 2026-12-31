@@ -26,6 +26,7 @@ pub(crate) mod phone;
 mod reads;
 mod removed;
 mod tables;
+mod talk_line;
 pub(crate) mod tree;
 pub(crate) mod unread;
 
@@ -342,14 +343,7 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             history,
             k,
         ))
-        .action(action(
-            "pages-discussion",
-            "messages-square",
-            words::DISCUSSION,
-            view.side == Side::Discussion,
-            discussion,
-            k,
-        ))
+        .action(talk_line::button(view, k, discussion).opened(view.side == Side::Discussion))
         .when_some(outside, |head, outside| head.action(outside))
         .when_some(removable, |head, removable| head.action(removable))
         .action(more_button(view, cx, k))

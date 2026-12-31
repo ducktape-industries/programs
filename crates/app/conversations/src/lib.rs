@@ -17,6 +17,7 @@ mod emoji;
 mod finding;
 pub mod foreign;
 mod gate;
+mod gist;
 pub mod hearing;
 mod in_person;
 mod index;

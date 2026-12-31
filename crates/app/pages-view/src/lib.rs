@@ -50,6 +50,7 @@ mod splices;
 mod store;
 mod sub_page;
 mod sync;
+mod talk_line;
 mod todos;
 mod tree;
 mod ui;
@@ -442,6 +443,7 @@ impl Pages {
         self.settle_menu(cx);
         self.settle_access(cx);
         self.settle_outside(cx);
+        self.settle_gist(cx);
         self.settle_offer(cx);
         self.settle_fields(window);
         self.settle_here(cx);

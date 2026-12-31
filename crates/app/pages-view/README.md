@@ -142,6 +142,25 @@ writes on nobody's `Home` page and reads no page kept in a Personal Workspace. W
 the reader there is no offer. So the app's New and the phone's + make a `Shared` page, which people
 and agents write together, and a `Home` page is made with the + beside Mine.
 
+## The talk about the page as a whole
+
+What people write about a page and not about one block of it stands in Discussion, and one line under
+the title says that it is there (`src/talk_line.rs`, `src/ui/talk_line.rs`): the faces of who wrote last,
+how many messages and the newest cut to one line. A press opens Discussion. Where nobody has written,
+the line asks for a word instead and opens Discussion with the keyboard in its composer. The button of
+Discussion says the same number, so it is seen wherever the page is scrolled to. The number is of
+messages alone: Discussion also tells of every edit, and those would make it say nothing.
+
+All of it is one question, the `messaging` trait's `Gist`. It counts up to a hundred, so past that the
+page says `99+`. Somebody the reader blocks is counted and neither shown nor quoted, as with the
+comments on a block.
+
+The room of the line is kept under every title, so the text below stays where it is as the answer comes
+and as the first word is written on a new page. It stays empty where a word is not asked for: while the
+page is blank, since there the offer of an agent stands, and on a page kept from others, where nobody
+would answer. Whoever cannot write is shown no line. A comment on the title would be one on the whole
+page, so the title's lane offers none.
+
 ## Where nobody can write
 
 Where no key opens on this device at all (`Pages::only_reads`, from the host's `WatchKey`) the page is
@@ -517,8 +536,8 @@ places, then the ones `Search` finds by title, and an `@` menu the people identi
 every other name drawn is asked of identity for the accounts drawn alone. Of the open page the view
 keeps its row (`Page`), which says that it moved, that it was deleted or that this account may no
 longer read it; its pictures, each on its file, so one replaced is drawn anew; the comment counts of
-its blocks (the `messaging` trait's `Heads`), while it is blank whether anyone commented on the page itself
-(its newest `Messages`, for only one that is no notice is a comment) and who works for each block (the `agents` trait's `At`).
+its blocks (the `messaging` trait's `Heads`), what is said of the page as a whole (its `Gist`) and who
+works for each block (the `agents` trait's `At`).
 While an agent's mark at a block runs a tool of the kind that looks, a soft light passes over the
 block: it says that the block is read, never which line. Each stands on the node, which answers
 again as a block moves the answer, wherever the answering program keeps it: the view names no table.

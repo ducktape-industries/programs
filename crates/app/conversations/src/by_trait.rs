@@ -10,7 +10,7 @@ use ::program::{
 use abi::open::Open;
 use ahead_trait::Ahead;
 use messaging_trait::{
-    Brought, Head, Hears, Level, Message, Messaging, News, Place, Places, Post, ReadTo, Said,
+    Brought, Gist, Head, Hears, Level, Message, Messaging, News, Place, Places, Post, ReadTo, Said,
     Speaker, Which, Within,
 };
 use notifier_trait::{Change, Drawn};
@@ -644,6 +644,12 @@ impl Messaging for Conversations {
             Reply::Attached(file) => Ok(file),
             other => Err(unasked("Attached", &other)),
         }
+    }
+
+    fn gist(ctx: &QueryCtx, at: Address, count: u64, writers: u64) -> Result<Gist, Error> {
+        let reader = Reader::of(ctx);
+        let root_key = kept_at(ctx, &reader, at)?;
+        crate::gist::of(ctx, &reader, &root_key, (count, writers))
     }
 }
 

@@ -252,28 +252,21 @@ fn page(view: &Pages, doc: &Doc, cx: Cx, k: &Kit) -> AnyElement {
         Some(why) => page.caption(why.to_owned()),
         None => page,
     };
-    page.trailing(design::icon_button(
-        "pages-discussion",
-        design::icon("messages-square", k.ladder.icon),
-        words::DISCUSSION,
-        &k.ladder,
-        &theme,
-        discussion,
-    ))
-    .children(super::removing(view, cx, k))
-    .children(view.outside_line(cx, k))
-    .children(super::nobody(view, cx, k))
-    .children(super::find::bar(view, cx, k))
-    .children(super::note(view, cx, k))
-    .child(
-        div()
-            .id("pages-scroll")
-            .flex_1()
-            .min_h_0()
-            .child(super::blocks::paper(view, cx, k)),
-    )
-    .children(under_the_page(view, cx, k))
-    .into_any_element()
+    page.trailing(super::talk_line::button(view, k, discussion))
+        .children(super::removing(view, cx, k))
+        .children(view.outside_line(cx, k))
+        .children(super::nobody(view, cx, k))
+        .children(super::find::bar(view, cx, k))
+        .children(super::note(view, cx, k))
+        .child(
+            div()
+                .id("pages-scroll")
+                .flex_1()
+                .min_h_0()
+                .child(super::blocks::paper(view, cx, k)),
+        )
+        .children(under_the_page(view, cx, k))
+        .into_any_element()
 }
 
 fn under_the_page(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {

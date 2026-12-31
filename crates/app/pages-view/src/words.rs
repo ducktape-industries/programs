@@ -5,6 +5,7 @@ use view::design;
 use view::host::Ended;
 
 use crate::history::Content;
+use crate::talk_line::COUNTED;
 
 pub(crate) const PAGES: Words = crate::sentences::pages;
 pub(crate) const NEW_PAGE: Words = crate::sentences::new_page;
@@ -67,6 +68,7 @@ pub(crate) const PAGES_TO_LINK: Words = crate::sentences::pages_to_link;
 pub(crate) const PEOPLE: Words = crate::sentences::people;
 pub(crate) const NO_MATCH: Words = crate::sentences::nothing_matches;
 pub(crate) const TYPE_HERE: Words = crate::sentences::type_for_blocks_for_people;
+pub(crate) const ASK_OR_SAY: Words = crate::sentences::ask_or_say_something;
 pub(crate) const IN_YOUR_OWN_WORDS: Words = crate::sentences::in_your_own_words;
 
 pub(crate) fn ask_to_write_it(agent: &str) -> String {
@@ -324,6 +326,25 @@ pub(crate) fn comments(n: usize) -> String {
         1 => say!(n1_comment).to_owned(),
         n => say!(n_comments, n),
     }
+}
+
+pub(crate) fn messages(count: u64) -> String {
+    match count {
+        1 => say!(n1_message).to_owned(),
+        COUNTED.. => say!(n_messages_or_more, n = COUNTED - 1),
+        n => say!(n_messages, n),
+    }
+}
+
+pub(crate) fn counted(count: u64) -> String {
+    match count {
+        COUNTED.. => format!("{}+", COUNTED - 1),
+        n => n.to_string(),
+    }
+}
+
+pub(crate) fn discussion_with(count: u64) -> String {
+    say!(discussion_messages, messages = messages(count))
 }
 
 pub(crate) fn new_page_in(place: &str) -> String {

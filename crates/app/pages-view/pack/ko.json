@@ -27,6 +27,10 @@
     "{are_none}. A page shows PNG, JPEG, GIF, WebP and BMP.",
     "{are_none}. PNG, JPEG, GIF, WebP, BMP 이미지만 표시할 수 있습니다."
   ],
+  "ask_or_say_something": [
+    "Ask or say something about this page",
+    "이 페이지에 대해 묻거나 말해 보세요"
+  ],
   "at_in_parent": [
     "{at}, in {parent}",
     "{parent} · {at}"
@@ -166,6 +170,10 @@
   "discussion": [
     "Discussion",
     "토론"
+  ],
+  "discussion_messages": [
+    "Discussion, {messages}",
+    "토론, {messages}"
   ],
   "divider": [
     "Divider",
@@ -323,6 +331,10 @@
     "1 comment",
     "댓글 1개"
   ],
+  "n1_message": [
+    "1 message",
+    "메시지 1개"
+  ],
   "n_blocks": [
     "{n} blocks",
     "블록 {n}개"
@@ -330,6 +342,14 @@
   "n_comments": [
     "{n} comments",
     "댓글 {n}개"
+  ],
+  "n_messages": [
+    "{n} messages",
+    "메시지 {n}개"
+  ],
+  "n_messages_or_more": [
+    "{n}+ messages",
+    "메시지 {n}개 이상"
   ],
   "name_commented": [
     "{name} commented",
