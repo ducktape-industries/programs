@@ -63,10 +63,6 @@
     "Sign in with an account you have, and your agents work on it.",
     "기존 계정으로 로그인하면 에이전트가 해당 계정을 사용합니다."
   ],
-  "ai_did_not_answer": [
-    "The AI didn't answer: {why}",
-    "AI의 답을 받지 못했습니다: {why}"
-  ],
   "another_number_of_blobs": [
     "The node put another number of blobs than the pack's one web app.",
     "팩의 웹 앱은 하나인데 노드가 다른 개수를 올렸습니다."
@@ -163,10 +159,6 @@
     "Agents are AI assistants that answer questions and do work for you. To use them, open AI accounts below and connect one account. Sign in with a subscription you already have, such as Claude or ChatGPT, or paste an API key from any service listed there. Everything else works without an AI account.",
     "에이전트는 질문에 답하고 일을 맡아 하는 AI입니다. 에이전트를 쓰려면 아래에서 ‘AI 계정’을 열고 계정을 하나 연결하세요. 이미 쓰고 있는 Claude나 ChatGPT 같은 구독 계정으로 로그인하거나, 목록에 있는 서비스에서 발급받은 API 키를 넣으면 됩니다. 다른 기능은 AI 계정 없이도 모두 쓸 수 있습니다."
   ],
-  "conversation_closed": [
-    "The team's conversation in #{room} closed.",
-    "#{room}에서 팀과의 대화가 종료됐습니다."
-  ],
   "creating_the_network": [
     "Creating the network",
     "네트워크를 만드는 중"
@@ -215,10 +207,6 @@
     "Finding your account",
     "내 계정을 찾는 중"
   ],
-  "first_message_of": [
-    "{lead}'s first message",
-    "{lead}의 인사"
-  ],
   "first_pages_not_there_yet": [
     "Your first pages aren't there yet",
     "첫 페이지가 아직 없습니다"
@@ -242,14 +230,6 @@
   "invite_someone_about": [
     "Press your name at the bottom of the sidebar, then Invite someone…, to get a link or QR code that lets one person in.",
     "사이드바 하단에서 본인 이름을 누르고 ‘사람 초대…’를 선택하세요. 한 명을 초대할 수 있는 링크나 QR 코드가 표시됩니다."
-  ],
-  "lead_has_not_greeted_yet": [
-    "{lead} hasn't greeted you yet",
-    "{lead}의 인사가 아직 오지 않았습니다"
-  ],
-  "lead_is_writing": [
-    "{lead} is writing in #{room}",
-    "#{room}에서 {lead}의 인사를 기다리는 중"
   ],
   "let_updates_install_themselves": [
     "install updates by themselves",
@@ -383,10 +363,6 @@
     "Nothing yet",
     "아직 없음"
   ],
-  "no_welcome_posted": [
-    "The team did not post a welcome in #{room}.",
-    "팀이 #{room}에 인사를 올리지 않았습니다."
-  ],
   "node_answered_something_else": [
     "The node was asked for {asked} and answered something else: {answer}",
     "노드에 {asked, particle, 을/를} 요청했지만 다른 응답을 받았습니다: {answer}"
@@ -435,17 +411,9 @@
     "You and people you invite can open this network from anywhere by its network link. For that, its name and its computers’ public keys are kept at {servers}, never their addresses.",
     "나와 내가 초대한 사람은 네트워크 링크로 어디서나 이 네트워크를 열 수 있습니다. 이를 위해 {servers}에 네트워크 이름과 컴퓨터들의 공개 키가 보관됩니다. 컴퓨터의 주소는 보관되지 않습니다."
   ],
-  "opens_once_greeted": [
-    "The network opens once {lead} writes the first message.",
-    "{lead}의 인사가 도착하면 네트워크가 열립니다."
-  ],
   "opens_without_agents": [
     "The network opens without agents. You can connect an AI account and set up a team later.",
     "에이전트 없이 네트워크를 엽니다. 나중에 AI 계정을 연결하고 팀을 꾸릴 수 있습니다."
-  ],
-  "pack_names_no_team": [
-    "The pack's onboarding names no team.",
-    "이 팩에 팀 구성이 지정되지 않았습니다."
   ],
   "page_of_finished_tasks": [
     "\"Make a page that lists the tasks finished this week and who did each one.\"",
@@ -922,9 +890,5 @@
   "your_status_now": [
     "The status beside your name now:",
     "지금 내 상태:"
-  ],
-  "your_team": [
-    "Your team",
-    "팀"
   ]
 }

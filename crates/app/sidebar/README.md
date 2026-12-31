@@ -312,20 +312,26 @@ its panes. Whichever device applies a tidy's answer, it takes neither what was o
 (`Tidying::open_when_asked`) nor what is open there. Under a finger no row is open: a phone has no window or tab,
 its panes are one seat a program, most out of sight and kept to go back to.
 
-Someone new lands on the app's own welcome page with the sidebar beside it, and on no program: the
-view names nothing in its manifest for a new window to open first (`View::STARTS`), since a program
-that opens unasked behind the welcome is a second page to make sense of. Where they can go next stands
-on Desk.
+Someone new lands on the app's own welcome page with the sidebar beside it, and on no program: the view names
+nothing in its manifest for a new window to open first (`View::STARTS`), since a program that opens unasked
+behind the welcome is a second page to make sense of. Where they can go next stands on Desk. Whoever founded
+the network lands in the room where the team's lead welcomes them, which opens as their Desk begins
+(below).
 
-A Desk no row has ever stood on begins with the places whose conversations its person already
-follows (`begins.rs`), so a newcomer finds the rooms the network seated them in on the first Desk
-they see. The copy that files notices asks `messaging`'s `Heads` of what they hear (`HeardBy`), as many as its window shows, and
-each one's program what it is called, and puts them on Desk in one write, as rows like any other. It asks once the shared
-settings have settled and the renames are heard, and only while no device of the account ever kept a row
-(`Shared::has_ever_kept`): a Desk its person emptied, or one in use, gets none. The question stands while
-Desk holds no row, so a person who follows nothing yet gets the first room they are seated in. A place whose label is not
-theirs to read is left out, and a network where nothing fills `messaging` leaves Desk
-empty. A phone says that nothing is on Desk only once this was answered.
+A Desk no row has ever stood on begins with the places whose conversations its person already follows
+(`begins.rs`), so a newcomer finds the rooms the network seated them in on the first Desk they see. The copy
+that files notices asks `messaging`'s `Heads` of what they hear (`HeardBy`), as many as its window shows, and
+each one's program what it is called, and puts them on Desk in one write, as rows like any other. It asks once
+the renames are heard and it knows what the account keeps, and only while no device of the account ever kept
+a row (`Shared::has_ever_kept`): a Desk its person emptied, or one in use, gets none. It knows that once the
+shared settings have settled, and of an account that has shared none yet at once (`Shared::kept_none`): the
+folder this device then makes for them takes blocks, which nobody new waits for. The question stands
+while Desk holds no row, so a person who follows nothing yet gets the first room they are seated in. Beside
+each label it asks for the first message there (`messaging`'s `Messages`), and the first place where that
+message calls this person by name opens in front, unless a program is open already. The first message of the
+team's lead calls whoever founded the network, so they land there. Whoever joins later is not
+the one it calls and stays on the welcome, as a founder with no team does. A place whose label is not theirs to read is left out, and a network where nothing
+fills `messaging` leaves Desk empty. A phone says that nothing is on Desk only once this was answered.
 
 A notice raises a row only where the person was told of it (one filed under the talk Tidy
 holds aside, below), as the notifications role

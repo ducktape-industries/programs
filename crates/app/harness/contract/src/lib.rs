@@ -432,6 +432,13 @@ pub mod op {
         ClearNotes {
             resource: ::resource_trait::Resource,
         },
+        #[tool_op(ends = at_once, description = "As an agent's manager: have it say words written beforehand, as its own message at a place, with no model asked. at is the resource and the parts inside it as conversations has them, text what is said there, in markdown, id a new id of yours among what this agent is had to say. Whoever answers them there is answered by the agent, whose conversation then hears its own words beside the answer. Refused where the agent may not post, and for an id it said something under already, so words sent twice are said once. An agent says its own words with its post tool.", example = examples::speak_for)]
+        SpeakFor {
+            agent: AccountNumber,
+            at: ::resource_trait::Address,
+            id: String,
+            text: String,
+        },
     }
 
     impl Op {
@@ -2494,6 +2501,7 @@ fn op_variants_only_append() {
             "LeaveUnsaid",
             "FollowSize",
             "ClearNotes",
+            "SpeakFor",
         ]
     );
 }

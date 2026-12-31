@@ -1,5 +1,5 @@
 # What a new network is seeded with: the rooms it opens, in this order, and `folder`, the folder of
-# its Workspace they are filed in, `room` being the one the team greets in and each person who comes
+# its Workspace they are filed in, `room` being the one chief's first message stands in and each person who comes
 # later is seated in, and once it has a model account the team, each member's prompt, face, rooms,
 # whether it keeps a single conversation and whether it is the one woken for what goes wrong on the
 # network (`crates/sdk/starting-team/src/watched.rs`), and the workspace tools each member gets once a

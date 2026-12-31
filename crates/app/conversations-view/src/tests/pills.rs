@@ -124,7 +124,7 @@ fn told_of_ada() -> Vec<Block> {
     })]
 }
 
-fn drawn_over(node: &Node) -> Vec<(String, Node)> {
+pub(super) fn drawn_over(node: &Node) -> Vec<(String, Node)> {
     let own = match node {
         Node::RichText {
             text,

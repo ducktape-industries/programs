@@ -629,6 +629,12 @@ impl Awaiting for Harness {
             Op::NewThread { agent } => new_thread(&ctx, agent),
             Op::ForkThread { agent } => fork_thread(&ctx, agent),
             Op::OpenThread { agent, place } => open_thread(&ctx, agent, place),
+            Op::SpeakFor {
+                agent,
+                at,
+                id,
+                text,
+            } => crate::spoken::speak_for(&ctx, agent, at, &id, text),
             Op::OpenWork {
                 thread,
                 place,

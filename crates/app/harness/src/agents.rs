@@ -1071,7 +1071,11 @@ fn said_in(
 ) -> Result<Designation, Error> {
     let room = crate::timelines::room(said);
     let attached = heard_text::of(ctx, &said.blocks);
-    let envelope = envelope_of(ctx, said, reader, actor, heard, &attached)?;
+    let mut envelope = envelope_of(ctx, said, reader, actor, heard, &attached)?;
+    if envelope.names.is_none() {
+        let own = crate::posted::unwritten(ctx, reader, said)?;
+        envelope.names = own.map(|own| named_as(ctx, &own));
+    }
     let places = places_of(&room, said.thread())?;
     Ok(Designation {
         place: Place::at(&room, None)?.key(),
@@ -1094,16 +1098,18 @@ fn named_by_notice(
     let Some((resource, seq)) = crate::covers::message_of(ctx, &link)? else {
         return Ok(None);
     };
-    let Some(named) = crate::messages::said_at(ctx, reader, &resource, seq) else {
-        return Ok(None);
-    };
-    Ok(Some(Named {
+    let named = crate::messages::said_at(ctx, reader, &resource, seq);
+    Ok(named.map(|named| named_as(ctx, &named)))
+}
+
+fn named_as(ctx: &QueryCtx, named: &Message) -> Named {
+    Named {
         name: bare_name(ctx, &named.author),
         author: named.author.clone(),
-        place: spot_of(&named),
+        place: spot_of(named),
         seq: named.seq,
         text: heard_text::text_read_alone(ctx, &named.blocks),
-    }))
+    }
 }
 
 pub(crate) fn attributed(ctx: &ExecCtx, change: Box<Change>) -> Result<(), Error> {

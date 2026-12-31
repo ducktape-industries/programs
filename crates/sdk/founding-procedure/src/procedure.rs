@@ -61,7 +61,7 @@ struct Stages<'a, P> {
     port: &'a P,
     steps: Vec<Step>,
     current: usize,
-    /// Where the second stage lists what the first day leaves, between the rooms and the greeting.
+    /// Where the second stage lists what the first day leaves, after the rooms and before the team.
     first_day: Range<usize>,
 }
 
@@ -89,24 +89,18 @@ fn stage(title: impl Into<String>, about: impl Into<String>, parts: Vec<Part>) -
 
 impl<'a, P: Port> Stages<'a, P> {
     fn new(port: &'a P, named: &Named) -> Self {
-        let lead = team::lead();
-        let agents = team::names().into_iter().map(|name| part("agent", name));
-        let mut makes: Vec<Part> = agents.chain(rooms()).collect();
+        let mut makes: Vec<Part> = rooms().collect();
         let before = makes.len();
         makes.extend(first_day::parts(&named.network));
         let first_day = before..makes.len();
-        makes.push(part("message", say!(first_message_of, lead)));
+        makes.extend(team::names().into_iter().map(|name| part("agent", name)));
         let steps = vec![
             stage(
                 say!(making_your_network),
                 "",
                 vec![part("network", &named.network), part("person", &named.name)],
             ),
-            stage(
-                say!(making_your_team),
-                say!(opens_once_greeted, lead),
-                makes,
-            ),
+            stage(say!(making_your_team), "", makes),
         ];
         Self {
             port,
@@ -152,27 +146,32 @@ impl<'a, P: Port> Stages<'a, P> {
         self.show();
     }
 
-    async fn open_rooms(&mut self, about: &str, day: Option<Day<'_>>) -> Result<(), Stop> {
-        let port = self.port;
-        let named = team::rooms().join(", ");
+    async fn open_without_a_team(&mut self, about: &str, day: Option<Day<'_>>) -> Result<(), Stop> {
         let mut makes: Vec<Part> = rooms().collect();
-        let opens = 0..makes.len();
+        let before = makes.len();
         makes.extend(day.iter().flat_map(|day| first_day::parts(day.network)));
-        let first_day = opens.end..makes.len();
+        self.first_day = before..makes.len();
         self.steps.truncate(self.current);
         self.steps
             .push(stage(say!(opening_your_network), about, makes));
+        self.open_rooms(day).await?;
+        self.complete();
+        Ok(())
+    }
+
+    /// The rooms, and in them what the first day leaves, whose list it answers.
+    async fn open_rooms(&mut self, day: Option<Day<'_>>) -> Result<Option<String>, Stop> {
+        let named = team::rooms().join(", ");
         let opening = doing(
             say!(opening_rooms, rooms = named),
             say!(rooms_not_open_yet, rooms = named),
         );
-        let opened = team::open_rooms(port);
-        self.run(opens, opening, opened).await?;
-        if let Some(day) = day {
-            self.leave(first_day, day).await?;
+        let opened = team::open_rooms(self.port);
+        self.run(0..self.first_day.start, opening, opened).await?;
+        match day {
+            Some(day) => self.leave(self.first_day.clone(), day).await.map(Some),
+            None => Ok(None),
         }
-        self.complete();
-        Ok(())
     }
 
     async fn leave(&mut self, makes: Range<usize>, day: Day<'_>) -> Result<String, Stop> {
@@ -411,7 +410,7 @@ pub(crate) async fn founding(
         stages.steps.truncate(1);
         stages.complete();
         if runs.rooms {
-            stages.open_rooms("", day).await?;
+            stages.open_without_a_team("", day).await?;
         }
         return Ok(());
     }
@@ -427,10 +426,12 @@ pub(crate) async fn founding(
     };
     stages.complete();
     let Some(model) = model else {
-        stages.open_rooms(models::without(), day).await?;
+        stages.open_without_a_team(models::without(), day).await?;
         return Ok(());
     };
-    let first_day = stages.first_day.clone();
+    let list = stages.open_rooms(day).await?;
+    let words = starting_team::first_words(number, list, works_here);
+    let agents = stages.first_day.end..stages.steps[stages.current].parts.len();
     let model = starting_team::Model {
         provider: model.provider,
         id: model.id,
@@ -441,8 +442,8 @@ pub(crate) async fn founding(
         say!(setting_up_agents, names),
         say!(agents_not_set_up_yet, names),
     );
-    let set_up = team::set_up(port, number, &model);
-    let team = stages.run(0..first_day.start, setting_up, set_up).await?;
+    let set_up = team::set_up(port, number, &model, &words);
+    let team = stages.run(agents.clone(), setting_up, set_up).await?;
     if works_here {
         let made = folder::give(port, &genesis.halo, &team);
         let making = doing(
@@ -450,27 +451,10 @@ pub(crate) async fn founding(
             say!(agents_have_no_folders_yet),
         );
         stages
-            .run(first_day.start..first_day.start, making, made)
+            .run(agents.end..agents.end, making, made)
             .await
             .map_err(Stop::Recover)?;
     }
-    let list = match day {
-        Some(day) => Some(stages.leave(first_day.clone(), day).await?),
-        None => None,
-    };
-    let Some(chief) = team.members.first() else {
-        return Err(Stop::Failed(say!(pack_names_no_team).to_owned()));
-    };
-    let (lead, room) = (team::lead(), team::room());
-    let writing = doing(
-        say!(lead_is_writing, lead, room),
-        say!(lead_has_not_greeted_yet, lead),
-    );
-    let welcome = team::greet(port, number, chief, list, &action);
-    stages
-        .run(first_day.end..first_day.end + 1, writing, welcome)
-        .await
-        .map_err(Stop::Recover)?;
     stages.complete();
     Ok(())
 }

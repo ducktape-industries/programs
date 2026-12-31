@@ -227,7 +227,7 @@ press.
 
 | Name | What it does |
 |---|---|
-| `link.visit` | Opens a link: here, in a pane beside, in a window or in a card. A press with ⌘ held (Ctrl off a Mac) says more than the place named: the link opens to the right of the view, which stays and keeps the keys. Wherever it was asked to open, a program whose view is in a live room (it sends a track or plays one) is handed it there, since a second view of the program would take the call from the first. |
+| `link.visit` | Opens a link: here, in a pane beside, in a window or in a card. A press with ⌘ held (Ctrl off a Mac) says more than the place named: the link opens to the right of the view, which stays and keeps the keys. Wherever it was asked to open, a program whose view is in a live room (it sends a track or plays one) is handed it there, since a second view of the program would take the call from the first. It needs a press or key (`needs_gesture`), but from the sidebar's own view while the app greets a new account ("The program in the `sidebar` role"); a host from before that refuses this one too. |
 | `link.press` | What a view built to preview the links in its text asks at a press on one: opened to the right of the view with ⌘ held, else left for that view to preview. A new view opens it with `link.visit`. |
 | `link.read` | The bytes a `duck://` link names, from the node that serves them. |
 | `link.catch` | Opens a page in the browser and answers the address on this computer it came back to. |
@@ -825,7 +825,10 @@ a thing out has an app without it and nothing broken: the app offers only what i
 - **It finds** (level 115): the person's search window, above, says how.
 - **Its view may name what a new window opens behind the app's welcome** (level 118), in its manifest
   (`starts`, "What a view declares"): a window can open before anything has run. One that names nothing,
-  as `ducktape-industries/sidebar` does, leaves the welcome alone.
+  as `ducktape-industries/sidebar` does, leaves the welcome alone. What only a read can tell, a
+  `link.visit` says: an app that greets a new account waits for this view to have read what it shows
+  (it marks nothing `busy`), takes until then a `duck://` link to a page of its own network that it opens
+  `Here` with no press, as long as nothing else is open, and shows its welcome where none came.
 - **It says whom the person can ask, and asks them** (level 118). `slot.askable` is whole each time,
   and until it comes, or while it says `Nobody`, the search window offers no Ask. A question on
   `slot.questions` ends in a `duck://` link the app opens.

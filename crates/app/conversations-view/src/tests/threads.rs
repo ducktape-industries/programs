@@ -508,15 +508,14 @@ fn list_stands(
     visible: std::ops::Range<usize>,
     is_following_tail: bool,
 ) {
-    use view::wire::{Event, ListOffset, ListRequest, ListScroll, Node};
+    use view::wire::{Event, ListRequest, Node};
     let Node::List {
         request_handler,
-        scroll_handler: Some(scroll_handler),
         item_count,
         ..
     } = *list_in(cx.node(pane)).expect("the pane's list")
     else {
-        panic!("{pane} is a list that hears where it stands");
+        panic!("{pane} is a list");
     };
     let end = visible.end.min(item_count);
     let request = ListRequest {
@@ -527,19 +526,44 @@ fn list_stands(
         handler: request_handler,
         request,
     }]);
+    let top = match is_following_tail {
+        true => item_count,
+        false => visible.start,
+    };
+    list_says(cx, pane, visible.start..end, top, is_following_tail);
+}
+
+/// As a list that hangs from its foot says it rests there: past its last row, with none in its range.
+pub(super) fn list_hangs_at_its_foot(cx: &mut TestAppContext, pane: &str) {
+    list_says(cx, pane, usize::MAX..usize::MAX, usize::MAX, true);
+}
+
+fn list_says(
+    cx: &mut TestAppContext,
+    pane: &str,
+    visible: std::ops::Range<usize>,
+    top: usize,
+    is_following_tail: bool,
+) {
+    use view::wire::{Event, ListOffset, ListScroll, Node};
+    let Node::List {
+        scroll_handler: Some(scroll_handler),
+        item_count,
+        ..
+    } = *list_in(cx.node(pane)).expect("the pane's list")
+    else {
+        panic!("{pane} is a list that hears where it stands");
+    };
     cx.tick(vec![Event::ListScroll {
         handler: scroll_handler,
         event: ListScroll {
-            visible_start: visible.start,
-            visible_end: end,
+            visible_start: visible.start.min(item_count),
+            visible_end: visible.end.min(item_count),
             count: item_count,
             is_scrolled: !is_following_tail,
             is_following_tail,
             offset: ListOffset {
-                item_ix: match is_following_tail {
-                    true => item_count,
-                    false => visible.start,
-                },
+                item_ix: top.min(item_count),
                 offset_in_item: 0.,
             },
         },

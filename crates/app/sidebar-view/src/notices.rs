@@ -19,8 +19,11 @@ pub(crate) struct Notices {
 
 impl Sidebar {
     pub(crate) fn files_notices(&self) -> bool {
+        self.files_rows() & self.shared.settled()
+    }
+
+    pub(crate) fn files_rows(&self) -> bool {
         self.desk_ready()
-            & self.shared.settled()
             & self.desk.rows.heard_renames
             & self.reader.account.is_some()
             & self.files_here()

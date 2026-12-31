@@ -2737,7 +2737,7 @@ methods! {
     /// system browser, whatever the place. A `mailto:` one that is an address and nothing more
     /// ([`mail_address`]) opens an empty letter to it in the device's own mail app, on a host of
     /// [`crate::MAIL_LEVEL`]. Any other is refused `malformed_request`. Only a person's press or key
-    /// in the view opens one, else `needs_gesture`.
+    /// in the view opens one, else `needs_gesture`; but the sidebar's own to a page of its network opens here while the app greets a new account and shows it nothing yet.
     LinkVisit, "link.visit", 102, Visit, ();
     /// `host.route`: a subscription, one item per `duck://` link opened into
     /// this view: the path after the view's own segment (`59` of

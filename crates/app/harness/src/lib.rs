@@ -105,6 +105,7 @@ mod settings;
 mod sight;
 mod sizes;
 mod speaks;
+mod spoken;
 mod state;
 mod stood;
 mod stream_ends;
@@ -255,6 +256,15 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Streamed { thread, event } => (
             format!("Event {} of thread {thread}'s model reply", event.seq),
             vec![field("data", Value::count(event.data.len() as u64))],
+        ),
+        Op::SpeakFor {
+            agent, at, text, ..
+        } => (
+            format!("Have agent {agent} say words written beforehand"),
+            vec![
+                field("place", Value::text(at.resource.key())),
+                field("text", Value::text(text)),
+            ],
         ),
         Op::OpenThread { agent, place } => (
             format!(

@@ -419,6 +419,26 @@ fn spoke_last(
     Ok(())
 }
 
+/// The words of an agent's own that a message answers, where none of its conversations wrote them: they
+/// stand in no transcript of its.
+pub(crate) fn unwritten(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    said: &Message,
+) -> Result<Option<Message>, Error> {
+    let part = (said.root_key(), said.thread());
+    let newest = LAST_ANSWERED.get(ctx, &part)?;
+    let spoke_there = newest.filter(|(by, seq)| *by == agent && *seq < said.seq);
+    let Some(seq) = spoke_there.map(|(_, seq)| seq).or(said.thread()) else {
+        return Ok(None);
+    };
+    let own = crate::messages::said_at(ctx, agent, &said.at.resource, seq);
+    Ok(own.filter(|own| {
+        let is_its_words = own.author == Principal::Account(agent) && own.notice().is_none();
+        is_its_words && !own.deleted && !POST_ORIGINS.has(ctx, &own.message_id)
+    }))
+}
+
 /// An agent's post at the top level answers a buried thread that it links where the thread was its to
 /// answer: it owes there, was handed a turn there, or the message over it went to it. Any other link
 /// only cites.

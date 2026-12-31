@@ -9,6 +9,7 @@ use conversations_contract::{
 };
 use rooms_trait::lines;
 use view::HighlightStyle;
+use view::motion::{Motion, Timing};
 use view::prelude::*;
 
 use crate::Conversation;
@@ -919,6 +920,20 @@ impl Run {
         })
     }
 
+    fn word(&self, word: &str) -> view::Div {
+        let range = 0..word.len();
+        let is_plain = self.style == HighlightStyle::default();
+        let looks = (!is_plain).then(|| (range.clone(), self.style));
+        let code = self.code.then(|| view::wire::TextMark {
+            range: range.into(),
+            mark: view::wire::Mark::Code,
+        });
+        let word = StyledText::new(word.to_owned())
+            .with_highlights(looks)
+            .with_marks(code);
+        div().child(word)
+    }
+
     pub(crate) fn of(span: &ChatSpan, style: HighlightStyle, target: Option<&String>) -> Run {
         Run {
             text: span.text.clone(),
@@ -984,7 +999,7 @@ pub(crate) fn drawn_line(
     chat: &Conversation,
     heard: (&crate::find::Found, Option<Holder>),
     height: view::Rems,
-    newest: Option<(Newest<'_>, &Theme)>,
+    (newest, turn): (Option<(Newest<'_>, &Theme)>, Option<usize>),
     cx: &mut Context<Conversation>,
     run: impl Fn(&ChatSpan) -> Run,
 ) -> Line {
@@ -995,16 +1010,16 @@ pub(crate) fn drawn_line(
         .any(|span| span.style != SpanStyle::Code && custom.shows(&span.text));
     let one_text_holds_it = !shows || chat.host_draws_ranges;
     if one_text_holds_it {
-        let pictures = shows.then_some((custom, height));
+        let pictures = (shows || turn.is_some()).then_some((custom, height));
         let Some((newest, theme)) = newest else {
-            let line = one_text(id, &styled, pictures, heard, None, cx, run);
+            let line = one_text(id, &styled, pictures, heard, (None, turn), cx, run);
             return Line::Text(line);
         };
         let text: String = styled.iter().map(|span| span.text.as_str()).collect();
         let ink = newest.ink(theme);
         let stands = Some((newest.begins(&text, chat.names()), ink));
         let piece = format!("{id}-written-{}", text.len());
-        let line = one_text(id, &styled, pictures, heard, stands, cx, run);
+        let line = one_text(id, &styled, pictures, heard, (stands, None), cx, run);
         return Line::Written(comes_clear(piece, ink).child(line));
     }
     let flow = flow(id, &styled, custom, heard.0, height, cx, run);
@@ -1085,14 +1100,100 @@ fn word(
     word.on_click(vec![range], open)
 }
 
+const WORD_AFTER_WORD_MS: u32 = 45;
+const LAST_WORDS_AFTER_MS: u32 = 6_000;
+
+/// How far a message is that comes word by word: hidden until it begins, then with the turn of the
+/// first word of what is drawn.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Comes {
+    Hidden,
+    Turn(usize),
+}
+
+impl Comes {
+    pub(crate) fn past(self, words: usize) -> Self {
+        match self {
+            Self::Hidden => self,
+            Self::Turn(turn) => Self::Turn(turn + words),
+        }
+    }
+
+    pub(crate) fn turn(self) -> Option<usize> {
+        match self {
+            Self::Hidden => None,
+            Self::Turn(turn) => Some(turn),
+        }
+    }
+}
+
+pub(crate) fn comes_at(turn: usize) -> Motion {
+    let after = u32::try_from(turn).unwrap_or(u32::MAX);
+    let delay_ms = (after.saturating_mul(WORD_AFTER_WORD_MS)).min(LAST_WORDS_AFTER_MS);
+    let faint = view::StyleRefinement::default().opacity(0.);
+    let timing = Timing {
+        delay_ms,
+        ..design::ARRIVE
+    };
+    design::clears_from(faint, timing)
+}
+
+pub(crate) fn words_in(blocks: &[Block]) -> usize {
+    let words = |span: &Span| span.text.split_whitespace().count();
+    let turns = |block: &Block| match block {
+        Block::Paragraph(spans) | Block::Quote(spans) => spans.iter().map(words).sum(),
+        _ => 1,
+    };
+    blocks.iter().map(turns).sum()
+}
+
+/// The words of `run`, each over its own place. Where a line runs under or through them, a word holds the
+/// space after it, or the line would stop there.
+fn word_by_word(
+    run: &Run,
+    (custom, height): (&crate::custom::Custom, view::Rems),
+) -> Vec<(std::ops::Range<usize>, view::Div)> {
+    use crate::custom::Piece;
+    let pieces = match run.code {
+        true => vec![Piece::Text(run.text.clone())],
+        false => custom.pieces(&run.text),
+    };
+    let mut at = 0;
+    let mut over = Vec::new();
+    for piece in pieces {
+        let from = at;
+        match piece {
+            Piece::Break => at += '\n'.len_utf8(),
+            Piece::Emoji { shown, picture } => {
+                at += shown.len();
+                let picture = crate::custom::picture(&shown, &picture, height);
+                over.push((from..at, div().child(picture)));
+            }
+            Piece::Text(text) => {
+                at += text.len();
+                let is_ruled = run.style.underline.is_some() || run.style.strikethrough.is_some();
+                let word = match is_ruled && at < run.text.len() {
+                    true => text.as_str(),
+                    false => text.trim_end(),
+                };
+                if !text.trim_end().is_empty() {
+                    over.push((from..from + word.len(), run.word(word)));
+                }
+            }
+        }
+    }
+    over
+}
+
 /// `stands` is where the newest words of a line that is still written begin, and the ink of those before
-/// them, which without it would take the colour the newest come clear in.
+/// them, which without it would take the colour the newest come clear in. `turn` is that of its first
+/// word, in a message that comes word by word.
 fn one_text(
     id: ElementId,
     styled: &[ChatSpan],
     pictures: Option<(&crate::custom::Custom, view::Rems)>,
     (found, menu_of): (&crate::find::Found, Option<Holder>),
-    stands: Option<(usize, Hsla)>,
+    (stands, turn): (Option<(usize, Hsla)>, Option<usize>),
     cx: &mut Context<Conversation>,
     run: impl Fn(&ChatSpan) -> Run,
 ) -> InteractiveText {
@@ -1109,7 +1210,16 @@ fn one_text(
         let range = start..start + drawn.text.len();
         marks.extend(drawn.marks(&range));
         let holds_pictures = span.style != SpanStyle::Code && drawn.tag.is_none();
-        let pictures = pictures.filter(|_| holds_pictures);
+        let each_by_itself = match (turn, &drawn.tag, pictures) {
+            (Some(_), None, Some(drawn_by)) => word_by_word(&drawn, drawn_by),
+            _ => Vec::new(),
+        };
+        for (at, word) in each_by_itself {
+            let at = start + at.start..start + at.end;
+            pills.push(at.clone());
+            over.push((at, word));
+        }
+        let pictures = pictures.filter(|_| holds_pictures && turn.is_none());
         over.extend(pictures.into_iter().flat_map(|(custom, height)| {
             (custom.drawn_in(&drawn.text, height).into_iter())
                 .map(move |(at, picture)| (start + at.start..start + at.end, picture))
@@ -1154,7 +1264,13 @@ fn one_text(
                 .on_click(clickable, open)
         }
     };
-    (over.into_iter()).fold(line, |line, (range, over)| line.draw_over(range, over))
+    (over.into_iter().enumerate()).fold(line, |line, (at, (range, over))| {
+        let over = match turn {
+            Some(turn) => div().child(over.id("comes").motion(comes_at(turn + at))),
+            None => over,
+        };
+        line.draw_over(range, over)
+    })
 }
 
 pub(crate) fn citation_spans(

@@ -31,7 +31,8 @@ pub(super) fn written_line(
     let height = crate::custom::height(design::POINTER.body);
     let newest = whose.newest.map(|newest| (newest, theme));
     let heard = (found, whose.menu_of);
-    drawn_line(id, spans, chat, heard, height, newest, cx, |span| {
+    let comes = (newest, whose.comes.and_then(Comes::turn));
+    drawn_line(id, spans, chat, heard, height, comes, cx, |span| {
         run(span, posted.as_ref(), theme)
     })
 }

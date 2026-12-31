@@ -768,6 +768,15 @@ pub(crate) fn leave_unsaid() -> Op {
     Op::LeaveUnsaid { owed: 27 }
 }
 
+pub(crate) fn speak_for() -> Op {
+    Op::SpeakFor {
+        agent: 21,
+        at: ::resource_trait::Address::of(crate::rooms::room("front-desk")),
+        id: "front-desk-opens".into(),
+        text: "Hello, I'm the front desk. Write here when something is missing.".into(),
+    }
+}
+
 pub(crate) fn owed() -> Query {
     Query::Owed {
         agent: 21,

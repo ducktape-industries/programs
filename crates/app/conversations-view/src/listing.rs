@@ -7,11 +7,12 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use conversations_contract::{MsgRow, frame::Row};
+use view::methods::{ReadPart, WatchReadParts};
 use view::motion::Motion;
 use view::prelude::*;
 
-use crate::message::{ChatMessage, day_label, day_of, new_day, unread_seq};
-use crate::state::ShortOfRows;
+use crate::message::{ChatMessage, Comes, day_label, day_of, new_day, unread_seq};
+use crate::state::{FirstPost, ShortOfRows};
 use crate::threads_open::ListFit;
 use crate::{Aim, Arriving, Closing, Conversation, Drawn, Pane, Shape};
 use view::design::Ladder;
@@ -122,6 +123,78 @@ impl Conversation {
             false => POST_RISES,
         };
         Some(design::arrives_from(below))
+    }
+
+    /// How far a message is that comes word by word, as an agent's does that is all a room holds, to a
+    /// reader who looked at nothing there yet. It is hidden while either is not told yet, since one that stood
+    /// whole could not begin again.
+    pub(crate) fn comes_in_turn(&self, pane: Pane, message: &ChatMessage) -> Option<Comes> {
+        let drawn = self.drawn(pane);
+        let drawn = drawn.borrow();
+        let post = (drawn.first_post.as_ref()).filter(|post| post.id == message.id)?;
+        let is_a_persons = self.names().kind(&message.from).is_some() && !message.agent;
+        let stands_whole =
+            is_a_persons || post.was_looked_at == Some(true) || !self.host_draws_ranges;
+        let comes = match post.has_begun() {
+            true => Comes::Turn(0),
+            false => Comes::Hidden,
+        };
+        (!stands_whole).then_some(comes)
+    }
+
+    /// The post the timeline opens with where it is the only one of its room and another's.
+    fn first_post(&self, pane: Pane, messages: &[ChatMessage]) -> Option<FirstPost> {
+        let [post] = messages else { return None };
+        let room = self.room.as_ref().filter(|_| pane == Pane::Timeline)?;
+        let is_all_there_is = !room.has_older && !room.landed && room.filter.is_none();
+        let is_a_room = crate::place::room(crate::place::address(&room.id)).is_some();
+        let is_said = post.seq != 0 && !post.deleted && post.unlisted.is_none();
+        let is_a_line = post.system.is_some() || post.joined;
+        let is_the_readers = self.me().as_ref() == Some(&post.from);
+        let comes = is_all_there_is && is_a_room && is_said && !is_a_line && !is_the_readers;
+        comes.then(|| FirstPost {
+            id: post.id.clone(),
+            ..FirstPost::default()
+        })
+    }
+
+    pub(crate) fn settle_first_post(&mut self, cx: &mut Context<Self>) {
+        let mut drawn = self.timeline_drawn.borrow_mut();
+        let post = (drawn.first_post.as_mut()).filter(|post| post.asking.is_none());
+        let (Some(post), Some(room)) = (post, &self.room) else {
+            return;
+        };
+        let at = crate::place::address(&room.id);
+        let ask = vec![ReadPart {
+            conversation: conversations_contract::link::path(&at, None).join("/"),
+            thread: None,
+        }];
+        let of = post.id.clone();
+        post.asking = Some(cx.follow::<WatchReadParts>(ask, move |chat, told, cx| {
+            let was_looked_at = match told {
+                Ok(parts) => {
+                    let mut parts = parts.iter();
+                    parts.any(|part| part.read_to.is_some() && part.unseen_notices == 0)
+                }
+                Err(refusal) => {
+                    cx.log_refused("whether this room was read", &refusal);
+                    true
+                }
+            };
+            let mut drawn = chat.timeline_drawn.borrow_mut();
+            if let Some(post) = drawn.first_post.as_mut().filter(|post| post.id == of) {
+                post.was_looked_at.get_or_insert(was_looked_at);
+                cx.notify();
+            }
+        }));
+    }
+
+    pub(crate) fn first_post_in_sight(&mut self, cx: &mut Context<Self>) {
+        let mut drawn = self.timeline_drawn.borrow_mut();
+        if let Some(post) = &mut drawn.first_post {
+            post.is_in_sight = true;
+            cx.notify();
+        }
     }
 
     pub(crate) fn lay_panes(&mut self, cx: &mut Context<Self>) {
@@ -575,6 +648,9 @@ fn settle_arriving(
         return;
     }
     let was = std::mem::replace(&mut drawn.newest, id.cloned());
+    if was.is_none() {
+        drawn.first_post = chat.first_post(pane, messages);
+    }
     let stands = |was: String| messages.iter().rev().any(|post| post.id == was);
     let came_after = was.is_some_and(stands);
     let ends_at_newest = matches!(shape.follow(whole), FollowMode::Tail);

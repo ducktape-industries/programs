@@ -13,7 +13,7 @@ use crate::Conversation;
 use crate::Pane;
 use crate::fences::message_key;
 use crate::markup::{Drawn, Piece, Standing, folded_key, nested, opens, pieces, standing};
-use crate::message::{ChatMessage, ChatSpan, Line, Run, SpanStyle, drawn_line};
+use crate::message::{ChatMessage, ChatSpan, Comes, Line, Run, SpanStyle, drawn_line};
 use crate::ui::full;
 use crate::ui::message::Whose;
 use crate::ui::pill::Posted;
@@ -96,7 +96,7 @@ pub(crate) fn whose_drawn(
             let (folds, part) = (piece.folds(), piece.part());
             let id = piece.id(key, index);
             let drawn = piece_view(chat, id.clone(), piece, whose, cx, theme, ladder);
-            let piece = nested(&id, depths[index], drawn);
+            let piece = whose.in_turn(&id, nested(&id, depths[index], drawn), cx);
             let drawn = Drawn { folds, part, piece };
             full::set(chat, whose.is_own, goes_on_a_list, drawn)
         })
@@ -379,7 +379,8 @@ fn written_runs(
     let height = crate::custom::height(design::TOUCH.body);
     let newest = whose.newest.map(|newest| (newest, theme));
     let heard = (&found, whose.menu_of);
-    drawn_line(id, spans, chat, heard, height, newest, cx, |span| {
+    let comes = (newest, whose.comes.and_then(Comes::turn));
+    drawn_line(id, spans, chat, heard, height, comes, cx, |span| {
         run(span, posted.as_ref(), theme)
     })
 }

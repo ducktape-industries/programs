@@ -33,6 +33,7 @@ mod emoji;
 mod faces;
 mod far_links;
 mod fences;
+mod first_post;
 mod floating;
 mod follows;
 mod forming;

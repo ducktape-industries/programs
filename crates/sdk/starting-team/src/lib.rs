@@ -14,8 +14,7 @@ use std::future::Future;
 
 use abi::BlobId;
 use abi::bulk::Step;
-use conversations_contract::message::Status;
-use conversations_contract::{Address, Notice, Resource};
+use conversations_contract::{Address, Resource};
 use harness_contract::Thinking;
 use harness_contract::config::{Config, Pin, ServerTool};
 use hierarchy_contract::{Op, PageRequest, Parent, Placed, Spot, ask};
@@ -357,8 +356,14 @@ fn relinked(path: &str, policy: u64) -> ownership::Op {
 }
 
 impl Plan {
-    /// The bulk's steps, over what was put of [`chunks`] and of [`pictures`].
-    pub fn steps(&self, chunks: Vec<BlobId>, pictures: Vec<BlobId>) -> Result<Vec<Step>, String> {
+    /// The bulk's steps, over what was put of [`chunks`] and of [`pictures`]. chief says `words` while
+    /// whoever makes it still manages it, and manages itself from there on.
+    pub fn steps(
+        &self,
+        chunks: Vec<BlobId>,
+        pictures: Vec<BlobId>,
+        words: &str,
+    ) -> Result<Vec<Step>, String> {
         let mut steps = Steps::default();
         let mut accounts = Vec::new();
         for member in ONBOARDING.members {
@@ -393,17 +398,18 @@ impl Plan {
         for (member, account) in ONBOARDING.members.iter().zip(&accounts) {
             wears(&mut steps, &member.face, *account, &mut pictures)?;
         }
-        for account in accounts.iter().rev() {
-            steps.add::<identity::Contract>(&[*account, chief], |of| identity::Op::SetManager {
-                account: of[0],
-                manager: of[1],
-            })?;
-        }
         steps.0.extend(self.ground.rooms.steps()?);
         let mut members = ONBOARDING.members.iter().zip(&accounts);
         let woken = members.find(|(member, _)| member.woken);
         if let (Some(watched), Some((_, account))) = (&self.ground.watched, woken) {
             wakes(&mut steps, watched, *account)?;
+        }
+        steps.add::<harness_contract::Contract>(&[chief], |of| says(of[0], words))?;
+        for account in accounts.iter().rev() {
+            steps.add::<identity::Contract>(&[*account, chief], |of| identity::Op::SetManager {
+                account: of[0],
+                manager: of[1],
+            })?;
         }
         Ok(steps.0)
     }
@@ -444,54 +450,39 @@ fn wakes(steps: &mut Steps, watched: &Watched, account: u32) -> Result<(), Strin
     Ok(())
 }
 
-pub fn made(outputs: &[Vec<u8>]) -> Result<Vec<(&'static str, u64)>, String> {
-    let members = ONBOARDING.members.iter().enumerate();
-    members
-        .map(|(nth, member)| {
-            let output = outputs.get(nth);
-            let output =
-                output.ok_or_else(|| say!(no_account_came_back_for, member = member.name))?;
-            let account = abi::decode(output).map_err(|refusal| refusal.sentence)?;
-            Ok((member.name, account))
-        })
-        .collect()
-}
-
-/// The program whoever leads the team is greeted by.
-pub type Greeted = conversations_contract::Contract;
-
-/// `list` is the page of things to set up, where the founding left one: chief's welcome gives it.
-pub fn greeting(
-    chief: u64,
-    message_id: String,
-    list: Option<String>,
-) -> conversations_contract::Op {
-    conversations_contract::Op::Notify {
-        at: Address {
-            resource: Resource::new(chat_contract::PROGRAM, ROOM, ONBOARDING.room),
-            anchor: Vec::new(),
-        },
-        message_id,
-        notice: Notice {
-            kind: "network".to_owned(),
-            group: "founded".to_owned(),
-            subject: say!(team_was_just_set_up).to_owned(),
-            link: list,
-            status: Status::Note,
-            detail: say!(nobody_has_asked_yet).to_owned(),
-            concerns: vec![chief],
-        },
-        by: None,
-        text: Some(format!("<@{chief}>")),
+fn says(chief: u64, words: &str) -> harness_contract::Op {
+    harness_contract::Op::SpeakFor {
+        agent: chief,
+        at: Address::of(Resource::new(chat_contract::PROGRAM, ROOM, ONBOARDING.room)),
+        id: "first-words".to_owned(),
+        text: words.to_owned(),
     }
 }
 
-pub fn first_greeting(
-    chief: u64,
-    founder: u64,
-    list: Option<String>,
-) -> conversations_contract::Op {
-    greeting(chief, format!("founded-{founder}"), list)
+/// chief's first message, written beforehand so that it stands before any model is asked. It calls
+/// `founder`, whoever makes the team, by name, and says only what holds on every network: `list` is the
+/// page of things to set up, where the founding left one, and `builds` whether the team has a computer
+/// to build an app on.
+pub fn first_words(founder: u64, list: Option<String>, builds: bool) -> String {
+    let ideas = [
+        Some(say!(make_a_page)),
+        builds.then(|| say!(make_an_app)),
+        Some(say!(make_a_channel)),
+    ];
+    let ideas = ideas.into_iter().flatten().enumerate();
+    let ideas = ideas.map(|(nth, idea)| format!("{}. {idea}", nth + 1));
+    let ideas: Vec<String> = ideas.collect();
+    let list = list.map(|list| format!("{}\n\n{list}", say!(first_words_list)));
+    let said = [
+        Some(say!(first_words_begin, founder = format!("<@{founder}>"))),
+        Some(say!(first_words_team).to_owned()),
+        list,
+        Some(say!(first_words_what_first).to_owned()),
+        Some(ideas.join("\n")),
+        Some(say!(first_words_end).to_owned()),
+    ];
+    let said: Vec<String> = said.into_iter().flatten().collect();
+    said.join("\n\n")
 }
 
 design::sentences!();

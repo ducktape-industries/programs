@@ -1,10 +1,9 @@
 //! The founder's rooms, the first of them the one each newcomer is seated in, and their team: found
-//! standing from a founding that stopped, or made by starting-team's one bulk, then its chief's
-//! first message in that room.
+//! standing from a founding that stopped, or made by starting-team's one bulk, in which chief says its
+//! first words.
 
 use abi::bulk::Step;
-use abi::founding::{Action, Blob};
-use conversations_contract::Resource;
+use abi::founding::Blob;
 use identity_contract::PageRequest;
 use ownership_contract::{self as ownership, Policy, Writers};
 use program::{Ask, Interface};
@@ -16,9 +15,6 @@ use crate::port::{Port, Refused};
 
 const FILES: &str = files_contract::PROGRAM;
 const CHAT: &str = chat_contract::PROGRAM;
-const ROOM: &str = "room";
-const CONVERSATIONS: &str = "ducktape-industries/conversations";
-const HARNESS: &str = harness_contract::PROGRAM;
 const PAGE: u64 = 100;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,13 +53,6 @@ pub fn rooms() -> Vec<String> {
     rooms.map(|room| format!("#{room}")).collect()
 }
 
-pub fn lead() -> String {
-    match names().first() {
-        Some(lead) => (*lead).to_owned(),
-        None => say!(your_team).to_owned(),
-    }
-}
-
 fn unmade(why: String) -> Refused {
     say!(team_not_made, why)
 }
@@ -84,21 +73,23 @@ async fn seat_newcomers(port: &impl Port, batch: &mut Batch) -> Result<(), Refus
     Ok(())
 }
 
-pub async fn set_up(port: &impl Port, founder: u64, model: &Model) -> Result<Team, Refused> {
+pub async fn set_up(
+    port: &impl Port,
+    founder: u64,
+    model: &Model,
+    words: &str,
+) -> Result<Team, Refused> {
     let plan = starting_team::ground(&Network(port)).await?.plan(model);
+    let mut batch = Batch::default();
     if let Some(team) = standing(port, founder).await? {
-        let mut batch = Batch::default();
         batch.extend(rewriting(port, &plan.files, team.policy).await?);
-        seat_newcomers(port, &mut batch).await?;
         batch.send(port).await?;
         return Ok(team);
     }
     let chunks = put(port, &plan.files).await?;
     let pictures = starting_team::pictures().into_iter().map(Blob::Bytes);
     let pictures = call::put(port, starting_team::PICTURE, pictures.collect()).await?;
-    let mut batch = Batch::default();
-    batch.extend(plan.steps(chunks, pictures).map_err(unmade)?);
-    seat_newcomers(port, &mut batch).await?;
+    batch.extend(plan.steps(chunks, pictures, words).map_err(unmade)?);
     batch.send(port).await?;
     let made = standing(port, founder).await?;
     made.ok_or_else(|| say!(team_made_but_not_shown).to_owned())
@@ -207,147 +198,4 @@ async fn policies_of(port: &impl Port, owner: u64) -> Result<Vec<Policy>, Refuse
             None => return Ok(policies),
         }
     }
-}
-
-pub async fn greet(
-    port: &impl Port,
-    founder: u64,
-    chief: &Member,
-    list: Option<String>,
-    action: &Action,
-) -> Result<(), Refused> {
-    let agent = chief.account;
-    let current = greeting(port, agent).await?;
-    let previous = match (&current, action) {
-        (Greeting::New { .. }, _) => {
-            let first = starting_team::first_greeting(agent, founder, list);
-            notify(port, first).await?;
-            None
-        }
-        (Greeting::Failed { thread, .. }, Action::Retry | Action::AddModel(_)) => {
-            call::send(
-                port,
-                HARNESS,
-                &harness_contract::Op::Retry { thread: *thread },
-            )
-            .await?;
-            None
-        }
-        (Greeting::Silent { thread, turn, .. }, Action::Retry | Action::AddModel(_)) => {
-            let message_id = format!("founded-{founder}-{thread}-{turn}");
-            let again = starting_team::greeting(agent, message_id, list);
-            notify(port, again).await?;
-            Some((*thread, *turn))
-        }
-        _ => return finish(port, agent, current, None).await,
-    };
-    finish(port, agent, greeting(port, agent).await?, previous).await
-}
-
-async fn notify(port: &impl Port, greeting: conversations_contract::Op) -> Result<(), Refused> {
-    match call::sent(port, CONVERSATIONS, &greeting).await? {
-        Err(refusal) if refusal.reason != abi::reason::ALREADY_EXISTS => {
-            Err(call::refused(CONVERSATIONS, refusal))
-        }
-        _ => Ok(()),
-    }
-}
-
-enum Greeting {
-    New { after: u64 },
-    Working { after: u64 },
-    Posted,
-    Failed { thread: u64, why: String },
-    Silent { thread: u64, turn: u64, after: u64 },
-}
-
-async fn finish(
-    port: &impl Port,
-    agent: u64,
-    mut status: Greeting,
-    previous: Option<(u64, u64)>,
-) -> Result<(), Refused> {
-    loop {
-        let after = match status {
-            Greeting::New { after } | Greeting::Working { after } => after,
-            Greeting::Posted => return Ok(()),
-            Greeting::Failed { why, .. } => {
-                return Err(say!(ai_did_not_answer, why));
-            }
-            Greeting::Silent {
-                thread,
-                turn,
-                after,
-            } if previous == Some((thread, turn)) => after,
-            Greeting::Silent { .. } => {
-                return Err(say!(no_welcome_posted, room = room()));
-            }
-        };
-        call::written(port, HARNESS, after).await?;
-        status = greeting(port, agent).await?;
-    }
-}
-
-async fn greeting(port: &impl Port, agent: u64) -> Result<Greeting, Refused> {
-    let place = harness_contract::Place::Channel {
-        channel: room().to_owned(),
-    }
-    .key();
-    let page = PageRequest {
-        after: None,
-        limit: None,
-    };
-    let errors = call::asked(
-        port,
-        HARNESS,
-        harness_contract::ask::FinalErrors { agent, page },
-    )
-    .await?;
-    let after = errors.height;
-    let reached = harness_contract::ask::ThreadAt { agent, place };
-    let Some(row) = call::asked(port, HARNESS, reached).await? else {
-        return Ok(Greeting::New { after });
-    };
-    let thread = row.id;
-    let turn = call::asked(port, HARNESS, harness_contract::ask::LastTurn { thread }).await?;
-    let wakes = call::asked(port, HARNESS, harness_contract::ask::Wakes { thread }).await?;
-    if welcomed(port, agent).await? {
-        return Ok(Greeting::Posted);
-    }
-    if row.closed {
-        return Err(say!(conversation_closed, room = room()));
-    }
-    if row.last_height > after {
-        return Ok(Greeting::Working { after });
-    }
-    if turn.is_some_and(|height| height > after) {
-        return Ok(Greeting::Working { after });
-    }
-    if !wakes.is_empty() {
-        return Ok(Greeting::Working { after });
-    }
-    let failure = errors
-        .items
-        .into_iter()
-        .find(|error| error.thread == thread);
-    if let Some(error) = failure {
-        return Ok(Greeting::Failed {
-            thread,
-            why: error.text,
-        });
-    }
-    match turn {
-        Some(turn) => Ok(Greeting::Silent {
-            thread,
-            turn,
-            after,
-        }),
-        _ => Ok(Greeting::Working { after }),
-    }
-}
-
-async fn welcomed(port: &impl Port, account: u64) -> Result<bool, Refused> {
-    let resource = Resource::new(CHAT, ROOM, room());
-    let asked = conversations_contract::ask::HasPosted { account, resource };
-    call::asked(port, CONVERSATIONS, asked).await
 }

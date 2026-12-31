@@ -234,6 +234,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
             Some(_) => conversation_needs(ctx, *agent)?,
             None => Vec::new(),
         },
+        Op::SpeakFor { agent, .. } if sent_by_agent(ctx, *agent) => Vec::new(),
+        Op::SpeakFor { agent, .. } => vec![Need::write(conversation_key(*agent))],
         #[allow(deprecated)]
         Op::Attributed(_)
         | Op::Streamed { .. }

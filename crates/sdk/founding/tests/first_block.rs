@@ -705,14 +705,18 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
     let pictures = starting_team::pictures().into_iter();
     let pictures = pictures.map(|bytes| chain.put_blob(starting_team::PICTURE, bytes).unwrap());
     let pictures: Vec<abi::BlobId> = pictures.collect();
-    for step in plan.steps(chunks.collect(), pictures.clone()).unwrap() {
+    let words = starting_team::first_words(founder, None, true);
+    let steps = plan.steps(chunks.collect(), pictures.clone(), &words);
+    for step in steps.unwrap() {
         let payload = abi::bulk::payload(&step, &outputs).unwrap();
         let output = chain
             .submit_raw(by_founder.clone(), step.target.as_str(), payload)
             .unwrap_or_else(|refusal| panic!("{}: {refusal:?}", step.target));
         outputs.push(output);
     }
-    let made = starting_team::made(&outputs).unwrap();
+    let members = starting_team::ONBOARDING.members.iter().zip(&outputs);
+    let made = members.map(|(member, output)| (member.name, abi::decode::<u64>(output).unwrap()));
+    let made: Vec<(&str, u64)> = made.collect();
     for (name, agent) in &made {
         let setup = asked(&chain, harness::ask::Agent { agent: *agent });
         let setup = setup.unwrap_or_else(|| panic!("harness runs {name}"));
@@ -745,21 +749,28 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
         assert_eq!(card.silent, None, "{}", card.trigger.terms.words);
     }
     let chief = made[0].1;
-    let greeting = starting_team::first_greeting(chief, founder, None);
+    let hears = || {
+        let channel = starting_team::ONBOARDING.room.to_owned();
+        let place = harness::Place::Channel { channel }.key();
+        files_answer(&chain);
+        let agent = chief;
+        asked(&chain, harness::ask::ThreadAt { agent, place })
+    };
+    assert!(hears().is_none(), "chief's first words ask it nothing");
+    let room = conversations::Resource::new(chat::PROGRAM, "room", starting_team::ONBOARDING.room);
+    let asks = conversations::Op::Post {
+        at: conversations::Address::of(room),
+        message_id: "asks".into(),
+        blocks: conversations::parse_message("A page for our bookings, please."),
+        in_timeline: false,
+    };
     chain
-        .submit(by_founder, conversations::PROGRAM, &greeting)
+        .submit(by_founder, conversations::PROGRAM, &asks)
         .unwrap();
-    let channel = starting_team::ONBOARDING.room.to_owned();
-    let place = harness::Place::Channel { channel }.key();
-    files_answer(&chain);
-    let heard = asked(
-        &chain,
-        harness::ask::ThreadAt {
-            agent: chief,
-            place,
-        },
+    assert!(
+        hears().is_some(),
+        "a message that tags nobody reaches chief"
     );
-    assert!(heard.is_some(), "chief hears it is to greet the founder");
 }
 
 fn files_answer(chain: &MockChain) {

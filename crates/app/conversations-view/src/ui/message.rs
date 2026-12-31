@@ -7,7 +7,7 @@ use view::accesskit::Action;
 use view::prelude::*;
 use view::{Div, FontStyle, FontWeight, HighlightStyle, Stateful, UnderlineStyle};
 
-use crate::message::{ChatMessage, Newest, SpanStyle, SystemLine};
+use crate::message::{ChatMessage, Comes, Newest, SpanStyle, SystemLine};
 use crate::threads_open::StripShows;
 use crate::ui::columns::{BADGE_YIELDS, CUT_TO, Head, ORIGIN_YIELDS};
 use crate::ui::reply_mark::{Replies, ThreadButton};
@@ -85,6 +85,7 @@ pub(crate) struct Seen {
     status: crate::statuses::Status,
     waits_for: Option<String>,
     arrives: bool,
+    comes: Option<Comes>,
 }
 
 #[derive(PartialEq)]
@@ -222,6 +223,7 @@ impl Seen {
             status: chat.status(pane, message, cx),
             waits_for: super::story::waits_for(chat, message),
             arrives: chat.arrives(pane, &message.id),
+            comes: chat.comes_in_turn(pane, message),
         }
     }
 }
@@ -1073,6 +1075,8 @@ pub(crate) struct Whose<'a> {
     in_thread: bool,
     /// The newest piece of its last block, while its agent writes it still.
     pub(crate) newest: Option<Newest<'a>>,
+    /// How far it is, where the message comes word by word.
+    pub(crate) comes: Option<Comes>,
     pub(crate) written: Option<u64>,
     pub(crate) is_own: bool,
     pub(crate) at_the_right: bool,
@@ -1101,6 +1105,7 @@ impl<'a> Whose<'a> {
             arrives: chat.arrives(pane, &message.id),
             in_thread: matches!(pane, Pane::Thread(_)),
             newest: message.newest(),
+            comes: chat.comes_in_turn(pane, message),
             written: message.edited_at.or(message.time),
             is_own: full::is_own(chat, message),
             at_the_right: full::is_own(chat, message),
@@ -1119,6 +1124,7 @@ impl<'a> Whose<'a> {
             arrives: false,
             in_thread: false,
             newest: None,
+            comes: None,
             written: Some(time),
             is_own: false,
             at_the_right: false,
@@ -1136,10 +1142,36 @@ impl<'a> Whose<'a> {
 
     pub(crate) fn at(self, block: usize, blocks: &[Block]) -> Self {
         let last = block + 1 == blocks.len();
+        let before = || crate::message::words_in(&blocks[..block]);
         Self {
             newest: self.newest.filter(|_| last),
+            comes: self.comes.map(|comes| comes.past(before())),
             ..self
         }
+    }
+
+    /// A piece of the message, which comes in its turn where the message comes word by word.
+    pub(crate) fn in_turn(
+        self,
+        id: &str,
+        piece: AnyElement,
+        cx: &mut Context<Conversation>,
+    ) -> AnyElement {
+        let Some(comes) = self.comes else {
+            return piece;
+        };
+        let place = div().id(format!("{id}-comes")).child(piece);
+        let place = match comes {
+            Comes::Turn(turn) => place.motion(crate::message::comes_at(turn)),
+            Comes::Hidden => {
+                let seen = cx.listener(|chat, _: &Bounds<Pixels>, _, cx| {
+                    chat.first_post_in_sight(cx);
+                });
+                let sight = design::lies(format!("{id}-in-sight")).on_bounds(seen);
+                place.relative().opacity(0.).child(sight)
+            }
+        };
+        place.into_any_element()
     }
 
     pub(crate) fn written_out(self) -> Self {
@@ -1167,6 +1199,7 @@ impl<'a> Whose<'a> {
             arrives: false,
             in_thread: self.in_thread,
             newest: None,
+            comes: None,
             written: row.edited_at.or(Some(row.time)),
             is_own: self.is_own,
             at_the_right: false,
@@ -1240,7 +1273,7 @@ pub(super) fn found_drawn(
             let (folds, part) = (piece.folds(), piece.part());
             let id = piece.id(key, index);
             let drawn = piece_view(chat, id.clone(), piece, whose, found, cx, theme);
-            let piece = nested(&id, depths[index], drawn);
+            let piece = whose.in_turn(&id, nested(&id, depths[index], drawn), cx);
             let drawn = Drawn { folds, part, piece };
             full::set(chat, whose.is_own, goes_on_a_list, drawn)
         })

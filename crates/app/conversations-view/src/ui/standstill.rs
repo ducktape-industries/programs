@@ -1,14 +1,13 @@
 //! The line over a pane's field while no AI account answers what is asked in it: why, and a press that
-//! opens what ends it. It keeps its room, for it stands until somebody acts.
+//! opens what ends it. It keeps its room, for it stands until somebody acts. The press comes right after
+//! the words: the far end of a pane is where a view over the whole window may float.
+use view::Stateful;
 use view::design::{Ladder, space};
 use view::prelude::*;
-use view::{Rems, Stateful};
 
 use super::{floating, full};
 use crate::standstill::{Told, told};
 use crate::{Conversation, Pane};
-
-const WORDS: Rems = design::rem(160.);
 
 pub(crate) fn lines(
     chat: &Conversation,
@@ -71,6 +70,6 @@ fn line(
         .flex_wrap()
         .items_center()
         .gap(space::SM)
-        .child(div().flex_1().flex_basis(WORDS).min_w_0().child(said))
+        .child(div().min_w_0().child(said))
         .children(step)
 }

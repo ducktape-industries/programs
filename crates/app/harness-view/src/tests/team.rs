@@ -42,7 +42,7 @@ fn takes(cx: &TestAppContext) {
     cx.host()
         .handle::<Submit<Ownership>>(|_| Ok(applied(Vec::new())));
     cx.host()
-        .handle::<Submit<starting_team::Greeted>>(|_| Ok(applied(Vec::new())));
+        .handle::<Submit<harness_contract::Contract>>(|_| Ok(applied(Vec::new())));
 }
 
 fn put(cx: &TestAppContext) -> String {
@@ -54,6 +54,17 @@ fn put(cx: &TestAppContext) -> String {
         other => panic!("the team's files go up as bytes: {other:?}"),
     });
     texts.collect()
+}
+
+fn spoken(cx: &TestAppContext) -> Vec<(u64, String)> {
+    cx.host()
+        .requests::<Submit<harness_contract::Contract>>()
+        .into_iter()
+        .filter_map(|op| match op {
+            harness_contract::Op::SpeakFor { agent, text, .. } => Some((agent, text)),
+            _ => None,
+        })
+        .collect()
 }
 
 fn made(cx: &TestAppContext, language: &str) {
@@ -69,19 +80,30 @@ fn made(cx: &TestAppContext, language: &str) {
     let members = starting_team::ONBOARDING.members.iter();
     let members: Vec<&str> = members.map(|member| member.name).collect();
     assert_eq!(created, members);
-    assert_eq!(cx.host().requests::<OpBulk>().len(), 1, "one confirm");
+    let sent = cx.host().requests::<OpBulk>();
+    let [steps] = sent.as_slice() else {
+        panic!("one confirm")
+    };
+    let mut for_agents = steps
+        .iter()
+        .filter(|step| step.target == harness_contract::PROGRAM);
+    let speaks = for_agents.any(|step| {
+        matches!(
+            abi::decode(&step.body),
+            Ok(harness_contract::Op::SpeakFor { .. })
+        )
+    });
+    assert!(speaks, "the first words are part of the same bulk");
     let on_computers = cx.host().requests::<Submit<Halo>>();
     assert!(on_computers.is_empty(), "each member asks for itself");
     assert!(put(cx).contains("claude-listed"));
-    assert_eq!(
-        cx.host().requests::<Submit<starting_team::Greeted>>(),
-        [Speech::brought(language).saying(|| starting_team::first_greeting(CHIEF, EDDY, None))]
-    );
+    let words = Speech::brought(language).saying(|| starting_team::first_words(EDDY, None, false));
+    assert_eq!(spoken(cx), [(CHIEF, words)]);
     assert!(cx.find("team-set-up").is_none(), "back at the list");
 }
 
 #[test]
-fn an_empty_network_sets_up_the_team_as_one_bulk_and_tells_chief() {
+fn an_empty_network_sets_up_the_team_as_one_bulk_in_which_chief_speaks() {
     let (mut cx, _) = seated(without_agents(), EDDY);
     takes(&cx);
     cx.simulate_click("agents-empty-team");
@@ -355,6 +377,5 @@ fn a_refused_team_says_why_and_may_be_tried_again() {
     }
     assert!(cx.find("team-problem").is_some(), "{:?}", cx.texts());
     assert!(offers_another_try(&cx), "{:?}", cx.texts());
-    let told = cx.host().requests::<Submit<starting_team::Greeted>>();
-    assert!(told.is_empty());
+    assert!(spoken(&cx).is_empty());
 }

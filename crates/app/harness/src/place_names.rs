@@ -94,7 +94,9 @@ pub(crate) fn op(ctx: &QueryCtx, mut op: crate::Op) -> Result<crate::Op, Error> 
         | crate::Op::ClearNotes { resource } => {
             *resource = self::resource(ctx, resource.clone())?;
         }
-        crate::Op::Answered { at, .. } => *at = address(ctx, at.clone())?,
+        crate::Op::Answered { at, .. } | crate::Op::SpeakFor { at, .. } => {
+            *at = address(ctx, at.clone())?
+        }
         _ => {}
     }
     Ok(op)

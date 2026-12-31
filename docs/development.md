@@ -436,7 +436,7 @@ that takes its key or opens its page.
 Every question the procedure asks a founder must have a way on, also in a founding taken up again:
 whether it asks is read from whether an account answers, never from whether the pool holds one. Both
 `Choose`s offer `later` (`abi::founding::LATER`), the providers as their first row so it is in sight
-however many follow: the procedure then opens the first rooms, filed in the folder of the Workspace `onboarding.toml` names, and ends, with no team and no greeting;
+however many follow: the procedure then opens the first rooms, filed in the folder of the Workspace `onboarding.toml` names, and ends, with no team and no message of its lead;
 the model stays placed, so an account can be added at any time, and Agents then sets up the same team
 in one press (`crates/sdk/starting-team`, which the procedure and that page both send). Beside it, while
 the pool holds an account, `again` reads the held accounts anew. And a page or a key answered with `Chosen` moves to the
@@ -453,16 +453,23 @@ left out there, or needs a grant that computer lacks, which the procedure waits 
 workspace once the team has its accounts, rules its halo terms to those accounts and writes each
 member's tools over it in the home files names for it.
 It shows two stages, each with the things it makes listed before any is made and only ticked off after
-(`procedure.rs`): the network and its founder by name, then each agent, each room, what the founder's
-first day begins with and the lead's first message, or the same without agents and message where there is
-no team. A client shows each as it comes to be. A stage's caption says what is being done, and once the
-stage has stopped, what the founder has yet to get.
-Between the rooms and the greeting it leaves the founder a first day (`procedure/first_day.rs`), made by
+(`procedure.rs`): the network and its founder by name, then each room, what the founder's first day
+begins with and each agent, or the same without agents where there is no team. A client shows each as it comes
+to be. A stage's caption says what is being done, and once the stage has stopped, what the founder has yet
+to get.
+The bulk that makes the team has its lead say a first message in the first room. The words are written
+beforehand (`starting_team::first_words`) and posted as the lead (harness's `SpeakFor`), so no step waits for a
+model, and they stand there also while the founder's AI account can't answer: what stands in the way then
+shows in that room once the founder writes, as in every room. The team and its message land together, so a
+founding taken up again leaves one. The sidebar opens that room on the founder's first Desk
+(`crates/app/sidebar-view/src/begins.rs`), and whoever sees it for the first time sees the words come as
+if they were being written (`crates/app/conversations-view/README.md`).
+Between the rooms and the team it leaves the founder a first day (`procedure/first_day.rs`), made by
 frames they sign themselves, so all of it is theirs to delete: a shared page, first in Workspace, that lists what is
 left to set up; a folder of tutorials, each a page or a task that works on that network; and, where the pack recommends
 a network, a request for each thing over that link that needs their yes. A line of the list is ticked by a
 query its page asks of the program that knows (`first_day/pages.rs`), so no agent and no program keeps the
-list, and one more line is one more such query. The lead's greeting carries the list's link. The words are
+list, and one more line is one more such query. The first message carries the list's link. The words are
 the crate's `pack/`, in every language the founding speaks. They hold the names and rooms of
 `onboarding.toml` and the labels of the buttons they send a founder to, which tests compare with the views' own
 packs. A network whose founding began on a pack without one of
@@ -475,7 +482,7 @@ device named (`Answer::OpenedFor`), and the whole procedure runs in the first of
 lines yet, so it speaks what `pack/` brings and English otherwise. A refusal or an error that came
 from a program, the node, a provider or a crate the procedure links keeps its own words, under a sentence of
 the procedure's that says what could not be done. model words its ways in the same language
-(`WaysIn`), and the notice that calls chief to greet is worded in it (`starting_team::greeting`).
+(`WaysIn`), and chief's first message is worded in it.
 `procedure/tests/words.rs` walks every way a founding goes in each language.
 The first room is the one each person who comes later is seated in: the procedure names it to chat
 (`SetNewcomersRoom`) in the bulk that opens the rooms, unless one is named already, whichever way
@@ -490,9 +497,9 @@ with the created network's keys on resume. The client draws the procedure's stag
 requests. What the founder sends with no answer to wait for in between is one `$bulk` (`call::Batch`),
 so it lands in one block, whole or not at all, and an op takes a number an earlier one answers by
 a fill; a step sent as its own frame costs the founder a block of waiting.
-`ducktape-industries/model` reports availability and `harness` reports the greeting turn.
+`ducktape-industries/model` reports availability.
 A sign-in the node refuses and an account that does not answer are asked about again, and end nothing.
-Only a failure of the model step's own calls, of the team's folder or of the greeting requests
+Only a failure of the model step's own calls, of the first day or of the agents' folders requests
 `Recover` after genesis, so the person can try again or enter the desk. `Failed` is a stop with no bypass.
 `make wasm-founding PACKED=<dir>` adds the offers packed outside this repository (`packed`
 names the repository that builds one; the shipped catalog offers none) from their packed bodies in

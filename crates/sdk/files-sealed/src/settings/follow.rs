@@ -286,6 +286,8 @@ pub struct Shared {
     watched: Option<Watched>,
     standing: Vec<Standing>,
     folder: Option<((u64, &'static str), Standing)>,
+    /// Whether the account had no folder of them when this view first heard of it.
+    kept_none: Option<bool>,
     unanswered: Option<Task<()>>,
 }
 
@@ -342,6 +344,12 @@ impl Shared {
 
     pub fn has_joined(&self) -> bool {
         self.values.has_joined()
+    }
+
+    /// Whether no device of the account had shared any as this one opened them: what it keeps itself is
+    /// then all there is, and nobody waits for the folder it makes.
+    pub fn kept_none(&self) -> bool {
+        self.kept_none == Some(true)
     }
 
     pub fn found_at_joining(&self, field: &str) -> Option<bool> {
@@ -563,14 +571,26 @@ impl Shared {
         let stands = (shared.folder.as_ref()).is_some_and(|(at, _)| Some(*at) == wanted);
         if !stands {
             shared.folder = None;
+            shared.kept_none = None;
             if let Some((account, program)) = wanted {
                 let folder = ask::ProgramPersonalOf {
                     account,
                     program: program.to_owned(),
                 };
                 let standing = cx.watch(folder, |view: &mut V, answer, cx| {
-                    if answer.is_ok_and(|state| state != view.shared().seen) {
-                        view.shared().has_moved = true;
+                    let Ok(state) = answer else {
+                        return;
+                    };
+                    let shared = view.shared();
+                    let is_first_told = shared.kept_none.is_none();
+                    if is_first_told {
+                        shared.kept_none = Some(state.is_none());
+                    }
+                    if is_first_told && state.is_none() {
+                        cx.notify();
+                    }
+                    if state != shared.seen {
+                        shared.has_moved = true;
                         Self::kick(view, cx);
                     }
                 });

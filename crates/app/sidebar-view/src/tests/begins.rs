@@ -1,8 +1,9 @@
 //! What a Desk begins with: the rooms a newcomer was seated in stand on the first Desk they see, on a
-//! phone and on the desktop, while a Desk its person emptied or uses already is left as it is.
+//! phone and on the desktop, and a room whose first message calls them by name opens, while a Desk its
+//! person emptied or uses already is left as it is.
 use std::cell::RefCell;
 
-use messaging_trait::{Places, Query};
+use messaging_trait::{Address, Message, Places, Principal, Query, Reply, parse_message};
 use view::host::Error;
 use view::methods::{HostSession, Session, StoreChanges, WatchSlotWindows};
 
@@ -11,6 +12,9 @@ use super::phone::tap;
 use super::*;
 
 const NOTHING: &str = "Nothing on Desk yet";
+const CALLS_THEM: &str = "welcome-to-them";
+const CALLS_ANOTHER: &str = "welcome-to-somebody-else";
+const SOMEBODY_ELSE: u64 = READER + 1;
 
 type Seats = Rc<RefCell<Vec<&'static str>>>;
 
@@ -37,9 +41,43 @@ fn answers_seats(cx: &TestAppContext, seats: &Seats) {
                 let seats = seats.borrow();
                 Ok(hears(&seats[..seats.len().min(shows)]))
             }
+            Query::Messages {
+                at,
+                around: Some(0),
+                ..
+            } => Ok(Reply::Messages(page(vec![first_said(at)]))),
             other => panic!("the sidebar asked of what is said {other:?}"),
         });
     called(cx, |id| (id != "gone").then(|| format!("#{id}")));
+}
+
+/// Whom the first message of a room calls, by the room's name: nobody in one not named here.
+fn first_said(at: Address) -> Message {
+    let said = match at.resource.id.as_str() {
+        CALLS_THEM => format!("Good morning <@{READER}>"),
+        CALLS_ANOTHER => format!("Good morning <@{SOMEBODY_ELSE}>"),
+        _ => "Good morning".to_owned(),
+    };
+    Message {
+        at,
+        seq: 1,
+        blocks: parse_message(&said),
+        ..Message::by(Principal::Account(SOMEBODY_ELSE))
+    }
+}
+
+/// The app's welcome stands in the window, and no program.
+fn welcome_alone() -> SlotWindows {
+    let window = SlotWindow {
+        window: 1,
+        panes: Vec::new(),
+        front_pane: 0,
+    };
+    SlotWindows {
+        here: 1,
+        front: Some(1),
+        windows: vec![window],
+    }
 }
 
 fn seated_in(rooms: &[&'static str]) -> Seats {
@@ -91,6 +129,12 @@ impl Opened {
             .collect()
     }
 
+    fn landed_in(&self) -> Vec<String> {
+        let visited = self.cx.host().visited(LinkPlace::Here).into_iter();
+        let place = |link: String| link.rsplit_once('/').map(|(_, place)| place.to_owned());
+        visited.filter_map(place).collect()
+    }
+
     fn asked(&self) -> usize {
         let asked = self.cx.host().requests::<Asked<messaging_trait::Asked>>();
         let of_seats = |query: &&Query| {
@@ -132,6 +176,61 @@ fn a_newcomers_first_desk_holds_the_rooms_they_were_seated_in_and_a_press_opens_
         let after = first.stands(&["founders", "welcome"]);
         assert_eq!(after, [true, true], "the others stay as one opens");
     }
+}
+
+#[test]
+fn whoever_a_first_message_calls_by_name_lands_there_once() {
+    let rooms = ["general", CALLS_ANOTHER, CALLS_THEM];
+    for touch in [true, false] {
+        let seats = seated_in(&rooms);
+        let cx = TestAppContext::new();
+        network(&cx, &seats);
+        let first = Opened::in_window(cx, touch, welcome_alone());
+        assert_eq!(first.stands(&rooms), [true; 3]);
+        assert_eq!(first.landed_in(), [CALLS_THEM]);
+
+        let cx = TestAppContext::new();
+        cx.host().share_store(&first.cx.host());
+        network(&cx, &seats);
+        let again = Opened::in_window(cx, touch, welcome_alone());
+        assert!(again.landed_in().is_empty(), "{:?}", again.landed_in());
+    }
+}
+
+#[test]
+fn nobody_lands_in_a_room_whose_first_message_calls_somebody_else() {
+    let rooms = ["general", CALLS_ANOTHER];
+    for touch in [true, false] {
+        let cx = TestAppContext::new();
+        network(&cx, &seated_in(&rooms));
+        let newcomer = Opened::in_window(cx, touch, welcome_alone());
+        assert_eq!(newcomer.stands(&rooms), [true; 2]);
+        let landed = newcomer.landed_in();
+        assert!(landed.is_empty(), "{landed:?}");
+    }
+}
+
+#[test]
+fn a_program_the_person_opened_meanwhile_stays_in_front() {
+    let cx = TestAppContext::new();
+    network(&cx, &seated_in(&[CALLS_THEM]));
+    let first = Opened::on(cx, false);
+    assert_eq!(first.stands(&[CALLS_THEM]), [true]);
+    assert!(first.landed_in().is_empty(), "{:?}", first.landed_in());
+}
+
+#[test]
+fn a_room_whose_first_message_is_refused_stands_on_desk_all_the_same() {
+    let cx = TestAppContext::new();
+    network(&cx, &seated_in(&[]));
+    cx.host()
+        .handle::<Asked<messaging_trait::Asked>>(|query| match query {
+            Query::Heads { .. } => Ok(hears(&[CALLS_THEM])),
+            _ => Err(Error::new("forbidden", "not this reader's to read")),
+        });
+    let first = Opened::in_window(cx, false, welcome_alone());
+    assert_eq!(first.stands(&[CALLS_THEM]), [true]);
+    assert!(first.landed_in().is_empty(), "{:?}", first.landed_in());
 }
 
 /// Nothing opens the room for its person, so what Desk calls it as it begins is what they read.

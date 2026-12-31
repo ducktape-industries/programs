@@ -152,7 +152,7 @@ pub fn parts(network: &str) -> [Part; 2] {
     ]
 }
 
-/// Answers the list's link, which chief's greeting gives the founder.
+/// Answers the list's link, which chief's first message gives the founder.
 pub async fn leave(port: &impl Port, day: Day<'_>) -> Result<String, Refused> {
     let home = call::asked(port, CROSSPOND, crosspond_contract::ask::Home).await?;
     let no_link = || say!(no_link_names_the_network, network = day.network);

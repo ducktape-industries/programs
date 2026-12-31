@@ -600,6 +600,12 @@ pub async fn post_as(ctx: &Ctx, account: AccountNumber, post: Post) -> Result<()
     wait_as(ctx, account, &Op::Post(post)).await.map(drop)
 }
 
+/// Posts as `account`, whom the calling program runs, in the caller's own frame: a refusal undoes all
+/// the caller did and is what whoever sent the frame hears.
+pub fn say_as(ctx: &ExecCtx, account: AccountNumber, post: Post) -> Result<(), Error> {
+    call_as(ctx, account, &Op::Post(post)).map(drop)
+}
+
 /// Posts and waits for what came of it, for a caller whose act stands though it is refused.
 pub async fn posted(ctx: &Ctx, post: Post) -> Result<(), Error> {
     wait(ctx, &Op::Post(post)).await.map(drop)

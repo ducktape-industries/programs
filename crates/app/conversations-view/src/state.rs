@@ -390,6 +390,7 @@ pub struct Drawn {
     pub(crate) stood: design::Stood,
     pub(crate) newest: Option<String>,
     pub(crate) arriving: Option<Arriving>,
+    pub(crate) first_post: Option<FirstPost>,
     pub(crate) listing: Option<crate::listing::Listing>,
     pub(crate) ends: crate::listing::Ends,
     /// A line said here who is at work. Its room stays until the reader leaves, so that what they read
@@ -464,7 +465,8 @@ impl Drawn {
         (!run.expanded).then_some(*run.held.end())
     }
 
-    /// The list came to rest on these rows: whether the post that rose there left it.
+    /// The list came to rest on these rows: whether the post that came there left it. A list that hangs
+    /// from its foot and rests there names no row, and its newest is in sight.
     pub(crate) fn rested(&mut self, event: &view::ListScrollEvent) -> bool {
         let of_these_rows = self.holds_the_rows_of(event);
         if of_these_rows {
@@ -475,9 +477,12 @@ impl Drawn {
             self.short_of_rows_below = short.and_then(|short| self.still_short(short, event));
             self.stayed = std::mem::take(&mut self.stayed).heard(self.stood_at());
         }
+        let rests_at_foot = event.visible_range.start >= event.count;
         let shown = (self.keys.get(event.visible_range.clone())).unwrap_or_default();
-        let left = |post: &mut Arriving| of_these_rows && !shown.contains(&post.id);
-        self.arriving.take_if(left).is_some()
+        let left = |id: &String| of_these_rows && !rests_at_foot && !shown.contains(id);
+        let has_arrived = self.arriving.take_if(|post| left(&post.id)).is_some();
+        let has_come = self.first_post.take_if(|post| left(&post.id)).is_some();
+        has_arrived | has_come
     }
 
     fn still_short(
@@ -565,9 +570,12 @@ impl Drawn {
 
     /// A list that comes onto the screen shows every row in its place.
     pub(crate) fn stands(&mut self, cx: &App) {
-        if !self.stood.until(cx) {
+        let comes_onto_the_screen = !self.stood.until(cx);
+        if comes_onto_the_screen {
             self.arriving = None;
         }
+        let comes_back = |post: &mut FirstPost| comes_onto_the_screen && post.has_begun();
+        self.first_post.take_if(comes_back);
     }
 }
 
@@ -575,6 +583,25 @@ impl Drawn {
 pub(crate) struct Arriving {
     pub(crate) id: String,
     pub(crate) own: bool,
+}
+
+/// The only post of a room. To a reader who looked at nothing there yet it comes word by word, and its words
+/// stay drawn each by itself until the row leaves the screen, so that no line breaks anew in sight.
+#[derive(Default)]
+pub(crate) struct FirstPost {
+    pub(crate) id: String,
+    pub(crate) asking: Option<view::Task<()>>,
+    /// Whether the reader had looked at the room before this post was drawn, once the centre said. A press
+    /// on the room's row reads it through and looks at none of it, which leaves the post's notice unread.
+    pub(crate) was_looked_at: Option<bool>,
+    /// The host drew it before the reader. It plays no `enter` in the first drawing of a view.
+    pub(crate) is_in_sight: bool,
+}
+
+impl FirstPost {
+    pub(crate) fn has_begun(&self) -> bool {
+        self.is_in_sight && self.was_looked_at == Some(false)
+    }
 }
 
 /// Where a pane's list is to go, held until the row it names is in the list.

@@ -1199,6 +1199,26 @@ another network runs. The face on its card says what the newest one does, whiche
 Where that agent's story stands at the end, or its line in a frame given `at_the_end`, its own face there says it
 is at work, and every older one stays still.
 
+## The first post of a room
+
+An agent's post that is all a room holds comes word by word to a reader who looked at nothing there yet, as if it were
+written before them (`Conversation::first_post`, `comes_in_turn`). It is posted whole: the row has its full height
+from its first frame, a screen reader, a selection and a copy meet all of its words, and nothing here waits for one of them.
+The words are hidden (`Comes::Hidden`) until the host drew that frame and the app said that this reader looked at nothing in the room: a room
+is most often the first thing this view draws at all, and a host plays no `enter` in a view's first drawing. Each
+word is drawn over its own place in the line's one text (`draw_over`), a link's with the space after it so that the
+line under them goes on, and comes from faint to clear in the app's own motion, later the
+more words are before it (`comes_at`), so with reduced motion all of them stand at once. A piece that is no
+words, a card among them, comes in its turn too. What is left after six seconds comes together.
+
+Whether it was looked at is the account's to say and not this device's (`WatchReadParts`): the place was read on one of
+its devices, and no notice of it is unread still. How far it was read says less than that, since a press on the room's row
+in the sidebar reads it through before anybody saw it. It is asked once, as the post is first laid out (`settle_first_post`), whether or not anybody looks at the
+window yet, and beside what follows the reader's place, since that one sets out only once somebody looks and moves as they read. The words
+stay drawn each by itself until the row leaves the screen, whatever is posted under it: a line of them may break
+elsewhere than the text does, and so nothing moves in the reader's sight. Then the message is as any other. A person's
+post, one of several and one in a conversation that is no room stand whole.
+
 ## What a linked thing stands at
 
 A link's card says under its title how what it links stands, in place of the link: the agent at work

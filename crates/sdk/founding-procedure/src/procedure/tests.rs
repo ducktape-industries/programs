@@ -88,8 +88,7 @@ struct Chain {
     followed: Vec<release::Op>,
     installer: Option<u64>,
     decided: Vec<valset::Motion>,
-    welcome: welcome::Welcome,
-    notices: Vec<String>,
+    spoken: Vec<(conversations::Address, String)>,
     lent: Vec<u64>,
     described: bool,
     lists_itself_late: bool,
@@ -645,7 +644,6 @@ impl Fake {
                 }
                 other => panic!("model is asked {other:?}"),
             },
-            "ducktape-industries/conversations" => chain.welcome.conversations(query),
             harness::PROGRAM => match decoded(query) {
                 harness::Query::ProviderModels { provider, .. } => {
                     let items = LISTED.map(|(id, name)| harness::ProviderModel {
@@ -668,7 +666,7 @@ impl Fake {
                     let word = words.find(|word| adapter_of(word) == provider);
                     abi::encode(&harness::Reply::AccountsOf(word.map(str::to_owned)))
                 }
-                asked => chain.welcome.harness(asked),
+                other => panic!("unexpected harness query {other:?}"),
             },
             awaits::PROGRAM => abi::encode(&match decoded(query) {
                 awaits::Query::Owed {
@@ -974,13 +972,18 @@ impl Fake {
                 Vec::new()
             }
             harness::PROGRAM => match decoded::<harness::Op>(op) {
-                harness::Op::Retry { .. } => {
-                    assert_eq!(chain.welcome, welcome::Welcome::Failed);
-                    chain.welcome = welcome::Welcome::Asking;
-                    Vec::new()
-                }
                 harness::Op::ListModels { .. } => {
                     chain.owed.push(owed_harness(LISTING, HEIGHT + 1));
+                    Vec::new()
+                }
+                harness::Op::SpeakFor {
+                    agent, at, text, ..
+                } => {
+                    let mut agents = chain.agents.iter();
+                    let manager = agents.find(|(_, account, _)| *account == agent);
+                    let manager = manager.map(|(.., manager)| *manager);
+                    assert_eq!(manager, Some(FOUNDER_ACCOUNT), "harness hears nobody else");
+                    chain.spoken.push((at, text));
                     Vec::new()
                 }
                 other => panic!("unexpected harness op {other:?}"),
@@ -1057,10 +1060,6 @@ impl Fake {
             }
             "ducktape-industries/conversations" => {
                 match decoded(op) {
-                    conversations::Op::Notify { notice, .. } => {
-                        chain.notices.extend([notice.subject, notice.detail]);
-                        chain.welcome.notified(op);
-                    }
                     conversations::Op::Follow {
                         resource,
                         account: FOUNDER_ACCOUNT,
@@ -1094,7 +1093,6 @@ impl Fake {
                     other => panic!("unexpected wait for {other:?}"),
                 });
             }
-            harness::PROGRAM => chain.welcome.advance(),
             awaits::PROGRAM if after > HEIGHT => {
                 let owed = chain.owed.len();
                 chain.owed.retain(|row| row.ticket != LISTING);
@@ -1229,9 +1227,10 @@ impl Port for Fake {
                 Answer::Queried(Err(refusal))
             }
             Request::Query { program, query } => Answer::Queried(Ok(self.query(&program, &query))),
-            Request::Send { program, op } => Answer::Sent(Outcome::Applied {
-                output: self.frame(&program, &op),
-            }),
+            Request::Send { program, op } => {
+                let output = self.frame(&program, &op);
+                Answer::Sent(Outcome::Applied { output })
+            }
             Request::Written { program, after } => Answer::Written(self.written(&program, after)),
             Request::Read { path, .. } => {
                 assert_eq!(path, valset::web::FILE);
@@ -1282,12 +1281,6 @@ fn ops(fake: &Fake, program: &str) -> Vec<String> {
     of.cloned().collect()
 }
 
-fn calls_to_chief(fake: &Fake) -> usize {
-    let sent = fake.sent.borrow();
-    let call = "ducktape-industries/conversations Notify";
-    sent.iter().filter(|sent| *sent == call).count()
-}
-
 fn titles(steps: &[Step]) -> Vec<String> {
     let parts = steps.iter().flat_map(|step| &step.parts);
     parts.map(|part| part.title.clone()).collect()
@@ -1332,18 +1325,13 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     assert_eq!(stages, ["Making your network", "Making your team"]);
     assert!(shown.iter().all(|step| step.progress == Progress::Done));
     assert_eq!(titles(&shown[..1]), ["pond", "Ada"]);
-    let greeting = "chief's first message".to_owned();
     let agents = super::team::names().into_iter().map(str::to_owned);
-    let made: Vec<String> = agents
-        .chain(super::team::rooms())
-        .chain(left_to_begin_with())
-        .chain([greeting])
-        .collect();
+    let rooms = super::team::rooms().into_iter();
+    let made: Vec<String> = rooms.chain(left_to_begin_with()).chain(agents).collect();
     assert_eq!(titles(&shown[1..]), made);
     let (agents, rooms) = (super::team::names(), super::team::rooms());
-    let whose = agents.iter().map(|_| "agent");
-    let whose = whose.chain(rooms.iter().map(|_| "room"));
-    let whose: Vec<_> = whose.chain(["page", "folder", "message"]).collect();
+    let whose = rooms.iter().map(|_| "room").chain(["page", "folder"]);
+    let whose: Vec<_> = whose.chain(agents.iter().map(|_| "agent")).collect();
     assert_eq!(kinds(&shown[..1]), ["network", "person"]);
     assert_eq!(kinds(&shown[1..]), whose);
     let mut every_part = shown.iter().flat_map(|step| &step.parts);
@@ -1365,10 +1353,6 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     let sent = fake.sent.borrow().clone();
     let first = ["identity CreateAgent", "halo Claim", "identity AddKey"];
     assert_eq!(&sent[..3], first);
-    assert_eq!(
-        sent.last().map(String::as_str),
-        Some("ducktape-industries/conversations Notify")
-    );
     assert!(
         fake.chain
             .borrow()
@@ -1631,7 +1615,7 @@ fn a_network_with_no_model_account_signs_one_in_with_a_key_and_goes_on() {
             "ducktape-industries/model AskUsage"
         ]
     );
-    assert_eq!(fake.chain.borrow().welcome, welcome::Welcome::Posted);
+    assert_eq!(fake.chain.borrow().spoken.len(), 1);
 }
 
 #[test]
@@ -1678,7 +1662,10 @@ fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_t
         Some(super::team::room())
     );
     assert!(ops(&fake, model::PROGRAM).is_empty());
-    assert!(fake.chain.borrow().notices.is_empty(), "nobody is called");
+    assert!(
+        fake.chain.borrow().spoken.is_empty(),
+        "nobody is there to speak"
+    );
     let chain = fake.chain.borrow();
     let team = super::team::names();
     let of_team = |(name, ..): &(String, u64, u64)| team.contains(&name.as_str());
@@ -2066,7 +2053,10 @@ fn a_full_pool_says_when_it_resets_and_is_tried_again_where_it_is_asked() {
     assert_eq!(asked.len(), 2);
     let resets = |input: &Input| input.caption.contains("1970-01-01 00:01:00 UTC");
     assert!(asked.iter().all(resets));
-    assert!(fake.chain.borrow().notices.is_empty(), "nobody is called");
+    assert!(
+        fake.chain.borrow().spoken.is_empty(),
+        "nobody is there to speak"
+    );
     assert_eq!(
         ops(&fake, model::PROGRAM),
         ["ducktape-industries/model AskUsage"; 2]
@@ -2206,6 +2196,6 @@ fn a_limit_that_has_reset_is_read_again_by_retry_and_by_trying_again() {
             ops(&fake, model::PROGRAM),
             ["ducktape-industries/model AskUsage"]
         );
-        assert_eq!(fake.chain.borrow().welcome, welcome::Welcome::Posted);
+        assert_eq!(fake.chain.borrow().spoken.len(), 1);
     }
 }

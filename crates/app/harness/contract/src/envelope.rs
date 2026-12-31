@@ -105,7 +105,8 @@ pub struct Spot {
     pub label: Option<::resource_trait::Label>,
 }
 
-/// The message a notice names.
+/// The message a notice names, or words of the agent's own that a message answers and that none of its
+/// conversations wrote.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Named {
     pub author: Principal,

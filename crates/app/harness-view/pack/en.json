@@ -623,7 +623,6 @@
     "talk": "Talk",
     "talks_in": "Talks in",
     "team": "the team",
-    "team_is_set_up_but": "The team is set up, but {name} was not told: {problem} Say hello to it in #{room}.",
     "text_sources_from": "{text}\n\nSources: {from}",
     "that_place": "that place",
     "the_last_24_hours": "The last 24 hours",

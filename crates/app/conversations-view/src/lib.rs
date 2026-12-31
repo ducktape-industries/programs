@@ -221,6 +221,7 @@ impl Conversation {
         self.settle_selecting(cx);
         self.settle_card(cx);
         self.lay_panes(cx);
+        self.settle_first_post(cx);
         self.settle_rows(cx);
     }
 }

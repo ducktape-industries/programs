@@ -1,15 +1,21 @@
-//! What Desk begins with. While no row has ever stood on it, the places whose conversations its
-//! person already follows go on it, so a newcomer finds the rooms the network seated them in: as many
-//! as the window shows, in one write, each a row like any other from then on. A Desk its person
-//! emptied held rows before, so it stays as they left it.
-use futures::future::try_join_all;
+//! What Desk begins with: the places whose conversations its person already follows, on a Desk no row
+//! ever stood on. The first whose first message calls that person by name opens as well, which the app
+//! lets it do only while it greets them, so whoever founded the network begins where its lead does.
+use futures::future::{try_join, try_join_all};
 use messaging_trait::{Address, PageRequest, Places};
 use notifier_trait::Filed;
+use view::host::unanswered;
 use view::prelude::*;
 
 use crate::involved::label_of;
 use crate::sharing::{APP_ROW, ROW};
 use crate::{Sidebar, fits};
+
+#[derive(PartialEq)]
+pub(crate) struct Followed {
+    place: Filed,
+    begins_by_calling_them: bool,
+}
 
 impl Sidebar {
     fn desk_never_held_a_row(&self) -> bool {
@@ -22,8 +28,9 @@ impl Sidebar {
     }
 
     pub(crate) fn begin_desk(&mut self, cx: &mut Context<Self>) {
-        let is_beginning =
-            self.files_notices() & !self.waits_for_its_desk() & self.desk_never_held_a_row();
+        let has_heard_the_account = self.shared.settled() | self.shared.kept_none();
+        let is_told = has_heard_the_account & !self.waits_for_its_desk();
+        let is_beginning = self.files_rows() & is_told & self.desk_never_held_a_row();
         if !is_beginning {
             self.begins = Reread::default();
             return;
@@ -57,28 +64,74 @@ impl Sidebar {
         if !self.desk_never_held_a_row() {
             return;
         }
-        let writes = self.desk.rows.begun(places);
-        self.write_filed(writes, cx);
+        let where_they_are_welcomed = places
+            .iter()
+            .find(|followed| followed.begins_by_calling_them);
+        let opens = where_they_are_welcomed
+            .and_then(|followed| self.listed_link(&followed.place.program, &followed.place.item));
+        let places: Vec<Filed> = (places.iter())
+            .map(|followed| followed.place.clone())
+            .collect();
+        let writes = self.desk.rows.begun(&places);
+        let begins = self.write_filed(writes, cx);
+        if begins & opens.is_some() & !self.shows_a_program() {
+            self.open(opens, cx);
+        }
+    }
+
+    fn shows_a_program(&self) -> bool {
+        let mut windows = self.slot.windows.windows.iter();
+        windows.any(|window| !window.panes.is_empty())
     }
 }
 
-async fn followed_by(host: Host, account: u64, shows: u32) -> Result<Vec<Filed>, Error> {
+async fn followed_by(host: Host, account: u64, shows: u32) -> Result<Vec<Followed>, Error> {
     let asked = messaging_trait::ask::Heads {
         of: Places::HeardBy(account),
         page: PageRequest::first(shows.into()),
     };
-    let followed = host.query(asked).await?.items;
-    let places = followed.iter().filter_map(|head| Some(head.read()?.at));
-    let filed = try_join_all(places.map(|at| filed(&host, at))).await?;
-    Ok(filed.into_iter().flatten().collect())
+    let heads = host.query(asked).await?.items;
+    let places = heads.iter().filter_map(|head| Some(head.read()?.at));
+    let followed = try_join_all(places.map(|at| followed(&host, at, account))).await?;
+    Ok(followed.into_iter().flatten().collect())
 }
 
-async fn filed(host: &Host, at: Address) -> Result<Option<Filed>, Error> {
-    let label = label_of(host, &at).await?;
-    Ok(label.map(|label| Filed {
-        program: at.resource.program,
-        item: label.path.join("/"),
-        title: label.title,
-        conversation: None,
+async fn followed(host: &Host, at: Address, account: u64) -> Result<Option<Followed>, Error> {
+    let (label, begins_by_calling_them) =
+        try_join(label_of(host, &at), begins_by_calling(host, &at, account)).await?;
+    Ok(label.map(|label| Followed {
+        place: Filed {
+            program: at.resource.program,
+            item: label.path.join("/"),
+            title: label.title,
+            conversation: None,
+        },
+        begins_by_calling_them,
     }))
+}
+
+async fn begins_by_calling(host: &Host, at: &Address, account: u64) -> Result<bool, Error> {
+    let first = messaging_trait::ask::Messages {
+        at: at.clone(),
+        around: Some(0),
+        reader: Some(account),
+        page: PageRequest::first(1),
+    };
+    match host.query(first).await {
+        Ok(said) => {
+            let first = said.items.first();
+            let mut called = first
+                .into_iter()
+                .flat_map(|first| messaging_trait::mentioned(&first.blocks));
+            Ok(called.any(|called| called == account))
+        }
+        Err(unread) if unanswered(&unread) => Err(unread),
+        Err(refused) => {
+            let place = messaging_trait::link::path(at, None).join("/");
+            host.log(format!(
+                "Sidebar: what {place} begins with refused: {refused}"
+            ));
+            Ok(false)
+        }
+    }
 }

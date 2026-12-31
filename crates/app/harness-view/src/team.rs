@@ -1,13 +1,13 @@
 //! Setting up the team a new network starts with, on one whose harness runs no agent: what its
 //! members answer with, picked as any agent's is, then starting-team's plan as one `op.bulk` the
-//! reader confirms once, and chief told once it has landed, in the language the reader reads. What the
-//! plan rests on is read while the page stands, so the press waits for nothing but its files on their way.
+//! reader confirms once, chief's first message in it in the language the reader reads. What the plan
+//! rests on is read while the page stands, so the press waits for nothing but its files on their way.
 use std::rc::Rc;
 
 use harness_contract::Thinking;
 use serde::{Deserialize, Serialize};
 use starting_team::{Ground, Model, Plan, Reader};
-use view::methods::{BlobBody, BulkFill, BulkStep, NewBlob, PutBlobs, decode};
+use view::methods::{BlobBody, BulkFill, BulkStep, NewBlob, PutBlobs};
 use view::prelude::*;
 
 use crate::sends::{self, Sent, Undone};
@@ -71,7 +71,7 @@ fn said(refusal: Error) -> String {
     design::sentence(&refusal)
 }
 
-async fn bundle(host: &Host, plan: &Plan) -> Result<Vec<BulkStep>, String> {
+async fn bundle(host: &Host, plan: &Plan, words: &str) -> Result<Vec<BulkStep>, String> {
     let of_kind = |kind: &'static str| {
         move |bytes| NewBlob {
             kind: kind.to_owned(),
@@ -87,7 +87,7 @@ async fn bundle(host: &Host, plan: &Plan) -> Result<Vec<BulkStep>, String> {
     let held = host.put(PutBlobs { blobs }).await.map_err(said)?;
     let mut held = held.into_iter().map(abi::BlobId::Sha256);
     let chunks = held.by_ref().take(written).collect();
-    let steps = plan.steps(chunks, held.collect())?;
+    let steps = plan.steps(chunks, held.collect(), words)?;
     Ok(steps.into_iter().map(sent).collect())
 }
 
@@ -104,16 +104,10 @@ fn sent(step: abi::bulk::Step) -> BulkStep {
     }
 }
 
-type Made = Vec<(&'static str, u64)>;
-
-async fn set_up(host: &Host, plan: Plan) -> Result<Made, Undone> {
-    let steps = bundle(host, &plan).await?;
-    let outputs = sends::output(
-        sends::steps(host, steps).await,
-        say!(look_for_chief_among_agents),
-    )?;
-    let outputs: Vec<Vec<u8>> = decode(&outputs)?;
-    Ok(starting_team::made(&outputs)?)
+async fn set_up(host: &Host, plan: Plan, words: String) -> Result<(), Undone> {
+    let steps = bundle(host, &plan, &words).await?;
+    let sent = sends::steps(host, steps).await;
+    sends::output(sent, say!(look_for_chief_among_agents)).map(drop)
 }
 
 impl Agents {
@@ -214,25 +208,20 @@ impl Agents {
         });
         self.team.sending = Some(sent.clone());
         let host = cx.host();
-        let work = async move { set_up(&host, plan).await };
+        let words = starting_team::first_words(founder, None, false);
+        let work = async move { set_up(&host, plan, words).await };
         cx.hear(work, move |view, made, cx| {
-            view.team_answered(&sent, made, founder, cx);
+            view.team_answered(&sent, made, cx);
         })
         .detach();
         cx.notify();
     }
 
-    fn team_answered(
-        &mut self,
-        sent: &Rc<Sent>,
-        made: Result<Made, Undone>,
-        founder: u64,
-        cx: &mut Context<Self>,
-    ) {
+    fn team_answered(&mut self, sent: &Rc<Sent>, made: Result<(), Undone>, cx: &mut Context<Self>) {
         let is_open = sends::ends(&mut self.team.sending, sent);
         let is_in_sight = is_open && self.screen == sent.from;
         match made {
-            Ok(made) => {
+            Ok(()) => {
                 if is_open {
                     self.team = State::default();
                 }
@@ -240,7 +229,6 @@ impl Agents {
                     self.visits.replaces();
                     self.go(Screen::List, cx);
                 }
-                self.greet(&made, founder, cx);
             }
             Err(undone) => {
                 let why = undone.why();
@@ -254,22 +242,5 @@ impl Agents {
             }
         }
         cx.notify();
-    }
-
-    fn greet(&mut self, made: &[(&'static str, u64)], founder: u64, cx: &mut Context<Self>) {
-        let Some(&(name, chief)) = made.first() else {
-            return;
-        };
-        let greeting = starting_team::first_greeting(chief, founder, None);
-        let host = cx.host();
-        let told = async move { sends::op::<starting_team::Greeted>(&host, greeting).await };
-        cx.hear(told, move |view, told, cx| {
-            if let Err(Undone::Because(problem)) = told {
-                let room = starting_team::ONBOARDING.room;
-                view.notice = Some(say!(team_is_set_up_but, name, problem, room));
-                cx.notify();
-            }
-        })
-        .detach();
     }
 }

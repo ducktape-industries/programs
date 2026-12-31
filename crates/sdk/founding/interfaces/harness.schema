@@ -7892,6 +7892,11 @@
               "Op__ClearNotes"
             ],
             [
+              118,
+              "SpeakFor",
+              "Op__SpeakFor"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -8858,6 +8863,33 @@
               ],
               [
                 "source",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SpeakFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "text",
                 "String"
               ]
             ]

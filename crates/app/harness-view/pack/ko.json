@@ -2659,10 +2659,6 @@
     "the team",
     "팀"
   ],
-  "team_is_set_up_but": [
-    "The team is set up, but {name} was not told: {problem} Say hello to it in #{room}.",
-    "팀을 꾸렸지만 {name}에게 알리지 못했습니다: {problem} #{room}에서 인사를 건네 보세요."
-  ],
   "text_sources_from": [
     "{text}\n\nSources: {from}",
     "{text}\n\n출처: {from}"

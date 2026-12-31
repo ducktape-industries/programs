@@ -62,7 +62,6 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use files_sealed::settings::{Seat, Shared};
 use futures::future::join_all;
 use futures::join;
-use notifier_trait::Filed;
 use serde::{Deserialize, Serialize};
 use view::accounts::Accounts;
 use view::labels::{Glances, Labels, Things};
@@ -145,7 +144,7 @@ pub struct Sidebar {
     #[serde(skip)]
     notices: Notices,
     #[serde(skip)]
-    begins: Reread<Vec<Filed>>,
+    begins: Reread<Vec<begins::Followed>>,
     #[serde(skip)]
     involved: involved::Involved,
     #[serde(skip)]

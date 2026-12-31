@@ -1,6 +1,6 @@
 //! A new post rises into its place once, the reader's own from the composer and another's a little,
 //! and what already stood in the list stands.
-use super::threads::list_shows;
+use super::threads::{list_hangs_at_its_foot, list_shows};
 use super::writing::{opened_at, post_at};
 use super::*;
 use conversations::frame::Given;
@@ -65,6 +65,8 @@ fn a_post_that_comes_while_its_list_shows_rises_once() {
         comes(&mut cx, &talk, row(4, 8, "a fourth"));
         assert_eq!(rises(&cx, "m4"), Some(8.));
         assert_eq!(rises(&cx, "m3"), None, "what stood stands");
+        list_hangs_at_its_foot(&mut cx, "chat-timeline");
+        assert_eq!(rises(&cx, "m4"), Some(8.), "it is at the foot");
         comes(&mut cx, &talk, row(5, 8, "a fifth"));
         assert_eq!(rises(&cx, "m5"), Some(8.));
         assert_eq!(rises(&cx, "m4"), None, "it has arrived");

@@ -1,7 +1,6 @@
 //! Whatever way a founding goes, each word its founder reads is in their language: Korean for who
 //! reads Korean, English for everyone else. What came from elsewhere stands under a sentence of theirs.
 
-use super::welcome::Welcome;
 use super::*;
 use crate::procedure::team;
 
@@ -13,12 +12,6 @@ fn unpooled(said: Vec<Reply>) -> Fake {
         said: RefCell::new(said.into()),
         ..Fake::default()
     }
-}
-
-fn welcomed(welcome: Welcome) -> Fake {
-    let fake = Fake::default();
-    fake.chain.borrow_mut().welcome = welcome;
-    fake
 }
 
 fn foundings() -> Vec<Fake> {
@@ -65,9 +58,6 @@ fn foundings() -> Vec<Fake> {
             declines: Some("valset"),
             ..Fake::default()
         },
-        welcomed(Welcome::Failed),
-        welcomed(Welcome::Silent),
-        welcomed(Welcome::Closed),
     ]
 }
 
@@ -92,7 +82,11 @@ fn every_word(fake: &Fake) -> Vec<String> {
             words.extend(rows.flat_map(|row| [row.title, row.caption]));
         }
     }
-    words.append(&mut fake.chain.borrow_mut().notices);
+    for (_, text) in fake.chain.borrow_mut().spoken.drain(..) {
+        let is_a_link = |line: &&str| line.starts_with("duck://");
+        let lines = text.lines().filter(|line| !is_a_link(line));
+        words.extend(lines.map(str::to_owned));
+    }
     words.retain(|text| !text.is_empty() && !a_name(text));
     words
 }
@@ -125,11 +119,6 @@ fn what_a_provider_or_a_program_said_is_kept_under_a_korean_sentence() {
         language: "ko",
         ..fake
     };
-    let failed = korean(welcomed(Welcome::Failed));
-    assert_eq!(
-        run(&failed, new()).unwrap_err(),
-        "AI의 답을 받지 못했습니다: No model account available"
-    );
     let declined = korean(Fake {
         declines: Some("valset"),
         ..Fake::default()

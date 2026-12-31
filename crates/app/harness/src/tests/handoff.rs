@@ -6,9 +6,11 @@ fn posts(chain: &MockChain, thread: u64) -> Vec<String> {
         .into_iter()
         .chain(held(chain, thread))
         .filter_map(|body| match body {
-            body if body.heard_input() => Some(body.text()),
+            Body::Heard { items } => Some(items),
             _ => None,
         })
+        .flatten()
+        .map(|item| item.envelope.text)
         .collect()
 }
 

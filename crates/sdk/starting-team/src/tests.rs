@@ -12,7 +12,9 @@ use crate::sentences::PACK;
 
 const CHIEF: u64 = 20;
 const TEAM: u64 = 7;
+const FOUNDER: u64 = 4;
 const PICTURES: u8 = 100;
+const WORDS: &str = "Hi, I'm chief.";
 
 fn planned() -> Plan {
     let model = Model {
@@ -52,8 +54,8 @@ fn steps(plan: &Plan) -> Vec<Step> {
         ids.collect()
     };
     let pictures = ids(pictures().len(), PICTURES);
-    plan.steps(ids(chunks(&plan.files).len(), 0), pictures)
-        .unwrap()
+    let chunks = ids(chunks(&plan.files).len(), 0);
+    plan.steps(chunks, pictures, WORDS).unwrap()
 }
 
 fn run(steps: &[Step]) -> Vec<(String, Vec<u8>)> {
@@ -76,9 +78,6 @@ fn run(steps: &[Step]) -> Vec<(String, Vec<u8>)> {
         outputs.push(output);
         ran.push((step.target.clone(), payload));
     }
-    let team = made(&outputs).unwrap();
-    assert_eq!(team[0], ("chief", CHIEF));
-    assert_eq!(team.len(), ONBOARDING.members.len());
     ran
 }
 
@@ -156,8 +155,6 @@ fn every_file_of_the_team_is_chiefs_to_write() {
     assert_eq!(linked, guarded.map(|key| (key, TEAM)).collect::<Vec<_>>());
 }
 
-// harness reads `listen` as a turn of the agent begins, so a room is heard from its first message on
-// only by the one the founding greets
 #[test]
 fn the_first_rooms_reach_chief_and_nobody_else_listens() {
     let plan = planned();
@@ -266,38 +263,69 @@ fn a_file_first_written_on_a_resume_is_chiefs_to_write_too() {
     assert_eq!(linked, [relinked(&unguarded[0], TEAM)]);
 }
 
+const LIST: &str = "duck://studio-0f3a5c7e/@ducktape-industries/pages/1";
+
+fn says(languages: &[&str], list: Option<&str>, builds: bool) -> String {
+    let languages: Vec<String> = languages.iter().map(|tag| (*tag).to_owned()).collect();
+    let words = || first_words(FOUNDER, list.map(str::to_owned), builds);
+    PACK.speech(&languages).saying(words)
+}
+
 #[test]
-fn chief_is_called_in_the_language_its_founder_reads_and_in_english_otherwise() {
-    let notice = |languages: &[&str]| {
-        let languages: Vec<String> = languages.iter().map(|tag| (*tag).to_owned()).collect();
-        let called = PACK
-            .speech(&languages)
-            .saying(|| first_greeting(CHIEF, 4, None));
-        let conversations_contract::Op::Notify {
-            message_id,
-            notice,
-            text,
-            ..
-        } = called
-        else {
-            panic!("a greeting is a notice");
-        };
-        assert_eq!(message_id, "founded-4");
-        assert_eq!(text, Some(format!("<@{CHIEF}>")));
-        (notice.subject, notice.detail)
+fn chief_says_its_first_words_before_it_manages_itself() {
+    let ran = run(&steps(&planned()));
+    let said: Vec<harness_contract::Op> = ops(&ran, harness_contract::PROGRAM);
+    let [harness_contract::Op::SpeakFor { agent, text, .. }] = said.as_slice() else {
+        panic!("chief is had to speak once: {said:?}");
     };
-    let english = notice(&[]);
-    assert_eq!(
-        english,
-        (
-            "This network's team was just set up".to_owned(),
-            "Nobody has asked it for anything yet.".to_owned()
-        )
+    assert_eq!((*agent, text.as_str()), (CHIEF, WORDS));
+    let speaks = ran
+        .iter()
+        .position(|(program, _)| program == harness_contract::PROGRAM);
+    let after = &ran[speaks.unwrap() + 1..];
+    let handed: Vec<identity::Op> = ops(after, identity::PROGRAM);
+    assert_eq!((after.len(), handed.len()), (3, 3));
+    assert!(matches!(
+        handed.last(),
+        Some(identity::Op::SetManager { account, manager }) if account == manager
+    ));
+}
+
+#[test]
+fn chief_first_speaks_in_the_language_its_founder_reads_and_in_english_otherwise() {
+    let english = says(&[], None, true);
+    assert!(english.starts_with("Hi <@4>, I'm chief"), "{english}");
+    assert_eq!(says(&["ja", "en"], None, true), english);
+    let korean = says(&["ko-KR", "en"], None, true);
+    assert!(
+        korean.starts_with("안녕하세요, <@4>님. chief입니다."),
+        "{korean}"
     );
-    assert_eq!(notice(&["ja", "en"]), english);
-    let (subject, detail) = notice(&["ko-KR", "en"]);
-    assert_eq!(subject, "이 네트워크의 팀이 방금 만들어졌습니다");
-    assert!(detail.ends_with("한국어를 읽습니다."), "{detail}");
+    assert!(
+        english.contains("what do you do, and what do you use"),
+        "{english}"
+    );
+    assert_eq!(korean.lines().count(), english.lines().count());
+}
+
+#[test]
+fn chiefs_first_words_give_the_list_and_an_app_to_make_only_where_there_is_one() {
+    let whole = says(&[], Some(LIST), true);
+    assert_eq!(whole.lines().filter(|line| *line == LIST).count(), 1);
+    assert!(whole.contains("\n2. a small app of your own"), "{whole}");
+    let bare = says(&[], None, false);
+    assert!(!bare.contains("a short list"), "{bare}");
+    assert!(!bare.contains("app"), "{bare}");
+    assert!(bare.contains("\n2. a channel for a friend"), "{bare}");
+}
+
+#[test]
+fn chiefs_first_words_name_the_whole_team_and_call_its_founder_alone() {
+    let text = says(&[], None, true);
+    for member in ONBOARDING.members {
+        assert!(text.contains(member.name), "{}", member.name);
+    }
+    assert_eq!(text.matches('@').count(), 1, "{text}");
 }
 
 fn set_in(languages: &[String], plan: &Plan) -> Vec<triggers_contract::Terms> {

@@ -141,6 +141,8 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   `Shared::open` was last given are read, whether or not any of them moved. `shared_settled` says
   a pass ended with nothing left to read, so what stands is as new as the account's
   (`Shared::settled`, false again at each `Shared::open`); a node that did not answer settles nothing.
+  An account that had shared nothing as this device opened its settings says so before that
+  (`Shared::kept_none`), while this device still makes the folder: what is kept here is then all there is.
   Such a pass is made again at the blocks a node then tells (`view::AskAgain`), until one is answered,
   so a view that follows shared settings declares `Capability::Chain`. A pass draws the view again
   only where it moved a value or something the view can ask of `Shared`; a hook that moves what the

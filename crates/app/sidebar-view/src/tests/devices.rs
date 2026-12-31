@@ -8,8 +8,8 @@ use notifications_trait::{Notice, Strength};
 use notifier_trait::Kind;
 use rig::Network;
 use view::methods::{
-    Choice, Choices, HostRandom, HostSession, TakeChoices, WatchSlotChoices, WatchSlotUnread,
-    WatchSlotWindows,
+    Choice, Choices, HostRandom, HostSession, Submit, TakeChoices, WatchSlotChoices,
+    WatchSlotUnread, WatchSlotWindows,
 };
 use view::prelude::Entity;
 use view::testing::StreamSender;
@@ -58,6 +58,17 @@ impl Device {
         notices: Option<&Notices>,
         store: &TestAppContext,
     ) -> Self {
+        Self::opens_over(app, net, signer, notices, store, |_| {})
+    }
+
+    fn opens_over(
+        app: &TheApp,
+        net: &Network,
+        signer: Vec<u8>,
+        notices: Option<&Notices>,
+        store: &TestAppContext,
+        answers: impl FnOnce(&TestAppContext),
+    ) -> Self {
         net.sign_with(&signer);
         let mut cx = TestAppContext::new();
         cx.host().share_store(&store.host());
@@ -84,6 +95,7 @@ impl Device {
             takes(&taking, taken);
             Ok(())
         });
+        answers(&cx);
         let sidebar = cx.open::<Sidebar>();
         cx.run_until_parked();
         session.send(net.session());
@@ -331,6 +343,31 @@ fn tells(notices: &Notices, seq: u64, devices: &mut [&mut Device]) {
     }
 }
 
+/// The folder a device makes for its account at files takes blocks, which nobody new sits through.
+#[test]
+fn the_first_desk_of_an_account_begins_while_its_folder_is_still_being_made() {
+    use messaging_trait::{Message, Principal, Query, Reply};
+    let net = network();
+    let app = TheApp::default();
+    let store = TestAppContext::new();
+    let mut first = Device::opens_over(&app, &net, net.key_of(net.me()), None, &store, |cx| {
+        cx.host().never::<Submit<files::Files>>();
+        cx.host()
+            .handle::<Asked<messaging_trait::Asked>>(|query| match query {
+                Query::Heads { .. } => Ok(hears(&["welcome"])),
+                Query::Messages { at, .. } => Ok(Reply::Messages(page(vec![Message {
+                    at,
+                    ..Message::by(Principal::Account(READER))
+                }]))),
+                other => panic!("the sidebar asked of what is said {other:?}"),
+            });
+        called(cx, |id| Some(format!("#{id}")));
+    });
+    let has_settled = (first.cx).update(&first.sidebar, |view, _, _| view.shared.settled());
+    assert!(!has_settled);
+    assert_eq!(first.desk(), ["welcome"]);
+}
+
 #[test]
 fn a_phone_beside_a_tidied_desk_shows_that_desk_and_a_row_either_takes_off_stays_off() {
     let (net, notices) = (network(), Notices::default());
@@ -382,6 +419,9 @@ fn is_seated_in_founders(device: &mut Device) {
             of: messaging_trait::Places::HeardBy(_),
             ..
         } => Ok(hears(&["founders"])),
+        messaging_trait::Query::Messages { .. } => {
+            Ok(messaging_trait::Reply::Messages(page(Vec::new())))
+        }
         other => panic!("the sidebar asked of what is said {other:?}"),
     });
     called(&device.cx, |id| Some(format!("#{id}")));
