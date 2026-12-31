@@ -3,6 +3,7 @@
 //! asked of the agent the reader picked, its answer landing where it was asked for; the circle over
 //! every screen (`circle`); and the notifier's list and titles.
 mod circle;
+mod history;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

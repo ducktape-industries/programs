@@ -331,10 +331,10 @@ impl Quickchats {
         matches!(&*self.quickchat, Loadable::Idle | Loadable::Loading(_))
     }
 
-    fn agent_named(&self, agent: u64) -> String {
+    fn agent_named(&self, agent: u64) -> Option<String> {
         let named = self.offered.named(agent);
         let named = named.map(|listed| listed.name.clone());
-        named.or_else(|| self.answers(agent)).unwrap_or_default()
+        named.or_else(|| self.answers(agent))
     }
 
     fn asking(&self) -> &Asking {

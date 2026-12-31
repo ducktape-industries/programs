@@ -121,18 +121,20 @@ impl Quickchats {
 
     /// The agent the next question goes to: the one picked while it answers the reader, else the
     /// first listed; none until that is known.
-    pub(crate) fn chosen(&self) -> Option<u64> {
+    pub(crate) fn chosen_agent(&self) -> Option<&AskableAgent> {
         let Pick::Read(picked) = self.picked.pick else {
             return None;
         };
         let known = picked.and_then(|picked| self.offered.named(picked));
         if let Some(known) = known {
-            return Some(known.agent);
+            return Some(known);
         }
         let first = self.offered.first_page().first();
-        first
-            .filter(|_| !self.awaits_the_picked())
-            .map(|first| first.agent)
+        first.filter(|_| !self.awaits_the_picked())
+    }
+
+    pub(crate) fn chosen(&self) -> Option<u64> {
+        self.chosen_agent().map(|chosen| chosen.agent)
     }
 
     pub(crate) fn follow_offered(&mut self, cx: &mut Context<Self>) {

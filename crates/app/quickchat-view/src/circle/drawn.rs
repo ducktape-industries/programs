@@ -115,6 +115,13 @@ impl Quickchats {
             .into_any_element()
     }
 
+    fn open_label(&self, agent: Option<u64>) -> String {
+        match agent.and_then(|agent| self.agent_named(agent)) {
+            Some(name) => words::opens_on(&name),
+            None => say!(open_quickchat).to_owned(),
+        }
+    }
+
     /// The agent's picture, which a press opens the circle by and a hand drags it by, with a ground of its
     /// own where it `stands_alone`. Until it is read whom a talk that a link opened is with, it is the
     /// picture of whom a question goes to, who mostly is the same.
@@ -153,10 +160,9 @@ impl Quickchats {
                 view.press_the_circle(cx);
             }
         });
-        let name = match (self.circle.is_open, agent) {
-            (true, _) => say!(fold_quickchat).to_owned(),
-            (false, Some(agent)) => words::opens_on(&self.agent_named(agent)),
-            (false, None) => say!(open_quickchat).to_owned(),
+        let name = match self.circle.is_open {
+            true => say!(fold_quickchat).to_owned(),
+            false => self.open_label(agent),
         };
         let handle = view::resize_handle(CIRCLE, zone)
             .cursor(CursorStyle::OpenHand)
@@ -257,10 +263,9 @@ impl Quickchats {
             .items_center()
             .justify_center()
             .child(self.face(agent, rim, SMALL_FACE, look));
-        let heard = match (says.is_empty(), agent) {
-            (false, _) => says.clone(),
-            (true, Some(agent)) => words::opens_on(&self.agent_named(agent)),
-            (true, None) => say!(open_quickchat).to_owned(),
+        let heard = match says.is_empty() {
+            false => says.clone(),
+            true => self.open_label(agent),
         };
         let tone = match (opens == Front::Question) & (rim == Some(Rim::Stopped)) {
             true => theme.danger,
@@ -356,8 +361,10 @@ impl Quickchats {
         let side = ladder.control;
         let glyph = |name: &'static str| design::icon(name, ladder.icon);
         let agent = self.agent_in_front();
-        let name = agent.map(|agent| self.agent_named(agent));
-        let name = name.unwrap_or_else(|| say!(quickchat).to_owned());
+        let name = match agent {
+            Some(agent) => self.agent_named(agent),
+            None => Some(say!(quickchat).to_owned()),
+        };
         let whom = div()
             .id("quickchat-circle-whom")
             .h(side)
@@ -366,7 +373,8 @@ impl Quickchats {
             .items_center()
             .gap(space::XS)
             .font_weight(FontWeight::MEDIUM)
-            .child(div().min_w_0().truncate().child(name.clone()));
+            .child(div().min_w_0().truncate().children(name.clone()));
+        let name = name.unwrap_or_else(|| say!(quickchat).to_owned());
         let whom = match self.lists_the_agents() {
             true => self.lists_at_a_press(whom, &name, ladder, theme, cx),
             false => whom.role(Role::Label).aria_label(name),
@@ -482,8 +490,8 @@ impl Quickchats {
             .flex_col()
             .items_end()
             .children(asked);
-        let whom = self.agent_in_front().map(|agent| self.agent_named(agent));
-        let whom = whom.filter(|name| !look.ladder.touch & !name.is_empty());
+        let agent = self.agent_in_front().filter(|_| !look.ladder.touch);
+        let whom = agent.and_then(|agent| self.agent_named(agent));
         let hint = whom.map(|name| div().min_w_0().truncate().child(words::ask(&name)));
         let field = div()
             .flex_none()

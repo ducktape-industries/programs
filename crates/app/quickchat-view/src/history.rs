@@ -376,13 +376,17 @@ impl Quickchats {
         let title = shown.title().to_owned();
         let (agent, time) = (self.agent_named(shown.agent), design::clock(*time));
         let quiet = |role: Type| div().text_type(role).text_color(theme.muted);
+        let line = || quiet(ladder.secondary).truncate();
         let under = match (said, ladder.touch) {
             (Some(said), _) => {
                 let said = document::one_line(said, self.accounts.names());
                 let terms = ::words::search_terms(&self.history.sought);
-                Some(::words::from_the_word_found(&said, &terms))
+                Some(line().child(::words::from_the_word_found(&said, &terms)))
             }
-            (None, true) => Some(words::by_at(&agent, &time)),
+            (None, true) => {
+                let by = agent.as_deref().map(|name| words::by_at(name, &time));
+                Some(line().h(ladder.secondary.line_h()).children(by))
+            }
             (None, false) => None,
         };
         let words = div()
@@ -391,19 +395,23 @@ impl Quickchats {
             .flex()
             .flex_col()
             .child(div().truncate().child(title.clone()))
-            .children(under.map(|under| quiet(ladder.secondary).truncate().child(under)));
+            .children(under);
+        let label = match agent.as_deref() {
+            Some(name) => words::by(&title, name),
+            None => title,
+        };
         let aside = (!ladder.touch).then(|| {
             let agent = quiet(ladder.secondary)
                 .truncate()
                 .flex_none()
                 .max_w(NAME)
-                .child(agent.clone());
+                .children(agent);
             let time = quiet(ladder.secondary)
                 .flex_none()
                 .w(TIME)
                 .flex()
                 .justify_end()
-                .child(time.clone());
+                .child(time);
             [agent, time]
         });
         let face = Face::of(match ladder.touch {
@@ -422,7 +430,7 @@ impl Quickchats {
             .border_t_1()
             .border_color(theme.border)
             .text_type(ladder.body)
-            .aria_label(words::by(&title, &agent))
+            .aria_label(label)
             .aria_selected(self.history.walked == Some(shown.id))
             .child(face.flex_none())
             .child(words)

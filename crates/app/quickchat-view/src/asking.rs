@@ -186,8 +186,8 @@ impl Quickchats {
 
     /// Whom the question goes to, which a press changes where there is another to pick.
     fn chip(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let agent = self.chosen()?;
-        let name = self.agent_named(agent);
+        let chosen = self.chosen_agent()?;
+        let (agent, name) = (chosen.agent, chosen.name.clone());
         let face = Face::of(CHIPS_FACE as f32);
         let face = design::face(self.accounts.faces().of(agent), face, theme);
         let chip = div()
@@ -272,9 +272,9 @@ impl Quickchats {
     ) -> (Div, AnyElement) {
         let sending = self.asking().sending();
         let in_doubt = matches!(self.asking(), Asking::InDoubt { .. });
-        let chosen = self.chosen();
+        let chosen = self.chosen_agent();
         let label = match chosen {
-            Some(agent) => words::ask(&self.agent_named(agent)),
+            Some(agent) => words::ask(&agent.name),
             None => say!(ask).to_owned(),
         };
         let hint = hint.map_or_else(|| label.clone(), str::to_owned);

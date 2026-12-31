@@ -376,6 +376,24 @@ fn a_press_on_the_picture_folds_what_is_open_and_the_next_shows_it_again() {
 }
 
 #[test]
+fn the_folded_talk_names_its_agent_only_once_read() {
+    let talks = Talks::with(vec![(31, "River"), (32, "Hill")]);
+    let here = OverAll::Here { calls: 0 };
+    let mut cx = routed_where(here, TestAppContext::new(), &talks.held, "7", &[], |cx| {
+        knows(cx, &talks);
+        cx.host().never::<Asked<identity_role::Contract>>();
+        cx.open::<Quickchats>();
+    });
+    assert_eq!(said_of(&cx, WHOM), Some(words::chooses(say!(quickchat))));
+    presses(&mut cx);
+    assert_eq!(said_of(&cx, CIRCLE).as_deref(), Some(say!(open_quickchat)));
+    named(&cx);
+    cx.host().answer_held::<Asked<identity_role::Contract>>();
+    cx.run_until_parked();
+    assert_eq!(said_of(&cx, CIRCLE), Some(words::opens_on("tech")));
+}
+
+#[test]
 fn the_words_of_a_talk_have_the_keys_but_while_the_agents_are_listed() {
     let talks = Talks::two();
     let mut cx = stands(&talks, TestAppContext::new(), "7");
