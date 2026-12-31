@@ -1,6 +1,6 @@
 //! What task tells the notifications role about each task: its owner (an assignment) and its
-//! requester while it is open, both withdrawn once it finishes. Every one is told quietly: kept in
-//! the record and told nowhere, so only an explicit tag notifies the person.
+//! requester while it is open, both withdrawn once it finishes. Task reports both as quiet;
+//! the notifications role applies the recipient’s choices.
 use ::program::{Error, ExecCtx};
 use notifications_trait::{Relation, Report, Strength};
 use notifier_trait::{Actor, Object, Reason};

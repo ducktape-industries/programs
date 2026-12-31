@@ -951,11 +951,12 @@ app's dock.
   The app says the network and the account small under it, and opens the networks where it is pressed.
   What acts on the rows stays in sight under it (`.stays()`): the tabs of Desk, an op the network
   refused, and what Tidy is doing. Now and the notes scroll away with the rows.
-- Desk is the same rows and groups as on a computer, All or only the unread. A tap on a group's head
-  folds or unfolds it and one on its gear opens the group's menu on a sheet, a tap opens a row, its cross
-  takes it off and closes it, and a starred row's star unstars it. A long press offers Remove from Desk
-  even on a starred row. Its rows come in and slide as a
-  computer's do, and the notes above them say what a computer's say. All and Unread each hold rows of
+- Desk has the same rows and groups as on a computer. Unread filters All to the Desk items marked
+  unread. An empty result says nothing about the activity in Now or unread notices under the bell.
+  A tap on a group's head folds or unfolds it and one on its gear opens the group's menu on a sheet.
+  A tap opens a row, its cross takes it off and closes it, and a starred row's star unstars it. A long
+  press offers Remove from Desk even on a starred row. Its rows come in and slide as a computer's do,
+  and the notes above them say what a computer's say. All and Unread each hold rows of
   their own (`tab_of_its_own`), so a row both show is put in its place as the tab turns and crosses no
   other. Shapes stand in their place while
   they are on their way, as a computer's do.

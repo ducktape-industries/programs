@@ -92,6 +92,9 @@ fn the_phone_starts_at_desk_and_each_place_the_dock_hands_is_shown_and_told_back
     let Workspace { mut cx, .. } = phone();
     assert_eq!(told_places(&cx), ["desk"]);
     assert!(cx.has_text("Nothing on Desk yet"), "{:?}", cx.texts());
+    tap(&mut cx, "desk-tabs-1");
+    assert!(cx.has_text("Nothing on Desk yet"));
+    assert!(!cx.has_text("No items marked unread"));
     turned_to(&mut cx, "workspace");
     assert!(cx.find("filed-chat/notes").is_some(), "{:?}", cx.texts());
     turned_to(&mut cx, "resources");
@@ -204,9 +207,44 @@ fn desks_unread_tab_leaves_only_what_is_unread() {
     );
     heard.send(unread(&[]));
     cx.run_until_parked();
-    assert!(cx.has_text("Nothing unread"), "{:?}", cx.texts());
+    assert!(cx.has_text("No items marked unread"), "{:?}", cx.texts());
+    assert!(cx.has_text("Only Desk items appear here."));
     tap(&mut cx, "desk-tabs-0");
+    assert!(cx.find("desk-empty").is_none());
     assert!(cx.find(&row("notes")).is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn unread_filters_desk_items_even_while_now_shows_a_post_elsewhere() {
+    let mut cx = crate::now::tests::under_a_finger(&newest_view::testing::a_busy_network());
+    let openings = openings(&cx);
+    let heard = cx.host().stream::<view::methods::WatchSlotUnread>();
+    cx.simulate_rem_size(view::design::ROOT as f32 * 1.4);
+    for item in ["notes", "general", "orders"] {
+        openings.send(opened(0, "chat", item, &format!("#{item}")));
+    }
+    cx.run_until_parked();
+    assert!(cx.find(&row("orders")).is_some());
+    tap(&mut cx, "desk-tabs-1");
+    assert!(cx.has_text("said 121"), "{:?}", cx.texts());
+    assert!(cx.find("now-beat-3").is_some());
+    let empty = format!("{:?}", cx.node("desk-empty"));
+    assert!(empty.contains("icons/panels-top-left.svg"), "{empty}");
+    assert!(cx.has_text("No items marked unread"));
+    assert!(cx.has_text("Only Desk items appear here."));
+    heard.send(unread(&[("chat", "orders", 3)]));
+    cx.run_until_parked();
+    assert!(cx.find(&row("orders")).is_some());
+    assert!(cx.find("desk-empty").is_none());
+    cx.simulate_locale(&["ko-KR"]);
+    heard.send(unread(&[]));
+    cx.run_until_parked();
+    assert!(cx.find("now-beat-3").is_some());
+    assert!(cx.has_text("‘읽지 않음’ 표시가 없습니다"));
+    assert!(cx.has_text("데스크에 있는 항목만 보입니다."));
+    tap(&mut cx, "desk-tabs-0");
+    assert!(cx.find("desk-empty").is_none());
+    assert!(cx.find(&row("orders")).is_some());
 }
 
 #[test]

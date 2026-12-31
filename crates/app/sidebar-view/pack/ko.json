@@ -351,6 +351,10 @@
     "No device of yours could open the old one, so what only it held is gone.",
     "어느 기기에서도 이전 데스크를 열 수 없어 이전 데스크에만 있던 내용은 사라졌습니다."
   ],
+  "no_items_marked_unread": [
+    "No items marked unread",
+    "‘읽지 않음’ 표시가 없습니다"
+  ],
   "nothing_here": [
     "Nothing here",
     "비어 있습니다"
@@ -363,10 +367,6 @@
     "Nothing on Desk yet",
     "데스크가 아직 비어 있습니다"
   ],
-  "nothing_unread": [
-    "Nothing unread",
-    "모두 읽었습니다"
-  ],
   "nothing_waits_on_you_now": [
     "Nothing waits on you now",
     "답할 요청이 없습니다"
@@ -378,6 +378,10 @@
   "now_is_what_others_just": [
     "Now is what others just did. Desk is yours: what you starred, over what you opened and what you were told of.",
     "‘활동 현황’에서 다른 사람의 최근 활동을 확인하세요. ‘데스크’에는 별표를 표시한 항목이 위에, 열어 봤거나 알림을 받은 항목이 아래에 표시됩니다."
+  ],
+  "only_desk_items_appear_here": [
+    "Only Desk items appear here.",
+    "데스크에 있는 항목만 보입니다."
   ],
   "only_you_can_read_what": [
     "Only you can read what is here",
@@ -654,10 +658,6 @@
   "what_is_in_it_goes_to_ungrouped": [
     "If you delete the folder only, the pages, tasks, channels and anything else in it move to Ungrouped.",
     "폴더만 지우면 페이지, 할 일, 채널 등은 ‘분류 없음’으로 이동합니다."
-  ],
-  "what_is_new_shows_here": [
-    "What is new shows here until you read it.",
-    "새 항목은 읽을 때까지 여기에 표시됩니다."
   ],
   "what_it_is": [
     "What you opened and what was pushed to you.",

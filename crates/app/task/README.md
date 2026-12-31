@@ -445,14 +445,15 @@ Not handled: `Counts` still counts a kept task in its status; the owner may assi
 task tells the program at the `notifications` role, by its trait, who each task relates to, as object kind
 `task` and id its number: the owner as `Assignment` and the requester as the defined reason
 `requester` (`task::REQUESTER`) while the task is open, and neither once it is done or cancelled.
-Open, Assign and a Status change into or out of finished report it, so each reaches that
-account's notices (`Notices`, `LiveNotices`), the record every notifier reads, always `quiet`: a task is listed
-and dotted, and only an explicit tag raises a banner or a push. An upgrade reports, a page
-a run, the open tasks (todo, then active, then waiting, newest first in each) with an owner
-or requester that attribution holds nothing for, in one report whose actor is the task
-program itself: a relation that already held before task reported it is no account's act, so the
-stream does not read it as new. It writes no step and wakes no one, and walked again it
-reports only what is still unheld.
+Open, Assign and a Status change into or out of finished report those relations as `quiet`. By default
+an assignment adds no notification, Desk row or unread dot and sends no banner or push. The recipient
+can request assignment alerts or silence the program (attribution, `## Change what rings somebody's phone`).
+A question appears above Desk for the person whose answer the task awaits (`Asks` below), whether or
+not they own the task.
+
+On upgrade, task reports open tasks with an owner or requester, one page per run (todo, then active,
+then waiting, newest first in each). The actor is the task program itself: no account made a new
+assignment. This writes no task step. Attribution ignores reports of unchanged relations.
 
 ## At a glance
 

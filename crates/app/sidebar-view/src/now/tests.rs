@@ -42,7 +42,7 @@ fn seated(mut cx: TestAppContext, account: Option<u64>) -> TestAppContext {
     cx
 }
 
-fn under_a_finger(kept: &Kept) -> TestAppContext {
+pub(crate) fn under_a_finger(kept: &Kept) -> TestAppContext {
     let mut cx = opened(kept, Some(READER));
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);

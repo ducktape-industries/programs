@@ -519,4 +519,4 @@ async fn newest(host: Host, chain: String, reader: Option<u64>) -> Result<Vec<Di
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

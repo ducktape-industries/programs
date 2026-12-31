@@ -315,29 +315,26 @@ impl Sidebar {
             let is_known = self.desk_ready() | self.desk_rested();
             let is_read = is_known & !(none_kept & is_yet_to_come);
             let is_told = is_read | !none_kept | self.desk_stood_empty();
-            let says = match (is_told, none_kept) {
-                (false, _) => {
-                    let coming = self.rows_to_come(ladder, theme, cx);
-                    let column = column.children(coming.map(Styled::flex_none));
-                    return self.place("phone-desk", column, theme, cx);
-                }
-                (true, true) => design::empty_state(
-                    "desk-empty",
-                    "panels-top-left",
-                    say!(nothing_on_desk_yet),
-                    say!(what_you_open_in_app),
-                    ladder,
-                    theme,
-                ),
-                (true, false) => design::empty_state(
-                    "desk-empty",
-                    "bell",
-                    say!(nothing_unread),
-                    say!(what_is_new_shows_here),
-                    ladder,
-                    theme,
+            if !is_told {
+                let coming = self.rows_to_come(ladder, theme, cx);
+                let column = column.children(coming.map(Styled::flex_none));
+                return self.place("phone-desk", column, theme, cx);
+            }
+            let (title, detail) = match none_kept {
+                true => (say!(nothing_on_desk_yet), say!(what_you_open_in_app)),
+                false => (
+                    say!(no_items_marked_unread),
+                    say!(only_desk_items_appear_here),
                 ),
             };
+            let says = design::empty_state(
+                "desk-empty",
+                "panels-top-left",
+                title,
+                detail,
+                ladder,
+                theme,
+            );
             return self.place("phone-desk", column.child(says), theme, cx);
         }
         let (spots, gaps) = (desk_spots(&lines), desk_gaps(&lines));

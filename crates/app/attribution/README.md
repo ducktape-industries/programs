@@ -6,14 +6,14 @@ every device of the account reads them from there: the app shows them, and push 
 notice is never sent. It follows from an act, goes away when the act is taken back or answered, and opens the
 thing the act was about.
 
-How loudly a notice comes is decided by the program it is of. `ring` is somebody waiting right now, such as a
-call. `alert` is a banner, and a phone that lights up. `quiet` waits in the app until its person looks. The rule
-every program here follows: an act of a person or an agent that addresses someone alerts them, and whatever a
-program does by itself, or only touches them, is quiet.
+A program sets the default for each notice. `ring` is somebody waiting right now, such as a
+call. `alert` is a banner, and a phone that lights up. `quiet` keeps a record without showing a notification.
+By default, an act of a person or an agent that addresses someone alerts them. What a program does by
+itself, or what only touches them, is quiet. Each account can ask for more alerts or silence a program.
 
 ## Reach a person who is away
 
-Do the act that addresses them, where the thing is. Of what an agent can do, these reach a phone:
+Do the act that addresses them, where the thing is. Of what an agent can do, these reach a phone by default:
 
 - a message that mentions them (`<@12>` in its text), or one in a direct room with them
 - a request for them to sign, in approvals, and to its asker how it ended
@@ -24,9 +24,11 @@ Do the act that addresses them, where the thing is. Of what an agent can do, the
 - a call, which rings until it is answered: huddle's `Start` for people, speech's `Ring` for one who should talk
   with an agent by voice
 
-These do not: an answer in a thread they are in, a reaction, a message that names them without the mention, and
-all that task says, so a task given to a person or waiting on their answer lights up nothing. It stands over their
-Desk until they look. When it can't wait, post a message as well that mentions them and links the task.
+By default, replies in a thread they joined, reactions and messages that name them without a mention do not
+light up their phone. Giving them a task is quiet too: the assignment alone adds no row to Desk. They can
+ask for assignment alerts. A task waiting for their answer appears above Desk until they answer or clear
+the question, even if they silence the program.
+When it can't wait, post a message that mentions them and links the task.
 
 A phone shows the first words of the message on its lock screen, so put the reason there, and let one message do:
 each mention lights the phone again.
