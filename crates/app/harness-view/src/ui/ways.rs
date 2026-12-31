@@ -159,7 +159,7 @@ impl Way {
                 (again, Some(why))
             }
             Stands::Held(hold) => (waits(view, hold, ago), None),
-            Stands::Stopped => (told(say!(at_rest), Ink::Muted, ago), None),
+            Stands::Stopped => (told(say!(stopped), Ink::Muted, ago), None),
             Stands::Said(word, tone) => (told(word.clone(), Ink::of(*tone), ago), None),
             Stands::Answered => {
                 let ended = super::work::ended(view, lead.conversation);
@@ -215,6 +215,11 @@ impl Way {
                 let aside = say!(at_after_took, at = at(answered.at), took);
                 told(say!(answered), Ink::Plain, aside)
             }
+            How::Inactive => told(
+                say!(stopped),
+                Ink::Muted,
+                Aside::from(moved_at(row.last_time)),
+            ),
             How::Rests => {
                 let said = match row.closed {
                     true => say!(closed),
@@ -249,30 +254,31 @@ impl Way {
         let link = record.thing_of(session.id).map(String::as_str);
         let standing = link.and_then(|link| record.standings.answer(link));
         let at = |time: u64| when(record.now, time, say!(yesterday_in_text));
-        let stage = standing.map(|standing| (&standing.stage, standing.since));
-        let ago = Aside::from(session.moved);
+        let stage = standing.map(|standing| &standing.stage);
+        let how = record.listed_how(standing, session.id, session.last_time);
+        let working = record.is_at_work(session.id) || how == Some(How::Works);
+        let moved = moved_at(session.last_time);
+        let ago = Aside::from(moved);
         let failing = session.failing.as_ref();
-        let Told { said, ink, aside } = match (failing, stage) {
+        let Told { said, ink, aside } = match (failing, stage, how) {
             _ if session.closed => {
-                let last = session.moved.map(Aside::LastActive);
+                let last = moved.map(Aside::LastActive);
                 told(say!(closed), Ink::Muted, last.unwrap_or_else(|| "".into()))
             }
-            _ if record.is_at_work(session.id) => {
+            _ if working => {
                 let act = record.doing(session.id).act();
                 told(say!(working_now), Ink::Highlight, act)
             }
-            (Some(failing), _) => {
+            (Some(failing), _, _) => {
                 let last = say!(last_at_time, time = at(failing.time));
                 told(say!(failing), Ink::Danger, last)
             }
-            (None, Some((Stage::Waiting { on }, since))) => {
-                let since = say!(since_since, since = at(since));
-                waits(view, &Hold::by(on), since)
+            (_, Some(Stage::Over { word, tone }), _) => told(word.clone(), Ink::of(*tone), ago),
+            (_, _, Some(How::Waits(hold, since))) => {
+                waits(view, &hold, say!(since_since, since = at(since)))
             }
-            (None, Some((Stage::Over { word, tone }, _))) => {
-                told(word.clone(), Ink::of(*tone), ago)
-            }
-            (None, _) => told(say!(at_rest), Ink::Muted, ago),
+            (_, _, Some(How::Inactive)) => told(say!(stopped), Ink::Muted, ago),
+            _ => told(say!(at_rest), Ink::Muted, ago),
         };
         let named = link.and_then(|link| record.labels.label(link));
         let place = harness_contract::Place::of_key(&session.place);

@@ -127,7 +127,6 @@ fn owner(view: &Tasks, task: &Head) -> Turn {
         Word::Cancelled => (Stands::Cancelled, say!(cancelled)),
         Word::Waiting => return waits(view, task),
         Word::Todo => (Stands::Rests, say!(not_started)),
-        Word::Active if agent(view, task).is_some() => (Stands::Rests, say!(resting)),
         Word::Active => (Stands::Rests, say!(under_way)),
     };
     Turn {
@@ -182,12 +181,30 @@ pub(crate) fn at_the_end(view: &Tasks, task: &Head) -> AtTheEnd {
             ..AtTheEnd::default()
         };
     }
-    let sessions = view.open.sessions.as_ref();
-    let sessions = sessions.and_then(|read| read.tells(crate::sessions::Sessions::for_the_flow));
-    let Some((mut conversations, more)) = sessions else {
+    let Some(sessions) = &view.open.sessions else {
         return AtTheEnd::default();
     };
+    let flow = sessions.tells(crate::sessions::Sessions::for_the_flow);
+    let Some((mut conversations, more)) = flow else {
+        return AtTheEnd::default();
+    };
+    let id = task.id;
+    let running = view.hands().tells(move |hands| {
+        hands
+            .at(id)
+            .iter()
+            .map(|at| at.conversation)
+            .collect::<Vec<_>>()
+    });
     let first = agent(view, task).map(|agent| {
+        if task.status == Word::Active {
+            let faces = view.faces().clone();
+            let rests = match running.is_empty() {
+                true => sessions.tells(move |read| read.idle(agent, &faces)),
+                false => None,
+            };
+            return First { agent, rests };
+        }
         let turn = owner(view, task);
         let rests = in_the_flow(&turn).then(|| Rests {
             said: turn.said,
@@ -200,14 +217,7 @@ pub(crate) fn at_the_end(view: &Tasks, task: &Head) -> AtTheEnd {
         });
         First { agent, rests }
     });
-    let id = task.id;
-    conversations.extend(view.hands().tells(move |hands| {
-        hands
-            .at(id)
-            .iter()
-            .map(|at| at.conversation)
-            .collect::<Vec<_>>()
-    }));
+    conversations.extend(running);
     for wait in &task.waits {
         conversations.extend(
             at_a_wait(view, task, wait)

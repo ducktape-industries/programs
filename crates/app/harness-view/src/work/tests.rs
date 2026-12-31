@@ -1,7 +1,7 @@
 //! The shelves are laid a piece at a time: they hold what laying the whole day over would put there,
 //! and of all that is read each move stands again the pieces it may move and no other.
-use harness_contract::{Asking, WaitFor};
 use identity_role::{Kind, Known, Profile};
+use store::standings::On;
 
 use super::*;
 
@@ -11,18 +11,6 @@ const TASK: &str = "ducktape-industries/task/task/";
 
 fn at_a_task(task: u64) -> About {
     About::Resource(format!("{TASK}{task}"))
-}
-
-fn opened(conversation: u64, last_time: u64) -> BoundConversation {
-    BoundConversation {
-        conversation,
-        agent: 1 + conversation % 3,
-        asking: Asking::Idle,
-        opened: 1,
-        last_time,
-        kept: None,
-        waiting: None,
-    }
 }
 
 /// Three in four are at one of a few tasks, and the rest are what they are about themselves.
@@ -40,7 +28,10 @@ fn seat(conversation: u64, last_time: u64) -> Seat {
         about,
         link: None,
         hours: Hourly::from([(last_time / HOUR * HOUR, 1)]),
-        open: Some(opened(conversation, last_time)),
+        open: Some(OpenSeat {
+            last_time,
+            hold: None,
+        }),
     }
 }
 
@@ -146,18 +137,15 @@ impl Told {
         let held = self.seats.get_mut(&conversation);
         match (chance.of(13), held) {
             (0..=2, held) => {
-                let waiting = held.and_then(|seat| seat.open.take()?.waiting);
+                let waiting = held.and_then(|seat| seat.open.take()?.hold);
                 let mut seat = seat(conversation, last);
-                seat.open.as_mut().expect("it is open").waiting = waiting;
+                seat.open.as_mut().expect("it is open").hold = waiting;
                 self.seats.insert(conversation, seat);
             }
             (3 | 4, Some(seat)) => {
-                let on = WaitFor::Work {
-                    program: "ducktape-industries/compute".to_owned(),
-                    about: None,
-                };
+                let on = Hold::Words("compute".to_owned());
                 if let Some(open) = &mut seat.open {
-                    open.waiting = open.waiting.is_none().then_some(on);
+                    open.hold = open.hold.is_none().then_some(on);
                 }
             }
             (5, Some(seat)) => seat.open = None,
@@ -531,4 +519,26 @@ fn an_agents_day_is_counted_from_its_own_conversations_and_by_when_one_failed() 
     assert_eq!(drawn(Some(from + 2 * HOUR)), tasks(&[]));
     let gone = day(Some(from - HOUR));
     assert_eq!(gone, whole, "an hour that left the day is let go");
+}
+
+#[test]
+fn the_tasks_own_link_takes_precedence_over_a_booking() {
+    let mut seat = seat(1, NOW);
+    let stage = |stage| Standing { stage, since: NOW };
+    let standing = |seat: &Seat, owner| {
+        stood(
+            &[seat],
+            &BTreeSet::new(),
+            &BTreeMap::new(),
+            Some(&stage(owner)),
+        )
+        .0
+    };
+    assert_eq!(standing(&seat, Stage::UnderWay), Stands::Stopped);
+    let booked = Hold::Words("2026-12-31 23:15 UTC".into());
+    seat.open.as_mut().unwrap().hold = Some(booked.clone());
+    assert_eq!(standing(&seat, Stage::UnderWay), Stands::Held(booked));
+    let on = On::Link("duck://garage-0a1b2c3d/@ducktape-industries/task/3302".into());
+    let expected = Stands::Held(Hold::by(&on));
+    assert_eq!(standing(&seat, Stage::Waiting { on }), expected);
 }

@@ -1,7 +1,7 @@
 //! What the screens say agents wait for, and what its words need (`working_view::Waits`): the newest
 //! work each agent's calls started, that of the opened conversation, and what holds each drawn piece of
 //! work.
-use harness_contract::{UnderWay, WaitFor};
+use harness_contract::UnderWay;
 use store::standings::Standing;
 use view::labels::Standings;
 use view::prelude::*;
@@ -55,14 +55,6 @@ impl Agents {
 
 pub(crate) fn hold_of(work: &UnderWay) -> Hold {
     held_by_work(&work.program, work.about.as_deref())
-}
-
-/// What an open conversation rests until, which harness only ever answers as work it waits for.
-pub(crate) fn waited_for(wait: &WaitFor) -> Option<Hold> {
-    match wait {
-        WaitFor::Work { program, about } => Some(held_by_work(program, about.as_deref())),
-        _ => None,
-    }
 }
 
 fn held_by_work(program: &str, about: Option<&str>) -> Hold {

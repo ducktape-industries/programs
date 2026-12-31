@@ -379,9 +379,12 @@ pub(crate) fn waited(ctx: &QueryCtx, conversation: u64) -> Result<Option<WaitFor
             about: None,
         }));
     };
-    let row = UNDER_WAY.get(ctx, &ticket)?;
-    Ok(row.map(|row| WaitFor::Work {
+    let Some(row) = UNDER_WAY.get(ctx, &ticket)? else {
+        return Ok(None);
+    };
+    let seen = crate::sight::Sight::of(ctx).sees_waiter(&row.waiter)?;
+    Ok(Some(WaitFor::Work {
         program: row.program,
-        about: row.about,
+        about: row.about.filter(|_| seen),
     }))
 }

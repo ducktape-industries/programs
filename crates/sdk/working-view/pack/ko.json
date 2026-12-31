@@ -67,10 +67,6 @@
     "received, waiting its turn",
     "접수됨 · 순서 대기 중"
   ],
-  "resting": [
-    "Resting",
-    "쉬는 중"
-  ],
   "retrying": [
     "retrying",
     "다시 시도하는 중"
@@ -129,7 +125,7 @@
   ],
   "waiting_held": [
     "waiting {held}",
-    "{held} 기다리는 중"
+    "{held, particle, 을/를} 기다리는 중"
   ],
   "waiting_on": [
     "Waiting on",

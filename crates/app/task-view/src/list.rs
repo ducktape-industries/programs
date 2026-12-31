@@ -11,7 +11,7 @@ use view::design::{Arrivals, Press};
 use view::faces::{Faces, Worn};
 use view::labels::Labels;
 use view::prelude::*;
-use working_view::Kinds;
+use working_view::{Kinds, SaysWaits, Waits};
 
 use crate::find::Finding;
 use crate::finished::Finished;
@@ -19,6 +19,7 @@ use crate::hands::{self, AtIt, Hands};
 use crate::laid::Laid;
 use crate::panes::Panes;
 use crate::sections::Section;
+use crate::sessions;
 use crate::waits::{self, Yours};
 use crate::{PAGE, Row, Word, words};
 
@@ -120,6 +121,10 @@ pub(crate) struct List {
     #[serde(skip)]
     pub(crate) labels: Labels,
     #[serde(skip)]
+    active: HashMap<(u32, u64), Reread<Vec<agents_trait::Work>>>,
+    #[serde(skip)]
+    waits: Waits,
+    #[serde(skip)]
     pub(crate) counts: Reread<Vec<(Word, u64)>>,
     #[serde(skip)]
     pub(crate) sections: Vec<(Word, Listing)>,
@@ -147,6 +152,12 @@ pub(crate) struct List {
 pub(crate) struct Made {
     pub(crate) task: u32,
     pub(crate) brings_the_keys: bool,
+}
+
+impl SaysWaits for List {
+    fn waits(&mut self) -> &mut Waits {
+        &mut self.waits
+    }
 }
 
 impl List {
@@ -181,6 +192,8 @@ impl List {
 
     pub(crate) fn read_anew(&mut self, cx: &mut Context<Self>) {
         self.labels = Labels::default();
+        self.active.clear();
+        self.waits = Waits::default();
         self.counts = Reread::default();
         self.count(cx);
         self.sections.clear();
@@ -193,6 +206,7 @@ impl List {
 
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.show_labels(cx);
+        self.follow_active(cx);
         self.settle_yours(cx);
         self.settle_the_day(cx);
         self.lay();
@@ -258,14 +272,77 @@ impl List {
             .show(&chain, waited, PAGE, cx, |list: &mut List| &mut list.labels);
     }
 
-    fn waited_links(&self) -> Vec<String> {
+    fn follow_active(&mut self, cx: &mut Context<Self>) {
+        let Some(chain) = self.around.chain.clone() else {
+            return;
+        };
+        let active = self.listed().filter(|row| row.status == Word::Active);
+        let owners: std::collections::HashSet<_> = active
+            .filter_map(|row| {
+                let owner = row.owner?;
+                crate::whom::is_agent(self.faces.names(), owner).then_some((row.id, owner))
+            })
+            .collect();
+        self.active.retain(|key, _| owners.contains(key));
+        for key in owners {
+            if !self.active.contains_key(&key) {
+                self.follow_one(key, chain.clone(), cx);
+            }
+        }
+        let rows = self
+            .active
+            .values()
+            .filter_map(|read| read.ready())
+            .flatten();
+        let owners = working_view::session_owners(rows);
+        working_view::follow_owners(self, &chain, owners, cx);
+        let holds = self
+            .active
+            .iter()
+            .filter_map(|((_, owner), read)| {
+                self.waits.idle(*owner, read.ready()?)?.hold().cloned()
+            })
+            .collect();
+        working_view::follow_waits(self, &chain, holds, cx);
+    }
+
+    fn follow_one(&mut self, key: (u32, u64), chain: String, cx: &mut Context<Self>) {
+        let again = chain.clone();
+        cx.reread(
+            self,
+            move |list| list.active.entry(key).or_default(),
+            move |_, reading| sessions::first_sessions(reading.host(), chain, key.0),
+            move |list, cx| list.follow_one(key, again, cx),
+        );
+    }
+
+    pub(crate) fn idle(&self, row: &Row) -> Option<Says> {
+        let id = row.id;
+        let read = self.active.get(&(id, row.owner?))?;
+        let idle = self.waits.idle(row.owner?, read.ready()?)?;
+        let working = self.hands().tells(move |hands| !hands.at(id).is_empty());
+        let unknown = working || read.refused().is_some();
+        if unknown {
+            return None;
+        }
+        let said = sessions::said(idle.hold(), &self.faces, &self.waits);
+        Some(match idle.hold() {
+            None => Says::Stopped(said),
+            Some(_) => Says::Waits(said),
+        })
+    }
+
+    fn listed(&self) -> impl Iterator<Item = &Row> {
         let found = self
             .finding
             .iter()
             .filter_map(|finding| finding.found.as_ref());
         let found = found.flat_map(|found| found.pages.rows()).map(Rc::as_ref);
-        let listed = self.rows().chain(self.yours.rows()).chain(found);
-        let waits = listed.filter_map(|row| row.wait.as_ref());
+        self.rows().chain(self.yours.rows()).chain(found)
+    }
+
+    fn waited_links(&self) -> Vec<String> {
+        let waits = self.listed().filter_map(|row| row.wait.as_ref());
         waits.map(|wait| wait.link.clone()).collect()
     }
 

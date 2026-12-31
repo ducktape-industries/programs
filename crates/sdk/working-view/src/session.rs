@@ -4,7 +4,7 @@ use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, ElementId, FontWeight, Stateful};
 
-use crate::{Doing, Hold, Names, Turns};
+use crate::{Doing, Names, Stands, Turns};
 
 impl Turns {
     pub fn in_session(&self, row: &Work) -> Doing {
@@ -23,17 +23,24 @@ impl Turns {
     }
 }
 
-fn activity(row: &Work, turns: &Turns, names: &mut Names) -> (String, bool) {
-    let has_turn = row.is_at_work || turns.doing(row) == Doing::Stopped;
-    if has_turn {
-        let doing = turns.in_session(row);
-        return (design::capital(&doing.act()), doing.under_way());
+fn activity(row: &Work, turns: &Turns, names: &mut Names) -> Option<(String, bool)> {
+    let stood = names.waits.session(row, turns);
+    match stood.map(|stood| stood.stands) {
+        Some(Stands::Said { .. }) => None,
+        _ if turns.doing(row) == Doing::Stopped => {
+            Some((design::capital(&Doing::Stopped.act()), false))
+        }
+        Some(Stands::Working { .. }) => {
+            let doing = turns.in_session(row);
+            Some((design::capital(&doing.act()), doing.under_way()))
+        }
+        Some(Stands::Held(hold)) => {
+            let held = hold.said(names);
+            Some((design::capital(&say!(waiting_held, held)), false))
+        }
+        Some(Stands::Stopped) => Some((say!(stopped).into(), false)),
+        None => None,
     }
-    let Some(on) = &row.waits_on else {
-        return (say!(resting).into(), false);
-    };
-    let held = Hold::by(on).said(names);
-    (design::capital(&say!(waiting_held, held)), false)
 }
 
 pub fn session_line(
@@ -53,12 +60,14 @@ pub fn session_line(
         .map(str::trim)
         .filter(|topic| !topic.is_empty());
     let title = topic.unwrap_or(&session).to_owned();
-    let (said, active) = activity(row, turns, names);
+    let activity = activity(row, turns, names);
+    let active = activity.as_ref().is_some_and(|(_, active)| *active);
+    let said = activity.map(|(said, _)| said);
     let moved = turns.moved(row);
     let facts = [
         Some(name.clone()),
         Some(title.clone()),
-        Some(said.clone()),
+        said.clone(),
         topic.map(|_| session),
         row.model.clone(),
         moved.map(|last| say!(last_active_last, last = design::date(last))),
@@ -82,15 +91,17 @@ pub fn session_line(
         .children(agent)
         .child(title);
     let tint = if active { theme.highlight } else { theme.muted };
-    let activity = design::one_line(div().min_w_0(), ladder)
-        .text_color(tint)
-        .child(said);
+    let activity = said.map(|said| {
+        design::one_line(div().min_w_0(), ladder)
+            .text_color(tint)
+            .child(said)
+    });
     let state = div()
         .flex()
         .items_center()
         .min_w_0()
         .gap(space::SM)
-        .child(activity)
+        .children(activity)
         .children(age);
     let stacked = ladder.touch || ladder.narrow;
     let line = div()

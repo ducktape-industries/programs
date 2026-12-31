@@ -151,6 +151,18 @@ fn a_pending_booking_wakes_the_bound_heir_but_not_an_unrelated_conversation() {
     assert!(!wakes_of(chain, predecessor).contains(&pending));
     let heir: u64 = abi::decode(&chain.submit(signed(ADA), PROGRAM, &open).unwrap()).unwrap();
     assert!(wakes_of(chain, heir).contains(&pending));
+    let which = agents_trait::Which::These(vec![heir, canonical]);
+    let standing = super::by_trait::works(chain, which);
+    let wait = |id| {
+        standing
+            .iter()
+            .find(|row| row.conversation == id)
+            .unwrap()
+            .waits_on
+            .clone()
+    };
+    assert_eq!(wait(heir), Some(store::standings::On::Words("#30".into())));
+    assert_eq!(wait(canonical), None);
     assert!(!wakes_of(chain, predecessor).contains(&pending));
     assert!(!wakes_of(chain, canonical).contains(&pending));
     chain.at(31, 0);
@@ -332,6 +344,12 @@ fn a_conversation_finds_its_own_among_all_its_agent_handed_on_and_booked() {
         wakes.sort_by_key(abi::encode);
         wakes
     };
+    let which = agents_trait::Which::These(vec![general, in_a_thread, of_two]);
+    let standing = super::by_trait::works(chain, which);
+    assert_eq!(standing.len(), 3);
+    for row in standing {
+        assert_eq!(row.waits_on, Some(store::standings::On::Account(ranger)));
+    }
     for id in every {
         let mut told = wakes_of(chain, id);
         told.retain(|wake| matches!(wake, Wake::Booking { .. } | Wake::Handed { .. }));

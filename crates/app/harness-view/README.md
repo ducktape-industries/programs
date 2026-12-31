@@ -58,7 +58,7 @@ of Only me or Anyone replaces the whole list.
 ## Work
 
 `src/work.rs` reads which conversations moved in the last day (`UsageThreadHours`), where each is
-bound (`OpenedAt`), how each stands (`StandingOf`) and the link of what it works on (`LinksOf`).
+bound (`OpenedAt`), when each last moved (`StandingOf`), what wakes it (`agents::At` for `These`) and the link of what it works on (`LinksOf`).
 Conversations bound to one resource are one piece of work, whoever holds them; one bound to a room, or
 to nothing, is its own, called by what gave it its work: the thing it was asked at, or the words of
 its newest ask that day and who said them (`spoken::Given`), or by that person alone where harness
@@ -105,10 +105,12 @@ listed, until that is pressed again. The lines of an hour keep the room of a few
 stays where it is. While no hour is told, the agents take turns in the list, since one that finishes
 hundreds a day would else hide the others.
 
-What an agent waits for is the work its calls started that goes on (`UnderWay` of a conversation,
-`UnderWayOf` an agent, the `waiting` of `StandingOf`): the newest on its row with how many more there
-are, all of it on the page of what its open conversation
-uses, and on a conversation's page while nothing else is said to hold the work. It is worded by
+The agent’s row names the newest work its calls started and how many more there are (`UnderWayOf`);
+its open conversation’s usage page lists all of it (`UnderWay`). The shelves, session rows and
+conversation itself use working-view’s `Stood`: the resource’s own wait first, then the wait its session names
+(`Work.waits_on`), including a handoff or a scheduled return. An open session of a resource under way
+that has neither work nor a wait says `Stopped`, not a model error. Without a resource an explicit
+session wait still stands, but silence never means a stop. A wait is worded by
 `working-view`'s `Hold` (`src/waits.rs`), as the cards in chat word it: by what its own program calls
 the thing, or by that program's name where it named no address for it.
 
@@ -469,7 +471,7 @@ the numbers in it and one question for each row drawn:
   figures are up to date once they are read, or why they were not, over the ones that stand.
 - The day's work asks, of each agent that moved in it, `UsageThreadHours` for the hours that are over
   and for the hour being spent. The conversations those name are asked in blocks of neighbouring
-  numbers, `OpenedAt`, `StandingOf` and `LinksOf` for each block: hundreds move in a day, so one
+  numbers, `OpenedAt`, `StandingOf`, `agents::At` and `LinksOf` for each block: hundreds move in a day, so one
   question for each would be hundreds that stand, and one for them all would cross whole at every
   move. Each of these questions stands in a slot of its own (`src/slot.rs`): one that moves reads
   itself alone, one that is refused leaves what it last said, and the shelves are put together once a

@@ -49,6 +49,16 @@ impl Picking {
     }
 }
 
+pub(crate) fn is_agent(names: &view::accounts::Names, account: u64) -> bool {
+    matches!(
+        names.kind(&Principal::Account(account)),
+        Some(Kind::Program {
+            category: Category::Agent,
+            ..
+        })
+    )
+}
+
 impl Tasks {
     fn toggle_whom(&mut self, of: Of, cx: &mut Context<Self>) {
         let is_open = self.picking.as_ref().is_some_and(|open| open.of == of);
@@ -149,14 +159,7 @@ impl Tasks {
     }
 
     pub(crate) fn is_agent(&self, account: u64) -> bool {
-        let names = self.accounts.names();
-        matches!(
-            names.kind(&Principal::Account(account)),
-            Some(Kind::Program {
-                category: Category::Agent,
-                ..
-            })
-        )
+        is_agent(self.accounts.names(), account)
     }
 
     /// Whether what runs the network's agents runs this one, so a task given to it is begun with no word

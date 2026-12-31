@@ -176,11 +176,6 @@ impl Linked {
             .filter_map(|link| self.stood(link)?.hold().cloned())
     }
 
-    fn follow_holds(&mut self, holds: Vec<Hold>, cx: &mut Context<Self>) {
-        let chain = self.chain.clone();
-        working_view::follow_waits(self, &chain, holds, cx);
-    }
-
     pub(crate) fn naming<T>(
         &self,
         names: &Names,
@@ -293,8 +288,18 @@ impl Conversation {
     pub(crate) fn follow_holds_here(&self, cx: &mut Context<Self>) {
         let linked = self.linked().clone();
         let here = self.holds_here().map(|(_, hold)| hold);
-        let holds: Vec<Hold> = linked.get().holds().chain(here).collect();
-        linked.update(cx, |linked, cx| linked.follow_holds(holds, cx));
+        let work = self.work().get();
+        let rows = work.marks().iter().chain(work.related());
+        let rows = rows.filter(|_| self.at_the_end.is_some());
+        let owners = working_view::session_owners(rows.clone());
+        let chain = &self.session.chain_id;
+        linked.update(cx, |linked, cx| {
+            working_view::follow_owners(linked, chain, owners, cx);
+            let sessions =
+                rows.filter_map(|row| linked.waits.session(row, &work.turns)?.hold().cloned());
+            let holds = linked.holds().chain(here).chain(sessions).collect();
+            working_view::follow_waits(linked, chain, holds, cx);
+        });
     }
 
     fn names_a_thing_here(&self, link: &str) -> bool {

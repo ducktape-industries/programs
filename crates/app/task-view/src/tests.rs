@@ -183,6 +183,36 @@ fn counted(empty: bool) -> Reply {
 
 fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
     match query {
+        Query::LinkStandings(asked) => {
+            use store::standings::{Stage, Standing, Tone};
+            let rows = asked.paths.into_iter().map(|path| {
+                let stage = match path[0].as_str() {
+                    "3302" => Stage::Waiting {
+                        on: On::Link(AWAITED.into()),
+                    },
+                    "3524" => Stage::Waiting {
+                        on: On::Account(56),
+                    },
+                    "1105" => Stage::Over {
+                        word: "Done".into(),
+                        tone: Tone::Good,
+                    },
+                    _ => Stage::UnderWay,
+                };
+                (
+                    path,
+                    Some(Standing {
+                        stage,
+                        since: NOW - HOUR,
+                    }),
+                )
+            });
+            Ok(Reply::LinkStandings(page(rows.collect())))
+        }
+        Query::LinkPreviews(asked) => {
+            let rows = asked.paths.into_iter().map(|path| (path, None));
+            Ok(Reply::LinkPreviews(page(rows.collect())))
+        }
         Query::NewestInStatus { .. } if empty => Ok(Reply::Tasks(page(Vec::new()))),
         Query::NewestInStatus { status, .. } => Ok(in_status(listed(), status)),
         Query::Counts => Ok(counted(empty)),
@@ -396,10 +426,14 @@ fn hosted(empty: bool) -> TestAppContext {
 }
 
 fn session(conversation: u64, agent: u64) -> Work {
+    session_for(1111, conversation, agent)
+}
+
+fn session_for(task: u32, conversation: u64, agent: u64) -> Work {
     Work {
         is_at_work: false,
         rests_since: Some(NOW),
-        ..Work::of(agent, conversation)
+        ..works_at(conversation, agent, ::task::resource(task))
     }
 }
 
@@ -612,17 +646,36 @@ fn head_at(cx: &mut TestAppContext, time: u64) {
     cx.run_until_parked();
 }
 
-fn answer_the_host(cx: &TestAppContext) {
+fn with_standings(cx: &TestAppContext) {
+    use view::methods::{BlobSection, Sectioned};
+    programs(cx, true);
+    cx.host().handle::<BlobSection>(|_| {
+        let interface = ::program::schema::interface::<::task::Task>();
+        Ok(Some(Sectioned {
+            section: Some(abi::encode(&interface)),
+        }))
+    });
+}
+
+fn programs(cx: &TestAppContext, tasks: bool) {
     cx.host()
-        .handle::<Asked<programs_role::Contract>>(|query| match query {
-            programs_role::Query::Program(_) => Ok(programs_role::Reply::Program {
+        .handle::<Asked<programs_role::Contract>>(move |query| match query {
+            programs_role::Query::Program(program) => Ok(programs_role::Reply::Program {
                 height: 1,
-                entry: None,
+                entry: (tasks && program == ::task::PROGRAM).then_some(programs_role::Entry {
+                    program,
+                    code: abi::BlobId::Sha256([1; 32]),
+                    params: Vec::new(),
+                }),
             }),
             programs_role::Query::Renames(_) => Ok(programs_role::Reply::Renames(Vec::new())),
             programs_role::Query::Names { names, .. } => Ok(programs_role::mock::held(names, None)),
             other => panic!("unexpected programs query: {other:?}"),
         });
+}
+
+fn answer_the_host(cx: &TestAppContext) {
+    programs(cx, false);
     cx.host().handle::<FrameAnswer>(|_| Ok(()));
     let status = NodeStatus {
         block_time_ms: 1_000,

@@ -1,6 +1,6 @@
 //! What the open page tells of conversations: how each stands, the way it came, what it made and the
 //! hours it ran. The page's own are read as far back as it is drawn, and the ones a row or a name is
-//! drawn of only as far as that takes: of the ones it lists, what each is about and no more.
+//! drawn of only as far as that takes: of the ones it lists, what each is about and how it stands.
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -21,7 +21,6 @@ use crate::spoken::{Ask, Given, Post, Spoken, Words};
 use crate::steps::{BY_NOW, Kinds, Leg, Steps, by, gists};
 use crate::told::tell;
 use crate::usage::Tab;
-use crate::waits::hold_of;
 use crate::walked::Turned;
 use crate::way::{self, Moment, Walker, What, With, way};
 use crate::work::Page;
@@ -40,7 +39,27 @@ pub(crate) enum How {
     /// For this, since then.
     Waits(Hold, u64),
     Answered(Answered),
+    Inactive,
     Rests,
+}
+
+impl How {
+    fn of(
+        standing: Option<&Standing>,
+        session: Option<&agents_trait::Work>,
+        turns: &Turns,
+        last_time: u64,
+    ) -> Option<Self> {
+        use working_view::{Stands, Stood};
+        let row = session.map(|row| [row]);
+        let stood = Stood::sessions(standing, row.as_ref().map(|row| row.as_slice()), turns)?;
+        match stood.stands {
+            Stands::Working { .. } => Some(Self::Works),
+            Stands::Held(hold) => Some(Self::Waits(hold, stood.since.unwrap_or(last_time))),
+            Stands::Stopped => Some(Self::Inactive),
+            Stands::Said { .. } => None,
+        }
+    }
 }
 
 /// When the ask it is told by was answered, how long that took and in how many steps.
@@ -98,6 +117,7 @@ pub(crate) struct State {
     follows: Follows,
     opened_at: BTreeMap<u64, Option<String>>,
     reads_opened_at: Slot<()>,
+    listed: Reread<BTreeMap<u64, agents_trait::Work>>,
     followed: BTreeMap<u64, Depth>,
     people: BTreeSet<u64>,
     pub lines: Option<Lines>,
@@ -131,6 +151,7 @@ impl State {
             follows: Follows::default(),
             opened_at: BTreeMap::new(),
             reads_opened_at: Slot::default(),
+            listed: Reread::default(),
             followed: BTreeMap::new(),
             people: BTreeSet::new(),
             lines: None,
@@ -234,8 +255,17 @@ impl State {
             Some(_) => return How::Stopped,
             None => {}
         }
-        if let Some((hold, since)) = self.waits_for(bearing) {
-            return How::Waits(hold, since);
+        let standing = bearing
+            .link
+            .as_ref()
+            .and_then(|link| self.standings.answer(link));
+        if let Some(how) = How::of(
+            standing,
+            bearing.session.as_ref(),
+            &self.turns,
+            bearing.row.last_time,
+        ) {
+            return how;
         }
         let Some((ask, answer)) = self.answered(conversation) else {
             return How::Rests;
@@ -249,22 +279,18 @@ impl State {
         })
     }
 
-    fn waits_for(&self, bearing: &Bearing) -> Option<(Hold, u64)> {
-        let link = bearing.link.as_ref();
-        let standing = link.and_then(|link| self.standings.answer(link));
-        match standing {
-            Some(Standing {
-                stage: Stage::Waiting { on },
-                since,
-            }) => return Some((Hold::by(on), *since)),
-            Some(Standing {
-                stage: Stage::Over { .. },
-                ..
-            }) => return None,
-            _ => {}
-        }
-        let newest = bearing.under_way.last().filter(|_| !bearing.row.closed)?;
-        Some((hold_of(newest), bearing.row.last_time))
+    pub(crate) fn listed_how(
+        &self,
+        standing: Option<&Standing>,
+        conversation: u64,
+        last_time: u64,
+    ) -> Option<How> {
+        let listed = self
+            .listed
+            .ready()
+            .filter(|_| self.listed.refused().is_none());
+        let session = listed.and_then(|rows| rows.get(&conversation));
+        How::of(standing, session, &self.turns, last_time)
     }
 
     pub(crate) fn rewound_to(&self) -> Option<u64> {
@@ -478,6 +504,8 @@ impl State {
         self.followed = wanted;
         if is_another_list {
             self.read_what_they_were_opened_at(cx);
+            self.listed = Reread::default();
+            self.read_listed(cx);
         }
         if is_another_page {
             (self.hours, self.lines, self.about) = (None, None, None);
@@ -487,6 +515,22 @@ impl State {
         self.tell_the_way();
         self.read_what_is_missing(cx);
         cx.notify();
+    }
+
+    fn read_listed(&mut self, cx: &mut Context<Self>) {
+        if self.follows.listed.is_empty() {
+            return;
+        }
+        let ids = self.follows.listed.clone();
+        cx.reread(
+            self,
+            |record| &mut record.listed,
+            move |_, reading| {
+                let host = reading.host();
+                async move { crate::read::open_sessions(&host, &ids).await }
+            },
+            Self::read_listed,
+        );
     }
 
     fn read_what_they_were_opened_at(&mut self, cx: &mut Context<Self>) {
@@ -828,7 +872,13 @@ impl State {
             How::Waits(hold, _) => Some(hold),
             _ => None,
         });
-        of_things.chain(of_the_work)
+        let listed = self
+            .listed
+            .ready()
+            .into_iter()
+            .flat_map(|open| open.values());
+        let holds = listed.filter_map(|row| row.waits_on.as_ref().map(Hold::by));
+        of_things.chain(of_the_work).chain(holds)
     }
 
     pub(crate) fn last_asked_at(&self) -> Option<&Spot> {
@@ -878,6 +928,15 @@ impl State {
         }
         if self.reads_opened_at.refused.is_some() {
             self.read_what_they_were_opened_at(cx);
+        }
+        if self
+            .listed
+            .refused()
+            .or_else(|| self.listed.failed())
+            .is_some()
+        {
+            self.listed = Reread::default();
+            self.read_listed(cx);
         }
         self.read_what_is_missing(cx);
     }

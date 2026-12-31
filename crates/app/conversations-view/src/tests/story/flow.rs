@@ -317,6 +317,8 @@ fn one_line_per_agent_and_a_press_lists_its_sessions_not_the_owners() {
         seen.says("Searching code");
         let text = seen.cx.texts().concat();
         assert!(text.find("Check the shape").unwrap() < text.find("Review the words").unwrap());
+        seen.never_says("Stopped");
+        seen.never_says("Resting");
         seen.presses("session-42");
         assert!(seen.cx.host().visited(LinkPlace::Beside)[0].ends_with("42"));
         seen.presses("work-of-12");

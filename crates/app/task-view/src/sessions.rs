@@ -2,15 +2,44 @@
 //! time, how it stands, and what a working one's turn is doing. They move at every step of a turn, so
 //! they are drawn apart from the rest of the task.
 use agents_trait::Work as Session;
+use conversation::frame::Rests;
 use view::design::Further;
+use view::faces::Faces;
 use view::prelude::*;
 use view::{Div, Memo, Paged, Stateful};
 use working_view::{Doing, Hold, Names, SaysWaits, Turns, Waits};
 
-use crate::Tasks;
 use crate::facts::{self, Fold, fold_line};
 use crate::measures::OpenedLook;
 use crate::read::{here_page, linked_page};
+use crate::{Tasks, words};
+
+/// The list needs no second page: an incomplete answer cannot establish inactivity.
+pub(crate) async fn first_sessions(
+    host: Host,
+    chain: String,
+    task: u32,
+) -> Result<Vec<Session>, Error> {
+    let bound = here_page(host.clone(), chain.clone(), task, None);
+    let linked = linked_page(host, chain, task, None);
+    let ((mut here, more_here), (linked, more_linked)) = futures::try_join!(bound, linked)?;
+    if more_here.or(more_linked).is_some() {
+        return Ok(Vec::new());
+    }
+    here.extend(linked);
+    Ok(here)
+}
+
+pub(crate) fn said(hold: Option<&Hold>, faces: &Faces, waits: &Waits) -> String {
+    let Some(hold) = hold else {
+        return say!(stopped).to_owned();
+    };
+    let held = hold.said(&mut Names {
+        account: &mut |account| words::who(faces, Some(account)),
+        waits,
+    });
+    say!(waiting_held, held)
+}
 
 pub(crate) struct Sessions {
     chain: String,
@@ -53,13 +82,16 @@ impl Sessions {
 
     fn follow(&mut self, cx: &mut Context<Self>) {
         let working: Vec<u64> = self.working().collect();
-        let resting = self.rows().into_iter().filter(|row| !row.is_at_work);
-        let holds = resting
-            .filter_map(|row| Some(Hold::by(row.waits_on.as_ref()?)))
-            .collect();
         let turns: fn(&mut Self) -> &mut Turns = |sessions| &mut sessions.turns;
         working_view::follow(self, turns, Self::doings, working, cx);
         let chain = self.chain.clone();
+        let owners = working_view::session_owners(self.rows());
+        working_view::follow_owners(self, &chain, owners, cx);
+        let holds = self
+            .rows()
+            .into_iter()
+            .filter_map(|row| self.waits.session(row, &self.turns)?.hold().cloned())
+            .collect();
         working_view::follow_waits(self, &chain, holds, cx);
     }
 
@@ -71,6 +103,25 @@ impl Sessions {
         let rows = self.pages().flat_map(|pages| pages.rows());
         let conversations = rows.map(|row| row.conversation).collect();
         Some((conversations, self.goes_on()))
+    }
+
+    pub(crate) fn idle(&self, owner: u64, faces: &Faces) -> Option<Rests> {
+        let incomplete = self
+            .pages()
+            .any(|pages| pages.failed().or_else(|| pages.refused()).is_some() || pages.goes_on());
+        if incomplete {
+            return None;
+        }
+        let rows = self.pages().flat_map(|pages| pages.rows());
+        let idle = self.waits.idle(owner, rows)?;
+        Some(Rests {
+            said: said(idle.hold(), faces, &self.waits),
+            since: idle.since,
+            opens: match idle.hold() {
+                Some(Hold::Link(link)) => Some(link.clone()),
+                _ => None,
+            },
+        })
     }
 
     fn read_more(&mut self, cx: &mut Context<Self>) {

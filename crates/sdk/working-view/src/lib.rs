@@ -31,7 +31,7 @@ mod does;
 use does::Does;
 pub use does::Unanswered;
 mod waits;
-pub use waits::{SaysWaits, Waits, follow_waits};
+pub use waits::{SaysWaits, Waits, follow_owners, follow_waits, session_owners};
 
 /// What a row is called to a screen reader: its title, or, while the row is blank because its title
 /// is still read, that it is.

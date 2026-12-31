@@ -99,9 +99,52 @@ impl Works<'_> {
         Ok(Work {
             is_at_work: false,
             rests_since: moved_at(row.last_time),
-            waits_on: under_way::waited(self.ctx, one.id)?.map(waits_on),
+            waits_on: self.rests_until(&row)?,
             ..work
         })
+    }
+
+    fn rests_until(&self, row: &crate::ThreadRow) -> Result<Option<On>, Error> {
+        let ctx = self.ctx;
+        if row.closed {
+            return Ok(None);
+        }
+        if let Some(work) = under_way::waited(ctx, row.id)? {
+            return Ok(Some(waits_on(work)));
+        }
+        if crate::external::is_external(ctx, row.id) {
+            return Ok(None);
+        }
+        if let Some(crate::Wake::Handed { taker, .. }) =
+            crate::wakes::handed(ctx, row)?.next().transpose()?
+        {
+            return Ok(Some(On::Account(taker)));
+        }
+        let mut time = None;
+        let mut height = None;
+        for wake in crate::wakes::booked(ctx, row)? {
+            let crate::Wake::Booking { entry } = wake? else {
+                continue;
+            };
+            match crate::bookings::booked_for(ctx, entry)? {
+                Some(at) => time = Some(at.min(time.unwrap_or(at))),
+                None => {
+                    let at = crate::bookings::booked(ctx, entry)?.height;
+                    height = Some(at.min(height.unwrap_or(at)));
+                }
+            }
+        }
+        let when = time.map(|time| {
+            let utc = crate::clock::utc(time);
+            let date = utc
+                .strip_suffix(":00Z")
+                .unwrap_or_else(|| utc.trim_end_matches('Z'))
+                .replace('T', " ");
+            format!("{date} UTC")
+        });
+        Ok(when
+            .or_else(|| height.map(|at| format!("#{at}")))
+            .map(On::Words))
     }
 
     fn marked(&self, mark: Mark) -> Result<Work, Error> {

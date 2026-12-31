@@ -210,7 +210,7 @@ fn head(view: &Agents, talk: &Talk) -> (Ink, String, Vec<String>) {
         }
         How::Stopped => Some((Ink::Danger, say!(stopped_on_error).to_owned())),
         How::AsksAgain => Some((Ink::Warning, design::capital(say!(asks_its_model_again)))),
-        How::Waits(..) | How::Answered(_) | How::Rests => None,
+        How::Waits(..) | How::Answered(_) | How::Inactive | How::Rests => None,
     };
     let owes = owes.map(|owes| (Ink::Warning, owes));
     let runs = runs.map(|runs| (Ink::Highlight, runs));

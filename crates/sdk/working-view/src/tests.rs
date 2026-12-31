@@ -420,6 +420,17 @@ fn a_link_whose_program_says_no_standing_stands_only_while_an_agent_works_there(
 }
 
 #[test]
+fn a_session_alone_can_name_a_wait_but_cannot_establish_a_stop() {
+    let turns = Turns::default();
+    let on = |row: There| Stood::sessions(None, Some(&[&row]), &turns);
+    assert_eq!(on(rests(1, None)), None);
+    let waiting = on(rests(1, Some(On::Account(18)))).unwrap();
+    assert!(waiting.waits_on(18));
+    let owner = standing(Stage::UnderWay);
+    assert_eq!(Stood::sessions(Some(&owner), None, &turns), None);
+}
+
+#[test]
 fn a_standing_waits_on_the_account_whose_move_it_is() {
     let stood = |on| {
         let row = rests(1, Some(on));

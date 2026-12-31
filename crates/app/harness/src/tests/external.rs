@@ -136,6 +136,12 @@ fn an_agent_records_its_own_conversation_and_what_it_is_forming() {
     let world = world();
     let claude = keeper(&world);
     let thread = opened_outside(&world, ADA, claude);
+    let work = || {
+        let these = agents_trait::Which::These(vec![thread]);
+        super::by_trait::works(&world.chain, these)
+            .pop()
+            .expect("open")
+    };
     let opened = row(&world, thread);
     assert_eq!(
         (opened.agent, opened.manager, opened.place.as_str()),
@@ -144,6 +150,7 @@ fn an_agent_records_its_own_conversation_and_what_it_is_forming() {
     record(&world, ADA, thread, 0, Vec::new(), Some(running_bash())).unwrap();
     assert_eq!(forming_now(&world, thread), Some(running_bash()));
     assert_eq!(row(&world, thread).asking, Asking::Running);
+    assert!(work().is_at_work);
     let bodies = vec![
         Body::Post {
             author: Principal::Account(world.bo),
@@ -162,6 +169,8 @@ fn an_agent_records_its_own_conversation_and_what_it_is_forming() {
     assert_eq!(frames(&world, thread), bodies);
     assert_eq!(forming_now(&world, thread), None);
     assert_eq!(row(&world, thread).asking, Asking::Idle);
+    assert!(!work().is_at_work);
+    assert_eq!(work().waits_on, None);
     assert_eq!(tally(&world, thread).usage.input, 20);
     assert!(
         called(&world.chain).is_empty(),

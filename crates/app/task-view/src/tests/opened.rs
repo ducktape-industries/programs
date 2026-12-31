@@ -489,7 +489,7 @@ fn code_changes_stand_in_one_line_that_opens_onto_each() {
 #[test]
 fn the_record_of_the_agents_stays_folded_until_it_is_opened_and_a_session_opens_its_own() {
     for size in [PHONE, WINDOW] {
-        let mut cx = shown("1111", size);
+        let mut cx = task_with_standings(size);
         details(&mut cx);
         has(&cx, &["Agent record", "3 sessions, 1 working now"]);
         assert!(cx.find("session-41").is_none());
@@ -1000,4 +1000,72 @@ fn the_host_asking_a_routes_item_hears_its_task() {
         .collect();
     let expected = [(1, "1169"), (2, "1169"), (3, "")].map(|(ask, item)| (ask, item.to_owned()));
     assert_eq!(items, expected);
+}
+
+fn task_with_standings((width, height): (f32, f32)) -> TestAppContext {
+    let mut cx = hosted(false);
+    with_standings(&cx);
+    cx.open::<Tasks>();
+    in_session(&mut cx, (width, height) == PHONE);
+    cx.simulate_resize(width, height);
+    route(&mut cx, "1111");
+    cx
+}
+
+#[test]
+fn the_record_tells_the_tasks_wait_and_never_calls_a_finished_or_unbound_session_stopped() {
+    for size in [PHONE, WINDOW] {
+        let mut cx = task_with_standings(size);
+        let here = crate::task_link(CHAIN, 1111).unwrap();
+        agents_are_at(&cx, move || Agents {
+            linked: [12507, 42, 43].map(|id| (here.clone(), id)).to_vec(),
+            works: vec![
+                session_for(3524, 12507, 21),
+                session_for(1105, 42, 56),
+                Work {
+                    held_for: None,
+                    ..session(43, 17)
+                },
+            ],
+            ..Agents::default()
+        });
+        cx.host().stand::<agents_trait::Asked>().moved();
+        cx.run_until_parked();
+        details(&mut cx);
+        press(&mut cx, "task-sessions");
+        has(
+            &cx,
+            &[
+                "Session 12507",
+                "Waiting on reviewer",
+                "Session 42",
+                "Session 43",
+            ],
+        );
+        lacks(&cx, &["Resting", "Stopped"]);
+    }
+}
+
+#[test]
+fn a_session_with_a_booking_names_it_and_one_without_work_or_a_wait_says_stopped() {
+    for size in [PHONE, WINDOW] {
+        let mut cx = task_with_standings(size);
+        let here = crate::task_link(CHAIN, 1111).unwrap();
+        agents_are_at(&cx, move || Agents {
+            linked: vec![(here.clone(), 41), (here.clone(), 42)],
+            works: vec![
+                session(41, 21),
+                Work {
+                    waits_on: Some(On::Words("2026-12-31 23:15 UTC".into())),
+                    ..session(42, 56)
+                },
+            ],
+            ..Agents::default()
+        });
+        cx.host().stand::<agents_trait::Asked>().moved();
+        cx.run_until_parked();
+        details(&mut cx);
+        press(&mut cx, "task-sessions");
+        has(&cx, &["Stopped", "Waiting on 2026-12-31 23:15 UTC"]);
+    }
 }

@@ -30,6 +30,13 @@ pub(super) fn answers(
             let links = vec![link];
             Its::StandingAt { links, page }
         }
+        Query::At {
+            which: Which::These(conversations),
+            page,
+        } => Its::StandingOf {
+            conversations,
+            page,
+        },
         Query::Now { of } => return now(&of, harness),
         other => panic!("unexpected question of the agents: {other:?}"),
     };
@@ -43,6 +50,17 @@ fn in_its_rows(reply: harness::Reply) -> Reply {
             Reply::At(PageRows {
                 items: works.map(|row| Open::of(&work(row))).collect(),
                 next: rows.next,
+            })
+        }
+        harness::Reply::BoundHere(page) => {
+            let items = page
+                .items
+                .into_iter()
+                .map(|row| Open::of(&standing(row)))
+                .collect();
+            Reply::At(PageRows {
+                items,
+                next: page.next,
             })
         }
         harness::Reply::StandingAt(page) => {
@@ -154,7 +172,9 @@ fn standing(row: BoundConversation) -> Work {
             WaitFor::Work {
                 about: Some(link), ..
             } => On::Link(link),
-            WaitFor::Work { program, .. } => On::Words(program),
+            WaitFor::Work { program, .. } => {
+                On::Words(program.rsplit('/').next().unwrap().to_owned())
+            }
             other => panic!("harness says no such wait: {other:?}"),
         }),
         ..Work::of(row.agent, row.conversation)

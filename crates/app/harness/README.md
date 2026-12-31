@@ -942,6 +942,14 @@ Every view reads what this section and "Who works now" tell by the `agents` trai
 at what, what they are writing, and what a post came from. harness's own screens ask it by its contract, beside
 what only it keeps, such as a conversation's frames and what the turns cost.
 
+For an open conversation not at work, the trait's `Work.waits_on` names the newest work still
+under way (its address only where visible), else the model it will ask again, the agent whose reply
+it will hear, or a run that will wake it. The latter two use the same handoffs and outstanding
+bookings as `Wakes`, including bookings inherited from a closed conversation. Only the date in UTC
+or the block number is shown, never the action or note. A time comes before a height, earliest
+first within each: there is no translation between a block and a clock. An outside agent reports
+whether it is working itself. The thing the conversation works on names its own waits separately.
+
 Each binding of a conversation to a chat channel (`OpenThread`, `Bind`, and a `Renew` heir) adds a
 `by-channel/` row, which stays after the conversation closes.
 `ThreadPlaces { conversations, page }` names, for each conversation, its agent and the channel

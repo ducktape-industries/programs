@@ -1,6 +1,6 @@
 //! One conversation as far as it is read: how it stands, what was said in it, what it made, and how
 //! many steps it had taken by the times a page draws.
-use harness_contract::{FinalError, PageRequest, StepsBy, ThreadRow, UnderWay};
+use harness_contract::{FinalError, PageRequest, StepsBy, ThreadRow};
 use view::Paged;
 use view::prelude::*;
 
@@ -12,7 +12,6 @@ use crate::steps::{BY_NOW, Steps, by};
 
 const PAGE: u64 = 40;
 const FEW: u64 = 12;
-const HELD: u64 = 20;
 
 /// How much of a conversation what draws it needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -30,7 +29,7 @@ pub(crate) enum Depth {
 pub(crate) struct Bearing {
     pub row: ThreadRow,
     pub link: Option<String>,
-    pub under_way: Vec<UnderWay>,
+    pub session: Option<agents_trait::Work>,
     pub failed: Option<FinalError>,
     pub asks_again_by_itself: bool,
     pub by_now: Option<StepsBy>,
@@ -44,13 +43,10 @@ async fn bearing(host: Host, thread: u64) -> Result<Option<Bearing>, Error> {
         conversations: vec![thread],
         page: PageRequest::first(1),
     };
-    let under_way = harness_contract::ask::UnderWay {
-        thread,
-        page: PageRequest::first(HELD),
-    };
-    let (links, under_way, failed, by_now) = futures::try_join!(
+    let one = [thread];
+    let (links, mut sessions, failed, by_now) = futures::try_join!(
         host.query(link),
-        host.query(under_way),
+        crate::read::open_sessions(&host, &one),
         host.query(harness_contract::ask::FinalError { thread }),
         by(host.clone(), thread, vec![BY_NOW]),
     )?;
@@ -61,7 +57,7 @@ async fn bearing(host: Host, thread: u64) -> Result<Option<Bearing>, Error> {
     Ok(Some(Bearing {
         row,
         link: links.items.into_iter().next().map(|(_, link)| link),
-        under_way: under_way.items,
+        session: sessions.remove(&thread),
         failed,
         asks_again_by_itself,
         by_now: by_now.and_then(|by| by.into_iter().next()),

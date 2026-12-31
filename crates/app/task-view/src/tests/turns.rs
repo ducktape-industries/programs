@@ -26,6 +26,7 @@ struct Stands {
     owner: Option<u64>,
     waits: Vec<Wait>,
     works: Vec<(u64, messaging_trait::Resource)>,
+    sessions: Vec<Work>,
     spoke: &'static [u64],
 }
 
@@ -36,6 +37,7 @@ impl Default for Stands {
             owner: Some(21),
             waits: Vec::new(),
             works: Vec::new(),
+            sessions: Vec::new(),
             spoke: &[],
         }
     }
@@ -54,7 +56,7 @@ fn the_change() -> messaging_trait::Resource {
     messaging_trait::Resource::new(forge::PROGRAM, "change", "programs/1490")
 }
 
-fn people(cx: &TestAppContext) {
+pub(super) fn people(cx: &TestAppContext) {
     cx.host().handle::<Asked<identity_role::Contract>>(|query| {
         let users = [(15, "orthory"), (18, "eddy")].map(|(number, name)| {
             identity_role::Known::from(identity_role::Profile {
@@ -70,11 +72,15 @@ fn people(cx: &TestAppContext) {
     });
 }
 
-fn at_work(cx: &TestAppContext, works: Vec<(u64, messaging_trait::Resource)>) {
+fn at_work(cx: &TestAppContext, works: Vec<(u64, messaging_trait::Resource)>, sessions: Vec<Work>) {
     let on = works.iter();
     let on = on.map(|(agent, at)| works_at(*agent, *agent, at.clone()));
     let agents = Agents {
-        works: on.collect(),
+        linked: sessions
+            .iter()
+            .map(|row| (crate::task_link(CHAIN, TASK).unwrap(), row.conversation))
+            .collect(),
+        works: on.chain(sessions).collect(),
         now: (works.iter())
             .map(|(agent, _)| turned(*agent, 3, "reading files"))
             .collect(),
@@ -86,7 +92,8 @@ fn at_work(cx: &TestAppContext, works: Vec<(u64, messaging_trait::Resource)>) {
 fn opened(stands: Stands, touch: bool) -> TestAppContext {
     let mut cx = hosted(false);
     people(&cx);
-    at_work(&cx, stands.works.clone());
+    with_standings(&cx);
+    at_work(&cx, stands.works.clone(), stands.sessions.clone());
     let spoke = stands.spoke;
     cx.host()
         .handle::<Asked<messaging_trait::Asked>>(move |query| match query {
@@ -279,4 +286,90 @@ fn a_question_asked_in_the_task_is_answered_in_the_field_under_its_flow() {
     assert!(!holds(cx.node("task-summary-body"), "task-answer"));
     press(&mut cx, "task-answer");
     assert_eq!(cx.host().visited(LinkPlace::Beside), [OTHER_TASK]);
+}
+
+#[test]
+fn what_brings_the_owner_back_is_said_in_place_of_a_rest() {
+    for touch in [false, true] {
+        let cases = [
+            (None, "Stopped", None),
+            (
+                Some(On::Words("2026-12-31 23:15 UTC".into())),
+                "Waiting on 2026-12-31 23:15 UTC",
+                None,
+            ),
+            (Some(On::Account(18)), "Waiting on eddy", None),
+            (
+                Some(On::Link(AWAITED.into())),
+                "Waiting on Forge · programs/change/1902",
+                Some(AWAITED),
+            ),
+        ];
+        for (waits_on, said, opens) in cases {
+            let row = Work {
+                waits_on,
+                ..session_for(TASK, 11675, 21)
+            };
+            let stands = Stands {
+                sessions: vec![row],
+                ..Stands::default()
+            };
+            let mut cx = opened(stands, touch);
+            press(&mut cx, "task-summary");
+            let idle = end(&cx).first.unwrap().rests.unwrap();
+            assert_eq!(idle.said, said);
+            assert_eq!(idle.since, Some(NOW));
+            assert_eq!(idle.opens.as_deref(), opens);
+        }
+    }
+}
+
+#[test]
+fn a_task_wait_comes_before_a_booking_and_one_working_session_rules_out_a_stop() {
+    let booked = Work {
+        waits_on: Some(On::Words("2026-12-31 23:15 UTC".into())),
+        ..session_for(TASK, 11675, 21)
+    };
+    let mut stands = Stands {
+        sessions: vec![session_for(TASK, 30, 21), booked],
+        ..Stands::default()
+    };
+    let first = |stands| end(&opened(stands, true)).first.unwrap().rests;
+    assert_eq!(
+        first(stands.clone()).unwrap().said,
+        "Waiting on 2026-12-31 23:15 UTC"
+    );
+    stands.works.push((56, ::task::resource(TASK)));
+    assert!(first(stands.clone()).is_none());
+    stands.works.clear();
+    stands.status = Status::Waiting;
+    stands.waits.push(waits_for(CHANGE, Some(56)));
+    let rests = first(stands).unwrap();
+    assert_eq!(rests.said, "Waits for reviewer");
+    assert_eq!(rests.opens.as_deref(), Some(CHANGE));
+    assert!(first(Stands::default()).is_none());
+}
+
+#[test]
+fn the_list_and_foot_use_the_wait_of_the_task_that_holds_the_linked_session() {
+    for touch in [false, true] {
+        let mut cx = hosted(false);
+        people(&cx);
+        with_standings(&cx);
+        agents_are_at(&cx, || Agents {
+            linked: vec![(crate::task_link(CHAIN, 1111).unwrap(), 11956)],
+            works: vec![session_for(3302, 11956, 21)],
+            ..Agents::default()
+        });
+        cx.open::<Tasks>();
+        in_session(&mut cx, touch);
+        let waiting = "Waiting on Forge · programs/change/1902";
+        has(&cx, &["Op cards", waiting]);
+        lacks(&cx, &["Stopped"]);
+        press(&mut cx, "task-1111");
+        let idle = end(&cx).first.unwrap().rests.unwrap();
+        assert_eq!(idle.said, waiting);
+        assert_eq!(idle.since, Some(NOW - HOUR));
+        assert_eq!(idle.opens.as_deref(), Some(AWAITED));
+    }
 }

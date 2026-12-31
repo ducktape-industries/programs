@@ -3,9 +3,9 @@
 //! say it stands, and its names, read for what is about to be drawn. `Shows` is all the page says.
 use std::collections::{BTreeMap, BTreeSet};
 
-use harness_contract::{BoundConversation, PageRequest, Place};
+use harness_contract::{PageRequest, Place};
 use notifier_trait::PanelsFor;
-use store::standings::{On, Stage, Standing, Tone};
+use store::standings::{Stage, Standing, Tone};
 use view::accounts::{Names, Principal};
 use view::labels::Standings;
 use view::prelude::*;
@@ -22,7 +22,6 @@ use crate::stats::Failing;
 use crate::tokens::{HOUR, Range, window};
 use crate::told::{Told, tell};
 use crate::usage::{DAY, Tab};
-use crate::waits::waited_for;
 use crate::{Agents, Look, Screen};
 
 pub(crate) const ROUTE: &str = "work";
@@ -82,7 +81,13 @@ pub(crate) struct Seat {
     pub about: About,
     pub link: Option<String>,
     pub hours: Hourly,
-    pub open: Option<BoundConversation>,
+    pub open: Option<OpenSeat>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct OpenSeat {
+    last_time: u64,
+    hold: Option<Hold>,
 }
 
 impl Seat {
@@ -560,7 +565,7 @@ async fn block(host: Host, conversations: Vec<u64>) -> Result<Seats, Error> {
         conversations: conversations.clone(),
         page,
     });
-    let open = host.query_all(|page| harness_contract::ask::StandingOf {
+    let moved = host.query_all(|page| harness_contract::ask::StandingOf {
         conversations: conversations.clone(),
         page,
     });
@@ -568,11 +573,23 @@ async fn block(host: Host, conversations: Vec<u64>) -> Result<Seats, Error> {
         conversations: conversations.clone(),
         page,
     });
-    let (places, open, links) = futures::try_join!(places, open, links)?;
+    let sessions = crate::read::open_sessions(&host, &conversations);
+    let (places, moved, links, open) = futures::try_join!(places, moved, links, sessions)?;
     let mut links: BTreeMap<u64, String> = links.into_iter().collect();
-    let open = open.into_iter();
-    let mut open: BTreeMap<u64, BoundConversation> =
-        open.map(|row| (row.conversation, row)).collect();
+    let mut seated: BTreeMap<_, _> = moved
+        .into_iter()
+        .map(|row| {
+            let session = open.get(&row.conversation);
+            let hold = session.and_then(|row| row.waits_on.as_ref()).map(Hold::by);
+            (
+                row.conversation,
+                OpenSeat {
+                    last_time: row.last_time,
+                    hold,
+                },
+            )
+        })
+        .collect();
     let seats = places.into_iter().map(|at| {
         let place = at.channel.and_then(|room| Place::at(&room, None).ok());
         let seat = Seat {
@@ -582,7 +599,7 @@ async fn block(host: Host, conversations: Vec<u64>) -> Result<Seats, Error> {
             place,
             link: links.remove(&at.conversation),
             hours: Hourly::new(),
-            open: open.remove(&at.conversation),
+            open: seated.remove(&at.conversation),
         };
         (at.conversation, seat)
     });
@@ -721,32 +738,27 @@ pub(crate) fn stood(
     if works.is_some() {
         return (Stands::Working, works);
     }
-    let stage = owner.map(|owner| &owner.stage);
-    if let Some(Stage::Over { word, tone }) = stage {
-        let tone = match tone {
-            Tone::Quiet => Tone::Good,
-            tone => *tone,
-        };
-        return (Stands::Said(word.clone(), tone), None);
-    }
     let wait = seats.iter().enumerate().find_map(|(at, seat)| {
-        let wait = seat.open.as_ref()?.waiting.as_ref()?;
-        Some((at, waited_for(wait)?))
+        let open = seat.open.as_ref()?;
+        Some((open.hold.clone()?, at, Some(open.last_time)))
     });
-    let of_the_work = match (stage, wait) {
-        (
-            Some(Stage::Waiting {
-                on: on @ (On::Account(_) | On::Accounts(_)),
-            }),
-            _,
-        ) => Stands::Held(Hold::by(on)),
-        (_, Some((at, hold))) => return (Stands::Held(hold), Some(at)),
-        (Some(Stage::Waiting { on }), None) => Stands::Held(Hold::by(on)),
-        (Some(Stage::UnderWay), None) => Stands::Stopped,
-        (Some(Stage::Unstarted { word }), None) => Stands::Said(word.clone(), Tone::Quiet),
-        (Some(Stage::Over { .. }) | None, None) => Stands::Answered,
+    let Some((stood, lead)) = working_view::Stood::at_rest(owner, true, wait) else {
+        return (Stands::Answered, None);
     };
-    (of_the_work, None)
+    let result = match stood.stands {
+        working_view::Stands::Held(hold) => Stands::Held(hold),
+        working_view::Stands::Stopped => Stands::Stopped,
+        working_view::Stands::Said { word, tone } => {
+            let finished = owner.is_some_and(|owner| owner.stage.is_over());
+            let ink = match (tone, finished) {
+                (Tone::Quiet, true) => Tone::Good,
+                _ => tone,
+            };
+            Stands::Said(word, ink)
+        }
+        working_view::Stands::Working { .. } => Stands::Working,
+    };
+    (result, lead)
 }
 
 fn at_work_among<'a>(cards: impl Iterator<Item = &'a Card>) -> BTreeSet<u64> {

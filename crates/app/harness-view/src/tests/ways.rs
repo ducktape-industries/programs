@@ -47,7 +47,7 @@ fn done() -> Net {
 fn the_press_that_leads_to_every_conversation_comes_with_the_rows_above_it() {
     for phone in [true, false] {
         let held = Net {
-            holds: Some(|query| matches!(query, harness::Query::UnderWay { .. })),
+            holds: Some(|query| matches!(query, harness::Query::StandingOf { .. })),
             ..under_way()
         };
         let (mut cx, net) = opened_by_run(held, phone);
@@ -258,4 +258,23 @@ fn a_conversation_that_opens_alone_is_asked_what_it_is_about() {
     cx.run_until_parked();
     assert_eq!(of_places(&cx)[before..], [vec![work::RECEIPTS]]);
     tells(&cx, "thread-43", &["Send invoices", "Done"]);
+}
+
+#[test]
+fn a_task_with_no_answer_due_and_no_more_work_says_stopped_not_an_error() {
+    let idle = || Net {
+        stages: |program, _| {
+            (program == task::PROGRAM).then_some(::store::standings::Stage::UnderWay)
+        },
+        ..told(answered_once())
+    };
+    for phone in [true, false] {
+        let mut cx = all_of(idle(), phone);
+        tells(&cx, "thread-42", &["Send invoices", "Stopped"]);
+        presses(&mut cx, &["thread-42", "conversation-tab-progress"]);
+        assert_eq!(written(&cx, "conversation-state"), ["Stopped"]);
+        let cx = by_run(idle(), phone);
+        tells(&cx, "thread-42", &["Send invoices", "Stopped"]);
+        tells_none(&cx, "thread-42", &["on an error"]);
+    }
 }

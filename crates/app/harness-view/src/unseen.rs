@@ -54,7 +54,7 @@ impl Agents {
             How::Waits(hold, since) if is_on_the_reader(&hold) => {
                 Some((since, say!(name_waits_for_your_answer, name)))
             }
-            How::Works | How::AsksAgain | How::Waits(..) | How::Rests => None,
+            How::Works | How::AsksAgain | How::Waits(..) | How::Inactive | How::Rests => None,
         };
         let says = record.said_by(None).map(|(says, moment)| {
             let (Says::Line(words) | Says::Answer(words)) = says;

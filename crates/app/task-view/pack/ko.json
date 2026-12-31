@@ -563,13 +563,17 @@
     "Reviewed",
     "검토했습니다"
   ],
+  "stopped": [
+    "Stopped",
+    "멈춤"
+  ],
+  "waiting_held": [
+    "Waiting {held}",
+    "{held, particle, 을/를} 기다리는 중"
+  ],
   "wrote_here": [
     "Wrote here",
     "여기에 글을 남겼습니다"
-  ],
-  "resting": [
-    "Resting",
-    "쉬는 중"
   ],
   "save": [
     "Save",

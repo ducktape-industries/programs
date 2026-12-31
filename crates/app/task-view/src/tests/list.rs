@@ -516,3 +516,35 @@ fn a_head_that_moves_nothing_the_list_shows_draws_nothing() {
         "a day on, every age reads otherwise"
     );
 }
+
+#[test]
+fn active_work_that_nothing_will_wake_says_so_in_the_list_too() {
+    for touch in [false, true] {
+        let mut cx = hosted(false);
+        super::turns::people(&cx);
+        with_standings(&cx);
+        let at = std::rc::Rc::new(std::cell::Cell::new(false));
+        let booked = at.clone();
+        agents_are_at(&cx, move || {
+            let waits_on = booked
+                .get()
+                .then(|| On::Words("2026-12-31 23:15 UTC".into()));
+            Agents {
+                linked: vec![(crate::task_link(CHAIN, 1111).unwrap(), 11675)],
+                works: vec![Work {
+                    waits_on,
+                    ..session(11675, 21)
+                }],
+                ..Agents::default()
+            }
+        });
+        cx.open::<Tasks>();
+        in_session(&mut cx, touch);
+        has(&cx, &["Op cards", "Stopped"]);
+        at.set(true);
+        cx.host().stand::<agents_trait::Asked>().moved();
+        cx.run_until_parked();
+        has(&cx, &["Waiting on 2026-12-31 23:15 UTC"]);
+        lacks(&cx, &["Stopped"]);
+    }
+}

@@ -43,6 +43,7 @@ fn beside(record: &State, how: &How) -> String {
         How::AsksAgain => say!(asks_its_model_again).to_owned(),
         How::Waits(_, since) => say!(waits_since_since, since = at(*since)),
         How::Answered(answered) => say!(answered_at_in_text, at = at(answered.at)),
+        How::Inactive => say!(stopped).to_owned(),
         How::Rests => say!(rests).to_owned(),
     }
 }
@@ -152,6 +153,7 @@ impl Stood {
                     Some(after(answered)),
                 )
             },
+            How::Inactive => plain(say!(stopped).to_owned(), Ink::Muted, None),
             How::Rests => {
                 let is_closed = bearing.row.closed;
                 let said = match is_closed {

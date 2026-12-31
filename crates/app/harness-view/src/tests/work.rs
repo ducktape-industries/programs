@@ -490,6 +490,38 @@ fn work_no_agent_waits_in_is_named_by_the_newest_at_it() {
 }
 
 #[test]
+fn a_task_at_neither_work_nor_a_wait_says_it_stopped() {
+    let mut net = working();
+    net.owed = |_, _| None;
+    net.stages = |program, number| {
+        let ledger = program == task::PROGRAM && number == "41";
+        ledger.then_some(::store::standings::Stage::UnderWay)
+    };
+    let mut cx = dressed(net, by_work);
+    cx.simulate_click("work-waiting");
+    cx.run_until_parked();
+    in_order(
+        &cx,
+        &[
+            "Move the ledger to the new store",
+            "Atlas · Stopped, and nothing says what it waits on",
+        ],
+    );
+}
+
+#[test]
+fn a_task_under_way_with_no_conversation_left_open_is_stopped() {
+    use ::store::standings::{Stage, Standing};
+    let owner = Standing {
+        stage: Stage::UnderWay,
+        since: NOW,
+    };
+    let none = (Default::default(), Default::default());
+    let (stands, _) = crate::work::stood(&[], &none.0, &none.1, Some(&owner));
+    assert_eq!(stands, crate::work::Stands::Stopped);
+}
+
+#[test]
 fn work_held_by_several_accounts_waits_on_a_person_when_one_of_them_is() {
     use ::store::standings::{On, Stage, Standing};
     let accounts = Net::default().accounts;

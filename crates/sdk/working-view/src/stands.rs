@@ -95,6 +95,18 @@ impl Stood {
     /// `there` is who `agents` says is there, None until it has said it of this thing: a thing under
     /// way then stands as nothing, since that nobody is there is for `agents` to say.
     pub fn of(owner: Option<&Standing>, there: Option<&[&There]>, turns: &Turns) -> Option<Stood> {
+        let stood = Self::sessions(owner, there, turns)?;
+        let active = matches!(stood.stands, Stands::Working { .. });
+        (owner.is_some() || active).then_some(stood)
+    }
+
+    /// An agent's own record also knows its explicit waits outside a thing. It never
+    /// infers a stop without a program saying the work is under way.
+    pub fn sessions(
+        owner: Option<&Standing>,
+        there: Option<&[&There]>,
+        turns: &Turns,
+    ) -> Option<Stood> {
         let known = there.unwrap_or_default();
         let over = owner.filter(|owner| owner.stage.is_over());
         if let Some(over) = over {
@@ -111,23 +123,38 @@ impl Stood {
                 since: turns.moved(row),
             });
         }
-        let owner = owner?;
-        let is_yet_to_be_said = there.is_none() && owner.stage == Stage::UnderWay;
-        if is_yet_to_be_said {
-            return None;
-        }
-        let held_by_its_program = matches!(owner.stage, Stage::Waiting { .. });
-        let waiting = (known.iter())
+        let waiting = known
+            .iter()
             .filter_map(|row| Some((row, row.waits_on.as_ref()?)))
-            .filter(|_| !held_by_its_program)
-            .max_by_key(|(row, _)| turns.moved(row));
-        Some(match waiting {
-            Some((row, on)) => Stood {
-                stands: Stands::Held(Hold::by(on)),
-                since: turns.moved(row),
-            },
-            None => by_its_program(owner),
-        })
+            .max_by_key(|(row, _)| turns.moved(row))
+            .map(|(row, on)| (Hold::by(on), (), turns.moved(row)));
+        Self::at_rest(owner, there.is_some(), waiting).map(|(stood, _)| stood)
+    }
+
+    /// With nobody at work, the program's own wait outranks any of the agents'.
+    /// Return which session supplied the wait, if one did. `known` is false while it is not yet
+    /// read who is at the thing, and nothing says it stopped until then.
+    pub fn at_rest<T>(
+        owner: Option<&Standing>,
+        known: bool,
+        waiting: Option<(Hold, T, Option<u64>)>,
+    ) -> Option<(Stood, Option<T>)> {
+        match owner.map(|owner| &owner.stage) {
+            Some(Stage::Waiting { .. } | Stage::Over { .. }) => {}
+            Some(Stage::UnderWay) if !known => return None,
+            _ => {
+                if let Some((hold, source, since)) = waiting {
+                    return Some((
+                        Stood {
+                            stands: Stands::Held(hold),
+                            since,
+                        },
+                        Some(source),
+                    ));
+                }
+            }
+        }
+        Some((by_its_program(owner?), None))
     }
 
     pub fn hold(&self) -> Option<&Hold> {

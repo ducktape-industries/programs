@@ -328,6 +328,21 @@ pub(crate) async fn doing(host: Host, rooms: Rooms, agent: u64) -> Result<AgentN
     Ok(now)
 }
 
+/// The same session facts the view of the thing being worked on reads.
+pub(crate) async fn open_sessions(
+    host: &Host,
+    conversations: &[u64],
+) -> Result<BTreeMap<u64, agents_trait::Work>, Error> {
+    let rows = host
+        .query_all(|page| agents_trait::ask::At {
+            which: agents_trait::Which::These(conversations.to_vec()),
+            page,
+        })
+        .await?;
+    let open = rows.iter().filter_map(Open::read);
+    Ok(open.map(|row| (row.conversation, row)).collect())
+}
+
 pub(crate) async fn everyone_at_work(host: Host) -> Result<Vec<WorkNow>, Error> {
     let rows = host.query_all(|page| harness_contract::ask::AtWork { page });
     Ok(rows.await?.iter().filter_map(Open::read).collect())

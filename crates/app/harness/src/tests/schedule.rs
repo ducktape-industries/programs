@@ -873,6 +873,36 @@ fn booked_for(chain: &MockChain, entry: u64) -> Option<u64> {
 }
 
 #[test]
+fn an_idle_conversation_gives_its_scheduled_time_not_the_block_that_booked_it() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "come back", Some(WINDOW));
+    let next = note_at("2027-01-01T08:15:00+09:00");
+    turn(&world, 3, &[("b1", "schedule_run", next)]);
+    let work = || {
+        let which = agents_trait::Which::These(vec![thread]);
+        super::by_trait::works(chain, which).pop().expect("open")
+    };
+    assert!(work().is_at_work);
+    assert_eq!(work().waits_on, None);
+    said(chain, 5, "I'll come back.");
+    assert!(!work().is_at_work);
+    let at = store::standings::On::Words("2026-12-31 23:15 UTC".into());
+    assert_eq!(work().waits_on, Some(at));
+    chain.at(7, 1_798_758_900_000);
+    chain.at(9, 1_798_758_900_000);
+    assert!(work().is_at_work);
+    chain.at(11, 1_798_758_900_000);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Done." }]),
+        "end_turn",
+    );
+    assert!(!work().is_at_work);
+    assert_eq!(work().waits_on, None);
+}
+
+#[test]
 fn a_note_booked_for_a_time_wakes_its_conversation_in_the_first_block_at_it() {
     const NINE: u64 = 86_400_000;
     let world = schemed();

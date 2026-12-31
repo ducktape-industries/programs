@@ -7,7 +7,11 @@ the `Gist`s of its work with. It asks the program that fills the role `agents`, 
 
 - `session_line`: a session's topic (its number where it has none), what it does or waits for and
   its age, in one line or two under a finger. An agent is named where the sessions are not already
-  under its name. The label includes the session number, model and when it last moved. `Turns::since`
+  under its name. A session says `Stopped` only when its own resource is under way and neither
+  the resource nor the session has a wait. An idle session of a finished or unknown resource has no
+  activity word. `follow_owners` resolves `Work.held_for` through `Describe`, then reads the
+  standings of those links together by program. `follow_waits` names the resulting waits.
+  The label includes the session number, model and when it last moved. `Turns::since`
   gives that time for a turn at work and the start of a rest for one at rest. Where `Turns::in_session`
   still names a running call after its turn ended, the line gives no age: a notice of its progress
   moves the conversation too, and says nothing of when the call began.
@@ -124,10 +128,11 @@ the `Gist`s of its work with. It asks the program that fills the role `agents`, 
   a view that draws the link. `Stood::of` composes it from its program's own `Standing`
   (`store::standings`), the open conversations bound there (`there`) and their turns: over
   in its program's word; else the agent at work there and what it does; else what holds it, as its
-  program says or else the first wait of an agent there; else `Stopped`, begun with nobody at work and
+  program says or else the most recently moved waiting session there; else `Stopped`, begun with nobody at work and
   nothing said to hold it; else its program's word for not begun. Until it is said who is at a thing,
   one under way stands as nothing, never as `Stopped`. A link whose program says no standing
-  stands only while an agent works there. `Line` is what a row draws and compares, the face of the agent at
+  stands only while an agent works there. An agent's own record (`Stood::sessions`) also reports
+  an explicit session wait without a resource. `Line` is what a row draws and compares, the face of the agent at
   work among it, which the view answers from its own `Faces`, and `line` draws it: its state word whole,
   then what holds it, then the thing's title, in that order in every language. The state is a fact of its
   own in the line, so what holds the thing said anew is no move (`stands_as`). The title alone is cut, down

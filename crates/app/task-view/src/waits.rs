@@ -130,6 +130,7 @@ pub(crate) fn says(view: &List, row: &Row) -> Says {
                 }
             })
         }
+        (Word::Active, _) => view.idle(row).unwrap_or_else(|| view.says_now(row)),
         _ => view.says_now(row),
     }
 }
