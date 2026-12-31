@@ -878,7 +878,12 @@ pub(crate) fn told_runs(ctx: &ExecCtx, told: Open<Runs>) -> Result<(), Error> {
     if told.read().is_some_and(|runs| runs.in_app.0) {
         logs::shown_first(ctx, &key)?;
     }
+    let read_them_before = gave::reads_rows(ctx, &key)?;
     RUNS.put(ctx, &key, &told);
+    let comes_to_read_them = !read_them_before && gave::reads_rows(ctx, &key)?;
+    if comes_to_read_them {
+        surplus::reads_its_rows(ctx, &key)?;
+    }
     Ok(())
 }
 

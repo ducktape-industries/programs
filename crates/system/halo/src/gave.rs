@@ -509,6 +509,36 @@ fn as_it_opens(ctx: &QueryCtx, node: &[u8], given: Given) -> Result<Given, Error
     })
 }
 
+/// As a computer comes to read its rows, the end of that: a power its core before opened with one that the
+/// code asks for (`powers`) goes, where the code doesn't ask for it by name. Whatever else the code doesn't
+/// ask for is the owner's word ahead of a vote or a version, and stays.
+pub(crate) fn no_wider_than_asked(
+    ctx: &ExecCtx,
+    node: &[u8],
+    program: &str,
+    slot: PlacementId,
+    powers: &[Capability],
+) -> Result<(), Error> {
+    let Some(before) = row_of(ctx, node, program, slot)? else {
+        return Ok(());
+    };
+    let mut asked = before.powers.clone();
+    asked.retain(|power| powers.contains(power));
+    let opened = with_all_that_opens(Given {
+        powers: asked,
+        ..Given::default()
+    });
+    let unasked = Given {
+        powers: missing(&opened.powers, powers),
+        ..Given::default()
+    };
+    let left = without(before.clone(), &unasked);
+    if left != before {
+        keep(ctx, node, program, left)?;
+    }
+    Ok(())
+}
+
 /// The row of a slot that has none of its own yet: what it has today is what its owner gave it.
 ///
 /// Where it has one, this halo wrote it, one from before the rows ran since, and this one is back. That one

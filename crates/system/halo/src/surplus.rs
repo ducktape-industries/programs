@@ -14,9 +14,9 @@ use store::{Item, Map, Row};
 use subscriber_trait::{Announcement, Subscriber};
 use subscriptions_trait::{Hears, Place};
 
-use crate::placements::{self, OPTIONAL, PLACERS_OF, optional, rostered, write_optional};
+use crate::placements::{self, OPTIONAL, PLACERS_OF, SLOTS, optional, rostered, write_optional};
 use crate::tables::{GRANTS, HEARS};
-use crate::{Capability, Halo, Op};
+use crate::{Capability, Halo, Op, gave};
 
 const ASKS_FOR_NOTHING: StatedHalo = StatedHalo {
     grants: Vec::new(),
@@ -297,16 +297,47 @@ fn declaration(ctx: &QueryCtx, code: BlobId) -> Result<Option<StatedHalo>, Error
     Ok(requires::read(&bytes)?.halo)
 }
 
-fn narrow(ctx: &ExecCtx, name: &String, code: BlobId, mut asks: StatedHalo) -> Result<(), Error> {
-    match UNNAMED.get(ctx, name)? {
-        Some(from_before) if from_before == code => {
-            let opened = opened_unnamed(&[&asks.grants[..], &asks.optional].concat());
-            asks.optional.extend(opened);
-        }
-        Some(_) => UNNAMED.remove(ctx, name),
-        None => {}
+fn narrow(ctx: &ExecCtx, name: &String, code: BlobId, asks: StatedHalo) -> Result<(), Error> {
+    let asks = with_unnamed(ctx, name, code, asks)?;
+    let is_of_other_code = UNNAMED.get(ctx, name)?.is_some_and(|before| before != code);
+    if is_of_other_code {
+        UNNAMED.remove(ctx, name);
     }
     placements::within(ctx, name, &asks)
+}
+
+fn with_unnamed(
+    ctx: &QueryCtx,
+    name: &String,
+    code: BlobId,
+    mut asks: StatedHalo,
+) -> Result<StatedHalo, Error> {
+    if UNNAMED.get(ctx, name)? == Some(code) {
+        let opened = opened_unnamed(&[&asks.grants[..], &asks.optional].concat());
+        asks.optional.extend(opened);
+    }
+    Ok(asks)
+}
+
+/// A computer came to read its rows. Each landing until then had to leave in them what its core opened
+/// whether the code asked for it or not, and that is measured now, by the code that runs. Code that states
+/// nothing keeps what it has, as it does when it lands.
+pub(crate) fn reads_its_rows(ctx: &ExecCtx, node: &[u8]) -> Result<(), Error> {
+    if !gave::is_noted(ctx)? {
+        return Ok(());
+    }
+    for (_, slot) in SLOTS.scan(ctx, SLOTS.prefix_of(&node.to_vec()))? {
+        let Some(code) = rostered(ctx, &slot.program)? else {
+            continue;
+        };
+        let Ok(Some(asks)) = declaration(ctx, code) else {
+            continue;
+        };
+        let asks = with_unnamed(ctx, &slot.program, code, asks)?;
+        let powers = [&asks.grants[..], &asks.optional].concat();
+        gave::no_wider_than_asked(ctx, node, &slot.program, slot.id, &powers)?;
+    }
+    Ok(())
 }
 
 /// What `powers` opened besides, of what they leave out, before it had a name.

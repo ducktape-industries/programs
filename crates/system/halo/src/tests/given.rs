@@ -350,6 +350,43 @@ fn a_power_that_came_unnamed_ends_with_the_version_that_does_not_ask_for_it_by_n
 }
 
 #[test]
+fn what_a_landing_left_on_an_older_core_ends_once_that_computer_reads_its_rows() {
+    let chain = surplus::listening();
+    places(&chain, OPERATOR_KEY, NODE, COMPUTE, &BUILDS, nobody_new()).unwrap();
+    names_what_opened(&chain);
+    surplus::set(&chain, 10, stated(&BUILDS, &[]));
+    chain.at(11, 0);
+    surplus::heard(&chain, 10);
+    let before = was_given(&chain, COMPUTE);
+    assert!(before.has(Upload), "its core opens that with process");
+    reads_rows(&chain);
+    let now = was_given(&chain, COMPUTE);
+    assert_eq!(now.powers, BUILDS);
+    assert_eq!(now.folders, before.folders, "what it does goes on");
+    assert_eq!(has(&chain, 0), BUILDS);
+    enacted(&chain, &beside(COMPUTE, &[Upload])).unwrap();
+    assert_eq!(has(&chain, 0), BUILDS, "its owner has yet to say so");
+    gives(&chain, OPERATOR_KEY, NODE, COMPUTE, &powers(&[Upload])).unwrap();
+    assert_eq!(has(&chain, 0), [Process, Workdir, Upload]);
+}
+
+#[test]
+fn an_owners_yes_ahead_of_the_vote_outlives_each_new_core() {
+    let chain = surplus::listening();
+    COMPUTE_CODE.set(code_that_states(&chain, stated(&BUILDS, &[])));
+    places(&chain, OPERATOR_KEY, NODE, COMPUTE, &BUILDS, nobody_new()).unwrap();
+    gives(&chain, OPERATOR_KEY, NODE, COMPUTE, &powers(&[Submit])).unwrap();
+    reads_rows(&chain);
+    let needs = [Process, Workdir, Submit];
+    assert_eq!(was_given(&chain, COMPUTE).powers, needs);
+    gives(&chain, OPERATOR_KEY, NODE, COMPUTE, &powers(&[Upload])).unwrap();
+    reads_rows(&chain);
+    assert!(was_given(&chain, COMPUTE).has(Upload), "said by name");
+    enacted(&chain, &granting(COMPUTE, Some(row(&needs)))).unwrap();
+    assert_eq!(has(&chain, 0), needs);
+}
+
+#[test]
 fn rows_that_an_earlier_halo_passed_over_take_what_it_was_told_and_keep_what_it_could_not_say() {
     let chain = holding();
     enacted(&chain, &beside(COMPUTE, &[Http])).unwrap();
