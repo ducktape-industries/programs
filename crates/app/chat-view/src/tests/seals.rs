@@ -1,5 +1,5 @@
 //! What a room's header says of its seal: that this device has not joined it, why this device could
-//! not enter its account, that an agent's room is never sealed, and nothing over a person's room read
+//! not enter its account, that an agent's room says it is not encrypted, and nothing over a person's room read
 //! or unsealed; what chat says once its settings started again; and who reads a room.
 use chat_sealed::{Beside, Direct, RoomSeal};
 use conversations_sealed::{Client as _, Dues, Lost, Standing};

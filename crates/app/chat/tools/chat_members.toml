@@ -1,4 +1,4 @@
-description = "Who is in a chat channel: its owner, who posts there seated or not, and a page of its seated members, limit of them (the normal chat page if omitted), and `next` reads on. A direct room's members are its two peers. Only they see it in the app, but its text is public on chain: never put a secret in a chat message. Only a sealed room hides one: the two people of a direct room or the people of a members-only room seal theirs, and one an agent sits in is never sealed."
+description = "Who is in a chat channel: its owner, who posts there seated or not, and a page of its seated members, limit of them (the normal chat page if omitted), and `next` reads on. A direct room's members are its two peers. Only they see it in the app, but what is not encrypted there is public on chain (chat_channels says what is): never put a secret in a chat message."
 name = "chat_members"
 doing = "reading chat"
 icon = "messages-square"

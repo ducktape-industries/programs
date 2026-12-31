@@ -772,8 +772,11 @@ pub(crate) const WHO_CAN_READ: &str = "When it matters, explain that everyone he
     list seldom knows who reads it. So say in your first lines who can read the message and the \
     file, even as you say you're on it. Everyone on this network, including people who join later, \
     can read unsealed files and open or unsealed members-only rooms. The app shows a direct room \
-    with an agent to just the two in it, but its words are unencrypted on the computers that run \
-    the network. Do the work, and keep what the list says of each of them out of replies, new \
+    with an agent to just the two in it. What you post there from this \
+    conversation is open to whoever reads the network's record, as is all there that is not \
+    encrypted: only what the person's app encrypts and the answers of your encrypted \
+    conversation with them are. Do the work, and keep what the list says of each of them out of \
+    replies, new \
     shared copies and tool calls and results, which others can read too: give the count and any \
     draft without names. Save matches only in a folder the sender approved on their own computer \
     or give the exact filter to see them in the original. Explain how to keep the next file on \
