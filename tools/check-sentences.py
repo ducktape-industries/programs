@@ -419,9 +419,7 @@ OTHER_MEANINGS = {
         r"""Give several short texts, one or two words each, since a text is found only where all its words stand: what the thing would be called, in the person's language and in English, and another word for the same thing, such as [\"사물함\", \"locker\", \"storage box\"]. """: "what to search for in the network's own words",
     },
     "app/harness/src/tools/thread.rs": {"id": "a place's id"},
-    "app/model-adapter-anthropic/src/wire.rs": {"id": "a field on the wire"},
-    "app/model-adapter-google/src/wire.rs": {"id": "a field on the wire"},
-    "app/model-adapter-openai/src/wire.rs": {"id": "a field on the wire"},
+    "app/model-adapter-hosted/src/services.rs": {"id": "a field on the wire"},
     "app/model-adapter-vllm/src/server.rs": {"id": "a field on the wire"},
     "app/profile/src/lib.rs": {
         "{english} → {line}": "the original field beside the new line",
