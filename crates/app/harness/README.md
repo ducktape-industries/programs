@@ -757,7 +757,9 @@ person for its number. A page
 type of a program's own is not known so, and its owner fills the page or says it.
 
 `network_search` (`src/tools/search.rs`) looks for several short texts in all of that at once, since a
-model that has to choose where to look chooses one place, finds nothing there and says there is none. It is
+model that has to choose where to look chooses one place, finds nothing there and says there is none. It finds
+words alone, and its description says so: models that read the rooms through before there was a search stopped at
+what it found, and missed what had been decided there in other words. It is
 the first tool a model reads, and it names no program: what a program finds by a text is its own to answer,
 with `links_found`, and `links_inside` for what it keeps no index of the words of (the sdk's
 `store::found`), and which programs take those queries is read off their code as the list of programs is

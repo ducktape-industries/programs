@@ -407,7 +407,8 @@ impl Tool for Search {
         "When a fact changes, such as a price or an hour, call it too: it may be written in several places, and each is wrong until you change it. ",
         "Give several short texts, one or two words each, since a text is found only where all its words stand: what the thing would be called, in the person's language and in English, and another word for the same thing, such as [\"사물함\", \"locker\", \"storage box\"]. ",
         "Each program answers the links it found, by name or by the words that hold it. ",
-        "Open what fits and read it before you act on it.",
+        "Open what fits and read it before you act on it. ",
+        "It finds words, not what they mean: \"we open at ten now\" answers no search for opening hours. So where you need all that was said of something, or what somebody leaves unsaid, read the rooms where it was talked about too.",
     );
     type Args = SearchArgs;
 
