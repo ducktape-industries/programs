@@ -580,7 +580,8 @@ keeps of its own making is read again when that changes: `Folded` holds the lang
 `Proposals` the one its cards were read in. A refusal and a note beside the composer keep the words they came in, since most are
 a program's own words, and go once there was time to read them.
 
-What goes into a post is the same in every language. A quote is written `> [Quoted message](link)`, and that text
+What goes into a post is the same in every language. A quote is written `> [Quoted message](link)`, the words chosen out of
+the message as `>` lines under it, and that text
 (`words::QUOTE_MARK`) is how a reader's view knows the line for a quote; `words::QUOTED` is only what is drawn in its
 place. An approval's outcome is posted in English, and the refusal in it is worded by
 `sentence::in_english(..)`, whatever language who approved it reads.
@@ -1389,6 +1390,34 @@ Where the panel has no room to show any of More, as in letters so large that the
 keyboard on a low screen, all of it is one scroller: its reactions and what is done with the message go on
 to further rows, a drag over the panel scrolls it, and a press or a drag on the message or the room and
 Back still put it away.
+
+## Choosing some of a message's words
+
+Select, among what can be done with a message held on a phone, puts its words in a sheet of their own
+(`src/ui/phone/select.rs`): a field that is only read, where the phone's own handles choose. It opens
+with all of them chosen, so the handles are there to be dragged, and Copy and Quote below take what is
+chosen then. The words are those Copy takes of the whole message (`text_of`), and they stay as they
+opened while the message is edited, since a change would lose what is being chosen. A message deleted
+meanwhile takes the sheet with it. The field grows to half the window and then scrolls inside itself,
+where a handle dragged to its edge brings the next words.
+
+It is offered on a message that says something, in an app that selects in such a field
+(`Hosted::selects_where_only_read`), and stands in the row of what is done with the message while it fits
+on one line there, else first under More. A pointer chooses the words where they stand.
+
+## Quoting some of a message's words
+
+A quote is a reference to its message, and the words chosen out of it stand under it in quote lines of
+their own (`Quoting`, `src/quoting.rs`). Its card shows those lines alone, under the name of who wrote the
+message, as far as the message holds them one after another as it reads now (`held_of`). Anybody can write such lines, so one
+that the message does not hold is the writer's own and is drawn below the card, and where it holds none the
+card shows all of it: nobody is shown to say what they did not. The lines end at another reference. Where an
+edit since took the words out, the card shows the message as it reads now and the words stand below it. A quote of
+all the words is a quote of the message.
+
+In a draft kept here or shared with another device the choice is one (`Quoting`), merged, sent or
+removed as one. The link stays in `quote`; only a part adds `quoted_words` beside it. A view that knows
+only whole messages can still open the draft and goes on with a whole-message quote.
 
 ## Pulling a message aside
 

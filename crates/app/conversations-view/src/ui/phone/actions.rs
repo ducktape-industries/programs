@@ -17,6 +17,10 @@ const QUICK: usize = 6;
 const ALL_REACTIONS_ICON: Rems = design::rem(20.);
 const CELL_ICON: Rems = design::rem(20.);
 const CELL_LEAST: Rems = design::rem(52.);
+const COPY: &str = "chat-actions-copy";
+const MORE: &str = "chat-actions-more";
+const SELECT: &str = "chat-actions-select";
+const SELECT_ICON: &str = "text-cursor";
 const LIT: f32 = 0.05;
 const POPS: Timing = design::sprung(380, 120, 0.62);
 const POP_AFTER_POP_MS: u32 = 28;
@@ -180,17 +184,18 @@ fn pops(turn: usize) -> Motion {
     pops
 }
 
-struct Cells<'a> {
-    theme: &'a Theme,
-    ladder: &'a Ladder,
-    drawn: Vec<Stateful<Div>>,
+struct Act {
+    id: &'static str,
+    icon: &'static str,
+    word: Words,
+    name: Words,
+    click: Press,
 }
 
-impl Cells<'_> {
-    fn push(&mut self, id: &'static str, icon: &str, word: Words, name: &str, click: Press) {
-        let (theme, ladder) = (self.theme, self.ladder);
+impl Act {
+    fn drawn(self, turn: usize, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
         let cell = div()
-            .id(id)
+            .id(self.id)
             .flex_1()
             .min_w(px(0.))
             .h_full()
@@ -200,18 +205,18 @@ impl Cells<'_> {
             .justify_center()
             .gap(design::space::XS)
             .role(Role::Button)
-            .aria_label(name.to_owned())
+            .aria_label(self.name)
             .focusable()
-            .on_click(click)
-            .motion(design::comes_after(self.drawn.len()))
-            .child(design::icon(icon, CELL_ICON))
+            .on_click(self.click)
+            .motion(design::comes_after(turn))
+            .child(design::icon(self.icon, CELL_ICON))
             .child(
                 div()
                     .text_type(ladder.secondary)
                     .text_color(theme.muted)
-                    .child(word),
+                    .child(self.word),
             );
-        self.drawn.push(design::pressed(cell, ladder));
+        design::pressed(cell, ladder)
     }
 }
 
@@ -223,14 +228,19 @@ pub(super) fn cells(
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Rows {
+) -> (Rows, bool) {
     let seq = message.seq;
     let in_thread = matches!(pane, Pane::Thread(_)) || message.thread.is_some();
     let offered = chat.offered(pane, seq);
-    let mut cells = Cells {
-        theme,
-        ladder,
-        drawn: Vec::new(),
+    let mut acts: Vec<Act> = Vec::new();
+    let mut add = |id, icon, word, name, click| {
+        acts.push(Act {
+            id,
+            icon,
+            word,
+            name,
+            click,
+        })
     };
     if offered.thread && !in_thread {
         let at = message.in_thread();
@@ -238,11 +248,11 @@ pub(super) fn cells(
             cx.notify();
             chat.reply_in_thread(at, cx);
         });
-        cells.push(
+        add(
             "chat-actions-reply",
             "corner-up-left",
             words::REPLY,
-            &words::REPLY_IN_THREAD,
+            words::REPLY_IN_THREAD,
             Box::new(reply),
         );
     }
@@ -251,11 +261,11 @@ pub(super) fn cells(
             chat.quote_message(pane, seq, window, cx);
             cx.notify();
         });
-        cells.push(
+        add(
             "chat-actions-quote",
             "quote",
             words::QUOTE,
-            &words::QUOTE_MESSAGE,
+            words::QUOTE_MESSAGE,
             Box::new(quote),
         );
     }
@@ -267,13 +277,7 @@ pub(super) fn cells(
                 cx.notify();
                 chat.copy_picture(file.clone(), cx);
             });
-            cells.push(
-                "chat-actions-copy",
-                "copy",
-                words::COPY,
-                &words::COPY_IMAGE,
-                Box::new(copy),
-            );
+            add(COPY, "copy", words::COPY, words::COPY_IMAGE, Box::new(copy));
         }
         None if !message.deleted => {
             let text = chat.text_of(message);
@@ -282,13 +286,7 @@ pub(super) fn cells(
                 chat.close_menu();
                 chat.copy_text(text.clone(), say!(message_text), cx);
             });
-            cells.push(
-                "chat-actions-copy",
-                "copy",
-                words::COPY,
-                &words::COPY_TEXT,
-                Box::new(copy),
-            );
+            add(COPY, "copy", words::COPY, words::COPY_TEXT, Box::new(copy));
         }
         None => {}
     }
@@ -296,20 +294,20 @@ pub(super) fn cells(
         let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             chat.copy_link(link.clone(), cx);
         });
-        cells.push(
+        add(
             "chat-actions-copy-pressed-link",
             "link",
             words::COPY_LINK,
-            &words::COPY_LINK_ADDRESS,
+            words::COPY_LINK_ADDRESS,
             Box::new(copy),
         );
     }
     if offered.edit {
-        cells.push(
+        add(
             "chat-actions-edit",
             "pencil",
             words::EDIT,
-            &words::EDIT_MESSAGE,
+            words::EDIT_MESSAGE,
             reopen(pane, seq, Mode::Editing, cx),
         );
     }
@@ -317,28 +315,36 @@ pub(super) fn cells(
         chat.unfold_menu();
         cx.notify();
     });
-    cells.push(
-        "chat-actions-more",
-        "ellipsis",
-        words::MORE,
-        &words::MORE,
-        Box::new(more),
-    );
-    let mut drawn = cells.drawn;
-    if let Some(more) = drawn.pop() {
-        let ground = theme.foreground.opacity(LIT);
-        drawn.push(
-            more.aria_expanded(unfolded)
-                .when(unfolded, |more| more.bg(ground)),
-        );
+    add(MORE, "ellipsis", words::MORE, words::MORE, Box::new(more));
+    let across = across(wide, chat.layout.pixels(CELL_LEAST));
+    let selects = chat.is_selectable(message) && acts.len() < across;
+    if selects {
+        let after_copy = acts.iter().position(|act| act.id == COPY);
+        let select = Act {
+            id: SELECT,
+            icon: SELECT_ICON,
+            word: words::SELECT,
+            name: words::SELECT_TEXT,
+            click: reopen(pane, seq, Mode::Selecting, cx),
+        };
+        acts.insert(after_copy.map_or(0, |copy| copy + 1), select);
     }
-    let across = across(wide, chat.layout.pixels(CELL_LEAST)).min(drawn.len());
-    let count = drawn.len().div_ceil(across);
-    let drawn = (drawn.into_iter()).map(|cell| match count {
-        1 => cell,
-        _ => (cell.flex_none())
-            .w(relative(1. / across as f32))
-            .h(relative(1. / count as f32)),
+    let across = across.min(acts.len());
+    let count = acts.len().div_ceil(across);
+    let ground = theme.foreground.opacity(LIT);
+    let drawn = acts.into_iter().enumerate().map(|(turn, act)| {
+        let is_more = act.id == MORE;
+        let cell = act.drawn(turn, theme, ladder);
+        let cell = cell.when(is_more, |more| {
+            more.aria_expanded(unfolded)
+                .when(unfolded, |more| more.bg(ground))
+        });
+        match count {
+            1 => cell,
+            _ => (cell.flex_none())
+                .w(relative(1. / across as f32))
+                .h(relative(1. / count as f32)),
+        }
     });
     let drawn = div()
         .id("chat-actions-cells")
@@ -346,7 +352,7 @@ pub(super) fn cells(
         .flex()
         .when(count > 1, |cells| cells.flex_wrap())
         .children(drawn);
-    Rows { drawn, count }
+    (Rows { drawn, count }, selects)
 }
 
 pub(super) fn about(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
@@ -371,6 +377,7 @@ pub(super) fn more(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
+    selects_above: bool,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -389,6 +396,16 @@ pub(super) fn more(
             .child(row);
         rows.push(row.into_any_element());
     };
+    if chat.is_selectable(message) && !selects_above {
+        let select = reopen(pane, seq, Mode::Selecting, cx);
+        row(
+            SELECT.into(),
+            SELECT_ICON,
+            &words::SELECT_TEXT,
+            None,
+            select,
+        );
+    }
     if chat.may_save(pane, seq) {
         let (icon, label) = match chat.is_saved(seq) {
             true => ("bookmark-minus", words::REMOVE_FROM_SAVED),
@@ -566,6 +583,7 @@ pub(super) fn open(
     }
     match chat.editing() {
         Some(target) => crate::composer::focus(window, &target.key()),
+        None if mode == Mode::Selecting => window.focus(super::select::WORDS),
         None => window.focus(CANCEL_DELETE),
     }
 }

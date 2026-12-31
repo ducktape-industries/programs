@@ -455,7 +455,9 @@ none. It is for showing, and for choosing what to show, never for deciding who m
 
 A linked quote is a Markdown quote containing only `[Quoted message](duck://<chain>/chat/<channel>/<seq>)`.
 The destination stores the reference, not the source's author or excerpt, so copying it never copies private words and
-grants no access; a client resolves the preview for its current reader with `Quotes`, whose cursor belongs to the set of
+grants no access. Words a person chose out of the message are theirs to copy: they stand in Markdown quotes of their own
+right under the reference, one a line and with no marks, so they call nobody they name. No row here says that they are the
+message's: a client that shows them under its author's name first finds them in it. A client resolves the preview for its current reader with `Quotes`, whose cursor belongs to the set of
 sources asked. Who reads a conversation is asked only of one where the message stands, whose access was
 kept as it was posted, so a program may ask for a message of its own resource while it answers a query itself.
 Quoting never makes a thread.

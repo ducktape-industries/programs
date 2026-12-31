@@ -2,7 +2,7 @@
 //! own words alone have a ground, at the right with their time at its left, or under it where they
 //! need that room; anyone else's stand bare under a face and a name, a figure between two rules, and
 //! what opens in a line. Two that stand bare one under the other are parted by a line.
-use conversations_contract::MsgRow;
+use conversations_contract::{Block, MsgRow};
 use fence_view::Stance;
 use view::design::{Face, Ladder, space};
 use view::prelude::*;
@@ -33,11 +33,12 @@ pub(crate) fn on_its_side(thing: Stateful<Div>, at_the_right: bool) -> Stateful<
 pub(crate) fn quote_on_its_side(
     chat: &Conversation,
     id: String,
-    quoted: Option<&MsgRow>,
+    quoted: Option<(&MsgRow, &[Block])>,
     at_the_right: bool,
 ) -> Stateful<Div> {
     let source = format!("{id}{QUOTED_SOURCE}");
-    let takes_the_line = |row: &MsgRow| shows_a_figure(chat, &source, &row.blocks, &row.author);
+    let takes_the_line =
+        |(row, blocks): (&MsgRow, &[Block])| shows_a_figure(chat, &source, blocks, &row.author);
     let hugs = at_the_right && !quoted.is_some_and(takes_the_line);
     on_its_side(div().id(id).max_w_full(), hugs)
 }

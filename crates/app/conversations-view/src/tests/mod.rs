@@ -76,6 +76,7 @@ mod sealed;
 mod sealed_files;
 mod seals;
 mod seeded;
+mod selecting;
 mod send;
 mod shared_replies;
 mod staged_pictures;

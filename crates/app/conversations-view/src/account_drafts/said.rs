@@ -8,13 +8,15 @@ use view::wire::TextToken;
 
 use super::merged::{Passage, merged};
 use crate::composer::Attaching;
+use crate::quoting::Quoting;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Words {
     pub(super) text: String,
     pub(super) tokens: Vec<TextToken>,
-    pub(super) quote: Option<String>,
+    #[serde(flatten, with = "crate::quoting::kept")]
+    pub(super) quote: Option<Quoting>,
     pub(super) to_channel: bool,
     pub(super) message_id: Option<String>,
     pub(super) filed: Vec<String>,

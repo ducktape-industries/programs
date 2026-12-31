@@ -1146,6 +1146,12 @@ with more ranges than children, or fewer, is refused. A text whose style cuts it
 ellipsis draws its words. A host below it holds no children of a text, so a view gives them only to a
 host at that level (`Hosted::draws_text_ranges`).
 
+At wire level 138 (`READ_SELECT_LEVEL`) a finger selects in a `Node::Field` that is `read_only` as in one
+that is written: with the OS's own handles, loupe and menu where it has them, and with no keyboard up. What
+is selected comes to the view as in any field, by the `cursor` of its `Event::Text`. A host below it lays
+nothing over such a field on an iPhone, so a view that has a person choose words in one asks first
+(`Hosted::selects_where_only_read`).
+
 At wire level 137 (`AUX_RANGE_LEVEL`) the words at a range in a `Node::RichText`'s `aux_ranges` hear
 what a node hears by `on_aux_click`: the range's route gets `Event::AuxClick`. It comes as the second
 button goes down on them, for that is when a menu opens, as a finger held on them is recognized, and,

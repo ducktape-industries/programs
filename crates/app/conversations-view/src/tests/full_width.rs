@@ -1065,7 +1065,10 @@ fn a_links_card_is_as_wide_as_a_links_preview_and_as_a_reading_column_once_open(
 
 fn quoting(seq: u64) -> Block {
     let link = links::message_link(&session().chain_id, &Address::of(a_page()).place_key(), seq);
-    crate::quoting::block(&link.expect("a message's link"))
+    crate::quoting::Quoting::Whole(link.expect("a message's link"))
+        .blocks()
+        .pop()
+        .expect("a whole-message quote")
 }
 
 const PANE: f32 = 360.;

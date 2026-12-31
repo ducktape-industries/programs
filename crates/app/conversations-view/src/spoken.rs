@@ -132,6 +132,13 @@ impl Conversation {
         }
     }
 
+    pub(crate) fn has_words(&self, message: &ChatMessage) -> bool {
+        let written = self.written(message, |_, words| words.to_owned());
+        let blocks = written.as_deref().unwrap_or(&message.blocks);
+        let says = |block: &Block| !matches!(block, Block::Attachment(_) | Block::Divider);
+        every_block(blocks).any(says) && !self.text_of(message).trim().is_empty()
+    }
+
     pub(crate) fn heard_of(&self, message: &ChatMessage) -> String {
         let voice = |file: &Attachment, words: &str| {
             let file = crate::words::file_heard(file);

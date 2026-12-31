@@ -1255,6 +1255,14 @@
     "Searching",
     "찾는 중"
   ],
+  "select": [
+    "Select",
+    "선택"
+  ],
+  "select_text": [
+    "Select text",
+    "텍스트 선택"
+  ],
   "send": [
     "Send",
     "보내기"

@@ -15,6 +15,7 @@ use view::prelude::*;
 use crate::Conversation;
 use crate::pressed_on::{Holder, held_on_a_link};
 use crate::programs::Programs;
+use crate::quoting::Quoted;
 use crate::ui::message::Whose;
 use crate::ui::pill::Posted;
 
@@ -26,6 +27,7 @@ pub(crate) enum Piece<'a> {
     Markdown(markdown::Block),
     Embed(String, usize),
     Remark(String),
+    Quoted(Quoted<'a>),
     Fenced(&'a str, &'a str),
 }
 
@@ -65,25 +67,22 @@ impl Drawn {
 }
 
 impl Piece<'_> {
-    pub(crate) fn part(&self, chat: &Conversation) -> Part {
+    pub(crate) fn part(&self) -> Part {
         match self {
             Piece::Markdown(markdown::Block::Table(_)) | Piece::Fenced(..) => Part::Figure,
             Piece::Conversation(Block::Code { .. }) => Part::Figure,
             Piece::Conversation(Block::Attachment(_)) | Piece::Gallery(_) => Part::File,
-            Piece::Conversation(Block::Quote(spans)) if chat.quoted("", spans).is_some() => {
-                Part::Thing
-            }
-            Piece::Embed(..) | Piece::Remark(_) => Part::Thing,
+            Piece::Embed(..) | Piece::Remark(_) | Piece::Quoted(_) => Part::Thing,
             Piece::Conversation(_) | Piece::Markdown(_) => Part::Words,
         }
     }
 
-    pub(crate) fn folds(&self, chat: &Conversation) -> bool {
+    pub(crate) fn folds(&self) -> bool {
         match self {
             Piece::Conversation(Block::Attachment(_) | Block::Details { .. }) => false,
-            Piece::Conversation(Block::Quote(spans)) => chat.quoted("", spans).is_none(),
             Piece::Conversation(_) | Piece::Markdown(_) => true,
-            Piece::Gallery(_) | Piece::Embed(..) | Piece::Remark(_) | Piece::Fenced(..) => false,
+            Piece::Gallery(_) | Piece::Embed(..) | Piece::Remark(_) => false,
+            Piece::Quoted(_) | Piece::Fenced(..) => false,
         }
     }
 
@@ -96,7 +95,7 @@ impl Piece<'_> {
             Piece::Gallery(_) => format!("{key}-gallery"),
             Piece::Embed(_, n) => format!("{key}-block-{index}-embed-{n}"),
             Piece::Remark(_) => format!("{key}-block-{index}-remark"),
-            Piece::Conversation(_) | Piece::Fenced(..) | Piece::Markdown(_) => {
+            Piece::Conversation(_) | Piece::Quoted(_) | Piece::Fenced(..) | Piece::Markdown(_) => {
                 block_key(key, index)
             }
         }
@@ -174,7 +173,7 @@ pub(crate) fn shows_a_figure(
     let pieces = pieces_of(chat, blocks, Some(author));
     pieces.iter().any(|(index, piece)| {
         let Piece::Conversation(Block::Details { blocks, .. }) = piece else {
-            return piece.part(chat) == Part::Figure;
+            return piece.part() == Part::Figure;
         };
         let fold = piece.id(key, *index);
         chat.opened(&fold) && shows_a_figure(chat, &folded_key(&fold), blocks, author)
@@ -292,11 +291,13 @@ fn is_a_list_item(piece: &Piece<'_>) -> bool {
 }
 
 pub(crate) fn standing<'p, 'a>(
-    chat: &Conversation,
+    chat: &'p Conversation,
+    key: &str,
     blocks: &[Block],
     whose: Whose<'a>,
     pieces: Vec<(usize, Piece<'p>)>,
 ) -> Vec<Standing<'p, 'a>> {
+    let pieces = chat.with_their_quotes(key, pieces);
     let said_twice = match chat.full_width {
         true => said_by_their_cards(chat, &pieces),
         false => BTreeSet::new(),

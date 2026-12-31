@@ -394,6 +394,8 @@ pub(crate) fn copied(what: &str) -> String {
 pub(crate) const COPY: Words = crate::sentences::copy;
 pub(crate) const WRITTEN_COPIED: Words = crate::sentences::what_you_wrote_is_copied;
 pub(crate) const COPY_TEXT: Words = crate::sentences::copy_text;
+pub(crate) const SELECT: Words = crate::sentences::select;
+pub(crate) const SELECT_TEXT: Words = crate::sentences::select_text;
 pub(crate) const COPY_QUOTE: Words = crate::sentences::copy_quote;
 pub(crate) const QUOTE: Words = crate::sentences::quote;
 pub(crate) const QUOTE_MESSAGE: Words = crate::sentences::quote_message;

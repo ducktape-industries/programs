@@ -104,9 +104,35 @@ fn a_message_the_account_no_longer_names_may_have_been_sent_so_it_is_not_gone_on
 }
 
 #[test]
+fn the_account_shares_a_quote_as_one_choice_while_the_link_alone_still_reads() {
+    let before = serde_json::json!({"text":"Yes", "quote":"7"});
+    let base: Words = serde_json::from_value(before).unwrap();
+    assert_eq!(base.quote, Some(Quoting::Whole("7".into())));
+    let part = Quoting::Part {
+        link: "7".into(),
+        words: "the invoice".into(),
+    };
+    let phone = Words {
+        quote: Some(part.clone()),
+        ..base.clone()
+    };
+    let kept = serde_json::to_value(&phone).unwrap();
+    assert_eq!(kept["quote"], "7");
+    assert_eq!(kept["quoted_words"], "the invoice");
+    let there: Words = serde_json::from_value(kept).unwrap();
+    let here = Words {
+        text: "Yes, today".into(),
+        ..base.clone()
+    };
+    let joined = Words::merged(&base, there, here);
+    assert_eq!(joined.text, "Yes, today");
+    assert_eq!(joined.quote, Some(part));
+}
+
+#[test]
 fn a_picture_taken_off_and_a_quote_let_go_on_one_device_stay_so_beside_words_typed_on_the_other() {
     let base = Words {
-        quote: Some("7".into()),
+        quote: Some(Quoting::Whole("7".into())),
         ..pictured("a", "m1", &["1.png", "2.png"])
     };
     let account = pictured("a", "m1", &["2.png", "3.png"]);

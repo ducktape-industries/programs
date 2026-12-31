@@ -19,6 +19,7 @@ mod parts;
 mod picker;
 pub(crate) mod rich;
 mod room;
+mod select;
 mod thread;
 pub(crate) use composer::written;
 pub(crate) use thread::{body as thread_body, replies as thread_replies};
@@ -32,6 +33,7 @@ pub(crate) fn render(
     let ladder = &chat.layout.ladder;
     let sheet = crate::ui::emoji_add::sheet(chat, cx, &theme, ladder)
         .or_else(|| actions::reactors(chat, cx, &theme, ladder))
+        .or_else(|| select::sheet(chat, cx, &theme, ladder))
         .or_else(|| card::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::ui::proof::sheet(chat, cx, &theme, ladder))
         .or_else(|| picker::sheet(chat, cx, &theme, ladder))

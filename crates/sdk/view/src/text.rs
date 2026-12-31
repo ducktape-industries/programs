@@ -223,6 +223,15 @@ impl TextField {
         };
     }
 
+    /// The same words as a new document with `range` of them selected, each end on a char boundary,
+    /// or the host refuses the frame. The host draws the selection from then on, and
+    /// [`selection`](Self::selection) follows where a person moves it.
+    pub fn select(&mut self, range: Range<usize>) {
+        let mut state = self.0.borrow_mut();
+        state.cursor = TextRange::from(range);
+        state.generation = fresh_generation();
+    }
+
     /// The host's word on the text, taken as is — when it is on this
     /// document. A change to a generation this field has left (one the host
     /// echoed before it adopted the reset) is not: the reset's text stands
@@ -254,6 +263,12 @@ impl TextField {
 
     pub fn selection(&self) -> Range<usize> {
         self.0.borrow().cursor.range()
+    }
+
+    pub fn selected(&self) -> String {
+        let state = self.0.borrow();
+        let selected = state.text.get(state.cursor.range());
+        selected.unwrap_or_default().to_owned()
     }
 
     /// Asks the host to put `text` in place of `range` of the text as

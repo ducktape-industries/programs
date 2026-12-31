@@ -2,6 +2,7 @@
 //! frame, and calls it unavailable only once it was read and is not there.
 use super::*;
 use crate::composer::Target;
+use crate::quoting::Quoting;
 use conversations::message::Status;
 use conversations::{Block, Notice, Query};
 use view::host::Error;
@@ -73,7 +74,7 @@ fn a_quote_not_read_yet_is_not_called_unavailable_until_it_is_read_and_gone() {
             channel: place(),
             thread: None,
         };
-        chat.drafts.entry(&target.key(), cx).quote = gone;
+        chat.drafts.entry(&target.key(), cx).quote = gone.map(Quoting::Whole);
         cx.notify();
     });
     cx.run_until_parked();

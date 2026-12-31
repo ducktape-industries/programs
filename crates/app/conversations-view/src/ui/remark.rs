@@ -23,7 +23,8 @@ pub(crate) fn view(
     let row = remark.as_ref().and_then(|remark| remark.said);
     let place = remark.map_or(Some(link), |remark| remark.place);
     let quoted = place.map(|place| quoted_place(&id, link, place, &whose, cx, theme));
-    full::quote_on_its_side(chat, id, row, whose.at_the_right)
+    let whole = row.map(|row| (row, &row.blocks[..]));
+    full::quote_on_its_side(chat, id, whole, whose.at_the_right)
         .flex()
         .flex_col()
         .gap(design::space::XXS)

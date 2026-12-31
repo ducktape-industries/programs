@@ -1,6 +1,7 @@
 //! A post goes to conversations at the open conversation's address, a reply at its thread's.
 use super::*;
 use crate::composer::{Send, Target};
+use crate::quoting::Quoting;
 
 fn holds(node: &view::wire::Node, key: &str) -> bool {
     node.key() == Some(key) || node.children().iter().any(|child| holds(child, key))
@@ -246,7 +247,7 @@ fn a_restored_held_call_uses_the_original_ordered_blocks_and_only_its_own_outcom
             target.clone(),
             Send {
                 body: "hello <@8>".into(),
-                quote: Some("quoted".into()),
+                quote: Some(Quoting::Whole("quoted".into())),
                 to_channel: true,
                 over: None,
             },

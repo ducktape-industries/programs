@@ -188,7 +188,7 @@ fn an_op_settled_in_one_place_is_settled_wherever_its_message_is_drawn() {
             ..row(4, 8, "")
         };
         let quoting = MsgRow {
-            blocks: vec![crate::quoting::block(&link_to(4))],
+            blocks: crate::quoting::Quoting::Whole(link_to(4)).blocks(),
             ..row(5, 7, "")
         };
         talk.rows.borrow_mut().extend([asking, quoting]);

@@ -104,8 +104,8 @@ pub fn op(id: String, send: &Send, files: &[Attachment], target: &Target) -> Res
         return Err(Error::new("invalid_body", say!(message_must_not_be_empty)));
     }
     let mut blocks = blocks(body, files);
-    if let Some(link) = &send.quote {
-        blocks.insert(0, crate::quoting::block(link));
+    if let Some(quote) = &send.quote {
+        blocks.splice(0..0, quote.blocks());
     }
     Ok(match target.clone() {
         Target::Post { channel, thread } => Op::Post {

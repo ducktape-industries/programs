@@ -140,7 +140,8 @@ fn popup_geometry(menu: &Menu, items: &[Action]) -> Option<(Pair, Option<Pair>)>
         Mode::More => Some(menu_size(items)),
         Mode::Reactions => Some(picker_size()),
         Mode::Delete | Mode::Profile | Mode::Proof => None,
-        Mode::Toolbar | Mode::Lifted | Mode::Editing | Mode::Reactors => return None,
+        Mode::Toolbar | Mode::Lifted | Mode::Editing => return None,
+        Mode::Reactors | Mode::Selecting => return None,
     };
     Some((menu.at, size))
 }
@@ -183,7 +184,7 @@ fn message_menu(
         Mode::Delete => delete(chat, cx, theme, ladder),
         Mode::Profile => card::card(chat, menu, cx, theme, ladder),
         Mode::Proof => crate::ui::proof::card(chat, menu, cx, theme, ladder),
-        Mode::Editing | Mode::Reactors => div().into_any_element(),
+        Mode::Editing | Mode::Reactors | Mode::Selecting => div().into_any_element(),
     }
 }
 
@@ -675,16 +676,11 @@ impl RenderOnce for Item {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Spot;
+
     #[test]
     fn menu_and_picker_dimensions() {
-        let at = |mode| Menu {
-            pane: Pane::Timeline,
-            seq: 1,
-            mode,
-            at: (617., 449.),
-            keyed: false,
-            sent: false,
-        };
+        let at = |mode| Menu::new(Pane::Timeline, 1, mode, Spot::Window((617., 449.)));
         let sized = |mode, items: &[Action]| {
             let (spot, size) = popup_geometry(&at(mode), items).expect("a popup");
             assert_eq!(spot, (617., 449.));

@@ -1897,6 +1897,7 @@ where
     id: ElementId,
     label: SharedString,
     named: Option<SharedString>,
+    icon: Option<SharedString>,
     ladder: Ladder,
     theme: Theme,
     enabled: bool,
@@ -1933,6 +1934,7 @@ where
         id: id.into(),
         label: label.into(),
         named: None,
+        icon: None,
         ladder: *ladder,
         theme: *theme,
         enabled: true,
@@ -2006,6 +2008,11 @@ where
     /// pointer it changes nothing.
     pub fn small(mut self) -> Self {
         self.small = true;
+        self
+    }
+    /// A mark before the label, as a [`SheetRow::icon`] leads its row.
+    pub fn icon(mut self, name: impl Into<SharedString>) -> Self {
+        self.icon = Some(name.into());
         self
     }
     /// A quiet button under a column of text: its label starts where the
@@ -2088,6 +2095,11 @@ where
             div().flex_none().size(side).children(check)
         };
         [self.checked, self.checked.and(Some(false))].map(|on| on.map(place))
+    }
+
+    fn leading(&self) -> Option<crate::Svg> {
+        let side = self.ladder.icon_row;
+        self.icon.as_ref().map(|name| icon(name, side))
     }
 
     fn label_type(&self) -> Type {
@@ -2194,6 +2206,7 @@ where
         let toggled = self.toggled();
         let enabled = self.enabled && !self.busy;
         let named = self.name();
+        let leading = self.leading();
         let [check, as_much_room] = self.check_and_as_much_room_after_the_label();
         let turns = self.turn().is_some();
         let mark = match self.kind {
@@ -2272,6 +2285,7 @@ where
             .children(plate.drawn(bordered, enabled, &self.ladder))
             .children(answered)
             .children(check)
+            .children(leading)
             .child(words)
             .children(as_much_room)
             .when_some(self.opens, |element, (open, mark)| {
@@ -2329,6 +2343,7 @@ where
 {
     fn touched(self, root: Pixels) -> AnyElement {
         let named = self.name();
+        let leading = self.leading();
         let morphs = self.turn().is_some();
         let toggled = self.toggled();
         let (says, answered) = (self.words(), self.answered(true));
@@ -2403,6 +2418,7 @@ where
             .children(plate.drawn(true, live, &ladder))
             .children(answered)
             .children(check)
+            .children(leading)
             .child(says)
             .children(as_much_room)
             .children(opens.and_then(|(open, mark)| Some(mark?(open, ladder.icon_row))))

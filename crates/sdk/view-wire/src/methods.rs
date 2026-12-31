@@ -2281,6 +2281,11 @@ impl Hosted {
         self.level >= crate::DRAWN_RANGE_LEVEL
     }
 
+    /// Whether a finger selects in a field that is only read here as in one that is written.
+    pub fn selects_where_only_read(&self) -> bool {
+        self.level >= crate::READ_SELECT_LEVEL
+    }
+
     /// Whether a node may be pulled down here ([`crate::Pans::Down`]): a host from before reads no way
     /// and sends it every scroll over it.
     pub fn pulls_down(&self) -> bool {

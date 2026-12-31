@@ -214,6 +214,7 @@ impl Conversation {
         self.settle_typing(cx);
         self.settle_picture_up();
         self.settle_lifted(window.touch(), cx);
+        self.settle_selecting(cx);
         self.settle_card(cx);
         self.lay_panes(cx);
         self.settle_rows(cx);

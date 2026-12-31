@@ -150,6 +150,13 @@ impl Conversation {
         if mode == Mode::Reactions {
             self.picker = Default::default();
         }
+        let mut menu = Menu::new(pane, seq, mode, from);
+        if mode == Mode::Selecting {
+            let Some(words) = self.words_to_select(pane, seq) else {
+                return false;
+            };
+            menu.words = Some(words);
+        }
         let reopened = self
             .menu
             .as_ref()
@@ -157,7 +164,7 @@ impl Conversation {
         if !reopened {
             self.menu_on = None;
         }
-        self.menu = Some(Menu::new(pane, seq, mode, from));
+        self.menu = Some(menu);
         self.lift = self.lift.opened_anew();
         self.menu_cursor = 0;
         self.menu_at_pointer = false;

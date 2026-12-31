@@ -394,7 +394,7 @@ impl Conversation {
             .flatten();
         if let Some((link, _)) = quoted {
             let mut draft = self.drafts.entry(&key, cx);
-            draft.quote = Some(link);
+            draft.quote = Some(crate::quoting::Quoting::Whole(link));
             draft.quote_preview = None;
             return;
         }

@@ -4,6 +4,7 @@
 //! edits.
 
 use super::{Attaching, Outcome, Target};
+use crate::quoting::Quoting;
 use conversations_contract::message::{Attachment, MarkupKind, markup};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
@@ -39,8 +40,8 @@ fn token_len(text: &str) -> Option<usize> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Send {
     pub body: String,
-    #[serde(default)]
-    pub quote: Option<String>,
+    #[serde(flatten, with = "crate::quoting::kept")]
+    pub quote: Option<Quoting>,
     #[serde(default)]
     pub to_channel: bool,
     // the text of the message an edit was written over
@@ -73,7 +74,8 @@ pub struct Draft {
     pub place: Option<String>,
     pub record: Option<String>,
     pub is_recorded: bool,
-    pub quote: Option<String>,
+    #[serde(flatten, with = "crate::quoting::kept")]
+    pub quote: Option<Quoting>,
     #[serde(skip)]
     pub quote_preview: Option<String>,
     pub to_channel: bool,
@@ -604,13 +606,11 @@ impl Draft {
                     previous.body.push('\n');
                 }
                 previous.body.push_str(&send.body);
-                if let Some(link) = send.quote {
+                if let Some(quote) = send.quote {
                     if previous.quote.is_none() {
-                        previous.quote = Some(link);
+                        previous.quote = Some(quote);
                     } else {
-                        previous
-                            .body
-                            .push_str(&format!("\n> [{}]({link})", crate::words::QUOTE_MARK));
+                        previous.body.push_str(&format!("\n{}", quote.typed()));
                     }
                 }
             }
@@ -1483,18 +1483,20 @@ mod tests {
     #[test]
     fn restore_keeps_a_newly_selected_quote() {
         let mut draft = Draft {
-            quote: Some("new".into()),
+            quote: Some(Quoting::Whole("new".into())),
             ..Default::default()
         };
         draft.failed(Send {
             body: "older".into(),
-            quote: Some("old".into()),
+            quote: Some(Quoting::Whole("old".into())),
             to_channel: false,
             over: None,
         });
         draft.act("restore", "c/editor", &[]);
-        assert_eq!(draft.quote.as_deref(), Some("new"));
-        assert_eq!(draft.failed_send.unwrap().quote.as_deref(), Some("old"));
+        let link = |quote: Option<Quoting>| quote.map(|quote| quote.link().to_owned());
+        assert_eq!(link(draft.quote).as_deref(), Some("new"));
+        let failed = draft.failed_send.unwrap();
+        assert_eq!(link(failed.quote).as_deref(), Some("old"));
     }
 
     #[test]

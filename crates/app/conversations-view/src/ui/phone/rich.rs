@@ -46,14 +46,14 @@ pub(super) fn blocks(
 fn quoted(
     chat: &Conversation,
     key: &str,
-    row: &MsgRow,
+    (row, blocks): (&MsgRow, &[Block]),
     whose: Whose<'_>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let whose = whose.quoting(row, key);
-    whose_drawn(chat, key, &row.blocks, whose, cx, theme, ladder)
+    whose_drawn(chat, key, blocks, whose, cx, theme, ladder)
         .into_iter()
         .map(|drawn| drawn.piece)
         .collect()
@@ -84,7 +84,7 @@ pub(crate) fn whose_drawn(
         files.shows.unwrap_or_default(),
         files.host_plays_videos,
     );
-    let standing = standing(chat, blocks, whose, pieces).into_iter();
+    let standing = standing(chat, key, blocks, whose, pieces).into_iter();
     standing
         .map(|stands| {
             let Standing {
@@ -93,7 +93,7 @@ pub(crate) fn whose_drawn(
                 whose,
                 goes_on_a_list,
             } = stands;
-            let (folds, part) = (piece.folds(chat), piece.part(chat));
+            let (folds, part) = (piece.folds(), piece.part());
             let id = piece.id(key, index);
             let drawn = piece_view(chat, id.clone(), piece, whose, cx, theme, ladder);
             let piece = nested(&id, depths[index], drawn);
@@ -125,7 +125,7 @@ fn piece_view(
                 Some(row) => quoted(
                     chat,
                     &format!("{id}{}", crate::quoting::QUOTED_SOURCE),
-                    row,
+                    (row, &row.blocks),
                     whose,
                     cx,
                     theme,
@@ -134,6 +134,14 @@ fn piece_view(
                 None => Vec::new(),
             };
             crate::ui::remark::view(chat, id, &link, said, whose, cx, theme)
+        }
+        Piece::Quoted(quote) => {
+            let source = format!("{id}{}", crate::quoting::QUOTED_SOURCE);
+            let body = match quote.shown() {
+                Some(shown) => quoted(chat, &source, shown, whose, cx, theme, ladder),
+                None => Vec::new(),
+            };
+            crate::quoting::card(chat, &id, &quote, body, whose, cx, theme)
         }
         Piece::Fenced(lang, text) => {
             let (block, place) = whose.fence_at(&id);
@@ -228,30 +236,13 @@ fn block_view(
             .bg(theme.border_strong)
             .into_any_element(),
         Block::Code { lang, text } => code(chat, id, lang.as_deref(), text, cx, theme, ladder),
-        Block::Quote(spans) => match chat.quoted(&id, spans) {
-            Some((link, row)) => {
-                let body = match row {
-                    Some(row) => quoted(
-                        chat,
-                        &format!("{id}{}", crate::quoting::QUOTED_SOURCE),
-                        row,
-                        whose,
-                        cx,
-                        theme,
-                        ladder,
-                    ),
-                    None => Vec::new(),
-                };
-                crate::quoting::card(chat, &id, (link, row), body, whose, cx, theme)
-            }
-            None => div()
-                .border_l_2()
-                .border_color(theme.border_strong)
-                .pl(QUOTE_INSET)
-                .text_color(theme.muted)
-                .child(runs(chat, id.into(), spans, whose, cx, theme))
-                .into_any_element(),
-        },
+        Block::Quote(spans) => div()
+            .border_l_2()
+            .border_color(theme.border_strong)
+            .pl(QUOTE_INSET)
+            .text_color(theme.muted)
+            .child(runs(chat, id.into(), spans, whose, cx, theme))
+            .into_any_element(),
         Block::Attachment(file) => crate::ui::attachment::view(
             chat,
             id,

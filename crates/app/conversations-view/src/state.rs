@@ -247,6 +247,8 @@ pub struct Conversation {
     pub(crate) host_draws_tokens: bool,
     #[serde(skip)]
     pub(crate) host_draws_ranges: bool,
+    #[serde(skip)]
+    pub(crate) host_selects_where_only_read: bool,
     /// The app reaches no node of this network now, and keeps what is sent until it does.
     #[serde(skip)]
     pub(crate) network_is_away: bool,
@@ -931,6 +933,8 @@ pub enum Mode {
     // who chose one reaction (`Chat::reactors_of`), from a phone chip's
     // long press
     Reactors,
+    /// The message's words, of which a person on a phone chooses some.
+    Selecting,
 }
 
 /// The delete confirmation's Cancel, the button that takes the keys as it
@@ -949,6 +953,8 @@ pub struct Menu {
     pub(crate) keyed: bool,
     #[serde(skip)]
     pub(crate) sent: bool,
+    #[serde(default)]
+    pub(crate) words: Option<TextField>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -970,6 +976,7 @@ impl Menu {
             at,
             keyed,
             sent: false,
+            words: None,
         }
     }
 

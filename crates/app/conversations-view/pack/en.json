@@ -301,6 +301,8 @@
     "sealed_room_takes_standard_emoji": "A sealed room takes standard emoji only",
     "search_emoji": "Search emoji",
     "searching": "Searching",
+    "select": "Select",
+    "select_text": "Select text",
     "send": "Send",
     "send_again": "Send again",
     "send_message": "Send message",

@@ -443,9 +443,9 @@ fn opened(
     let quick = reacts.then(|| actions::quick(chat, message, pane, within, cx, on_the_strip));
     let quick = quick.map(|quick| (ladder.row * quick.count as f32, quick.drawn));
     let asked = (is_unfolded, within);
-    let done = actions::cells(chat, message, pane, asked, cx, on_the_strip, ladder);
+    let (done, selects) = actions::cells(chat, message, pane, asked, cx, on_the_strip, ladder);
     let done_tall = ladder.sheet_row * done.count as f32;
-    let more = actions::more(chat, message, pane, cx, on_the_strip, ladder);
+    let more = actions::more(chat, message, pane, selects, cx, on_the_strip, ladder);
     let more_tall = ladder.sheet_row * more.len() as f32;
     let parts = Parts {
         quick: quick.as_ref().map(|(tall, _)| pixels(*tall)),
