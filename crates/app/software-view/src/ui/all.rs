@@ -209,7 +209,8 @@ impl<'a> Told<'a> {
 /// The votes already open for something new here, each once, however many things it brings.
 fn votes<'a>(on: On<'a>, core: Option<&'a Core>) -> Vec<Told<'a>> {
     let (shelf, pack) = (on.shelf, &on.shelf.pack);
-    let rows = shelf.rows();
+    let rows = shelf.rows().into_iter();
+    let rows: Vec<&str> = rows.filter(|id| !pack.is_own(id)).collect();
     let in_a_vote = rows.iter().copied();
     let in_a_vote = in_a_vote.filter(|id| shelf.packed(id) == Some(Stands::InAVote));
     let apps = in_a_vote.filter_map(|id| pack.vote_for(id));

@@ -12,7 +12,8 @@ use crate::{CHANGED, Software, shelf};
 pub struct Puts(Rc<dyn Fn(bool)>);
 
 impl Puts {
-    pub async fn put(&self, host: &Host, code: PutBlobs) -> Result<(), Error> {
+    /// Answers the digest of each blob, in their order.
+    pub async fn put(&self, host: &Host, code: PutBlobs) -> Result<Vec<[u8; 32]>, Error> {
         let named = code.blobs.iter().filter_map(|blob| match &blob.body {
             BlobBody::Offered { blob, .. } => Some(blob.clone()),
             _ => None,
@@ -21,8 +22,9 @@ impl Puts {
         (self.0)(true);
         let held = host.put(code).await;
         (self.0)(false);
-        let Err(refusal) = held else {
-            return Ok(());
+        let refusal = match held {
+            Ok(held) => return Ok(held),
+            Err(refusal) => refusal,
         };
         let offers = shelf::catalog(host.clone()).await;
         let has_moved_on = offers.is_ok_and(|offers| !offers.offers_all(&named));

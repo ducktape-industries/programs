@@ -1,12 +1,13 @@
 //! When each code last came to run under a name, for whoever is asked to put one back or to take a new one:
 //! a code with no moment here never ran, as far as this program was told. The landings kept before the table
-//! was are read into it a page a run.
+//! was are read into it a page a run. Beside it, the change that brought the code each name runs now, for
+//! whoever asks what stands under the name.
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, PageRequest};
 
-use crate::rules::{LANDED, landed_names};
-use crate::{Landed, laid};
+use crate::rules::{BEFORE, LANDED, landed_names, newest_first};
+use crate::{Brought, Change, Landed, laid};
 
 const PAGE: u64 = 20;
 
@@ -37,6 +38,9 @@ pub(crate) enum Since {
 pub(crate) const RAN: Map<(ProgramId, Vec<u8>), Since> = Map::new("ran/");
 /// Where the landings from before go on being read in; none once all are.
 pub(crate) const RAN_FROM: Item<Option<Vec<u8>>> = Item::new("ran-from");
+/// None for what was there from the start, and for a code whose landing was before the table: [`brought`]
+/// finds the latter where the name keeps the code it ran before.
+pub(crate) const BROUGHT: Map<ProgramId, Brought> = Map::new("brought/");
 
 fn place(program: &ProgramId, code: BlobId) -> (ProgramId, Vec<u8>) {
     (program.clone(), abi::encode(&code))
@@ -62,6 +66,47 @@ pub(crate) fn lands(ctx: &ExecCtx, landed: &Landed) -> Result<(), Error> {
         RAN.put(ctx, &place, &known.map_or(since, |known| known.max(since)));
     }
     Ok(())
+}
+
+/// Keeps who brought the code of the name that `landed` changed, in the order the changes land.
+pub(crate) fn brings(ctx: &ExecCtx, landed: &Landed) -> Result<(), Error> {
+    let name = &landed.program;
+    let is_another = landed
+        .change
+        .code()
+        .is_some_and(|code| landed.before != Some(code));
+    match &landed.change {
+        Change::Rename { to, .. } => {
+            if let Some(brought) = brought(ctx, name)? {
+                BROUGHT.put(ctx, to, &brought);
+            }
+            BROUGHT.remove(ctx, name);
+        }
+        Change::Remove(_) | Change::RemoveView(_) => BROUGHT.remove(ctx, name),
+        _ if is_another => BROUGHT.put(ctx, name, &brought_by(landed)),
+        _ => {}
+    }
+    Ok(())
+}
+
+fn brought_by(landed: &Landed) -> Brought {
+    Brought {
+        height: landed.height,
+        time: landed.time,
+        by: landed.by,
+    }
+}
+
+/// The change that brought the code `name` runs, where one was kept.
+pub(crate) fn brought(ctx: &QueryCtx, name: &ProgramId) -> Result<Option<Brought>, Error> {
+    if let Some(brought) = BROUGHT.get(ctx, name)? {
+        return Ok(Some(brought));
+    }
+    let Some(before) = BEFORE.get(ctx, name)? else {
+        return Ok(None);
+    };
+    let landed = LANDED.get(ctx, &(newest_first(before.height), name.clone()))?;
+    Ok(landed.as_ref().map(brought_by))
 }
 
 /// Reads in one more page of the landings from before, and answers whether there are more.

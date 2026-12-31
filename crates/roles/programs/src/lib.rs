@@ -35,8 +35,8 @@ pub use holder::{
 pub use offices::{Filled, every_role, is_office, no_program, role_bound, the_votes_alone};
 pub use reading::unread;
 pub use runs::{
-    Before, Built, CarriedSections, CodeSection, Provenance, Section, SectionLayout, Sectioned,
-    UnderName, View,
+    Before, Brought, Built, CarriedSections, CodeSection, Provenance, Section, SectionLayout,
+    Sectioned, UnderName, View,
 };
 pub use store::{PageRequest, PageResponse, PageRows};
 
@@ -172,7 +172,7 @@ pub enum Query {
     Filled = 31,
     /// All there is of a few names.
     #[ask(Reply::Names(Vec<Open<UnderName>>))]
-    #[tool_query(description = "All there is of a few names at once, a row for each, in their order. names: every id it runs or ran by, the one of now first. program and view: what runs there, with its code and params, or the screen there with no program behind it; hears_all: whether the network tells it of every op. Those are as at block at_height, null for now; the rest is of now. waits: its changes still to land. holder: who changes it, null where nobody does, and then the first account that sets it holds it, unless its owner/ is held. makes_names: who alone makes new names under its owner/, null where anybody may. before: the code that takes its last update back, which this network keeps held, null where nothing is kept, as for a new program and after a change of params, roles or name; undone says that such a set took that code back already. A name a read list keeps from you comes with nothing.", example = crate::examples::names)]
+    #[tool_query(description = "All there is of a few names at once, a row for each, in their order. names: every id it runs or ran by, the one of now first. program and view: what runs there, with its code and params, or the screen there with no program behind it; hears_all: whether the network tells it of every op. Those are as at block at_height, null for now; the rest is of now. waits: its changes still to land. holder: who changes it, null where nobody does, and then the first account that sets it holds it, unless its owner/ is held. makes_names: who alone makes new names under its owner/, null where anybody may. before: the code that takes its last update back, which this network keeps held, null where nothing is kept, as for a new program and after a change of params, roles or name; undone says that such a set took that code back already. brought: when the code it runs landed and who put it up, by null for the vote; null itself where this network kept no such change, as for what it was founded with. A name a read list keeps from you comes with nothing.", example = crate::examples::names)]
     Names {
         names: Vec<ProgramId>,
         at_height: Option<u64>,

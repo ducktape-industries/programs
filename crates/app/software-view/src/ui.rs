@@ -14,6 +14,7 @@ mod codes;
 mod core;
 mod detail;
 mod list;
+mod own;
 mod released;
 mod undo;
 mod unread;
@@ -155,6 +156,7 @@ fn pane(on: On, place: &Place, by: Named, cx: &mut Context<Software>) -> Statefu
     match place {
         Place::Core => core::node(on, by, cx),
         Place::Halo => core::halo(on, by, cx),
+        Place::App(app) if on.shelf.pack.is_own(app) => own::pane(on, app, by, cx),
         Place::App(app) => detail::pane(on, app, by, cx),
         Place::All => all::pane(on, by, cx),
     }

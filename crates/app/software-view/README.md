@@ -1,8 +1,9 @@
 # software-view
 
 Software: what this network runs, from the node itself to each app, beside the newest version of each,
-and the vote that brings what is new. It has a row for the core, for the halo, for the web app, for every
-program and view that runs, and for each app that could be added. Each row says the version's day and one word for
+and the vote that brings what is new. It is also where a network looks after the apps it made itself (below).
+It has a row for the core, for the halo, for the web app, for every program and view that runs, and for each
+app that could be added. Each row says the version's day and one word for
 how it stands; the pane beside it says the rest and holds the one press there is. What only a read of the
 picked app tells (its last update, its part on a node, its code) stands in the pane under what is known
 without it, and comes all at once (`ui/detail.rs` `read`), so nothing a reader is at moves. For the same reason
@@ -16,7 +17,8 @@ window's history (`Place::address`): Back from one a link opened leaves for wher
 list is the button beside its title. Beside the list a picked row only renames the visit that stands.
 
 Everyone on the network reads it, and anyone with an account may start a vote. Nothing here approves one: only the
-validators' approval changes what runs, and each of their people gives it from a request in Approvals.
+validators' approval changes what is offered here, and each of their people gives it from a request in Approvals.
+An app the network made itself is changed by whoever holds its name, with nobody asked.
 The open votes themselves are the Operations page (crates/app/network-view).
 
 The view rides the updates program (crates/app/updates), which the founding and the catalog name as
@@ -120,6 +122,56 @@ Anyone can call a view by another app's name. So `names.rs` keeps the real addre
 does not give that app. It compares the two English names, not the translation the reader sees with the
 English catalog. The list wraps it, search includes it, the pane gives it a line of its own and the
 vote names the same app. These words decide neither where a row stands nor what can be installed.
+
+## The apps a network made itself
+
+They stand in a group of their own over the others, whatever is under way for them (`Group::Own`), and each has
+a pane of its own (`ui/own.rs`): its versions, a file chosen as the next one, who looks after it, and taking it
+off. `own.rs` says which they are and in which code each is offered.
+
+**What tells them apart is the publisher**, the word before the `/` in an app's name (`Providers`). Whoever makes
+what is offered here, the apps of the node's catalog and those other networks sent, provides every app of that word,
+one no longer offered among them. A name with no `/` came with the network's founding, and one that this network
+gave a provided app is that app still (`Renames`). Every other app is the network's own. No list of names stands in
+the code, since this page is the same on every network. Where nothing is offered, or a part of what is could not be
+read, nobody can tell, so there is no such group.
+
+**An own app is offered by the network itself** (`Pack::chooses`): in the code that is scheduled for it, else in the
+file the reader chose, else in the code an open vote brings, else in the one that runs. So all that the page
+knows of an app that is offered holds for it too, from whether its new code fits to taking it back.
+
+**Neither kind moves the other.** A network has its updates from outside going in by themselves while its own apps
+change several times a day, and one press is for one of the two:
+
+- a new version of an own app brings nothing with it. Where it calls what only a newer version of another app
+  answers, the pane says which app has to be updated first, and nothing is sent (`Pack::joining`);
+- an update from outside brings no own app, is not held back for one, and the vote for everything new leaves them
+  out, as the count of new versions does (`Shelf::outdated`, `Shelf::updates`);
+- taking a change of the one back leaves a change of the other to land (`Pack::is_ours`);
+- an update from outside that a running own app needs cannot be undone under it, as for any other app.
+
+**Whoever holds the name changes it alone** (`alone.rs`), as programs lets them: the press sends the change as the
+reader, and it lands `NOTICE` blocks on, until when it can be taken back. Whoever does not hold it gets the same
+presses, and each of them asks for approval. So does the holder where the update carries more than the code (something
+the code newly does on a node), where the app is one that programs lets only the vote change, and for taking off
+an app that fills a role or hears of every op, which programs lets no account do.
+
+**A new version is a file** (`file.rs`): one `.wasm`, which holds the app's name, its code, its screen and what it
+needs. It is told apart on the reader's computer, by the name its code states, before the network keeps it, since it
+keeps every code it was given. It has to be of the app whose pane it is, by the name the app runs by here or the one its
+running code states. A screen with no program behind it states no name, so its file is taken for the screen whose pane
+it is. Then it is judged as every update is, and the pane says what it was built from, whether it fits and whether the
+version that runs now can come back. Choosing changes nothing yet. The file stands there until its code runs, so a
+change the network refused says why beside it, and Cancel leaves it.
+
+**Versions** are the one that runs and the one before it, which is all programs keeps. Who put the running one on
+and when is `brought` of `Names`, and where programs is too old to say, only when is said. Each code says the
+repository and commit it was built from, where it was built from one.
+
+**Taking an app off** deletes everything it keeps, which nothing brings back, so the pane says that over the press,
+and the app says it again where the reader confirms. A screen alone keeps nothing. Once an app is gone, or its coming
+was taken back, the reader is left at the list (`has_gone_from`). One thing happens to an app at a time: while a file
+is chosen or a change is to come or asked for, the other presses are not there.
 
 ## An app the network runs by another name
 
@@ -332,10 +384,11 @@ the app, on the code it keeps.
 
 ## Undoing the last update
 
-An app whose code changed can go back to the code it ran before, by a vote its pane starts, with no node or
-network to ask for it: programs keeps that code (`before` of `Names`) with when it changed, and the network runs on
-whatever it wrote since. Nothing here restores old records. So the version before comes back only where it
-still reads them, and the page says before an update, and after it, where it does not (`undo.rs`):
+An app whose code changed can go back to the code it ran before, by a vote its pane starts, or by one press of whoever
+holds an app the network made itself, with no node or network to ask for it: programs keeps that code (`before` of
+`Names`) with when it changed, and the network runs on whatever it wrote since. Nothing here restores old records. So
+the version before comes back only where it still reads them, and the page says before an update, and after it, where it
+does not (`undo.rs`):
 
 - its records are kept alike: the two codes declare the same tables of the same rows, and the newer one
   names no walk over old rows that the older one does not (`Program::WALKS`, `judge::no_way_back`). A
@@ -361,7 +414,8 @@ update is. A page opened later finds one under way by the code that is scheduled
 (`Pack::goes_back`). Once it landed programs says the newer code was undone, and neither the pack's copy of
 it nor a release of the same code is offered again: the next other code is. The version before, where the
 pack still carries it, is never an update either; a release that brings it is one, since its network
-numbered it as newer. Where programs names no code before, no pane offers this.
+numbered it as newer. An app the network made itself is put on that update again by its file. Where programs names
+no code before, no pane offers this.
 
 ## The web app
 

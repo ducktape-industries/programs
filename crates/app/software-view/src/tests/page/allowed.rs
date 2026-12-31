@@ -239,19 +239,18 @@ fn the_sidebar_name_of_an_unlisted_app_goes_with_its_address_from_search_to_the_
         });
         cx.simulate_resize(width, 844.);
         cx.run_until_parked();
-        let title = "Charts (harbour-authority/heights)";
         reads(
             &cx,
             &[
-                title,
+                "Charts",
                 "Shows the tide.",
-                "Tide watch (harbour-authority/tide-watch)",
+                "Tide watch",
                 "Reads the harbour gauges.",
             ],
         );
         let row = cx.node("app-harbour-authority/heights");
         let cut = view::testing::cut(row, cx.styles());
-        assert!(!cut.iter().any(|text| text == title), "{cut:?}");
+        assert!(!cut.iter().any(|text| text == "Charts"), "{cut:?}");
         assert!(!says(&cx, "Ask it for a port"));
         types(&mut cx, "apps-search", "gauges");
         has_none(&cx, &["app-harbour-authority/heights"]);
@@ -264,6 +263,7 @@ fn the_sidebar_name_of_an_unlisted_app_goes_with_its_address_from_search_to_the_
         let votes = started(&cx);
         assert_eq!(votes.len(), 1);
         assert_eq!(votes[0].0, computers_view::motion(&gains(charts)));
+        let title = "Charts (harbour-authority/heights)";
         assert!(votes[0].1.starts_with(title), "{votes:?}");
     }
 }

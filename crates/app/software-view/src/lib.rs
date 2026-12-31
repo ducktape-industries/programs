@@ -18,13 +18,17 @@ use view::prelude::*;
 
 mod acts;
 pub mod adding;
+mod alone;
 mod asking;
 pub mod channel;
 mod core;
+mod file;
+mod keeper;
 mod linked;
 mod names;
 pub mod nodes;
 mod old_page;
+mod own;
 pub mod pack;
 mod picked;
 mod place;
@@ -44,6 +48,7 @@ use crate::core::goes::Command;
 use acts::{Bringing, Busy, Said, Went};
 use channel::Sent;
 use nodes::Nodes;
+use own::Chosen;
 use pack::{Checked, Pack};
 use picked::{OnAComputer, Picked, Shown};
 use place::{Group, Place};
@@ -122,6 +127,9 @@ pub struct Software {
     answers: design::Answers,
     #[serde(skip)]
     checked: Option<Checked>,
+    /// The file the reader chose, until its code runs or they leave it.
+    #[serde(skip)]
+    chosen: Option<Chosen>,
     /// What of everything new the reader leaves out of the one vote.
     #[serde(skip)]
     left_out: BTreeSet<Place>,
@@ -159,6 +167,7 @@ impl View for Software {
         Capability::Blob,
         Capability::Link,
         Capability::Clipboard,
+        Capability::File,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
@@ -199,6 +208,10 @@ impl View for Software {
                 }
             },
         );
+        // a page kept as it stood may show a file chosen then, which is not kept
+        if let Some(shelf) = &mut self.shelf {
+            shelf.pack.chooses(None);
+        }
         self.read_again(cx);
     }
 }
@@ -299,10 +312,12 @@ impl Software {
             Some(sent) => sent.clone(),
             None => roster.releaser().map(Sent::unread),
         };
+        let is_sent_read = self.sent.ready().is_some() || sent.is_none();
         Some(Parts {
             catalog: self.catalog.ready().cloned().unwrap_or_default(),
             roster: roster.clone(),
             sent,
+            is_read: self.catalog.ready().is_some() && is_sent_read,
         })
     }
 
@@ -379,16 +394,41 @@ impl Software {
     }
 
     fn lay_out(&mut self, cx: &mut Context<Self>) {
-        let Some(shelf) = self.laid_out() else {
+        let Some(mut shelf) = self.laid_out() else {
             return;
         };
+        let runs = &shelf.pack.runs;
+        let has_come = |chosen: &Chosen| {
+            let runs = runs.get(&chosen.app);
+            runs.is_some_and(|runs| runs.code == chosen.code)
+        };
+        if self.chosen.as_ref().is_some_and(has_come) {
+            self.chosen = None;
+        }
+        shelf.pack.chooses(self.chosen.clone());
         let is_another = self.shelf.as_ref() != Some(&shelf);
         if is_another {
+            let has_gone = self.has_gone_from(&shelf);
             self.shelf = Some(shelf);
             self.drop_a_stale_check();
+            if has_gone {
+                self.go_to_the_shelf(cx);
+            }
             cx.notify();
         }
         self.read_picked(cx);
+    }
+
+    /// Whether the app on the pane was taken off the network, or its coming taken back: nothing is left to
+    /// show of it. A link that names an app nobody has says so instead.
+    fn has_gone_from(&self, shelf: &Shelf) -> bool {
+        let app = self.selected.as_ref().and_then(Place::app);
+        let was_listed = |app: &&str| {
+            let before = self.shelf.as_ref();
+            before.is_some_and(|before| before.rows().contains(app))
+        };
+        let app = app.filter(was_listed).filter(|_| shelf.lists_all());
+        app.is_some_and(|app| !shelf.rows().contains(&app))
     }
 
     fn reread_nodes(&mut self, cx: &mut Context<Self>) {

@@ -14,6 +14,8 @@ included, so an app of your own needs nobody's leave.
 
 - **What runs here?** `programs` lists the names a page at a time, and `network_schema` with no program says what
   each is for. `sources` has the commit each was built from.
+- **Who put this version on, and when?** `names` answers it for the names you give, as `brought`, beside who looks after
+  each.
 - **"Since yesterday this behaves differently."** `changes` of `landed` answers them, newest first: which name, who, when
   and the code before it. Where nothing landed then, no app changed. Look at the app's own settings and at what was
   written to it, and at `release`, which also brings new versions of the app on people's own devices.
@@ -800,6 +802,11 @@ and says of any other that there is no record of it (`src/confirming.rs`). What 
 landings it kept, a page a run, after the interfaces. A code that a landing took the place of, with none of its own kept, ran
 here since a day nobody knows; only the founding writes that a code was there from the start.
 
+Who put up the code a name runs, and when, is one row a name (`BROUGHT` in `src/ran.rs`), written as a change that
+brings other code lands: `Query::Names` answers it (`brought`), so that nobody pages the landings for it. A rename takes
+it along, a removal ends it, and a change of params, roles or the hook leaves it. A change that an earlier build landed
+is found by the code before, which names its block, and where nothing is kept before either, nobody is named.
+
 No other program has a part in this. A kernel that runs a protocol version older than
 `Version::Told` does not tell, so what was due under it is taken to have landed at the next op this
 program runs, and a change scheduled for such a height asks the scheduler role to run one there
@@ -811,7 +818,7 @@ programs all the same.
 
 `Query::Names { names, at_height }` answers a few names whole: every id each runs or ran by, the
 program and the view under it at that height, who may change it, who makes new names in its namespace, the code
-before, and the changes to it still to land. It reads the rows
+before, the change that brought the code it runs, and the changes to it still to land. It reads the rows
 and the changes that name those ids and no other, however many programs run or changes wait; whoever
 follows a name asks this and never pages what waits for it.
 

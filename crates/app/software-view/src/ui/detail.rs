@@ -20,7 +20,7 @@ pub fn checked<'a>(on: On<'a>, app: &str) -> Option<&'a Checked> {
     on.view.checked_for(&Place::App(app.to_owned()))
 }
 
-fn waits(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
+pub fn waits(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     let On { ladder, theme, .. } = on;
     let row = on.view.unvoted(app).filter(|row| row.lacks_a_need())?;
     let lead = say!(code_this_one_runs_now_asks);
@@ -64,7 +64,7 @@ fn asks_the_reader(on: On, app: &str) -> Option<Div> {
 }
 
 /// What an app could do on a computer beside its work, once the vote says so.
-fn offers(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
+pub fn offers(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     let row = on.view.unvoted(app).filter(|row| !row.lacks_a_need())?;
     let offers = group()
         .child(heading(
@@ -94,7 +94,7 @@ fn offers(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
 
 /// The part of the app that runs on a computer: what it asks to do there, and the way to where whoever
 /// has one chooses whether theirs runs it.
-fn on_a_node(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
+pub fn on_a_node(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     let view = on.view;
     let is_running = on.shelf.runs(app);
     if let Some(Err(why)) = view.shown(app) {
@@ -246,31 +246,35 @@ pub enum Named {
     ByThePane,
 }
 
-pub fn pane(on: On, app: &str, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
-    let On {
-        shelf,
-        ladder,
-        theme,
-        ..
-    } = on;
+/// The first line of an app's pane.
+pub fn line(on: On, app: &str, by: Named) -> Div {
     let (state, tone) = state(on, app);
-    let words = shelf.pack.words(app);
-    let title = words.name.to_owned();
+    let title = on.shelf.pack.words(app).name.to_owned();
     let caption = Some(app.to_owned()).filter(|app| *app != title);
-    let line = head(on, by, title, (state.to_owned(), tone), caption);
-    let mut groups = groups(on, app, cx).into_iter();
-    let top = design::section(theme).child(line).children(groups.next());
-    let is_old = shelf.pack.offer(app).is_some_and(old_page::is);
-    let says_more = !is_old && !words.summary.is_empty();
-    let about = says_more.then(|| {
-        let text = div().text_type(ladder.secondary);
-        design::section(theme)
+    head(on, by, title, (state.to_owned(), tone), caption)
+}
+
+/// What an app says that it is.
+pub fn about(on: On, app: &str) -> Option<Div> {
+    let pack = &on.shelf.pack;
+    let summary = pack.words(app).summary;
+    let is_old = pack.offer(app).is_some_and(old_page::is);
+    let says_more = !is_old && !summary.is_empty();
+    says_more.then(|| {
+        let text = div().text_type(on.ladder.secondary);
+        design::section(on.theme)
             .child(heading("apps-head-about", say!(about), on))
-            .child(text.child(words.summary.to_owned()))
-    });
+            .child(text.child(summary.to_owned()))
+    })
+}
+
+pub fn pane(on: On, app: &str, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
+    let theme = on.theme;
+    let mut groups = groups(on, app, cx).into_iter();
+    let top = design::section(theme).child(line(on, app, by));
     scrolls("apps-detail")
-        .child(top)
+        .child(top.children(groups.next()))
         .children(groups.map(|group| design::section(theme).child(group)))
-        .children(about)
+        .children(about(on, app))
         .children(read(on, app, cx))
 }

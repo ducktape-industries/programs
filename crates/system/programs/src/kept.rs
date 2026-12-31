@@ -2,7 +2,7 @@
 
 use crate::keys::{SETTLED, UNSETTLED};
 use crate::laid::{ALL_DECLARED, ALL_LAID, DECLARES, INTERFACES_TO, LAID};
-use crate::ran::{RAN, RAN_FROM};
+use crate::ran::{BROUGHT, RAN, RAN_FROM};
 use crate::rules::{
     ASKED, BEFORE, BRINGS, BY, CALLED, FOLDED, HOOKS, INDEXED, LANDED, NAMES, NAMESPACES, OWNERS,
     PREPARED, RENAMED, SCHEDULE, TOGETHER, TOLD, TOUCHING, TURN, UNLANDED, UNLANDED_SO_FAR,
@@ -53,4 +53,5 @@ pub(crate) const TABLES: &[Table] = &[
     TOGETHER.waited.table(),
     RAN.table(),
     RAN_FROM.table(),
+    BROUGHT.table(),
 ];

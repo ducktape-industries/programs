@@ -1,9 +1,11 @@
 //! The questions of the role that say all there is of something at once: of a few names, of the
 //! changes to them, of what their code carries.
 use ::program::{Error, ProgramId, QueryCtx};
+use abi::open::Later;
 use store::{PageRequest, PageResponse, PageRows};
 
 use crate::laid::Codes;
+use crate::ran::brought;
 use crate::readers::Shown;
 use crate::rules::{
     ASKED, BEFORE, Untold, holder_of, hooks_at, landed_page, named_at, namespace_holder, pending,
@@ -36,6 +38,10 @@ pub(crate) fn names(
             false => None,
         };
         let before = BEFORE.get(ctx, &name)?;
+        let brought = match shown.reads(&name) {
+            true => brought(ctx, &name)?,
+            false => None,
+        };
         let makes_names = namespace_holder(ctx, &name)?;
         let Standing {
             names,
@@ -52,6 +58,7 @@ pub(crate) fn names(
             makes_names,
             before: before.filter(|before| shown.reads(&before.program)),
             hears_all,
+            brought: Later(brought),
         }))
     };
     names.into_iter().map(name).collect()

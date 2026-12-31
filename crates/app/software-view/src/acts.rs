@@ -6,17 +6,19 @@ use updating::{Update, motion_of};
 use validators_role::{Part, act};
 use view::bulk;
 use view::host::{is_declined, needs_press};
-use view::methods::{BlobBody, Bulked, NamedSubmit, NewBlob, PutBlobs, Submitted};
+use view::methods::{BlobBody, Bulked, FilePick, NamedSubmit, NewBlob, Pick, PutBlobs, Submitted};
 use view::prelude::*;
 use vote_view::Undone;
 
 use crate::asking::{self, Ask, Prepared};
 use crate::core::{self, Core, standing};
+use crate::file::{self, Answer};
+use crate::own::Chosen;
 use crate::pack::{self, Asked, Checked, Pack, TakeBack};
 use crate::place::Place;
 use crate::puts::{self, Puts};
 use crate::shelf::{Roster, Shelf, read_again};
-use crate::{CHANGED, Software, adding, linked, ui, undo};
+use crate::{CHANGED, Software, adding, alone, linked, ui, undo};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Busy {
@@ -29,6 +31,9 @@ pub enum Busy {
     Undoing,
     Allowing,
     Adding,
+    /// A file is picked, read, put on the network and judged.
+    Choosing,
+    Removing,
 }
 
 /// How many of the files a vote needs are on the network.
@@ -202,8 +207,78 @@ impl Software {
         }
     }
 
+    /// Has the reader pick a file as the next version of the app on the pane.
+    pub(crate) fn choose_a_file(&mut self, cx: &mut Context<Self>) {
+        let Some((app, pack)) = self.app().zip(self.pack().cloned()) else {
+            return;
+        };
+        if !self.begins(Busy::Choosing) {
+            return;
+        }
+        let place = self.keep_place();
+        let (host, reader) = (cx.host(), self.reader.clone());
+        let picked = host.ask::<FilePick>(Pick { multiple: false });
+        let choosing = self.land_with_puts(
+            async move |puts| file::choose(host, reader, pack, app, picked, puts).await,
+            move |view, answer, cx| view.takes_the_file(place, answer, cx),
+            cx,
+        );
+        self.acting = Some(choosing);
+        cx.notify();
+    }
+
+    fn takes_the_file(
+        &mut self,
+        place: Place,
+        answer: Result<Answer, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        self.busy = None;
+        cx.notify();
+        let went = match answer {
+            Ok(Answer::Nothing) => return,
+            Ok(Answer::Chosen(chosen, checked)) => {
+                self.checked = Some(*checked);
+                return self.chooses(Some(chosen), cx);
+            }
+            Ok(Answer::Refused(why)) => Went::Refused(vec![why]),
+            Err(refusal) => refusal.into(),
+        };
+        self.said = Some(Said {
+            act: Busy::Choosing,
+            place,
+            went,
+        });
+    }
+
+    pub(crate) fn leave_the_file(&mut self, cx: &mut Context<Self>) {
+        if self.busy.is_none() {
+            self.said = None;
+            self.checked = None;
+            self.chooses(None, cx);
+        }
+    }
+
+    pub(crate) fn chooses(&mut self, chosen: Option<Chosen>, cx: &mut Context<Self>) {
+        self.chosen = chosen;
+        if let Some(shelf) = &mut self.shelf {
+            shelf.pack.chooses(self.chosen.clone());
+        }
+        self.drop_a_stale_check();
+        self.read_picked(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn remove(&mut self, cx: &mut Context<Self>) {
+        let Some((app, pack)) = self.app().zip(self.pack().cloned()) else {
+            return;
+        };
+        let removes = alone::remove(cx.host(), self.reader.clone(), pack, app);
+        self.ask(Busy::Removing, removes, cx);
+    }
+
     /// What the vote brings, as its approver reads it: the reader's own words, else what each release
-    /// says of itself.
+    /// says of itself and which app of this network's own changes.
     fn says(&self, checked: &Checked) -> String {
         let typed = self.says.text();
         let typed = typed.trim();
@@ -222,7 +297,13 @@ impl Software {
             let note = shelf.released(app).map(|update| update.note.trim())?;
             (!note.is_empty()).then(|| format!("{}: {note}", shelf.title(app)))
         });
-        let lines: Vec<String> = core.into_iter().chain(notes).collect();
+        let chosen = shelf.pack.chosen.iter();
+        let chosen = chosen.filter(|chosen| checked.apps.contains(&chosen.app));
+        let own = chosen.map(|chosen| {
+            let title = shelf.pack.title(&chosen.app);
+            say!(this_puts_new_version_of, title, file = chosen.file)
+        });
+        let lines: Vec<String> = core.into_iter().chain(notes).chain(own).collect();
         lines.join("\n")
     }
 
@@ -244,6 +325,9 @@ impl Software {
                 return Ok(Prepared::refused(CHANGED.said()));
             }
             let mut update = asking::update(&host, &pack, &checked).await?;
+            if let Some(went) = alone::sends(&host, &reader, &pack, &update).await? {
+                return Ok(Prepared::Ends(went));
+            }
             let mut brings = Vec::new();
             if let Some(shown) = core {
                 let now = core::read(host, reader).await?;
@@ -327,7 +411,7 @@ impl Software {
         }) else {
             return;
         };
-        let title = self.shelf.as_ref().map(|shelf| shelf.title(&app));
+        let title = self.pack().map(|pack| pack.title(&app));
         let title = title.unwrap_or(&app);
         let says = match row.lacks_a_need() {
             true => say!(title_runs_already_and_needs, title),
@@ -366,7 +450,7 @@ impl Software {
     fn sent(&self, act: Busy, place: &Place, is_a_vote: bool) -> String {
         let title = ui::title(self.shelf.as_ref(), place);
         let does = match act {
-            Busy::Checking => say!(check_title, title),
+            Busy::Checking | Busy::Choosing => say!(check_title, title),
             Busy::Fetching => say!(bring_title_here, title),
             Busy::Updating | Busy::AskingForTheCore => say!(update_title, title),
             Busy::Stopping => say!(stop_fetching_title, title),
@@ -374,6 +458,7 @@ impl Software {
             Busy::Undoing => say!(undo_last_update_of_title, title),
             Busy::Allowing => say!(allow_title_on_node, title),
             Busy::Adding => say!(add_title, title),
+            Busy::Removing => say!(remove_title_in_text, title),
         };
         match is_a_vote {
             true => say!(vote_started_does, does),
@@ -401,8 +486,13 @@ impl Software {
         cx.notify();
         if matches!(went, Went::Through) {
             cx.haptic(Haptic::Done);
+            let chosen = self.chosen.as_ref().map(|chosen| chosen.app.as_str());
+            if act == Busy::TakingBack && chosen.is_some() && chosen == place.app() {
+                self.chosen = None;
+            }
+            // said by its title now: an app whose coming was taken back is gone once all is read
+            let sent = self.sent(act, &place, is_a_vote);
             self.acting = Some(cx.once_read_anew(move |view, cx| {
-                let sent = view.sent(act, &place, is_a_vote);
                 view.results.say(sent);
                 view.busy = None;
                 cx.notify();

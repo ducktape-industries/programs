@@ -214,6 +214,7 @@ fn row(
 /// `after_others` that run too: the last group of them holds the rest, not all.
 fn group_named(group: Group, after_others: bool) -> (&'static str, &'static str) {
     match group {
+        Group::Own => ("apps-group-own", say!(made_here)),
         Group::Nodes => ("apps-group-nodes", say!(nodes)),
         Group::Updates => ("apps-group-updates", say!(new_versions)),
         Group::NotAllowed => ("apps-group-not-allowed", say!(not_allowed_yet)),

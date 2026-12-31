@@ -55,6 +55,10 @@
     "{count, plural, one {{app} takes on the {named} role too. No app here fills it yet.} other {{app} takes on the {named} roles too. No app here fills them yet.}}",
     "{app, particle, 이/가} {named} 역할도 맡습니다. 이 네트워크에는 아직 이 역할을 맡은 앱이 없습니다."
   ],
+  "approved_here": [
+    "approved here",
+    "승인을 받아 적용됨"
+  ],
   "apps_go_after_first_refuses": [
     "{count, number} more apps go after {first}: the {first} this network runs now may refuse changes made for the new one. Ask for them once {first} has changed.",
     "다른 앱 {count, number}개는 {first} 업데이트 후에 변경할 수 있습니다. 현재 버전의 {first, particle, 은/는} 새 버전에 맞춘 변경을 거부할 수 있습니다. {first, particle, 이/가} 업데이트되면 나머지 앱도 요청하세요."
@@ -74,6 +78,14 @@
   "around_block": [
     "around {block}",
     "{block}쯤"
+  ],
+  "ask_to_go_back": [
+    "Ask to go back",
+    "되돌리기 요청"
+  ],
+  "ask_to_remove_title": [
+    "Ask to remove {title}",
+    "{title} 삭제 요청"
   ],
   "ask_who_who_voted_for": [
     "Ask {who}, who approved it already, before you do.",
@@ -107,9 +119,17 @@
     "Built from",
     "빌드한 소스"
   ],
+  "by_name": [
+    "by {name}",
+    "{name}"
+  ],
   "by_vote_anyone_here_can": [
     "anyone here can ask",
     "이 네트워크에서는 누구나 요청 가능"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
   ],
   "changed": [
     "Changed",
@@ -247,6 +267,10 @@
     "Everything is ready. Press once more to go on.",
     "모두 준비됐습니다. 한 번 더 누르면 진행합니다."
   ],
+  "everything_it_keeps_is_deleted": [
+    "Everything it keeps is deleted with it, and nothing brings that back.",
+    "앱에 저장된 내용도 모두 지워지고, 되살릴 수 없습니다."
+  ],
   "everything_new": [
     "Everything new",
     "새 항목 전체"
@@ -254,6 +278,22 @@
   "fetching": [
     "Fetching",
     "가져오는 중"
+  ],
+  "file": [
+    "File",
+    "파일"
+  ],
+  "file_does_not_say_which": [
+    "{file} does not say which app it is, so nobody can tell whether it is {title}.",
+    "{file} 파일에 앱 이름이 없어 {title} 앱인지 확인할 수 없습니다."
+  ],
+  "file_is_id_not_title": [
+    "{file} is the app {id}, not {title}.",
+    "{file} 파일은 {title} 앱이 아니라 {id} 앱입니다."
+  ],
+  "file_is_no_app": [
+    "{file} is not an app. An app is one .wasm file.",
+    "{file} 파일은 앱이 아닙니다. 앱은 .wasm 파일 하나입니다."
   ],
   "first_has_to_be_updated": [
     "{count, plural, one {{first} has to be updated first.} other {{first} have to be updated first.}}",
@@ -274,6 +314,10 @@
   "from_time": [
     "From {time}",
     "{time}부터"
+  ],
+  "go_back_to_this": [
+    "Go back to this",
+    "이 버전으로 되돌리기"
   ],
   "goes": [
     "Goes",
@@ -319,6 +363,10 @@
     "Waiting for approval to add it",
     "추가 승인을 기다리는 중"
   ],
+  "in_vote_to_remove_it": [
+    "Waiting for approval to remove it",
+    "삭제 승인을 기다리는 중"
+  ],
   "in_vote_to_take_it": [
     "Waiting for approval to take it back",
     "취소 승인을 기다리는 중"
@@ -362,6 +410,14 @@
   "it_does_not_fit_here": [
     "It does not fit here either.",
     "이 항목도 현재 네트워크와 호환되지 않습니다."
+  ],
+  "it_fits_and_title_keeps": [
+    "It fits what runs here. Everything {title} keeps stays, and the version that runs now can come back later.",
+    "현재 네트워크와 호환됩니다. {title} 앱에 저장된 내용은 그대로 남고, 나중에 지금 버전으로 되돌릴 수 있습니다."
+  ],
+  "it_fits_what_runs_here": [
+    "It fits what runs here.",
+    "현재 네트워크와 호환됩니다."
   ],
   "it_goes_once_first_has": [
     "It goes once {first} has changed.",
@@ -467,6 +523,10 @@
     "Last update",
     "마지막 업데이트"
   ],
+  "last_update_was_undone_choose": [
+    "The last update was undone here, so this runs the version from before it. To put that update on again, choose its file.",
+    "마지막 업데이트를 되돌려 이전 버전을 사용 중입니다. 그 업데이트를 다시 적용하려면 파일을 고르세요."
+  ],
   "last_update_was_undone_here": [
     "The last update was undone here, so this runs the version from before it. That update is not offered again. A newer one is.",
     "마지막 업데이트를 되돌려 이전 버전을 사용 중입니다. 되돌린 업데이트는 다시 제공되지 않지만 다음 업데이트는 받을 수 있습니다."
@@ -491,6 +551,10 @@
     "Made by",
     "만든 이"
   ],
+  "made_here": [
+    "Made here",
+    "이 네트워크가 만든 앱"
+  ],
   "monitor": [
     "Monitor",
     "모니터링"
@@ -498,6 +562,14 @@
   "n1_row_matches": [
     "1 row matches",
     "1개 찾음"
+  ],
+  "named_look_after_it": [
+    "{count, plural, one {{named}, who changes it without asking. What you ask for here goes to whoever approves changes in this network.} other {{named}. Each of them changes it without asking. What you ask for here goes to whoever approves changes in this network.}}",
+    "{named}. 혼자서 바꿀 수 있습니다. 여기서 요청하면 이 네트워크에서 변경을 승인하는 사람들에게 갑니다."
+  ],
+  "named_look_after_it_but": [
+    "{named}. Every change of it has to be approved, because of what it does here.",
+    "{named}. 이 네트워크에서 맡은 일 때문에 변경할 때마다 승인을 받아야 합니다."
   ],
   "needed_of_several_validators": [
     "{needed, number} of the {several, number} who approve changes here",
@@ -767,6 +839,18 @@
     "Released by",
     "낸 곳"
   ],
+  "remove": [
+    "Remove",
+    "삭제"
+  ],
+  "remove_title": [
+    "Remove {title}",
+    "{title} 삭제"
+  ],
+  "remove_title_in_text": [
+    "remove {title}",
+    "{title} 삭제"
+  ],
   "removed": [
     "Removed",
     "제거합니다"
@@ -809,7 +893,7 @@
   ],
   "runs_now": [
     "Runs now",
-    "지금 도는 것"
+    "지금 실행 중"
   ],
   "runs_waits_of_them_not": [
     "{runs}, {waits, number} of them not allowed yet",
@@ -927,6 +1011,10 @@
     "Take it from the network that released the app, never from whoever gave you the file.",
     "체크섬은 파일을 전달한 사람이 아니라 앱을 배포한 네트워크에서 받으세요."
   ],
+  "team_looks_after_it": [
+    "The team {team}. Each of them changes it without asking. What you ask for here goes to whoever approves changes in this network.",
+    "{team} 팀. 팀원은 누구나 혼자서 바꿀 수 있습니다. 여기서 요청하면 이 네트워크에서 변경을 승인하는 사람들에게 갑니다."
+  ],
   "the_validators": [
     "Whoever approves changes here",
     "이 네트워크의 변경을 승인하는 사람"
@@ -963,9 +1051,17 @@
     "This does not work until whoever approves changes here allows it. That approval is refused while the owner of a node it runs on does not allow it there.",
     "네트워크 변경 승인자의 허용이 필요합니다. 앱을 실행하는 노드의 소유자가 해당 권한을 허용하지 않으면 승인해도 요청이 거부됩니다."
   ],
+  "this_file_is_version_before": [
+    "This file is the version that ran before.",
+    "바로 전에 실행하던 버전의 파일입니다."
+  ],
   "this_is_not_whole_checksum": [
     "This is not a whole checksum. Copy all of its lines.",
     "체크섬 전체가 아닙니다. 모든 줄을 복사하세요."
+  ],
+  "this_is_version_that_runs": [
+    "This is the version that runs now.",
+    "지금 실행 중인 버전과 같은 파일입니다."
   ],
   "this_is_which_as_network": [
     "This is the {which}, as {network} released it.",
@@ -1034,6 +1130,18 @@
   "this_page_took_its_place": [
     "this page took its place",
     "이 화면으로 대체됨"
+  ],
+  "this_puts_new_version_of": [
+    "This puts a new version of {title} on, from the file {file}.",
+    "{title} 앱을 새 버전으로 바꿉니다. 파일: {file}"
+  ],
+  "this_removes_title": [
+    "This removes {title} from this network.",
+    "이 네트워크에서 {title} 앱을 삭제합니다."
+  ],
+  "this_removes_title_with_all": [
+    "This removes {title} from this network and deletes everything it keeps. Nothing brings that back.",
+    "이 네트워크에서 {title} 앱을 삭제하고, 앱에 저장된 내용도 모두 지웁니다. 지운 내용은 되살릴 수 없습니다."
   ],
   "this_repository": [
     "this repository",
@@ -1151,9 +1259,17 @@
     "Up to date with what {sender} released.",
     "{sender, particle, 이/가} 배포한 최신 버전입니다."
   ],
+  "update": [
+    "Update",
+    "업데이트"
+  ],
   "update_failed": [
     "Update failed",
     "업데이트 실패"
+  ],
+  "update_from_file": [
+    "Update from a file…",
+    "파일로 업데이트…"
   ],
   "update_title": [
     "update {title}",
@@ -1247,6 +1363,10 @@
     "the version that runs now does not say how it keeps its records",
     "현재 버전의 기록 저장 방식을 확인할 수 없습니다"
   ],
+  "versions": [
+    "Versions",
+    "버전"
+  ],
   "views": [
     "Views",
     "뷰"
@@ -1296,8 +1416,8 @@
     "가져오는 변화"
   ],
   "what_it_is": [
-    "What this network runs, the node and its apps, beside the newest version of each: asking for an update or a new app, taking a change back before it lands, and undoing the last one.",
-    "노드와 앱의 버전을 비교하고 업데이트나 앱 추가를 요청합니다. 적용 전에는 변경을 취소할 수 있고, 적용 후에는 지원되는 경우에만 마지막 변경을 되돌릴 수 있습니다."
+    "What this network runs, the node and its apps, beside the newest version of each: asking for an update or a new app, taking a change back before it lands, undoing the last one, and looking after the apps this network made itself.",
+    "노드와 앱의 버전을 비교하고 업데이트나 앱 추가를 요청합니다. 적용 전에는 변경을 취소할 수 있고, 적용 후에는 지원되는 경우에만 마지막 변경을 되돌릴 수 있습니다. 이 네트워크가 만든 앱도 여기서 관리합니다."
   ],
   "what_other_networks_sent_could": [
     "What other networks sent could not be read",
@@ -1335,6 +1455,10 @@
     "Who decides",
     "정하는 사람"
   ],
+  "who_looks_after_it": [
+    "Who looks after it",
+    "관리하는 사람"
+  ],
   "who_tried_new_version_and": [
     "{who} tried the new version and went back: {why}.",
     "{who, particle, 이/가} 새 버전을 실행한 뒤 이전 버전으로 되돌렸습니다: {why}."
@@ -1342,6 +1466,10 @@
   "who_tries_new_version_first": [
     "{who} tries the new version first. The others follow once it runs.",
     "{who, particle, 이/가} 먼저 새 버전을 실행합니다. 정상적으로 실행되면 나머지 컴퓨터도 업데이트합니다."
+  ],
+  "whoever_approves_changes_here_looks": [
+    "Whoever approves changes in this network. Nobody changes it without asking.",
+    "이 네트워크에서 변경을 승인하는 사람들. 승인 없이는 아무도 바꿀 수 없습니다."
   ],
   "whoever_approves_reads_this_left": [
     "Whoever approves reads this. Left empty, each release speaks for itself.",
@@ -1387,12 +1515,28 @@
     "You",
     "나"
   ],
+  "you_alone_look_after_it": [
+    "You. You change it by yourself, and anyone else has to ask.",
+    "나. 혼자서 바꿀 수 있고, 다른 사람은 승인을 받아야 합니다."
+  ],
+  "you_and_others_look_after": [
+    "You and {others}. Each of you changes it without asking, and anyone else has to ask.",
+    "나와 {others}. 각자 혼자서 바꿀 수 있고, 다른 사람은 승인을 받아야 합니다."
+  ],
   "you_hold_its_name": [
     "you hold its name",
     "이름 소유자: 본인"
   ],
+  "you_look_after_it_but": [
+    "You look after it, but every change of it has to be approved, because of what it does here.",
+    "내가 관리하지만, 이 네트워크에서 맡은 일 때문에 변경할 때마다 승인을 받아야 합니다."
+  ],
   "your_computer": [
     "Your computer",
     "내 컴퓨터"
+  ],
+  "your_team_looks_after_it": [
+    "The team {team}, and you are in it. Each of you changes it without asking, and anyone else has to ask.",
+    "내가 속한 {team} 팀. 팀원은 누구나 혼자서 바꿀 수 있고, 다른 사람은 승인을 받아야 합니다."
   ]
 }

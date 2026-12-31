@@ -11,11 +11,11 @@ use program::{AccountNumber, Error, QueryCtx, unexpected_reply};
 #[cfg(not(target_arch = "wasm32"))]
 pub use programs_role::mock;
 pub use programs_role::{
-    Asked, Before, Built, CODE_KIND, Came, CarriedSections, Change, ChangeEnded, CodeSection,
-    Course, Does, Doing, ENDED_KIND, Entry, Filled, Holder, LET_UPDATE_KIND, NOTICE, Open,
-    PageRequest, PageResponse, PageRows, Pending, Provenance, SCHEDULED_KIND, Scheduled, Section,
-    SectionLayout, Sectioned, Source, Step, UnderName, View, Which, Why, address_of, all_needed,
-    asked_of_accounts, asked_of_accounts_or_the_vote, asked_of_the_holder, before,
+    Asked, Before, Brought, Built, CODE_KIND, Came, CarriedSections, Change, ChangeEnded,
+    CodeSection, Course, Does, Doing, ENDED_KIND, Entry, Filled, Holder, LET_UPDATE_KIND, NOTICE,
+    Open, PageRequest, PageResponse, PageRows, Pending, Provenance, SCHEDULED_KIND, Scheduled,
+    Section, SectionLayout, Sectioned, Source, Step, UnderName, View, Which, Why, address_of,
+    all_needed, asked_of_accounts, asked_of_accounts_or_the_vote, asked_of_the_holder, before,
     by_the_vote_or_the_holder_of, by_the_vote_or_the_names_holder, every_role, held_code,
     holder_lists, holder_of, holds, is_office, land_as_one, may_set, may_update, name_at, name_in,
     needing_each_other, no_program, one_of, own_address, role_bound, the_votes_alone,

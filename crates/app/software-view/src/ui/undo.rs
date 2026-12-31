@@ -11,7 +11,7 @@ use crate::pack::Before;
 use crate::undo::why_not;
 use crate::{Busy, Software};
 
-fn day_and_clock(on: On, time: u64) -> String {
+pub fn day_and_clock(on: On, time: u64) -> String {
     let day = design::day(time);
     let is_today = day == design::day(on.shelf.pack.clock.time);
     let day = match is_today {

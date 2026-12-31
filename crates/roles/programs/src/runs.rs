@@ -1,8 +1,9 @@
 //! What stands under a name, and what the code there says of itself.
-use ::program::ProgramId;
 pub use ::program::roster::Section;
 use ::program::source::{SECTION, Source};
+use ::program::{AccountNumber, ProgramId};
 use abi::kernel::programs::Entry;
+use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::change::Pending;
@@ -33,6 +34,16 @@ pub struct UnderName {
     pub before: Option<Before>,
     /// Whether the network tells it of every op.
     pub hears_all: bool,
+    /// The change that brought the code it runs.
+    pub brought: Later<Option<Brought>>,
+}
+
+/// When a change of code landed and who made it, none for the vote.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Brought {
+    pub height: u64,
+    pub time: u64,
+    pub by: Option<AccountNumber>,
 }
 
 /// The code a name ran before its last change of code landed, at that height and time.

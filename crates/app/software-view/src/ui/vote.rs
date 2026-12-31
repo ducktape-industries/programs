@@ -21,19 +21,56 @@ fn shown(on: On<'_>) -> Shown<'_> {
     }
 }
 
+/// How the press of a change goes.
+#[derive(Default)]
+pub struct Way {
+    /// The reader makes the change themselves, and nobody is asked.
+    pub is_alone: bool,
+    /// What else can be pressed beside it.
+    pub beside: Option<Div>,
+}
+
 /// The press that starts a vote, with what comes of it under it.
 pub fn start(
     on: On,
-    (id, label): (&'static str, &str),
+    named: (&'static str, &str),
     kind: Kind,
     busy: Busy,
     pressed: impl Fn(&mut Software, &mut Context<Software>) + 'static,
     cx: &mut Context<Software>,
 ) -> Div {
+    let act = Act { named, kind, busy };
+    makes(on, Way::default(), act, pressed, cx)
+}
+
+pub struct Act<'a> {
+    pub named: (&'static str, &'a str),
+    pub kind: Kind,
+    pub busy: Busy,
+}
+
+/// The press that makes a change, with who has to approve it under it where somebody has to.
+pub fn makes(
+    on: On,
+    way: Way,
+    act: Act,
+    pressed: impl Fn(&mut Software, &mut Context<Software>) + 'static,
+    cx: &mut Context<Software>,
+) -> Div {
+    let Act {
+        named: (id, label),
+        kind,
+        busy,
+    } = act;
     let pressed = cx.listener(move |view: &mut Software, _: &ClickEvent, _, cx| pressed(view, cx));
     let verb = verb(on, (id, label.to_owned()), kind, busy, pressed);
+    let verb = verb.flex_wrap().gap(design::space::SM).children(way.beside);
     let pack = &on.shelf.pack;
-    vote_view::ui::starts(verb, &pack.voters, pack.needed, shown(on)).children(under_way(on, busy))
+    let made = match way.is_alone {
+        true => group().child(verb),
+        false => vote_view::ui::starts(verb, &pack.voters, pack.needed, shown(on)),
+    };
+    made.children(under_way(on, busy))
 }
 
 /// What the vote brings beside what the pane is about, by the names the page has for it.

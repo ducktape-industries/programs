@@ -53,6 +53,8 @@ impl Place {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
+    /// The apps this network made itself.
+    Own,
     Nodes,
     Updates,
     NotAllowed,

@@ -198,6 +198,13 @@ impl Sent {
         }
     }
 
+    /// The apps others sent, as they name them.
+    pub fn names(&self) -> impl Iterator<Item = String> {
+        let sent = self.latest.iter();
+        let sent = sent.filter_map(|newest| released_code(&newest.arrival.released.what));
+        sent.map(|(app, _)| app)
+    }
+
     pub async fn origins(&self, host: &Host, roster: &Roster) -> Origins {
         let mut asked: BTreeMap<LinkId, BTreeSet<&str>> = BTreeMap::new();
         for newest in &self.latest {

@@ -13,7 +13,7 @@ use crate::pack::{Asked, Checked, Codes, Pack, Set};
 use crate::puts::Puts;
 use crate::shelf::read_again;
 use crate::ui::joined;
-use crate::{CHANGED, Went, pack};
+use crate::{CHANGED, Went, alone, pack};
 
 /// What the pane says of taking the running version back, read once the app is picked.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -207,6 +207,12 @@ pub(crate) async fn undo(
         )));
     }
     let update = asking::update(&host, &pack, &checked).await?;
+    if let Some(went) = alone::sends(&host, &reader, &pack, &update).await? {
+        return Ok(Prepared::Ends(match went {
+            Went::NeedsPress(_) => Went::NeedsPress(Some(checked)),
+            went => went,
+        }));
+    }
     let says = say!(this_undoes_last_update_of, app = pack.title(&app));
     Ok(match Prepared::of(&update, &says) {
         Prepared::Asks(ask) => Prepared::Asks(asking::Ask {

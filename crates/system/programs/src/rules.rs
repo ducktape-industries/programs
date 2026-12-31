@@ -73,7 +73,7 @@ pub(crate) const BEFORE: Map<ProgramId, Before> = Map::new("before/");
 // The calls whose op scheduled several changes, each until the last of them is over.
 pub(crate) const TOGETHER: Several = Several::new("together/", "one-of/");
 
-fn newest_first(height: u64) -> u64 {
+pub(crate) fn newest_first(height: u64) -> u64 {
     u64::MAX - height
 }
 
@@ -2017,6 +2017,7 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
         let landed = landed(ctx, &codes, at, change, &after)?;
         LANDED.put(ctx, &(newest_first(at.0), at.1.clone()), &landed);
         ran::lands(ctx, &landed)?;
+        ran::brings(ctx, &landed)?;
         newest.insert(landed.program.clone(), landed);
         apply(&mut after, change.clone());
     }

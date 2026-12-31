@@ -126,6 +126,29 @@
       }
     ],
     [
+      "Brought",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Built",
       {
         "struct": {
@@ -770,6 +793,16 @@
       }
     ],
     [
+      "Later<Option<Brought>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Brought>"
+          ]
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -980,6 +1013,26 @@
               1,
               "Some",
               "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Brought>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Brought"
             ]
           ]
         }
@@ -2080,6 +2133,10 @@
               [
                 "hears_all",
                 "bool"
+              ],
+              [
+                "brought",
+                "Later<Option<Brought>>"
               ]
             ]
           }

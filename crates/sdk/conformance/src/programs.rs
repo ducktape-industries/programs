@@ -541,6 +541,20 @@ pub fn a_set_lands_at_its_height_and_not_before<P: Program>() {
         network.ran("a"),
         "programs: the code that takes it back"
     );
+    for (name, height) in [("a", 6), ("o/new", 5)] {
+        let brought = network.name(7, name).brought.0;
+        let brought = brought.map(|brought| (brought.height, brought.by));
+        assert_eq!(
+            brought,
+            Some((height, None)),
+            "programs: the change that brought the code of {name}"
+        );
+    }
+    let from_the_start = network.name(7, "b").brought.0;
+    assert_eq!(
+        from_the_start, None,
+        "programs: no change brought what the network was founded with"
+    );
 }
 
 /// Two who change one name do not overwrite each other: the later of them is told.

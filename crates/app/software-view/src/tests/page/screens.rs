@@ -1,5 +1,6 @@
 //! The page drawn from its own code, for a person's eye: what came from a followed network, the one
-//! vote for all of it, and each kind of pane, on a desktop and on a phone, light and dark.
+//! vote for all of it, each kind of pane, and the apps the network made itself, on a desktop and on a
+//! phone, light and dark.
 use view::testing::{Screen, export_screens};
 
 use super::core::sent_core;
@@ -60,16 +61,23 @@ fn shown(state: &str) -> TestAppContext {
             touch,
             ..Network::default()
         },
+        state if state.starts_with("own") => Network {
+            touch,
+            ..own::with_a_new_stock()
+        },
         _ => sent(touch),
     };
     let presses: &[&str] = match state {
-        "list" => &[],
+        "list" | "own-list" => &[],
         "core" => &["the-core"],
         "halo" => &["the-halo"],
         "app" | "left-out" => &["app-identity"],
         "all" => &["apps-update-all"],
         "in-a-vote" => &["the-core"],
         "app-in-a-vote" => &["app-identity"],
+        "own" => &["app-cornershop/stock"],
+        "own-file" => &["app-cornershop/stock", "apps-choose-file"],
+        "own-anothers" => &["app-cornershop/shifts"],
         other => panic!("no screen {other}"),
     };
     let is_in_a_vote = state.ends_with("in-a-vote");
@@ -96,7 +104,7 @@ const fn screen(name: &'static str, touch: bool, height: u32) -> Screen {
     }
 }
 
-const SCREENS: [Screen; 15] = [
+const SCREENS: [Screen; 21] = [
     screen("core", false, 780),
     screen("halo", false, 780),
     screen("app", false, 780),
@@ -112,6 +120,12 @@ const SCREENS: [Screen; 15] = [
     screen("phone-all", true, 844),
     screen("phone-in-a-vote", true, 844),
     screen("phone-app-in-a-vote", true, 844),
+    screen("own", false, 780),
+    screen("own-file", false, 780),
+    screen("own-anothers", false, 780),
+    screen("phone-own-list", true, 844),
+    screen("phone-own", true, 844),
+    screen("phone-own-file", true, 844),
 ];
 
 #[test]

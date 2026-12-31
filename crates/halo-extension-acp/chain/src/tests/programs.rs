@@ -69,14 +69,9 @@ impl Program for Listed {
                 let all = names.into_iter().map(|name| {
                     let runs = named(&name);
                     Open::of(&UnderName {
-                        names: vec![name.clone()],
-                        program: runs.map(|(code, _)| entry(name, code)),
-                        view: None,
-                        waits: Vec::new(),
+                        program: runs.map(|(code, _)| entry(name.clone(), code)),
                         holder: runs.map(|(_, holder)| Holder::Account(holder)),
-                        makes_names: None,
-                        before: None,
-                        hears_all: false,
+                        ..UnderName::unheld(name)
                     })
                 });
                 Told::Names(all.collect())

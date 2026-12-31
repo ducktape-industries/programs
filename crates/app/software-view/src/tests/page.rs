@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use abi::open::Open;
+use abi::open::{Later, Open};
 use borsh::schema::BorshSchemaContainer;
 use crosspond_trait::Asked as Crosspond;
 use crosspond_trait::mock::{confirmed, linked};
@@ -51,6 +51,7 @@ mod linked;
 mod moved;
 mod named;
 mod old_page;
+mod own;
 mod parts;
 mod releases;
 mod routed;
@@ -243,6 +244,15 @@ fn shelf() -> Offered {
     }
 }
 
+fn manifest(name: &str, about: &str, says: &str) -> Vec<u8> {
+    let base =
+        format!("ducktape.view.manifest\n{name}\n{about}\nclock,store,\n480\n0123abcd\n\n\nnone");
+    let mut lines: Vec<_> = base.split('\n').collect();
+    lines.resize(program::view::SAYS_LINE, "");
+    lines.push(says);
+    lines.join("\n").into_bytes()
+}
+
 fn section(
     code_asked: &str,
     name: &str,
@@ -252,14 +262,13 @@ fn section(
     works_without: &[Capability],
 ) -> Option<Vec<u8>> {
     if name == program::view::MANIFEST_SECTION {
-        return (code_asked == code(WITH_CHARTS)).then(|| {
-            let base = "ducktape.view.manifest\nCharts\nShows the tide.\nclock,store,\n480\n0123abcd\n\n\nnone";
-            let mut lines: Vec<_> = base.split('\n').collect();
-            lines.resize(program::view::SAYS_LINE, "");
-            let says = r#"{"of":"charts/manifest","texts":[{"name":"charts","lines":[["en","Charts"],["ko","해도"]]}]}"#;
-            lines.push(says);
-            lines.join("\n").into_bytes()
-        });
+        let charts = r#"{"of":"charts/manifest","texts":[{"name":"charts","lines":[["en","Charts"],["ko","해도"]]}]}"#;
+        let is_charts = code_asked == code(WITH_CHARTS);
+        let charts = is_charts.then(|| manifest("Charts", "Shows the tide.", charts));
+        return charts.or_else(|| own::manifest_of(code_asked));
+    }
+    if name == program::source::SECTION {
+        return own::source_of(code_asked);
     }
     if name == program::tools::SECTION {
         let tides = br#"{"about":"Reads the harbour gauges. Ask it for a port."}"#;
@@ -611,11 +620,19 @@ impl Chain {
         let before = kept.find(|before| before.program == name).cloned();
         let holder = match name.as_str() {
             CROSSPOND | OWN => Holder::Account(READER),
-            _ => Holder::Vote,
+            _ => own::holder_of(&name).unwrap_or(Holder::Vote),
         };
+        let holder = Some(holder).filter(|_| !own::is_new(&name));
+        let brought = before.as_ref().filter(|_| own::is_own(&name));
+        let brought = brought.map(|before| programs::Brought {
+            height: before.height,
+            time: before.time,
+            by: Some(READER),
+        });
         UnderName {
             before,
-            holder: Some(holder),
+            holder,
+            brought: Later(brought),
             ..UnderName::unheld(name)
         }
     }

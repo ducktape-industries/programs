@@ -334,17 +334,32 @@ async fn holds(host: &Host, reader: &Reader, holder: &Holder) -> Result<bool, Er
     Ok(match holder {
         Holder::Account(held) => *held == account,
         Holder::Accounts(held) => held.contains(&account),
-        Holder::Group(group) => {
-            let asked = ownership_role::ask::GroupWith {
-                of: WhichGroup::Number(*group),
-                members: WhichMembers::These(vec![account]),
-            };
-            let grouped = host.query(asked).await?;
-            let grouped = grouped.and_then(|grouped| grouped.read());
-            grouped.is_some_and(|grouped| grouped.members.items.contains(&account))
+        Holder::Group(number) => {
+            let group = group(host, reader, *number).await?;
+            group.is_some_and(|group| group.has_the_reader)
         }
         Holder::Key(_) | Holder::Vote => false,
     })
+}
+
+/// A group that holds a name, as the reader sees it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Group {
+    pub name: String,
+    pub has_the_reader: bool,
+}
+
+pub async fn group(host: &Host, reader: &Reader, number: u64) -> Result<Option<Group>, Error> {
+    let asked = ownership_role::ask::GroupWith {
+        of: WhichGroup::Number(number),
+        members: WhichMembers::These(reader.account.into_iter().collect()),
+    };
+    let grouped = host.query(asked).await?;
+    let grouped = grouped.and_then(|grouped| grouped.read());
+    Ok(grouped.map(|grouped| Group {
+        name: grouped.name,
+        has_the_reader: !grouped.members.items.is_empty(),
+    }))
 }
 
 /// The protocol version a network runs at the tip its node gave right before, and each it is to run

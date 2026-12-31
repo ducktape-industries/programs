@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
 use crate::channel::{Channels, Origins, Release, Sent, Update};
+use crate::own::Providers;
 use crate::pack::{Asked, Before, Checked, Offers, Pack, Runs, Stands};
 use crate::picked::Shown;
 use crate::place::{Group, Place};
@@ -38,6 +39,8 @@ pub struct Parts {
     pub catalog: Catalog,
     pub roster: Roster,
     pub sent: Option<Sent>,
+    /// Whether both said what they offer: where one could not be read, it stands above as offering nothing.
+    pub is_read: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,9 +95,15 @@ impl Parts {
             catalog,
             roster,
             sent,
+            is_read,
         } = self;
+        let ids = catalog.apps.iter().map(|app| app.id.clone());
+        let sent_here = sent.iter().flat_map(Sent::names);
+        let names = ids.chain(sent_here).filter(|_| is_read).collect();
+        let providers = Providers::of(&names, &roster.renames);
         let Some(sent) = sent else {
             let offers = Offers {
+                providers,
                 apps: catalog.apps.into_iter().chain(catalog.web).collect(),
                 brought: None,
                 turned_back: BTreeSet::new(),
@@ -109,6 +118,7 @@ impl Parts {
             apps,
             brought: Some(here),
             turned_back: BTreeSet::new(),
+            providers,
         };
         (roster, offers, Some(brought.channels))
     }
@@ -150,6 +160,9 @@ impl Shelf {
     }
 
     fn group(&self, app: &str) -> Group {
+        if self.pack.is_own(app) {
+            return Group::Own;
+        }
         let is_view = self.pack.offer(app).is_some_and(|offer| offer.view);
         let is_new = self.is_update(app) || self.changes_otherwise(app);
         match (is_new, self.runs(app), is_view) {
@@ -176,7 +189,8 @@ impl Shelf {
             Group::Views,
         ];
         let nodes = (Group::Nodes, vec![Place::Core, Place::Halo]);
-        [nodes].into_iter().chain(apps.map(of)).collect()
+        let first = [of(Group::Own), nodes].into_iter();
+        first.chain(apps.map(of)).collect()
     }
 
     fn channels_read(&self) -> Option<&Channels> {
@@ -302,8 +316,10 @@ impl Shelf {
         is_offering_read && self.sent_unread.is_none() && self.pack.unread.is_none()
     }
 
+    /// How many apps have a newer version: whoever looks after one this network made has it already.
     pub fn updates(&self) -> usize {
         let rows = self.rows().into_iter();
+        let rows = rows.filter(|id| !self.pack.is_own(id));
         rows.filter(|id| self.is_update(id)).count()
     }
 
@@ -315,11 +331,12 @@ impl Shelf {
             None => self.pack.offer(id).is_some() && self.pack.unread.is_none(),
             Some(channels) => runs.is_some_and(|runs| channels.releases.contains_key(&runs.code)),
         };
-        stands && is_known
+        stands && is_known && !self.pack.is_own(id)
     }
 
     pub fn outdated(&self) -> Vec<String> {
         let rows = self.rows().into_iter();
+        let rows = rows.filter(|id| !self.pack.is_own(id));
         rows.filter(|id| self.packed(id) == Some(Stands::Differs))
             .map(str::to_owned)
             .collect()
@@ -336,26 +353,29 @@ pub async fn catalog(host: Host) -> Result<Catalog, Error> {
 pub async fn roster(host: Host, shown: Option<&Pack>) -> Result<Roster, Error> {
     let (height, programs, views) = host.query(programs_role::ask::Roster).await?;
     let programs = programs.into_iter();
-    let programs = programs.map(|entry| (entry.program, entry.code, entry.params));
+    let programs = programs.map(|entry| (entry.program, entry.code, entry.params, false));
     let views = views.into_iter();
-    let views = views.map(|view| (view.name, view.view, Vec::new()));
+    let views = views.map(|view| (view.name, view.view, Vec::new(), true));
     let reading = &host;
-    let listed = programs.chain(views).map(|(id, code, params)| async move {
-        let runs = schedule_view::code_id(&code);
-        let same = shown.and_then(|pack| pack.runs.get(&id));
-        let same = same.filter(|before| before.code == runs);
-        let introduction = match same.and_then(|before| before.introduction.as_ref()) {
-            Some(known) => known.clone(),
-            None => names::introduction(reading, &id, code).await,
-        };
-        let entry = Runs {
-            code: runs,
-            params,
-            before: None,
-            introduction: Some(introduction),
-        };
-        (id, entry)
-    });
+    let listed = programs
+        .chain(views)
+        .map(|(id, code, params, is_view)| async move {
+            let runs = schedule_view::code_id(&code);
+            let same = shown.and_then(|pack| pack.runs.get(&id));
+            let same = same.filter(|before| before.code == runs);
+            let introduction = match same.and_then(|before| before.introduction.as_ref()) {
+                Some(known) => known.clone(),
+                None => names::introduction(reading, &id, code).await,
+            };
+            let entry = Runs {
+                code: runs,
+                params,
+                before: None,
+                introduction: Some(introduction),
+                is_view,
+            };
+            (id, entry)
+        });
     let listed = join_all(listed).await;
     let mut runs: BTreeMap<String, Runs> = listed.into_iter().collect();
     let names: Vec<String> = runs.keys().cloned().collect();
@@ -381,6 +401,9 @@ pub async fn read_again(host: &Host, reader: &Reader, shown: Pack) -> Result<Pac
         apps: shown.as_the_node_offers(),
         brought: shown.brought,
         turned_back: shown.turned_back,
+        providers: shown.providers,
     };
-    pack::read(host, reader, roster, offers).await
+    let mut pack = pack::read(host, reader, roster, offers).await?;
+    pack.chooses(shown.chosen);
+    Ok(pack)
 }

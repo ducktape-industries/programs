@@ -1138,6 +1138,80 @@ fn a_name_a_rename_gives_has_nothing_before_even_where_new_code_lands_with_it() 
     assert!(before(&store).is_empty());
 }
 
+/// When the code each of `names` runs came, and by whom.
+fn brought<const N: usize>(store: &MockHost, names: [&str; N]) -> [Option<(u64, Maker)>; N] {
+    let asked = Query::Names {
+        names: names.map(str::to_owned).to_vec(),
+        at_height: None,
+    };
+    let reply = Programs::query(&store.query(env(900, Origin::Root)), asked).unwrap();
+    let Reply::Names(told) = reply else {
+        panic!("{reply:?}");
+    };
+    let told = told.iter().map(|name| {
+        let brought = name.read().unwrap().brought.0?;
+        assert_eq!(brought.time, brought.height * 100);
+        Some((brought.height, brought.by))
+    });
+    told.collect::<Vec<_>>().try_into().unwrap()
+}
+
+type Maker = Option<AccountNumber>;
+
+#[test]
+fn a_name_says_which_change_brought_the_code_it_runs_and_who_made_it() {
+    let (store, blobs) = founded_with_blobs();
+    let [first, second] = [b"first", b"other"].map(|code| readable(&store, &blobs, code));
+    let carol = Env {
+        sender: Some(::program::Principal::Account(CAROL)),
+        ..env(1, Origin::Signed(vec![CAROL as u8; 32]))
+    };
+    let height = 1 + NOTICE;
+    let set = Op::ScheduleOver {
+        scheduled: Scheduled {
+            height,
+            change: Change::Set(entry(APP, first)),
+        },
+        expected: None,
+    };
+    Programs::execute(&store.exec(carol), set).unwrap();
+    assert_eq!(brought(&store, [APP, "boot"]), [None, None]);
+    tell_at(&store, height, height * 100, all_landed());
+    let carols = Some((height, Some(CAROL)));
+    assert_eq!(brought(&store, [APP, "boot"]), [carols, None]);
+
+    lands(&store, 100, with_other_params(first));
+    assert_eq!(brought(&store, [APP]), [carols], "it brought no code");
+    let rename = Change::Rename {
+        from: APP.into(),
+        to: RENAMED_APP.into(),
+    };
+    lands(&store, 200, rename);
+    assert_eq!(brought(&store, [RENAMED_APP]), [carols]);
+
+    lands(&store, 300, Change::Set(entry(RENAMED_APP, second)));
+    assert_eq!(brought(&store, [RENAMED_APP]), [Some((300, None))]);
+    lands(&store, 400, Change::Remove(RENAMED_APP.into()));
+    assert_eq!(brought(&store, [RENAMED_APP]), [None]);
+}
+
+#[test]
+fn a_change_from_before_that_was_kept_is_found_by_the_code_it_replaced() {
+    let (store, blobs) = founded_with_blobs();
+    let [first, second] = [b"first", b"other"].map(|code| readable(&store, &blobs, code));
+    lands(&store, 10, Change::Set(entry(APP, first)));
+    lands(&store, 20, Change::Set(entry("acme/other", first)));
+    lands(&store, 30, Change::Set(entry(APP, second)));
+    let ctx = store.exec(env(31, Origin::Root));
+    for name in [APP, "acme/other"] {
+        crate::ran::BROUGHT.remove(&ctx, &name.to_owned());
+    }
+    assert_eq!(
+        brought(&store, [APP, "acme/other"]),
+        [Some((30, None)), None]
+    );
+}
+
 #[test]
 fn what_ran_before_changes_taken_in_at_once_is_what_ran_before_them_all() {
     let (store, blobs) = founded_with_blobs();

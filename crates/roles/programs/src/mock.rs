@@ -3,7 +3,7 @@
 //! `Rostered` answers every program rostered at `ROSTERED`, with no renames. Both answer what the code
 //! carries that a test put there on the stand-in's own host. `held` and `carries` are what a stand-in of a
 //! program's own test answers `Names` and `Carries` with.
-use abi::open::Open;
+use abi::open::{Later, Open};
 use program::{Error, ExecCtx, Program, ProgramId, QueryCtx, carried_in, code};
 
 use crate::{CarriedSections, Entry, Holder, PageRows, Query, Reply, Section, UnderName};
@@ -31,6 +31,7 @@ impl UnderName {
             makes_names: None,
             before: None,
             hears_all: false,
+            brought: Later(None),
         }
     }
 }

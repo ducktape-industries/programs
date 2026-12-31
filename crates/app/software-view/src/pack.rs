@@ -22,6 +22,7 @@ use vote_view::voters::Voters;
 use vote_view::who;
 
 use crate::linked::EveryLink;
+use crate::own::{Chosen, Providers};
 use crate::place::Place;
 use crate::puts::Puts;
 use crate::shelf::Roster;
@@ -37,6 +38,9 @@ pub struct Runs {
     pub before: Option<Before>,
     #[serde(default)]
     pub introduction: Option<names::Introduction>,
+    /// Whether it is a screen with no program behind it.
+    #[serde(default)]
+    pub is_view: bool,
 }
 
 /// The code an app ran before its last change of code, when that change landed, and whether it was
@@ -75,12 +79,15 @@ pub struct Coming<'a> {
     pub does: Option<&'a str>,
 }
 
-/// An open vote, by the codes it would put under names here and the changes to come it would cancel.
+/// An open vote, by the codes it would put under names here, the names it would take off and the changes
+/// to come it would cancel.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Voted {
     pub vote: Vote,
     brings: BTreeSet<(String, String)>,
     cancels: BTreeSet<(String, u64)>,
+    #[serde(default)]
+    removes: BTreeSet<String>,
 }
 
 /// The next step in taking a change back: the reader's own are cancelled by them, and the others' by
@@ -118,6 +125,17 @@ pub struct Pack {
     pub web: Option<Web>,
     pub brought: Option<BTreeSet<String>>,
     pub turned_back: BTreeSet<String>,
+    /// None where nothing offered here tells which apps this network made itself.
+    #[serde(default)]
+    pub providers: Option<Providers>,
+    /// The apps this network made itself, each offered above in the code it comes to run.
+    #[serde(default)]
+    pub own: BTreeSet<String>,
+    #[serde(default)]
+    pub chosen: Option<Chosen>,
+    /// What those of them that do not run yet say of themselves.
+    #[serde(default)]
+    pub introduced: BTreeMap<String, names::Introduction>,
     /// Why what is scheduled and voted could not be read; nothing is changed while it is not known.
     pub unread: Option<Error>,
 }
@@ -127,6 +145,7 @@ pub struct Offers {
     pub apps: Vec<Offered>,
     pub brought: Option<BTreeSet<String>>,
     pub turned_back: BTreeSet<String>,
+    pub providers: Option<Providers>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -197,9 +216,13 @@ pub struct Checked {
 impl Voted {
     pub fn of(vote: Vote) -> Self {
         let (mut brings, mut cancels) = (BTreeSet::new(), BTreeSet::new());
+        let mut removes = BTreeSet::new();
         for motion in vote.motions() {
             brings.extend(brought_by(&motion));
-            if let Some(Op::Cancel { height, program }) = programs_op(&motion) {
+            let op = programs_op(&motion);
+            let changes = op.iter().flat_map(Op::changes);
+            removes.extend(changes.filter_map(taken_off).map(str::to_owned));
+            if let Some(Op::Cancel { height, program }) = op {
                 cancels.insert((program, height));
             }
         }
@@ -207,10 +230,16 @@ impl Voted {
             vote,
             brings,
             cancels,
+            removes,
         }
     }
 
-    fn codes_for(&self, id: &str) -> impl Iterator<Item = &str> {
+    /// The names it would put code under.
+    pub(crate) fn apps(&self) -> impl Iterator<Item = &String> {
+        self.brings.iter().map(|(app, _)| app)
+    }
+
+    pub(crate) fn codes_for(&self, id: &str) -> impl Iterator<Item = &str> {
         let brings = self.brings.iter().filter(move |(app, _)| app == id);
         brings.map(|(_, code)| code.as_str())
     }
@@ -235,15 +264,18 @@ impl Pack {
         let mut offered = old_page::replaced(offers.apps, &runs);
         offered.retain(|app| !web_app::is(app));
         let (offered, names_in_the_pack) = names::as_run_here(offered, &runs, &renames);
-        Self {
+        let mut pack = Self {
             offered,
             names_in_the_pack,
             runs,
             roles,
             brought: offers.brought,
+            providers: offers.providers,
             unread: Some(refusal),
             ..Self::default()
-        }
+        };
+        pack.chooses(None);
+        pack
     }
 
     pub fn offer(&self, id: &str) -> Option<&Offered> {
@@ -257,7 +289,8 @@ impl Pack {
     }
 
     pub fn as_the_node_offers(&self) -> Vec<Offered> {
-        let offered = self.offered.iter().cloned();
+        let offered = self.offered.iter().filter(|app| !self.is_own(&app.id));
+        let offered = offered.cloned();
         let named_back = |app: Offered| match self.names_in_the_pack.get(&app.id) {
             Some(in_the_pack) => Offered {
                 id: in_the_pack.clone(),
@@ -275,6 +308,7 @@ impl Pack {
             .runs
             .get(here)
             .and_then(|runs| runs.introduction.as_ref());
+        let live = live.or_else(|| self.introduced.get(here));
         names::words(here, live, offer)
     }
 
@@ -358,7 +392,7 @@ impl Pack {
 
     fn is_the_version_before(&self, app: &Offered) -> bool {
         let before = self.before(&app.id);
-        let before = before.filter(|before| before.code == app.code);
+        let before = before.filter(|before| before.code == app.code && !self.is_own(&app.id));
         before.is_some_and(|before| before.undone || !self.is_brought(&app.id))
     }
 
@@ -398,6 +432,12 @@ impl Pack {
         let mut votes = self.votes.iter().filter(|_| is_new);
         let voted = votes.find(|voted| voted.codes_for(id).any(is_another))?;
         Some(&voted.vote)
+    }
+
+    /// The open vote that would take `id` off, the one furthest along.
+    pub fn vote_to_remove(&self, id: &str) -> Option<&Vote> {
+        let mut votes = self.votes.iter();
+        Some(&votes.find(|voted| voted.removes.contains(id))?.vote)
     }
 
     pub fn stands(&self, id: &str) -> Stands {
@@ -450,9 +490,12 @@ impl Pack {
         self.is_moving(id) || self.lands_at(id).is_some()
     }
 
+    /// Whether what lands is an update from outside, which goes back with others that it was judged with:
+    /// an app this network made goes back alone, and none goes back with it.
     fn is_ours(&self, landing: &Landing) -> bool {
         let is_offered = self.offers(&landing.app, &landing.code);
-        is_offered && !self.is_only_the_nodes(&landing.app)
+        let is_from_here = self.is_only_the_nodes(&landing.app) || self.is_own(&landing.app);
+        is_offered && !is_from_here
     }
 
     fn ours(&self) -> impl Iterator<Item = &Landing> {
@@ -462,7 +505,7 @@ impl Pack {
     pub fn is_brought(&self, app: &str) -> bool {
         let brought = self.brought.as_ref();
         let is_released = brought.is_some_and(|brought| brought.contains(app));
-        is_released || self.turned_back.contains(app)
+        is_released || self.turned_back.contains(app) || self.is_own(app)
     }
 
     fn waits_for_its_name(&self, app: &str) -> bool {
@@ -666,7 +709,7 @@ impl Pack {
     /// which of them wait for it.
     fn goes_first(&self, goes: &Set) -> (Option<String>, Vec<String>) {
         let new = self.at(goes);
-        let new = new.filter(|app| self.may_be_refused_by_older(app));
+        let new = new.filter(|app| !self.is_own(&app.id) && self.may_be_refused_by_older(app));
         let new: Vec<String> = new.map(|app| app.id.clone()).collect();
         let programs = self.filler(abi::role::PROGRAMS);
         let programs = programs.filter(|programs| !new.is_empty() && self.runs_another(programs));
@@ -917,15 +960,16 @@ impl Pack {
                 say!(version_before_it_does_not, callee = self.title(callee)),
                 shows,
             ),
-            unmet => self.comes_first(callee, unmet, unfit),
+            unmet => self.comes_first(app, callee, unmet, unfit),
         }
     }
 
-    fn comes_first(&self, callee: &str, unmet: Unmet, unfit: &Unfit) -> Reason {
+    fn comes_first(&self, app: &str, callee: &str, unmet: Unmet, unfit: &Unfit) -> Reason {
         let is_offered = self.offer(callee).is_some_and(|offer| self.differs(offer));
         let then = match (&unmet, is_offered) {
             (unmet, _) if !unmet.comes_first() => None,
             _ if unfit.contains_key(callee) => Some(say!(it_does_not_fit_here)),
+            (_, true) if self.is_own(app) => None,
             (_, true) => Some(say!(newest_that_came_is_not)),
             (Unmet::Absent, false) => Some(say!(nothing_offers_it_here_yet)),
             (_, false) => Some(say!(no_update_of_it_has)),
@@ -956,7 +1000,12 @@ impl Pack {
         }
     }
 
+    /// What else has to change with `set`. An app this network made changes alone: what it waits for is
+    /// told, and one press for it never brings an update from outside, nor the other way round.
     fn joining(&self, set: &Set, found: &[Found], unfit: &Unfit) -> BTreeSet<usize> {
+        if self.at(set).any(|app| self.is_own(&app.id)) {
+            return BTreeSet::new();
+        }
         let needed = |app: &Offered| {
             self.lacks(app)
                 && set
@@ -973,6 +1022,7 @@ impl Pack {
             .iter()
             .enumerate()
             .filter(|(at, app)| !set.contains(at) && !unfit.contains_key(&app.id))
+            .filter(|(_, app)| !self.is_own(&app.id))
             .filter(|(_, app)| needed(app) || called(app))
             .map(|(at, _)| at)
             .collect()
@@ -994,7 +1044,7 @@ fn and_then(mut reason: Reason, then: &str) -> Reason {
     reason
 }
 
-fn namespace(id: &str) -> Option<&str> {
+pub(crate) fn namespace(id: &str) -> Option<&str> {
     id.split_once('/').map(|(namespace, _)| namespace)
 }
 
@@ -1335,7 +1385,7 @@ impl<'a> Codes<'a> {
         stated.new_since(&self.stated(replaced).await)
     }
 
-    async fn stated(&mut self, code: &str) -> requires::Stated {
+    pub(crate) async fn stated(&mut self, code: &str) -> requires::Stated {
         let stated = self.section(code, requires::SECTION).await;
         let stated = judge::needs(stated, say!(new_code)).ok().flatten();
         stated.unwrap_or_default()
@@ -1597,6 +1647,7 @@ pub async fn read(
         apps: offered,
         brought,
         turned_back,
+        providers,
     } = offers;
     let rules = schedule_view::rules(host).await?;
     let offered = old_page::replaced(offered, &runs);
@@ -1644,12 +1695,26 @@ pub async fn read(
         web,
         brought,
         turned_back,
+        providers,
+        own: BTreeSet::new(),
+        chosen: None,
+        introduced: BTreeMap::new(),
         unread: None,
     };
     for id in pack.goes_back_already() {
         pack.turn_back(&id);
     }
+    pack.chooses(None);
+    pack.introduced = introduced(host, &pack).await;
     Ok(pack)
+}
+
+/// What the code each app this network made is to run says of it, where none runs yet.
+async fn introduced(host: &Host, pack: &Pack) -> BTreeMap<String, names::Introduction> {
+    let new = pack.own.iter().filter(|id| !pack.runs.contains_key(*id));
+    let new = new.filter_map(|id| Some((id, schedule_view::code_of(&pack.offer(id)?.code)?)));
+    let each = new.map(async |(id, code)| (id.clone(), names::introduction(host, id, code).await));
+    join_all(each).await.into_iter().collect()
 }
 
 fn does(change: &Change) -> String {
@@ -1676,6 +1741,13 @@ pub fn brought_by(motion: &Motion) -> Vec<(String, String)> {
     let op = programs_op(motion);
     let changes = op.iter().flat_map(Op::changes);
     changes.filter_map(becomes).collect()
+}
+
+fn taken_off(change: &Change) -> Option<&str> {
+    match change {
+        Change::Remove(app) | Change::RemoveView(app) => Some(app),
+        _ => None,
+    }
 }
 
 /// The name a change is for, and the code that runs under it then: none once it is gone.

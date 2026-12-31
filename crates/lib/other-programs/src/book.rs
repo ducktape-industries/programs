@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{AccountNumber, BlobId, ProgramId};
-use programs_role::{Before, Came, Change, Course, Entry, Holder, Pending, View, all_needed};
+use programs_role::{
+    Before, Brought, Came, Change, Course, Entry, Holder, Pending, View, all_needed,
+};
 use store::Item;
 
 pub const BOOK: Item<Book> = Item::new("book");
@@ -243,6 +245,29 @@ impl Book {
             undone: (was.before)
                 .is_some_and(|last| !last.undone & (Some(last.code) == line.code())),
         });
+    }
+
+    /// The change that brought the code of `line`, the last one that gave any of its names another code.
+    pub fn brought(&self, line: &Line) -> Option<Brought> {
+        let runs = line.code()?;
+        let brings = |made: &&Made| {
+            let change = &made.course.change;
+            let is_its = line.names.iter().any(|name| name == change.program());
+            is_its && change.code() == Some(runs)
+        };
+        let landed = self.made.iter().filter(brings).filter_map(|made| {
+            let Came::Landed { time, before } = made.course.came else {
+                return None;
+            };
+            let brought = Brought {
+                height: made.course.height,
+                time,
+                by: made.course.by,
+            };
+            (before != Some(runs)).then_some((made.closed, brought))
+        });
+        let last = landed.max_by_key(|(closed, _)| *closed);
+        last.map(|(_, brought)| brought)
     }
 
     /// A change that waits, as whoever hears of it is told.

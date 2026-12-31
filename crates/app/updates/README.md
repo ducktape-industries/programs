@@ -1,9 +1,10 @@
 # updates
 
 updates carries the Software page: a list of what this network runs, each beside the newest version there is of it. Its
-rows are the core and halo of the network's computers, the web app, every app that runs, and at the end each app that could be
-added. Everyone reads it, and anyone with an account may start a vote there. What changes is then up to the
-validators' people, who each find the request in Approvals; whoever holds an app's name changes that one alone.
+rows are the core and halo of the network's computers, the web app, every app that runs, and at the end each app that
+could be added. The apps this network made itself stand at the top, apart from those it is offered. Everyone reads it,
+and anyone with an account may start a vote there. What changes is then up to the validators' people, who each find the
+request in Approvals; whoever holds an app's name changes that one alone.
 
 New versions come from the network this one follows (release). Where it follows none, they come with the ducktape that the
 reader's own node runs, so two people on different nodes may be offered different ones.
@@ -46,16 +47,32 @@ stands. What a node offers by itself only the page shows. The words people quote
 | "Updates first" | other apps have to be updated before or with this one | its pane names them |
 | "Not updated" | this very version was tried and did not go in, and all runs as before | its pane has the reason, as programs `unlanded` has. Ask again once that is mended |
 | "Needs a node", "Not allowed yet" | the part of the app that works on a computer runs nowhere, or was not given what it asks for | the pane has the button, or the vote, for it |
-| it fits nowhere | an app of that name was changed or made here | the network looks after that one itself (programs, `## Change an app that runs here`) |
+| "Made here" | the network made this app, and nobody outside sends it new versions | `## Look after the apps this network made` |
+| it fits nowhere | an app of that name was changed here | the network looks after that one itself (programs, `## Change an app that runs here`) |
 
 A new version changes an app for everyone at once and keeps what is in it. So read its note before you recommend it, say what
 will be different for the people here, and start with one app rather than all where they depend on it today.
 
+## Look after the apps this network made
+
+Software has them at its top, under "Made here": every app whose name begins with a word that nothing offered here
+begins with. Its pane says which version runs, who put it on and when, what each version was built from and who looks
+after the app. Whoever looks after it puts a new version on there from its `.wasm` file, goes back to the version
+before, or removes it, each by one press. For anybody else the same presses ask for approval. Updates from outside and
+these apps never move each other: where a new version of one of them needs a newer app from outside, its pane names that
+app, which is updated first and by itself.
+
+**You do all of it without the page,** with programs: `names` answers who holds each name, what brought the code it runs
+and the code before it, `## Change an app that runs here` puts a new version on, and `## Take a change back` goes back.
+Before you remove one, say that everything it keeps goes with it for good, and hear yes from whoever looks after it.
+Somebody who has a file and wants to do it themselves gets the link to that app's pane (`## Links`), never a command.
+
 ## Put an app back as it was
 
-"Take back" stands in the pane of an app whose change has not come yet. After it came, the pane has "Ask to undo it", for as
-long as the version before can still read what the app has kept since, and says why where it can't. An agent does the same with programs
-(`## Take a change back`), and has to look at that itself.
+"Take back" stands in the pane of an app whose change has not come yet. After it came, the pane has "Ask to undo it", or
+"Go back to this" for an app this network made, for as long as the version before can still read what the app has kept
+since, and says why where it can't. An agent does the same with programs (`## Take a change back`), and has to look at
+that itself.
 
 ## Links
 

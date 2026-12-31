@@ -9,6 +9,7 @@ use schedule_view::{Reader, Whose};
 use view::prelude::*;
 
 use crate::adding;
+use crate::keeper::{self, Kept};
 use crate::linked::EveryLink;
 use crate::pack::Codes;
 use crate::shelf::Shelf;
@@ -28,6 +29,8 @@ pub struct Shown {
     pub for_good: Option<NoWayBack>,
     pub every_link: EveryLink,
     pub checksums: Option<Checksums>,
+    /// None for an app that this network did not make.
+    pub kept: Option<Kept>,
 }
 
 /// The part of an app that runs on a computer: what its code states of itself there, and whether the vote
@@ -76,12 +79,13 @@ async fn shown(host: &Host, reader: &Reader, shelf: &Shelf, app: &str) -> Result
         let every_link = EveryLink::read(&mut codes, pack, shown).await;
         (for_good, every_link.unwrap_or_default())
     };
-    let (adds, on_a_computer, (for_good, every_link), undo, checksums) = futures::join!(
+    let (adds, on_a_computer, (for_good, every_link), undo, checksums, kept) = futures::join!(
         try_join_all(adds),
         on_a_computer,
         by_the_codes,
         undo::shown(host, pack, app),
-        checksums(host, shelf, app)
+        checksums(host, shelf, app),
+        keeper::read(host, reader, pack, app)
     );
     Ok(Shown {
         adds: adds?,
@@ -90,6 +94,7 @@ async fn shown(host: &Host, reader: &Reader, shelf: &Shelf, app: &str) -> Result
         for_good,
         every_link,
         checksums,
+        kept: kept?,
     })
 }
 
@@ -115,7 +120,8 @@ async fn on_a_computer(
 }
 
 async fn checksums(host: &Host, shelf: &Shelf, app: &str) -> Option<Checksums> {
-    let releaser = &shelf.channels.as_ref()?.releaser;
+    let channels = shelf.channels.as_ref();
+    let releaser = &channels.filter(|_| !shelf.pack.is_own(app))?.releaser;
     let codes = shelf.codes(app).into_iter();
     let codes = codes.map(|(_, code)| code.to_owned()).collect();
     let read = releaser.checksums(host, codes).await;

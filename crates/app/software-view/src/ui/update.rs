@@ -11,8 +11,9 @@ use view::prelude::*;
 use super::detail::checked;
 use super::undo::goes_back_to;
 use super::unread::Part;
+use super::vote::{Act, Way};
 use super::words::{joined, when};
-use super::{On, danger, group, heading, unread, verb, vote, warning, went};
+use super::{On, danger, group, heading, own, unread, verb, vote, warning, went};
 use crate::linked;
 use crate::pack::{Asked, Checked, Stands, TakeBack};
 use crate::undo::why_not;
@@ -145,6 +146,7 @@ fn lands(on: On, app: &str, at: u64, cx: &mut Context<Software>) -> Div {
             format!("{comes} {}", when(on, at)),
             on,
         ))
+        .children(own::comes_from(on, app))
         .children(says.map(|words| design::quiet(words, on.theme)))
         .children(rows)
         .child(taking_back(on, app, cx))
@@ -168,7 +170,7 @@ fn in_a_vote(on: On, app: &str) -> Option<Div> {
     let open = vote::open(on, say!(in_vote), pack.vote_for(app)?, pack.needed);
     let to = goes_back_to(on, app).map(|to| say!(vote_is_to_go_back, to));
     let to = to.map(|words| design::quiet(words, on.theme));
-    Some(open.children(to))
+    Some(open.children(own::comes_from(on, app)).children(to))
 }
 
 pub fn allows(on: On, asks: &BTreeMap<String, Row>) -> Div {
@@ -189,7 +191,7 @@ pub fn allows(on: On, asks: &BTreeMap<String, Row>) -> Div {
         .children(each)
 }
 
-fn stays_behind(on: On, app: &str, why: &[Reason], cx: &mut Context<Software>) -> Div {
+pub fn stays_behind(on: On, app: &str, why: &[Reason], cx: &mut Context<Software>) -> Div {
     let asked = Asked::App(app.to_owned());
     let again = cx.listener(move |view: &mut Software, _: &ClickEvent, _, cx| {
         view.check(asked.clone(), cx);
@@ -319,9 +321,9 @@ fn before_words(on: On, app: &str) -> Option<&'static str> {
     }
 }
 
-/// The start of the vote for one app: judged first, and asked at once where nothing more comes of it
-/// than was shown.
-fn starts(on: On, app: &str, cx: &mut Context<Software>) -> Div {
+/// The start of the change of one app: judged first, and made or asked for at once where nothing more
+/// comes of it than was shown.
+pub fn starts(on: On, app: &str, way: Way, cx: &mut Context<Software>) -> Div {
     let pack = &on.shelf.pack;
     let checked = checked(on, app);
     let left = checked
@@ -342,34 +344,37 @@ fn starts(on: On, app: &str, cx: &mut Context<Software>) -> Div {
     let stays = stays.into_iter().flatten().map(quiet);
     let only_waits = checked.is_some_and(|checked| checked.later.contains_key(app));
     if only_waits && left.is_empty() {
-        return group.children(stays).children(said);
+        return group.children(stays).children(way.beside).children(said);
     }
+    let own_label = match way.is_alone {
+        true => say!(update),
+        false => say!(start_a_vote),
+    };
     if left.is_empty() {
         let asked = Asked::App(app.to_owned());
-        let start = vote::start(
-            on,
-            ("apps-update", say!(start_a_vote)),
-            Kind::Primary,
-            Busy::Checking,
-            move |view, cx| view.check(asked.clone(), cx),
-            cx,
-        );
+        let act = Act {
+            named: ("apps-update", own_label),
+            kind: Kind::Primary,
+            busy: Busy::Checking,
+        };
+        let checks = move |view: &mut Software, cx: &mut Context<Software>| {
+            view.check(asked.clone(), cx);
+        };
+        let start = vote::makes(on, way, act, checks, cx);
         let before = before_words(on, app).map(|words| quiet(words.to_owned()));
         return group.children(before).child(start).children(said);
     }
     let label = match goes.as_slice() {
-        [one] if *one == app => say!(start_a_vote).to_owned(),
+        [one] if *one == app => own_label.to_owned(),
         [one] => say!(start_vote_for_one, one = on.shelf.title(one)),
         several => say!(start_vote_for_several_apps, several = several.len()),
     };
-    let start = vote::start(
-        on,
-        ("apps-update-checked", &label),
-        Kind::Primary,
-        Busy::Updating,
-        Software::update,
-        cx,
-    );
+    let act = Act {
+        named: ("apps-update-checked", &label),
+        kind: Kind::Primary,
+        busy: Busy::Updating,
+    };
+    let start = vote::makes(on, way, act, Software::update, cx);
     group.children(stays).child(start).children(said)
 }
 
@@ -417,7 +422,7 @@ pub fn groups(on: On, app: &str, cx: &mut Context<Software>) -> Vec<Div> {
             let together = checked.and_then(|checked| together(on, checked, app));
             let asks = checked.and_then(|checked| pack.asks_with(checked));
             let asks = asks.map(|asks| allows(on, asks));
-            let starts = starts(on, app, cx);
+            let starts = starts(on, app, Way::default(), cx);
             let before = together.into_iter().chain(asks).chain(other);
             before.chain([starts]).collect()
         }

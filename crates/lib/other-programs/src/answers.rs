@@ -1,5 +1,6 @@
 //! What the book answers: the kernel, which runs a block by it, and whoever asks the role.
 use abi::kernel::programs::{Read, Reply as Told, Waiting};
+use abi::open::Later;
 use abi::{BlobId, Roles};
 use program::crosspond::{self, Spoken, versions_in};
 use program::source::{self, Source};
@@ -205,6 +206,7 @@ fn named(book: &Book, then: &Book, asked: ProgramId) -> UnderName {
         makes_names: None,
         before: held.and_then(|line| line.before.clone()),
         hears_all: line.is_some_and(|line| line.hears_all),
+        brought: Later(held.and_then(|line| book.brought(line))),
     }
 }
 

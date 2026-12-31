@@ -29,7 +29,7 @@ pub fn title(shelf: Option<&Shelf>, place: &Place) -> String {
         (Place::Core, _) => say!(core).to_owned(),
         (Place::Halo, _) => say!(halo).to_owned(),
         (Place::All, _) => say!(everything_new).to_owned(),
-        (Place::App(app), Some(shelf)) => shelf.title(app).to_owned(),
+        (Place::App(app), Some(shelf)) => shelf.pack.called(app).to_owned(),
         (Place::App(app), None) => app.clone(),
     }
 }
@@ -67,10 +67,21 @@ fn packed(stands: Stands, app: &str, goes_back: bool) -> &'static str {
     }
 }
 
+/// Whether the state of an app this network made is that somebody has yet to approve what was asked for
+/// it, beside a new version of one that runs.
+fn is_asked_for(shelf: &Shelf, app: &str) -> bool {
+    let pack = &shelf.pack;
+    let comes = !shelf.runs(app) && pack.vote_for(app).is_some();
+    let is_asked = comes || pack.vote_to_remove(app).is_some();
+    is_asked && pack.is_own(app)
+}
+
 pub fn state(on: On, app: &str) -> (&'static str, Tone) {
     let (view, shelf) = (on.view, on.shelf);
     let goes_back = shelf.pack.goes_back(app);
-    if view.unfit(app).is_some() {
+    // a file the reader chose is news to nobody: only its pane tells of it
+    let is_only_chosen = shelf.pack.is_own(app) && shelf.pack.stands(app) == Stands::Differs;
+    if view.unfit(app).is_some() && !is_only_chosen {
         return (say!(does_not_fit), Tone::Danger);
     }
     if shelf.changes_otherwise(app) {
@@ -82,7 +93,11 @@ pub fn state(on: On, app: &str) -> (&'static str, Tone) {
             false => (say!(not_added), Tone::Danger),
         };
     }
-    if let Some(stands) = shelf.packed(app) {
+    if is_asked_for(shelf, app) {
+        return (say!(in_vote), Tone::Warning);
+    }
+    let packed_as = shelf.packed(app).filter(|_| !is_only_chosen);
+    if let Some(stands) = packed_as {
         return (packed(stands, app, goes_back), Tone::Warning);
     }
     if let Some(update) = shelf.released(app) {
