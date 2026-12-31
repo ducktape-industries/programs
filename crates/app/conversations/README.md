@@ -1684,8 +1684,8 @@ no strip or line under it. The frame
 is as tall as the field in it once the first messages are read, which is how its embedder knows that they are there:
 the view draws nothing before that, but an app draws a line of its own in a frame whose view loads, so any height will not do;
 `Given { story }` says the conversation is one agent's own work told to one reader, so the view draws
-that work as a story; `Given { said_alone }` leaves out the notices nobody replied to and folds what agents say
-to one another to a line, so what was said to people stands alone; a row's `Piece::Said` is words of the row's
+that work as a story; `Given { said_alone }` shows what people and agents wrote and leaves out notices
+nobody replied to; a row's `Piece::Said` is words of the row's
 first actor, drawn as a message, whose links, mentions and marks the row's `blocks` hold: the view never reads
 markdown out of the words, since only the embedder knows how they were written. The two views ship on separate Sets, so
 a field or variant is only ever appended, never moved or removed, and each side reads a body with

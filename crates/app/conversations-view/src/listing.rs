@@ -3,7 +3,7 @@
 //! the list state those keys splice, where a landed room opens, and the
 //! intro, closing line and unread marker around the rows. A pane is laid once the conversation, or
 //! its thread, moved (`Conversation::lay`), and the drawing reads how it lies.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use conversations_contract::{MsgRow, frame::Row};
@@ -231,7 +231,6 @@ pub(crate) struct Listing {
     pub messages: Rc<[ChatMessage]>,
     pub places: Rc<[Stands]>,
     pub groups: BTreeMap<String, crate::bursts::Burst>,
-    pub among_agents: Rc<BTreeSet<String>>,
     pub shape: Shape,
     pub over_the_first: Option<OverTheFirst>,
     pub bare: bool,
@@ -263,7 +262,6 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
     let crate::bursts::Projection {
         messages,
         groups,
-        among_agents,
         original_indices,
         closing,
     } = chat.burst_projection(pane);
@@ -321,7 +319,6 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
         messages: messages.clone(),
         places,
         groups,
-        among_agents,
         shape,
         over_the_first,
         bare,

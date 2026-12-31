@@ -230,22 +230,6 @@ impl Talk {
             .collect()
     }
 
-    fn speakers(&self) -> conversations::Speakers {
-        let rows = self.rows.borrow();
-        let mut speakers: Vec<conversations::Speaker> = Vec::new();
-        for row in rows.iter().rev() {
-            let account = row.author.account();
-            if speakers.iter().all(|speaker| speaker.account != account) {
-                let seq = row.seq;
-                speakers.push(conversations::Speaker { account, seq });
-            }
-        }
-        conversations::Speakers {
-            opened: rows.first().map(|row| row.seq),
-            speakers: page(speakers),
-        }
-    }
-
     fn roots(&self) -> Vec<MsgRow> {
         let replies = self.replies.borrow();
         let under = |seq: u64| {
@@ -536,7 +520,6 @@ impl Talk {
                 Reply::Linking(self.linking(between, page.limit()))
             }
             Query::Switches { .. } => Reply::Switches(self.switches.borrow().clone()),
-            Query::Speakers { .. } => Reply::Speakers(Open::of(&self.speakers())),
             Query::Emojis { .. } => Reply::Emojis(page(self.emojis.borrow().clone())),
             Query::Renamed { .. } => Reply::Renamed(page(Vec::new())),
             Query::Refused { .. } => Reply::Refused(self.refused.borrow().clone()),

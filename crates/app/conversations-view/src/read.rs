@@ -2,7 +2,6 @@
 //! as unseen. The centre holds the positions; the conversation follows the threads its timeline offers
 //! and tells the centre what entered the viewport.
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use conversations_contract::frame::{Given, SHOWN, Shown, THREAD_FOLLOWED, ThreadFollowed};
@@ -140,9 +139,7 @@ impl WindowReads {
         }
     }
 
-    /// Whether the centre is to hear that these posts came into view: they go past what it was told, or
-    /// an unread notice may be of one of them.
-    fn waits_for(&self, thread: Option<u64>, posts: &RangeInclusive<u64>) -> bool {
+    fn waits_for(&self, thread: Option<u64>, seq: u64) -> bool {
         let Some(told) = self.told.get(&thread) else {
             return true;
         };
@@ -150,8 +147,7 @@ impl WindowReads {
             let part = self.part(thread);
             part.map_or(!self.followed.is_empty(), |part| part.unseen_notices != 0)
         };
-        let is_told = told.seen.holds(*posts.end());
-        !is_told && (told.to < *posts.end() || may_be_told_of())
+        !told.seen.holds(seq) && (told.to < seq || may_be_told_of())
     }
 }
 
@@ -268,10 +264,33 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
         let served = message.seq != 0 && !message.pending && !message.deleted;
-        let post = message.seq..=message.seq;
-        served
-            .then(|| self.reads_on_sight(pane, &message.id, (message.thread, post), cx))
-            .flatten()
+        let (part, seq) = (message.thread, message.seq);
+        let window = &self.reads.window;
+        let belongs = pane.root().is_none() || pane.root() == part;
+        let reads_the_room = self.reads.visible && self.inline_post().is_none();
+        let watch = served && reads_the_room && belongs && window.waits_for(part, seq);
+        if !watch {
+            return None;
+        }
+        let place = window.place.clone();
+        let show = cx.listener(move |chat, _: &Bounds<Pixels>, _, cx| {
+            let window = &mut chat.reads.window;
+            if !Rc::ptr_eq(&window.place, &place) {
+                return;
+            }
+            let appeared = window.appeared.entry(part).or_default();
+            let with_these = appeared.and(&Spans::of(seq, seq));
+            if *appeared != with_these {
+                *appeared = with_these;
+                cx.notify();
+            }
+        });
+        Some(
+            sensor(format!("chat-shown-{}", message.id), div().size_full())
+                .absolute()
+                .inset_0()
+                .on_bounds(show),
+        )
     }
 
     /// Where the look at `first` begins in its part: right under the post drawn above it, since a number
@@ -302,41 +321,6 @@ impl Conversation {
             [post] if post == first => starts_at.unwrap_or(first),
             _ => first,
         }
-    }
-
-    pub(crate) fn reads_on_sight(
-        &self,
-        pane: Pane,
-        id: &str,
-        (part, posts): (Option<u64>, RangeInclusive<u64>),
-        cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement + use<>> {
-        let window = &self.reads.window;
-        let belongs = pane.root().is_none() || pane.root() == part;
-        let reads_the_room = self.reads.visible && self.inline_post().is_none();
-        let watch = reads_the_room && belongs && window.waits_for(part, &posts);
-        if !watch {
-            return None;
-        }
-        let place = window.place.clone();
-        let show = cx.listener(move |chat, _: &Bounds<Pixels>, _, cx| {
-            let window = &mut chat.reads.window;
-            if !Rc::ptr_eq(&window.place, &place) {
-                return;
-            }
-            let appeared = window.appeared.entry(part).or_default();
-            let with_these = appeared.and(&Spans::of(*posts.start(), *posts.end()));
-            if *appeared != with_these {
-                *appeared = with_these;
-                cx.notify();
-            }
-        });
-        Some(
-            sensor(format!("chat-shown-{id}"), div().size_full())
-                .absolute()
-                .inset_0()
-                .on_bounds(show),
-        )
     }
 
     /// How many messages of others came into `pane` under the last its reader read there, leaving out

@@ -1,6 +1,5 @@
-//! What the task itself puts in its flow: at the very end, the message it was asked for in; which messages there wait for
-//! whose answer; and whose work is told there, its owner's. Its steps, the reviews among them, are its record's to show (`rows.rs`), and its NOW, which is
-//! no message, stands at its head (`detail.rs`).
+//! The task supplies the message it was opened from. As the conversation pages back through the
+//! steps, gather the reviewers for the task record under Details.
 use ::task_contract::{Happened, Step, TaskRow, What};
 use conversation::frame::{Piece, Row, Rows, RowsAsk};
 use messaging_trait::{Message, Principal, plain_text};
@@ -8,7 +7,6 @@ use view::prelude::*;
 use view::renamed::Names;
 
 use crate::read::{read_asked, read_task, steps_down};
-use crate::words::message_of_the_task;
 
 const STEPS_IN_A_PAGE: u64 = 100;
 const ASKED: &str = "asked";
@@ -58,18 +56,6 @@ fn opened(task: &TaskRow) -> Row {
     }
 }
 
-fn said_to(step: &Step, chain: &str) -> Option<(u64, u64)> {
-    let What::Awaits {
-        link,
-        awaited: Some(awaited),
-    } = &step.what
-    else {
-        return None;
-    };
-    let message = message_of_the_task(link, chain, step.task)?;
-    Some((message, *awaited))
-}
-
 pub(crate) async fn read(
     host: Host,
     chain: Option<String>,
@@ -103,17 +89,13 @@ pub(crate) async fn read(
         oldest.map(|step| step.at.time),
         began.as_ref().map(|row| row.time),
     ];
-    let waits = steps
-        .iter()
-        .filter_map(|step| said_to(step, chain.as_deref()?));
     Ok(Page {
         rows: Rows {
             items: began.into_iter().collect(),
             next,
             reached: oldest.map(|step| u64::from(step.seq)),
             time: time.into_iter().flatten().min(),
-            said_to: waits.collect(),
-            told_by: owner,
+            ..Rows::default()
         },
         asked_in,
         reviewers: (steps.iter())
@@ -159,26 +141,5 @@ mod tests {
         assert_eq!(reviewed_by(56, reviewing("approve")), Some(56));
         assert_eq!(reviewed_by(21, reviewing("comment")), None);
         assert_eq!(reviewed_by(56, What::Title("Tasks".into())), None);
-    }
-
-    #[test]
-    fn a_message_of_the_tasks_talk_that_waits_for_someone_is_said_to_them() {
-        const HERE: &str = "duck://duckpond-725bcad1/@ducktape-industries";
-        let waits_at = |place: &str, awaited: Option<u64>| {
-            let link = format!("{HERE}/{place}");
-            let awaits = step(7, 21, What::Awaits { link, awaited });
-            said_to(&awaits, "duckpond-725bcad1")
-        };
-        assert_eq!(waits_at("task/2060/41", Some(18)), Some((41, 18)));
-        let by_its_conversation = "conversations/%40ducktape-industries/task/task/2060/41";
-        assert_eq!(waits_at(by_its_conversation, Some(18)), Some((41, 18)));
-        for (place, awaited) in [
-            ("task/2060/41", None),
-            ("task/2060", Some(18)),
-            ("task/2061/41", Some(18)),
-            ("forge/programs/change/2783", Some(56)),
-        ] {
-            assert_eq!(waits_at(place, awaited), None, "{place}");
-        }
     }
 }

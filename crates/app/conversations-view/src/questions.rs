@@ -79,7 +79,6 @@ impl Conversation {
         room.voices_followed = None;
         room.access.rest();
         room.switches.rest();
-        room.speakers.rest();
         room.seal_followed = None;
         room.restarts_followed = None;
         room.saved = Reread::default();

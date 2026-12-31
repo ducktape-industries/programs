@@ -1,6 +1,5 @@
-//! A place whose embedder wants what was said to people alone: the notices programs post there are not drawn, what
-//! agents say to one another folds to a line, older pages are read until there are words, and a reader who read the
-//! words has read the notices too.
+//! A task shows what people and agents wrote. Notices without replies stay out of the way,
+//! even across pages, and a reader who read the words has read those notices too.
 use super::cards::activity;
 use super::*;
 use conversations::Block;
@@ -196,42 +195,48 @@ fn says_its_author(view: &Entity<Conversation>, seq: u64) -> bool {
 }
 
 #[test]
-fn what_agents_say_to_one_another_is_one_line_and_what_is_said_to_a_person_stands_whole() {
+fn a_task_opens_with_every_request_and_answer_even_between_agents() {
+    let mut talk = an_agents_work();
+    talk[3]
+        .blocks
+        .extend((0..30).map(|_| Block::paragraph("the evidence")));
+    talk[3].blocks.push(Block::paragraph("end of the report"));
+    talk.push(notice(7));
     for touch in [false, true] {
-        let (mut cx, view, _) = open_on(holding(an_agents_work()), with_agents);
-        cx.simulate_touch(touch);
-        framed(&mut cx, false);
-        assert_eq!(stands(&view), [1, 2, 3, 4, 5, 6], "a room of its own");
-        work_of(&mut cx, TECH);
-        assert_eq!(stands(&view), [1, 2, 3, 5, 6]);
-        assert!(cx.has_text("it was the clock"), "it answers eddy");
-        assert!(
-            cx.has_text("tech and reviewer · 2 messages"),
-            "{:?}",
-            cx.texts()
-        );
-        assert!(
-            cx.has_text("tech and reviewer · 1 message"),
-            "{:?}",
-            cx.texts()
-        );
-        assert!(!cx.has_text("approved"));
-        let how_it_came_out = "reviewer: approved";
-        assert!(cx.has_text(how_it_came_out), "{:?}", cx.texts());
-        assert!(says_its_author(&view, 5), "it stands under another's line");
-        cx.simulate_click("chat-burst-m3-toggle");
-        cx.run_until_parked();
-        assert_eq!(stands(&view), [1, 2, 3, 4, 5, 6]);
-        assert!(cx.has_text("approved"), "{:?}", cx.texts());
-        assert!(!cx.has_text(how_it_came_out), "it stands whole under it");
-        cx.simulate_click("chat-burst-m3-toggle");
-        cx.run_until_parked();
-        assert!(!cx.has_text("approved"));
+        for rows in [
+            Rows::default(),
+            Rows {
+                told_by: Some(TECH),
+                said_to: vec![(2, REVIEWER)],
+                ..Rows::default()
+            },
+        ] {
+            let (mut cx, view, _) = open_on(holding(talk.clone()), with_agents);
+            cx.simulate_touch(touch);
+            supplied(&mut cx, rows);
+            assert_eq!(stands(&view), [1, 2, 3, 4, 5, 6]);
+            let shown = cx.texts().concat();
+            for text in [
+                "please look",
+                "it was the clock",
+                "read this",
+                "approved",
+                "end of the report",
+                "it is live",
+                "thank you",
+            ] {
+                assert!(shown.contains(text), "{text}: {shown}");
+            }
+            for seq in 1..=6 {
+                assert!(cx.find(&format!("chat-burst-m{seq}-toggle")).is_none());
+            }
+            assert!(cx.find("chat-message-m4-fold-0-measure").is_none());
+        }
     }
 }
 
 #[test]
-fn what_agents_say_over_days_is_one_line_that_says_the_day_it_ends_on() {
+fn what_agents_say_over_days_stands_under_each_day() {
     let talk = vec![
         after_minutes(row(1, 7, "please look"), 0),
         after_minutes(said_to(2, TECH, REVIEWER, "read this"), 1),
@@ -247,47 +252,34 @@ fn what_agents_say_over_days_is_one_line_that_says_the_day_it_ends_on() {
         let (mut cx, view, _) = open_on(holding(talk.clone()), with_agents);
         cx.simulate_touch(touch);
         framed(&mut cx, true);
-        assert_eq!(stands(&view), [1, 2, 5]);
-        assert!(
-            cx.has_text("tech and reviewer · 3 messages until 6 Oct"),
-            "{:?}",
-            cx.texts()
-        );
-        assert_eq!(
-            opens_a_day(&cx),
-            [1, 5],
-            "what stands under it says its day"
-        );
-        cx.simulate_click("chat-burst-m2-toggle");
-        cx.run_until_parked();
         assert_eq!(stands(&view), [1, 2, 3, 4, 5]);
         assert_eq!(opens_a_day(&cx), [1, 3, 4]);
     }
+}
+
+fn with_program(cx: &mut TestAppContext) {
+    let mut program = person(9, "build");
+    program.control = identity::Control::System {
+        program: "build".into(),
+    };
+    roster(cx, vec![person(7, "reader"), program]);
 }
 
 #[test]
 fn what_a_program_told_on_another_day_is_a_run_of_its_own() {
     let told = [(1, 0), (2, 1), (3, DAY), (4, DAY + 1)];
     let told = told.map(|(seq, minutes)| after_minutes(row(seq, 9, "told"), minutes));
-    let (mut cx, view, _) = open_on(holding(told.to_vec()), |cx| {
-        let mut forge = person(9, "forge");
-        forge.control = identity::Control::System {
-            program: "forge".into(),
-        };
-        roster(cx, vec![person(7, "eddy"), forge]);
-    });
+    let (mut cx, view, _) = open_on(holding(told.to_vec()), with_program);
     framed(&mut cx, false);
     assert_eq!(stands(&view), [1, 3]);
 }
 
 #[test]
 fn a_run_longer_than_a_page_stays_as_it_was_pressed_as_new_code_takes_over_and_more_is_said() {
-    let said = |seqs: std::ops::RangeInclusive<u64>| {
-        seqs.map(|seq| said_to(seq, TECH, REVIEWER, "read this"))
-    };
+    let said = |seqs: std::ops::RangeInclusive<u64>| seqs.map(|seq| row(seq, 9, "told"));
     let first_held = |view: &Entity<Conversation>| draws(view)[0];
     for presses in [1, 2] {
-        let (mut cx, view, talk) = open_on(holding(said(1..=200).collect()), with_agents);
+        let (mut cx, view, talk) = open_on(holding(said(1..=200).collect()), with_program);
         framed(&mut cx, true);
         let first = first_held(&view);
         for _ in 0..presses {
@@ -310,8 +302,16 @@ fn a_run_a_link_opened_stands_so_until_its_reader_leaves_the_room() {
     let run = "chat-burst-m3-toggle";
     let folded = [1, 2, 3, 5, 6];
     for presses in [0, 1, 2] {
-        let (mut cx, view, _) = open_on(holding(an_agents_work()), with_agents);
-        work_of(&mut cx, TECH);
+        let rows = vec![
+            row(1, 7, "one"),
+            row(2, 7, "two"),
+            row(3, 9, "building"),
+            row(4, 9, "built"),
+            row(5, 7, "five"),
+            row(6, 7, "six"),
+        ];
+        let (mut cx, view, _) = open_on(holding(rows), with_program);
+        framed(&mut cx, true);
         for _ in 0..presses {
             cx.simulate_click(run);
             cx.run_until_parked();
@@ -327,7 +327,7 @@ fn a_run_a_link_opened_stands_so_until_its_reader_leaves_the_room() {
         assert_eq!(stands(&view), [1, 2, 3, 4, 5, 6], "{presses} presses");
         let state = cx.snapshot().expect("the view hands its state over");
         let view = (cx.restore::<Conversation>(&state)).expect("new code takes the state");
-        work_of(&mut cx, TECH);
+        framed(&mut cx, true);
         assert_eq!(stands(&view), [1, 2, 3, 4, 5, 6], "as new code takes over");
         goes(&mut cx, &Address::of(a_page()), None);
         goes(&mut cx, &at(), None);
@@ -336,7 +336,7 @@ fn a_run_a_link_opened_stands_so_until_its_reader_leaves_the_room() {
 }
 
 #[test]
-fn an_unfolded_run_of_agents_stands_whole_with_nothing_more_to_press() {
+fn the_details_agents_wrote_stand_in_their_messages_from_the_start() {
     let log = Block::Details {
         summary: vec![Span::plain("The whole log")],
         blocks: vec![Block::paragraph("line one")],
@@ -348,8 +348,6 @@ fn an_unfolded_run_of_agents_stands_whole_with_nothing_more_to_press() {
         let (mut cx, _view, _) = open_on(holding(rows.clone()), with_agents);
         cx.simulate_touch(touch);
         work_of(&mut cx, TECH);
-        cx.simulate_click("chat-burst-m3-toggle");
-        cx.run_until_parked();
         let logs = |cx: &TestAppContext| {
             let texts = cx.texts().into_iter();
             texts.filter(|text| text == "The whole log").count()
@@ -386,53 +384,6 @@ fn who_manages_an_agent_gives_way_to_the_time_where_a_pane_is_narrow() {
     assert!(badge.text.text_overflow.is_some(), "it ends in an ellipsis");
 }
 
-fn stands_when_said(rows: Vec<MsgRow>) -> Vec<u64> {
-    let (mut cx, view, _) = open_on(holding(rows), with_agents);
-    work_of(&mut cx, LEAD);
-    stands(&view)
-}
-
-#[test]
-fn an_answer_to_a_person_that_names_nobody_stands_whole_whoever_its_author_asked_meanwhile() {
-    let answered_after_a_hand_over = vec![
-        row(1, 7, "is it live?"),
-        said_to(2, TECH, REVIEWER, "read this"),
-        said_to(3, REVIEWER, TECH, "approved"),
-        row(4, TECH, "it is live"),
-    ];
-    assert_eq!(stands_when_said(answered_after_a_hand_over), [1, 2, 4]);
-    let another_was_asked_by_name = vec![
-        said_to(1, 7, REVIEWER, "is it sound?"),
-        said_to(2, TECH, REVIEWER, "read this"),
-        row(3, REVIEWER, "it is"),
-        row(4, TECH, "merging"),
-    ];
-    assert_eq!(stands_when_said(another_was_asked_by_name), [1, 2, 3, 4]);
-    let nobody_waits = vec![
-        said_to(1, TECH, REVIEWER, "read this"),
-        row(2, REVIEWER, "approved"),
-        row(3, TECH, "what was built"),
-    ];
-    assert_eq!(stands_when_said(nobody_waits), [1]);
-}
-
-#[test]
-fn an_answer_stands_whole_while_the_page_that_may_hold_its_question_is_not_read() {
-    let many = 200;
-    let after_these_words = |first: MsgRow| {
-        let mut rows = vec![first];
-        rows.extend((2..many).map(|seq| said_to(seq, REVIEWER, TECH, "read")));
-        rows.push(row(many, TECH, "it is live"));
-        let (mut cx, view, _) = open_on(holding(rows), with_agents);
-        work_of(&mut cx, LEAD);
-        let has_older = view.read(|chat| chat.room.as_ref().is_some_and(|room| room.has_older));
-        assert!(has_older, "one page does not hold them all");
-        stands(&view).contains(&many)
-    };
-    assert!(after_these_words(row(1, 7, "is it live?")));
-    assert!(!after_these_words(said_to(1, TECH, REVIEWER, "read this")));
-}
-
 #[test]
 fn a_message_someone_replied_to_stands_whole_with_its_thread() {
     let talk = holding(an_agents_work());
@@ -448,23 +399,19 @@ fn a_message_someone_replied_to_stands_whole_with_its_thread() {
         cx.host().stream::<HostRoute>().send(route);
         work_of(&mut cx, TECH);
         assert_eq!(stands(&view), [1, 2, 3, 4, 5, 6]);
-        assert!(
-            cx.has_text("tech and reviewer · 1 message"),
-            "{:?}",
-            cx.texts()
-        );
+        assert!(cx.find("chat-burst-m3-toggle").is_none());
         assert!(cx.has_text("1 reply"), "{:?}", cx.texts());
     }
 }
 
 #[test]
-fn who_saw_the_line_has_read_what_agents_said_behind_it() {
+fn seeing_the_request_does_not_mark_the_answer_read() {
     let (mut cx, _view, _) = open_on(holding(an_agents_work()), with_agents);
     work_of(&mut cx, TECH);
     appeared(&mut cx, 3);
-    assert_eq!(read_to(&cx), [4]);
-    appeared(&mut cx, 6);
-    assert_eq!(read_to(&cx), [4, 6]);
+    assert_eq!(read_to(&cx), [3]);
+    appeared(&mut cx, 4);
+    assert_eq!(read_to(&cx), [3, 4]);
 }
 
 fn with_rows(cx: &mut TestAppContext, rows: Vec<(&str, u64)>) {
@@ -505,124 +452,20 @@ pub(super) fn supplied(cx: &mut TestAppContext, rows: Rows) {
 }
 
 #[test]
-fn a_question_that_names_nobody_stands_whole_once_the_embedder_says_it_was_put_to_a_person() {
-    let work = vec![
-        row(1, TECH, "it was the clock"),
-        row(2, TECH, "may it go live?"),
-        row(3, TECH, "read this"),
-        row(4, TECH, "what was built"),
-    ];
-    for (whose, stand_unasked, stand) in [
-        (LEAD, vec![1], vec![1, 2, 3]),
-        (TECH, vec![1, 2, 3, 4], vec![1, 2, 3, 4]),
-    ] {
-        let (mut cx, view, _) = open_on(holding(work.clone()), with_agents);
-        work_of(&mut cx, whose);
-        assert_eq!(
-            stands(&view),
-            stand_unasked,
-            "whom each was put to is not said"
-        );
-        framed(&mut cx, true);
-        let rows = Rows {
-            said_to: vec![(2, 7), (3, REVIEWER)],
-            told_by: Some(whose),
-            ..Rows::default()
-        };
-        supplied(&mut cx, rows);
-        assert_eq!(stands(&view), stand, "a line on each side");
-        assert!(cx.has_text("may it go live?"), "{:?}", cx.texts());
-        assert!(!cx.has_text("read this"), "it was put to an agent");
-    }
-}
-
-#[test]
-fn what_the_agent_whose_work_it_is_says_to_nobody_by_name_stands_and_what_others_tell_it_folds() {
-    let work = || {
-        vec![
-            row(1, TECH, "it was the clock"),
-            said_to(2, TECH, REVIEWER, "read this"),
-            row(3, REVIEWER, "approved"),
-            row(4, TECH, "what was built"),
-        ]
-    };
-    for touch in [false, true] {
-        let (mut cx, view, _) = open_on(holding(work()), with_agents);
-        cx.simulate_touch(touch);
-        work_of(&mut cx, TECH);
-        assert_eq!(stands(&view), [1, 2, 4]);
-        assert!(cx.has_text("what was built"), "{:?}", cx.texts());
-        assert!(cx.has_text("reviewer: approved"), "{:?}", cx.texts());
-        let label = cx.interactivity("chat-burst-m2-toggle").aria.label.clone();
-        let label = label.map_or_else(String::new, |label| label.to_string());
-        let heard = "tech and reviewer · 2 messages, reviewer: approved";
-        assert_eq!(label, heard);
-        cx.simulate_click("chat-burst-m2-toggle");
-        cx.run_until_parked();
-        assert_eq!(stands(&view), [1, 2, 3, 4]);
-    }
-    let a_persons = Some(7);
-    for whose in [None, a_persons] {
-        let (mut cx, view, _) = open_on(holding(work()), with_agents);
-        let rows = Rows {
-            told_by: whose,
-            ..Rows::default()
-        };
-        supplied(&mut cx, rows);
-        assert_eq!(stands(&view), [1, 2, 3, 4], "no agent there tells it");
-        assert!(cx.has_text("approved"), "{:?}", cx.texts());
-    }
-}
-
-#[test]
-fn a_message_is_put_to_the_agent_it_opens_by_naming_and_not_to_one_named_after_its_words() {
-    let ends_by_naming = |seq, author, words: &str, named: u64| MsgRow {
-        blocks: parse_message(&format!("{words} <@{named}>")),
-        ..row(seq, author, words)
-    };
-    let result = vec![
-        said_to(1, TECH, REVIEWER, "read this"),
-        ends_by_naming(2, TECH, "It is live. Thank you,", REVIEWER),
-        said_to(3, REVIEWER, TECH, "gladly"),
-    ];
-    let of_its_own = |rows: Vec<MsgRow>| {
-        let (mut cx, view, _) = open_on(holding(rows), with_agents);
-        work_of(&mut cx, TECH);
-        stands(&view)
-    };
-    assert_eq!(of_its_own(result), [1, 2, 3], "a line on each side");
-    let both_named = vec![
-        said_to(1, TECH, REVIEWER, "read this"),
-        MsgRow {
-            blocks: parse_message(&format!("<@{REVIEWER}> it is live, as <@7> asked")),
-            ..row(2, TECH, "it is live")
-        },
-    ];
-    assert_eq!(of_its_own(both_named), [1, 2], "a person is named in it");
-    let by_another = vec![
-        row(1, TECH, "it was the clock"),
-        ends_by_naming(2, REVIEWER, "Approved,", TECH),
-        row(3, REVIEWER, "and merged"),
-        row(4, TECH, "it is live"),
-    ];
-    assert_eq!(of_its_own(by_another), [1, 2, 4], "what one tells it folds");
-}
-
-#[test]
 fn words_the_embedder_supplies_stand_between_messages_and_part_what_stood_together() {
     let rows = vec![
         after_minutes(row(1, 7, "one"), 0),
         after_minutes(row(2, 7, "two"), 2),
-        after_minutes(said_to(3, TECH, REVIEWER, "read this"), 3),
-        after_minutes(said_to(4, REVIEWER, TECH, "approved"), 5),
+        after_minutes(row(3, 9, "started"), 3),
+        after_minutes(row(4, 9, "built"), 5),
     ];
-    let (mut cx, view, _) = open_on(holding(rows), with_agents);
+    let (mut cx, view, _) = open_on(holding(rows), with_program);
     framed(&mut cx, true);
     assert!(!says_its_author(&view, 2), "it goes on from the first");
     assert_eq!(stands(&view), [1, 2, 3]);
     with_rows(&mut cx, vec![("merging", 4), ("building", 1)]);
     assert!(cx.has_text("building"), "{:?}", cx.texts());
-    assert!(says_its_author(&view, 2), "it is not tech's");
+    assert!(says_its_author(&view, 2), "it follows a supplied row");
     assert_eq!(stands(&view), [1, 2, 3, 4], "a line on each side");
     let newest: Vec<bool> = view.read(|chat| {
         let rows = chat.hosted.rows.iter();

@@ -425,7 +425,6 @@ fn rows(
         messages,
         places,
         groups,
-        among_agents,
         shape,
         over_the_first,
         bare,
@@ -547,8 +546,8 @@ fn rows(
         let active = (active_id.as_ref() == Some(&message.id)).then_some(cell);
         if let Some(burst) = group.as_ref().filter(|burst| !burst.expanded) {
             let id = message.id.clone();
-            let folded = super::bursts::said(chat, burst, false);
-            let row = super::bursts::row(chat, pane, burst.clone(), None, cx, &theme, &ladder);
+            let folded = super::bursts::said(burst);
+            let row = super::bursts::row(pane, burst.clone(), None, cx, &theme, &ladder);
             let row = div()
                 .id(format!("chat-message-{id}-row"))
                 .role(Role::Row)
@@ -600,12 +599,8 @@ fn rows(
             Some(thread) => super::below::wrap(chat, &shown, row, thread),
             None => row,
         };
-        let row = match among_agents.contains(&id) {
-            true => super::bursts::beside_the_line(chat, pane, row, &theme, &ladder),
-            false => row,
-        };
         let row = match group {
-            Some(burst) => super::bursts::row(chat, pane, burst, Some(row), cx, &theme, &ladder),
+            Some(burst) => super::bursts::row(pane, burst, Some(row), cx, &theme, &ladder),
             None => row,
         };
         let drawn = marked(row, over);

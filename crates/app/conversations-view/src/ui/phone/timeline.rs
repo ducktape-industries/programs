@@ -219,7 +219,6 @@ fn rows(
         messages,
         places,
         groups,
-        among_agents,
         shape,
         over_the_first,
         bare,
@@ -341,19 +340,15 @@ fn rows(
                 let thread = (pane == Pane::Timeline)
                     .then(|| crate::ui::below::thread(chat, message.seq, true, cx, &theme, &ladder))
                     .flatten();
-                let row = match thread {
+                match thread {
                     Some(thread) => crate::ui::below::wrap(chat, message, row, thread),
                     None => row,
-                };
-                match among_agents.contains(&message.id) {
-                    true => crate::ui::bursts::beside_the_line(chat, pane, row, &theme, &ladder),
-                    false => row,
                 }
             };
             let row = match groups.get(&message.id).cloned() {
                 Some(burst) => {
                     let original = burst.expanded.then(original);
-                    crate::ui::bursts::row(chat, pane, burst, original, cx, &theme, &ladder)
+                    crate::ui::bursts::row(pane, burst, original, cx, &theme, &ladder)
                 }
                 None => original(),
             };

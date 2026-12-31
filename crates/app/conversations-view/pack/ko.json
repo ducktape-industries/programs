@@ -739,10 +739,6 @@
     "{name}, unread replies",
     "{name}, 읽지 않은 답글"
   ],
-  "name_words": [
-    "{name}: {words}",
-    "{name}: {words}"
-  ],
   "named_and_others_more": [
     "{named} and {others} more",
     "{named} 외 {others}명"
@@ -754,14 +750,6 @@
   "names_and_last": [
     "{names} and {last}",
     "{names}, {last}"
-  ],
-  "names_count_messages": [
-    "{names} · {count, plural, one {# message} other {# messages}}",
-    "{names} · 메시지 {count}개"
-  ],
-  "names_count_messages_until": [
-    "{names} · {count, plural, one {# message} other {# messages}} until {day}",
-    "{names} · {day}까지 메시지 {count}개"
   ],
   "names_files_attached": [
     "{names} files attached",

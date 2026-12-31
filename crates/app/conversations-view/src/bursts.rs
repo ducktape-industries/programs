@@ -1,38 +1,21 @@
-//! Runs of messages that fold to one line, reversible and view-local: a program's own, one after another, and what
-//! agents say to one another where the words are told alone. News the room asked to hear is what somebody wants to
-//! read there, so it never folds. A run ends where something else stands between two messages, and the message after
-//! it says its author again. A new day ends a program's, whose events are looked up by their day, and never the agents',
-//! who are one line between two people's words however long they talk: that line says the day it ends on.
+//! Consecutive posts from one program can share a line. News the room asked to hear, messages
+//! from people and agents, and rows the embedder supplies always stand on their own.
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Range, RangeInclusive};
 use std::rc::Rc;
 
 use conversations_contract::Block;
-use conversations_contract::Principal;
 use view::prelude::*;
 
-use crate::among_agents::{are_among_agents, who_talks};
 use crate::hosted::stands_between;
 use crate::message::{ChatMessage, unread_seq};
 use crate::{Closing, Conversation, Pane};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Of {
-    Program {
-        name: String,
-        failures: usize,
-    },
-    Agents {
-        who: Vec<Principal>,
-        /// When the last was said, where that is on a later day than the first.
-        until: Option<u64>,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Burst {
     pub(crate) id: String,
-    pub(crate) of: Of,
+    pub(crate) program: String,
+    pub(crate) failures: usize,
     pub(crate) count: usize,
     pub(crate) held: RangeInclusive<u64>,
     pub(crate) expanded: bool,
@@ -48,88 +31,46 @@ pub(crate) struct Projected {
 pub(crate) struct Projection {
     pub(crate) messages: Rc<[ChatMessage]>,
     pub(crate) groups: BTreeMap<String, Burst>,
-    pub(crate) among_agents: Rc<BTreeSet<String>>,
     pub(crate) original_indices: Vec<usize>,
     pub(crate) closing: Rc<[Closing]>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Folds {
-    ProgramsOwn,
-    AmongAgents,
-}
-
-impl Folds {
-    fn fewest(self) -> usize {
-        match self {
-            Folds::ProgramsOwn => 2,
-            Folds::AmongAgents => 1,
-        }
-    }
-
-    fn holds(self, first: &ChatMessage, next: &ChatMessage) -> bool {
-        match self {
-            Folds::ProgramsOwn => {
-                next.from == first.from && next.thread == first.thread && !next.opens_day
-            }
-            Folds::AmongAgents => true,
-        }
-    }
-}
-
-fn runs(chat: &Conversation, pane: Pane, messages: &[ChatMessage]) -> Vec<(Folds, Range<usize>)> {
+fn runs(chat: &Conversation, pane: Pane, messages: &[ChatMessage]) -> Vec<Range<usize>> {
     let filtered = pane == Pane::Timeline && chat.filtered().is_some();
     if filtered {
         return Vec::new();
     }
     let names = chat.names();
     let tells_words_alone = chat.said_alone && pane == Pane::Timeline;
-    let among_agents = match tells_words_alone {
-        true => are_among_agents(
-            messages,
-            &chat.hosted,
-            names,
-            chat.may_hold_a_persons_words_above(),
-        ),
-        false => Vec::new(),
-    };
-    let room = chat.room_id();
-    let folds = |at: usize| {
-        let message = messages.get(at)?;
+    let folds = |message: &ChatMessage| {
         let holds_a_thread = tells_words_alone && message.reply_count > 0;
         let available = !message.deleted && !message.pending && !holds_a_thread;
-        let is_a_programs =
-            available && !message.is_heard && names.program(&message.from).is_some();
-        let is_among_agents = available
-            && among_agents.get(at) == Some(&true)
-            && !chat.folds.was_read_as_written(&room, &message.id);
-        match (is_a_programs, is_among_agents) {
-            (true, _) => Some(Folds::ProgramsOwn),
-            (false, true) => Some(Folds::AmongAgents),
-            (false, false) => None,
-        }
+        available && !message.is_heard && names.program(&message.from).is_some()
     };
     let unread = unread_seq(messages, chat.read_to(pane).as_ref());
     let hosted = chat.hosted_among(pane, messages);
     let mut runs = Vec::new();
     let mut at = 0;
     while at < messages.len() {
-        let Some(kind) = folds(at) else {
+        let first = &messages[at];
+        if !folds(first) {
             at += 1;
             continue;
-        };
+        }
         let joins = |end: &usize| {
             let (above, next) = (&messages[end - 1], &messages[*end]);
-            folds(*end) == Some(kind)
-                && kind.holds(&messages[at], next)
+            folds(next)
+                && next.from == first.from
+                && next.thread == first.thread
+                && !next.opens_day
                 && unread != Some(next.seq)
                 && !next.starts_again
                 && !stands_between(hosted, above.time, next.time)
         };
         let joined = (at + 1..messages.len()).take_while(joins).count();
         let end = at + 1 + joined;
-        if end - at >= kind.fewest() {
-            runs.push((kind, at..end));
+        if joined > 0 {
+            runs.push(at..end);
         }
         at = end;
     }
@@ -144,12 +85,6 @@ fn failures(messages: &[ChatMessage]) -> usize {
                 [Block::Notice(notice), ..] if notice.status == conversations_contract::message::Status::Failed)
         })
         .count()
-}
-
-fn ends_on_a_later_day(run: &[ChatMessage]) -> Option<u64> {
-    let goes_on_into_another = run.iter().skip(1).any(|message| message.opens_day);
-    let last = run.last().filter(|_| goes_on_into_another)?;
-    last.time
 }
 
 impl Conversation {
@@ -168,15 +103,14 @@ impl Conversation {
     pub(crate) fn burst_projection(&self, pane: Pane) -> Projection {
         let messages = self.messages(pane);
         let runs = runs(self, pane, &messages);
-        let mut say_their_author = self.first_under_a_hosted_row(pane, &messages);
+        let say_their_author = self.first_under_a_hosted_row(pane, &messages);
         let drawn = self.drawn(pane);
         let drawn = drawn.borrow();
         let room = self.room_id();
         let mut groups = BTreeMap::new();
-        let mut among_agents = BTreeSet::new();
         let mut original_indices = Vec::new();
         let mut at = 0;
-        for (kind, range) in runs {
+        for range in runs {
             original_indices.extend(at..range.start);
             let held = &messages[range.clone()];
             let first = &messages[range.start];
@@ -187,26 +121,12 @@ impl Conversation {
             let failures = failures(held);
             let opens = self.folds.run_opens(&room, pane, &seqs);
             let expanded = opens.unwrap_or(targeted || failures > 0);
-            let of = match kind {
-                Folds::ProgramsOwn => Of::Program {
-                    name: first.author.clone(),
-                    failures,
-                },
-                Folds::AmongAgents => Of::Agents {
-                    who: who_talks(held),
-                    until: ends_on_a_later_day(held),
-                },
-            };
-            if kind == Folds::AmongAgents {
-                say_their_author.extend([range.start, range.end]);
-                let shown = held.iter().filter(|_| expanded);
-                among_agents.extend(shown.map(|message| message.id.clone()));
-            }
             groups.insert(
                 first.id.clone(),
                 Burst {
                     id: first.id.clone(),
-                    of,
+                    program: first.author.clone(),
+                    failures,
                     count: range.len(),
                     held: seqs,
                     expanded,
@@ -235,7 +155,6 @@ impl Conversation {
         Projection {
             messages,
             groups,
-            among_agents: Rc::new(among_agents),
             original_indices,
             closing,
         }
@@ -259,13 +178,9 @@ impl Conversation {
         if let Some(kept) = drawn.projected.as_ref().filter(is_same) {
             return kept.messages.clone();
         }
-        let mut below_the_last = 0;
         let messages = original_indices.iter().map(|at| {
-            let folded_above = &source[below_the_last..*at];
-            below_the_last = at + 1;
             let mut message = source[*at].clone();
             message.show_author |= say_their_author.contains(at);
-            message.opens_day |= folded_above.iter().any(|folded| folded.opens_day);
             message
         });
         let messages: Rc<[ChatMessage]> = messages.collect();

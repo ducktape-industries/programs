@@ -503,7 +503,7 @@ fn the_posted_message_takes_the_answers_row_and_the_room_lists_it_once() {
 }
 
 #[test]
-fn an_answer_read_as_it_was_written_folds_with_what_agents_say_only_once_its_reader_left() {
+fn an_agents_answer_stands_while_written_when_posted_and_when_the_reader_returns() {
     const REVIEWER: u64 = 56;
     const LEAD: u64 = 22;
     for touch in [false, true] {
@@ -523,7 +523,8 @@ fn an_answer_read_as_it_was_written_folds_with_what_agents_say_only_once_its_rea
         });
         cx.simulate_touch(touch);
         work_of(&mut cx, LEAD);
-        assert_eq!(stands(&view), [1, 0], "it is written under the line");
+        assert_eq!(stands(&view), [1, 2, 0]);
+        assert!(says(&cx, "Two words"), "{:?}", cx.texts());
         let posted = MsgRow {
             message_id: ANSWER.into(),
             ..row(3, 8, "Two words")
@@ -531,31 +532,26 @@ fn an_answer_read_as_it_was_written_folds_with_what_agents_say_only_once_its_rea
         talk.rows.borrow_mut().push(posted);
         writer.ends(&mut cx, PostFate::Posted);
         moved(&mut cx);
-        assert_eq!(stands(&view), [1, 3], "it stands as it was read");
+        assert_eq!(stands(&view), [1, 2, 3]);
         assert!(says(&cx, "Two words"), "{:?}", cx.texts());
-        assert!(cx.has_text("tech and reviewer · 2 messages"));
+        assert!(cx.has_text("approved"));
         talk.rows
             .borrow_mut()
             .push(row(4, REVIEWER, "posted unread"));
         moved(&mut cx);
-        assert_eq!(stands(&view), [1, 3, 4]);
-        assert!(!cx.has_text("posted unread"), "{:?}", cx.texts());
+        assert_eq!(stands(&view), [1, 2, 3, 4]);
+        assert!(cx.has_text("posted unread"), "{:?}", cx.texts());
         let state = cx.snapshot().expect("the view hands its state over");
         let view = (cx.restore::<Conversation>(&state)).expect("new code takes the state");
         work_of(&mut cx, LEAD);
-        assert_eq!(stands(&view), [1, 3, 4], "as new code takes over");
+        assert_eq!(stands(&view), [1, 2, 3, 4], "as new code takes over");
         for to in [Address::of(a_page()), at()] {
             let route = conversations::link::path(&to, None).join("/");
             cx.host().stream::<HostRoute>().send(route);
             cx.run_until_parked();
         }
-        assert_eq!(stands(&view), [1]);
-        assert!(!says(&cx, "Two words"), "{:?}", cx.texts());
-        assert!(
-            cx.has_text("tech and reviewer · 4 messages"),
-            "{:?}",
-            cx.texts()
-        );
+        assert_eq!(stands(&view), [1, 2, 3, 4]);
+        assert!(says(&cx, "Two words"), "{:?}", cx.texts());
     }
 }
 

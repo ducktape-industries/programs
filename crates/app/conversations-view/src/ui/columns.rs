@@ -39,10 +39,6 @@ impl Columns {
         self.edge + self.face + self.gap
     }
 
-    pub(crate) fn under_the_face(self) -> Rems {
-        self.edge + Rems(self.face.0 / 2.)
-    }
-
     /// How far in what hangs below a message is set, for its face to stand where the words begin.
     pub(crate) fn set_in(self) -> Rems {
         self.face + self.gap

@@ -672,18 +672,6 @@ pub(crate) fn program_burst(
     }
 }
 
-pub(crate) fn agents_burst(names: &[String], count: usize, until: Option<u64>) -> String {
-    let names = design::listed(names);
-    match until.map(design::day_and_month) {
-        None => say!(names_count_messages, names, count),
-        Some(day) => say!(names_count_messages_until, names, count, day),
-    }
-}
-
-pub(crate) fn last_said(name: &str, words: &str) -> String {
-    say!(name_words, name, words)
-}
-
 pub(crate) fn not_drawn(name: &str) -> String {
     say!(name_cant_be_shown_here, name)
 }

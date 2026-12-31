@@ -493,17 +493,12 @@ impl Conversation {
     }
 
     fn hold_forming_open(&mut self) {
-        let written: Vec<(Pane, String)> = (self.room.as_ref().into_iter())
+        let written = (self.room.as_ref().into_iter())
             .flat_map(Room::unlisted)
-            .filter(|one| one.is_written())
-            .map(|one| {
-                let pane = one.row.thread.map_or(Pane::Timeline, Pane::Thread);
-                (pane, one.row.message_id.clone())
-            })
-            .collect();
-        let room = self.room_id();
-        for (pane, id) in written {
-            self.folds.stays_as_written(&room, pane, &id);
+            .filter(|one| one.is_written());
+        for one in written {
+            let pane = one.row.thread.map_or(Pane::Timeline, Pane::Thread);
+            self.folds.stays_as_written(pane, &one.row.message_id);
         }
     }
 

@@ -9,7 +9,6 @@ mod accessories;
 mod account_drafts;
 mod account_reads;
 mod actions;
-mod among_agents;
 mod attach;
 mod away;
 mod bursts;
@@ -194,7 +193,6 @@ impl Conversation {
         self.settle_title(cx);
         self.settle_words(cx);
         self.settle_delete(cx);
-        self.settle_speakers(cx);
         self.settle_reads(cx);
         self.settle_followed(cx);
         self.enter_rows(cx);

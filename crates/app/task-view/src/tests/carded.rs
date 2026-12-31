@@ -90,6 +90,7 @@ fn a_task_says_what_it_says_now_once_over_its_conversation_in_what_the_card_leav
         assert_eq!(cx.texts(), [SAID_NOW], "its title and state are the card's");
         let given = talk_given(&cx);
         assert!(given.inline & given.in_a_card & given.said_alone & given.latest);
+        assert!(!given.fold);
         assert!(!flows(&cx), "it stands at its newest");
         cx.simulate_bounds("task-card-now", (0., 0.), (size.0, NOW_H));
         cx.run_until_parked();

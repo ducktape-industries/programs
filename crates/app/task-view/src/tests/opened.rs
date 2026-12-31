@@ -35,7 +35,7 @@ fn an_opened_task_is_one_flow_under_whose_turn_it_is_and_no_number_or_record() {
         reads_in_order(&cx, &["Op cards", "tech", "committing code"]);
         lacks(&cx, &["1111", "Number", "Asked by", "Agent record"]);
         let given = talk_given(&cx);
-        assert!(given.latest && given.said_alone && !given.compose);
+        assert!(given.latest && given.said_alone && !given.compose && !given.fold);
         assert!(given.rows.is_some(), "the task answers rows in it");
     }
 }
@@ -196,7 +196,7 @@ fn how_a_task_went_says_why_it_was_not_read_and_nothing_where_it_said_one_thing(
 }
 
 #[test]
-fn the_flow_is_told_whose_work_it_is_and_whose_answer_a_message_of_it_waits_for() {
+fn neither_ownership_nor_a_wait_addresses_the_messages_in_the_flow() {
     let mut cx = in_a_window("1111");
     cx.host()
         .handle::<Asked<::task::Task>>(|query| match query {
@@ -211,8 +211,8 @@ fn the_flow_is_told_whose_work_it_is_and_whose_answer_a_message_of_it_waits_for(
             query => answer(query, false),
         });
     let rows = rows_asked(&mut cx, 1, None);
-    assert_eq!(rows.said_to, [(41, 18)]);
-    assert_eq!(rows.told_by, Some(21), "the task's owner");
+    assert!(rows.said_to.is_empty());
+    assert_eq!(rows.told_by, None);
 }
 
 #[test]

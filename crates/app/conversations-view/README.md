@@ -317,27 +317,9 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   words or no older page, a reader at the foot of a window reads on past a newer page that draws no row, and
   who read the words has read the notices right below them (`read.rs`); a room of notices alone is read as it
   is shown. The conversation itself keeps them, whoever hears it.
-  What agents say to one another folds to one line a run (`among_agents.rs`, `bursts.rs`): their faces, whoever
-  wrote in it or was named, how many messages, and the day it ends on where that is a later one than it began, and
-  under these, as far as one line holds it, the last that was said and by whom, for that tells how the talk came out; who
-  saw the line has read them. An agent's message
-  that names a person stands whole, one the embedder says was put to a person (`Rows::said_to`) as if it named
-  them. Any other is put to an agent, and folds, where it opens by naming one, before any word of its own, or the
-  embedder says it was put to one. One that opens with its own words is there for whoever follows the work, and stands
-  whole, where the agent wrote it whose work the conversation tells (`Rows::told_by`): it says there what it built, asks
-  and says how the work stands, and names nobody, since a tag rings a phone. Another agent's is said to that one and folds, unless
-  a person may be waiting on its
-  author: one a person named, or one that took up a person's words that named nobody, whomever it asked for help
-  since. Words of a person that name nobody are not for an agent whose turn another agent gave it since. Where
-  older messages are not read yet, `Speakers` tells whether a person wrote among them; if one did, or that is
-  not known, no such message folds, and none does where the embedder names no agent whose work it is: a line too
-  many costs a reader less than a result they never see. A message with replies stands whole over its thread, as a
-  notice does. So does one that was read as it was written: it goes into no run until its reader leaves the
-  room, since words do not go from under the eyes that read them. A run ends at it, at a row the embedder
-  supplies and at the unread mark, and goes on over a new day, so between the words of two people there is one line
-  however long the agents talked (a program's own run ends at a new day). Unfolded in
-  place, its messages stand beside a line, each as whole as any other of the conversation: who pressed to read
-  them is asked for no second press.
+  Every message from a person or an agent stands on its own, even one agent asking another for help.
+  Reading the request does not mark the answer read. Only consecutive posts from the same program can
+  share a line (`bursts.rs`). A new day, the unread mark or a row the embedder supplies parts the run.
 - What a reader opened or folded in place, a run, a long message, a link's card, Details, a story's steps, an
   embedder's row or the rest of a thread's foot, stands so until they press it again: over a room left and
   entered, and as new code takes the view's state over (`Folds`, and `Offers::chosen` for a card that asks the
@@ -384,10 +366,8 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   given it reads on until it has passed that block time. `reached` is the place of the oldest entry
   the page read in the embedder's order, larger newer, and `time` the block time down to which its
   rows are whole: that entry's, or a newer one where the embedder still leaves a row out that an
-  older entry may go on with. A page may give no row, or one newer than all it read. `said_to` pairs a
-  message's seq with an account the entries read say it was put to, which its words may not name; what
-  any page said of a message holds as long as the rows do. `told_by` is the account whose work the conversation is about, as
-  the page read last says it. The view reads
+  older entry may go on with. A page may give no row, or one newer than all it read. The frame still
+  accepts `said_to` and `told_by` from older embedders but neither decides what appears. The view reads
   as far down as the screen reaches and a screenful above, a page at a time, and in one ask (`since`)
   down to an older row it opens on. While its message list has no place for a row (a tag none of the
   posts has) it asks for none. A place it opens shows its messages once the first page is answered, for a
@@ -1208,7 +1188,7 @@ reader at the end stays there. A card inside a quoted message never opens by its
 conversation is itself shown in a card none does (`Conversation::is_in_a_card`): it would take the room of
 what the outer card is part of, and could offer the same answer a second time.
 
-What the reader opens in place, a card, Details or a run of agents' talk, is judged by where they pressed it
+What the reader opens in place, a card, Details or a run of program posts, is judged by where they pressed it
 (`in_place.rs`), in a list that rests at its end. In the upper half of its pane it opens down from the press: the
 list lets go of its end, or what was pressed would leave by the top. In the lower half it might open out of sight
 under the composer, so the list keeps its end and what stands over it makes room. A thread's box judges by its own

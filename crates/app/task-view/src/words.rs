@@ -112,30 +112,20 @@ pub fn task_linked(link: &str, chain: &str) -> Option<u32> {
     number.parse().ok().filter(|_| names_a_task)
 }
 
-/// The task an address of its own names, or of its conversation wherever that is kept, and the message
-/// there.
-fn talked_in(link: &str, chain: &str) -> Option<(u32, Option<u64>)> {
+fn talked_in(link: &str, chain: &str) -> Option<u32> {
     let link = on_this_chain(link, chain)?;
-    let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
     if link.program == ::task_contract::PROGRAM {
-        let task = tail.first()?.parse().ok()?;
-        let message = tail.get(1).and_then(|message| message.parse().ok());
-        return Some((task, message));
+        return link.tail.first()?.parse().ok();
     }
-    let (at, message) = messaging_trait::link::of(&tail)?;
+    let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
+    let (at, _) = messaging_trait::link::of(&tail)?;
     let is_a_tasks = at.resource.kind == ::task_contract::TASK
         && at.resource.program == ::task_contract::PROGRAM;
-    let task = at.resource.id.parse().ok().filter(|_| is_a_tasks)?;
-    Some((task, message))
+    at.resource.id.parse().ok().filter(|_| is_a_tasks)
 }
 
 pub(crate) fn is_within_the_task(link: &str, chain: &str, task: u32) -> bool {
-    talked_in(link, chain).is_some_and(|(talked_in, _)| talked_in == task)
-}
-
-pub(crate) fn message_of_the_task(link: &str, chain: &str, task: u32) -> Option<u64> {
-    let (talked_in, message) = talked_in(link, chain)?;
-    message.filter(|_| talked_in == task)
+    talked_in(link, chain) == Some(task)
 }
 
 #[cfg(test)]

@@ -2022,7 +2022,6 @@ impl Room {
             access: rested(self.access),
             afar: self.afar,
             switches: rested(self.switches),
-            speakers: rested(self.speakers),
             messages,
             has_older: self.has_older,
             in_channel: self.in_channel,

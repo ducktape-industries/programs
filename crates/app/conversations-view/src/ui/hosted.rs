@@ -9,9 +9,8 @@ use conversations_contract::frame::{Piece, Row, Tone};
 use conversations_contract::message::mention_at;
 use view::design::{Ladder, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Rems, Stateful};
 
-use super::bursts::small_faces;
 use super::columns::Columns;
 use super::message::Whose;
 use super::{full, phone};
@@ -20,6 +19,24 @@ use crate::hosted::{key, said};
 use crate::in_place::toggles;
 use crate::message::blocks_heard;
 use crate::{Conversation, Pane, words};
+
+const SMALL_FACE: Rems = design::rem(18.);
+const FACES_LAP: Rems = design::rem(-6.);
+const MOST_FACES: usize = 4;
+
+fn small_faces(chat: &Conversation, who: &[u64], theme: &Theme) -> Div {
+    let faces = who.iter().take(MOST_FACES).enumerate().map(|(at, one)| {
+        div()
+            .flex_none()
+            .when(at > 0, |held| held.ml(FACES_LAP))
+            .child(design::face(
+                chat.faces().by(&Principal::Account(*one)),
+                SMALL_FACE,
+                theme,
+            ))
+    });
+    div().flex_none().flex().items_center().children(faces)
+}
 
 fn ink(tone: Tone, theme: &Theme) -> Hsla {
     match tone {
@@ -299,9 +316,8 @@ fn small_line(
         );
     }
     if !actors.is_empty() {
-        let who: Vec<Principal> = row.actors.iter().copied().map(Principal::Account).collect();
         head = head
-            .child(small_faces(chat, &who, theme))
+            .child(small_faces(chat, &row.actors, theme))
             .child(div().text_color(theme.foreground).child(actors.join(", ")));
     }
     head = head.children(pieces(chat, &id, &row.pieces, theme, ladder));
