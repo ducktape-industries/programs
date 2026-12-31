@@ -428,7 +428,7 @@ fn a_persons_own_line_makes_the_computer_theirs_and_any_other_asks_whoever_it_is
     assert_eq!(whose_computer(&store), None);
 }
 
-fn relay() -> Coordinator {
+pub(super) fn relay() -> Coordinator {
     Coordinator {
         key: REMOVED.to_vec(),
         at: "relay.example:9100".into(),
@@ -444,7 +444,11 @@ fn founding() -> Founding {
 }
 
 /// A network whose one validator is at the web and declares `speaks`, and which names `coordinators`.
-fn leads_by(store: &MockHost, coordinators: Vec<Coordinator>, speaks: &'static [&'static str]) {
+pub(super) fn leads_by(
+    store: &MockHost,
+    coordinators: Vec<Coordinator>,
+    speaks: &'static [&'static str],
+) {
     use halo_role as halo;
     let mut network = Network::of([OTHER_NODE, SEATED_THIS_EPOCH].map(Vec::from));
     let [at_the_web, seated_since] = network.computers.as_mut_slice() else {

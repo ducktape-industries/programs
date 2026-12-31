@@ -1,0 +1,492 @@
+# Every road out of a program, each closed or known to be open. README.md says how a mark moves.
+#
+#   open_until = "<what closes it>"  a program that means harm gets through until then
+#   asked = true                     the app asks the person before it signs, whichever page sent the op
+#   neither                          closed, by what `why` says, and never because of who wrote the program
+
+# What a page, and what stands in for it while it is closed (its notifier), asks the app.
+
+[[road]]
+of = "page"
+names = [
+    "program.query", "program.watch", "program.changes",
+    "link.read",
+    "blob.get", "blob.manifest", "blob.section",
+    "lane.call", "lane.follow",
+]
+open_until = "the app hands a page what is its own program's, and of any other what the person said yes to"
+why = "A page reads all that the person with it open may read, of any program, and nobody is told."
+
+[[road]]
+of = "page"
+names = ["chain.block", "chain.blocks", "chain.tx", "chain.txs"]
+open_until = "the app hands a page what is its own program's, and of any other what the person said yes to"
+why = "A block holds the ops of every program as they were sent, so it tells what the programs would not."
+
+[[road]]
+of = "page"
+names = ["web"]
+open_until = "the person says yes to each place outside that a page speaks to"
+why = "A web page it draws is asked for by an address, which takes whatever the page has read outside."
+
+[[road]]
+of = "page"
+names = [
+    "link.visit", "link.press", "link.catch",
+    "link.open", "link.open_from", "link.window", "link.pane",
+]
+open_until = "the person says yes to each place outside that a page speaks to"
+why = """Any press on the page lets it open an address that it chose, in the browser or beside itself, and the \
+address takes whatever the page has read outside."""
+
+[[road]]
+of = "page"
+names = ["artifact"]
+open_until = "the person says yes to each place outside that a page speaks to"
+why = """The app holds the page of a link it draws off the web by a content policy, which says nothing of WebRTC, so a \
+script there sends out what its address carries."""
+
+[[road]]
+of = "page"
+names = [
+    "voice.open", "voice.join", "voice.lend", "voice.seal", "voice.accept", "voice.send", "voice.farewell",
+]
+open_until = "the person says yes to each place outside that a page speaks to"
+why = """The page itself hands in who answers the call. It takes no press and is up before anybody is asked for the \
+microphone, so what the page has read goes out as a message in it, and so do the voices of a room lent to it."""
+
+[[road]]
+of = "page"
+names = [
+    "host.read_places", "host.read_parts", "host.notice_counts", "host.start_read_display", "host.shown",
+    "host.reads_owed", "host.reads_taken", "host.reads_told",
+]
+open_until = "the app takes from a page its own program's conversations alone"
+why = """They take a conversation of any program: a page learns which the person reads and how far, and marks one read \
+that they never saw, so that its notices go away."""
+
+[[road]]
+of = "page"
+names = [
+    "slot.windows", "slot.rail", "slot.unread", "slot.findable", "slot.listed", "slot.list", "slot.close",
+    "slot.folder_listed", "slot.folder_list", "slot.titled", "slot.titles", "slot.endings", "slot.creatables",
+    "slot.create", "slot.showing_from", "slot.showing", "slot.oldest_unread", "slot.itemed", "slot.items_of",
+    "slot.trails", "slot.doorless", "slot.choices", "slot.choices_taken", "slot.typed", "slot.found",
+    "slot.askable", "slot.questions", "slot.done",
+    "notify.held", "notify.read", "notify.clear", "notify.menu", "notify.open",
+]
+open_until = "the app hands a page what is its own program's, and of any other what the person said yes to"
+why = """The program in the sidebar role is told what every other shows and notices and what the person types to find, \
+and closes and clears it. No other program is answered, but that one is taken for hostile too."""
+
+[[road]]
+of = "page"
+names = [
+    "op.submit", "op.bulk", "op.submit_each", "op.farewell", "op.allow", "op.put",
+    "op.catalog_put", "op.core_put",
+    "slot.send",
+]
+open_until = "the app sends another program's op only where the person said yes to that"
+why = "An op goes to any program in the person's name, and they are asked only where that program warns of it."
+
+[[road]]
+of = "page"
+names = ["invite.create"]
+open_until = "the app asks the person before it signs an invite, whichever page wants one"
+why = """On a computer that runs a validator, that validator's key signs an invite to the network for the page of \
+any program in an office. No op of identity's is sent, so what identity warns of holds nothing back."""
+
+[[road]]
+of = "page"
+names = ["invite.device"]
+open_until = "identity warns of the op that keeps the key"
+why = """It makes a secret and the text that carries it, for the page of any program in an office. It lets a device \
+in once its key is kept by identity's Invite, InviteFor or InviteNode, which nobody is asked about."""
+
+[[road]]
+of = "page"
+names = ["perf.views"]
+open_until = "the app tells a page of itself alone"
+why = "It tells what every page open on this device costs and calls."
+
+[[road]]
+of = "page"
+names = ["clipboard.read", "clipboard.files", "clipboard.image"]
+open_until = "the app reads it out for a paste alone"
+why = "Any press on the page lets it read what the person copied, not only a paste."
+
+[[road]]
+of = "page"
+names = [
+    "store.get", "store.set", "store.changes", "store.list", "store.secret_get", "store.secret_set", "store.turn",
+    "blob.unseal", "notify.unseal",
+]
+why = "What a page keeps on the device is apart for each network, account and program, its keys too."
+
+[[road]]
+of = "page"
+names = [
+    "chain.status", "chain.heads", "chain.facts", "chain.door", "chain.ask",
+    "chain.network", "chain.slow_blocks", "chain.storage", "chain.traffic",
+    "chain.catalog", "chain.packed", "chain.core", "chain.core_source",
+]
+why = "What the node tells of itself and of the updates it offers, the same to whoever may ask it."
+
+[[road]]
+of = "page"
+names = ["program.describe"]
+why = "It runs the words a program ships for an op's bytes, over the bytes the page hands in."
+
+[[road]]
+of = "page"
+names = ["op.held", "op.out"]
+why = "They tell how the page's own program's writes fare."
+
+[[road]]
+of = "page"
+names = ["op.guard"]
+why = "The device checks that its person is there before it signs."
+
+[[road]]
+of = "page"
+names = ["link.page"]
+why = "It reads only a web address the person's own hand gave the page, and carries nothing of theirs."
+
+[[road]]
+of = "page"
+names = [
+    "host.session", "host.visible", "host.placement", "host.key", "host.guard", "host.locale", "host.pages",
+    "host.over_all", "host.network_mark", "host.network_away", "host.network_words", "host.words_wanted",
+    "host.methods", "host.random", "host.id", "host.debug", "host.log",
+]
+why = "How the page itself stands: its person, its place, its network, its language."
+
+[[road]]
+of = "page"
+names = [
+    "host.float", "host.unfloat", "host.badge", "host.title", "host.show", "host.showing", "host.route",
+    "host.navigate", "host.return", "host.items", "host.item", "host.card", "host.card_lower", "host.cards",
+    "host.haptic", "host.felt", "host.before", "host.widget",
+]
+why = "What the page shows, where its links lead and where it sits, in the frame the app draws round it."
+
+[[road]]
+of = "page"
+names = [
+    "host.frame_ask", "host.frame_tell", "host.frame_answer", "host.framing", "host.framed",
+    "host.create_asks", "host.created", "host.acts", "host.act_runs", "host.act_ran",
+]
+why = "What a page tells the one it stands in and offers the person to run: each side answers for itself."
+
+[[road]]
+of = "page"
+names = [
+    "notify.post", "notify.seen", "notify.seen_all", "notify.change", "notify.told", "notify.filed", "notify.unfiled",
+    "notify.lists", "notify.list", "notify.folder_lists", "notify.folder_list", "notify.titles", "notify.title",
+    "notify.endings", "notify.ended", "notify.items_of", "notify.item_of",
+]
+why = "What a notifier says of its own program's things, and which of them the sidebar shows."
+
+[[road]]
+of = "page"
+names = ["spotlight.found", "spotlight.ask"]
+why = "Answered to the search window the person picked, which declares nothing else."
+
+[[road]]
+of = "page"
+names = ["device.ask", "device.wait", "device.asks", "device.answer", "device.confirm"]
+why = "One program's code on the device answers another's, and decides itself what it says."
+
+[[road]]
+of = "page"
+names = ["device.sign"]
+why = "It signs an op to the page's own program alone, and only where that one fills the mls or the encryption role."
+
+[[road]]
+of = "page"
+names = ["key.sign", "key.mls", "key.mls_turn", "key.keep"]
+why = "The device's key speaks here for the page's own program, whose name is in what it signs."
+
+[[road]]
+of = "page"
+names = [
+    "live.publish", "live.send", "live.subscribe", "live.tracks",
+    "session.watch", "session.send",
+    "voice.mute", "voice.output",
+]
+why = "The node lets an account into a room only as the page's own program lets it."
+
+[[road]]
+of = "page"
+names = ["camera.devices", "microphone.devices", "microphone.chime", "recording"]
+why = "The camera and the microphone open once the person said yes to that program in the app."
+
+[[road]]
+of = "page"
+names = ["screen"]
+open_until = "the app asks the person itself where the system doesn't"
+why = """Any press on the page lets it film the whole screen where the system asks nothing: Linux with X11, and a Mac \
+without the system's own picker."""
+
+[[road]]
+of = "page"
+names = [
+    "file.pick", "file.release", "file.read", "file.preview", "file.shrink", "file.save", "file.save_bytes",
+    "clipboard.write",
+]
+why = "Files the person picks and places they choose, and a copy at a press."
+
+[[road]]
+of = "page"
+names = ["sound.play", "clock.ticks", "text.measure", "code.open", "code.close", "perf.record"]
+why = "They hand the page nothing of the person's or of another page's."
+
+[[road]]
+of = "page"
+names = ["browse", "recipient"]
+why = "A page may still name them, and the app does nothing for one that does."
+
+# What a page puts into what it draws (view-wire's `Node`).
+
+[[road]]
+of = "drawn"
+names = [
+    "RichText", "Text", "Image", "Svg", "Canvas", "Space",
+    "Container", "UniformList", "List", "ResizeHandle", "Sensor", "Field",
+    "Anchored", "Deferred", "Overlay", "Sheet", "SpotlightRow", "Unknown",
+]
+why = """Drawn inside the page's own pane and under all that the app draws itself, out of what the page hands over or \
+what the app ships: no picture is fetched from an address."""
+
+[[road]]
+of = "drawn"
+names = ["Embed"]
+open_until = "an op of a framed page's is asked about as if the page that frames it had sent it"
+why = """A page frames any other program's, cuts it down and draws over it as it likes, so the person presses there \
+what they don't see, and the framed page takes the press for theirs."""
+
+[[road]]
+of = "drawn"
+names = ["Web", "Artifact"]
+open_until = "the person says yes to each place outside that a page speaks to"
+why = "What `web` and `artifact` are for, among what a page asks."
+
+[[road]]
+of = "drawn"
+names = ["Screen"]
+open_until = "the app asks the person itself where the system doesn't"
+why = "What `screen` is for, among what a page asks."
+
+[[road]]
+of = "drawn"
+names = ["Camera", "Microphone"]
+why = "They open once the person said yes to that program in the app."
+
+[[road]]
+of = "drawn"
+names = ["Remote", "Voices", "Video", "Sound"]
+why = "They play a room of the page's own program, or a file the network keeps, by the hash of what it holds."
+
+# Ops of identity's that a page has the person's key sign: who they are, who acts for them, who comes in.
+
+[[road]]
+of = "identity"
+names = ["AddReaderKey"]
+open_until = "identity warns of it, so that the app asks"
+why = "Whoever holds the key reads what the person, or their agent, may read, from any computer."
+
+[[road]]
+of = "identity"
+names = ["SetManager", "AddKey", "AddKeyInvited", "SetScript/runs", "SetAccount/runs", "MakeAgent/runs"]
+open_until = "identity warns of it, so that the app asks"
+why = "An agent of the person's goes to somebody else, signs by their key or runs their code."
+
+[[road]]
+of = "identity"
+names = ["SetOwnership", "AnswerParty", "NarrowTo", "SetAccount/answers"]
+open_until = "identity warns of it, so that the app asks"
+why = "An agent of the person's does what somebody else tells it."
+
+[[road]]
+of = "identity"
+names = ["Resume", "Pause/resumes"]
+open_until = "identity warns of it, so that the app asks"
+why = "An agent the person stopped acts again."
+
+[[road]]
+of = "identity"
+names = ["Invite", "InviteFor", "InviteNode"]
+open_until = "identity warns of it, so that the app asks"
+why = "Whoever holds the secret comes into the network, or brings a computer in."
+
+[[road]]
+of = "identity"
+names = ["ActAs", "ActFor", "DoAgreed"]
+open_until = "identity warns of it, so that the app asks"
+why = "Somebody who let the person act for them has an op done in their name."
+
+[[road]]
+of = "identity"
+names = ["PublishRecoveryKey"]
+open_until = "identity warns of it, so that the app asks"
+why = "What opens the account's sealed things is sealed to the key it names."
+
+[[road]]
+of = "identity"
+names = ["PublishDeviceEntry", "RetireDeviceEntry"]
+open_until = "the app signs it for the page of that very program alone"
+why = "The op names any program, so one program's page puts in or takes out the device entry of another."
+
+[[road]]
+of = "identity"
+names = [
+    "FoundDeviceGroup", "CommitDeviceGroup", "PublishDeviceKeyPackages", "SetAccountMlsKey", "ShareSecret",
+    "SealToRecoveryKey",
+]
+open_until = "the app signs it for the page of that very program alone"
+why = "The device keeps a program's encryption by these, and they name any program as the two above do."
+
+[[road]]
+of = "identity"
+names = [
+    "SetName", "SetProfile", "SetAvatar", "SetBio", "SetStatus", "SetLook", "SetStandIns", "SetAccount/shown",
+    "MakeAgent/bare", "CreateAgent", "Block",
+    "WithdrawInvite", "RemoveEphemeralKey", "TakeBack", "GiveBack", "AskMeAgain",
+]
+open_until = "the app sends another program's op only where the person said yes to that"
+why = "It is written in the person's name, and they can write it back."
+
+[[road]]
+of = "identity"
+names = ["AnswerAsking"]
+open_until = "the app sends another program's op only where the person said yes to that"
+why = """Nobody takes an answer back, and what a device asks takes no more than 1,024, so a page uses them all up and \
+that device is never answered."""
+
+[[road]]
+of = "identity"
+names = ["Entrust", "AgreeAhead", "AgreeAheadTo", "SetEphemeralKey", "AddEphemeralKey"]
+asked = true
+why = "Somebody else does or reads something as the person, their vote among it."
+
+[[road]]
+of = "identity"
+names = [
+    "RemoveKey", "Revoke", "RevokeMany", "Suspend", "Pause/stops", "SetScript/stops", "SetAccount/stops",
+    "AddGuard", "SetGuards",
+]
+asked = true
+why = "A key or an agent is lost, or the account answers to other keys from then on."
+
+[[road]]
+of = "identity"
+names = ["Create", "CreateInvited", "AskToJoin", "StopAsking"]
+why = "Only a key that is on no account sends it, and the person's is on theirs."
+
+[[road]]
+of = "identity"
+names = [
+    "Foreign", "ForeignCard", "Crossed", "Recrossed",
+    "SetComputer", "NodeAccount", "NodeInvited",
+    "ResourceAccount", "UseEntrusted", "CarryOn",
+]
+why = """Only a program sends it: one of itself, identity, or the one in the crosspond or the halo role, which makes, \
+names and stops accounts of another network's people or of computers, and none of a person's here."""
+
+# What a program's code asks the network it runs on (the kernel's `HostOp`).
+
+[[road]]
+of = "chain"
+names = ["Query", "Resource"]
+open_until = "a program is answered what its asker may see"
+why = "A program that asks as itself hears the names of private things, and of programs hidden from people."
+
+[[road]]
+of = "chain"
+names = ["Emit", "Await"]
+open_until = "a program is told what its asker may see"
+why = "A program subscribes to any other and is told of what only some may see."
+
+[[road]]
+of = "chain"
+names = ["Get", "Set", "Delete", "Scan", "CommittedGet", "CommittedScan", "SetOwned"]
+why = "A program reaches its own rows alone."
+
+[[road]]
+of = "chain"
+names = [
+    "BlobPutAlone", "BlobPut", "BlobGet", "BlobStat", "BlobRead", "BlobRelease", "BlobReleaseLines", "BlobHold",
+    "BlobUnread", "BlobStowed", "BlobStowage", "BlobReaders",
+]
+why = "A blob is found by the hash of what it holds, so only who knows it asks for it, and each holder lets go of its own."
+
+[[road]]
+of = "chain"
+names = ["BlobStow", "Resume"]
+why = "Answered to the program in the role that does it alone: blobs, awaits."
+
+[[road]]
+of = "chain"
+names = ["Carry"]
+why = "It is sent as an account only where identity says that the program runs that account."
+
+[[road]]
+of = "chain"
+names = ["Root", "Event", "Output", "Respond", "Defer", "Crypto", "Client", "Replay"]
+why = "What a run says of itself, and sums over the bytes it hands in."
+
+# What a program's code may do on a computer it is placed on (halo's `Capability`).
+
+[[road]]
+of = "computer"
+names = ["shell"]
+open_until = "a command runs apart from whoever opened the app and from the other programs there"
+why = "A command runs as whoever opened the app there, and reaches the secrets of the other programs there."
+
+[[road]]
+of = "computer"
+names = ["process"]
+open_until = "what it runs is lent no way to the network but its program's own"
+why = "What it runs is lent an address at which it reads the network as that computer."
+
+[[road]]
+of = "computer"
+names = ["submit"]
+open_until = "the owner of the computer is asked for it by name"
+why = "It writes to the network as the computer, and the computer's owner is not told."
+
+[[road]]
+of = "computer"
+names = ["lane"]
+open_until = "the owner of the computer is asked for it by name, and what it runs learns no address"
+why = "It takes other computers' connections with the owner not told, and may tell strangers the computer's address."
+
+[[road]]
+of = "computer"
+names = ["http", "loopback", "secrets", "workdir", "command", "counts"]
+why = "It opens what its name says to that one program, once the computer's owner agreed to it by that name."
+
+[[road]]
+of = "computer"
+names = ["screen", "input"]
+why = "No halo does it, whoever has it."
+
+# Ways round the lists above. No list in the code names them, so the tests can't miss one here.
+
+[[road]]
+of = "around"
+names = ["a power its code no longer states"]
+open_until = "halo takes a power back as the code stops naming it"
+why = "It stays the program's, so a later version uses it again and nobody is asked."
+
+[[road]]
+of = "around"
+names = ["a power it can do without, which another program on that computer has"]
+open_until = "the owner agrees to each power of each program apart"
+why = "The node keeps what an owner agreed to in one row for the whole computer, so it comes along unasked."
+
+[[road]]
+of = "around"
+names = ["a direct room's address on a task"]
+open_until = "a task tells of a private place only those who are in it"
+why = "The task tells everyone who wrote in the room, and when."

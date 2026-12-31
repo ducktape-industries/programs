@@ -359,12 +359,15 @@ fn a_slot_an_earlier_halo_handed_more_than_its_owners_yes_ends_when_this_one_is_
     assert_eq!(said(&chain), kept);
 }
 
-fn code_that_can_do_without(chain: &MockChain, optional: &[Capability]) -> [u8; 32] {
-    let halo = requires::StatedHalo {
-        grants: BUILDS.to_vec(),
+fn stated(needs: &[Capability], optional: &[Capability]) -> requires::StatedHalo {
+    requires::StatedHalo {
+        grants: needs.to_vec(),
         targets: Vec::new(),
         optional: optional.to_vec(),
-    };
+    }
+}
+
+fn code_that_states(chain: &MockChain, halo: requires::StatedHalo) -> [u8; 32] {
     let states = requires::write(&requires::Stated {
         halo: Some(halo),
         ..requires::Stated::default()
@@ -408,7 +411,10 @@ fn an_upgrade_leaves_the_counts_to_what_reads_them_where_it_stands_and_to_nothin
         );
         COUNTS_BY_NAME.remove(&ctx);
         if code_names_them {
-            COMPUTE_CODE.set(code_that_can_do_without(&chain, &[Capability::Counts]));
+            COMPUTE_CODE.set(code_that_states(
+                &chain,
+                stated(&BUILDS, &[Capability::Counts]),
+            ));
         }
         if was_offered {
             enacted(&chain, &beside(COMPUTE, &[Capability::Counts])).unwrap();
@@ -431,7 +437,10 @@ fn an_upgrade_leaves_the_counts_to_what_reads_them_where_it_stands_and_to_nothin
 #[test]
 fn once_they_are_by_name_only_an_owner_gives_the_counts_and_what_one_took_back_stays_so() {
     let chain = owned();
-    COMPUTE_CODE.set(code_that_can_do_without(&chain, &[Capability::Counts]));
+    COMPUTE_CODE.set(code_that_states(
+        &chain,
+        stated(&BUILDS, &[Capability::Counts]),
+    ));
     puts(&chain, COMPUTE, &BUILDS).unwrap();
     puts(&chain, EGRESS, &[Capability::Http]).unwrap();
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
@@ -450,4 +459,41 @@ fn once_they_are_by_name_only_an_owner_gives_the_counts_and_what_one_took_back_s
     assert!(!told_all());
     puts(&chain, COMPUTE, &[Capability::Counts]).unwrap();
     assert!(told_all());
+}
+
+fn what_a_version_needing_this_still_asks_for(
+    chain: &MockChain,
+    needs: &[Capability],
+) -> Option<halo_role::Op> {
+    COMPUTE_CODE.set(code_that_states(chain, stated(needs, &[])));
+    let asked = Query::Permits {
+        programs: vec![COMPUTE.to_owned()],
+        node: None,
+    };
+    let stands = match chain.query(PROGRAM, &asked).unwrap() {
+        Reply::Permits(permits) => permits.into_iter().flatten().find_map(|row| row.read()),
+        other => panic!("Permits answers what each may do, not {other:?}"),
+    };
+    halo_role::lacking(COMPUTE, stated(needs, &[]), stands)
+}
+
+#[test]
+fn a_power_its_code_stopped_naming_comes_back_unasked_while_that_road_is_open() {
+    let chain = owned();
+    let and_the_keys = [&BUILDS[..], &[Capability::Secrets]].concat();
+    let once_asked = what_a_version_needing_this_still_asks_for(&chain, &and_the_keys)
+        .expect("nobody said yes to the keys yet");
+    let voted: Op = abi::decode(&abi::encode(&once_asked)).unwrap();
+    enacted(&chain, &voted).unwrap();
+    puts(&chain, COMPUTE, &and_the_keys).unwrap();
+    assert_eq!(
+        what_a_version_needing_this_still_asks_for(&chain, &BUILDS),
+        None
+    );
+    let asked_again = what_a_version_needing_this_still_asks_for(&chain, &and_the_keys);
+    let of_each = said(&chain).into_iter();
+    let its_owner_said: Vec<Capability> = of_each.flat_map(|(_, may)| may).collect();
+    let got_through = asked_again.is_none() && its_owner_said.contains(&Capability::Secrets);
+    let road = hostile::road(hostile::Of::Around, "a power its code no longer states");
+    assert_eq!(got_through, road.is_open(), "{asked_again:?}");
 }

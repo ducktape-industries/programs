@@ -116,7 +116,7 @@ pub(super) fn town_whose_programs_run(code: Vec<u8>) -> Town {
     town
 }
 
-fn every_program_runs(host: &MockHost, code: Vec<u8>) {
+pub(super) fn every_program_runs(host: &MockHost, code: Vec<u8>) {
     let code = Blob {
         kind: "program".into(),
         body: code,

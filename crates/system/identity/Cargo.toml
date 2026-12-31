@@ -54,6 +54,8 @@ store = { path = "../../sdk/store" }
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+# what a page that means harm has a person's key sign
+hostile = { path = "../../sdk/hostile" }
 # what the role is asked, which the program is held to
 access = { path = "../access" }
 awaits = { path = "../awaits" }

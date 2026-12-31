@@ -10,10 +10,11 @@
 #                   `view`, `design`, `policy-view`, `trust-view`, `proof-view`, `markdown`,
 #                   `json-render`, `json-render-spec`, `fence-view`, `schema-view`), `conformance` (the
 #                   role suite a program proves it fills a role with), `rig` (the fake node a
-#                   view's tests run against), `records` (the committed records a protocol's or a
-#                   trait's versions are read from) and `protocol` (what crosses a link to a
-#                   `crosspond/<name>` role: its versions and the `entry!` a program takes other
-#                   networks' ops by)
+#                   view's tests run against), `hostile` (a program that means harm, for the tests of
+#                   what stands in its way, and the list of every road out of a program), `records` (the
+#                   committed records a protocol's or a trait's versions are read from) and `protocol`
+#                   (what crosses a link to a `crosspond/<name>` role: its versions and the `entry!` a
+#                   program takes other networks' ops by)
 #   crates/protocols/ each protocol a `crosspond/<name>` role speaks: its wire op and answer
 #                   and its committed version records (`release-protocol`)
 #   crates/traits/  each trait the programs and views of one network reach a program by, whichever

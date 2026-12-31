@@ -16,7 +16,7 @@ where something depends on more than a name, its paragraph says from which wire 
 A name here is a promise to people we will not meet. Their views ask by it on networks that run
 none of our programs, and every app installed so far has to be told apart by whether it knows it. So
 nothing enters because one of our screens needs it. Whoever adds a method, a node, a field, an event
-or a command answers four questions in the change, and its reviewer asks them again:
+or a command answers five questions in the change, and its reviewer asks them again:
 
 1. **Would a view on a network that runs none of our programs need it?** Name such a view and what
    its person does with it: a map, a music player, a shop. If the name or its fields fit that view
@@ -31,6 +31,9 @@ or a command answers four questions in the change, and its reviewer asks them ag
    merged to make the list short.
 4. **Can someone who never saw it use it from its row below and its words in the code alone?** That
    someone is as often an agent as a person.
+5. **What does a program that means harm do with it?** Every program is taken for one, ours too. The
+   answer stands on the list of every road out of a program (`crates/sdk/hostile/roads.toml`), closed or
+   open with what is to close it, and a name the list lacks fails its test.
 
 How many views of ours use a name says nothing either way. One that a single screen of ours uses
 stays when the device alone can do it, one that ten use goes when it fails a question, and nothing

@@ -16,3 +16,7 @@ validators-role = { path = "../../../roles/validators" }
 
 [build-dependencies]
 sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+# what a page that means harm sends, and which of it the app asks the person about for this warning
+hostile = { path = "../../../sdk/hostile" }

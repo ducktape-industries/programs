@@ -25,6 +25,8 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+# the list of every road out of a program, which `tests/may.rs` holds one of
+hostile = { path = "../../sdk/hostile" }
 # `conformance::answers`: what the role is asked
 conformance = { path = "../../sdk/conformance" }
 awaits = { path = "../awaits" }
