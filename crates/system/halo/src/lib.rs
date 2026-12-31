@@ -3,7 +3,6 @@
 mod changed;
 mod commands;
 mod coordinators;
-mod counts;
 mod does;
 mod folders;
 mod kept;

@@ -5,7 +5,6 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
-use crate::counts;
 use crate::may::{self, ALL_SAID, all_said};
 use crate::older::{self, FOR_OWNERS, OWNERS_SLOTS, SET_ASIDE};
 use crate::open_slots::{ALL_NOTED, all_noted, note_a_page};
@@ -15,7 +14,7 @@ use crate::placements::{
 };
 
 const PAGE: u64 = abi::role::halo::MAX_PAGE as u64;
-/// A page asks identity about each agent under one owner, or reads one program's code.
+/// A page asks identity about each agent under one owner.
 const ONE_BY_ONE: u64 = 1;
 
 pub(crate) const MOVES: &[Move] = &[
@@ -60,10 +59,6 @@ pub(crate) const MOVES: &[Move] = &[
         |ctx, after| Ok(older::rows_let_go(ctx, after, PAGE)),
     )
     .out_of(&[FOR_OWNERS.prefix(), SET_ASIDE.prefix()]),
-    Move::new(
-        "programs told what the others did on a computer",
-        |ctx, after| counts::named_where_read(ctx, moves::row(after), ONE_BY_ONE),
-    ),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

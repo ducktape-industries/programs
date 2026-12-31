@@ -54,7 +54,6 @@ egress = { path = "../../app/egress" }
 files = { path = "../../app/files" }
 harness = { path = "../../app/harness" }
 json-render-spec = { path = "../json-render-spec" }
-metrics = { path = "../../app/metrics" }
 model = { path = "../../halo-extension-model/chain" }
 workspace = { path = "../../halo-extension-workspace/chain" }
 borsh-json = { workspace = true }

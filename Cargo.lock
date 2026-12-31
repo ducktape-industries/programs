@@ -5579,7 +5579,6 @@ dependencies = [
  "hierarchy-contract",
  "identity-contract",
  "json-render-spec",
- "metrics",
  "metrics-contract",
  "model",
  "model-wire",

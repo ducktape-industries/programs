@@ -20,9 +20,6 @@ pub(crate) const GRANTS: Map<String, Grants> = Map::new(abi::role::halo::GRANTS)
 pub(crate) const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
 pub(crate) const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> =
     Map::new(abi::role::halo::OWNER_GRANTS);
-/// Written once and for good, as each program that is to read what the others did on a computer has
-/// `Capability::Counts` by name. From then on a computer tells it to no other.
-pub(crate) const COUNTS_BY_NAME: Item<bool> = Item::new(abi::role::halo::COUNTS_BY_NAME);
 /// What each computer's owner lets each program do there: a program with no row may do nothing there.
 pub(crate) const MAY: Map<(String, Vec<u8>), Vec<Capability>> = Map::new("may/");
 /// What a person approved each program to start on each computer, by the command's name. The computer reads
