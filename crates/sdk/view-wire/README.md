@@ -276,7 +276,7 @@ Only the app knows its windows, who is signed in, and what the person came from.
 | `host.item` | The view's answer. |
 | `host.title` | The name of the view's window. |
 | `host.badge` | How much is unread in it, on its tab. |
-| `host.navigate` | A step in the window's history: a visit, a place replaced, or Back. |
+| `host.navigate` | Name a visit, replace a place, go Back or finish the visit (`Done`). |
 | `host.return` | The places Back or Forward returns the view to. |
 | `host.before` | Whether there is a visit to go back to. |
 | `host.float` | The view's pane in a window of its own, over others. |
@@ -303,6 +303,15 @@ is a place this view named, to show again. `Back` needs a press or key (`needs_g
 stand the page's scrollers where they stood as that visit was left, unless the reader or the view's
 own command scrolls them first; a view draws the same page either way. A host before this level answers both `unknown_request`: there a view steps
 back inside itself only.
+
+At wire level 139 (`DONE_LEVEL`) a view can ask `host.navigate` for `Done` when the person finishes
+what they opened it for. Like `Back`, it needs a press or key (`needs_gesture`). It names no target.
+Where a link opened a window of its own, the host dismisses that pane alone, even if it has since
+moved onto the desk. A pane the person opened themselves stays: one that floats goes back to its desk,
+behind what the person reads there, where `host.unfloat` brings it in front. On a phone, the visit a
+link led to gives way to the screen the link was followed on. There is nothing to dismiss in a tab the
+browser itself owns. Ask only where `Hosted::takes_done()` says so: a host may know `host.navigate`
+but not this step.
 
 At wire level 128 one view of a network may stay over every screen, such as what plays while the person
 reads elsewhere, or whom they are asking. The network's `sidebar` view names it (`over_all`, "What a view

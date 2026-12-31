@@ -2772,6 +2772,14 @@ the page between away.
 
 A route that is an act and not a place (joining a call) names nothing.
 
+A button that finishes the job the person opened a view for can send
+`cx.host().notify::<HostNavigate>(Navigation::Done)` at the press, where `Hosted::takes_done()` is
+true (level 139). There is no need to know how they got here. The host dismisses a pane it made for a
+link in a window of its own, puts a floating tab the person opened themselves back behind what they
+read now, and on the phone uncovers the screen they followed the link on. Use `host.unfloat` instead
+to bring a floating pane back in front at full size to go on working in it. Neither step walks the
+pages within the pane as Back does.
+
 On a host from before level 84 (`host.navigate`, `host.return`) nothing is named and `pops` is
 true for every page over the root: Back is the view's page stack alone. A host from before level
 101 does not say whether a visit is before, so a landed page is always the window's to leave there,

@@ -6,9 +6,9 @@
 //! finger, in `phone.rs`.
 use view::methods::{
     AudioDevice, AudioDevices, AudioKind, CameraDevice, CameraDevices, ChainStatus, ClockTicks,
-    Facing, Float, HostFloat, HostMethods, HostPlacement, HostSession, HostShow, HostTitle,
-    HostUnfloat, Hosted, KeyState, Method, MicrophoneChime, MicrophoneDevices, NodeStatus, Place,
-    Placement, Session, WatchKey,
+    Facing, Float, HostFloat, HostMethods, HostNavigate, HostPlacement, HostSession, HostShow,
+    HostTitle, HostUnfloat, Hosted, KeyState, Method, MicrophoneChime, MicrophoneDevices,
+    Navigation, NodeStatus, Place, Placement, Session, WatchKey,
 };
 use view::testing::{StreamSender, TestAppContext};
 use view::wire::list::UniformListScrollStrategy;
@@ -43,6 +43,7 @@ fn audio(id: &str, name: &str, default: bool, kind: AudioKind) -> AudioDevice {
 /// the desk's default size; its clock.
 fn hosted() -> (TestAppContext, StreamSender<ClockTicks>) {
     let mut cx = TestAppContext::new();
+    cx.host().handle::<HostNavigate>(|_| Ok(()));
     cx.host().handle::<CameraDevices>(|()| {
         Ok(vec![
             camera("0", "Front Camera", true, Facing::Front),
@@ -1389,11 +1390,8 @@ fn floated(
     placement
 }
 
-/// THE HEADLINE: Join floats the room in the same press (`host.float`,
-/// 320 by 200, never under 240 by 150, kept on top), and Leave puts it
-/// back (`host.unfloat`). The window says who is in it.
 #[test]
-fn join_floats_and_leave_puts_it_back() {
+fn join_floats_and_leave_finishes_the_visit() {
     let (mut cx, ..) = opened();
     cx.simulate_click("huddle-join");
     cx.run_until_parked();
@@ -1414,10 +1412,44 @@ fn join_floats_and_leave_puts_it_back() {
     );
     assert!(cx.host().requests::<HostUnfloat>().is_empty());
     cx.simulate_click("huddle-leave");
-    assert_eq!(cx.host().requests::<HostUnfloat>().len(), 1);
+    assert_eq!(cx.host().requests::<HostNavigate>(), [Navigation::Done]);
+    assert!(cx.host().requests::<HostUnfloat>().is_empty());
     assert!(cx.find("huddle-entry").is_some());
     assert!(camera_piece(&cx).is_none());
     assert!(mic_piece(&cx).is_none());
+}
+
+#[test]
+fn leave_in_the_float_finishes_the_visit_too() {
+    let (mut cx, ..) = opened();
+    let _placement = floated(&mut cx, (320., 200.));
+    cx.simulate_click("huddle-leave");
+    assert_eq!(cx.host().requests::<HostNavigate>(), [Navigation::Done]);
+    assert!(cx.host().requests::<HostUnfloat>().is_empty());
+    assert!(mic_piece(&cx).is_none());
+}
+
+#[test]
+fn leave_still_returns_the_float_on_hosts_before_done() {
+    let (mut cx, _ticks) = hosted();
+    cx.host().handle::<HostMethods>(|()| {
+        Ok(Hosted {
+            level: view::wire::DONE_LEVEL - 1,
+            kinds: view::methods::ALL
+                .iter()
+                .map(|kind| (*kind).to_owned())
+                .collect(),
+        })
+    });
+    let view = open(&mut cx);
+    cx.update(&view, |view, _, cx| {
+        view.prepare_entry(crate::entry::Intent::Private, cx)
+    });
+    cx.run_until_parked();
+    let _placement = floated(&mut cx, (320., 200.));
+    cx.simulate_click("huddle-leave");
+    assert!(cx.host().requests::<HostNavigate>().is_empty());
+    assert_eq!(cx.host().requests::<HostUnfloat>().len(), 1);
 }
 
 /// Below 480 by 320 the room is one tile: the picture covering it,
@@ -1516,6 +1548,7 @@ fn the_pin_and_back() {
     assert_eq!(toggled(&cx, "huddle-pin"), Some(true));
 
     cx.simulate_click("huddle-back");
+    assert!(cx.host().requests::<HostNavigate>().is_empty());
     assert_eq!(cx.host().requests::<HostUnfloat>().len(), 1);
     placement.send(Placement::default());
     cx.simulate_resize(768., 500.);
@@ -1590,7 +1623,7 @@ fn a_host_that_cannot_float_keeps_the_room_in_place() {
         .iter()
         .filter(|kind| !floats.contains(kind));
     let phone = Hosted {
-        level: view::wire::WIRE_LEVEL - 1,
+        level: view::wire::DONE_LEVEL - 1,
         kinds: kinds.map(|kind| (*kind).to_owned()).collect(),
     };
     cx.host().handle::<HostMethods>(move |()| Ok(phone.clone()));

@@ -52,7 +52,7 @@ fn window_history(cx: &TestAppContext) -> Vec<Vec<u8>> {
                 places.truncate(earlier.unwrap_or(places.len() - 1));
                 places.push(place);
             }
-            Navigation::Back => panic!("Files leaves the window's Back to the window"),
+            Navigation::Back | Navigation::Done => panic!("Files only names places"),
         }
     }
     places

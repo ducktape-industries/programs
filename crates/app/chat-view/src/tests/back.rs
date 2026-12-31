@@ -211,7 +211,7 @@ fn a_link_back_to_a_thread_seen_before_is_a_place_of_its_own() {
         super::frame::landing_in_thread(&mut cx, root, Some(seq));
     }
     let named = |step: Navigation| match step {
-        Navigation::Visit(_) | Navigation::Back => None,
+        Navigation::Visit(_) | Navigation::Back | Navigation::Done => None,
         Navigation::Replace(place) => Some(place),
     };
     let threads: Vec<Vec<u8>> = steps(&cx).into_iter().filter_map(named).collect();

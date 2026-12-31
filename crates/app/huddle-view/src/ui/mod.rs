@@ -236,7 +236,7 @@ fn join(view: &mut Huddle, window: &mut Window, cx: &mut Context<Huddle>) {
 }
 
 fn leave(view: &mut Huddle, window: &mut Window, cx: &mut Context<Huddle>) {
-    view.leave(cx);
+    view.leave_pressed(cx);
     window.focus("huddle-check-private");
 }
 

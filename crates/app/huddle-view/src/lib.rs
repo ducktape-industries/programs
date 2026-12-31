@@ -179,6 +179,8 @@ pub struct Huddle {
     #[serde(skip)]
     mic_tried: Option<MediaState>,
     #[serde(skip)]
+    pub(crate) takes_done: bool,
+    #[serde(skip)]
     pub(crate) screen_hosted: bool,
     #[serde(skip)]
     pub(crate) tells_pictures: bool,
@@ -342,6 +344,7 @@ impl View for Huddle {
             let hosted = hosted.ok().flatten();
             let hosts = |has: fn(&Hosted) -> bool| hosted.as_ref().is_some_and(has);
             view.screen_hosted = hosts(|hosted| hosted.draws(NodeKind::Screen));
+            view.takes_done = hosts(Hosted::takes_done);
             view.tells_pictures = hosts(Hosted::tells_pictures);
             view.agent_hosted =
                 hosts(|hosted| hosted.has(VoiceLendRoom::KIND) && hosted.has(FramingGiven::KIND));
@@ -938,6 +941,17 @@ impl Huddle {
         self.desk.joined_in(cx.measure(|size| size));
         if !self.no_float {
             self.float(true, cx);
+        }
+    }
+
+    fn leave_pressed(&mut self, cx: &mut Context<Self>) {
+        if self.takes_done {
+            self.leave_room(cx);
+            cx.host().notify::<HostNavigate>(Navigation::Done);
+        } else if cx.touch() {
+            self.leave_room(cx);
+        } else {
+            self.leave(cx);
         }
     }
 

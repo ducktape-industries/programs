@@ -2255,6 +2255,7 @@ fn every_method() -> Vec<Sampled> {
         exchange::<HostNavigate>(Navigation::Visit(b"general/9".to_vec()), ()),
         exchange::<HostNavigate>(Navigation::Replace(b"general".to_vec()), ()),
         exchange::<HostNavigate>(Navigation::Back, ()),
+        exchange::<HostNavigate>(Navigation::Done, ()),
         exchange::<HostReturn>((), b"general/9".to_vec()),
         exchange::<HostBefore>((), true),
         exchange::<methods::WatchOverAll>((), methods::OverAll::Nowhere),

@@ -199,6 +199,13 @@ window and takes the device out whichever it is; views from before windows had n
 JoinThrough. One edge stays: a window that went before the next one's
 JoinFrom is in a block is the last one out, and with nobody else in the call it ends there.
 
+When you press Leave, huddle-view sends the usual Leave and asks the app to finish this visit
+(`host.navigate` Done, from level 139). A window a link opened for the call goes away without a
+new tab on the desk. A tab you opened yourself is there again, behind what you read now. On a phone
+you return to the screen you followed the link on. Back to the full window keeps the call going
+(`host.unfloat`). If someone else ends it, the view comes back to full size to tell you why. Older
+apps still bring the window back to full size on Leave too, or keep the list on screen on a phone.
+
 huddle-view leaves LeaveFrom with the
 host (`op.farewell`) before the op that puts you in the call, for as long as you are in it, and code that replaces
 the view's takes it over, so a call outlives huddle's Set. An app that died is

@@ -2246,6 +2246,10 @@ impl Hosted {
         self.level >= crate::TAKE_IN_LEVEL
     }
 
+    pub fn takes_done(&self) -> bool {
+        self.level >= crate::DONE_LEVEL && self.has(HostNavigate::KIND)
+    }
+
     pub fn tells_pictures(&self) -> bool {
         self.level >= crate::PICTURE_LEVEL
     }
@@ -3412,6 +3416,8 @@ pub enum Navigation {
     Replace(Vec<u8>),
     /// The visit before this one in the window, in whichever view it was. With none (`host.before`), the view's root.
     Back,
+    /// Finish this visit (level 139): dismiss the pane a link opened in a window of its own, put another float back behind what is read, or uncover the screen the link was followed on. Needs a press or key (`needs_gesture`).
+    Done,
 }
 
 /// The ask of `key.mls`: one `mls_keys::Call`, borsh, on this device's member of `program`'s groups.

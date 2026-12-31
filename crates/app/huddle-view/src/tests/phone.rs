@@ -23,6 +23,7 @@ fn phone_host() -> (TestAppContext, StreamSender<ClockTicks>) {
 /// A phone whose host lists `outputs` as its routes.
 fn phone_routes(outputs: Vec<AudioDevice>) -> (TestAppContext, StreamSender<ClockTicks>) {
     let cx = TestAppContext::new();
+    cx.host().handle::<HostNavigate>(|_| Ok(()));
     cx.host().handle::<CameraDevices>(|()| {
         Ok(vec![
             camera("front", "Front Camera", true, Facing::Front),
@@ -591,7 +592,7 @@ fn back_closes_the_sound_sheet_then_goes_to_the_huddles_and_else_nowhere() {
 /// floats nothing, on a host that would float; Leave unfloats nothing.
 /// The room counts its time and is honest about who is in it.
 #[test]
-fn join_and_leave_keep_the_view_where_it_is() {
+fn join_in_place_and_finish_the_visit_without_floating() {
     let (mut cx, ticks) = phone();
     camera_opens(&mut cx, "Front Camera");
     cx.simulate_click("huddle-flip");
@@ -619,6 +620,7 @@ fn join_and_leave_keep_the_view_where_it_is() {
     cx.run_until_parked();
     assert!(cx.has_text("00:01 \u{b7} only you"));
     cx.simulate_click("huddle-leave");
+    assert_eq!(cx.host().requests::<HostNavigate>(), [Navigation::Done]);
     assert!(cx.host().requests::<HostUnfloat>().is_empty(), "no unfloat");
     assert!(camera_piece(&cx).is_none());
     assert!(mic_piece(&cx).is_none());

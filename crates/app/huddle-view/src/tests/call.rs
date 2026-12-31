@@ -1707,6 +1707,12 @@ fn a_call_ended_under_you_unfloats_and_leaves_nothing_to_leave() {
         1,
         "back on the desk"
     );
+    assert!(
+        line.cx
+            .host()
+            .requests::<view::methods::HostNavigate>()
+            .is_empty()
+    );
     let leave = Op::Leave { call: ADAS.into() };
     assert!(!line.sent.borrow().contains(&leave));
     assert_eq!(farewell(&line), None, "nothing left to leave");

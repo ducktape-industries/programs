@@ -19,7 +19,7 @@
 //! its door and the room's clock. Writes the toggles, the flip, a retry or
 //! the system's settings for a device in trouble, the sound and invite
 //! sheets' opening, a call's start, its link, a knock's answer and the
-//! check (`leave_room`).
+//! return from the call (`leave_pressed`).
 use view::design::{IconButton, Ladder};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, relative};
@@ -629,10 +629,9 @@ fn sound(
     square(button, false, ladder, theme)
 }
 
-/// Leave: back to the check.
 fn leave(cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
     let glyph = design::icon(LEAVE, ladder.icon);
-    let leave = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.leave_room(cx));
+    let leave = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.leave_pressed(cx));
     let button = design::icon_button("huddle-leave", glyph, say!(leave), ladder, theme, leave);
     square(button, true, ladder, theme)
 }

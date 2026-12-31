@@ -75,6 +75,10 @@ fn a_huddle_you_left_is_not_offered_again_while_the_leave_is_on_its_way() {
     line.cx.host().never::<Submit<Calls>>();
     line.cx.simulate_click("huddle-leave");
     line.wrote();
+    assert_eq!(
+        line.cx.host().requests::<view::methods::HostNavigate>(),
+        [view::methods::Navigation::Done]
+    );
     assert!(line.cx.find("huddle-check-private").is_some());
     assert!(!is_offered_again(&line), "{:?}", line.cx.texts());
     line.block(
@@ -364,6 +368,16 @@ fn a_call_entered_by_its_link_stays_where_it_is() {
     line.cx.run_until_parked();
     assert!(line.cx.find("huddle-bar").is_some());
     assert!(line.cx.host().requests::<HostFloat>().is_empty());
+    line.cx.simulate_click("huddle-leave");
+    line.wrote();
+    assert!(
+        matches!(line.cx.host().requests::<Submit<Calls>>().last(), Some(Op::Leave { call }) if call == ADAS)
+    );
+    assert_eq!(
+        line.cx.host().requests::<view::methods::HostNavigate>(),
+        [view::methods::Navigation::Done]
+    );
+    assert!(line.cx.host().requests::<HostUnfloat>().is_empty());
 }
 
 /// The sizes of all that stands in your tile.
