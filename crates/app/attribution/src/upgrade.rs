@@ -4,8 +4,9 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
+use crate::alerts::note_who_was_loud_before;
 use crate::rules::index_notices_page;
-use crate::state::{LIVE_NOTICES, NOTICE_WALK, NOTICES, NOTICES_SINCE, Walk};
+use crate::state::{LIVE_NOTICES, LOUD, NOTICE_WALK, NOTICES, NOTICES_SINCE, Walk};
 
 // Each account's changes and what it held of them, which its notices answer.
 const CHANGES_BY_ACCOUNT: &[&str] = &["to/", "live/", "live-walk"];
@@ -21,6 +22,10 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, CHANGES_BY_ACCOUNT, after, 100))
     })
     .out_of(CHANGES_BY_ACCOUNT),
+    Move::new("programs that told somebody aloud", |ctx, after| {
+        note_who_was_loud_before(ctx, moves::row(after).as_deref(), 300)
+    })
+    .into(&[LOUD.table()]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

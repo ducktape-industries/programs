@@ -1,16 +1,27 @@
-//! What rings the account, on both designs: the step kept, one picked and sent whole, a refusal that puts back
-//! what stood, and the screen in a frame of another's.
+//! What notifies the account, on both designs: the step kept, one picked and sent whole, the programs there are
+//! to turn off and one turned off and on, a refusal that puts back what stood, and the screen in a frame of
+//! another's.
 use super::*;
-use notifications_contract::{AlertOf, Contract as Attribution, Op, Query as Asks, Reply};
+use notifications_contract::{AlertOf, Contract as Attribution, Op, Query as Asks, Reply, Teller};
 use notifier_trait::Reason;
 use store::PageResponse;
-use view::methods::{Framing, FramingGiven, Query, Submit};
+use view::methods::{BlobSection, Framing, FramingGiven, Query, Sectioned, Submit};
 use view::testing::TestAppContext;
+use view::wire::manifest::MANIFEST_SECTION;
 
 const MESSAGES: &str = "acme/talks";
+const MAIL: &str = "acme/mail";
+const DELIVERIES: &str = "ben/deliveries";
+const CALLS: &str = "acme/calls";
 const ME: u64 = 7;
 
+type Told = &'static [(&'static str, bool, bool)];
+
 fn kept(cx: &TestAppContext, asked: &'static [(&'static str, &'static str)]) {
+    told_by(cx, asked, &[]);
+}
+
+fn told_by(cx: &TestAppContext, asked: &'static [(&'static str, &'static str)], tellers: Told) {
     cx.host().fills(messaging_trait::NAME, Some(MESSAGES));
     cx.host()
         .handle::<Query<Attribution>>(move |query| match query {
@@ -20,6 +31,22 @@ fn kept(cx: &TestAppContext, asked: &'static [(&'static str, &'static str)]) {
                     reason: Reason::Defined((*reason).into()),
                 });
                 Ok(Reply::Alerts(PageResponse {
+                    height: 42,
+                    items: items.collect(),
+                    next: None,
+                }))
+            }
+            Asks::Tellers { account: ME, .. } => {
+                let items = tellers.iter().map(|&(program, rings, quiet)| {
+                    let program = program.into();
+                    let teller = Teller {
+                        program,
+                        rings,
+                        quiet,
+                    };
+                    teller.into()
+                });
+                Ok(Reply::Tellers(PageResponse {
                     height: 42,
                     items: items.collect(),
                     next: None,
@@ -40,9 +67,25 @@ fn seated(cx: &mut TestAppContext, account: Option<u64>) {
 }
 
 fn opened(touch: bool, asked: &'static [(&'static str, &'static str)]) -> TestAppContext {
+    listing(touch, asked, &[])
+}
+
+fn listing(
+    touch: bool,
+    asked: &'static [(&'static str, &'static str)],
+    tellers: Told,
+) -> TestAppContext {
     let mut cx = TestAppContext::new();
     cx.open::<Alerts>();
-    kept(&cx, asked);
+    told_by(&cx, asked, tellers);
+    cx.host().runs(&[MAIL]);
+    cx.host().handle::<BlobSection>(|asked| {
+        let is_the_manifest = asked.name == MANIFEST_SECTION;
+        let manifest = || view::testing::manifest_naming("Email", &[]);
+        Ok(Some(Sectioned {
+            section: is_the_manifest.then(manifest),
+        }))
+    });
     if touch {
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
@@ -58,6 +101,22 @@ fn picked(cx: &TestAppContext) -> Vec<&'static str> {
     };
     let steps = ["called", "answers", "everything"];
     steps.into_iter().filter(on).collect()
+}
+
+fn is_on(cx: &TestAppContext, program: &str) -> bool {
+    let switch = cx.interactivity(&switch(program));
+    switch.aria.toggled == Some(view::Toggled::True)
+}
+
+fn switch(program: &str) -> String {
+    format!("rings/of/{program}/switch")
+}
+
+fn keeping_quiet(program: &str, quiet: bool) -> Op {
+    Op::KeepQuiet {
+        program: program.into(),
+        quiet,
+    }
 }
 
 fn sent(cx: &TestAppContext) -> Vec<Op> {
@@ -207,4 +266,91 @@ fn in_a_frame_of_anothers_screen_the_steps_stand_without_a_title() {
     seated(&mut cx, Some(ME));
     assert!(cx.find("rings/steps").is_some());
     assert!(cx.find("rings-title").is_none());
+}
+
+#[test]
+fn each_program_that_told_somebody_has_a_switch_by_its_name_and_is_turned_off_and_on_in_one_press()
+{
+    const TELLERS: Told = &[
+        (MESSAGES, false, false),
+        (MAIL, false, false),
+        (DELIVERIES, false, true),
+    ];
+    for touch in [false, true] {
+        let mut cx = listing(touch, &[], TELLERS);
+        let texts = cx.texts();
+        let at = |name: &str| texts.iter().position(|text| text == name);
+        assert!(at("deliveries") < at("Email"), "{texts:?}");
+        assert!(at("deliveries").is_some(), "{texts:?}");
+        let on = [MESSAGES, MAIL, DELIVERIES].map(|program| is_on(&cx, program));
+        assert_eq!(on, [true, true, false], "touch {touch}");
+        cx.host()
+            .handle::<Submit<Attribution>>(|_| Ok(view::testing::applied(Vec::new())));
+        cx.simulate_click(&switch(MAIL));
+        cx.simulate_click(&switch(DELIVERIES));
+        cx.run_until_parked();
+        assert_eq!(
+            sent(&cx),
+            [keeping_quiet(MAIL, true), keeping_quiet(DELIVERIES, false)],
+            "touch {touch}"
+        );
+        assert!(!is_on(&cx, MAIL));
+        assert!(is_on(&cx, DELIVERIES));
+        assert_eq!(picked(&cx), ["called"], "the messages are as they were");
+    }
+}
+
+#[test]
+fn messages_turned_off_put_the_steps_away_and_turned_on_bring_back_the_one_kept() {
+    let mut cx = listing(false, &[(MESSAGES, "thread")], &[(MESSAGES, false, true)]);
+    assert!(!is_on(&cx, MESSAGES));
+    assert!(cx.find("rings/steps").is_none());
+    assert!(cx.has_text("Nothing rings, not even a message that tags you"));
+    cx.host()
+        .handle::<Submit<Attribution>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.simulate_click(&switch(MESSAGES));
+    cx.run_until_parked();
+    assert_eq!(sent(&cx), [keeping_quiet(MESSAGES, false)]);
+    assert_eq!(picked(&cx), ["answers"]);
+}
+
+#[test]
+fn a_program_that_rings_says_so_and_what_turning_it_off_does() {
+    let mut cx = listing(true, &[], &[(CALLS, true, false), (MAIL, false, false)]);
+    assert!(cx.has_text("Can ring like a call"), "{:?}", cx.texts());
+    cx.host().never::<Submit<Attribution>>();
+    cx.simulate_click(&switch(CALLS));
+    cx.run_until_parked();
+    assert!(cx.has_text("Not even a call rings"), "{:?}", cx.texts());
+    cx.simulate_click(&switch(CALLS));
+    cx.simulate_click(&switch(MAIL));
+    cx.run_until_parked();
+    assert_eq!(
+        sent(&cx),
+        [keeping_quiet(CALLS, true), keeping_quiet(MAIL, true)],
+        "one write of a program is out at a time, and holds back no other's"
+    );
+}
+
+#[test]
+fn a_switch_refused_goes_back_and_says_why_beside_itself() {
+    let mut cx = listing(false, &[], &[(MAIL, false, false)]);
+    cx.host()
+        .refuse::<Submit<Attribution>>("unauthorized", "This key may not choose.");
+    cx.simulate_click(&switch(MAIL));
+    cx.run_until_parked();
+    assert!(is_on(&cx, MAIL));
+    assert!(cx.find("rings/refused").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_network_where_nothing_was_told_yet_says_when_an_app_comes_to_stand_here() {
+    let cx = listing(true, &[], &[]);
+    let joins = "An app joins this list once it has notified somebody here.";
+    assert!(cx.has_text(joins), "{:?}", cx.texts());
+    let texts = cx.texts();
+    let says_what_off_means = texts
+        .iter()
+        .any(|text| text.starts_with("An app that's off"));
+    assert!(!says_what_off_means, "{texts:?}");
 }

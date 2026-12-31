@@ -54,6 +54,15 @@ pub struct AlertOf {
     pub reason: Reason,
 }
 
+/// A program that has rung or alerted somebody on this network: whether it rings, as a call does, and
+/// whether the account asked about keeps it quiet.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Teller {
+    pub program: ProgramId,
+    pub rings: bool,
+    pub quiet: bool,
+}
+
 /// A page of what an account was told, oldest first, each notice finished and the quiet ones left out:
 /// `through` is the last of the account's notices it went through, quiet ones among them.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -103,6 +112,8 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "From a program in which something waits on somebody's own answer (a question, a request to sign, an invitation): ask is the tag of its query that takes PanelsFor and of its reply that answers what waits on that account now, the newest first: who asks, the title, the question whole, since when, the link that opens it, and the op one press answers it with where one press can. Only what must be answered before something goes on; what is new to somebody is a notice (Report). Send it with your ordinary work: the same ask again changes nothing. For a program that does not report by the notifications trait yet.", example = crate::examples::register_asks)]
     RegisterAsks { ask: PanelsAsk },
+    #[tool_op(ends = at_once, description = "From an account, for itself: quiet true turns one program's notices off for me, false turns them on again as they were. While off, nothing it tells me rings my phone, raises a banner or stands in my list of notices, a call of it neither, whatever I asked of it by AlertMeOf, which is kept for when it is on again. It is as it was in the program's own screens, what waits on my own answer still stands in Asks, and what acts for me hears it all the same. For all of one program; one room is turned off by conversations' SetNotices. Tellers answers which programs there are to turn off and which are; turning off one that never told anybody anything is kept too. Refused where no program runs under that name. Nobody sets it for another: ask a person to sign it, through approvals.", example = crate::examples::keep_quiet)]
+    KeepQuiet { program: ProgramId, quiet: bool },
 }
 
 #[derive(
@@ -195,6 +206,12 @@ pub enum Query {
         after: u64,
         limit: Option<u64>,
     },
+    #[ask(Reply::Tellers(PageResponse<Open<Teller>>))]
+    #[tool_query(description = "Which programs one account may turn off, by name: each that ever rang or alerted anybody on this network, so a program put up yesterday stands here from its first notice on, and each the account keeps quiet (quiet, by KeepQuiet). rings says that it rings as a call does. One that runs no more is left out. To the account alone.", example = crate::examples::tellers)]
+    Tellers {
+        account: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -215,6 +232,7 @@ pub enum Reply {
     Alerts(PageResponse<AlertOf>),
     Asks(Vec<(ProgramId, Open<PanelRow>)>),
     ToldSince(ToldPage),
+    Tellers(PageResponse<Open<Teller>>),
 }
 
 #[test]
@@ -238,6 +256,7 @@ fn op_variants_only_append() {
             "CarryOn",
             "AlertMeOf",
             "RegisterAsks",
+            "KeepQuiet",
         ]
     );
 }

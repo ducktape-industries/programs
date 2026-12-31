@@ -16,6 +16,7 @@ activity: frames in packs
 approvals: answers by account
 attribution: notices
 attribution: changes by account let go
+attribution: programs that told somebody aloud
 blobs: claims by putter and blob
 blobs: walk of bundles by putter let go
 chat: rooms in the workspace, told of again as one ends

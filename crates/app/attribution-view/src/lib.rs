@@ -1,6 +1,6 @@
-//! What rings an account beside what calls it: one of three steps, each the reasons of whichever program
-//! keeps what is said that attribution alerts it of (`AlertMeOf`), read back from there (`Alerts`). A
-//! screen that frames it, such as Account, gets the steps alone, at their own height.
+//! What notifies an account: whether each program that has told somebody aloud may at all (`Tellers`,
+//! `KeepQuiet`) and, of messages, one of three steps (`Alerts`, `AlertMeOf`). A screen that frames it, such as
+//! Account, gets the choices alone, at their own height.
 
 #[macro_use(say)]
 extern crate view as _;
@@ -40,8 +40,12 @@ impl View for Alerts {
     const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const DOORLESS: bool = true;
-    const CAPABILITIES: &'static [Capability] =
-        &[Capability::Host, Capability::Program, Capability::Op];
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Host,
+        Capability::Program,
+        Capability::Op,
+        Capability::Blob,
+    ];
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostSession>((), |view, session, cx| match session {

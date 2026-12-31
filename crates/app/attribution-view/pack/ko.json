@@ -11,9 +11,37 @@
     "Answers too",
     "참여한 대화의 답글까지"
   ],
+  "app_joins_this_list_once": [
+    "An app joins this list once it has notified somebody here.",
+    "앱이 누군가에게 처음 알림을 보내면 이 목록에 저절로 나타납니다."
+  ],
+  "app_thats_off_sends_nothing": [
+    "An app that's off sends nothing to your phone, your banners or your list of notifications. A request that waits for your answer still stands on your Desk.",
+    "꺼 둔 앱은 휴대폰에도, 배너에도, 알림 목록에도 소식을 보내지 않습니다. 내 답을 기다리는 요청은 Desk에 그대로 보입니다."
+  ],
+  "can_ring_like_a_call": [
+    "Can ring like a call",
+    "전화처럼 벨이 울릴 수 있습니다."
+  ],
   "everything_i_listen_to": [
     "Everything I listen to",
     "대화방 알림과 @here까지"
+  ],
+  "in_rooms_pages_tasks_and": [
+    "In rooms, pages, tasks and code changes",
+    "대화방, 페이지, 할 일, 코드 변경에 달린 글"
+  ],
+  "messages": [
+    "Messages",
+    "메시지"
+  ],
+  "not_even_call_rings": [
+    "Not even a call rings",
+    "전화가 와도 울리지 않습니다."
+  ],
+  "nothing_rings_not_even_tag": [
+    "Nothing rings, not even a message that tags you",
+    "나를 멘션한 메시지도 알리지 않습니다."
   ],
   "notifications": [
     "Notifications",
@@ -22,6 +50,10 @@
   "only_what_calls_me": [
     "Only what calls me",
     "멘션과 직접 받은 연락만"
+  ],
+  "other_apps": [
+    "Other apps",
+    "다른 앱"
   ],
   "reading_what_rings_you": [
     "Reading what rings you",

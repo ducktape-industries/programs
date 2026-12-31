@@ -3,7 +3,7 @@
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
-use crate::alerts::{alert_me_of, alerts};
+use crate::alerts::{alert_me_of, alerts, keep_quiet, tellers};
 use crate::rules::{
     Reported, change_at, changes, changes_of, head, live_notices, notice, notices, read, reads,
     received, received_by, register, registered, relations, report, standing,
@@ -69,6 +69,7 @@ impl Program for Attribution {
             Op::RegisterAsks { ask } => crate::panels::register(ctx, ASKS, ask),
             Op::Read { after, reads } => read(ctx, after, reads),
             Op::AlertMeOf { program, reasons } => alert_me_of(ctx, &program, reasons),
+            Op::KeepQuiet { program, quiet } => keep_quiet(ctx, &program, quiet),
         }
     }
 
@@ -112,6 +113,7 @@ impl Program for Attribution {
             Query::Told { seq } => Ok(Reply::Told(told(ctx, seq)?)),
             Query::Panels { of } => Ok(Reply::Panels(crate::panels::panels(ctx, of)?)),
             Query::Alerts { account, page } => Ok(Reply::Alerts(alerts(ctx, account, &page)?)),
+            Query::Tellers { account, page } => Ok(Reply::Tellers(tellers(ctx, account, &page)?)),
             Query::Asks { of } => Ok(Reply::Asks(crate::panels::asks(ctx, of)?)),
             Query::ToldSince {
                 recipient,

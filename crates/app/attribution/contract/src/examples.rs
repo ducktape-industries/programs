@@ -199,6 +199,20 @@ pub(crate) fn alert_me_of() -> Op {
     }
 }
 
+pub(crate) fn keep_quiet() -> Op {
+    Op::KeepQuiet {
+        program: "ducktape-industries/email".into(),
+        quiet: true,
+    }
+}
+
+pub(crate) fn tellers() -> Query {
+    Query::Tellers {
+        account: 17,
+        page: PageRequest::default(),
+    }
+}
+
 pub(crate) fn alerts() -> Query {
     Query::Alerts {
         account: 17,

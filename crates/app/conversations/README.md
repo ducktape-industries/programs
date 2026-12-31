@@ -883,7 +883,7 @@ person asks for more, only what calls an account directly raises a banner or a p
 more asks the notifications role, which keeps it for them (`AlertMeOf` with this program's name and the
 reasons, each `Defined`): `thread`, an answer in a thread they are in or in the discussion of a page or
 a task they took part in, whoever wrote it; `listen`, a message that reaches them only because they listen
-to its place; and `here`, an `@here`. A message is told as an answer or a call before it is told as
+to its place; and `here`, an `@here`. One who wants none turns this program off there (`KeepQuiet`). A message is told as an answer or a call before it is told as
 listened to, so every message of the places they listen to takes all three. conversations knows nothing
 of the choice, and what a place's level turns off (The rule of who hears, above) relates no one, so it
 silences those too. One message alerts an account once: a direct message that also names its counterpart alerts as `direct`, which stands however the message is edited, and holds

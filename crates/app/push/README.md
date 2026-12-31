@@ -28,8 +28,8 @@ Go down these in order. The first that answers as described is the reason.
 6. Their computer was up. An alert then waits a minute for them to see it there, and goes to no phone if they did.
    A call waits for nobody.
 7. They have more than one phone. Only the one whose app enrolled last is woken.
-8. What happened doesn't ring at all, or they silenced it themselves: attribution's guide,
-   `## Reach a person who is away`.
+8. What happened doesn't ring at all, or they silenced it themselves, the whole app or one room: attribution's
+   guide, `## Reach a person who is away`.
 
 Say which one it was in a sentence, not the list you went through.
 

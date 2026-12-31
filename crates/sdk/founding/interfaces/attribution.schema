@@ -915,6 +915,11 @@
               "Op__RegisterAsks"
             ],
             [
+              16,
+              "KeepQuiet",
+              "Op__KeepQuiet"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -947,6 +952,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__KeepQuiet",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "quiet",
+                "bool"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1174,6 +1198,19 @@
     ],
     [
       "Open<PanelRow>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Teller>",
       {
         "sequence": {
           "elements": "u8",
@@ -1786,6 +1823,29 @@
               [
                 "items",
                 "Vec<Notice>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Teller>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Teller>>"
               ],
               [
                 "next",
@@ -3210,6 +3270,11 @@
               20,
               "ToldSince",
               "Query__ToldSince"
+            ],
+            [
+              21,
+              "Tellers",
+              "Query__Tellers"
             ]
           ]
         }
@@ -3452,6 +3517,25 @@
               [
                 "seqs",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Tellers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -3772,6 +3856,11 @@
               15,
               "ToldSince",
               "Reply__ToldSince"
+            ],
+            [
+              16,
+              "Tellers",
+              "Reply__Tellers"
             ]
           ]
         }
@@ -3928,6 +4017,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Tellers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Teller>>"
             ]
           }
         }
@@ -4245,6 +4346,14 @@
                 "()"
               ],
               [
+                "quieted/",
+                "()"
+              ],
+              [
+                "loud/",
+                "bool"
+              ],
+              [
                 "notices-since",
                 "u64"
               ],
@@ -4283,6 +4392,29 @@
               [
                 "moves_considered",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Teller",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "rings",
+                "bool"
+              ],
+              [
+                "quiet",
+                "bool"
               ]
             ]
           }
@@ -4644,6 +4776,19 @@
       }
     ],
     [
+      "Vec<Open<Teller>>",
+      {
+        "sequence": {
+          "elements": "Open<Teller>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<Told>>",
       {
         "sequence": {
@@ -4838,6 +4983,10 @@
               ],
               [
                 "changes by account let go",
+                "()"
+              ],
+              [
+                "programs that told somebody aloud",
                 "()"
               ]
             ]

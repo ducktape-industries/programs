@@ -42,27 +42,41 @@ Nothing opens a screen on somebody's device by itself, and no notice carries a l
 
 Will it reach them? push's `Routed` answers null where this network reaches no phones yet, and its `Devices` says
 whether that person has a phone at all; without one they see it when they open the app. If neither explains a
-silence, the choice may be theirs: they turned that room's notices off, or blocked who wrote. You can't read
-either, so ask them.
+silence, the choice may be theirs: they turned that app's notices off, or that room's, or blocked who wrote. You
+can't read any of the three, so ask them.
 
 ## Change what rings somebody's phone
 
-What wakes a person beyond what addresses them is their own choice, kept here a program at a time. Someone who
-says "tell me when anybody answers in my threads" wants this op, sent as themselves:
+A person chooses both ways: which programs may tell them anything, and what more than what addresses them they want
+to hear of. They pick it on this program's own screen, which Settings shows under Notifications and
+`duck://example-0a1b2c3d/@ducktape-industries/attribution` opens. Sent by you, the ops below change what wakes you, so
+for somebody else have them press there, or ask them to sign the op, through approvals.
+
+Someone who says "the delivery app rings all day, leave me only the mail" wants that one program off:
+
+```json
+{"keep_quiet": {"program": "ben/deliveries", "quiet": true}}
+```
+
+From then on nothing it tells them rings, raises a banner or stands in their list of notifications, its calls
+neither, and every other program is as it was. What it holds is unchanged: they see it when they open the app, and
+what waits on their own answer still stands over their Desk. `false` turns it on again as it was. `Tellers`, which
+only they may read, lists what there is to turn off: every program that ever rang or alerted anybody on the
+network, so one put up yesterday is there from its first notice on, with nothing to do for whoever made it.
+
+Someone who says "tell me when anybody answers in my threads" wants more of one program:
 
 ```json
 {"alert_me_of": {"program": "ducktape-industries/conversations", "reasons": [{"defined": "thread"}]}}
 ```
 
-They pick it themselves on this program's own screen, which Settings shows under Notifications and
-`duck://example-0a1b2c3d/@ducktape-industries/attribution` opens: called, answers or everything. Or ask them to
-sign the op, through approvals: sent by you it changes what wakes you. The reasons conversations has are
+On the screen that is the choice under Messages: called, answers or everything. The reasons conversations has are
 `thread` (answers in discussions they are in), `listen` (messages of rooms they listen to) and `here` (an
 `@here`); all three together are "everything". Each `AlertMeOf` replaces the program's whole list, so give all
 they want, and `[]` for "only what is to me again".
 
-For less, the choice is in the other program: a room is silenced with conversations' `SetNotices`, a person with
-identity's `Block`. Both are theirs to sign as well.
+For less than a whole program, the choice is in the other one: a room is silenced with conversations'
+`SetNotices`, a person with identity's `Block`. Both are theirs to sign as well.
 
 ## Catch up on what you were told
 
@@ -90,7 +104,9 @@ answers by the `notifier` trait (the `notifier-trait` crate), so it works wherev
    say depends on what stands, `notifications_trait::concerned` answers it.
 2. Give each the strength `Strength::of_act_by(actor, addressed)` answers, `addressed` being true only where the
    act is meant for that person and they would want to be interrupted. Use `Ring` for nothing but somebody waiting
-   this minute, and report the withdrawal the moment nobody is.
+   this minute, and report the withdrawal the moment nobody is. Keep no switch for it yourself: from the first
+   notice that rings or alerts anybody, your program stands by its view's name among those each person can turn
+   off, and one they turned off tells them nothing whatever strength you give.
 3. Answer `Notifier::words` with the title, the body and the link the notice opens. It is asked each time a
    notice is read, so better words reach old notices too. Answer none where nothing is left to say.
 4. Where something in your program waits on a person's own answer, answer `Notifier::asks` with that list: it then
@@ -108,8 +124,11 @@ its description what it takes.
 
 ## Links
 
-attribution has no screen of its own: notices show in the app's bell on a computer and in Notifications on a
-phone, and each opens what it is about.
+- `duck://example-0a1b2c3d/@ducktape-industries/attribution`: what notifies the reader, a switch for each app and how
+  much of the messages. Send it to somebody whose phone rings too much, too little or not at all.
+
+The notices themselves show in the app's bell on a computer and in Notifications on a phone, and each opens what it is
+about.
 
 # Inside attribution
 
@@ -155,6 +174,18 @@ report already rings or alerts the account, only the first of several asked for 
 the account is then `quiet`. A relation with no strength, one the account made itself and one made by somebody it
 blocks stay untold, a program that reports nothing of a place its reader turned off reports nothing to raise, and a
 notice made before the choice stays as it was. A choice stands after its program is renamed.
+
+Which programs an account turned off (`KeepQuiet`) is a row a program (`quieted/<account>/<program>`), read last:
+whatever a report names and `AlertMeOf` raised joins that account's notices as `quiet`, a ring and what only an open
+app shows too. So push, the app's banner, the list under the bell and Desk follow it as they follow any strength, and
+none knows of the choice. It takes no notice away: it is numbered and stands as any other, `LiveNotices` holds it, and
+what acts for an account is handed the change all the same. What was told before a program was turned off keeps its
+strength, so a call that rang still stops ringing.
+
+Which programs there are to turn off is noted as they tell: the first notice of a program that isn't quiet, to
+whomever, writes `loud/<program>`, with whether it ever rang, before anybody's choice lowers it. `Tellers` answers
+those and the ones the reader keeps quiet, and leaves out what runs no more. An upgrade notes those that told somebody
+before this was kept, off the notices they left (`src/upgrade.rs`).
 
 An upgrade fills the notices for changes recorded before attribution kept them (`src/upgrade.rs`): an addition
 another than its recipient made joins as `quiet` and stands among `LiveNotices` while its relation stands, and

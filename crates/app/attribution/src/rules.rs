@@ -10,7 +10,7 @@ use identity_role::{Kind as Account, Moderation as _, Profile, Standing, ask};
 use notifications_trait::{HEARD_KIND, heard_at, hears_at};
 use subscriptions_trait::Announced;
 
-use crate::alerts::{Strengths, raise};
+use crate::alerts::{Strengths, as_asked};
 use crate::reader::Reader;
 use crate::state::{
     ADDED, CHANGES, ENDS, FOLLOWS, LIVE_NOTICES, NOTICE_WALK, NOTICES, NOTICES_SINCE, NOTIFIERS,
@@ -373,7 +373,7 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Reported) -> Result<()
         return Ok(());
     }
     let kinds = kinds(&before, &after, &report.transfers)?;
-    raise(ctx, program, &kinds, &mut strengths)?;
+    as_asked(ctx, program, &kinds, &mut strengths)?;
     let changed = !kinds.is_empty();
     let held_before = !before.is_empty();
     let mut added = match changed & held_before {
@@ -532,6 +532,7 @@ pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> 
     FOLLOWS.put(ctx, &to, &from);
     crate::words::renamed(ctx, &from, &to)?;
     crate::panels::renamed(ctx, &from, &to)?;
+    crate::alerts::renamed(ctx, &from, &to)?;
     if NOTIFIERS.has(ctx, &from) {
         NOTIFIERS.remove(ctx, &from);
         NOTIFIERS.insert(ctx, &to);

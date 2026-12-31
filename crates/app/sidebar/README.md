@@ -140,7 +140,7 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   reply in a thread the reader took part in, or a message of a room they listen to, is `quiet` in the record
   and raises nothing, its row's dot being the involved place's (below), until the reader asks to be
   alerted of such notices (attribution's `AlertMeOf`), and then it is an `alert` there and is told as
-  any other.
+  any other. Whatever a program tells a reader who turned it off (`KeepQuiet`) is `quiet` there too.
   A pane showing that place is the same item: its view answers `host.item` with that path for
   any route to the place, so a place, its notices and its panes are one row.
   The view dots each row whose item is here, and each row whose place the reader is involved in

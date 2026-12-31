@@ -89,6 +89,13 @@ pub fn describe(op: &Op) -> describe::Description {
                 .map(|reason| field("reason", Value::text(reason.said())))
                 .collect(),
         ),
+        Op::KeepQuiet { program, quiet } => (
+            match quiet {
+                true => format!("Turn the notices of {program} off for me"),
+                false => format!("Turn the notices of {program} on for me again"),
+            },
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }

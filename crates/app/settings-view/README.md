@@ -27,7 +27,7 @@ press the account is read again and the page says what came of it: that the key 
 
 Notifications frames the screen of whichever program tells accounts what concerns them (the `notifications`
 role), since what rings an account is that program's to offer and to keep. attribution's is
-`attribution-view`, with its three steps.
+`attribution-view`: a switch for each program that has told somebody aloud, and three steps for messages.
 
 My agents lists no computer's account (identity's `Sort`), since Nodes shows those. It opens the agent
 picked beside the list, or under its own row where the window has no room for both

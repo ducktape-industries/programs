@@ -200,7 +200,7 @@ fn an_account_asks_for_itself_and_reads_its_own_list_alone() {
     assert_eq!(unnamed.code, code::INVALID_INPUT);
 }
 
-struct NothingRuns;
+pub(super) struct NothingRuns;
 
 impl Program for NothingRuns {
     const NAME: &'static str = "programs";
