@@ -17,8 +17,8 @@ use crate::ui::{
 };
 use crate::waits::under_way_words;
 use crate::words::{
-    closes, context_words, conversation_label, first_line, held_rest, mentions, opened_words,
-    problem_of, quoted, status, usage_words, waiting_words,
+    closes, context_words, conversation_label, first_line, held_rest, is_uncounted, mentions,
+    opened_words, problem_of, quoted, status, usage_words, waiting_words,
 };
 use crate::{Agents, Arm, links};
 
@@ -142,7 +142,10 @@ fn used(view: &Agents, shown: &Transcript, look: &Look, cx: &mut Context<Agents>
         .child(fact(
             "thread-usage",
             say!(tokens),
-            usage_words(&shown.tally.usage),
+            match is_uncounted(shown) {
+                true => say!(tokens_not_recorded).to_owned(),
+                false => usage_words(&shown.tally.usage),
+            },
             look,
         ))
         .child(fact("thread-summaries", say!(summaries), summaries, look))
@@ -397,7 +400,13 @@ fn turns(view: &Agents, look: &Look) -> Vec<Stateful<Div>> {
                     .text_type(look.sizes.words)
                     .child(format!("#{} · {}", frame.seq, design::clock(frame.time))),
             )
-            .child(small(usage_words(usage), look))
+            .child(small(
+                match usage.is_counted() {
+                    true => usage_words(usage),
+                    false => say!(tokens_not_recorded).to_owned(),
+                },
+                look,
+            ))
     });
     rows.collect()
 }

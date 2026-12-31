@@ -93,6 +93,27 @@ fn an_opened_call_says_what_is_known_of_it_and_nothing_of_what_is_not() {
     }
 }
 
+#[test]
+fn a_count_nobody_told_is_not_shown_as_none() {
+    let mut record = sample();
+    if let harness::UsageKind::Model { usage, .. } = &mut record.kind {
+        *usage = Usage::default();
+    }
+    let net = Net {
+        usage: vec![record],
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    presses(&mut cx, &["agent-12"]);
+    assert!(cx.has_text("tokens not recorded"), "{:?}", cx.texts());
+    assert!(!cx.has_text("0 tokens each"), "{:?}", cx.texts());
+    presses(&mut cx, &["usage-models-0", "usage-call-1"]);
+    assert!(!cx.has_text("0 tokens"), "{:?}", cx.texts());
+    let none = "0 input · 0 output · 0 cache read · 0 cache write · 2 tool calls asked";
+    assert!(!cx.has_text(none), "{:?}", cx.texts());
+    assert!(cx.has_text("2 tool calls asked"), "{:?}", cx.texts());
+}
+
 const PROBLEM: &str = "Use YYYY-MM-DD dates, with End after Start. Dates are UTC.";
 
 #[test]

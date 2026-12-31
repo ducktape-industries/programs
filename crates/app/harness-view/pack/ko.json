@@ -591,6 +591,10 @@
     "{count} waiting on something else",
     "기타 대기 {count}건"
   ],
+  "count_tool_calls_asked": [
+    "{tools, plural, one {# tool call} other {# tool calls}} asked",
+    "도구 호출 {tools}번 요청"
+  ],
   "count_without_token_count": [
     "{count, number} without a token count",
     "토큰 수가 없는 호출 {count, number}개"

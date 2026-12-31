@@ -998,7 +998,8 @@ nothing about the message.
 
 On both desktop and phone, debug mode shows each agent post’s conversation and,
 when the answer has recorded, its model, requested effort (when known), input and output
-tokens, cached input and available context percentage. The `agents` trait's `At`, asked which
+tokens, cached input and available context percentage, the tokens left out where whoever
+answered told no count. The `agents` trait's `At`, asked which
 conversations wrote them, tells the visible agent posts, and a post it accounted for is not asked about again. Parent activity notices such as those in Pages Discussion
 use the original post for diagnostics, not for the notice’s own links, actions or label.
 A later change of settings never supplies a missing effort.

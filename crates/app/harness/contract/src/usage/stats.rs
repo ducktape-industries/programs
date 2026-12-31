@@ -238,6 +238,11 @@ impl UsageStat {
         usage.input + usage.output + usage.cache_read + usage.cache_write
     }
 
+    /// False where models answered and nobody told what that took.
+    pub fn is_counted(&self) -> bool {
+        (self.responses == 0) | self.usage.is_counted()
+    }
+
     pub fn calls(&self) -> u64 {
         self.responses
             + self.summaries

@@ -112,6 +112,24 @@ fn discussion_uses_the_answer_once_and_takes_it_up_as_the_turn_records() {
 }
 
 #[test]
+fn a_count_nobody_told_is_left_out() {
+    let talk = cards::with_an_activity_notice_linking(&cards::comment_link("9"));
+    talk.rows.borrow_mut()[1].message_id = "comment".into();
+    let uncounted = Made {
+        read: 0,
+        cached: 0,
+        wrote: 0,
+        ..made(None)
+    };
+    let record = Rc::new(RefCell::new(Some(uncounted)));
+    let (mut cx, _view, _) = open_on(talk, move |cx| answers(cx, record));
+    debug::debug(&mut cx, true);
+    cx.run_until_parked();
+    let line = "C12 · test-model · Context 20%";
+    assert!(cx.has_text(line), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_group_alone_cannot_relabel_an_unrelated_post() {
     let mut note = cards::activity(&cards::comment_link("9"));
     let mut item = row(4, 8, "");

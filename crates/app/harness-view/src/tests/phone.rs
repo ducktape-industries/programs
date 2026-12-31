@@ -309,6 +309,33 @@ fn the_usage_page_asks_as_it_opens_and_not_again_until_a_turn() {
 }
 
 #[test]
+fn a_conversation_nobody_counted_says_so_on_its_sheet_and_its_usage_page() {
+    let mut net = Net::default();
+    net.threads[0].last_stop = Some(Stop::EndTurn);
+    for (_, frame) in &mut net.frames {
+        if let Body::Turn { usage, .. } = &mut frame.body {
+            *usage = Usage::default();
+        }
+    }
+    let (mut cx, _) = phone(net, EDDY);
+    tap(
+        &mut cx,
+        &[
+            "agent-12",
+            "agent-tab-conversations",
+            "thread-7",
+            "thread-actions",
+        ],
+    );
+    assert!(cx.has_text("tokens not recorded"), "{:?}", cx.texts());
+    assert!(!cx.has_text("0 tokens"), "{:?}", cx.texts());
+    tap(&mut cx, &["thread-sheet-usage"]);
+    assert!(cx.has_text("tokens not recorded"), "{:?}", cx.texts());
+    let none = "input 0 · output 0 · cache read 0 · cache write 0 · all 0";
+    assert!(!cx.has_text(none), "{:?}", cx.texts());
+}
+
+#[test]
 fn the_conversation_sheet_copies_its_link_opens_its_usage_and_closes_on_a_second_press() {
     let (mut cx, _) = phone(Net::default(), EDDY);
     cx.host()

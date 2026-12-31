@@ -138,6 +138,7 @@
     "count_things_at_once": "{count} things at once",
     "count_waiting_on_others": "{count} waiting on others",
     "count_waiting_on_something_else": "{count} waiting on something else",
+    "count_tool_calls_asked": "{tools, plural, one {# tool call} other {# tool calls}} asked",
     "count_without_token_count": "{count, number} without a token count",
     "create": "Create",
     "create_account": "Create the account",

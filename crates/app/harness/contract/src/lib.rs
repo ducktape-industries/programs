@@ -1113,6 +1113,13 @@ pub struct Usage {
     pub cache_write: u64,
 }
 
+impl Usage {
+    /// A model reads something at every call, so all zero is a count nobody told.
+    pub fn is_counted(&self) -> bool {
+        *self != Usage::default()
+    }
+}
+
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema,
 )]

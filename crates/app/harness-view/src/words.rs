@@ -366,6 +366,13 @@ pub(crate) fn all_tokens(usage: &Usage) -> u64 {
     usage.input + usage.output + usage.cache_read + usage.cache_write
 }
 
+/// Whether a conversation was answered and nobody counted what that took.
+pub(crate) fn is_uncounted(shown: &Transcript) -> bool {
+    let has_turns = (shown.frames.iter()).any(|frame| matches!(frame.body, Body::Turn { .. }));
+    let is_answered = shown.thread.last_stop.is_some() | has_turns;
+    is_answered & !shown.tally.usage.is_counted()
+}
+
 pub(crate) fn usage_words(usage: &Usage) -> String {
     let all = all_tokens(usage);
     say!(

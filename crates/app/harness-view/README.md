@@ -421,7 +421,9 @@ the numbers in it and one question for each row drawn:
   first rows of the hours that are over and, for each name `UsageNames` says is used now, one
   `UsageSums` (`usage::ranked`): a name in neither cannot rank above those rows. Only the open tab is
   followed: Metrics its sums, Calls its calls. Both count what a model and a tool were called, and say so,
-  where Stats counts the requests to a model. Behind every tab stands the number of calls,
+  where Stats counts the requests to a model. Where models answered and nobody told what that took
+  (`UsageStat::is_counted`), as for an agent that counts no tokens, both leave the figure out rather
+  than say zero. Behind every tab stands the number of calls,
   which the Calls tab is labelled with (`usage::count`). Refresh moves the range up to now and says the
   figures are up to date once they are read, or why they were not, over the ones that stand.
 - The day's work asks, of each agent that moved in it, `UsageThreadHours` for the hours that are over

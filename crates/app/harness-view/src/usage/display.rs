@@ -83,6 +83,14 @@ fn percent(part: u64, whole: u64) -> String {
     share(part, whole).map_or_else(|| "–".into(), |share| format!("{:.1}%", share * 100.))
 }
 
+/// Some of the tokens of these answers, or a dash where nobody counted them.
+fn counted(stat: &UsageStat, tokens: u64) -> String {
+    match stat.is_counted() {
+        true => short(tokens),
+        false => "–".to_owned(),
+    }
+}
+
 fn cache_hit(stat: &UsageStat) -> (u64, u64) {
     let usage = &stat.usage;
     (
@@ -315,8 +323,11 @@ fn figures(
         (
             "tokens",
             say!(tokens),
-            short(whole.tokens()),
-            change(whole.tokens(), data.before.tokens(), span),
+            counted(whole, whole.tokens()),
+            match whole.is_counted() {
+                true => change(whole.tokens(), data.before.tokens(), span),
+                false => say!(tokens_not_recorded).to_owned(),
+            },
         ),
         (
             "response",
@@ -336,7 +347,8 @@ fn figures(
         ("cache", say!(cache_hit), percent(hit, read), hit_moved),
     ];
     if !ladder.touch {
-        let each = whole.tokens().checked_div(whole.responses).map_or_else(
+        let per_response = whole.tokens().checked_div(whole.responses);
+        let each = per_response.filter(|_| whole.is_counted()).map_or_else(
             || "–".to_owned(),
             |each| say!(each_tokens_each, each = short(each)),
         );
@@ -422,20 +434,23 @@ fn plots(data: &Dashboard, theme: &Theme) -> Vec<Plot> {
                 (usage.cache_write as f64, shade(0.4)),
                 (usage.cache_read as f64, shade(0.18)),
             ];
-            let lines = vec![
-                when(at),
-                say!(stat_tokens, stat = short(stat.tokens())),
-                say!(
-                    output_output_input_input,
-                    output = short(usage.output),
-                    input = short(usage.input)
-                ),
-                say!(
-                    cache_write_cache_write_cache_read,
-                    cache_write = short(usage.cache_write),
-                    cache_read = short(usage.cache_read)
-                ),
-            ];
+            let lines = match stat.is_counted() {
+                true => vec![
+                    when(at),
+                    say!(stat_tokens, stat = short(stat.tokens())),
+                    say!(
+                        output_output_input_input,
+                        output = short(usage.output),
+                        input = short(usage.input)
+                    ),
+                    say!(
+                        cache_write_cache_write_cache_read,
+                        cache_write = short(usage.cache_write),
+                        cache_read = short(usage.cache_read)
+                    ),
+                ],
+                false => vec![when(at), say!(tokens_not_recorded).to_owned()],
+            };
             (*at, layers, lines)
         })
         .collect();
@@ -496,7 +511,7 @@ fn plots(data: &Dashboard, theme: &Theme) -> Vec<Plot> {
         Plot {
             key: "tokens",
             label: say!(tokens),
-            now: short(whole.tokens()),
+            now: counted(whole, whole.tokens()),
             top: height(&tokens),
             columns: tokens,
             keys: vec![
@@ -917,13 +932,14 @@ fn row_cells(table: Table, row: &UsageStatRow, most: u64, label: String, app: &A
             vec![
                 cell(label),
                 cell(design::grouped(answered)),
-                cell(short(usage.input)).wide(),
-                cell(short(usage.cache_write)).wide(),
-                cell(short(usage.cache_read)).wide(),
-                cell(short(usage.output)).wide(),
+                cell(counted(stat, usage.input)).wide(),
+                cell(counted(stat, usage.cache_write)).wide(),
+                cell(counted(stat, usage.cache_read)).wide(),
+                cell(counted(stat, usage.output)).wide(),
                 cell(
                     stat.tokens()
                         .checked_div(answered)
+                        .filter(|_| stat.is_counted())
                         .map_or_else(|| "–".into(), short),
                 )
                 .wide(),
@@ -973,7 +989,7 @@ fn row_cells(table: Table, row: &UsageStatRow, most: u64, label: String, app: &A
         Table::Conversations => vec![
             cell(label),
             cell(design::grouped(stat.responses)).wide(),
-            cell(short(stat.tokens())),
+            cell(counted(stat, stat.tokens())),
             cell(design::grouped(stat.tool_runs)).wide(),
             cell(or_dash(stat.failures())).bad(stat.failures() > 0),
             cell(or_dash(stat.summaries)).wide(),
@@ -1301,7 +1317,10 @@ fn kind_words(record: &UsageRecord) -> (String, String, bool) {
             let all = usage.input + usage.output + usage.cache_read + usage.cache_write;
             (
                 say!(model_response_model, model),
-                say!(all_tokens, all = short(all)),
+                match usage.is_counted() {
+                    true => say!(all_tokens, all = short(all)),
+                    false => say!(tokens_not_recorded).into(),
+                },
                 false,
             )
         }
@@ -1367,14 +1386,17 @@ fn facts(record: &UsageRecord) -> Vec<String> {
         facts.push(say!(attribution_unavailable_left_out_of).into());
     }
     if let UsageKind::Model { usage, tools, .. } = &record.kind {
-        facts.push(say!(
-            input_input_output_output_cache_read,
-            input = usage.input,
-            output = usage.output,
-            cache_read = usage.cache_read,
-            cache_write = usage.cache_write,
-            tools = tools.len()
-        ));
+        facts.push(match usage.is_counted() {
+            true => say!(
+                input_input_output_output_cache_read,
+                input = usage.input,
+                output = usage.output,
+                cache_read = usage.cache_read,
+                cache_write = usage.cache_write,
+                tools = tools.len()
+            ),
+            false => say!(count_tool_calls_asked, tools = tools.len()),
+        });
     }
     facts
 }

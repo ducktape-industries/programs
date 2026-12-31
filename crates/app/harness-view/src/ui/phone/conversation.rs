@@ -7,7 +7,7 @@ use view::prelude::*;
 use super::parts::actions;
 use crate::read::Transcript;
 use crate::ui::conversation;
-use crate::words::{all_tokens, closes, conversation_label};
+use crate::words::{all_tokens, closes, conversation_label, is_uncounted};
 use crate::{Agents, Arm, Screen, Sheet, links};
 
 pub(super) fn page(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
@@ -143,6 +143,10 @@ fn actions_sheet(
                 view.arm(Arm::Close(id), window, cx)
             });
             let total = all_tokens(&shown.tally.usage);
+            let spent = match is_uncounted(shown) {
+                true => say!(tokens_not_recorded).to_owned(),
+                false => say!(total_tokens, total),
+            };
             div()
                 .flex()
                 .flex_col()
@@ -175,7 +179,7 @@ fn actions_sheet(
                         usage,
                     )
                     .icon("info")
-                    .hint(say!(total_tokens, total)),
+                    .hint(spent),
                 )
                 .when(manages && !row.closed, |rows| {
                     rows.child(

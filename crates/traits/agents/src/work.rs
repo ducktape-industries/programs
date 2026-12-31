@@ -110,7 +110,7 @@ pub struct Wrote {
     pub made: Option<Made>,
 }
 
-/// An answer of a model, its tokens counted.
+/// An answer of a model and its tokens.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Made {
     pub model: String,
@@ -122,4 +122,12 @@ pub struct Made {
     pub wrote: u64,
     /// How much of what the model takes at once was filled, in percent.
     pub filled: Option<u64>,
+}
+
+impl Made {
+    /// A model reads something at every call, so one that read and wrote nothing is one whose count
+    /// nobody told.
+    pub fn is_counted(&self) -> bool {
+        (self.read > 0) | (self.wrote > 0)
+    }
 }

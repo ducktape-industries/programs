@@ -326,7 +326,7 @@ pub enum Stop {
 }
 
 // tokens as harness counts them: `input` is the prompt's uncached share, `output` includes any
-// reasoning
+// reasoning. All zero where who answered told no count
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Usage {
     pub input: u64,

@@ -25,12 +25,14 @@ impl Conversation {
             parts.push(made.model.clone());
             let effort = made.effort.as_ref();
             parts.extend(effort.map(|level| say!(effort_level, level)));
-            parts.push(say!(
-                in_input_out_output,
-                input = made.read,
-                output = made.wrote
-            ));
-            parts.push(say!(cached_cache_read, cache_read = made.cached));
+            if made.is_counted() {
+                parts.push(say!(
+                    in_input_out_output,
+                    input = made.read,
+                    output = made.wrote
+                ));
+                parts.push(say!(cached_cache_read, cache_read = made.cached));
+            }
             parts.extend(made.filled.map(|percent| say!(context_percent, percent)));
         }
         Some(parts.join(" · "))
