@@ -76,6 +76,24 @@ fn the_last_update_is_undone_by_a_vote_one_press_starts_and_not_offered_again() 
 }
 
 #[test]
+fn undo_in_korean_names_the_version_before_the_last_update_in_the_request() {
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        cx.simulate_locale(&["ko"]);
+        let network = Network {
+            touch,
+            ..accounts_ran(IDENTITY, LIVE)
+        };
+        let (mut cx, _chain) = open_in(network, cx);
+        press(&mut cx, "app-identity");
+        press(&mut cx, "apps-undo");
+        let note = "Accounts 앱을 마지막 업데이트 직전 버전으로 되돌립니다.";
+        let back = vote(vec![over(IDENTITY, LIVE)]);
+        assert_eq!(started(&cx), [(back, note.to_owned())]);
+    }
+}
+
+#[test]
 fn an_undo_whose_press_was_spent_goes_by_the_next_without_reading_every_app_again() {
     let mut cx = network(accounts_ran(IDENTITY, LIVE));
     let read = |cx: &TestAppContext| {

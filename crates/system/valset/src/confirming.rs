@@ -369,7 +369,7 @@ fn together(each: &[Worded]) -> Words {
         .flat_map(|(words, n): (Words, usize)| {
             let does = match words.follows.as_slice() {
                 [] => words.title,
-                follows => format!("{}. {}", words.title, follows.join(" ")),
+                follows => format!("{} {}", words.title_as_sentence(), follows.join(" ")),
             };
             std::iter::once(Fact::new(n.to_string(), does)).chain(words.facts)
         });

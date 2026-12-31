@@ -1,11 +1,11 @@
 {
   "it_can_connect_to_port": [
     "It can connect to port {port} of that computer.",
-    "그 컴퓨터의 {port}번 포트에 접속할 수 있습니다."
+    "이 컴퓨터의 {port}번 포트에 접속할 수 있습니다."
   ],
   "it_can_do_all_you_can": [
     "It can read and change every file you can, and run any command as you.",
-    "내가 열 수 있는 모든 파일을 읽고 바꾸고, 내 권한으로 어떤 명령이든 실행할 수 있습니다."
+    "내 계정으로 접근할 수 있는 모든 파일을 읽고 수정할 수 있습니다. 내 권한으로 어떤 명령이든 실행할 수 있습니다."
   ],
   "it_can_read": [
     "It can read {path}.",
@@ -13,11 +13,11 @@
   ],
   "it_can_read_and_change": [
     "It can read and change {path}.",
-    "{path} 안의 파일을 읽고 바꿀 수 있습니다."
+    "{path} 안의 파일을 읽고 수정할 수 있습니다."
   ],
   "let_agent_do_this": [
     "Let {agent} do this on your computer?",
-    "내 컴퓨터에서 {agent}에게 이 일을 허용할까요?"
+    "{agent} 에이전트에게 내 컴퓨터에서 다음 작업을 허용할까요?"
   ],
   "that_computer_is": [
     "The computer is {computer}.",

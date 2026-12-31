@@ -1,15 +1,15 @@
 {
   "about_n_days": [
     "{n, plural, one {About a day} other {About # days}}",
-    "{n}일쯤"
+    "약 {n}일"
   ],
   "about_n_hours": [
     "{n, plural, one {About an hour} other {About # hours}}",
-    "{n}시간쯤"
+    "약 {n}시간"
   ],
   "about_n_minutes": [
     "{n, plural, one {About a minute} other {About # minutes}}",
-    "{n}분쯤"
+    "약 {n}분"
   ],
   "in_length": [
     "In {length, lower}",
@@ -17,7 +17,7 @@
   ],
   "length_after_the_approval": [
     "{length} after the approval",
-    "승인되고 {length} 뒤"
+    "승인 후 {length} 뒤"
   ],
   "names_and_last": [
     "{names} and {last}",
@@ -25,11 +25,11 @@
   ],
   "right_after_the_approval": [
     "Right after the approval",
-    "승인되면 바로"
+    "승인 즉시"
   ],
   "right_away": [
     "Right away",
-    "바로"
+    "즉시"
   ],
   "soon": [
     "Soon",
@@ -37,14 +37,14 @@
   ],
   "soon_after_the_approval": [
     "Soon after the approval",
-    "승인되고 곧"
+    "승인 후 곧 적용"
   ],
   "takes_effect": [
     "Takes effect",
-    "적용"
+    "적용 시점"
   ],
   "when_if_approved_by_then": [
     "{when}, if it is approved by then",
-    "그때까지 승인되면 {when}"
+    "{when} (그전에 승인된 경우)"
   ]
 }

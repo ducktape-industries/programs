@@ -44,7 +44,8 @@ fn an_account_still_to_be_made_is_the_new_one_whatever_number_stands_for_it() {
     let said_first = title(&store, &alone);
     assert_eq!(said_first, "The new account answers its manager alone");
     let korean = said(&store, &runs(0), "ko").unwrap().title;
-    assert_eq!(korean, "앞으로 acme/runner가 새 계정을 움직입니다");
+    let asks = "앞으로 acme/runner가 새 계정을 대신해 작업을 실행하도록 할까요?";
+    assert_eq!(korean, asks);
 }
 
 #[test]
@@ -114,6 +115,8 @@ fn a_link_says_what_it_opens_and_until_when() {
             ("Open until", "2026-12-31"),
         ]
     );
+    let korean = said(&store, &op, "ko").unwrap();
+    assert_eq!(korean.facts[1].label, "링크 만료일");
 }
 
 #[test]
@@ -254,6 +257,11 @@ fn an_agent_made_whole_says_each_thing_it_starts_with() {
         ]
     );
     assert!(words.is_whole);
+    let korean = said(&store, &whole, "ko").unwrap();
+    assert_eq!(korean.follows.len(), 3);
+    for question in korean.follows {
+        assert!(question.ends_with('?'), "{question}");
+    }
     let with_a_bio = makes(vec![answers, Change::Bio(Some("Carries things".into()))]);
     assert!(!said(&store, &with_a_bio, "en").unwrap().is_whole);
 }

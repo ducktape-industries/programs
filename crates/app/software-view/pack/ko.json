@@ -113,7 +113,7 @@
   ],
   "changed": [
     "Changed",
-    "바뀐 때"
+    "업데이트 일시"
   ],
   "changes_to_another_version": [
     "Changes to another version",
@@ -301,7 +301,7 @@
   ],
   "if_this_version_does_not": [
     "If this version does not work here, the one before it can come back. What was written since is kept.",
-    "이 버전이 여기서 돌지 않으면 그 전 버전으로 되돌릴 수 있습니다. 그동안 쓴 내용은 남습니다."
+    "이 버전이 제대로 작동하지 않으면 이전 버전으로 되돌릴 수 있습니다. 업데이트 후에 저장한 내용은 그대로 남습니다."
   ],
   "in_programs_contract": [
     "In {programs_contract}",
@@ -973,7 +973,7 @@
   ],
   "this_lets_another_computer_try": [
     "This lets another computer try the new version first. {who} went first and is not back.",
-    "다른 컴퓨터가 먼저 새 버전을 돌려 봅니다. 먼저 간 {who, particle, 이/가} 돌아오지 않았습니다."
+    "먼저 업데이트한 {who, particle, 이/가} 다시 연결되지 않아 다른 컴퓨터에서 새 버전을 먼저 실행합니다."
   ],
   "this_may_be_older_than": [
     "This may be older than what runs here: the network that sent it does not say it ever released that on this channel. An older version may not read what a newer one wrote.",
@@ -1041,7 +1041,7 @@
   ],
   "this_takes_back_change_to": [
     "This takes back a change to {app} that is still to come.",
-    "아직 오지 않은 {app} 변경을 취소합니다."
+    "{app} 앱에 예정된 변경을 취소합니다."
   ],
   "this_text_was_changed_after": [
     "This text was changed after it was issued: the checksum is not of the lines under it.",
@@ -1049,11 +1049,11 @@
   ],
   "this_tries_version_once_more": [
     "This tries a version once more. {who} tried it and went back: {why}",
-    "이미 해 본 버전을 다시 시도합니다. {who, particle, 이/가} 돌려 보고 되돌아갔습니다: {why}"
+    "{who, particle, 이/가} 이전 버전으로 되돌린 업데이트를 다시 시도합니다. 되돌린 이유: {why}"
   ],
   "this_undoes_last_update_of": [
     "This undoes the last update of {app}: the version before it comes back.",
-    "{app}의 마지막 업데이트를 되돌려, 그 전 버전으로 돌아갑니다."
+    "{app} 앱을 마지막 업데이트 직전 버전으로 되돌립니다."
   ],
   "this_update_cannot_be_undone": [
     "This update cannot be undone: {because}.",
@@ -1089,11 +1089,11 @@
   ],
   "title_runs_already_and_needs": [
     "{title} runs already, and needs this to do its work.",
-    "{title, particle, 은/는} 이미 돌고 있고, 일하려면 이것이 필요합니다."
+    "{title, particle, 은/는} 이미 실행 중이지만 정상적으로 작동하려면 이 권한이 필요합니다."
   ],
   "title_runs_already_and_works": [
     "{title} runs already, and works without this.",
-    "{title, particle, 은/는} 이미 돌고 있고, 이것 없이도 작동합니다."
+    "{title, particle, 은/는} 이미 실행 중이며 이 권한 없이도 작동합니다."
   ],
   "titles_whose_own_settings_change": [
     "{titles}, whose own settings change too: whoever holds the name does that.",

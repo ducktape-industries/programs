@@ -96,6 +96,14 @@ impl Words {
         }
     }
 
+    pub fn title_as_sentence(&self) -> String {
+        let mut title = self.title.clone();
+        if !title.ends_with('?') {
+            title.push('.');
+        }
+        title
+    }
+
     pub fn follows(mut self, sentence: impl Into<String>) -> Words {
         self.follows.push(sentence.into());
         self

@@ -332,6 +332,9 @@ fn every_op_somebody_entrusts_stays_on_the_card_however_many_there_are() {
     });
     for language in &told.fields {
         let said = lines_of(language);
+        if language.label == "ko" {
+            assert!(said[1].starts_with("다음 작업만 허용합니다:"));
+        }
         for nth in 0..40 {
             let op = format!("squash merge {nth}");
             assert!(said[1].contains(&op), "{op}: {}", said[1]);

@@ -78,6 +78,21 @@ fn placing_a_program_asks_for_it_whom_it_answers_and_all_it_does_at_once() {
 }
 
 #[test]
+fn the_korean_command_grant_says_an_approved_command_can_run_again_without_asking() {
+    let op = Op::Place {
+        node: vec![7; 2],
+        program: "o/bell".into(),
+        does: vec![Capability::Command],
+        callers: Callers::Named(Vec::new()),
+    };
+    let korean = lines(&op)
+        .into_iter()
+        .find(|(language, _)| language == "ko");
+    let (_, card) = korean.unwrap();
+    assert!(card[1].contains("승인한 명령은 다시 묻지 않고 실행합니다."));
+}
+
+#[test]
 fn placing_a_program_the_old_way_names_whom_it_lets_in_too() {
     let op = |callers| Op::PlaceFor {
         node: vec![7; 2],

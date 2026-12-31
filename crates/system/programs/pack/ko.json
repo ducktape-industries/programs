@@ -1,23 +1,23 @@
 {
   "adds_the_app_title": [
     "Adds the app {title}",
-    "{title} 앱을 추가합니다"
+    "{title} 앱을 추가할까요?"
   ],
   "all_it_keeps_is_deleted": [
     "Everything it keeps here is deleted for good.",
-    "여기에 저장한 내용이 모두 영구히 지워집니다."
+    "이 앱에 저장된 데이터가 모두 삭제됩니다. 복구할 수 없습니다."
   ],
   "apps_change_to_other_versions": [
     "{apps} change to other versions",
-    "{apps, particle, 이/가} 다른 버전으로 바뀝니다"
+    "{apps, particle, 을/를} 다른 버전으로 변경할까요?"
   ],
   "back_from_to": [
     "{from} → {to}, an earlier version",
-    "{from} → {to}, 전에 돌던 버전"
+    "{from} → {to} (이전 버전)"
   ],
   "called_off": [
     "Called off",
-    "취소되는 변경"
+    "취소할 내용"
   ],
   "code_cannot_be_read": [
     "its code can't be read",
@@ -25,7 +25,7 @@
   ],
   "comes_after": [
     "Comes after",
-    "먼저 바뀔 앱"
+    "먼저 변경할 앱"
   ],
   "commit_of_repo": [
     "{commit} of {repo}",
@@ -33,7 +33,7 @@
   ],
   "from_the_start": [
     "from the start",
-    "처음부터"
+    "네트워크 생성 당시부터"
   ],
   "full_name": [
     "Full name",
@@ -41,59 +41,59 @@
   ],
   "hears_of_everything": [
     "told of everything done here",
-    "여기서 하는 모든 일을 전달받음"
+    "네트워크의 모든 활동을 전달받음"
   ],
   "holder_alone_adds_under": [
     "Only {holder} can add apps under {namespace}/ from now on",
-    "앞으로 {namespace}/ 아래에는 {holder}만 앱을 추가할 수 있습니다"
+    "{namespace}/ 아래에 앱을 추가할 권한을 {holder}에게만 줄까요?"
   ],
   "it_may_once_they_let_it": [
     "It can once whoever approves changes here lets it.",
-    "이 네트워크의 변경을 승인하는 사람이 허락하면 할 수 있습니다."
+    "네트워크 변경 권한이 있는 사람의 승인이 필요합니다."
   ],
   "it_stays_as_it_is_now": [
     "It stays as it is now.",
-    "앱은 지금 그대로 있습니다."
+    "앱은 현재 상태로 유지됩니다."
   ],
   "it_stays_if_one_before_it_cannot_change": [
     "It stays as it is if an app it comes after can't be changed.",
-    "먼저 바뀔 앱이 바뀌지 못하면 이 앱도 지금 그대로 있습니다."
+    "앞선 앱을 변경할 수 없으면 이 앱도 변경하지 않습니다."
   ],
   "n_apps_change_at_once": [
     "{n, plural, one {# app changes} other {# apps change}} at once",
-    "앱 {n}개가 한꺼번에 바뀝니다"
+    "앱 {n}개를 한 번에 변경할까요?"
   ],
   "n_other_changes_to_it_go_ahead": [
     "{n, plural, one {Another change to it still goes} other {# other changes to it still go}} ahead.",
-    "이 앱의 다른 변경 {n}개는 그대로 진행됩니다."
+    "이 앱에 예정된 다른 변경 {n}건은 그대로 진행됩니다."
   ],
   "new_at_version": [
     "new, {version}",
-    "새로 추가, {version}"
+    "새로 추가: {version}"
   ],
   "no_longer_hears": [
     "no longer told of everything done here",
-    "여기서 하는 일을 더는 전달받지 않음"
+    "네트워크 전체 활동 수신 중단"
   ],
   "no_record_of_it_here": [
     "no record of it here",
-    "여기서 돈 기록 없음"
+    "이 네트워크에서 실행한 기록 없음"
   ],
   "none_from_now_on": [
     "none from now on",
-    "앞으로 없음"
+    "없음"
   ],
   "off_with_all_it_keeps": [
     "taken off, and all it keeps is deleted",
-    "빠지고, 저장한 내용도 모두 지워짐"
+    "앱과 저장된 데이터 모두 삭제"
   ],
   "one_that_cannot_change_is_left_out": [
     "An app that can't be changed by then is left out with any that comes after it, and the rest change.",
-    "그때 바꿀 수 없는 앱과 그 앱 다음에 바뀔 앱은 빠지고 나머지만 바뀝니다."
+    "적용 시점에 변경할 수 없는 앱과 그 변경이 필요한 앱은 제외하고 나머지만 변경합니다."
   ],
   "ran_here_before_day_unknown": [
     "ran here before, day unknown",
-    "전에 돌던 버전, 날짜 기록 없음"
+    "이전 버전(적용일 알 수 없음)"
   ],
   "renamed_from_to": [
     "renamed from {from} to {to}",
@@ -105,7 +105,7 @@
   ],
   "runs_now": [
     "Runs now",
-    "지금 버전"
+    "현재 버전"
   ],
   "settings": [
     "Settings",
@@ -113,19 +113,19 @@
   ],
   "source_not_stated": [
     "source not stated",
-    "출처 없음"
+    "출처 미표기"
   ],
   "taken_off": [
     "taken off",
-    "빠짐"
+    "삭제"
   ],
   "takes_title_off": [
     "Takes {title} off this network",
-    "{title, particle, 을/를} 이 네트워크에서 뺍니다"
+    "이 네트워크에서 {title} 앱을 삭제할까요?"
   ],
   "the_change_to_title_is_called_off": [
     "The change to {title} is called off",
-    "{title} 변경을 취소합니다"
+    "{title} 앱에 예정된 변경을 취소할까요?"
   ],
   "the_group_n": [
     "group {n}",
@@ -133,47 +133,47 @@
   ],
   "they_change_and_pass_it_on": [
     "Whoever it belongs to can change it, take it off and pass it on.",
-    "주인은 앱을 바꾸거나 빼거나 다른 사람에게 넘길 수 있습니다."
+    "소유자는 앱을 수정하거나 삭제하고, 소유권을 넘길 수 있습니다."
   ],
   "they_change_too": [
     "change too",
-    "함께 바뀜"
+    "함께 변경"
   ],
   "they_come_with_it": [
     "come with it",
-    "함께 들어옴"
+    "함께 추가"
   ],
   "title_belongs_to_holder": [
     "{title} belongs to {holder} from now on",
-    "앞으로 {title, particle, 은/는} {holder}의 것입니다"
+    "{title} 앱의 소유권을 {holder}에게 넘길까요?"
   ],
   "title_changes_its_settings": [
     "{title} keeps its version, and its settings change",
-    "{title}의 버전은 그대로이고 설정이 바뀝니다"
+    "{title} 앱의 버전은 유지하고 설정만 변경할까요?"
   ],
   "title_changes_to_another_version": [
     "{title} changes to another version",
-    "{title, particle, 이/가} 다른 버전으로 바뀝니다"
+    "{title} 앱을 다른 버전으로 변경할까요?"
   ],
   "title_goes_back": [
     "{title} goes back to an earlier version",
-    "{title, particle, 이/가} 전에 돌던 버전으로 돌아갑니다"
+    "{title} 앱을 이전 버전으로 되돌릴까요?"
   ],
   "title_hears_of_everything": [
     "{title} is told of everything done on this network",
-    "{title, particle, 이/가} 이 네트워크에서 하는 모든 일을 전달받습니다"
+    "이 네트워크의 모든 활동을 {title} 앱에 전달할까요?"
   ],
   "title_is_renamed": [
     "{title} is renamed from {from} to {to}",
-    "{title}의 이름이 {from}에서 {to, particle, 으로/로} 바뀝니다"
+    "{title} 앱의 이름을 {from}에서 {to, particle, 으로/로} 바꿀까요?"
   ],
   "title_keeps_its_version": [
     "{title} keeps its version",
-    "{title}의 버전은 그대로입니다"
+    "{title} 앱은 현재 버전을 유지합니다"
   ],
   "title_no_longer_hears": [
     "{title} is no longer told of everything done on this network",
-    "{title, particle, 은/는} 이 네트워크에서 하는 일을 더는 전달받지 않습니다"
+    "{title} 앱에 네트워크 전체 활동을 전달하지 않도록 설정할까요?"
   ],
   "version": [
     "Version",
@@ -181,27 +181,27 @@
   ],
   "version_as_before": [
     "{version}, as before",
-    "{version}, 그대로"
+    "{version} (변경 없음)"
   ],
   "was_to_take_effect": [
     "Was to take effect",
-    "바뀌기로 한 때"
+    "원래 적용 예정 시점"
   ],
   "who_asks_to_update_every_app": [
     "{who} asks to change the version of every app here",
-    "{who, particle, 이/가} 여기 있는 모든 앱의 버전을 바꿀 수 있게 해 달라고 요청합니다"
+    "{who, particle, 이/가} 이 네트워크의 모든 앱을 업데이트할 권한을 요청합니다"
   ],
   "who_may_no_longer_update": [
     "{who} can no longer change the version of every app here",
-    "{who, particle, 은/는} 더는 여기 있는 모든 앱의 버전을 바꿀 수 없습니다"
+    "{who}의 전체 앱 업데이트 권한을 회수할까요?"
   ],
   "who_may_update_every_app": [
     "{who} can change the version of every app here from now on",
-    "{who, particle, 이/가} 앞으로 여기 있는 모든 앱의 버전을 바꿀 수 있습니다"
+    "{who}에게 이 네트워크의 모든 앱을 업데이트할 권한을 줄까요?"
   ],
   "whoever_approves_changes_here": [
     "whoever approves changes here",
-    "이 네트워크의 변경을 승인하는 사람"
+    "네트워크 승인 담당자"
   ],
   "whoever_has_a_key": [
     "whoever has one key",
@@ -209,6 +209,6 @@
   ],
   "would_run": [
     "Would run",
-    "바뀔 버전"
+    "적용할 버전"
   ]
 }

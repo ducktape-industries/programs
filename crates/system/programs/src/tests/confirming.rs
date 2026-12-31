@@ -96,7 +96,7 @@ fn an_earlier_version_is_called_that_with_the_day_it_came_and_its_commit() {
         ]
     );
     let korean = said(&store, &back, "ko");
-    assert_eq!(korean.title, "페이지가 전에 돌던 버전으로 돌아갑니다");
+    assert_eq!(korean.title, "페이지 앱을 이전 버전으로 되돌릴까요?");
 }
 
 #[test]
@@ -133,6 +133,9 @@ fn only_the_founding_says_from_the_start_and_an_unknown_day_is_said_to_be_that()
     assert_eq!(words.title, "Pages goes back to an earlier version");
     let unknown = ("Would run", "ran here before, day unknown, bbbbbbb");
     assert_eq!(rows(&words)[2], unknown);
+    let korean = said(&store, &now(set_with(APP, runs, 0)), "ko");
+    let prior = ("적용할 버전", "이전 버전(적용일 알 수 없음), bbbbbbb");
+    assert_eq!(rows(&korean)[2], prior);
     let founded = said(&store, &now(Change::Set(entry("boot", runs))), "en");
     let (label, runs_now) = rows(&founded)[1];
     assert_eq!(label, "Runs now");

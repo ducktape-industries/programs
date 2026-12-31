@@ -178,7 +178,7 @@ fn sets(ctx: &QueryCtx, account: AccountNumber, changes: &[Change]) -> Result<Ve
 
 /// What else is done in the same step, after what `words` say.
 fn then(words: Words, next: Words) -> Words {
-    let title = format!("{}.", next.title);
+    let title = next.title_as_sentence();
     let follows = std::iter::once(title).chain(next.follows);
     let words = follows.fold(words, Words::follows).facts(next.facts);
     match next.is_whole {

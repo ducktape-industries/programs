@@ -1,7 +1,7 @@
 {
   "it_can_do_what_has_no_words": [
     "It can do something this network has no words for yet.",
-    "이 네트워크가 아직 이름 붙이지 못한 일을 할 수 있습니다."
+    "이 네트워크에서 아직 설명을 제공하지 않는 권한도 부여됩니다."
   ],
   "it_can_keep_files_in_folder": [
     "It can keep files in a folder of its own.",
@@ -9,15 +9,15 @@
   ],
   "it_can_keep_keys_there": [
     "It can keep keys and sign-ins there, sealed.",
-    "키와 로그인 정보를 그 컴퓨터에 봉인해 보관할 수 있습니다."
+    "이 컴퓨터에 키와 로그인 정보를 암호화해 저장할 수 있습니다."
   ],
   "it_can_move_mouse_and_type": [
     "It can move the mouse and type.",
-    "마우스를 움직이고 키보드를 칠 수 있습니다."
+    "마우스와 키보드를 조작할 수 있습니다."
   ],
   "it_can_read_all_in_folder": [
     "It can also read everything in {folder}.",
-    "{folder} 안에 있는 것도 모두 읽을 수 있습니다."
+    "{folder} 안의 모든 파일도 읽을 수 있습니다."
   ],
   "it_can_run_any_command": [
     "It can run any command there, as you.",
@@ -29,7 +29,7 @@
   ],
   "it_can_see_what_other_apps_ask": [
     "It can see what each other app there asks of the computer, how often, and how long that takes.",
-    "거기서 실행 중인 다른 앱들이 컴퓨터에 무엇을 몇 번 부탁하고 얼마나 걸리는지 볼 수 있습니다."
+    "이 컴퓨터에서 실행 중인 다른 앱의 요청 내용과 횟수, 처리 시간을 볼 수 있습니다."
   ],
   "it_can_see_your_screen": [
     "It can see your screen.",
@@ -37,11 +37,11 @@
   ],
   "it_can_start_what_you_approve": [
     "It can start commands there that you approve one by one.",
-    "내가 하나씩 승인한 명령을 실행할 수 있습니다."
+    "본인이 개별 승인한 명령만 실행할 수 있습니다. 승인한 명령은 다시 묻지 않고 실행합니다."
   ],
   "it_can_talk_to_apps_there": [
     "It can talk to any app that runs there, such as an AI model or a database.",
-    "AI 모델이나 데이터베이스처럼 거기서 실행 중인 앱이면 무엇과도 통신할 수 있습니다."
+    "AI 모델이나 데이터베이스 등 이 컴퓨터에서 실행 중인 모든 앱과 통신할 수 있습니다."
   ],
   "it_can_use_internet": [
     "It can use the internet.",
@@ -49,75 +49,75 @@
   ],
   "it_can_use_internet_at_ports": [
     "It can use the internet (port {ports}) and send away what it reads. On a Mac, it can also reach that Mac and your home network at these ports, and other programs there can reach what it serves.",
-    "인터넷에 접속해(포트 {ports}) 읽은 내용을 밖으로 보낼 수 있습니다. Mac에서는 그 Mac과 집 네트워크의 같은 포트에도 접속할 수 있고, 그 Mac의 다른 프로그램도 이 명령에 접속할 수 있습니다."
+    "인터넷에 접속해 읽은 내용을 외부로 보낼 수 있습니다(포트: {ports}). Mac에서는 이 Mac과 홈 네트워크의 같은 포트에도 접속할 수 있습니다. 이 Mac의 다른 프로그램도 이 명령이 제공하는 서비스에 접속할 수 있습니다."
   ],
   "it_can_write_only_in_folder": [
     "It can write only in {folder}, and read that folder, its own files and the system's.",
-    "{folder} 안에만 쓸 수 있고, 그 폴더와 자기 파일, 시스템 파일만 읽을 수 있습니다."
+    "파일은 {folder} 안에만 쓸 수 있습니다. 이 폴더의 파일과 자체 파일, 시스템 파일만 읽을 수 있습니다."
   ],
   "it_cannot_use_internet": [
     "It can't use the internet. On a Mac, other programs there can reach what it serves.",
-    "인터넷에는 접속할 수 없습니다. Mac에서는 그 Mac의 다른 프로그램이 이 명령에 접속할 수 있습니다."
+    "인터넷에는 접속할 수 없습니다. Mac에서는 이 Mac의 다른 프로그램이 이 명령이 제공하는 서비스에 접속할 수 있습니다."
   ],
   "it_goes_for_every_program": [
     "This goes for every program on it, and for each you put there later.",
-    "지금 있는 모든 앱과 나중에 추가하는 앱에 다 적용됩니다."
+    "현재 설치된 앱과 앞으로 추가할 앱에 모두 적용됩니다."
   ],
   "let_everyone_use_a_program": [
     "Let everyone in this network use the program in slot {slot} of your computer?",
-    "이 네트워크의 모두가 내 컴퓨터의 {slot}번 자리에 있는 앱을 쓰게 할까요?"
+    "모든 네트워크 구성원에게 내 컴퓨터의 {slot}번 슬롯에 있는 앱을 공유할까요?"
   ],
   "let_everyone_use_computer": [
     "Let everyone in this network use your computer?",
-    "이 네트워크의 모두가 내 컴퓨터를 쓰게 할까요?"
+    "모든 네트워크 구성원이 내 컴퓨터를 사용하도록 허용할까요?"
   ],
   "let_everyone_use_program": [
     "Let everyone in this network use {program} on your computer?",
-    "이 네트워크의 모두가 내 컴퓨터에서 {program} 앱을 쓰게 할까요?"
+    "모든 네트워크 구성원이 내 컴퓨터에서 {program} 앱을 사용하도록 허용할까요?"
   ],
   "let_people_use_a_program": [
     "Let {people} use the program in slot {slot} of your computer?",
-    "{people} 계정이 내 컴퓨터의 {slot}번 자리에 있는 앱을 쓰게 할까요?"
+    "{people} 계정에 내 컴퓨터의 {slot}번 슬롯에 있는 앱을 공유할까요?"
   ],
   "let_people_use_program": [
     "Let {people} use {program} on your computer?",
-    "{people} 계정이 내 컴퓨터에서 {program} 앱을 쓰게 할까요?"
+    "{people} 계정이 내 컴퓨터에서 {program} 앱을 사용하도록 허용할까요?"
   ],
   "let_people_use_your_computers": [
     "Let {people}, and their agents, use every program that works for you on your computers?",
-    "{people} 계정과 그 에이전트가 내 컴퓨터에서 나를 위해 일하는 앱을 모두 쓰게 할까요?"
+    "내 컴퓨터에서 내 계정으로 사용하는 모든 앱을 {people} 계정과 그 에이전트에게 공유할까요?"
   ],
   "let_program_do_this": [
     "Let {program} do this on your computer?",
-    "내 컴퓨터에서 {program}에 이 일을 허용할까요?"
+    "{program} 앱에 내 컴퓨터에서 다음 작업을 허용할까요?"
   ],
   "let_program_start_this": [
     "Let {program} start this command on your computer?",
-    "내 컴퓨터에서 {program}에 이 명령의 실행을 허용할까요?"
+    "{program} 앱이 내 컴퓨터에서 이 명령을 실행하도록 허용할까요?"
   ],
   "let_the_network_put_programs": [
     "Let whoever runs this network put programs on your computer, for everyone to use?",
-    "이 네트워크를 운영하는 사람들이 내 컴퓨터에 앱을 올려 모두가 쓰게 할까요?"
+    "네트워크 운영자가 내 컴퓨터에 앱을 설치해 모든 구성원과 공유하도록 허용할까요?"
   ],
   "let_your_agents_use_program": [
     "Let your agents, and whoever you lent your computers to, use {program} on your computer?",
-    "내 에이전트와 내가 컴퓨터를 빌려준 계정이 내 컴퓨터에서 {program} 앱을 쓰게 할까요?"
+    "내 에이전트와 컴퓨터를 빌려준 상대가 내 컴퓨터에서 {program} 앱을 사용하도록 허용할까요?"
   ],
   "nothing_starts_yet": [
     "Nothing starts yet. The computer first tells which version it has, and you are asked once more for that one.",
-    "아직은 아무것도 실행되지 않습니다. 컴퓨터가 어떤 버전인지 먼저 알려 주면, 그 버전으로 한 번 더 묻습니다."
+    "지금은 실행되지 않습니다. 컴퓨터에서 버전을 확인한 뒤 해당 버전의 실행 승인을 다시 요청합니다."
   ],
   "only_this_version_starts": [
     "Only the version it has now starts. After an update you are asked again.",
-    "지금 있는 버전만 실행됩니다. 업데이트되면 다시 묻습니다."
+    "현재 버전만 실행됩니다. 업데이트 후에는 다시 승인을 요청합니다."
   ],
   "program_decides_for_you": [
     "It can do all this without asking you: {program} starts it and answers its questions.",
-    "나에게 묻지 않고 이 모든 일을 할 수 있습니다. 실행과 답변은 {program}에 맡깁니다."
+    "별도 승인 없이 이 모든 작업을 할 수 있습니다. {program} 앱이 명령을 실행하고 도중에 나오는 질문에도 답합니다."
   ],
   "put_program_there": [
     "Put {program} on your computer?",
-    "내 컴퓨터에서 {program} 앱을 켤까요?"
+    "내 컴퓨터에서 {program} 앱을 실행할까요?"
   ],
   "that_computer_is": [
     "The computer is {computer}.",
@@ -125,6 +125,6 @@
   ],
   "who_may_run_commands_can": [
     "Where one of them can run commands, everyone can have it run some.",
-    "그중 명령을 실행하는 앱이 있으면 누구나 그 앱으로 명령을 실행할 수 있습니다."
+    "명령을 실행할 수 있는 앱이 있다면 모든 구성원이 그 앱으로 명령을 실행할 수 있습니다."
   ]
 }

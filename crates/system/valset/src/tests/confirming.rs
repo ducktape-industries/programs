@@ -45,7 +45,8 @@ fn a_request_says_what_changes_then_who_has_to_approve_and_the_note() {
     assert_eq!(rows(&words), [("Note", NOTE)]);
     assert!(words.is_whole);
     let korean = said(&chain, &ask, ADA, "ko");
-    assert!(!korean.title.is_empty() && korean.title != title);
+    assert!(korean.title.ends_with('?'));
+    assert_eq!(rows(&korean), [("요청 내용", NOTE)]);
 }
 
 #[test]
@@ -64,6 +65,9 @@ fn a_vote_counts_itself_and_those_cast_before_it() {
         said(&chain, &asks_for(&motion), ADA, "en").follows,
         ["Nothing changes until you approve. The request comes to you next."]
     );
+    let korean = said(&chain, &asks_for(&motion), ADA, "ko");
+    let next = "확인하면 승인 요청이 옵니다. 직접 승인해야 적용됩니다.";
+    assert_eq!(korean.follows, [next]);
 }
 
 #[test]
@@ -120,11 +124,15 @@ fn an_app_that_a_vote_changes_says_how_long_after_the_approval() {
         op: abi::encode(&adds),
         with: Vec::new(),
     };
-    let words = said(&chain, &asks_for(&adds.motion()), ADA, "en");
+    let ask = asks_for(&adds.motion());
+    let words = said(&chain, &ask, ADA, "en");
     assert_eq!(words.title, "Adds the app pages");
     assert_eq!(rows(&words)[0], ("Full name", "acme/pages"));
     let when = ("Takes effect", "About a minute after the approval");
     assert!(rows(&words).contains(&when), "{words:?}");
+    let korean = said(&chain, &ask, ADA, "ko");
+    let when = ("적용 시점", "승인 후 약 1분 뒤");
+    assert!(rows(&korean).contains(&when), "{korean:?}");
 }
 
 #[test]
@@ -186,6 +194,16 @@ fn several_changes_stand_under_a_number_each() {
         ]
     );
     assert!(!words.is_whole);
+}
+
+#[test]
+fn a_question_in_a_batch_runs_straight_into_its_condition() {
+    let chain = beside_programs();
+    let parts = vec![sets(&chain, &[APP]), grant("shell", &[APP])];
+    let ask = asks_for(&Motion::Together(parts));
+    let korean = said(&chain, &ask, ADA, "ko");
+    let (_, grant) = rows(&korean)[2];
+    assert!(grant.contains("? acme/app"), "{grant}");
 }
 
 #[test]

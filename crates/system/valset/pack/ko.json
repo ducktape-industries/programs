@@ -1,23 +1,23 @@
 {
   "any_computer_can_join": [
     "Any computer can join this network from now on",
-    "앞으로 어떤 컴퓨터든 이 네트워크에 들어올 수 있습니다"
+    "어떤 컴퓨터든 초대 없이 이 네트워크에 참여할 수 있도록 허용할까요?"
   ],
   "anyone_can_read": [
     "Anyone at all can read this network from now on",
-    "앞으로 누구나 이 네트워크를 읽을 수 있습니다"
+    "누구나 이 네트워크의 내용을 볼 수 있도록 공개할까요?"
   ],
   "anyone_with_a_key_can_read": [
     "Anyone who signs with a key can read this network from now on, even with no account here",
-    "앞으로 키로 서명하면 여기에 계정이 없는 사람도 이 네트워크를 읽을 수 있습니다"
+    "계정이 없어도 키로 서명하면 이 네트워크의 내용을 볼 수 있도록 허용할까요?"
   ],
   "at_most_n_computers_can_be_here": [
     "{n, plural, one {At most # computer} other {At most # computers}} can be in this network",
-    "이 네트워크에 컴퓨터가 {n}대까지 들어올 수 있습니다"
+    "이 네트워크에 참여할 수 있는 컴퓨터 수를 최대 {n}대로 정할까요?"
   ],
   "changes_land_every_n_seconds": [
     "This network takes in changes every {n} s",
-    "이 네트워크가 {n}초마다 변경을 받아들입니다"
+    "네트워크에 변경 사항을 반영하는 주기를 {n}초로 바꿀까요?"
   ],
   "comes_for": [
     "Comes for",
@@ -29,23 +29,23 @@
   ],
   "computer_comes_to_keep_the_network": [
     "{computer} becomes one of the computers that keep this network",
-    "{computer, particle, 이/가} 네트워크를 지키는 컴퓨터가 됩니다"
+    "{computer, particle, 을/를} 네트워크 검증에 참여시킬까요?"
   ],
   "computer_no_longer_keeps_the_network": [
     "{computer} is no longer one of the computers that keep this network",
-    "{computer, particle, 은/는} 더 이상 네트워크를 지키는 컴퓨터가 아닙니다"
+    "{computer, particle, 을/를} 네트워크 검증에서 제외할까요?"
   ],
   "computers_join_by_invite_only": [
     "Computers join this network by invite only from now on",
-    "앞으로는 초대받은 컴퓨터만 이 네트워크에 들어올 수 있습니다"
+    "초대받은 컴퓨터만 이 네트워크에 참여할 수 있도록 제한할까요?"
   ],
   "each_restarts_by_itself": [
     "Each restarts by itself, and the network may pause for a moment. The version before can be brought back.",
-    "컴퓨터마다 저절로 다시 시작하고, 네트워크가 잠깐 멈출 수 있습니다. 전 버전으로 되돌릴 수 있습니다."
+    "각 컴퓨터에서 코어가 자동으로 다시 시작됩니다. 이때 네트워크가 잠시 멈출 수 있습니다. 이전 버전으로 되돌릴 수 있습니다."
   ],
   "every_computer_here_changes_its_core": [
     "Every computer here changes to another version of the network's core",
-    "모든 컴퓨터에서 네트워크 코어가 다른 버전으로 바뀝니다"
+    "모든 컴퓨터에서 네트워크 코어를 다른 버전으로 변경할까요?"
   ],
   "every_n_seconds": [
     "every {n} s",
@@ -53,27 +53,27 @@
   ],
   "how_much_work_it_takes_changes": [
     "How much work this network takes on at once changes",
-    "이 네트워크가 한 번에 맡는 일의 양이 바뀝니다"
+    "네트워크가 한 번에 처리할 수 있는 작업량을 변경할까요?"
   ],
   "it_does_once_it_has_caught_up": [
     "It does once it is on and has caught up. Until then the network runs as it does now.",
-    "컴퓨터가 켜져서 밀린 내용을 다 받으면 그렇게 됩니다. 그때까지 네트워크는 지금처럼 돌아갑니다."
+    "컴퓨터를 켜고 최신 기록을 모두 받으면 검증에 참여합니다. 그때까지는 기존 컴퓨터들이 계속 검증합니다."
   ],
   "it_needs_no_other_approval": [
     "It needs no other approval.",
-    "다른 승인은 필요 없습니다."
+    "추가 승인은 필요하지 않습니다."
   ],
   "it_stays_as_an_ordinary_computer": [
     "It stays in the network as an ordinary computer.",
-    "보통 컴퓨터로 네트워크에 남습니다."
+    "검증은 중단하지만 네트워크에는 계속 연결됩니다."
   ],
   "it_takes_any_amount_of_work": [
     "This network takes on any amount of work at once, with no limit",
-    "이 네트워크가 한 번에 맡는 일의 양에 한도가 없어집니다"
+    "네트워크가 한 번에 처리하는 작업량의 제한을 없앨까요?"
   ],
   "n_changes_are_made_together": [
     "{n, plural, one {# change is} other {# changes are}} made together",
-    "{n}가지가 함께 바뀝니다"
+    "변경 사항 {n}건을 한 번에 적용할까요?"
   ],
   "n_computers": [
     "{n, plural, one {# computer} other {# computers}}",
@@ -81,11 +81,11 @@
   ],
   "n_computers_keep_it_and_none_may_be_off": [
     "{n, plural, one {# computer keeps} other {# computers keep}} this network then, and it stops whenever one of them is off.",
-    "그러면 컴퓨터 {n}대가 네트워크를 지키고, 한 대라도 꺼져 있으면 네트워크가 멈춥니다."
+    "변경 후에는 컴퓨터 {n}대가 검증을 맡습니다. 한 대라도 꺼지면 네트워크가 멈춥니다."
   ],
   "n_computers_keep_it_and_one_may_be_off": [
     "{n, plural, one {# computer keeps} other {# computers keep}} this network then. It goes on with one of them off, until {spare, plural, one {# is} other {# are}} lost for good and taken out: then the {left} left all have to be on.",
-    "그러면 컴퓨터 {n}대가 네트워크를 지킵니다. 한 대가 꺼져 있어도 계속 돌아가지만, {spare}대를 영영 잃어 빼고 나면 남은 {left}대가 모두 켜져 있어야 합니다."
+    "변경 후에는 컴퓨터 {n}대가 검증을 맡습니다. 한 대가 꺼져도 네트워크는 계속 작동합니다. 다만 복구할 수 없는 컴퓨터 {spare}대를 제외하면 남은 {left}대는 모두 켜져 있어야 합니다."
   ],
   "n_megabytes": [
     "{n} MB",
@@ -93,79 +93,79 @@
   ],
   "note": [
     "Note",
-    "전하는 말"
+    "요청 내용"
   ],
   "now": [
     "Now",
-    "지금"
+    "현재"
   ],
   "one_that_cannot_be_made_is_left_out": [
     "One that can't be made by then is left out, and the rest are made.",
-    "그때 바꿀 수 없는 것은 빠지고 나머지만 바뀝니다."
+    "적용 시점에 변경할 수 없는 항목은 제외하고 나머지만 적용합니다."
   ],
   "only_if_these_change_too": [
     "It is done only if {apps} can be changed in the same request.",
-    "같은 요청에서 {apps, particle, 을/를} 바꿀 수 있을 때만 이루어집니다."
+    "{apps, particle, 을/를} 같은 요청에서 함께 변경할 수 있어야 적용됩니다."
   ],
   "only_people_here_can_read": [
     "Only people of this network can read it from now on",
-    "앞으로 이 네트워크에 있는 사람만 네트워크를 읽을 수 있습니다"
+    "네트워크 구성원만 내용을 볼 수 있도록 제한할까요?"
   ],
   "rules_never_go_back": [
     "This can't be undone. A computer still on an older version stops following the network until it is updated.",
-    "되돌릴 수 없습니다. 이전 버전을 쓰는 컴퓨터는 업데이트할 때까지 네트워크를 따라가지 못합니다."
+    "이 변경은 되돌릴 수 없습니다. 이전 버전을 쓰는 컴퓨터는 업데이트해야 네트워크와 다시 동기화됩니다."
   ],
   "runs_now": [
     "Runs now",
-    "지금 버전"
+    "현재 버전"
   ],
   "something_changes_in_program": [
     "Something changes in {program}",
-    "{program}에서 무언가가 바뀝니다"
+    "{program}에 변경 사항을 적용할까요?"
   ],
   "source_not_stated": [
     "source not stated",
-    "출처 없음"
+    "출처 미표기"
   ],
   "takes_computer_out_of_the_network": [
     "Takes {computer} out of this network",
-    "{computer, particle, 을/를} 이 네트워크에서 뺍니다"
+    "이 네트워크에서 {computer, particle, 을/를} 제외할까요?"
   ],
   "the_first_rules_are_put_on_record": [
     "The rules this network began with are put on record",
-    "네트워크가 시작할 때의 규칙을 기록에 남깁니다"
+    "네트워크를 만들 때 정한 규칙을 기록할까요?"
   ],
   "the_network_follows_other_rules": [
     "This network goes over to another version of its rules",
-    "이 네트워크의 규칙이 다른 버전으로 바뀝니다"
+    "네트워크 규칙을 다른 버전으로 변경할까요?"
   ],
   "the_web_app_changes": [
     "The web app changes to another version",
-    "웹 앱이 다른 버전으로 바뀝니다"
+    "웹 앱을 다른 버전으로 변경할까요?"
   ],
   "until_enough_of_names_approve": [
     "Nothing changes until enough of these approve: {names}.",
-    "{names} 가운데 충분한 사람이 승인하면 바뀝니다."
+    "다음 사람들의 승인이 필요한 수만큼 모여야 적용됩니다: {names}."
   ],
   "until_n_of_names_approve": [
     "Nothing changes until {n} of these {all} approve: {names}.",
-    "{names}, 이 {all}명 가운데 {n}명이 승인하면 바뀝니다."
+    "다음 {all}명 중 {n}명의 승인이 필요합니다: {names}."
   ],
   "until_names_approve": [
     "Nothing changes until {names} {n, plural, one {approves} other {approve}}.",
-    "{names}님이 승인하면 바뀝니다."
+    "{names}의 승인이 필요합니다."
   ],
   "until_whoever_approves_does": [
     "Nothing changes until whoever approves changes here does.",
-    "이 네트워크의 변경을 승인하는 사람이 승인하면 바뀝니다."
+    "네트워크 변경 권한이 있는 사람의 승인이 필요합니다."
   ],
   "until_you_approve": [
     "Nothing changes until you approve. The request comes to you next.",
-    "내가 승인하면 바뀝니다. 승인 요청은 이다음에 나에게 옵니다."
+    "확인하면 승인 요청이 옵니다. 직접 승인해야 적용됩니다."
   ],
   "updates_get_n_megabytes": [
     "New versions of apps can take {n} MB of memory while they are made ready",
-    "앱의 새 버전을 준비할 때 메모리를 {n} MB까지 쓸 수 있습니다"
+    "앱 업데이트를 준비할 때 쓸 수 있는 메모리를 최대 {n} MB로 정할까요?"
   ],
   "version_n": [
     "version {n}",
@@ -173,6 +173,6 @@
   ],
   "would_run": [
     "Would run",
-    "바뀔 버전"
+    "적용할 버전"
   ]
 }
