@@ -1,6 +1,15 @@
 # programs
 
-The ducktape program SDK, system programs and applications.
+The tools of a [Ducktape](https://github.com/ducktape-industries/ducktape) network and the SDK they are written with.
+Chat, pages, tasks, files and Git are each a WebAssembly program in this repository, beside the screen that the app
+draws for it, and so are the programs that keep a network's accounts and votes and run its agents.
+
+To write one yourself, start with
+[Build an app of your own](crates/system/programs/README.md#build-an-app-of-your-own). It takes you from a small working
+program to one of your own, tested on your computer, and needs a network only once you want to share it.
+
+Changes are made on Ducktape's own forge. The copy on GitHub follows its `main` and takes no pull requests or issues.
+
 The host and kernel ABI come from the revision pinned in `Cargo.toml`. Native consumers
 that link core alongside the SDK use that same revision so their ABI types agree.
 
