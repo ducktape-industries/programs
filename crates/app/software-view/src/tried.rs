@@ -79,8 +79,7 @@ async fn refused(host: &Host) -> Result<Vec<(String, Tried)>, Error> {
 
 /// Of two that tell of one try, programs' has the reason: it is the later, or the last of two as late.
 pub async fn read(host: &Host) -> Result<BTreeMap<String, Tried>, Error> {
-    let left_out = left_out(host).await?;
-    let refused = refused(host).await?;
+    let (left_out, refused) = futures::try_join!(left_out(host), refused(host))?;
     let mut tries: Vec<(String, Tried)> = left_out.into_iter().chain(refused).collect();
     tries.sort_by_key(|(_, tried)| tried.at);
     Ok(tries.into_iter().collect())

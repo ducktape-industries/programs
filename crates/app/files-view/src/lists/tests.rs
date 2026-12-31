@@ -150,6 +150,40 @@ fn a_path_whose_read_fails_is_titled_by_its_name_and_the_others_are_still_told()
 }
 
 #[test]
+fn many_pages_are_titled_as_soon_as_one() {
+    let waited = |pages: usize| {
+        let net = seeded();
+        let paths = (0..pages).map(|page| format!("shared/games/{page}.html"));
+        let paths: Vec<String> = paths.collect();
+        let puts = paths
+            .iter()
+            .map(|path| put(&net, &format!("/{path}"), &page("Robot")));
+        commit(&net, net.me(), "Ship the games", puts.collect());
+        let mut notifier = TestNotifier::<FilesLists>::new();
+        let host = notifier.host();
+        net.back(&host);
+        let sessions = host.stream::<HostSession>();
+        let title_asks = host.stream::<WatchTitleAsks>();
+        notifier.start();
+        sessions.send(net.session());
+        notifier.run_until_parked();
+        let before = notifier.ticks();
+        title_asks.send(TitleAsked::Open {
+            ask: 1,
+            items: paths,
+        });
+        notifier.run_until_parked();
+        assert_eq!(told(&host).len(), pages);
+        notifier.ticks() - before
+    };
+    assert_eq!(
+        waited(1),
+        waited(8),
+        "each page is read while the others answer"
+    );
+}
+
+#[test]
 fn a_path_nothing_stands_at_any_more_has_ended_and_a_place_files_lists_never_does() {
     const HARBOR: &str = "shared/harbor";
     let net = seeded();

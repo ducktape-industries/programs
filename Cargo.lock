@@ -9144,6 +9144,7 @@ dependencies = [
  "computers-view",
  "ducklink",
  "ed25519-dalek",
+ "futures",
  "halo-extension-model-contract",
  "halo-role",
  "identity-role",

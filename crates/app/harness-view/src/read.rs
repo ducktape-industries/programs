@@ -38,25 +38,8 @@ pub(crate) fn page(after: Option<Vec<u8>>) -> PageRequest {
     }
 }
 
-/// The agents a screen rests on, what each is called and how it is set up, and whose model asks go
-/// unanswered: read at once for all of them.
-#[derive(Clone, PartialEq)]
-pub(crate) struct Index {
-    pub agents: Vec<Seated>,
-    pub failing: Vec<Failing>,
-}
-
-#[derive(Clone, PartialEq)]
-pub(crate) struct Seated {
-    pub agent: u64,
-    pub name: String,
-    pub setup: ListedSetup,
-}
-
-impl Seated {
-    pub fn names_a_provider(&self) -> bool {
-        self.setup.configured.reached().is_some()
-    }
+pub(crate) fn names_a_provider(setup: &ListedSetup) -> bool {
+    setup.configured.reached().is_some()
 }
 
 #[derive(PartialEq)]
@@ -241,7 +224,8 @@ pub(crate) async fn rooms_named(
     Ok((found.items, found.next))
 }
 
-async fn setups(host: &Host, whom: Whom) -> Result<Vec<ListedSetup>, Error> {
+/// How each agent a screen rests on is set up.
+pub(crate) async fn setups(host: Host, whom: Whom) -> Result<Vec<ListedSetup>, Error> {
     let agent = match whom {
         Whom::Every => {
             let setups = host.query_all(|page| harness_contract::ask::Setups { page });
@@ -257,25 +241,25 @@ async fn setups(host: &Host, whom: Whom) -> Result<Vec<ListedSetup>, Error> {
     Ok(setup.map(ListedSetup::from).into_iter().collect())
 }
 
-pub(crate) async fn index(host: Host, rooms: Rooms, whom: Whom) -> Result<Index, Error> {
-    let (setups, failing) =
-        futures::try_join!(setups(&host, whom), crate::stats::failing_now(&host))?;
-    let failing = failing.into_iter();
+/// What each of these agents is called.
+pub(crate) async fn called(
+    host: Host,
+    agents: BTreeSet<u64>,
+) -> Result<BTreeMap<u64, String>, Error> {
+    let names = view::accounts::named(&host, agents.iter().copied()).await?;
+    let agents = agents.into_iter();
+    let called = agents.map(|agent| (agent, crate::words::name_alone(&names, agent)));
+    Ok(called.collect())
+}
+
+/// Whose model asks go unanswered, of the agents a screen rests on.
+pub(crate) async fn failing(host: Host, rooms: Rooms, whom: Whom) -> Result<Vec<Failing>, Error> {
+    let failing = crate::stats::failing_now(&host).await?.into_iter();
     let failing: Vec<Failing> = failing
         .filter(|failing| whom.holds(failing.agent))
         .collect();
-    let agents = setups.iter().map(|setup| setup.agent);
-    let names = view::accounts::named(&host, agents).await?;
     name_rooms(&host, &rooms, failing.iter().filter_map(Failing::place)).await?;
-    let agents = setups.into_iter().map(|setup| Seated {
-        agent: setup.agent,
-        name: crate::words::name_alone(&names, setup.agent),
-        setup,
-    });
-    Ok(Index {
-        agents: agents.collect(),
-        failing,
-    })
+    Ok(failing)
 }
 
 pub(crate) async fn model_ready(host: Host) -> Result<bool, Error> {

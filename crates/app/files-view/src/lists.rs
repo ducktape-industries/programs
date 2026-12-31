@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use files_contract::{BlobId, NodeRow};
+use futures::future::join_all;
 use view::Notifier;
 use view::file_preview::{Preview, Shows, of_bytes, of_name, text};
 use view::methods::{
@@ -216,9 +217,13 @@ async fn titles(
     known: Titles,
 ) -> Result<Titles, Error> {
     let (mut titles, mut open) = (BTreeMap::new(), Vec::new());
-    for item in asked {
+    let guarded = asked.into_iter().map(async |item| {
         let path = format!("/{item}");
-        let only_here = match Protection::at(&host, reader, &path, ROOT).await {
+        let protection = Protection::at(&host, reader, &path, ROOT).await;
+        (item, path, protection)
+    });
+    for (item, path, protection) in join_all(guarded).await {
+        let only_here = match protection {
             Ok(None) => {
                 open.push((item, path));
                 continue;
@@ -238,14 +243,16 @@ async fn titles(
     }
     let paths = open.iter().map(|(_, path)| path.clone()).collect();
     let entries = host.query(files_contract::ask::Entries { paths }).await?;
-    for ((item, path), entry) in open.into_iter().zip(entries) {
+    let read = open.into_iter().zip(entries);
+    let read = read.map(async |((item, path), entry)| {
         let known = known.get(&item).and_then(Option::as_ref);
         let titled = match entry {
             Some(entry) => Some(titled(&host, &path, entry.node, known).await),
             None => None,
         };
-        titles.insert(item, titled);
-    }
+        (item, titled)
+    });
+    titles.extend(join_all(read).await);
     Ok(titles)
 }
 

@@ -2,7 +2,7 @@
 //! the reader's computers, and who approves a change.
 use blobs_contract::storage::{Storage, Storages};
 use blobs_contract::{Contract as Blobs, Query as Asked, Reply as Told};
-use futures::future::try_join_all;
+use futures::future::{join_all, try_join_all};
 use halo_role::{Capability, Computer, Permitted, Which, ask, over_a_computer, unheld};
 use identity_role::Reference;
 use storage_words::{Form, Place, Query, Reply};
@@ -180,13 +180,14 @@ async fn kind(host: &Host, program: &str, mine: &[Own]) -> Result<Option<Kind>, 
 }
 
 async fn listed(host: &Host, storage: Storage, stopped: Option<String>) -> Listed {
-    let form = form(host, &storage.program).await.ok();
-    let place = place(host, &storage.program, &storage.node).await;
+    let form = form(host, &storage.program);
+    let place = place(host, &storage.program, &storage.node);
+    let (form, place) = futures::join!(form, place);
     Listed {
+        form: form.ok(),
+        place: place.ok().flatten(),
         storage,
         stopped,
-        form,
-        place: place.ok().flatten(),
     }
 }
 
@@ -203,12 +204,12 @@ pub(crate) async fn kept(host: Host, reader: Option<u64>) -> Result<Kept, Error>
     let kinds = titles
         .iter()
         .map(|(program, _)| kind(&host, program, &mine));
-    let kinds = try_join_all(kinds).await?;
-    let mut each = Vec::with_capacity(network.storages.len());
-    for (storage, standing) in network.listed() {
+    let each = network.listed().into_iter().map(|(storage, standing)| {
         let stopped = standing.and_then(|standing| standing.stopped);
-        each.push(listed(&host, storage, stopped).await);
-    }
+        listed(&host, storage, stopped)
+    });
+    let (kinds, each) = futures::join!(try_join_all(kinds), join_all(each));
+    let kinds = kinds?;
     let votes = voters.iter().filter_map(|voter| voter.votes);
     Ok(Kept {
         copies: network.copies,

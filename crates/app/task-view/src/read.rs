@@ -516,17 +516,18 @@ pub(crate) async fn read_task(host: &Host, task: u32) -> Result<Option<TaskRow>,
 }
 
 pub(crate) async fn read_head(host: Host, task: u32) -> Result<Option<Head>, Error> {
-    let Some(row) = read_task(&host, task).await? else {
-        return Ok(None);
-    };
-    let waits = every_wait(&host, std::slice::from_ref(&row)).await?;
-    let way = host.query(::task_contract::ask::Stages { task }).await?;
-    let way = way.and_then(|way| way.read()).unwrap_or_default();
+    let way = host.query(::task_contract::ask::Stages { task });
     let kept = host.query_all(|page| ::task_contract::ask::KeptOpen {
         tasks: vec![task],
         page,
     });
-    let kept = kept.await?.into_iter().next();
+    let (row, way, kept) = futures::try_join!(read_task(&host, task), way, kept)?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let waits = every_wait(&host, std::slice::from_ref(&row)).await?;
+    let way = way.and_then(|way| way.read()).unwrap_or_default();
+    let kept = kept.into_iter().next();
     let kept = kept.and_then(|(_, kept)| kept.read());
     Ok(Some(Head {
         id: row.id,

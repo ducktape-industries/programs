@@ -170,22 +170,21 @@ async fn linkable(
     typed: String,
 ) -> Result<Vec<(PageId, String)>, Error> {
     let nothing_typed = ::words::search_terms(&typed).is_empty();
-    let mut found = Vec::new();
-    for place in places {
+    let found = places.into_iter().map(async |place| {
         if nothing_typed {
             let list = PageRequest::default();
             let first = host.query(pages_contract::ask::Titles { place, list });
             let titled = first.await?.items.into_iter();
             let holds = |title: &str| title.to_lowercase().contains(&typed);
             let titled = titled.filter(|titled| holds(&titled.title));
-            found.extend(titled.map(|titled| (titled.page, titled.title)));
-            continue;
+            let titled = titled.map(|titled| (titled.page, titled.title));
+            return Ok::<Vec<_>, Error>(titled.collect());
         }
         let hits = self::found(host.clone(), place, typed.clone(), None).await?;
         let titled = hits.items.into_iter().filter(|hit| hit.in_title);
-        found.extend(titled.map(|hit| (hit.page.id, hit.title)));
-    }
-    Ok(found)
+        Ok(titled.map(|hit| (hit.page.id, hit.title)).collect())
+    });
+    Ok(futures::future::try_join_all(found).await?.concat())
 }
 
 impl Pages {

@@ -473,13 +473,9 @@ impl Huddle {
         let host = cx.host();
         let asked = id.clone();
         let open = async move {
-            let public = host
-                .query(huddle_contract::ask::PublicRoom { id: asked.clone() })
-                .await?;
-            let held = host
-                .query(huddle_contract::ask::HeldAt { call: asked })
-                .await?;
-            Ok::<_, Error>((public, held))
+            let public = host.query(huddle_contract::ask::PublicRoom { id: asked.clone() });
+            let held = host.query(huddle_contract::ask::HeldAt { call: asked });
+            Ok::<_, Error>((public.await?, held.await?))
         };
         let reading = cx.land(open, move |view, open, cx| {
             view.comes_to_rest(cx);

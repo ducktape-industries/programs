@@ -1,6 +1,7 @@
 //! What only the picked app's pane shows, read once it is picked: whose each name is that adding it
 //! would add, the part of it that runs on a node, whether its update can be undone, which roles it
 //! comes to take from every linked network, and the checksums its codes came with (README).
+use futures::future::try_join_all;
 use program::requires::StatedHalo;
 use program::schema::judge::NoWayBack;
 use releaser::Checksums;
@@ -51,32 +52,44 @@ async fn shown(host: &Host, reader: &Reader, shelf: &Shelf, app: &str) -> Result
         true => Vec::new(),
         false => adding::to_add(pack, app),
     };
-    let mut adds = Vec::new();
-    for each in &new {
-        adds.push((each.id.clone(), pack.whose(host, reader, each).await?));
-    }
+    let adds = new.iter().map(async |each| {
+        let whose = pack.whose(host, reader, each).await?;
+        Ok::<_, Error>((each.id.clone(), whose))
+    });
     let runs = pack.runs.get(app).map(|runs| runs.code.clone());
     let program = pack.offer(app).filter(|offer| !offer.view);
     let code = runs.or_else(|| program.map(|offer| offer.code.clone()));
-    let on_a_computer = match code {
-        Some(code) => on_a_computer(host, reader, app, &code).await?,
-        None => None,
+    let on_a_computer = async {
+        match code {
+            Some(code) => on_a_computer(host, reader, app, &code).await,
+            None => Ok(None),
+        }
     };
-    let mut codes = Codes::of(host);
-    let for_good = match pack.offer(app) {
-        Some(offer) => undo::is_for_good(&mut codes, pack, offer).await,
-        None => None,
+    let by_the_codes = async {
+        let mut codes = Codes::of(host);
+        let for_good = match pack.offer(app) {
+            Some(offer) => undo::is_for_good(&mut codes, pack, offer).await,
+            None => None,
+        };
+        let updates = pack.offer(app).filter(|_| new.is_empty());
+        let shown = updates.into_iter().chain(new.iter().copied());
+        let every_link = EveryLink::read(&mut codes, pack, shown).await;
+        (for_good, every_link.unwrap_or_default())
     };
-    let updates = pack.offer(app).filter(|_| new.is_empty());
-    let every_link = EveryLink::read(&mut codes, pack, updates.into_iter().chain(new)).await;
-    let every_link = every_link.unwrap_or_default();
-    Ok(Shown {
-        adds,
+    let (adds, on_a_computer, (for_good, every_link), undo, checksums) = futures::join!(
+        try_join_all(adds),
         on_a_computer,
-        undo: undo::shown(host, pack, app).await,
+        by_the_codes,
+        undo::shown(host, pack, app),
+        checksums(host, shelf, app)
+    );
+    Ok(Shown {
+        adds: adds?,
+        on_a_computer: on_a_computer?,
+        undo,
         for_good,
         every_link,
-        checksums: checksums(host, shelf, app).await,
+        checksums,
     })
 }
 

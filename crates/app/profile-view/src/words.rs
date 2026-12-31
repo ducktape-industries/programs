@@ -63,18 +63,16 @@ async fn has_now(
         own,
     } = wanted;
     let own_crate = of.first().cloned().unwrap_or_default();
-    let offered = standing
-        .query(ask::Languages {
-            of: own_crate,
-            name,
-        })
-        .await?;
+    let offered = standing.query(ask::Languages {
+        of: own_crate,
+        name,
+    });
     if languages.is_empty() {
-        return Ok((offered, Said::default()));
+        return Ok((offered.await?, Said::default()));
     }
     let screen = Screen { languages, own, of };
     let (spoken, lines) = network_says(standing, host, screen, before).await?;
-    Ok((offered, (Some(spoken), lines)))
+    Ok((offered.await?, (Some(spoken), lines)))
 }
 
 fn handed(spoken: &Spoken, lines: &[Lines]) -> Option<NetworkSaid> {

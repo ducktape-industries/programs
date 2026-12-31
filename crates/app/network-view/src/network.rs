@@ -123,7 +123,9 @@ async fn validators(host: &Host, reader: Option<u64>) -> Result<(Vec<Validator>,
     let keys = host.query(ask::Validators);
     let (keys, votes) = futures::try_join!(keys, voters::each(host))?;
     let votes = votes.unwrap_or_default();
-    let who = who::read_all(host, &keys).await?;
+    let who = who::read_all(host, &keys);
+    let voters = Voters::among(host, &votes, reader);
+    let (who, voters) = futures::try_join!(who, voters)?;
     let read = keys.into_iter().zip(who).map(|(key, who)| {
         let voter = votes.iter().find(|voter| voter.key == key);
         let votes = voter.and_then(|voter| voter.votes);
@@ -138,7 +140,6 @@ async fn validators(host: &Host, reader: Option<u64>) -> Result<(Vec<Validator>,
             validator.key.clone(),
         )
     });
-    let voters = Voters::among(host, &votes, reader).await?;
     Ok((validators, voters))
 }
 

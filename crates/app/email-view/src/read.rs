@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use email_contract::{ASKED, Mailbox, MailboxId, Name, PageRequest, Thread, ask};
 use email_sealed::{Contents, Keys};
-use futures::future::join_all;
+use futures::future::{join_all, try_join_all};
 use ownership_role::ask::GroupWith;
 use ownership_role::{WhichGroup, lists_any};
 use view::host::Page;
@@ -50,12 +50,10 @@ pub(crate) async fn named(host: Host, mailbox: MailboxId) -> Result<Option<Mailb
 
 /// The mailboxes of these addresses, without those no mailbox has.
 pub(crate) async fn at(host: Host, addresses: Vec<String>) -> Result<Vec<Mailbox>, Error> {
-    let mut found = Vec::new();
-    for address in addresses {
-        let at = host.query(ask::AtAddress { address }).await?;
-        found.extend(at.and_then(|mailbox| mailbox.read()));
-    }
-    Ok(found)
+    let addresses = addresses.into_iter();
+    let asked = addresses.map(|address| host.query(ask::AtAddress { address }));
+    let found = try_join_all(asked).await?.into_iter().flatten();
+    Ok(found.filter_map(|mailbox| mailbox.read()).collect())
 }
 
 /// How many threads of each of these mailboxes a reader has still to see.
@@ -64,13 +62,14 @@ pub(crate) async fn unread(
     reader: u64,
     mailboxes: Vec<MailboxId>,
 ) -> Result<BTreeMap<MailboxId, u64>, Error> {
-    let mut unread = BTreeMap::new();
-    for some in mailboxes.chunks(ASKED) {
+    let asked = mailboxes.chunks(ASKED).map(|some| {
         let mailboxes = some.to_vec();
-        let counts = host.query(ask::Unread { reader, mailboxes }).await?;
-        unread.extend(some.iter().copied().zip(counts));
-    }
-    Ok(unread)
+        host.query(ask::Unread { reader, mailboxes })
+    });
+    let counts = try_join_all(asked).await?;
+    let counted = mailboxes.chunks(ASKED).zip(counts);
+    let counted = counted.flat_map(|(some, counts)| some.iter().copied().zip(counts));
+    Ok(counted.collect())
 }
 
 pub(crate) async fn names(

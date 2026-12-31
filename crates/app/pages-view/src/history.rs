@@ -322,9 +322,10 @@ async fn seen(host: &Host, page: PageId, seq: u64) -> Result<bool, Error> {
 
 async fn unseen(host: &Host, account: u64, page: PageId) -> Result<BTreeSet<u64>, Error> {
     let cursor = pages_contract::ask::Cursor { account, page };
-    let through = host.query(cursor).await?;
+    let through = host.query(cursor);
     let list = PageRequest::default();
     let newest = host.query(pages_contract::ask::RunHeads { page, list });
+    let through = through.await?;
     let newest = newest.await?.items.into_iter();
     let others = newest.filter(|run| run.by != account);
     let after = others.filter(|run| run.to_seq > through);

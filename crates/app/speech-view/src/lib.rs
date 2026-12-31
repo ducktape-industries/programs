@@ -207,6 +207,7 @@ impl View for Voice {
 }
 
 async fn spent(host: Host, account: Option<u64>) -> Result<Spent, Error> {
+    let spent = host.query(speech_contract::ask::Spent);
     let manages = match account {
         Some(account) => {
             host.query(speech_contract::ask::Manages { account })
@@ -214,7 +215,7 @@ async fn spent(host: Host, account: Option<u64>) -> Result<Spent, Error> {
         }
         None => false,
     };
-    let spent = host.query(speech_contract::ask::Spent).await?;
+    let spent = spent.await?;
     Ok(Spent {
         manages,
         budget_cents: spent.budget_cents,

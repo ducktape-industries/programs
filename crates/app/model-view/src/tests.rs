@@ -2,6 +2,7 @@
 //! the usage model holds; the menu's rename sent as model's Label; and a login's name asked of
 //! the node holding it and opened for the account that added it.
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use abi::open::Open;
@@ -339,6 +340,31 @@ fn each_account_shows_its_name_its_standing_and_the_usage_model_holds() {
     assert!(!says("0% used"), "{shown:?}");
     assert!(cx.find("account-again-anthropic-claude-18-2").is_some());
     assert!(cx.find("account-again-anthropic-claude-18-1").is_none());
+}
+
+#[test]
+fn accounts_of_many_providers_are_read_as_soon_as_those_of_one() {
+    let waited = |providers: &[&str]| {
+        let accounts = providers.iter().map(|provider| {
+            let mut account = held("work", None, State::Ready);
+            account.account.provider = (*provider).to_owned();
+            account
+        });
+        let (cx, _) = seated(accounts.collect());
+        let asked = cx.host().requests::<Query<model::Model>>().into_iter();
+        let orders = asked.filter_map(|asked| match asked {
+            model::Query::Order { provider } => Some(provider),
+            _ => None,
+        });
+        let orders: BTreeSet<String> = orders.collect();
+        assert_eq!(orders.len(), providers.len(), "{orders:?}");
+        cx.reports().len()
+    };
+    assert_eq!(
+        waited(&["anthropic"]),
+        waited(&["anthropic", "google", "openai"]),
+        "each provider's order is asked while the others answer"
+    );
 }
 
 #[test]

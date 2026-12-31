@@ -234,14 +234,16 @@ async fn all_of(host: &Host, name: &str) -> Result<Option<UnderName>, Error> {
 
 /// All there is of each of `names`, in their order.
 pub async fn all_of_each(host: &Host, names: &[String]) -> Result<Vec<Option<UnderName>>, Error> {
-    let mut found = Vec::with_capacity(names.len());
-    for names in names.chunks(PAGE as usize) {
-        let asked = programs_role::ask::Names {
+    let asked = names.chunks(PAGE as usize).map(|names| {
+        host.query(programs_role::ask::Names {
             names: names.to_vec(),
             at_height: None,
-        };
-        let told = host.query(asked).await?;
-        found.extend(told.iter().map(|name| name.read()));
+        })
+    });
+    let asked: Vec<_> = asked.collect();
+    let mut found = Vec::with_capacity(names.len());
+    for told in asked {
+        found.extend(told.await?.iter().map(|name| name.read()));
     }
     Ok(found)
 }

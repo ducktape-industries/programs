@@ -30,6 +30,7 @@ seal = { path = "../../lib/seal" }
 abi.workspace = true
 ducklink = { workspace = true }
 borsh.workspace = true
+futures.workspace = true
 serde.workspace = true
 
 [build-dependencies]

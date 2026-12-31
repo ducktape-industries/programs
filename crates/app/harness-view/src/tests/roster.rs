@@ -94,6 +94,17 @@ fn the_list_asks_how_all_are_set_up_at_once_and_what_each_does_apart() {
 }
 
 #[test]
+fn what_each_agent_does_is_asked_while_their_names_are_still_to_come() {
+    let open = |cx: &mut TestAppContext| {
+        cx.host().never::<Query<Identity>>();
+        cx.open::<Agents>();
+    };
+    let (cx, _) = seated_in(TestAppContext::new(), helped_by(1), EDDY, open);
+    let asked = harness_asked(&cx);
+    assert_eq!(whose_doing(&asked), [SCOUT, ATLAS, HELPERS]);
+}
+
+#[test]
 fn a_page_of_one_agent_asks_and_hears_as_much_among_forty_as_among_three() {
     let costs = |more: u64| {
         let (mut cx, shared) = on_a_phone(helped_by(more));

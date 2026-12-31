@@ -4,13 +4,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use harness_contract::{AgentNow, Serving, ServingOf, WorkNow};
+use harness_contract::{AgentNow, ListedSetup, Serving, ServingOf, WorkNow};
 use view::prelude::*;
 use working_view::Doing;
 
 use crate::lately;
-use crate::read::{self, Card, Index, Rooms, Roster, Seated, Working};
+use crate::read::{self, Card, Rooms, Roster, Working, names_a_provider};
 use crate::slot::Slot;
+use crate::stats::Failing;
 
 /// Every agent, or the one a page is of once that is known.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,8 +45,12 @@ pub(crate) struct Roll {
     pub(crate) lately: lately::State,
     /// The newest head's time, which "ago" is counted from.
     pub(crate) now: u64,
-    index: Slot<Index>,
-    index_is_of: Whom,
+    /// The agents `read_of` names, and those of them whose model asks go unanswered.
+    setups: Slot<Vec<ListedSetup>>,
+    failing: Slot<Vec<Failing>>,
+    read_of: Whom,
+    called: Slot<BTreeMap<u64, String>>,
+    called_of: BTreeSet<u64>,
     doing: BTreeMap<u64, Slot<AgentNow>>,
     everyone_at_work: Slot<Vec<WorkNow>>,
     turns: Slot<BTreeMap<u64, Doing>>,
@@ -68,8 +73,11 @@ impl Roll {
             roster: Loadable::Idle,
             lately: lately::State::default(),
             now,
-            index: Slot::default(),
-            index_is_of: Whom::One(None),
+            setups: Slot::default(),
+            failing: Slot::default(),
+            read_of: Whom::One(None),
+            called: Slot::default(),
+            called_of: BTreeSet::new(),
             doing: BTreeMap::new(),
             everyone_at_work: Slot::default(),
             turns: Slot::default(),
@@ -116,34 +124,69 @@ impl Roll {
         }
         self.follow_the_work(cx);
         if self.rests_on.is_known() {
-            self.follow_index(cx);
+            self.follow_setups(cx);
+            self.follow_failing(cx);
             self.follow_agents(cx);
         }
     }
 
-    fn follow_index(&mut self, cx: &mut Context<Self>) {
-        let holds_them = self.index_is_of == Whom::Every || self.index_is_of == self.rests_on;
+    fn follow_setups(&mut self, cx: &mut Context<Self>) {
+        let holds_them = self.read_of == Whom::Every || self.read_of == self.rests_on;
         if !holds_them {
-            self.index = Slot::default();
-            self.index_is_of = self.rests_on;
+            self.setups = Slot::default();
+            self.failing = Slot::default();
+            self.read_of = self.rests_on;
         }
-        if self.index.stands() {
+        if self.setups.stands() {
             return;
         }
-        let (rooms, whom) = (self.rooms.clone(), self.index_is_of);
-        self.index.follows = Some(cx.keep(
-            move |_: &mut Self, reading| read::index(reading.host(), rooms.clone(), whom),
+        let whom = self.read_of;
+        self.setups.follows = Some(cx.keep(
+            move |_: &mut Self, reading| read::setups(reading.host(), whom),
             |roll, read, cx| {
-                roll.index.land(read);
+                roll.setups.land(read);
                 roll.follow_agents(cx);
             },
         ));
     }
 
-    fn seated(&self) -> Option<impl Iterator<Item = &Seated>> {
-        let index = self.index.read.as_ref();
-        let agents = index.filter(|_| self.rests_on.is_known())?.agents.iter();
-        Some(agents.filter(|seated| self.rests_on.holds(seated.agent)))
+    fn follow_failing(&mut self, cx: &mut Context<Self>) {
+        if self.failing.stands() {
+            return;
+        }
+        let (rooms, whom) = (self.rooms.clone(), self.read_of);
+        self.failing.follows = Some(cx.keep(
+            move |_: &mut Self, reading| read::failing(reading.host(), rooms.clone(), whom),
+            |roll, read, cx| {
+                if roll.failing.land(read) {
+                    roll.follow_serving(cx);
+                    roll.lay(cx);
+                }
+            },
+        ));
+    }
+
+    fn follow_names(&mut self, agents: &BTreeSet<u64>, cx: &mut Context<Self>) {
+        let is_asked = self.called.stands() && agents.is_subset(&self.called_of);
+        if is_asked || agents.is_empty() {
+            return;
+        }
+        let agents = agents.clone();
+        self.called_of = agents.clone();
+        self.called.follows = Some(cx.keep(
+            move |_: &mut Self, reading| read::called(reading.host(), agents.clone()),
+            |roll, read, cx| {
+                if roll.called.land(read) {
+                    roll.lay(cx);
+                }
+            },
+        ));
+    }
+
+    fn seated(&self) -> Option<impl Iterator<Item = &ListedSetup>> {
+        let setups = self.setups.read.as_ref();
+        let agents = setups.filter(|_| self.rests_on.is_known())?.iter();
+        Some(agents.filter(|setup| self.rests_on.holds(setup.agent)))
     }
 
     fn follow_agents(&mut self, cx: &mut Context<Self>) {
@@ -157,6 +200,7 @@ impl Roll {
             }
             Whom::One(one) => one.into_iter().collect(),
         };
+        self.follow_names(&agents, cx);
         for (agent, doing) in &mut self.doing {
             if !agents.contains(agent) {
                 doing.rest();
@@ -270,8 +314,8 @@ impl Roll {
     /// The conversations of an agent that are asked about each by itself, since one may go on where no
     /// new one begins, and the other way about: those that stopped, and, where nobody takes a new one,
     /// those at work.
-    fn asks_about(&self, seated: &Seated) -> BTreeSet<u64> {
-        if !seated.names_a_provider() {
+    fn asks_about(&self, seated: &ListedSetup) -> BTreeSet<u64> {
+        if !names_a_provider(seated) {
             return BTreeSet::new();
         }
         let anew = self.serving.get(&ServingOf::Agent(seated.agent));
@@ -280,7 +324,7 @@ impl Roll {
         let at_work = self.at_work().filter(|_| takes_no_new_one);
         let at_work = at_work.filter(|one| one.agent == seated.agent);
         let at_work = at_work.map(|one| one.conversation);
-        let failing = self.index.read.iter().flat_map(|index| &index.failing);
+        let failing = self.failing.read.iter().flatten();
         let stopped = failing.filter(|one| one.agent == seated.agent && !one.goes_on);
         let stopped = stopped.map(|one| one.error.thread);
         at_work.chain(stopped).collect()
@@ -288,7 +332,7 @@ impl Roll {
 
     fn follow_serving(&mut self, cx: &mut Context<Self>) {
         let seated = self.seated().into_iter().flatten();
-        let seated = seated.filter(|seated| seated.names_a_provider());
+        let seated = seated.filter(|seated| names_a_provider(seated));
         let turns = seated.flat_map(|seated| {
             let agent = seated.agent;
             let on = self.asks_about(seated).into_iter();
@@ -354,7 +398,8 @@ impl Roll {
         self.card(seated.find(|seated| seated.agent == agent)?)
     }
 
-    fn card(&self, seated: &Seated) -> Option<Rc<Card>> {
+    fn card(&self, seated: &ListedSetup) -> Option<Rc<Card>> {
+        let name = self.called.read.as_ref()?.get(&seated.agent)?;
         let now = self.doing.get(&seated.agent)?.read.as_ref()?;
         let at_work = self.everyone_at_work.read.as_ref()?.iter();
         let at_work = at_work.filter(|one| one.agent == seated.agent);
@@ -365,7 +410,7 @@ impl Roll {
                 does: does.and_then(|does| does.get(&one.conversation)).cloned(),
             }
         });
-        let serving = match seated.names_a_provider() {
+        let serving = match names_a_provider(seated) {
             true => {
                 let anew = self.serving.get(&ServingOf::Agent(seated.agent))?;
                 anew.read.clone()?
@@ -377,11 +422,11 @@ impl Roll {
             let on = self.serving.get(&ServingOf::Conversation(conversation))?;
             serving_in.extend(on.read.clone()?.map(|serving| (conversation, serving)));
         }
-        let failing = self.index.read.as_ref()?.failing.iter();
+        let failing = self.failing.read.as_ref()?.iter();
         let failing = failing.filter(|failing| failing.agent == seated.agent);
         Some(Rc::new(Card {
-            name: seated.name.clone(),
-            setup: seated.setup.clone(),
+            name: name.clone(),
+            setup: seated.clone(),
             last_time: now.last_time,
             newest: now.newest.clone(),
             asking: now.asking.clone(),
@@ -449,7 +494,9 @@ impl Roll {
         let doing = self.doing.values().map(|doing| &doing.refused);
         let serving = self.serving.values().map(|serving| &serving.refused);
         let of_all = [
-            &self.index.refused,
+            &self.setups.refused,
+            &self.failing.refused,
+            &self.called.refused,
             &self.everyone_at_work.refused,
             &self.model_ready.refused,
         ];

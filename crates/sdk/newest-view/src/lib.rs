@@ -212,11 +212,14 @@ async fn is_all_its_own(host: &Host, posted: &Posted, root: &Message) -> bool {
 }
 
 async fn done(host: &Host, at: &ducklink::Link, kind: String) -> Option<What> {
-    let title = of_link::<Named>(host, at).await?;
-    let stands = match is_told_by_how_it_stands(&kind) {
-        true => of_link::<Stands>(host, at).await,
-        false => None,
+    let stands = async {
+        match is_told_by_how_it_stands(&kind) {
+            true => of_link::<Stands>(host, at).await,
+            false => None,
+        }
     };
+    let (title, stands) = join(of_link::<Named>(host, at), stands).await;
+    let title = title?;
     Some(match stands {
         Some(Standing { stage, .. }) => What::Stands { stage, title },
         None if is_a_verb(&kind) => {

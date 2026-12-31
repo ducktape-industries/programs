@@ -60,17 +60,15 @@ impl TaskTitles {
 }
 
 async fn open_tasks(host: Host, limit: u64) -> Result<Vec<ListRow>, Error> {
-    let mut open = Vec::new();
-    for status in OPEN {
+    let found = OPEN.map(|status| {
         let page = PageRequest {
             after: None,
             limit: Some(limit),
         };
-        let found = host
-            .query(::task_contract::ask::NewestInStatus { status, page })
-            .await?;
-        open.extend(found.items);
-    }
+        host.query(::task_contract::ask::NewestInStatus { status, page })
+    });
+    let found = futures::future::try_join_all(found).await?.into_iter();
+    let mut open: Vec<_> = found.flat_map(|found| found.items).collect();
     open.sort_by_key(|task| std::cmp::Reverse(task.id));
     open.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
     let row = |task: ::task_contract::TaskRow| ListRow {

@@ -609,19 +609,26 @@ impl ToName {
 
 async fn named(host: &Host, chain: &str, about: &About, work: &ToName) -> Result<Named, Error> {
     let thread = work.conversation;
-    let topic = match about {
-        About::Resource(_) => host.query(harness_contract::ask::Topic { thread }).await?,
-        About::Conversation(_) => None,
+    let topic = async {
+        match about {
+            About::Resource(_) => host.query(harness_contract::ask::Topic { thread }).await,
+            About::Conversation(_) => Ok(None),
+        }
     };
-    let closed_at = match work.closed {
-        true => host.query(harness_contract::ask::Thread { thread }).await?,
-        false => None,
+    let closed_at = async {
+        match work.closed {
+            true => host.query(harness_contract::ask::Thread { thread }).await,
+            false => Ok(None),
+        }
     };
-    let opening = match (about, &work.place) {
-        (About::Resource(_), Some(place)) => Opening::of(host, &place.whole()).await?,
-        (About::Conversation(_), Some(place)) => Opening::of(host, place).await?,
-        (_, None) => None,
+    let opening = async {
+        match (about, &work.place) {
+            (About::Resource(_), Some(place)) => Opening::of(host, &place.whole()).await,
+            (About::Conversation(_), Some(place)) => Opening::of(host, place).await,
+            (_, None) => Ok(None),
+        }
     };
+    let (topic, closed_at, opening) = futures::try_join!(topic, closed_at, opening)?;
     let link = opening.as_ref().and_then(|opening| opening.link(chain));
     let title = opening.and_then(|opening| opening.title);
     Ok(Named {

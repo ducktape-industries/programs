@@ -34,10 +34,14 @@ pub(crate) async fn link_names(
     host: Host,
     links: BTreeSet<LinkId>,
 ) -> Result<BTreeMap<LinkId, String>, Error> {
-    let mut named = BTreeMap::new();
-    for link in links {
+    let asked = links.into_iter().map(|link| {
         let asked = crosspond_trait::ask::Link { link, role: None };
-        let linked = host.query(asked).await?;
+        (link, host.query(asked))
+    });
+    let asked: Vec<_> = asked.collect();
+    let mut named = BTreeMap::new();
+    for (link, linked) in asked {
+        let linked = linked.await?;
         named.extend(linked.and_then(|linked| Some((link, linked.called?))));
     }
     Ok(named)
@@ -69,13 +73,17 @@ impl Peers {
     }
 
     pub(crate) async fn names(self, host: Host) -> Result<Names, Error> {
+        let asked = self.afar.into_iter().map(|(link, account)| {
+            let asked = identity_role::ask::OfForeign { link, account };
+            ((link, account), host.query(asked))
+        });
+        let asked: Vec<_> = asked.collect();
         let mut peers = self.here;
         let mut issued = Vec::new();
-        for (link, account) in self.afar {
-            let asked = identity_role::ask::OfForeign { link, account };
-            let here = host.query(asked).await?;
+        for (afar, here) in asked {
+            let here = here.await?;
             peers.extend(here);
-            issued.push(((link, account), here));
+            issued.push((afar, here));
         }
         let mut names = view::accounts::named(&host, peers).await?;
         for (afar, here) in issued {

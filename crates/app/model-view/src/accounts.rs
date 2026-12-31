@@ -1,10 +1,11 @@
 //! What the network holds of model (`Served`): its accounts, each provider's in the order model asks
 //! them, the nodes that run it and the ways it offers; and the form that adds an account (`Adding`):
 //! what the person gives, sealed to the chosen node, made into an account on model's sign-in lane.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
 use computers_view::Door;
+use futures::future::try_join_all;
 use halo_role as halo;
 use model_contract::sign_in::{Answer, Begun, DRAWN, Given, Offered, Opening, SEALING};
 use ownership_role::{WhichGroup, WhichMembers};
@@ -497,16 +498,14 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
         needs.all(|need| slot.grants.contains(need))
     };
     let nodes: Vec<Vec<u8>> = slots.filter(holds).map(|slot| slot.node).collect();
-    let mut owners = BTreeMap::new();
-    for node in &nodes {
-        let listed = host.query(halo::ask::Node { key: node.clone() }).await?;
-        if let Some(owner) = listed.and_then(|listed| listed.owner) {
-            owners.insert(node.clone(), owner);
-        }
-    }
-    let ways = host
-        .query_all(|page| model_contract::ask::Ways { page })
-        .await?;
+    let listed = nodes.iter().map(|node| {
+        let node = node.clone();
+        let listed = host.query(halo::ask::Node { key: node.clone() });
+        async move { Ok::<_, Error>(listed.await?.and_then(|listed| Some((node, listed.owner?)))) }
+    });
+    let ways = host.query_all(|page| model_contract::ask::Ways { page });
+    let (owners, ways) = futures::try_join!(try_join_all(listed), ways)?;
+    let owners = owners.into_iter().flatten().collect();
     Ok(ModelNodes {
         nodes,
         owners,
@@ -541,10 +540,28 @@ pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
         Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Vec::new(),
         read => read?,
     };
-    let (limits, unreached) = match rows.is_empty() {
-        true => Default::default(),
-        false => (limits(&host).await?, unreached(&host).await?),
+    if rows.is_empty() {
+        return Ok(Held::default());
+    }
+    let providers: BTreeSet<String> = (rows.iter())
+        .map(|status| status.account.provider.clone())
+        .collect();
+    let order = providers.into_iter().map(|provider| {
+        let asked = model_contract::ask::Order {
+            provider: provider.clone(),
+        };
+        let order = host.query(asked);
+        async move { Ok::<_, Error>((provider, order.await?)) }
+    });
+    let orders = async {
+        match me {
+            Some(account) => orders(&host, account).await,
+            None => Ok(false),
+        }
     };
+    let (limits, unreached, order, orders) =
+        futures::try_join!(limits(&host), unreached(&host), try_join_all(order), orders)?;
+    let order: BTreeMap<String, Vec<String>> = order.into_iter().collect();
     let turns_at = rows.iter().filter_map(words::turns_at).min();
     let told = rows.into_iter().map(|status| {
         let named = (status.account.provider.clone(), status.account.name.clone());
@@ -553,14 +570,9 @@ pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
     let told: Vec<Told> = told.collect();
     let mut accounts = Vec::with_capacity(told.len());
     for same in told.chunk_by(|one, next| one.account.provider == next.account.provider) {
-        let provider = same[0].account.provider.clone();
-        let order = host.query(model_contract::ask::Order { provider }).await?;
-        accounts.extend(in_order(same.to_vec(), &order));
+        let order = &order[&same[0].account.provider];
+        accounts.extend(in_order(same.to_vec(), order));
     }
-    let orders = match me {
-        Some(account) if !accounts.is_empty() => orders(&host, account).await?,
-        _ => false,
-    };
     Ok(Held {
         accounts,
         orders,
