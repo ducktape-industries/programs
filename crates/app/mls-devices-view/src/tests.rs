@@ -9,6 +9,7 @@ use super::*;
 
 mod answers;
 mod closed;
+mod reading;
 
 const PRESS: &str = "key-press";
 const GOES_ON: &str = "key-goes-on";

@@ -62,21 +62,24 @@ impl Page<'_> {
             .items_start()
             .gap(design::space::XS)
             .p(design::space::BLOCK);
+        let lines = || div().flex().flex_col().gap(design::space::XXS);
         let said = |title: &'static str, detail: &'static str| {
             let title = design::heading("key-stands", title, 2, theme);
             let detail = div()
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(detail);
-            div()
-                .flex()
-                .flex_col()
-                .gap(design::space::XXS)
-                .child(title)
-                .child(detail)
+            lines().child(title).child(detail)
         };
         let stands = match &self.view.ended {
-            None => return block.child(design::quiet(say!(reading), theme)),
+            None => {
+                let fill = theme.surface_raised;
+                let title = placeholder::line(design::text::BODY, placeholder::TITLE, fill);
+                let detail = placeholder::line(ladder.secondary, placeholder::CAPTION, fill);
+                let shapes = lines().child(title).child(detail);
+                let reading = placeholder::region("key-checking", say!(reading), shapes);
+                return block.child(reading.w_full());
+            }
             Some(Ended::Unsupported) => {
                 let (title, detail) = (
                     say!(this_device_waits_for_your),
