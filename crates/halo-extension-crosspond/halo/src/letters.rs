@@ -664,8 +664,26 @@ impl Hold {
     }
 }
 
+/// A letter over a link that closed before its other end was known: a link there is paired with it, and
+/// what it says can be proven only once this end knows which.
+async fn asks_who_wrote(ctx: &Ctx, message: Message) -> Result<(), Error> {
+    message.done(ctx).await?;
+    let link = message.link;
+    let asks_already = placed::untold(ctx, &hosted::crosspond(ctx)?, link)?;
+    let nobody_to_ask = relays_of(ctx, link)?.is_empty();
+    match asks_already || nobody_to_ask {
+        true => Ok(()),
+        false => hosted::submit(ctx, &Op::End { link }).await,
+    }
+}
+
 pub(crate) async fn taking(ctx: &Ctx, mut message: Message, from: &[u8]) -> Result<(), Error> {
     let link = message.link;
+    let ours = our_link(ctx, link)?;
+    let closed_unpaired = ours.closed && ours.peer.is_none();
+    if closed_unpaired {
+        return asks_who_wrote(ctx, message).await;
+    }
     let readable = VERSIONS.contains(&message.version);
     let waits_on_no_one = readable && message.stream.waits_on_no_one();
     let mut hold = Hold::on(format!("served/{link}"));

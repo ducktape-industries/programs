@@ -536,6 +536,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "End what a closed link still holds".to_owned(),
             vec![link(id)],
         ),
+        Op::Unpaired { link: id } => (
+            "Keep that no link of another network is paired with a closed one".to_owned(),
+            vec![link(id)],
+        ),
         Op::BringCard { account, .. } => (
             "Bring linked networks an account's new card".to_owned(),
             vec![field("account", Value::Account(*account))],

@@ -54,7 +54,7 @@ fn open_pins_its_opened_row_for_the_other_end_to_prove() {
     };
     assert_eq!(opened, pinned);
     vote(&chain, &Op::Close { link }).unwrap();
-    assert_eq!(raw(&chain, &opened_key(link)), None);
+    assert_eq!(raw(&chain, &opened_key(link)), Some(row));
 }
 
 #[test]

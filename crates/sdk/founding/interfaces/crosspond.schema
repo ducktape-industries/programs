@@ -1875,6 +1875,11 @@
               "Op__OpenLike"
             ],
             [
+              128,
+              "Unpaired",
+              "Op__Unpaired"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -3304,6 +3309,21 @@
               [
                 "newest",
                 "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Unpaired",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
               ]
             ]
           }

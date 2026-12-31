@@ -106,7 +106,7 @@ fn verify(scheme: Scheme, key: &[u8], namespace: &[u8], message: &[u8], signatur
         && keyscheme::KeyScheme::Ed25519.verify(key, namespace, message, signature)
 }
 
-fn seated(id: NetworkId) -> MockChain {
+fn seated(id: NetworkId, seeds: &[u64]) -> MockChain {
     let roles: Roles = MockHost::roles()
         .iter()
         .map(|(role, program)| (role.to_owned(), program.clone()))
@@ -126,11 +126,13 @@ fn seated(id: NetworkId) -> MockChain {
     chain.seat::<Board>(BOARD);
     chain.seat::<crosspond_rig::halo::Halo>(role::HALO);
     let genesis = valset::Genesis {
-        validators: vec![valset::Member {
-            key: vec![1; 32],
-            address: None,
-            halo: String::new(),
-        }],
+        validators: (seat_keys(seeds).into_iter())
+            .map(|key| valset::Member {
+                key,
+                address: None,
+                halo: String::new(),
+            })
+            .collect(),
         member_cap: 8,
         queries: validators_role::QueryPolicy::Signed,
     };
@@ -252,6 +254,17 @@ impl Side {
         match self.ask(&Query::Link { link }) {
             Reply::Link(Some(row)) => row,
             other => panic!("no link {link}: {other:?}"),
+        }
+    }
+
+    fn untold(&self) -> Vec<LinkId> {
+        let asked = Query::Untold {
+            after: None,
+            limit: None,
+        };
+        match self.ask(&asked) {
+            Reply::Linked { links, .. } => links,
+            other => panic!("no untold links: {other:?}"),
         }
     }
 
@@ -736,10 +749,10 @@ impl Rig {
         let mut side = Side {
             name,
             id,
+            chain: seated(id, &seeds),
             seeds,
             key: Vec::new(),
             others: Vec::new(),
-            chain: seated(id),
             log,
             closed: State::default(),
             proven: 0,
@@ -1797,6 +1810,89 @@ fn both_ends_closing_at_once_fall_silent() {
         rig.wrote.clear();
         rig.rounds(2).await;
         assert!(rig.wrote.is_empty(), "{:.400?}", rig.wrote);
+    });
+}
+
+impl Rig {
+    /// A link HERE opened that has not heard yet of the one THERE opened back.
+    fn unheard(&self) -> [LinkId; 2] {
+        let here = self.links(HERE, THERE, None);
+        [here, self.links(THERE, HERE, Some(here))]
+    }
+
+    async fn both_end(&mut self, links: [LinkId; 2]) {
+        self.rounds(6).await;
+        for (side, other) in [(HERE, THERE), (THERE, HERE)] {
+            let link = self.sides[side].link(links[side]);
+            assert_eq!((link.closed, link.peer), (true, Some(links[other])));
+            assert!(self.sides[side].untold().is_empty());
+        }
+        self.stays_silent().await;
+        self.unrefused();
+    }
+}
+
+#[test]
+fn a_link_closed_by_either_end_or_both_before_the_first_heard_of_the_second_ends_at_both() {
+    for closes in [vec![HERE], vec![THERE], vec![HERE, THERE]] {
+        run(async move |mut rig: Rig| {
+            rig.settles().await;
+            let links = rig.unheard();
+            for side in closes {
+                rig.sides[side].vote(&Op::Close { link: links[side] });
+            }
+            rig.both_end(links).await;
+        });
+    }
+}
+
+#[test]
+fn a_closed_link_hears_of_an_other_end_that_was_not_proven_yet_as_it_asked() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        rig.waits.insert(THERE);
+        let links = rig.unheard();
+        rig.sides[HERE].vote(&Op::Close { link: links[HERE] });
+        rig.head(HERE).await;
+        assert_eq!(rig.sides[HERE].link(links[HERE]).peer, None);
+        let next = rig.sides[THERE].height + 1;
+        rig.close_at(THERE, next, 0).await;
+        rig.pump().await;
+        assert_eq!(rig.sides[HERE].link(links[HERE]).peer, Some(links[THERE]));
+        rig.waits.clear();
+        rig.both_end(links).await;
+    });
+}
+
+#[test]
+fn a_closed_link_paired_with_none_asks_no_more_until_a_letter_shows_that_one_is() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let here = rig.links(HERE, THERE, None);
+        rig.sides[HERE].vote(&Op::Close { link: here });
+        rig.rounds(2).await;
+        assert!(rig.sides[HERE].untold().is_empty());
+        rig.stays_silent().await;
+        let there = rig.links(THERE, HERE, Some(here));
+        rig.both_end([here, there]).await;
+    });
+}
+
+#[test]
+fn a_closed_link_whose_relays_were_taken_away_asks_nobody_whatever_letters_come() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let [here, there] = rig.unheard();
+        rig.sides[HERE].vote(&Op::Close { link: here });
+        rig.sides[HERE].vote(&Op::Relays {
+            link: here,
+            relays: Vec::new(),
+        });
+        rig.rounds(3).await;
+        let asks = |op: &&Op| matches!(op, Op::End { link } if *link == here);
+        assert_eq!(rig.sides[HERE].landed.iter().filter(asks).count(), 0);
+        assert!(rig.sides[HERE].untold().is_empty());
+        assert!(!rig.sides[THERE].link(there).closed);
     });
 }
 

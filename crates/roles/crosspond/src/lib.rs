@@ -100,10 +100,10 @@ pub enum Query {
         after: Option<LinkId>,
         limit: Option<u32>,
     } = 41,
-    /// The links closed here that the other network has not said it closed too. Whoever asks goes on where a
-    /// program has no such query.
+    /// The links closed here that the other network has not said it closed too, or never linked back to.
+    /// Whoever asks goes on where a program has no such query.
     #[ask(Reply::Linked { links: Vec<LinkId>, next: Option<LinkId> })]
-    #[tool_query(description = "The links closed here whose other network has not said that it closed too. While one is listed, a computer that runs crosspond has to stay up for that network to hear. One that is gone for good never answers: Link's refused says why it isn't reached, and the guide of whoever keeps the links how to stop telling it. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.", example = crate::examples::untold)]
+    #[tool_query(description = "The links closed here whose other network has not said yet that it closed too, or that it never linked back. While one is listed, a computer that runs crosspond has to stay up for that network to hear. One that is gone for good never answers: Link's refused says why it isn't reached, and the guide of whoever keeps the links how to stop telling it. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.", example = crate::examples::untold)]
     Untold {
         after: Option<LinkId>,
         limit: Option<u32>,

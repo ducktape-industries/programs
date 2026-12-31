@@ -52,3 +52,5 @@ only `013` loses nothing by it.
 only `014` loses nothing by it.
 `016` is `015` with `Op::OpenLike`, which a network runs only for itself: a link whose ends both know
 only `015` loses nothing by it.
+`017` is `016` with `Op::Unpaired`, which a network runs only for itself: a link whose ends both know
+only `016` loses nothing by it.

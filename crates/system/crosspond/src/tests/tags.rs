@@ -73,6 +73,7 @@ const LIVE_OPS: &[(&str, i64)] = &[
     ("Decide", 69),
     ("OpenDoor", 70),
     ("OpenLike", 71),
+    ("Unpaired", 128),
     ("ByTrait", 255),
 ];
 

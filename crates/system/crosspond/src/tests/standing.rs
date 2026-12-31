@@ -3,7 +3,7 @@
 use super::join::relay as relay_host;
 use super::*;
 use crate::placed::{unheard, written_this_epoch};
-use crate::state::{OPENED, REPORTED, TAKEN, WRITTEN_AT};
+use crate::state::{REPORTED, TAKEN};
 
 const LETTER: [u8; 32] = [7; 32];
 const HALO: u8 = 0x0f;
@@ -170,5 +170,4 @@ fn a_link_that_closes_keeps_nothing_of_the_letters_it_wrote() {
         let kept = state.keys().find(|key| key.starts_with(row.as_bytes()));
         assert_eq!(kept, None, "{row}");
     }
-    assert!(!state.contains_key(&WRITTEN_AT.key(&OPENED.key(&LINK))));
 }

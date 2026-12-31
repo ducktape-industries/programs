@@ -1,7 +1,8 @@
 //! Closing a link ends all it holds, a page a block by itself: each packet owed and each blob asked
 //! for is ended and its sender told, and the offers, cards and hearing waits go. That it closed is
 //! announced at the link's address, and told each program an earlier build let watch it. The closed
-//! row is proven to the other end, which closes its own end by it.
+//! row is proven to the other end, which closes its own end by it. A link closed before its other end
+//! was known is untold until that end is, or its relay answers that it holds none.
 //! `CloseAll` does so to every open link, one a block, booking itself until none is open.
 use ::program::{Error, ExecCtx, Reply as Wanted, code, wrong_state};
 use abi::Refusal;
@@ -12,8 +13,8 @@ use super::{
 };
 use crate::state::{
     AGAIN, ASKED, AWAITED, AWAY, CLOSED, DOOR, HEARING, JOINED, LinkRow, OFFERS, OPEN_TO, OPENED,
-    OUTBOX, PORTS, RECORDING, REPEATED, SAID_AWAY, STOOD, UNTOLD, UNWRITTEN, WATCHES, WRITTEN,
-    WRITTEN_AT, WROTE, written_now,
+    OUTBOX, PORTS, RECORDING, RELAYS, REPEATED, SAID_AWAY, STOOD, UNTOLD, UNWRITTEN, WATCHES,
+    WRITTEN, WRITTEN_AT, WROTE, written_now,
 };
 use crate::{LinkId, MAX_PAGE, Op, Status};
 
@@ -30,15 +31,34 @@ pub(super) fn closed_there(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     let row = link(ctx, id)?;
     if !row.closed {
         said_closed(ctx, id);
-        return shut(ctx, id, row);
+        shut(ctx, id, row)?;
     }
     tells_no_more(ctx, id)
 }
 
-/// The other end closed too, or it is gone for good and no relay of it is named to tell.
+/// The other end closed too, it holds no link paired with this one, or it is gone for good and no
+/// relay of it is named to tell.
 pub(super) fn tells_no_more(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     UNTOLD.remove(ctx, &id);
+    pairs_no_more(ctx, id);
     forget_letters(ctx, id)
+}
+
+pub(crate) fn unpaired(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
+    carriage::our_halo(ctx)?;
+    let row = link(ctx, id)?;
+    if !row.closed {
+        return Err(wrong_state(format!(
+            "link {id} to {} is open: its relay joins where the other end holds no link for it",
+            row.name
+        )));
+    }
+    if let Some(peer) = row.peer {
+        return Err(wrong_state(format!(
+            "link {id} is paired with the other end's link {peer}, which is told that it closed"
+        )));
+    }
+    tells_no_more(ctx, id)
 }
 
 pub(crate) fn close_all(ctx: &ExecCtx) -> Result<(), Error> {
@@ -65,6 +85,11 @@ fn said_closed(ctx: &ExecCtx, id: LinkId) {
     written_now(ctx, CLOSED.key(&id));
 }
 
+fn pairs_no_more(ctx: &ExecCtx, id: LinkId) {
+    OPENED.remove(ctx, &id);
+    WRITTEN_AT.remove(ctx, &OPENED.key(&id));
+}
+
 fn forget_letters(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     for (key, _) in WROTE.scan(ctx, WROTE.prefix_of(&id))? {
         WROTE.remove(ctx, &key);
@@ -82,8 +107,9 @@ pub(super) fn shut(ctx: &ExecCtx, id: LinkId, mut row: LinkRow) -> Result<(), Er
     row.closed = true;
     put_link(ctx, id, &row)?;
     OPEN_TO.remove(ctx, &(row.network, id));
-    OPENED.remove(ctx, &id);
-    WRITTEN_AT.remove(ctx, &OPENED.key(&id));
+    if row.peer.is_none() {
+        pairs_no_more(ctx, id);
+    }
     WRITTEN.remove(ctx, &id);
     STOOD.remove(ctx, &id);
     REPEATED.remove(ctx, &id);
@@ -99,6 +125,21 @@ pub(crate) fn watch(ctx: &ExecCtx, id: LinkId, port: String, told: Vec<u8>) -> R
     Ok(())
 }
 
+fn asks_or_tells(ctx: &ExecCtx, id: LinkId, peer: Option<LinkId>) -> Result<(), Error> {
+    let untold = match peer {
+        Some(_) => !CLOSED.has(ctx, &id),
+        None => (RELAYS.get(ctx, &id)?).is_some_and(|relays| !relays.is_empty()),
+    };
+    if !untold {
+        return Ok(());
+    }
+    if peer.is_some() {
+        said_closed(ctx, id);
+    }
+    UNTOLD.insert(ctx, &id);
+    Ok(())
+}
+
 pub(crate) fn end(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     let row = link(ctx, id)?;
     if !row.closed {
@@ -107,11 +148,7 @@ pub(crate) fn end(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
             row.name
         )));
     }
-    let told_by_us = row.peer.is_some() && !CLOSED.has(ctx, &id);
-    if told_by_us {
-        said_closed(ctx, id);
-        UNTOLD.insert(ctx, &id);
-    }
+    asks_or_tells(ctx, id, row.peer)?;
     JOINED.remove(ctx, &id);
     for (role, from) in PORTS.all(ctx)? {
         let open: Vec<LinkId> = from.iter().copied().filter(|from| *from != id).collect();

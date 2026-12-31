@@ -305,7 +305,11 @@ fn owed(ctx: &Ctx, link: LinkId) -> Result<Vec<u64>, Error> {
 }
 
 async fn opened(ctx: &Ctx, link: LinkId) -> Result<Option<Paired>, Error> {
-    let Some(row) = placed::opened(ctx, &hosted::crosspond(ctx)?, link)? else {
+    let crosspond = hosted::crosspond(ctx)?;
+    if let Some(written) = placed::written_at(ctx, &crosspond, &opened_key(link))? {
+        let _ = hosted::proves_from(ctx, written).await;
+    }
+    let Some(row) = placed::opened(ctx, &crosspond, link)? else {
         return Ok(None);
     };
     let opened = Sought::holding(opened_key(link), abi::encode(&row));
@@ -387,6 +391,7 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Stand { .. }
         | Op::Stuck { .. }
         | Op::End { .. }
+        | Op::Unpaired { .. }
         | Op::BringCard { .. }
         | Op::BringCards { .. }
         | Op::Later { .. }

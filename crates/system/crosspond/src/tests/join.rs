@@ -387,7 +387,7 @@ fn a_peer_link_joins_once_and_never_again_after_its_link_here_closes() {
     let again = refused(join(&chain, &built));
     assert!(again.contains("paired its link"), "{again}");
     vote(&chain, &Op::Close { link: LINK }).unwrap();
-    assert_eq!(raw(&chain, &opened_key(LINK)), None);
+    assert!(raw(&chain, &opened_key(LINK)).is_some());
     let closed = refused(join(&chain, &built));
     assert!(closed.contains("paired its link"), "{closed}");
     assert_eq!(link_of(&chain, LINK + 1), None);
@@ -454,7 +454,7 @@ fn only_the_vote_or_the_holder_sets_the_door() {
     vote(&chain, &open).unwrap();
 }
 
-fn confirming(chain: &MockChain, built: &Built) -> Result<Vec<u8>, Error> {
+pub(super) fn confirming(chain: &MockChain, built: &Built) -> Result<Vec<u8>, Error> {
     let confirm = Op::Confirm {
         link: LINK,
         peer: THERE_LINK,
@@ -464,7 +464,7 @@ fn confirming(chain: &MockChain, built: &Built) -> Result<Vec<u8>, Error> {
     submit(chain, STRANGER, &confirm)
 }
 
-fn confirmed(opened: Opened) -> Built {
+pub(super) fn confirmed(opened: Opened) -> Built {
     let epoch = Epoch {
         opened: Some(opened),
         ..Epoch::seated(&[1, 2, 3, 4], Vec::new())

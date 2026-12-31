@@ -642,6 +642,9 @@ pub enum Op {
         role: String,
         like: Vec<String>,
     } = 71,
+    Unpaired {
+        link: LinkId,
+    } = 128,
 }
 
 /// What a network decides about another by its id, whether a link to it is open or not yet.

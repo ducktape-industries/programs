@@ -427,6 +427,7 @@ impl Awaiting for Crosspond {
             Op::Stand { link } => crate::rules::standing::raise(&ctx, link),
             Op::Stuck { link, way, why } => crate::rules::carriage::stuck(&ctx, link, way, why),
             Op::End { link } => crate::rules::closing::end(&ctx, link),
+            Op::Unpaired { link } => crate::rules::closing::unpaired(&ctx, link),
             Op::Told { link, newest } => crate::rules::carriage::told(&ctx, link, newest),
             Op::Later { message } => crate::rules::later::later(&ctx, message),
             Op::Settle { message, result } => crate::rules::later::answer(&ctx, message, result),

@@ -27,7 +27,7 @@ pub const ENDS: &str = "\
     Settle at_once\nWatch at_once\nBringCard at_once\nBringCards at_once\n\
     Run at_once\nEnded at_once\nJoinFounded at_once\n\
     Wrote at_once\nReach later\nSeek at_once\nCloseAll at_once\nDecide at_once\nOpenDoor at_once\n\
-    OpenLike at_once\n";
+    OpenLike at_once\nUnpaired at_once\n";
 
 pub struct Ops;
 
@@ -618,6 +618,11 @@ impl Described for Ops {
                 "End",
                 "Upkeep that crosspond books by itself after a Close: ends the next page of what the link still held. Nobody has to send it; any account may. Refused wrong_state for an open link.",
                 Op::End { link: LINK },
+            ),
+            op(
+                "Unpaired",
+                "Relay work, only for a computer that carries this network's links (Hosts): the other network answered that no link of its own is paired with this one, which closed before its other end was known, so nobody there is left to tell and Untold lists it no more. Refused wrong_state for an open link and for one whose other end is known.",
+                Op::Unpaired { link: LINK },
             ),
             op(
                 "Told",

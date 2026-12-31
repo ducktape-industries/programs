@@ -578,7 +578,7 @@ pub(crate) fn confirm(
     header: Header,
     opened: StateProof,
 ) -> Result<(), Error> {
-    let mut row = open_link(ctx, id)?;
+    let mut row = link(ctx, id)?;
     if let Some(held) = row.peer {
         return Err(already_exists(format!(
             "link {id} is confirmed already, with the other end's link {held}"
@@ -601,6 +601,9 @@ pub(crate) fn confirm(
         trust(ctx, id, &mut row, checked);
     }
     put_link(ctx, id, &row)?;
+    if row.closed {
+        return closing::end(ctx, id);
+    }
     pin(ctx, id, &row)?;
     carriage::paired(ctx, id)
 }

@@ -1,5 +1,6 @@
-use super::join::relay;
+use super::join::{confirmed, confirming, relay};
 use super::*;
+use crate::state::WRITTEN_AT;
 
 fn sent(chain: &MockChain, text: &str) -> u64 {
     let send = Op::Send {
@@ -267,6 +268,11 @@ fn a_link_closed_here_is_untold_until_its_other_end_proves_it_closed() {
     let height = chain.env(PROGRAM).height;
     chain.at(height + 3, 0);
     let paired = vec![first, second];
+    let can_be_confirmed = |link| {
+        let row = opened_key(link);
+        [WRITTEN_AT.key(&row), row].map(|kept| raw(&chain, &kept).is_some())
+    };
+    assert_eq!(can_be_confirmed(first), [true, true]);
     assert_eq!(untold(&chain, None, None), (paired, None));
     assert_eq!(untold(&chain, None, Some(1)), (vec![first], Some(first)));
     assert_eq!(untold(&chain, Some(first), Some(1)), (vec![second], None));
@@ -283,6 +289,7 @@ fn a_link_closed_here_is_untold_until_its_other_end_proves_it_closed() {
     };
     submit(&chain, STRANGER, &there_too).unwrap();
     assert_eq!(untold(&chain, None, None), (vec![second], None));
+    assert_eq!(can_be_confirmed(first), [false, false]);
     spoken_for(&chain);
     let unreached = Op::Stuck {
         link: second,
@@ -298,4 +305,62 @@ fn a_link_closed_here_is_untold_until_its_other_end_proves_it_closed() {
     vote(&chain, &nobody_left).unwrap();
     assert_eq!(untold(&chain, None, None), (Vec::new(), None));
     assert_eq!(link_of(&chain, second).unwrap().refused, None);
+}
+
+fn closed_before_its_other_end_was_known(chain: &MockChain) {
+    vote(chain, &opening(&[1, 2, 3, 4], None)).unwrap();
+    let relays = Op::Relays {
+        link: LINK,
+        relays: joining_relays(),
+    };
+    vote(chain, &relays).unwrap();
+    close(chain);
+}
+
+#[test]
+fn a_link_closed_before_its_other_end_was_known_is_proven_closed_once_that_end_is() {
+    let chain = chain();
+    closed_before_its_other_end_was_known(&chain);
+    assert_eq!(untold(&chain, None, None), (vec![LINK], None));
+    assert_eq!(raw(&chain, &opened_key(LINK)), None, "nobody joins by it");
+    assert_eq!(raw(&chain, &crate::closed_key(LINK)), None);
+    confirming(&chain, &confirmed(opened_here(Some(LINK)))).unwrap();
+    let link = link_of(&chain, LINK).unwrap();
+    assert_eq!((link.closed, link.peer), (true, Some(THERE_LINK)));
+    assert!(raw(&chain, &crate::closed_key(LINK)).is_some());
+    assert_eq!(untold(&chain, None, None), (vec![LINK], None));
+}
+
+#[test]
+fn a_closed_link_no_other_is_paired_with_is_told_to_nobody_until_somebody_writes_over_it() {
+    let chain = chain();
+    spoken_for(&chain);
+    closed_before_its_other_end_was_known(&chain);
+    let unpaired = Op::Unpaired { link: LINK };
+    let end = Op::End { link: LINK };
+    let stranger = submit(&chain, STRANGER, &unpaired);
+    assert_eq!(code_of(stranger), code::UNAUTHORIZED);
+    submit(&chain, &[0x0f; 32], &unpaired).unwrap();
+    assert_eq!(untold(&chain, None, None), (Vec::new(), None));
+    submit(&chain, STRANGER, &end).unwrap();
+    assert_eq!(untold(&chain, None, None), (vec![LINK], None));
+    let nobody_to_ask = Op::Relays {
+        link: LINK,
+        relays: Vec::new(),
+    };
+    vote(&chain, &nobody_to_ask).unwrap();
+    submit(&chain, STRANGER, &end).unwrap();
+    assert_eq!(untold(&chain, None, None), (Vec::new(), None));
+}
+
+#[test]
+fn only_a_closed_link_whose_other_end_is_unknown_is_said_to_be_paired_with_none() {
+    let chain = chain();
+    spoken_for(&chain);
+    open(&chain, &[1, 2, 3, 4]);
+    let unpaired = || submit(&chain, &[0x0f; 32], &Op::Unpaired { link: LINK });
+    assert_eq!(code_of(unpaired()), code::WRONG_STATE);
+    close(&chain);
+    assert_eq!(code_of(unpaired()), code::WRONG_STATE);
+    assert_eq!(untold(&chain, None, None), (vec![LINK], None));
 }

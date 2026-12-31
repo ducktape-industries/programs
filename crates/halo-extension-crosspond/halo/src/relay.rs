@@ -1,7 +1,7 @@
 //! The near end: every link's relays and the coordinators they meet at kept on the lane, and for
 //! each link, once what moved it is provable and one run at a time until it owes nothing or can but
 //! wait for the other end, a letter of what that end lacks (`letters`); a link without a peer confirms
-//! or joins. Their proofs and ops.
+//! or joins, and one closed before it had a peer looks for it only to tell it so. Their proofs and ops.
 use std::pin::Pin;
 
 use abi::prove::{Change, Changes, Found, Prove};
@@ -331,10 +331,12 @@ pub(crate) async fn due_acks(
 }
 
 async fn confirm(ctx: &Ctx, link: LinkId, ours: &Link, relays: &[Relay]) -> Result<Went, Failed> {
-    if ours.closed {
+    let crosspond = hosted::crosspond(ctx)?;
+    let ended = ours.closed && !placed::untold(ctx, &crosspond, link)?;
+    if ended {
         return Ok(Went::Ended);
     }
-    let network = placed::home(ctx, &hosted::crosspond(ctx)?)?;
+    let network = placed::home(ctx, &crosspond)?;
     let pairing = Meta::Pairing {
         network,
         peer: link,
@@ -344,7 +346,10 @@ async fn confirm(ctx: &Ctx, link: LinkId, ours: &Link, relays: &[Relay]) -> Resu
         return Err(program::wrong_state(unnamed).into());
     };
     let settled = match pairings(ctx, &mut there).await {
-        Ok(paired) if paired.is_empty() => join(ctx, &mut there, network, link).await,
+        Ok(paired) if paired.is_empty() => match ours.closed {
+            true => (hosted::land(ctx, &Op::Unpaired { link }).await).map_err(Failed::from),
+            false => join(ctx, &mut there, network, link).await,
+        },
         Ok(paired) => confirmed(ctx, link, paired).await,
         Err(error) => Err(error.into()),
     };
