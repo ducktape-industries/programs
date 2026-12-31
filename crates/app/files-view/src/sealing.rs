@@ -678,20 +678,56 @@ pub(crate) fn seal_button(
 }
 const LAYOUTS: [Layout; 2] = [Layout::Company, Layout::Shared];
 
-pub(crate) fn badge(
-    view: &Files,
-    path: &str,
-    ladder: &Ladder,
-    theme: &Theme,
+pub(crate) fn folder_readers(
+    folder: &crate::state::Folder,
+    k: &crate::Kit,
 ) -> Option<Stateful<Div>> {
-    view.folder_at(path)?.sealed.as_ref()?;
-    Some(design::badge(
+    let seal = folder.sealed.as_ref()?;
+    Some(badge(
         "files/sealed",
-        say!(sealed),
-        ladder,
-        theme.accent,
-        theme.accent_soft,
+        seal,
+        say!(only_you_can_read_files),
+        k,
     ))
+}
+
+pub(crate) fn file_readers(file: &crate::state::Opened, k: &crate::Kit) -> Option<Stateful<Div>> {
+    file.file()?;
+    let seal = file.sealed.as_ref()?;
+    Some(badge(
+        "files/file-sealed",
+        seal,
+        say!(only_you_can_read_this_file),
+        k,
+    ))
+}
+
+fn badge(id: &'static str, seal: &Seal, personal: &'static str, k: &crate::Kit) -> Stateful<Div> {
+    let who = match (seal.shut(), seal.personal) {
+        (true, _) => None,
+        (false, true) => Some(personal),
+        (false, false) => Some(say!(read_or_recovery_access)),
+    };
+    let sealed = say!(sealed);
+    let said = design::heard(std::iter::once(sealed.to_owned()).chain(who.map(str::to_owned)));
+    let tag = design::badge(
+        format!("{id}/badge"),
+        sealed,
+        &k.ladder,
+        k.theme.accent,
+        k.theme.accent_soft,
+    );
+    div()
+        .id(id)
+        .px(space::BLOCK)
+        .pt(space::SM)
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .role(Aria::Group)
+        .aria_label(said)
+        .child(tag.flex_none())
+        .children(who.map(|text| design::quiet(text, &k.theme).flex_1().min_w_0()))
 }
 
 struct Card {

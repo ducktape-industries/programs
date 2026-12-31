@@ -29,11 +29,8 @@ pub(super) fn folder(
         false => takes_files(page, path, cx, k),
     };
     let page = match view.folder_at(path) {
-        Some(_) => page
-            .children(
-                crate::sealing::badge(view, path, &k.ladder, &k.theme)
-                    .map(|badge| div().px(space::BLOCK).pt(space::SM).flex().child(badge)),
-            )
+        Some(folder) => page
+            .children(crate::sealing::folder_readers(folder, k))
             .children(crate::sealing::boxed(view, path, cx, &k.ladder, &k.theme))
             .children(crate::searching::field(view, path, cx, &k.ladder, &k.theme))
             .children(actions(view, path, cx, k))

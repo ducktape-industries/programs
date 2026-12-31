@@ -58,6 +58,7 @@ fn over(view: &Files, path: &str, cx: Cx, k: &Kit) -> Div {
         .flex()
         .flex_col()
         .children(path_to_copy(view, path, cx, k))
+        .children(file.and_then(|file| crate::sealing::file_readers(file, k)))
         .children(crate::outside::line(view, cx, k))
         .children(crate::policies::row(view, path, cx, &k.ladder, &k.theme))
         .children(refusal.map(|why| refused("files-file", why, cx, k)));

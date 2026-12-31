@@ -21,6 +21,11 @@ folders this device is a member of. See the [files contract](../files/README.md)
   folder, never open here: their page says what they are (`Stands::Settings`, `Stands::Anothers`).
   In its parent's list each is said to be sealed (`Folder::seen`, from `SealedTo`), never counted, and
   offers no rename or delete, which files refuses for a sealed folder.
+- **The seal says who can read, not the edit row.** Each pane uses its own answer, `Folder` or
+  `Opened`, including below a seal. Only an open personal folder or a file actually opened under its
+  seal can say only you: `Protection::Account` is personal too but never opens here. A shut folder
+  keeps its status card. A group seal explains read and recovery access, not a list of current devices;
+  audit alone gives no file contents. The badge and explanation have one spoken label.
 - **The snapshot holds no listing and no file.** The app writes a leaving pane's snapshot to disk
   as it is. `Files` serializes its pages, the reader and the snapshot opened from the history, and
   each page is cut to the part of its path known to lie in the open: a page inside a sealed folder

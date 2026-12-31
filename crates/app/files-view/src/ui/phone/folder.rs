@@ -10,13 +10,9 @@ use crate::state::{Folder, entry_glyph, name_of};
 pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let body = div().flex().flex_col().children(rows(view, path, cx, k));
     let policy = crate::policies::row(view, path, cx, &k.ladder, &k.theme);
-    let badge = crate::sealing::badge(view, path, &k.ladder, &k.theme).map(|badge| {
-        div()
-            .px(design::space::BLOCK)
-            .pt(design::space::SM)
-            .flex()
-            .child(badge)
-    });
+    let badge = view
+        .folder_at(path)
+        .and_then(|folder| crate::sealing::folder_readers(folder, k));
     let stands = crate::sealing::boxed(view, path, cx, &k.ladder, &k.theme);
     let search = crate::searching::field(view, path, cx, &k.ladder, &k.theme)
         .map(|search| search.px(design::space::BLOCK));

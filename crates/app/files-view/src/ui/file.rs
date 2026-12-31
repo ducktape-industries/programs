@@ -147,6 +147,7 @@ fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let under = facts(view, file, &entry.node);
     let shown_as = shown_as(view, file, cx, k);
     page.child(title("files-file-title", name_of(path), Some(under), k))
+        .children(crate::sealing::file_readers(file, k))
         .children(read_again(view, cx, k))
         .children(actions(view, path, cx, k))
         .children(crate::outside::line(view, cx, k))

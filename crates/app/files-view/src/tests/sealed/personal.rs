@@ -63,6 +63,13 @@ fn opening_files_founds_the_personal_folder_and_its_files_read_back_sealed() {
     };
     assert_eq!(state.folder, "/home/dev/Personal");
     open(&mut laptop);
+    laptop.simulate_resize(1440., 900.);
+    laptop.run_until_parked();
+    says_who_reads(
+        &laptop,
+        "files/sealed",
+        "Only you can read the files in this folder.",
+    );
     assert!(
         laptop.find("files/begin/new-file").is_some(),
         "the founding device writes in its folder: {:?} {:?}",
@@ -79,6 +86,58 @@ fn opening_files_founds_the_personal_folder_and_its_files_read_back_sealed() {
     assert!(!format!("{:?}", entries[0]).contains("harbor"));
     press(&mut laptop, "files/entry/harbor.txt");
     assert!(laptop.has_text("kingfisher"), "{:?}", laptop.texts());
+    says_who_reads(&laptop, "files/sealed", say!(only_you_can_read_files));
+    says_who_reads(&laptop, "files/file-sealed", "Only you can read this file.");
+    laptop.simulate_resize(470., 800.);
+    laptop.run_until_parked();
+    assert!(laptop.find("files/sealed").is_none());
+    says_who_reads(
+        &laptop,
+        "files/file-sealed",
+        say!(only_you_can_read_this_file),
+    );
+}
+
+#[test]
+fn a_phone_says_who_reads_inside_a_personal_seal_but_not_outside_it() {
+    use crate::tests::desktop::{answers_held_reads, holds_reads};
+
+    let net = seeded();
+    net.host(files::PROGRAM).borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
+    let mut cx = rigged(&net);
+    open(&mut cx);
+    press(&mut cx, "files/begin/new-folder");
+    cx.simulate_input("files/write/name", "letters");
+    press(&mut cx, "files/write/submit");
+    press(&mut cx, "files/entry/letters");
+    write(&mut cx, "note.txt", "kingfisher");
+    let routes = cx.host().stream::<view::methods::HostRoute>();
+    routes.send("home/dev".into());
+    cx.simulate_resize(390., 844.);
+    cx.simulate_touch(true);
+    cx.simulate_locale(&["ko-KR"]);
+    cx.run_until_parked();
+    assert!(cx.find("files/sealed").is_none());
+    holds_reads(&cx);
+    press(&mut cx, "files/entry/Personal");
+    assert!(cx.find("files/sealed").is_none());
+    answers_held_reads(&mut cx, &net);
+    let folder = "이 폴더 안의 파일은 나만 읽을 수 있습니다.";
+    says_who_reads(&cx, "files/sealed", folder);
+    let before = asked_of_files(&cx).len();
+    press(&mut cx, "files/entry/letters");
+    says_who_reads(&cx, "files/sealed", folder);
+    press(&mut cx, "files/entry/note.txt");
+    assert!(cx.find("files/sealed").is_none());
+    says_who_reads(&cx, "files/file-sealed", "이 파일은 나만 읽을 수 있습니다.");
+    let asked = asked_of_files(&cx);
+    for private in ["letters", "note.txt", "kingfisher"] {
+        assert!(!asked[before..].contains(private));
+    }
+    routes.send("home/dev/notes.txt".into());
+    cx.run_until_parked();
+    assert!(cx.has_text("notes.txt"), "{:?}", cx.texts());
+    assert!(cx.find("files/file-sealed").is_none());
 }
 
 fn folder(net: &Network) -> files::delivery::State {
@@ -122,6 +181,7 @@ fn at_a_lost_folder(net: &Network) -> (TestAppContext, TestAppContext) {
 fn a_personal_folder_no_device_can_open_is_kept_at_a_press_beside_a_new_one() {
     let net = seeded();
     let (mut lost, mut laptop) = at_a_lost_folder(&net);
+    assert!(!laptop.has_text(say!(only_you_can_read_files)));
     assert_eq!(folder(&net).folder, "/home/dev/Personal");
     press(&mut laptop, "files/sealed/act");
     assert_eq!(folder(&net).folder, "/home/dev/Personal-2");
@@ -142,6 +202,7 @@ fn a_personal_folder_no_device_can_open_is_kept_at_a_press_beside_a_new_one() {
         lost.texts()
     );
     assert!(lost.has_text("harbor.txt"), "{:?}", lost.texts());
+    says_who_reads(&lost, "files/sealed", say!(only_you_can_read_files));
     assert!(!lost.has_text("heron.txt"), "{:?}", lost.texts());
 
     let mut third = rigged(&net);
@@ -268,6 +329,7 @@ fn a_folder_an_app_keeps_settings_in_is_listed_as_sealed_and_says_what_it_is() {
     assert!(said.contains(say!(sealed)), "{said}");
     assert!(!said.contains("item"), "{said}");
     press(&mut laptop, "files/entry/Personal-sidebar");
+    assert!(!laptop.has_text(say!(only_you_can_read_files)));
     assert!(
         laptop.has_text(say!(app_keeps_your_settings_here)),
         "{:?}",
@@ -285,6 +347,7 @@ fn a_folder_an_app_keeps_settings_in_is_listed_as_sealed_and_says_what_it_is() {
         ..net.session()
     });
     laptop.run_until_parked();
+    assert!(!laptop.has_text(say!(only_you_can_read_files)));
     assert!(
         laptop.has_text(say!(sealed_for_someones_own_devices)),
         "{:?}",

@@ -80,6 +80,13 @@ fn press(cx: &mut TestAppContext, id: &str) {
     cx.run_until_parked();
 }
 
+fn says_who_reads(cx: &TestAppContext, id: &str, sentence: &str) {
+    assert!(cx.has_text(sentence), "{:?}", cx.texts());
+    let row = cx.interactivity(id);
+    let label = row.aria.label.as_deref().unwrap();
+    assert!(label.ends_with(sentence.trim_end_matches('.')), "{label}");
+}
+
 fn listed(net: &Network, path: &str) -> Vec<files::EntryInfo> {
     let asked = Query::List {
         path: path.into(),
@@ -125,6 +132,8 @@ fn a_folder_sealed_at_a_press_holds_only_envelopes_that_another_readers_device_o
     );
     assert_eq!(state.group.leaves.iter().flatten().count(), 2);
     assert!(cx.has_text(say!(sealed)), "{:?}", cx.texts());
+    says_who_reads(&cx, "files/sealed", say!(read_or_recovery_access));
+    assert!(!cx.has_text(say!(only_you_can_read_files)));
 
     press(&mut cx, "files/begin/new-file");
     cx.simulate_input("files/write/name", "budget.md");
@@ -341,6 +350,8 @@ fn one_file_of_a_sealed_folder_is_found_without_listing_the_folder() {
     press(&mut cx, "files/entry/plan.md");
     assert!(shows(&cx, "Q1: 9k"), "{:?}", cx.texts());
     assert_eq!(listings(&cx), before, "its own entry was asked, alone");
+    says_who_reads(&cx, "files/file-sealed", say!(read_or_recovery_access));
+    assert!(!cx.has_text(say!(only_you_can_read_this_file)));
 }
 
 const FULL: &str = "the ledger is full";
@@ -702,6 +713,7 @@ fn a_sealed_folder_searches_its_names_and_text_on_this_device_and_opens_what_it_
     press(&mut cx, &format!("files/seal/audit/{read}"));
     press(&mut cx, "files/seal/layout/shared");
     press(&mut cx, "files/seal/seal");
+    says_who_reads(&cx, "files/sealed", say!(read_or_recovery_access));
     for (name, text) in [
         ("budget.md", "Q4: 12k"),
         ("notes.md", "the budget review moved"),
