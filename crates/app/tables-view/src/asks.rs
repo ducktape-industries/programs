@@ -35,6 +35,8 @@ pub(crate) enum Drawing {
     Board,
     /// On the days of a month, each where this column of dates says.
     Calendar(u32),
+    /// Not one by one, but as the screen says that this change of the table wrote.
+    Screen(u64),
 }
 
 /// What a saved view keeps.
@@ -76,6 +78,7 @@ impl Way {
         let drawn = match view.drawn.read() {
             Some(Drawn::Board) if group.is_some() => Drawing::Board,
             Some(Drawn::Calendar { by }) => number(&by).map_or(Drawing::Rows, Drawing::Calendar),
+            Some(Drawn::Screen { written }) => Drawing::Screen(written),
             _ => Drawing::Rows,
         };
         Way {
@@ -92,6 +95,7 @@ impl Way {
             Drawing::Rows => Drawn::Rows,
             Drawing::Board => Drawn::Board,
             Drawing::Calendar(by) => Drawn::Calendar { by: hash(by) },
+            Drawing::Screen(written) => Drawn::Screen { written },
         }
     }
 
@@ -100,6 +104,7 @@ impl Way {
         match self.drawn {
             Drawing::Calendar(by) => Some((by, None)),
             Drawing::Rows | Drawing::Board => self.grouped_by(),
+            Drawing::Screen(_) => None,
         }
     }
 
@@ -123,6 +128,11 @@ impl Way {
             });
         }
         pick
+    }
+
+    /// Whether the rows themselves are on the page, to be filtered, sorted and added to.
+    pub(crate) fn lists_rows(&self) -> bool {
+        !matches!(self.drawn, Drawing::Screen(_))
     }
 
     pub(crate) fn filters(&self) -> &[Filter] {

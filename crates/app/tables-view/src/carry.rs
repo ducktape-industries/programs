@@ -79,7 +79,7 @@ impl Tables {
     /// How many places there are beside each other, and in how many lines.
     fn places(&self) -> (usize, usize) {
         match self.open.asks.now.drawn {
-            Drawing::Rows => (0, 0),
+            Drawing::Rows | Drawing::Screen(_) => (0, 0),
             Drawing::Board => (self.open.stacks.len(), 1),
             Drawing::Calendar(_) => (A_WEEK, Month::of(self.day_shown()).weeks),
         }
@@ -88,7 +88,7 @@ impl Tables {
     /// What is written as a row is put down at a place: a day keeps the time the cell had.
     fn put_down(&self, row: u64, place: usize) -> Option<(u32, String)> {
         match self.open.asks.now.drawn {
-            Drawing::Rows => None,
+            Drawing::Rows | Drawing::Screen(_) => None,
             Drawing::Board => {
                 let (column, _) = self.open.asks.now.grouped_by()?;
                 Some((column, self.open.stacks.get(place)?.to.clone()?))
@@ -111,7 +111,7 @@ impl Tables {
         let by = now.headed_by();
         let column = by.and_then(|(by, every)| Some((self.open.column(by)?, every)));
         let takes = column.is_some_and(|(column, every)| match now.drawn {
-            Drawing::Rows => false,
+            Drawing::Rows | Drawing::Screen(_) => false,
             Drawing::Board => takes_cards(column, every),
             Drawing::Calendar(_) => matches!(column.kind, Kind::Date { .. }),
         });

@@ -315,3 +315,59 @@ fn a_whole_row_answers_each_cell_under_its_columns_name() {
     assert_eq!(row.cells[2], ("Each order".into(), "120".into()));
     assert!(matches!(ask(&host, row_of(99)), Reply::Row(None)));
 }
+
+#[test]
+fn a_screen_is_answered_people_by_name_and_amounts_as_the_table_shows_them() {
+    let host = started();
+    let shown = Query::RowsShown {
+        table: 1,
+        view: None,
+        pick: None,
+        columns: Some(words(&["Spent", "Owner", "Last order"])),
+        today: None,
+        page: PageRequest::default(),
+    };
+    let rows = found_by(&host, shown).rows;
+    assert_eq!(rows[0].cells, ["$18,240.00", "Ada", "2026-08-28"]);
+    assert_eq!(rows[1].cells, ["$3,120.50", "Grace Hopper", "2026-12-21"]);
+    assert_eq!(rows[2].cells, ["", "", ""]);
+    let by_owner = Query::Sums {
+        table: 1,
+        view: None,
+        pick: Some(filter("Owner", Test::Is, &["Ada"])),
+        group: Some(Group {
+            column: "Owner".into(),
+            every: None,
+        }),
+        sums: vec![Sum {
+            column: "Spent".into(),
+            total: Total::Sum,
+        }],
+        today: None,
+        page: PageRequest::default(),
+    };
+    let hers = sums_of(&host, by_owner).groups[0].clone();
+    assert_eq!((hers.is.as_str(), hers.said.0.as_str()), ("<@1>", "Ada"));
+    assert_eq!(hers.account.0, Some(ADA));
+    let by_spent = Query::Sums {
+        table: 1,
+        view: None,
+        pick: Some(filter("Owner", Test::Is, &["Ada"])),
+        group: Some(Group {
+            column: "Spent".into(),
+            every: None,
+        }),
+        sums: Vec::new(),
+        today: None,
+        page: PageRequest::default(),
+    };
+    let amount = sums_of(&host, by_spent).groups[0].clone();
+    assert_eq!(
+        (amount.is.as_str(), amount.said.0.as_str()),
+        ("18240", "$18,240.00")
+    );
+    assert_eq!(
+        (hers.sums, hers.figures.0),
+        (words(&["$18,240.00"]), words(&["18240"]))
+    );
+}

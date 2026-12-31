@@ -615,6 +615,11 @@
               2,
               "Calendar",
               "Drawn__Calendar"
+            ],
+            [
+              3,
+              "Screen",
+              "Drawn__Screen"
             ]
           ]
         }
@@ -648,6 +653,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Drawn__Screen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "written",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1277,6 +1297,26 @@
       }
     ],
     [
+      "Later<String>",
+      {
+        "tuple": {
+          "elements": [
+            "String"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Vec<String>>",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>"
+          ]
+        }
+      }
+    ],
+    [
       "LinkPreviews",
       {
         "struct": {
@@ -1565,6 +1605,11 @@
               "Op__RemoveView"
             ],
             [
+              12,
+              "SaveScreen",
+              "Op__SaveScreen"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1781,6 +1826,37 @@
               ],
               [
                 "name",
+                "String"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SaveScreen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "view",
+                "Option<u64>"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "screen",
                 "String"
               ],
               [
@@ -3264,6 +3340,16 @@
               14,
               "LinksInside",
               "Query__LinksInside"
+            ],
+            [
+              15,
+              "Screen",
+              "Query__Screen"
+            ],
+            [
+              16,
+              "RowsShown",
+              "Query__RowsShown"
             ]
           ]
         }
@@ -3454,6 +3540,60 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__RowsShown",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "view",
+                "Option<u64>"
+              ],
+              [
+                "pick",
+                "Option<Pick>"
+              ],
+              [
+                "columns",
+                "Option<Vec<String>>"
+              ],
+              [
+                "today",
+                "Option<String>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Screen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "u64"
+              ],
+              [
+                "view",
+                "u64"
               ]
             ]
           }
@@ -3694,6 +3834,11 @@
               14,
               "LinksInside",
               "Reply__LinksInside"
+            ],
+            [
+              15,
+              "Screen",
+              "Reply__Screen"
             ]
           ]
         }
@@ -3832,6 +3977,18 @@
       }
     ],
     [
+      "Reply__Screen",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Sums",
       {
         "struct": {
@@ -3931,6 +4088,10 @@
               ],
               [
                 "RemoveView",
+                "Landed"
+              ],
+              [
+                "SaveScreen",
                 "Landed"
               ]
             ]
@@ -4427,6 +4588,10 @@
               [
                 "p/",
                 "Vec<Piece>"
+              ],
+              [
+                "d/",
+                "String"
               ]
             ]
           }
@@ -4450,6 +4615,18 @@
               [
                 "sums",
                 "Vec<String>"
+              ],
+              [
+                "figures",
+                "Later<Vec<String>>"
+              ],
+              [
+                "said",
+                "Later<String>"
+              ],
+              [
+                "account",
+                "Later<Option<u64>>"
               ]
             ]
           }

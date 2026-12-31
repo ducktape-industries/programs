@@ -41,6 +41,10 @@ const SHORTENED: &str = r#"{"root":"team","elements":{
     "team":{"type":"Table","props":{"columns":["Agent","Tokens"],"bars":{"Tokens":[900000,1200000,null]},"rows":[["Rae","900K"],["Tess","1.2M"],["Ada","2h 30m"]]}}
 }}"#;
 
+const SAID: &str = r#"{"root":"reps","elements":{
+    "reps":{"type":"BarGraph","props":{"direction":"horizontal","data":[{"label":"Rae","value":"912300","said":"$912,300"},{"label":"Ada","value":"448000","said":"$448,000"}]}}
+}}"#;
+
 const QUIET: &str = r#"{"root":"page","elements":{
     "page":{"type":"Stack","children":["hours","split"]},
     "hours":{"type":"HeatMap","props":{"title":"Busy hours","rows":["Mon","Tue"],"columns":["00","01"],"values":[[0,0],[0,0]]}},
@@ -315,6 +319,20 @@ fn a_bar_and_its_order_come_from_the_number_and_never_from_the_words() {
         shown.cx.simulate_click("Order by Tokens");
         shown.cx.run_until_parked();
         assert_eq!(shown.agents(), order, "one with no number comes last");
+    }
+}
+
+#[test]
+fn a_bar_says_the_words_its_value_is_written_in() {
+    for direction in ["horizontal", "vertical"] {
+        let screen = SAID.replace("horizontal", direction);
+        let shown = Shown::new(&screen);
+        let texts = shown.cx.texts();
+        let ends_on = |said: &str| texts.iter().any(|text| text.lines().last() == Some(said));
+        assert!(ends_on("$912,300"), "{texts:?}");
+        assert!(!ends_on("912300"), "{texts:?}");
+        let read = shown.told("doc-reps-plot");
+        assert!(read.contains("$912,300"), "{read}");
     }
 }
 

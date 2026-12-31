@@ -139,8 +139,58 @@ fn a_value_says_where_it_is_from_and_is_taken_back_from_there() {
     assert_eq!(net.says(&["Spent"])[2], "");
 }
 
+#[test]
+fn a_link_opens_as_it_is_said_and_one_the_app_opens_nothing_for_has_no_button() {
+    let net = Net::started();
+    let site = Op::AddColumn {
+        table: 1,
+        column: column("Site", Kind::Link),
+        before: None,
+        from: None,
+    };
+    net.does(ADA, site);
+    for (typed, opens) in [
+        ("northside.example", Some("https://northside.example")),
+        (
+            "http://northside.example",
+            Some("https://northside.example"),
+        ),
+        (
+            "mina@northside.example",
+            Some("mailto:mina@northside.example"),
+        ),
+        (
+            "https://northside.example/a",
+            Some("https://northside.example/a"),
+        ),
+        (
+            "northside.example/@mina",
+            Some("https://northside.example/@mina"),
+        ),
+        ("tel:021555123", None),
+    ] {
+        net.does(ADA, write(1, 8, typed));
+        let mut cx = opened(&net, "1");
+        press(&mut cx, "cell-1-8");
+        assert_eq!(
+            cx.find("table-cell-link").is_some(),
+            opens.is_some(),
+            "{typed}"
+        );
+        if opens.is_some() {
+            press(&mut cx, "table-cell-link");
+        }
+        let visits = cx.host().requests::<LinkVisit>();
+        let visited = visits.first().map(|visit| visit.link.as_str());
+        assert_eq!(visited, opens, "{typed}");
+    }
+}
+
 fn in_a_card(net: &Net, route: &str) -> TestAppContext {
-    let mut cx = handled(net);
+    framed(handled(net), route)
+}
+
+pub(super) fn framed(mut cx: TestAppContext, route: &str) -> TestAppContext {
     let _ = cx.host().stream::<FramingGiven>();
     seated(&mut cx, Some(ADA), route);
     let given = view::Given {

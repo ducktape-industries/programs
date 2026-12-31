@@ -128,10 +128,14 @@ fn directives_match_upstreams_edge_cases() {
         "ago": {"$format": "date", "value": "2026-12-19T09:00:00Z", "style": "relative", "now": noon},
         "ahead": {"$format": "date", "value": "2026-12-21", "style": "relative", "now": noon},
         "just": {"$format": "date", "value": noon, "style": "relative", "now": noon},
+        "written": {"$format": "date", "value": "2026-08-28", "style": "medium"},
+        "nowhen": {"$format": "date", "value": "", "style": "medium"},
         "offset": {"$format": "date", "value": "2026-12-18T23:30:00-05:00"},
         "missing": {"$format": "date", "value": "2026-02-30"}
     });
     let resolved = expr::resolve(&props, &state, &Scope::default());
+    assert_eq!(resolved["written"], json!("28 Aug 2026"));
+    assert_eq!(resolved["nowhen"], json!(""));
     assert_eq!(resolved["cut"], json!("Hello, ..."));
     assert_eq!(resolved["kept"], json!("hello"));
     assert_eq!(resolved["tight"], json!(".."));

@@ -107,6 +107,30 @@ pub(super) fn written(
         .children(anchor)
 }
 
+/// The address that a press on a link opens. One typed as people say it, such as northside.example, is a page
+/// of the web, and one with an @ before any slash is somebody's mail. The app opens no other, such as a
+/// phone number.
+pub(super) fn leads_to(link: &str) -> Option<String> {
+    let page = link
+        .strip_prefix("http://")
+        .map(|page| format!("https://{page}"));
+    let is_whole = ["https://", "duck://", "mailto:"]
+        .iter()
+        .any(|scheme| link.starts_with(scheme));
+    let has_a_scheme = is_whole | link.contains("://") | link.starts_with("tel:");
+    let is_a_mail = link
+        .split('/')
+        .next()
+        .is_some_and(|begins| begins.contains('@'));
+    match (page, is_whole, has_a_scheme, is_a_mail) {
+        (Some(page), ..) => Some(page),
+        (None, true, ..) => Some(link.to_owned()),
+        (None, false, true, _) => None,
+        (None, false, false, true) => Some(format!("mailto:{link}")),
+        (None, false, false, false) => Some(format!("https://{link}")),
+    }
+}
+
 /// Where the value is from, and the way to what a link names.
 fn beside(
     view: &Tables,
@@ -118,7 +142,11 @@ fn beside(
     let Look { ladder, theme, .. } = look;
     let (row, number) = (at.row, at.column);
     let mut buttons = Vec::new();
-    if let Cell::Link(link) = view.open.cell(row, number) {
+    let link = match view.open.cell(row, number) {
+        Cell::Link(link) => leads_to(&link),
+        _ => None,
+    };
+    if let Some(link) = link {
         let open = design::open_button("table-cell-link", say!(open_link), link, ladder, theme);
         buttons.push(open.small().into_any_element());
     }

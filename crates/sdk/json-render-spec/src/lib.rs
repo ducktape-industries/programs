@@ -4,6 +4,7 @@
 pub mod catalog;
 mod extent;
 mod flow;
+mod judge;
 mod partial;
 pub mod pointer;
 pub mod queries;
@@ -14,6 +15,7 @@ pub use catalog::{
 };
 pub use extent::{NESTING, overrun};
 pub use flow::{Withheld, paths_meet, reads, value_reads};
+pub use judge::judge;
 pub use queries::{Question, Questions, misfit};
 pub use spec::{Element, Hydrator, Repeat, Spec, read_whole};
 

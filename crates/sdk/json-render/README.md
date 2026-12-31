@@ -29,7 +29,9 @@ The spec, its reading and the catalog are `crates/sdk/json-render-spec`, which d
 needs no GPUI, so a program judges a spec by the reading a view draws it with; this crate
 re-exports them. `read_whole` reads a spec text that is done arriving: a whole JSON spec, or
 SpecStream patches every line of which applies, and otherwise says why it does not read. `check`
-gives each `Issue` the catalog finds in a whole spec, or the one saying why it does not read.
+gives each `Issue` the catalog finds in a whole spec, or the one saying why it does not read. `judge`
+gives these and, by the interface of each program a spec asks, what is wrong with its questions: it is
+what a program that takes a spec from an author calls (harness for a post, tables for a screen).
 
 ## What it asks
 
@@ -45,8 +47,9 @@ state path its answer stands at, a program and one of its queries:
 }}}
 ```
 
-- `query` is written as harness's `network_query` takes it, and `"$me"` in it is the reader's own
-  account number. The question is asked as the reader, by the program's own schema
+- `query` is written as harness's `network_query` takes it. `"$me"` in it is the reader's own account
+  number, and `"$today"` the date where they are, like 2026-12-31: a program knows only UTC's. A screen
+  that says it hears the chain's time and asks again as the day turns; no other does. The question is asked as the reader, by the program's own schema
   (`view::schema::ask`), so each reader sees what they may read. Drawing a spec only reads.
 - `at` is a JSON Pointer to the part of the reply taken, the whole reply unless given; `each`, for a
   list, is what each item becomes, from `$item`, `$index` and any directive over them. It reads no
@@ -107,7 +110,7 @@ out, so it is said where it is written. A link beside what reads an answer opens
   - `$format`: `currency` (`currency`, USD unless named), `number` (`notation: "compact"` writes
     1.2M), `percent` and `date` (M/D/YYYY from an ISO date, an ISO date-time with its offset or
     epoch milliseconds, in UTC; a day that does not exist writes the value as given), as Intl
-    writes them in en-US. `style: "relative"` writes "3h ago", "1d from now" or "just now"
+    writes them in en-US. `style: "medium"` writes a day the reader's way, "28 Aug 2026". `style: "relative"` writes "3h ago", "1d from now" or "just now"
     against the spec's `now` (epoch milliseconds); a view reads no clock, so without `now` it
     writes the date. `locale` and `options` are Intl's and are not read.
   - `$math`: `add`, `subtract`, `multiply`, `divide`, `mod`, `min`, `max`, `round`, `floor`,
@@ -200,7 +203,8 @@ milliseconds, where the place it stands in knows, and whether that place asks it
 `CATALOG` is `@json-render/shadcn/catalog` at 0.24.0, all 36 components with their props and
 events, plus the json-render.dev playground's `Metric`, `Icon`, `Rating`, `BarGraph` and
 `LineGraph` (apps/web/lib/render), and `DonutGraph` and `HeatMap` of our own. `EXTENDED` names the
-components whose props are more than upstream's: `BarGraph` takes `direction`, `LineGraph` takes
+components whose props are more than upstream's: `BarGraph` takes `direction`, and in a record `said`,
+the words its value is written in ("$912,300" of 912300), `LineGraph` takes
 `series`, and `Table` takes `bars` and `accounts`. Whatever teaches a model the catalog says their
 props in full (`Component::signature`), since json-render's own documents don't. Each draws through `view::design` with the defaults and value
 shapes upstream's components use: a multiple `ToggleGroup` holds `"a,b"`, an unbound `Radio`
@@ -253,7 +257,7 @@ view that keeps `Surfaces` hands it `accounts.faces()` with `wear` each time its
 
 A component the catalog does not know draws as what it holds in words (its title and its data's
 labels and values) and says it needs a newer version of the screen, because the spec may have been
-written for one. A program that takes a spec from an author checks it with `check`, which refuses the
+written for one. A program that takes a spec from an author checks it with `judge`, which refuses the
 same component by name, so a misspelt one is still caught where it is written.
 
 An `Avatar` draws the first letter of its `name`: words a spec writes name no account, so nobody's
@@ -317,8 +321,9 @@ self.surfaces.draw(&key, &source, &ladder, &theme, cx)
 ```
 
 where `source` is the spec text so far. A view makes them with `Surfaces::new(cx)` first in its
-`attach`, and lists `Capability::Program`, `Host`, `Store` and `Blob`, by which its screens ask; the
-`Default` ones ask nothing. A view that draws a spec at all lists `Capability::Host`: a card or a
+`attach`, and lists `Capability::Program`, `Host`, `Chain` and `Blob`, by which its screens ask, and
+`Store`, which keeps what a press already sent: a view without it offers that again once it is opened
+anew. The `Default` ones ask nothing. A view that draws a spec at all lists `Capability::Host`: a card or a
 dialog that comes of a press takes the keys, and the host moves them. A `Surface` is an entity, one
 per key: it keeps the state model, what is open and typed and the actions waiting for approval, and
 notifies when one of them moves, so whatever drew it draws again, a row a view keeps too. A screen

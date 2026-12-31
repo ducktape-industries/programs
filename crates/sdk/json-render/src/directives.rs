@@ -2,6 +2,7 @@
 //! `$count`, `$truncate`, `$pluralize`, `$join` and `$t`, each resolving its inputs first, so they
 //! nest inside-out over `$state` and over each other.
 use serde_json::{Map, Value};
+use view::design;
 
 use crate::expr::{self, Scope};
 
@@ -126,6 +127,7 @@ fn currency(figure: f64, code: &str) -> String {
         "INR" => ("₹", 2),
         "CAD" => ("CA$", 2),
         "AUD" => ("A$", 2),
+        "NZD" => ("NZ$", 2),
         _ => ("", 2),
     };
     let amount = fixed(figure.abs(), digits, true);
@@ -260,10 +262,14 @@ fn written_date(text: &str) -> Option<(i64, u32, u32)> {
 
 fn date(value: &Value, style: &Value, now: &Value) -> Option<String> {
     let then = millis(value)?;
-    match (style.as_str(), expr::number(now)) {
-        (Some("relative"), Some(now)) => Some(relative(now - then)),
-        _ => Some(day_of(then)),
-    }
+    Some(match (style.as_str(), expr::number(now)) {
+        (Some("relative"), Some(now)) => relative(now - then),
+        (Some("medium"), _) => {
+            let (year, month, day) = civil(then.div_euclid(86_400_000.0) as i64);
+            design::day_of(year, month.into(), day.into())
+        }
+        _ => day_of(then),
+    })
 }
 
 fn formatted(

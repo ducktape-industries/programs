@@ -213,6 +213,8 @@ pub enum Drawn {
     Board = 1,
     /// On the days of a month, each where a column of dates says.
     Calendar { by: String } = 2,
+    /// As a screen somebody made for the table, the one that change `written` of it wrote.
+    Screen { written: u64 } = 3,
 }
 
 /// A way of looking at a table that somebody saved for everyone.
@@ -467,6 +469,12 @@ pub struct Tally {
     pub rows: u64,
     /// One for each sum asked for, in that order.
     pub sums: Vec<String>,
+    /// The same as bare numbers, for a chart to be drawn by.
+    pub figures: Later<Vec<String>>,
+    /// What they share in the words the table shows it in, a day as 2026-08-28, and for a person whose
+    /// account it is.
+    pub said: Later<String>,
+    pub account: Later<Option<AccountNumber>>,
 }
 
 /// What the rows that were asked for come to, a page of their groups.

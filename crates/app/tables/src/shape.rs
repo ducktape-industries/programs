@@ -6,6 +6,7 @@ use words::Index;
 
 use crate::people::People;
 use crate::pick::Names;
+use crate::screen::is_there;
 use crate::sheet::{Sheet, choice_named};
 use crate::state::*;
 use crate::turn::{Turn, day_asked};
@@ -388,16 +389,10 @@ pub(crate) fn save_view(
     asked: Asked,
     from: Option<String>,
 ) -> Result<Landed, Error> {
-    let mut turn = Turn::begin(ctx, table, from)?;
+    let turn = Turn::begin(ctx, table, from)?;
     let head = turn.head.clone();
     let names = head.names();
-    let was = match asked.view {
-        Some(view) => {
-            let held = head.views.iter().find(|one| one.view == view);
-            Some(held.ok_or_else(|| no_view(table, view))?)
-        }
-        None => None,
-    };
+    let was = view_over(&head, table, asked.view)?;
     let view = asked.view.unwrap_or(head.last_view + 1);
     let pick = People::in_pick(ctx, names, asked.pick.unwrap_or_default())?;
     let sheet = Sheet::of(head.all_columns(), day_asked(ctx, None)?);
@@ -423,19 +418,43 @@ pub(crate) fn save_view(
             "a board has a column for each thing its rows say in one column of the table: group says which",
         ));
     }
-    let name = match asked.name.trim() {
-        "" => format!("View {view}"),
-        name => name.to_owned(),
-    };
     let now = View {
         view,
-        name: name.clone(),
+        name: name_of_view(&asked.name, view),
         pick: names.pick_numbered(&pick).map_err(invalid)?,
         group,
         columns: columns.map_err(invalid)?,
         by: was.map_or(turn.by, |was| was.by),
         drawn,
     };
+    is_there(ctx, table, &now)?;
+    land_view(turn, &head, now)
+}
+
+/// The view that is saved over, and none for a new one.
+pub(crate) fn view_over(
+    head: &Head,
+    table: u64,
+    view: Option<u64>,
+) -> Result<Option<&View>, Error> {
+    let Some(view) = view else {
+        return Ok(None);
+    };
+    let held = head.views.iter().find(|one| one.view == view);
+    held.map(Some).ok_or_else(|| no_view(table, view))
+}
+
+pub(crate) fn name_of_view(name: &str, view: u64) -> String {
+    match name.trim() {
+        "" => format!("View {view}"),
+        name => name.to_owned(),
+    }
+}
+
+/// Lands a view that was saved, new or over the one its table had by that number.
+pub(crate) fn land_view(mut turn: Turn, head: &Head, now: View) -> Result<Landed, Error> {
+    let view = now.view;
+    let was = head.views.iter().find(|one| one.view == view);
     turn.landed.made = Some(view);
     if was == Some(&now) {
         return Ok(turn.landed);
@@ -447,7 +466,8 @@ pub(crate) fn save_view(
         was: was.map(Open::of),
         now: Some(Open::of(&now)),
     };
-    keep(&turn, &head, &vec![piece]);
+    keep(&turn, head, &vec![piece]);
+    let name = now.name;
     turn.land(What::ViewSaved { view, name })
 }
 

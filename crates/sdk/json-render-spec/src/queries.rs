@@ -13,6 +13,8 @@ use crate::spec::{Element, Spec};
 
 /// The word by which a query names its reader's account.
 pub const ME: &str = "$me";
+/// The word by which a query names the date it is where its reader is.
+pub const TODAY: &str = "$today";
 
 const FIELDS: [&str; 4] = ["program", "query", "at", "each"];
 
@@ -104,22 +106,22 @@ fn is_as_made(each: &Value, written: &Value) -> bool {
     }
 }
 
-fn names_me(value: &Value) -> bool {
+fn says(value: &Value, said: &str) -> bool {
     match value {
-        Value::String(word) => word == ME,
-        Value::Array(items) => items.iter().any(names_me),
-        Value::Object(map) => map.values().any(names_me),
+        Value::String(word) => word == said,
+        Value::Array(items) => items.iter().any(|item| says(item, said)),
+        Value::Object(map) => map.values().any(|field| says(field, said)),
         _ => false,
     }
 }
 
-fn with_me(value: &Value, me: u64) -> Value {
+fn with(value: &Value, said: &str, is: &Value) -> Value {
     match value {
-        Value::String(word) if word == ME => Value::from(me),
-        Value::Array(items) => items.iter().map(|item| with_me(item, me)).collect(),
+        Value::String(word) if word == said => is.clone(),
+        Value::Array(items) => items.iter().map(|item| with(item, said, is)).collect(),
         Value::Object(map) => {
             let fields = map.iter();
-            let fields = fields.map(|(name, field)| (name.clone(), with_me(field, me)));
+            let fields = fields.map(|(name, field)| (name.clone(), with(field, said, is)));
             Value::Object(fields.collect())
         }
         other => other.clone(),
@@ -176,15 +178,23 @@ impl Question {
     }
 
     pub fn asks_for_its_reader(&self) -> bool {
-        names_me(&self.query)
+        says(&self.query, ME)
     }
 
-    /// The query as account `me` asks it.
-    pub fn asked(&self, me: Option<u64>) -> Value {
-        match me {
-            Some(me) => with_me(&self.query, me),
-            None => self.query.clone(),
+    pub fn asks_for_the_day(&self) -> bool {
+        says(&self.query, TODAY)
+    }
+
+    /// The query as account `me` asks it on the day it is there, written like 2026-12-31.
+    pub fn asked(&self, me: Option<u64>, today: Option<&str>) -> Value {
+        let mut query = self.query.clone();
+        if let Some(me) = me {
+            query = with(&query, ME, &Value::from(me));
         }
+        if let Some(today) = today {
+            query = with(&query, TODAY, &Value::from(today));
+        }
+        query
     }
 
     fn reaches(&self, interface: &Interface, below: &[String]) -> Result<(), String> {
@@ -242,7 +252,7 @@ pub fn misfit(
     me: Option<u64>,
 ) -> Option<String> {
     let fits = || {
-        let encoded = interface.encode_query(&question.asked(me));
+        let encoded = interface.encode_query(&question.asked(me, None));
         encoded.map_err(|fault| fault.to_string())?;
         question.reaches(interface, &[])?;
         question.fits_each(interface)?;

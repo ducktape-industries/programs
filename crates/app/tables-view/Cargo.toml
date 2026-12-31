@@ -18,6 +18,8 @@ view = { path = "../../sdk/view" }
 tables-contract = { path = "../tables/contract" }
 # the files that are brought in and taken out, read and written on the reader's own device
 table-files = { path = "../../lib/table-files" }
+# a screen that somebody made for a table, drawn in the place of its rows
+json-render = { path = "../../sdk/json-render" }
 # the comments on a table and on each of its rows, drawn in its screen
 messaging-trait = { path = "../../traits/messaging" }
 conversation = { path = "../../lib/conversation" }
@@ -31,6 +33,7 @@ serde.workspace = true
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+programs-role = { path = "../../roles/programs" }
 # the program itself answers the tests' screens
 program = { path = "../../sdk/program" }
 tables = { path = "../tables" }

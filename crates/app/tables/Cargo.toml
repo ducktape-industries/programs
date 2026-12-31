@@ -8,11 +8,14 @@ license.workspace = true
 tables-contract = { path = "contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
+borsh-json = { workspace = true }
 describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
 hierarchy-trait = { path = "../../traits/hierarchy" }
 # whose account a name in a column of people is
 identity-role = { path = "../../roles/identity" }
+# a screen somebody made is judged by the reading a view draws it with
+json-render-spec = { path = "../../sdk/json-render-spec" }
 program = { path = "../../sdk/program" }
 resource-trait = { path = "../../traits/resource" }
 store = { path = "../../sdk/store" }

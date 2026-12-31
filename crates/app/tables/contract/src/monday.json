@@ -1,0 +1,14 @@
+{"root": "monday", "elements": {
+  "monday": {"type": "Stack", "props": {"gap": "lg"}, "children": ["figures", "lists"]},
+  "figures": {"type": "Grid", "props": {"columns": 2, "gap": "md"}, "children": ["quiet", "ordered"]},
+  "quiet": {"type": "Metric", "props": {"label": "Gone quiet", "value": {"$state": "/quiet"}}},
+  "ordered": {"type": "Metric", "props": {"label": "Ordered this week", "value": {"$state": "/ordered"}}},
+  "lists": {"type": "Grid", "props": {"columns": 2, "gap": "md"}, "children": ["reps", "first"]},
+  "reps": {"type": "BarGraph", "props": {"title": "Spent, by rep", "direction": "horizontal", "data": {"$state": "/reps"}}},
+  "first": {"type": "Table", "props": {"columns": ["Ring first", "Last order", "Spent"], "rows": {"$state": "/first"}}}
+}, "queries": {
+  "/quiet": {"program": "ducktape-industries/tables", "query": {"rows": {"table": 7, "pick": {"filters": [{"column": "Stage", "test": "is", "values": ["Quiet"]}]}, "columns": [], "today": "$today", "page": {"limit": 1}}}, "at": "/rows/found"},
+  "/ordered": {"program": "ducktape-industries/tables", "query": {"rows": {"table": 7, "pick": {"filters": [{"column": "Last order", "test": "is", "values": ["week"]}]}, "columns": [], "today": "$today", "page": {"limit": 1}}}, "at": "/rows/found"},
+  "/reps": {"program": "ducktape-industries/tables", "query": {"sums": {"table": 7, "group": {"column": "Rep"}, "sums": [{"column": "Spent", "total": "sum"}], "today": "$today", "page": {}}}, "at": "/sums/groups", "each": {"label": {"$item": "said"}, "account": {"$item": "account"}, "value": {"$item": "figures/0"}, "said": {"$item": "sums/0"}}},
+  "/first": {"program": "ducktape-industries/tables", "query": {"rows_shown": {"table": 7, "pick": {"filters": [{"column": "Stage", "test": "is", "values": ["Quiet"]}], "sorts": [{"column": "Spent", "down": true}]}, "columns": ["Name", "Last order", "Spent"], "today": "$today", "page": {"limit": 5}}}, "at": "/rows/rows", "each": [{"$item": "cells/0"}, {"$format": "date", "style": "medium", "value": {"$item": "cells/1"}}, {"$item": "cells/2"}]}
+}}

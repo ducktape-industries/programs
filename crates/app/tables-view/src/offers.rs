@@ -225,7 +225,7 @@ impl Tables {
     ) {
         let column = |number: u32| self.open.column(number).map(|column| column.name.clone());
         let name = match drawn {
-            Drawing::Rows => None,
+            Drawing::Rows | Drawing::Screen(_) => None,
             Drawing::Board => by
                 .and_then(column)
                 .map(|column| in_english(|| say!(by_column, column))),

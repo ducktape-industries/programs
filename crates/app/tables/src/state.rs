@@ -114,6 +114,8 @@ pub const OF_ROW: Set<(u64, u64, u64)> = Set::packed("o/", "os/");
 /// The changes one link asked for, the newest first.
 pub const ASKED: Set<(u64, String, u64)> = Set::packed("a/", "as/");
 pub const PIECES: Map<(u64, u64), Vec<Piece>> = Map::new("p/");
+/// The screens somebody made, by their table and the change that wrote them.
+pub const SCREENS: Map<(u64, u64), String> = Map::new("d/");
 
 pub const TABLES: &[program::schema::Table] = &[
     LAST.table(),
@@ -137,6 +139,7 @@ pub const TABLES: &[program::schema::Table] = &[
     ASKED.table(),
     ASKED.packs_table(),
     PIECES.table(),
+    SCREENS.table(),
 ];
 
 /// A number that is counted up, a change's or a table's, in a key whose rows are read from the newest

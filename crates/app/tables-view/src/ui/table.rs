@@ -5,7 +5,7 @@ use view::design::Orientation;
 use view::design::{self, space};
 use view::prelude::*;
 
-use super::{Look, bar, board, calendar, grid, page_alone, phone, side, side_pane};
+use super::{Look, bar, board, calendar, grid, page_alone, phone, screen, side, side_pane};
 use crate::asks::Drawing;
 use crate::held::{Shows, Side};
 use crate::offers::Menu;
@@ -18,7 +18,7 @@ pub(super) fn page(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
     }
     let body = match unread(view, look, cx) {
         Some(unread) => unread,
-        None if look.alone => phone::rows(view, look, cx),
+        None if look.alone & view.open.asks.now.lists_rows() => phone::rows(view, look, cx),
         None => rows(view, look, cx),
     };
     if look.alone {
@@ -182,13 +182,16 @@ fn rows(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyElement {
         Drawing::Rows => grid::grid(view, look, cx),
         Drawing::Board => board::board(view, look, cx),
         Drawing::Calendar(by) => calendar::calendar(view, by, look, cx),
+        Drawing::Screen(_) => screen::screen(view, look, cx),
     };
+    let lists_rows = view.open.asks.now.lists_rows();
+    let asks = lists_rows.then(|| bar::asked(view, look, cx));
     div()
         .size_full()
         .flex()
         .flex_col()
         .child(tabs(view, look, cx))
-        .child(bar::asked(view, look, cx))
+        .children(asks)
         .child(body)
         .children(grid::under_way(view, look, cx))
         .into_any_element()
@@ -206,6 +209,7 @@ pub(super) fn tabs(view: &Tables, look: Look, cx: &Context<Tables>) -> impl Into
         let icon = match saved.drawn.read() {
             Some(Drawn::Board) => "square-kanban",
             Some(Drawn::Calendar { .. }) => "calendar",
+            Some(Drawn::Screen { .. }) => "layout-dashboard",
             Some(Drawn::Rows) | None => "table",
         };
         (Some(saved.view), saved.name.clone(), icon)
@@ -238,7 +242,8 @@ pub(super) fn tabs(view: &Tables, look: Look, cx: &Context<Tables>) -> impl Into
             }
         }));
     let items = bar.items();
-    let is_counted = view.open.is_whole();
+    let is_counted = view.open.is_whole() & view.open.asks.now.lists_rows();
+    let counted_in_the_foot = look.alone;
     let tabs = tabs
         .into_iter()
         .enumerate()
@@ -249,6 +254,7 @@ pub(super) fn tabs(view: &Tables, look: Look, cx: &Context<Tables>) -> impl Into
                 (Some(_), true) => Some(view.open.arranged.found as u64),
                 (Some(_), false) => None,
             };
+            let count = count.filter(|_| !counted_in_the_foot);
             let label = match count {
                 Some(count) => format!("{name}  {}", design::grouped(count)),
                 None => name,

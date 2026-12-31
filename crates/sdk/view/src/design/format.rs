@@ -88,6 +88,12 @@ fn year_month_day(days_since_1970: u64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
+/// A day as a program reads one, like 2026-12-31.
+pub fn date_in_digits(days_since_1970: u64) -> String {
+    let (year, month, day) = year_month_day(days_since_1970);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
 /// How many days a day of the calendar comes after the first of 1970.
 pub fn days_since_1970(year: i64, month: i64, day: i64) -> i64 {
     let (year, month) = match month {

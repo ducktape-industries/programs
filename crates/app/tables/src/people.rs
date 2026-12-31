@@ -8,6 +8,21 @@ use program::{AccountNumber, Error, QueryCtx};
 use crate::pick::Names;
 use crate::{Cell, Column, Filter, Kind, Pick, sheet};
 
+/// What each account that stands in some cells is called.
+pub(crate) fn names_in<'c>(
+    ctx: &QueryCtx,
+    cells: impl Iterator<Item = &'c str>,
+) -> Result<BTreeMap<AccountNumber, String>, Error> {
+    let accounts: BTreeSet<AccountNumber> = cells.filter_map(sheet::person).collect();
+    if accounts.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let are = accounts.iter().copied().map(Reference::Account).collect();
+    let known = ctx.ask_role(ask::Who { are })?;
+    let known = known.into_iter().filter_map(|known| known?.read());
+    Ok(known.map(|known| (known.number, known.name)).collect())
+}
+
 /// The accounts there are, by the words that stand for them.
 pub(crate) struct People(BTreeMap<String, AccountNumber>);
 

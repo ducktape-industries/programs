@@ -7,6 +7,7 @@ use view::prelude::*;
 use view::wire::TextChange;
 use view::{Pixels, Point};
 
+use super::cell::leads_to;
 use super::{Look, bar, in_words};
 use crate::form::{self, ColumnForm, FIELD, FilterForm, Form, KINDS, KindIs, Naming};
 use crate::offers::{Menu, Over};
@@ -468,7 +469,7 @@ fn source(
                 if !note.text.is_empty() {
                     body.push(div().child(note.text.clone()).into_any_element());
                 }
-                if let Some(link) = note.link.clone() {
+                if let Some(link) = note.link.as_deref().and_then(leads_to) {
                     let id = "tables-source-page";
                     let open = design::open_button(id, say!(open_the_page), link, ladder, theme);
                     body.push(div().flex().child(open).into_any_element());

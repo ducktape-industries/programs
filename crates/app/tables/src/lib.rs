@@ -1,13 +1,15 @@
 //! Tables that people and agents fill in and read together. `turn` lands an op as one change of a table,
-//! `rows` and `shape` are what is done to its rows and to its columns and views, `back` takes a change
-//! back, `people` knows whom words stand for, `queries` and `links` answer, and `discussed` is the talk
-//! about it. How a cell is read and a row is picked stands in the contract, which the view goes by too.
+//! `rows` and `shape` are what is done to its rows and to its columns and views, `screen` keeps the views
+//! that somebody drew themselves, `back` takes a change back, `people` knows whom words stand for,
+//! `queries` and `links` answer, and `discussed` is the talk about it. How a cell is read and a row is
+//! picked stands in the contract, which the view goes by too.
 mod back;
 mod discussed;
 mod links;
 mod people;
 mod queries;
 mod rows;
+mod screen;
 mod shape;
 pub mod state;
 #[cfg(test)]
@@ -33,9 +35,12 @@ impl Program for Tables {
 
     const REQUIRES: Requires = Requires {
         programs: &[],
-        roles: &[abi::role::IDENTITY],
+        roles: &[abi::role::IDENTITY, abi::role::PROGRAMS],
         halo: None,
     };
+
+    // the interface of a program that a screen asks
+    const LANDS_AFTER: &'static [&'static str] = &["programs"];
 
     const IMPLEMENTS: Option<program::implements::Implements> =
         Some(program::implements!(Tables: resource_trait));
@@ -128,6 +133,13 @@ impl Program for Tables {
                 shape::save_view(ctx, table, asked, from)
             }
             Op::RemoveView { table, view, from } => shape::remove_view(ctx, table, view, from),
+            Op::SaveScreen {
+                table,
+                view,
+                name,
+                screen,
+                from,
+            } => screen::save_screen(ctx, table, view, (name, screen), from),
         }?;
         ctx.set_return_data(abi::encode(&landed));
         Ok(())
@@ -187,6 +199,7 @@ pub fn describe(op: &Op) -> describe::Description {
             let view = field("view", Value::count(*view));
             ("Take a saved view off a table", vec![of(table), view])
         }
+        Op::SaveScreen { table, name, .. } => ("Save a screen", vec![of(table), named(name)]),
     };
     describe::Description {
         title: title.to_owned(),

@@ -4,13 +4,13 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use abi::open::Open;
+use abi::open::{Later, Open};
 use program::{Error, QueryCtx, Range, capacity, invalid, not_found, stale};
 use store::{Listing, PageRequest, PageResponse, PageRows};
 
-use crate::people::People;
-use crate::pick::{Picked, group_said};
-use crate::sheet::{Line, Sheet, text};
+use crate::people::{People, names_in};
+use crate::pick::{Picked, group_said, group_shown};
+use crate::sheet::{Line, Sheet, person, text};
 use crate::state::*;
 use crate::turn::{Held, day_asked, head, stand};
 use crate::{
@@ -43,7 +43,23 @@ pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
                 pick,
                 today,
             };
-            Reply::Rows(rows(ctx, asked, columns, &page)?.into())
+            Reply::Rows(rows(ctx, asked, columns, Words::Typed, &page)?.into())
+        }
+        Query::RowsShown {
+            table,
+            view,
+            pick,
+            columns,
+            today,
+            page,
+        } => {
+            let asked = Asked {
+                table,
+                view,
+                pick,
+                today,
+            };
+            Reply::Rows(rows(ctx, asked, columns, Words::Shown, &page)?.into())
         }
         Query::Sums {
             table,
@@ -100,6 +116,7 @@ pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
             })?)
         }
         Query::LinksInside(ask) => Reply::LinksInside(crate::links::inside(ctx, &ask)?),
+        Query::Screen { table, view } => Reply::Screen(crate::screen::screen(ctx, table, view)?),
     })
 }
 
@@ -252,9 +269,17 @@ fn place<T: borsh::BorshDeserialize>(listing: &Listing) -> Result<Option<T>, Err
     read.map_err(|_| invalid("after is no place in this answer: give the next of the page before"))
 }
 
+/// Which words a cell is answered in: those that write it again, or those the table shows.
+#[derive(Clone, Copy, PartialEq)]
+enum Words {
+    Typed,
+    Shown,
+}
+
 /// Rows as words, for the columns asked for.
 struct Said<'h> {
     columns: Vec<&'h Column>,
+    words: Words,
     rows: Vec<RowText>,
     not_found: Vec<Spot>,
 }
@@ -263,7 +288,10 @@ impl Said<'_> {
     fn says(&mut self, row: u64, line: &Line) {
         let mut cells = Vec::new();
         for column in &self.columns {
-            cells.push(line.text(column.column));
+            cells.push(match self.words {
+                Words::Typed => line.text(column.column),
+                Words::Shown => line.shown(column.column),
+            });
             if let Cell::Missing(words) = line.settled(column.column).as_ref() {
                 self.not_found.push(Spot {
                     row,
@@ -275,14 +303,33 @@ impl Said<'_> {
         self.rows.push(RowText { row, cells });
     }
 
-    fn found(self, found: Option<u64>, next: Option<Vec<u8>>) -> Found {
-        Found {
+    fn found(
+        mut self,
+        ctx: &QueryCtx,
+        found: Option<u64>,
+        next: Option<Vec<u8>>,
+    ) -> Result<Found, Error> {
+        if self.words == Words::Shown {
+            self.call_people_by_name(ctx)?;
+        }
+        Ok(Found {
             columns: self.columns.iter().map(|one| one.name.clone()).collect(),
             rows: self.rows.into(),
             not_found: self.not_found,
             found,
             next,
+        })
+    }
+
+    fn call_people_by_name(&mut self, ctx: &QueryCtx) -> Result<(), Error> {
+        let cells = self.rows.iter().flat_map(|row| &row.cells);
+        let names = names_in(ctx, cells.map(String::as_str))?;
+        for cell in self.rows.iter_mut().flat_map(|row| &mut row.cells) {
+            if let Some(name) = person(cell).and_then(|account| names.get(&account)) {
+                cell.clone_from(name);
+            }
         }
+        Ok(())
     }
 }
 
@@ -290,6 +337,7 @@ fn rows(
     ctx: &QueryCtx,
     asked: Asked,
     columns: Option<Vec<String>>,
+    words: Words,
     page: &PageRequest,
 ) -> Result<Found, Error> {
     let listing = page.listing(ctx, PageRequest::scope_of(&("rows", &asked, &columns)))?;
@@ -305,6 +353,7 @@ fn rows(
     };
     let said = Said {
         columns,
+        words,
         rows: Vec::new(),
         not_found: Vec::new(),
     };
@@ -347,7 +396,7 @@ fn by_number(
         Ok(goes_on)
     })?;
     let next = listing.page(Vec::<()>::new(), next).next;
-    Ok(said.found(None, next))
+    said.found(ctx, None, next)
 }
 
 /// A page of the rows in the order that was asked for, the ones that come after a place in it: a row
@@ -391,7 +440,7 @@ fn sorted(
     let last = found.pop().filter(|_| is_more);
     let next = last.map(|(keys, number, _)| abi::encode::<Place>(&(keys, number)));
     let next = listing.page(Vec::<()>::new(), next).next;
-    Ok(said.found(Some(count), next))
+    said.found(ctx, Some(count), next)
 }
 
 /// The rows of one group: what they share, how many there are, and the cells to add up.
@@ -471,17 +520,38 @@ fn sums_by(
         .last()
         .filter(|_| is_more)
         .map(|(key, _)| key.clone());
-    let said = groups.into_iter().map(|(_, group)| Tally {
-        is: by.map_or(String::new(), |(column, every)| {
-            group_said(column, every, &group.is)
-        }),
-        rows: group.rows,
-        sums: (columns.iter().zip(group.held))
-            .map(|((column, total), held)| {
-                let comes_to = sheet.total(*column, *total, held.into_iter().map(Cow::Owned));
-                sheet.total_shown(*column, *total, &comes_to)
-            })
-            .collect(),
+    let named = |is: &Cell| {
+        by.map_or(String::new(), |(column, every)| {
+            group_said(column, every, is)
+        })
+    };
+    let are: Vec<String> = groups.iter().map(|(_, group)| named(&group.is)).collect();
+    let names = names_in(ctx, are.iter().map(String::as_str))?;
+    let said = are.into_iter().zip(groups).map(|(is, (_, group))| {
+        let account = match group.is {
+            Cell::Person(account) => Some(account),
+            _ => None,
+        };
+        let name = account.and_then(|account| names.get(&account).cloned());
+        let shown = || by.map(|(column, every)| group_shown(column, every, &group.is));
+        let shown = name.or_else(shown).unwrap_or_default();
+        let summed = (columns.iter().zip(group.held)).map(|((column, total), held)| {
+            let comes_to = sheet.total(*column, *total, held.into_iter().map(Cow::Owned));
+            let figure = match comes_to {
+                Cell::Number(number) => number.to_string(),
+                _ => String::new(),
+            };
+            (sheet.total_shown(*column, *total, &comes_to), figure)
+        });
+        let (sums, figures) = summed.unzip();
+        Tally {
+            said: Later(shown),
+            is,
+            rows: group.rows,
+            sums,
+            figures: Later(figures),
+            account: Later(account),
+        }
     });
     Ok(Sums {
         groups: said.collect(),

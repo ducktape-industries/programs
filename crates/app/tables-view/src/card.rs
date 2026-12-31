@@ -1,5 +1,5 @@
 //! A row, a saved view or a table in the card of its link, whose own line says what it is called: what the
-//! row's cells say and who changed them last, or the first rows.
+//! row's cells say and who changed them last, the screen that a view draws, or the first rows.
 use tables_contract::{Found, PageRequest, RowWhole, ask};
 use view::design::{self, Ladder, space};
 use view::prelude::*;
@@ -17,8 +17,8 @@ const SHOWN: usize = 6;
 pub(crate) struct InItsCard {
     is_framed: bool,
     is_heard: bool,
-    /// The route it was read for.
-    of: Option<Route>,
+    /// The route it was read for, and whether it draws a screen.
+    of: Option<(Route, bool)>,
     row: Reread<Option<RowWhole>>,
     rows: Reread<Option<Found>>,
     opens: view::CardOpens,
@@ -48,15 +48,17 @@ impl Tables {
     }
 
     pub(crate) fn settle_card(&mut self, cx: &mut Context<Self>) {
-        let is_read = self.card.of == Some(self.route);
-        if self.card.is_framed & !is_read {
-            self.reads_the_card(cx);
-        }
         if !self.card.is_framed {
             return;
         }
         let head = &self.open.head;
         let knows_the_columns = head.ready().is_some() | head.failed().is_some();
+        let is_read = self.card.of == Some((self.route, self.is_a_screen()));
+        let is_a_view = matches!(self.route, Route::View(..));
+        let waits_for_how_it_is_drawn = is_a_view & !knows_the_columns;
+        if !is_read & !waits_for_how_it_is_drawn {
+            self.reads_the_card(cx);
+        }
         let linked = match self.route {
             Route::List => return,
             Route::Row(..) => match (self.card.row.ready(), self.card.row.failed()) {
@@ -64,6 +66,13 @@ impl Tables {
                 (Some(None), _) | (None, Some(_)) => Linked::Missing,
                 (None, None) => Linked::ToBeRead,
             },
+            _ if self.is_a_screen() => {
+                match (self.open.screen.ready(), self.open.screen.failed()) {
+                    (Some(Some(_)), _) => Linked::Read,
+                    (Some(None), _) | (None, Some(_)) => Linked::Missing,
+                    (None, None) => Linked::ToBeRead,
+                }
+            }
             _ => match (self.card.rows.ready(), self.card.rows.failed()) {
                 (Some(Some(_)), _) => Linked::Read,
                 (Some(None), _) | (None, Some(_)) => Linked::Missing,
@@ -77,11 +86,17 @@ impl Tables {
         (self.card.opens).settle(linked, |view: &mut Self| Some(&mut view.card.opens), cx);
     }
 
+    /// Whether the view of the link draws a screen somebody made, which its card then shows.
+    fn is_a_screen(&self) -> bool {
+        matches!(self.route, Route::View(..)) & !self.open.asks.now.lists_rows()
+    }
+
     fn reads_the_card(&mut self, cx: &mut Context<Self>) {
-        self.card.of = Some(self.route);
+        self.card.of = Some((self.route, self.is_a_screen()));
         let today = self.date_here();
         let (table, view) = match self.route {
             Route::List => return,
+            Route::View(..) if self.is_a_screen() => return,
             Route::Row(table, row) => {
                 return cx.stand(
                     self,
@@ -111,7 +126,11 @@ impl Tables {
     }
 
     /// What is drawn in a card, and nothing at all until the host has said whether one frames this.
-    pub(crate) fn in_its_card(&self, ladder: &Ladder, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn in_its_card(
+        &self,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         if !self.card.is_heard {
             let unframed = div().id("tables-unframed").w_full();
             return Some(unframed.into_any_element());
@@ -123,6 +142,10 @@ impl Tables {
         let theme = *cx.global::<Theme>();
         let lines = match self.route {
             Route::Row(..) => self.row_card(ladder, &theme, cx),
+            _ if self.is_a_screen() => {
+                let screen = crate::ui::screen::drawn(self, ladder, &theme, cx);
+                screen.into_iter().collect()
+            }
             _ => self.rows_card(ladder, &theme),
         };
         let card = div()

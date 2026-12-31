@@ -5,7 +5,7 @@ use borsh_json::Interface;
 use serde_json::{Value, json};
 
 use super::messages;
-use crate::{Question, misfit, read_whole};
+use crate::{Question, judge, misfit, read_whole};
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
 enum Op {
@@ -266,4 +266,37 @@ fn the_part_an_at_names_is_taken_from_the_reply() {
         question.part(&short),
         Err("board answers nothing at /counts/1/1".to_owned())
     );
+}
+
+#[test]
+fn a_question_names_its_reader_and_the_day_it_is_there_only_as_it_is_asked() {
+    let by_the_day = tasks(json!({"query": {"tasks": {"status": "$today"}}}));
+    assert_eq!(unfit(by_the_day.clone(), drawn(json!("."))), None);
+    let spec = read_whole(&asking(&by_the_day, &drawn(json!(".")))).unwrap();
+    let question = spec.queries["/rows"].as_ref().unwrap();
+    assert!(question.asks_for_the_day());
+    assert!(!question.asks_for_its_reader());
+    let asked = question.asked(Some(7), Some("2026-12-31"));
+    assert_eq!(asked, json!({"tasks": {"status": "2026-12-31"}}));
+}
+
+#[test]
+fn a_whole_spec_is_judged_by_its_words_and_by_every_program_it_asks() {
+    let judged = |question: Value, elements: Value| {
+        let interface_of = |program: &str| match program {
+            "board" => Ok(board()),
+            _ => Err(format!("no program named {program} runs")),
+        };
+        let issues = judge(&asking(&question, &elements), Some(7), interface_of).into_iter();
+        let said = issues.map(|issue| format!("{}: {}", issue.element, issue.message));
+        said.collect::<Vec<_>>()
+    };
+    assert!(judged(tasks(json!({})), drawn(json!("."))).is_empty());
+    let marquee = json!({"root": {"type": "Marquee", "props": {}}});
+    let named = judged(tasks(json!({"at": "/tasks/itmes"})), marquee);
+    assert_eq!(named.len(), 2, "{named:?}");
+    assert!(named[0].starts_with("root: Marquee"), "{named:?}");
+    assert!(named[1].starts_with(": queries /rows: "), "{named:?}");
+    let nobodys = judged(tasks(json!({"program": "shed"})), drawn(json!(".")));
+    assert_eq!(nobodys, [": queries /rows: no program named shed runs"]);
 }

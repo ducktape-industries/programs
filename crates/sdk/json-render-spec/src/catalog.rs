@@ -546,7 +546,7 @@ pub static CATALOG: &[Component] = &[
         ],
         events: &[],
         children: false,
-        description: "Bar chart, one bar a record. direction horizontal lays the bars down with each label in full before its bar: use it to compare people or anything with a long name. A record may add account, an account number, whose face leads a lying bar.",
+        description: "Bar chart, one bar a record. direction horizontal lays the bars down with each label in full before its bar: use it to compare people or anything with a long name. A record may add account, an account number, whose face leads a lying bar, and said, the words its value is written in, like $912,300.",
     },
     Component {
         name: "DonutGraph",

@@ -102,9 +102,25 @@ fn read_out(props: &Map<String, Value>, told: &str) -> String {
     format!("{}{told}", title.unwrap_or_default())
 }
 
-fn each_read(data: &[Map<String, Value>], value: &str) -> String {
+/// The words a bar's value is written in.
+fn value_of(point: &Map<String, Value>) -> String {
+    let said = field_of(point, "said");
+    match said.is_empty() {
+        true => field_of(point, "value"),
+        false => said,
+    }
+}
+
+fn values_read(data: &[Map<String, Value>]) -> String {
+    each_read(data, value_of)
+}
+
+fn each_read(
+    data: &[Map<String, Value>],
+    words_of: impl Fn(&Map<String, Value>) -> String,
+) -> String {
     let read = |point: &Map<String, Value>| {
-        let words = field_of(point, value);
+        let words = words_of(point);
         let words = match words.is_empty() {
             true => say!(nothing).to_owned(),
             false => words,
@@ -497,14 +513,14 @@ impl Draw<'_> {
                     .items_center()
                     .justify_end()
                     .gap(space::XXS)
-                    .child(self.caption(field_of(point, "value")))
+                    .child(self.caption(value_of(point)))
                     .child(div().w_full().flex_1().flex().items_end().child(fill))
                     .child(div().w_full().min_w_0().flex().justify_center().child(name))
             });
         div()
             .id(format!("{id}-plot"))
             .role(Role::Image)
-            .aria_label(read_out(props, &each_read(data, "value")))
+            .aria_label(read_out(props, &values_read(data)))
             .h(px(PLOT_HEIGHT))
             .flex()
             .items_end()
@@ -521,7 +537,7 @@ impl Draw<'_> {
     ) -> AnyElement {
         let figures = figures(data);
         let top = figures.iter().copied().fold(f64::EPSILON, f64::max);
-        let said: Vec<String> = data.iter().map(|point| field_of(point, "value")).collect();
+        let said: Vec<String> = data.iter().map(value_of).collect();
         let widest = said.iter().map(|said| said.chars().count()).max();
         let (row, thick) = self.lying();
         let each_over_its_bar = self.ladder.narrow;
@@ -571,7 +587,7 @@ impl Draw<'_> {
         let plot = div()
             .id(format!("{id}-plot"))
             .role(Role::Image)
-            .aria_label(read_out(props, &each_read(data, "value")))
+            .aria_label(read_out(props, &values_read(data)))
             .w_full();
         let beside = px(VALUE_GAP + VALUE_LETTER * widest.unwrap_or_default() as f32);
         if each_over_its_bar {
@@ -740,11 +756,11 @@ impl Draw<'_> {
         };
         let drawn = (!data.is_empty()).then(|| {
             let lines = series.iter().map(|name| {
-                let line = each_read(&data, name);
+                let line = each_read(&data, |point| field_of(point, name));
                 format!("{name}: {line}")
             });
             let read = match is_one {
-                true => each_read(&data, "value"),
+                true => each_read(&data, |point| field_of(point, "value")),
                 false => lines.collect::<Vec<_>>().join(". "),
             };
             let read = read_out(props, &read);
@@ -1238,7 +1254,7 @@ impl Draw<'_> {
     ) -> AnyElement {
         let figures = columns.iter().map(|name| {
             let said = bars.get(name)?.as_array()?;
-            let of_a_row = (0..rows.len()).map(|row| said.get(row).and_then(Value::as_f64));
+            let of_a_row = (0..rows.len()).map(|row| said.get(row).and_then(expr::number));
             Some(of_a_row.collect::<Vec<_>>())
         });
         let figures: Vec<Option<Vec<Option<f64>>>> = figures.collect();

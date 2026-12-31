@@ -534,6 +534,15 @@ pub fn group_said(column: &Column, every: Option<Every>, is: &Cell) -> String {
     }
 }
 
+/// What a group is called in the words the table shows its cells in: an amount with its sign, digits in
+/// threes. A day stays as a program writes one, since how it is read is the reader's own.
+pub fn group_shown(column: &Column, every: Option<Every>, is: &Cell) -> String {
+    match is {
+        Cell::Number(number) => shown_number(&column.kind, *number),
+        is => group_said(column, every, is),
+    }
+}
+
 /// Whether a cell has nothing in it, looked for or not.
 pub fn is_empty(cell: &Cell) -> bool {
     match cell {

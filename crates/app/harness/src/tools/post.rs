@@ -1,14 +1,11 @@
 //! `post`, by which an agent speaks as itself: a message at a conversation's place, with the files it
 //! attaches and the screens it draws, taken back where the reply that makes it starts over.
-use std::collections::BTreeMap;
-
 use ::program::within::{Sealed, filler};
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, invalid};
 use borsh_json::Interface;
 use files_trait::Node;
 use harness_contract::post_input::{At, POST, message_id};
 use identity_role::AccountNumber;
-use json_render_spec::misfit;
 use messaging_trait::{Address, Attachment, Block, Citation, Message, Op, Said, parse_message};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -85,32 +82,16 @@ fn screens_read(
     author: AccountNumber,
     interface_of: impl Fn(&str) -> Result<Interface, Error>,
 ) -> Result<(), Error> {
+    let interface_of = |program: &str| interface_of(program).map_err(|refusal| refusal.message);
     let mut said = Vec::new();
-    let mut interfaces: BTreeMap<String, Result<Interface, Error>> = BTreeMap::new();
     for (index, source) in blocks.iter().filter_map(screen_source).enumerate() {
         let block = format!("{} block {}", json_render_spec::FENCE, index + 1);
-        for issue in json_render_spec::check(source) {
+        for issue in json_render_spec::judge(source, Some(author), interface_of) {
             let place = match issue.element.is_empty() {
                 true => block.clone(),
                 false => format!("{block}, element {}", issue.element),
             };
             said.push(format!("{place}: {}", issue.message));
-        }
-        let Ok(screen) = json_render_spec::read_whole(source) else {
-            continue;
-        };
-        for (path, question) in &screen.queries {
-            let Ok(question) = question else {
-                continue;
-            };
-            let interface = interfaces.entry(question.program.clone());
-            let interface = interface.or_insert_with(|| interface_of(&question.program));
-            let why = match interface {
-                Ok(interface) => misfit(&screen, path, question, interface, Some(author)),
-                Err(refusal) => Some(refusal.message.clone()),
-            };
-            let why = why.map(|why| json_render_spec::queries::named(path, &why));
-            said.extend(why.map(|why| format!("{block}: {why}")));
         }
     }
     match said.is_empty() {

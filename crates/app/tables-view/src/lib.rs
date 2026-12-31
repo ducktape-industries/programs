@@ -34,6 +34,7 @@ use view::prelude::*;
 
 use file::{Coming, Going};
 use held::Open;
+use json_render::Surfaces;
 use offers::Over;
 use sends::Sends;
 
@@ -157,6 +158,9 @@ pub struct Tables {
     people: Found,
     #[serde(skip)]
     card: card::InItsCard,
+    /// What draws the screens somebody made, with what each asks.
+    #[serde(skip)]
+    screens: Surfaces,
 }
 
 impl View for Tables {
@@ -177,6 +181,8 @@ impl View for Tables {
         Capability::File,
         // cells copied from a sheet
         Capability::Clipboard,
+        // what a press on a screen somebody made has sent already
+        Capability::Store,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
@@ -188,7 +194,12 @@ impl View for Tables {
         })
         .detach();
         self.hears_what_frames_it(cx);
-        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        self.screens = Surfaces::new(cx);
+        self.accounts = Accounts::follow_then(
+            cx,
+            |view| &mut view.accounts,
+            |view, cx| view.screens.wear(view.accounts.faces(), cx),
+        );
         view::Visits::follow_links(cx, |view| &mut view.visits, route_of, Self::go);
         self.visits = view::Visits::follow(
             cx,

@@ -102,7 +102,8 @@ pub(crate) struct Open {
     pub(crate) turned_to: Option<i32>,
     #[serde(skip)]
     pub(crate) carry: Carry,
-    /// Other rows are asked for, which are shown from the first.
+    /// Other rows are asked for, which are shown from where their list begins: the first of them, or a
+    /// day. Which it is the table says, and it may not be read yet.
     #[serde(skip)]
     starts_anew: bool,
     #[serde(skip)]
@@ -122,6 +123,9 @@ pub(crate) struct Open {
     /// A width that is being dragged.
     #[serde(skip)]
     pub(crate) dragged: Option<(u32, f32)>,
+    /// What the view that is open draws in place of the rows.
+    #[serde(skip)]
+    pub(crate) screen: Reread<Option<String>>,
     #[serde(skip)]
     pub(crate) source: Reread<Option<Read>>,
     #[serde(skip)]
@@ -300,18 +304,25 @@ impl Open {
         self.starts_anew = true;
     }
 
-    /// The line a list begins at: a calendar that stands as one at the day it is, or the next that has any.
+    /// The line a list begins at: a calendar that stands as one at the day it is or the next that has
+    /// any, and at the last there was where none is to come.
     fn first_line(&self, today: i32) -> usize {
-        let is_to_come = |head: &usize| match self.arranged.heads.get(*head).map(|head| &head.is) {
-            Some(Cell::Day(day)) => day.day >= today,
-            _ => false,
+        let Drawing::Calendar(_) = self.asks.now.drawn else {
+            return 0;
         };
-        let is_first = |line: &Line| matches!(line, Line::Head(head) if is_to_come(head));
-        match self.asks.now.drawn {
-            Drawing::Calendar(_) => self.arranged.lines.iter().position(is_first),
-            Drawing::Rows | Drawing::Board => None,
-        }
-        .unwrap_or_default()
+        let day = |line: &Line| match line {
+            Line::Head(head) => match self.arranged.heads.get(*head)?.is {
+                Cell::Day(day) => Some(day.day),
+                _ => None,
+            },
+            Line::Row { .. } | Line::New => None,
+        };
+        let lines = self.arranged.lines.iter().enumerate();
+        let days: Vec<(usize, i32)> = lines
+            .filter_map(|(at, line)| Some((at, day(line)?)))
+            .collect();
+        let to_come = days.iter().find(|(_, day)| *day >= today);
+        to_come.or(days.last()).map_or(0, |(at, _)| *at)
     }
 
     /// The card of a row, for the arrows to go on from and for its reader to see where it went.
@@ -363,7 +374,8 @@ impl Open {
             self.lit.0 = line;
             self.scroll.scroll_to_item(line, ScrollStrategy::Top);
             let waits_for_its_day = matches!(self.asks.now.drawn, Drawing::Calendar(_));
-            self.starts_anew = waits_for_its_day & !self.is_whole();
+            let is_known = self.table().is_some();
+            self.starts_anew = !is_known | (waits_for_its_day & !self.is_whole());
         }
     }
 
@@ -446,8 +458,31 @@ impl Tables {
         self.open.columns = work(&head.columns);
         self.open.gone = work(&head.gone);
         self.open.asks.settles(&head);
+        self.read_screen(cx);
         self.read_rows(cx);
         self.rearrange(cx);
+    }
+
+    pub(crate) fn read_screen_again(&mut self, cx: &mut Context<Self>) {
+        self.open.screen.try_anew();
+        self.read_screen(cx);
+        cx.notify();
+    }
+
+    fn read_screen(&mut self, cx: &mut Context<Self>) {
+        let is_one = !self.open.asks.now.lists_rows();
+        let view = self.open.asks.view.filter(|_| is_one);
+        let (Some(table), Some(view)) = (self.route.table(), view) else {
+            self.open.screen = Reread::default();
+            return;
+        };
+        cx.stand(
+            self,
+            |view| &mut view.open.screen,
+            ask::Screen { table, view },
+            |screen| screen,
+            |_, cx| cx.notify(),
+        );
     }
 
     /// Reads the rows that are not here yet: every one of them at first, and then those that changed.
@@ -553,6 +588,7 @@ impl Tables {
     pub(crate) fn shows_view(&mut self, view: Option<u64>, cx: &mut Context<Self>) {
         if self.open.asks.view != view {
             self.open.starts_at_the_top();
+            self.open.screen = Reread::default();
         }
         self.open.asks.opens(view);
         self.open.at = None;
@@ -562,6 +598,7 @@ impl Tables {
         if let Some(head) = self.open.table().cloned() {
             self.open.asks.settles(&head);
         }
+        self.read_screen(cx);
         self.rearrange(cx);
     }
 

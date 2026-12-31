@@ -367,6 +367,31 @@ fn under_a_finger_a_board_and_a_calendar_are_lists_with_a_head_for_each_place() 
 }
 
 #[test]
+fn a_calendar_under_a_finger_opens_on_the_last_day_there_was_where_none_is_to_come() {
+    let net = calendar();
+    let days = (1..=2).flat_map(|month| (1..=28).map(move |day| (month, day)));
+    let rows =
+        days.map(|(month, day)| vec!["Tui Books".into(), format!("2026-{month:02}-{day:02}")]);
+    net.does(
+        ADA,
+        Op::Add {
+            table: 1,
+            columns: vec!["Name".into(), "Last order".into()],
+            rows: rows.collect(),
+            today: None,
+            from: None,
+        },
+    );
+    let mut cx = handled(&net);
+    cx.simulate_touch(true);
+    seated(&mut cx, Some(ADA), "1/view/1");
+    says(&cx, "21 Dec 2026");
+    says_no(&cx, "2 Jan 2026");
+    says(&cx, "60 rows");
+    says_no(&cx, "Orders in  60");
+}
+
+#[test]
 fn whoever_has_no_account_carries_nothing_and_begins_nothing() {
     for (net, card) in [
         (board_by("Stage"), "table-card-2"),

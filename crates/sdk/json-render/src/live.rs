@@ -11,7 +11,7 @@ use json_render_spec::{Question, misfit, queries, reads};
 use serde_json::Value;
 use view::design::wanted::Wanted;
 use view::host::{Error, malformed, unheard};
-use view::methods::{HostSession, Session};
+use view::methods::{ChainHeads, HostSession, Session};
 use view::prelude::*;
 use view::renamed::Names;
 use view::{Host, Whence, Whose, design, schema};
@@ -23,6 +23,7 @@ use crate::surface::{Drawn, Surface, Surfaces, notify_all};
 
 const WAITS: &str = "…";
 const UNREAD: &str = "–";
+const DAY_MS: u64 = 86_400_000;
 
 /// How the question at one path stands with this reader.
 #[derive(Clone, Debug, PartialEq)]
@@ -64,10 +65,12 @@ impl Absent {
     }
 }
 
-/// Who reads a view's screens, and whether their node is reached.
+/// Who reads a view's screens, which day it is there, and whether their node is reached.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Reader {
     account: Option<u64>,
+    /// Counted from 1970, and heard only where a screen asks by it.
+    today: Option<u64>,
     away: bool,
 }
 
@@ -86,10 +89,11 @@ struct Answer {
     misfits: BTreeMap<String, String>,
 }
 
-/// The questions that stand for a screen now, by the spec and the account they were asked for.
+/// The questions that stand for a screen now, by the spec, the account and the day they were asked for.
 struct Asking {
     spec: Rc<Spec>,
     me: Option<u64>,
+    today: Option<u64>,
     _standing: Vec<Task<()>>,
 }
 
@@ -130,6 +134,8 @@ pub(crate) struct Asker {
     whose: Whose,
     reader: Reader,
     told: Option<Task<()>>,
+    /// Tells the day, from the first screen on that asks by it.
+    clock: Option<Task<()>>,
     _heard: Task<()>,
 }
 
@@ -177,6 +183,7 @@ impl Asker {
             whose: Whose::default(),
             reader: Reader::default(),
             told: None,
+            clock: None,
             _heard: cx.heed(wanted, Self::draws),
         }
     }
@@ -193,7 +200,7 @@ impl Asker {
         self.settle(|screen| screens.contains(screen), cx);
     }
 
-    fn settle(&self, among: impl Fn(&str) -> bool, cx: &mut Context<Self>) {
+    fn settle(&mut self, among: impl Fn(&str) -> bool, cx: &mut Context<Self>) {
         let Some(drawn) = self.drawn.upgrade() else {
             return;
         };
@@ -202,9 +209,29 @@ impl Asker {
             let named = drawn.surfaces.iter().filter(|(screen, _)| among(screen));
             named.map(|(_, surface)| surface.clone()).collect()
         };
+        let mut asking = surfaces.iter();
+        let goes_by_the_day = asking.any(|surface| surface.get().goes_by_the_day());
+        if goes_by_the_day & self.clock.is_none() {
+            self.clock = Some(cx.follow::<ChainHeads>((), |asker, head, cx| {
+                match head {
+                    Ok(head) => asker.it_is(head.time, cx),
+                    Err(refusal) => cx
+                        .host()
+                        .log(format!("the day a screen asks by refused: {refusal}")),
+                }
+            }));
+        }
         let reader = self.reader;
         for surface in surfaces {
             surface.update(cx, |surface, cx| surface.settle_asks(reader, cx));
+        }
+    }
+
+    fn it_is(&mut self, time: u64, cx: &mut Context<Self>) {
+        let today = Some(design::local(time) / DAY_MS);
+        if self.reader.today != today {
+            self.reader.today = today;
+            self.settle(|_| true, cx);
         }
     }
 
@@ -213,6 +240,7 @@ impl Asker {
         self.reader = Reader {
             account: self.whose.account(),
             away: !session.connected,
+            ..self.reader
         };
         let drawn = self.drawn.upgrade().filter(|_| somebody_else);
         if let Some(drawn) = drawn {
@@ -241,20 +269,23 @@ impl Surfaces {
     }
 }
 
-fn asked(spec: &Rc<Spec>, me: Option<u64>) -> Vec<Asked> {
+fn asked(spec: &Rc<Spec>, me: Option<u64>, today: Option<u64>) -> Vec<Asked> {
+    let date = today.map(design::date_in_digits);
     let mut asked: BTreeMap<(String, String), Asked> = BTreeMap::new();
     for (path, question) in &spec.queries {
         let Ok(question) = question else {
             continue;
         };
-        if question.asks_for_its_reader() & me.is_none() {
+        let waits_for_its_reader = question.asks_for_its_reader() & me.is_none();
+        let waits_for_the_day = question.asks_for_the_day() & today.is_none();
+        if waits_for_its_reader | waits_for_the_day {
             continue;
         }
         let same = (question.program.clone(), question.query.to_string());
         let asks = asked.entry(same).or_insert_with(|| Asked {
             spec: spec.clone(),
             program: question.program.clone(),
-            query: question.asked(me),
+            query: question.asked(me, date.as_deref()),
             paths: Vec::new(),
             me,
         });
@@ -302,8 +333,16 @@ fn taken(question: &Question, reply: &Value) -> Result<Value, String> {
 }
 
 impl Surface {
+    /// Whether what it asks is another question the next day.
+    fn goes_by_the_day(&self) -> bool {
+        let spec = self.spec();
+        let mut asked = spec.queries.values().flatten();
+        asked.any(Question::asks_for_the_day)
+    }
+
     fn settle_asks(&mut self, reader: Reader, cx: &mut Context<Self>) {
         let spec = self.spec();
+        let today = reader.today.filter(|_| self.goes_by_the_day());
         let asks = self.asks_mut();
         let turned = std::mem::replace(&mut asks.away, reader.away) != reader.away;
         let is_drawn = asks.places.get() > 0;
@@ -316,10 +355,11 @@ impl Surface {
         }
         let me = reader.account;
         let standing = asks.standing.as_ref();
-        let stands = standing.is_some_and(|it| Rc::ptr_eq(&it.spec, &spec) & (it.me == me));
+        let stands = standing
+            .is_some_and(|it| Rc::ptr_eq(&it.spec, &spec) & (it.me == me) & (it.today == today));
         if !stands {
             self.give_back_unasked(&spec);
-            let standing = asked(&spec, me).into_iter().map(|asked| {
+            let standing = asked(&spec, me, today).into_iter().map(|asked| {
                 let asked = Rc::new(asked);
                 let landing = asked.clone();
                 cx.keep_with_whence(
@@ -334,6 +374,7 @@ impl Surface {
             self.asks_mut().standing = Some(Asking {
                 spec,
                 me,
+                today,
                 _standing: standing,
             });
         }

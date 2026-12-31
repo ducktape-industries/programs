@@ -198,6 +198,23 @@ pub fn remove_view() -> Op {
     }
 }
 
+/// Two figures, a bar for each stage and the first of the quiet ones, of table 7.
+pub const MONDAY: &str = include_str!("monday.json");
+
+pub fn save_screen() -> Op {
+    Op::SaveScreen {
+        table: 7,
+        view: None,
+        name: "Monday".into(),
+        screen: MONDAY.into(),
+        from: asked(),
+    }
+}
+
+pub fn screen() -> Query {
+    Query::Screen { table: 7, view: 4 }
+}
+
 pub fn tables() -> Query {
     Query::Tables {
         removed: None,
@@ -215,6 +232,17 @@ pub fn rows() -> Query {
         view: None,
         pick: Some(quiet()),
         columns: Some(vec!["Name".into(), "Spent".into(), "Phone".into()]),
+        today: None,
+        page: PageRequest::default(),
+    }
+}
+
+pub fn rows_shown() -> Query {
+    Query::RowsShown {
+        table: 7,
+        view: Some(3),
+        pick: None,
+        columns: Some(vec!["Name".into(), "Spent".into(), "Rep".into()]),
         today: None,
         page: PageRequest::default(),
     }

@@ -23,7 +23,33 @@ Ops and queries stand here as `network_call` and `network_query` take them.
 
    All filters hold, and of one filter's values any. What no filter says a formula does: `"formula": "{Spent} / {Orders} > 100"`. A saved view's rows come with `"view": 3`, and `pick` goes on top of it. People are found by their whole name or as `<@18>`. Words such as `today-90` and `month` go by `today`, the date where whoever asked you is: give it (`"today": "2026-12-31"`), since the day turns in New Zealand thirteen hours before it does in UTC, which it is where you leave it out.
 4. **Ask for sums rather than adding rows up**: `{"sums": {"table": 7, "group": {"column": "Stage"}, "sums": [{"column": "Spent", "total": "sum"}]}}` answers a line for each stage.
-5. **Answer with what it says and a link to it.** A row's link opens that row. For rows somebody will come back to, save the view (`save_view`) and link that. A view can be drawn in other ways than as a list: `"drawn": "board"` puts the rows on cards in a column for each thing `group` says, such as a stage, and `"drawn": {"calendar": {"by": "Next visit"}}` on the days of a month. A card that somebody drags writes the cell it stands for.
+5. **Answer with what it says and a link to it.** A row's link opens that row. For rows somebody will come back to, save the view (`save_view`) and link that. A view can be drawn in other ways than as a list: `"drawn": "board"` puts the rows on cards in a column for each thing `group` says, such as a stage, and `"drawn": {"calendar": {"by": "Next visit"}}` on the days of a month. A card that somebody drags writes the cell it stands for. A screen of somebody's own is the next section.
+
+## Make a screen for somebody
+
+"Every Monday I want to see who has gone quiet, what each rep sold and who to ring first." A screen of that is one more view of the table, a tab beside its others, that draws what was asked for in place of the rows, live and the same for everyone.
+
+1. **Read the table**, and try each question the screen asks with `network_query` first: figures and lists come with `rows_shown`, whose cells are in the words the table shows (a date alone comes as 2026-08-28), bars and shares with `sums`.
+2. **Write it as json-render JSON**, the language of a `json-render` block in a post. `queries` asks, each answer standing at a path that elements read:
+
+   ```json
+   {"root": "reps", "elements": {
+     "reps": {"type": "BarGraph", "props": {"title": "Spent, by rep", "direction": "horizontal", "data": {"$state": "/reps"}}}
+   }, "queries": {
+     "/reps": {"program": "ducktape-industries/tables", "at": "/sums/groups",
+       "query": {"sums": {"table": 7, "group": {"column": "Rep"}, "sums": [{"column": "Spent", "total": "sum"}], "today": "$today", "page": {}}},
+       "each": {"label": {"$item": "said"}, "account": {"$item": "account"}, "value": {"$item": "figures/0"}, "said": {"$item": "sums/0"}}}
+   }}
+   ```
+
+   - `"today": "$today"` is the date where whoever looks is, so `week` and `today-90` mean theirs. `"$me"` is their account.
+   - A bar goes by its `value`, a bare number (`figures`), and says `said`, the words the table has for it (`sums`).
+   - How many rows pass is `"at": "/rows/found"` of `{"rows": {…, "columns": [], "page": {"limit": 1}}}`, for a `Metric`.
+   - A date is `{"$format": "date", "style": "medium", "value": {"$item": "cells/1"}}`, as 28 Aug 2026.
+3. **Save it** with `save_screen`, whose example is a whole screen: two figures, bars by rep and five to ring first. One that names a component there is none of, or asks what a program would not take, is refused with the place that is wrong.
+4. **Answer with the link of the view.** To change it, read it with `{"screen": {"table": 7, "view": 4}}` and save over it with `"view": 4`. `take_back` brings the one before.
+
+Make the few things that were asked for and no more: a screen is read in a glance, also on a phone.
 
 ## Change cells
 
@@ -89,7 +115,7 @@ People talk about a table, or about one row of it, right beside it. For an agent
 
 **Whose day it is.** The program knows only UTC's day, so whoever writes or asks says theirs (`today`). A written word that leans on it is turned into a date once, by the day that was given, or not at all; words that were kept before their column took dates are never read by the day of whoever looks (`Line::cell`), or `28 Aug` would become another date each year. Only a question goes by UTC's day where nobody says one, since nothing of it is kept.
 
-**How it grows.** A column, a choice, a saved view, a change and a row stand each in an `Open` of their own, on the way out and in what is kept (`Each`, `contract/src/each.rs`), so a new field or kind costs a reader built earlier that one thing and not the table. A program built earlier that writes such a list back writes what it left alone as it came, and what it can't read among it, so code that runs again after newer code loses nothing of what that added. How a view draws its rows is a field of it (`Drawn`), and one more way is one more name there. A kind of column that people make for themselves is to be one of `Kind` with a name and rules of its own: the column goes on saying which `Kind` its cells are, and names the one made here in a field after it, so a reader that knows nothing of it still reads the cells.
+**How it grows.** A column, a choice, a saved view, a change and a row stand each in an `Open` of their own, on the way out and in what is kept (`Each`, `contract/src/each.rs`), so a new field or kind costs a reader built earlier that one thing and not the table. A program built earlier that writes such a list back writes what it left alone as it came, and what it can't read among it, so code that runs again after newer code loses nothing of what that added. How a view draws its rows is a field of it (`Drawn`), and one more way is one more name there. A screen somebody made names the change that wrote its text, which stands in a row of its own (`SCREENS`, `src/screen.rs`): a table's columns and views are read again at each change, so they stay small, and since no text is ever written over, taking a change back names the earlier one again. Its text is judged as it is saved by the reading a view draws it with (`json_render_spec::judge`). A kind of column that people make for themselves is to be one of `Kind` with a name and rules of its own: the column goes on saying which `Kind` its cells are, and names the one made here in a field after it, so a reader that knows nothing of it still reads the cells.
 
 **Changes.** An op is one numbered change of its table (`src/turn.rs`). It writes what each cell held before (`BEFORE`), and for columns, views and the table what each piece was and became (`PIECES`), so one op, `TakeBack` (`src/back.rs`), undoes any of them by comparing what stands with what the change left: what differs somebody wrote since, and it stays. Two people who write two cells of a row both stand; of two who write the same one the later stands, and the earlier is in the row's history. An op that would write what stands already makes no change.
 

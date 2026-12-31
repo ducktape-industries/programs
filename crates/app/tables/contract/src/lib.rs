@@ -94,7 +94,7 @@ pub enum Op {
         changes: Vec<u64>,
         from: Option<String>,
     } = 9,
-    #[tool_op(ends = at_once, description = "Save a way of looking at a table for everyone, a tab beside its others: which rows (pick), in which order, put together by which column (group), and which columns it shows, all of them where columns is left out. view is null for a new one, and the number of one to save over it. The answer's made is its number, which its link ends in. Dates like today-30, month or 2026-08 are worked out whenever somebody looks. drawn is how they are drawn: rows, one under the other; board, as cards in columns, one for each thing group puts them together by, so a board needs a group; or {\"calendar\": {\"by\": \"Next visit\"}}, on the day that a column of dates says. Left out, it stays as the view was, and is rows in a new one. Any account.", returns = Landed, example = crate::examples::save_view)]
+    #[tool_op(ends = at_once, description = "Save a way of looking at a table for everyone, a tab beside its others: which rows (pick), in which order, put together by which column (group), and which columns it shows, all of them where columns is left out. view is null for a new one, and the number of one to save over it. The answer's made is its number, which its link ends in. Dates like today-30, month or 2026-08 are worked out whenever somebody looks. drawn is how they are drawn: rows, one under the other; board, as cards in columns, one for each thing group puts them together by, so a board needs a group; or {\"calendar\": {\"by\": \"Next visit\"}}, on the day that a column of dates says. Left out, it stays as the view was, and is rows in a new one. save_screen saves a screen of somebody's own. Any account.", returns = Landed, example = crate::examples::save_view)]
     SaveView {
         table: u64,
         view: Option<u64>,
@@ -111,6 +111,14 @@ pub enum Op {
         view: u64,
         from: Option<String>,
     } = 11,
+    #[tool_op(ends = at_once, description = "Save a screen of somebody's own on a table, for everyone: a tab beside its others that draws what they asked for, such as three figures, bars by rep and who to ring first, from the rows as they stand while somebody looks. screen is json-render JSON as a post takes it in a json-render block, here as the text itself: root, elements, and queries, which ask rows_shown and sums of this table (or any query of any program) and lay each answer at a path that elements read with {\"$state\": \"/path\"}. sums answers figures beside sums, bare numbers for a chart, and rows with page {\"limit\": 1} at /rows/found counts. Give today as \"$today\" in each, the date where whoever looks is. Try each query with network_query first. view is null for a new one, and the number of one to save over it. The answer's made is its number, which its link ends in. Refused, saying where, for a screen that does not read whole, names what the catalog lacks or asks what a program would not take. Any account.", returns = Landed, example = crate::examples::save_screen)]
+    SaveScreen {
+        table: u64,
+        view: Option<u64>,
+        name: String,
+        screen: String,
+        from: Option<String>,
+    } = 12,
 }
 
 #[derive(
@@ -148,7 +156,7 @@ pub enum Query {
         page: PageRequest,
     } = 2,
     #[ask(Reply::Sums(Open<Sums>))]
-    #[tool_query(description = "What the rows that pass pick come to, by group: how many say the same in the column group names, and what each of sums comes to for them (sum, average, lowest, highest, filled, different). With no group, one line for all of them. A column of dates groups by day, week, month, quarter or year. 20 groups a page unless page gives a limit, in the order a sort by that column has, and found says how many there are. today is as in rows. Refused for a table of more than about a million cells.", example = crate::examples::sums)]
+    #[tool_query(description = "What the rows that pass pick come to, by group: how many say the same in the column group names, and what each of sums comes to for them (sum, average, lowest, highest, filled, different), in figures as bare numbers. said is what a group says as the table shows it, an amount as $18,240.00 and a person by name, though a day as 2026-08-28, and account whose it is. With no group, one line for all of them. A column of dates groups by day, week, month, quarter or year. 20 groups a page unless page gives a limit, in the order a sort by that column has, and found says how many there are. today is as in rows. Refused for a table of more than about a million cells.", example = crate::examples::sums)]
     Sums {
         table: u64,
         view: Option<u64>,
@@ -212,6 +220,19 @@ pub enum Query {
     #[ask(Reply::LinksInside(Inside))]
     #[tool_query(description = "The rows of any table that hold one of several texts, for a search over the whole network: it reads through all the tables, and says so where they hold more than one question reads.", example = crate::examples::links_inside)]
     LinksInside(store::found::LinksInside) = 14,
+    #[ask(Reply::Screen(Option<String>))]
+    #[tool_query(description = "The json-render JSON of a saved view that is a screen somebody made, as save_screen takes it: read it before you change it. Null for a view that is none.", example = crate::examples::screen)]
+    Screen { table: u64, view: u64 } = 15,
+    #[ask(Reply::Rows(Open<Found>))]
+    #[tool_query(description = "The rows that rows answers, asked the same way, each cell in the words the table shows it in: an amount as $18,240.00 and a person by name. A date comes as 2026-08-28 all the same, since each reader has their own way of writing one: in a screen {\"$format\": \"date\", \"style\": \"medium\"} writes it so. For a screen (save_screen) or a message somebody reads; what you write back you read with rows.", example = crate::examples::rows_shown)]
+    RowsShown {
+        table: u64,
+        view: Option<u64>,
+        pick: Option<Pick>,
+        columns: Option<Vec<String>>,
+        today: Option<String>,
+        page: PageRequest,
+    } = 16,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -233,6 +254,7 @@ pub enum Reply {
     LinksListed(store::things::Listed) = 12,
     LinksFound(store::found::Found) = 13,
     LinksInside(Inside) = 14,
+    Screen(Option<String>) = 15,
 }
 
 pub struct Contract;
@@ -263,6 +285,7 @@ fn variants_only_append() {
             "TakeBack",
             "SaveView",
             "RemoveView",
+            "SaveScreen",
         ]
     );
     assert_eq!(
@@ -283,6 +306,8 @@ fn variants_only_append() {
             "LinksListed",
             "LinksFound",
             "LinksInside",
+            "Screen",
+            "RowsShown",
         ]
     );
     assert_eq!(

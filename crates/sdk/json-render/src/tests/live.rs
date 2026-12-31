@@ -4,8 +4,8 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use json_render_spec::{CATALOG, Prop, PropKind};
 use view::Toggled;
 use view::methods::{
-    BlobSection, Call, Description, Field, HostSession, LinkPlace, LinkVisit, NamedQuery,
-    ProgramDescribe, Query as Ask, Sectioned, Session, Value as Said,
+    BlobSection, Call, ChainHeads, Description, Field, Head, HostSession, LinkPlace, LinkVisit,
+    NamedQuery, ProgramDescribe, Query as Ask, Sectioned, Session, Value as Said,
 };
 
 use super::*;
@@ -25,6 +25,7 @@ enum Query {
     Open,
     Mine { account: u64 },
     Link,
+    Due { by: String },
 }
 
 #[derive(Clone, Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -60,6 +61,7 @@ struct Board {
 impl View for Board {
     const NAME: &'static str = "Board";
     const CAPABILITIES: &'static [Capability] = &[
+        Capability::Chain,
         Capability::Program,
         Capability::Host,
         Capability::Link,
@@ -386,6 +388,51 @@ fn me_is_whoever_reads_and_another_reader_starts_over() {
     shown.says("Yours, 8");
     shown.says_nothing_of("Yours, 7");
     assert_eq!(shown.asked().last(), Some(&Query::Mine { account: BO }));
+}
+
+#[test]
+fn today_is_the_date_where_the_reader_is_and_the_next_day_asks_again() {
+    let screen = json!({
+        "root": "count",
+        "elements": {"count": {"type": "Text", "props": {"text": {"$state": "/due"}}}},
+        "queries": {"/due": {
+            "program": "board",
+            "query": {"due": {"by": "$today"}},
+            "at": "/link",
+        }},
+    });
+    let due = |query| match query {
+        Query::Due { by } => Ok(Reply::Link(format!("Due by {by}"))),
+        _ => Err(refusal(::error::code::NOT_FOUND, "asked something else")),
+    };
+    let mut shown = Shown::new(&screen, due);
+    assert!(shown.asked().is_empty(), "nobody said which day it is");
+    let new_zealand = 13 * 60;
+    shown.cx.simulate_offset(new_zealand);
+    let mut it_is = |time: u64| {
+        let head = Head {
+            time,
+            ..Head::default()
+        };
+        shown.cx.host().stream::<ChainHeads>().send(head);
+        shown.cx.run_until_parked();
+        shown.cx.texts()
+    };
+    let half_past_eleven = 1_798_673_400_000;
+    let there = it_is(half_past_eleven);
+    assert!(there.contains(&"Due by 2026-12-31".to_owned()), "{there:?}");
+    it_is(half_past_eleven + 1_000);
+    let next = it_is(half_past_eleven + 86_400_000);
+    assert!(next.contains(&"Due by 2027-01-01".to_owned()), "{next:?}");
+    let asked = shown.asked();
+    assert_eq!(asked.len(), 2, "once a day: {asked:?}");
+}
+
+#[test]
+fn a_screen_that_names_no_day_follows_no_clock() {
+    let shown = Shown::new(&counted(Some(5)), |_| Ok(open(37)));
+    let followed = shown.cx.host().stream::<ChainHeads>().subscriptions();
+    assert_eq!(followed, 0);
 }
 
 #[test]
