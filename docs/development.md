@@ -369,10 +369,12 @@ the change and the pack fails, as `make wasm-program`'s does. So commit before p
 builds are `--locked`, so none of them writes the Cargo.lock it builds from.
 A program built here that a founder is not offered stands under the catalog's `[[left_out]]` with why,
 and the build refuses one that is in neither place.
-`founding.toml`'s programs are what a new network founds with, every one, with no pick: they stand in the catalog's order, each after
-what its `init` calls, and hold every program each of them needs; the build refuses one that
-does not. A program joins them once its code is released to the networks that follow the one it is
-built on: a network takes a release by itself only over a code that was released too (release's
+A new network starts with every offer except the games (Town, Pulse Arena and Arcade).
+`founding.toml` lists the programs under `[[programs]]` and the standalone views under `[[blobs]]`.
+Installing a program does not put it to work on a computer. The founding procedure does that separately.
+The programs stand in catalog order, each after what its `init` calls. The build refuses a missing
+dependency or a program out of order. Release each new default on the channel before shipping the pack:
+a network takes a release by itself only over a code that was released too (release's
 `may_be_older`), so one founded with an unreleased code waits for its owner's yes.
 A release's pack (`tools/release-pack.sh`) holds one file more where the release hands it one,
 `web.tar.zst`: the archive of the web app a new network starts with, which is not built here. The

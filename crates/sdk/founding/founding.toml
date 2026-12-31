@@ -85,6 +85,14 @@ id = "ducktape-industries/compute"
 code = "compute.wasm"
 
 [[programs]]
+id = "ducktape-industries/storage-folder"
+code = "storage-folder.wasm"
+
+[[programs]]
+id = "ducktape-industries/storage-bucket"
+code = "storage-bucket.wasm"
+
+[[programs]]
 id = "ducktape-industries/forge-ci"
 code = "forge-ci.wasm"
 
@@ -130,6 +138,14 @@ id = "ducktape-industries/release"
 code = "release.wasm"
 
 [[programs]]
+id = "ducktape-industries/connect"
+code = "connect.wasm"
+
+[[programs]]
+id = "ducktape-industries/forge-sync"
+code = "forge-sync.wasm"
+
+[[programs]]
 id = "ducktape-industries/subscriptions"
 code = "subscriptions.wasm"
 
@@ -140,6 +156,10 @@ code = "mls.wasm"
 [[programs]]
 id = "ducktape-industries/encryption"
 code = "encryption.wasm"
+
+[[programs]]
+id = "ducktape-industries/email"
+code = "email.wasm"
 
 [[programs]]
 id = "ducktape-industries/metrics"
@@ -158,8 +178,20 @@ id = "ducktape-industries/harness"
 code = "harness.wasm"
 
 [[programs]]
+id = "ducktape-industries/speech"
+code = "speech.wasm"
+
+[[programs]]
+id = "ducktape-industries/transcripts"
+code = "transcripts.wasm"
+
+[[programs]]
 id = "ducktape-industries/secrets"
 code = "secrets.wasm"
+
+[[programs]]
+id = "ducktape-industries/sessions"
+code = "sessions.wasm"
 
 [[programs]]
 id = "ducktape-industries/task"
@@ -189,6 +221,30 @@ code = "pages.wasm"
 id = "ducktape-industries/profile"
 code = "profile.wasm"
 
+[[programs]]
+id = "ducktape-industries/sketch"
+code = "sketch.wasm"
+
+[[programs]]
+id = "ducktape-industries/tables"
+code = "tables.wasm"
+
+[[programs]]
+id = "ducktape-industries/calendar"
+code = "calendar.wasm"
+
 [[blobs]]
 name = "explorer"
 code = "explorer_view.wasm"
+
+[[blobs]]
+name = "ducktape-industries/canvas"
+code = "canvas_view.wasm"
+
+[[blobs]]
+name = "ducktape-industries/notices"
+code = "notices_view.wasm"
+
+[[blobs]]
+name = "ducktape-industries/spotlight"
+code = "spotlight_view.wasm"

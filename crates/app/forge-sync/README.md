@@ -59,7 +59,7 @@ forge-sync has no screen of its own. A mirror opens as any repository does, as `
 
 Everything below is for whoever changes forge-sync, or writes a program that speaks its protocol from another network. Nothing but protocol ops crosses the link: the `crosspond/forge-sync` role, written in `forge-sync-protocol` (`crates/protocols/forge-sync`). The only bytes that cross are packs, in parts, each carried once by crosspond's Offer and Request.
 
-forge-sync names no program. It reaches forge through the `forge` role (`forge_contract::ROLE`), and crosspond, identity, the scheduler and halo through theirs. The founding binds the `forge` role to its forge, and adding forge-sync from Software binds the `crosspond/forge-sync` role to it in the same change (`crates/sdk/founding/catalog.toml`); elsewhere the validators' vote binds either.
+forge-sync names no program. It reaches forge through the `forge` role (`forge_contract::ROLE`), and crosspond, identity, the scheduler and halo through theirs. The founding binds `forge` to its forge and `crosspond/forge-sync` to forge-sync. On an older network without forge-sync, adding it from Software binds its role in the same change; elsewhere the validators' vote binds either.
 
 Every step handles one page of refs or one part of a pack, and forge takes a part in as many runs as it needs, each in a block of its own, so no op's work grows with the size of a repository. A page is `PAGE` (64) names or ids, a number of the protocol's own: both networks check it, so it lives in `forge-sync-protocol` beside the versions that carry it. Both sides are read by ref name, with forge's `RefsAfter`, whose cursor is a ref name and so outlasts forge's writes between blocks.
 

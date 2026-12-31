@@ -11,6 +11,32 @@ fn programs() -> Vec<toml::Value> {
 }
 
 #[test]
+fn a_new_network_starts_with_every_offer_except_the_games() {
+    let games = [
+        "ducktape-industries/town",
+        "ducktape-industries/arena",
+        "ducktape-industries/arcade",
+    ];
+    let catalog = programs();
+    let founding: toml::Table = founding::FOUNDING.parse().unwrap();
+    for (list, key, view) in [("programs", "id", false), ("blobs", "name", true)] {
+        let expected: Vec<_> = catalog
+            .iter()
+            .filter(|entry| entry.get("view").is_some() == view)
+            .filter(|entry| !games.contains(&entry["id"].as_str().unwrap()))
+            .map(|entry| (&entry["id"], &entry["code"]))
+            .collect();
+        let installed: Vec<_> = founding[list]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| (&entry[key], &entry["code"]))
+            .collect();
+        assert_eq!(installed, expected, "{list}");
+    }
+}
+
+#[test]
 fn the_shipped_catalog_offers_every_program_and_view_the_founding_founds() {
     let programs = programs();
     let harness = programs

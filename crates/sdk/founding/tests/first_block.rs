@@ -779,7 +779,10 @@ fn owned_by(chain: &MockChain, founder: u64) -> ownership::GroupId {
 #[test]
 fn who_owns_the_network_manages_each_program_that_has_owners_and_one_added_later() {
     let offers = offers();
-    let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
+    let picked: Vec<&Offer> = offers
+        .iter()
+        .filter(|offer| offer.founded && offer.id != speech::PROGRAM)
+        .collect();
     let mut chain = founded(&picked);
     let founder = account(&chain);
     let by_founder = Origin::Signed(FOUNDER.to_vec());
@@ -789,7 +792,6 @@ fn who_owns_the_network_manages_each_program_that_has_owners_and_one_added_later
     assert_eq!(asked(&chain, profile::ask::Owners), Some(group));
     let later = offers.iter().find(|offer| offer.id == speech::PROGRAM);
     let later = later.expect("the catalog offers speech");
-    assert!(!later.founded, "speech is added after the founding");
     register(&chain, later);
     start(&mut chain, later, &picked);
     let budget = speech::Op::SetBudget { cents: Some(500) };
