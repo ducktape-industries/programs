@@ -4,7 +4,24 @@ use super::*;
 fn op_variants_keep_their_places_and_tags_6_and_8_stay_retired() {
     let variants = ::describe::variants::<Op>();
     let (of_the_role, own) = variants.split_at(128);
-    assert_eq!(own, ["Unpaired"]);
+    assert_eq!(
+        own,
+        [
+            "Unpaired",
+            "SetDoor",
+            "ConnectWith",
+            "Accept",
+            "Refuse",
+            "AskToJoin",
+            "Founded",
+            "Declined",
+            "Unreached",
+            "Decline",
+            "AskOwners",
+            "Voted",
+            "LookAgain"
+        ]
+    );
     let newest = of_the_role.iter().rposition(|name| name != "-").unwrap();
     assert_eq!(
         of_the_role[..=newest],

@@ -6,15 +6,20 @@ use ::program::{Error, ExecCtx, Principal, QueryCtx};
 use ownership_role::{acting_account, owner_of, recorded_owner};
 use store::Map;
 
+use crate::networks::LEFT;
 use crate::state::{CHANNELS, ChannelId};
 use crate::{ChannelRow, is_direct};
 
 pub(crate) const HANDED_TO: Map<ChannelId, Principal> = Map::new("handed-to/");
 
-pub(crate) fn as_owned(ctx: &QueryCtx, row: ChannelRow) -> Result<ChannelRow, Error> {
-    Ok(match HANDED_TO.get(ctx, &row.id)? {
-        Some(owner) => ChannelRow { owner, ..row },
-        None => row,
+/// The room by its row and by what chat has heard since that was written.
+pub(crate) fn as_it_stands(ctx: &QueryCtx, row: ChannelRow) -> Result<ChannelRow, Error> {
+    let handed_to = HANDED_TO.get(ctx, &row.id)?;
+    let is_left = LEFT.has(ctx, &row.id);
+    Ok(ChannelRow {
+        owner: handed_to.unwrap_or(row.owner),
+        archived: row.archived | is_left,
+        ..row
     })
 }
 

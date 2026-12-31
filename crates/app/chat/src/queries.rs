@@ -5,7 +5,7 @@ use ::program::{Error, QueryCtx};
 use store::{PageRequest, PageResponse};
 
 use crate::state::{CHANNEL_META, CHANNELS, room};
-use crate::whose::as_owned;
+use crate::whose::as_it_stands;
 use crate::{ChannelInfo, ChannelRow};
 
 fn info(ctx: &QueryCtx, channel: ChannelRow) -> Result<ChannelInfo, Error> {
@@ -19,7 +19,7 @@ pub(crate) fn channels(
 ) -> Result<PageResponse<ChannelInfo>, Error> {
     CHANNELS
         .range(ctx, page)?
-        .try_map(|(_, row)| info(ctx, as_owned(ctx, row)?))
+        .try_map(|(_, row)| info(ctx, as_it_stands(ctx, row)?))
 }
 
 pub(crate) fn channel(ctx: &QueryCtx, id: &String) -> Result<Option<ChannelInfo>, Error> {

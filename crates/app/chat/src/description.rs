@@ -231,6 +231,16 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("channel", room)],
             };
         }
+        Op::LetDirect { network, may } => {
+            let title = match may {
+                true => "Let another network's people write to people here directly",
+                false => "Let another network's people write in the shared room alone",
+            };
+            return Description {
+                title: title.into(),
+                fields: vec![field("network", Value::bytes(network))],
+            };
+        }
         Op::Hear {
             channel_id,
             address,

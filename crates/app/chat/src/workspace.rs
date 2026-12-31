@@ -30,8 +30,8 @@ fn telling(ctx: &QueryCtx, room: &str, by: Option<AccountNumber>) -> Result<Opti
     }))
 }
 
-pub(crate) fn made(ctx: &ExecCtx, room: &str, owner: &Principal) -> Result<(), Error> {
-    let made = telling(ctx, room, owner.account())?;
+pub(crate) fn made(ctx: &ExecCtx, room: &str, by: Option<AccountNumber>) -> Result<(), Error> {
+    let made = telling(ctx, room, by)?;
     hierarchy_trait::made(ctx, made.into_iter().collect());
     Ok(())
 }

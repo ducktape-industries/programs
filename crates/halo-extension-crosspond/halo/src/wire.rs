@@ -150,6 +150,10 @@ pub enum Ask {
     Meeting {
         known: Option<u64>,
     },
+    /// Who the network is that this relay speaks for, for one that has its address.
+    Founded,
+    /// The row that keeps the asking network out.
+    KeptOut,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -184,6 +188,14 @@ pub struct Meeting {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct KeptOut {
+    pub header: Header,
+    /// The bytes of the row as it stands.
+    pub refused: Vec<u8>,
+    pub proof: StateProof,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub enum Told {
     Link(Option<Link>),
     Outbound(Vec<u64>),
@@ -203,6 +215,8 @@ pub enum Told {
     Part(Vec<u8>),
     Changes(Changes),
     Meeting(Option<Box<Meeting>>),
+    Founded(Result<Box<Op>, Refusal>),
+    KeptOut(Option<Box<KeptOut>>),
 }
 
 pub fn framed<T: BorshSerialize>(value: &T) -> Vec<u8> {

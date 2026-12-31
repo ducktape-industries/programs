@@ -31,6 +31,7 @@ chat: seating walks let go
 chat: a copy of a linked file for each message
 chat: seats under the id of another network let go
 chat: people who sit in each room
+chat: networks that write directly, by their id
 compute: the block from which no offer is needed
 compute: what the runs of a network that ran before read
 compute: offers and runs
@@ -62,6 +63,7 @@ crosspond: the id its genesis block gives
 crosspond: what each linked network is called here
 crosspond: requests served let go
 crosspond: links closed with no row that says so
+crosspond: what each network may use, by its id
 egress: nodes that said they serve let go
 egress: who serves a service let go
 egress: when a node last served let go
@@ -91,6 +93,8 @@ forge: stages by object let go
 forge: names of what forge lacks counted
 forge: commits of other open changes left out of what a squash was made from
 forge: repositories and changes found by their names
+forge-sync: packs numbered apart from those of earlier builds
+forge-sync: what each linked network may copy, by its id
 halo: placements before slots
 halo: codes the vote approved
 halo: accounts of nodes owned before a claim gave one

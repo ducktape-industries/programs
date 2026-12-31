@@ -163,6 +163,8 @@ fn a_packet_past_its_deadline_is_stale_and_the_link_moves_on() {
 fn a_port_that_does_not_take_the_link_refuses_its_packets() {
     let chain = chain();
     open(&chain, &[1, 2, 3, 4]);
+    let elsewhere = open_op(ELSEWHERE, "elsewhere", EPOCH_LENGTH, seat_keys(&[2]), None);
+    vote(&chain, &elsewhere).unwrap();
     open_port(&chain, PORT, vec![LINK + 1]);
     let built = epoch_with(vec![post(1)]);
     header(&chain, &built).unwrap();

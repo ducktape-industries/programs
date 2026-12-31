@@ -33,18 +33,27 @@ pub(crate) struct Checked {
     pub(crate) time: u64,
 }
 
+fn trust(link: &LinkRow) -> Trust {
+    Trust {
+        network: link.name.clone(),
+        epoch_length: link.epoch_length,
+        epoch: link.trusted.epoch,
+        validators: link.trusted.validators.clone(),
+    }
+}
+
+/// What the validators a link trusts go by, as the address of their network says it.
+pub(crate) fn goes_by(ctx: &QueryCtx, link: &LinkRow) -> ::light::SetDigest {
+    trust(link).set_by(ctx)
+}
+
 pub(crate) fn check(ctx: &QueryCtx, link: &LinkRow, header: &Header) -> Result<Checked, Error> {
     if header.kind != link.kind {
         return Err(invalid(
             "the header is certified another way than the link's network is",
         ));
     }
-    let held = Trust {
-        network: link.name.clone(),
-        epoch_length: link.epoch_length,
-        epoch: link.trusted.epoch,
-        validators: link.trusted.validators.clone(),
-    };
+    let held = trust(link);
     let (trust, accepted) = held.accept_by(ctx, header).map_err(refused)?;
     Ok(Checked {
         trusted: Trusted {

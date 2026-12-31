@@ -7,22 +7,23 @@ use ::program::{Error, QueryCtx, invalid, not_found, stale, unauthorized, wrong_
 use abi::BlobId;
 use store::KeyCodec as _;
 
-use crate::admit::{Held, Joining, admitted, pinned};
+use crate::admit::{By, Held, Joining, Stands, admitted, pinned};
 use crate::rules::carriage::offer_key;
 use crate::rules::{peer_of, proven, unlapsed};
 use crate::{Op, Place, Rows, light};
 
 use crate::queries::{Owed, Waits, link_of, owed_page, page, waits};
 use crate::state::{
-    AGAIN, AWAITED, BEGINNING, CARRIAGES, CLAIMS, CLOSED, DOOR, EVERY_LINK, FORMATS, GENESIS,
-    HALOS, HEARD, HEARING, HOME, JOINED, LETTERS, LINKS, LOWS, LinkRow, MEETING, MEETS, NAMED,
-    NEXT_LOOK, OFFERS, OPEN_TO, OPENED, OUTBOX, PAIRED, PEER_READS, PERIODS, PORTS, READS,
-    RECEIPTS, RECORDING, RELAYS, REPEATED, REPORTED, SETTLED_AT, SINCE, SPOKE, SPOKEN, STANDS,
-    STANDS_FROM, STOOD, TAKEN, UNCLAIMED, UNTOLD, WRITTEN, WROTE, Wrote,
+    AGAIN, ALLOWS, ASKS, AWAITED, BEGINNING, CARRIAGES, CLAIMS, CLOSED, CONNECTING, EVERY_LINK,
+    FORMATS, GENESIS, HALOS, HEARD, HEARING, HOME, KNOCKS, LETTERS, LINE, LINKS, LOWS, LinkRow,
+    MEETING, MEETS, NAMED, NEXT_LOOK, OFFERS, OPEN_TO, OPENED, OUTBOX, PAIRED, PEER_READS, PERIODS,
+    POSITION, READS, RECEIPTS, RECORDING, REFUSED, RELAYS, REPEATED, REPORTED, SETTLED_AT, SINCE,
+    SPOKE, SPOKEN, STANDS, STANDS_FROM, STOOD, TAKEN, THEIRS, UNCLAIMED, UNTOLD, WRITTEN, WROTE,
+    Wrote,
 };
 use crate::{
-    AccountNumber, Beginning, Carriage, Carrying, Door, EveryLink, Genesis, Header, Link, LinkId,
-    MAX_PAGE, NetworkId, Opened, Relay, Row, Taken, Version,
+    AccountNumber, Allows, Asks, Beginning, Carriage, Carrying, Connecting, EveryLink, Genesis,
+    Header, Link, LinkId, MAX_PAGE, NetworkId, Opened, Position, Relay, Row, Taken, Version,
 };
 
 pub fn rows_of_halos() -> Vec<Vec<u8>> {
@@ -35,9 +36,15 @@ pub fn rows_of_links() -> Vec<Vec<u8>> {
         MEETS.prefix(),
         OPEN_TO.prefix(),
         UNTOLD.prefix(),
+        CONNECTING.prefix(),
     ];
     let named = [NAMED.key(), HALOS.key()];
     named.into_iter().chain(tables.map(Vec::from)).collect()
+}
+
+/// The networks this one connects with, and whether this halo is one that looks for them.
+pub fn rows_of_sought() -> Vec<Vec<u8>> {
+    vec![NAMED.key(), HALOS.key(), CONNECTING.prefix().into()]
 }
 
 pub fn rows_of_carriages(node: &[u8]) -> Vec<Vec<u8>> {
@@ -299,8 +306,43 @@ pub fn reported(
     REPORTED.row_of(ctx, program, &link)
 }
 
-pub fn door(ctx: &QueryCtx, program: &str) -> Result<Option<Door>, Error> {
-    Ok(DOOR.row_of(ctx, program)?.flatten())
+/// Each network this one connects with by its address.
+pub fn connecting(ctx: &QueryCtx, program: &str) -> Result<Vec<(NetworkId, Connecting)>, Error> {
+    let scan = CONNECTING.prefix_of(&()).limit(u64::from(MAX_PAGE));
+    CONNECTING.rows_of(ctx, program, scan)
+}
+
+pub fn connecting_with(
+    ctx: &QueryCtx,
+    program: &str,
+    network: NetworkId,
+) -> Result<Option<Connecting>, Error> {
+    CONNECTING.row_of(ctx, program, &network)
+}
+
+/// What this network asks another for, while it connects with it.
+pub fn asks(ctx: &QueryCtx, program: &str, network: NetworkId) -> Result<Option<Asks>, Error> {
+    ASKS.row_of(ctx, program, &network)
+}
+
+/// Whether this network keeps another out.
+pub fn keeps_out(ctx: &QueryCtx, program: &str, network: NetworkId) -> Result<bool, Error> {
+    Ok(REFUSED.row_of(ctx, program, &network)?.is_some())
+}
+
+/// Whether what the network at a link's other end says there it lets this one use is news here.
+pub fn lets_news(
+    ctx: &QueryCtx,
+    program: &str,
+    link: LinkId,
+    height: u64,
+    said: Option<&Allows>,
+) -> Result<bool, Error> {
+    let Some(row) = LINKS.row_of(ctx, program, &link)? else {
+        return Ok(false);
+    };
+    let theirs = THEIRS.row_of(ctx, program, &row.network)?;
+    Ok(theirs.is_none_or(|(kept, theirs)| kept < height && said != Some(&theirs)))
 }
 
 pub fn link(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<Link>, Error> {
@@ -451,13 +493,14 @@ pub fn hears(
         let another = waits || kept.versions != versions;
         return Ok(another && kept.height <= height);
     }
-    let ported = PORTS.row_of(ctx, program, &role.to_owned())?;
-    let ported = ported.is_some_and(|links| links.contains(&link));
-    let joined = JOINED.row_of(ctx, program, &link)?;
-    let joined = joined.is_some_and(|roles| roles.iter().any(|joined| joined == role));
+    let allows = match LINKS.row_of(ctx, program, &link)? {
+        Some(row) => ALLOWS.row_of(ctx, program, &row.network)?,
+        None => None,
+    };
+    let let_in = allows.is_some_and(|allows| allows.lets(role));
     let to_all = every_link(ctx, program, role)?;
     let to_all = to_all.is_some_and(|open| crate::queries::fills(ctx, role, &open));
-    Ok(waits || ported || joined || to_all)
+    Ok(waits || let_in || to_all)
 }
 
 pub fn hearing(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Vec<String>, Error> {
@@ -637,13 +680,42 @@ pub fn offered(
     Ok(asked.blob)
 }
 
-pub fn admits(ctx: &QueryCtx, program: &str, op: Op, ours: &[Vec<u8>]) -> Result<(), Error> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Taking {
+    LetIn,
+    Waits,
+}
+
+/// Whether a join is taken, and whether it is let in or only waits for a yes.
+pub fn admits(ctx: &QueryCtx, program: &str, op: Op, ours: &[Vec<u8>]) -> Result<Taking, Error> {
     let joining = Joining::of(op)?;
+    let network = joining.proves.network;
+    let mut links = Vec::new();
+    for (_, id) in OPEN_TO.rows_of(ctx, program, OPEN_TO.prefix_of(&network))? {
+        if let Some(row) = LINKS.row_of(ctx, program, &id)? {
+            links.push(Stands {
+                id,
+                row,
+                since: SINCE.row_of(ctx, program, &id)?,
+                period: PERIODS.row_of(ctx, program, &id)?,
+            });
+        }
+    }
+    let line = LINE.rows_of(ctx, program, LINE.prefix_of(&()))?;
     let held = Held {
-        door: door(ctx, program)?,
+        position: POSITION.row_of(ctx, program)?.unwrap_or(Position::Shut),
         home: home(ctx, program)?,
         ours: pinned(ctx, &light::seated(ours)?),
+        kept_out: keeps_out(ctx, program, network)?,
+        allows: ALLOWS.row_of(ctx, program, &network)?.unwrap_or_default(),
+        links,
+        knock: KNOCKS.row_of(ctx, program, &network)?,
+        waiting: line.len(),
     };
     let paired = |pairing: &_| Ok(PAIRED.row_of(ctx, program, pairing)?.is_some());
-    admitted(ctx, joining, held, paired).map(drop)
+    let admitted = admitted(ctx, joining, held, paired)?;
+    Ok(match admitted.by {
+        By::Asking => Taking::Waits,
+        By::Link(_) | By::Name | By::Door => Taking::LetIn,
+    })
 }

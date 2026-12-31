@@ -1,6 +1,7 @@
 //! The far end of a link: each stream a linked relay opens, by its meta: letters (`letters`), the
 //! formats a relay knows, an older relay's asks answered under the link's lock taken before the
-//! first read, or a pairing stream from any relay, answered its pairings or one Join crosspond admits.
+//! first read, or a pairing stream from any relay, answered who this network is, its pairings, one Join
+//! crosspond admits or why that is refused.
 use abi::prove::Found;
 use abi::role::halo::{Lock, StreamId};
 use abi::{NetworkId, Refusal, reason};
@@ -13,7 +14,7 @@ use program::{Ctx, Error, log};
 use crate::letters::Message;
 use crate::relay::{due_acks, due_deliveries, due_pictures, prove, relays_of};
 use crate::wire::{Ask, Meeting, Meta, Paired, Read, Stream, Told};
-use crate::{carried, hosted};
+use crate::{carried, hosted, pairing};
 
 pub(crate) async fn serve(
     ctx: &Ctx,
@@ -194,9 +195,26 @@ async fn paired(
                 stream.send(ctx, &told).await?;
             }
             Ask::Join(op) => {
-                let told = Told::Landed(joined(ctx, network, peer, *op).await);
+                let landed = joined(ctx, network, peer, *op).await;
+                let is_over = landed.is_ok();
+                stream.send(ctx, &Told::Landed(landed)).await?;
+                if is_over {
+                    break;
+                }
+            }
+            Ask::Founded => {
+                let founded = pairing::founded(ctx).await.map(Box::new);
+                let told = Told::Founded(founded.map_err(program::kernel::refusal_from));
                 stream.send(ctx, &told).await?;
-                break;
+            }
+            Ask::KeptOut => {
+                let kept = pairing::kept_out(ctx, network).await?;
+                let told = Told::KeptOut(kept.map(Box::new));
+                stream.send(ctx, &told).await?;
+            }
+            Ask::Changes { after } => {
+                let told = Told::Changes(hosted::changes(ctx, after).await?);
+                stream.send(ctx, &told).await?;
             }
             Ask::Meeting { known } => {
                 let told = Told::Meeting(proven_meeting(ctx, known).await?);
@@ -210,8 +228,7 @@ async fn paired(
             | Ask::Waiting { .. }
             | Ask::Pictures { .. }
             | Ask::Spoken { .. }
-            | Ask::Carry { .. }
-            | Ask::Changes { .. } => break,
+            | Ask::Carry { .. } => break,
         }
     }
     hosted::finish(ctx, stream.id).await
@@ -235,7 +252,7 @@ async fn joined(ctx: &Ctx, network: NetworkId, peer: LinkId, op: Op) -> Result<(
 async fn admits(ctx: &Ctx, op: &Op) -> Result<(), Error> {
     let crosspond = hosted::crosspond(ctx)?;
     let ours = prove(ctx, Vec::new()).await?.header.validators;
-    placed::admits(ctx, &crosspond, op.clone(), &ours)
+    placed::admits(ctx, &crosspond, op.clone(), &ours).map(drop)
 }
 
 async fn candidates(
@@ -295,6 +312,13 @@ async fn answered(ctx: &Ctx, link: LinkId, ask: Ask) -> Result<Told, Error> {
         )))),
         Ask::Changes { after } => hosted::changes(ctx, after).await.map(Told::Changes),
         Ask::Meeting { known } => proven_meeting(ctx, known).await.map(Told::Meeting),
+        Ask::Founded => {
+            let founded = pairing::founded(ctx).await.map(Box::new);
+            Ok(Told::Founded(
+                founded.map_err(program::kernel::refusal_from),
+            ))
+        }
+        Ask::KeptOut => Ok(Told::KeptOut(None)),
     }
 }
 
@@ -401,7 +425,19 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Settle { .. }
         | Op::Watch { .. }
         | Op::Wrote { .. }
-        | Op::Told { .. } => false,
+        | Op::Told { .. }
+        | Op::SetDoor { .. }
+        | Op::ConnectWith { .. }
+        | Op::Accept { .. }
+        | Op::Refuse { .. }
+        | Op::AskToJoin { .. }
+        | Op::Founded { .. }
+        | Op::Declined { .. }
+        | Op::Unreached { .. }
+        | Op::Decline { .. }
+        | Op::AskOwners { .. }
+        | Op::Voted { .. }
+        | Op::LookAgain { .. } => false,
     }
 }
 

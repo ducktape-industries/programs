@@ -166,6 +166,9 @@ fn a_packet_taken_before_a_close_runs_on_no_later_link() {
 #[test]
 fn a_port_lists_the_links_it_takes_and_an_empty_list_closes_it() {
     let chain = chain();
+    open(&chain, &[1, 2, 3, 4]);
+    let elsewhere = open_op(ELSEWHERE, "elsewhere", EPOCH_LENGTH, seat_keys(&[2]), None);
+    vote(&chain, &elsewhere).unwrap();
     open_port(&chain, PORT, vec![LINK, LINK + 1, LINK]);
     let ports = |chain: &MockChain| {
         ask(chain, &Query::Ports, |reply| match reply {
@@ -373,6 +376,7 @@ fn a_node_reads_a_link_and_the_links_to_a_network_as_carrier_reads() {
 #[test]
 fn the_open_ports_are_answered_a_page_at_a_time() {
     let chain = chain();
+    open(&chain, &[1, 2, 3, 4]);
     for role in ["board", "chat", "pages"] {
         open_port(&chain, role, vec![LINK]);
     }

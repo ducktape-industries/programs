@@ -3,7 +3,8 @@
 mod examples;
 
 pub use ::program::AccountNumber;
-pub use abi::{BlobId, HashKind};
+pub use abi::{BlobId, HashKind, NetworkId};
+use awaits_role::CallBrought;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use crosspond_trait::{Carried, Delivery, LinkId, Request};
 pub use forge_sync_protocol::{Code, Ref};
@@ -83,6 +84,39 @@ pub struct Pack {
     pub state: Packing,
 }
 
+/// The repositories of this network another one may copy.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Shared {
+    /// These, by name, and no other.
+    These(Vec<String>) = 0,
+    /// Every one there is, and each that is made later.
+    All = 1,
+}
+
+/// A repository another network asked to copy that nobody here has answered.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Wish {
+    /// What Share and Decline answer it by.
+    pub asked: u64,
+    pub repo: String,
+    /// When it was asked, in unix ms.
+    pub since: u64,
+    /// The request in approvals that puts it before whoever holds this network's links; none where
+    /// nobody was asked.
+    pub approval: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Sharing {
+    pub repos: Shared,
+    pub wish: Option<Wish>,
+    /// Its last wish got a no, so what else it asks for is refused and shown to nobody until Share is
+    /// sent for it.
+    pub declined: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -115,7 +149,7 @@ pub enum Op {
     } = 5,
     #[tool_op(ends = at_once, description = "crosspond alone: how fetching a part of mirror local's pack ended. The end of another request than the sync's own is ignored.", example = crate::examples::carried)]
     Carried { local: String, carried: Carried } = 6,
-    #[tool_op(ends = later, description = "Mirror repo of the network over link here as local, a new repository of this forge that forge-sync makes with the other's hash and head branch, owns and alone pushes to. Its first sync starts now, and no later one by itself: whoever wants what is pushed there since sends Sync. The validators' vote or the holder of forge-sync's name. link is this network's number for the link, as crosspond's Links answers it; both networks open the role crosspond/forge-sync to each other first (crosspond's Decide), and the other one runs forge-sync on a computer. Refused, naming the op that opens it, while this network has the role shut to that link; and if a mirror local exists, or this forge holds another account's repository of that name; a repository an ended mirror left is taken up again. It ends as Sync does, with the end of that first sync.", example = crate::examples::mirror)]
+    #[tool_op(ends = later, description = "Mirror repo of the network over link here as local, a new repository of this forge that forge-sync makes with the other's hash and head branch, owns and alone pushes to. Its first sync starts now, and no later one by itself: whoever wants what is pushed there since sends Sync. The validators' vote or the holder of forge-sync's name. link is this network's number for the link, as crosspond's Links answers it; both networks open the role crosspond/forge-sync to each other first (crosspond's Decide), and the other one runs forge-sync on a computer. It copies what that network shares with this one: a name it doesn't share fails the sync, and its people are asked once. Refused, naming the op that opens it, while this network has the role shut to that link; and if a mirror local exists, or this forge holds another account's repository of that name; a repository an ended mirror left is taken up again. It ends as Sync does, with the end of that first sync.", example = crate::examples::mirror)]
     Mirror {
         local: String,
         link: LinkId,
@@ -141,6 +175,26 @@ pub enum Op {
     Take { local: String } = 14,
     #[tool_op(ends = at_once, description = "forge-sync books this step itself: give up in forge the next page of what a stopped or failed sync of mirror local stored there without a ref. Any account may run one sooner. Does nothing once none is left, and while another sync of the mirror stores there: that one's end goes on with it.", example = crate::examples::unstage)]
     Unstage { local: String } = 15,
+    #[tool_op(ends = at_once, description = "Say which repositories of this network the network of this id may copy, in place of whatever was said before: {\"these\": [names]} for those alone, {\"these\": []} for none, or \"all\" for every one, each made later too. A copy can't be taken back: what it copied it keeps, and from here on it gets nothing new of what is left out. It needs the role crosspond/forge-sync open to it as well (crosspond's Accept or Decide), and shutting that role forgets what was said here. asked is the number of the wish this answers, as Sharing says it, and the op is refused once that wish is over; null for a choice of your own. Whoever holds this network's links (crosspond's Holder), or the validators' vote. Refused not_found for a name this forge holds no repository under.", example = crate::examples::share)]
+    Share {
+        network: NetworkId,
+        repos: Shared,
+        asked: Option<u64>,
+    } = 16,
+    #[tool_op(ends = at_once, description = "Say no to the repository the network of this id asked to copy, by the number Sharing says the wish has. What it may copy already stays, and what else it asks for is refused and shown to nobody until Share is sent for it. Whoever holds this network's links (crosspond's Holder), or the validators' vote. Refused once that wish is over.", example = crate::examples::decline)]
+    Decline { network: NetworkId, asked: u64 } = 17,
+    #[tool_op(ends = at_once, description = "forge-sync books this step itself: put the wish asked of a linked network before whoever holds this network's links, as a request in approvals. Any account may run one sooner. Does nothing once it is there.", example = crate::examples::ask_owners)]
+    AskOwners { network: NetworkId, asked: u64 } = 18,
+    #[tool_op(ends = at_once, description = "awaits alone: how the validators' vote on the wish asked of a linked network ended. A no counts as Decline does.")]
+    Voted {
+        network: NetworkId,
+        asked: u64,
+        brought: CallBrought,
+    } = 19,
+    #[tool_op(ends = at_once, description = "forge-sync books this step itself: let go the next page of the packs the network over link asked for of repositories it may copy no longer. Any account may run one sooner, and what it may copy stays.", example = crate::examples::unshared)]
+    Unshared { link: LinkId, after: Option<String> } = 20,
+    #[tool_op(ends = at_once, description = "For forge-sync itself after an upgrade: the next page of taking older rows over. Nobody has to send it.")]
+    CarryOn = 21,
 }
 
 #[derive(
@@ -167,6 +221,9 @@ pub enum Query {
     #[ask(Reply::Pack(Option<Pack>))]
     #[tool_query(description = "Pack n a linked network asked of this forge, while it is that link's live pack of its repository: its link, repository, wants and haves, and whether a node has begun or built it, with its parts; null for none, or once its asker let it go, a newer pack replaced it or it could not be built.", example = crate::examples::pack)]
     Pack { n: u64 } = 2,
+    #[ask(Reply::Sharing(Sharing))]
+    #[tool_query(description = "What the network of this id may copy from this one (repos), and the repository it asked for that nobody has answered (wish). It copies nothing while crosspond has the role crosspond/forge-sync shut to it, whatever stands here.", example = crate::examples::sharing)]
+    Sharing { network: NetworkId } = 3,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -176,6 +233,7 @@ pub enum Reply {
     Mirror(Option<Mirror>) = 3,
     Mirrors(PageResponse<Mirror>) = 4,
     Pack(Option<Pack>) = 5,
+    Sharing(Sharing) = 6,
 }
 
 pub struct Contract;

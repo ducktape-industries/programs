@@ -8,7 +8,8 @@ use store::found::{FoundBy, FoundLink};
 use store::{Indexed, PageRequest, PageResponse, PageRows, Set};
 
 use crate::reader::Reader;
-use crate::state::{CHANNELS, ChannelId, JoinWalk, OPENED, OPENED_NOTED};
+use crate::state::{CHANNELS, ChannelId, JoinWalk, OPENED, OPENED_NOTED, every_room};
+use crate::whose::as_it_stands;
 use crate::{ChannelRow, RoomName, direct_room, is_direct};
 
 const ROOMS: u8 = 0;
@@ -59,7 +60,7 @@ pub(crate) fn rewrite(ctx: &ExecCtx, was: Option<&ChannelRow>, now: &ChannelRow)
 
 pub(crate) fn note_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     NOTED.page(ctx, &CHANNELS, limit, |_, channel| {
-        for word in words(&channel, false) {
+        for word in words(&as_it_stands(ctx, channel)?, false) {
             BY_NAME.insert(ctx, &word);
         }
         Ok(())
@@ -72,7 +73,7 @@ pub(crate) fn note_archived_page(ctx: &ExecCtx, most: usize) -> Result<bool, Err
     let mut written = 0;
     while written < most {
         let is_whole = ARCHIVED_NOTED.page(ctx, &CHANNELS, 1, |_, channel| {
-            let words = words(&channel, true);
+            let words = words(&as_it_stands(ctx, channel)?, true);
             for word in &words {
                 ARCHIVED_BY_NAME.insert(ctx, word);
             }
@@ -99,7 +100,7 @@ pub(crate) fn named(
     let found = match noted.whole(ctx)? {
         true => by_name.scan(ctx, listing.scan_ahead(&prefix))?,
         false => {
-            let every = CHANNELS.all(ctx)?.into_iter();
+            let every = every_room(ctx)?.into_iter();
             let every = every.flat_map(|(_, channel)| words(&channel, archived));
             let mut found: Vec<Word> = every
                 .filter(|(rest, _)| rest.starts_with(&starts))
@@ -204,7 +205,7 @@ pub(crate) fn under(
     let ids = match OPENED_NOTED.get(ctx)? == Some(JoinWalk::Done) {
         true => OPENED.scan(ctx, listing.scan_ahead(&prefix))?,
         false => {
-            let every = CHANNELS.all(ctx)?.into_iter();
+            let every = every_room(ctx)?.into_iter();
             let open = every.filter(|(id, channel)| !channel.archived & id.starts_with(starts));
             open.map(|(id, _)| id).collect()
         }

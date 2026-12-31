@@ -295,7 +295,7 @@ fn a_guide_sends_no_op_and_no_query_that_is_deprecated() {
     );
 }
 
-const EXAMPLE_NETWORK: &str = "example-0a1b2c3d/";
+const EXAMPLE_NETWORK: &str = "example-0a1b2c3d";
 
 fn linked(text: &str) -> impl Iterator<Item = &str> {
     text.split("duck://").skip(1)

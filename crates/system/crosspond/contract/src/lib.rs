@@ -2,6 +2,8 @@
 //! tags, and beside it packets, their proofs and settlement, relays and doors, and the room a relay frame
 //! keeps for its envelopes.
 mod card;
+pub mod connect;
+pub mod lets;
 pub mod older;
 pub mod rows;
 pub mod tools;
@@ -12,7 +14,7 @@ pub use abi::carrier::crosspond::{Link, LinkId};
 pub use abi::chain::{
     BLOCK_ENVELOPE, BORSH_LENGTH, BORSH_TAG, BORSH_U64, FRAME_ENVELOPE, PROGRAM_ID,
 };
-use abi::open::Open;
+use abi::open::{Later, Open};
 pub use abi::protocol::Beginning;
 pub use abi::prove::{CertificateKind, Header, LONGEST_OP_PROOF, StateProof};
 pub use abi::role::halo::{Coordinator, Coordinators};
@@ -20,6 +22,10 @@ use abi::{BLOCK_BYTES, BlobId, Refusal};
 use awaits_role::{CallBrought, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use card::{Being, HomeCard};
+pub use connect::{
+    Allows, Answer, Asked, Asks, Connecting, Connection, LONGEST_WHY, MOST_ASKED, Position, Said,
+    Stage, Usable, allows_key, answers, asks_key, refused_key,
+};
 pub use crosspond_role::{Holder, Listed, Status, Tried, Unlinked};
 pub use crosspond_trait::{Carried, Carrying, Delivery, MAX_PAGE, OpenedBy};
 pub use identity_role::{AccountNumber, Crossing};
@@ -645,6 +651,76 @@ pub enum Op {
     Unpaired {
         link: LinkId,
     } = 128,
+    SetDoor {
+        door: Position,
+    } = 129,
+    ConnectWith {
+        address: String,
+        roles: Vec<String>,
+        why: String,
+    } = 130,
+    Accept {
+        network: NetworkId,
+        roles: Vec<String>,
+        asked: Option<u64>,
+    } = 131,
+    Refuse {
+        network: NetworkId,
+    } = 132,
+    AskToJoin {
+        network: NetworkId,
+        name: String,
+        genesis: u64,
+        beginning: Beginning,
+        links: Vec<Header>,
+        header: Header,
+        peer: LinkId,
+        opened: StateProof,
+        halos: Vec<Relay>,
+        halos_proof: StateProof,
+        asks: Asks,
+        asks_proof: StateProof,
+    } = 133,
+    /// What the network this one connects with proves of itself. Its `beginning` names no validators
+    /// where its id proves none.
+    Founded {
+        network: NetworkId,
+        name: String,
+        genesis: u64,
+        beginning: Beginning,
+        links: Vec<Header>,
+        header: Header,
+        halos: Vec<Relay>,
+        halos_proof: StateProof,
+    } = 134,
+    /// The other network keeps this one out: `refused`, the bytes of the row it proves that by.
+    Declined {
+        link: LinkId,
+        header: Header,
+        refused: Vec<u8>,
+        proof: StateProof,
+    } = 135,
+    Unreached {
+        network: NetworkId,
+        attempt: u64,
+        why: String,
+    } = 136,
+    Decline {
+        network: NetworkId,
+        asked: u64,
+    } = 137,
+    AskOwners {
+        network: NetworkId,
+        asked: u64,
+    } = 138,
+    Voted {
+        network: NetworkId,
+        asked: u64,
+        brought: CallBrought,
+    } = 139,
+    LookAgain {
+        network: NetworkId,
+    } = 140,
 }
 
 /// What a network decides about another by its id, whether a link to it is open or not yet.
@@ -681,9 +757,9 @@ pub struct RoleFrom {
 impl Op {
     pub fn joins(&self) -> Option<(NetworkId, LinkId)> {
         match self {
-            Op::Join { network, peer, .. } | Op::JoinFounded { network, peer, .. } => {
-                Some((*network, *peer))
-            }
+            Op::Join { network, peer, .. }
+            | Op::JoinFounded { network, peer, .. }
+            | Op::AskToJoin { network, peer, .. } => Some((*network, *peer)),
             _ => None,
         }
     }
@@ -906,6 +982,31 @@ pub enum Query {
     LinkedWith { network: NetworkId } = 49,
     #[ask(Reply::Unlinked(Option<Open<Unlinked>>))]
     Unlinked { network: NetworkId } = 50,
+    #[ask(Reply::Position(Position))]
+    Position = 51,
+    #[ask(Reply::Connections { connections: Vec<Connection>, next: Option<NetworkId> })]
+    Connections {
+        after: Option<NetworkId>,
+        limit: Option<u32>,
+    } = 52,
+    #[ask(Reply::Connections { connections: Vec<Connection>, next: Option<NetworkId> })]
+    Asking {
+        after: Option<NetworkId>,
+        limit: Option<u32>,
+    } = 53,
+    #[ask(Reply::KeptOut { networks: Vec<(NetworkId, String)>, next: Option<NetworkId> })]
+    KeptOut {
+        after: Option<NetworkId>,
+        limit: Option<u32>,
+    } = 54,
+    #[ask(Reply::Address(Option<String>))]
+    Address = 55,
+    #[ask(Reply::Usable(Vec<Usable>))]
+    Usable = 56,
+    #[ask(Reply::Connection(Option<Box<Connection>>))]
+    Connection { network: NetworkId } = 57,
+    #[ask(Reply::LinkPreviews(::store::labels::Labels))]
+    LinkPreviews(::store::labels::LinkPreviews) = 58,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -987,6 +1088,19 @@ pub enum Reply {
     RoleFrom(RoleFrom) = 44,
     LinkedWith(Option<Tie>) = 45,
     Unlinked(Option<Open<Unlinked>>) = 46,
+    Position(Position) = 47,
+    Connections {
+        connections: Vec<Connection>,
+        next: Option<NetworkId>,
+    } = 48,
+    KeptOut {
+        networks: Vec<(NetworkId, String)>,
+        next: Option<NetworkId>,
+    } = 49,
+    Address(Option<String>) = 50,
+    Usable(Vec<Usable>) = 51,
+    Connection(Option<Box<Connection>>) = 52,
+    LinkPreviews(::store::labels::Labels) = 53,
 }
 
 /// A protocol role that `program`, which fills it, takes from every linked network by its own code
@@ -1031,6 +1145,8 @@ pub struct Founding {
     pub epoch_length: Option<u64>,
     pub links: Vec<Anchor>,
     pub offered: Vec<Anchor>,
+    /// None where whoever founds the network says nothing of it, and the door is shut.
+    pub door: Later<Option<Position>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

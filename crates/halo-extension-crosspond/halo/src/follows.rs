@@ -17,12 +17,13 @@ use program::awaiting::all;
 use program::{Ctx, Error};
 
 use crate::relay::Run;
-use crate::{carried, hosted, relay};
+use crate::{carried, hosted, pairing, relay};
 
 pub(crate) const LINKS: u32 = 1;
 pub(crate) const CARRIAGES: u32 = 2;
 pub(crate) const NAMED: u32 = 3;
 const REST: u32 = 4;
+pub(crate) const SOUGHT: u32 = 5;
 const FIRST_SHARE: u32 = 16;
 const SHARES: u64 = 64;
 
@@ -39,6 +40,7 @@ pub(crate) async fn begin(ctx: &Ctx) -> Result<(), Error> {
         (LINKS, placed::rows_of_links()),
         (CARRIAGES, placed::rows_of_carriages(&node)),
         (NAMED, placed::rows_of_halos()),
+        (SOUGHT, placed::rows_of_sought()),
     ];
     for (id, prefixes) in own {
         let ask = FollowAsk {
@@ -186,6 +188,7 @@ pub(crate) async fn moved(ctx: &Ctx, event: &Event) -> Result<(), Error> {
     match id {
         LINKS => relay::links(ctx).await,
         CARRIAGES => carried::carry(ctx).await,
+        SOUGHT => pairing::find(ctx).await,
         NAMED => {
             let both: [Run; 2] = [Box::pin(carried::speak(ctx)), Box::pin(relay::meet(ctx))];
             all(both).await.into_iter().collect()

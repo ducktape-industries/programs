@@ -10,9 +10,21 @@ crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
-view = { path = "../../sdk/view" }
+abi.workspace = true
+approvals-trait = { path = "../../traits/approvals" }
+chat-contract = { path = "../chat/contract" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
+ducklink.workspace = true
+forge-contract = { path = "../forge/contract" }
+forge-sync-contract = { path = "../forge-sync/contract" }
+futures.workspace = true
+halo-role = { path = "../../roles/halo" }
+identity-role = { path = "../../roles/identity" }
 serde.workspace = true
+setting-view = { path = "../../sdk/setting-view" }
+validators-role = { path = "../../roles/validators" }
+view = { path = "../../sdk/view" }
+vote-view = { path = "../../sdk/vote-view" }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
@@ -20,6 +32,8 @@ sentences = { path = "../../sdk/sentences" }
 [package.metadata.ducktape]
 ships = true
 rides = "crosspond"
+asks_first = ["forge-sync"]
 
 [dev-dependencies]
-crosspond = { path = "../../system/crosspond" }
+setting-view = { path = "../../sdk/setting-view", features = ["testing"] }
+software-trait = { path = "../../traits/software" }

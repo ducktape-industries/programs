@@ -1,7 +1,10 @@
 //! What crosspond keeps: this network's id, each link by its handle and the links by name and by
 //! network, the packets owed over each link with their status and its acks' low-water mark,
-//! receipts and settled rows of packets taken, the ports, each link's relays, the runs whose
-//! replies settle, the ops owed back on acks, what each link opened to, the door and its joins,
+//! receipts and settled rows of packets taken, each link's relays, the runs whose
+//! replies settle, the ops owed back on acks, what each link opened to, what becomes of a network
+//! nobody here named, what each network may use here and what it lets this one use, the networks kept
+//! out, those that ask and wait with the request before this one's people, those this one connects
+//! with and what it asked them, the greetings no link has had yet,
 //! this network's own halos, its genesis name and time and what its genesis block says it began
 //! with, the links its founding offered, the packet
 //! shape this network reads and each peer proved it reads, the cards committed beside packets, and
@@ -31,9 +34,11 @@ use awaits_role::WorkEnd;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Indexed, Item, Map, Set};
 
+use crate::admit::Pairing;
+use crate::rules::holders::Card;
 use crate::{
-    Anchor, Carriage, CertificateKind, Door, Genesis, Holder, LinkId, NetworkId, Opened, Packet,
-    Relay, Settled, Status, Version,
+    Allows, Anchor, Asks, Carriage, CertificateKind, Connecting, Genesis, Holder, LinkId,
+    NetworkId, Opened, Packet, Position, Relay, Settled, Status, Version,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
@@ -62,6 +67,25 @@ pub(crate) struct LinkRow {
     pub(crate) refused: Option<String>,
     pub(crate) closed: bool,
     pub(crate) asked: Option<u64>,
+}
+
+/// A join that waits for a yes, kept as it was checked, so that the yes opens its link at once.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
+pub(crate) struct Knock {
+    pub(crate) row: LinkRow,
+    pub(crate) relays: Vec<Relay>,
+    pub(crate) pairing: Pairing,
+    pub(crate) since: u64,
+    pub(crate) asks: Asks,
+}
+
+/// What this network's people have yet to answer about another one.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
+pub(crate) struct Request {
+    pub(crate) asked: u64,
+    pub(crate) roles: Vec<String>,
+    pub(crate) since: u64,
+    pub(crate) card: Option<Card>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
@@ -142,8 +166,19 @@ pub(crate) const SETTLED_AT: Map<(LinkId, u64), u64> = Map::new("settled-at/");
 pub(crate) const SETTLED: Map<(LinkId, u64), Settled> = Map::new("settled/");
 pub(crate) const LOWS: Set<(LinkId, u64)> = Set::new("low/");
 pub(crate) const PRUNED: Map<LinkId, u64> = Map::new("pruned-below/");
-pub(crate) const PORTS: Map<String, Vec<LinkId>> = Map::new("ports/");
-pub(crate) const TAKES: Map<(NetworkId, String), Option<Vec<u8>>> = Map::new("takes/");
+pub(crate) const POSITION: Item<Position> = Item::new("position");
+pub(crate) const ALLOWS: Map<NetworkId, Allows> = Map::new("allows/");
+pub(crate) const THEIRS: Map<NetworkId, (u64, Allows)> = Map::new("theirs/");
+pub(crate) const CHOSEN: Set<NetworkId> = Set::new("chosen/");
+pub(crate) const REFUSED: Map<NetworkId, String> = Map::new("refused/");
+pub(crate) const KNOCKS: Map<NetworkId, Knock> = Map::new("knocks/");
+pub(crate) const REQUESTS: Map<NetworkId, Request> = Map::new("requests/");
+pub(crate) const NEXT_REQUEST: Item<u64> = Item::new("next-request");
+pub(crate) const LINE: Map<u64, NetworkId> = Map::new("line/");
+pub(crate) const CONNECTING: Map<NetworkId, Connecting> = Map::new("connecting/");
+pub(crate) const ASKS: Map<NetworkId, Asks> = Map::new("asks/");
+pub(crate) const WELCOMES: Map<(NetworkId, String), Vec<u8>> = Map::new("welcomes/");
+pub(crate) const CLOSING: Item<()> = Item::new("closing");
 pub(crate) const RELAYS: Map<LinkId, Vec<Relay>> = Map::new("relays/");
 pub(crate) const REPLIES: Map<(String, u64), Parked> = Map::new("replies/");
 pub(crate) const LATER: Set<u64> = Set::new("later/");
@@ -153,8 +188,6 @@ pub(crate) const ENDED_FIRST: Map<(LinkId, u64), WorkEnd> = Map::new("ended-firs
 pub(crate) const UNANSWERED: Map<(LinkId, u64), Unanswered> = Map::new("unanswered/");
 pub(crate) const TOLD: Map<(LinkId, u64), Vec<u8>> = Map::new("tells/");
 pub(crate) const OPENED: Map<LinkId, Opened> = Map::new("opened/");
-pub(crate) const JOINED: Map<LinkId, Vec<String>> = Map::new("joined-roles/");
-pub(crate) const DOOR: Item<Option<Door>> = Item::new("door");
 pub(crate) const HALOS: Item<Vec<Relay>> = Item::new("halos");
 pub(crate) const NAMED: Item<Vec<Relay>> = Item::new("named");
 pub(crate) const MEETING: Item<crate::Coordinators> = Item::new("meeting");

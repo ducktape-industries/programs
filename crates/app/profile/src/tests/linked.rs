@@ -113,10 +113,8 @@ impl Network {
     }
 
     fn opening(&self, link: LinkId, peer: Option<LinkId>) {
-        let mut network = [0x22; 32];
-        network[..8].copy_from_slice(&link.to_le_bytes());
         self.vote(&crosspond::Op::Open {
-            network,
+            network: network_of(link),
             name: format!("network-{link}"),
             epoch_length: 4,
             epoch: 0,
@@ -139,10 +137,11 @@ impl Network {
     }
 
     fn joined(&self, link: LinkId) {
-        let key = store::Map::<u64, ()>::new("joined-roles/").key(&link);
-        let roles = abi::encode(&vec![PORT.to_owned()]);
+        let mut list = crosspond::Allows::default();
+        list.say(PORT, crosspond::Answer::Door);
+        let key = crosspond::connect::allows_key(&network_of(link));
         let rows = self.0.host(CROSSPOND);
-        rows.borrow_mut().state.insert(key, roles);
+        rows.borrow_mut().state.insert(key, abi::encode(&list));
     }
 
     fn taken_from_every_link(&self) {
@@ -260,6 +259,12 @@ impl Network {
     fn shown(&self) -> Option<BlobId> {
         self.theirs()?.shown.map(|picture| picture.blob)
     }
+}
+
+fn network_of(link: LinkId) -> [u8; 32] {
+    let mut network = [0x22; 32];
+    network[..8].copy_from_slice(&link.to_le_bytes());
+    network
 }
 
 fn telling(theirs: Shown) -> Vec<u8> {

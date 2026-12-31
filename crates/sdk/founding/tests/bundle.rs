@@ -189,6 +189,7 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     let crosspond: crosspond::Founding = abi::decode(&params).unwrap();
     assert!(crosspond.links.is_empty());
     assert!(crosspond.offered.is_empty());
+    assert_eq!(crosspond.door.0, Some(crosspond::Position::Ask));
 
     let text = fs::read_to_string(out.path().join("founding.toml")).unwrap();
     let file: toml::Table = toml::from_str(&text).unwrap();

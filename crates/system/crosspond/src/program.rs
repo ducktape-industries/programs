@@ -5,19 +5,20 @@ use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::role::halo::Capability;
 
-use crate::admit::Joining;
+use crate::admit::{Joining, Proves};
 use crate::queries::{
-    cards, carriage, claimed, door as door_of, every_link, genesis, heard, hears, holder, home,
-    link_row, link_told, linked, linked_with, links, low, offered, offers, open_carriages,
-    outbound, peer_reads as peer_reads_of, ported, ports, receipted, receipts, record, relays,
-    role_from, speaking, spoken, status, takes, to, trust_period, unlinked, untold, waiting,
+    asking, cards, carriage, claimed, connection, connections, door as door_of, every_link,
+    genesis, heard, hears, holder, home, kept_out, label, link_row, link_told, linked, linked_with,
+    links, low, offered, offers, open_carriages, outbound, peer_reads as peer_reads_of, ported,
+    ports, position, receipted, receipts, record, relays, role_from, speaking, spoken, status,
+    takes, to, trust_period, unlinked, untold, usable, waiting,
 };
 use crate::rules::carriage::Requesting;
 use crate::rules::ends::Ran;
 use crate::rules::{
-    Opening, Sending, confirm, deliver_pictures, door, halos, hold, init, join, open, open_door,
-    open_offered, period as set_period, port, relays as set_relays, repin, replied, send, send_for,
-    take_genesis, take_header,
+    Opening, Sending, allowing, asking as asked, confirm, connecting, deciding, deliver_pictures,
+    halos, hold, init, join, open, open_offered, period as set_period, relays as set_relays, repin,
+    replied, send, send_for, take_genesis, take_header,
 };
 use crate::{Op, PROGRAM, Query, Reply, halos_key, meeting_key};
 use abi::carrier;
@@ -232,6 +233,28 @@ impl Program for Crosspond {
             Query::OpenedBy { link, role } => Ok(Reply::OpenedBy(crate::queries::opened_by(
                 ctx, link, &role,
             )?)),
+            Query::Position => Ok(Reply::Position(position(ctx)?)),
+            Query::Connections { after, limit } => {
+                let (connections, next) = connections(ctx, after, limit)?;
+                Ok(Reply::Connections { connections, next })
+            }
+            Query::Asking { after, limit } => {
+                let (connections, next) = asking(ctx, after, limit)?;
+                Ok(Reply::Connections { connections, next })
+            }
+            Query::KeptOut { after, limit } => {
+                let (networks, next) = kept_out(ctx, after, limit)?;
+                Ok(Reply::KeptOut { networks, next })
+            }
+            Query::Address => Ok(Reply::Address(connecting::address(ctx)?)),
+            Query::Usable => Ok(Reply::Usable(usable(ctx)?)),
+            Query::Connection { network } => {
+                Ok(Reply::Connection(connection(ctx, network)?.map(Box::new)))
+            }
+            Query::LinkPreviews(ask) => {
+                let labels = ::store::labels::answer(ctx, ask, |path| label(ctx, path))?;
+                Ok(Reply::LinkPreviews(labels))
+            }
         }
     }
 }
@@ -268,11 +291,68 @@ impl Awaiting for Crosspond {
             } => repin(&ctx, link, epoch, kind, validators),
             Op::Close { link } => crate::rules::closing::close(&ctx, link),
             Op::CloseAll => crate::rules::closing::close_all(&ctx),
-            Op::Decide { network, decision } => {
-                crate::rules::deciding::decide(&ctx, network, decision)
+            Op::Decide { network, decision } => deciding::decide(&ctx, network, decision),
+            Op::OpenLike { role, like } => allowing::open_like(&ctx, role, like),
+            Op::Port { role, from } => allowing::port(&ctx, role, from),
+            Op::SetDoor { door } => deciding::set_door(&ctx, door),
+            Op::ConnectWith {
+                address,
+                roles,
+                why,
+            } => connecting::connect(&ctx, &address, roles, why),
+            Op::LookAgain { network } => connecting::look_again(&ctx, network),
+            Op::Accept {
+                network,
+                roles,
+                asked: request,
+            } => asked::accept(&ctx, network, roles, request),
+            Op::Decline {
+                network,
+                asked: request,
+            } => asked::decline(&ctx, network, request),
+            Op::Refuse { network } => deciding::refuse(&ctx, network),
+            Op::AskOwners {
+                network,
+                asked: request,
+            } => asked::ask_owners(&ctx, network, request).await,
+            Op::Voted {
+                network,
+                asked: request,
+                brought,
+            } => asked::voted(&ctx, network, request, brought),
+            Op::Founded {
+                network,
+                name,
+                genesis,
+                beginning,
+                links,
+                header,
+                halos,
+                halos_proof,
+            } => {
+                let proves = Proves {
+                    network,
+                    name,
+                    genesis,
+                    beginning,
+                    links,
+                    header,
+                    halos,
+                    halos_proof,
+                };
+                connecting::founded(&ctx, proves)
             }
-            Op::OpenLike { role, like } => crate::rules::deciding::open_like(&ctx, role, like),
-            Op::Port { role, from } => port(&ctx, role, from),
+            Op::Declined {
+                link,
+                header,
+                refused,
+                proof,
+            } => connecting::declined(&ctx, link, &header, &refused, &proof),
+            Op::Unreached {
+                network,
+                attempt,
+                why,
+            } => connecting::unreached(&ctx, network, attempt, why),
             Op::Send {
                 to,
                 port,
@@ -340,9 +420,11 @@ impl Awaiting for Crosspond {
             Op::DeliverPictures { link, pictures } => deliver_pictures(&ctx, link, pictures),
             Op::Hold { holder } => hold(&ctx, holder),
             Op::Relays { link, relays } => set_relays(&ctx, link, relays),
-            op @ (Op::Join { .. } | Op::JoinFounded { .. }) => join(&ctx, Joining::of(op)?),
-            Op::Door { door: shape } => door(&ctx, shape),
-            Op::OpenDoor { roles, greeting } => open_door(&ctx, roles, greeting),
+            op @ (Op::Join { .. } | Op::JoinFounded { .. } | Op::AskToJoin { .. }) => {
+                join(&ctx, Joining::of(op)?)
+            }
+            Op::Door { door } => deciding::older_door(&ctx, door),
+            Op::OpenDoor { roles, greeting } => deciding::open_door(&ctx, roles, greeting),
             Op::Confirm {
                 link,
                 peer,

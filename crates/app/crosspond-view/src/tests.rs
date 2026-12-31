@@ -1,20 +1,203 @@
-//! Crosspond on a fake host: the links listed and one opened, with its queue and a packet beside it
-//! on a desktop, and on a phone a packet page that closes when the packet leaves the queue.
-use std::cell::Cell;
+//! Crosspond on a fake host: a network that asks, one that is connected and ones that are not, answered by
+//! whoever holds this network's links or by a vote, and what is on its way to each.
+use std::cell::RefCell;
 use std::rc::Rc;
 
+use crosspond_contract::{
+    Allows, Answer, Asked, Connecting, Coordinators, Decision, Holder, Link, Op, Packet,
+    Query as Ask, Reply, Stage, Status, Usable,
+};
+use ducklink::{Brings, ChainId, Computer, Lets, NetworkLink};
+use forge_sync_contract::{Mirror, Sharing, Syncing, Wish};
+use setting_view::testing::{self, READER, Votes, asked, has_none, hears, press, reads};
+use validators_role::{Motion, PageResponse};
+use view::methods::{Call, ClipboardWrite, Head, HostRoute, LinkVisit, NamedSubmit, Query};
+use view::testing::{TestAppContext, applied};
+
 use super::*;
-use view::methods::{ClipboardWrite, Head, Query};
-use view::testing::TestAppContext;
+use crate::reads::{MESSAGES, REPOSITORIES};
 
+mod asking;
+mod connected;
+mod connecting;
+mod door;
+mod moves;
+mod way;
+
+const HOME: NetworkId = [0x72; 32];
+const HARBOR: NetworkId = [0x5b; 32];
+const COVE: NetworkId = [0x6c; 32];
+const OVER: LinkId = 3;
+const RELEASE: &str = "crosspond/release";
+const NOTICES: &str = "push";
+const LOGO: &str = "crosspond/profile";
+/// Somebody who holds the links here and does not read this page.
+const KEEPER: u64 = 40;
 const TIP: u64 = 4200;
-const SEALPOND: crosspond::LinkId = 3;
-const STRANGER: crosspond::LinkId = 4;
+const DESKTOP: (f32, f32) = (1440., 900.);
+const PHONE: (f32, f32) = (390., 844.);
+/// The program that keeps what people are asked to approve.
+const APPROVALS: &str = "acme/approvals";
+/// The program that shows what runs here, and on which computers.
+const SOFTWARE: &str = "acme/software";
 
-fn owed(seq: u64) -> crosspond::Packet {
-    crosspond::Packet {
+struct World {
+    position: Position,
+    address: Option<String>,
+    holder: Holder,
+    networks: Vec<Connection>,
+    kept_out: Vec<(NetworkId, String)>,
+    /// Whether the apps here answer what they give a network, as an older one does not.
+    has_apps: bool,
+    sharing: Sharing,
+    /// Whether a computer here sends what is shared.
+    sends: bool,
+    mirrors: Vec<Mirror>,
+    writes_directly: bool,
+    room: bool,
+    repos: Vec<String>,
+    /// The packets of this network that have not left, by their newest.
+    newest_owed: u64,
+    refuses_the_queue: bool,
+    refuses_a_network: bool,
+}
+
+type Net = Rc<RefCell<World>>;
+
+/// A network whose links the reader holds.
+fn world(networks: Vec<Connection>) -> World {
+    World {
+        position: Position::Ask,
+        address: Some(link_to("wasabi", HOME, Lets::OwnDevice, 1)),
+        holder: Holder::Account(READER),
+        networks,
+        kept_out: Vec::new(),
+        has_apps: true,
+        sharing: Sharing {
+            repos: Shared::These(Vec::new()),
+            wish: None,
+            declined: false,
+        },
+        sends: true,
+        mirrors: Vec::new(),
+        writes_directly: false,
+        room: false,
+        repos: vec!["programs".into(), "core".into()],
+        newest_owed: 1,
+        refuses_the_queue: false,
+        refuses_a_network: false,
+    }
+}
+
+fn link_to(label: &str, network: NetworkId, lets: Lets, computers: usize) -> String {
+    let computer = Computer {
+        key: vec![1; 32],
+        at: vec!["203.0.113.7:4200".into()],
+    };
+    let link = NetworkLink {
+        network: ChainId {
+            label: label.into(),
+            salt: network[..4].to_vec(),
+        },
+        brings: Some(Brings {
+            lets,
+            genesis: network,
+            set: [2; 16],
+            introducers: Vec::new(),
+            computers: vec![computer; computers],
+        }),
+    };
+    link.to_string()
+}
+
+fn usable() -> Vec<Usable> {
+    let app = |role: &str, title: &str| Usable {
+        role: role.into(),
+        title: title.into(),
+        says: format!("What {title} gives."),
+        one_sided: role == NOTICES,
+        from_all: role == LOGO,
+    };
+    vec![
+        app(LOGO, "Logo"),
+        app(REPOSITORIES, "Repositories"),
+        app(MESSAGES, "Messages"),
+        app(RELEASE, "App updates"),
+        app(NOTICES, "Phone notifications"),
+    ]
+}
+
+fn allows(roles: &[&str]) -> Allows {
+    let mut allows = Allows::default();
+    for role in roles {
+        allows.say(role, Answer::Named);
+    }
+    allows
+}
+
+fn apart(network: NetworkId, name: &str) -> Connection {
+    Connection {
+        network,
+        name: name.into(),
+        called: None,
+        link: None,
+        ours: Allows::default(),
+        theirs: None,
+        asks: None,
+        connecting: None,
+        stuck: None,
+    }
+}
+
+fn asks(number: u64, roles: &[&str], why: Option<&str>) -> Option<Asked> {
+    Some(Asked {
+        asked: number,
+        roles: roles.iter().map(|role| (*role).to_owned()).collect(),
+        why: why.map(str::to_owned),
+        since: TIP * 1000,
+        approval: None,
+    })
+}
+
+/// harbor, which asks to connect.
+fn stranger(roles: &[&str]) -> Connection {
+    Connection {
+        asks: asks(7, roles, Some("We build the harbor app on yours.")),
+        ..apart(HARBOR, "harbor")
+    }
+}
+
+/// harbor, connected, with what is on here and what is on there.
+fn harbor(ours: &[&str], theirs: &[&str]) -> Connection {
+    Connection {
+        link: Some(OVER),
+        ours: allows(ours),
+        theirs: Some(allows(theirs)),
+        ..apart(HARBOR, "harbor")
+    }
+}
+
+fn trying(stage: Stage) -> Connection {
+    let connecting = Connecting {
+        name: "harbor".into(),
+        relays: Vec::new(),
+        meeting: Coordinators::default(),
+        set: [2; 16],
+        attempt: 1,
+        since: 0,
+        stage,
+    };
+    Connection {
+        connecting: Some(connecting),
+        ours: allows(&[MESSAGES]),
+        ..apart(HARBOR, "harbor")
+    }
+}
+
+fn owed(seq: u64) -> Packet {
+    Packet {
         source: 1,
-        destination: SEALPOND,
+        destination: OVER,
         seq,
         from: 17,
         name: "chief".into(),
@@ -26,397 +209,322 @@ fn owed(seq: u64) -> crosspond::Packet {
     }
 }
 
-fn listed(link: crosspond::LinkId, name: &str, roles: &[&str]) -> crosspond::Listed {
-    crosspond::Listed {
-        link,
-        network: [link as u8; 32],
-        name: name.into(),
-        closed: false,
-        refused: None,
-        roles: roles.iter().map(|role| (*role).to_owned()).collect(),
-    }
-}
-
-fn stuck() -> crosspond::Listed {
-    crosspond::Listed {
-        refused: Some("no member node serves crosspond".into()),
-        ..listed(SEALPOND, "sealpond", &["chat"])
-    }
-}
-
-fn row_of(listed: &crosspond::Listed) -> crosspond::Link {
-    crosspond::Link {
-        network: listed.network,
+fn row_of(network: &Connection) -> Link {
+    Link {
+        network: network.network,
         peer: Some(1),
-        name: listed.name.clone(),
+        name: network.name.clone(),
         epoch_length: 64,
         trusted: 12_026,
-        header: Some(769_663 + listed.link),
+        header: Some(769_666),
         next_in: 2,
         next_out: 8,
-        refused: listed.refused.clone(),
-        closed: listed.closed,
+        refused: network.stuck.clone(),
+        closed: false,
         validators: Vec::new(),
     }
 }
 
-fn serve(cx: &TestAppContext, links: Vec<crosspond::Listed>, newest_owed: Rc<Cell<u64>>) {
-    cx.host()
-        .handle::<Query<crosspond::Crosspond>>(move |query| {
-            let page = crosspond::MAX_PAGE as usize;
-            Ok(match query {
-                crosspond::Query::Holder => crosspond::Reply::Holder(crosspond::Holder::Vote),
-                crosspond::Query::Links { after, .. } => {
-                    let after = after.unwrap_or_default();
-                    let mut rest = links.iter().filter(|listed| listed.link > after).cloned();
-                    let links: Vec<_> = rest.by_ref().take(page).collect();
-                    let next = rest.next().and(links.last()).map(|listed| listed.link);
-                    crosspond::Reply::Links { links, next }
-                }
-                crosspond::Query::Link { link } => crosspond::Reply::Link(
-                    (links.iter())
-                        .find(|listed| listed.link == link)
-                        .map(row_of),
-                ),
-                crosspond::Query::Outbound { to, .. } => {
-                    let newest = if to == SEALPOND { newest_owed.get() } else { 1 };
-                    let every_owed: Vec<_> = (2..=newest).map(owed).collect();
-                    let next = every_owed.get(page).map(|past| past.seq - 1);
-                    crosspond::Reply::Outbound {
-                        packets: every_owed.into_iter().take(page).collect(),
-                        next,
-                    }
-                }
-                crosspond::Query::Receipted { .. } => crosspond::Reply::Receipted {
-                    receipts: Vec::new(),
-                    next: None,
+fn a_page<T: Clone>(
+    every: Vec<T>,
+    id: impl Fn(&T) -> NetworkId,
+    (after, limit): (Option<NetworkId>, Option<u32>),
+) -> (Vec<T>, Option<NetworkId>) {
+    let most = limit.unwrap_or(crosspond_contract::MAX_PAGE) as usize;
+    let mut rest = every;
+    rest.sort_by_key(&id);
+    rest.retain(|item| after.is_none_or(|after| id(item) > after));
+    let goes_on = rest.len() > most;
+    rest.truncate(most);
+    let next = rest.last().filter(|_| goes_on).map(id);
+    (rest, next)
+}
+
+impl World {
+    fn of(&self, strangers: bool) -> Vec<Connection> {
+        let networks = self.networks.iter();
+        let of = networks.filter(|network| asks_to_connect(network) == strangers);
+        let mut of: Vec<_> = of.cloned().collect();
+        of.sort_by_key(|network| network.network);
+        of
+    }
+
+    fn crosspond(&self, ask: Ask) -> Result<Reply, Error> {
+        let by_network = |network: &Connection| network.network;
+        Ok(match ask {
+            Ask::Home => Reply::Home(HOME),
+            Ask::Position => Reply::Position(self.position.clone()),
+            Ask::Address => Reply::Address(self.address.clone()),
+            Ask::Usable => Reply::Usable(usable()),
+            Ask::Holder => Reply::Holder(self.holder.clone()),
+            Ask::Connections { after, limit } => {
+                let (connections, next) = a_page(self.of(false), by_network, (after, limit));
+                Reply::Connections { connections, next }
+            }
+            Ask::Asking { after, limit } => {
+                let mut asking = self.networks.clone();
+                asking.retain(|network| network.asks.is_some());
+                let (connections, next) = a_page(asking, by_network, (after, limit));
+                Reply::Connections { connections, next }
+            }
+            Ask::KeptOut { after, limit } => {
+                let kept_out = self.kept_out.clone();
+                let (networks, next) = a_page(kept_out, |(id, _)| *id, (after, limit));
+                Reply::KeptOut { networks, next }
+            }
+            Ask::Connection { .. } if self.refuses_a_network => {
+                return Err(Error::new("unavailable", "no answer here"));
+            }
+            Ask::Connection { network } => {
+                let mut networks = self.networks.iter();
+                let found = networks.find(|found| found.network == network);
+                Reply::Connection(found.cloned().map(Box::new))
+            }
+            Ask::Link { link } => {
+                let mut networks = self.networks.iter();
+                let found = networks.find(|found| found.link == Some(link));
+                Reply::Link(found.map(row_of))
+            }
+            Ask::Outbound { .. } if self.refuses_the_queue => {
+                return Err(Error::new("unavailable", "no queue here"));
+            }
+            Ask::Outbound { .. } => {
+                let page = crosspond_contract::MAX_PAGE as usize;
+                let every: Vec<_> = (2..=self.newest_owed).map(owed).collect();
+                let next = every.get(page).map(|past| past.seq - 1);
+                let packets = every.into_iter().take(page).collect();
+                Reply::Outbound { packets, next }
+            }
+            Ask::Receipted { .. } => Reply::Receipted {
+                receipts: Vec::new(),
+                next: None,
+            },
+            Ask::Status { .. } => Reply::Status(Some(Status::Pending)),
+            other => panic!("the page asks crosspond nothing else: {other:?}"),
+        })
+    }
+
+    fn copying(&self, ask: forge_sync_contract::Query) -> forge_sync_contract::Reply {
+        use forge_sync_contract::{Query as Ask, Reply};
+        match ask {
+            Ask::Sharing { .. } => Reply::Sharing(self.sharing.clone()),
+            Ask::Mirrors { .. } => Reply::Mirrors(PageResponse {
+                height: TIP,
+                items: self.mirrors.clone(),
+                next: None,
+            }),
+            other => panic!("the page asks for copies nothing else: {other:?}"),
+        }
+    }
+
+    fn halo(&self, ask: halo_role::Query) -> halo_role::Reply {
+        use halo_role::{Open, Placement, Query as Ask, Reply, Working};
+        let Ask::Slots { program, .. } = ask else {
+            panic!("the page asks for computers nothing else: {ask:?}");
+        };
+        assert_eq!(program, forge_sync_contract::PROGRAM);
+        let on = Working {
+            placement: Placement {
+                id: 1,
+                node: vec![1; 32],
+                program,
+                code: abi::BlobId::Sha256([1; 32]),
+                grants: Vec::new(),
+                folder: None,
+                by: READER,
+                since: 1,
+            },
+            terms: Default::default(),
+        };
+        Reply::Slots {
+            slots: self.sends.then(|| Open::of(&on)).into_iter().collect(),
+            next: None,
+        }
+    }
+
+    fn chat(&self, ask: chat_contract::Query) -> chat_contract::Reply {
+        use chat_contract::{ChannelInfo, ChannelRow, PostPolicy, Principal, Query as Ask, Reply};
+        match ask {
+            Ask::WritesDirectly { .. } => Reply::WritesDirectly(self.writes_directly),
+            Ask::Channel { channel_id } => Reply::Channel(self.room.then(|| ChannelInfo {
+                channel: ChannelRow {
+                    id: channel_id,
+                    name: "harbor".into(),
+                    created_at: 0,
+                    post_policy: PostPolicy::Open,
+                    owner: Principal::Account(READER),
+                    archived: false,
                 },
-                crosspond::Query::Status { .. } => {
-                    crosspond::Reply::Status(Some(crosspond::Status::Pending))
-                }
-                other => panic!("unexpected crosspond query: {other:?}"),
-            })
+                meta: Default::default(),
+            })),
+            other => panic!("the page asks chat nothing else: {other:?}"),
+        }
+    }
+
+    fn forge(&self, ask: forge_contract::Query) -> forge_contract::Reply {
+        use abi::HashKind;
+        use forge_contract::{Principal, Query as Ask, Reply, Repo, RepoInfo};
+        let Ask::Repos { .. } = ask else {
+            panic!("the page asks forge nothing else: {ask:?}");
+        };
+        let repos = self.repos.iter().map(|name| RepoInfo {
+            name: name.clone(),
+            repo: Repo {
+                hash: HashKind::Sha256,
+                owner: Principal::Account(READER),
+                settings: Default::default(),
+                refs_count: 1,
+                last_activity: 0,
+            },
         });
+        Reply::Repos {
+            height: TIP,
+            page: PageResponse {
+                height: TIP,
+                items: repos.collect(),
+                next: None,
+            },
+        }
+    }
 }
 
-fn has(cx: &TestAppContext, text: &str) -> bool {
-    cx.texts().iter().any(|shown| shown.contains(text))
+fn answers(cx: &TestAppContext, net: &Net) {
+    let world = net.clone();
+    cx.host()
+        .handle::<Query<crosspond_contract::Contract>>(move |ask| world.borrow().crosspond(ask));
+    let world = net.clone();
+    cx.host()
+        .handle::<Query<forge_sync_contract::Contract>>(move |ask| Ok(world.borrow().copying(ask)));
+    let world = net.clone();
+    cx.host()
+        .handle::<Query<halo_role::Contract>>(move |ask| Ok(world.borrow().halo(ask)));
+    let world = net.clone();
+    cx.host()
+        .handle::<Query<chat_contract::Contract>>(move |ask| Ok(world.borrow().chat(ask)));
+    let world = net.clone();
+    cx.host()
+        .handle::<Query<forge_contract::Contract>>(move |ask| Ok(world.borrow().forge(ask)));
+    if net.borrow().has_apps {
+        let apps = [
+            (MESSAGES, chat_contract::PROGRAM),
+            (REPOSITORIES, forge_sync_contract::PROGRAM),
+            ("forge", forge_contract::PROGRAM),
+        ];
+        for (role, program) in apps {
+            cx.host().fills(role, Some(program));
+        }
+    }
+    cx.host().fills(approvals_trait::NAME, Some(APPROVALS));
+    cx.host().fills(software_trait::NAME, Some(SOFTWARE));
+    cx.host().handle::<LinkVisit>(|_| Ok(()));
+    cx.host().handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
 }
 
-fn opened(
+fn opened_as(
     (width, height): (f32, f32),
-    links: Vec<crosspond::Listed>,
-    newest_owed: Rc<Cell<u64>>,
-) -> TestAppContext {
+    world: World,
+    votes: Votes,
+) -> (TestAppContext, Net, testing::Held) {
     let mut cx = TestAppContext::new();
     cx.simulate_resize(width, height);
-    serve(&cx, links, newest_owed);
+    let held = testing::answers(&cx, votes);
+    let net = Rc::new(RefCell::new(world));
+    answers(&cx, &net);
     cx.open::<Links>();
     cx.host().stream::<ChainHeads>().send(Head {
         height: TIP,
         time: TIP * 1000,
         ..Head::default()
     });
-    cx.run_until_parked();
-    cx
+    testing::seated(&mut cx, &held);
+    (cx, net, held)
 }
 
-const DESKTOP: (f32, f32) = (1440., 900.);
-
-fn owing(newest: u64) -> TestAppContext {
-    opened(DESKTOP, vec![stuck()], Rc::new(Cell::new(newest)))
+/// By whoever holds the links, on a wide window.
+fn opened(world: World) -> (TestAppContext, Net) {
+    let (cx, net, _) = opened_as(DESKTOP, world, Votes::of_five());
+    (cx, net)
 }
 
-#[test]
-fn it_shows_a_stuck_link_its_queue_and_a_packet_opened_beside_it() {
-    let mut cx = owing(7);
-    assert!(has(&cx, "sealpond"));
-    assert!(has(
-        &cx,
-        "Letters do not get through: no member node serves crosspond"
-    ));
-    assert!(has(&cx, "12,026"));
-    assert!(has(&cx, "6 owed · oldest seq 2, sent 1 h 0 min ago"));
-    assert!(!has(&cx, "Packet 7"));
-
-    cx.simulate_click("crosspond-packet-7");
-    assert!(has(&cx, "Packet 7"));
-    assert!(has(&cx, "pending"));
-    assert!(has(&cx, "74 bytes for chat"));
-
-    cx.simulate_click("crosspond-packet-close");
-    assert!(!has(&cx, "Packet 7"));
-}
-
-#[test]
-fn a_queue_past_crossponds_page_says_more_are_owed_than_it_shows() {
-    let cx = owing(100);
-    assert!(has(&cx, "over 64 owed · oldest seq 2"));
-    assert!(has(&cx, "over 64 owed"));
-}
-
-#[test]
-fn on_a_phone_a_packet_that_leaves_the_queue_leaves_back_to_the_links() {
-    let newest_owed = Rc::new(Cell::new(7));
-    let mut cx = opened((390., 844.), vec![stuck()], newest_owed.clone());
-    let changes = cx.host().stream::<Changes<crosspond::Crosspond>>();
+fn on_a_phone(world: World) -> (TestAppContext, Net) {
+    let (mut cx, net, _) = opened_as(PHONE, world, Votes::of_five());
     cx.simulate_touch(true);
-    assert_eq!(cx.back_handler(), None);
-    assert!(cx.find("crosspond-links-title").is_some());
-    assert!(
-        cx.find("crosspond-packet-7").is_none(),
-        "a phone lists the first owed"
-    );
-    cx.simulate_click("crosspond-queue-more");
-    cx.simulate_click("crosspond-packet-7");
-    assert!(has(&cx, "Packet 7"));
-    assert!(cx.back_handler().is_some());
-    cx.simulate_click("crosspond-over-back");
-    assert!(!has(&cx, "Packet 7"));
-    cx.simulate_click("crosspond-packet-7");
-    assert!(cx.find("crosspond-over-title").is_some());
-
-    newest_owed.set(6);
-    changes.send(None);
     cx.run_until_parked();
-    assert!(!has(&cx, "Packet 7"));
-    assert!(has(&cx, "Links"));
-    assert_eq!(cx.back_handler(), None);
+    (cx, net)
 }
 
-#[test]
-fn a_head_that_moves_no_shown_age_draws_nothing() {
-    let mut cx = owing(7);
-    let mut head = |past: u64| {
-        let before = cx.renders();
-        cx.host().stream::<ChainHeads>().send(Head {
-            height: TIP + past,
-            time: (TIP + past) * 1000,
-            ..Head::default()
-        });
-        cx.run_until_parked();
-        (cx.renders() - before, has(&cx, "sent 1 h 1 min ago"))
-    };
-    for past in 1..=3 {
-        assert_eq!(head(past), (0, false));
-    }
-    assert_eq!(head(60), (1, true));
+/// What a block changed here.
+fn lands(cx: &mut TestAppContext, net: &Net, changes: impl FnOnce(&mut World)) {
+    changes(&mut net.borrow_mut());
+    cx.host().landed();
+    cx.run_until_parked();
 }
 
-#[test]
-fn a_network_that_joined_through_the_door_is_listed_with_the_roles_it_takes() {
-    let stranger = listed(STRANGER, "stranger", &["board", "chat"]);
-    let mut cx = opened(DESKTOP, vec![stuck(), stranger], Rc::new(Cell::new(7)));
-    assert!(has(&cx, "2"));
-    assert!(has(&cx, "sealpond, stranger"));
-    assert!(
-        cx.texts().iter().any(|shown| shown == "0404…0404"),
-        "a link with no refusal on record says nothing of its letters: {:?}",
-        cx.texts()
-    );
-    assert!(cx.find("crosspond-port-board").is_some());
-
-    cx.simulate_click("crosspond-link-1");
-    assert!(has(&cx, "packets taken from stranger"));
-    assert!(has(&cx, "nothing owed"));
+fn goes_to(cx: &mut TestAppContext, route: &str) {
+    cx.host().stream::<HostRoute>().send(route.to_owned());
+    cx.run_until_parked();
 }
 
-#[test]
-fn the_header_a_link_holds_is_told_as_a_block() {
-    let cx = owing(7);
-    assert!(has(&cx, "769,666"));
-    assert!(has(&cx, "the newest one the link holds"));
+fn has(cx: &TestAppContext, words: &str) -> bool {
+    cx.texts().iter().any(|shown| shown.contains(words))
 }
 
-#[test]
-fn another_link_opens_with_no_packet_of_the_one_before() {
-    let links = vec![stuck(), listed(STRANGER, "stranger", &["chat"])];
-    let mut cx = opened(DESKTOP, links, Rc::new(Cell::new(7)));
-    cx.simulate_click("crosspond-packet-7");
-    assert!(has(&cx, "Packet 7"));
-    cx.simulate_click("crosspond-link-1");
-    assert!(!has(&cx, "Packet 7"));
-    cx.simulate_click("crosspond-link-0");
-    assert!(!has(&cx, "Packet 7"));
-    assert!(cx.find("crosspond-packet-7").is_some());
+/// The links the presses opened, without the network they are on.
+fn visited(cx: &TestAppContext) -> Vec<String> {
+    let visits = cx.host().requests::<LinkVisit>().into_iter();
+    let tails = visits.map(|visit| visit.link.split_once("/@").map(|(_, tail)| tail.into()));
+    tails.map(|tail| tail.expect("a program's page")).collect()
 }
 
-#[test]
-fn a_closed_link_is_listed_as_closed_and_an_open_one_opens_first() {
-    let gone = crosspond::Listed {
-        closed: true,
-        ..listed(1, "gone", &[])
-    };
-    let cx = opened(DESKTOP, vec![gone, stuck()], Rc::new(Cell::new(7)));
-    assert!(has(&cx, "gone"));
-    assert!(has(&cx, "Closed"));
-    assert!(has(&cx, "packets taken from sealpond"));
+fn is_shut(cx: &TestAppContext, id: &str) -> bool {
+    cx.interactivity(id).aria.disabled == Some(true)
 }
 
-#[test]
-fn a_phone_shows_who_manages_links_even_when_there_are_no_ports() {
-    for links in [vec![], vec![listed(1, "harbor", &[])]] {
-        let mut cx = opened((390., 844.), links, Rc::new(Cell::new(1)));
-        cx.simulate_touch(true);
-        assert!(cx.find("crosspond-ports-head").is_none());
-        assert!(has(&cx, "Link management"));
-        assert!(has(&cx, "Network approval required"));
-        cx.simulate_locale(&["ko"]);
-        assert!(has(&cx, "연결 관리 권한"));
-        assert!(has(&cx, "네트워크 승인 필요"));
+fn is_on(cx: &TestAppContext, id: &str) -> bool {
+    cx.interactivity(id).aria.toggled == Some(view::Toggled::True)
+}
+
+/// What was sent to the apps here: a vote that asks for it is no such op.
+fn sent(cx: &TestAppContext) -> Vec<Call> {
+    let mut sent = cx.host().requests::<NamedSubmit>();
+    sent.retain(|call| call.target != abi::role::VALIDATORS);
+    sent
+}
+
+fn crosspond(op: Op) -> Call {
+    Call {
+        target: crosspond_contract::PROGRAM.into(),
+        body: abi::encode(&op),
     }
 }
 
-#[test]
-fn ports_group_the_links_listed_on_a_phone_including_closed_links() {
-    let closed = crosspond::Listed {
-        closed: true,
-        ..listed(1, "harbor", &["chat"])
-    };
-    let links = vec![closed, stuck()];
-    let mut cx = opened((390., 844.), links, Rc::new(Cell::new(1)));
-    cx.simulate_touch(true);
-    assert!(has(&cx, "Links by port"));
-    assert!(has(&cx, "harbor, sealpond"));
-    assert!(has(&cx, "Link management"));
-    cx.simulate_locale(&["ko"]);
-    assert!(has(&cx, "포트별 연결"));
-    assert!(has(&cx, "harbor, sealpond"));
-}
-
-#[test]
-fn links_past_crossponds_page_are_read_when_asked_for() {
-    for size in [DESKTOP, (390., 844.)] {
-        let mut links: Vec<_> = (1..=64)
-            .map(|link| listed(link, &format!("network {link}"), &["chat"]))
-            .collect();
-        links.push(listed(65, "harbor", &["chat", "board"]));
-        let mut cx = opened(size, links, Rc::new(Cell::new(7)));
-        cx.simulate_touch(size != DESKTOP);
-        assert!(has(&cx, "over 64"));
-        assert!(has(&cx, "First 64 links only"));
-        assert!(cx.find("crosspond-link-64").is_none());
-        assert!(cx.find("crosspond-port-board").is_none());
-        cx.simulate_locale(&["ko"]);
-        assert!(has(&cx, "처음 64개 연결만 표시"));
-        cx.simulate_click("crosspond-links-more");
-        cx.run_until_parked();
-        assert!(cx.find("crosspond-link-64").is_some());
-        assert!(cx.find("crosspond-links-more").is_none());
-        assert!(cx.find("crosspond-port-board").is_some());
-        assert!(has(&cx, "network 64, harbor"));
-        assert!(!has(&cx, "처음 64개 연결만 표시"));
-        cx.simulate_locale(&["en"]);
-        assert!(!has(&cx, "First 64 links only"));
-        assert!(has(&cx, "65"));
+fn copying(op: forge_sync_contract::Op) -> Call {
+    Call {
+        target: forge_sync_contract::PROGRAM.into(),
+        body: abi::encode(&op),
     }
 }
 
-#[test]
-fn a_queue_that_is_refused_leaves_the_link_and_its_receipts_shown() {
-    let mut cx = TestAppContext::new();
-    cx.host()
-        .handle::<Query<crosspond::Crosspond>>(|query| match query {
-            crosspond::Query::Outbound { .. } => Err(Error::new("unavailable", "no queue here")),
-            crosspond::Query::Holder => Ok(crosspond::Reply::Holder(crosspond::Holder::Vote)),
-            crosspond::Query::Links { .. } => Ok(crosspond::Reply::Links {
-                links: vec![stuck()],
-                next: None,
-            }),
-            crosspond::Query::Link { .. } => Ok(crosspond::Reply::Link(Some(row_of(&stuck())))),
-            crosspond::Query::Receipted { .. } => Ok(crosspond::Reply::Receipted {
-                receipts: Vec::new(),
-                next: None,
-            }),
-            other => panic!("unexpected crosspond query: {other:?}"),
-        });
-    cx.open::<Links>();
-    cx.run_until_parked();
-    assert!(has(&cx, "The queue did not read: no queue here"));
-    assert!(has(&cx, "12,026"));
-    assert!(has(&cx, "No receipt kept."));
-    serve(&cx, vec![stuck()], Rc::new(Cell::new(7)));
-    cx.simulate_click("crosspond-queue-retry");
-    cx.run_until_parked();
-    assert!(has(&cx, "6 owed"), "{:?}", cx.texts());
+fn decided(decision: Decision) -> Call {
+    crosspond(Op::Decide {
+        network: HARBOR,
+        decision,
+    })
 }
 
-#[test]
-fn the_open_links_network_is_copied_whole() {
-    let mut cx = owing(7);
-    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
-    cx.simulate_click("crosspond-network");
-    cx.run_until_parked();
-    assert_eq!(cx.host().requests::<ClipboardWrite>(), ["03".repeat(32)]);
-}
-
-fn holds_the_keys(cx: &TestAppContext, key: &str) -> bool {
-    let held = cx.focused().and_then(view::wire::Node::identity);
-    held.is_some() && held == cx.node(key).identity()
-}
-
-#[test]
-fn a_link_and_a_packet_say_what_their_rows_show_and_a_packet_takes_the_keys_and_gives_them_back() {
-    let stranger = listed(STRANGER, "stranger", &["chat"]);
-    let mut cx = opened(DESKTOP, vec![stuck(), stranger], Rc::new(Cell::new(7)));
-    let link = &cx.interactivity("crosspond-link-0").aria;
-    assert_eq!(link.toggled, Some(view::Toggled::True));
-    let says = link.description.clone().unwrap_or_default();
-    assert!(
-        says.starts_with("Open, letters do not get through: no member node serves crosspond"),
-        "{says}"
-    );
-    let link = &cx.interactivity("crosspond-link-1").aria;
-    assert_eq!(link.toggled, Some(view::Toggled::False));
-    assert_eq!(
-        link.description.as_deref(),
-        Some("Open, network 0 4 0 4, then ends 0 4 0 4")
-    );
-
-    let packet = &cx.interactivity("crosspond-packet-7").aria;
-    let says = packet.description.clone().unwrap_or_default();
-    assert!(says.starts_with("chief to chat, sent at "), "{says}");
-    cx.simulate_focus("crosspond-packet-7");
-    cx.simulate_click("crosspond-packet-7");
-    assert!(holds_the_keys(&cx, "crosspond-packet-close"));
-    cx.simulate_click("crosspond-packet-close");
-    assert!(holds_the_keys(&cx, "crosspond-packet-7"));
-}
-
-#[test]
-fn larger_letters_open_a_packet_on_its_page_and_back_gives_the_keys_to_its_row() {
-    for width in [567., 353.] {
-        let mut cx = opened((width, 420.), vec![stuck()], Rc::new(Cell::new(7)));
-        cx.simulate_focus("crosspond-packet-7");
-        cx.simulate_click("crosspond-packet-7");
-        assert!(holds_the_keys(&cx, "crosspond-over-back"), "{width} wide");
-        assert!(cx.find("crosspond-packet-7").is_none(), "{width} wide");
-        cx.simulate_click("crosspond-over-back");
-        assert!(holds_the_keys(&cx, "crosspond-packet-7"), "{width} wide");
+/// The vote that asks for what `call` would do, of whichever program fills `role`.
+fn voted(role: &str, call: Call) -> Motion {
+    Motion::Role {
+        role: role.into(),
+        op: call.body,
     }
 }
 
-#[test]
-fn a_packet_that_leaves_the_queue_while_it_is_open_is_said() {
-    let newest_owed = Rc::new(Cell::new(7));
-    let mut cx = opened(DESKTOP, vec![stuck()], newest_owed.clone());
-    let changes = cx.host().stream::<Changes<crosspond::Crosspond>>();
-    cx.simulate_click("crosspond-packet-7");
-    newest_owed.set(6);
-    changes.send(None);
-    cx.run_until_parked();
-    let said = cx.heard();
-    assert!(
-        said.iter().any(|words| words == "Packet 7 left the queue."),
-        "{said:?}"
-    );
+fn row(network: NetworkId) -> String {
+    format!("crosspond-network-{}", abi::hex(&network))
 }
 
-#[test]
-fn the_rest_of_the_queue_opens_under_the_keys() {
-    let mut cx = opened((390., 844.), vec![stuck()], Rc::new(Cell::new(7)));
-    cx.simulate_touch(true);
-    cx.simulate_focus("crosspond-queue-more");
-    cx.simulate_click("crosspond-queue-more");
-    assert!(holds_the_keys(&cx, "crosspond-packet-6"));
+fn app(role: &str) -> String {
+    format!("crosspond-app-{role}")
 }

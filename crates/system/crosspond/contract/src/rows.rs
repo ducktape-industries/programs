@@ -1,8 +1,8 @@
 //! What one network proves to another: rows of the writer's crosspond, each as the bytes it stands
 //! in there. A row may gain fields at its end and a kind of row may be added: a reader built before
 //! reads the fields it knows and passes over a row it has no name for.
-use abi::AccountNumber;
 use abi::open::Open;
+use abi::{AccountNumber, NetworkId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_role::Crossing;
 
@@ -88,18 +88,45 @@ pub fn people_key(link: LinkId, seq: u64) -> Vec<u8> {
 /// Which row a key names, its links and numbers the writer's own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Place {
-    Packet { link: LinkId, seq: u64 },
-    Cards { link: LinkId, seq: u64 },
-    People { link: LinkId, seq: u64 },
-    Settled { link: LinkId, seq: u64 },
-    Low { link: LinkId, n: u64 },
-    Taken { link: LinkId },
+    Packet {
+        link: LinkId,
+        seq: u64,
+    },
+    Cards {
+        link: LinkId,
+        seq: u64,
+    },
+    People {
+        link: LinkId,
+        seq: u64,
+    },
+    Settled {
+        link: LinkId,
+        seq: u64,
+    },
+    Low {
+        link: LinkId,
+        n: u64,
+    },
+    Taken {
+        link: LinkId,
+    },
     Reads,
     Meeting,
     Halos,
-    Closed { link: LinkId },
-    Spoken { role: String },
-    Carriage { request: u64 },
+    Closed {
+        link: LinkId,
+    },
+    Spoken {
+        role: String,
+    },
+    Carriage {
+        request: u64,
+    },
+    /// What the writer lets `network` use there.
+    Allows {
+        network: NetworkId,
+    },
 }
 
 impl Place {
@@ -122,6 +149,7 @@ impl Place {
             .or_else(|| one("closed/").map(|[link]| Place::Closed { link }))
             .or_else(|| one("carriages/").map(|[request]| Place::Carriage { request }))
             .or_else(|| role(key).map(|role| Place::Spoken { role }))
+            .or_else(|| network(key).map(|network| Place::Allows { network }))
     }
 
     /// Whether the row says how a network stands or that its end closed: an end closed here takes
@@ -129,7 +157,11 @@ impl Place {
     pub fn of_an_end(&self) -> bool {
         matches!(
             self,
-            Place::Reads | Place::Meeting | Place::Halos | Place::Closed { .. }
+            Place::Reads
+                | Place::Meeting
+                | Place::Halos
+                | Place::Closed { .. }
+                | Place::Allows { .. }
         )
     }
 
@@ -146,7 +178,8 @@ impl Place {
             | Place::Meeting
             | Place::Halos
             | Place::Spoken { .. }
-            | Place::Carriage { .. } => None,
+            | Place::Carriage { .. }
+            | Place::Allows { .. } => None,
         }
     }
 }
@@ -166,6 +199,7 @@ impl std::fmt::Display for Place {
             Place::Closed { .. } => write!(f, "that the other end closed the link"),
             Place::Spoken { role } => write!(f, "the versions of {role} the other network speaks"),
             Place::Carriage { request } => write!(f, "request {request}"),
+            Place::Allows { .. } => write!(f, "what may be used at the other network"),
         }
     }
 }
@@ -184,12 +218,16 @@ fn role(key: &[u8]) -> Option<String> {
     String::from_utf8(role.to_vec()).ok()
 }
 
+fn network(key: &[u8]) -> Option<NetworkId> {
+    key.strip_prefix(b"allows/")?.try_into().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
-        cards_key, carriage_key, closed_key, commitment_key, halos_key, low_key, meeting_key,
-        reads_key, settled_key, spoken_key, taken_key,
+        allows_key, cards_key, carriage_key, closed_key, commitment_key, halos_key, low_key,
+        meeting_key, reads_key, settled_key, spoken_key, taken_key,
     };
 
     #[test]
@@ -208,6 +246,7 @@ mod tests {
             (closed_key(link), Place::Closed { link }),
             (spoken_key(&role), Place::Spoken { role }),
             (carriage_key(9), Place::Carriage { request: 9 }),
+            (allows_key(&[8; 32]), Place::Allows { network: [8; 32] }),
         ];
         for (key, place) in named {
             assert_eq!(Place::of(&key), Some(place));

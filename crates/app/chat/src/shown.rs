@@ -4,7 +4,8 @@
 use ::program::{Error, ExecCtx, QueryCtx};
 use store::{Indexed, PageRequest, PageResponse, Set};
 
-use crate::state::{CHANNELS, ChannelId, MEMBERS};
+use crate::state::{CHANNELS, ChannelId, MEMBERS, every_room};
+use crate::whose::as_it_stands;
 use crate::{ChannelRow, Principal, is_direct};
 
 pub(crate) const SHOWN: Set<(Option<Principal>, ChannelId)> = Set::new("shown/");
@@ -35,7 +36,7 @@ pub(crate) fn unseated(ctx: &ExecCtx, id: &str, principal: &Principal) {
 
 pub(crate) fn note_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     NOTED.page(ctx, &CHANNELS, limit, |id, channel| {
-        note(ctx, &channel);
+        note(ctx, &as_it_stands(ctx, channel)?);
         if !is_direct(&id) {
             return Ok(());
         }
@@ -68,7 +69,7 @@ pub(crate) fn shared(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<
         return Ok(SHOWN.range_of(ctx, &everyone, page)?.map(|(_, id)| id));
     }
     let listing = page.listing(ctx, SHOWN.key(&everyone))?;
-    let every = CHANNELS.all(ctx)?.into_iter();
+    let every = every_room(ctx)?.into_iter();
     let open = every.filter(|(id, channel)| !is_direct(id) & !channel.archived);
     Ok(listing.reply(open.map(|(id, _)| (SHOWN.key(&(everyone.clone(), id.clone())), id))))
 }

@@ -1,10 +1,11 @@
 //! A working value of each chat op and query, as `#[tool_op]` and `#[tool_query]` name them: what
 //! an agent edits rather than build one from the schema.
-use crate::{FOREIGN, Op, PageRequest, Peer, PostPolicy, Principal, Query};
+use crate::{FOREIGN, NetworkId, Op, PageRequest, Peer, PostPolicy, Principal, Query};
 use std::collections::BTreeMap;
 
 const ROOM: &str = "design";
 const HEARD: &str = "@ducktape-industries/feeds/library-releases";
+const ANOTHER_NETWORK: NetworkId = [0x30; 32];
 
 fn room() -> String {
     ROOM.into()
@@ -448,6 +449,19 @@ pub(crate) fn hear() -> Op {
         channel_id: room(),
         address: HEARD.into(),
         on: true,
+    }
+}
+
+pub(crate) fn let_direct() -> Op {
+    Op::LetDirect {
+        network: ANOTHER_NETWORK,
+        may: true,
+    }
+}
+
+pub(crate) fn writes_directly() -> Query {
+    Query::WritesDirectly {
+        network: ANOTHER_NETWORK,
     }
 }
 

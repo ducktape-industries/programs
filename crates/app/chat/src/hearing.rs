@@ -119,6 +119,13 @@ pub(crate) fn leave(ctx: &ExecCtx, address: Path) -> Result<(), Error> {
     Ok(())
 }
 
+/// Hands what happened elsewhere to each part of chat that waits for it.
+pub(crate) fn heard(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
+    announced(ctx, activity)?;
+    crate::networks::announced(ctx, activity)?;
+    crate::newcomers::announced(ctx, activity)
+}
+
 fn rooms_hearing(ctx: &QueryCtx, activity: &Announcement) -> Result<BTreeSet<ChannelId>, Error> {
     let mut rooms = BTreeSet::new();
     for address in activity.addresses.iter().chain(&activity.related) {
@@ -132,7 +139,7 @@ fn rooms_hearing(ctx: &QueryCtx, activity: &Announcement) -> Result<BTreeSet<Cha
 }
 
 /// Shows an activity in every room that hears where it happened.
-pub(crate) fn announced(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
+fn announced(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
     let rooms = rooms_hearing(ctx, activity)?;
     let Some((address, program)) = activity.addresses.first().zip(activity.program()) else {
         return Ok(());

@@ -74,7 +74,7 @@ impl rooms_trait::Rooms for Chat {
 
 impl Subscriber for Chat {
     fn heard(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
-        crate::newcomers::announced(ctx, activity)
+        crate::hearing::heard(ctx, &activity)
     }
 }
 

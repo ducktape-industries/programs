@@ -5,7 +5,8 @@ use commonware_cryptography::Digestible as _;
 use super::*;
 use crate::queries::{genesis, offered};
 use crate::rules::{closing::close, open_offered, take_genesis};
-use crate::state::{BEGINNING, DOOR, GENESIS, HOME, LINKS, OPENED, PORTS, RELAYS};
+use crate::state::{ALLOWS, BEGINNING, GENESIS, HOME, LINKS, OPENED, POSITION, RELAYS};
+use crosspond_contract::{Allows, Answer, Position};
 
 const FOUNDED: u64 = 1_700_000_000_000;
 
@@ -80,6 +81,13 @@ fn anchor() -> Anchor {
         }],
         ports: vec!["chat".into()],
     }
+}
+
+/// What an anchored link's port says of the network it is with.
+fn chat_named() -> Allows {
+    let mut allows = Allows::default();
+    allows.say("chat", Answer::Named);
+    allows
 }
 
 #[test]
@@ -192,8 +200,7 @@ fn the_genesis_query_answers_the_name_time_and_epoch_length_founding_kept() {
     assert_eq!(genesis(&ctx).unwrap(), None);
     let founding = Founding {
         epoch_length: Some(64),
-        links: Vec::new(),
-        offered: Vec::new(),
+        ..Founding::default()
     };
     Crosspond::init(&host.exec(env_at(0)), &abi::encode(&founding)).unwrap();
     let expected = crate::Genesis {
@@ -217,7 +224,7 @@ fn at_founding_each_anchored_link_opens_with_no_peer_its_relays_and_its_ports() 
     let founding = Founding {
         epoch_length: Some(64),
         links: vec![anchor()],
-        offered: Vec::new(),
+        ..Founding::default()
     };
     Crosspond::init(&host.exec(env_at(0)), &abi::encode(&founding)).unwrap();
     let ctx = host.query(env_at(0));
@@ -236,7 +243,7 @@ fn at_founding_each_anchored_link_opens_with_no_peer_its_relays_and_its_ports() 
     let opened = OPENED.get(&ctx, &1).unwrap().expect("link 1 is opened");
     assert_eq!((opened.network, opened.peer), (THERE, None));
     assert_eq!(RELAYS.get(&ctx, &1).unwrap(), Some(anchor().relays));
-    assert_eq!(PORTS.get(&ctx, &"chat".to_owned()).unwrap(), Some(vec![1]));
+    assert_eq!(ALLOWS.get(&ctx, &THERE).unwrap(), Some(chat_named()));
 }
 
 #[test]
@@ -254,8 +261,8 @@ fn published_after_founding_crosspond_takes_its_id_from_its_params() {
 fn founded_offering(host: &MockHost) {
     let founding = Founding {
         epoch_length: Some(64),
-        links: Vec::new(),
         offered: vec![anchor()],
+        ..Founding::default()
     };
     Crosspond::init(&host.exec(env_at(0)), &abi::encode(&founding)).unwrap();
     let holder = crate::Holder::Accounts(vec![ALICE]);
@@ -270,10 +277,17 @@ fn held_at(height: u64) -> Env {
 }
 
 #[test]
-fn a_founded_network_lets_no_other_link_with_it_by_itself() {
-    let host = newborn();
-    Crosspond::init(&host.exec(env_at(0)), &[]).unwrap();
-    assert_eq!(DOOR.get(&host.query(env_at(0))).unwrap(), None);
+fn a_founded_network_has_the_door_its_founding_names_and_a_shut_one_where_that_names_none() {
+    for door in [None, Some(Position::Ask)] {
+        let host = newborn();
+        let founding = Founding {
+            epoch_length: Some(64),
+            door: abi::open::Later(door.clone()),
+            ..Founding::default()
+        };
+        Crosspond::init(&host.exec(env_at(0)), &abi::encode(&founding)).unwrap();
+        assert_eq!(POSITION.get(&host.query(env_at(0))).unwrap(), door);
+    }
 }
 
 #[test]
@@ -282,7 +296,7 @@ fn at_founding_an_offered_link_is_kept_and_opens_nothing() {
     founded_offering(&host);
     let ctx = host.query(env_at(0));
     assert_eq!(LINKS.get(&ctx, &1).unwrap(), None);
-    assert_eq!(PORTS.get(&ctx, &"chat".to_owned()).unwrap(), None);
+    assert_eq!(ALLOWS.get(&ctx, &THERE).unwrap(), None);
     assert_eq!(offered(&ctx, None, None).unwrap(), (vec![anchor()], None));
 }
 
@@ -296,7 +310,7 @@ fn link_opens_an_offered_link_as_founding_opens_an_anchored_one_and_not_twice_wh
     assert_eq!((row.network, row.peer), (THERE, None));
     assert_eq!(row.trusted.epoch, 3);
     assert_eq!(RELAYS.get(&ctx, &1).unwrap(), Some(anchor().relays));
-    assert_eq!(PORTS.get(&ctx, &"chat".to_owned()).unwrap(), Some(vec![1]));
+    assert_eq!(ALLOWS.get(&ctx, &THERE).unwrap(), Some(chat_named()));
     assert_eq!(offered(&ctx, None, None).unwrap(), (vec![anchor()], None));
     let again = open_offered(&host.exec(held_at(6)), THERE).unwrap_err();
     assert_eq!(again.code, code::ALREADY_EXISTS);

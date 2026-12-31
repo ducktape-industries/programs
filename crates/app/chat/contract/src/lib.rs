@@ -112,7 +112,7 @@ pub enum Op {
         channel_id: String,
         peer: Option<Peer>,
     } = 33,
-    #[tool_op(ends = at_once, description = "Open the direct room between you and someone of a linked network, counterpart being the number identity issued them here: `dm-<you>-<their account there>@<link>`. The room opens on their side with the first message that arrives, where their network named this one for crosspond/messaging (crosspond's Decide, sent there); else that message is refused with this as the reason (Deliveries), and the room both networks share (OpenPond) is the way to them. As in CreateDmChannel, between two people it takes only what their devices encrypted, and with an agent on either end its words stand on both chains in the clear. It answers the room's id and the two in it, and the same where it is open already. Refused where the link is closed or not confirmed yet.", returns = OpenedRoom, example = examples::foreign_dm)]
+    #[tool_op(ends = at_once, description = "Open the direct room between you and someone of a linked network, counterpart being the number identity issued them here: `dm-<you>-<their account there>@<link>`. The room opens on their side with the first message that arrives, where their network lets the people of this one write directly (LetDirect, sent there); else that message is refused with this as the reason (Deliveries), and the room both networks share (OpenPond) is the way to them. As in CreateDmChannel, between two people it takes only what their devices encrypted, and with an agent on either end its words stand on both chains in the clear. It answers the room's id and the two in it, and the same where it is open already. Refused where the link is closed or not confirmed yet.", returns = OpenedRoom, example = examples::foreign_dm)]
     CreateForeignDm {
         counterpart: AccountNumber,
         name: String,
@@ -147,7 +147,7 @@ pub enum Op {
     Handed { through: Vec<u8> } = 75,
     #[tool_op(ends = at_once, description = "Delete somebody else's message in a room you moderate: its owner, or whom the owner lets write it. Your own you delete with conversations' Delete, anywhere.", example = examples::delete_message)]
     DeleteMessage { channel_id: String, seq: u64 } = 76,
-    #[tool_op(ends = at_once, description = "Open the room shared with a linked network, `pond@<link>` on each side: the same words in both, open to every poster. link is crosspond's number for the network, open and confirmed. Anyone may send it. The room belongs to whoever holds this network's links at crosspond, who is seated in it; seat the others yourself (SetMembership). Where it is open already it stays as it is, and it opens by itself with the first message from there. Refused, naming whom to ask, where its owner parted it from its other side.", example = examples::open_pond)]
+    #[tool_op(ends = at_once, description = "Open the room shared with a linked network, `pond@<link>` on each side: the same words in both, open to every poster. link is crosspond's number for the network, open and confirmed. Anyone may send it. The room belongs to whoever holds this network's links at crosspond, who is seated in it, or the owners of the network where the validators' vote holds them; seat the others yourself (SetMembership). Where it is open already it stays as it is. It opens by itself once this network lets that one use messages by name and the two are connected, and for one the door let in, with the first message from there. Refused, naming whom to ask, where its owner parted it from its other side.", example = examples::open_pond)]
     OpenPond { link: LinkId } = 77,
     #[tool_op(ends = at_once, description = "From crosspond only: what became of a page of a linked room's seats, after which chat sends the next.", example = examples::seats_delivered)]
     SeatsDelivered {
@@ -214,6 +214,8 @@ pub enum Op {
         address: String,
         on: bool,
     } = 92,
+    #[tool_op(ends = at_once, description = "Say whether the people and agents of another network write to people and agents here directly, or in the room the two networks share alone, which is how it starts. network is the other one's id, as crosspond's Connections answers it, connected already or not. It needs messages on for that network (crosspond's Accept), and goes off again by itself as they are turned off. A direct room that is open stays so: identity's Block keeps one person out. Whoever holds this network's links at crosspond (Holder), or the validators' vote.", example = examples::let_direct)]
+    LetDirect { network: NetworkId, may: bool } = 93,
 }
 
 /// What ownership told of an item handed to another owner before it told so by the trait `resource`.
@@ -439,6 +441,9 @@ pub enum Query {
     #[ask(Reply::Tool { json: String, found_nothing: bool })]
     #[tool_query(description = "What a chat_* tool that reads rooms asks: its arguments as the tool takes them (a page's next as cursor), answered as the JSON text the tool shows (json), and whether no room was found by the name given (found_nothing). Channels lists the rooms, or those a name finds, each with whether account, else the reader, holds a seat there; Members is who sits in one. What is said in a room is conversations' Tool.", example = examples::tool)]
     Tool(tool::ToolQuery) = 84,
+    #[ask(Reply::WritesDirectly(bool))]
+    #[tool_query(description = "Whether the people and agents of another network, by its id, write to people and agents here directly (LetDirect).", example = examples::writes_directly)]
+    WritesDirectly { network: NetworkId } = 85,
 }
 
 /// What the other network of a sealed direct room has told of taking what one needs.
@@ -490,6 +495,7 @@ pub enum Reply {
     LinkThings(::store::things::Things) = 78,
     LinksListed(::store::things::Listed) = 79,
     Tool { json: String, found_nothing: bool } = 80,
+    WritesDirectly(bool) = 81,
 }
 
 #[derive(
@@ -764,6 +770,7 @@ fn op_variants_only_append() {
             "News",
             "NewsDelivered",
             "Hear",
+            "LetDirect",
         ]
     );
 }

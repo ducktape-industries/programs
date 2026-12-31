@@ -1,10 +1,14 @@
 //! The rules: who may call each op, and what each op checks and writes.
 pub(crate) mod again;
+pub(crate) mod allowing;
+pub(crate) mod asking;
 pub(crate) mod carriage;
 pub(crate) mod closing;
+pub(crate) mod connecting;
 pub(crate) mod deciding;
 pub(crate) mod ends;
 pub(crate) mod given;
+pub(crate) mod holders;
 pub(crate) mod later;
 pub(crate) mod learning;
 pub(crate) mod proven;
@@ -13,7 +17,6 @@ pub(crate) mod standing;
 
 use std::collections::BTreeSet;
 
-use ::program::Principal;
 use ::program::{
     Ctx, Error, ExecCtx, MessageId, Origin, Outcome, QueryCtx, Range, Reply as Wanted,
     already_exists, code, invalid, not_found, stale, unauthorized, wrong_state,
@@ -24,24 +27,27 @@ use abi::protocol;
 use identity_role as identity;
 
 use crosspond_contract::RELAY_LANE;
+use crosspond_contract::lets::by_whoever_holds_links;
 
 use crate::Holder;
-use crate::admit::{Admitted, Held, Joining, admitted, hex, named, paired_already, pinned};
+use crate::admit::{
+    Admitted, By, Held, Joining, Pairing, Stands, admitted, hex, named, paired_already, pinned,
+};
 use crate::hosts;
 use crate::light::{self, Checked};
-use crate::queries::home;
+use crate::queries::{home, position};
 use crate::state::{
-    AWAITED, BEGINNING, CARDS, DOOR, GENESIS, GOES_ON, HALOS, HOLDER, HOME, JOINED, LATER, LETTERS,
-    LINKED, LINKS, LOWS, LinkRow, NAMED, NEXT_LINK, OFFERED, OPEN_NOTED, OPEN_TO, OPENED, OUTBOX,
-    PAIRED, PEOPLE, PERIODS, PORTS, PRUNED, Parked, READS, RECEIPTS, RELAYS, REPLIES, SENT,
-    SETTLED, SETTLED_AT, SINCE, STATUSES, STOOD, Step, TAKEN, TO, TOLD, Trusted, UNTOLD,
-    WRITTEN_AT, written_now,
+    AWAITED, BEGINNING, CARDS, CHOSEN, GENESIS, GOES_ON, HALOS, HOLDER, HOME, KNOCKS, Knock, LATER,
+    LETTERS, LINKED, LINKS, LOWS, LinkRow, NAMED, NEXT_LINK, OFFERED, OPEN_NOTED, OPEN_TO, OPENED,
+    OUTBOX, PAIRED, PEOPLE, PERIODS, POSITION, PRUNED, Parked, READS, RECEIPTS, REFUSED, RELAYS,
+    REPLIES, SENT, SETTLED, SETTLED_AT, SINCE, STATUSES, STOOD, Step, TAKEN, TO, TOLD, Trusted,
+    UNTOLD, WRITTEN_AT, written_now,
 };
 use crate::{
-    AccountNumber, Anchor, BORSH_LENGTH, Beginning, CertificateKind, Changed, Crossing, Delivery,
-    Door, Founding, Genesis, Greeting, Header, LinkId, MAX_PAGE, NetworkId, Opened, Packet, People,
-    Picture, READS_CHANGES, Relay, Settled, StateProof, Status, Taken, Welcome, cards_room,
-    max_packet,
+    AccountNumber, Anchor, Answer, BORSH_LENGTH, Beginning, CertificateKind, Changed, Crossing,
+    Delivery, Founding, Genesis, Greeting, Header, LinkId, MAX_PAGE, NetworkId, Opened, Packet,
+    People, Picture, Position, READS_CHANGES, Relay, Settled, StateProof, Status, Taken, Welcome,
+    cards_room, max_packet,
 };
 
 pub(crate) fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
@@ -71,6 +77,9 @@ fn found(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
         .ok_or_else(|| wrong_state("the validators role keeps no record of this founding"))?;
     HOME.put(ctx, &ours.genesis);
     keep_genesis(ctx, ours.genesis, env.time, Some(ours.epoch_length))?;
+    if let Some(door) = founding.door.0 {
+        POSITION.put(ctx, &door);
+    }
     for anchor in founding.links {
         anchored(ctx, anchor)?;
     }
@@ -262,30 +271,11 @@ fn keep_anchored(
     if !relays.is_empty() {
         RELAYS.put(ctx, &id, &relays);
     }
-    for role in ports {
-        take_too(ctx, id, &role)?;
-    }
+    let mut list = allowing::allows(ctx, &row.network)?;
+    allowing::named(ctx, &row.network, &mut list, &ports);
+    allowing::changed(ctx, row.network, list)?;
+    CHOSEN.insert(ctx, &row.network);
     Ok(id)
-}
-
-/// Takes a role from one more link, and from those it is taken from already as before.
-fn take_too(ctx: &ExecCtx, id: LinkId, role: &str) -> Result<(), Error> {
-    let before = PORTS.get(ctx, &role.to_owned())?.unwrap_or_default();
-    let mut from = before.clone();
-    from.push(id);
-    from.sort();
-    from.dedup();
-    carriage::ported(ctx, role, &before, &from)?;
-    put_port(ctx, role, &from);
-    Ok(())
-}
-
-fn put_port(ctx: &ExecCtx, role: &str, from: &[LinkId]) {
-    let role = role.to_owned();
-    match from.is_empty() {
-        true => PORTS.remove(ctx, &role),
-        false => PORTS.put(ctx, &role, &from.to_vec()),
-    }
 }
 
 /// Sends the program filling `role` the op it welcomes a network by, with the link to it. A refusal
@@ -329,32 +319,9 @@ pub(crate) fn peer_of(id: LinkId, row: &LinkRow) -> Result<LinkId, Error> {
     })
 }
 
-fn kept_from(ctx: &QueryCtx, holder: &Holder) -> String {
-    let by_vote = ctx.env().ask_to_vote(abi::role::CROSSPOND);
-    let accounts = match holder {
-        Holder::Vote => return format!("only the validators' vote does this here. {by_vote}"),
-        Holder::Account(account) => std::slice::from_ref(account),
-        Holder::Accounts(accounts) => accounts.as_slice(),
-    };
-    format!(
-        "only {}, whom the validators' vote named for it (Hold), or the vote does this. {}",
-        programs_role::one_of(accounts),
-        programs_role::asked_of_accounts_or_the_vote(ctx, accounts, &by_vote)
-    )
-}
-
 fn steward(ctx: &QueryCtx) -> Result<(), Error> {
-    let env = ctx.env();
-    if env.authority().is_ok() {
-        return Ok(());
-    }
     let holder = HOLDER.get(ctx)?.unwrap_or(Holder::Vote);
-    let account = env.sender.as_ref().and_then(Principal::account);
-    let holds = account.is_some_and(|account| holder.lists(account));
-    match holds {
-        true => Ok(()),
-        false => Err(unauthorized(kept_from(ctx, &holder))),
-    }
+    by_whoever_holds_links(ctx, &holder, abi::role::CROSSPOND, "does this")
 }
 
 pub(crate) fn hold(ctx: &ExecCtx, holder: Holder) -> Result<(), Error> {
@@ -473,6 +440,7 @@ fn pair(
 }
 
 fn keep(ctx: &ExecCtx, id: LinkId, row: &LinkRow, since: u64) -> Result<(), Error> {
+    allowing::linking(ctx)?;
     reaching::reached(ctx, row.network)?;
     LINKED.insert(ctx, &(row.name.clone(), id));
     TO.insert(ctx, &(row.network, id));
@@ -480,7 +448,9 @@ fn keep(ctx: &ExecCtx, id: LinkId, row: &LinkRow, since: u64) -> Result<(), Erro
     crate::called::call(ctx, row)?;
     put_link(ctx, id, row)?;
     SINCE.put(ctx, &id, &since);
-    pin(ctx, id, row)
+    pin(ctx, id, row)?;
+    asking::waits_no_more(ctx, row.network)?;
+    allowing::begins(ctx, id, row.network)
 }
 
 pub(crate) struct Opening {
@@ -506,7 +476,10 @@ fn opened(ctx: &ExecCtx, opening: Opening) -> Result<LinkId, Error> {
     if let Some(peer) = row.peer {
         pair(ctx, row.network, peer, &row.trusted.validators, id)?;
     }
+    REFUSED.remove(ctx, &row.network);
+    WRITTEN_AT.remove(ctx, &REFUSED.key(&row.network));
     keep(ctx, id, &row, ctx.env().time)?;
+    CHOSEN.insert(ctx, &row.network);
     if row.peer.is_some() {
         carriage::paired(ctx, id)?;
     }
@@ -543,32 +516,154 @@ fn starting(opening: Opening) -> Result<LinkRow, Error> {
     })
 }
 
-pub(crate) fn join(ctx: &ExecCtx, joining: Joining) -> Result<(), Error> {
-    let held = Held {
-        door: DOOR.get(ctx)?.flatten(),
+/// The open links to a network, with what each one's trust counts from.
+fn links_to(ctx: &QueryCtx, network: NetworkId) -> Result<Vec<Stands>, Error> {
+    let stands = |id| {
+        Ok(Stands {
+            id,
+            row: link(ctx, id)?,
+            since: SINCE.get(ctx, &id)?,
+            period: PERIODS.get(ctx, &id)?,
+        })
+    };
+    open_links(ctx, network)?.into_iter().map(stands).collect()
+}
+
+/// What a join of this network is judged by.
+fn held_of(ctx: &QueryCtx, network: NetworkId) -> Result<Held, Error> {
+    Ok(Held {
+        position: position(ctx)?,
         home: home(ctx)?,
         ours: ours(ctx)?,
-    };
+        kept_out: REFUSED.has(ctx, &network),
+        allows: allowing::allows(ctx, &network)?,
+        links: links_to(ctx, network)?,
+        knock: KNOCKS.get(ctx, &network)?,
+        waiting: asking::waiting(ctx)?,
+    })
+}
+
+pub(crate) fn join(ctx: &ExecCtx, joining: Joining) -> Result<(), Error> {
+    allowing::linking(ctx)?;
+    let held = held_of(ctx, joining.proves.network)?;
     let paired = |pairing: &_| Ok(PAIRED.get(ctx, pairing)?.is_some());
+    let admitted = admitted(ctx, joining, held, paired)?;
+    match admitted.by {
+        By::Link(id) => joined_over(ctx, id, admitted),
+        By::Name => {
+            let Admitted {
+                row,
+                relays,
+                pairing,
+                since,
+                ..
+            } = admitted;
+            joined_by(ctx, &row, &relays, &pairing, since).map(drop)
+        }
+        By::Door => by_the_door(ctx, admitted),
+        By::Asking => {
+            let Admitted {
+                row,
+                relays,
+                pairing,
+                since,
+                asks,
+                ..
+            } = admitted;
+            let asks = asks.ok_or_else(|| invalid("a network that asks to join says for what"))?;
+            let network = row.network;
+            let knock = Knock {
+                row,
+                relays,
+                pairing,
+                since,
+                asks,
+            };
+            asking::waits(ctx, network, &knock)
+        }
+    }
+}
+
+fn by_the_door(ctx: &ExecCtx, admitted: Admitted) -> Result<(), Error> {
     let Admitted {
-        door,
         row,
         relays,
         pairing,
         since,
-    } = admitted(ctx, joining, held, paired)?;
-    let id = next_link(ctx)?;
-    PAIRED.put(ctx, &pairing, &id);
-    keep(ctx, id, &row, since)?;
-    JOINED.put(ctx, &id, &door.roles);
-    carriage::joined(ctx, id, &door.roles);
-    RELAYS.put(ctx, &id, &relays);
-    carriage::paired(ctx, id)?;
-    if let Some(Welcome { role, op }) = door.welcome {
+        ..
+    } = admitted;
+    let Position::Open { roles, greeting } = position(ctx)? else {
+        return Err(wrong_state("this network's door is not open"));
+    };
+    let mut list = allowing::allows(ctx, &row.network)?;
+    for role in roles {
+        if list.answer(&role).is_none() {
+            list.say(&role, Answer::Door);
+        }
+    }
+    allowing::changed(ctx, row.network, list)?;
+    let id = joined_by(ctx, &row, &relays, &pairing, since)?;
+    if let Some(greeting) = greeting {
+        let Welcome { role, op } = start_of(&greeting)?;
         welcome(ctx, id, &role, &op);
     }
-    ctx.set_return_data(abi::encode(&id));
     Ok(())
+}
+
+/// Opens the link of a network whose join was checked, its other end known.
+fn joined_by(
+    ctx: &ExecCtx,
+    row: &LinkRow,
+    relays: &[Relay],
+    pairing: &Pairing,
+    since: u64,
+) -> Result<LinkId, Error> {
+    if PAIRED.has(ctx, pairing) {
+        return Err(paired_already(pairing));
+    }
+    let id = next_link(ctx)?;
+    PAIRED.put(ctx, pairing, &id);
+    keep(ctx, id, row, since)?;
+    RELAYS.put(ctx, &id, &relays.to_vec());
+    carriage::paired(ctx, id)?;
+    ctx.set_return_data(abi::encode(&id));
+    Ok(id)
+}
+
+/// The other end of a link that stands here joins: a half link gets it, and one whose other end asked
+/// under validators since replaced trusts and pins the ones there are now.
+fn joined_over(ctx: &ExecCtx, id: LinkId, admitted: Admitted) -> Result<(), Error> {
+    let Admitted {
+        row: joined,
+        relays,
+        pairing,
+        since,
+        ..
+    } = admitted;
+    let mut row = link(ctx, id)?;
+    let was_half = row.peer.is_none();
+    let (network, peer, _) = pairing;
+    for (key, held) in PAIRED.scan(ctx, PAIRED.prefix_of(&(network, peer)))? {
+        if held == id {
+            PAIRED.remove(ctx, &key);
+        }
+    }
+    PAIRED.put(ctx, &pairing, &id);
+    row.peer = Some(peer);
+    let height = |row: &LinkRow| row.header.as_ref().map(|header| header.height);
+    if height(&joined) > height(&row) {
+        row.trusted = joined.trusted;
+        row.header = joined.header;
+        SINCE.put(ctx, &id, &since);
+    }
+    put_link(ctx, id, &row)?;
+    RELAYS.put(ctx, &id, &relays);
+    pin(ctx, id, &row)?;
+    ctx.set_return_data(abi::encode(&id));
+    match was_half {
+        true => carriage::paired(ctx, id),
+        false => Ok(()),
+    }
 }
 
 pub(crate) fn confirm(
@@ -608,27 +703,8 @@ pub(crate) fn confirm(
     carriage::paired(ctx, id)
 }
 
-pub(crate) fn door(ctx: &ExecCtx, door: Option<Door>) -> Result<(), Error> {
-    steward(ctx)?;
-    let door = door.map(|Door { mut roles, welcome }| {
-        roles.sort();
-        roles.dedup();
-        Door { roles, welcome }
-    });
-    DOOR.put(ctx, &door);
-    Ok(())
-}
-
-pub(crate) fn open_door(
-    ctx: &ExecCtx,
-    roles: Vec<String>,
-    greeting: Option<Greeting>,
-) -> Result<(), Error> {
-    let welcome = greeting.map(start_of).transpose()?;
-    door(ctx, Some(Door { roles, welcome }))
-}
-
-fn start_of(Greeting { role, op }: Greeting) -> Result<Welcome, Error> {
+fn start_of(greeting: &Greeting) -> Result<Welcome, Error> {
+    let Greeting { role, op } = greeting;
     let nobody_yet = abi::encode(&LinkId::default());
     let start = op.strip_suffix(nobody_yet.as_slice()).ok_or_else(|| {
         invalid(format!(
@@ -636,7 +712,7 @@ fn start_of(Greeting { role, op }: Greeting) -> Result<Welcome, Error> {
         ))
     })?;
     Ok(Welcome {
-        role,
+        role: role.clone(),
         op: start.to_vec(),
     })
 }
@@ -703,25 +779,6 @@ fn hosted(ctx: &ExecCtx) -> Result<(), Error> {
     HALOS.put(ctx, &speaking);
     standing::moved(ctx);
     carriage::say_each_away(ctx)
-}
-
-pub(crate) fn port(ctx: &ExecCtx, role: String, mut from: Vec<LinkId>) -> Result<(), Error> {
-    steward(ctx)?;
-    from.sort();
-    from.dedup();
-    for id in &from {
-        let closed = LINKS.get(ctx, id)?.is_some_and(|row| row.closed);
-        if closed {
-            return Err(wrong_state(format!(
-                "link {id} is closed: send Port again with the open links alone"
-            )));
-        }
-    }
-    let before = PORTS.get(ctx, &role)?.unwrap_or_default();
-    deciding::keeps_what_is_taken(ctx, &role, &before, &from)?;
-    carriage::ported(ctx, &role, &before, &from)?;
-    put_port(ctx, &role, &from);
-    Ok(())
 }
 
 fn name_of(ctx: &QueryCtx, account: AccountNumber) -> Result<String, Error> {

@@ -1,7 +1,7 @@
 //! Rows a linked network proved, each taken by its kind: the packets it owes here with the cards of
 //! the accounts they carry, the acks of those sent there, what it reads and speaks, where its nodes
-//! meet, which halos relay for it and where its end of the link stands or that it closed. A row or
-//! field added after this build is passed over.
+//! meet, which halos relay for it, what it lets this network use and where its end of the link stands
+//! or that it closed. A row or field added after this build is passed over.
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, code, invalid};
@@ -10,13 +10,14 @@ use borsh::BorshDeserialize;
 
 use super::carriage::heard;
 use super::{
-    advertise, closing, given, link, lowered, not_yet, open_link, open_or_untold, over, peer_of,
-    proving_root, prune, stand_as, standing, take, tell, unowed,
+    advertise, allowing, closing, given, link, lowered, not_yet, open_link, open_or_untold, over,
+    peer_of, proving_root, prune, stand_as, standing, take, tell, unowed,
 };
 use crate::light;
 use crate::state::{LINKS, LinkRow, OUTBOX, RECEIPTS, REPEATED, REPORTED, TAKEN};
 use crate::{
-    Cards, Crossing, HomeCard, LinkId, Op, Packet, People, Place, Row, Rows, Settled, Status, Taken,
+    Allows, Cards, Crossing, HomeCard, LinkId, Op, Packet, People, Place, Row, Rows, Settled,
+    Status, Taken,
 };
 
 pub(super) struct Taking {
@@ -67,6 +68,7 @@ pub(crate) fn rows(ctx: &ExecCtx, id: LinkId, sent: Rows) -> Result<(), Error> {
     let mut packets = Vec::new();
     let mut acked = false;
     let mut closed = false;
+    let mut allows: Option<Allows> = None;
     let mut reported = TAKEN.get(ctx, &id)?.and_then(|held| held.reported);
     for (place, proven) in known {
         let Row { key, value, proof } = proven;
@@ -93,6 +95,14 @@ pub(crate) fn rows(ctx: &ExecCtx, id: LinkId, sent: Rows) -> Result<(), Error> {
             Place::Halos => standing::relayed(ctx, id, height, read(&place, &value)?)?,
             Place::Closed { .. } => closed = true,
             Place::Spoken { role } => heard(ctx, id, role, height, read(&place, &value)?)?,
+            Place::Allows { network } => {
+                if *network != crate::queries::home(ctx)? {
+                    return Err(invalid(
+                        "the other network proves what it lets a third one use, not this one",
+                    ));
+                }
+                allows = Some(read(&place, &value)?);
+            }
             Place::Carriage { .. } => {}
         }
     }
@@ -100,6 +110,9 @@ pub(crate) fn rows(ctx: &ExecCtx, id: LinkId, sent: Rows) -> Result<(), Error> {
     LINKS.put(ctx, &id, &row);
     if acked {
         lowered(ctx, id, row.next_out)?;
+    }
+    if let Some(allows) = allows.filter(|_| !row.closed & !closed) {
+        allowing::heard(ctx, row.network, height, allows)?;
     }
     stand_as(ctx, id, &row, reported)?;
     if carries_or_reads {

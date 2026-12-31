@@ -2,23 +2,28 @@
 //! crosspond's contract links them and nothing of the light client.
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::{Error, QueryCtx, invalid, unexpected_reply, wrong_state};
+use ::program::{Error, ProgramId, QueryCtx, invalid, unexpected_reply, wrong_state};
 
+use crate::connect::answers;
 use crate::rules::carriage::open_to;
 use crate::rules::open_links;
 use crate::state::{
-    AWAITED, CARDS, CARRIAGES, CLAIMS, DOOR, EVERY_LINK, GENESIS, HALOS, HEARD, HEARING, HOLDER,
-    HOME, JOINED, LINKED, LINKS, LOWS, LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PEOPLE,
-    PERIODS, PORTS, REACHING, RECEIPTS, RECORDING, RECORDS, RELAYS, SINCE, SPOKEN, STATUSES, STUCK,
-    TAKES, TO, UNCLAIMED, UNRECORDED, UNSPOKEN, UNTOLD, UNWRITTEN,
+    ALLOWS, AWAITED, CALLED_HERE, CARDS, CARRIAGES, CLAIMS, CONNECTING, EVERY_LINK, GENESIS, HALOS,
+    HEARD, HEARING, HOLDER, HOME, KNOCKS, LINKED, LINKS, LOWS, LinkRow, OFFERED, OFFERS, OUTBOX,
+    PEER_READS, PEOPLE, PERIODS, POSITION, REACHING, RECEIPTS, RECORDING, RECORDS, REFUSED, RELAYS,
+    REQUESTS, SINCE, SPOKEN, STATUSES, STUCK, THEIRS, TO, UNCLAIMED, UNRECORDED, UNSPOKEN, UNTOLD,
+    UNWRITTEN,
 };
 use crate::{
-    AccountNumber, Anchor, Cards, Carriage, Crossing, Door, EveryLink, Genesis, Hears, Holder,
-    Link, LinkId, Listed, MAX_PAGE, NetworkId, OpenedBy, Packet, Receipt, Relay, RoleFrom, Status,
-    Tie, TrustPeriod, Unlinked, Version, Way,
+    AccountNumber, Allows, Anchor, Answer, Asked, Cards, Carriage, Connecting, Connection,
+    Crossing, Door, EveryLink, Genesis, Greeting, Hears, Holder, Link, LinkId, Listed, MAX_PAGE,
+    NetworkId, OpenedBy, Packet, Position, Receipt, Relay, RoleFrom, Stage, Status, Tie,
+    TrustPeriod, Unlinked, Usable, Version, Way, Welcome, is_protocol_role,
 };
+use ::program::requires::Stated;
 use abi::BlobId;
 use abi::open::Open;
+use crosspond_contract::lets::in_words;
 
 pub type Relays = (Vec<(LinkId, Vec<Relay>)>, Option<LinkId>);
 pub type Links = (Vec<LinkId>, Option<LinkId>);
@@ -38,12 +43,15 @@ pub(crate) fn section_of_role(
     role: &str,
     name: &str,
 ) -> Result<Option<Vec<u8>>, Error> {
-    use programs_role::{Query, Reply};
-    let env = ctx.env();
-    let Some(program) = env.roles.get(role).cloned() else {
+    let Some(program) = ctx.env().roles.get(role).cloned() else {
         return Ok(None);
     };
-    let programs = env.role(abi::role::PROGRAMS)?.clone();
+    section_of(ctx, program, name)
+}
+
+fn section_of(ctx: &QueryCtx, program: ProgramId, name: &str) -> Result<Option<Vec<u8>>, Error> {
+    use programs_role::{Query, Reply};
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
     let code = match ctx.query::<Query, Reply>(&programs, &Query::Program(program))? {
         Reply::Program {
             entry: Some(entry), ..
@@ -348,17 +356,16 @@ pub(crate) fn links(
     let next = (batch.next.as_ref())
         .and_then(|_| batch.rows.last())
         .map(|(link, _)| *link);
-    let (silent, ported) = (crate::hosts::silent(ctx)?, PORTS.all(ctx)?);
+    let silent = crate::hosts::silent(ctx)?;
     let every_link = open_to_every_link(ctx)?;
     let mut links = Vec::new();
     for (link, row) in batch.rows {
-        let named = ported.iter().filter(|(_, from)| from.contains(&link));
-        let joined = JOINED.get(ctx, &link)?.unwrap_or_default();
-        let to_all = every_link.iter().filter(|_| !row.closed);
-        let roles: BTreeSet<String> = (named.map(|(role, _)| role.clone()))
-            .chain(joined)
-            .chain(to_all.map(|(role, _)| role.clone()))
-            .collect();
+        let to_all = every_link.iter().map(|(role, _)| role.clone());
+        let mut roles: BTreeSet<String> = to_all.collect();
+        roles.extend(allowed(ctx, &row.network)?.open().map(str::to_owned));
+        if row.closed {
+            roles.clear();
+        }
         let silent = silent.clone().filter(|_| !row.closed);
         links.push(Listed {
             link,
@@ -471,10 +478,7 @@ pub(crate) fn opened_by(
     link: LinkId,
     role: &str,
 ) -> Result<Option<OpenedBy>, Error> {
-    match LINKS.get(ctx, &link)? {
-        Some(row) if !row.closed => crate::rules::carriage::opened_by(ctx, link, role),
-        _ => Ok(None),
-    }
+    crate::rules::allowing::opened_by(ctx, link, role)
 }
 
 pub(crate) fn untold(
@@ -565,8 +569,22 @@ pub(crate) fn status(ctx: &QueryCtx, to: LinkId, seq: u64) -> Result<Option<Stat
     STATUSES.get(ctx, &(to, seq))
 }
 
+fn allowed(ctx: &QueryCtx, network: &NetworkId) -> Result<Allows, Error> {
+    Ok(ALLOWS.get(ctx, network)?.unwrap_or_default())
+}
+
+/// The open links of each network named for a role, by that role.
 pub(crate) fn ports(ctx: &QueryCtx) -> Result<BTreeMap<String, Vec<LinkId>>, Error> {
-    Ok(PORTS.all(ctx)?.into_iter().collect())
+    let mut ports: BTreeMap<String, Vec<LinkId>> = BTreeMap::new();
+    for (network, list) in ALLOWS.all(ctx)? {
+        let links = open_links(ctx, network)?;
+        for role in list.said(Answer::Named).filter(|_| !links.is_empty()) {
+            let from = ports.entry(role.to_owned()).or_default();
+            from.extend(&links);
+            from.sort_unstable();
+        }
+    }
+    Ok(ports)
 }
 
 type Ported = (Vec<(String, Vec<LinkId>)>, Option<String>);
@@ -576,12 +594,12 @@ pub(crate) fn ported(
     after: Option<String>,
     limit: Option<u32>,
 ) -> Result<Ported, Error> {
-    let after = after.map(|role| PORTS.key(&role));
-    let batch = PORTS.batch(ctx, after.as_deref(), page(limit))?;
-    let next = (batch.next.as_ref())
-        .and_then(|_| batch.rows.last())
-        .map(|(role, _)| role.clone());
-    Ok((batch.rows, next))
+    let past = |role: &String| after.as_ref().is_none_or(|after| role > after);
+    let mut ports = (ports(ctx)?.into_iter()).filter(|(role, _)| past(role));
+    let limit = usize::try_from(page(limit)).unwrap_or(usize::MAX);
+    let page: Vec<_> = ports.by_ref().take(limit).collect();
+    let next = (ports.next()).and_then(|_| page.last().map(|(role, _)| role.clone()));
+    Ok((page, next))
 }
 
 pub(crate) fn role_from(
@@ -591,12 +609,12 @@ pub(crate) fn role_from(
 ) -> Result<RoleFrom, Error> {
     let mut open = None;
     for link in open_links(ctx, network)?.into_iter().rev() {
-        if open_to(ctx, link, &role)? {
+        if other_end_known(ctx, link)? && open_to(ctx, link, &role)? {
             open = Some(link);
             break;
         }
     }
-    let decided = TAKES.has(ctx, &(network, role));
+    let decided = allowed(ctx, &network)?.answer(&role) == Some(Answer::Named);
     Ok(RoleFrom { open, decided })
 }
 
@@ -657,8 +675,227 @@ pub(crate) fn low(ctx: &QueryCtx, to: LinkId) -> Result<Option<u64>, Error> {
     Ok(newest.first().map(|(_, n)| *n))
 }
 
+pub(crate) fn position(ctx: &QueryCtx) -> Result<Position, Error> {
+    Ok(POSITION.get(ctx)?.unwrap_or(Position::Shut))
+}
+
+/// The door as an earlier build reads it: shut wherever a network is not let in by itself.
 pub(crate) fn door(ctx: &QueryCtx) -> Result<Option<Door>, Error> {
-    Ok(DOOR.get(ctx)?.flatten())
+    let Position::Open { roles, greeting } = position(ctx)? else {
+        return Ok(None);
+    };
+    let nobody_yet = abi::encode(&LinkId::default()).len();
+    let welcome = greeting.map(|Greeting { role, mut op }| {
+        op.truncate(op.len().saturating_sub(nobody_yet));
+        Welcome { role, op }
+    });
+    Ok(Some(Door { roles, welcome }))
+}
+
+/// The newest open link to a network whose other end is known.
+pub(crate) fn newest_confirmed(
+    ctx: &QueryCtx,
+    network: NetworkId,
+) -> Result<Option<LinkId>, Error> {
+    for id in open_links(ctx, network)?.into_iter().rev() {
+        if other_end_known(ctx, id)? {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
+}
+
+pub(crate) fn name_of_network(ctx: &QueryCtx, network: &NetworkId) -> Result<String, Error> {
+    let newest = TO.scan(ctx, TO.prefix_of(network).reverse().limit(1))?;
+    if let Some((_, id)) = newest.first()
+        && let Some(row) = LINKS.get(ctx, id)?
+    {
+        return Ok(row.name);
+    }
+    if let Some(knock) = KNOCKS.get(ctx, network)? {
+        return Ok(knock.row.name);
+    }
+    let named = CONNECTING
+        .get(ctx, network)?
+        .map(|connecting| connecting.name);
+    Ok(named.or(REFUSED.get(ctx, network)?).unwrap_or_default())
+}
+
+/// What a link to a network's page, or to what is on its way over one link, is called.
+pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
+    let [kind, id] = path else {
+        return Ok(None);
+    };
+    let (says, name) = match kind.as_str() {
+        "network" => match abi::unhex(id).and_then(|id| id.try_into().ok()) {
+            Some(network) => ("The network", name_of_network(ctx, &network)?),
+            None => return Ok(None),
+        },
+        "link" => {
+            let row = id.parse().ok().map(|id| LINKS.get(ctx, &id)).transpose()?;
+            let name = row.flatten().map(|row| row.name);
+            ("The connection with", name.unwrap_or_default())
+        }
+        _ => return Ok(None),
+    };
+    let name = crate::rules::holders::quoted(&name);
+    Ok(Some(format!("{says} {name}")).filter(|_| !name.is_empty()))
+}
+
+type Connections = (Vec<Connection>, Option<NetworkId>);
+
+/// Every network with a list of what it may use here. One that only waits for an answer has none yet, and
+/// stands in `asking`.
+pub(crate) fn connections(
+    ctx: &QueryCtx,
+    after: Option<NetworkId>,
+    limit: Option<u32>,
+) -> Result<Connections, Error> {
+    let after = after.map(|network| ALLOWS.key(&network));
+    let batch = ALLOWS.batch(ctx, after.as_deref(), page(limit))?;
+    let networks = batch.rows.iter().map(|(network, _)| *network).collect();
+    connections_of(ctx, networks, batch.next.is_some())
+}
+
+pub(crate) fn asking(
+    ctx: &QueryCtx,
+    after: Option<NetworkId>,
+    limit: Option<u32>,
+) -> Result<Connections, Error> {
+    let after = after.map(|network| REQUESTS.key(&network));
+    let batch = REQUESTS.batch(ctx, after.as_deref(), page(limit))?;
+    let networks = batch.rows.iter().map(|(network, _)| *network).collect();
+    connections_of(ctx, networks, batch.next.is_some())
+}
+
+fn connections_of(
+    ctx: &QueryCtx,
+    networks: Vec<NetworkId>,
+    more: bool,
+) -> Result<Connections, Error> {
+    let next = networks.last().copied().filter(|_| more);
+    let mut connections = Vec::new();
+    for network in networks {
+        connections.extend(connection(ctx, network)?);
+    }
+    Ok((connections, next))
+}
+
+pub(crate) fn connection(ctx: &QueryCtx, network: NetworkId) -> Result<Option<Connection>, Error> {
+    let ours = ALLOWS.get(ctx, &network)?;
+    let connecting = CONNECTING.get(ctx, &network)?;
+    let request = REQUESTS.get(ctx, &network)?;
+    if ours.is_none() & connecting.is_none() & request.is_none() {
+        return Ok(None);
+    }
+    let link = newest_confirmed(ctx, network)?;
+    let why = KNOCKS.get(ctx, &network)?.map(|knock| knock.asks.why);
+    let asks = request.map(|request| Asked {
+        asked: request.asked,
+        roles: request.roles,
+        why,
+        since: request.since,
+        approval: request.card.map(|card| card.number.get()),
+    });
+    let half = match &connecting {
+        Some(Connecting {
+            stage: Stage::Asking { link },
+            ..
+        }) => Some(*link),
+        _ => None,
+    };
+    let stuck = match (link, half) {
+        (Some(link), _) => refused(ctx, link, crate::hosts::silent(ctx)?)?,
+        (None, Some(half)) => unasked(ctx, half)?,
+        (None, None) => None,
+    };
+    Ok(Some(Connection {
+        network,
+        name: name_of_network(ctx, &network)?,
+        called: CALLED_HERE.get(ctx, &network)?,
+        link,
+        ours: ours.unwrap_or_default(),
+        theirs: THEIRS.get(ctx, &network)?.map(|(_, theirs)| theirs),
+        asks,
+        connecting,
+        stuck,
+    }))
+}
+
+/// Why the people of the network this link waits for have not been asked, none once they have.
+fn unasked(ctx: &QueryCtx, link: LinkId) -> Result<Option<String>, Error> {
+    let whys = UNWRITTEN.scan(ctx, UNWRITTEN.prefix_of(&link))?;
+    let whys: BTreeSet<String> = whys.into_iter().map(|(_, why)| why).collect();
+    if whys.is_empty() || whys.contains(answers::IS_ASKED) {
+        return Ok(None);
+    }
+    if whys.contains(answers::IS_SHUT) {
+        return Ok(Some(answers::IS_SHUT.to_owned()));
+    }
+    let whys: Vec<String> = whys.into_iter().collect();
+    Ok(Some(whys.join("; ")))
+}
+
+type KeptOut = (Vec<(NetworkId, String)>, Option<NetworkId>);
+
+pub(crate) fn kept_out(
+    ctx: &QueryCtx,
+    after: Option<NetworkId>,
+    limit: Option<u32>,
+) -> Result<KeptOut, Error> {
+    let after = after.map(|network| REFUSED.key(&network));
+    let batch = REFUSED.batch(ctx, after.as_deref(), page(limit))?;
+    let next = (batch.next.as_ref()).and_then(|_| batch.rows.last().map(|(network, _)| *network));
+    Ok((batch.rows, next))
+}
+
+/// A role this network fills, as whoever lets another network use it reads of it. A protocol role we have
+/// no words for goes by its own name; any other is none a network is asked about.
+pub(crate) fn usable_role(ctx: &QueryCtx, role: &str) -> Result<Option<Usable>, Error> {
+    let Some(program) = ctx.env().roles.get(role).cloned() else {
+        return Ok(None);
+    };
+    Ok(usable_of(role, &stated(ctx, program)?))
+}
+
+fn stated(ctx: &QueryCtx, program: ProgramId) -> Result<Stated, Error> {
+    match section_of(ctx, program, ::program::requires::SECTION)? {
+        Some(section) => ::program::requires::read(&section),
+        None => Ok(Stated::default()),
+    }
+}
+
+fn usable_of(role: &str, stated: &Stated) -> Option<Usable> {
+    let words = in_words(role);
+    if words.is_none() && !is_protocol_role(role) {
+        return None;
+    }
+    Some(Usable {
+        role: role.to_owned(),
+        title: words.map_or(role, |words| words.title).to_owned(),
+        says: words.map_or("", |words| words.says).to_owned(),
+        one_sided: words.is_some_and(|words| words.one_sided),
+        from_all: stated.every_link.iter().any(|open| open.role == role),
+    })
+}
+
+pub(crate) fn usable(ctx: &QueryCtx) -> Result<Vec<Usable>, Error> {
+    let env = ctx.env();
+    let mut filled: BTreeMap<&ProgramId, Vec<&str>> = BTreeMap::new();
+    for (role, program) in env.roles.iter() {
+        filled.entry(program).or_default().push(role);
+    }
+    let mut usable = Vec::new();
+    for (program, roles) in filled {
+        let stated = stated(ctx, program.clone())?;
+        usable.extend(
+            roles
+                .into_iter()
+                .filter_map(|role| usable_of(role, &stated)),
+        );
+    }
+    usable.sort_by(|one: &Usable, other| one.role.cmp(&other.role));
+    Ok(usable)
 }
 
 pub(crate) fn offered(

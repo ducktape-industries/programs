@@ -56,6 +56,8 @@ const OWN: &[Table] = &[
     crate::people::SEATED.table(),
     crate::people::NOTED.table(),
     crate::newcomers::NEWCOMERS_ROOM.table(),
+    crate::networks::WRITE_DIRECTLY.table(),
+    crate::networks::LEFT.table(),
     crate::hearing::HEARS.table(),
     crate::hearing::HEARD_IN.table(),
     crate::hearing::NAMES.table(),
@@ -80,7 +82,15 @@ const OWN: &[Table] = &[
 
 pub(crate) fn room(ctx: &QueryCtx, id: &String) -> Result<Option<ChannelRow>, Error> {
     let row = CHANNELS.get(ctx, id)?;
-    row.map(|row| crate::whose::as_owned(ctx, row)).transpose()
+    row.map(|row| crate::whose::as_it_stands(ctx, row))
+        .transpose()
+}
+
+pub(crate) fn every_room(ctx: &QueryCtx) -> Result<Vec<(ChannelId, ChannelRow)>, Error> {
+    let every = CHANNELS.all(ctx)?.into_iter();
+    every
+        .map(|(id, row)| Ok((id, crate::whose::as_it_stands(ctx, row)?)))
+        .collect()
 }
 
 pub(crate) fn channel(ctx: &QueryCtx, id: &str) -> Result<ChannelRow, Error> {

@@ -296,6 +296,10 @@ fn linked() -> World {
         .chain
         .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
+    let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    let network = [0x22; 32];
+    let direct = chat::Op::LetDirect { network, may: true };
+    world.chain.submit(vote, chat::PROGRAM, &direct).unwrap();
     world
 }
 

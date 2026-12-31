@@ -9,6 +9,7 @@ test = false
 
 [dependencies]
 abi = { workspace = true }
+awaits-role = { path = "../../../roles/awaits" }
 borsh = { workspace = true }
 crosspond-trait = { path = "../../../traits/crosspond" }
 forge-sync-protocol = { path = "../../../protocols/forge-sync" }

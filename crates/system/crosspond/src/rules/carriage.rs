@@ -15,16 +15,14 @@ use ::program::{
 use awaits_role::WorkEnd;
 
 use super::ends::{Work, ends, starts};
-use super::{again, deciding, not_yet, open_link, open_or_untold, peer_of};
+use super::{again, allowing, connecting, not_yet, open_link, open_or_untold, peer_of};
 use crate::queries::{every_link, fills, open_to_every_link, speaking};
 use crate::state::{
     ASKED, ASKED_WHOLE, AWAY, CARRIAGES, CLAIMS, EVERY_LINK, FORMATS, HALOS, HEARD, HEARING, Heard,
-    JOINED, NEXT_CARRIAGE, OFFERS, OUTBOX, PORTS, REPEATED, SAID, SAID_AWAY, SPOKE, SPOKEN, STUCK,
-    TELLING, UNCLAIMED, UNSPOKEN, UNWRITTEN, WRITTEN, WRITTEN_AT, WROTE, Wrote, written_now,
+    NEXT_CARRIAGE, OFFERS, OUTBOX, REPEATED, SAID, SAID_AWAY, SPOKE, SPOKEN, STUCK, TELLING,
+    UNCLAIMED, UNSPOKEN, UNWRITTEN, WRITTEN, WRITTEN_AT, WROTE, Wrote, written_now,
 };
-use crate::{
-    Carriage, Carrying, EveryLink, LinkId, OpenedBy, Relay, Stood, Version, Way, is_protocol_role,
-};
+use crate::{Carriage, Carrying, EveryLink, LinkId, Relay, Stood, Version, Way, is_protocol_role};
 use crate::{announced, hosts};
 use abi::BlobId;
 
@@ -115,6 +113,15 @@ pub(crate) fn stuck(
         }
         (Way::Reading, Some(why)) => STUCK.put(ctx, &(link, way as u8), &why),
         (Way::Reading, None) => STUCK.remove(ctx, &(link, way as u8)),
+    }
+    Ok(())
+}
+
+/// Drops why each of this network's halos did not write over a link.
+pub(super) fn is_written_again(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
+    for (key, _) in UNWRITTEN.scan(ctx, UNWRITTEN.prefix_of(&link))? {
+        UNWRITTEN.remove(ctx, &key);
+        AWAY.remove(ctx, &key);
     }
     Ok(())
 }
@@ -227,11 +234,14 @@ fn taken_from_every_link(ctx: &ExecCtx, role: &str) -> Result<(), Error> {
 }
 
 pub(super) fn paired(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
-    announced::linked(ctx, link, open_link(ctx, link)?.network);
+    let row = open_link(ctx, link)?;
+    announced::linked(ctx, link, row.network);
+    is_written_again(ctx, link)?;
     for (_, open) in open_to_every_link(ctx)? {
         tell_of_links(ctx, &open, Some(link));
     }
-    deciding::carried_out(ctx, link)
+    connecting::confirmed(ctx, row.network, &row.name)?;
+    allowing::welcomed(ctx, link, row.network)
 }
 
 pub(crate) fn spoken(ctx: &ExecCtx, role: String) -> Result<(), Error> {
@@ -306,24 +316,7 @@ pub(crate) fn unspoken(ctx: &ExecCtx, link: LinkId, role: String) -> Result<(), 
 }
 
 pub(crate) fn open_to(ctx: &QueryCtx, link: LinkId, role: &str) -> Result<bool, Error> {
-    Ok(opened_by(ctx, link, role)?.is_some())
-}
-
-pub(crate) fn opened_by(
-    ctx: &QueryCtx,
-    link: LinkId,
-    role: &str,
-) -> Result<Option<OpenedBy>, Error> {
-    let ported = PORTS
-        .get(ctx, &role.to_owned())?
-        .is_some_and(|links| links.contains(&link));
-    if ported {
-        return Ok(Some(OpenedBy::Name));
-    }
-    if joined_to(ctx, link, role)? {
-        return Ok(Some(OpenedBy::Door));
-    }
-    Ok(to_every_link(ctx, role)?.map(|_| OpenedBy::Program))
+    Ok(allowing::opened_by(ctx, link, role)?.is_some())
 }
 
 pub(super) fn to_every_link(ctx: &QueryCtx, role: &str) -> Result<Option<EveryLink>, Error> {
@@ -341,45 +334,6 @@ pub(super) fn waits_for_the_first_sent(
     let asks = !answered && to_every_link(ctx, role)?.is_some();
     if asks {
         HEARING.insert(ctx, &key);
-    }
-    Ok(())
-}
-
-fn joined_to(ctx: &QueryCtx, link: LinkId, role: &str) -> Result<bool, Error> {
-    Ok(JOINED
-        .get(ctx, &link)?
-        .is_some_and(|roles| roles.iter().any(|joined| joined == role)))
-}
-
-pub(crate) fn joined(ctx: &ExecCtx, link: LinkId, roles: &[String]) {
-    for role in roles.iter().filter(|role| is_protocol_role(role)) {
-        HEARING.insert(ctx, &(link, role.clone()));
-    }
-}
-
-pub(crate) fn ported(
-    ctx: &ExecCtx,
-    role: &str,
-    before: &[LinkId],
-    after: &[LinkId],
-) -> Result<(), Error> {
-    if !is_protocol_role(role) {
-        return Ok(());
-    }
-    let shuts_out = after.is_empty() || before.iter().any(|link| !after.contains(link));
-    let to_all = to_every_link(ctx, role)?.filter(|_| shuts_out);
-    if let Some(EveryLink { program, .. }) = to_all {
-        return Err(wrong_state(format!(
-            "{program} takes {role} from every linked network by its own code, so a port shuts no link out of it: only other code or another program in the role does, or closing the link"
-        )));
-    }
-    for link in before.iter().filter(|link| !after.contains(link)) {
-        if !joined_to(ctx, *link, role)? {
-            HEARING.remove(ctx, &(*link, role.to_owned()));
-        }
-    }
-    for link in after.iter().filter(|link| !before.contains(link)) {
-        HEARING.insert(ctx, &(*link, role.to_owned()));
     }
     Ok(())
 }

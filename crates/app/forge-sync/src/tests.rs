@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use ::program::awaiting::{self, Step};
 use ::program::implements::Called;
 use ::program::{
     AccountNumber, Cause, Env, Error, MessageId, MockHost, Outcome, Principal, Program, code,
@@ -11,7 +12,10 @@ use ::program::{
 use abi::Roles;
 use abi::open::Open;
 use crosspond_trait::mock;
-use crosspond_trait::{Carried, Carrying, Delivery, Op as Crosses, Packet, Wanted, Withdrawn};
+use crosspond_trait::{
+    Carried, Carrying, Delivery, Here, Links, Op as Crosses, OpenedBy, Packet, Wanted, Which,
+    Withdrawn,
+};
 use forge_contract::{Bounds, Received, RefDecided, Repo, Settings};
 use forge_sync_protocol::{Answer, Code, PAGE, Ref};
 use halo_role::{Computer, Later, Lent, Placement, Share, Terms, Working};
@@ -20,7 +24,12 @@ use identity_role::{Kind, Profile};
 use programs_role::Holder;
 use protocol::{Delivered, Envelope, Peer, Protocol, Version};
 
-use crate::{BlobId, ForgeSync, HashKind, Mirror, Op, PROGRAM, Pack, Query, Reply, Syncing};
+use crate::{
+    BlobId, ForgeSync, HashKind, Mirror, NetworkId, Op, PROGRAM, Pack, Query, Reply, Shared,
+    Syncing,
+};
+
+mod sharing;
 
 const HOLDER: AccountNumber = 21;
 const STRANGER: AccountNumber = 99;
@@ -37,6 +46,8 @@ const CROSSPOND: &str = "crosspond";
 const FORGE: &str = "ducktape-industries/forge";
 const AWAITS: &str = "awaits";
 const SUBSCRIPTIONS: &str = "ducktape-industries/subscriptions";
+const APPROVALS: &str = "ducktape-industries/approvals";
+const THEM: NetworkId = [9; 32];
 const NODE: [u8; 32] = [5; 32];
 const OTHER_NODE: [u8; 32] = [6; 32];
 const FIRST: BlobId = BlobId::Sha256([7; 32]);
@@ -65,11 +76,13 @@ struct World {
     archived: bool,
     closed: bool,
     shut: bool,
+    opened_by: OpenedBy,
+    links_held_by: crosspond_trait::Holder,
     placed: Vec<[u8; 32]>,
     spoken: Vec<Version>,
 }
 
-type Shared = Rc<RefCell<World>>;
+type TheWorld = Rc<RefCell<World>>;
 
 fn oid(digit: char) -> String {
     digit.to_string().repeat(40)
@@ -83,6 +96,7 @@ fn roles() -> Roles {
             (abi::role::CROSSPOND.to_owned(), CROSSPOND.into()),
             (forge_contract::ROLE.to_owned(), FORGE.into()),
             (subscriptions_trait::NAME.to_owned(), SUBSCRIPTIONS.into()),
+            (approvals_trait::NAME.to_owned(), APPROVALS.into()),
         ])
         .collect()
 }
@@ -153,7 +167,7 @@ fn named((name, digit): &(&str, char)) -> forge_contract::RefName {
 }
 
 fn forge_role(world: &World, env: &Env, request: &[u8]) -> Result<Vec<u8>, Error> {
-    use forge_contract::{PageResponse, Query, RefName, Reply, RepoInfo};
+    use forge_contract::{PageResponse, Query, RefInfo, RefName, Reply, RepoInfo};
     let height = env.height;
     let reply = match decoded::<Query>(request)? {
         Query::Repo { repo: name } => {
@@ -194,30 +208,56 @@ fn forge_role(world: &World, env: &Env, request: &[u8]) -> Result<Vec<u8>, Error
             let more = rows.next().is_some();
             Reply::RefsAfter { height, refs, more }
         }
+        Query::RefsNamed { repo, names } => {
+            let held = held_refs(world, &repo)?;
+            let named = names.into_iter().filter_map(|name| {
+                let stands = held.iter().find(|(held, _)| held.as_bytes() == name)?;
+                let target = oid(stands.1);
+                Some(RefInfo { name, target })
+            });
+            Reply::RefsNamed(named.collect())
+        }
         other => return Err(unsupported(other)),
     };
     Ok(abi::encode(&reply))
 }
 
 fn crosspond_role(world: &World, request: &[u8]) -> Result<Vec<u8>, Error> {
-    match mock::asked(request) {
-        Some(crosspond_trait::Query::Sender { message, .. }) => {
-            let link = (message == BY_ITS_ROLE).then_some(LINK);
-            return Ok(abi::encode(&crosspond_trait::Reply::Sender(link)));
+    use crosspond_trait::{Query, Reply};
+    let reply = match mock::asked(request) {
+        Some(Query::Sender { message, .. }) => {
+            Reply::Sender((message == BY_ITS_ROLE).then_some(LINK))
         }
-        Some(crosspond_trait::Query::Link { .. }) => {}
-        _ => return Err(unsupported("no link or sender asked of by the trait")),
-    }
+        Some(Query::Link { .. }) => Reply::Link(Some(linked(world))),
+        Some(Query::Links { which, .. }) => {
+            let is_one = match which {
+                Which::Heard { .. } => !(world.shut | world.closed),
+                Which::To(network) => network == THEM,
+                Which::Called(_) => false,
+            };
+            Reply::Links(Links {
+                links: is_one.then_some(LINK).into_iter().collect(),
+                next: None,
+            })
+        }
+        Some(Query::Here) => Reply::Here(Here {
+            holder: world.links_held_by.clone(),
+            ..mock::home([4; 32])
+        }),
+        None => return Err(unsupported("nothing asked by the trait")),
+    };
+    Ok(abi::encode(&reply))
+}
+
+fn linked(world: &World) -> crosspond_trait::Linked {
     let row = crosspond_trait::Link {
         closed: world.closed,
-        ..mock::confirmed([9; 32], "sealpond", 1)
+        ..mock::confirmed(THEM, "sealpond", 1)
     };
-    let open = mock::linked(row, Some(world.spoken.clone()));
-    let linked = crosspond_trait::Linked {
-        opened_by: open.opened_by.filter(|_| !world.shut),
-        ..open
-    };
-    Ok(abi::encode(&crosspond_trait::Reply::Link(Some(linked))))
+    crosspond_trait::Linked {
+        opened_by: Some(world.opened_by).filter(|_| !world.shut),
+        ..mock::linked(row, Some(world.spoken.clone()))
+    }
 }
 
 fn programs_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
@@ -286,18 +326,38 @@ fn halo_role(world: &World, request: &[u8]) -> Result<Vec<u8>, Error> {
     Ok(abi::encode(&reply))
 }
 
-fn host() -> (MockHost, Shared) {
+/// One where the network over the link may copy everything.
+fn host() -> (MockHost, TheWorld) {
+    let (host, world) = sharing_nothing();
+    let every = Op::Share {
+        network: THEM,
+        repos: Shared::All,
+        asked: None,
+    };
+    run(&host, signed(HOLDER), every).unwrap();
+    host.take_emitted();
+    (host, world)
+}
+
+fn sharing_nothing() -> (MockHost, TheWorld) {
     let world = Rc::new(RefCell::new(World {
         local: Some(repo_owned_by(OWN, HashKind::Sha1)),
         held: vec![(MAIN, 'b'), ("refs/heads/old", 'c'), ("refs/tags/v1", 'd')],
         archived: false,
         closed: false,
         shut: false,
+        opened_by: OpenedBy::Name,
+        links_held_by: crosspond_trait::Holder::Account(HOLDER),
         placed: vec![NODE, OTHER_NODE],
         spoken: forge_sync_protocol::Op::VERSIONS.to_vec(),
     }));
     let host = MockHost::default();
     host.identity(vec![
+        Profile {
+            number: HOLDER,
+            name: "dana".to_owned(),
+            kind: Kind::User,
+        },
         Profile {
             number: OWN,
             name: "forge-sync".to_owned(),
@@ -340,8 +400,17 @@ fn host() -> (MockHost, Shared) {
     (host, world)
 }
 
+fn ran(host: &MockHost, env: Env, payload: &[u8]) -> Result<(), Error> {
+    host.attempt(
+        || match awaiting::start::<ForgeSync>(host.exec(env), payload) {
+            Step::Done(done) => done,
+            Step::Parked(_) => panic!("{payload:?} waits for an answer"),
+        },
+    )
+}
+
 fn run(host: &MockHost, env: Env, op: Op) -> Result<(), Error> {
-    host.attempt(|| ForgeSync::execute(&host.exec(env), op))
+    ran(host, env, &abi::encode(&op))
 }
 
 fn replied(host: &MockHost, target: &str, seq: u64, outcome: Outcome) {
@@ -385,8 +454,7 @@ fn comes_over_the_link(
         }),
         ..delivered()
     };
-    let entry = ForgeSync::CROSSPOND.unwrap();
-    host.attempt(|| (entry.run)(&host.exec(env), HERE, &abi::encode(&delivered_op)))
+    ran(host, env, &abi::encode(&delivered_op))
 }
 
 struct Sent {
@@ -395,6 +463,9 @@ struct Sent {
     booked: usize,
     ended: Vec<awaits_role::WorkEnd>,
     subscribed: Vec<String>,
+    unsubscribed: Vec<String>,
+    settled: Vec<approvals_trait::Op>,
+    withdrawn: Vec<u64>,
 }
 
 fn sent(host: &MockHost) -> Sent {
@@ -403,7 +474,10 @@ fn sent(host: &MockHost) -> Sent {
         forge: Vec::new(),
         booked: 0,
         subscribed: Vec::new(),
+        unsubscribed: Vec::new(),
         ended: Vec::new(),
+        settled: Vec::new(),
+        withdrawn: Vec::new(),
     };
     for (seq, emitted) in (0..).zip(host.take_emitted()) {
         let payload = &emitted.message.payload;
@@ -414,7 +488,17 @@ fn sent(host: &MockHost) -> Sent {
                     at: subscriptions_trait::Place::Address(address),
                     ..
                 } => sent.subscribed.push(address),
+                subscriptions_trait::Op::Unsubscribe {
+                    at: subscriptions_trait::Place::Address(address),
+                } => sent.unsubscribed.push(address),
                 op => panic!("{op:?}"),
+            },
+            APPROVALS => match Called::opened::<approvals_trait::Op, _>(payload) {
+                Some(told) => sent.settled.push(told),
+                None => match decoded(payload).unwrap() {
+                    approvals_contract::Op::Withdraw { n } => sent.withdrawn.push(n),
+                    op => panic!("{op:?}"),
+                },
             },
             FORGE => sent.forge.push((seq, decoded(payload).unwrap())),
             AWAITS => match decoded(payload).unwrap() {
@@ -890,9 +974,9 @@ fn a_sync_walks_both_sides_a_page_at_a_time_and_lands_each_page_part_by_part_and
     assert_eq!(sent(&host).booked, 1);
     run(&host, signed(STRANGER), compare_op()).unwrap();
     let asked = sent(&host).crosspond;
-    let forge_sync_protocol::Op::Pack {
+    let forge_sync_protocol::Op::PackRefs {
         repo,
-        wants,
+        refs,
         haves,
         ask,
     } = said(&asked[0].1)
@@ -900,7 +984,7 @@ fn a_sync_walks_both_sides_a_page_at_a_time_and_lands_each_page_part_by_part_and
         panic!("{asked:?}");
     };
     assert_eq!(repo, REPO);
-    assert_eq!(wants, vec![oid('e'), oid('f')]);
+    assert_eq!(refs, ["refs/heads/feature", MAIN]);
     assert_eq!(
         haves,
         vec![oid('b'), oid('c'), oid('d')],
@@ -1043,10 +1127,59 @@ fn a_page_after_a_name_that_waits_is_asked_shorter_so_that_one_pack_takes_every_
     answer(&host, 3, Answer::Refs { refs, next: None });
     sent(&host);
     run(&host, signed(STRANGER), compare_op()).unwrap();
-    let forge_sync_protocol::Op::Pack { wants, .. } = said(&sent(&host).crosspond[0].1) else {
+    let forge_sync_protocol::Op::PackRefs { refs, .. } = said(&sent(&host).crosspond[0].1) else {
         panic!("a pack is asked");
     };
-    assert_eq!(wants.len(), PAGE as usize);
+    assert_eq!(refs.len(), PAGE as usize);
+}
+
+#[test]
+fn a_network_that_reads_no_names_yet_is_asked_a_pack_by_the_objects_its_refs_stand_at() {
+    let (host, world) = host();
+    world.borrow_mut().spoken.truncate(2);
+    reading(&host);
+    answer(&host, 2, main_moved());
+    sent(&host);
+    run(&host, signed(STRANGER), compare_op()).unwrap();
+    let forge_sync_protocol::Op::Pack { wants, .. } = said(&sent(&host).crosspond[0].1) else {
+        panic!("a pack is asked by ids");
+    };
+    assert_eq!(wants, [oid('e')]);
+}
+
+#[test]
+fn a_ref_that_moved_since_its_page_was_read_is_set_to_what_the_pack_holds_and_one_gone_waits() {
+    let (host, _) = host();
+    reading(&host);
+    let refs = vec![proven("refs/heads/gone", 'f'), proven(MAIN, 'e')];
+    answer(&host, 2, Answer::Refs { refs, next: None });
+    run(&host, signed(STRANGER), compare_op()).unwrap();
+    sent(&host);
+    let refs = vec![proven(MAIN, '9')];
+    answer(&host, 3, Answer::PackingRefs { n: 9, refs });
+    told_parts(&host, 3, &[FIRST]).unwrap();
+    requested(&host, FIRST, 77);
+    carried(&host, 77, FIRST);
+    let landing = a_run_booked(&host);
+    let to = format!("{} {} {MAIN}", oid('b'), oid('9'));
+    assert!(landing.moves.contains(&to), "{:?}", landing.moves);
+    let named_gone = landing.moves.iter().any(|moved| moved.contains("gone"));
+    assert!(!named_gone, "{:?}", landing.moves);
+}
+
+#[test]
+fn a_page_whose_every_ref_went_back_to_what_the_mirror_holds_lets_its_pack_go_and_is_over() {
+    let (host, world) = host();
+    world.borrow_mut().held = vec![(MAIN, 'b')];
+    packing(&host);
+    let refs = vec![proven(MAIN, 'b')];
+    answer(&host, 3, Answer::PackingRefs { n: 9, refs });
+    let let_go = forge_sync_protocol::Op::LetGo {
+        repo: REPO.into(),
+        ask: 3,
+    };
+    assert_eq!(said(&sent(&host).crosspond[0].1), let_go);
+    assert_eq!(mirror(&host).state, Syncing::Idle);
 }
 
 #[test]
@@ -1559,7 +1692,7 @@ fn a_pack_no_node_can_build_is_refused_and_one_built_for_a_closed_link_is_droppe
     let (host, world) = host();
     let placed = std::mem::take(&mut world.borrow_mut().placed);
     let refused = ask_pack(&host, REPO, 5).unwrap_err();
-    assert!(refused.message.contains("halo's PlaceWithin"));
+    assert!(refused.message.contains("under Repository mirrors"));
     world.borrow_mut().placed = placed;
     let n = ask_pack(&host, REPO, 5).unwrap();
     world.borrow_mut().closed = true;
@@ -1648,7 +1781,8 @@ fn a_repository_is_told_by_its_hash_and_head() {
                 REPO.into(),
             )
         })
-        .unwrap();
+        .unwrap()
+        .expect("a shared repository is told as it is asked for");
     assert_eq!((told.hash, told.head.as_str()), (HashKind::Sha1, MAIN));
 }
 

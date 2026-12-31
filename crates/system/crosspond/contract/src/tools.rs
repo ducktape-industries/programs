@@ -7,8 +7,8 @@ use crosspond_role as role;
 use awaits_role::{CallBrought, CallCame, WorkEnd};
 
 use crate::{
-    Acked, Beginning, CertificateKind, Decision, Header, Holder, LinkId, NetworkId, Op, Query,
-    READS_CARDS, Relay, StandingRow, StateProof, Tried, Way,
+    Acked, Asks, Beginning, CertificateKind, Decision, Header, Holder, LinkId, NetworkId, Op,
+    Position, Query, READS_CARDS, Relay, StandingRow, StateProof, Tried, Way,
 };
 
 pub const ENDS: &str = "\
@@ -27,7 +27,10 @@ pub const ENDS: &str = "\
     Settle at_once\nWatch at_once\nBringCard at_once\nBringCards at_once\n\
     Run at_once\nEnded at_once\nJoinFounded at_once\n\
     Wrote at_once\nReach later\nSeek at_once\nCloseAll at_once\nDecide at_once\nOpenDoor at_once\n\
-    OpenLike at_once\nUnpaired at_once\n";
+    OpenLike at_once\nUnpaired at_once\nSetDoor at_once\nConnectWith later\n\
+    Accept at_once\nRefuse at_once\nAskToJoin at_once\nFounded at_once\n\
+    Declined at_once\nUnreached at_once\nDecline at_once\nAskOwners at_once\nVoted at_once\n\
+    LookAgain at_once\n";
 
 pub struct Ops;
 
@@ -91,6 +94,16 @@ fn proof() -> StateProof {
     }
 }
 
+fn brought() -> CallBrought {
+    CallBrought {
+        call: awaits_role::AwaitedCall {
+            program: "ducktape-industries/task".into(),
+            ticket: 96,
+        },
+        came: CallCame::End(WorkEnd::done("change 12 merged into main")),
+    }
+}
+
 fn header() -> Header {
     Header {
         kind: CertificateKind::Ed25519SimplexFinalize,
@@ -120,16 +133,17 @@ impl Described for Ops {
         returns::<LinkId>("Join"),
         returns::<LinkId>("JoinFounded"),
         returns::<LinkId>("Link"),
+        returns::<LinkId>("Founded"),
         returns::<u64>("Request"),
         returns::<Tried>("Seek"),
     ];
-    const ABOUT: &'static str = "The links between this network and other ducktape networks. Reach for it when somebody wants to work with people on another one: talk with them, take their apps and updates, mirror their code, or do something there. Read Links first: which networks are linked, what each may do here, and why one is stuck. A link only carries: the shared room is chat's OpenPond, updates are release's, mirrors are forge-sync's. Queries don't cross it, so nobody here can look something up there, and what is no ducktape network is egress's. Each network decides its own side, so its people have a part in linking too. Whom Holder names opens and ends links here, else the validators' vote (valset's Propose). In the guide: `## Link with another network`, `## What each side can do over a link`, `## In a linked room` before you write in one, `## When nothing arrives`, `## End a link`.";
+    const ABOUT: &'static str = "The links between this network and other ducktape networks. Reach for it when somebody wants to work with people on another one: talk with them, take their apps and updates, mirror their code, or do something there. Read Connections first: which networks are linked, what each may use here and this one there, who asks to be, and why one is stuck. A link only carries: the shared room is chat's OpenPond, updates are release's, mirrors are forge-sync's. Queries don't cross it, so nobody here can look something up there, and what is no ducktape network is egress's. Each network decides its own side, so its people have a part in linking too. Whom Holder names opens and ends links here, else the validators' vote (valset's Propose). In the guide: `## Link with another network`, `## Answer a network that asks`, `## Say who can connect`, `## What each side can do over a link`, `## In a linked room` before you write in one, `## When nothing arrives`, `## End a link`.";
 
     fn tools() -> Vec<Tool> {
         vec![
             op(
                 "Open",
-                "Open a new link to another network by values its people give you: the way for one that neither links by itself through the Door nor was offered as this network was founded (Reach). network is its crosspond Home, name and epoch_length its Genesis, validators its valset Validators, and epoch the one it is in now. peer is that network's link to this one where it opened one first, else null. Nothing crosses yet: send Relays and Port next while the other side does its part, as the guide's `## Link with another network` says step by step. Read Links before, since every Open makes a new link, to a network linked already too. Whoever decides about links (Holder), or the validators' vote. Refused already_exists for a peer that is paired with a link here, invalid_input for no validators, one named twice or an epoch of no blocks. Answers the new link's number.",
+                "Open a new link to another network by values its people give you: the way for one whose crosspond answers no Address (ConnectWith takes one) and that was not offered as this network was founded (Reach). network is its crosspond Home, name and epoch_length its Genesis, validators its valset Validators, and epoch the one it is in now. peer is that network's link to this one where it opened one first, else null. Nothing crosses yet: send Relays and Accept next while the other side does its part, as the guide's `### Link with a network whose Crosspond knows no address` says step by step. Read Links before, since every Open makes a new link, to a network linked already too. Whoever decides about links (Holder), or the validators' vote. Refused already_exists for a peer that is paired with a link here, invalid_input for no validators, one named twice or an epoch of no blocks. Answers the new link's number.",
                 Op::Open {
                     network: NETWORK,
                     name: "harbor".into(),
@@ -155,7 +169,7 @@ impl Described for Ops {
             of_role::<role::Op>("OpenLike"),
             op(
                 "Decide",
-                "Say by a network's id what it may do here, whether a link to it is open yet or not. take opens one role to it, as Port does link by link, over every link to that network, now and later; role is one Port names. welcome, null for none, is the start of an op of the program that fills the role, which crosspond sends with the link's number added, once over each link the role was not open to before: chat's greeting opens the shared room. stop_taking shuts that role to it again, however it was opened, and the rest of the link goes on. part closes every link to it, gives up one still being reached for, and forgets each yes given to it, so a later link starts with none. RoleFrom answers what stands. Whoever decides about links (Holder), or the validators' vote. Refused wrong_state for stop_taking a role whose program takes every link (EveryLink): only part ends that.",
+                "Say by a network's id what it may do here, whether a link to it is open yet or not. take names it for one role, over every link to that network, now and later; role is one Port names. welcome, null for none, is the start of an op of the program that fills the role, which crosspond sends once with a link's number added, as soon as a link to that network has its other end: chat's greeting says the first words in the shared room. stop_taking shuts that role to it again, however it was opened, and the rest of the link goes on. part closes every link to it, gives up one still being reached for, and forgets each yes and each no given to it, so that it is a stranger again. RoleFrom answers what stands. Whoever decides about links (Holder), or the validators' vote. Refused wrong_state for stop_taking a role whose program takes every link (EveryLink): only part ends that.",
                 Op::Decide {
                     network: NETWORK,
                     decision: Decision::Take {
@@ -166,7 +180,7 @@ impl Described for Ops {
             ),
             op(
                 "Port",
-                "Say which linked networks may use one role here, and so what their people can do on this network. role is crosspond/messaging (write in the shared room, and to people and agents here directly, which the Door alone doesn't give), crosspond/release (apps and their updates), crosspond/forge-sync (mirrors of repositories), or any other role programs' Filled names, such as forge, whose program then takes from them every op that any account may send. from replaces the whole list, so read Ported first and keep its links; an empty one shuts the role to all. It opens this side alone: the other network opens its own. For one network, Decide says the same by its id and leaves the others as they are. A role whose program takes every link by itself (EveryLink) needs no port. Whoever decides about links (Holder), or the validators' vote. Refused wrong_state for a closed link, for shutting a link out of such a role, and for leaving out a network the role is decided to be taken from: Decide with stop_taking shuts it there.",
+                "Say which linked networks may use one role here, and so what their people can do on this network. role is crosspond/messaging (write in the shared room and ask the agents in it), crosspond/release (apps and their updates), crosspond/forge-sync (copies of the repositories forge-sync's Share picks for each), or any other role programs' Filled names, such as forge, whose program then takes from them every op that any account may send. from replaces the whole list: the networks these links lead to are named for the role, over each link to them now and later, and it shuts to every other one that was named for it, so read Ported first and keep its links; an empty one shuts it to all of those. Whoever has it by the door keeps it. It opens this side alone: the other network opens its own. For one network, Accept and Decide say the same by its id and leave the others as they are. A role whose program takes every link by itself (EveryLink) needs no port. Whoever decides about links (Holder), or the validators' vote. Refused not_found for a number no link has, wrong_state for a closed link and for shutting a network out of a role whose program takes every link.",
                 Op::Port {
                     role: "crosspond/messaging".into(),
                     from: vec![LINK],
@@ -265,6 +279,91 @@ impl Described for Ops {
                 },
             ),
             op(
+                "AskToJoin",
+                "Relay work: JoinFounded for a network whose people have to be asked here first (SetDoor ask), with what it asks for and why, as its crosspond proves both. It waits, and is let in or refused by an Accept, a Decline or a Refuse here. Refused waits-for-an-answer where it waits already with nothing new to say, and capacity while 64 networks wait.",
+                Op::AskToJoin {
+                    network: NETWORK,
+                    name: "harbor".into(),
+                    genesis: 1_790_000_000_000,
+                    beginning: Beginning {
+                        version: 21,
+                        epoch_length: 64,
+                        validators: vec![vec![4; 32]],
+                    },
+                    links: Vec::new(),
+                    header: header(),
+                    peer: 5,
+                    opened: proof(),
+                    halos: vec![Relay {
+                        key: vec![3; 32],
+                        at: "halo.harbor.example:9100".into(),
+                    }],
+                    halos_proof: proof(),
+                    asks: Asks {
+                        roles: vec!["crosspond/messaging".into()],
+                        why: "Our two shops share suppliers.".into(),
+                    },
+                    asks_proof: proof(),
+                },
+            ),
+            op(
+                "Founded",
+                "Relay work, only for a computer that carries this network's links (Hosts): the network of a ConnectWith was reached, and this is what it proves of itself. It is believed where the validators that sign header are the ones the address was made under, or follow by links from the ones its id names. The link opens, and waits until that network links back.",
+                Op::Founded {
+                    network: NETWORK,
+                    name: "harbor".into(),
+                    genesis: 1_790_000_000_000,
+                    beginning: Beginning {
+                        version: 21,
+                        epoch_length: 64,
+                        validators: vec![vec![4; 32]],
+                    },
+                    links: Vec::new(),
+                    header: header(),
+                    halos: vec![Relay {
+                        key: vec![3; 32],
+                        at: "halo.harbor.example:9100".into(),
+                    }],
+                    halos_proof: proof(),
+                },
+            ),
+            op(
+                "Declined",
+                "Relay work: the network a link waits for keeps this one out, by the row it proves that with. The link closes, and the ConnectWith that opened it ends.",
+                Op::Declined {
+                    link: LINK,
+                    header: header(),
+                    refused: vec![0, 0, 0, 0],
+                    proof: proof(),
+                },
+            ),
+            op(
+                "Unreached",
+                "Relay work, only for a computer that carries this network's links (Hosts): why the newest attempt of a ConnectWith reached no computer of the other network, or none that proves whose it is. LookAgain tries again.",
+                Op::Unreached {
+                    network: NETWORK,
+                    attempt: 1,
+                    why: "none of its computers answered".into(),
+                },
+            ),
+            op(
+                "AskOwners",
+                "crosspond's own run: put a network's request before whoever holds this network's links, apart from the run it came in, so that nothing of asking undoes that one.",
+                Op::AskOwners {
+                    network: NETWORK,
+                    asked: 3,
+                },
+            ),
+            op(
+                "Voted",
+                "The awaits program's own: how the validators' vote on a network's request ended.",
+                Op::Voted {
+                    network: NETWORK,
+                    asked: 3,
+                    brought: brought(),
+                },
+            ),
+            op(
                 "Halos",
                 "Name the computers that carry this network's links: each node key with the host:port it is reached at from outside, empty for one that has none. One carries only while crosspond is placed on it too (halo's PlaceWithin); Hosts shows both. The list replaces the one that stands, and linked networks hear of it by themselves, of the first 64 by key where it holds more. A computer that carries can stop what crosses, so name only ones you trust with that. Anyone at all is told these addresses, on a network that answers its own alone too, since linked networks dial them: leave at empty for a computer in somebody's home, unless they agree. Whoever decides about links (Holder), or the validators' vote.",
                 Op::Halos {
@@ -276,7 +375,7 @@ impl Described for Ops {
             ),
             op(
                 "OpenDoor",
-                "Let other networks link with this one by themselves, with nobody here voting on each. roles is all a newcomer gets. crosspond/messaging from the door is the one room the two networks share: its people write to nobody here directly until this network names theirs for the role too (Decide). greeting is the op that greets each newcomer, as JSON like any other op: op goes to the program that fills greeting.role and ends with a link, given as 0, where each newcomer's own is put. Give one that tags the agent who is to answer there (chat's Pond; chat's guide has the steps), since a question that tags nobody reaches no agent in a room that new. null greets nobody. Sent again it replaces the door there was, and Door with null shuts it. Only a network founded on protocol version 21 or later comes in so; an older one takes an Open here. One that came in keeps its roles whatever the door is later. valset's Door is another one: it lets computers into this network. Refused invalid_input where op does not end with link 0. Whoever decides about links (Holder), or the validators' vote.",
+                "Let other networks link with this one by themselves, with nobody here voting on each. roles is all a newcomer gets. crosspond/messaging is the one room the two networks share: its people write to nobody here directly until chat's LetDirect says so. greeting is the op that greets each newcomer, as JSON like any other op: op goes to the program that fills greeting.role and ends with a link, given as 0, where each newcomer's own is put. Give one that tags the agent who is to answer there (chat's Pond; chat's guide has the steps), since a question that tags nobody reaches no agent in a room that new. null greets nobody. Sent again it replaces the door there was, and Door with null shuts it. Only a network founded on protocol version 21 or later comes in so; with an older one the people of both enter each other's address (ConnectWith). One that came in keeps its roles whatever the door is later. valset's Door is another one: it lets computers into this network. Refused invalid_input where op does not end with link 0. Whoever decides about links (Holder), or the validators' vote.",
                 Op::OpenDoor {
                     roles: vec!["crosspond/messaging".into()],
                     greeting: None,
@@ -284,8 +383,52 @@ impl Described for Ops {
             ),
             op(
                 "Door",
-                "Shut the door with null, so that no other network links with this one by itself: each takes an Open here. Who came in stays, with the roles it has. OpenDoor opens it. A door given here opens it too, as builds from before OpenDoor do: its welcome's op is then written as bytes and without its last field, the link. Whoever decides about links (Holder), or the validators' vote.",
+                "Shut the door with null, so that no other network links with this one by itself: only one somebody here names does (ConnectWith, Accept). SetDoor says the same, and can have a network ask instead. Who came in stays, with the roles it has. OpenDoor opens it. A door given here opens it too, as builds from before OpenDoor do: its welcome's op is then written as bytes and without its last field, the link. Whoever decides about links (Holder), or the validators' vote.",
                 Op::Door { door: None },
+            ),
+            op(
+                "SetDoor",
+                "Say what becomes of a network that asks to connect and that nobody here has named. shut: it is told no, and nobody here hears of it. ask: it waits, and whoever holds this network's links (Holder) is asked for a yes or a no, the first in line at a time, at most 64 waiting. open: each is let in by itself and may use roles here; greeting is as OpenDoor's. A network somebody here named (ConnectWith, Accept, Decide) is let in whatever this says. Whoever is connected stays. Shut also forgets what waits, which is how a flood of requests is stopped. Whoever holds this network's links, or the validators' vote.",
+                Op::SetDoor {
+                    door: Position::Ask,
+                },
+            ),
+            op(
+                "ConnectWith",
+                "Connect with another network by its address, which its people copy from its Crosspond screen, or an agent there reads with the query Address. roles are all this network lets it use here once it is connected, by the names the query Usable answers: name at least one, and one it could use before that you leave out is off. why, a sentence or two, is what its people read when they are asked. Usable's one_sided says which roles work with a yes from one side alone: for every other one each network says yes for itself. It answers once the other network has linked back, which its people may take days for, or with why it did not; Connection says how it stands meanwhile, and LookAgain tries again. The address ends in letters that name the network's computers and prove whom it leads to, and lets nobody in by itself. Never send a link that invites a person: everybody would read its secret here. Whoever holds this network's links, or the validators' vote.",
+                Op::ConnectWith {
+                    address: "duck://example-0a1b2c3d#AQEB".into(),
+                    roles: vec!["crosspond/messaging".into()],
+                    why: "Our two shops share suppliers, and we would like one room to talk in."
+                        .into(),
+                },
+            ),
+            op(
+                "LookAgain",
+                "Look once more for a network that ConnectWith reached no computer of (Connection's connecting, unreached), once what kept it from them is mended. Its people are asked nothing twice, and nobody here votes again. Connection says what the new try finds. Any account may send it. Refused not_found for a network this one connects with no more, wrong_state for one that was found already or whose people said no.",
+                Op::LookAgain { network: NETWORK },
+            ),
+            op(
+                "Accept",
+                "Say yes to a network that asks, by its id: to connect at all, or to use one more role here. roles are those of what it asks for that it may use; the others it asks for are answered with a no. asked is the number of the request this answers (Connection's asks), and the op is refused once that request is over, so that an old answer decides nothing; null decides by hand, also for a network that has not asked yet and is then let in when it does. A role that no program here fills is refused. Decide changes one role later. Whoever holds this network's links, or the validators' vote.",
+                Op::Accept {
+                    network: NETWORK,
+                    roles: vec!["crosspond/messaging".into()],
+                    asked: Some(3),
+                },
+            ),
+            op(
+                "Decline",
+                "Say no to what a network asks, by the number of its request (Connection's asks). One that asks to connect is kept out from then on, as by Refuse; for one that is connected, the roles it asked for stay shut and nobody here is asked about them again. Refused wrong_state once that request is over. Whoever holds this network's links, or the validators' vote.",
+                Op::Decline {
+                    network: NETWORK,
+                    asked: 3,
+                },
+            ),
+            op(
+                "Refuse",
+                "Keep a network out by its id: every link to it closes, what it was let use is forgotten, and whatever it asks from then on is refused with nobody here hearing of it. KeptOut lists who is. ConnectWith, Accept or a Decide that takes a role lets it in again, and a Decide part forgets the refusal alone. Whoever holds this network's links, or the validators' vote.",
+                Op::Refuse { network: NETWORK },
             ),
             op(
                 "Confirm",
@@ -601,7 +744,7 @@ impl Described for Ops {
                 Op::Stuck {
                     link: LINK,
                     way: Way::Away,
-                    why: Some("no relay of the linked network answers: wss://halo.example".into()),
+                    why: Some("none of its computers is on right now".into()),
                 },
             ),
             op(
@@ -682,13 +825,7 @@ impl Described for Ops {
                     link: LINK,
                     seq: 41,
                     packet: [7; 32],
-                    brought: CallBrought {
-                        call: awaits_role::AwaitedCall {
-                            program: "ducktape-industries/task".into(),
-                            ticket: 96,
-                        },
-                        came: CallCame::End(WorkEnd::done("change 12 merged into main")),
-                    },
+                    brought: brought(),
                 },
             ),
             op(
@@ -959,8 +1096,61 @@ impl Described for Queries {
                 Query::Reaching { network: NETWORK },
             ),
             query(
+                "Position",
+                "What becomes of a network that asks to connect and that nobody here has named: shut, ask or open, with the roles an open door gives (SetDoor).",
+                Query::Position,
+            ),
+            query(
+                "Connections",
+                "Each network this one is connected with, connects with or has answered, by its id: its name, its newest open link, what it may use here (ours) and what this network may use there (theirs, null until it proved it), what it asks for (asks, with the number Accept and Decline take), how a ConnectWith to it stands (connecting) and why nothing gets through (stuck: while connecting is asking, why its people have not been asked). In ours and theirs, named is a yes to that network, door a yes the door gave by itself, declined a no. A page: on from after, at most limit (64 if omitted or larger).",
+                Query::Connections {
+                    after: None,
+                    limit: Some(20),
+                },
+            ),
+            answered_as(
+                "Connections",
+                "Asking",
+                "Only the networks that wait here for an answer, as Connections lists each.",
+                Query::Asking {
+                    after: None,
+                    limit: Some(20),
+                },
+            ),
+            query(
+                "Connection",
+                "One network as Connections lists it, by its id; null where nothing was ever said to it or by it.",
+                Query::Connection { network: NETWORK },
+            ),
+            query(
+                "LinkPreviews",
+                "What links into crosspond are called, by the parts after the program: [network, <id>], the id in 64 hex digits, reads as that network's name, whether it is connected, asks to be or is kept out, and [link, <n>] as the name of the network that link leads to; null for one this network knows nothing of and for any other path. One unless page says more; go on with next.",
+                Query::LinkPreviews(::store::labels::LinkPreviews {
+                    paths: vec![vec!["network".into(), abi::hex(&NETWORK)]],
+                    page: ::store::PageRequest::first(20),
+                }),
+            ),
+            query(
+                "KeptOut",
+                "The networks Refuse or a Decline keeps out, with the name each went by.",
+                Query::KeptOut {
+                    after: None,
+                    limit: Some(20),
+                },
+            ),
+            query(
+                "Address",
+                "This network's address, for whoever wants to connect with it: give it to people of the other network, who paste it on their Crosspond screen or send ConnectWith with it. It names this network, its computers and who validates it now, and lets nobody in: SetDoor and Accept decide that. Read it anew each time, since it goes out of date with the computers in it. null while no computer carries this network's links (Hosts).",
+                Query::Address,
+            ),
+            query(
+                "Usable",
+                "The roles a linked network can be let use here, each with the title and the sentence crosspond says of it. A protocol role crosspond has no words for goes by its own name, with no sentence. from_all is taken from every linked network by its program and needs no yes; one_sided works with a yes here alone, without one at the other network.",
+                Query::Usable,
+            ),
+            query(
                 "RoleFrom",
-                "Whether another network's packets for role are taken here, by that network's id. open is the newest open link they are taken over, whatever opened it to them: a Decide, a Port, the door it joined through or the role's own program (EveryLink). decided says whether a Decide stands to take the role from that network over every link to it: with open null it is given and waits for a link.",
+                "Whether another network's packets for role are taken here, by that network's id. open is the newest open link they are taken over, once its other end is known, whatever opened the role to them: this network naming it, the door it came in through or the role's own program (EveryLink). decided says whether this network named it for the role, by whichever op (Accept, ConnectWith, Decide, Port): with open null the yes is given and waits for a link.",
                 Query::RoleFrom {
                     network: NETWORK,
                     role: "crosspond/messaging".into(),
@@ -990,7 +1180,7 @@ impl Described for Queries {
             ),
             query(
                 "OpenedBy",
-                "What lets a linked network use one role here: name, this network named it for the role (Decide, Port, or as it opened the link); door, it came in by itself through the Door, which gives the role to every newcomer; program, the role's program takes every link (EveryLink). The first of these that holds, so name where a link the door let in was named since. null where the role is not open to the link, the link is closed, or there is none. A program that fills a role may give a newcomer less than a network named for it: chat opens direct rooms only by name.",
+                "What lets a linked network use one role here: name, this network named it for the role (ConnectWith, Accept, Decide, Port, or as it opened the link); door, it came in by itself through the Door, which gives the role to every newcomer; program, the role's program takes every link (EveryLink). The first of these that holds, so name where a link the door let in was named since. null where the role is not open to the link, the link is closed, or there is none. A program that fills a role may give a newcomer less than a network named for it: chat opens the shared room by itself only for one that is named.",
                 Query::OpenedBy {
                     link: LINK,
                     role: "crosspond/messaging".into(),

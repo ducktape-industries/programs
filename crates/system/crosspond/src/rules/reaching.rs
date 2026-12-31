@@ -49,7 +49,7 @@ pub(crate) fn reach(ctx: &ExecCtx, network: NetworkId, origin: String) -> Result
 pub(crate) async fn seek(ctx: &Ctx, network: NetworkId) -> Result<(), Error> {
     let Some(held) = REACHING.get(ctx, &network)? else {
         return Err(not_found(format!(
-            "no link to {} is being opened: the validators' vote asks for one its founding offered with Reach, and To lists an open one",
+            "no link to {} is being opened: Reach opens one this network's founding offered, ConnectWith one by that network's address, which LookAgain looks for once more, and To lists an open one",
             hex(&network)
         )));
     };
@@ -107,8 +107,7 @@ pub(crate) fn cut_off(ctx: &ExecCtx) -> Result<(), Error> {
 
 /// Gives up every link still being opened: an answer that comes later finds nothing to open, and
 /// nobody can seek one again.
-pub(super) fn forget(ctx: &ExecCtx) -> Result<(), Error> {
-    let why = "this network closes every link it has and makes no new one";
+pub(super) fn forget(ctx: &ExecCtx, why: &str) -> Result<(), Error> {
     for (network, _) in REACHING.scan(ctx, REACHING.prefix_of(&()))? {
         give_up(ctx, network, why)?;
     }

@@ -7,16 +7,23 @@ use ::program::{Error, ExecCtx, QueryCtx, invalid};
 use store::{PageRequest, PageResponse};
 
 use crate::state::{CHANNELS, JoinWalk, MEMBERS, OPENED, OPENED_NOTED};
+use crate::whose::as_it_stands;
 use crate::{ChannelRow, Principal, Room, is_direct};
 
 pub(crate) fn keep(ctx: &ExecCtx, channel: &ChannelRow) -> Result<(), Error> {
-    let was = CHANNELS.get(ctx, &channel.id)?;
-    crate::finding::rewrite(ctx, was.as_ref(), channel);
+    let was = crate::state::room(ctx, &channel.id)?;
     CHANNELS.put(ctx, &channel.id, channel);
     crate::whose::HANDED_TO.remove(ctx, &channel.id);
-    crate::shown::note(ctx, channel);
-    note(ctx, channel);
+    crate::networks::LEFT.remove(ctx, &channel.id);
+    lists(ctx, was.as_ref(), channel);
     Ok(())
+}
+
+/// Every list the room is in and every name it is found by, as it stands now.
+pub(crate) fn lists(ctx: &ExecCtx, was: Option<&ChannelRow>, now: &ChannelRow) {
+    crate::finding::rewrite(ctx, was, now);
+    crate::shown::note(ctx, now);
+    note(ctx, now);
 }
 
 fn note(ctx: &ExecCtx, channel: &ChannelRow) {
@@ -36,8 +43,8 @@ pub(crate) fn note_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
         None => None,
     };
     let page = CHANNELS.batch(ctx, after.as_deref(), limit)?;
-    for (_, channel) in &page.rows {
-        note(ctx, channel);
+    for (_, channel) in page.rows {
+        note(ctx, &as_it_stands(ctx, channel)?);
     }
     let goes_on = page.next.is_some();
     let reached = page.next.map_or(JoinWalk::Done, JoinWalk::After);
@@ -53,10 +60,11 @@ pub(crate) fn rooms(
 ) -> Result<PageResponse<Room>, Error> {
     let ids = match crate::shown::NOTED.whole(ctx)? {
         true => crate::shown::to(ctx, reader, page)?.map(Some),
-        false => CHANNELS.range(ctx, page)?.map(|(id, channel)| {
-            let shown = !channel.archived & (!is_direct(&id) | seated(ctx, &id, reader));
-            shown.then_some(id)
-        }),
+        false => CHANNELS.range(ctx, page)?.try_map(|(id, channel)| {
+            let is_open = !as_it_stands(ctx, channel)?.archived;
+            let shown = is_open & (!is_direct(&id) | seated(ctx, &id, reader));
+            Ok(shown.then_some(id))
+        })?,
     };
     let listed = ids.items.into_iter().flatten();
     Ok(PageResponse {

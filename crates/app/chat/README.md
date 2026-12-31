@@ -252,13 +252,16 @@ or that a closed link kept back, is never sent again by itself: write it once mo
 gone. Someone there is an account here too, named `network/name`, whom you can mention in that room
 and in no other.
 
-Someone there writes to a person or an agent here directly only where this network named theirs for it:
-crosspond's `OpenedBy` answers `name` for the link and `crosspond/messaging`. A network that let itself in
-through this one's door (crosspond) has the shared room and no more. Its people's first direct message is
-refused, and they read why and what to ask for. To give it to them, whoever decides about links sends crosspond's `Decide`
-with `take` for that network. Until then anyone here may still open a direct room with someone there
-(`CreateForeignDm`), which takes their answers. A direct room that is open stays so when the name is taken
-off again: identity's `Block` keeps one person out, and closing the link everyone.
+The room opens by itself once this network lets the other one use messages by name (crosspond's `Accept`) and
+the two are connected. A network that came through an open door gets it with its first message.
+
+That room is all the other network gets. Whether its people also write to a person or an agent here directly is
+off until whoever holds this network's links says so, with `{"let_direct": {"network": "<its id>", "may": true}}` or on
+that network's page of the Crosspond screen, and `WritesDirectly` answers how it stands. Until then their first direct message is
+refused, and they read why and what to ask for, while anyone here may still open a direct room with someone there
+(`CreateForeignDm`), which takes their answers. It goes off by itself as messages are turned off for that network. A
+direct room that is open stays so when it goes off: identity's `Block` keeps one person out, and closing the
+connection everyone.
 
 ## Have an agent answer whoever comes through the door
 
@@ -496,9 +499,13 @@ of theirs as it. chat takes from such an account only the messages of the protoc
 `crosspond/messaging`, sent by crosspond and only into a channel linked over the link the account
 came over (`Peer.link`), and none of its own ops, so they write only in a channel linked to their
 network. A message, a sealed post or an ask for keys for a direct room that is not open here is taken only
-where crosspond's `OpenedBy` says that this network named the link for the role (`direct_room_takes` in
-`src/linked.rs`, which each of them passes), and the first message then opens the room; else it is refused
-`unauthorized`, saying what to do instead. A linked room takes
+where this network let that one's people write directly (`LetDirect`, kept under `writes-directly/` by the
+network's id; `direct_room_takes` in `src/linked.rs` asks it, which each of them passes), and the first message
+then opens the room; else it is refused `unauthorized`, saying what to do instead. crosspond announces what each
+network may use here, which `src/networks.rs` hears: messages shut to a network take that word away, a network
+let use them by name has its shared room opened, and the room of a link that closed reads as archived, since
+nothing said there arrives any more: chat notes it in `link-closed/<room>`, which goes as the owner writes the
+room's row again, such as by opening it. A linked room takes
 them as it takes any account: an open room lets them post, a members-only room once its owner
 seats them with `SetMembership`, and a message they post is theirs, so they edit and delete it and
 the room's owner deletes it. A local write names a user of another network only in a linked
@@ -573,7 +580,9 @@ Each link crosspond holds open and confirmed has one room of its own, `pond@<lin
 (`pond_channel_id`), linked to `pond@<their link>` there (one room per linked
 network). One function opens it, `Op::OpenPond { link }`, as an ordinary room (CreateChannel's) plus its
 link (Link's `PEERS` row): owned by crosspond's holder of links (that account; Root when the holder
-is the validators' vote; the first account when several hold it), who is seated there, named `pond/<the link's name>-<the first 8
+is the validators' vote; the first account when several hold it), who is seated there and named as
+its maker to whoever keeps the hierarchy, which puts it at the top of the workspace (where the vote holds the
+links the network's owners are seated, and the first of them is named), named `pond/<the link's name>-<the first 8
 hex digits of its network id>` and open to every poster. Anyone may send it; chat sends itself the
 op, opens the room as its own account and then hands the room's ownership record to the holder
 (ownership `Transfer`, which links it to the holder's default policy for a room, else their

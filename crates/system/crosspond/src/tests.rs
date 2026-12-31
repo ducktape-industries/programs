@@ -26,11 +26,13 @@ use crate::*;
 
 mod acks;
 mod again;
+mod asked;
 mod by_trait;
 mod called;
 mod cards;
 mod carriage;
 mod close;
+mod connect;
 mod decided;
 mod delegation;
 mod deliver;
@@ -267,7 +269,8 @@ impl Program for Roster {
 
     fn query(ctx: &QueryCtx, asked: Self::Query) -> Result<Self::Reply, Error> {
         let programs_role::Query::Program(program) = asked else {
-            panic!("crosspond asks what a program runs: {asked:?}");
+            let why = "this roster says what a program runs and nothing else";
+            return Err(Error::new(code::UNSUPPORTED, why));
         };
         let entry = CODE.get(ctx)?.map(|code| programs_role::Entry {
             program,

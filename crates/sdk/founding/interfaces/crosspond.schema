@@ -41,12 +41,57 @@
       }
     ],
     [
+      "(Vec<String>, Option<String>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "([u8; 32], String)",
+      {
+        "tuple": {
+          "elements": [
+            "[u8; 32]",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
+      "([u8; 32], u64, [u8; 32])",
+      {
+        "tuple": {
+          "elements": [
+            "[u8; 32]",
+            "u64",
+            "[u8; 32]"
+          ]
+        }
+      }
+    ],
+    [
       "(u32, ProgramRoot)",
       {
         "tuple": {
           "elements": [
             "u32",
             "ProgramRoot"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Allows)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Allows"
           ]
         }
       }
@@ -171,6 +216,21 @@
       }
     ],
     [
+      "Allows",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "roles",
+                "Vec<Said>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Anchor",
       {
         "struct": {
@@ -214,6 +274,99 @@
       }
     ],
     [
+      "Answer",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Named",
+              "Answer__Named"
+            ],
+            [
+              1,
+              "Door",
+              "Answer__Door"
+            ],
+            [
+              2,
+              "Declined",
+              "Answer__Declined"
+            ],
+            [
+              255,
+              "Other",
+              "Answer__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Answer__Declined",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Answer__Door",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Answer__Named",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Answer__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Asked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "asked",
+                "u64"
+              ],
+              [
+                "roles",
+                "Vec<String>"
+              ],
+              [
+                "why",
+                "Option<String>"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "approval",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Asking",
       {
         "struct": {
@@ -238,6 +391,25 @@
               [
                 "proof",
                 "StateProof"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Asks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "roles",
+                "Vec<String>"
+              ],
+              [
+                "why",
+                "String"
               ]
             ]
           }
@@ -482,6 +654,25 @@
       }
     ],
     [
+      "Card",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
+                "Number"
+              ],
+              [
+                "whom",
+                "Whom"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Carded",
       {
         "struct": {
@@ -652,6 +843,92 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Connecting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "relays",
+                "Vec<Relay>"
+              ],
+              [
+                "meeting",
+                "Coordinators"
+              ],
+              [
+                "set",
+                "[u8; 16]"
+              ],
+              [
+                "attempt",
+                "u64"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "stage",
+                "Stage"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Connection",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "called",
+                "Option<String>"
+              ],
+              [
+                "link",
+                "Option<u64>"
+              ],
+              [
+                "ours",
+                "Allows"
+              ],
+              [
+                "theirs",
+                "Option<Allows>"
+              ],
+              [
+                "asks",
+                "Option<Asked>"
+              ],
+              [
+                "connecting",
+                "Option<Connecting>"
+              ],
+              [
+                "stuck",
+                "Option<String>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1186,6 +1463,37 @@
       }
     ],
     [
+      "Knock",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "row",
+                "LinkRow"
+              ],
+              [
+                "relays",
+                "Vec<Relay>"
+              ],
+              [
+                "pairing",
+                "([u8; 32], u64, [u8; 32])"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "asks",
+                "Asks"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Later<Vec<RoleKey>>",
       {
         "tuple": {
@@ -1263,6 +1571,25 @@
               [
                 "validators",
                 "Vec<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -1513,6 +1840,18 @@
                 "standing",
                 "Standing"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Number",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
             ]
           }
         }
@@ -1880,11 +2219,94 @@
               "Op__Unpaired"
             ],
             [
+              129,
+              "SetDoor",
+              "Op__SetDoor"
+            ],
+            [
+              130,
+              "ConnectWith",
+              "Op__ConnectWith"
+            ],
+            [
+              131,
+              "Accept",
+              "Op__Accept"
+            ],
+            [
+              132,
+              "Refuse",
+              "Op__Refuse"
+            ],
+            [
+              133,
+              "AskToJoin",
+              "Op__AskToJoin"
+            ],
+            [
+              134,
+              "Founded",
+              "Op__Founded"
+            ],
+            [
+              135,
+              "Declined",
+              "Op__Declined"
+            ],
+            [
+              136,
+              "Unreached",
+              "Op__Unreached"
+            ],
+            [
+              137,
+              "Decline",
+              "Op__Decline"
+            ],
+            [
+              138,
+              "AskOwners",
+              "Op__AskOwners"
+            ],
+            [
+              139,
+              "Voted",
+              "Op__Voted"
+            ],
+            [
+              140,
+              "LookAgain",
+              "Op__LookAgain"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Accept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "roles",
+                "Vec<String>"
+              ],
+              [
+                "asked",
+                "Option<u64>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1901,6 +2323,84 @@
               [
                 "acked",
                 "Acked"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AskOwners",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "asked",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AskToJoin",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "genesis",
+                "u64"
+              ],
+              [
+                "beginning",
+                "Beginning"
+              ],
+              [
+                "links",
+                "Vec<Header>"
+              ],
+              [
+                "header",
+                "Header"
+              ],
+              [
+                "peer",
+                "u64"
+              ],
+              [
+                "opened",
+                "StateProof"
+              ],
+              [
+                "halos",
+                "Vec<Relay>"
+              ],
+              [
+                "halos_proof",
+                "StateProof"
+              ],
+              [
+                "asks",
+                "Asks"
+              ],
+              [
+                "asks_proof",
+                "StateProof"
               ]
             ]
           }
@@ -2076,6 +2576,29 @@
       }
     ],
     [
+      "Op__ConnectWith",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "roles",
+                "Vec<String>"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Decide",
       {
         "struct": {
@@ -2088,6 +2611,52 @@
               [
                 "decision",
                 "Decision"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Decline",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "asked",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Declined",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "header",
+                "Header"
+              ],
+              [
+                "refused",
+                "Vec<u8>"
+              ],
+              [
+                "proof",
+                "StateProof"
               ]
             ]
           }
@@ -2291,6 +2860,49 @@
               [
                 "why",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Founded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "genesis",
+                "u64"
+              ],
+              [
+                "beginning",
+                "Beginning"
+              ],
+              [
+                "links",
+                "Vec<Header>"
+              ],
+              [
+                "header",
+                "Header"
+              ],
+              [
+                "halos",
+                "Vec<Relay>"
+              ],
+              [
+                "halos_proof",
+                "StateProof"
               ]
             ]
           }
@@ -2586,6 +3198,21 @@
       }
     ],
     [
+      "Op__LookAgain",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Meet",
       {
         "struct": {
@@ -2844,6 +3471,21 @@
               [
                 "record",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Refuse",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
               ]
             ]
           }
@@ -3198,6 +3840,21 @@
       }
     ],
     [
+      "Op__SetDoor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "door",
+                "Position"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Settle",
       {
         "struct": {
@@ -3331,6 +3988,29 @@
       }
     ],
     [
+      "Op__Unreached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "attempt",
+                "u64"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Unrecorded",
       {
         "struct": {
@@ -3362,6 +4042,29 @@
               [
                 "role",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Voted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "asked",
+                "u64"
+              ],
+              [
+                "brought",
+                "CallBrought"
               ]
             ]
           }
@@ -3601,6 +4304,46 @@
       }
     ],
     [
+      "Option<Allows>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Allows"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Asked>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Asked"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<BlobId>",
       {
         "enum": {
@@ -3621,6 +4364,26 @@
       }
     ],
     [
+      "Option<Card>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Card"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Carriage>",
       {
         "enum": {
@@ -3635,6 +4398,46 @@
               1,
               "Some",
               "Carriage"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Connecting>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Connecting"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Connection>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Connection"
             ]
           ]
         }
@@ -4232,6 +5035,48 @@
       }
     ],
     [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(Vec<String>, Option<String>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<String>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Parked",
       {
         "struct": {
@@ -4274,6 +5119,66 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Position",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Shut",
+              "Position__Shut"
+            ],
+            [
+              1,
+              "Ask",
+              "Position__Ask"
+            ],
+            [
+              2,
+              "Open",
+              "Position__Open"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Position__Ask",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Position__Open",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "roles",
+                "Vec<String>"
+              ],
+              [
+                "greeting",
+                "Option<Greeting>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Position__Shut",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -4597,8 +5502,75 @@
               50,
               "Unlinked",
               "Query__Unlinked"
+            ],
+            [
+              51,
+              "Position",
+              "Query__Position"
+            ],
+            [
+              52,
+              "Connections",
+              "Query__Connections"
+            ],
+            [
+              53,
+              "Asking",
+              "Query__Asking"
+            ],
+            [
+              54,
+              "KeptOut",
+              "Query__KeptOut"
+            ],
+            [
+              55,
+              "Address",
+              "Query__Address"
+            ],
+            [
+              56,
+              "Usable",
+              "Query__Usable"
+            ],
+            [
+              57,
+              "Connection",
+              "Query__Connection"
+            ],
+            [
+              58,
+              "LinkPreviews",
+              "Query__LinkPreviews"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Address",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Asking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<[u8; 32]>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4664,6 +5636,40 @@
               [
                 "after",
                 "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Connection",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Connections",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<[u8; 32]>"
               ],
               [
                 "limit",
@@ -4818,6 +5824,25 @@
       }
     ],
     [
+      "Query__KeptOut",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<[u8; 32]>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Letters",
       {
         "struct": {
@@ -4842,6 +5867,18 @@
                 "link",
                 "u64"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkPreviews"
             ]
           }
         }
@@ -5115,6 +6152,14 @@
       }
     ],
     [
+      "Query__Position",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Query__Reaching",
       {
         "struct": {
@@ -5369,6 +6414,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__Usable",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -5715,8 +6768,55 @@
               46,
               "Unlinked",
               "Reply__Unlinked"
+            ],
+            [
+              47,
+              "Position",
+              "Reply__Position"
+            ],
+            [
+              48,
+              "Connections",
+              "Reply__Connections"
+            ],
+            [
+              49,
+              "KeptOut",
+              "Reply__KeptOut"
+            ],
+            [
+              50,
+              "Address",
+              "Reply__Address"
+            ],
+            [
+              51,
+              "Usable",
+              "Reply__Usable"
+            ],
+            [
+              52,
+              "Connection",
+              "Reply__Connection"
+            ],
+            [
+              53,
+              "LinkPreviews",
+              "Reply__LinkPreviews"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Address",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<String>"
+            ]
+          }
         }
       }
     ],
@@ -5769,6 +6869,37 @@
               [
                 "next",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Connection",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Connection>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Connections",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "connections",
+                "Vec<Connection>"
+              ],
+              [
+                "next",
+                "Option<[u8; 32]>"
               ]
             ]
           }
@@ -5910,6 +7041,25 @@
       }
     ],
     [
+      "Reply__KeptOut",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "networks",
+                "Vec<([u8; 32], String)>"
+              ],
+              [
+                "next",
+                "Option<[u8; 32]>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Letters",
       {
         "struct": {
@@ -5928,6 +7078,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Link>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<String>)>"
             ]
           }
         }
@@ -6120,6 +7282,18 @@
       }
     ],
     [
+      "Reply__Position",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Position"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Reaching",
       {
         "struct": {
@@ -6254,6 +7428,18 @@
       }
     ],
     [
+      "Reply__Usable",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Usable>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Waiting",
       {
         "struct": {
@@ -6266,6 +7452,33 @@
               [
                 "next",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Request",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "asked",
+                "u64"
+              ],
+              [
+                "roles",
+                "Vec<String>"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "card",
+                "Option<Card>"
               ]
             ]
           }
@@ -6324,6 +7537,10 @@
               ],
               [
                 "Link",
+                "u64"
+              ],
+              [
+                "Founded",
                 "u64"
               ],
               [
@@ -6436,6 +7653,25 @@
       }
     ],
     [
+      "Said",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "answer",
+                "Answer"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Settled",
       {
         "struct": {
@@ -6460,6 +7696,82 @@
               [
                 "result",
                 "Result<Vec<u8>, Refusal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stage",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Finding",
+              "Stage__Finding"
+            ],
+            [
+              1,
+              "Unreached",
+              "Stage__Unreached"
+            ],
+            [
+              2,
+              "Asking",
+              "Stage__Asking"
+            ],
+            [
+              3,
+              "Declined",
+              "Stage__Declined"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Stage__Asking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stage__Declined",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__Finding",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__Unreached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
               ]
             ]
           }
@@ -6963,10 +8275,6 @@
                 "u64"
               ],
               [
-                "ports/",
-                "Vec<u64>"
-              ],
-              [
                 "relays/",
                 "Vec<Relay>"
               ],
@@ -6981,14 +8289,6 @@
               [
                 "opened/",
                 "Opened"
-              ],
-              [
-                "joined-roles/",
-                "Vec<String>"
-              ],
-              [
-                "door",
-                "Option<Door>"
               ],
               [
                 "halos",
@@ -7247,8 +8547,72 @@
                 "EveryLink"
               ],
               [
+                "position",
+                "Position"
+              ],
+              [
+                "allows/",
+                "Allows"
+              ],
+              [
+                "theirs/",
+                "(u64, Allows)"
+              ],
+              [
+                "chosen/",
+                "()"
+              ],
+              [
+                "refused/",
+                "String"
+              ],
+              [
+                "knocks/",
+                "Knock"
+              ],
+              [
+                "requests/",
+                "Request"
+              ],
+              [
+                "next-request",
+                "u64"
+              ],
+              [
+                "line/",
+                "[u8; 32]"
+              ],
+              [
+                "connecting/",
+                "Connecting"
+              ],
+              [
+                "asks/",
+                "Asks"
+              ],
+              [
+                "welcomes/",
+                "Vec<u8>"
+              ],
+              [
+                "closing",
+                "()"
+              ],
+              [
+                "ports/",
+                "Vec<u64>"
+              ],
+              [
                 "takes/",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "joined-roles/",
+                "Vec<String>"
+              ],
+              [
+                "door",
+                "Option<Door>"
               ],
               [
                 "moves/",
@@ -7517,6 +8881,37 @@
       }
     ],
     [
+      "Usable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "says",
+                "String"
+              ],
+              [
+                "one_sided",
+                "bool"
+              ],
+              [
+                "from_all",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Vec<(BlobId, u64)>",
       {
         "sequence": {
@@ -7547,6 +8942,32 @@
       {
         "sequence": {
           "elements": "(String, Vec<u64>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(Vec<String>, Option<String>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<([u8; 32], String)>",
+      {
+        "sequence": {
+          "elements": "([u8; 32], String)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7664,6 +9085,19 @@
       {
         "sequence": {
           "elements": "Carded",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Connection>",
+      {
+        "sequence": {
+          "elements": "Connection",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7829,6 +9263,19 @@
       }
     ],
     [
+      "Vec<Said>",
+      {
+        "sequence": {
+          "elements": "Said",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<StandingRow>",
       {
         "sequence": {
@@ -7846,6 +9293,32 @@
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Usable>",
+      {
+        "sequence": {
+          "elements": "Usable",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<String>>",
+      {
+        "sequence": {
+          "elements": "Vec<String>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7931,6 +9404,10 @@
               [
                 "links closed with no row that says so",
                 "()"
+              ],
+              [
+                "what each network may use, by its id",
+                "()"
               ]
             ]
           }
@@ -8002,6 +9479,46 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Whom",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "People",
+              "Whom__People"
+            ],
+            [
+              1,
+              "Validators",
+              "Whom__Validators"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Whom__People",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Whom__Validators",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -8101,6 +9618,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "[u8; 16]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 16,
+            "start": 16
+          },
+          "length_width": 0
         }
       }
     ],

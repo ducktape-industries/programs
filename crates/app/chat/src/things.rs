@@ -24,7 +24,7 @@ pub(crate) fn thing(
     let Some(room) = path.first() else {
         return Ok(Some(Thing::default()));
     };
-    let Some(channel) = CHANNELS.get(ctx, room)? else {
+    let Some(channel) = crate::state::room(ctx, room)? else {
         return Ok(None);
     };
     let Some(title) = room_title(ctx, reader, room)? else {

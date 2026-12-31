@@ -1,6 +1,6 @@
 //! A working value of each forge-sync op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{BlobId, Carried, Code, Delivery, Op, PageRequest, Query};
+use crate::{BlobId, Carried, Code, Delivery, Op, PageRequest, Query, Shared};
 
 fn code() -> Code {
     Code {
@@ -98,6 +98,35 @@ pub(crate) fn carried() -> Op {
     }
 }
 
+pub(crate) fn share() -> Op {
+    Op::Share {
+        network: [7; 32],
+        repos: Shared::These(vec!["menu-tools".into()]),
+        asked: None,
+    }
+}
+
+pub(crate) fn decline() -> Op {
+    Op::Decline {
+        network: [7; 32],
+        asked: 1,
+    }
+}
+
+pub(crate) fn ask_owners() -> Op {
+    Op::AskOwners {
+        network: [7; 32],
+        asked: 1,
+    }
+}
+
+pub(crate) fn unshared() -> Op {
+    Op::Unshared {
+        link: 3,
+        after: None,
+    }
+}
+
 pub(crate) fn one_mirror() -> Query {
     Query::Mirror {
         local: "harbor-menu-tools".into(),
@@ -112,4 +141,8 @@ pub(crate) fn mirrors() -> Query {
 
 pub(crate) fn pack() -> Query {
     Query::Pack { n: 1 }
+}
+
+pub(crate) fn sharing() -> Query {
+    Query::Sharing { network: [7; 32] }
 }

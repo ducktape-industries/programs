@@ -21,6 +21,8 @@ pub(super) enum Work {
     Request(u64),
     /// The link an introduction is to make.
     Connection(NetworkId),
+    /// The connection with a network, once its people have linked back.
+    Connected(NetworkId),
 }
 
 pub(super) fn starts(ctx: &ExecCtx, work: &Work) -> Result<(), Error> {
@@ -30,6 +32,11 @@ pub(super) fn starts(ctx: &ExecCtx, work: &Work) -> Result<(), Error> {
     }
     CALLED.insert(ctx, &abi::encode(work));
     by.ending(Ending::later(work, None))
+}
+
+/// Work that was done as it was asked for.
+pub(super) fn at_once(ctx: &ExecCtx) -> Result<(), Error> {
+    Unhindered(ctx).ending(Ending::Now)
 }
 
 pub(super) fn ends(ctx: &ExecCtx, work: &Work, outcome: WorkEnd) -> Result<(), Error> {
@@ -251,7 +258,7 @@ pub(super) fn closed(ctx: &ExecCtx, id: LinkId, name: &str, page: u64) -> Result
     Ok(going.len())
 }
 
-fn network(ctx: &QueryCtx) -> Result<String, Error> {
+pub(super) fn network(ctx: &QueryCtx) -> Result<String, Error> {
     let name = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();
     let home = crate::queries::home(ctx)?;
     ducklink::ChainId::of(&name, &home)

@@ -7,8 +7,11 @@ license.workspace = true
 [dependencies]
 forge-sync-contract = { path = "contract" }
 abi = { workspace = true }
+approvals-contract = { path = "../approvals/contract" }
+approvals-trait = { path = "../../traits/approvals" }
 awaits-role = { path = "../../roles/awaits" }
 borsh = { workspace = true }
+crosspond-contract = { path = "../../system/crosspond/contract" }
 crosspond-trait = { path = "../../traits/crosspond" }
 describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
@@ -18,6 +21,7 @@ gitcore = { workspace = true }
 halo-role = { path = "../../roles/halo" }
 halo-queue = { path = "../../lib/halo-queue" }
 identity-role = { path = "../../roles/identity" }
+moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 programs-role = { path = "../../roles/programs" }
 protocol = { path = "../../sdk/protocol" }
@@ -25,3 +29,4 @@ scheduler-role = { path = "../../roles/scheduler" }
 store = { path = "../../sdk/store" }
 subscriber-trait = { path = "../../traits/subscriber" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
+validators-role = { path = "../../roles/validators" }

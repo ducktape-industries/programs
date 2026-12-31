@@ -3,30 +3,46 @@
 //! announced at the link's address, and told each program an earlier build let watch it. The closed
 //! row is proven to the other end, which closes its own end by it. A link closed before its other end
 //! was known is untold until that end is, or its relay answers that it holds none.
-//! `CloseAll` does so to every open link, one a block, booking itself until none is open.
+//! `CloseAll` does so to every open link, one a block, booking itself until none is open and every
+//! list of what a network may use here is forgotten. From its first block none of them counts.
+use std::collections::BTreeSet;
+
 use ::program::{Error, ExecCtx, Reply as Wanted, code, wrong_state};
 use abi::Refusal;
 
 use super::{
-    carriage, link, note_open_links, open_link, over, put_link, put_port, reaching, steward, tell,
-    unowed,
+    allowing, asking, carriage, connecting, link, note_open_links, open_link, open_links, over,
+    put_link, reaching, steward, tell, unowed,
 };
 use crate::state::{
-    AGAIN, ASKED, AWAITED, AWAY, CLOSED, DOOR, HEARING, JOINED, LINKS, LinkRow, OFFERS, OPEN_TO,
-    OPENED, OUTBOX, PORTS, RECORDING, RELAYS, REPEATED, SAID_AWAY, STOOD, UNTOLD, UNWRITTEN,
-    WATCHES, WRITTEN, WRITTEN_AT, WROTE, written_now,
+    AGAIN, ALLOWS, ASKED, AWAITED, CLOSED, CLOSING, HEARING, KNOCKS, LINKS, LinkRow, OFFERS,
+    OPEN_TO, OPENED, OUTBOX, POSITION, RECORDING, RELAYS, REPEATED, REQUESTS, SAID_AWAY, STOOD,
+    UNTOLD, WATCHES, WRITTEN, WRITTEN_AT, WROTE, written_now,
 };
-use crate::{LinkId, MAX_PAGE, Op, Status};
+use crate::{LinkId, MAX_PAGE, Op, Position, Status};
+
+const LISTS_A_BLOCK: usize = 8;
 
 pub(crate) fn close(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     steward(ctx)?;
     let row = link(ctx, id)?;
-    match row.closed {
-        true => end(ctx, id),
-        false => shut(ctx, id, row),
+    if row.closed {
+        return end(ctx, id);
     }
+    let network = row.network;
+    shut(ctx, id, row)?;
+    let is_last = open_links(ctx, network)?.is_empty();
+    if !is_last {
+        return Ok(());
+    }
+    let why = "this network closed the link before the other one had linked back";
+    connecting::give_up(ctx, network, why)?;
+    asking::dropped(ctx, network)?;
+    allowing::forget(ctx, network)
 }
 
+/// The other network closed its end. What this one lets it use stands: its people say so themselves
+/// where they want it no more.
 pub(super) fn closed_there(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     let row = link(ctx, id)?;
     if !row.closed {
@@ -61,21 +77,37 @@ pub(crate) fn unpaired(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     tells_no_more(ctx, id)
 }
 
+const WHY: &str = "this network closes every link it has and makes no new one";
+
 pub(crate) fn close_all(ctx: &ExecCtx) -> Result<(), Error> {
     let goes_on = ctx.sent_by_program(&ctx.env().program)?;
     if !goes_on {
         steward(ctx)?;
-        DOOR.put(ctx, &None);
-        reaching::forget(ctx)?;
+        CLOSING.put(ctx, &());
+        POSITION.put(ctx, &Position::Shut);
+        reaching::forget(ctx, WHY)?;
+        connecting::forget(ctx, WHY)?;
+        let waiting = KNOCKS.all(ctx)?.into_iter().map(|(network, _)| network);
+        let asked = REQUESTS.all(ctx)?.into_iter().map(|(network, _)| network);
+        for network in waiting.chain(asked).collect::<BTreeSet<_>>() {
+            asking::dropped(ctx, network)?;
+        }
     }
     let every_link_noted = note_open_links(ctx, u64::from(MAX_PAGE))?;
     let open = OPEN_TO.batch(ctx, None, 2)?.rows;
     if let Some(((_, id), ())) = open.first() {
         shut(ctx, *id, link(ctx, *id)?)?;
     }
-    let done = every_link_noted && open.len() < 2;
+    let lists = ALLOWS.batch(ctx, None, LISTS_A_BLOCK as u64 + 1)?.rows;
+    for (network, _) in lists.iter().take(LISTS_A_BLOCK) {
+        allowing::forget(ctx, *network)?;
+    }
+    let done = every_link_noted && open.len() < 2 && lists.len() <= LISTS_A_BLOCK;
     match done {
-        true => Ok(()),
+        true => {
+            ctx.delete(CLOSING.key());
+            Ok(())
+        }
         false => super::given::book(ctx, &Op::CloseAll),
     }
 }
@@ -94,10 +126,7 @@ fn forget_letters(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     for (key, _) in WROTE.scan(ctx, WROTE.prefix_of(&id))? {
         WROTE.remove(ctx, &key);
     }
-    for (key, _) in UNWRITTEN.scan(ctx, UNWRITTEN.prefix_of(&id))? {
-        UNWRITTEN.remove(ctx, &key);
-        AWAY.remove(ctx, &key);
-    }
+    carriage::is_written_again(ctx, id)?;
     SAID_AWAY.remove(ctx, &id);
     AGAIN.remove(ctx, &id);
     Ok(())
@@ -165,13 +194,6 @@ pub(crate) fn end(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
         )));
     }
     asks_or_tells(ctx, id, row.peer)?;
-    JOINED.remove(ctx, &id);
-    for (role, from) in PORTS.all(ctx)? {
-        let open: Vec<LinkId> = from.iter().copied().filter(|from| *from != id).collect();
-        if open.len() < from.len() {
-            put_port(ctx, &role, &open);
-        }
-    }
     let page = u64::from(MAX_PAGE);
     let mut most = 0;
     let owed = OUTBOX.scan(ctx, OUTBOX.prefix_of(&id).limit(page))?;

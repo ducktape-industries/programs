@@ -1,6 +1,8 @@
 //! forge-sync-protocol: what crosses a link to the `crosspond/forge-sync` role. A mirroring network
 //! asks what a repository is, reads its refs a page at a time, asks a pack of what one page lacks
-//! under a number of its own (`ask`), is told the pack's parts under it, and says when it is done.
+//! under a number of its own (`ask`), is told the pack's parts under it, and says when it is done. It
+//! asks a pack by the names of refs, since those say which repository it copies: an object's id says
+//! none, for a forge keeps the objects of all its repositories together.
 use abi::carrier::crosspond::LinkId;
 use abi::{BlobId, HashKind};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -59,6 +61,13 @@ pub enum Op {
         repo: String,
         ask: u64,
     } = 6,
+    /// A pack of what these refs stand at as this runs, which the answer says.
+    PackRefs {
+        repo: String,
+        refs: Vec<String>,
+        haves: Vec<String>,
+        ask: u64,
+    } = 7,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -77,6 +86,11 @@ pub enum Answer {
         hash: HashKind,
         head: String,
     } = 3,
+    PackingRefs {
+        n: u64,
+        /// The refs asked for that still stand, each at what the pack holds.
+        refs: Vec<Ref>,
+    } = 4,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -101,10 +115,17 @@ pub struct RepoIs {
     pub head: String,
 }
 
+pub struct PackOf {
+    pub n: u64,
+    pub refs: Vec<Ref>,
+}
+
 /// The messages of the forge-sync protocol: a program that implements each may fill
 /// `crosspond/forge-sync`.
 pub trait ForgeSync {
-    fn repo(ctx: &ExecCtx, peer: &Peer, repo: String) -> Result<RepoIs, Error>;
+    /// None where the program answers for itself, by the `crosspond` trait's `Answer`: it refuses what
+    /// is asked and keeps that it was, which a run that is refused can't.
+    fn repo(ctx: &ExecCtx, peer: &Peer, repo: String) -> Result<Option<RepoIs>, Error>;
     fn refs(
         ctx: &ExecCtx,
         peer: &Peer,
@@ -120,6 +141,14 @@ pub trait ForgeSync {
         haves: Vec<String>,
         ask: u64,
     ) -> Result<u64, Error>;
+    fn pack_refs(
+        ctx: &ExecCtx,
+        peer: &Peer,
+        repo: String,
+        refs: Vec<String>,
+        haves: Vec<String>,
+        ask: u64,
+    ) -> Result<PackOf, Error>;
     fn parts(ctx: &ExecCtx, peer: &Peer, ask: u64, parts: Vec<Code>) -> Result<(), Error>;
     fn unpackable(ctx: &ExecCtx, peer: &Peer, ask: u64, why: String) -> Result<(), Error>;
     fn let_go(ctx: &ExecCtx, peer: &Peer, repo: String, ask: u64) -> Result<(), Error>;
@@ -141,12 +170,19 @@ pub fn take<M: ForgeSync>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, 
         } => M::pack(ctx, peer, repo, wants, haves, ask).map(|n| Answer::Packing { n }),
         Op::Packed { ask, pack } => M::parts(ctx, peer, ask, vec![pack]).map(|()| Answer::Taken),
         Op::Unpackable { ask, why } => M::unpackable(ctx, peer, ask, why).map(|()| Answer::Taken),
-        Op::Repo { repo } => M::repo(ctx, peer, repo).map(|is| Answer::Repo {
-            hash: is.hash,
-            head: is.head,
+        Op::Repo { repo } => M::repo(ctx, peer, repo).map(|is| match is {
+            Some(RepoIs { hash, head }) => Answer::Repo { hash, head },
+            None => Answer::Taken,
         }),
         Op::Parts { ask, parts } => M::parts(ctx, peer, ask, parts).map(|()| Answer::Taken),
         Op::LetGo { repo, ask } => M::let_go(ctx, peer, repo, ask).map(|()| Answer::Taken),
+        Op::PackRefs {
+            repo,
+            refs,
+            haves,
+            ask,
+        } => M::pack_refs(ctx, peer, repo, refs, haves, ask)
+            .map(|PackOf { n, refs }| Answer::PackingRefs { n, refs }),
     }
 }
 

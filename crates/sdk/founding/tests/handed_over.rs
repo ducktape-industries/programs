@@ -37,6 +37,7 @@ fn founded() -> MockChain {
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.seat::<hierarchy::Hierarchy>(hierarchy::PROGRAM);
     chain.seat::<attribution::Attribution>(attribution::PROGRAM);
+    chain.seat::<subscriptions::Subscriptions>(subscriptions::PROGRAM);
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat::<chat::Chat>(chat::PROGRAM);
     chain.seat_awaiting::<forge::Forge>(forge::PROGRAM);

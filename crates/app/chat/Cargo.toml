@@ -10,6 +10,7 @@ deeds-trait = { path = "../../traits/deeds" }
 chat-contract = { path = "contract" }
 scheduler-role = { path = "../../roles/scheduler" }
 programs-role = { path = "../../roles/programs" }
+crosspond-contract = { path = "../../system/crosspond/contract" }
 crosspond-trait = { path = "../../traits/crosspond" }
 identity-role = { path = "../../roles/identity" }
 ownership-role = { path = "../../roles/ownership" }
@@ -55,6 +56,7 @@ conversations = { path = "../conversations" }
 # another program that keeps the conversations of its rooms
 other-messaging = { path = "../../lib/other-messaging" }
 files = { path = "../files" }
+hierarchy = { path = "../hierarchy" }
 identity = { path = "../../system/identity" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }

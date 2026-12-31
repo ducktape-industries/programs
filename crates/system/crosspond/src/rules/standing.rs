@@ -11,7 +11,7 @@ use crate::state::{
 };
 use crate::{Coordinators, LinkId, READS_CHANGES, Relay, Taken};
 
-pub(super) fn moved(ctx: &ExecCtx) {
+pub(crate) fn moved(ctx: &ExecCtx) {
     STANDS.put(ctx, &ctx.env().height);
 }
 

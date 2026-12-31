@@ -109,10 +109,11 @@ fn a_link_whose_other_end_is_not_known_yet_waits_and_other_networks_are_left_as_
     take(&chain, THERE);
     assert_eq!(role_from(&chain, THERE), (None, true));
     assert_eq!(linked_with(&chain, THERE), None);
-    assert_eq!(role_from(&chain, ELSEWHERE), (Some(elsewhere), false));
-    assert_eq!(taken_from(&chain), [elsewhere]);
+    assert_eq!(role_from(&chain, ELSEWHERE), (Some(elsewhere), true));
+    assert_eq!(taken_from(&chain), [elsewhere, waiting]);
     let link = opened(&chain, THERE, Some(THERE_LINK));
-    assert_eq!(taken_from(&chain), [elsewhere, link]);
+    assert_eq!(role_from(&chain, THERE), (Some(link), true));
+    assert_eq!(taken_from(&chain), [elsewhere, waiting, link]);
     assert_eq!(texts(&chain), [format!("welcomed {link}")]);
     stop_taking(&chain);
     assert_eq!(taken_from(&chain), [elsewhere]);
@@ -127,7 +128,7 @@ fn a_link_whose_other_end_is_not_known_yet_waits_and_other_networks_are_left_as_
 }
 
 #[test]
-fn a_port_does_not_shut_what_is_decided_to_be_taken_and_only_that() {
+fn a_port_names_the_networks_of_its_links_and_shuts_each_one_it_leaves_out() {
     let chain = chain();
     let elsewhere = opened(&chain, ELSEWHERE, Some(3));
     let link = open(&chain, &[1, 2, 3, 4]);
@@ -137,15 +138,14 @@ fn a_port_does_not_shut_what_is_decided_to_be_taken_and_only_that() {
         let role = PORT.into();
         vote(&chain, &Op::Port { role, from })
     };
-    let refused = port(vec![elsewhere]).unwrap_err();
-    assert_eq!(refused.code, code::WRONG_STATE);
-    assert!(refused.message.contains("StopTaking"), "{refused:?}");
-    assert_eq!(code_of(port(Vec::new())), code::WRONG_STATE);
-    port(vec![link]).unwrap();
-    assert_eq!(taken_from(&chain), [link]);
-    stop_taking(&chain);
-    assert!(taken_from(&chain).is_empty());
-    open_port(&chain, PORT, vec![link]);
+    assert_eq!(taken_from(&chain), [elsewhere, link]);
+    port(vec![elsewhere]).unwrap();
+    assert_eq!(taken_from(&chain), [elsewhere]);
+    assert_eq!(role_from(&chain, THERE), (None, false));
+    take(&chain, THERE);
+    assert_eq!(taken_from(&chain), [elsewhere, link]);
+    assert_eq!(code_of(port(vec![link + 1])), code::NOT_FOUND);
+    assert_eq!(taken_from(&chain), [elsewhere, link]);
     port(Vec::new()).unwrap();
     assert!(taken_from(&chain).is_empty());
 }

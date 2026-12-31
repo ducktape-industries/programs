@@ -29,6 +29,7 @@ pub fn describe(op: &Op) -> describe::Description {
     let deadline =
         |deadline: &Option<u64>| deadline.map(|time| field("deadline", Value::Time(time)));
     let kind = |kind: &CertificateKind| field("certificate kind", Value::Text(format!("{kind:?}")));
+    let used = |roles: &[String]| Value::List(roles.iter().cloned().map(Value::Text).collect());
     let (title, fields) = match op {
         Op::Open {
             network: id,
@@ -212,6 +213,80 @@ pub fn describe(op: &Op) -> describe::Description {
                 vec![field("roles", Value::List(roles))],
             )
         }
+        Op::SetDoor { door } => {
+            let title = match door {
+                Position::Shut => "Let no network connect that nobody here named",
+                Position::Ask => "Ask somebody here before another network connects",
+                Position::Open { .. } => "Let every network that asks connect",
+            };
+            let roles = match door {
+                Position::Open { roles, .. } => roles.clone(),
+                Position::Shut | Position::Ask => Vec::new(),
+            };
+            let roles: Vec<Value> = roles.into_iter().map(Value::Text).collect();
+            let roles = (!roles.is_empty()).then(|| field("may use", Value::List(roles)));
+            (title.to_owned(), roles.into_iter().collect())
+        }
+        Op::ConnectWith {
+            address,
+            roles,
+            why,
+        } => (
+            "Connect with another network by its address".to_owned(),
+            vec![
+                field("address", Value::Text(address.clone())),
+                field("may use here", used(roles)),
+                field("why", Value::Text(why.clone())),
+            ],
+        ),
+        Op::Accept {
+            network: id, roles, ..
+        } => (
+            "Let another network connect and use apps here".to_owned(),
+            vec![network(id), field("may use here", used(roles))],
+        ),
+        Op::Decline { network: id, .. } => (
+            "Turn down what another network asks for".to_owned(),
+            vec![network(id)],
+        ),
+        Op::Refuse { network: id } => ("Keep a network out".to_owned(), vec![network(id)]),
+        Op::AskToJoin {
+            network: id,
+            name,
+            asks,
+            ..
+        } => (
+            format!("{name} asks to connect, by its own proof"),
+            vec![network(id), field("asks to use", used(&asks.roles))],
+        ),
+        Op::Founded {
+            network: id, name, ..
+        } => (
+            format!("Link to {name}, found by its address"),
+            vec![network(id)],
+        ),
+        Op::Declined { link: id, .. } => (
+            "Keep that another network said no".to_owned(),
+            vec![link(id)],
+        ),
+        Op::Unreached {
+            network: id, why, ..
+        } => (
+            "Keep why another network was not reached".to_owned(),
+            vec![network(id), field("why", Value::Text(why.clone()))],
+        ),
+        Op::AskOwners { network: id, .. } => (
+            "Ask whoever holds this network's links about another network".to_owned(),
+            vec![network(id)],
+        ),
+        Op::Voted { network: id, .. } => (
+            "Take how the vote about another network ended".to_owned(),
+            vec![network(id)],
+        ),
+        Op::LookAgain { network: id } => (
+            "Look for another network once more".to_owned(),
+            vec![network(id)],
+        ),
         Op::Confirm { link: id, peer, .. } => (
             "Confirm a link on its other end's proof".to_owned(),
             vec![link(id), field("its link", Value::count(*peer))],

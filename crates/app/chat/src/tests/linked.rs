@@ -16,6 +16,7 @@ use protocol::{Delivered, Envelope, Protocol as _, Version};
 
 use crate::{Op, PageRequest, Peer, PostPolicy, Principal, Query, Reply, SentWrite};
 
+mod networks;
 mod other_messaging;
 mod put_here;
 mod taken_out;
@@ -56,7 +57,11 @@ fn roles() -> Roles {
 }
 
 fn without_accounts() -> MockChain {
-    let mut chain = MockChain::founded(roles());
+    beside_programs(roles())
+}
+
+fn beside_programs(roles: Roles) -> MockChain {
+    let mut chain = MockChain::founded(roles);
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     let crosspond = chain.seat_awaiting::<crosspond::Crosspond>(crosspond::PROGRAM);
@@ -73,7 +78,10 @@ fn without_accounts() -> MockChain {
 }
 
 fn chain() -> MockChain {
-    let chain = without_accounts();
+    peopled(without_accounts())
+}
+
+fn peopled(chain: MockChain) -> MockChain {
     chain.register(crosspond::PROGRAM, 900);
     chain.register(crate::PROGRAM, 901);
     chain.register(attribution::PROGRAM, 902);
@@ -170,9 +178,29 @@ fn ported(chain: &MockChain, from: Vec<LinkId>) {
 }
 
 fn let_in_by_the_door(chain: &MockChain) {
-    let key = store::Map::<LinkId, Vec<String>>::new("joined-roles/").key(&LINK);
+    let mut list = role::Allows::default();
+    list.say(&messaging_role(), role::Answer::Door);
     let rows = &mut chain.host(crosspond::PROGRAM).borrow_mut().state;
-    rows.insert(key, abi::encode(&vec![messaging_role()]));
+    rows.insert(role::connect::allows_key(&THERE), abi::encode(&list));
+}
+
+fn let_direct(may: bool) -> Op {
+    let network = THERE;
+    Op::LetDirect { network, may }
+}
+
+fn lets_direct(chain: &MockChain, may: bool) {
+    chain
+        .submit(signed(ADA), crate::PROGRAM, &let_direct(may))
+        .unwrap();
+}
+
+fn writes_directly(chain: &MockChain) -> bool {
+    let asked = Query::WritesDirectly { network: THERE };
+    match chain.query(crate::PROGRAM, &asked).unwrap() {
+        Reply::WritesDirectly(may) => may,
+        other => panic!("WritesDirectly answered {other:?}"),
+    }
 }
 
 fn opened_by(chain: &MockChain) -> Option<role::OpenedBy> {
@@ -1046,7 +1074,7 @@ fn a_network_the_door_let_in_has_the_shared_room_and_opens_no_direct_one() {
         for said in [
             "from there yet",
             "the room the two networks share",
-            "Decide",
+            "LetDirect",
         ] {
             assert!(refused.message.contains(said), "{refused:?}");
         }
@@ -1081,14 +1109,18 @@ fn a_direct_room_opened_here_takes_the_answers_of_a_network_the_door_let_in() {
 }
 
 #[test]
-fn a_network_named_for_messaging_opens_direct_rooms_until_its_name_is_taken_off() {
+fn a_network_opens_direct_rooms_while_whoever_holds_the_links_lets_it() {
     let chain = chain();
-    let_in_by_the_door(&chain);
     ported(&chain, vec![LINK]);
     let with_bo = crate::foreign_dm_channel_id(2, 18, LINK);
-    afar(&chain, CHIEF, &from_afar(&with_bo, "c1", "hi Bo")).unwrap();
-    ported(&chain, Vec::new());
-    assert_eq!(opened_by(&chain), Some(role::OpenedBy::Door));
+    let hi = from_afar(&with_bo, "c1", "hi Bo");
+    let named_alone = afar(&chain, CHIEF, &hi);
+    assert_eq!(code_of(named_alone), code::UNAUTHORIZED);
+    let by_another = chain.submit(signed(BO), crate::PROGRAM, &let_direct(true));
+    assert_eq!(code_of(by_another), code::UNAUTHORIZED);
+    lets_direct(&chain, true);
+    afar(&chain, CHIEF, &hi).unwrap();
+    lets_direct(&chain, false);
     afar(&chain, CHIEF, &from_afar(&with_bo, "c2", "still here?")).unwrap();
     assert!(lands_in(&by_id(&chain, &copy_id(LINK, "c2")), &with_bo));
     let with_ada = crate::foreign_dm_channel_id(1, 18, LINK);
@@ -1100,6 +1132,7 @@ fn a_network_named_for_messaging_opens_direct_rooms_until_its_name_is_taken_off(
 fn the_first_write_from_another_network_opens_the_direct_room_here() {
     let chain = chain();
     ported(&chain, vec![LINK]);
+    lets_direct(&chain, true);
     let dm = crate::foreign_dm_channel_id(2, 18, LINK);
     afar(&chain, CHIEF, &from_afar(&dm, "c1", "hi Bo")).unwrap();
     let row = by_id(&chain, &copy_id(LINK, "c1"));
@@ -2087,6 +2120,7 @@ fn two_files_of_one_name_in_one_write_each_land_at_a_path_of_their_own() {
 fn a_file_in_a_direct_room_with_a_user_there_lands_in_that_rooms_files() {
     let chain = chain();
     ported(&chain, vec![LINK]);
+    lets_direct(&chain, true);
     let dm = crate::foreign_dm_channel_id(2, 18, LINK);
     let (block, file) = their_file();
     let chunk = file.chunks[0].clone();

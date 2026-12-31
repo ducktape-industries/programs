@@ -1,24 +1,30 @@
 //! What both sides of a mirror ask of the other programs by role: forge's repositories and refs,
 //! crosspond's links and sends, and forge-sync's own account.
 mod closed;
+pub(crate) mod holders;
 mod mirror;
 mod pack;
+mod sharing;
 
 pub(crate) use closed::closed;
 pub(crate) use mirror::{
     answered, carried, compare, end, mirror, mirrors, parts, replied, repoint, sync, take,
     unpackable, unstage,
 };
-pub(crate) use pack::{begin, built, let_go, pack, part, refs, repo, unbuilt};
+pub(crate) use pack::{begin, built, let_go, pack, pack_refs, part, refs, repo, unbuilt};
+pub(crate) use sharing::{
+    ask_owners, decline, forgotten, hears_its_role, share, sharing, unshared, voted,
+};
 
 use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, not_found, unexpected_reply};
+use abi::NetworkId;
 use crosspond_trait::LinkId;
-use forge_contract::{RefName, Repo};
+use forge_contract::{RefInfo, RefName, Repo};
 use forge_sync_protocol::PAGE;
 use protocol::Protocol;
 use subscriptions_trait::{Hears, subscribe};
 
-const PORT: &str = <forge_sync_protocol::Op as Protocol>::ROLE;
+pub(crate) const PORT: &str = <forge_sync_protocol::Op as Protocol>::ROLE;
 
 fn role(ctx: &QueryCtx, name: &str) -> Result<ProgramId, Error> {
     Ok(ctx.env().role(name)?.clone())
@@ -27,6 +33,13 @@ fn role(ctx: &QueryCtx, name: &str) -> Result<ProgramId, Error> {
 fn own_account(ctx: &QueryCtx) -> Result<AccountNumber, Error> {
     identity_role::account_of(ctx, &ctx.env().program)?
         .ok_or_else(|| not_found("forge-sync holds no account of its own"))
+}
+
+/// The network at a link's other end, open or closed.
+pub(crate) fn network_of(ctx: &QueryCtx, link: LinkId) -> Result<NetworkId, Error> {
+    crosspond_trait::link(ctx, link)?
+        .map(|row| row.network)
+        .ok_or_else(|| not_found(format!("this network has no link {link}")))
 }
 
 fn link_is_open(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
@@ -84,5 +97,16 @@ fn refs_after(
     match ctx.query::<Query, Reply>(&forge, &asked)? {
         Reply::RefsAfter { refs, more, .. } => Ok((refs, more)),
         other => Err(unexpected_reply(&forge, "RefsAfter", &other)),
+    }
+}
+
+/// The refs of these names that stand, in the order asked.
+fn refs_named(ctx: &QueryCtx, repo: String, names: &[String]) -> Result<Vec<RefInfo>, Error> {
+    use forge_contract::{Query, Reply};
+    let forge = role(ctx, forge_contract::ROLE)?;
+    let names = names.iter().map(|name| name.as_bytes().to_vec()).collect();
+    match ctx.query::<Query, Reply>(&forge, &Query::RefsNamed { repo, names })? {
+        Reply::RefsNamed(refs) => Ok(refs),
+        other => Err(unexpected_reply(&forge, "RefsNamed", &other)),
     }
 }

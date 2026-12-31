@@ -12,8 +12,8 @@ use blob::contract::Op as Blobs;
 use borsh::{BorshDeserialize, BorshSerialize};
 use crosspond::Crosspond;
 use crosspond_contract::{
-    Carrying, CertificateKind, EveryLink, Link, LinkId, Op, Place, Query, Relay, Reply, Status,
-    Taken, Version, Way, older,
+    Carrying, CertificateKind, EveryLink, Link, LinkId, Op, Place, Query, Relay, Reply, Stage,
+    Status, Taken, Version, Way, older,
 };
 use crosspond_rig::{Clocked, Context, Network, Runner as _, Writes, seat_keys};
 use program::awaiting::{Step, Suspended, resume, start};
@@ -21,6 +21,7 @@ use program::{
     Blob, Called, Cause, Error, ExecCtx, Kept, MockChain, MockHost, Origin, Program, QueryCtx,
     Roles, Scheme, Ticket, code,
 };
+use programs_role::mock::{ROSTERED, Rostered};
 
 use crate::wire::{Ask, Frames, Letter, Meta, Told};
 
@@ -125,6 +126,13 @@ fn seated(id: NetworkId, seeds: &[u64]) -> MockChain {
     crosspond.borrow_mut().verifier = Some(Box::new(verify));
     chain.seat::<Board>(BOARD);
     chain.seat::<crosspond_rig::halo::Halo>(role::HALO);
+    chain.seat::<Rostered>(role::PROGRAMS);
+    let says_nothing = Blob {
+        kind: "program".into(),
+        body: program::section::MODULE.to_vec(),
+    };
+    let roster = chain.host(role::PROGRAMS);
+    roster.borrow_mut().blobs.insert(ROSTERED, says_nothing);
     let genesis = valset::Genesis {
         validators: (seat_keys(seeds).into_iter())
             .map(|key| valset::Member {
@@ -328,20 +336,50 @@ impl Side {
 
     /// As the other end's `meeting` proves it here.
     fn hears_where_the_other_end_meets(&self, over: LinkId) {
-        let at = "coordinator.example:9100".to_owned();
-        let meeting = halo::Coordinators {
-            list: vec![halo::Coordinator {
-                key: vec![9; 32],
-                at,
-            }],
-            ..halo::Coordinators::default()
-        };
         let meets = store::Map::<LinkId, halo::Coordinators>::new("meets/").key(&over);
+        self.keeps_row(meets, &meets_at());
+    }
+
+    fn keeps_row(&self, key: Vec<u8>, row: &impl BorshSerialize) {
         let crosspond = self.chain.host(CROSSPOND);
-        crosspond
-            .borrow_mut()
-            .state
-            .insert(meets, abi::encode(&meeting));
+        crosspond.borrow_mut().state.insert(key, abi::encode(row));
+    }
+
+    /// As one founded with crosspond: it proves to a stranger what its genesis was.
+    fn knows_its_genesis(&self) {
+        let genesis = crosspond::Genesis {
+            name: self.name.into(),
+            time: 1,
+            epoch_length: Some(EPOCH_LENGTH),
+        };
+        self.keeps_row(store::Item::<()>::new("genesis").key(), &genesis);
+    }
+
+    fn address(&self) -> String {
+        match self.ask(&Query::Address) {
+            Reply::Address(Some(address)) => address,
+            other => panic!("{} has no address: {other:?}", self.name),
+        }
+    }
+
+    fn connects(&self, address: String) {
+        self.vote(&Op::ConnectWith {
+            address,
+            roles: vec![PACKS.into()],
+            why: "We carry packs.".into(),
+        });
+    }
+
+    fn connection(&self, network: NetworkId) -> crosspond_contract::Connection {
+        match self.ask(&Query::Connection { network }) {
+            Reply::Connection(Some(connection)) => *connection,
+            other => panic!("{} knows no such network: {other:?}", self.name),
+        }
+    }
+
+    fn stage(&self, network: NetworkId) -> Option<Stage> {
+        let connecting = self.connection(network).connecting;
+        connecting.map(|connecting| connecting.stage)
     }
 
     fn reads_only(&self, known: Version) {
@@ -605,6 +643,16 @@ fn relay(key: &[u8]) -> Relay {
     Relay {
         key: key.to_vec(),
         at: "relay.example:9100".into(),
+    }
+}
+
+fn meets_at() -> halo::Coordinators {
+    halo::Coordinators {
+        list: vec![halo::Coordinator {
+            key: vec![9; 32],
+            at: "coordinator.example:9100".into(),
+        }],
+        ..halo::Coordinators::default()
     }
 }
 
@@ -2112,7 +2160,7 @@ fn a_link_whose_letters_reach_no_relay_says_so_until_one_is_reached() {
         rig.close(HERE).await;
         rig.head(HERE).await;
         let refused = rig.sides[HERE].link(LINK).refused;
-        assert!(refused.is_some_and(|why| why.contains("no relay of the linked network")));
+        assert!(refused.is_some_and(|why| why.contains("none of its computers answered")));
         assert_eq!(rig.sides[HERE].stuck(LINK), Some(Way::Writing));
         assert!(rig.failed.is_empty(), "{:?}", rig.failed);
         rig.sides[THERE].key = there;
@@ -2153,6 +2201,109 @@ fn a_network_is_away_only_where_one_it_meets_at_says_so_of_each_of_its_relays() 
         rig.beats(6).await;
         assert_eq!(rig.sides[FAR].posts(), ["to nobody yet"]);
         assert_eq!(rig.sides[HERE].link(over).refused, None);
+    });
+}
+
+const FAR: usize = 2;
+
+/// A third network, which no link joins with the first and which knows as little of it.
+fn apart(test: impl AsyncFnOnce(Rig)) {
+    Clocked::default().start(|context| async move {
+        let mut rig = Rig::linked(&context).await;
+        rig.found(&context, "far", 3).await;
+        for side in &rig.sides {
+            side.knows_its_genesis();
+        }
+        rig.settles().await;
+        test(rig).await;
+    });
+}
+
+fn looks(rig: &Rig, from: usize) -> usize {
+    let looked = |run: &&Run| run.side == HERE && run.follow == Some(crate::follows::SOUGHT);
+    rig.runs[from..].iter().filter(looked).count()
+}
+
+#[test]
+fn two_networks_given_each_others_address_meet_though_the_first_looks_reach_nobody() {
+    apart(async |mut rig: Rig| {
+        let far = rig.sides[FAR].id;
+        let here = rig.sides[HERE].key.clone();
+        rig.cut.insert(here);
+        let address = rig.sides[FAR].address();
+        rig.sides[HERE].connects(address);
+        rig.beats(3).await;
+        assert_eq!(rig.sides[HERE].stage(far), Some(Stage::Finding));
+        assert!(rig.failed.is_empty(), "{:?}", rig.failed);
+        rig.cut.clear();
+        rig.beats(3).await;
+        let found = rig.sides[HERE].stage(far);
+        assert!(matches!(found, Some(Stage::Asking { .. })), "{found:?}");
+        let address = rig.sides[HERE].address();
+        rig.sides[FAR].connects(address);
+        rig.beats(6).await;
+        rig.round().await;
+        rig.beats(6).await;
+        for (side, other) in [(HERE, FAR), (FAR, HERE)] {
+            let connected = rig.sides[side].connection(rig.sides[other].id);
+            assert!(connected.link.is_some(), "{connected:?}");
+            assert_eq!((connected.connecting, connected.stuck), (None, None));
+        }
+    });
+}
+
+#[test]
+fn a_network_no_computer_of_which_answers_is_looked_for_a_while_and_then_only_when_asked() {
+    apart(async |mut rig: Rig| {
+        let far = rig.sides[FAR].id;
+        let here = rig.sides[HERE].key.clone();
+        rig.cut.insert(here);
+        let address = rig.sides[FAR].address();
+        rig.sides[HERE].connects(address);
+        rig.beats(3).await;
+        assert_eq!(rig.sides[HERE].stage(far), Some(Stage::Finding));
+        rig.rounds(2).await;
+        rig.beats(2).await;
+        let at = "relay.example:9100: no node answers at that key";
+        let why = format!("none of its computers answered: {at}");
+        assert_eq!(rig.sides[HERE].stage(far), Some(Stage::Unreached { why }));
+        let started = rig.runs.len();
+        rig.beats(3).await;
+        assert_eq!(looks(&rig, started), 0);
+        rig.cut.clear();
+        rig.sides[HERE].vote(&Op::LookAgain { network: far });
+        rig.beats(3).await;
+        let found = rig.sides[HERE].stage(far);
+        assert!(matches!(found, Some(Stage::Asking { .. })), "{found:?}");
+    });
+}
+
+#[test]
+fn a_network_whose_computers_are_all_off_or_are_anothers_is_given_up_at_the_first_look() {
+    apart(async |mut rig: Rig| {
+        let far = rig.sides[FAR].id;
+        let ends = |rig: &Rig, why: &str| {
+            let why = why.to_owned();
+            assert_eq!(rig.sides[HERE].stage(far), Some(Stage::Unreached { why }));
+        };
+        let meeting = store::Item::<()>::new("meeting").key();
+        rig.sides[FAR].keeps_row(meeting, &meets_at());
+        let key = rig.sides[FAR].key.clone();
+        rig.away.insert(key);
+        let address = rig.sides[FAR].address();
+        rig.sides[HERE].connects(address);
+        rig.beats(2).await;
+        ends(&rig, "none of its computers is on right now");
+
+        let another = rig.sides[THERE].key.clone();
+        rig.sides[FAR].keeps_row(crosspond_contract::halos_key(), &vec![relay(&another)]);
+        let address = rig.sides[FAR].address();
+        rig.sides[HERE].connects(address);
+        rig.beats(2).await;
+        ends(
+            &rig,
+            "the computer at that address speaks for another network",
+        );
     });
 }
 

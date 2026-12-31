@@ -1,7 +1,11 @@
 //! crosspond's founding params from founding.toml's epoch length and the links and offers of the
 //! anchors file its publisher names (`make wasm-founding ANCHORS=FILE`): what a network founded
 //! from the bundle joins at once, and what it may join later. With no file it is told of nobody.
-use crosspond::{Anchor, CertificateKind, Founding, Relay};
+//! Whoever wants to connect with it later asks, and one of its people says yes or no: a network that
+//! has just begun knows nobody yet, and what another copied of it before anyone looked can't be taken
+//! back.
+use abi::open::Later;
+use crosspond::{Anchor, CertificateKind, Founding, Position, Relay};
 use toml::{Table, Value};
 
 use crate::Result;
@@ -25,6 +29,7 @@ pub fn founding(founding: &str, anchors: &str) -> Result<Founding> {
         epoch_length,
         links,
         offered,
+        door: Later(Some(Position::Ask)),
     })
 }
 
@@ -124,6 +129,7 @@ at = "halo.example.org:9100"
         assert_eq!(packed.epoch_length, Some(64));
         assert!(packed.links.is_empty());
         assert!(packed.offered.is_empty());
+        assert_eq!(packed.door, Later(Some(Position::Ask)));
         let stated = crate::schema::requires(crosspond::PROGRAM).unwrap();
         let halo = stated.halo.unwrap();
         assert!(!halo.grants.contains(&halo::Capability::Http));

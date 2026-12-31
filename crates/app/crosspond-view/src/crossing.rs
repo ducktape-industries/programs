@@ -1,52 +1,16 @@
-//! What the links page draws: the links listed, the open link's figures, queue and receipts, the
-//! links by port, who manages links, and the packet opened from the queue. It only reads.
-use std::collections::BTreeMap;
-
-use crosspond_contract::{Holder, Link, Listed, NetworkId, Receipt, Status};
-use view::accounts::{Names, Principal};
-use view::design::{self, Figure, Ladder, Tone};
+//! What is on its way over one link: its figures, why its letters don't get through, the packets this
+//! network owes over it, the receipts it keeps of what came, and a packet opened from the queue. It only
+//! reads.
+use crosspond_contract::{Link, Receipt, Status};
+use view::design::{self, Ladder, Tone};
 use view::host::Error;
 use view::prelude::*;
-use view::{Div, Paged, Stateful};
+use view::{Div, Stateful};
 
-use crate::Links;
 use crate::link::{OpenLink, OpenPacket};
+use crate::{Links, words};
 
 const QUEUE_SHOWN: usize = 4;
-
-fn hex(network: &NetworkId) -> String {
-    network.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-fn short(network: &NetworkId) -> String {
-    let hex = hex(network);
-    format!("{}…{}", &hex[..4], &hex[hex.len() - 4..])
-}
-
-fn count(links: &Paged<Listed, Links>) -> String {
-    let read = links.rows().len() as u64;
-    match links.goes_on() {
-        true => say!(over_read, read),
-        false => design::grouped(read),
-    }
-}
-
-fn holder_words(holder: &Reread<Holder>, names: &Names) -> Option<String> {
-    let Some(held_by) = holder.ready() else {
-        return holder.failed().map(|_| say!(not_read).into());
-    };
-    Some(match held_by {
-        Holder::Account(number) => match names.name(&Principal::Account(*number)) {
-            Some(name) => say!(name_account_number, name, number),
-            None => say!(account_number, number),
-        },
-        Holder::Accounts(numbers) => {
-            let numbers: Vec<String> = numbers.iter().map(|n| say!(account_n, n)).collect();
-            say!(any_of_numbers, numbers = numbers.join(", "))
-        }
-        Holder::Vote => say!(validators_vote).into(),
-    })
-}
 
 fn unread(what: &str, refusal: &Error) -> String {
     say!(
@@ -60,7 +24,7 @@ fn reads(what: &str) -> String {
     say!(reading_what, what)
 }
 
-fn uncounted<T>(figure: Figure, what: &str, slot: &Reread<T>) -> Figure {
+fn uncounted<T>(figure: design::Figure, what: &str, slot: &Reread<T>) -> design::Figure {
     match slot.failed() {
         Some(refusal) => figure.note(unread(what, refusal)),
         None => figure.note_to_come(reads(what)),
@@ -75,21 +39,13 @@ fn unread_line<T>(
     cx: &mut Context<Links>,
 ) -> Stateful<Div> {
     if let Some(refusal) = slot.failed() {
-        return refused(id, unread(what, refusal), ladder, theme, cx);
+        let again = cx.listener(|view: &mut Links, _: &ClickEvent, _, cx| {
+            view.in_open(cx, OpenLink::read);
+        });
+        return design::refused(id, unread(what, refusal), ladder, theme, again);
     }
     let facts = design::coming(id, reads(what), ladder, theme);
     facts.facts(design::placeholder::ROWS).build()
-}
-
-fn refused(
-    id: &'static str,
-    words: String,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Links>,
-) -> Stateful<Div> {
-    let retry = cx.listener(|view: &mut Links, _: &ClickEvent, _, cx| view.read(cx));
-    design::refused(id, words, ladder, theme, retry)
 }
 
 pub(crate) fn packet_key(seq: u64) -> ElementId {
@@ -160,139 +116,26 @@ fn head(
     design::section_head(id, title, ladder, theme).child(aside)
 }
 
+/// Everything on its way over the link `open`, to the network called `name`.
 pub(crate) fn page(
     view: &Links,
+    open: &OpenLink,
+    name: Option<String>,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Links>,
 ) -> Stateful<Div> {
-    let root = div()
-        .id("crosspond-page")
+    let name = name.unwrap_or_else(|| say!(link_link, link = open.link));
+    div()
+        .id("crosspond-way-rows")
         .flex()
         .flex_col()
         .flex_1()
-        .min_h(px(0.))
-        .overflow_y_scroll();
-    let refusal = view.links.as_ref().and_then(|links| links.failed());
-    if let Some(refusal) = refusal {
-        let words = say!(
-            crosspond_did_not_read_message,
-            message = design::sentence(refusal)
-        );
-        return root.child(refused("crosspond", words, ladder, theme, cx));
-    }
-    let read = view.links.as_ref().filter(|links| !links.is_loading());
-    let Some(links) = read else {
-        let links = design::coming("crosspond-reading", say!(reading_links), ladder, theme);
-        let links = links.rows(design::Lead::Icon, design::placeholder::PAGE);
-        return root.child(links.build());
-    };
-    let mut page = root.child(links_listed(view, links, ladder, theme, cx));
-    if let Some(open) = &view.open {
-        let open = open.get();
-        let name = name_of(links, &open);
-        page = page
-            .children(row_of(view, &open, ladder, theme, cx))
-            .child(queue(&open, view.tip_time, ladder, theme, cx))
-            .child(receipts(&open, name, ladder, theme, cx));
-    }
-    page.children(links_by_port(links, ladder, theme))
-        .child(holder(view, ladder, theme))
-}
-
-fn name_of(links: &Paged<Listed, Links>, open: &OpenLink) -> String {
-    let listed = links.rows().iter().find(|listed| listed.link == open.link);
-    listed.map_or_else(
-        || say!(link_link, link = open.link),
-        |listed| listed.name.clone(),
-    )
-}
-
-fn links_listed(
-    view: &Links,
-    links: &Paged<Listed, Links>,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Links>,
-) -> Div {
-    let mut listed = section(head(
-        ("crosspond-links-head", say!(links_heading)),
-        count(links),
-        ladder,
-        theme,
-    ));
-    if links.rows().is_empty() {
-        listed = listed.child(none(say!(no_link_to_another_network), theme));
-    }
-    let open = view.open_link();
-    for (at, link) in links.rows().iter().enumerate() {
-        let id = link.link;
-        let is_open = open == Some(id);
-        let (state, tone) = match link.closed {
-            true => (say!(closed), Tone::Quiet),
-            false => (say!(open), Tone::Good),
-        };
-        let network = short(&link.network);
-        let letters = design::spelled(&network);
-        let (caption, says) = match &link.refused {
-            Some(refused) => (
-                format!("{network} · {refused}"),
-                say!(state_letters_do_not_get, state, refused, letters),
-            ),
-            None => (network, say!(state_network_letters, state, letters)),
-        };
-        let pick =
-            cx.listener(move |view: &mut Links, _: &ClickEvent, _, cx| view.pick_link(id, cx));
-        let row = design::row(
-            ElementId::Name(format!("crosspond-link-{at}").into()),
-            ladder,
-            theme,
-        )
-        .min_h(ladder.row_tall)
-        .when(is_open, |row| row.bg(theme.accent_soft))
-        .child(
-            design::row_words(design::row_title(link.name.clone(), ladder, theme))
-                .child(crate::ui::caption(caption, ladder, theme)),
-        )
-        .child(design::status(
-            ElementId::Name(format!("crosspond-link-{at}-state").into()),
-            state,
-            tone,
-            theme,
-        ));
-        listed = listed.child(
-            design::pressed(row, ladder)
-                .role(Role::Button)
-                .aria_label(say!(open_link_to_name, name = link.name))
-                .aria_description(says)
-                .aria_toggled(is_open.into())
-                .focusable()
-                .on_click(pick),
-        );
-    }
-    if !links.goes_on() {
-        return listed;
-    }
-    let words = match links.refused() {
-        Some(refusal) => say!(more_links_did_not_read, message = design::sentence(refusal)),
-        None => say!(more_links).into(),
-    };
-    let reads = links.is_reading_more();
-    let reads = reads.then(|| design::spinner("reading", say!(reading_links), theme));
-    let says = words.clone();
-    let more = cx.listener(|view: &mut Links, _: &ClickEvent, _, cx| view.more_links(cx));
-    let row = design::row("crosspond-links-more", ladder, theme)
-        .child(design::row_words(design::row_title(words, ladder, theme)))
-        .children(reads)
-        .child(design::chevron(ladder, theme));
-    listed.child(
-        design::pressed(row, ladder)
-            .role(Role::Button)
-            .aria_label(say!(show_more_links))
-            .aria_description(says)
-            .focusable()
-            .on_click(more),
-    )
+        .min_h_0()
+        .overflow_y_scroll()
+        .children(row_of(view, open, ladder, theme, cx))
+        .child(queue(open, view.tip_time, ladder, theme, cx))
+        .child(receipts(open, name, ladder, theme, cx))
 }
 
 fn row_of(
@@ -316,9 +159,9 @@ fn row_of(
 }
 
 fn network(view: &Links, link: &Link, ladder: &Ladder, theme: &Theme, cx: &Context<Links>) -> Div {
-    let whole = hex(&link.network);
+    let whole = abi::hex(&link.network);
     let id = design::value_to_copy("crosspond-network", say!(networks_id), whole, ladder, theme)
-        .shown(short(&link.network))
+        .shown(words::short(&link.network))
         .mono()
         .copies(&view.answers, |view| &mut view.answers, cx);
     div()
@@ -371,16 +214,18 @@ fn figures(open: &OpenLink, link: &Link, ladder: &Ladder, theme: &Theme) -> Div 
         next_out,
         next_in,
     ];
-    crate::ui::figures(cells, ladder, theme)
+    let cells = cells.into_iter().map(IntoElement::into_any_element);
+    let figures = design::figures(cells.collect(), ladder);
+    design::section(theme).child(figures)
 }
 
 fn not_through(refused: &str, ladder: &Ladder, theme: &Theme) -> Div {
-    let words = design::row_words(crate::ui::title(
+    let words = design::row_words(design::row_title(
         say!(letters_do_not_get_through, refused),
         ladder,
         theme,
     ))
-    .child(crate::ui::caption(
+    .child(design::row_caption(
         say!(what_last_attempt_answered),
         ladder,
         theme,
@@ -436,20 +281,10 @@ fn queue(
         (true, false) => QUEUE_SHOWN.min(owed.rows.len()),
         _ => owed.rows.len(),
     };
-    let beside = (open.packet.as_ref()).map(|open| open.get().packet.seq);
-    let is_beside = !design::one_page(crate::ui::PACKET, cx);
     for packet in &owed.rows[..shown] {
         let seq = packet.seq;
-        let is_open = beside == Some(seq);
-        let open = cx.listener(move |view: &mut Links, _: &ClickEvent, window, cx| {
+        let open = crate::ui::clicked(cx, move |view, cx| {
             view.in_open(cx, |open, cx| open.open_packet(seq, cx));
-            let way_out = match design::one_page(crate::ui::PACKET, cx) {
-                true => "crosspond-over-back",
-                false => "crosspond-packet-close",
-            };
-            if !window.touch() {
-                window.focus(way_out);
-            }
         });
         let sent = design::clock(packet.sent);
         let says = say!(
@@ -461,14 +296,13 @@ fn queue(
         );
         let row = design::row(packet_key(seq), ladder, theme)
             .min_h(ladder.row_tall)
-            .when(is_open, |row| row.bg(theme.accent_soft))
             .child(
                 design::row_words(design::row_title(
                     format!("{seq} · {} · {}", packet.name, packet.port),
                     ladder,
                     theme,
                 ))
-                .child(crate::ui::caption(
+                .child(design::row_caption(
                     say!(sent_at_sent_account_from, sent, from = packet.from),
                     ladder,
                     theme,
@@ -480,7 +314,6 @@ fn queue(
                 .role(Role::Button)
                 .aria_label(say!(open_packet_seq, seq))
                 .aria_description(says)
-                .when(is_beside, |row| row.aria_toggled(is_open.into()))
                 .focusable()
                 .on_click(open),
         );
@@ -568,63 +401,8 @@ fn receipts(
     receipts.child(none(caption, theme).pt(design::space::SM))
 }
 
-fn links_by_port(links: &Paged<Listed, Links>, ladder: &Ladder, theme: &Theme) -> Option<Div> {
-    let mut names: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for link in links.rows() {
-        for role in &link.roles {
-            names.entry(role).or_default().push(&link.name);
-        }
-    }
-    if names.is_empty() {
-        return None;
-    }
-    let title = design::section_head("crosspond-ports-head", say!(links_by_port), ladder, theme);
-    let mut ports = section(title.when(links.goes_on(), |title| {
-        title.child(say!(first_links_only, read = links.rows().len()))
-    }));
-    for (role, links) in names {
-        let id = ElementId::Name(format!("crosspond-port-{role}").into());
-        let port = design::row_words(design::row_title(role.to_owned(), ladder, theme));
-        let from = crate::ui::caption(links.join(", "), ladder, theme);
-        let row = design::row(id, ladder, theme);
-        ports = ports.child(match ladder.touch {
-            true => row.child(port.child(from)),
-            false => row.child(port).child(from),
-        });
-    }
-    Some(ports)
-}
-
-fn holder(view: &Links, ladder: &Ladder, theme: &Theme) -> Div {
-    let value = div()
-        .px(design::space::BLOCK)
-        .pb(design::space::LG)
-        .text_type(ladder.body)
-        .text_color(theme.foreground);
-    let value = match holder_words(&view.holder, view.accounts.names()) {
-        Some(held_by) => value.child(held_by),
-        None => value.child(design::reading(
-            "crosspond-holder-reading",
-            say!(reading_holder),
-            theme,
-        )),
-    };
-    section(design::section_head(
-        "crosspond-holder",
-        say!(link_management),
-        ladder,
-        theme,
-    ))
-    .child(value)
-}
-
-pub(crate) fn packet(
-    open: &OpenPacket,
-    is_beside: bool,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Links>,
-) -> (String, Stateful<Div>) {
+/// A packet, under its title.
+pub(crate) fn packet(open: &OpenPacket, ladder: &Ladder, theme: &Theme) -> (String, Stateful<Div>) {
     let packet = &open.packet;
     let word = "crosspond-packet-status-word";
     let stands = |(status, tone): (String, Tone)| {
@@ -653,39 +431,13 @@ pub(crate) fn packet(
         )
     };
     let title = say!(packet_seq, seq = packet.seq);
-    let head = is_beside.then(|| {
-        let opener = packet_key(packet.seq);
-        let close = cx.listener(move |view: &mut Links, _: &ClickEvent, window, cx| {
-            view.in_open(cx, OpenLink::close_packet);
-            window.focus(opener.clone());
-        });
-        let named = design::row_title(title.clone(), ladder, theme)
-            .id("crosspond-packet-title")
-            .role(Role::Heading)
-            .aria_level(2);
-        div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_between()
-            .gap(design::space::SM)
-            .px(design::space::BLOCK)
-            .py(design::space::SM)
-            .border_b_1()
-            .border_color(theme.border)
-            .child(named)
-            .child(
-                design::button("crosspond-packet-close", say!(close), ladder, theme, close)
-                    .named(say!(close_packet_seq, seq = packet.seq))
-                    .small(),
-            )
-    });
     let drawn = div()
         .id("crosspond-packet")
         .flex()
         .flex_col()
+        .flex_1()
+        .min_h_0()
         .overflow_y_scroll()
-        .children(head)
         .child(fact(
             "crosspond-packet-sender",
             say!(sender),

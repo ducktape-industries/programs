@@ -1,28 +1,46 @@
 //! What crosspond announces at the subscriptions role: at a link's own address, that its other end is
-//! known, so packets go over it from now on, and that it closed for good; and at each packet's, how it
+//! known, so packets go over it from now on, and that it closed for good; at another network's, that a
+//! role opened to it here or shut, however it did; and at each packet's, how it
 //! goes, and that it waits because every computer there is away. Each goes in a run of its own in the
 //! next block, so nobody who hears of it can undo it.
 use ::program::ExecCtx;
+use crosspond_contract::lets::{LET_KIND, Let, network_at};
 use crosspond_trait::{CLOSED_KIND, Known, LINKED_KIND, announced_at};
 use scheduler_role::run_apart;
 use subscriptions_trait::{Announced, Went, announcement};
 
 use crate::rules::ends::refused_there;
-use crate::{AWAY_KIND, LinkId, MAX_PAGE, NetworkId, Status};
+use crate::{AWAY_KIND, LinkId, MAX_PAGE, NetworkId, OpenedBy, Status};
 
 pub(crate) fn linked(ctx: &ExecCtx, link: LinkId, network: NetworkId) {
     let text = format!("link {link} is confirmed: packets go over it both ways");
     let event = abi::encode(&Known { link, network });
-    announce(ctx, link, LINKED_KIND, text, event);
+    let address = announced_at(&ctx.env().program, link);
+    announce(ctx, address, LINKED_KIND, text, event);
 }
 
 pub(crate) fn closed(ctx: &ExecCtx, link: LinkId, name: &str) {
     let text = format!("The link to {name} closed");
-    announce(ctx, link, CLOSED_KIND, text, abi::encode(&link));
+    let address = announced_at(&ctx.env().program, link);
+    announce(ctx, address, CLOSED_KIND, text, abi::encode(&link));
 }
 
-fn announce(ctx: &ExecCtx, link: LinkId, kind: &str, text: String, event: Vec<u8>) {
-    let address = announced_at(&ctx.env().program, link);
+/// A role came to be open to a network, came to be so by another word, or was shut to it.
+pub(crate) fn lets(ctx: &ExecCtx, network: NetworkId, role: &str, by: Option<OpenedBy>) {
+    let text = match by {
+        Some(_) => format!("this network lets another use {role}"),
+        None => format!("this network lets another use {role} no more"),
+    };
+    let event = abi::encode(&Let {
+        network,
+        role: role.to_owned(),
+        by,
+    });
+    let address = network_at(&ctx.env().program, &network);
+    announce(ctx, address, LET_KIND, text, event);
+}
+
+fn announce(ctx: &ExecCtx, address: Option<String>, kind: &str, text: String, event: Vec<u8>) {
     let announced = Announced {
         addresses: address.into_iter().collect(),
         kind: kind.to_owned(),

@@ -54,3 +54,7 @@ only `014` loses nothing by it.
 only `015` loses nothing by it.
 `017` is `016` with `Op::Unpaired`, which a network runs only for itself: a link whose ends both know
 only `016` loses nothing by it.
+`018` is `017` with the ops by which a network says who may connect and what each may use, `Op::SetDoor`
+to `Op::Voted`, which it runs only for itself but for one: `Op::AskToJoin`, which a relay sends on the
+stream that asks a network to join and no letter carries. A link whose ends both know only `017` loses
+nothing by them.

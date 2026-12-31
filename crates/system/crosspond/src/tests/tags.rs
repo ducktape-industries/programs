@@ -74,6 +74,18 @@ const LIVE_OPS: &[(&str, i64)] = &[
     ("OpenDoor", 70),
     ("OpenLike", 71),
     ("Unpaired", 128),
+    ("SetDoor", 129),
+    ("ConnectWith", 130),
+    ("Accept", 131),
+    ("Refuse", 132),
+    ("AskToJoin", 133),
+    ("Founded", 134),
+    ("Declined", 135),
+    ("Unreached", 136),
+    ("Decline", 137),
+    ("AskOwners", 138),
+    ("Voted", 139),
+    ("LookAgain", 140),
     ("ByTrait", 255),
 ];
 
@@ -127,6 +139,14 @@ const LIVE_QUERIES: &[(&str, i64)] = &[
     ("RoleFrom", 48),
     ("LinkedWith", 49),
     ("Unlinked", 50),
+    ("Position", 51),
+    ("Connections", 52),
+    ("Asking", 53),
+    ("KeptOut", 54),
+    ("Address", 55),
+    ("Usable", 56),
+    ("Connection", 57),
+    ("LinkPreviews", 58),
 ];
 
 const RETIRED_QUERIES: [i64; 4] = [1, 5, 6, 10];
@@ -171,6 +191,13 @@ const LIVE_REPLIES: &[(&str, i64)] = &[
     ("RoleFrom", 44),
     ("LinkedWith", 45),
     ("Unlinked", 46),
+    ("Position", 47),
+    ("Connections", 48),
+    ("KeptOut", 49),
+    ("Address", 50),
+    ("Usable", 51),
+    ("Connection", 52),
+    ("LinkPreviews", 53),
 ];
 
 fn tags_of(declaration: &str) -> Vec<(String, i64)> {

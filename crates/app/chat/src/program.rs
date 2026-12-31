@@ -56,6 +56,7 @@ impl Program for Chat {
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         crate::sealing::register(ctx)?;
         moves::land(ctx, crate::upgrade::ASKS, &Op::CarryOn, |ctx| {
+            crate::networks::hear_of_networks(ctx)?;
             hierarchy_trait::told_all(ctx);
             moves::founded(ctx, crate::upgrade::MOVES);
             Ok(())
@@ -172,9 +173,10 @@ impl Program for Chat {
                 crate::linked::withdraw_offers(ctx, &channel_id, after)
             }
             Op::SetNewcomersRoom { channel_id } => crate::newcomers::set(ctx, channel_id),
+            Op::LetDirect { network, may } => crate::networks::let_direct(ctx, network, may),
             Op::Announced(activity) => {
                 subscriber_trait::handed(ctx)?;
-                crate::newcomers::announced(ctx, activity)
+                crate::hearing::heard(ctx, &activity)
             }
             Op::Hear {
                 channel_id,
@@ -360,6 +362,9 @@ pub(crate) fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Re
             Reply::Nameable(crate::discussed::nameable(ctx, &kind, &id, accounts)?)
         }
         Query::NewcomersRoom => Reply::NewcomersRoom(NEWCOMERS_ROOM.get(ctx)?),
+        Query::WritesDirectly { network } => {
+            Reply::WritesDirectly(crate::networks::writes_directly(ctx, network))
+        }
         Query::Hears { channel_id, page } => {
             Reply::Hears(crate::hearing::heard_by(ctx, &channel_id, &page)?)
         }

@@ -3,6 +3,8 @@
 use ::program::{Error, ExecCtx};
 use moves::Move;
 
+pub(crate) mod by_network;
+
 use crate::Op;
 use crate::called::call_older;
 use crate::rules::closing::end_older;
@@ -31,6 +33,12 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("links closed with no row that says so", |ctx, after| {
         end_older(ctx, after, 20)
     }),
+    Move::new("what each network may use, by its id", |ctx, _| {
+        by_network::moved(ctx)?;
+        Ok(moves::more(false))
+    })
+    .part_of_landing()
+    .out_of(by_network::OLDER),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

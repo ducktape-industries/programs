@@ -1,18 +1,18 @@
 //! What this end owes the other end of a link, read from its own rows, and the letter that tells it:
 //! each row proven under the newest close and only what that close held counted as told, so no halo
 //! writes the same letter twice in an epoch of this network.
-use abi::{AccountNumber, BlobId};
+use abi::{AccountNumber, BlobId, NetworkId};
 use crosspond::placed::{self, Answered};
 use crosspond::walk::Sought;
 use crosspond_contract::{
     Carriage, Link, LinkId, Op, Packet, Place, READS_CARDS, Row, Rows, Stood, Taken, Version,
-    carriage_key, halos_key, meeting_key, reads_key, spoken_key, taken_key,
+    allows_key, carriage_key, halos_key, meeting_key, reads_key, spoken_key, taken_key,
 };
 use program::{Ctx, Error};
 
 use crate::hosted;
 use crate::letters::{Hold, says_a_letter_once, tells_a_standing, trusted, wanting};
-use crate::relay::{Owing, acks, answered, delivery, proven, unsent};
+use crate::relay::{Owing, acks, answered, delivery, our_link, proven, unsent};
 use crate::wire::{Letter, Wants};
 
 #[derive(Default)]
@@ -215,7 +215,7 @@ impl Owed {
         let from = placed::stands(ctx, &crosspond, link)?;
         let tells = tells_a_standing(&self.format) && told_anew(theirs, from);
         let first = match tells {
-            true => stands(ctx, held, from).await?,
+            true => stands(ctx, held, from, Some(our_link(ctx, link)?.network)).await?,
             false => None,
         };
         let waits_for_its_close = tells && first.is_none();
@@ -365,20 +365,25 @@ pub fn reported(rows: &Rows) -> Option<Taken> {
     abi::open::read(&rows.rows.iter().find(taken)?.value)
 }
 
+/// How this network stands, as the other end of a link is told it anew, with what it lets the network
+/// `lets` use.
 pub(crate) async fn stands(
     ctx: &Ctx,
     held: Option<u64>,
     from: Option<u64>,
+    lets: Option<NetworkId>,
 ) -> Result<Option<Rows>, Error> {
     let crosspond = hosted::crosspond(ctx)?;
     let mut keys = vec![reads_key(), meeting_key()];
+    keys.extend(lets.as_ref().map(allows_key));
     if !placed::halos(ctx, &crosspond)?.is_empty() {
         keys.push(halos_key());
     }
     let mut rows = Vec::new();
     for key in keys {
         let stood = placed::row(ctx, &crosspond, key.clone())?;
-        rows.extend(stood.map(|value| Sought::holding(key, value).since(from)));
+        let since = from.max(placed::written_at(ctx, &crosspond, &key)?);
+        rows.extend(stood.map(|value| Sought::holding(key, value).since(since)));
     }
     let told = rows.len();
     let proven = proven(ctx, held, rows).await?;

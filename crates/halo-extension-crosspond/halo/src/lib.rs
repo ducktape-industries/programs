@@ -6,6 +6,7 @@ mod follows;
 mod hosted;
 mod letters;
 mod owed;
+mod pairing;
 mod relay;
 mod served;
 mod wire;

@@ -9,7 +9,7 @@ It works between two networks that crosspond links. Code from anywhere else come
 People here build on `menu-tools`, which the linked network harbor keeps in its forge.
 
 1. **Find the link.** crosspond's `links` answers its number here, 3 say. Where there is none, two networks have to link first (crosspond's guide, `## Link with another network`). Where `link` says no `peer` for it, the other one has yet to link back, and until it does nothing can be asked of it.
-2. **See that both sides are ready.** Each network opens the role `crosspond/forge-sync` to the other, as crosspond's guide shows (`## Link with another network`, step 4). Open yours first, since their code comes in through it: until then `mirror` is refused and says so. Tell whoever is to approve it that it also lets them copy every repository of this forge. The other one also runs forge-sync on at least one computer, or nobody packs the code there. Their half is theirs to do: ask their people, in the room you share if there is one, and name both things.
+2. **See that both sides are ready.** Each network lets the other use the role `crosspond/forge-sync` (crosspond's guide, `## What each side can do over a link`). Open yours first, since their code comes in through it: until then `mirror` is refused and says so. It gives them nothing of yours: they may copy a repository only once somebody here picked it for them ("Let a linked network mirror yours", below). Their half is theirs to do. They open the role, pick which repositories yours may copy, and run forge-sync on at least one computer, or nobody packs the code there. Where the repository you want isn't picked yet, the first sync fails and says so, and by that same ask their people are asked for it, if somebody there named your network. So say in the room you share, if there is one, what you want it for, and send `sync` once they said yes.
 3. **Have the mirror made.** This is for the validators' vote or the holder of forge-sync's name. Sent without that right it changes nothing, and the refusal says whom to ask.
 
    ```json
@@ -33,7 +33,8 @@ The mirror keeps what it held, `state` says `failed` with `why`, and nothing tri
 
 | What is wrong | Who mends it |
 |---|---|
-| the other network has not opened the role to this one, or no program fills it there | its people: crosspond's `decide`, or adding forge-sync |
+| the other network has not opened the role to this one, or no program fills it there | its people: crosspond's `accept`, or adding forge-sync |
+| the other network doesn't share that repository with this one, or has none of that name, which it answers alike | its people: they were asked for it if they have it, and once they share it you send `sync` |
 | this network shut the role to the other one, so `sync` is refused | whoever decides about links here, with the op the refusal names |
 | no computer there runs forge-sync | its people, with halo's `place_within` |
 | its forge-sync is so old that it can't say what a repository is | its people, by updating it |
@@ -45,7 +46,15 @@ A sync that stays at one step for long waits on the other network, and nothing e
 
 ## Let a linked network mirror yours
 
-Open the role to it (crosspond's guide, `## Link with another network`, step 4) and have a computer's owner put forge-sync to work on it (halo's `place_within`). The rest is done there. The role is one for all: that network can then copy every repository of this forge, not one you choose.
+Let it use the role `crosspond/forge-sync` here (crosspond's `accept`) and have a computer's owner put forge-sync to work on it (halo's `place_within`). That alone shares nothing. Then whoever holds this network's links (crosspond's `Holder`), or the validators' vote, picks what it may copy, by that network's id:
+
+```json
+{"share": {"network": "<its id>", "repos": {"these": ["menu-tools"]}, "asked": null}}
+```
+
+This is the whole list, so read `{"sharing": {"network": "<its id>"}}` first and keep what stands in it. `"all"` in place of the names gives every repository there is and each one made later, so take it only for a network that may have all your code. A copy can't be taken back: a shorter list, or the role shut to it, ends only what it would get from then on. Tell whoever decides so.
+
+A network that asks for a repository it may not copy is told that this one shares none of that name with it, whether there is one or not. Where there is, the wish stands in `sharing` as `wish`, one a network at a time, and where somebody here named that network its holders of links are asked, by a request like any other. For one that only came in through an open door nobody's phone rings: its wish stands on its page of the Crosspond screen. The yes is a `share` that adds the repository, the no a `decline` with the wish's number, after which nothing more it asks for reaches anybody until `share` is sent for it.
 
 ## Stop mirroring
 
@@ -79,7 +88,7 @@ A sync walks both sides in name order, one page at a time, and its `state` moves
 2. `Making { head }`: only when forge holds no `local` yet. forge-sync waits on forge's answer to `Create`, then sets the head.
 3. `Reading { ask, after }`: forge-sync asks `Refs { repo, after, limit }` for the next page after the name `after`: 64 names, less one for each that waits in `proven/` (step 4), so that a step never wants more objects than the 64 one pack may name. A page past 64 refs, a name outside `refs/`, an id of the wrong width, names out of order, or a `next` that is not the page's last name fails the sync. The page is kept in `proven/`.
 4. `Stepping { after, bound }`: `Compare`, booked a block later, reads the mirror's next page after `after` with `RefsAfter`. It handles every name up to `to`, the lower of the proven page's end (`bound`) and the mirror page's end; past `to`, one side has not been read yet. A name on both sides with the same target needs nothing. A proven name the mirror lacks or holds elsewhere becomes a receive-pack command `<old> <new> <ref>` and a want, and a mirror name the other side does not have becomes a deletion. Git keeps no ref whose name lies under another's, so a page's deletions go before the refs it makes, and a name the mirror lacks waits in `proven/` until `to` is past every name that could lie under it: `topic` is made once the mirror's `topic/deep`, which may stand on a later page, is gone. The names that wait are each a beginning of `to`, so they are few; a repository where 64 of them begin one name is still asked for one name at a time, and its sync fails where the 65 then want as many objects, since no pack names more than 64. The page's commands are kept in `commands/`, as git's own pkt-lines.
-5. `Packing { ask, n, ahead }`: when the page wants objects, forge-sync sends `Pack { repo, wants, haves, ask }`. The haves are every mirror target the page saw, filled up to 64 with the head branch's target and the mirror's first refs, so a page of new names is not sent the history the mirror already holds under others. A want among the haves is held already and is not asked, so a page that only names what the mirror holds pushes with no pack. The other network answers `Packing { n }`, its own number for the pack.
+5. `Packing { ask, n, ahead }`: when the page wants objects, forge-sync asks a pack of them: `PackRefs { repo, refs, haves, ask }`, the names of the refs it sets, where the other network reads version 3 of the protocol, and else `Pack { repo, wants, haves, ask }`, the ids they stand at. The haves are every mirror target the page saw, filled up to 64 with the head branch's target and the mirror's first refs, so a page of new names is not sent the history the mirror already holds under others. A want among the haves is held already and is not asked, so a page that only names what the mirror holds pushes with no pack. The other network answers `Pack` with `Packing { n }`, its own number for the pack, and `PackRefs` with `PackingRefs { n, refs }`, which also says what each ref stands at in it. A ref that moved since its page was read is set to that, one that is gone is left for the next sync, and where nothing is left to set the pack is let go and the sync goes on.
 6. `Fetching { ask, parts, at, request, ahead }`: the other network tells `Parts { ask, parts }`. forge-sync takes it only under the ask it waits on, then asks crosspond to `Request` one part's blob. Only the end of that request, `Carried` with its request number, moves the sync on. `Unpackable { ask, why }` fails the sync with that reason, here and in the steps on either side of this one.
 7. `Staging { ask, parts, at, ahead }`: every part but the last goes to forge with no ref, and forge holds its objects. `Take`, booked a block later, sends forge's `Receive` for the part from the byte forge ended at. How much one run takes is forge's to say: while it answers a `next`, the next `Take` goes on from there. Once the part is in, the next one is fetched. One part is fetched and held at a time, on a line of forge-sync's own while forge takes it.
 8. `Landing { ahead }`: once the last part is here, forge-sync tells the other network `LetGo { repo, ask }` and forge takes that part the same way, with the page's commands as the refs to move. A page that wants nothing goes with no pack. Refs a run had no room for stay in `commands/` and go in the next `Take`, without the pack. A ref forge refuses makes the sync `Failed` with forge's reason.
@@ -88,18 +97,20 @@ After a page lands, or when it changed nothing, the sync goes on from `to`: to t
 
 A sync waits on the other network, which may never answer. The vote or forge-sync's holder may send `Sync` again, or `Repoint` or `End`, in any state but `Making`, and `Staging` or `Landing` while a run is asked of forge, which answers by the next block. Each drops the ask it waited on, cancels the crosspond request it holds (or the one crosspond numbers later), clears what the sync kept, tells the other network `LetGo` if a pack was asked, and gives up in forge the objects it had stored there without a ref. forge drops a page of them at a time, and `Unstage`, booked page by page, asks for the next. While another sync of the mirror stores there, it waits for that one's end, since forge keeps no more than who stored an object, not for which sync. Late answers and request ends for the old sync are ignored by their numbers. No timer decides this. A failed sync lets its pack and its stages go the same way, the pack unless the other network dropped it itself. None of this depends on the other side: `LetGo` is said over any open link with nothing waiting on its answer, and crosspond may refuse a `Cancel` of a request that ended already without holding the op back. A step that must ask the other network over a link that closed, or that the role was shut to meanwhile, fails the sync with that reason.
 
-The other network's word that a pack is built comes in a packet of its own, in the role `crosspond/forge-sync`, which crosspond takes only over a link the role is open to here. A refusal of it is told to that network alone. So `Mirror`, `Repoint` and `Sync` ask the crosspond trait (`needs_role_open`) before they ask who sent them: whoever wants a mirror hears what is missing before anybody is asked to sign for it. Over a link the other network has yet to confirm, the role is shut whatever was decided here, so the refusal says that the link waits and names nothing to sign. crosspond announces no role as it is shut, so a sync that waits in `Packing` as that happens goes on waiting until the role is open and `Sync` or `Repoint` is sent, or `End`.
+The other network's word that a pack is built comes in a packet of its own, in the role `crosspond/forge-sync`, which crosspond takes only over a link the role is open to here. A refusal of it is told to that network alone. So `Mirror`, `Repoint` and `Sync` ask the crosspond trait (`needs_role_open`) before they ask who sent them: whoever wants a mirror hears what is missing before anybody is asked to sign for it. Over a link the other network has yet to confirm, the role is shut whatever was decided here, so the refusal says that the link waits and names nothing to sign. A sync that waits in `Packing` as this network shuts the role goes on waiting until the role is open and `Sync` or `Repoint` is sent, or `End`.
 
 `Mirror`, `Repoint` and `Sync` answer as a sync starts and end as it does: in step, failed with why, or
 stopped for a newer one or by the mirror's end.
 
 ## A pack, on the forge being mirrored
 
-Every message between two forges is taken only from the forge-sync of the network that sends it, never from an account there by itself. A link whose port is open may copy any repository here, as everyone on this network may.
+Every message between two forges is taken only from the forge-sync of the network that sends it, never from an account there by itself. What a network may copy is this one's to pick (`src/rules/sharing.rs`): `shares/<network>` holds the names, or that it is all of them, and nothing is there until somebody sends `Share`. `Repo`, `Refs`, `Pack` and `PackRefs` each look there first, and refuse a repository that isn't shared in the same words as one that doesn't exist, so that nobody learns names by asking.
+
+`Repo` begins every sync, so it is the one that keeps a wish (`wishes/<network>`). A run that is refused keeps nothing, so there forge-sync takes the packet, keeps the wish and answers the refusal itself, by the crosspond trait's `answer_later` and `answer_now` in the same run. In the next block `AskOwners` puts the wish before whoever holds this network's links (`src/rules/holders.rs`), the way crosspond puts what a network asks of it (its README, "How people are asked"). A vote on it comes back as `Voted`. `Share`, `Decline` and the role shutting each end the wish and its request, and `Share` or `Decline` with the number of one that is over is refused, so an old request decides nothing.
 
 `Repo` answers a repository's hash and head, and `Refs` answers forge's `RefsAfter` a page at a time, its `after` and `next` being ref names.
 
-`Pack` names a repository forge holds, at most 64 wants and 64 haves. It is refused while forge-sync is placed on no node, since nothing would build it. Each link has one live pack per repository. A new ask takes the last one's place, whose asker is told `Unpackable`. So a linked network cannot grow this forge's state or its halo's work by asking more, and every ask it was answered `Packing` gets an end.
+`Pack` names a repository forge holds, at most 64 wants and 64 haves. forge keeps the objects of every repository in one store, so an object's id doesn't say whose it is: `Pack` is taken only from a network that may copy all of them. Any other asks by `PackRefs`, names of refs of the repository, whose targets this end reads itself. Both are refused while forge-sync is placed on no node, since nothing would build a pack. Each link has one live pack per repository. A new ask takes the last one's place, whose asker is told `Unpackable`. So a linked network cannot grow this forge's state or its halo's work by asking more, and every ask it was answered `Packing` gets an end.
 
 A pack's `state` is `Open`, then `Begun { node, parts }`, then `Built { parts }`. forge-sync's halo code (`crates/halo-extension-forge-sync/halo`) moves it, on a node forge-sync is placed on:
 
@@ -112,13 +123,17 @@ Rows start the halo code, never each block. It follows the open packs, and the q
 
 The halo builds from forge's declared queries only. `Closure` lists the objects the wants reach less those the haves reach. `Reaches` says what each one names and its delta base, for the first of the objects asked where one question reads no more, and the halo asks again for the rest; that gives an order where each object comes after all it needs; forge admits an object only when everything it names is held, so the parts are filled in that order, each up to 16 MiB as git-remote-duck's are. Two objects need each other when one names the other and is its delta base, as a commit stored on a newer one does; there the delta gives way. `Entries` says how forge stores each object: an entry goes out as stored when the base of its delta went out before it, and otherwise whole, so a part never rests on an object the asker may lack. A loose object is read from the node's blob.
 
-A pack is let go when its asker says `LetGo`, when a newer ask takes its place, or when it cannot be built: its offers are withdrawn, its holds released and its row deleted. Two live packs of one link may name the same blob, so `offered/` keeps which pack offers which blob, and an offer is withdrawn only with the last pack that names it.
+A pack is let go when its asker says `LetGo`, when a newer ask takes its place, when its network may copy the repository no longer (`Unshared`, a page of the link's packs a block, each asker told `Unpackable`), or when it cannot be built: its offers are withdrawn, its holds released and its row deleted. Two live packs of one link may name the same blob, so `offered/` keeps which pack offers which blob, and an offer is withdrawn only with the last pack that names it.
 
-A network that crosspond has heard only version 1 from, or that asked in version 1 before crosspond heard any, is still answered. Its packs are built as one blob, `whole`, and told with `Packed`. It has no `LetGo`, so its last pack of each repository stays until its next ask.
+A network that may copy everything and that crosspond has heard only version 1 from, or that asked in version 1 before crosspond heard any, is still answered. Its packs are built as one blob, `whole`, and told with `Packed`. It has no `LetGo`, so its last pack of each repository stays until its next ask.
 
 ## When a link closes
 
 crosspond tells forge-sync the end of every packet it sent and every blob it requested. Two waits hold neither: a mirror in `Packing` waits for the other network to tell its pack, and a pack held here waits for its asker to let it go. So with each pack it asks or is asked, forge-sync subscribes to where crosspond announces that the link closed (`crosspond_trait::announced_at`), and once it hears so it ends the subscription. It fails each mirror waiting on that link's pack and lets go of each pack asked over it, a page of each a block.
+
+## When the role shuts to a network
+
+crosspond announces that at `<crosspond>/network/<id>`, where forge-sync listens for each network it keeps a share or a wish of. It then forgets both and lets go of the packs that network asked, so a role opened again starts with nothing shared.
 
 ## What it keeps
 
@@ -131,7 +146,10 @@ crosspond tells forge-sync the end of every packet it sent and every blob it req
 | `unstaging/` | local name | the mirrors whose ended sync still has objects to give up in forge |
 | `next_ask`, `waiting/` | (link, ask) | the pack this network waits on, by its own number |
 | `pending/` | message seq | the crosspond Request or forge Create, Receive or Unstage whose reply forge-sync waits on |
-| `next_pack`, `pack/`, `open/` | pack number | each link's live pack of a repository, and which are still to build |
+| `pack-next`, `pack/`, `open/` | pack number | each link's live pack of a repository, and which are still to build |
+| `next_pack` | | the largest number there is: builds from before `Share`, which give every repository to whoever the role is open to, number a pack from there and refuse where no number is left, so putting one of them back shares nothing |
+| `shares/` | network | which repositories it may copy |
+| `next-wish`, `wishes/` | network | the repository it asks for beyond those, with its request, or that its last got a no |
 | `live/` | (link, repository) | the number of that link's live pack |
 | `offered/` | (link, blob, pack number) | which live packs offer a blob to a link |
 

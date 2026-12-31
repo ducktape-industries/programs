@@ -2009,6 +2009,7 @@ dependencies = [
  "conversations",
  "conversations-contract",
  "crosspond",
+ "crosspond-contract",
  "crosspond-rig",
  "crosspond-trait",
  "deeds-trait",
@@ -2017,6 +2018,7 @@ dependencies = [
  "ducklink",
  "files",
  "files-trait",
+ "hierarchy",
  "hierarchy-trait",
  "identity",
  "identity-role",
@@ -3632,6 +3634,9 @@ name = "crosspond"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "approvals",
+ "approvals-contract",
+ "approvals-trait",
  "awaits",
  "awaits-role",
  "borsh",
@@ -3661,6 +3666,7 @@ dependencies = [
  "state",
  "state-proof",
  "store",
+ "subscriptions",
  "subscriptions-trait",
  "validators-role",
  "valset",
@@ -3675,8 +3681,11 @@ dependencies = [
  "borsh",
  "crosspond-role",
  "crosspond-trait",
+ "ducklink",
  "identity-role",
  "program",
+ "programs-role",
+ "store",
 ]
 
 [[package]]
@@ -3742,11 +3751,23 @@ dependencies = [
 name = "crosspond-view"
 version = "0.1.0"
 dependencies = [
- "crosspond",
+ "abi",
+ "approvals-trait",
+ "chat-contract",
  "crosspond-contract",
+ "ducklink",
+ "forge-contract",
+ "forge-sync-contract",
+ "futures",
+ "halo-role",
+ "identity-role",
  "sentences",
  "serde",
+ "setting-view",
+ "software-trait",
+ "validators-role",
  "view",
+ "vote-view",
 ]
 
 [[package]]
@@ -5526,8 +5547,11 @@ name = "forge-sync"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "approvals-contract",
+ "approvals-trait",
  "awaits-role",
  "borsh",
+ "crosspond-contract",
  "crosspond-trait",
  "describe",
  "ducklink",
@@ -5538,6 +5562,7 @@ dependencies = [
  "halo-queue",
  "halo-role",
  "identity-role",
+ "moves",
  "program",
  "programs-role",
  "protocol",
@@ -5545,6 +5570,7 @@ dependencies = [
  "store",
  "subscriber-trait",
  "subscriptions-trait",
+ "validators-role",
 ]
 
 [[package]]
@@ -5552,6 +5578,7 @@ name = "forge-sync-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "awaits-role",
  "borsh",
  "crosspond-trait",
  "forge-sync-protocol",

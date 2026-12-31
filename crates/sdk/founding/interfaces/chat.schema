@@ -2851,6 +2851,11 @@
               "Op__Hear"
             ],
             [
+              93,
+              "LetDirect",
+              "Op__LetDirect"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -3140,6 +3145,25 @@
               ],
               [
                 "joined",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__LetDirect",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "may",
                 "bool"
               ]
             ]
@@ -4803,6 +4827,11 @@
               84,
               "Tool",
               "Query__Tool"
+            ],
+            [
+              85,
+              "WritesDirectly",
+              "Query__WritesDirectly"
             ]
           ]
         }
@@ -5461,6 +5490,21 @@
       }
     ],
     [
+      "Query__WritesDirectly",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reached",
       {
         "enum": {
@@ -5757,6 +5801,11 @@
               80,
               "Tool",
               "Reply__Tool"
+            ],
+            [
+              81,
+              "WritesDirectly",
+              "Reply__WritesDirectly"
             ]
           ]
         }
@@ -6172,6 +6221,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<UntakenWrite>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__WritesDirectly",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
             ]
           }
         }
@@ -6830,6 +6891,14 @@
               [
                 "newcomers-room",
                 "String"
+              ],
+              [
+                "writes-directly/",
+                "()"
+              ],
+              [
+                "link-closed/",
+                "()"
               ],
               [
                 "hears/",
@@ -7662,6 +7731,10 @@
               ],
               [
                 "people who sit in each room",
+                "()"
+              ],
+              [
+                "networks that write directly, by their id",
                 "()"
               ]
             ]

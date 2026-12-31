@@ -7,6 +7,7 @@ mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 
 pub use forge_sync_contract::*;
 pub use program::ForgeSync;
@@ -30,9 +31,40 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Closed { link } => format!("End what waits on closed link {link}"),
         Op::Answered { local, .. } => format!("Answer to mirror {local}"),
         Op::Carried { local, .. } => format!("Part of mirror {local}'s pack fetched"),
+        Op::Share { network, repos, .. } => {
+            let which = match repos {
+                Shared::All => "every repository".to_owned(),
+                Shared::These(names) if names.is_empty() => "no repository".to_owned(),
+                Shared::These(names) => names.join(", "),
+            };
+            format!("Let the network {} copy {which}", first_digits(network))
+        }
+        Op::Decline { network, .. } => format!(
+            "Turn down the repository the network {} asked for",
+            first_digits(network)
+        ),
+        Op::AskOwners { network, .. } => format!(
+            "Ask whoever holds this network's links about a repository the network {} asked for",
+            first_digits(network)
+        ),
+        Op::Voted { network, .. } => format!(
+            "Take how the vote on a repository for the network {} ended",
+            first_digits(network)
+        ),
+        Op::Unshared { link, .. } => {
+            format!("End what link {link} copies that is shared with it no longer")
+        }
+        Op::CarryOn => "Take forge-sync's older rows over by a page".to_owned(),
     };
     describe::Description {
         title,
         fields: Vec::new(),
     }
+}
+
+pub(crate) fn first_digits(network: &NetworkId) -> String {
+    network[..4]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }

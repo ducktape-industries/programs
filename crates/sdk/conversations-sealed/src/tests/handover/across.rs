@@ -91,6 +91,11 @@ impl Network {
         }
         linked(&chain, home, other);
         chain.init(chat::PROGRAM, &()).unwrap();
+        let direct = chat::Op::LetDirect {
+            network: other,
+            may: true,
+        };
+        (chain.submit(signed(key), chat::PROGRAM, &direct)).unwrap();
         let network = Network {
             chain: Rc::new(chain),
             carried: Cell::new(0),

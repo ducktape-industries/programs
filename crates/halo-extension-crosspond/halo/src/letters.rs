@@ -18,7 +18,8 @@ use crate::owed::{
     heard, reported, stands, told_anew, wanted,
 };
 use crate::relay::{
-    Run, Trusting, Went, catch_up, our_link, pictures, proven, reach, relays_of, rotated, stuck,
+    Run, Trusting, Went, alone, catch_up, our_link, pictures, proven, reach, relays_of, rotated,
+    stuck,
 };
 use crate::served::{UNLANDABLE, landable, names};
 use crate::versions::{RECORDS, VERSIONS};
@@ -335,7 +336,7 @@ async fn closed(ctx: &Ctx, link: LinkId, peer: LinkId) -> Result<Vec<Letter>, Er
     let from = placed::stands(ctx, &crosspond, link)?;
     let mut due = Vec::new();
     if told_anew(theirs.as_ref(), from) {
-        due.extend(stands(ctx, held, from).await?);
+        due.extend(stands(ctx, held, from, None).await?);
     }
     let closed = proven(ctx, held, vec![Sought::newest(closed_key(link))]).await?;
     if closed.rows.is_empty() {
@@ -673,12 +674,21 @@ async fn asks_who_wrote(ctx: &Ctx, message: Message) -> Result<(), Error> {
     }
 }
 
+/// A letter over a link whose other end is not known yet is most often that end's first word, once its
+/// people said yes: the link is confirmed before it is read.
 pub(crate) async fn taking(ctx: &Ctx, mut message: Message, from: &[u8]) -> Result<(), Error> {
     let link = message.link;
     let ours = our_link(ctx, link)?;
-    let closed_unpaired = ours.closed && ours.peer.is_none();
-    if closed_unpaired {
-        return asks_who_wrote(ctx, message).await;
+    match (ours.peer, ours.closed) {
+        (Some(_), _) => {}
+        (None, true) => return asks_who_wrote(ctx, message).await,
+        (None, false) => {
+            let looked = alone(ctx, link, &relays_of(ctx, link)?).await;
+            if our_link(ctx, link)?.peer.is_none() {
+                message.done(ctx).await?;
+                return looked;
+            }
+        }
     }
     let readable = VERSIONS.contains(&message.version);
     let waits_on_no_one = readable && message.stream.waits_on_no_one();
@@ -1435,6 +1445,10 @@ fn news(ctx: &Ctx, link: LinkId, ours: &Link, rows: &Rows) -> Result<bool, Error
                 placed::relays_news(ctx, &crosspond, link, rows.height, &halos)?
             }
             Place::Closed { .. } => true,
+            Place::Allows { .. } => {
+                let said = abi::open::read(&row.value);
+                placed::lets_news(ctx, &crosspond, link, rows.height, said.as_ref())?
+            }
             Place::Spoken { role } => match abi::open::read::<Vec<Version>>(&row.value) {
                 Some(versions) => {
                     placed::hears(ctx, &crosspond, link, &role, rows.height, &versions)?

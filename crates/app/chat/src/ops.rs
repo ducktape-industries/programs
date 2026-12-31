@@ -2,7 +2,8 @@
 //! Each checks first (`rules`), then writes, so a refused op leaves the store as it found it; a
 //! change to who reads or posts in a room is told to conversations.
 use identity_role::{CallsAccount as _, Moderation as _, RequireAccount as _, name_and_number};
-use std::collections::BTreeMap;
+use ownership_role::{Party, accounts_of, network_owners};
+use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, ExecCtx, QueryCtx, abi, already_exists, invalid, not_found, unauthorized};
 
@@ -31,7 +32,7 @@ pub(crate) fn create_channel(
     }
     open_room(ctx, sender, &id, name, post_policy, meta)?;
     seat(ctx, &id, sender.clone())?;
-    crate::workspace::made(ctx, &id, sender)
+    crate::workspace::made(ctx, &id, sender.account())
 }
 
 fn open_room(
@@ -136,7 +137,7 @@ pub(crate) fn open_dm(
     for peer in [me, counterpart] {
         seat(ctx, &id, Principal::Account(peer))?;
     }
-    crate::workspace::made(ctx, &id, sender)?;
+    crate::workspace::made(ctx, &id, sender.account())?;
     answer_opened(ctx, id, &both)
 }
 
@@ -176,6 +177,10 @@ pub(crate) fn open_pond(
     id: &str,
     name: String,
 ) -> Result<(), Error> {
+    let whose = match owner {
+        Principal::Account(account) => BTreeSet::from([*account]),
+        Principal::Root => the_networks_owners(ctx)?,
+    };
     match CHANNELS.get(ctx, &id.to_owned())? {
         Some(open) => {
             let reshaped = ChannelRow {
@@ -189,12 +194,21 @@ pub(crate) fn open_pond(
         }
         None => {
             open_room(ctx, owner, id, name, PostPolicy::Open, BTreeMap::new())?;
-            crate::workspace::made(ctx, id, owner)?;
+            crate::workspace::made(ctx, id, whose.first().copied())?;
         }
     }
-    match owner {
-        Principal::Account(_) => seat(ctx, id, owner.clone()),
-        Principal::Root => Ok(()),
+    for account in whose {
+        seat(ctx, id, Principal::Account(account))?;
+    }
+    Ok(())
+}
+
+/// Where the validators' vote holds the links, nobody would come upon the room: they are seated in it, and
+/// it goes where what the first of them makes goes.
+fn the_networks_owners(ctx: &QueryCtx) -> Result<BTreeSet<AccountNumber>, Error> {
+    match network_owners(ctx)? {
+        Some(group) => accounts_of(ctx, &Party::Group(group)),
+        None => Ok(BTreeSet::new()),
     }
 }
 
@@ -226,7 +240,7 @@ fn open_direct(
     seat(ctx, &channel.id, Principal::Account(account))?;
     seat(ctx, &channel.id, Principal::Account(afar))?;
     PEERS.put(ctx, &channel.id, &peer);
-    crate::workspace::made(ctx, &channel.id, &channel.owner)
+    crate::workspace::made(ctx, &channel.id, channel.owner.account())
 }
 
 pub(crate) fn rename(ctx: &ExecCtx, id: &str, name: String) -> Result<(), Error> {

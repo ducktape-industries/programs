@@ -515,6 +515,14 @@ pub(crate) fn answered(
             };
             moved(ctx, row, state)
         }
+        (
+            Syncing::Packing {
+                ask,
+                n: None,
+                ahead,
+            },
+            Ok(Answer::PackingRefs { n, refs }),
+        ) => packing_refs(ctx, row, (ask, n), ahead, refs),
         (_, Ok(other)) => failed(
             ctx,
             row,
@@ -522,6 +530,53 @@ pub(crate) fn answered(
         ),
         (_, Err(why)) => failed(ctx, row, why),
     }
+}
+
+/// The refs of a page may have moved between the page and the pack: each is set to what the pack holds,
+/// and one gone since is left for the next sync.
+fn packing_refs(
+    ctx: &ExecCtx,
+    row: Mirror,
+    (ask, n): (u64, u64),
+    ahead: Ahead,
+    refs: Vec<Ref>,
+) -> Result<(), Error> {
+    let hash = match mirrored(ctx, &row.local) {
+        Ok(repo) => repo.hash,
+        Err(error) => return failed(ctx, row, error.message),
+    };
+    if let Err(why) = page_fits(hash, None, &refs, None) {
+        return failed(ctx, row, why);
+    }
+    let stands: BTreeMap<Vec<u8>, String> = refs
+        .into_iter()
+        .map(|named| (named.name.into_bytes(), named.oid))
+        .collect();
+    let mut moves = Vec::new();
+    for asked in moves_of(ctx, &row.local, hash)? {
+        let new = match &asked.new {
+            None => None,
+            Some(_) => match stands.get(&asked.name) {
+                None => continue,
+                now => now.cloned(),
+            },
+        };
+        if asked.old != new {
+            moves.push(RefMove { new, ..asked });
+        }
+    }
+    let state = Syncing::Packing {
+        ask,
+        n: Some(n),
+        ahead: ahead.clone(),
+    };
+    if moves.is_empty() {
+        pack_let_go(ctx, &row, ask)?;
+        COMMANDS.remove(ctx, &row.local);
+        return walked(ctx, row, ahead);
+    }
+    COMMANDS.put(ctx, &row.local, &request_of(hash, &moves));
+    moved(ctx, row, state)
 }
 
 fn page_fits(
@@ -665,7 +720,40 @@ pub(crate) fn compare(ctx: &ExecCtx, local: String) -> Result<(), Error> {
     if lacked.is_empty() {
         return land(ctx, row, ahead, None);
     }
-    ask_pack(ctx, row, ahead, lacked, haves.into_iter().collect())
+    let set = moves.iter().filter(|moved| moved.new.is_some());
+    let refs = set
+        .map(|moved| String::from_utf8_lossy(&moved.name).into_owned())
+        .collect();
+    let haves = haves.into_iter().collect();
+    let asked = next_ask(ctx)?;
+    let op = pack_op(ctx, &row, (refs, lacked), haves, asked)?;
+    ask_pack(ctx, row, ahead, asked, &op)
+}
+
+/// By the refs' names where the other network reads that, else by the objects they stand at.
+fn pack_op(
+    ctx: &QueryCtx,
+    row: &Mirror,
+    (refs, wants): (Vec<String>, Vec<String>),
+    haves: Vec<String>,
+    ask: u64,
+) -> Result<forge_sync_protocol::Op, Error> {
+    let repo = row.repo.clone();
+    let by_name = forge_sync_protocol::Op::PackRefs {
+        repo: repo.clone(),
+        refs,
+        haves: haves.clone(),
+        ask,
+    };
+    if protocol::can_say(ctx, row.link, &by_name)? {
+        return Ok(by_name);
+    }
+    Ok(forge_sync_protocol::Op::Pack {
+        repo,
+        wants,
+        haves,
+        ask,
+    })
 }
 
 fn with_more_held(
@@ -767,22 +855,15 @@ fn ask_pack(
     ctx: &ExecCtx,
     row: Mirror,
     ahead: Ahead,
-    wants: Vec<String>,
-    haves: Vec<String>,
+    asked: u64,
+    op: &forge_sync_protocol::Op,
 ) -> Result<(), Error> {
-    let asked = next_ask(ctx)?;
-    let op = forge_sync_protocol::Op::Pack {
-        repo: row.repo.clone(),
-        wants,
-        haves,
-        ask: asked,
-    };
     if let Err(shut) = needs_role_open(ctx, row.link, PORT) {
         return failed(ctx, row, shut.message);
     }
     WAITING.put(ctx, &(row.link, asked), &row.local);
     hears_it_close(ctx, row.link)?;
-    say(ctx, &row, asked, &op)?;
+    say(ctx, &row, asked, op)?;
     let state = Syncing::Packing {
         ask: asked,
         n: None,

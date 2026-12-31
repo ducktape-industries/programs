@@ -295,7 +295,7 @@ pub fn ops(link: LinkId, rows: &Rows) -> Result<Vec<Op>, Error> {
                 header,
                 proof,
             }),
-            Place::People { .. } => {}
+            Place::People { .. } | Place::Allows { .. } => {}
             Place::Carriage { .. } => return Err(unsaid(&place)),
         }
     }

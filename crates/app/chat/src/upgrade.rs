@@ -1,12 +1,14 @@
 //! What an upgrade does before anyone meets the new code: the rows earlier builds kept are brought to
 //! what this one reads, a page a run.
 use ::program::{Error, ExecCtx, Range, wrong_state};
+use messaging_protocol::Op as Wire;
 use moves::Move;
+use protocol::Protocol as _;
 
 use crate::finding::{ARCHIVED_BY_NAME, ARCHIVED_NOTED, BY_NAME, NOTED};
 use crate::state::{JoinWalk, OPENED, OPENED_NOTED};
 use crate::workspace::register_existing_page;
-use crate::{Op, PageRequest, old_seats, people, shown, whose};
+use crate::{Op, PageRequest, networks, old_seats, people, shown, whose};
 
 fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
     PageRequest {
@@ -15,7 +17,7 @@ fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
     }
 }
 
-pub(crate) const ASKS: &[&str] = &[hierarchy_trait::NAME];
+pub(crate) const ASKS: &[&str] = &[hierarchy_trait::NAME, subscriptions_trait::NAME];
 
 /// How far the walks that seated everyone in the rooms from before seats, and took some back, got.
 const SEATING: &[&str] = &["joined-everyone", "unjoined-revoked", "unjoined-uninvolved"];
@@ -136,7 +138,23 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(people::NOTED.table(), |ctx| people::NOTED.begun(ctx))
     .refilling(&[people::SEATED.table()]),
+    Move::new("networks that write directly, by their id", |ctx, _| {
+        named_write_directly(ctx)?;
+        Ok(moves::more(false))
+    })
+    .into(&[networks::WRITE_DIRECTLY.table()]),
 ];
+
+/// Earlier builds let each network named for messages write directly, and kept no word of it.
+fn named_write_directly(ctx: &ExecCtx) -> Result<(), Error> {
+    if crosspond_trait::seated(ctx).is_none() {
+        return Ok(());
+    }
+    for network in crosspond_contract::lets::named_for(ctx, Wire::ROLE)? {
+        networks::WRITE_DIRECTLY.insert(ctx, &network);
+    }
+    Ok(())
+}
 
 /// Refuses this code on a network whose chat still keeps messages: the one it runs hands them over
 /// first, and none is lost.
@@ -164,5 +182,6 @@ pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 fn work(ctx: &ExecCtx) -> Result<(), Error> {
+    networks::hear_of_networks(ctx)?;
     moves::carry_on(ctx, MOVES, &Op::CarryOn)
 }

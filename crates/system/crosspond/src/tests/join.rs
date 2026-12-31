@@ -2,6 +2,7 @@ use abi::version::Version;
 use commonware_cryptography::Digestible as _;
 
 use super::*;
+use crate::connect::answers;
 
 fn built_with(packets: Vec<Packet>, opened: Option<Opened>) -> Built {
     let epoch = Epoch {
@@ -54,7 +55,7 @@ fn rooted() -> Began {
     began(Version::Rooted, &[1, 2, 3])
 }
 
-fn joining() -> NetworkId {
+pub(super) fn joining() -> NetworkId {
     rooted().network
 }
 
@@ -110,8 +111,7 @@ fn sorted(seeds: &[u64]) -> Vec<Vec<u8>> {
 fn a_join_is_refused_while_the_door_is_shut() {
     let chain = chain();
     let built = built(Vec::new());
-    let why = refused(join(&chain, &built));
-    assert!(why.contains("door is shut"), "{why}");
+    assert_eq!(code_of(join(&chain, &built)), answers::SHUT);
     assert_eq!(link_of(&chain, LINK), None);
 }
 
@@ -271,12 +271,14 @@ fn a_role_the_door_names_is_open_to_a_joined_link_as_to_a_ported_one() {
     assert_eq!(takes(PROTOCOL), (vec![LINK], None));
     assert_eq!(takes("crosspond/elsewhere"), (Vec::new(), None));
     assert!(waits());
-    for from in [vec![LINK], Vec::new()] {
-        let role = PROTOCOL.into();
-        vote(&chain, &Op::Port { role, from }).unwrap();
-    }
+    open_port(&chain, PROTOCOL, vec![LINK]);
     assert_eq!(takes(PROTOCOL), (vec![LINK], None));
     assert!(waits());
+    open_port(&chain, PROTOCOL, Vec::new());
+    assert_eq!(takes(PROTOCOL), (Vec::new(), None));
+    assert!(!waits());
+    open_port(&chain, PROTOCOL, vec![LINK]);
+    assert_eq!(takes(PROTOCOL), (vec![LINK], None));
     vote(&chain, &Op::Close { link: LINK }).unwrap();
     assert_eq!(takes(PROTOCOL), (Vec::new(), None));
 }
@@ -300,7 +302,9 @@ fn a_role_a_link_was_named_for_is_told_apart_from_one_the_door_gave_it() {
     open_port(&chain, PORT, vec![LINK]);
     assert_eq!(opened_by(LINK, PORT), Some(OpenedBy::Name));
     open_port(&chain, PORT, Vec::new());
-    assert_eq!(opened_by(LINK, PORT), Some(OpenedBy::Door));
+    assert_eq!(opened_by(LINK, PORT), None);
+    open_port(&chain, PORT, vec![LINK]);
+    assert_eq!(opened_by(LINK, PORT), Some(OpenedBy::Name));
     vote(&chain, &Op::Close { link: LINK }).unwrap();
     assert_eq!(opened_by(LINK, PORT), None);
 }
@@ -308,8 +312,16 @@ fn a_role_a_link_was_named_for_is_told_apart_from_one_the_door_gave_it() {
 #[test]
 fn a_page_of_the_links_a_role_takes_is_empty_only_at_the_end() {
     let chain = chain();
-    let [closed, unported, ported] = [(); 3]
-        .map(|()| -> LinkId { abi::decode(&vote(&chain, &opening(&[1], None)).unwrap()).unwrap() });
+    let [closed, unported, ported] = [0x41, 0x42, 0x43].map(|network| -> LinkId {
+        let opening = open_op(
+            [network; 32],
+            THERE_NAME,
+            EPOCH_LENGTH,
+            seat_keys(&[1]),
+            None,
+        );
+        abi::decode(&vote(&chain, &opening).unwrap()).unwrap()
+    });
     open_port(&chain, PORT, vec![ported]);
     vote(&chain, &Op::Close { link: closed }).unwrap();
     let takes = |after| {
@@ -547,14 +559,18 @@ pub(super) fn relay(chain: &MockChain) -> MockHost {
     relay
 }
 
-fn admits(chain: &MockChain, op: &Op, ours: &[[u8; 32]]) -> Result<(), Error> {
+pub(super) fn admits(
+    chain: &MockChain,
+    op: &Op,
+    ours: &[[u8; 32]],
+) -> Result<crate::placed::Taking, Error> {
     let relay = relay(chain);
     let ctx = relay.query(MockHost::env("relay"));
     let ours: Vec<Vec<u8>> = ours.iter().map(|key| key.to_vec()).collect();
     crate::placed::admits(&ctx, PROGRAM, op.clone(), &ours)
 }
 
-fn refused_alike(chain: &MockChain, op: &Op) {
+pub(super) fn refused_alike(chain: &MockChain, op: &Op) {
     let relayed = admits(chain, op, &[ADA, BO]).expect_err("the relay refuses it");
     let chained = submit(chain, STRANGER, op).expect_err("crosspond refuses it");
     assert_eq!(
@@ -628,12 +644,12 @@ fn a_joined_link_trusts_from_the_block_its_join_header_was_signed_in() {
     assert_eq!(since, Some(1_000 + EPOCH_LENGTH));
 }
 
-struct Began {
-    network: NetworkId,
-    beginning: Beginning,
+pub(super) struct Began {
+    pub(super) network: NetworkId,
+    pub(super) beginning: Beginning,
 }
 
-fn began(version: Version, seeds: &[u64]) -> Began {
+pub(super) fn began(version: Version, seeds: &[u64]) -> Began {
     let beginning = Beginning {
         epoch_length: EPOCH_LENGTH,
         ..beginning(version, seeds)
@@ -645,13 +661,8 @@ fn began(version: Version, seeds: &[u64]) -> Began {
     }
 }
 
-fn join_founded(
-    chain: &MockChain,
-    began: &Began,
-    links: Vec<Header>,
-    built: &Built,
-) -> Result<Vec<u8>, Error> {
-    let op = Op::JoinFounded {
+fn founded_op(began: &Began, links: Vec<Header>, built: &Built) -> Op {
+    Op::JoinFounded {
         network: began.network,
         name: THERE_NAME.into(),
         genesis: GENESIS,
@@ -662,8 +673,16 @@ fn join_founded(
         opened: built.opened.clone(),
         halos: joining_relays(),
         halos_proof: built.relays.clone(),
-    };
-    submit(chain, STRANGER, &op)
+    }
+}
+
+fn join_founded(
+    chain: &MockChain,
+    began: &Began,
+    links: Vec<Header>,
+    built: &Built,
+) -> Result<Vec<u8>, Error> {
+    submit(chain, STRANGER, &founded_op(began, links, built))
 }
 
 fn standing(seeds: &[u64]) -> Epoch {
@@ -757,4 +776,172 @@ fn a_network_whose_first_validators_left_joins_through_the_headers_that_followed
     let link = link_of(&chain, LINK).expect("the join wrote a link");
     assert_eq!(link.trusted, 2);
     assert_eq!(link.validators, sorted(&[4, 5, 6]));
+}
+
+const OTHER_PEER: LinkId = THERE_LINK + 1;
+
+fn squatters() -> Vec<Relay> {
+    vec![Relay {
+        key: vec![9; 32],
+        at: "relay.squatter.example:9100".into(),
+    }]
+}
+
+/// The network's epochs from the first after its founding by validator 1, who left with the second.
+fn since_founding(seated: &[&[u64]]) -> Vec<Built> {
+    there(seated.iter().map(|seeds| standing(seeds)).collect())
+}
+
+fn headers(built: &[Built]) -> Vec<Header> {
+    built.iter().map(|built| built.header.clone()).collect()
+}
+
+/// This network linked with one whose first validator left, trusting those of its second epoch.
+fn linked_with_newer(chain: &MockChain) -> Began {
+    door(chain, Some(&[PORT]));
+    let began = began(Version::Rooted, &[1]);
+    let built = since_founding(&[&[1, 4, 5], &[4, 5, 6]]);
+    let [between, newest] = &built[..] else {
+        panic!("two epochs were built");
+    };
+    join_founded(chain, &began, vec![between.header.clone()], newest).unwrap();
+    assert_eq!(trusts(chain), (2, sorted(&[4, 5, 6])));
+    began
+}
+
+fn trusts(chain: &MockChain) -> (u64, Vec<Vec<u8>>) {
+    let link = link_of(chain, LINK).expect("the link stands");
+    (link.trusted, link.validators)
+}
+
+/// `op` as the network's `peer`, proven by `opened`, and relayed by `halos`.
+fn over(op: Op, other: LinkId, proof: &StateProof, by: Vec<Relay>) -> Op {
+    let Op::JoinFounded {
+        network,
+        name,
+        genesis,
+        beginning,
+        links,
+        header,
+        halos_proof,
+        ..
+    } = op
+    else {
+        panic!("a join of a network that is known by its id");
+    };
+    Op::JoinFounded {
+        network,
+        name,
+        genesis,
+        beginning,
+        links,
+        header,
+        peer: other,
+        opened: proof.clone(),
+        halos: by,
+        halos_proof,
+    }
+}
+
+#[test]
+fn whoever_kept_the_founding_keys_neither_moves_a_link_that_stands_nor_opens_another() {
+    let chain = chain();
+    let began = linked_with_newer(&chain);
+    let forged = |seeds: &[u64]| Epoch {
+        rows: vec![
+            (halos_key(), abi::encode(&squatters())),
+            (opened_key(OTHER_PEER), abi::encode(&opened_here(None))),
+        ],
+        ..standing(seeds)
+    };
+    let forged = there(vec![forged(&[1]), forged(&[1]), forged(&[1])]);
+    let [earlier @ .., last] = &forged[..] else {
+        panic!("three epochs were built");
+    };
+    let relays = raw(&chain, &relays_key(LINK));
+    for links in [Vec::new(), headers(earlier)] {
+        let op = founded_op(&began, links, last);
+        for (peer, proof) in [(THERE_LINK, &last.opened), (OTHER_PEER, &last.rows[1])] {
+            refused_alike(&chain, &over(op.clone(), peer, proof, squatters()));
+        }
+    }
+    assert_eq!(trusts(&chain), (2, sorted(&[4, 5, 6])));
+    assert_eq!(raw(&chain, &relays_key(LINK)), relays);
+    assert_eq!(link_of(&chain, LINK + 1), None);
+}
+
+#[test]
+fn a_join_over_a_link_that_stands_follows_from_whom_it_trusts_past_the_headers_before() {
+    let chain = chain();
+    let began = linked_with_newer(&chain);
+    let built = since_founding(&[&[1, 4, 5], &[4, 5, 6], &[5, 6, 7], &[6, 7, 8]]);
+    let [earlier @ .., newest] = &built[..] else {
+        panic!("four epochs were built");
+    };
+    let unled = join_founded(&chain, &began, Vec::new(), newest);
+    assert_eq!(code_of(unled), code::NOT_YET);
+    join_founded(&chain, &began, headers(earlier), newest).unwrap();
+    assert_eq!(trusts(&chain), (4, sorted(&[6, 7, 8])));
+    assert_eq!(link_of(&chain, LINK + 1), None);
+}
+
+#[test]
+fn another_link_to_a_network_that_stands_here_trusts_whom_the_first_does() {
+    let chain = chain();
+    let began = linked_with_newer(&chain);
+    let newest = Epoch {
+        rows: vec![(opened_key(OTHER_PEER), abi::encode(&opened_here(None)))],
+        ..standing(&[4, 5, 6])
+    };
+    let built = there(vec![standing(&[1, 4, 5]), newest]);
+    let [between, newest] = &built[..] else {
+        panic!("two epochs were built");
+    };
+    let op = founded_op(&began, vec![between.header.clone()], newest);
+    let op = over(op, OTHER_PEER, &newest.rows[0], joining_relays());
+    submit(&chain, STRANGER, &op).unwrap();
+    let link = link_of(&chain, LINK + 1).expect("the join wrote a second link");
+    assert_eq!((link.peer, link.trusted), (Some(OTHER_PEER), 2));
+    assert_eq!(link.validators, sorted(&[4, 5, 6]));
+}
+
+#[test]
+fn a_join_that_proves_no_later_block_than_its_link_holds_is_refused() {
+    let chain = chain();
+    let began = linked_with_newer(&chain);
+    let built = since_founding(&[&[1, 4, 5], &[4, 5, 6], &[5, 6, 7], &[6, 7, 8]]);
+    let [_, _, third, fourth] = &built[..] else {
+        panic!("four epochs were built");
+    };
+    super::header(&chain, third).unwrap();
+    let held = founded_op(&began, Vec::new(), third);
+    refused_alike(&chain, &held);
+    assert_eq!(code_of(submit(&chain, STRANGER, &held)), code::STALE);
+    super::header(&chain, fourth).unwrap();
+    refused_alike(&chain, &held);
+    assert_eq!(trusts(&chain), (4, sorted(&[6, 7, 8])));
+}
+
+#[test]
+fn a_link_past_its_trust_period_takes_no_join_until_it_is_repinned() {
+    let chain = chain();
+    let began = linked_with_newer(&chain);
+    let period = Some(10_000);
+    vote(&chain, &Op::Period { link: LINK, period }).unwrap();
+    chain.at(9, 1_000 + 2 * EPOCH_LENGTH + 10_001);
+    let built = since_founding(&[&[1, 4, 5], &[4, 5, 6], &[4, 5, 7]]);
+    let [earlier @ .., newest] = &built[..] else {
+        panic!("three epochs were built");
+    };
+    let why = refused(join_founded(&chain, &began, headers(earlier), newest));
+    assert!(why.contains("repin that link first"), "{why}");
+    let repin = Op::Repin {
+        link: LINK,
+        epoch: 2,
+        kind: CertificateKind::Ed25519SimplexFinalize,
+        validators: seat_keys(&[4, 5, 6]),
+    };
+    vote(&chain, &repin).unwrap();
+    join_founded(&chain, &began, headers(earlier), newest).unwrap();
+    assert_eq!(trusts(&chain), (3, sorted(&[4, 5, 7])));
 }

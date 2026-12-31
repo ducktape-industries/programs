@@ -12,9 +12,8 @@ use crosspond::placed::Answered;
 use program::Error;
 
 use crate::owed::still;
-use crate::relay::{
-    Trusting, batched, carried, catch_up, delivered, fitted, kept, rotated, unanswered,
-};
+use crate::pairing::unanswered;
+use crate::relay::{Trusting, batched, carried, catch_up, delivered, fitted, kept, rotated};
 use crate::served::landable;
 use crate::wire::{Ask, Frames, Meta, Paired, Told, framed};
 

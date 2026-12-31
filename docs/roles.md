@@ -64,8 +64,8 @@ A program states the roles it fills in its own code, beside what it needs (`duck
 whoever holds the code knows them: a founding, an update from another network, a person adding it. A
 protocol role (`crosspond/<name>`) is stated once, by the versions the program speaks there
 (`Program::CROSSPOND`), a trait's by the program implementing it (`Program::IMPLEMENTS`, below), and any other in `Program::FILLS`, which does not compile naming a protocol
-role. A protocol role starts closed to every linked network and is opened link by link (crosspond's
-`Port`), unless the program's code states in the same section that it takes the role from every link
+role. A protocol role starts closed to every linked network and is opened network by network (crosspond's
+`Accept`), unless the program's code states in the same section that it takes the role from every link
 (crosspond README, "Protocol roles and carrying blobs"). Each `[[programs]]` entry of the founding file
 a network starts from names the roles its program fills in `roles`, which `pack found` writes there from the code
 (`crates/sdk/founding/founding.toml`, the template, names none, and a pack with two founded programs

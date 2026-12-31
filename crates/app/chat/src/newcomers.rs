@@ -79,9 +79,8 @@ fn by_the_vote_or_an_owner(ctx: &ExecCtx) -> Result<(), Error> {
     }
 }
 
-pub(crate) fn announced(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
-    hearing::announced(ctx, &activity)?;
-    if !a_person_came(ctx, &activity)? {
+pub(crate) fn announced(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
+    if !a_person_came(ctx, activity)? {
         return Ok(());
     }
     let Some(id) = NEWCOMERS_ROOM.get(ctx)? else {

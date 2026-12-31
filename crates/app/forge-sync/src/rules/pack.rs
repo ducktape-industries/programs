@@ -1,31 +1,41 @@
-//! The forge being mirrored: what a repository is, its refs a page at a time, and one live pack per
-//! link and repository, begun by one node, held part by part, told built, and let go when its asker
-//! says so, asks another, or the node that began it ends without it.
+//! The forge being mirrored, for whoever may copy the repository asked for (`sharing`): what it is, its
+//! refs a page at a time, and one live pack per link and repository, begun by one node, held part by
+//! part, told built, and let go when its asker says so, asks another, may copy it no longer, or the node
+//! that began it ends without it.
+use std::collections::BTreeSet;
+
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state};
 use crosspond_trait::LinkId;
-use forge_sync_protocol::{Code, PAGE, Ref, RefsPage, RepoIs, asks_whole_packs};
+use forge_sync_protocol::{Code, PAGE, PackOf, Ref, RefsPage, RepoIs, asks_whole_packs};
 use protocol::Peer;
 
-use super::{PORT, exhausted, hears_it_close, link_is_open, notice, refs_after, repo_of};
+use super::{
+    PORT, exhausted, hears_it_close, link_is_open, notice, refs_after, refs_named, repo_of, sharing,
+};
 use abi::role::halo::MAX_PAGE;
 
 use crate::state::{LIVE, NEXT_PACK, OFFERED, OPEN, PACKS};
 use crate::{Pack, Packing};
 
-pub(crate) fn repo(ctx: &ExecCtx, name: &str) -> Result<RepoIs, Error> {
+pub(crate) fn repo(ctx: &ExecCtx, peer: &Peer, name: &str) -> Result<Option<RepoIs>, Error> {
+    if !sharing::may_copy_or_wishes(ctx, peer, name)? {
+        return Ok(None);
+    }
     let held = repo_of(ctx, name)?;
-    Ok(RepoIs {
+    Ok(Some(RepoIs {
         hash: held.hash,
         head: String::from_utf8_lossy(&held.settings.head).into_owned(),
-    })
+    }))
 }
 
 pub(crate) fn refs(
     ctx: &ExecCtx,
+    peer: &Peer,
     repo: String,
     after: Option<String>,
     limit: u32,
 ) -> Result<RefsPage, Error> {
+    sharing::may_copy(ctx, peer, &repo)?;
     let (named, more) = refs_after(ctx, repo, after, limit)?;
     let next = named.last().filter(|_| more).map(|last| last.name.clone());
     let refs = named
@@ -46,24 +56,67 @@ pub(crate) fn pack(
     haves: Vec<String>,
     ask: u64,
 ) -> Result<u64, Error> {
-    if wants.is_empty() {
+    sharing::may_copy_by_id(ctx, peer, &repo)?;
+    paged(wants.len(), haves.len())?;
+    repo_of(ctx, &repo)?;
+    opened(ctx, peer, repo, wants, haves, ask)
+}
+
+/// A pack of what the refs named stand at now, whatever they stood at as the asker read them. One that
+/// is gone since is left out.
+pub(crate) fn pack_refs(
+    ctx: &ExecCtx,
+    peer: &Peer,
+    repo: String,
+    names: Vec<String>,
+    haves: Vec<String>,
+    ask: u64,
+) -> Result<PackOf, Error> {
+    sharing::may_copy(ctx, peer, &repo)?;
+    paged(names.len(), haves.len())?;
+    let refs: Vec<Ref> = refs_named(ctx, repo.clone(), &names)?
+        .into_iter()
+        .map(|named| Ref {
+            name: String::from_utf8_lossy(&named.name).into_owned(),
+            oid: named.target,
+        })
+        .collect();
+    if refs.is_empty() {
+        return Err(not_found(format!(
+            "none of the refs asked stands in {repo} any more: start the sync again"
+        )));
+    }
+    let wants: BTreeSet<String> = refs.iter().map(|named| named.oid.clone()).collect();
+    let n = opened(ctx, peer, repo, wants.into_iter().collect(), haves, ask)?;
+    Ok(PackOf { n, refs })
+}
+
+fn paged(wants: usize, haves: usize) -> Result<(), Error> {
+    if wants == 0 {
         return Err(invalid("a pack wants at least one object"));
     }
     let most = PAGE as usize;
-    let paged = wants.len() <= most && haves.len() <= most;
-    if !paged {
-        return Err(invalid(format!(
-            "a pack names at most {most} wants and {most} haves, not {} and {}",
-            wants.len(),
-            haves.len()
-        )));
+    match wants <= most && haves <= most {
+        true => Ok(()),
+        false => Err(invalid(format!(
+            "a pack names at most {most} wants and {most} haves, not {wants} and {haves}"
+        ))),
     }
-    repo_of(ctx, &repo)?;
+}
+
+fn opened(
+    ctx: &ExecCtx,
+    peer: &Peer,
+    repo: String,
+    wants: Vec<String>,
+    haves: Vec<String>,
+    ask: u64,
+) -> Result<u64, Error> {
     let (placed, more) = halo_queue::slots(ctx, None, MAX_PAGE)?;
     let runs_nowhere = placed.is_empty() & more.is_none();
     if runs_nowhere {
         return Err(wrong_state(
-            "no node of the network that holds the repository runs forge-sync, which packs the code a mirror takes: the owner of a node there places it with halo's PlaceWithin, and Sync starts the mirror again",
+            "no computer of the network it is copied from sends repositories yet: its people choose one in Software, under Repository mirrors, and then it can be fetched again",
         ));
     }
     let heard = protocol::common::<forge_sync_protocol::Op>(ctx, peer.link)?;
@@ -220,6 +273,17 @@ pub(crate) fn built(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
 pub(crate) fn unbuilt(ctx: &ExecCtx, n: u64, why: String) -> Result<(), Error> {
     let (row, ..) = begun_here(ctx, n)?;
     let told = forge_sync_protocol::Op::Unpackable { ask: row.ask, why };
+    notice(ctx, row.link, &told)?;
+    dropped(ctx, &row)
+}
+
+/// Its asker may copy the repository no longer.
+pub(super) fn taken_back(ctx: &ExecCtx, n: u64, why: &str) -> Result<(), Error> {
+    let row = pack_of(ctx, n)?;
+    let told = forge_sync_protocol::Op::Unpackable {
+        ask: row.ask,
+        why: why.to_owned(),
+    };
     notice(ctx, row.link, &told)?;
     dropped(ctx, &row)
 }

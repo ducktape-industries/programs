@@ -12,6 +12,7 @@ mod finding;
 mod gate;
 mod hearing;
 mod linked;
+mod networks;
 mod newcomers;
 mod old_seats;
 mod opened;

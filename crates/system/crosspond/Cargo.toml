@@ -12,6 +12,8 @@ crosspond-contract = { path = "contract" }
 crosspond-trait = { path = "../../traits/crosspond" }
 validators-role = { path = "../../roles/validators" }
 identity-role = { path = "../../roles/identity" }
+approvals-contract = { path = "../../app/approvals/contract" }
+approvals-trait = { path = "../../traits/approvals" }
 programs-role = { path = "../../roles/programs" }
 abi = { workspace = true }
 borsh = { workspace = true }
@@ -30,6 +32,8 @@ subscriptions-trait = { path = "../../traits/subscriptions" }
 [dev-dependencies]
 # `conformance::answers`: what the role is asked
 conformance = { path = "../../sdk/conformance" }
+# whom what another network asks is before
+approvals = { path = "../../app/approvals" }
 awaits = { path = "../awaits" }
 crosspond-rig = { path = "../../lib/crosspond-rig" }
 commonware-codec = { workspace = true, features = ["std"] }
@@ -41,4 +45,6 @@ light = { workspace = true, features = ["local"] }
 node = { workspace = true }
 scheduler = { path = "../scheduler" }
 state = { workspace = true }
+# hands approvals what came of a vote
+subscriptions = { path = "../../app/subscriptions" }
 valset = { path = "../valset" }

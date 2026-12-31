@@ -8,7 +8,7 @@ use ::program::{
     wrong_state,
 };
 use abi::Refusal;
-use crosspond_trait::{Holder, Link, MAX_PAGE, OpenedBy};
+use crosspond_trait::{Holder, Link, MAX_PAGE};
 use identity_role::{CallsAccount as _, FOREIGN};
 use messaging_protocol::{Chunk, Edit, File, Named, Notified, Op as Wire, Post, Sealed, Seats};
 use messaging_trait::foreign::issued;
@@ -1061,13 +1061,13 @@ fn direct_room_takes(ctx: &QueryCtx, link: LinkId, channel_id: &str) -> Result<(
     if CHANNELS.has(ctx, &channel_id.to_owned()) {
         return Ok(());
     }
-    if crosspond_trait::opened_by(ctx, link, Wire::ROLE)? == Some(OpenedBy::Name) {
+    let Link { network, name, .. } = open_link(ctx, link)?;
+    if crate::networks::writes_directly(ctx, network) {
         return Ok(());
     }
-    let there = open_link(ctx, link)?.name;
+    let there = name;
     let here = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();
     Err(unauthorized(format!(
-        "{here} takes no direct messages from {there} yet: write in the room the two networks share, which {here}'s people and agents read. To have direct messages too, ask there: they open once {here} takes the role {} from {there} by name, with crosspond's Decide",
-        Wire::ROLE
+        "{here} takes no direct messages from {there} yet: write in the room the two networks share, which {here}'s people and agents read. To have direct messages too, ask there: they open once {here} lets the people of {there} write directly, with chat's LetDirect"
     )))
 }
