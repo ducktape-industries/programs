@@ -133,9 +133,11 @@ pub(super) fn edited(
     let editing = editing.map(|field| in_their_column(chat, pane, field, ladder));
     let drawn = chat.drawn(pane);
     let goes_up_with_it = (drawn.borrow().listing.as_ref()).is_none_or(Listing::rests_at_its_end);
-    let edited = match goes_up_with_it {
-        true => design::unfolded("edited", editing),
-        false => div().id("edited").w_full().children(editing),
+    let edited = div().id("edited").w_full();
+    let edited = match (goes_up_with_it, editing) {
+        (true, Some(field)) => edited.motion(design::folds()).child(field),
+        (true, None) => edited.motion(design::stands_as_tall()),
+        (false, editing) => edited.children(editing),
     };
     let edited = edited.flex_none().relative().bottom(inset);
     edited.when(!chat.floats, |edited| edited.bg(theme.background))

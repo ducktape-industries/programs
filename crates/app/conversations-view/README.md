@@ -1254,7 +1254,9 @@ link's card): what the app does there reaches the scroller around the frame by i
 
 The box a message is edited in opens the same way. In a list away from its end it stands at its whole height at
 once, since the list holds the row at its top and a box that grew there would push what the reader sees a step at a
-time; at the end it unfolds.
+time; at the end it unfolds. The empty place there stands at zero height (`src/ui/timeline.rs`, `edited`),
+so the box can open from it but gives the list its space back in the very frame it closes. Otherwise the
+first edit's mark or an extra line of words pushes the list up before the box lets it down.
 
 ## Reporting and blocking
 

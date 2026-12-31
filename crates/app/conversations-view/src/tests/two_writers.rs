@@ -246,6 +246,82 @@ fn an_edits_words_stand_in_its_box_until_it_is_there_and_go_with_it() {
 }
 
 #[test]
+fn saving_at_the_end_never_leaves_the_edits_height_under_the_changed_message() {
+    let at = arriving::general();
+    let field = format!("edit-{}-4/editor", at.place_key());
+    let before = "The harbor report is ready, please look at the second page.";
+    let after = format!("{before} It is short.");
+    for thread in [None, Some(2)] {
+        let (mut cx, _view, talk) = writing::opened_at(&at);
+        cx.simulate_resize(800., 600.);
+        let rows = match thread {
+            Some(_) => &talk.replies,
+            None => &talk.rows,
+        };
+        let last = |text: &str, rev| MsgRow {
+            root_key: at.root_key(),
+            thread,
+            rev,
+            edited: rev > 0,
+            blocks: parse_message(text),
+            ..row(4, 7, text)
+        };
+        rows.borrow_mut().push(last(before, 0));
+        moved(&mut cx);
+        let list = match thread {
+            Some(_) => {
+                cx.simulate_click("chat-message-m2-replies");
+                cx.run_until_parked();
+                "chat-thread-below-2-replies"
+            }
+            None => "chat-timeline",
+        };
+        threads::list_rests_at_its_end(&mut cx, list, 0..usize::MAX);
+        for (rev, text) in [(1, after.as_str()), (2, "First page\nSecond page")] {
+            let press = MouseDownEvent {
+                button: MouseButton::Right,
+                position: view::Point {
+                    x: px(400.),
+                    y: px(550.),
+                },
+                ..Default::default()
+            };
+            cx.simulate_mouse_down("chat-message-m4-row", press);
+            cx.run_until_parked();
+            cx.simulate_click("chat-menu-edit");
+            cx.run_until_parked();
+            assert!(menus::holds(cx.node("edited"), "chat-message-editing"));
+            let motion = cx.interactivity("edited").motion.as_deref().unwrap();
+            assert!(motion.height.as_ref().unwrap().duration_ms > 0);
+            holds_the_save(&cx);
+            cx.simulate_input(&field, text);
+            cx.run_until_parked();
+            cx.simulate_field_key(&field, "enter");
+            cx.run_until_parked();
+            assert_eq!(cx.field_text(&field).as_deref(), Some(text));
+            let show = |cx: &mut TestAppContext| {
+                *rows.borrow_mut().last_mut().unwrap() = last(text, rev);
+                moved(cx);
+                assert!(cx.has_text("edited"));
+                assert!(heard::line(cx, "chat-message-m4").contains("edited"));
+            };
+            let shown_first = rev == 1;
+            match shown_first {
+                true => show(&mut cx),
+                false => answers_the_save(&mut cx, &talk),
+            }
+            assert!(cx.find("chat-message-editing").is_none());
+            let motion = cx.interactivity("edited").motion.as_deref().unwrap();
+            assert_eq!(motion.height.as_ref().unwrap().duration_ms, 0);
+            match shown_first {
+                true => answers_the_save(&mut cx, &talk),
+                false => show(&mut cx),
+            }
+        }
+    }
+}
+
+#[test]
 fn what_is_written_while_an_edit_is_saved_stays_and_goes_over_what_was_saved() {
     let (mut cx, view, talk) = editing(false, BEGAN);
     holds_the_save(&cx);
