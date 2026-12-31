@@ -118,6 +118,28 @@ fn a_move_a_later_build_adds_is_the_only_one_it_runs() {
 }
 
 #[test]
+fn a_walk_behind_the_rest_holds_up_none_listed_after_it_and_goes_on_from_its_place() {
+    const LONG: Move = Move::new("new", |ctx, after| copy(ctx, after, &NEW)).behind_the_rest();
+    let host = with_rows(5);
+    carry_on(&at(&host, 2), &[LONG], &Op::CarryOn).unwrap();
+    let both = &[
+        LONG,
+        Move::new("seen", |ctx, after| copy(ctx, after, &SEEN)),
+    ];
+    let ctx = at(&host, 2);
+    let whole: Vec<_> = (0..5).map(|key| (key, key * 10)).collect();
+    for _ in 0..3 {
+        carry_on(&ctx, both, &Op::CarryOn).unwrap();
+    }
+    assert_eq!(SEEN.all(&ctx).unwrap(), whole);
+    assert_eq!(NEW.all(&ctx).unwrap(), whole[..2], "kept at its place");
+    for _ in 0..2 {
+        carry_on(&ctx, both, &Op::CarryOn).unwrap();
+    }
+    assert_eq!(NEW.all(&ctx).unwrap(), whole);
+}
+
+#[test]
 fn an_update_in_the_middle_of_a_walk_goes_on_from_its_place_and_moves_no_row_twice() {
     let host = with_rows(5);
     let earlier = code_naming(&host, &["seen"]);

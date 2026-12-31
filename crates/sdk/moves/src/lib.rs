@@ -28,6 +28,7 @@ pub struct Move {
     clears: &'static [Table],
     out_of: &'static [&'static str],
     is_part_of_landing: bool,
+    is_behind_the_rest: bool,
 }
 
 struct Whole {
@@ -45,6 +46,17 @@ impl Move {
             clears: &[],
             out_of: &[],
             is_part_of_landing: false,
+            is_behind_the_rest: false,
+        }
+    }
+
+    /// Walked only while no other walk has rows left, wherever it stands in the list, so that it holds
+    /// none of them up: for one that takes days, that readers answer without meanwhile and whose rows
+    /// no other walk reads.
+    pub const fn behind_the_rest(self) -> Move {
+        Move {
+            is_behind_the_rest: true,
+            ..self
         }
     }
 
@@ -434,7 +446,9 @@ fn work_or_wait<Op: BorshSerialize>(
 type Unfinished<'m> = (&'m Move, Option<Vec<u8>>);
 
 fn first_unfinished<'m>(ctx: &ExecCtx, moves: &'m [Move]) -> Result<Option<Unfinished<'m>>, Error> {
-    for each in moves {
+    let ahead = moves.iter().filter(|each| !each.is_behind_the_rest);
+    let behind = moves.iter().filter(|each| each.is_behind_the_rest);
+    for each in ahead.chain(behind) {
         match REACHED.get(ctx, &each.name.to_owned())? {
             Some(MoveReached::End) => {}
             Some(MoveReached::Cursor(cursor)) => return Ok(Some((each, Some(cursor)))),

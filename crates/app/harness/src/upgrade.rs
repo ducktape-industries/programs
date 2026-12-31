@@ -175,7 +175,8 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new(crate::stood::WALK, |ctx, after| {
         crate::stood::note_page(ctx, after, 64)
     })
-    .into(NOTED_AS_WORK),
+    .into(NOTED_AS_WORK)
+    .behind_the_rest(),
     Move::new(crate::private_work::WALK_AGAIN, |ctx, after| {
         crate::private_work::note_again_page(ctx, after, 64)
     })

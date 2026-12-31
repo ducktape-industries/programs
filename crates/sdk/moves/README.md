@@ -4,8 +4,9 @@ What a program's older rows need from its new code, and how it gets done with no
 
 A program lists its walks in its `upgrade` module as `MOVES`, and names them in `Program::WALKS`, each a `Move::new(name, page)`: `page`
 moves a bounded page of rows from a cursor and answers the next cursor, none at the end. `carry_on` runs
-one page of the first walk that isn't done and, while any is left, asks the scheduler role to run the
-program's own `CarryOn` op when its turn comes (`Book`, `InTurn`). The whole network has one line for
+one page of the first walk that isn't done, those `.behind_the_rest()` last ("Adding a walk"), and,
+while any is left, asks the scheduler role to run the program's own `CarryOn` op when its turn comes
+(`Book`, `InTurn`). The whole network has one line for
 such runs and a block takes one of them, so however many programs walk at once, a block carries one
 page, and two walks take as long as both together
 ([scheduler](../../system/scheduler/README.md)). A program calls it twice:
@@ -178,7 +179,10 @@ Adding a walk:
 1. Append a `Move` under a name the program never used (a test refuses one in `retired-walks.txt`), and its
    line to `walks.txt`, and write `crates/sdk/founding/interfaces` again, which names
    each walk. The walks run one after the other in the order listed, and one over millions of rows
-   takes days, so a walk that a person waits for stands before those that only make rows smaller. A name is
+   takes days. Such a walk, where readers answer without it meanwhile and no other walk reads what it
+   fills, is `.behind_the_rest()`: it goes on only while no other walk has rows left, so it holds up
+   none listed after it. Among the others, a walk that a person waits for stands before those that
+   only make rows smaller. A name is
    a stored key: renaming one walks again. A walk that comes to fill another table takes a new name, since
    code that names the old one filled less. So does one whose place takes another shape, unless its page
    reads both: a network in the middle of the walk hands the page the place the older code kept. Say with a
