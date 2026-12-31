@@ -51,7 +51,7 @@ fn proofs_hold(host: &MockHost, hold: bool) {
 
 fn session() -> Session {
     Session {
-        program: "town".into(),
+        program: "square".into(),
         room: "plaza".into(),
     }
 }
@@ -60,19 +60,19 @@ fn host() -> MockHost {
     let host = MockHost::default();
     <crate::Sessions as ::program::Program>::init(&host.exec(at(0)), &[]).expect("founded");
     members_are(&host, &[NODE, OTHER]);
-    town_runs(&host, true);
+    program_runs(&host, true);
     its_key_until(&host, STILL);
     let code = abi::Blob {
         kind: "program".into(),
-        body: b"town".to_vec(),
+        body: b"square".to_vec(),
     };
     host.borrow_mut().blobs.insert(CODE, code);
     host
 }
 
-fn town_runs(host: &MockHost, runs: bool) {
+fn program_runs(host: &MockHost, runs: bool) {
     let entry = runs.then(|| programs_role::Entry {
-        program: "town".into(),
+        program: "square".into(),
         code: CODE,
         params: Vec::new(),
     });
@@ -99,12 +99,12 @@ fn declared(host: &MockHost) {
 }
 
 fn declared_at(host: &MockHost, height: u64) {
-    let env = at(height).from_program("town", None);
+    let env = at(height).from_program("square", None);
     let op = Op::Declare {
         room: "plaza".into(),
         declared: Some(declaration()),
     };
-    run(host, env, op).expect("town declares its room");
+    run(host, env, op).expect("square declares its room");
 }
 
 fn claimed(host: &MockHost, key: [u8; 32], height: u64) -> Result<(), ::program::Error> {
@@ -114,7 +114,7 @@ fn claimed(host: &MockHost, key: [u8; 32], height: u64) -> Result<(), ::program:
 fn row(host: &MockHost) -> Row {
     let ctx = host.query(at(1));
     SESSIONS
-        .get(&ctx, &("town".into(), "plaza".into()))
+        .get(&ctx, &("square".into(), "plaza".into()))
         .expect("the row decodes")
         .expect("the row is kept")
 }
@@ -813,7 +813,7 @@ fn an_ended_session_keeps_its_commits_and_goes_on_from_them_when_declared_again(
         room: "plaza".into(),
         declared: None,
     };
-    run(&host, at(9).from_program("town", None), end).expect("town ends its room");
+    run(&host, at(9).from_program("square", None), end).expect("square ends its room");
     let kept = row(&host);
     assert!(kept.ended);
     assert_eq!((kept.leader, kept.commits), (None, 1));
@@ -875,7 +875,7 @@ fn a_session_whose_program_no_longer_runs_reads_ended_and_no_one_claims_it() {
     let host = host();
     declared(&host);
     claimed(&host, NODE, 5).expect("a member claims");
-    town_runs(&host, false);
+    program_runs(&host, false);
     let queried = crate::Sessions::query(
         &host.query(at(6)),
         sessions_contract::Query::Session(session()),
@@ -906,10 +906,71 @@ fn a_session_whose_program_no_longer_runs_reads_ended_and_no_one_claims_it() {
 fn a_session_goes_on_once_its_program_runs_again() {
     let host = host();
     declared(&host);
-    town_runs(&host, false);
+    program_runs(&host, false);
     claimed(&host, NODE, 5).expect_err("its program does not run");
-    town_runs(&host, true);
+    program_runs(&host, true);
     claimed(&host, NODE, 6).expect("a member claims it once its program runs again");
+}
+
+fn lets_go(host: &MockHost, height: u64) -> Result<(), ::program::Error> {
+    let anyone = at(height).signed([9; 32], Some(4));
+    run(host, anyone, Op::LetGo(session()))
+}
+
+#[test]
+fn a_room_goes_with_all_that_is_kept_of_it_once_its_program_was_removed() {
+    let host = host();
+    five_commits(&host);
+    settle(&host, Root([9; 32])).expect("the kernel replays another root");
+    check(&host, OTHER, 1).expect("a validator passed one");
+    claimed(&host, OTHER, 31).expect("another member takes over");
+    failed(&host, OTHER, 32).expect("and cannot run it");
+    lets_go(&host, 50).expect_err("its program runs");
+    assert_eq!(row(&host).commits, 5);
+    program_runs(&host, false);
+    lets_go(&host, 51).expect("anyone lets go of what is left");
+    let left = [
+        "session/", "commit/", "opening/", "checked/", "settled/", "voided/", "failure/",
+    ];
+    let left: Vec<&str> = left
+        .into_iter()
+        .filter(|rows| rows_under(&host, rows) > 0)
+        .collect();
+    assert_eq!(left, Vec::<&str>::new());
+    assert_eq!(blobs(&host, crate::LOG_KIND), 0);
+    assert_eq!(rows_under(&host, "clock/"), 1);
+    lets_go(&host, 52).expect_err("there is no such room any more");
+    program_runs(&host, true);
+    declared(&host);
+    let Row { commits, tip, .. } = row(&host);
+    assert_eq!((commits, tip.root), (0, root(&host, 0)), "it starts empty");
+    assert_eq!(
+        tip.next, 50,
+        "no input signed in the old room, the voided commits' included, is of a tick to come"
+    );
+    assert_eq!(rows_under(&host, "clock/"), 0);
+}
+
+#[test]
+fn a_room_of_many_commits_goes_page_by_page() {
+    let host = host();
+    two_commits(&host);
+    let kept_now = committed(&host, 1);
+    let key = ("square".to_owned(), "plaza".to_owned());
+    let ctx = host.exec(at(20));
+    for index in 2..70 {
+        COMMITS.put(&ctx, &(key.clone(), index), &kept_now);
+    }
+    let many = Row {
+        commits: 70,
+        ..row(&host)
+    };
+    SESSIONS.put(&ctx, &key, &many);
+    program_runs(&host, false);
+    lets_go(&host, 21).expect("the first page");
+    assert_eq!((kept(&host).len(), row(&host).commits), (6, 70));
+    lets_go(&host, 22).expect("the last page");
+    assert_eq!((kept(&host).len(), rows_under(&host, "session/")), (0, 0));
 }
 
 fn failed(host: &MockHost, key: [u8; 32], height: u64) -> Result<(), ::program::Error> {
@@ -1030,14 +1091,14 @@ fn a_failure_is_dropped_when_its_room_ends_and_by_new_code() {
         room: "plaza".into(),
         declared: None,
     };
-    run(&host, at(7).from_program("town", None), end).expect("town ends its room");
+    run(&host, at(7).from_program("square", None), end).expect("square ends its room");
     declared_at(&host, 8);
     assert_eq!(failure(&host), None);
     claimed(&host, NODE, 8).expect("a member claims");
     failed(&host, NODE, 8).expect("the leader cannot run the room");
     assert!(failure(&host).is_some());
     let entry = programs_role::Entry {
-        program: "town".into(),
+        program: "square".into(),
         code: BlobId::Sha256([4; 32]),
         params: Vec::new(),
     };
@@ -1136,7 +1197,7 @@ fn a_settlement_before(tail: u64) -> (Work, usize) {
     }
     host.borrow_mut().work = Work::default();
     settles(&host, 0);
-    let key = SESSIONS.key(&("town".to_owned(), "plaza".to_owned()));
+    let key = SESSIONS.key(&("square".to_owned(), "plaza".to_owned()));
     let host = host.borrow();
     (host.work, host.state[&key].len())
 }
@@ -1219,7 +1280,7 @@ fn commits_found_forged_from_the_last_to_the_first_are_committed_again_in_order(
 
 fn voided_by_an_earlier_build(host: &MockHost, from: u64) {
     let ctx = host.exec(at(50));
-    let key = ("town".to_owned(), "plaza".to_owned());
+    let key = ("square".to_owned(), "plaza".to_owned());
     let first = committed(host, from).commit;
     let present = log_kept(host, from).present;
     let mut row = row(host);
@@ -1304,6 +1365,6 @@ fn a_rooms_session_is_told_by_the_trait_until_its_program_ends_it() {
         room: "plaza".into(),
         declared: None,
     };
-    run(&host, at(3).from_program("town", None), ends).unwrap();
+    run(&host, at(3).from_program("square", None), ends).unwrap();
     assert_eq!(stands_by_the_trait(&host), None);
 }

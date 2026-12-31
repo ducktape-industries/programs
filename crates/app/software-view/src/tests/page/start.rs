@@ -217,42 +217,42 @@ fn an_app_checked_while_the_new_programs_is_landing_waits_for_it_with_no_press()
 }
 
 const ROOMS: u8 = 42;
-const TOWN: u8 = 43;
+const TOUR: u8 = 43;
 
-fn rooms_and_town(rooms_needs: &[&str]) -> Vec<Offered> {
+fn rooms_and_tour(rooms_needs: &[&str]) -> Vec<Offered> {
     let needs = rooms_needs.iter().map(|need| (*need).to_owned());
     let rooms = Offered {
         roles: vec!["sessions".into()],
         needs: needs.collect(),
         ..offered("x/rooms", "Rooms", ROOMS)
     };
-    let town = Offered {
+    let tour = Offered {
         needs: vec!["x/rooms".into()],
-        ..offered("x/town", "Town", TOWN)
+        ..offered("x/tour", "Tour", TOUR)
     };
-    vec![rooms, town]
+    vec![rooms, tour]
 }
 
 #[test]
 fn a_vote_never_brings_an_app_for_a_role_the_network_fills_with_its_own() {
     let mut cx = network(Network {
-        runs: vec![("x/town", 4)],
-        offers: rooms_and_town(&[]),
+        runs: vec![("x/tour", 4)],
+        offers: rooms_and_tour(&[]),
         ..Network::default()
     });
-    press(&mut cx, "app-x/town");
+    press(&mut cx, "app-x/tour");
     press(&mut cx, "apps-update");
     reads(&cx, &["Ask to update 2 apps"]);
 
     let mut cx = network(Network {
-        runs: vec![("x/town", 4), ("their/rooms", 5)],
-        offers: rooms_and_town(&[]),
+        runs: vec![("x/tour", 4), ("their/rooms", 5)],
+        offers: rooms_and_tour(&[]),
         fills: vec![("sessions", "their/rooms")],
         ..Network::default()
     });
-    press(&mut cx, "app-x/town");
+    press(&mut cx, "app-x/tour");
     press(&mut cx, "apps-update");
-    assert_eq!(asked(&cx), [vote(vec![to("x/town", TOWN, 4)])]);
+    assert_eq!(asked(&cx), [vote(vec![to("x/tour", TOUR, 4)])]);
     press(&mut cx, "app-x/rooms");
     reads(
         &cx,
@@ -263,19 +263,19 @@ fn a_vote_never_brings_an_app_for_a_role_the_network_fills_with_its_own() {
     );
 }
 
-fn rooms_and_town_need_each_other() -> Network {
+fn rooms_and_tour_need_each_other() -> Network {
     Network {
         runs: vec![("x/rooms", 5)],
-        offers: rooms_and_town(&["x/town"]),
+        offers: rooms_and_tour(&["x/tour"]),
         ..Network::default()
     }
 }
 
-const AS_ONE: &str = "Rooms and Town need each other, so both change at once. If either cannot start its new version, both stay as they are.";
+const AS_ONE: &str = "Rooms and Tour need each other, so both change at once. If either cannot start its new version, both stay as they are.";
 
 #[test]
 fn of_apps_that_need_each_other_programs_is_told_both_needs() {
-    let mut cx = network(rooms_and_town_need_each_other());
+    let mut cx = network(rooms_and_tour_need_each_other());
     press(&mut cx, "app-x/rooms");
     press(&mut cx, "apps-update");
     assert!(!cx.has_text(AS_ONE), "{:?}", cx.texts());
@@ -286,8 +286,8 @@ fn of_apps_that_need_each_other_programs_is_told_both_needs() {
         .map(|step| (step.change.program().to_owned(), step.after))
         .collect();
     let need_each_other = [
-        ("x/rooms".to_owned(), vec!["x/town".to_owned()]),
-        ("x/town".to_owned(), vec!["x/rooms".to_owned()]),
+        ("x/rooms".to_owned(), vec!["x/tour".to_owned()]),
+        ("x/tour".to_owned(), vec!["x/rooms".to_owned()]),
     ];
     assert_eq!(goes, need_each_other);
 }
@@ -296,7 +296,7 @@ fn of_apps_that_need_each_other_programs_is_told_both_needs() {
 fn under_rules_that_know_it_apps_that_need_each_other_are_said_to_change_all_or_none() {
     let (mut cx, chain) = on_chain(Network {
         protocol: Version::AsOne as u64,
-        ..rooms_and_town_need_each_other()
+        ..rooms_and_tour_need_each_other()
     });
     press(&mut cx, "app-x/rooms");
     press(&mut cx, "apps-update");
@@ -321,15 +321,15 @@ fn under_rules_that_know_it_apps_that_need_each_other_are_said_to_change_all_or_
 
 #[test]
 fn an_app_whose_update_was_refused_says_so_with_why_and_can_be_tried_again() {
-    let with = "it changes as one with x/town, which was refused: its data does not move";
+    let with = "it changes as one with x/tour, which was refused: its data does not move";
     let mut cx = network(Network {
         refused: vec![
             ("x/rooms", ROOMS, with),
             ("x/rooms", ROOMS, "an older reason"),
-            ("x/town", TOWN, "its data does not move"),
+            ("x/tour", TOUR, "its data does not move"),
             ("identity", LIVE, "code nobody offers any more"),
         ],
-        ..rooms_and_town_need_each_other()
+        ..rooms_and_tour_need_each_other()
     });
     press(&mut cx, "app-x/rooms");
     reads(
@@ -337,11 +337,11 @@ fn an_app_whose_update_was_refused_says_so_with_why_and_can_be_tried_again() {
         &[
             "Not updated",
             "It was not updated, and runs as it did before.",
-            "Why: it changes as one with Town, which was refused: its data does not move",
+            "Why: it changes as one with Tour, which was refused: its data does not move",
         ],
     );
     assert!(cx.find("apps-update").is_some(), "{:?}", cx.texts());
-    press(&mut cx, "app-x/town");
+    press(&mut cx, "app-x/tour");
     reads(&cx, &["It was not added.", "Why: its data does not move"]);
     press(&mut cx, "app-identity");
     assert!(

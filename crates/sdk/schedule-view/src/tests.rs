@@ -42,8 +42,8 @@ fn a_role_app_is_published_a_view_set_as_a_view_and_the_rest_set() {
         adds(&offered("explorer", &[], true), &[]),
         Some(Change::SetView(view))
     );
-    let set = adds(&offered("ducktape-industries/town", &[], false), &[]).unwrap();
-    assert!(matches!(set, Change::Set(entry) if entry.program == "ducktape-industries/town"));
+    let set = adds(&offered("ducktape-industries/tour", &[], false), &[]).unwrap();
+    assert!(matches!(set, Change::Set(entry) if entry.program == "ducktape-industries/tour"));
     let mut unnamed = offered("town", &[], false);
     unnamed.code = "md5:00".into();
     assert_eq!(adds(&unnamed, &[]), None);

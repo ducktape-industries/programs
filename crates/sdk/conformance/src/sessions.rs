@@ -37,7 +37,7 @@ pub fn run(fixture: &impl Fixture) {
 type State = Vec<(Vec<u8>, Vec<u8>)>;
 type Step = fn(&MockHost);
 
-const TOWN: &str = "town";
+const SQUARE: &str = "square";
 const PLAZA: &str = "plaza";
 const EVERY: u64 = 10;
 const LEADER: u8 = 1;
@@ -65,7 +65,7 @@ fn session() -> Session {
 
 fn in_room(room: &str) -> Session {
     Session {
-        program: TOWN.into(),
+        program: SQUARE.into(),
         room: room.into(),
     }
 }
@@ -96,17 +96,17 @@ fn founded<F: Fixture>(fixture: &F) -> MockHost {
     );
     let code = abi::Blob {
         kind: "program".into(),
-        body: TOWN.into(),
+        body: SQUARE.into(),
     };
     host.borrow_mut().blobs.insert(CODE, code);
-    town_runs(&host, true);
+    program_runs(&host, true);
     host
 }
 
-fn town_runs(host: &MockHost, runs: bool) {
+fn program_runs(host: &MockHost, runs: bool) {
     let running: Vec<programs::Entry> = runs
         .then(|| programs::Entry {
-            program: TOWN.into(),
+            program: SQUARE.into(),
             code: CODE,
             params: Vec::new(),
         })
@@ -127,7 +127,7 @@ fn town_runs(host: &MockHost, runs: bool) {
     );
 }
 
-// town with its plaza declared, and led from block 5 on
+// square with its plaza declared, and led from block 5 on
 fn led<F: Fixture>(fixture: &F) -> MockHost {
     let host = founded(fixture);
     declare::<F>(&host, PLAZA, Some(declaration()));
@@ -140,7 +140,7 @@ fn from_node(by: u8, height: u64) -> Env {
 }
 
 fn declare<F: Fixture>(host: &MockHost, room: &str, declared: Option<Declared>) {
-    let from = env(&program(), 1, Origin::Program(TOWN.into()), None);
+    let from = env(&program(), 1, Origin::Program(SQUARE.into()), None);
     let op = Sealed::of::<sessions_trait::Op>(&sessions_trait::Op::Declare {
         room: room.into(),
         declared,
@@ -325,7 +325,7 @@ pub fn a_session_its_program_ended_or_left_reads_ended_and_no_node_claims_it<F: 
     let ends: [(&str, Step); 2] = [
         ("its program ended", |host| declare::<F>(host, PLAZA, None)),
         ("whose program no longer runs", |host| {
-            town_runs(host, false)
+            program_runs(host, false)
         }),
     ];
     for (what, end) in ends {

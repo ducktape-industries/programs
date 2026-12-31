@@ -38,7 +38,7 @@ const HEIGHT: u64 = 10;
 const TEN_BLOCKS_IN_AT_3_40_PM: u64 = 56_400_000;
 const HERE: [u8; 32] = [0xa1; 32];
 const RANK: &str = "ducktape-industries/rank";
-const TOWN: &str = "ducktape-industries/town";
+const TOUR: &str = "ducktape-industries/tour";
 const CODE: [u8; 32] = [7; 32];
 
 fn code() -> String {
@@ -75,7 +75,7 @@ fn catalog() -> Vec<Offered> {
     vec![
         offered("chat", &[], &[], false),
         offered("sessions", &[], &["sessions"], false),
-        offered(TOWN, &["sessions"], &[], false),
+        offered(TOUR, &["sessions"], &[], false),
         offered("explorer", &[], &[], true),
         offered(RANK, &[], &[], false),
     ]
@@ -98,7 +98,7 @@ fn an_app_is_added_with_the_needs_it_finds_missing_in_catalog_order() {
     let catalog = || {
         vec![
             offered("sessions", &[], &["sessions"], false),
-            offered(TOWN, &["sessions"], &[], false),
+            offered(TOUR, &["sessions"], &[], false),
             offered("letters", &["stamps"], &[], false),
             offered("stamps", &["letters"], &[], false),
         ]
@@ -107,8 +107,8 @@ fn an_app_is_added_with_the_needs_it_finds_missing_in_catalog_order() {
         added.iter().map(|app| app.id.clone()).collect()
     };
     let mut pack = offers(catalog(), &[]);
-    assert_eq!(ids(with_needs(&pack, TOWN)), ["sessions", TOWN]);
-    assert_eq!(ids(to_add(&pack, TOWN)), ["sessions", TOWN]);
+    assert_eq!(ids(with_needs(&pack, TOUR)), ["sessions", TOUR]);
+    assert_eq!(ids(to_add(&pack, TOUR)), ["sessions", TOUR]);
     let stamps = with_needs(&pack, "stamps");
     assert_eq!(ids(stamps), ["letters", "stamps"]);
     assert!(with_needs(&pack, "board").is_empty());
@@ -119,13 +119,13 @@ fn an_app_is_added_with_the_needs_it_finds_missing_in_catalog_order() {
         by: None,
         after: Vec::new(),
     });
-    assert_eq!(ids(with_needs(&pack, TOWN)), ["sessions", TOWN]);
-    assert_eq!(ids(to_add(&pack, TOWN)), [TOWN]);
+    assert_eq!(ids(with_needs(&pack, TOUR)), ["sessions", TOUR]);
+    assert_eq!(ids(to_add(&pack, TOUR)), [TOUR]);
     let pack = offers(catalog(), &["sessions"]);
-    assert_eq!(ids(with_needs(&pack, TOWN)), [TOWN]);
+    assert_eq!(ids(with_needs(&pack, TOUR)), [TOUR]);
     let mut pack = offers(catalog(), &["their/rooms"]);
     pack.roles = vec![("sessions".into(), "their/rooms".into())];
-    assert_eq!(ids(with_needs(&pack, TOWN)), [TOWN]);
+    assert_eq!(ids(with_needs(&pack, TOUR)), [TOUR]);
 }
 
 /// What the network holds of the page's presses: changes to come, and votes nobody answered yet.
@@ -713,12 +713,12 @@ fn an_app_that_does_more_on_a_node_than_the_network_allows_is_added_by_a_vote_th
     assert_eq!(asked_to_add_rank(granted), with_its_note(&the_rest));
 }
 
-fn town_with_sessions() -> Update {
+fn tour_with_sessions() -> Update {
     let sessions = offered("sessions", &[], &["sessions"], false);
-    let town = offered(TOWN, &["sessions"], &[], false);
+    let tour = offered(TOUR, &["sessions"], &[], false);
     let steps = [
         ("sessions", step(sessions, &[])),
-        (TOWN, step(town, &["sessions"])),
+        (TOUR, step(tour, &["sessions"])),
     ];
     Update {
         programs: steps.map(|(id, step)| (id.to_owned(), step)).into(),
@@ -733,7 +733,7 @@ fn an_app_is_added_with_what_it_needs_by_one_vote_anyone_with_an_account_starts(
             votes,
             ..Network::default()
         });
-        press(&mut cx, "app-ducktape-industries/town");
+        press(&mut cx, "app-ducktape-industries/tour");
         press(&mut cx, "apps-code");
         let code = code();
         reads(
@@ -744,7 +744,7 @@ fn an_app_is_added_with_what_it_needs_by_one_vote_anyone_with_an_account_starts(
                 "Views",
                 "2 apps",
                 "Whoever approves changes here",
-                "Ask to add sessions and town",
+                "Ask to add sessions and tour",
                 &code,
             ],
         );
@@ -755,20 +755,20 @@ fn an_app_is_added_with_what_it_needs_by_one_vote_anyone_with_an_account_starts(
         };
         let blobs = vec![file.clone(), file];
         assert_eq!(cx.host().requests::<OpPut>(), [PutBlobs { blobs }]);
-        let motion = town_with_sessions().motion().unwrap();
-        let note = "This adds sessions and town to the network.";
+        let motion = tour_with_sessions().motion().unwrap();
+        let note = "This adds sessions and tour to the network.";
         assert_eq!(started(&cx), [(motion, note.to_owned())]);
         assert!(cx.host().requests::<Submit<Programs>>().is_empty());
-        for app in ["app-ducktape-industries/town", "app-sessions"] {
+        for app in ["app-ducktape-industries/tour", "app-sessions"] {
             press(&mut cx, app);
             reads(&cx, &["Waiting for approval to add it", "0 of 1 approved"]);
             has_none(&cx, &["apps-add"]);
         }
 
         agreed(&mut cx, &chain);
-        for app in ["app-ducktape-industries/town", "app-sessions"] {
+        for app in ["app-ducktape-industries/tour", "app-sessions"] {
             press(&mut cx, app);
-            let both = ["sessions summary", "ducktape-industries/town summary"];
+            let both = ["sessions summary", "ducktape-industries/tour summary"];
             reads(&cx, &["Adding", "Starts around 3:41 PM"]);
             reads(&cx, &both);
             has_none(&cx, &["apps-add"]);
@@ -850,7 +850,7 @@ fn seat(cx: &mut TestAppContext, account: Option<u64>) {
 fn what_one_account_began_is_never_signed_by_the_next_nor_is_its_page_pressed_by_them() {
     let mut cx = opened(Network::default());
     cx.host().never::<HostMethods>();
-    press(&mut cx, "app-ducktape-industries/town");
+    press(&mut cx, "app-ducktape-industries/tour");
     let methods = |cx: &TestAppContext| cx.host().requests::<HostMethods>().len();
     let before = methods(&cx);
     press(&mut cx, "apps-add");
@@ -879,7 +879,7 @@ fn why_a_vote_was_not_started_waits_for_its_account_and_is_never_told_to_another
     let mut cx = opened(Network::default());
     let why = "nobody here may be asked";
     cx.host().refuse::<Submit<Valset>>("wrong_state", why);
-    press(&mut cx, "app-ducktape-industries/town");
+    press(&mut cx, "app-ducktape-industries/tour");
     press(&mut cx, "apps-add");
     assert!(cx.host().requests::<Submit<Programs>>().is_empty());
     seat(&mut cx, None);
@@ -889,21 +889,21 @@ fn why_a_vote_was_not_started_waits_for_its_account_and_is_never_told_to_another
     }
 }
 
-fn town_asks_for_a_chat_by_another_name() -> Vec<Offered> {
+fn tour_asks_for_a_chat_by_another_name() -> Vec<Offered> {
     let chat = "ducktape-industries/chat";
     vec![
         offered(chat, &[], &["chat"], false),
-        offered(TOWN, &[chat], &[], false),
+        offered(TOUR, &[chat], &[], false),
     ]
 }
 
 #[test]
 fn an_app_whose_need_runs_by_another_name_waits_until_both_names_are_the_same() {
     let mut cx = opened(Network {
-        offers: town_asks_for_a_chat_by_another_name,
+        offers: tour_asks_for_a_chat_by_another_name,
         ..Network::default()
     });
-    press(&mut cx, "app-ducktape-industries/town");
+    press(&mut cx, "app-ducktape-industries/tour");
     let why = "It needs chat as ducktape-industries/chat, and this network runs that as chat. It can be added once both names are the same.";
     reads(&cx, &[why, "not by the name it asks for"]);
     has_none(&cx, &["apps-add"]);

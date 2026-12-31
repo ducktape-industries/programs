@@ -435,6 +435,11 @@
               "Op__CarryOn"
             ],
             [
+              10,
+              "LetGo",
+              "Op__LetGo"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -535,6 +540,18 @@
                 "detail",
                 "String"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__LetGo",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Session"
             ]
           }
         }
@@ -1339,6 +1356,10 @@
               [
                 "voided/",
                 "VoidedRun"
+              ],
+              [
+                "clock/",
+                "u64"
               ],
               [
                 "moves/",

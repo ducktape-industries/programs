@@ -89,6 +89,7 @@ impl Program for Sessions {
             } => rules::fail(ctx, session, code, reason, detail),
             Op::Checked { session, commits } => rules::checked(ctx, session, commits),
             Op::CarryOn => upgrade::carry_on(ctx),
+            Op::LetGo(session) => rules::let_go(ctx, &session),
         }
     }
 
@@ -243,6 +244,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::CarryOn => (
             "Move sessions' older rows on by a page".to_owned(),
             Vec::new(),
+        ),
+        Op::LetGo(session) => (
+            "Let go of a session whose program no longer runs".to_owned(),
+            vec![room(session)],
         ),
     };
     describe::Description { title, fields }

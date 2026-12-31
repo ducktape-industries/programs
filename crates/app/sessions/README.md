@@ -19,7 +19,7 @@ with the two:
 | the same, with people in it and no new commit | Its computer has stopped. Another takes the room once two commit periods (`commit_every` blocks each) have passed. |
 | no leader, and `failure` null | The computers take turns, one each commit period. Wait that long before you do anything. |
 | no leader, and a `failure` | It says why the last one could not. Send the op that opens the room once more, and all of them try again. |
-| `ended` true | Its program closed it, or runs no longer. programs' `roster` says which programs run. |
+| `ended` true | Its program closed it, or runs no longer. programs' `roster` says which programs run. Where it was removed for good, `let_go` takes the room off this list and off every computer that still keeps its last commit. |
 
 You see that it worked when `session` names a leader. Opening it again does nothing while a computer still has its turn, so
 once is enough. The same reason twice is a fault of the program or the network, not of the person: `code_missing` and
@@ -37,11 +37,25 @@ It fits what many people change many times a second and nobody needs a record of
 has to last or be read by other programs belongs in an ordinary op.
 
 1. An op of your program opens the room: `sessions_trait::declare` with the room's name, the length of a tick and the
-   blocks between two commits, and a `live::grant` that lets players publish their own input track and hear the room's state.
+   blocks between two commits, and a `live::grant` that lets players publish their own input track and hear the room's
+   state. Have it do nothing where the room stands as it should, so that anyone may send it at any time.
 2. Your program's `session` handler takes each input, which comes with the account that signed it. The same inputs
-   have to come to the same state on every computer, so it asks nothing of other programs and reads no clock.
+   have to come to the same state on every computer, so it asks nothing of other programs and reads no clock. It reads and
+   writes rows of the room alone, which start empty: your program's own rows are not there.
 3. `sessions_trait::turns::takes` answers whether an input is new, so one sent twice counts once.
 4. Say in your program's words which op opens the room and that sending it again is how a room that stopped comes back.
+
+What makes it go well:
+
+- **The handler runs only when somebody comes, sends or leaves.** What moves by itself, such as somebody walking or a wound
+  that heals, is worked out from the ticks that passed since the last input, first thing in the handler, before
+  anything changes how it moves. A screen works out the same between two inputs, by the same code.
+- **A screen sends what a person holds down, not where they are**, once as they press and once as they let go. It says so again
+  when its own account joins and when the room's state comes whole, since the room may have forgotten it.
+- **Keep the state small.** All of it goes to whoever comes in, into every commit, and through a hash at every input. An
+  input that would grow it past 4 MiB changes nothing. Delete the rows of whoever leaves.
+- **New code finds the rows the old code left,** because the room is taken up from its last commit. Give each row a version, or
+  open a room of another name where the old rows are of no use.
 
 # Inside sessions
 
@@ -66,10 +80,11 @@ A member's node key may hold no account, so the ops a node sends below take one 
 - `Lift { node }`: the validators' vote alone. A barred node key leads again.
 - `Checked { session, commits }`: a validator, which disputes no commit below `commits` and said so of fewer before. A commit that more than two thirds of today's validators passed is settled for good: `Settle` and `Unsigned` refuse it, and its row, log and code are let go, up to 64 commits an op, lowest first. The last commit stays, and so does each still to be committed again, which `Unsigned` still takes, and those after it, since the next leader rebuilds the room from them. Validators and not all members say so, because a resident node may be away for months.
 - `CarryOn`: any account: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
+- `LetGo(session)`: any account, once the session's program no longer runs. The program's own rows went as it was removed, and what is kept here of its room (rows, logs and the code they ran, held by every computer that keeps the chain) would stand for good, with a later program of the same name taking the old room up. It lets up to 64 commits go an op, lowest first, and with the last of them the session's row and all beside it, so `Session` answers null once nothing is left. A node takes a session gone from the list as ended. A session declared later by the same name starts with an empty state, and its ticks go on after all the old one ever committed: a player signs an input for a room's name and a tick, so with ticks that began again whoever leads could run the old room's inputs in the new one. The tick is kept until then under a hash of the name, so what a removed program leaves doesn't name it.
 
 ## Queries
 
-- `Session(session)`: the session's row, or none. A row with a leader that has not ended is an open room. A leader commits only while someone is in the room or something is left to commit, so an empty room's tip, commits and `since` stand still, and that is no fault. If its leader is gone, another member takes the room a period after somebody next comes to it. `leader` is the key of the node that leads it, the one the validators role's `Members` names, and halo lists the same computer under another key: a leader not found among halo's nodes is not a node that is down. While the session's program does not run, the row reads as ended. The kept row is left as it was, so the session goes on once its program runs again. Its `redo` names, for each run of voided commits, the one to be committed again next, in the order they are taken: the rest of a run follows the one named, and an empty `redo` means nothing is left to commit again.
+- `Session(session)`: the session's row, or none. A row with a leader that has not ended is an open room. A leader commits only while someone is in the room or something is left to commit, so an empty room's tip, commits and `since` stand still, and that is no fault. If its leader is gone, another member takes the room a period after somebody next comes to it. `leader` is the key of the node that leads it, the one the validators role's `Members` names, and halo lists the same computer under another key: a leader not found among halo's nodes is not a node that is down. While the session's program does not run, the row reads as ended. The kept row is left as it was, so the session goes on once its program runs again, unless `LetGo` let it go meanwhile. Its `redo` names, for each run of voided commits, the one to be committed again next, in the order they are taken: the rest of a run follows the one named, and an empty `redo` means nothing is left to commit again.
 - `Sessions { after, limit }`: up to `limit` sessions with their rows, read as `Session` reads them, from the one after `after`.
 - `Commits { session, after, limit }`: up to `limit` commits, from the one after `after`. One in a voided run reads as voided by the commit whose settlement voided the run, unless it was found forged or unsigned itself.
 - `Barred { after, limit }`: up to `limit` node keys barred from leading, from the one after `after`.

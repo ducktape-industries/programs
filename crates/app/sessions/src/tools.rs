@@ -8,7 +8,7 @@ use sessions_contract::{Op, Query};
 pub const ENDS: &str = "\
     Declare at_once\nClaim at_once\nCommit at_once\nRelease at_once\nSettle at_once\n\
     Unsigned at_once\nLift at_once\nFail at_once\nChecked at_once\n\
-    CarryOn at_once\n";
+    CarryOn at_once\nLetGo at_once\n";
 
 pub(crate) struct Ops;
 
@@ -138,6 +138,12 @@ impl Described for Ops {
                 "CarryOn",
                 "Nobody has to send it: the next page of what an upgrade began over older rows, which sessions books by itself. Any account.",
                 Op::CarryOn,
+                "",
+            ),
+            told(
+                "LetGo",
+                "Any account: let go of a room whose program was removed from this network, with its commits and the code they ran, which every computer of the network keeps until then. It takes up to 64 commits at a time, so send it until session answers null. Refused while the program runs. A program put up later under the same name then starts that room with an empty state, and its ticks go on where they were.",
+                Op::LetGo(stand_in()),
                 "",
             ),
         ]

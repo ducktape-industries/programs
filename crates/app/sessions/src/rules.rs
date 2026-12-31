@@ -39,6 +39,10 @@ const OPENINGS: Map<(Key, u64), u64> = Map::new("opening/");
 pub const CHECKED: Map<(Key, Vec<u8>), u64> = Map::new("checked/");
 pub const SETTLED: Map<Key, u64> = Map::new("settled/");
 pub(crate) const VOIDED: Map<(Key, u64), VoidedRun> = Map::new("voided/");
+/// The tick a room let go of goes on from if its name is declared again, by a hash of the name, so
+/// that what a removed program leaves doesn't name it. A player signs an input for a room's name and
+/// tick, so ticks that began again would let the old room's inputs run in the new one.
+const CLOCKS: Map<[u8; 32], u64> = Map::new("clock/");
 const CODE_LINES: &[u8] = b"code/";
 pub(crate) const VOIDED_ALONE: &str = "commits voided one by one";
 
@@ -52,6 +56,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     CHECKED.table(),
     SETTLED.table(),
     VOIDED.table(),
+    CLOCKS.table(),
     moves::TABLES[0],
     moves::TABLES[1],
     moves::TABLES[2],
@@ -76,6 +81,10 @@ pub(crate) struct VoidedRun {
 
 fn key_of(session: &Session) -> Key {
     (session.program.clone(), session.room.clone())
+}
+
+fn clock_of(ctx: &QueryCtx, key: &Key) -> [u8; 32] {
+    ctx.sha256(SESSIONS.key(key))
 }
 
 fn hash_with(ctx: &QueryCtx) -> impl FnMut(&[u8]) -> [u8; 32] + '_ {
@@ -166,19 +175,24 @@ pub fn declare(ctx: &ExecCtx, room: String, declared: Option<Declared>) -> Resul
                 ..row
             }
         }
-        None => Row {
-            declared,
-            leader: None,
-            since: ctx.env().height,
-            commits: 0,
-            tip: Tip {
-                next: 0,
-                root: empty_root(ctx),
-                present: Vec::new(),
-            },
-            redo: Vec::new(),
-            ended: false,
-        },
+        None => {
+            let clock = clock_of(ctx, &key);
+            let next = CLOCKS.get(ctx, &clock)?.unwrap_or(0);
+            CLOCKS.remove(ctx, &clock);
+            Row {
+                declared,
+                leader: None,
+                since: ctx.env().height,
+                commits: 0,
+                tip: Tip {
+                    next,
+                    root: empty_root(ctx),
+                    present: Vec::new(),
+                },
+                redo: Vec::new(),
+                ended: false,
+            }
+        }
     };
     SESSIONS.put(ctx, &key, &row);
     Ok(())
@@ -820,20 +834,57 @@ pub fn checked(ctx: &ExecCtx, session: Session, commits: u64) -> Result<(), Erro
     let before = SETTLED.get(ctx, &key)?.unwrap_or(0);
     let settled = passed_by_enough(each, validators.len()).max(before);
     SETTLED.put(ctx, &key, &settled);
-    let_go(ctx, &key, &row, settled)
+    let_settled_go(ctx, &key, &row, settled)
 }
 
-fn let_go(ctx: &ExecCtx, key: &Key, row: &Row, settled: u64) -> Result<(), Error> {
+fn let_settled_go(ctx: &ExecCtx, key: &Key, row: &Row, settled: u64) -> Result<(), Error> {
     let last = row.commits.saturating_sub(1);
     let committed_again = row.redo.iter().min().copied().unwrap_or(last);
     let kept_from = settled.min(last).min(committed_again);
+    let_commits_go(ctx, key, kept_from)?;
+    Ok(())
+}
+
+pub fn let_go(ctx: &ExecCtx, session: &Session) -> Result<(), Error> {
+    let key = key_of(session);
+    let row = row(ctx, session)?;
+    if running_code(ctx, &session.program)?.is_some() {
+        return Err(wrong_state(format!(
+            "{} runs, so its rooms stay: a room is let go once its program was removed",
+            session.program
+        )));
+    }
+    let ran_until = let_commits_go(ctx, &key, row.commits)?.max(row.tip.next);
+    let clock = clock_of(ctx, &key);
+    let ran_until = CLOCKS.get(ctx, &clock)?.unwrap_or(0).max(ran_until);
+    CLOCKS.put(ctx, &clock, &ran_until);
+    if !COMMITS
+        .scan(ctx, COMMITS.prefix_of(&key).limit(1))?
+        .is_empty()
+    {
+        return Ok(());
+    }
+    for (row, _) in OPENINGS.scan(ctx, OPENINGS.prefix_of(&key))? {
+        OPENINGS.remove(ctx, &row);
+    }
+    for (row, _) in CHECKED.scan(ctx, CHECKED.prefix_of(&key))? {
+        CHECKED.remove(ctx, &row);
+    }
+    SETTLED.remove(ctx, &key);
+    FAILURES.remove(ctx, &key);
+    SESSIONS.remove(ctx, &key);
+    Ok(())
+}
+
+/// Lets go of the lowest commits below `kept_from`, and answers the tick after all that they ran.
+fn let_commits_go(ctx: &ExecCtx, key: &Key, kept_from: u64) -> Result<u64, Error> {
     let lowest = COMMITS.prefix_of(key).limit(RELEASED_AT_ONCE);
     let kept = COMMITS.scan(ctx, lowest)?.into_iter();
-    let let_go: Vec<u64> = kept
-        .map(|((_, index), _)| index)
-        .take_while(|index| *index < kept_from)
+    let let_go: Vec<(u64, u64)> = kept
+        .map(|((_, index), kept)| (index, kept.commit.to + 1))
+        .take_while(|(index, _)| *index < kept_from)
         .collect();
-    for index in &let_go {
+    for (index, _) in &let_go {
         let row = (key.clone(), *index);
         let line = COMMITS.key(&row);
         ctx.blob_release_lines([CODE_LINES, line.as_slice()].concat());
@@ -842,15 +893,19 @@ fn let_go(ctx: &ExecCtx, key: &Key, row: &Row, settled: u64) -> Result<(), Error
         WROTE.remove(ctx, &row);
         COMMITS.remove(ctx, &row);
     }
-    let Some(last) = let_go.last() else {
-        return Ok(());
+    let Some((last, _)) = let_go.last() else {
+        return Ok(0);
     };
     let lowest = VOIDED.prefix_of(key).limit(RELEASED_AT_ONCE);
     let runs = VOIDED.scan(ctx, lowest)?.into_iter();
     for (row, _) in runs.take_while(|(_, run)| run.end <= last + 1) {
         VOIDED.remove(ctx, &row);
     }
-    Ok(())
+    Ok(let_go
+        .iter()
+        .map(|(_, ran_until)| *ran_until)
+        .max()
+        .unwrap_or(0))
 }
 
 pub fn lift(ctx: &ExecCtx, node: Vec<u8>) -> Result<(), Error> {

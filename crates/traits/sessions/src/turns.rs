@@ -52,7 +52,7 @@ mod tests {
             account: PLAYER,
             event,
         };
-        let ctx = host.exec(MockHost::env("town").root());
+        let ctx = host.exec(MockHost::env("square").root());
         takes(&ctx, &Call { tick, input }, holds).expect("the floor decodes")
     }
 
@@ -67,7 +67,7 @@ mod tests {
     }
 
     fn kept(host: &MockHost) -> usize {
-        let ctx = host.exec(MockHost::env("town").root());
+        let ctx = host.exec(MockHost::env("square").root());
         ctx.scan(Range::prefix(b"")).len()
     }
 

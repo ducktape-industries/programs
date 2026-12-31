@@ -1272,7 +1272,7 @@ fn what_this_network_does_not_run_or_already_runs_is_not_taken() {
     let host = host();
     follow(&host, STABLE, true);
     let elsewhere = What::Program {
-        name: "ducktape-industries/town".into(),
+        name: "ducktape-industries/tour".into(),
         code: Code {
             blob: NEW,
             len: LEN,

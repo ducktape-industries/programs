@@ -49,6 +49,8 @@ pub enum Op {
     Checked { session: Session, commits: u64 },
     /// The next page of what an upgrade began over older rows.
     CarryOn,
+    /// Anyone lets go of the session of a program that no longer runs, with what is kept of it.
+    LetGo(Session),
 }
 
 /// The sessions role's queries.
@@ -104,7 +106,7 @@ fn op_variants_only_append() {
         describe::variants::<Op>(),
         [
             "Declare", "Claim", "Commit", "Release", "Settle", "Unsigned", "Lift", "Fail",
-            "Checked", "CarryOn"
+            "Checked", "CarryOn", "LetGo"
         ]
     );
 }
