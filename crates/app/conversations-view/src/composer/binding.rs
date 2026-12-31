@@ -509,36 +509,52 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
             .shadow_md()
     });
     let commits = commits(draft, key, editable, &editor_id, &handle, cx);
-    controls = match commit {
-        Commit::Send if speaks => controls,
-        Commit::Send => {
-            let theme = cx.global::<Theme>();
-            controls.child(send_button(key, draft.can_send(), commits, &ladder, theme))
-        }
-        Commit::Save { cancel } => controls
-            .child(ActionButton {
-                id: ElementId::Name(format!("{key}/cancel").into()),
-                label: words::CANCEL.into(),
-                primary: false,
-                on_click: Some(cancel),
-            })
-            .child(ActionButton {
-                id: ElementId::Name(format!("{key}/send").into()),
-                label: words::SAVE.into(),
-                primary: true,
-                on_click: commits,
-            }),
-    };
     let editor = pieces.share.of(editor);
     let around = Around::default();
     let within = text_and_files(key, editor, pieces.strip, chips, around, pieces.share);
-    let field = div()
-        .flex()
-        .items_end()
-        .gap(design::space::SM)
-        .child(design::beside(within))
-        .child(controls.ml_auto());
-    let field = design::wraps(field, &ladder);
+    let theme = cx.global::<Theme>();
+    let field = match commit {
+        Commit::Send => {
+            if !speaks {
+                let send = send_button(key, draft.can_send(), commits, &ladder, theme);
+                controls = controls.child(send);
+            }
+            let row = div()
+                .flex()
+                .items_end()
+                .gap(design::space::SM)
+                .child(design::beside(within))
+                .child(controls.ml_auto());
+            design::wraps(row, &ladder)
+        }
+        Commit::Save { cancel } => {
+            let actions = controls
+                .gap(design::space::SM)
+                .child(ActionButton {
+                    id: ElementId::Name(format!("{key}/cancel").into()),
+                    label: words::CANCEL.into(),
+                    primary: false,
+                    on_click: Some(cancel),
+                })
+                .child(ActionButton {
+                    id: ElementId::Name(format!("{key}/send").into()),
+                    label: words::SAVE.into(),
+                    primary: true,
+                    on_click: commits,
+                });
+            let words = within
+                .flex_none()
+                .pb(design::space::LG)
+                .border_b_1()
+                .border_color(theme.border);
+            div()
+                .flex()
+                .flex_col()
+                .gap(design::space::LG)
+                .child(words)
+                .child(actions)
+        }
+    };
     rows.insert(field_row, field.into_any_element());
     if let Some(tick) = tick {
         rows.insert(field_row + 1, tick.into_any_element());

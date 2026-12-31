@@ -246,6 +246,85 @@ fn an_edits_words_stand_in_its_box_until_it_is_there_and_go_with_it() {
 }
 
 #[test]
+fn a_desktop_edit_keeps_both_buttons_under_the_start_of_the_line() {
+    let at = arriving::general();
+    let room = at.place_key();
+    let edit = format!("edit-{room}-4");
+    let before = "The harbor report is ready, please look at the second page.";
+    let after = "The harbor report is ready.\nPlease look at the first page.";
+    for (thread, beside, width) in [
+        (None, false, 1440.),
+        (Some(2), false, 800.),
+        (Some(2), true, 360.),
+    ] {
+        let (mut cx, _view, talk) = writing::opened_at(&at);
+        cx.simulate_resize(width, 900.);
+        let rows = match thread {
+            None => &talk.rows,
+            Some(_) => &talk.replies,
+        };
+        rows.borrow_mut().push(MsgRow {
+            root_key: at.root_key(),
+            thread,
+            blocks: parse_message(before),
+            ..row(4, 7, before)
+        });
+        moved(&mut cx);
+        let list = if beside {
+            let address = crate::place::in_thread(&room, thread);
+            let route = conversations::link::path(&address, None).join("/");
+            cx.host().stream::<HostRoute>().send(route);
+            frame::framed(&mut cx, None, true);
+            cx.simulate_rem_size(20.);
+            "chat-thread-rows"
+        } else if thread.is_some() {
+            cx.simulate_click("chat-message-m2-replies");
+            "chat-thread-below-2-replies"
+        } else {
+            "chat-timeline"
+        };
+        cx.run_until_parked();
+        threads::list_rests_at_its_end(&mut cx, list, 0..usize::MAX);
+        let draft = match thread {
+            None => format!("draft-{room}/editor"),
+            Some(root) => format!("draft-{room}/{root}/editor"),
+        };
+        cx.simulate_input(&draft, "Not sent yet");
+        cx.run_until_parked();
+        takes_edits(&cx, &talk);
+        let check = |cx: &TestAppContext| {
+            let pane = width * design::ROOT as f32 / f32::from(cx.rem_size());
+            let laid = view::testing::laid::laid(cx.node("edited"), cx.styles(), pane);
+            let part = |name| laid.place(&format!("{edit}/{name}")).unwrap();
+            let (words, cancel, save) = (part("text"), part("cancel"), part("send"));
+            assert_eq!(cancel.left, words.left);
+            assert!(cancel.top >= words.bottom);
+            assert_eq!(cancel.top, save.top);
+            assert!(cancel.width() > 0. && save.width() > 0.);
+            assert!(cancel.right < save.left);
+            assert!(save.right < words.right && words.right <= pane);
+        };
+        for action in ["cancel", "send"] {
+            cx.simulate_click_at("chat-message-m4-more", (width - 30., 790.));
+            cx.run_until_parked();
+            cx.simulate_click("chat-menu-edit");
+            cx.run_until_parked();
+            let editor = format!("{edit}/editor");
+            assert_eq!(cx.field_text(&editor).as_deref(), Some(before));
+            check(&cx);
+            cx.simulate_input(&editor, after);
+            cx.run_until_parked();
+            check(&cx);
+            cx.simulate_click(&format!("{edit}/{action}"));
+            cx.run_until_parked();
+            assert!(cx.find("chat-message-editing").is_none());
+            assert_eq!(cx.field_text(&draft).as_deref(), Some("Not sent yet"));
+            assert_eq!(edits(&talk).len(), usize::from(action == "send"));
+        }
+    }
+}
+
+#[test]
 fn saving_at_the_end_never_leaves_the_edits_height_under_the_changed_message() {
     let at = arriving::general();
     let field = format!("edit-{}-4/editor", at.place_key());
