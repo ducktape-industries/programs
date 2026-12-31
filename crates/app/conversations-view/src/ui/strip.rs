@@ -118,7 +118,10 @@ fn drawn(
 ) -> Stateful<Div> {
     let (answers, more) = crate::working::under_way(chat, pane);
     if chat.floats {
-        let answers: Vec<Item> = answers.into_iter().map(|one| answer(one, pane)).collect();
+        let answers: Vec<Item> = answers
+            .into_iter()
+            .map(|one| answer(chat, one, pane))
+            .collect();
         return match answers.is_empty() {
             true => kept(pane, look.1.hit + floating::UNDER),
             false => over_a_screen(chat, answers, pane, cx, look),
@@ -128,7 +131,7 @@ fn drawn(
     let linked = linked.unwrap_or_default();
     let answers = answers.into_iter();
     let answers = answers.filter(|(_, one)| !is_said_by_a_link(one, &linked));
-    let answers = answers.map(|one| answer(one, pane));
+    let answers = answers.map(|one| answer(chat, one, pane));
     let answers: Vec<Item> = answers.collect();
     let linked = linked.into_iter().enumerate();
     let linked = linked.map(|(at, work)| work_item(chat, pane, at, work));
@@ -262,10 +265,14 @@ fn is_said_by_a_link(one: &AtWork, linked: &[Unfinished]) -> bool {
     one.doing != Doing::Held && named.any(|named| named == one.mark.conversation)
 }
 
-fn answer((name, one): (String, AtWork), pane: Pane) -> Item {
+fn answer(chat: &Conversation, (name, one): (String, AtWork), pane: Pane) -> Item {
     let doing = one.doing.act();
     let given = one.given.unwrap_or_default();
-    let (what, does, title, caption) = match given.called(pane.root()).map(str::to_owned) {
+    let called = match chat.sealed(&chat.room_id()) {
+        true => None,
+        false => given.called(pane.root()),
+    };
+    let (what, does, title, caption) = match called.map(str::to_owned) {
         Some(work) => {
             let caption = format!("{name} · {doing}");
             (work.clone(), Some(doing), work, caption)

@@ -51,7 +51,7 @@ impl Program for Conversations {
     // A sign-in offered beside a waiting reply opens the provider's form in Agents.
     const LANDS_AFTER: &'static [&'static str] = &["ducktape-industries/harness"];
     const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
-        Conversations: ahead_trait, messaging_trait, deeds_trait, notifier_trait, resource_trait, sealed_answers_trait
+        Conversations: ahead_trait, messaging_trait, deeds_trait, notifier_trait, resource_trait, sealed_answers_trait, sealed_posts_trait
     ));
     type Op = Op;
     type Query = Query;

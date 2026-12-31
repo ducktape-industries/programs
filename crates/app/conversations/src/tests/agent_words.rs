@@ -116,6 +116,60 @@ fn clear(text: &str) -> Kept {
 }
 
 #[test]
+fn asking_by_the_trait_is_the_same_post_with_the_same_requirements_on_who_sends_it() {
+    use ::program::within::Sealed as By;
+    use deeds_trait::Deeds;
+    use sealed_posts_trait::Op as Ask;
+
+    let (mut chat, _) = talk();
+    let op = Ask::Post {
+        at: room(TALK),
+        message_id: "m-1".into(),
+        words: asked("m-1"),
+        files: Vec::new(),
+    };
+    let call = By::of::<Ask>(&op).bytes();
+    let own = abi::encode(&says("m-1"));
+    let reads = chat.reads();
+    assert_eq!(
+        Conversations::in_its_own(&reads, call.clone()).unwrap(),
+        Some(own.clone())
+    );
+    let back = |op| Conversations::by_trait(&reads, sealed_posts_trait::NAME, op).unwrap();
+    assert_eq!(
+        Conversations::deeds(&reads, own.clone()).unwrap(),
+        [deeds_trait::Deed::Says {
+            at: at(TALK, None),
+            message_id: "m-1".into(),
+            links: Vec::new(),
+        }]
+    );
+    assert_eq!(back(own), Some(call.clone()));
+    let mut nested = says("m-1");
+    if let Op::PostSealed { at, .. } = &mut nested {
+        *at = super::at(TALK, Some(1));
+    }
+    assert_eq!(back(abi::encode(&nested)), None);
+    assert_eq!(back(abi::encode(&post(TALK, "m-1", "hello", None))), None);
+    assert!(crate::describe_by_trait(&call).is_some());
+
+    let send =
+        |ctx: &::program::ExecCtx| sealed_posts_trait::take::<Conversations>(ctx, op.clone());
+    let env = Env {
+        time: 1000,
+        ..chat.env(Origin::Root, None)
+    };
+    let on_behalf = chat.store.sent_for(1, 5, env);
+    let ctx = chat.store.exec(on_behalf);
+    assert_eq!(chat.store.refused(|| send(&ctx)).code, code::UNAUTHORIZED);
+    let ctx = chat.next(&ANSWERER);
+    assert_eq!(chat.store.refused(|| send(&ctx)).code, code::UNAUTHORIZED);
+    let ctx = chat.next(&ADA);
+    chat.store.attempt(|| send(&ctx)).unwrap();
+    assert_eq!(words(&chat), [Kept::Sealed(asked("m-1"))]);
+}
+
+#[test]
 fn what_both_say_stands_encrypted_and_shows_nobody_a_word() {
     let (mut chat, _) = talk();
     assert_eq!(page(&chat, 0, 20), None, "nothing encrypted was said yet");
@@ -370,6 +424,12 @@ fn a_line_of_status_is_nobodys_words_and_ends_no_page() {
 
 #[test]
 fn what_a_post_to_an_agent_attaches_stands_until_it_is_deleted() {
+    for by_trait in [false, true] {
+        attachment_is_kept_until_deletion(by_trait);
+    }
+}
+
+fn attachment_is_kept_until_deletion(by_trait: bool) {
     let (mut chat, _) = talk();
     let limit = files_trait::Reply::Limit(None);
     let answer: Sibling = Box::new(move |_, _| Ok(abi::encode(&limit)));
@@ -393,7 +453,20 @@ fn what_a_post_to_an_agent_attaches_stands_until_it_is_deleted() {
         kept_as: Some(kept_as),
     };
     let words = [asked("m-1"), part("1/m-1/files", "what opens it", 1)].concat();
-    chat.ok(&ADA, post_with("m-1", words, vec![shown]));
+    if by_trait {
+        let call = sealed_posts_trait::Op::Post {
+            at: room(TALK),
+            message_id: "m-1".into(),
+            words,
+            files: vec![shown],
+        };
+        let ctx = chat.next(&ADA);
+        chat.store
+            .attempt(|| sealed_posts_trait::take::<Conversations>(&ctx, call))
+            .unwrap();
+    } else {
+        chat.ok(&ADA, post_with("m-1", words, vec![shown]));
+    }
     assert!(held(&chat, &shot));
     let seq = said(&chat)[0].seq;
     let resource = room(TALK);

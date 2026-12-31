@@ -54,6 +54,7 @@ use self::secrets::Handing;
         "  ducktape-sealed read dm-3-12            what was said in one, the newest last\n",
         "  ducktape-sealed post 12 'See you at 9'  write to account 12\n",
         "  ducktape-sealed post 12 --file map.png  send account 12 a file\n",
+        "  ducktape-sealed ask 8 'What is due?'    ask the agent of account 8 in a quickchat\n",
         "  ducktape-sealed fetch 12 45 map.png     write the file that came with message 45\n",
         "  ducktape-sealed list                    your own encrypted folder\n",
         "  ducktape-sealed put plan.md plan.md     put a file in it\n",
@@ -162,6 +163,35 @@ enum Verb {
         files: Vec<PathBuf>,
         #[arg(long, help = "answer in this message's thread, by its number")]
         reply_to: Option<u64>,
+    },
+    #[command(
+        about = "ask an agent in a quickchat, encrypted: in the one you have going with it, so it \
+                 knows what was said there before. Prints the quickchat's id, for `read`"
+    )]
+    Ask {
+        #[arg(help = "the agent, by its account number")]
+        agent: u64,
+        #[arg(help = "the question, in Markdown [default: read from stdin, or none with --file]")]
+        text: Option<String>,
+        #[arg(
+            long = "file",
+            value_name = "FILE",
+            help = "a file here to send with it; --file again sends another"
+        )]
+        files: Vec<PathBuf>,
+        #[arg(
+            long,
+            help = "in a quickchat of its own, where the agent knows nothing of the others; `post` \
+                    goes on in it"
+        )]
+        new: bool,
+    },
+    #[command(about = "name one of your encrypted quickchats, for your devices alone to read")]
+    Name {
+        #[arg(help = "the quickchat, by its id, like quickchat/12")]
+        quickchat: String,
+        #[arg(help = "what to call it")]
+        name: String,
     },
     #[command(about = "print a file a message brought, or write it to a file here")]
     Fetch {
@@ -300,8 +330,8 @@ enum Verb {
     RecoveryWords,
 }
 
-const CONVERSATION: &str =
-    "the conversation, by its id, or by the account number of whom you talk with";
+const CONVERSATION: &str = "the conversation, by its id as `rooms` lists it, or a direct one by the \
+                            account number of whom you talk with";
 const PATH: &str = "a path in an encrypted folder; with no / before it, in your own";
 const TO: &str = "the file to write here [default: stdout]";
 
@@ -516,6 +546,17 @@ fn attaching(from: &Path) -> Result<Attaching, Stop> {
     })
 }
 
+/// A message as it was given: its words, from stdin where none were and no file is, and its files.
+fn message(text: Option<String>, files: &[PathBuf]) -> Result<(String, Vec<Attaching>), Stop> {
+    let files = files.iter().map(|file| attaching(file));
+    let files = files.collect::<Result<Vec<_>, _>>()?;
+    let text = match (text, files.is_empty()) {
+        (None, false) => String::new(),
+        (text, _) => text_or_stdin(text)?,
+    };
+    Ok((text, files))
+}
+
 fn target(from: &Path, path: String) -> String {
     let name = from.file_name().and_then(|name| name.to_str());
     match (path.ends_with('/'), name) {
@@ -684,14 +725,20 @@ impl Verb {
                 files,
                 reply_to,
             } => {
-                let files = files.iter().map(|file| attaching(file));
-                let files = files.collect::<Result<Vec<_>, _>>()?;
-                let text = match (text, files.is_empty()) {
-                    (None, false) => String::new(),
-                    (text, _) => text_or_stdin(text)?,
-                };
+                let (text, files) = message(text, &files)?;
                 person.post(&conversation, &text, &files, reply_to).await
             }
+            Verb::Ask {
+                agent,
+                text,
+                files,
+                new,
+            } => {
+                let (text, files) = message(text, &files)?;
+                let asked = person.ask(agent, &text, &files, new).await?;
+                print(format!("{asked}\n").as_bytes())
+            }
+            Verb::Name { quickchat, name } => person.names_quickchat(&quickchat, &name).await,
             Verb::Fetch {
                 conversation,
                 message,

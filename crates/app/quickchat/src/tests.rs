@@ -8,10 +8,13 @@ use store::things::Thing;
 
 use crate::*;
 
+mod keyed;
+
 const ORTHORY: u64 = 15;
 const TECH: u64 = 21;
 const EDDY: u64 = 18;
 const SCOUT: u64 = 40;
+const WITH_TECH: &str = "Quickchat with account 21";
 
 fn env() -> Env {
     Env {
@@ -58,7 +61,27 @@ fn profiles() -> Vec<Profile> {
 fn two_people_and_two_agents() -> MockHost {
     let host = MockHost::default();
     host.identity(profiles());
+    keeps_conversations(&host, false);
     host
+}
+
+/// Whoever keeps the conversations, which says whether what is said in each quickchat is encrypted.
+fn keeps_conversations(host: &MockHost, is_encrypted: bool) {
+    let answer: ::program::Sibling = Box::new(move |_, asked| {
+        let asked = Called::opened::<sealed_answers_trait::Op, sealed_answers_trait::Query>(asked);
+        let Some(sealed_answers_trait::Query::AgentWords { .. }) = asked else {
+            panic!("only what was said to an agent is asked: {asked:?}");
+        };
+        let said = is_encrypted.then(|| sealed_answers_trait::AgentWords {
+            person: ORTHORY,
+            agent: TECH,
+            since: 0,
+            said: Vec::new(),
+        });
+        Ok(abi::encode(&sealed_answers_trait::Reply::AgentWords(said)))
+    });
+    let mut state = host.borrow_mut();
+    state.siblings.insert(conversations::PROGRAM.into(), answer);
 }
 
 fn said(text: &str) -> conversations::Block {
@@ -461,7 +484,7 @@ fn each_peer_lists_its_quickchats_newest_first_a_page_at_a_time() {
 }
 
 #[test]
-fn only_the_two_peers_read_and_post_and_the_label_reads_new_until_named() {
+fn only_the_two_peers_read_and_post_and_the_label_says_whom_it_is_with_until_named() {
     let host = two_people_and_two_agents();
     let quickchat = open(&host, ORTHORY, TECH);
     let asked = Query::Discussable {
@@ -483,7 +506,7 @@ fn only_the_two_peers_read_and_post_and_the_label_reads_new_until_named() {
     assert_eq!(
         label(&host, quickchat),
         conversations::Label {
-            title: UNTITLED.into(),
+            title: WITH_TECH.into(),
             path: vec!["1".into()],
         }
     );
@@ -700,6 +723,33 @@ fn post(blocks: Vec<messaging_trait::Block>, notice: bool) -> written_trait::Did
 }
 
 #[test]
+fn an_older_messaging_program_still_leaves_a_public_quickchat_with_a_title() {
+    let host = two_people_and_two_agents();
+    let id = go_on(&host, ORTHORY, TECH);
+    let older: ::program::Sibling =
+        Box::new(|_, _| Err(Error::new(::program::code::UNSUPPORTED, "no such query")));
+    host.borrow_mut()
+        .siblings
+        .insert(conversations::PROGRAM.into(), older);
+    wrote(
+        &host,
+        id,
+        ORTHORY,
+        post(vec![said("Menus for Friday")], false),
+    );
+    assert_eq!(row(&host, id).title.unwrap().text, "Menus for Friday");
+    retitle(&host, ORTHORY, id, "Lunch").unwrap();
+    assert_eq!(row(&host, id).title.unwrap().text, "Lunch");
+    let broken: ::program::Sibling =
+        Box::new(|_, _| Err(Error::new(::program::code::WRONG_STATE, "could not read")));
+    host.borrow_mut()
+        .siblings
+        .insert(conversations::PROGRAM.into(), broken);
+    let failure = retitle(&host, ORTHORY, id, "Dinner").unwrap_err();
+    assert_eq!(failure.code, ::program::code::WRONG_STATE);
+}
+
+#[test]
 fn the_first_post_can_be_a_file_and_only_the_openers_question_names_the_talk() {
     let host = two_people_and_two_agents();
     let id = go_on(&host, EDDY, TECH);
@@ -898,7 +948,7 @@ fn a_link_to_a_quickchat_reads_as_its_title() {
     };
     let paths = [
         (path(&[&named.to_string()]), Some("Spec review")),
-        (path(&[&untitled.to_string()]), Some("New quickchat")),
+        (path(&[&untitled.to_string()]), Some(WITH_TECH)),
         (path(&[]), None),
         (path(&["9"]), None),
         (path(&["history"]), None),
@@ -962,6 +1012,7 @@ fn a_quickchat_is_read_by_its_two_peers_whichever_query_names_it() {
         Reply::LinkThings(things) => things.items.iter().any(|(_, thing)| thing.is_some()),
         Reply::LinksListed(listed) => !listed.items.is_empty(),
         Reply::Going(row) => row.is_some(),
+        Reply::Names(names) => !names.items.is_empty(),
     };
     let queries = || {
         let mut queries = vec![
@@ -984,6 +1035,10 @@ fn a_quickchat_is_read_by_its_two_peers_whichever_query_names_it() {
             Query::Going {
                 account: ORTHORY,
                 agent: TECH,
+            },
+            Query::Names {
+                quickchats: vec![quickchat],
+                page: first(1),
             },
         ];
         queries.extend(hooks());
@@ -1028,7 +1083,7 @@ fn a_link_into_a_quickchat_leads_to_its_line_for_its_two_peers_alone_as_their_li
     open(&host, EDDY, TECH);
     retitle(&host, TECH, 1, "Release build").unwrap();
     let line = |id: &str, title: &str| Thing::named(vec![id.into()], title);
-    let (first, second) = (line("1", "Release build"), line("2", UNTITLED));
+    let (first, second) = (line("1", "Release build"), line("2", WITH_TECH));
     let said = |account| {
         let paths: [&[&str]; 4] = [&["1", "12"], &["2"], &["9"], &["mine"]];
         conformance::things::of::<Quickchat>(&host, told_as(account), &paths)
@@ -1081,6 +1136,7 @@ fn a_screen_puts_a_question_by_the_trait_and_is_told_where_it_stands() {
     }
     let empty = sends(to(TECH, Talk::Own, "ask-6", &[]));
     assert_eq!(empty, Ok(the_quickchat(4)));
+    assert_eq!(sends(to(TECH, Talk::Own, "ask-6", &[])), empty);
     assert_eq!(ids(&mine(&host, ORTHORY, first(10))), [4, 3, 1]);
 
     let refused = |op: Asked| sends(op).unwrap_err().code;
@@ -1088,6 +1144,42 @@ fn a_screen_puts_a_question_by_the_trait_and_is_told_where_it_stands() {
     assert_eq!(refused(to_nobody), ::program::code::NOT_FOUND);
     let of_nothing = to(TECH, Talk::Aside, "ask-8", &[]);
     assert_eq!(refused(of_nothing), ::program::code::INVALID_INPUT);
+}
+
+#[test]
+fn only_peers_learn_that_a_title_is_local() {
+    use sealed_questions_trait::{Query as Asks, Reply as Said};
+    let host = two_people_and_two_agents();
+    let keys = [ORTHORY, EDDY, TECH].map(|one| (format!("key-{one}").into_bytes(), one));
+    host.identity(Roster {
+        keys: keys.into(),
+        ..Roster::from(profiles())
+    });
+    let quickchat = go_on(&host, ORTHORY, TECH);
+    let asks = |reader, query: Asks| {
+        let env = told_as(reader);
+        let roles = MockHost::roles_and(env.roles.clone(), encryption_role::ROLE, "example/keys");
+        sealed_questions_trait::answer::<Quickchat>(&host.query(Env { roles, ..env }), query)
+            .unwrap()
+    };
+    let paths = vec![vec![], vec![quickchat.to_string()], vec!["9".into()]];
+    let titles = |reader, after| {
+        let page = PageRequest::resume(after, 2);
+        let query = Asks::LocalTitles {
+            paths: paths.clone(),
+            page,
+        };
+        let Said::LocalTitles(titles) = asks(reader, query);
+        titles
+    };
+    for peer in [ORTHORY, TECH] {
+        let page = titles(peer, None);
+        assert_eq!(page.items, [false, true]);
+        let last = titles(peer, Some(page.next.unwrap()));
+        assert_eq!(last.items, [false]);
+        assert!(last.next.is_none());
+    }
+    assert_eq!(titles(EDDY, None).items, [false, false]);
 }
 
 #[test]
@@ -1101,5 +1193,16 @@ fn a_question_by_the_trait_is_told_as_quickchats_own_is() {
     };
     let sealed = ::program::within::Sealed::of::<Asked>(&opens);
     let own = crate::describe(&Op::GoOn { agent: TECH });
+    assert_eq!(crate::describe_by_trait(&sealed.bytes()), Some(own));
+    use sealed_questions_trait::Op as Sealed;
+    let names = Sealed::Name {
+        at: the_quickchat(12),
+        words: "encrypted".into(),
+    };
+    let sealed = ::program::within::Sealed::of::<Sealed>(&names);
+    let own = crate::describe(&Op::Name {
+        quickchat: 12,
+        words: "encrypted".into(),
+    });
     assert_eq!(crate::describe_by_trait(&sealed.bytes()), Some(own));
 }

@@ -227,9 +227,7 @@ impl Conversation {
 
     pub(crate) fn settle_kept_drafts(&mut self, cx: &mut Context<Self>) {
         let open = self.room.as_ref().map(|room| room.id.clone());
-        if let Some(place) = &open {
-            self.mark_drafts_of(place);
-        }
+        self.mark_drafts(open.as_deref());
         if self.records.open != open {
             self.records.open.clone_from(&open);
             self.records.naming.clear();
@@ -264,18 +262,22 @@ impl Conversation {
         self.settle_account_drafts(cx);
     }
 
-    fn mark_drafts_of(&mut self, place: &str) {
-        let seal = self.seal(place);
+    fn mark_drafts(&mut self, open: Option<&str>) {
+        let current = open.map_or(Seal::Unknown, |place| self.seal(place));
+        let to_an_agent = open.is_some_and(|place| self.seals_to_an_agent(place));
         let records = &self.records.by_label;
         let was_refused =
             |label: &str| (records.get(label)).is_some_and(|record| record.refused.is_some());
-        let here = self.drafts.entities();
-        for (_, entity) in here.filter(|(key, _)| Target::is_under(key, place)) {
+        for (key, entity) in self.drafts.entities() {
+            let here = open.filter(|place| Target::is_under(key, place));
             let draft = entity.get();
+            let seal = here.map_or(Seal::Unknown, |_| current);
+            let next_is_sealed = seal == Seal::Sealed || (here.is_some() && to_an_agent);
+            let only_sealed = draft.needs_seal(next_is_sealed);
             let label = draft.record.as_deref().unwrap_or_default();
             // words sent as sealed lie sealed until their writer sends them open
             let holds_sealed_words = draft.waiting.iter().any(|post| post.only_sealed);
-            let seal = match holds_sealed_words {
+            let seal = match only_sealed || holds_sealed_words {
                 true => Seal::Sealed,
                 false => seal,
             };
@@ -289,14 +291,20 @@ impl Conversation {
                 Seal::Sealed => false,
                 Seal::Unknown => draft.open_to_all,
             };
-            let is_of_the_place = draft.place.as_deref() == Some(place);
-            let is_marked = is_of_the_place & (draft.open_to_all == open_to_all) & !is_left;
+            let is_of_the_place = here.is_none_or(|place| draft.place.as_deref() == Some(place));
+            let is_marked = is_of_the_place
+                & (draft.open_to_all == open_to_all)
+                & (draft.only_sealed == only_sealed)
+                & !is_left;
             drop(draft);
             if is_marked {
                 continue;
             }
             let mut draft = entity.as_mut();
-            draft.place = Some(place.to_owned());
+            if let Some(place) = here {
+                draft.place = Some(place.to_owned());
+            }
+            draft.only_sealed = only_sealed;
             draft.open_to_all = open_to_all;
             if is_left {
                 draft.record = None;

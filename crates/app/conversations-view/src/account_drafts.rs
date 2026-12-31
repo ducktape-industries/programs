@@ -258,12 +258,14 @@ impl Draft {
             to_channel: self.to_channel,
             message_id: self.message_id.clone(),
             files: files.filter_map(Attaching::to_share).collect(),
+            only_sealed: self.only_sealed,
         };
         Some(words.alone())
     }
 
     /// The files that leave it, for the host to let go of what it holds for them.
     fn goes_on_with(&mut self, words: Words) -> Vec<Attaching> {
+        self.only_sealed |= words.only_sealed;
         self.says(words.text, words.tokens);
         self.quote = words.quote;
         self.quote_preview = None;

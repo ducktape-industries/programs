@@ -1,18 +1,20 @@
 //! The reader's quickchats as the program's own screen lists them: the newest first, under the day
-//! each was opened; while the reader searches, those in which it was said, each once.
+//! each was opened. This device alone looks through what was said, even in older talks in the clear.
 use std::collections::BTreeSet;
 use std::ops::Range;
 use std::rc::Rc;
 
 use conversation::document;
-use messaging_trait::{Block, Message, Within};
-use quickchat_contract::QuickchatRow;
+use messaging_trait::Block;
+
+mod search;
+use search::matching;
 use serde::{Deserialize, Serialize};
 use view::design::{Face, Ladder, Nav, Type, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Paged, Rems, Stateful};
 
-use crate::{Quickchats, Shown, words};
+use crate::{Quickchats, Shown, listed, words};
 
 const SEARCH: &str = "quickchat-search";
 const WIDE: Rems = design::rem(776.);
@@ -27,10 +29,27 @@ type Cursor = Option<Vec<u8>>;
 
 /// A quickchat, the time it stands under, and the message in it that says what was sought.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Entry {
+struct Entry {
     shown: Shown,
     time: u64,
     said: Option<Vec<Block>>,
+}
+
+/// A page also tells which talks to look through again when a key arrives, whether or not
+/// the device could already read something that matched in them.
+#[derive(Clone, Debug, PartialEq)]
+enum Read {
+    Talk(Entry),
+    UnderKey(u64, BTreeSet<u32>),
+}
+
+impl Read {
+    fn entry(&self) -> Option<&Entry> {
+        match self {
+            Self::Talk(entry) => Some(entry),
+            Self::UnderKey(..) => None,
+        }
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -41,7 +60,7 @@ pub(crate) struct History {
     #[serde(skip)]
     sought: String,
     #[serde(skip)]
-    entries: Option<Paged<Entry, Quickchats>>,
+    entries: Option<Paged<Read, Quickchats>>,
     #[serde(skip)]
     walked: Option<u64>,
     #[serde(skip)]
@@ -54,9 +73,21 @@ impl History {
     }
 
     pub(crate) fn shown(&self, quickchat: u64) -> Option<Shown> {
-        let mut entries = self.entries.as_ref()?.rows().iter();
-        let entry = entries.find(|entry| entry.shown.id == quickchat)?;
+        let entries = self.entries.as_ref()?.rows();
+        let mut read = entries.iter().filter_map(Read::entry);
+        let entry = read.find(|entry| entry.shown.id == quickchat)?;
         Some(entry.shown.clone())
+    }
+
+    fn shut(&self) -> impl Iterator<Item = (u64, &BTreeSet<u32>)> {
+        let read = self.entries.iter().flat_map(|entries| entries.rows());
+        read.filter_map(|read| match read {
+            Read::UnderKey(id, versions) => Some((*id, versions)),
+            Read::Talk(Entry { shown, .. }) if !shown.shut.is_empty() => {
+                Some((shown.id, &shown.shut))
+            }
+            Read::Talk(_) => None,
+        })
     }
 }
 
@@ -81,10 +112,11 @@ enum Line {
 }
 
 impl Laid {
-    fn of(entries: &[Entry], goes_on: bool, day_of: impl Fn(u64) -> String) -> Self {
+    fn of(entries: &[Read], goes_on: bool, day_of: impl Fn(u64) -> String) -> Self {
         let mut laid = Laid::default();
         let (mut under, mut met) = (None, BTreeSet::new());
-        for (row, entry) in entries.iter().enumerate() {
+        for (row, read) in entries.iter().enumerate() {
+            let Some(entry) = read.entry() else { continue };
             if !met.insert(entry.shown.id) {
                 continue;
             }
@@ -140,7 +172,7 @@ impl Quickchats {
         self.ask_for_the_entries(last, cx);
     }
 
-    fn ask_for_the_entries(&mut self, last: Option<Paged<Entry, Self>>, cx: &mut Context<Self>) {
+    fn ask_for_the_entries(&mut self, last: Option<Paged<Read, Self>>, cx: &mut Context<Self>) {
         let Some(account) = self.account.filter(|_| self.keeps_a_history()) else {
             return;
         };
@@ -150,13 +182,35 @@ impl Quickchats {
             let (host, sought, program) = (reading.host(), sought.clone(), program.clone());
             async move {
                 match sought.is_empty() {
-                    true => opened_by(host, account, after).await,
-                    false => found(host, account, (sought, program), after).await,
+                    true => opened_by(&host, (account, &program), after).await,
+                    false => found(&host, (account, &program), &sought, after).await,
                 }
             }
         };
         let entries = Paged::new(page, |view: &mut Self| view.history.entries.as_mut(), cx);
-        self.history.entries = Some(entries.after(last));
+        self.history.entries = Some(entries.after(last).on_moved(Self::follow_history_keys));
+    }
+
+    fn follow_history_keys(&mut self, cx: &mut Context<Self>) {
+        for (id, versions) in self.history.shut() {
+            let at = quickchat_contract::resource(&self.runs_as, id);
+            self.history_keys.wait(
+                &at,
+                versions,
+                |view| &mut view.history_keys,
+                Self::key_here,
+                cx,
+            );
+        }
+    }
+
+    pub(crate) fn key_here(&mut self, cx: &mut Context<Self>) {
+        if self.opened.is_some() {
+            self.reread(cx);
+        }
+        if let Some(entries) = self.history.entries.as_mut() {
+            entries.reread(cx);
+        }
     }
 
     fn walk_to(&mut self, (quickchat, line): (u64, usize), cx: &mut Context<Self>) {
@@ -285,7 +339,7 @@ impl Quickchats {
         if entries.is_loading() {
             return reading();
         }
-        if entries.count() == 0 {
+        if !entries.goes_on() && !entries.rows().iter().any(|read| read.entry().is_some()) {
             let (title, detail) = match self.history.sought.is_empty() {
                 true => (say!(no_quickchats_yet), say!(write_to_agent_to_start)),
                 false => (say!(nothing_found), say!(no_quickchat_holds_these_words)),
@@ -373,7 +427,7 @@ impl Quickchats {
 
     fn entry(&self, entry: &Entry, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
         let Entry { shown, time, said } = entry;
-        let title = shown.title().to_owned();
+        let title = self.title_of(shown);
         let (agent, time) = (self.agent_named(shown.agent), design::clock(*time));
         let quiet = |role: Type| div().text_type(role).text_color(theme.muted);
         let line = || quiet(ladder.secondary).truncate();
@@ -481,89 +535,88 @@ fn day_line(day: &str, ladder: &Ladder, theme: &Theme) -> Div {
     in_the_middle(day)
 }
 
-async fn opened_by(host: Host, account: u64, after: Cursor) -> Result<(Vec<Entry>, Cursor), Error> {
+async fn opened_by(
+    host: &Host,
+    (account, program): (u64, &str),
+    after: Cursor,
+) -> Result<(Vec<Read>, Cursor), Error> {
     let page = quickchat_contract::PageRequest { after, limit: None };
     let mine = host
         .query(quickchat_contract::ask::Mine { account, page })
         .await?;
-    let entries = mine.items.into_iter().map(|row| Entry {
-        time: row.opened.time,
-        shown: Shown::of(row),
-        said: None,
-    });
-    Ok((entries.collect(), mine.next))
-}
-
-/// A page of those in which `text` was said, the newest first, each by its newest such message. The
-/// ones the reader did not open themselves are left out, so it reads on until it has one to show.
-async fn found(
-    host: Host,
-    account: u64,
-    (text, program): (String, String),
-    mut after: Cursor,
-) -> Result<(Vec<Entry>, Cursor), Error> {
-    loop {
-        let hits = host
-            .query(messaging_trait::ask::Find {
-                text: text.clone(),
-                within: Within::Kind {
-                    program: program.clone(),
-                    kind: quickchat_contract::QUICKCHAT.to_owned(),
-                },
-                page: messaging_trait::PageRequest { after, limit: None },
-            })
-            .await?;
-        let mut met = BTreeSet::new();
-        let mut said: Vec<(u64, Message)> = (hits.items.into_iter())
-            .filter_map(|row| Some((quickchat_of(&row)?, row)))
-            .collect();
-        said.retain(|(quickchat, _)| met.insert(*quickchat));
-        let quickchats = said.iter().map(|(quickchat, _)| *quickchat).collect();
-        let listed = host
-            .query(quickchat_contract::ask::Listed {
-                account,
-                quickchats,
-            })
-            .await?;
-        let entries = entries_of(said, listed);
-        if !entries.is_empty() | hits.next.is_none() {
-            return Ok((entries, hits.next));
-        }
-        after = hits.next;
-    }
-}
-
-fn quickchat_of(row: &Message) -> Option<u64> {
-    row.at.resource.id.parse().ok()
-}
-
-fn entries_of(said: Vec<(u64, Message)>, listed: Vec<QuickchatRow>) -> Vec<Entry> {
-    let mut said = said.into_iter();
-    let entries = listed.into_iter().filter_map(|row| {
-        let (_, message) = said.find(|(quickchat, _)| *quickchat == row.id)?;
-        Some(Entry {
-            time: message.time,
-            shown: Shown::of(row),
-            said: Some(message.blocks),
+    let (rows, next) = (mine.items, mine.next);
+    let shown = listed::shown(host, program, &rows).await?;
+    let entries = rows.iter().zip(shown).map(|(row, shown)| {
+        Read::Talk(Entry {
+            time: row.opened.time,
+            shown,
+            said: None,
         })
     });
-    entries.collect()
+    Ok((entries.collect(), next))
+}
+
+/// The same list while the reader searches: read on past pages with no matches.
+async fn found(
+    host: &Host,
+    (account, program): (u64, &str),
+    text: &str,
+    mut after: Cursor,
+) -> Result<(Vec<Read>, Cursor), Error> {
+    let holds = matching(text);
+    let mut read = Vec::new();
+    loop {
+        let page = quickchat_contract::PageRequest { after, limit: None };
+        let mine = host
+            .query(quickchat_contract::ask::Mine { account, page })
+            .await?;
+        let (rows, next) = (mine.items, mine.next);
+        let found = listed::found_in(host, program, rows, &holds).await?;
+        let mut hits = Vec::new();
+        let mut messages = Vec::new();
+        for (row, found) in found {
+            if !found.missing.is_empty() {
+                read.push(Read::UnderKey(row.id, found.missing));
+            }
+            if let Some(said) = found.newest {
+                hits.push(row);
+                messages.push(said);
+            }
+        }
+        if hits.is_empty() {
+            if next.is_none() {
+                return Ok((read, None));
+            }
+            after = next;
+            continue;
+        }
+        let shown = listed::shown(host, program, &hits).await?;
+        let entries = hits.iter().zip(shown).zip(messages);
+        read.extend(entries.map(|((row, shown), said)| {
+            Read::Talk(Entry {
+                time: row.opened.time,
+                shown,
+                said: Some(said),
+            })
+        }));
+        return Ok((read, next));
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn entry(id: u64, time: u64) -> Entry {
-        Entry {
+    fn entry(id: u64, time: u64) -> Read {
+        Read::Talk(Entry {
             shown: Shown {
                 id,
                 agent: 21,
-                named: None,
+                ..Shown::default()
             },
             time,
             said: None,
-        }
+        })
     }
 
     fn named(laid: &Laid) -> Vec<String> {
@@ -575,7 +628,7 @@ mod tests {
         lines.collect()
     }
 
-    fn laid(entries: &[Entry], goes_on: bool) -> Laid {
+    fn laid(entries: &[Read], goes_on: bool) -> Laid {
         Laid::of(entries, goes_on, |time| format!("day {}", time / 10))
     }
 

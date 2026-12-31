@@ -16,6 +16,7 @@ mod rooms;
 mod secrets;
 mod shelf;
 mod stop;
+mod talks;
 mod things;
 
 #[cfg(test)]

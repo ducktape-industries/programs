@@ -36,7 +36,7 @@ impl Quickchats {
             return None;
         }
         let shown = match self.shown() {
-            Some(_) => self.talk(ladder).map(|talk| {
+            Some(_) => self.talk(ladder, cx).map(|talk| {
                 let talk = fitted(talk.fits(), |size, style| style.max_h(size.height));
                 talk.into_any_element()
             }),

@@ -6,7 +6,7 @@ use std::cell::OnceCell;
 use ::program::{AccountNumber, QueryCtx};
 use serde_json::Value;
 
-use super::{Answer, SENDS_AN_OP, SETS_TOPIC, detached, file, known};
+use super::{Answer, NAMES_ITS_TALK, SENDS_AN_OP, SETS_TOPIC, detached, file, known};
 use crate::ToolOffer;
 use crate::gathered::{GATHER, calls_of};
 use crate::post_input::posts;
@@ -14,7 +14,15 @@ use crate::post_input::posts;
 pub(crate) const ENDS_TURN: &str = "ends_turn";
 
 pub(crate) fn ends_turn(tool: &str, input: &Value) -> Option<bool> {
-    input.get(ENDS_TURN).filter(|_| is_asked(tool))?.as_bool()
+    match goes_with_an_answer(tool) {
+        true => Some(true),
+        false => input.get(ENDS_TURN).filter(|_| is_asked(tool))?.as_bool(),
+    }
+}
+
+/// Whether a call of it stands beside the text that answers: the turn ends on that text all the same.
+pub(crate) fn goes_with_an_answer(tool: &str) -> bool {
+    tool == NAMES_ITS_TALK
 }
 
 fn is_asked(tool: &str) -> bool {

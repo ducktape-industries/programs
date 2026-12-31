@@ -8,7 +8,9 @@ use abi::open::Open;
 use conversation::frame::{
     self as talk, POST, PostAsk, Posted, SEALED_OPEN, SealedOpen, SealedOpened,
 };
-use conversations::{Address, EncryptedWord, EncryptedWords, Kept, Op as Said};
+use conversations::{Address, Op as Said};
+use sealed_answers_trait::{AgentWords, EncryptedWord, Kept};
+type SealedAnswers = program::within::ByTrait<sealed_answers_trait::Op>;
 use conversations_sealed::frame::{HEARD_KEY, HeardKey, NEXT_POST, NextPost, NextPostAsk};
 use encryption_role::device::Call;
 use encryption_role::{Ask as KeysAsk, NO_KEY, Sealed, Until};
@@ -116,9 +118,11 @@ impl Told {
         });
     }
 
-    fn words(&self, after: u64) -> Option<EncryptedWords> {
+    fn words(&self, after: u64) -> Option<AgentWords> {
         let said = self.said.borrow().clone().into_iter();
-        Some(EncryptedWords {
+        Some(AgentWords {
+            person: 7,
+            agent: AGENT,
             since: self.since.get()?,
             said: said.filter(|word| word.seq > after).collect(),
         })
@@ -181,15 +185,16 @@ impl Told {
         answer_both(&host, move |query| {
             Ok(match query {
                 Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(three_dms())),
-                Asked::Sealed(conversations::Query::EncryptedWords { after, .. }) => {
-                    let words = told.words(after).as_ref().map(Open::of);
-                    Answer::Sealed(conversations::Reply::EncryptedWords(words))
-                }
                 Asked::Talk(messaging_trait::Query::Heads { of, .. }) => {
                     spoken(of, |_| told.has_words.get().then_some((SAID, 1)))
                 }
                 query => chat_reply(query),
             })
+        });
+        let told = self.clone();
+        host.handle::<Ask<SealedAnswers>>(move |query| {
+            let sealed_answers_trait::Query::AgentWords { after, .. } = query;
+            Ok(sealed_answers_trait::Reply::AgentWords(told.words(after)))
         });
         host.fills("agents", Some(RUNS_AGENTS));
         let told = self.clone();
@@ -257,7 +262,7 @@ fn next_post(cx: &mut TestAppContext, ask: u64) -> Option<NextPost> {
 
 fn moved(cx: &mut TestAppContext) {
     cx.host().stand::<sealed_talk_trait::Asked>().moved();
-    cx.host().stand::<::conversations::Conversations>().moved();
+    cx.host().stand::<SealedAnswers>().moved();
     cx.host().stand::<messaging_trait::Asked>().moved();
     cx.run_until_parked();
 }
@@ -630,4 +635,15 @@ fn only_the_program_that_asks_the_models_has_what_is_said_with_no_press() {
     let refused = asks(MODELS, &of_two_people).unwrap_err();
     assert_eq!(refused.code, encryption_role::NOT_ALLOWED);
     assert_eq!(cards().len(), 2, "the person is asked");
+    for place in [
+        Resource::new(chat::PROGRAM, "room", "dm-8-10"),
+        Resource::new(chat::PROGRAM, "file", "dm-7-8"),
+        Resource::new("acme/other", "room", "dm-7-8"),
+    ] {
+        assert_eq!(
+            asks(MODELS, &place).unwrap_err().code,
+            encryption_role::NOT_ALLOWED
+        );
+    }
+    assert_eq!(cards().len(), 5);
 }

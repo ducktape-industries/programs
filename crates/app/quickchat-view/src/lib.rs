@@ -12,22 +12,27 @@ mod circle;
 mod going;
 mod history;
 mod kept;
+mod listed;
 mod lists;
 mod offered;
+mod readers;
 mod render;
+mod seal;
 mod talk;
 #[cfg(test)]
 mod tests;
 mod words;
 
+use conversations_sealed::talk as agent_talk;
+use conversations_sealed::talk::Waits;
+use encryption_role::device::Keys;
 use question_view::{Asked, Asking};
-use quickchat_contract::QuickchatRow;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use view::Ended;
 use view::accounts::{Accounts, Principal, Read};
-use view::methods::{ChainHeads, HostRoute, KeyState, OverAll, WatchKey};
+use view::methods::{ChainHeads, HostRandom, HostRoute, KeyState, OverAll, WatchKey};
 use view::nobody::Nobody;
 use view::prelude::*;
 
@@ -35,25 +40,17 @@ pub use lists::QuickchatLists;
 view::export_notifier!(QuickchatLists);
 
 /// The quickchat as the header shows it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Shown {
     pub(crate) id: u64,
     pub(crate) agent: u64,
     pub(crate) named: Option<String>,
-}
-
-impl Shown {
-    fn of(row: QuickchatRow) -> Self {
-        Shown {
-            id: row.id,
-            agent: row.agent,
-            named: row.title.map(|title| title.text),
-        }
-    }
-
-    fn title(&self) -> &str {
-        self.named.as_deref().unwrap_or(say!(new_quickchat))
-    }
+    /// The name or the line we read it from is encrypted.
+    #[serde(default)]
+    pub(crate) sealed: bool,
+    /// The versions of its key that its name is under and this device has not yet.
+    #[serde(default)]
+    pub(crate) shut: BTreeSet<u32>,
 }
 
 /// The open quickchat's new name, from its box opening to the name's end: opening another
@@ -63,6 +60,8 @@ impl Shown {
 pub(crate) struct Rename {
     pub(crate) name: TextField,
     opened_as: String,
+    /// Once typed under a lock this name can only be saved under one.
+    sealed: bool,
     #[serde(skip)]
     pub(crate) stands: Naming,
 }
@@ -130,7 +129,6 @@ pub struct Quickchats {
     framing_heard: bool,
     #[serde(skip)]
     chain: Option<String>,
-    #[serde(skip)]
     runs_as: String,
     #[serde(skip)]
     account: Option<u64>,
@@ -138,6 +136,11 @@ pub struct Quickchats {
     offered: offered::Offered,
     #[serde(skip)]
     going: going::Going,
+    #[serde(skip)]
+    seal: seal::Seal,
+    /// The keys that names and the search of messages wait for.
+    #[serde(skip)]
+    history_keys: Waits,
     #[serde(skip)]
     to_ask: Option<u64>,
     #[serde(skip)]
@@ -167,6 +170,9 @@ impl View for Quickchats {
         Capability::Store,
         // the picture of the agent it is asked of
         Capability::Blob,
+        // the words of an encrypted quickchat, and the keys they are under
+        Capability::Key,
+        Capability::Device,
         // what was refused goes by itself once it was read
         Capability::Clock,
     ];
@@ -240,43 +246,45 @@ impl Quickchats {
         cx.reread(
             self,
             |view| &mut view.quickchat,
-            |view, cx| read_quickchat(cx.host(), view.opened),
+            |view, cx| read_quickchat(cx.host(), view.runs_as.clone(), view.opened),
             Self::reread,
         );
     }
 
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
-        let changed = self.whose.changes(&session);
-        if changed {
+        let is_the_first = self.chain.is_none();
+        let runs_as = session.runs_as(quickchat_contract::PROGRAM);
+        let changed = !self.runs_as.is_empty() && self.runs_as != runs_as;
+        let somebody_else = self.whose.changes(&session) || changed;
+        if somebody_else {
+            self.records.starts_anew();
+            self.draft.reset("");
+            self.asking.clear();
+            self.history = history::History::default();
+            self.quickchat = Reread::default();
             self.goes_on = false;
-            if self.opened.is_some() {
-                self.quickchat = Reread::default();
-                self.reread(cx);
-            }
             self.rename = None;
             self.told = None;
-            cx.notify();
+            self.results = design::Results::default();
+            self.holds_what_they_wrote = false;
         }
-        let is_the_first = self.chain.is_none();
-        if self.chain.as_ref() != Some(&session.chain_id) {
+        if somebody_else || is_the_first {
             self.chain = Some(session.chain_id.clone());
-            cx.notify();
-        }
-        let runs_as = session.runs_as(quickchat_contract::PROGRAM);
-        if self.runs_as != runs_as {
             self.runs_as = runs_as.to_owned();
-            self.follow_the_talks(cx);
+            self.reread(cx);
             cx.notify();
         }
         self.follow_pick(&session, cx);
-        let is_the_same = self.account == session.account;
-        if is_the_same & !is_the_first & !changed {
+        let is_the_same = !somebody_else && self.account == session.account;
+        if is_the_same && !is_the_first {
             return;
         }
         self.account = session.account;
         self.to_ask = None;
         self.picking = None;
         self.going = going::Going::default();
+        self.leave_reader(cx);
+        self.history_keys = Waits::default();
         self.seat_the_circle(is_the_first, cx);
         self.read_history(cx);
         self.offered = offered::Offered::default();
@@ -342,6 +350,20 @@ impl Quickchats {
         let named = self.offered.named(agent);
         let named = named.map(|listed| listed.name.clone());
         named.or_else(|| self.answers(agent))
+    }
+
+    /// What a quickchat is called on the screen.
+    pub(crate) fn title_of(&self, shown: &Shown) -> String {
+        let named = shown.named.clone();
+        named.unwrap_or_else(|| self.title_unnamed(shown.agent))
+    }
+
+    /// What one is called that has no name, or none that opens on this device.
+    pub(crate) fn title_unnamed(&self, agent: u64) -> String {
+        match self.agent_named(agent) {
+            Some(name) => words::quickchat_with(&name),
+            None => say!(new_quickchat).to_owned(),
+        }
     }
 
     fn asking(&self) -> &Asking {
@@ -449,6 +471,7 @@ impl Quickchats {
                         id: quickchat,
                         agent,
                         named: words::title_of(text),
+                        ..Shown::default()
                     });
                     self.open_as(Some(quickchat), Some(known), cx);
                     self.goes_on = true;
@@ -472,12 +495,13 @@ impl Quickchats {
     }
 
     fn start_renaming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(shown) = self.shown() else {
+        let (Some(shown), Some(sealed)) = (self.shown(), self.seals_a_name()) else {
             return;
         };
         let named = shown.named.clone().unwrap_or_default();
         let mut rename = Rename {
             opened_as: named.clone(),
+            sealed,
             ..Rename::default()
         };
         rename.name.reset(&named);
@@ -506,6 +530,9 @@ impl Quickchats {
         let (Some(quickchat), Some(rename)) = (self.opened, self.rename.as_ref()) else {
             return;
         };
+        let Some(sealed) = self.seals_a_name() else {
+            return;
+        };
         let title = rename.name.text().trim().to_owned();
         let nothing_to_send = title.is_empty() | rename.is_sent();
         if nothing_to_send {
@@ -517,6 +544,10 @@ impl Quickchats {
         if is_as_opened | is_named_so {
             return self.stop_renaming(window, cx);
         }
+        let Some(sender) = self.account else {
+            return;
+        };
+        let at = quickchat_contract::resource(&self.runs_as, quickchat);
         let sent = Rc::new(());
         if let Some(rename) = self.rename.as_mut() {
             rename.stands = Naming::Sent(sent.clone());
@@ -524,11 +555,36 @@ impl Quickchats {
         let (host, whose) = (cx.host(), self.whose.clone());
         cx.spawn(async move |this, cx| {
             let named = title.clone();
-            let op = quickchat_contract::Op::Retitle { quickchat, title };
-            let answer = host.ask::<Submit<quickchat_contract::Contract>>(op).await;
+            let answer = match names(&host, (quickchat, &at), sender, title, sealed).await {
+                Ok(op) => {
+                    let here = this.update(cx, |view, cx| {
+                        if view.whose != whose || view.runs_as != at.program {
+                            return false;
+                        }
+                        if view.account == Some(sender) {
+                            return true;
+                        }
+                        if let Some(rename) =
+                            view.rename.as_mut().filter(|rename| rename.went_as(&sent))
+                        {
+                            rename.stands = Naming::Refused(say!(session_changed).to_owned());
+                            cx.notify();
+                        }
+                        false
+                    });
+                    if !matches!(here, Ok(true)) {
+                        return;
+                    }
+                    let sent = host.ask::<Submit<quickchat_contract::Contract>>(op);
+                    sent.await
+                }
+                Err(refused) => Err(refused),
+            };
             let ended = host.ended(quickchat_contract::PROGRAM, answer).await;
             let _ = this.update(cx, |view, cx| {
-                view.renamed(&whose, &sent, &named, &ended, cx)
+                if view.runs_as == at.program {
+                    view.renamed(&whose, &sent, &named, &ended, cx);
+                }
             });
         })
         .detach();
@@ -604,8 +660,13 @@ impl Quickchats {
                 self.follow_the_page(cx);
             }
         }
+        self.follow_the_seal(cx);
         self.follow_the_search(cx);
-        let read = self.shown().map(|shown| shown.title().to_owned());
+        self.follow_the_name(cx);
+        let read = self
+            .shown()
+            .filter(|shown| !shown.sealed || shown.named.is_some())
+            .map(|shown| self.title_of(shown));
         let title = match self.opened {
             Some(_) => read.unwrap_or_default(),
             None => say!(quickchat).to_owned(),
@@ -613,6 +674,26 @@ impl Quickchats {
         cx.set_title(title);
         self.visits.settle(self.where_it_stands(), cx);
         cx.set_showing(self.showing());
+    }
+
+    fn follow_the_name(&mut self, cx: &mut Context<Self>) {
+        if self.seals_a_name() == Some(true)
+            && let Some(rename) = &mut self.rename
+        {
+            rename.sealed = true;
+        }
+        let Some(shown) = self.shown().filter(|shown| !shown.shut.is_empty()) else {
+            return;
+        };
+        let at = quickchat_contract::resource(&self.runs_as, shown.id);
+        let lacked = shown.shut.clone();
+        self.history_keys.wait(
+            &at,
+            &lacked,
+            |view| &mut view.history_keys,
+            Self::key_here,
+            cx,
+        );
     }
 
     fn showing(&self) -> String {
@@ -639,14 +720,40 @@ impl Quickchats {
     }
 }
 
-async fn read_quickchat(host: Host, opened: Option<u64>) -> Result<Option<Shown>, Error> {
+async fn read_quickchat(
+    host: Host,
+    runs_as: String,
+    opened: Option<u64>,
+) -> Result<Option<Shown>, Error> {
     let Some(quickchat) = opened else {
         return Ok(None);
     };
     let row = host
         .query(quickchat_contract::ask::Quickchat { quickchat })
         .await?;
-    Ok(row.map(Shown::of))
+    let rows = Vec::from_iter(row);
+    Ok(listed::shown(&host, &runs_as, &rows).await?.pop())
+}
+
+/// What gives a quickchat its name: encrypted, where what is said in it is.
+async fn names(
+    host: &Host,
+    (quickchat, at): (u64, &messaging_trait::Resource),
+    sender: u64,
+    name: String,
+    sealed: bool,
+) -> Result<quickchat_contract::Op, Error> {
+    use quickchat_contract::Op;
+    if !sealed && !agent_talk::is_encrypted(host, at).await? {
+        let title = name;
+        return Ok(Op::Retitle { quickchat, title });
+    }
+    let drawn = host.ask::<HostRandom>(8).await?;
+    let item: String = drawn.iter().map(|byte| format!("{byte:02x}")).collect();
+    let keys = Keys(host.clone());
+    let words = agent_talk::named(host, &keys, (at, sender), (&item, &name)).await;
+    let words = words?;
+    Ok(Op::Name { quickchat, words })
 }
 
 view::sentences!();

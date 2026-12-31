@@ -260,6 +260,16 @@ impl Attaching {
         self.landed().is_some() && (is_sealed || !self.goes_sealed())
     }
 
+    /// A text handed in goes sealed or not at all: where it would go open it fails, and says why.
+    pub(crate) fn refuses_to_go_open(&mut self) -> bool {
+        let is_handed_in = self.handed.is_some();
+        if is_handed_in {
+            let why = crate::words::NOT_SEALED_NOT_ATTACHED.to_owned();
+            self.open = Some(Upload::Failed(why));
+        }
+        is_handed_in
+    }
+
     /// Its message leaves: what is to be put for it, and which way. `None` where nothing is: it is
     /// there or on its way there, its chunks are on the network as they are, or it is lost.
     pub(crate) fn sets_out(&mut self, is_sealed: bool) -> Option<(Way, Source)> {
@@ -267,9 +277,7 @@ impl Attaching {
         if has_set_out {
             return None;
         }
-        if self.handed.is_some() & !is_sealed {
-            let why = crate::words::NOT_SEALED_NOT_ATTACHED.to_owned();
-            self.open = Some(Upload::Failed(why));
+        if !is_sealed && self.refuses_to_go_open() {
             return None;
         }
         let device = self.file.map(Source::Device);

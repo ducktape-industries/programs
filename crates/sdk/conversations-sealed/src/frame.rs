@@ -3,7 +3,9 @@
 //! embedder has where the place's keys are. An embedder that answers neither seals nothing beyond what the
 //! place's program says. Variants and fields are only appended.
 use borsh::{BorshDeserialize, BorshSerialize};
-use conversations_contract::{Address, Resource};
+use conversations_contract::{Address, Resource, frame::SealedOpened};
+
+use crate::talk::Shown;
 
 pub const NEXT_POST: &str = "conversations.next_post";
 
@@ -33,4 +35,25 @@ pub enum NextPost {
 pub struct HeardKey {
     pub at: Address,
     pub begun: Vec<u8>,
+}
+
+/// The words the frame asked for, in order, with the keys to their files.
+pub fn opened(shown: Vec<Shown>) -> SealedOpened {
+    let mut answer = SealedOpened::default();
+    for (seq, said) in shown {
+        let blocks = said.map(|said| {
+            answer.files.0.extend(said.files);
+            said.blocks
+        });
+        answer.rows.push((seq, blocks));
+    }
+    answer
+}
+
+/// No message opened. The frame still needs one answer for each number it asked for.
+pub fn unopened(seqs: &[u64]) -> SealedOpened {
+    SealedOpened {
+        rows: seqs.iter().map(|seq| (*seq, None)).collect(),
+        ..SealedOpened::default()
+    }
 }

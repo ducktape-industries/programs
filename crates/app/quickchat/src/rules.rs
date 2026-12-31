@@ -2,7 +2,8 @@
 //! it; asking also titles it with its first message's first line and posts that message as the
 //! opener, tagging its agent for an opener that is no person; one asked aside is on its agent's list
 //! alone; what is said without a new one goes to the one its opener has going with the agent, until
-//! the opener renews it; naming it is its two peers', the opener's final.
+//! the opener renews it; naming it is its two peers', the opener's final, and encrypted where what was
+//! said is. One opened for a message is the same however often it is asked for by that message's id.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state};
 
 use crate::discussed::{quickchat_of, resource, shown};
@@ -12,10 +13,10 @@ use resource_trait::Address;
 use store::labels::{self, Labels, LinkPreviews};
 use written_trait::{Did, Written};
 
-use crate::state::{GOING, MINE, NEXT, QUICKCHATS};
+use crate::state::{GOING, MINE, NAMES, NEXT, OPENED_FOR, QUICKCHATS};
 use crate::{
     AccountNumber, Op, PageRequest, PageResponse, Principal, QuickchatId, QuickchatRow, Stamp,
-    Title, Titler,
+    Title, Titler, called, keyed,
 };
 
 pub(crate) fn newest_first(quickchat: QuickchatId) -> QuickchatId {
@@ -58,6 +59,7 @@ fn opened(ctx: &ExecCtx, agent: AccountNumber, title: Option<Title>) -> Result<Q
     list_for(ctx, agent, id);
     let itself = resource(env.program.as_str(), id);
     messaging_trait::changed(ctx, itself, News::Joined(opener));
+    keyed::keyed(ctx, &row)?;
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
 }
@@ -89,6 +91,41 @@ pub(crate) fn ask_aside(
     Ok(id)
 }
 
+pub(crate) fn open_for(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    message_id: String,
+    is_aside: bool,
+) -> Result<QuickchatId, Error> {
+    let opener = ctx.sender_account()?;
+    let opened_for = (opener, message_id);
+    if let Some((id, aside)) = OPENED_FOR.get(ctx, &opened_for)? {
+        if aside != is_aside || stored(ctx, id)?.agent != agent {
+            return Err(invalid(
+                "this message id already opened a different quickchat",
+            ));
+        }
+        ctx.set_return_data(abi::encode(&id));
+        return Ok(id);
+    }
+    let id = opened(ctx, agent, None)?;
+    OPENED_FOR.put(ctx, &opened_for, &(id, is_aside));
+    if !is_aside {
+        list_for(ctx, opener, id);
+    }
+    Ok(id)
+}
+
+pub(crate) fn make_key(ctx: &ExecCtx, id: QuickchatId) -> Result<(), Error> {
+    let row = stored(ctx, id)?;
+    if ctx.sender_account()? != row.opener {
+        return Err(unauthorized(format!(
+            "only quickchat {id}'s opener has a key made for it: their devices make it"
+        )));
+    }
+    keyed::keyed(ctx, &row)
+}
+
 /// Whether an op says something as its sender, which `may_be_said` judges.
 pub(crate) fn says(op: &Op) -> bool {
     match op {
@@ -99,6 +136,9 @@ pub(crate) fn says(op: &Op) -> bool {
         | Op::GoOn { .. }
         | Op::Renew { .. }
         | Op::CarryOn
+        | Op::OpenFor { .. }
+        | Op::MakeKey { .. }
+        | Op::Name { .. }
         | Op::Register => false,
     }
 }
@@ -161,7 +201,7 @@ pub(crate) fn written(ctx: &ExecCtx, written: Written) -> Result<(), Error> {
     let Some(mut row) = quickchat_of(ctx, &at.kind, &at.id)? else {
         return Ok(());
     };
-    if written.author != Principal::Account(row.opener) {
+    if row.title.is_some() || written.author != Principal::Account(row.opener) {
         return Ok(());
     }
     let Some(Did::Posted {
@@ -172,6 +212,9 @@ pub(crate) fn written(ctx: &ExecCtx, written: Written) -> Result<(), Error> {
     else {
         return Ok(());
     };
+    if keyed::is_encrypted(ctx, &row)? {
+        return Ok(());
+    }
     let Some(blocks) = blocks.read() else {
         return Ok(());
     };
@@ -196,7 +239,9 @@ pub(crate) fn go_on(
     let opener = ctx.sender_account()?;
     if let Some(id) = GOING.get(ctx, &(opener, agent))?.flatten() {
         ctx.set_return_data(abi::encode(&id));
-        return stored(ctx, id);
+        let row = stored(ctx, id)?;
+        keyed::keyed(ctx, &row)?;
+        return Ok(row);
     }
     let id = opened(ctx, agent, title)?;
     list_for(ctx, opener, id);
@@ -249,7 +294,7 @@ pub(crate) fn going(
     going.map(|id| stored(ctx, id)).transpose()
 }
 
-fn nature(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<Nature>, Error> {
+pub(crate) fn nature(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<Nature>, Error> {
     Ok(known(ctx, account)?.and_then(|known| known.nature()))
 }
 
@@ -284,9 +329,58 @@ fn titler(row: &QuickchatRow, sender: AccountNumber) -> Result<Titler, Error> {
     )))
 }
 
+/// The name the opener gave stands.
+fn may_name(id: QuickchatId, by: Titler, named: Option<&Title>) -> Result<(), Error> {
+    let the_opener_named_it = named.is_some_and(|title| title.by == Titler::Opener);
+    match (by == Titler::Agent) & the_opener_named_it {
+        true => Err(wrong_state(format!(
+            "the person who opened quickchat {id} named it: only they rename it now"
+        ))),
+        false => Ok(()),
+    }
+}
+
+pub(crate) fn name(ctx: &ExecCtx, id: QuickchatId, words: String) -> Result<(), Error> {
+    let row = stored(ctx, id)?;
+    let sender = ctx.sender_account()?;
+    let by = titler(&row, sender)?;
+    if !keyed::is_encrypted(ctx, &row)? {
+        return Err(wrong_state(format!(
+            "nothing encrypted was said in quickchat {id} yet: Retitle names it"
+        )));
+    }
+    let encrypted = NAMES.get(ctx, &id)?;
+    may_name(id, by, encrypted.as_ref().or(row.title.as_ref()))?;
+    keyed::may_stand(ctx, &row, sender, &words)?;
+    NAMES.put(ctx, &id, &Title { text: words, by });
+    Ok(())
+}
+
+pub(crate) fn names(
+    ctx: &QueryCtx,
+    quickchats: &[QuickchatId],
+    page: &PageRequest,
+) -> Result<crate::EncryptedNames, Error> {
+    let scope = PageRequest::scope_of(&("names", quickchats));
+    let rows = page.listing(ctx, scope)?.slice(quickchats)?;
+    let names = rows.try_map(|id| {
+        if quickchat(ctx, id)?.is_none() {
+            return Ok(None);
+        }
+        let name = NAMES.get(ctx, &id)?.map(|title| title.text);
+        Ok(Some((id, name)))
+    })?;
+    Ok(names.filter_map(|name| name).into())
+}
+
 pub(crate) fn retitle(ctx: &ExecCtx, id: QuickchatId, title: String) -> Result<(), Error> {
     let mut row = stored(ctx, id)?;
     let by = titler(&row, ctx.sender_account()?)?;
+    if keyed::is_encrypted(ctx, &row)? {
+        return Err(wrong_state(format!(
+            "what is said in quickchat {id} is encrypted, so its name is too: a device of its person's names it with Name, and its agent with the tool name_conversation"
+        )));
+    }
     let text = title.trim().to_owned();
     if text.is_empty() {
         return Err(invalid(
@@ -297,19 +391,7 @@ pub(crate) fn retitle(ctx: &ExecCtx, id: QuickchatId, title: String) -> Result<(
     if unchanged {
         return Ok(());
     }
-    let the_opener_named_it = matches!(
-        row.title,
-        Some(Title {
-            by: Titler::Opener,
-            ..
-        })
-    );
-    let refused_to_the_agent = (by == Titler::Agent) & the_opener_named_it;
-    if refused_to_the_agent {
-        return Err(wrong_state(format!(
-            "the person who opened quickchat {id} named it: only they rename it now"
-        )));
-    }
+    may_name(id, by, row.title.as_ref())?;
     row.title = Some(Title { text, by });
     QUICKCHATS.put(ctx, &id, &row);
     Ok(())
@@ -361,7 +443,7 @@ pub(crate) fn link_previews(ctx: &QueryCtx, ask: LinkPreviews) -> Result<Labels,
             return Ok(None);
         };
         let row = quickchat(ctx, id)?;
-        Ok(row.map(|row| row.shown_title().to_owned()))
+        row.map(|row| called::one(ctx, &row)).transpose()
     })
 }
 

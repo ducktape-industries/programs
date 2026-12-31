@@ -7,17 +7,32 @@ publish = false
 
 [features]
 # a view as the client: its ops sent and seen to land
-view = ["dep:encryption-role", "dep:mls-role", "dep:sealed-words", "dep:view", "devices-sealed/view", "mls-view/view"]
+testing = ["view"]
+view = ["dep:files-trait", "dep:transcripts-trait", "dep:halo-role", "dep:harness-provider-trait", "dep:identity-role", "encryption-role/view", "dep:sealed-posts-trait", "dep:mls-role", "dep:view", "devices-sealed/view", "mls-view/view"]
 
 # A client's side of conversations' sealed conversations over devices-sealed: each place's group, the
 # account's one seat in it and the archive its devices keep of each epoch they enter, for any client
 # that signs (chat-view is one).
 [dependencies]
+# who the other peer is and which computers answer, for a reader on a device
+halo-role = { path = "../../roles/halo", optional = true }
+harness-provider-trait = { path = "../../traits/harness-provider", optional = true }
+identity-role = { path = "../../roles/identity", optional = true }
+# The words of a voice recorded before the conversation was encrypted.
+files-trait = { path = "../../traits/files", optional = true }
+transcripts-trait = { path = "../../traits/transcripts", optional = true }
+# An agent's conversation, as its person reads it in any client.
+messaging-trait = { path = "../../traits/messaging" }
+program = { path = "../program" }
+sealed-answers-trait = { path = "../../traits/sealed-answers" }
+sealed-posts-trait = { path = "../../traits/sealed-posts", optional = true }
+sealed-talk-trait = { path = "../../traits/sealed-talk" }
+serde_json.workspace = true
 borsh.workspace = true
 conversations-contract = { path = "../../app/conversations/contract" }
 devices-sealed = { path = "../devices-sealed" }
 # who opens a conversation of one person and one agent, and each one's key
-encryption-role = { path = "../../roles/encryption", optional = true }
+encryption-role = { path = "../../roles/encryption" }
 error = { path = "../error" }
 futures.workspace = true
 identity-contract = { path = "../../system/identity/contract" }
@@ -27,7 +42,7 @@ mls-member = { path = "../../lib/mls-member" }
 mls-role = { path = "../../roles/mls", optional = true }
 mls-view = { path = "../mls-view" }
 # the parts a message of such a conversation is encrypted in
-sealed-words = { path = "../../lib/sealed-words", optional = true }
+sealed-words = { path = "../../lib/sealed-words" }
 view = { path = "../view", optional = true }
 
 [dev-dependencies]
@@ -38,7 +53,6 @@ abi.workspace = true
 access = { path = "../../system/access" }
 chat = { path = "../../app/chat" }
 ownership = { path = "../../system/ownership" }
-program = { path = "../program" }
 # two people of two networks, each over a chain of its own, and what crosses between the two
 awaits = { path = "../../system/awaits" }
 crosspond = { path = "../../system/crosspond" }

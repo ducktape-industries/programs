@@ -81,11 +81,19 @@ fn the_match_is_visible_even_before_the_agents_name_is_read() {
     for (language, clock, with) in [("ko", "오후 3:00", "상대:"), ("en", "3:00 PM", "with")] {
         for (touch, width) in [(true, 358.), (false, 740.)] {
             let mut cx = back_to_history(touch, language);
-            cx.host().handle::<Asked<messaging_trait::Asked>>(|_| {
-                let mut found = hit(8, 1, EXCERPT);
-                found.time = AFTERNOON;
-                hits(vec![found], None)
-            });
+            cx.host()
+                .handle::<Asked<messaging_trait::Asked>>(|query| match query {
+                    messaging_trait::Query::Messages { at, page, .. } => {
+                        let mut found = hit(8, 1, EXCERPT);
+                        found.time = AFTERNOON;
+                        let rows = (at.resource.id == "8")
+                            .then_some(found)
+                            .into_iter()
+                            .collect();
+                        Ok(messaging_trait::Reply::Messages(page_of(rows, page)))
+                    }
+                    other => Ok(said_in_the_clear(&other).unwrap()),
+                });
             cx.simulate_input("quickchat-search", "Build");
             cx.run_until_parked();
             let mut rest = vec![EXCERPT];

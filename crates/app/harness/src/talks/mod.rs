@@ -7,6 +7,7 @@
 //! anywhere (`offered`). The text a turn ends on is
 //! its answer, which goes to the talk and nowhere else (light.rs). What would end a conversation that
 //! holds the person's notes is refused (`stays`).
+use ::program::within::filled_by;
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, unauthorized, wrong_state};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use messaging_trait::{Address, Message, Resource};
@@ -205,6 +206,33 @@ pub(crate) fn own_summary(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Option<O
 /// words of it land before the whole.
 pub(crate) fn is_answering(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     Ok(is_talk(ctx, id) && !crate::resting::rests(ctx, &thread(ctx, id)?)?)
+}
+
+/// The talk as its program names it, where that program takes a name for it encrypted.
+pub(crate) fn takes_a_name(ctx: &QueryCtx, id: u64) -> Result<Option<Resource>, Error> {
+    let place = match is_talk(ctx, id) {
+        true => binding(ctx, &thread(ctx, id)?)?,
+        false => None,
+    };
+    let Some(place) = place else {
+        return Ok(None);
+    };
+    let at = crate::place_names::now_named(ctx, &place.resource())?;
+    let Some(program) = filled_by::<questions_trait::Op>(ctx).filter(|name| name == &at.program)
+    else {
+        return Ok(None);
+    };
+    let titles = sealed_questions_trait::Query::LocalTitles {
+        paths: Vec::new(),
+        page: sealed_questions_trait::PageRequest::first(1),
+    };
+    let answered =
+        ::program::within::asked_of::<sealed_questions_trait::Op>(ctx, program, &titles)?;
+    Ok(matches!(
+        answered,
+        Some(sealed_questions_trait::Reply::LocalTitles(_))
+    )
+    .then_some(at))
 }
 
 /// How a talk's one open request is delivered: whole, and by a name it is withdrawn with.

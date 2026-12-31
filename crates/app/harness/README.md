@@ -3199,10 +3199,15 @@ whoever hears replies in the clear is never told of (`heard_live`), encrypted un
 chain before the whole, so `Fates` answers `Forms` for it for as long as the conversation is at work
 (`talks::is_answering`).
 
-Two tools are its alone. `keep_notes` writes its notes anew as one text of at most 16 KB, encrypted as the call
+Three tools are its alone. `keep_notes` writes its notes anew as one text of at most 16 KB, encrypted as the call
 was, and is offered whatever tools the agent's file names. The person reads them and clears them (`ClearNotes`),
 after which nothing is kept until the agent was told so. They are told anew after a summary. `wake_me` books a
-moment and takes no words, since a booking stands open: what it is for goes into the notes. What would take
+moment and takes no words, since a booking stands open: what it is for goes into the notes. `name_conversation`
+is there only when the program in the `questions` role keeps the talk and answers `sealed-questions`' `LocalTitles`.
+It names the talk by `sealed-questions`' `Name` as the agent. What the talk is called tells what was said in it, so this one act's input stays
+encrypted (`Tool::STAYS_SEALED`) and is handed on as it came: the program that keeps the name reads it no more
+than harness does. It goes in the reply that answers, whose text is the answer all the same
+(`turn_end::goes_with_an_answer`), so a name costs the person no wait. What would take
 the conversation from its place or end it with its notes is refused: `Bind`, `Renew` and `Close`
 (`talks::stays`). It ends when the agent is gone.
 

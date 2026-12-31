@@ -433,6 +433,19 @@ fn a_row_says_the_work_by_the_words_that_gave_it_and_never_by_those_its_pane_ope
 }
 
 #[test]
+fn work_in_a_sealed_conversation_is_not_called_by_words_nobody_reads() {
+    let (works, talk) = asked_in_a_thread(on(a_page(), ""));
+    talk.sealing.borrow_mut().push(a_page());
+    talk.replies.replace(vec![MsgRow {
+        thread: Some(2),
+        ..super::sealed::sealed(12, 7)
+    }]);
+    talk.rows.borrow_mut()[1] = super::sealed::sealed(2, 9);
+    let (cx, _view) = drawn(true, page_wide(), talk, |cx| works.serve(cx));
+    assert_eq!(says(&cx, IN_THE_ROOM), ["ada", "searching code"]);
+}
+
+#[test]
 fn work_is_called_by_its_topic_where_its_pane_says_the_rest_and_by_its_agent_where_nothing_does() {
     let ops = conversations::Resource::new("ducktape-industries/chat", "room", "ops");
     let elsewhere = AskedIn {

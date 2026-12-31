@@ -20,6 +20,7 @@ use crate::owed::{RECORDS, Record, held_by, owed_in, waited_for};
 use crate::post_input::posting;
 use crate::state::{CALLS, FRAMES, POST_ORIGINS};
 use crate::threads::lasting;
+use crate::tools::turn_end::goes_with_an_answer;
 use crate::unsettled::{Between, Stretch};
 use crate::{
     Body, CallState, HarnessNotice, HeardInput, Place, Said, Stop, ThreadRow, Via, Waiter, wire,
@@ -522,10 +523,12 @@ pub(crate) fn last_words(ctx: &QueryCtx, thread: u64, said: &[Said]) -> Option<S
     last.map(|last| last.text)
 }
 
-/// What answers is the text behind the last tool the reply's provider ran, and none where it calls a tool.
+/// What answers is the text behind the last tool the reply's provider ran, and none where it calls a tool
+/// but one that goes with an answer.
 fn between_words(said: &Said) -> Between {
     match said {
         Said::ServerToolUse { .. } | Said::ServerToolResult(_) => Between::Passes,
+        Said::ToolUse { name, .. } if goes_with_an_answer(name) => Between::Nothing,
         Said::ToolUse { .. } => Between::EndsWords,
         Said::Text(_) | Said::Cited { .. } | Said::Thinking { .. } | Said::RedactedThinking(_) => {
             Between::Nothing

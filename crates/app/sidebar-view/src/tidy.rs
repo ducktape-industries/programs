@@ -257,9 +257,8 @@ const EXAMPLE: &str = r#"{"groups": [{"name": "Release", "rows": [1, 4]}], "remo
 
 const FOLDING_EXAMPLE: &str = r#"{"groups": [{"name": "Release", "rows": [1, 4]}, {"name": "Later", "rows": [2], "folded": true}], "remove": [3]}"#;
 
-/// A row as the request lists it: its item's link and the group it is in. What Desk calls it is
-/// sealed and the request is not, so none says that but what a question to an agent opened
-/// (`called`): its title is no more sealed than the request, and nobody but the two in it is told it.
+/// The item's link and group. Only a question has a label here: the one its program supplies
+/// publicly, never a title that Desk kept or the pane opened on the reader's device.
 pub(crate) struct Sent {
     link: String,
     called: Option<String>,
@@ -532,7 +531,7 @@ impl Sidebar {
             self,
             questions_trait::NAME,
             |view| &mut view.tidy.questions,
-            |_, _| {},
+            Self::questions_moved,
         );
     }
 
@@ -752,9 +751,10 @@ impl Sidebar {
         let is_of_a_question = (named.zip(takes_questions))
             .is_some_and(|((_, item), program)| rows.key(program, &item) == key);
         let row = rows.open.get(key).filter(|_| is_of_a_question);
+        let said = row.and_then(|row| rows.said_of(&row.program, &row.item).flatten());
         Sent {
             link: link.unwrap_or_default(),
-            called: row.map(|row| row.title.clone()),
+            called: said.map(|thing| thing.title.clone()),
             group,
         }
     }

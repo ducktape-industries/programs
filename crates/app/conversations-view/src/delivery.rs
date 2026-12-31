@@ -188,10 +188,20 @@ impl Waiting {
     }
 
     /// What its writer is told where only an open message goes from here now. It stays one that goes sealed
-    /// until they send it again.
+    /// until they send it again. A text handed in goes open for nobody, so that is said first: sending
+    /// again would not take it along.
     fn is_told_it_would_go_open(&mut self) -> String {
-        self.may_go_open = true;
-        crate::words::NOT_SEALED_NOW.to_owned()
+        let mut stays = None;
+        for file in &mut self.files {
+            if file.refuses_to_go_open() {
+                let why = &crate::words::NOT_SEALED_NOT_ATTACHED;
+                stays.get_or_insert_with(|| crate::words::not_up(&file.name, why));
+            }
+        }
+        stays.unwrap_or_else(|| {
+            self.may_go_open = true;
+            crate::words::NOT_SEALED_NOW.to_owned()
+        })
     }
 
     pub fn waits_for_its_seal(&self) -> bool {
@@ -496,6 +506,8 @@ impl Conversation {
 
     pub(crate) fn capture(&mut self, target: Target, send: Send, cx: &mut Context<Self>) -> bool {
         let key = target.key();
+        let channel = target.channel();
+        let sealed = self.sealed(channel) || self.seals_to_an_agent(channel);
         let Some(mut draft) = self.drafts.get_mut(&key) else {
             return false;
         };
@@ -516,7 +528,7 @@ impl Conversation {
             stage: Stage::Uploading,
             number: 0,
             sent_at: cx.timed(|now| now),
-            only_sealed: self.sealed(target.channel()),
+            only_sealed: sealed || draft.only_sealed,
             may_go_open: false,
             owner: self.session.clone(),
             call: None,

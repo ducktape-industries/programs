@@ -1,5 +1,6 @@
 //! What the other programs of the network ask conversations by a trait: `messaging`, each act of it
 //! run as the op of this program's own that does the same and what stands read as it answers it;
+//! `sealed-posts`, what a person says to an agent encrypted;
 //! `sealed-answers`, for whichever runs the agent of an encrypted conversation; `resource`, of its
 //! messages; `notifier`, the words of the notices it reports; and `ahead`, which ops are its author's own
 //! words. And what it says to a resource's program of a write there (`written`).
@@ -90,6 +91,44 @@ pub(crate) fn post_of(op: Op) -> Option<Post> {
     })
 }
 
+fn sealed_post(
+    at: Resource,
+    message_id: String,
+    words: String,
+    files: Vec<sealed_posts_trait::PostedFile>,
+) -> Op {
+    Op::PostSealed {
+        at: Address::of(at),
+        message_id,
+        words,
+        files,
+        in_timeline: false,
+    }
+}
+
+pub(crate) fn posted_sealed(op: &[u8]) -> Option<Op> {
+    use sealed_posts_trait::Op as Asked;
+    let Asked::Post {
+        at,
+        message_id,
+        words,
+        files,
+    } = Called::opened::<Asked, Asked>(op)?;
+    Some(sealed_post(at, message_id, words, files))
+}
+
+impl sealed_posts_trait::SealedPosts for Conversations {
+    fn post(
+        ctx: &ExecCtx,
+        at: Resource,
+        message_id: String,
+        words: String,
+        files: Vec<sealed_posts_trait::PostedFile>,
+    ) -> Result<(), Error> {
+        Conversations::execute(ctx, sealed_post(at, message_id, words, files))
+    }
+}
+
 impl Ahead for Conversations {
     fn in_person(_: AccountNumber, op: &Op) -> bool {
         crate::in_person::writes_words(op)
@@ -134,6 +173,9 @@ fn the_same(asked: &messaging_trait::Op) -> Option<Op> {
 
 /// An op somebody sent by a trait, in the words of the one of this program's own that does the same.
 pub fn describe_by_trait(op: &[u8]) -> Option<describe::Description> {
+    if let Some(own) = posted_sealed(op) {
+        return Some(crate::describe(&own));
+    }
     let asked = Called::opened::<messaging_trait::Op, messaging_trait::Op>(op)?;
     Some(match the_same(&asked) {
         Some(op) => crate::describe(&op),

@@ -1,6 +1,7 @@
 //! Quickchat's notifier: it posts no notices, and answers `notify.lists` with the reader's
 //! quickchats newest first and `notify.titles` with the titles asked, each kept current as its answer
-//! moves, and `notify.items_of` with the quickchat each asked address belongs to.
+//! moves, and `notify.items_of` with the quickchat each asked address belongs to. A title that this device
+//! opened is told as one of this device's own.
 use std::collections::{BTreeMap, BTreeSet};
 
 use view::Notifier;
@@ -10,29 +11,50 @@ use view::methods::{
 };
 use view::prelude::*;
 
+use crate::listed::{self, Called};
+
 /// Quickchat's notifier: the session's account, the open asks, and what was last read for them.
 #[derive(Default)]
 pub struct QuickchatLists {
     account: Option<Option<u64>>,
+    chain_id: String,
+    /// The name the network runs this program as.
+    runs_as: String,
     asks: ListAsks,
     title_asks: TitleAsks,
     rows: Reread<Vec<ListRow>>,
-    titles: Reread<BTreeMap<String, Option<String>>>,
+    titles: Reread<BTreeMap<String, Called>>,
 }
 
 impl Notifier for QuickchatLists {
     const NAME: &'static str = crate::sentences::quickchat.english();
-    const CAPABILITIES: &'static [Capability] =
-        &[Capability::Program, Capability::Host, Capability::Notify];
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Program,
+        Capability::Host,
+        Capability::Notify,
+        // the names of encrypted quickchats, and the keys they are under
+        Capability::Key,
+        Capability::Device,
+    ];
 
     fn new(cx: &mut Context<Self>) -> Self {
         cx.follow::<HostSession>((), |lists, session, cx| match session {
-            Ok(session) if lists.account != Some(session.account) => {
+            Ok(session) => {
+                let runs_as = session.runs_as(quickchat_contract::PROGRAM);
+                if lists.account == Some(session.account)
+                    && lists.chain_id == session.chain_id
+                    && lists.runs_as == runs_as
+                {
+                    return;
+                }
                 lists.account = Some(session.account);
+                lists.runs_as = runs_as.to_owned();
+                lists.chain_id = session.chain_id;
                 lists.rows = Reread::default();
+                lists.titles = Reread::default();
                 lists.list(cx);
+                lists.title(cx);
             }
-            Ok(_) => {}
             Err(refusal) => cx
                 .host()
                 .log(format!("Quickchat: the session refused: {refusal}")),
@@ -85,11 +107,11 @@ impl QuickchatLists {
             self.rows = Reread::default();
             return;
         }
-        let widest = self.asks.widest();
+        let (widest, runs_as) = (self.asks.widest(), self.runs_as.clone());
         cx.reread_then(
             self,
             |lists| &mut lists.rows,
-            |_, reading| first_rows(reading.host(), account, widest),
+            move |_, reading| first_rows(reading.host(), runs_as, account, widest),
             Self::list,
             Self::answer,
         );
@@ -101,10 +123,14 @@ impl QuickchatLists {
             self.titles = Reread::default();
             return self.answer(cx);
         }
+        if self.account.is_none() {
+            return;
+        }
+        let runs_as = self.runs_as.clone();
         cx.reread_then(
             self,
             |lists| &mut lists.titles,
-            |_, reading| titles(reading.host(), items),
+            move |_, reading| titles(reading.host(), runs_as, items),
             Self::title,
             Self::answer,
         );
@@ -117,7 +143,15 @@ impl QuickchatLists {
             (None, None) => Vec::new(),
         };
         let titles = self.titles.ready();
-        let title = |item: &str| TitleRead::of(titles, item);
+        let title = |item: &str| match titles.map(|titles| titles.get(item)) {
+            None | Some(None) => TitleRead::Unread,
+            Some(Some(called)) => match called.title.clone() {
+                None if called.sealed => TitleRead::Unread,
+                None => TitleRead::Untitled,
+                Some(title) if called.sealed => TitleRead::TitledOnlyHere(title),
+                Some(title) => TitleRead::Titled(title),
+            },
+        };
         let titles = self.title_asks.answers(&title);
         let host = cx.host();
         for answer in lists {
@@ -131,21 +165,32 @@ impl QuickchatLists {
 
 async fn titles(
     host: Host,
+    runs_as: String,
     items: BTreeSet<String>,
-) -> Result<BTreeMap<String, Option<String>>, Error> {
+) -> Result<BTreeMap<String, Called>, Error> {
     let quickchats = items.iter().filter_map(|item| item.parse().ok()).collect();
-    let told = host
+    let titled = host
         .query(quickchat_contract::ask::Titles { quickchats })
         .await?;
-    let mut titles: BTreeMap<_, _> = items.into_iter().map(|item| (item, None)).collect();
-    titles.extend(told.into_iter().map(|(quickchat, title)| {
-        let title = title.unwrap_or_else(|| say!(new_quickchat).to_owned());
-        (quickchat.to_string(), Some(title))
+    let called = listed::called(&host, &runs_as, titled).await?;
+    let unread = |item| (item, Called::default());
+    let mut titles: BTreeMap<_, _> = items.into_iter().map(unread).collect();
+    titles.extend(called.into_iter().map(|(id, mut called)| {
+        if !called.sealed {
+            let unnamed = || say!(new_quickchat).to_owned();
+            called.title.get_or_insert_with(unnamed);
+        }
+        (id.to_string(), called)
     }));
     Ok(titles)
 }
 
-async fn first_rows(host: Host, account: Option<u64>, widest: u32) -> Result<Vec<ListRow>, Error> {
+async fn first_rows(
+    host: Host,
+    runs_as: String,
+    account: Option<u64>,
+    widest: u32,
+) -> Result<Vec<ListRow>, Error> {
     let Some(account) = account else {
         return Ok(Vec::new());
     };
@@ -153,14 +198,20 @@ async fn first_rows(host: Host, account: Option<u64>, widest: u32) -> Result<Vec
         after: None,
         limit: Some(u64::from(widest) + 1),
     };
-    let listed = host
+    let rows = host
         .query(quickchat_contract::ask::Mine { account, page })
-        .await?;
-    Ok((listed.items.iter())
-        .map(|row| ListRow {
+        .await?
+        .items;
+    let titled = rows.iter().map(|row| (row.id, listed::clear_title(row)));
+    let mut called = listed::called(&host, &runs_as, titled.collect()).await?;
+    let rows = rows.iter().map(|row| {
+        let called = called.remove(&row.id).unwrap_or_default();
+        let title = called.title;
+        ListRow {
             item: row.id.to_string(),
-            title: row.shown_title().to_owned(),
-            ..ListRow::default()
-        })
-        .collect())
+            only_here: called.sealed && title.is_some(),
+            title: title.unwrap_or_else(|| say!(new_quickchat).to_owned()),
+        }
+    });
+    Ok(rows.collect())
 }

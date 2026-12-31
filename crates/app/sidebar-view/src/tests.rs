@@ -5093,11 +5093,15 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
 }
 
 fn seated(cx: &mut TestAppContext) -> Openings {
+    seated_view(cx).1
+}
+
+fn seated_view(cx: &mut TestAppContext) -> (view::Entity<Sidebar>, Openings) {
     use view::methods::{HostSession, Session, WatchSlotWindows};
     let session = cx.host().stream::<HostSession>();
     let slot_windows = cx.host().stream::<WatchSlotWindows>();
     let openings = openings(cx);
-    cx.open::<Sidebar>();
+    let view = cx.open::<Sidebar>();
     cx.run_until_parked();
     session.send(Session {
         chain_id: "testnet#0a1b2c3d".into(),
@@ -5107,7 +5111,7 @@ fn seated(cx: &mut TestAppContext) -> Openings {
     });
     slot_windows.send(filer_here());
     cx.run_until_parked();
-    openings
+    (view, openings)
 }
 
 fn tidy_with_chief(cx: &mut TestAppContext) {

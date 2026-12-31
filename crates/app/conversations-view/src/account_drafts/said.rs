@@ -20,6 +20,8 @@ pub(super) struct Words {
     pub(super) to_channel: bool,
     pub(super) message_id: Option<String>,
     pub(super) files: Vec<Attaching>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(super) only_sealed: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +114,7 @@ impl Words {
         };
         let files = files_of(&base.files, account.files, here.files);
         let words = Self {
+            only_sealed: account.only_sealed || here.only_sealed,
             text: whole.text,
             tokens: whole.tokens,
             quote,

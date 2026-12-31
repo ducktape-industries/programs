@@ -13,6 +13,7 @@ use turn_words as words;
 use super::sight::read_by;
 use super::under_way::{launch, lay, yard};
 use super::*;
+use crate::tools::NAMES_ITS_TALK;
 
 const NOTE: &str = "hospital on Friday at 3";
 const APART: &str = "is encrypted between one person and their agent";
@@ -178,12 +179,30 @@ struct Found {
 
 struct Talk {
     world: World,
-    room: String,
+    at: Resource,
 }
 
 fn talk_in(world: World) -> Talk {
-    let room = direct_room(&world);
-    Talk { world, room }
+    let at = chat::room(&direct_room(&world));
+    Talk { world, at }
+}
+
+/// One in a quickchat, whose program keeps a name for it.
+fn talk_that_takes_a_name() -> Talk {
+    let mut world = world();
+    let quickchats = quickchat::PROGRAM;
+    world.chain.seat::<quickchat::Quickchat>(quickchats);
+    world.chain.give_role(questions_trait::NAME, quickchats);
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: quickchats.into(),
+    };
+    let register = abi::kernel::Ask::Identity(register);
+    world.chain.kernel(identity::PROGRAM, register).unwrap();
+    let open = quickchat::Op::GoOn { agent: world.agent };
+    let opened = world.chain.submit(signed(ADA), quickchats, &open).unwrap();
+    let opened: u64 = abi::decode(&opened).unwrap();
+    let at = quickchat::resource(quickchats, opened);
+    Talk { world, at }
 }
 
 fn talk() -> Talk {
@@ -214,7 +233,7 @@ impl Talk {
     }
 
     fn at(&self) -> Resource {
-        chat::room(&self.room)
+        self.at.clone()
     }
 
     fn next(&self) {
@@ -639,6 +658,21 @@ impl Talk {
     fn asks_nothing(&self) -> bool {
         called(self.chain()).is_empty()
     }
+
+    /// The name the program of a quickchat keeps for it, as it stands there.
+    fn kept_name(&self) -> Option<String> {
+        let asked = quickchat::Query::Names {
+            quickchats: vec![self.at.id.parse().unwrap()],
+            page: quickchat::PageRequest::first(1),
+        };
+        let answered = self
+            .chain()
+            .query_as(signed(ADA), quickchat::PROGRAM, &asked);
+        let quickchat::Reply::Names(names) = answered.unwrap() else {
+            panic!("quickchat answers what each is called")
+        };
+        names.items.into_iter().find_map(|(_, name)| name)
+    }
 }
 
 #[test]
@@ -656,7 +690,8 @@ fn what_a_person_says_is_told_by_their_app_and_answered_encrypted() {
     for here in ["keep_notes", "network_query", "post", "wake_me"] {
         assert!(tools.contains(&here), "{here}: {tools:?}");
     }
-    for nowhere in ["gather", "thread_read", "thread_topic", "image_view"] {
+    let nowhere = ["gather", "thread_read", "thread_topic", "image_view"];
+    for nowhere in nowhere.into_iter().chain([NAMES_ITS_TALK]) {
         assert!(!tools.contains(&nowhere), "{nowhere}");
     }
     let forming = Forming::of(&asked.call.ask.head.headers);
@@ -777,6 +812,73 @@ fn an_agent_that_ends_on_no_words_is_asked_once_more_and_then_said_to_be_silent(
     assert_eq!(talk.stopped(), None);
     talk.answered("Yes.");
     assert_eq!(talk.last_said(), "Yes.");
+}
+
+/// What the agent calls a talk, as it writes it.
+fn name(words: &str) -> String {
+    json!({ "name": words }).to_string()
+}
+
+#[test]
+fn the_questions_role_alone_does_not_take_an_encrypted_name() {
+    let mut world = world();
+    world.chain.give_role(questions_trait::NAME, chat::PROGRAM);
+    let talk = talk_in(world);
+    let asked = talk.begun("m-1", "what do I cook for Mina?");
+    assert!(!asked.tools().contains(&NAMES_ITS_TALK));
+}
+
+#[test]
+fn an_agent_names_a_quickchat_beside_its_answer_and_nobody_else_reads_the_name() {
+    let talk = talk_that_takes_a_name();
+    let asked = talk.begun("m-1", "what do I cook for Mina?");
+    assert!(asked.tools().contains(&NAMES_ITS_TALK));
+    let names = asked.calls(1, ["call-1", NAMES_ITS_TALK, &name("Dinner for Mina")]);
+    let said = vec![asked.writes(0, "Something green."), names];
+    talk.replied(said, Stopped::ToolUse, 10);
+    let said = ["what do I cook for Mina?", "Something green."];
+    assert_eq!(talk.said(), said, "its text answers as it stands");
+    let_call_run(talk.chain(), "call-1");
+    talk.next();
+    assert!(talk.asks_nothing(), "the turn ended on the answer");
+    let kept = talk.kept_name().expect("the name stands");
+    assert!(!kept.contains("Dinner"), "{kept}");
+    assert_eq!(open(&kept), name("Dinner for Mina"));
+}
+
+#[test]
+fn a_person_naming_the_talk_while_the_agent_answers_keeps_both_their_name_and_the_answer() {
+    let talk = talk_that_takes_a_name();
+    let asked = talk.begun("m-1", "what do I cook for Mina?");
+    let words = encrypted(&format!("{}/name/1", talk.world.ada), "Tuesday");
+    let mine = quickchat::Op::Name {
+        quickchat: talk.at.id.parse().unwrap(),
+        words: words.clone(),
+    };
+    let named = talk.chain().submit(signed(ADA), quickchat::PROGRAM, &mine);
+    named.unwrap();
+    let names = asked.calls(0, ["call-1", NAMES_ITS_TALK, &name("Dinner for Mina")]);
+    let said = vec![names, asked.writes(1, "Something green.")];
+    talk.replied(said, Stopped::ToolUse, 10);
+    let_call_run(talk.chain(), "call-1");
+    talk.next();
+    let (why, refused) = result_of(talk.chain(), talk.thread(), "call-1");
+    assert!(refused, "{why}");
+    assert_eq!(talk.kept_name(), Some(words));
+    assert_eq!(talk.last_said(), "Something green.");
+}
+
+#[test]
+fn a_name_given_with_no_answer_leaves_the_agent_asked_for_one() {
+    let talk = talk_that_takes_a_name();
+    talk.begun("m-1", "what do I cook for Mina?");
+    talk.calls("call-1", NAMES_ITS_TALK, &name("Dinner for Mina"));
+    let_call_run(talk.chain(), "call-1");
+    talk.next();
+    assert_eq!(open(&talk.kept_name().unwrap()), name("Dinner for Mina"));
+    assert!(!talk.asks_nothing(), "they wait for words still");
+    talk.answered("Something green.");
+    assert_eq!(talk.last_said(), "Something green.");
 }
 
 #[test]
@@ -966,7 +1068,7 @@ fn what_an_agent_does_stands_open_and_a_call_encrypted_by_mistake_is_made_again(
 fn a_post_elsewhere_does_not_answer_the_person_and_one_into_the_talk_itself_is_refused() {
     let talk = talk_beside_an_open_room();
     talk.begun("m-1", "tell the others the number");
-    let here = json!({ "at": room_at(&talk.room), "text": "02-555-0100" });
+    let here = json!({ "at": room_at(&talk.at.id), "text": "02-555-0100" });
     talk.calls_open("call-1", "post", &here);
     let (problem, refused) = result_of(talk.chain(), talk.thread(), "call-1");
     assert!(refused & problem.contains("your answer"), "{problem}");
@@ -1361,7 +1463,7 @@ fn what_another_conversation_posts_there_stands_open_and_is_heard_as_its_own() {
     let mention = talk.world.asks("the build is done");
     talk.world.post(ADA, "general", "g-1", &mention);
     talk.next();
-    let news = json!({ "at": room_at(&talk.room), "text": "It is done. Shall I ship it?" });
+    let news = json!({ "at": room_at(&talk.at.id), "text": "It is done. Shall I ship it?" });
     let post = json!([{ "type": "tool_use", "id": "toolu_n", "name": "post", "input": news }]);
     model_says(talk.chain(), post, "tool_use");
     let_call_run(talk.chain(), "toolu_n");
@@ -1436,7 +1538,7 @@ fn a_summary_is_encrypted_and_the_notes_are_told_again_behind_it() {
 fn what_was_said_in_the_open_before_stays_in_a_conversation_of_its_own() {
     let talk = talk();
     let (world, chain) = (&talk.world, talk.chain());
-    world.post(ADA, &talk.room, "p-1", "the weather is fine");
+    world.post(ADA, &talk.at.id, "p-1", "the weather is fine");
     let before = world.threads()[0].id;
     talk.next();
     learn(chain, Some(WINDOW));

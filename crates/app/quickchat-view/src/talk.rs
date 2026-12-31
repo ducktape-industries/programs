@@ -1,6 +1,11 @@
 //! A talk the circle holds, open or not: what its agent is at, the newest words said, and whether the
 //! reader has read them, on this device or another of theirs.
+use conversations_sealed::talk as agent_talk;
+use std::collections::BTreeSet;
+
 use agents_trait::{PageRequest, Which, Work};
+use conversations_sealed::talk::Waits;
+use encryption_role::device::Keys;
 use messaging_trait::{Address, Block, Message, duck_links};
 use store::standings::Stage;
 use view::accounts::Principal;
@@ -10,7 +15,7 @@ use view::methods::{PartRead, ReadPart, WatchReadParts};
 use view::prelude::*;
 use working_view::{Doing, Hold, Turns};
 
-use crate::{Quickchats, Shown};
+use crate::{Quickchats, Shown, read_quickchat};
 
 /// Whom a talk is read for, and where its program runs.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,18 +30,46 @@ struct Said {
     seq: u64,
     is_the_readers: bool,
     blocks: Vec<Block>,
-    links: Vec<String>,
+    public_links: Vec<String>,
 }
 
 impl Said {
-    fn of(row: Message, reader: u64) -> Self {
+    fn of(row: Message, reader: u64, opened: &mut agent_talk::OpenedAt) -> Self {
+        let public_links = match opened.is_public(row.seq) {
+            true => duck_links(&row.blocks).map(str::to_owned).collect(),
+            false => Vec::new(),
+        };
         Said {
             seq: row.seq,
             is_the_readers: row.author == Principal::Account(reader),
-            links: duck_links(&row.blocks).map(str::to_owned).collect(),
-            blocks: row.blocks,
+            public_links,
+            blocks: opened.take_blocks(row).unwrap_or_default(),
         }
     }
+}
+
+/// The newest message, and the versions of the talk's key it still waits for on this device: until one is
+/// here it says nothing.
+type Newest = (Option<Said>, BTreeSet<u32>);
+
+async fn newest(host: Host, at: Address, reader: u64) -> Result<Newest, Error> {
+    let newest = messaging_trait::ask::Messages {
+        at: at.clone(),
+        around: None,
+        reader: None,
+        page: messaging_trait::PageRequest::first(1),
+    };
+    let row = host.query(newest).await?.items.into_iter().next();
+    let Some(row) = row.filter(|row| !row.deleted) else {
+        return Ok(Newest::default());
+    };
+    let keys = Keys(host.clone());
+    let page = agent_talk::open_page(&host, &keys, &at.resource, std::slice::from_ref(&row));
+    let Some(mut opened) = page.await? else {
+        return Ok(Newest::default());
+    };
+    let answer = Said::of(row, reader, &mut opened);
+    Ok((Some(answer), opened.missing))
 }
 
 pub(crate) struct Talk {
@@ -48,8 +81,11 @@ pub(crate) struct Talk {
     read: Option<PartRead>,
     reading: Option<Task<()>>,
     mark: Reread<Option<Work>>,
+    /// Whether the last read of the mark had its agent at work.
+    was_at_work: bool,
     turns: Turns,
-    newest: Reread<Option<Said>>,
+    newest: Reread<Newest>,
+    keys: Waits,
     row: Reread<Option<Shown>>,
     whose_move: Standings,
 }
@@ -64,8 +100,10 @@ impl Talk {
             read: None,
             reading: None,
             mark: Reread::default(),
+            was_at_work: false,
             turns: Turns::default(),
             newest: Reread::default(),
+            keys: Waits::default(),
             row: Reread::default(),
             whose_move: Standings::default(),
         }
@@ -102,32 +140,77 @@ impl Talk {
             |page| page.items.first()?.read(),
             |talk, cx| {
                 let working = talk.at_work().map(|mark| mark.conversation);
+                // An agent that is done has said what it had to, and the words take longer to
+                // read and open than the mark does.
+                if std::mem::replace(&mut talk.was_at_work, working.is_some()) && working.is_none()
+                {
+                    talk.read_the_newest(cx);
+                }
                 working_view::follow(talk, |talk| &mut talk.turns, Self::rim, working, cx);
             },
         );
-        let newest = messaging_trait::ask::Messages {
-            at,
-            around: None,
-            reader: None,
-            page: messaging_trait::PageRequest::first(1),
+        self.read_the_talk(cx);
+    }
+
+    fn read_the_talk(&mut self, cx: &mut Context<Self>) {
+        self.read_the_newest(cx);
+        self.read_its_row(cx);
+    }
+
+    fn read_the_newest(&mut self, cx: &mut Context<Self>) {
+        let Some(Reader {
+            runs_as, account, ..
+        }) = self.reader.clone()
+        else {
+            return;
         };
-        let account = reader.account;
-        cx.stand(
+        let at = Address::of(quickchat_contract::resource(&runs_as, self.id));
+        let thing = at.resource.clone();
+        cx.reread_then(
             self,
             |talk| &mut talk.newest,
-            newest,
-            move |page| {
-                let row = page.items.into_iter().next();
-                row.map(|row| Said::of(row, account))
+            move |_, reading| newest(reading.host(), at, account),
+            Self::read_the_newest,
+            move |talk, cx| {
+                let newest = talk.newest.ready().map(|(_, lacked)| lacked.clone());
+                let lacked = newest.unwrap_or_default();
+                talk.keys.wait(
+                    &thing,
+                    &lacked,
+                    |talk| &mut talk.keys,
+                    Self::read_the_talk,
+                    cx,
+                );
+                talk.follow_whose_move(cx);
+                // also where nothing new was said, for whether the talk still stays by the circle
+                cx.notify();
             },
-            |talk, cx| talk.follow_whose_move(cx),
         );
-        cx.stand(
+    }
+
+    fn read_its_row(&mut self, cx: &mut Context<Self>) {
+        let Some(reader) = &self.reader else {
+            return;
+        };
+        let (runs_as, id) = (reader.runs_as.clone(), self.id);
+        let thing = quickchat_contract::resource(&runs_as, id);
+        cx.reread_then(
             self,
             |talk| &mut talk.row,
-            quickchat_contract::ask::Quickchat { quickchat: self.id },
-            |row| row.map(Shown::of),
-            |_, _| {},
+            move |_, reading| read_quickchat(reading.host(), runs_as, Some(id)),
+            Self::read_its_row,
+            move |talk, cx| {
+                if let Some(shown) = talk.row.ready().and_then(Option::as_ref) {
+                    talk.keys.wait(
+                        &thing,
+                        &shown.shut,
+                        |talk| &mut talk.keys,
+                        Self::read_the_talk,
+                        cx,
+                    );
+                }
+                cx.notify();
+            },
         );
     }
 
@@ -152,7 +235,7 @@ impl Talk {
             return;
         };
         let chain = reader.chain.clone();
-        let links = self.answer().map(|said| said.links.clone());
+        let links = self.answer().map(|said| said.public_links.clone());
         let links = links.unwrap_or_default();
         let limit = links.len() as u64;
         let of: fn(&mut Self) -> &mut Standings = |talk| &mut talk.whose_move;
@@ -164,7 +247,8 @@ impl Talk {
     }
 
     fn newest(&self) -> Option<&Said> {
-        self.newest.ready().and_then(Option::as_ref)
+        let (newest, _) = self.newest.ready()?;
+        newest.as_ref()
     }
 
     fn answer(&self) -> Option<&Said> {
@@ -186,7 +270,7 @@ impl Talk {
         let Some((reader, answer)) = self.reader.as_ref().zip(self.answer()) else {
             return false;
         };
-        answer.links.iter().any(|link| {
+        answer.public_links.iter().any(|link| {
             let standing = self.whose_move.answer(link);
             match standing.map(|standing| &standing.stage) {
                 Some(Stage::Waiting { on }) => Hold::by(on).is_on(reader.account),
@@ -222,9 +306,8 @@ impl Talk {
         row.map(|row| row.agent).or(self.agent)
     }
 
-    pub(crate) fn title(&self) -> String {
-        let row = self.row.ready().and_then(Option::as_ref);
-        row.map(|row| row.title().to_owned()).unwrap_or_default()
+    pub(crate) fn shown(&self) -> Option<Shown> {
+        self.row.ready().cloned().flatten()
     }
 
     /// Whether this network holds no such quickchat, or none the reader may read.
@@ -235,7 +318,8 @@ impl Talk {
     /// Whether it stays by the circle while another is in it: its agent is at work, or it has
     /// something the reader has not read or is asked for, or not all of that is known yet.
     pub(crate) fn stays_by(&self) -> bool {
-        let is_known = self.is_mark_known() & is_settled(&self.newest) & self.read.is_some();
+        let is_newest_known = is_settled(&self.newest) & !self.newest.is_behind();
+        let is_known = self.is_mark_known() & is_newest_known & self.read.is_some();
         !is_known | self.rim().is_some()
     }
 

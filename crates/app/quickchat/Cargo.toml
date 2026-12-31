@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+# whether the first encrypted message already stands
+sealed-answers-trait = { path = "../../traits/sealed-answers" }
+# a conversation opened for encrypted words, and what to open for its title
+sealed-questions-trait = { path = "../../traits/sealed-questions" }
 # which of its ops are done in person, for whoever offers to agree ahead
 ahead-trait = { path = "../../traits/ahead" }
 quickchat-contract = { path = "contract" }
@@ -13,6 +17,8 @@ messaging-trait = { path = "../../traits/messaging" }
 questions-trait = { path = "../../traits/questions" }
 resource-trait = { path = "../../traits/resource" }
 describe = { path = "../../sdk/describe" }
+# the key a person's devices make for a quickchat of theirs
+encryption-role = { path = "../../roles/encryption" }
 # whom a query is read for: a quickchat is its two peers' alone
 identity-role = { path = "../../roles/identity" }
 # an upgrade notes which quickchat each account has going
@@ -20,6 +26,8 @@ moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 # moves asks it for each page of an upgrade's walk
 scheduler-role = { path = "../../roles/scheduler" }
+# a name given encrypted is parts of such text
+sealed-words = { path = "../../lib/sealed-words" }
 store = { path = "../../sdk/store" }
 written-trait = { path = "../../traits/written" }
 

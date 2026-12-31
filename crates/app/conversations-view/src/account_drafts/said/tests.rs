@@ -203,3 +203,31 @@ fn files_two_devices_sealed_apart_go_on_under_the_names_they_are_kept_by() {
     let names: Vec<_> = kept.map(|kept| kept.kept_as.as_deref()).collect();
     assert_eq!(names, [Some("m1"), Some("m2")]);
 }
+
+#[test]
+fn a_draft_keeps_its_seal_from_either_device_until_it_is_empty() {
+    let private = Words {
+        only_sealed: true,
+        ..words("the offer")
+    };
+    let open = words("the offer is 40");
+    for result in [
+        joined(private.clone(), open.clone()),
+        joined(open.clone(), private.clone()),
+    ] {
+        assert!(result.only_sealed);
+        assert_eq!(result.text, open.text);
+    }
+    let cleared = Words {
+        text: String::new(),
+        ..private
+    }
+    .alone();
+    assert_eq!(cleared, Words::default());
+    let old = serde_json::to_value(&open).unwrap();
+    assert!(
+        old.get("only_sealed").is_none(),
+        "unchanged words keep their mark"
+    );
+    assert_eq!(serde_json::from_value::<Words>(old).unwrap(), open);
+}

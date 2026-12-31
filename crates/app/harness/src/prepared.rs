@@ -235,7 +235,7 @@ pub(crate) fn opening(
     let named = named.as_deref();
     let offered_here = (sources.rooms.as_str(), written.tools.as_slice());
     let mut offers = match person {
-        Some(_) => crate::talks::offers(ctx, (thread.id, agent.number), named, offered_here),
+        Some(_) => crate::talks::offers(ctx, (thread.id, agent.number), named, offered_here)?,
         None => {
             let mut offers = crate::tools::offers(&sources.rooms, &written.tools);
             offers.retain(|offer| crate::light::has(named, &offer.name));

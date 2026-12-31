@@ -11,6 +11,7 @@ pub(crate) mod image;
 pub(crate) mod inner_op;
 pub(crate) mod interface;
 pub(crate) mod left;
+mod name_talk;
 mod network;
 mod page;
 pub(crate) mod post;
@@ -25,6 +26,7 @@ pub(crate) mod turn_end;
 pub(crate) const SETS_TOPIC: &str = <thread::Topic as Tool>::NAME;
 pub(crate) const OPENS_WORK: &str = <thread::Work as Tool>::NAME;
 pub(crate) const SENDS_AN_OP: &str = <interface::Call as Tool>::NAME;
+pub(crate) const NAMES_ITS_TALK: &str = <name_talk::NameTalk as Tool>::NAME;
 pub(crate) use thread::work_opened;
 
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, invalid, unexpected_reply};
@@ -128,6 +130,9 @@ pub(crate) trait Tool {
     };
     const OWN_AFFAIR: bool = false;
     const ANSWER: Answer = Answer::Result;
+    /// Whether a talk's call of it stays encrypted though it does something: its args are then the input
+    /// as it came, which harness reads nothing of.
+    const STAYS_SEALED: bool = false;
     type Args: DeserializeOwned;
     fn schema() -> Value;
     fn run(ctx: &ExecCtx, seat: &Seat, args: Self::Args) -> Result<Run, Error>;
@@ -213,6 +218,7 @@ pub(crate) struct Entry {
     pub kind: Option<ToolKind>,
     pub own_affair: bool,
     pub answer: Answer,
+    pub stays_sealed: bool,
     pub schema: fn() -> Value,
     pub check: fn(&Value) -> Result<(), String>,
     pub act: Act,
@@ -231,6 +237,11 @@ impl Entry {
 
     pub fn looks(&self) -> bool {
         !matches!(self.act, Act::Run(_))
+    }
+
+    /// Whether what a talk calls it with stays encrypted.
+    pub fn stays_sealed(&self) -> bool {
+        self.stays_sealed || self.looks()
     }
 }
 
@@ -277,6 +288,7 @@ const fn entry<T: Tool>() -> Entry {
         kind: T::KIND,
         own_affair: T::OWN_AFFAIR,
         answer: T::ANSWER,
+        stays_sealed: T::STAYS_SEALED,
         schema: T::schema,
         check: check::<T>,
         act: Act::Run(run::<T>),
@@ -295,6 +307,7 @@ const fn look_entry<T: Look>() -> Entry {
         kind: Some(ToolKind::Looks),
         own_affair: T::OWN_AFFAIR,
         answer: Answer::Result,
+        stays_sealed: false,
         schema: T::schema,
         check: look_check::<T>,
         act: Act::Look(look_as::<T>),
@@ -313,6 +326,7 @@ const fn read_entry<T: ReadTool>() -> Entry {
         kind: Some(ToolKind::Looks),
         own_affair: false,
         answer: Answer::Result,
+        stays_sealed: false,
         schema: T::schema,
         check: read_check::<T>,
         act: Act::Read(read_as::<T>),
@@ -348,7 +362,7 @@ pub(crate) const CATALOG: &[Entry] = &[
 ];
 
 /// What an encrypted talk offers beside the catalog.
-pub(crate) const IN_A_TALK: &[Entry] = &[entry::<schedule::Wake>()];
+pub(crate) const IN_A_TALK: &[Entry] = &[entry::<schedule::Wake>(), entry::<name_talk::NameTalk>()];
 
 pub(crate) fn find(name: &str) -> Option<&'static Entry> {
     let mut entries = CATALOG.iter().chain(IN_A_TALK);
@@ -508,6 +522,14 @@ impl Resolved {
     pub fn looks(&self) -> bool {
         match self {
             Resolved::Native(entry) => entry.looks(),
+            Resolved::File(file) => file.reads(),
+        }
+    }
+
+    /// Whether what a talk calls it with stays encrypted.
+    pub fn stays_sealed(&self) -> bool {
+        match self {
+            Resolved::Native(entry) => entry.stays_sealed(),
             Resolved::File(file) => file.reads(),
         }
     }

@@ -360,7 +360,7 @@ impl Quickchats {
     }
 
     /// Whose picture the circle is: the agent's of the talk in front, else of whom a question goes to.
-    fn agent_in_front(&self) -> Option<u64> {
+    pub(crate) fn agent_in_front(&self) -> Option<u64> {
         match self.circle.talk_in_front() {
             Some(_) => (self.circle.front_talk()).and_then(|talk| talk.tells(Talk::agent)),
             None => self.asks_whom(),
@@ -646,6 +646,7 @@ impl Quickchats {
     pub(crate) fn settle_the_circle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.follow_going(self.agent_in_front().or_else(|| self.asks_whom()), cx);
         self.settle_the_front(cx);
+        self.follow_the_seal(cx);
         let is_open = self.circle.is_open & self.circle.is_read;
         self.circle.held = self
             .circle

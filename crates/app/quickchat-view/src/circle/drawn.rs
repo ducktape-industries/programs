@@ -4,6 +4,7 @@
 //! opens it whole or puts it away, what was said, and the field. The name stands on no strip: the words
 //! fade out right under it. The picture is drawn last and apart from the shape, so a hand that drags it
 //! keeps hold of it while the shape turns to another side of it.
+use crate::readers::Readers;
 use conversation::document;
 use conversation::frame::{Given, ToWrite, encode};
 use messaging_trait::Block;
@@ -13,7 +14,7 @@ use view::design::{Afloat, Face, Ladder, Rim, space};
 use view::motion::Timing;
 use view::nobody::Nobody;
 use view::prelude::*;
-use view::{CursorStyle, Div, FontWeight, FrameStopped, Rems, Stateful, relative};
+use view::{CursorStyle, Div, FontWeight, FrameAsked, FrameStopped, Rems, Stateful, relative};
 
 use super::place::{
     DROP, DROP_FOOT, FACE, FIELD, LINE, Place, ROW, SMALL_FACE, SMALL_ZONE, Screen, Stands, ZONE,
@@ -262,12 +263,14 @@ impl Quickchats {
             says: asked.says,
         });
         let talks = self.circle.talks.iter().map(|talk| {
-            talk.tells(|talk| Beside {
-                opens: Front::Talk(talk.id),
-                agent: talk.agent(),
-                rim: talk.rim(),
-                says: talk.title(),
-            })
+            let (id, agent, rim, shown) =
+                talk.tells(|talk| (talk.id, talk.agent(), talk.rim(), talk.shown()));
+            Beside {
+                opens: Front::Talk(id),
+                agent,
+                rim,
+                says: shown.map_or_else(String::new, |shown| self.title_of(&shown)),
+            }
         });
         let talks = talks.filter(|talk| Some(talk.opens) != self.circle.front);
         let others = question.into_iter().chain(talks).enumerate();
@@ -347,6 +350,7 @@ impl Quickchats {
         };
         let head = self.head(look, cx).pb(px_of(under_the_name));
         let holds = match (self.circle.front, self.asking().sending()) {
+            _ if self.readers_shown().is_some() => self.readers(look, cx),
             (Some(Front::Talk(talk)), _) => self.talks(talk, look, cx),
             (Some(Front::Question), true) => self.coming(Some(self.words_asked()), look).into(),
             (Some(Front::Question), false) => self.asks(look, cx),
@@ -354,6 +358,12 @@ impl Quickchats {
         };
         let theme = &look.afloat.theme;
         let refused = self.refused_line(look.ladder, theme, cx);
+        let warns = self.seal_warns();
+        let warns = warns.filter(|_| self.readers_shown().is_none());
+        let warns = warns.map(|says| {
+            let line = self.seal_line(says, look.ladder, theme, cx);
+            line.px(space::BLOCK).pb(space::SM)
+        });
         let folds = cx.listener(|view: &mut Quickchats, event: &KeyDownEvent, _, cx| {
             if event.keystroke.key == "escape" {
                 view.fold(cx);
@@ -372,6 +382,7 @@ impl Quickchats {
             .motion(design::fades_from(0., COMES_AFTER))
             .child(head)
             .children(refused)
+            .children(warns)
             .children(is_as_tall.then(|| div().flex_1()))
             .children(holds);
         let edges = self.edges(&look.stands, look.ladder.touch, &look.afloat.theme, cx);
@@ -425,6 +436,19 @@ impl Quickchats {
             .min_w_0()
             .child(Grip::Name.across(theme, cx))
             .children(self.anchor(cx));
+        let lock = self.is_locked().then(|| {
+            let toggled = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {
+                view.toggle_the_readers(cx)
+            });
+            let shows = self.readers_shown().is_some();
+            let mark = glyph("lock").text_color(theme.muted);
+            let says = crate::readers::words::WHO_CAN_READ.said();
+            let id = "quickchat-circle-lock";
+            let lock = design::icon_button(id, mark, says, ladder, theme, toggled);
+            let lock = lock.told_on_hover().size(side).flex_none();
+            let lock = lock.opened(shows);
+            lock.when(shows, |lock| lock.bg(theme.hover))
+        });
         let talk = self.circle.talk_in_front();
         let unposted = talk.and_then(|_| self.unposted());
         let stopped = unposted.filter(Unposted::is_stopped).map(|asked| {
@@ -466,6 +490,7 @@ impl Quickchats {
             .items_center()
             .child(Grip::Bar.across(theme, cx))
             .child(whom)
+            .children(lock.map(|lock| div().occlude().flex_none().child(lock)))
             .child(div().flex_1())
             .child(buttons);
         look.stands.at_the_head(head, ends)
@@ -508,19 +533,85 @@ impl Quickchats {
     /// The talk in front, in its conversation's own frame. Until that is there it is laid out unseen, and
     /// what was asked and the room its field takes stand in its place.
     fn talks(&self, front: QuickchatId, look: &Look, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let frame = self.frame(front, self.agent_in_front(), look, cx);
         if self.circle.shown == Some(front) {
+            let frame = self.frame(front, self.agent_in_front(), look, cx);
             let frame = frame.map(IntoElement::into_any_element);
             return frame.into_iter().collect();
         }
-        let frame = frame.map(|frame| {
-            let frame = frame.absolute().left_0().right_0().bottom_0();
-            frame.invisible().into_any_element()
-        });
         let coming = self.coming(self.circle.asked.clone(), look);
-        coming.into_iter().chain(frame).collect()
+        let unseen = self.unseen(front, look, cx);
+        coming.into_iter().chain(unseen).collect()
     }
 
+    /// The talk's conversation, laid out with nothing of it drawn.
+    fn unseen(
+        &self,
+        front: QuickchatId,
+        look: &Look,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let frame = self.frame(front, self.agent_in_front(), look, cx)?;
+        let frame = frame.absolute().left_0().right_0().bottom_0();
+        Some(frame.invisible().into_any_element())
+    }
+
+    /// Who can read what is said here and what the agent noted, in place of the words and over the field.
+    /// The conversation goes on unseen, so it is there at once when the reader is back.
+    fn readers(&self, look: &Look, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let Look { ladder, afloat, .. } = look;
+        let theme = &afloat.theme;
+        let Some(talk) = self.readers_shown() else {
+            return Vec::new();
+        };
+        let readers = Readers {
+            id: "quickchat-circle",
+            talk,
+            names: self.accounts.names(),
+            ladder,
+            theme,
+        };
+        let readers = readers.alone(self.clears_the_notes(ladder, theme, cx));
+        let readers = div()
+            .id("quickchat-circle-who-reads")
+            .max_h(px_of(look.stands.words_at_most()))
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .children(readers)
+            .into_any_element();
+        let back =
+            cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.toggle_the_readers(cx));
+        let agent = self
+            .agent_in_front()
+            .and_then(|agent| self.agent_named(agent));
+        let hint = agent
+            .as_ref()
+            .filter(|name| !look.ladder.touch & !name.is_empty())
+            .map(|name| {
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .child(words::ask(name))
+                    .into_any_element()
+            });
+        let field = self
+            .field_to_come(look, hint)
+            .id("quickchat-circle-back-to-words")
+            .cursor_text()
+            .role(Role::Button)
+            .aria_label(words::ask(&agent.unwrap_or_default()))
+            .focusable()
+            .tab_stop(true)
+            .on_click(back);
+        let field = design::focus_shown(field, look.theme, |style| style).into_any_element();
+        let front = self.circle.talk_in_front();
+        let unseen = front.and_then(|front| self.unseen(front, look, cx));
+        // under the field, or a press on it would go to the conversation
+        unseen.into_iter().chain([readers, field]).collect()
+    }
+
+    /// What stands in the shape until the conversation does: what was asked, and the field that will stand
+    /// there.
     fn coming(&self, asked: Option<String>, look: &Look) -> [AnyElement; 2] {
         let asked = asked.map(|asked| {
             div()
@@ -545,7 +636,17 @@ impl Quickchats {
             .flex_col()
             .items_end()
             .children(asked);
-        let hint = div().id("quickchat-waiting").child(say!(reading));
+        let waiting = div()
+            .id("quickchat-waiting")
+            .child(say!(reading))
+            .into_any_element();
+        [
+            words.into_any_element(),
+            self.field_to_come(look, Some(waiting)).into_any_element(),
+        ]
+    }
+
+    fn field_to_come(&self, look: &Look, hint: Option<AnyElement>) -> Div {
         let field = div()
             .flex_none()
             .flex()
@@ -553,9 +654,8 @@ impl Quickchats {
             .border_t_1()
             .border_color(look.afloat.theme.border)
             .text_color(look.afloat.theme.muted)
-            .child(hint);
-        let field = look.stands.at_the_foot(field, (space::BLOCK, space::BLOCK));
-        [words.into_any_element(), field.into_any_element()]
+            .children(hint);
+        look.stands.at_the_foot(field, (space::BLOCK, space::BLOCK))
     }
 
     /// The talk's conversation. It is there once its frame is as tall as the field every conversation
@@ -579,6 +679,10 @@ impl Quickchats {
             }),
             ..Given::default()
         };
+        let given = self.given_sealed(given);
+        let asked = cx.listener(|view: &mut Quickchats, asked: &FrameAsked, _, cx| {
+            view.frame_asked(asked, cx)
+        });
         let stopped = cx.listener(move |view: &mut Quickchats, _: &FrameStopped, _, cx| {
             view.frame_is_there(id, cx)
         });
@@ -593,6 +697,7 @@ impl Quickchats {
         let talk = view::embed(format!("quickchat-circle-talk-{id}"), link)
             .body()
             .given(encode(&given))
+            .on_ask(asked)
             .on_stopped(stopped)
             .w_full()
             .max_h(px_of(stands.frame_at_most()))

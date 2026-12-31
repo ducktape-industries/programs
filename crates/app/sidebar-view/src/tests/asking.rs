@@ -329,10 +329,14 @@ fn enter_picks_nobody_until_the_name_typed_last_is_answered() {
 fn a_quickchat_is_asked_about_by_its_title_and_nothing_else_is() {
     let mut cx = TestAppContext::new();
     tidy_host(&cx, &Quickchat::default());
+    let network = Network::of(&cx, &[QUICKCHAT], &[]);
+    let title = "The signup form for mobile";
+    let hidden = network.question(QUICKCHAT, "6", "Quickchat with chief");
+    network.says(QUICKCHAT, vec![thing("5", title), hidden]);
     let openings = seated(&mut cx);
     openings.send(opened(0, "programs", "a", "Roster"));
-    let (chat, title) = (QUICKCHAT, "The signup form for mobile");
-    openings.send(opened(0, chat, "5", title));
+    openings.send(opened(0, QUICKCHAT, "5", title));
+    openings.send(opened(0, QUICKCHAT, "6", "Biopsy on Friday"));
     cx.run_until_parked();
     tidy_with_chief(&mut cx);
     let asked = asked(&cx);
@@ -340,6 +344,25 @@ fn a_quickchat_is_asked_about_by_its_title_and_nothing_else_is() {
     let titled = format!("text: {title:?}, marks: [Link({link:?})]");
     assert!(asked.contains(&titled), "{asked}");
     assert!(!asked.contains("Roster"), "Desk's own titles are sealed");
+    assert!(cx.has_text("Biopsy on Friday"), "{:?}", cx.texts());
+    assert!(!asked.contains("Biopsy"), "everybody reads what is asked");
+}
+
+#[test]
+fn a_quickchats_title_on_desk_is_never_evidence_that_it_is_public() {
+    let mut cx = TestAppContext::new();
+    tidy_host(&cx, &Quickchat::default());
+    let network = Network::of(&cx, &[QUICKCHAT], &[]);
+    network.refuses_things();
+    let openings = seated(&mut cx);
+    openings.send(opened(0, "programs", "a", "Roster"));
+    openings.send(opened(0, QUICKCHAT, "6", "Biopsy on Friday"));
+    cx.run_until_parked();
+    assert!(cx.has_text("Biopsy on Friday"), "{:?}", cx.texts());
+    tidy_with_chief(&mut cx);
+    let asked = asked(&cx);
+    assert!(asked.contains("/quickchat/6"), "{asked}");
+    assert!(!asked.contains("Biopsy"), "{asked}");
 }
 
 #[test]

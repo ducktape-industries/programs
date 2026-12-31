@@ -532,3 +532,70 @@ fn a_file_of_before_the_conversation_was_sealed_is_not_offered_to_a_sealed_messa
         assert!(room.cx.find(item(touch)).is_none());
     }
 }
+
+#[test]
+fn words_written_under_the_lock_stay_private_when_the_next_post_would_go_open() {
+    use super::kept_drafts::{record, said, typed};
+    const QUESTION: &str = "the offer is 40";
+    for touch in [false, true] {
+        let mut room = on(touch, Talk::new(), FilesHere::Sent, |_| {});
+        room.is_told_of_the_next(TO_ADA);
+        typed(&mut room.cx, QUESTION);
+        room.is_told_of_the_next(NextPost::AsItStands);
+        assert!(record(&room.view).starts_with("sealed-drafts/"));
+        let left = room.cx.snapshot().expect("a snapshot");
+        assert!(!String::from_utf8_lossy(&left).contains(QUESTION));
+        assert_eq!(said(&room.cx), QUESTION);
+        room.sends();
+        assert!(!room.is_posted_open());
+        assert!(room.handed.borrow().is_empty());
+        assert!(
+            room.cx.has_text(&words::NOT_SEALED_NOW),
+            "{:?}",
+            room.cx.texts()
+        );
+        let left = room
+            .cx
+            .snapshot()
+            .expect("a snapshot with the refused post");
+        assert!(!String::from_utf8_lossy(&left).contains(QUESTION));
+    }
+}
+
+#[test]
+fn a_new_box_after_erasing_the_private_draft_goes_by_the_place_as_it_is_now() {
+    use super::kept_drafts::typed;
+    for touch in [false, true] {
+        let mut room = on(touch, Talk::new(), FilesHere::Sent, |_| {});
+        room.is_told_of_the_next(TO_ADA);
+        typed(&mut room.cx, "the offer is 40");
+        room.is_told_of_the_next(NextPost::AsItStands);
+        typed(&mut room.cx, "");
+        super::seals::Embedder {
+            posted: Some(Posted::Yours),
+            ..super::seals::Embedder::says(NextPost::AsItStands)
+        }
+        .answers(&room.cx);
+        typed(&mut room.cx, "good morning");
+        room.sends();
+        assert!(room.is_posted_open());
+    }
+}
+
+#[test]
+fn losing_the_lock_and_restarting_does_not_make_a_draft_public() {
+    use super::kept_drafts::{said, typed};
+    let mut room = on(false, Talk::new(), FilesHere::Sent, |_| {});
+    room.is_told_of_the_next(TO_ADA);
+    typed(&mut room.cx, "the offer is 40");
+    room.is_told_of_the_next(NextPost::AsItStands);
+    super::seals::restarted(&mut room.cx);
+    assert_eq!(said(&room.cx), "the offer is 40");
+    super::kept_drafts::sent(&mut room.cx);
+    assert!(
+        room.cx.has_text(&words::NOT_SEALED_NOW),
+        "{:?}",
+        room.cx.texts()
+    );
+    assert!(!room.is_posted_open());
+}

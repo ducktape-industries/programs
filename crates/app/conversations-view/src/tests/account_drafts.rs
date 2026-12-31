@@ -766,3 +766,36 @@ fn a_draft_sent_after_another_pane_sent_its_own_is_offered_by_neither_device() {
     blocks(3, &mut [&mut laptop, &mut phone]);
     assert_eq!([said(&laptop.cx), said(&phone.cx)], ["", ""]);
 }
+
+#[test]
+fn a_question_started_under_the_lock_on_one_device_is_not_sent_open_on_another() {
+    use super::seals::{Embedder, TO_ADA, ada_answers_sealed, takes_posts};
+    let world = World::new();
+    let [mut laptop, mut phone] = two_devices(&world);
+    Embedder::says(TO_ADA).answers(&laptop.cx);
+    ada_answers_sealed(&laptop.cx, None);
+    laptop
+        .cx
+        .host()
+        .stream::<view::methods::FramingGiven>()
+        .send(takes_posts(1, 0));
+    laptop.cx.run_until_parked();
+    typed(&mut laptop.cx, SAID);
+    blocks(2, &mut [&mut laptop, &mut phone]);
+    assert_eq!(said(&phone.cx), SAID);
+    assert!(record(&phone.view).starts_with("sealed-drafts/"));
+    sent(&mut phone.cx);
+    assert!(
+        phone.cx.has_text(&crate::words::NOT_SEALED_NOW),
+        "{:?}",
+        phone.cx.texts()
+    );
+    assert!(
+        !phone
+            .talk
+            .posted
+            .borrow()
+            .iter()
+            .any(|op| matches!(op, Op::Post { .. }))
+    );
+}

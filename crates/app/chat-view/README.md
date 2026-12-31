@@ -393,8 +393,9 @@ A direct room between two people, or a members-only channel of people, can be se
 - **With an agent.** A direct room with an agent is encrypted from its first post on, under a key that the
   person's own devices make and that nobody else has (the programs `encryption` and `chat`); the agent hears
   it through this app, which tells the computer that answers what was said (model's view). `chat_sealed::talk`
-  reads how the agent stands there (`SealedTalk` of the trait `sealed-talk`), opens what was said and encrypts a
-  post. Where nobody answers what is encrypted, as on a network without `encryption`, the read is null, the
+  identifies the other account in the room and its address. `conversations_sealed::talk`, as for a quickchat,
+  reads how the agent stands there (`SealedTalk` of the trait `sealed-talk`), opens whole messages and encrypts
+  a post. Where nobody answers what is encrypted, as on a network without `encryption`, the read is null, the
   room stays as it is and the line over it says that it is not encrypted. Nothing opens an old room anew: the
   line says that what stands there is open to all and the next message is not. A post asks how the agent stands
   as it goes, never what was read before, so none leaves in the open by an old read. One that finds no key waits

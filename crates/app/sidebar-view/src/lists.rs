@@ -8,7 +8,6 @@ use view::schema::{self, Unanswered, Unread};
 
 use crate::answering::answering;
 use crate::resources::Line;
-use crate::titles::worded;
 use crate::{Longer, Node, Sidebar, fits, shape};
 
 /// The list shown, if any app is entered: as many of its first things as `limit` says, of which
@@ -159,7 +158,7 @@ impl Sidebar {
         let entry = |thing: &Thing| Line::Entry {
             program: program.to_owned(),
             item: thing.path.join("/"),
-            title: worded(&thing.title),
+            title: self.title_shown(program, thing),
             icon: icon.clone(),
         };
         let mut lines: Vec<Line> = self.list.things().map(|(_, thing)| entry(thing)).collect();

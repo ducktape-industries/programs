@@ -172,7 +172,8 @@ fn knows(cx: &TestAppContext, talks: &Rc<Talks>) {
                     })
                 }
                 messaging_trait::Query::Message { .. } => messaging_trait::Reply::Message(None),
-                other => panic!("unexpected conversations query: {other:?}"),
+                other => said_in_the_clear(&other)
+                    .unwrap_or_else(|| panic!("unexpected conversations query: {other:?}")),
             })
         });
 }

@@ -1630,7 +1630,10 @@ drafts it shows, and whatever it still was reading or writing of them, and reads
 leaving pane's snapshot on the device as it is, so only a draft written where the place was known
 open goes in it, and only such a draft's record lies as it is (`drafts/`). The others' are sealed
 (`sealed-drafts/`, files-sealed `keep_sealed`), and a draft whose place turns out sealed has its
-record taken away and kept sealed instead.
+record taken away and kept sealed instead. The draft remembers if its words or files were in the
+box when the next post was to be sealed. Losing that seal before Send does not make them public:
+they still stay out of the snapshot and the post takes that requirement with it. Clearing the box
+leaves a new draft to go by the place as it then stands.
 
 **An unsent draft goes on on every device of its writer** (`src/account_drafts.rs`). Conversations
 keeps a row a composer for the account (`KeepDrafts`, `KeptDrafts`), named and sealed by the key this
@@ -1639,7 +1642,9 @@ else where or what one is writing, in a sealed place as in an open one. While a 
 row is followed.
 
 - *What goes up* is what another device can go on with (`said::Words`): the words with the names in
-  them, the quote, and the files whose locked copy is kept, each with the name it is kept under and its key. An edit of a posted message, a post on its way or refused,
+  them, the quote, the files whose locked copy is kept (each with its name and key), and whether
+  the draft must go sealed. Where two drafts meet, the result must go sealed if either had to.
+  An edit of a posted message, a post on its way or refused,
   a file still going up and a voice being said stay on the device that holds them.
 - *When.* As the words stand unmoved from one block to the next, so a person who walks away from a
   screen left open has them on the phone; as the pane leaves the screen, or the place gives way to

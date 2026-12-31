@@ -55,6 +55,7 @@ node-home.workspace = true
 node-wire.workspace = true
 program = { path = "../program" }
 programs-role = { path = "../../roles/programs" }
+quickchat-contract = { path = "../../app/quickchat/contract" }
 secrets-contract = { path = "../../app/secrets/contract" }
 secrets-sealed = { path = "../secrets-sealed" }
 serde_json.workspace = true
@@ -81,6 +82,7 @@ identity = { path = "../../system/identity" }
 sealed-answers-trait = { path = "../../traits/sealed-answers" }
 mls = { path = "../../app/mls" }
 ownership = { path = "../../system/ownership" }
+quickchat = { path = "../../app/quickchat" }
 scheduler = { path = "../../system/scheduler" }
 sealed-words = { path = "../../lib/sealed-words" }
 secrets = { path = "../../app/secrets" }

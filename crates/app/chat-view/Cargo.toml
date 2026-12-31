@@ -46,10 +46,6 @@ hierarchy-trait = { path = "../../traits/hierarchy" }
 # the keys of the rooms with agents on this device, and what other programs' code asks of them
 encryption-role = { path = "../../roles/encryption", features = ["view"] }
 futures.workspace = true
-# whose a computer that answers for an agent is
-halo-role = { path = "../../roles/halo" }
-# which program asks the agents' models: it has what is said to them without a card
-harness-provider-trait = { path = "../../traits/harness-provider" }
 sealed-words = { path = "../../lib/sealed-words" }
 program = { path = "../../sdk/program", features = ["serde"] }
 abi.workspace = true
@@ -75,6 +71,11 @@ borsh-json = { workspace = true }
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+sealed-answers-trait = { path = "../../traits/sealed-answers" }
+# whose a computer that answers for an agent is
+halo-role = { path = "../../roles/halo" }
+# which program asks the agents' models: it has what is said to them without a card
+harness-provider-trait = { path = "../../traits/harness-provider" }
 calls-trait = { path = "../../traits/calls" }
 forge = { path = "../forge" }
 huddle = { path = "../huddle" }

@@ -17,6 +17,7 @@ pub(crate) enum Step {
     Trails,
     ReadPlaces,
     Things,
+    LocalTitles,
     Labels,
     Known,
     Stood,
@@ -72,11 +73,12 @@ impl Sidebar {
         let written = self.written.stamp();
         let known = self.known.stamp();
         let asked = [self.things.moved(), self.labels.moved()];
-        let names = [&asked[..], &[said, written, known]].concat();
+        let local_titles = self.local_titles.stamp();
+        let names = [&asked[..], &[said, written, known, local_titles]].concat();
         let unread = self.desk.rows.unread.stamp();
         let list = self.list.stamp();
         let stamps = match step {
-            Step::Judging => vec![open, unread, said],
+            Step::Judging => vec![open, unread, said, local_titles],
             Step::Lists | Step::Workspace => {
                 let folds = [
                     self.opened.stamp(),
@@ -96,8 +98,12 @@ impl Sidebar {
             Step::Trails => vec![open, windows],
             Step::ReadPlaces => vec![self.slot.rail.stamp()],
             Step::Things => vec![open, unread, said, levels, trails],
+            Step::LocalTitles => {
+                let [paths, resting] = self.local_titles.reading();
+                vec![said, list, paths, resting]
+            }
             Step::Labels => [&names[..], &[levels, trails]].concat(),
-            Step::Known => [&names[..], &[levels]].concat(),
+            Step::Known => [&names[..], &[open, levels]].concat(),
             Step::Stood => vec![open, trails, self.desk.rows.folded_groups.len() as u64],
             Step::Findable => {
                 let asked = [self.finder.stamp(), u64::from(self.slot.asks_finders)];
@@ -108,7 +114,7 @@ impl Sidebar {
                 let rail = self.slot.rail.stamp();
                 [&names[..], &[open, windows, trails, rail]].concat()
             }
-            Step::Acts => vec![open, said, written],
+            Step::Acts => vec![open, said, written, local_titles],
         };
         let desk_ready = matches!(step, Step::Judging | Step::Acts) & self.desk_ready();
         let desk_is_all_there = matches!(step, Step::Stood) & self.desk_is_all_there();

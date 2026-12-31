@@ -2192,7 +2192,6 @@ dependencies = [
 name = "chat-sealed"
 version = "0.1.0"
 dependencies = [
- "abi",
  "borsh",
  "chat-contract",
  "conversations-contract",
@@ -2205,9 +2204,6 @@ dependencies = [
  "mls-keys",
  "mls-view",
  "seal",
- "sealed-talk-trait",
- "sealed-words",
- "serde_json",
 ]
 
 [[package]]
@@ -2253,6 +2249,7 @@ dependencies = [
  "resource-trait",
  "rig",
  "scheduler",
+ "sealed-answers-trait",
  "sealed-talk-trait",
  "sealed-words",
  "sentences",
@@ -3202,6 +3199,7 @@ dependencies = [
  "scheduler",
  "scheduler-role",
  "sealed-answers-trait",
+ "sealed-posts-trait",
  "sealed-words",
  "sentence",
  "sentences",
@@ -3272,10 +3270,15 @@ dependencies = [
  "devices-sealed",
  "encryption-role",
  "error",
+ "files-trait",
  "futures",
+ "halo-role",
+ "harness-provider-trait",
  "identity",
  "identity-contract",
+ "identity-role",
  "messaging-protocol",
+ "messaging-trait",
  "mls-check",
  "mls-keys",
  "mls-member",
@@ -3285,8 +3288,13 @@ dependencies = [
  "program",
  "protocol",
  "scheduler",
+ "sealed-answers-trait",
+ "sealed-posts-trait",
+ "sealed-talk-trait",
  "sealed-words",
+ "serde_json",
  "store",
+ "transcripts-trait",
  "valset",
  "view",
 ]
@@ -4374,6 +4382,8 @@ dependencies = [
  "ownership",
  "program",
  "programs-role",
+ "quickchat",
+ "quickchat-contract",
  "scheduler",
  "sealed-answers-trait",
  "sealed-talk-trait",
@@ -6921,6 +6931,7 @@ dependencies = [
  "programs",
  "programs-role",
  "protocol",
+ "questions-trait",
  "quickchat",
  "resource-trait",
  "rooms-trait",
@@ -6929,6 +6940,7 @@ dependencies = [
  "scheduler-role",
  "sealed-answers-trait",
  "sealed-asks-trait",
+ "sealed-questions-trait",
  "sealed-talk-trait",
  "sealed-words",
  "sentence",
@@ -12102,6 +12114,7 @@ dependencies = [
  "conformance",
  "conversations",
  "describe",
+ "encryption-role",
  "identity-role",
  "messaging-trait",
  "moves",
@@ -12110,6 +12123,9 @@ dependencies = [
  "quickchat-contract",
  "resource-trait",
  "scheduler-role",
+ "sealed-answers-trait",
+ "sealed-questions-trait",
+ "sealed-words",
  "store",
  "written-trait",
 ]
@@ -12151,17 +12167,30 @@ dependencies = [
  "agents-trait",
  "borsh",
  "conversation",
+ "conversations-sealed",
  "ducklink",
+ "encryption-role",
+ "error",
  "files-sealed",
+ "files-trait",
+ "futures",
+ "harness-provider-trait",
  "identity-role",
  "messaging-trait",
+ "program",
+ "programs-role",
  "question-view",
  "questions-trait",
  "quickchat",
  "quickchat-contract",
+ "sealed-answers-trait",
+ "sealed-posts-trait",
+ "sealed-talk-trait",
+ "sealed-words",
  "sentences",
  "serde",
  "store",
+ "transcripts-trait",
  "view",
  "words",
  "working-view",
@@ -13268,6 +13297,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "sealed-posts-trait"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "conversation",
+ "pack",
+ "program",
+ "records",
+ "resource-trait",
+]
+
+[[package]]
+name = "sealed-questions-trait"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "pack",
+ "program",
+ "questions-trait",
+ "records",
+ "store",
+]
+
+[[package]]
 name = "sealed-talk-trait"
 version = "0.1.0"
 dependencies = [
@@ -13998,6 +14051,7 @@ dependencies = [
  "resource-trait",
  "rig",
  "rooms-trait",
+ "sealed-questions-trait",
  "sentences",
  "serde",
  "serde_json",

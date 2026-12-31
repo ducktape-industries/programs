@@ -167,6 +167,11 @@ impl Sharing for crate::Sidebar {
         if !(of_desk & self.desk_ready()) {
             return;
         }
+        for key in keys.iter().filter(|key| key.starts_with(ROW)) {
+            if let Some([program, item, title]) = member(&self.shared, key) {
+                self.title_arrived(&program, &item, &title);
+            }
+        }
         self.take_shared_rows();
         let tidy_keys = [tidy::TIDIER, tidy::TIDYING, tidy::TIDIED];
         let tidy_moved = (keys.iter()).any(|key| tidy_keys.contains(&key.as_str()));

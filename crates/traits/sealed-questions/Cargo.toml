@@ -1,0 +1,17 @@
+[package]
+name = "sealed-questions-trait"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+store = { path = "../../sdk/store" }
+borsh = { workspace = true }
+questions-trait = { path = "../questions" }
+program = { path = "../../sdk/program" }
+
+[build-dependencies]
+records = { path = "../../sdk/records" }
+
+[dev-dependencies]
+pack = { path = "../../sdk/pack" }

@@ -13,6 +13,8 @@ crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
+# Which names Desk learns from the open pane instead of from public labels
+sealed-questions-trait = { path = "../../traits/sealed-questions" }
 abi.workspace = true
 view = { path = "../../sdk/view" }
 # What an app says of itself now (`link_glances`), beside its name, and what a program finds by the

@@ -501,12 +501,14 @@ fn network_founded(how: Founded) -> Rc<MockChain> {
         chain.seat::<encryption::Encryption>(how.encryption());
         chain.seat_awaiting::<email::Email>(email::PROGRAM);
         chain.seat::<Secrets>(::secrets::PROGRAM);
+        chain.seat::<quickchat::Quickchat>(quickchat::PROGRAM);
         founded.extend([
             subscriptions::PROGRAM,
             mls::PROGRAM,
             how.encryption(),
             email::PROGRAM,
             ::secrets::PROGRAM,
+            quickchat::PROGRAM,
         ]);
         sealing.push(email::PROGRAM);
     }

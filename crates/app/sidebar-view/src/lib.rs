@@ -22,6 +22,7 @@ mod groups;
 mod help;
 mod involved;
 mod lists;
+mod local_titles;
 mod made;
 mod menu;
 mod menu_bar;
@@ -116,6 +117,8 @@ pub struct Sidebar {
     labels: Labels,
     #[serde(skip)]
     things: Things,
+    #[serde(skip)]
+    local_titles: local_titles::Titles,
     #[serde(skip)]
     written: Stamped<BTreeMap<titles::Id, String>>,
     #[serde(skip)]
@@ -468,6 +471,7 @@ impl Sidebar {
         self.once_moved(Step::Trails, Self::follow_trails, cx);
         self.once_moved(Step::ReadPlaces, Self::follow_read_places, cx);
         self.once_moved(Step::Things, Self::ask_of_things, cx);
+        self.once_moved(Step::LocalTitles, Self::read_local_titles, cx);
         self.once_moved(Step::Labels, Self::ask_labels_of_what_no_program_titles, cx);
         self.once_moved(Step::Known, Self::remember_what_workspace_was_told, cx);
         self.once_moved(Step::Stood, Self::remember_what_desk_stood_as, cx);
@@ -695,7 +699,7 @@ impl Sidebar {
         let list = (self.list.things())
             .filter(|(program, thing)| !(is_asked(program) & thing.is_found))
             .map(|(program, thing)| {
-                let title = titles::worded(&thing.title);
+                let title = self.title_shown(program, thing);
                 (title, program.clone(), thing.path.join("/"))
             });
         let entries = (self.workspace_entries().into_iter()).filter_map(|(program, item)| {

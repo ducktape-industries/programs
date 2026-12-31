@@ -1,6 +1,7 @@
 //! A client's side of conversations' sealed conversations over mls-view: each room's group as its
 //! people use it (`room`), both groups of one between two networks (`across`), the account's one leaf
-//! in each room and the `archive` its devices open rooms from. The account's device group under it is
+//! in each room and the `archive` its devices open rooms from. A `talk` with an agent uses the person’s
+//! own key instead of a room group. The account's device group under it is
 //! devices-sealed's.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -28,6 +29,7 @@ mod holder;
 #[cfg(feature = "view")]
 mod in_view;
 mod room;
+pub mod talk;
 
 #[cfg(test)]
 mod tests;

@@ -6,13 +6,20 @@ use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Ended, Stateful};
 
+use crate::Quickchats;
 use crate::circle::Front;
-use crate::{Quickchats, Shown};
+
+/// The talk going on with an agent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Goes {
+    pub(crate) id: QuickchatId,
+    pub(crate) agent: u64,
+}
 
 #[derive(Default)]
 pub(crate) struct Going {
     agent: Option<u64>,
-    read: Reread<Option<Shown>>,
+    read: Reread<Option<Goes>>,
     opening: Opening,
     /// The talk whose renewal went out, for good once the network took it.
     renewing: Option<QuickchatId>,
@@ -52,11 +59,8 @@ impl Going {
             .map(design::sentence)
     }
 
-    pub(crate) fn talk(&self, quickchat: QuickchatId) -> Option<&Shown> {
-        self.read
-            .ready()?
-            .as_ref()
-            .filter(|shown| shown.id == quickchat)
+    pub(crate) fn talk(&self, quickchat: QuickchatId) -> Option<Goes> {
+        self.read.ready()?.filter(|going| going.id == quickchat)
     }
 
     pub(crate) fn is_renewing(&self, quickchat: QuickchatId) -> bool {
@@ -79,7 +83,12 @@ impl Quickchats {
             self,
             |view| &mut view.going.read,
             quickchat_contract::ask::Going { account, agent },
-            |going| going.map(Shown::of),
+            |going| {
+                going.map(|row| Goes {
+                    id: row.id,
+                    agent: row.agent,
+                })
+            },
             |view, _| {
                 let going = &mut view.going;
                 match going.read.ready() {
@@ -149,8 +158,12 @@ impl Quickchats {
         }
         match self.going.with(agent) {
             Some(Front::Talk(id)) => {
-                let talk = self.going.talk(id).cloned();
-                self.open_as(Some(id), talk, cx);
+                let known = self.history.shown(id).unwrap_or_else(|| crate::Shown {
+                    id,
+                    agent,
+                    ..crate::Shown::default()
+                });
+                self.open_as(Some(id), Some(known), cx);
                 self.goes_on = true;
             }
             Some(Front::Question) => self.prepare_to_write(agent, cx),
@@ -199,10 +212,9 @@ impl Quickchats {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let talk = self.going.talk(quickchat)?.clone();
-        let renew = cx.listener(move |view: &mut Quickchats, _: &ClickEvent, _, cx| {
-            view.renew(talk.clone(), cx)
-        });
+        let talk = self.going.talk(quickchat)?;
+        let renew =
+            cx.listener(move |view: &mut Quickchats, _: &ClickEvent, _, cx| view.renew(talk, cx));
         let renew = design::button("quickchat-renew", say!(renew), ladder, theme, renew)
             .kind(design::Kind::Quiet)
             .small()
@@ -210,7 +222,7 @@ impl Quickchats {
         Some(div().flex_none().child(renew).into_any_element())
     }
 
-    fn renew(&mut self, talk: Shown, cx: &mut Context<Self>) {
+    fn renew(&mut self, talk: Goes, cx: &mut Context<Self>) {
         self.going.renewing = Some(talk.id);
         self.told = None;
         let host = cx.host();
@@ -218,14 +230,14 @@ impl Quickchats {
             let op = Op::Renew { quickchat: talk.id };
             let answer = host.ask::<Submit<quickchat_contract::Contract>>(op).await;
             let ended = host.ended(quickchat_contract::PROGRAM, answer).await;
-            let _ = this.update(cx, |view, cx| view.renewed(&talk, &ended, cx));
+            let _ = this.update(cx, |view, cx| view.renewed(talk, &ended, cx));
         })
         .detach();
         cx.notify();
     }
 
     /// Whoever renewed asks the same agent next, whichever they asked before they came to that talk.
-    fn renewed(&mut self, talk: &Shown, ended: &Ended, cx: &mut Context<Self>) {
+    fn renewed(&mut self, talk: Goes, ended: &Ended, cx: &mut Context<Self>) {
         if !self.going.is_renewing(talk.id) {
             return;
         }

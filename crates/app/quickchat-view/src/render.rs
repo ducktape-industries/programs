@@ -1,11 +1,13 @@
 //! What the view draws: the circle where the host keeps a place for one over every screen, and on a
 //! screen of its own the talks there were (`history`) or one of them whole. What a link's card shows
 //! instead is `card`'s.
+use crate::readers::Readers;
 use view::design::{Ladder, Nav};
 use view::methods::OverAll;
 use view::prelude::*;
-use view::{Div, Rems, Stateful, fitted};
+use view::{Div, FrameAsked, Rems, Stateful, fitted};
 
+use crate::seal::{Offers, Press};
 use crate::{Naming, Quickchats, Rename};
 
 pub(crate) const NAME: &str = "quickchat-name";
@@ -76,16 +78,18 @@ impl Quickchats {
             theme,
             start,
         );
+        let takes_a_name = self.seals_a_name().is_some();
+        let rename = rename.enabled(takes_a_name);
         let naming = self.rename.as_ref().map(|rename| {
             div()
                 .flex_none()
                 .p(design::space::BLOCK)
                 .border_b_1()
                 .border_color(theme.border)
-                .child(name_field(rename, ladder, theme, cx))
+                .child(name_field(rename, takes_a_name, ladder, theme, cx))
         });
         let agent = self.agent(shown.agent);
-        let title = shown.title().to_owned();
+        let title = self.title_of(&shown);
         let page = design::page("quickchat-open", title, nav, ladder, theme).caption(agent);
         let page = match self.renews(shown.id, ladder, theme, cx) {
             Some(renew) => page.trailing(renew),
@@ -95,16 +99,54 @@ impl Quickchats {
             .children(naming)
             .children(self.refused_line(ladder, theme, cx))
             .children(
-                self.talk(ladder)
-                    .map(|talk| Self::in_its_column(talk, ladder)),
+                self.talk(ladder, cx)
+                    .map(|talk| self.in_its_column(talk, ladder, theme, cx)),
             )
             .into_any_element()
     }
 
     /// A desk's talk begins at the top and its field stands after its last words, or at the foot of the
-    /// room there is; a phone's field stays at the thumb.
-    fn in_its_column(talk: view::Embed, ladder: &Ladder) -> Div {
-        let column = div().w_full().flex_1().min_h_0().flex().flex_col();
+    /// room there is; a phone's field stays at the thumb. Who can read it stands in its place while the
+    /// reader asks that.
+    fn in_its_column(
+        &self,
+        talk: view::Embed,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let says = self.seal_says().map(|says| {
+            let line = self.seal_line(says, ladder, theme, cx);
+            let line = line.px(design::space::BLOCK).pt(design::space::SM);
+            div().flex_none().w_full().max_w(WIDE).child(line)
+        });
+        let readers = self.readers_shown().map(|talk| {
+            let readers = Readers {
+                id: "quickchat",
+                talk,
+                names: self.accounts.names(),
+                ladder,
+                theme,
+            };
+            let readers = readers.alone(self.clears_the_notes(ladder, theme, cx));
+            div()
+                .id("quickchat-who-reads")
+                .absolute()
+                .inset_0()
+                .overflow_y_scroll()
+                .bg(theme.background)
+                .flex()
+                .flex_col()
+                .children(readers)
+        });
+        let talk = talk.when(readers.is_some(), |talk| talk.invisible());
+        let column = div()
+            .relative()
+            .w_full()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col();
         let column = match ladder.touch {
             true => column.child(talk.flex_1().min_h_0()),
             false => {
@@ -119,10 +161,72 @@ impl Quickchats {
             .flex()
             .flex_col()
             .items_center()
-            .child(column)
+            .children(says)
+            .child(column.children(readers))
     }
 
-    pub(crate) fn talk(&self, ladder: &Ladder) -> Option<view::Embed> {
+    /// What is said of how the talk is encrypted, and what the reader can do about it.
+    pub(crate) fn seal_line(
+        &self,
+        (says, offers): (String, Offers),
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        use crate::readers::words;
+        let press = match offers {
+            Offers::Nothing => None,
+            Offers::ToAskAgain => {
+                let again = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {
+                    view.press(Press::AskAgain, cx)
+                });
+                let id = "quickchat-ask-again";
+                let again = design::button(id, words::ASK_AGAIN, ladder, theme, again);
+                let again = again.small().busy(self.is_pressed(Press::AskAgain));
+                Some(again.into_any_element())
+            }
+            Offers::WhoReads => {
+                let who = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {
+                    view.toggle_the_readers(cx)
+                });
+                let id = "quickchat-who-can-read";
+                let who = design::button(id, words::WHO_CAN_READ, ladder, theme, who);
+                let who = who.kind(design::Kind::Quiet).flush().small();
+                Some(who.into_any_element())
+            }
+        };
+        let says = div()
+            .min_w_0()
+            .text_type(design::text::SECONDARY)
+            .text_color(theme.muted)
+            .child(says);
+        div()
+            .id("quickchat-seal")
+            .flex_none()
+            .min_w_0()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(design::space::SM)
+            .child(says)
+            .children(press)
+    }
+
+    pub(crate) fn clears_the_notes(
+        &self,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let clear = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {
+            view.press(Press::ClearNotes, cx)
+        });
+        let says = crate::readers::words::CLEAR_NOTES;
+        let clear = design::button("quickchat-clear-notes", says, ladder, theme, clear);
+        clear.small().busy(self.is_pressed(Press::ClearNotes))
+    }
+
+    pub(crate) fn talk(&self, ladder: &Ladder, cx: &mut Context<Self>) -> Option<view::Embed> {
         let given = conversation::frame::Given {
             story: true,
             full_width: !(ladder.touch | self.in_a_card),
@@ -132,10 +236,15 @@ impl Quickchats {
             writes_to: (self.shown()).map(|shown| self.answers(shown.agent).unwrap_or_default()),
             ..Default::default()
         };
-        let link = self.talk_link(self.opened?)?;
-        let talk = view::embed("quickchat-talk", link)
+        let quickchat = self.opened?;
+        let given = self.given_sealed(given);
+        let asked = cx.listener(|view: &mut Quickchats, asked: &FrameAsked, _, cx| {
+            view.frame_asked(asked, cx)
+        });
+        let talk = view::embed("quickchat-talk", self.talk_link(quickchat)?)
             .body()
             .given(conversation::frame::encode(&given))
+            .on_ask(asked)
             .w_full();
         Some(talk)
     }
@@ -221,6 +330,7 @@ impl Quickchats {
 
 fn name_field(
     rename: &Rename,
+    takes_a_name: bool,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Quickchats>,
@@ -236,7 +346,7 @@ fn name_field(
     let save =
         cx.listener(|view: &mut Quickchats, _: &ClickEvent, window, cx| view.send_name(window, cx));
     let save = design::button("quickchat-rename-save", say!(save), ladder, theme, save)
-        .enabled(!rename.name.is_blank())
+        .enabled(takes_a_name && !rename.name.is_blank())
         .busy(rename.is_sent());
     let cancel = cx.listener(|view: &mut Quickchats, _: &ClickEvent, window, cx| {
         view.stop_renaming(window, cx)

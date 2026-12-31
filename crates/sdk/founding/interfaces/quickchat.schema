@@ -41,6 +41,17 @@
       }
     ],
     [
+      "(u64, bool)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "bool"
+          ]
+        }
+      }
+    ],
+    [
       "Access",
       {
         "struct": {
@@ -684,6 +695,21 @@
               "Op__CarryOn"
             ],
             [
+              9,
+              "OpenFor",
+              "Op__OpenFor"
+            ],
+            [
+              10,
+              "MakeKey",
+              "Op__MakeKey"
+            ],
+            [
+              11,
+              "Name",
+              "Op__Name"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -762,6 +788,40 @@
       }
     ],
     [
+      "Op__MakeKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "quickchat",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Name",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "quickchat",
+                "u64"
+              ],
+              [
+                "words",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Open",
       {
         "struct": {
@@ -770,6 +830,29 @@
               [
                 "agent",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__OpenFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "is_aside",
+                "bool"
               ]
             ]
           }
@@ -1139,6 +1222,25 @@
       }
     ],
     [
+      "PageRows<(u64, Option<String>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<(u64, Option<String>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<Open<Thing>>",
       {
         "struct": {
@@ -1311,6 +1413,11 @@
               11,
               "Going",
               "Query__Going"
+            ],
+            [
+              12,
+              "Names",
+              "Query__Names"
             ]
           ]
         }
@@ -1490,6 +1597,25 @@
       }
     ],
     [
+      "Query__Names",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "quickchats",
+                "Vec<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Quickchat",
       {
         "struct": {
@@ -1655,6 +1781,11 @@
               11,
               "Going",
               "Reply__Going"
+            ],
+            [
+              12,
+              "Names",
+              "Reply__Names"
             ]
           ]
         }
@@ -1769,6 +1900,18 @@
       }
     ],
     [
+      "Reply__Names",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<(u64, Option<String>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Quickchat",
       {
         "struct": {
@@ -1828,6 +1971,10 @@
               ],
               [
                 "GoOn",
+                "u64"
+              ],
+              [
+                "OpenFor",
                 "u64"
               ]
             ]
@@ -2072,6 +2219,14 @@
                 "Option<u64>"
               ],
               [
+                "for/",
+                "(u64, bool)"
+              ],
+              [
+                "name/",
+                "Title"
+              ],
+              [
                 "moves/",
                 "MoveReached"
               ],
@@ -2220,6 +2375,21 @@
             [
               4107504373324834489,
               "questions/op/Ask",
+              "()"
+            ],
+            [
+              4173082566118159800,
+              "sealed-questions",
+              "()"
+            ],
+            [
+              9147681241389008050,
+              "sealed-questions/op/Name",
+              "()"
+            ],
+            [
+              961921894101927734,
+              "sealed-questions/query/LocalTitles",
               "()"
             ],
             [

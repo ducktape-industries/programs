@@ -1,9 +1,10 @@
 //! What a talk's agent is offered, and told of it. A tool that only reads is run by the computer that
 //! answers, and what it is asked and finds stays as encrypted as the talk; one that does anything stands
 //! open, as what it does is for others to see, so that computer leaves what it is called with unencrypted
-//! (`Own::readable`).
+//! (`Own::readable`), all but the name the agent gives the talk, which stays encrypted where it is kept.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use harness_contract::rooms;
 use sealed_words::is_sealed;
 use store::Map;
 
@@ -11,7 +12,7 @@ use super::said::{KEEP_NOTES, kept, notes_offer};
 use crate::agents::Agent;
 use crate::config::Light;
 use crate::light::has;
-use crate::tools::{self, CATALOG, IN_A_TALK, file};
+use crate::tools::{self, CATALOG, IN_A_TALK, NAMES_ITS_TALK, file};
 use crate::{Body, Place, ThreadRow, ToolKind, ToolOffer, manual};
 
 /// The tools a talk's agent was last offered, and those of them whose input stands open.
@@ -55,14 +56,19 @@ pub(crate) fn offers(
     (id, agent): (u64, AccountNumber),
     named: Option<&[String]>,
     (rooms, files): (&str, &[file::Offered]),
-) -> Vec<ToolOffer> {
+) -> Result<Vec<ToolOffer>, Error> {
     let mut open = Vec::new();
     let mut offers = vec![notes_offer()];
+    let takes_a_name = super::takes_a_name(ctx, id)?.is_some();
+    let is_here = |name| match name {
+        NAMES_ITS_TALK => takes_a_name,
+        name => !ABSENT.contains(&name),
+    };
     let here = CATALOG.iter().chain(IN_A_TALK);
-    let here = here.filter(|entry| has(named, entry.name) && !ABSENT.contains(&entry.name));
+    let here = here.filter(|entry| has(named, entry.name) && is_here(entry.name));
     for entry in here {
         let schema = (entry.schema)();
-        let (description, schema) = match entry.looks() {
+        let (description, schema) = match entry.stays_sealed() {
             true => (entry.description.to_owned(), schema),
             false => {
                 open.push(entry.name.to_owned());
@@ -95,7 +101,7 @@ pub(crate) fn offers(
     }
     let tools = offers.iter().map(|offer| offer.name.clone()).collect();
     OFFERED.put(ctx, &id, &Offered { tools, open });
-    offers
+    Ok(offers)
 }
 
 /// The tools a talk's agent may call; none for what is no talk.
@@ -111,11 +117,11 @@ pub(super) fn readable(ctx: &QueryCtx, id: u64) -> Result<Vec<String>, Error> {
     Ok(OFFERED.get(ctx, &id)?.unwrap_or_default().open)
 }
 
-/// Whether a call of `tool` does anything: its input is to stand open, and came encrypted where the tool
+/// Whether what a call of `tool` says is to stand open, as what it does is: it came encrypted where the tool
 /// was taken for one that only reads.
 fn acts(ctx: &ExecCtx, agent: AccountNumber, tool: &str) -> bool {
     let tool = tools::resolve(ctx, agent, tool).ok().flatten();
-    tool.is_some_and(|tool| !tool.looks())
+    tool.is_some_and(|tool| !tool.stays_sealed())
 }
 
 /// What a call of a talk is answered at once, as its turn is recorded: a note, and an act whose input came
@@ -213,10 +219,13 @@ pub(crate) fn manual(agent: &Agent) -> String {
 
 /// What a talk is told of itself, behind what each of its agent's is told alike.
 pub(crate) fn conversation_words(person: AccountNumber, bound: Option<&Place>) -> String {
-    let before = match bound {
-        Some(place) => format!(
-            " What the two of you said here before it was encrypted is no part of it, and stands open: chat_messages reads it in channel {}.",
-            place.room()
+    let before = match bound.map(Place::resource) {
+        Some(at) => format!(
+            " What the two of you said here before it was encrypted is no part of it, and stands open{}.",
+            match rooms::id_of(&at) {
+                Some(room) => format!(": chat_messages reads it in channel {room}"),
+                None => format!(", kept at {}", at.key()),
+            }
         ),
         None => String::new(),
     };

@@ -5,6 +5,7 @@ use ::program::within::Sealed;
 use ::program::{Error, QueryCtx};
 use deeds_trait::{Deed, Deeds};
 use messaging_trait::Op as Asked;
+use sealed_posts_trait::Op as Encrypted;
 
 use crate::message::duck_links;
 use crate::names::Names;
@@ -21,12 +22,37 @@ impl Deeds for Conversations {
     }
 
     fn in_its_own(ctx: &QueryCtx, op: Vec<u8>) -> Result<Option<Vec<u8>>, Error> {
+        if let Some(own) = crate::by_trait::posted_sealed(&op) {
+            return Ok(Some(abi::encode(&own)));
+        }
         let asked = Called::opened::<Asked, Asked>(&op);
         let own = asked.and_then(|asked| crate::by_trait::own_of(ctx, asked));
         Ok(own.map(|own| abi::encode(&own)))
     }
 
     fn by_trait(_: &QueryCtx, of: &str, op: Vec<u8>) -> Result<Option<Vec<u8>>, Error> {
+        if of == sealed_posts_trait::NAME {
+            let Some(Op::PostSealed {
+                at,
+                message_id,
+                words,
+                files,
+                in_timeline: false,
+            }) = abi::decode(&op).ok()
+            else {
+                return Ok(None);
+            };
+            if !at.anchor.is_empty() {
+                return Ok(None);
+            }
+            let post = Encrypted::Post {
+                at: at.resource,
+                message_id,
+                words,
+                files,
+            };
+            return Ok(Some(Sealed::of::<Encrypted>(&post).bytes()));
+        }
         if of != messaging_trait::NAME {
             return Ok(None);
         }
@@ -59,7 +85,9 @@ fn done_by(ctx: &QueryCtx, op: Op) -> Result<Vec<Deed>, Error> {
             let text = text.unwrap_or_default();
             vec![says(at, message_id, &parse_message(&text))]
         }
-        Op::PostMls { at, message_id, .. } => vec![says(at, message_id, &[])],
+        Op::PostMls { at, message_id, .. } | Op::PostSealed { at, message_id, .. } => {
+            vec![says(at, message_id, &[])]
+        }
         Op::Edit { resource, seq, .. }
         | Op::EditOver { resource, seq, .. }
         | Op::Delete { resource, seq } => vec![Deed::Rewords {

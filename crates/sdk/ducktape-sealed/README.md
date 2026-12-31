@@ -3,7 +3,8 @@
 A person's encrypted conversations, folders, mail and secrets from a terminal, on the wallet key that `ducktape` keeps for a
 workspace.
 It is one more device of the account: `ducktape device join` lets it in, or `ducktape-sealed recover` with the account's
-recovery words, and taking its key off the account ends what it reads. It needs no app and looks for none.
+recovery words, and taking its key off the account ends what it reads. The terminal can read and post without an app.
+For an agent to answer an encrypted question, one of the person's apps must deliver it first.
 
 `ducktape get FOLDER` puts it beside `ducktape`: core's release builds it from this repository's `main`, in the
 `command` profile, and names it for `get`. `ducktape-sealed --help` lists the commands. This file says what is behind
@@ -19,8 +20,8 @@ them.
   `devices-sealed` for the account's own devices under rooms and secrets, `mls-client` for the account's encryption key,
   and `mls-view` and `mls-keys` under all of them. Mail from before an address had its key at the role `encryption` is read
   over `conversations-sealed`, and on a network where nobody has that role that is all: an address opens there where
-  this computer had its key already. A conversation with an agent is `chat-sealed`'s `talk`, over `encryption-client` as
-  mail is. Nothing of how a room, a folder, a mail or a secret is sealed is written here. A step
+  this computer had its key already. A conversation with an agent, in a direct room or a quickchat, uses `conversations-sealed::talk` over
+  `encryption-client` as mail is. Nothing of how a room, a folder, a mail or a secret is sealed is written here. A step
   that only one of the two clients has belongs in those libraries.
 - `paper.rs` is the account's recovery words: making them, and coming back by them. It sends what identity's guide
   asks of a client there (Making the words, Coming back by the words), since the keys that sign and consent in it are
@@ -28,9 +29,9 @@ them.
 - Here are the four things a client has of its own: what it asks, sends, puts and gets (`net.rs`, over the workspace's node), where
   it keeps its state (`shelf.rs`), how the libraries reach the two (`hand.rs`), and what a person types and
   reads (`cli.rs`, `cli/mail.rs`, `cli/secrets.rs`, `cli/key.rs`, `stop.rs`). `person.rs` is the device on its account;
-  `rooms.rs`, `folders.rs`, `mail.rs`, `secrets.rs` and `key.rs` are what the commands do. `things.rs` is the keys at the
-  role `encryption`, under the name of whichever program keeps the thing: an address in Email, a conversation with an agent
-  in Chat.
+  `rooms.rs`, `talks.rs`, `folders.rs`, `mail.rs`, `secrets.rs` and `key.rs` are what the commands do. `things.rs` is the
+  keys at the role `encryption`, under the name of whichever program keeps the thing: an address in Email, a conversation
+  with an agent in Chat or Quickchat.
 - This command comes with a release of the node, and a network updates its programs when it wants to. So a question that
   came with a role is asked of whoever fills the role, and a program that can't read it is an identity or a valset from
   before the role, which is asked its own question instead (`names` in `rooms.rs`, `Hand::computers`). The tests' network
@@ -92,10 +93,13 @@ belongs to is sent, so a command cut off at any moment goes on where it was in t
 - **It sends nothing in the clear.** `post` to a conversation that is not encrypted is refused, and so is `put` under a
   folder that is not. A change in a group's folder is public in its message, so one without `--message` says only that it
   is a sealed change, and one in the account's own folder takes no message.
-- **An agent answers through the app.** What is said to an agent is encrypted here and kept by the network, and an app of
-  the person's brings it to the computer that answers (conversations' guide, With an agent). So `post` to an agent
-  ends once the message is there, and says that the answer comes once the app is open on a device of the person's. `read`
-  shows it afterwards, with why there is none where the agent stopped, and `ask-again` asks again.
+- **The app delivers a question to an agent.** `post` and `ask` end once the network has the encrypted message. Keep the app
+  open on one of your devices until it has delivered the question to the answering computer. That computer can finish
+  the answer with the app closed. `read` shows it, or why the agent stopped if this device can open the reason. Use
+  `ask-again` to ask again. `notes` says when a key is missing rather than claiming that the agent kept no notes.
+- **A quickchat is opened as it is asked in** (`ask`). The app has one opened, and its key made, while its person still
+  writes. `rooms` lists the quickchats in which something is encrypted, by the names this computer opens, and leaves out
+  those from before, which everybody reads.
 - **It looks after an address's key only as it runs.** An address takes no mail from the moment somebody who held its key
   left until a reader's device makes the next one. The app does so whenever it runs. Here every `mail` command that opens
   an address makes the keys that are owed first, for every address, and so does `mail keys`, which brings the older keys of

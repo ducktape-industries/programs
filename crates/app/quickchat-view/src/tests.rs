@@ -1,8 +1,10 @@
 //! The quickchat view and its notifier against a fake host: the reader's quickchats, kept current as
 //! they move and searched by what was said; a quickchat open whole, renamed in place; the question
 //! asked of the agent the reader picked, its answer landing where it was asked for; the circle over
-//! every screen (`circle`); and the notifier's list and titles.
+//! every screen (`circle`); quickchats that nobody else reads (`encrypted`); and the notifier's list and
+//! titles.
 mod circle;
+mod encrypted;
 mod history;
 
 use std::cell::{Cell, RefCell};
@@ -19,7 +21,7 @@ use view::methods::{
 };
 use view::prelude::{Query as Asked, Submit};
 use view::testing::laid::{LETTER, laid};
-use view::testing::{TestAppContext, TestNotifier};
+use view::testing::{FakeHost, TestAppContext, TestNotifier};
 
 use super::agent::AGENT;
 use super::*;
@@ -48,6 +50,25 @@ fn quickchat(id: u64, title: Option<&str>) -> QuickchatRow {
 
 type Held = Rc<RefCell<Vec<QuickchatRow>>>;
 
+fn page_of<T>(rows: Vec<T>, page: messaging_trait::PageRequest) -> PageResponse<T> {
+    let after = page
+        .after
+        .as_deref()
+        .map_or(0, |bytes| abi::decode::<u64>(bytes).unwrap());
+    let end = after.saturating_add(page.limit());
+    let next = (end < rows.len() as u64).then(|| abi::encode(&end));
+    let items = rows
+        .into_iter()
+        .skip(after as usize)
+        .take(page.limit() as usize)
+        .collect();
+    PageResponse {
+        height: 1,
+        items,
+        next,
+    }
+}
+
 fn answer(held: &Held, query: Query) -> Result<Reply, view::prelude::Error> {
     let held = held.borrow();
     Ok(match query {
@@ -59,12 +80,7 @@ fn answer(held: &Held, query: Query) -> Result<Reply, view::prelude::Error> {
                 .filter(|row| (row.opener == account) | (row.agent == account))
                 .cloned()
                 .collect();
-            let limit = usize::try_from(page.limit.unwrap_or(20)).unwrap();
-            Reply::Quickchats(PageResponse {
-                height: 1,
-                items: mine.iter().take(limit).cloned().collect(),
-                next: (mine.len() > limit).then(|| vec![1]),
-            })
+            Reply::Quickchats(page_of(mine, page))
         }
         Query::Titles { quickchats } => Reply::Titles(
             (quickchats.iter())
@@ -81,6 +97,9 @@ fn answer(held: &Held, query: Query) -> Result<Reply, view::prelude::Error> {
             Reply::Listed(rows.filter(|row| row.opener == account).cloned().collect())
         }
         Query::Going { .. } => Reply::Going(None),
+        Query::Names { quickchats, page } => Reply::Names(
+            page_of(quickchats.into_iter().map(|id| (id, None)).collect(), page).into(),
+        ),
         other => panic!("unexpected quickchat query: {other:?}"),
     })
 }
@@ -190,7 +209,6 @@ fn routed_where(
 fn answers(cx: &TestAppContext, held: &Held, listed: &[(u64, &str)]) {
     named(cx);
     agents(cx, listed, None);
-    cx.host().fills(messaging_trait::NAME, Some(TALKS));
     put(cx, None);
     let read = held.clone();
     cx.host()
@@ -245,7 +263,8 @@ fn the_reader_s_quickchats_list_newest_first_and_a_press_opens_one() {
     let mut cx = routed(&held, "");
     let texts = cx.texts();
     let at = |text: &str| texts.iter().position(|said| said == text);
-    let (newest, older) = (at(quickchat::UNTITLED), at("Slow release build"));
+    let unnamed = words::quickchat_with("tech");
+    let (newest, older) = (at(&unnamed), at("Slow release build"));
     assert!(newest.is_some() && newest < older, "{texts:?}");
     let mine = asked(&cx);
     assert!(
@@ -287,14 +306,21 @@ fn a_link_that_names_no_quickchat_says_so_over_the_list_until_one_is_opened() {
 fn a_block_that_moved_the_list_shows_it_and_one_that_did_not_asks_nothing() {
     let held: Held = Rc::new(RefCell::new(vec![quickchat(7, None)]));
     let mut cx = routed(&held, "");
-    let before = asked(&cx).len();
+    let lists = |cx: &TestAppContext| {
+        let asked = asked(cx);
+        let lists = asked
+            .iter()
+            .filter(|query| matches!(query, Query::Mine { .. }));
+        lists.count()
+    };
+    let before = lists(&cx);
     held.borrow_mut().push(quickchat(8, Some("Build cache")));
     held.borrow_mut()[0] = quickchat(7, Some("Slow release build"));
     block(&mut cx);
     assert!(cx.has_text("Build cache"), "{:?}", cx.texts());
     assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
     let (asks, renders) = (asked(&cx).len(), cx.renders());
-    assert_eq!(asks, before, "what moved came without a question");
+    assert_eq!(lists(&cx), before, "what moved came without a question");
     block(&mut cx);
     assert_eq!((asked(&cx).len(), cx.renders()), (asks, renders));
 }
@@ -360,21 +386,73 @@ fn opens(id: u64) -> Submitted {
 
 /// What the network knows of the question asked.
 fn put(cx: &TestAppContext, known: Option<Opened>) {
+    cx.host().fills(messaging_trait::NAME, Some(TALKS));
     cx.host()
-        .handle::<Asked<messaging_trait::Asked>>(move |query| match query {
-            messaging_trait::Query::Message { .. } => {
-                let said = known.clone().map(|known| messaging_trait::Message {
-                    at: messaging_trait::Address::of(known.at),
-                    ..messaging_trait::Message::by(messaging_trait::Principal::Account(ORTHORY))
-                });
-                Ok(messaging_trait::Reply::Message(said))
-            }
-            other => panic!("a question's conversation alone is asked for: {other:?}"),
-        });
+        .fills(questions_trait::NAME, Some(quickchat::PROGRAM));
+    cx.host().handle::<Asked<sealed_talk_trait::Asked>>(|_| {
+        Ok(sealed_talk_trait::Reply::SealedTalk(None))
+    });
+    cx.host()
+        .handle::<Asked<SealedAnswers>>(|_| Ok(sealed_answers_trait::Reply::AgentWords(None)));
+    says(&cx.host(), known);
 }
 
+fn says(host: &FakeHost, known: Option<Opened>) {
+    host.handle::<Asked<messaging_trait::Asked>>(move |query| match query {
+        messaging_trait::Query::Message { .. } => {
+            let said = known.clone().map(|known| messaging_trait::Message {
+                at: messaging_trait::Address::of(known.at),
+                ..messaging_trait::Message::by(messaging_trait::Principal::Account(ORTHORY))
+            });
+            Ok(messaging_trait::Reply::Message(said))
+        }
+        other => Ok(said_in_the_clear(&other)
+            .unwrap_or_else(|| panic!("unexpected conversations query: {other:?}"))),
+    });
+}
+
+/// What is said of quickchats in which something was said, and nothing encrypted.
+fn said_in_the_clear(query: &messaging_trait::Query) -> Option<messaging_trait::Reply> {
+    use messaging_trait::{Places, Query};
+    match query {
+        Query::Heads {
+            of: Places::Spoken(asked),
+            ..
+        } => Some(spoken(asked.iter())),
+        _ => None,
+    }
+}
+
+fn spoken<'a>(
+    places: impl Iterator<Item = &'a messaging_trait::Resource>,
+) -> messaging_trait::Reply {
+    use messaging_trait::{Address, Head};
+    let heads = places.map(|at| Head {
+        newest: Some(1),
+        ..Head::at(Address::of(at.clone()))
+    });
+    messaging_trait::Reply::Heads(messaging_trait::PageResponse {
+        height: 1,
+        items: heads.map(Into::into).collect(),
+        next: None,
+    })
+}
+
+type SealedAnswers = program::within::ByTrait<sealed_answers_trait::Op>;
+
 fn doubted(held: &Held) -> TestAppContext {
-    let mut cx = recovering(held, "");
+    doubted_in(held, seated(Some(ORTHORY)))
+}
+
+fn doubted_in(held: &Held, session: Session) -> TestAppContext {
+    let mut cx = previous_question(TestAppContext::new());
+    answers(&cx, held, &[(TECH, "tech"), (17, "chief")]);
+    cx.open::<Quickchats>();
+    cx.run_until_parked();
+    cx.host().stream::<WatchOverAll>().send(OverAll::Nowhere);
+    cx.host().stream::<HostSession>().send(session);
+    cx.host().stream::<HostRoute>().send(String::new());
+    cx.run_until_parked();
     cx.host()
         .handle::<HostRandom>(|bytes| Ok(vec![2; bytes as usize]));
     cx.host().handle::<Submit<questions_trait::Asked>>(|_| {
@@ -411,13 +489,13 @@ fn a_send_whose_answer_went_missing_sends_again_under_the_same_message() {
 #[test]
 fn a_question_posted_where_quickchat_runs_under_another_name_opens_its_conversation_there() {
     let held: Held = Rc::new(RefCell::new(vec![quickchat(9, Some("hello"))]));
-    let mut cx = doubted(&held);
-    cx.host().stream::<HostSession>().send(Session {
-        account: Some(ORTHORY),
-        chain_id: "example#0a1b2c3d".into(),
-        runs_as: vec![(quickchat::PROGRAM.into(), "quick".into())],
-        ..Session::default()
-    });
+    let mut cx = doubted_in(
+        &held,
+        Session {
+            runs_as: vec![(quickchat::PROGRAM.into(), "quick".into())],
+            ..seated(Some(ORTHORY))
+        },
+    );
     let there = quickchat::resource("quick", 9);
     put(&cx, Some(opened("quick", 9)));
     cx.host().handle::<Submit<questions_trait::Asked>>(|_| {
@@ -498,6 +576,74 @@ fn a_question_in_doubt_an_older_view_left_gives_way_to_the_one_written_since() {
 }
 
 #[test]
+fn an_earlier_question_and_its_id_stay_with_the_network_and_program_that_kept_them() {
+    let held = Held::default();
+    let older = doubted(&held);
+    let saved = older.snapshot().expect("the view is saved");
+    let mut network = seated(Some(ORTHORY));
+    network.chain_id = "another#11223344".into();
+    let mut program = seated(Some(ORTHORY));
+    program.runs_as = vec![(quickchat::PROGRAM.into(), "elsewhere".into())];
+    for session in [network, program] {
+        let mut cx = TestAppContext::new();
+        answers(&cx, &held, &[(TECH, "tech")]);
+        cx.restore::<Quickchats>(&saved).expect("the view is back");
+        cx.run_until_parked();
+        cx.host().stream::<WatchOverAll>().send(OverAll::Nowhere);
+        cx.host().stream::<HostSession>().send(session);
+        cx.host().stream::<HostRoute>().send(String::new());
+        cx.run_until_parked();
+        assert!(cx.find("quickchat-draft").is_none());
+        assert!(!cx.has_text(say!(sent_but_no_answer_came)));
+        assert_eq!(asks(&cx), []);
+        let reads = cx.host().requests::<Asked<messaging_trait::Asked>>();
+        assert!(
+            !reads
+                .iter()
+                .any(|read| matches!(read, messaging_trait::Query::Message { .. }))
+        );
+    }
+}
+
+#[test]
+fn changing_the_account_before_a_message_id_arrives_leaves_the_question_with_its_writer() {
+    let held = Held::default();
+    let mut cx = recovering(&held, "");
+    cx.host().never::<HostRandom>();
+    cx.simulate_input("quickchat-draft", "why is it slow?");
+    sends(&mut cx);
+    let may_ask = |account| match account {
+        ORTHORY => askable(&[(TECH, "tech")]),
+        _ => askable(&[]),
+    };
+    cx.host()
+        .handle::<Asked<agents_trait::Asked>>(move |query| match query {
+            agents_trait::Query::Askable { account, .. } => {
+                Ok(agents_trait::Reply::Askable(may_ask(account)))
+            }
+            other => panic!("unexpected question of agents: {other:?}"),
+        });
+    let sessions = cx.host().stream::<HostSession>();
+    sessions.send(seated(None));
+    cx.run_until_parked();
+    sessions.send(seated(Some(EDDY)));
+    cx.run_until_parked();
+    cx.host()
+        .handle::<HostRandom>(|bytes| Ok(vec![2; bytes as usize]));
+    cx.host().answer_held::<HostRandom>();
+    cx.run_until_parked();
+    assert_eq!(asks(&cx), []);
+    assert!(cx.find("quickchat-draft").is_none());
+    sessions.send(seated(Some(ORTHORY)));
+    cx.run_until_parked();
+    assert_eq!(
+        cx.field_text("quickchat-draft").as_deref(),
+        Some("why is it slow?")
+    );
+    assert_eq!(asks(&cx), []);
+}
+
+#[test]
 fn a_question_in_doubt_outlives_its_view_and_is_never_sent_as_another_account() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let old = doubted(&held);
@@ -526,8 +672,7 @@ fn a_question_in_doubt_outlives_its_view_and_is_never_sent_as_another_account() 
         "{:?}",
         cx.texts()
     );
-    cx.host()
-        .handle::<Asked<agents_trait::Asked>>(|_| Ok(agents_trait::Reply::Askable(askable(&[]))));
+    nobody_answers(&cx);
     cx.host().stream::<HostSession>().send(session(EDDY));
     cx.run_until_parked();
     assert!(
@@ -609,8 +754,7 @@ fn a_question_refused_while_another_quickchat_is_open_says_so_there() {
 fn the_agent_chip_keeps_the_choice_where_the_devices_share_it() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let mut cx = routed(&held, "");
-    let asked = cx.host().requests::<Asked<agents_trait::Asked>>();
-    assert_eq!(asked.len(), 1, "one page of Askable: {asked:?}");
+    assert_eq!(agents_asked(&cx), 1, "one page of Askable");
     asks_whom(&cx, "tech");
     opens_the_agents(&mut cx);
     assert!(cx.has_text("chief"), "{:?}", cx.texts());
@@ -722,7 +866,15 @@ fn among_many(count: u64, kept: Option<u64>) -> TestAppContext {
 }
 
 fn agents_asked(cx: &TestAppContext) -> usize {
-    cx.host().requests::<Asked<agents_trait::Asked>>().len()
+    let asked = cx.host().requests::<Asked<agents_trait::Asked>>();
+    let is_a_list =
+        |query: &&agents_trait::Query| matches!(query, agents_trait::Query::Askable { .. });
+    asked.iter().filter(is_a_list).count()
+}
+
+fn nobody_answers(cx: &TestAppContext) {
+    cx.host()
+        .handle::<Asked<agents_trait::Asked>>(|_| Ok(agents_trait::Reply::Askable(askable(&[]))));
 }
 
 #[test]
@@ -851,6 +1003,7 @@ fn with_no_agent_to_ask_or_a_refused_list_nothing_is_sent() {
     named(&cx);
     cx.host()
         .refuse::<Asked<agents_trait::Asked>>("not_found", "nobody runs agents here");
+    put(&cx, None);
     cx.host().handle::<StoreGet>(|_| Ok(None));
     let read = held.clone();
     cx.host()
@@ -1040,9 +1193,10 @@ fn a_routed_quickchat_shows_its_title_and_agent_and_names_the_pane() {
     let mut cx = routed(&held, "7");
     assert!(cx.has_text("with tech"), "{:?}", cx.texts());
     let titles = cx.host().requests::<HostTitle>();
-    let is_known = |title: &String| [Quickchats::NAME, ""].contains(&title.as_str());
+    let known = [Quickchats::NAME, "", quickchat_contract::UNTITLED];
+    let is_known = |title: &String| known.contains(&title.as_str());
     let (last, before) = titles.split_last().expect("the pane is named");
-    assert_eq!(last, quickchat_contract::UNTITLED);
+    assert_eq!(*last, words::quickchat_with("tech"));
     assert!(before.iter().all(is_known), "{before:?}");
     assert!(talk_given(&cx).story, "told as a story");
     assert!(!talk_given(&cx).in_a_card);
@@ -1348,19 +1502,6 @@ fn hit(quickchat: u64, seq: u64, text: &str) -> messaging_trait::Message {
     }
 }
 
-fn hits(
-    items: Vec<messaging_trait::Message>,
-    next: Option<Vec<u8>>,
-) -> Result<messaging_trait::Reply, Error> {
-    Ok(messaging_trait::Reply::Found(
-        messaging_trait::PageResponse {
-            height: 1,
-            items,
-            next,
-        },
-    ))
-}
-
 #[test]
 fn a_search_lists_each_quickchat_once_by_what_was_said_and_none_kept_off_the_list() {
     let held = two_named();
@@ -1370,22 +1511,26 @@ fn a_search_lists_each_quickchat_once_by_what_was_said_and_none_kept_off_the_lis
     let mut cx = elsewhere(TestAppContext::new(), &held, "");
     cx.host()
         .handle::<Asked<messaging_trait::Asked>>(|query| match query {
-            messaging_trait::Query::Find { text, within, page } => {
-                let quickchats = messaging_trait::Within::Kind {
-                    program: quickchat::PROGRAM.to_owned(),
-                    kind: "quickchat".to_owned(),
-                };
-                assert_eq!(within, quickchats);
-                match (text.as_str(), page.after) {
-                    ("build", None) => hits(vec![hit(9, 4, "the build is tidy")], Some(vec![1])),
-                    ("build", Some(_)) => {
-                        let twice = [hit(7, 6, "The build cache was cold"), hit(7, 2, "a build")];
-                        hits([twice.to_vec(), vec![hit(8, 1, "Build it")]].concat(), None)
+            messaging_trait::Query::Messages { at, mut page, .. } => {
+                let rows = match at.resource.id.as_str() {
+                    "7" => {
+                        let mut deleted = hit(7, 8, "the build was cancelled");
+                        deleted.deleted = true;
+                        page.limit = Some(2);
+                        vec![
+                            deleted,
+                            hit(7, 7, "the release is ready"),
+                            hit(7, 6, "The build cache was cold"),
+                            hit(7, 2, "a build"),
+                        ]
                     }
-                    _ => hits(Vec::new(), None),
-                }
+                    "8" => vec![hit(8, 1, "Build it")],
+                    id => panic!("asked for a talk not on the reader's list: {id}"),
+                };
+                Ok(messaging_trait::Reply::Messages(page_of(rows, page)))
             }
-            other => panic!("unexpected conversations query: {other:?}"),
+            other => Ok(said_in_the_clear(&other)
+                .unwrap_or_else(|| panic!("unexpected conversations query: {other:?}"))),
         });
     cx.simulate_input("quickchat-search", " Build ");
     cx.run_until_parked();
@@ -1395,6 +1540,16 @@ fn a_search_lists_each_quickchat_once_by_what_was_said_and_none_kept_off_the_lis
     for said in ["…build", "…build is tidy", "Tidying"] {
         assert!(!cx.has_text(said), "{said}: {:?}", cx.texts());
     }
+    cx.simulate_input("quickchat-search", "build cac");
+    cx.run_until_parked();
+    assert!(cx.find("quickchat-row-7").is_some());
+    assert!(
+        cx.find("quickchat-row-8").is_none(),
+        "only its title matches"
+    );
+    cx.simulate_input("quickchat-search", "cancelled");
+    cx.run_until_parked();
+    assert!(cx.has_text(say!(nothing_found)), "a deleted message");
     cx.simulate_input("quickchat-search", "nowhere");
     cx.run_until_parked();
     assert!(cx.has_text(say!(nothing_found)), "{:?}", cx.texts());
@@ -1577,8 +1732,7 @@ fn a_name_half_given_waits_while_no_account_is_told_and_goes_with_another_accoun
     cx.run_until_parked();
     let typed = cx.field_text("quickchat-name");
     assert_eq!(typed.as_deref(), Some("Slow builds"));
-    cx.host()
-        .handle::<Asked<agents_trait::Asked>>(|_| Ok(agents_trait::Reply::Askable(askable(&[]))));
+    nobody_answers(&cx);
     sessions.send(seated(Some(EDDY)));
     cx.run_until_parked();
     assert_eq!(cx.field_text("quickchat-name"), None);
@@ -1596,9 +1750,8 @@ fn a_name_half_given_and_saved_is_there_again_for_its_account_alone() {
     for (account, typed) in [(ORTHORY, Some("Slow builds")), (EDDY, None)] {
         let mut cx = TestAppContext::new();
         named(&cx);
-        cx.host().handle::<Asked<agents_trait::Asked>>(|_| {
-            Ok(agents_trait::Reply::Askable(askable(&[])))
-        });
+        nobody_answers(&cx);
+        put(&cx, None);
         let read = held.clone();
         cx.host()
             .handle::<Asked<quickchat::Quickchat>>(move |query| answer(&read, query));
@@ -1666,6 +1819,7 @@ fn an_agents_name_and_the_agents_to_ask_refused_once_come_as_their_program_moves
             true => Ok(agents_trait::Reply::Askable(askable(&[(TECH, "tech")]))),
             false => Err(not_now()),
         });
+    put(&cx, None);
     cx.host().handle::<StoreGet>(|_| Ok(None));
     cx.open::<Quickchats>();
     cx.run_until_parked();
@@ -1770,6 +1924,8 @@ fn the_notifier_lists_one_page_newest_first_and_tells_each_title_that_moves() {
     let host = notifier.host();
     let read = held.clone();
     host.handle::<view::methods::Query<quickchat::Quickchat>>(move |query| answer(&read, query));
+    host.handle::<Asked<SealedAnswers>>(|_| Ok(sealed_answers_trait::Reply::AgentWords(None)));
+    says(&host, None);
     let list_asks = host.stream::<WatchListAsks>();
     let title_asks = host.stream::<WatchTitleAsks>();
     notifier.start();
@@ -1834,6 +1990,7 @@ fn a_new_accounts_list_is_read_though_a_read_for_the_last_account_is_still_out()
     let mut notifier = TestNotifier::<QuickchatLists>::new();
     let host = notifier.host();
     host.refuse::<Asked<quickchat::Quickchat>>("wrong_state", "not now");
+    says(&host, None);
     let asks = host.stream::<WatchListAsks>();
     notifier.start();
     let sessions = host.stream::<HostSession>();

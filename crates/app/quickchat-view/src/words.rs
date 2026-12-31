@@ -16,6 +16,10 @@ pub fn with(name: &str) -> String {
     say!(with_name, name)
 }
 
+pub fn quickchat_with(name: &str) -> String {
+    say!(quickchat_with_name, name)
+}
+
 pub fn ask(name: &str) -> String {
     say!(ask_name, name)
 }

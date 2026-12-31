@@ -1,5 +1,5 @@
 //! What quickchat answers of a quickchat's conversation: its two peers read it and post in it, its
-//! agent hears it whole, it keeps no threads, and it is called by its title.
+//! agent hears it whole, it keeps no threads, and it is called as `called` says.
 use ::program::{AccountNumber, Error, Principal, QueryCtx};
 pub(crate) use quickchat_contract::{QUICKCHAT, resource};
 
@@ -9,7 +9,7 @@ use resource_trait::{
 
 use crate::program::Quickchat;
 use crate::state::QUICKCHATS;
-use crate::{QuickchatId, QuickchatRow};
+use crate::{QuickchatId, QuickchatRow, called};
 use identity_role::ReadingAccount as _;
 
 pub(crate) fn quickchat_of(
@@ -89,10 +89,9 @@ pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label
     let Some(row) = row else {
         return Ok(None);
     };
-    Ok(Some(Label {
-        title: row.shown_title().to_owned(),
-        path: vec![row.id.to_string()],
-    }))
+    let path = vec![row.id.to_string()];
+    let title = called::one(ctx, &row)?;
+    Ok(Some(Label { title, path }))
 }
 
 impl Resources for Quickchat {

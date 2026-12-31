@@ -73,6 +73,7 @@ impl Sidebar {
     /// one's things.
     pub(crate) fn ask_of_things_anew(&mut self) {
         self.things = Default::default();
+        self.local_titles = Default::default();
         *self.desk.rows.said = BTreeMap::new();
         self.desk.rows.mark_unread();
     }

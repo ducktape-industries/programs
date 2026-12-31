@@ -4,7 +4,7 @@
 use super::network::{Network, rooms, thing};
 use super::phone::turned_to;
 use super::*;
-use view::methods::{SetSlotFindable, SetSlotTrails, StoreChanges, WatchSlotWindows};
+use view::methods::{SetSlotFindable, SetSlotTrails, StoreChanges, WaitDevice, WatchSlotWindows};
 use view::testing::StreamSender;
 
 struct Named {
@@ -99,6 +99,140 @@ fn a_thing_opened_again_keeps_the_name_its_program_told() {
     assert_eq!(held.on_desk("files", "home/dana"), "Home");
 }
 
+#[test]
+fn a_public_label_cannot_replace_a_private_title_while_who_takes_questions_is_unread() {
+    let mut cx = TestAppContext::new();
+    shared(&cx, &Rc::new(Tree::default()));
+    let network = Network::of(&cx, &["talks", "pages"], &[]);
+    network.says("talks", vec![thing("7", "Harbor")]);
+    network.says("pages", vec![thing("7", "Timetable")]);
+    let (view, openings) = seated_view(&mut cx);
+    let shown = cx.host().stream::<WatchSlotWindows>();
+    let mut held = Named {
+        cx,
+        openings,
+        shown,
+    };
+    held.opens(opened(1, "talks", "7", "Harbor"));
+    held.opens(opened(1, "pages", "7", "Timetable"));
+    // unread, as it is before anybody answered who fills the role
+    held.cx.update(&view, |sidebar, _, _| {
+        sidebar.tidy.questions = Default::default()
+    });
+    let hidden = network.question("talks", "7", "Quickchat with chief");
+    network.says("talks", vec![hidden]);
+    network.says("pages", vec![thing("7", "The ferry timetable")]);
+    held.cx.run_until_parked();
+    assert_eq!(held.kept("talks", "7"), "Harbor");
+    assert_eq!(held.on_desk("talks", "7"), "Harbor");
+    assert_eq!(held.kept("pages", "7"), "Timetable");
+
+    held.cx.host().fills(questions_trait::NAME, Some("talks"));
+    held.cx.update(&view, |sidebar, _, cx| {
+        sidebar.follow_who_takes_questions(cx)
+    });
+    held.cx.run_until_parked();
+    assert_eq!(held.kept("talks", "7"), "Harbor");
+    assert_eq!(held.kept("pages", "7"), "The ferry timetable");
+}
+
+#[test]
+fn desk_keeps_the_title_the_pane_opened_without_asking_to_open_any_message() {
+    let mut held = Named::on(Tree::default());
+    let clear = "Quickchat with chief";
+    questions_are_taken(&mut held.cx, Some("talks"));
+    let talks = Network::of(&held.cx, &["talks"], &[]);
+    let local = talks.question("talks", "7", clear);
+    let public = thing("8", "Harbor walk");
+    talks.says("talks", vec![local.clone(), public.clone()]);
+    held.opens(opened(1, "talks", "7", ""));
+    held.shows(&[(1, "talks", "7")]);
+    held.opens(opened(2, "talks", "8", "Harbor"));
+    assert_eq!(held.on_desk("talks", "7"), clear);
+    assert_eq!(held.kept("talks", "7"), "");
+    assert_eq!(held.kept("talks", "8"), "Harbor walk");
+    for name in ["When does the ferry leave?", "Ferry timetable"] {
+        held.opens(retitled(1, "talks", "7", name));
+        assert_eq!(held.on_desk("talks", "7"), name);
+        assert_eq!(held.kept("talks", "7"), name);
+    }
+    held.shows(&[]);
+    held.opens(opened(1, "talks", "7", ""));
+    held.shows(&[(1, "talks", "7")]);
+    held.opens(retitled(1, "talks", "7", ""));
+    assert_eq!(held.kept("talks", "7"), "Ferry timetable");
+    talks.says("talks", vec![local, thing("8", "New pier")]);
+    held.cx.run_until_parked();
+    assert_eq!(held.on_desk("talks", "7"), "Ferry timetable");
+    assert_eq!(held.kept("talks", "8"), "New pier");
+    assert!(held.cx.host().requests::<WaitDevice>().is_empty());
+    assert!(
+        held.cx
+            .host()
+            .requests::<view::methods::AskDevice>()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_private_rename_can_reach_desk_before_the_program_says_the_old_title_is_only_a_label() {
+    let public = "Harbor walk";
+    let mine = "Dinner with Mina";
+    let started = || {
+        let mut held = Named::on(Tree::default());
+        questions_are_taken(&mut held.cx, Some("talks"));
+        let talks = Network::of(&held.cx, &["talks"], &[]);
+        talks.says("talks", vec![thing("7", public)]);
+        held.opens(opened(1, "talks", "7", ""));
+        assert_eq!(held.kept("talks", "7"), public);
+        (held, talks)
+    };
+    let (mut first, talks) = started();
+    first.shows(&[(1, "talks", "7")]);
+    let label = talks.question("talks", "7", public);
+    let reads = |first: &Named| {
+        use sealed_questions_trait::{Op, Query};
+        let asks = first.cx.host().requests::<view::methods::NamedQuery>();
+        asks.into_iter()
+            .filter(|call| {
+                matches!(
+                    program::implements::Called::opened::<Op, Query>(&call.body),
+                    Some(Query::LocalTitles { .. })
+                )
+            })
+            .count()
+    };
+    let before = reads(&first);
+    assert!(before > 0);
+    first.opens(retitled(1, "talks", "7", mine));
+    assert_eq!(reads(&first), before + 1);
+    first.shows(&[]);
+    talks.says("talks", vec![label]);
+    first.cx.run_until_parked();
+    assert_eq!(first.kept("talks", "7"), mine);
+    assert_eq!(first.on_desk("talks", "7"), mine);
+
+    let (mut beside, talks) = started();
+    let label = talks.question("talks", "7", public);
+    let key = "files-settings/values";
+    let values = first
+        .cx
+        .host()
+        .kept::<files_sealed::settings::Values>(key)
+        .unwrap();
+    beside.cx.host().keep(key, &values);
+    beside
+        .cx
+        .host()
+        .stream::<StoreChanges>()
+        .send(key.to_owned());
+    beside.cx.run_until_parked();
+    talks.says("talks", vec![label]);
+    beside.cx.run_until_parked();
+    assert_eq!(beside.on_desk("talks", "7"), mine);
+    assert_eq!(beside.kept("talks", "7"), mine);
+}
+
 /// Workspace asks for the title before the row is there, and nothing tells it a second time.
 #[test]
 fn a_row_a_notice_raises_goes_by_the_title_its_program_told_before() {
@@ -149,6 +283,7 @@ fn a_row_its_program_has_not_named_yet_reads_as_being_read_and_never_as_its_numb
         assert_eq!(held.on_desk("quickchat", "5"), reading);
         assert!(!held.cx.has_text("5"), "{:?}", held.cx.texts());
 
+        questions_are_taken(&mut held.cx, Some("quickchat"));
         let quickchat = Network::of(&held.cx, &["quickchat"], &[]);
         quickchat.says("quickchat", vec![thing("5", "The signup form")]);
         held.cx.run_until_parked();

@@ -13,6 +13,16 @@ crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
+# an encrypted quickchat: its words opened and sent, and what is shown of who can read it
+identity-role = { path = "../../roles/identity" }
+abi.workspace = true
+encryption-role = { path = "../../roles/encryption", features = ["view"] }
+error = { path = "../../sdk/error" }
+futures.workspace = true
+# the frame's next post, and what opens the answer as it forms
+conversations-sealed = { path = "../../sdk/conversations-sealed", features = ["view"] }
+sealed-talk-trait = { path = "../../traits/sealed-talk" }
+sealed-words = { path = "../../lib/sealed-words" }
 view = { path = "../../sdk/view" }
 quickchat-contract = { path = "../quickchat/contract" }
 # a question on its way to an agent
@@ -37,13 +47,21 @@ serde.workspace = true
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+programs-role = { path = "../../roles/programs" }
+# Search by the words of an earlier recording, not its filename.
+files-trait = { path = "../../traits/files" }
+transcripts-trait = { path = "../../traits/transcripts" }
+# the protected questions and words as the programs that keep them see them
+program = { path = "../../sdk/program" }
+sealed-answers-trait = { path = "../../traits/sealed-answers" }
+sealed-posts-trait = { path = "../../traits/sealed-posts" }
+conversations-sealed = { path = "../../sdk/conversations-sealed", features = ["testing"] }
 # its own `laid`: where the parts of a drawn screen stand
 view = { path = "../../sdk/view", features = ["laid"] }
 quickchat = { path = "../quickchat" }
-identity-role = { path = "../../roles/identity" }
+harness-provider-trait = { path = "../../traits/harness-provider" }
 # what a question opened, as the fake host answers it
 questions-trait = { path = "../../traits/questions" }
-abi = { workspace = true }
 
 [package.metadata.ducktape]
 ships = true

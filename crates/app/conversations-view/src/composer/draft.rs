@@ -70,6 +70,8 @@ pub(crate) enum Save {
 #[serde(default)]
 pub struct Draft {
     pub open_to_all: bool,
+    /// This box held words or a file while the next post was to be sealed.
+    pub only_sealed: bool,
     // the place it was last drawn in; its key alone says one for a draft no place has drawn since
     pub place: Option<String>,
     pub record: Option<String>,
@@ -344,12 +346,24 @@ impl Draft {
 
     pub(crate) fn holds_something(&self) -> bool {
         let files = !self.kept.is_empty() || self.attachments.iter().any(|file| !file.sent);
-        let says = self.quote.is_some() || !self.body().trim().is_empty();
-        files || says || self.sends_a_voice()
+        let words = match self.cleared.is_empty() {
+            true => !self.field.is_blank(),
+            false => !self.body().trim().is_empty(),
+        };
+        files || words || self.quote.is_some() || self.sends_a_voice()
     }
 
     pub(crate) fn is_written(&self) -> bool {
-        self.holds_something() || !self.cleared.is_empty()
+        !self.cleared.is_empty() || self.holds_something()
+    }
+
+    pub(crate) fn needs_seal(&self, next_is_sealed: bool) -> bool {
+        (self.only_sealed || next_is_sealed)
+            && (self.is_written()
+                || self.queued.is_some()
+                || self.submitted.is_some()
+                || self.failed_send.is_some()
+                || self.is_said_into())
     }
 
     // What the query asks for: the sigil typed, and the name so far. Code names nobody.

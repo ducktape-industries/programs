@@ -2,7 +2,7 @@
 //! an embed (`frame.rs`); chat keeps the room list, the room's chrome and its facts: seats, seals,
 //! reads, rules, widgets and notices (`notifier.rs`, run by the host once per network).
 
-#[macro_use(as_is, say)]
+#[macro_use(say)]
 extern crate view as _;
 
 mod actions;
@@ -23,7 +23,6 @@ mod huddles;
 mod inbox;
 mod joining;
 mod kept;
-mod keys_awaited;
 mod laid;
 mod links;
 mod listed;

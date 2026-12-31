@@ -1,12 +1,12 @@
 //! A person's encrypted conversations: which there are, what was said in one, a message sent, a file
-//! that came with one, a room of several people encrypted, and what an agent keeps of one.
+//! that came with one, and a room of several people encrypted. What only one with an agent has is in `talks.rs`.
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use chat_contract::{ChannelRow, PROGRAM, PageRequest, Principal, ask as chat};
+use chat_contract::{ChannelRow, PageRequest, Principal, ask as chat};
 use chat_sealed::{
-    Awaits, Ended, Read, RoomSeal, Rooms, Route, Sent, Shown, Through, settled, shown, talk,
+    Ended, Read, RoomSeal, Rooms, Route, Sent, Shown, Through, Unsent, settled, shown, talk,
 };
 use conversations_contract::message::Attachment;
 use conversations_contract::{
@@ -14,7 +14,7 @@ use conversations_contract::{
     parse_message, typed_text,
 };
 use conversations_sealed::Post;
-use encryption_role::device::Error as Closed;
+use conversations_sealed::talk as agent_talk;
 use error::Error;
 use files_contract::BlobId;
 use files_sealed::{Plain, put_sealed, segments};
@@ -22,12 +22,12 @@ use futures::{StreamExt as _, TryStreamExt as _, stream};
 use identity_role::{Kind, Known, Reference};
 use mls_view::{Device as _, Store as _, ready};
 use sealed_talk_trait::NotAnswered;
-use sealed_talk_trait::act::{AskAgain, ClearNotes};
 
 use crate::hand::{ByHand, Hand, InRooms, Source};
 use crate::net::Net;
 use crate::person::{Person, face_of};
 use crate::stop::Stop;
+use crate::talks::Place;
 
 pub const PAGE: u64 = 200;
 
@@ -35,7 +35,7 @@ pub const PAGE: u64 = 200;
 const BYTES: &str = "application/octet-stream";
 
 /// How many conversations the node is asked about at once.
-const AT_ONCE: usize = 16;
+pub(crate) const AT_ONCE: usize = 16;
 
 /// Which messages of a conversation: the newest `limit` before `before`, of its own or a thread's.
 pub struct Asked {
@@ -91,6 +91,15 @@ fn resource(channel: &str) -> Resource {
     chat_contract::address_of_place(channel).resource
 }
 
+/// A message as it was typed, which has words or a file.
+pub(crate) fn written(words: &str, attaching: &[Attaching]) -> Result<Vec<Block>, Stop> {
+    let blocks = parse_message(words);
+    match blocks.is_empty() & attaching.is_empty() {
+        true => Err(Stop::NothingToSay),
+        false => Ok(blocks),
+    }
+}
+
 fn brought(said: &Unsealed) -> impl Iterator<Item = &Attachment> {
     every_block(&said.blocks).filter_map(|block| match block {
         Block::Attachment(file) => SealedFile::named_by(file).map(|_| file),
@@ -99,16 +108,19 @@ fn brought(said: &Unsealed) -> impl Iterator<Item = &Attachment> {
 }
 
 impl<N: Net> Person<N> {
-    /// The room a person names: by its id, or a direct one by the other's account number.
-    async fn conversation(&self, named: &str) -> Result<String, Stop> {
+    /// The conversation a person names: by its id, or a direct room by the other's account number.
+    pub(crate) async fn conversation(&self, named: &str) -> Result<Place, Stop> {
+        if let Some(quickchat) = self.quickchat(named).await? {
+            return Ok(quickchat);
+        }
         let Ok(other) = named.parse::<u64>() else {
-            return Ok(named.to_owned());
+            return Ok(Place::Room(named.to_owned()));
         };
         let face = face_of(&*self.hand.net, other).await?;
         match face.kind().ok_or(Stop::Newer)? {
             Kind::System(_) => Err(Stop::NotEncrypted(named.to_owned())),
             Kind::Program { .. } | Kind::Foreign { .. } | Kind::User => {
-                Ok(chat_contract::direct_room(self.account, &face))
+                Ok(Place::Room(chat_contract::direct_room(self.account, &face)))
             }
         }
     }
@@ -129,7 +141,7 @@ impl<N: Net> Person<N> {
 
     /// Opens a direct room. Of one that stands it changes nothing, but has chat make the key that what is
     /// said there with an agent goes under, where nobody did yet.
-    async fn opens_direct(&self, counterpart: u64, channel: &str) -> Result<(), Stop> {
+    pub(crate) async fn opens_direct(&self, counterpart: u64, channel: &str) -> Result<(), Stop> {
         let names = self.names(BTreeSet::from([counterpart])).await?;
         let name = named_by(&names, counterpart);
         let op = match chat_contract::foreign_dm_peers(channel) {
@@ -194,8 +206,8 @@ impl<N: Net> Person<N> {
         Ok(called.collect())
     }
 
-    /// The direct rooms and the members' rooms this person sits in that are encrypted, and the
-    /// direct ones that will be with their first message.
+    /// The direct rooms and the members' rooms this person sits in that are encrypted, the direct ones that
+    /// will be with their first message, and their encrypted quickchats.
     pub async fn conversations(&self) -> Result<Vec<Listed>, Stop> {
         let mut seated = Vec::new();
         let mut after = None;
@@ -227,7 +239,7 @@ impl<N: Net> Person<N> {
         let found: Vec<_> = stands.into_iter().flatten().collect();
         let peers = found.iter().filter_map(|(room, _)| self.peer(&room.id));
         let peers = self.names(peers.collect()).await?;
-        let listed = found.into_iter().map(|(room, is_sealed)| {
+        let rooms = found.into_iter().map(|(room, is_sealed)| {
             let peer = self.peer(&room.id).map(|peer| named_by(&peers, peer));
             Listed {
                 id: room.id,
@@ -235,7 +247,8 @@ impl<N: Net> Person<N> {
                 is_sealed,
             }
         });
-        Ok(listed.collect())
+        let quickchats = self.encrypted_quickchats().await?;
+        Ok(rooms.chain(quickchats).collect())
     }
 
     /// A room that is encrypted or will be with its first message, and which of the two it is.
@@ -248,7 +261,7 @@ impl<N: Net> Person<N> {
             || conversations_sealed::group::<Rooms<ByHand<N, InRooms>>>(&self.hand, &room.id)
                 .await?
                 .is_some()
-            || talk::is_encrypted(&self.hand, &room.id).await?;
+            || agent_talk::is_encrypted(&self.hand, &resource(&room.id)).await?;
         let listed = is_sealed || self.seals_with_its_first_message(&room.id).await?;
         Ok(listed.then_some((room, is_sealed)))
     }
@@ -265,37 +278,43 @@ impl<N: Net> Person<N> {
         }
         let Resource { kind, id, .. } = resource(channel);
         let between_two_people = self.hand.query(chat::SealedOnly { kind, id }).await?;
-        Ok(between_two_people || talk::answers(&self.hand, channel, self.account).await?)
+        let answers = match talk::with(channel, self.account) {
+            Some(with) => agent_talk::answers(&self.hand, &with).await?,
+            None => false,
+        };
+        Ok(between_two_people || answers)
     }
 
     /// The conversation a person names, and how it stands, for one who only looks.
-    async fn looked_at(&self, named: &str) -> Result<(String, Opens<N>), Stop> {
-        let channel = self.conversation(named).await?;
-        if talk::is_encrypted(&self.hand, &channel).await? {
-            self.enters_for_its_things().await?;
-            return Ok((channel, Opens::ByItsKey));
-        }
+    async fn looked_at(&self, named: &str) -> Result<(Place, Opens<N>), Stop> {
+        let place = self.conversation(named).await?;
+        let channel = match &place {
+            Place::Room(channel) if !agent_talk::is_encrypted(&self.hand, &place.at()).await? => {
+                channel
+            }
+            Place::Room(_) | Place::Quickchat { .. } => {
+                self.enters_for_its_things().await?;
+                return Ok((place, Opens::ByItsKey));
+            }
+        };
         self.enters_its_rooms(false).await?;
-        if !self.holds(&channel).await? {
+        if !self.holds(channel).await? {
             return Err(Stop::NoSuchConversation(named.to_owned()));
         }
-        let read = settled(&self.hand, &self.rooms, &channel, self.account).await?;
-        Ok((channel, Opens::AsItsGroupStands(Box::new(read))))
+        let read = settled(&self.hand, &self.rooms, channel, self.account).await?;
+        Ok((place, Opens::AsItsGroupStands(Box::new(read))))
     }
 
     pub async fn read(&self, named: &str, asked: &Asked) -> Result<Heard, Stop> {
-        let (channel, opens) = self.looked_at(named).await?;
-        let stopped = match &opens {
-            Opens::ByItsKey => self
-                .agent_stands(&channel)
-                .await?
-                .and_then(|talk| talk.stopped),
+        let (place, opens) = self.looked_at(named).await?;
+        let stands = match &opens {
+            Opens::ByItsKey => self.agent_stands(&place).await?,
             Opens::AsItsGroupStands(_) => None,
         };
-        let rows = self.rows(&channel, asked).await?;
+        let rows = self.rows(place.at(), asked).await?;
         let sealed = rows.iter().filter(|row| row.is_sealed());
         let sealed: Vec<u64> = sealed.map(|row| row.seq).collect();
-        let opened = self.opened(&channel, opens, &sealed).await?;
+        let opened = self.opened(&place, opens, &sealed).await?;
         let authors = rows.iter().filter_map(|row| row.author.account());
         let names = self.names(authors.collect()).await?;
         let line = |row: MsgRow| Line {
@@ -320,12 +339,12 @@ impl<N: Net> Person<N> {
         };
         Ok(Heard {
             lines: rows.into_iter().map(line).collect(),
-            stopped,
+            stopped: stands.and_then(|talk| talk.stopped),
         })
     }
 
-    async fn rows(&self, channel: &str, asked: &Asked) -> Result<Vec<MsgRow>, Stop> {
-        let (resource, viewer) = (resource(channel), Vec::new());
+    async fn rows(&self, resource: Resource, asked: &Asked) -> Result<Vec<MsgRow>, Stop> {
+        let viewer = Vec::new();
         let (from, before, limit) = (0, asked.before, asked.limit);
         let mut newest_first = match asked.thread {
             None => {
@@ -359,12 +378,12 @@ impl<N: Net> Person<N> {
     /// What each of these messages says, of those that open on this computer.
     async fn opened(
         &self,
-        channel: &str,
+        place: &Place,
         opens: Opens<N>,
         seqs: &[u64],
     ) -> Result<BTreeMap<u64, Unsealed>, Stop> {
         let said = match opens {
-            Opens::ByItsKey => self.opened_by_its_key(channel, seqs).await?,
+            Opens::ByItsKey => self.opened_by_its_key(place, seqs).await?,
             Opens::AsItsGroupStands(read) => {
                 let said = match *read {
                     Read::Sealed(seal) if !seqs.is_empty() => self.opened_by(seal, seqs).await?,
@@ -376,16 +395,6 @@ impl<N: Net> Person<N> {
         };
         let said = said.into_iter();
         Ok(said.filter_map(|(seq, said)| Some((seq, said?))).collect())
-    }
-
-    async fn opened_by_its_key(&self, channel: &str, seqs: &[u64]) -> Result<Vec<Shown>, Stop> {
-        let (hand, keys) = (&self.hand, self.keys_of(PROGRAM));
-        let mut read = talk::shown(hand, &keys, channel, seqs).await?;
-        if read.as_ref().is_some_and(|(_, lacked)| !lacked.is_empty()) {
-            self.looks_after_its_keys().await?;
-            read = talk::shown(hand, &keys, channel, seqs).await?;
-        }
-        Ok(read.map(|(said, _)| said).unwrap_or_default())
     }
 
     async fn opened_by(
@@ -408,8 +417,8 @@ impl<N: Net> Person<N> {
 
     /// The bytes of a file message `seq` brings, `number` counted from 1 in the order `read` shows.
     pub async fn fetch(&self, named: &str, seq: u64, number: u64) -> Result<Vec<u8>, Stop> {
-        let (channel, opens) = self.looked_at(named).await?;
-        let opened = self.opened(&channel, opens, &[seq]).await?;
+        let (place, opens) = self.looked_at(named).await?;
+        let opened = self.opened(&place, opens, &[seq]).await?;
         let file = opened.get(&seq).and_then(|said| {
             let named = brought(said).nth(number.checked_sub(1)? as usize)?;
             let named = SealedFile::named_by(named);
@@ -459,26 +468,25 @@ impl<N: Net> Person<N> {
         attaching: &[Attaching],
         thread: Option<u64>,
     ) -> Result<(), Stop> {
-        let blocks = parse_message(words);
-        if blocks.is_empty() && attaching.is_empty() {
-            return Err(Stop::NothingToSay);
+        let blocks = written(words, attaching)?;
+        let place = self.conversation(named).await?;
+        if let Some(with) = place.with(self.account)
+            && agent_talk::answers(&self.hand, &with).await?
+        {
+            if thread.is_some() {
+                return Err(Stop::Unsent(Unsent::TakesNoThreads));
+            }
+            if let Place::Room(channel) = &place {
+                self.begun(named, channel).await?;
+            }
+            let said = (self.fresh_id().await?, blocks, attaching);
+            return self.tells_an_agent(named, &place, &with, said).await;
         }
-        let channel = self.conversation(named).await?;
+        let Place::Room(channel) = place else {
+            return Err(Stop::NotEncrypted(named.to_owned()));
+        };
         if !attaching.is_empty() && chat_contract::foreign_dm_peers(&channel).is_some() {
             return Err(Stop::NoFilesAcross);
-        }
-        if talk::answers(&self.hand, &channel, self.account).await? {
-            self.begun(named, &channel).await?;
-            let at = Address::in_thread(resource(&channel), thread);
-            let post = self.post_of(at, blocks, attaching).await?;
-            let message_id = post.message_id.clone();
-            let sent = self.tells_an_agent(&channel, post).await?;
-            self.is_there(sent, message_id, named).await?;
-            self.hand.log(
-                "the agent hears it from your app, so it answers once the app is open on a device of \
-                 yours",
-            );
-            return Ok(());
         }
         self.enters_its_rooms(true).await?;
         self.begun(named, &channel).await?;
@@ -505,16 +513,24 @@ impl<N: Net> Person<N> {
             seal.map_err(|sent| unsent(sent, named))?;
         }
         let at = Address::in_thread(resource(&route.channel), thread);
-        let post = self.post_of(at, blocks, attaching).await?;
+        let post = self
+            .post_of(at, self.fresh_id().await?, blocks, attaching)
+            .await?;
         let message_id = post.message_id.clone();
         let sent = chat_sealed::send(hand, &route, post, async || Ok(())).await;
         chat_sealed::send_archives(hand, &self.rooms, me).await?;
         self.is_there(sent, message_id, named).await
     }
 
-    async fn post_of(
+    /// The id of something new, which nothing had before.
+    pub(crate) async fn fresh_id(&self) -> Result<String, Stop> {
+        Ok(abi::hex(&self.hand.random32().await?))
+    }
+
+    pub(crate) async fn post_of(
         &self,
         at: Address,
+        message_id: String,
         mut blocks: Vec<Block>,
         attaching: &[Attaching],
     ) -> Result<Post, Stop> {
@@ -526,38 +542,19 @@ impl<N: Net> Person<N> {
         }
         Ok(Post {
             at,
-            message_id: abi::hex(&self.hand.random32().await?),
+            message_id,
             blocks,
             in_timeline: false,
             files,
         })
     }
 
-    /// Sends a post to an agent, once the room has a key: where nobody made it yet, this computer does.
-    async fn tells_an_agent(&self, channel: &str, post: Post) -> Result<Sent, Stop> {
-        self.enters_for_its_things().await?;
-        let (hand, keys) = (&self.hand, self.keys_of(PROGRAM));
-        loop {
-            let at = (channel, self.account);
-            let sent = talk::send::<ByHand<N, InRooms>, _>(hand, &keys, at, post.clone()).await;
-            let Sent::Held(Awaits::Key { after, is_made }) = sent else {
-                return Ok(sent);
-            };
-            let agent = self.peer(channel).filter(|_| !is_made);
-            if let Some(agent) = agent {
-                self.opens_direct(agent, channel).await?;
-            }
-            match keys.wait_for_next(&resource(channel), after).await {
-                Ok(_) => {}
-                Err(Closed::NoKey | Closed::KeyBehind) => {
-                    return Ok(Sent::Held(Awaits::Key { after, is_made }));
-                }
-                Err(why) => return Err(Stop::Failed(why.into())),
-            }
-        }
-    }
-
-    async fn is_there(&self, sent: Sent, message_id: String, named: &str) -> Result<(), Stop> {
+    pub(crate) async fn is_there(
+        &self,
+        sent: Sent,
+        message_id: String,
+        named: &str,
+    ) -> Result<(), Stop> {
         let is_there = match &sent {
             Sent::Landed => true,
             Sent::Unknown(_) => self.was_posted(message_id).await,
@@ -568,43 +565,6 @@ impl<N: Net> Person<N> {
         }
         self.hand.leaves_what_it_put().await;
         Ok(())
-    }
-
-    async fn agent_stands(&self, channel: &str) -> Result<Option<talk::Talk>, Stop> {
-        let keys = self.keys_of(PROGRAM);
-        Ok(talk::read(&self.hand, &keys, channel, self.account).await?)
-    }
-
-    /// The room with an agent that a person names, and how the agent stands there.
-    async fn with_an_agent(&self, named: &str) -> Result<(String, talk::Talk), Stop> {
-        let channel = self.conversation(named).await?;
-        let no_agent = || Stop::NoAgentIn(named.to_owned());
-        if !talk::answers(&self.hand, &channel, self.account).await? {
-            return Err(no_agent());
-        }
-        self.enters_for_its_things().await?;
-        let talk = self.agent_stands(&channel).await?.ok_or_else(no_agent)?;
-        Ok((channel, talk))
-    }
-
-    /// What the agent of a conversation keeps of it. None says that it keeps nothing, so it is refused
-    /// where a key that the notes may be under is not here.
-    pub async fn notes(&self, named: &str) -> Result<Option<String>, Stop> {
-        let (_, talk) = self.with_an_agent(named).await?;
-        match (talk.notes, talk.missing.is_empty()) {
-            (None, false) => Err(Stop::LacksAKey(named.to_owned())),
-            (notes, _) => Ok(notes),
-        }
-    }
-
-    pub async fn clears_notes(&self, named: &str) -> Result<(), Stop> {
-        let resource = resource(&self.with_an_agent(named).await?.0);
-        Ok(self.hand.act(ClearNotes { resource }).await?)
-    }
-
-    pub async fn asks_again(&self, named: &str) -> Result<(), Stop> {
-        let resource = resource(&self.with_an_agent(named).await?.0);
-        Ok(self.hand.act(AskAgain { resource }).await?)
     }
 
     /// Whether a block carried the message, as far as the network answers.

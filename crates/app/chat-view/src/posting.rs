@@ -164,10 +164,12 @@ async fn send(
         return plain(&post);
     };
     let sent = match chat_sealed::send(host, sealed, post, enter).await {
-        chat_sealed::Sent::Unsealed(post) => {
-            let (keys, at) = (Keys(host.clone()), (&*sealed.channel, sealed.me));
-            talk::send::<InApp, _>(host, &keys, at, post).await
-        }
+        chat_sealed::Sent::Unsealed(post) => match talk::with(&sealed.channel, sealed.me) {
+            Some(with) => {
+                talk::send::<InApp, _>(host, &Keys(host.clone()), (&with, sealed.me), post).await
+            }
+            None => chat_sealed::Sent::Unsealed(post),
+        },
         sent => sent,
     };
     match sent {

@@ -5,8 +5,8 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::discussed::{access, label, may_post};
 use crate::rules::{
-    ask, ask_aside, go_on, going, link_previews, listed, mine, open, quickchat, renew, retitle,
-    say, titles,
+    ask, ask_aside, go_on, going, link_previews, listed, make_key, mine, name, names, open,
+    open_for, quickchat, renew, retitle, say, titles,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -28,6 +28,7 @@ impl Program for Quickchat {
     const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
         Quickchat: ahead_trait,
         questions_trait,
+        sealed_questions_trait,
         resource_trait,
         written_trait
     ));
@@ -81,6 +82,13 @@ impl Program for Quickchat {
             } => say(ctx, agent, message_id, blocks).map(|_| ()),
             Op::GoOn { agent } => go_on(ctx, agent, None).map(|_| ()),
             Op::Renew { quickchat } => renew(ctx, quickchat),
+            Op::OpenFor {
+                agent,
+                message_id,
+                is_aside,
+            } => open_for(ctx, agent, message_id, is_aside).map(|_| ()),
+            Op::MakeKey { quickchat } => make_key(ctx, quickchat),
+            Op::Name { quickchat, words } => name(ctx, quickchat, words),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
             #[allow(deprecated)]
             Op::Register => Ok(()),
@@ -117,6 +125,7 @@ impl Program for Quickchat {
                 crate::things::listed(ctx, &page)
             })?),
             Query::Going { account, agent } => Reply::Going(going(ctx, account, agent)?),
+            Query::Names { quickchats, page } => Reply::Names(names(ctx, &quickchats, &page)?),
         })
     }
 }

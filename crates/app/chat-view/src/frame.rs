@@ -3,15 +3,14 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use abi::open::Later;
-use chat_sealed::{Awaits, Shown};
+use chat_sealed::Awaits;
 use conversation::frame::{
     self, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, Accessory, AccessoryAct,
     FilesHere, Given, LANDED, Landed, NamedRoom, NamedRooms, POST, Piece, PostAsk, Posted, ROOMS,
-    ROOMS_OFFERED, RoomsAsk, SEALED_OPEN, SealedOpen, SealedOpened, Slot, THREAD_FOLLOWED,
-    THREAD_OPEN, ThreadFollowed, ThreadOpen, ThreadOpened,
+    ROOMS_OFFERED, RoomsAsk, SEALED_OPEN, SealedOpen, Slot, THREAD_FOLLOWED, THREAD_OPEN,
+    ThreadFollowed, ThreadOpen, ThreadOpened,
 };
-use conversations_sealed::frame::{HEARD_KEY, HeardKey, NEXT_POST, NextPostAsk};
+use conversations_sealed::frame::{HEARD_KEY, HeardKey, NEXT_POST, NextPostAsk, opened, unopened};
 use messaging_trait::Address;
 use view::methods::{FrameAnswer, FrameAnswering, FrameAsk, FrameAsking};
 use view::prelude::*;
@@ -143,25 +142,6 @@ pub(crate) fn place_of(at: &Address) -> String {
         place.anchor.pop();
     }
     chat_contract::place(&place)
-}
-
-pub(crate) fn opened(shown: Vec<Shown>) -> SealedOpened {
-    let mut files = Vec::new();
-    let rows = shown.into_iter().map(|(seq, said)| {
-        let blocks = said.map(|said| {
-            files.extend(said.files);
-            said.blocks
-        });
-        (seq, blocks)
-    });
-    SealedOpened {
-        rows: rows.collect(),
-        files: Later(files),
-    }
-}
-
-pub(crate) fn unopened(seqs: &[u64]) -> SealedOpened {
-    opened(seqs.iter().map(|seq| (*seq, None)).collect())
 }
 
 /// `pane`, kept for the place it shows next. It lies whole under the lower edge of a box that shows

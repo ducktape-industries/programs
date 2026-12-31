@@ -111,8 +111,16 @@ fn fits(
     if is_read_sealed {
         return Ok(());
     }
-    let input: Value = serde_json::from_str(input).map_err(|_| invalid_json(input))?;
+    let input = input_of(&resolved, input).ok_or_else(|| invalid_json(input))?;
     resolved.check(&input)
+}
+
+/// A call's input as its tool reads it: the text itself where that stays encrypted.
+fn input_of(tool: &Resolved, input: &str) -> Option<Value> {
+    match tool.stays_sealed() && is_sealed(input) {
+        true => Some(Value::String(input.to_owned())),
+        false => serde_json::from_str(input).ok(),
+    }
 }
 
 pub(crate) fn invalid_json(input: &str) -> String {
@@ -1222,7 +1230,7 @@ async fn performed(
         Ready::Broken(problem) => return Ok(Performed::failed(problem)),
         Ready::Runs(tool) => tool,
     };
-    let input: Value = serde_json::from_str(&row.input).unwrap_or(Value::Null);
+    let input = input_of(&tool, &row.input).unwrap_or(Value::Null);
     let seat = Seat {
         thread: id,
         agent: owner.agent,

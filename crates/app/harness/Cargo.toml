@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+# the encrypted name an agent gives the conversation it answers in
+sealed-questions-trait = { path = "../../traits/sealed-questions" }
 agents-trait = { path = "../../traits/agents" }
 notifier-trait = { path = "../../traits/notifier" }
 notifications-trait = { path = "../../traits/notifications" }
@@ -12,6 +14,8 @@ harness-contract = { path = "contract" }
 egress-trait = { path = "../../traits/egress" }
 figures-trait = { path = "../../traits/figures" }
 harness-provider-trait = { path = "../../traits/harness-provider" }
+# the program that keeps a talk under a name the agent gives it
+questions-trait = { path = "../../traits/questions" }
 # what agents booked for a time, for whoever shows days
 dated-trait = { path = "../../traits/dated" }
 pending-trait = { path = "../../traits/pending" }

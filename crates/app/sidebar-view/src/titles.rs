@@ -62,11 +62,13 @@ fn names_it_to_a_person(item: &str) -> bool {
 
 impl Sidebar {
     /// The title its program says a thing has, with nothing in it where nobody named it. None where the
-    /// program says nothing of it, and of one that left every list unnamed.
+    /// program says nothing of it, of one that left every list unnamed, or where
+    /// only the pane can tell the title.
     pub(crate) fn title_said(&self, program: &str, item: &str) -> Option<String> {
         let thing = self.desk.rows.said_of(program, item).flatten()?;
         let is_nameless = thing.leaves_lists & thing.title.is_empty();
-        (!is_nameless).then(|| thing.title.clone())
+        let title = || self.title_of(program, thing);
+        (!is_nameless).then(title).flatten()
     }
 
     /// The title its pane's view wrote, which its program may not have been told yet, else the one its
@@ -86,8 +88,8 @@ impl Sidebar {
         let listed = || {
             let is_it = |of: &str, thing: &Thing| (of == program) & (thing.path.join("/") == item);
             let mut things = self.list.things();
-            let (_, thing) = things.find(|(of, thing)| is_it(of, thing))?;
-            Some(thing.title.clone())
+            let (of, thing) = things.find(|(of, thing)| is_it(of, thing))?;
+            self.title_of(of, thing)
         };
         (self.title_said(program, item))
             .or_else(|| self.title_known(program, item))
@@ -140,6 +142,9 @@ impl Sidebar {
             return Called::By(title);
         }
         match self.desk.rows.said_of(program, item) {
+            Some(Some(thing)) if self.may_be_local(program, thing) => {
+                Called::By(self.title_shown(program, thing))
+            }
             Some(Some(_)) => Called::Nothing,
             Some(None) => self.title_by_its_label(program, item),
             None => match self.title_known(program, item) {
@@ -150,7 +155,7 @@ impl Sidebar {
         }
     }
 
-    fn title_known(&self, program: &str, item: &str) -> Option<String> {
+    pub(crate) fn title_known(&self, program: &str, item: &str) -> Option<String> {
         let id = (program.to_owned(), item.to_owned());
         self.known.titles.get(&id).cloned().flatten()
     }
@@ -189,10 +194,17 @@ impl Sidebar {
             return;
         }
         let entries: BTreeSet<Id> = self.workspace_entries().into_iter().collect();
-        let told = |id: &Id| match self.desk.rows.said_of(&id.0, &id.1) {
-            Some(None) => Some(None),
-            Some(Some(_)) => self.title_said(&id.0, &id.1).map(Some),
-            None => self.known.titles.get(id).cloned(),
+        let told = |id: &Id| {
+            let known = || self.known.titles.get(id).cloned();
+            match self.desk.rows.said_of(&id.0, &id.1) {
+                Some(None) => Some(None),
+                Some(Some(thing)) => {
+                    let title = self.title_said(&id.0, &id.1).map(Some);
+                    let local = title.is_none() && self.may_be_local(&id.0, thing);
+                    title.or_else(|| known().filter(|_| local))
+                }
+                None => known(),
+            }
         };
         let titles = (entries.iter())
             .filter_map(|id| Some((id.clone(), told(id)?)))
@@ -208,8 +220,8 @@ impl Sidebar {
         }
     }
 
-    /// `opened` by the title Desk keeps of it: its program's, so opening renames nothing and what its
-    /// own view wrote is only drawn until the program says it, or else the pane's.
+    /// A pane gives Desk the title. Where the program itself knows one, keep what it says across
+    /// devices and draw the pane's newer wording only here until the program says it too.
     pub(crate) fn titled_as_known(&mut self, opened: SlotShowing) -> SlotShowing {
         let is_written = opened.retitled & !opened.title.is_empty() & !names_an_app(&opened.item);
         if is_written {

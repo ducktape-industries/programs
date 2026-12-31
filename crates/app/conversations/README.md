@@ -1504,7 +1504,9 @@ the agent's model is to read and tells it to the computer that asks the model, w
 on there and encrypts what it answers by the public half of that key, which opens nothing
 (`crates/halo-extension-model/chain/README.md`, Words that stay the person's).
 
-- **The person posts with `PostSealed`.** `words` is parts and nothing beside them but space, each
+- **The person posts with `PostSealed`.** A client that knows the program only by its role (`messaging`)
+  addresses `sealed-posts`' `Post` to it. It is the same op at the resource itself, outside the timeline,
+  with the same author and file checks. `words` is parts and nothing beside them but space, each
   `[[sealed:<item>:<check>:<sealed>]]` (`crates/lib/sealed-words`). `<item>` is the name the text is encrypted by,
   `<person's number>/<message_id>` for what is said, so the message id is letters, digits and hyphens: every name
   begins with the number of whoever says it.

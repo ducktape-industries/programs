@@ -60,6 +60,32 @@ pub(crate) fn renew() -> Op {
     Op::Renew { quickchat: 12 }
 }
 
+pub(crate) fn open_for() -> Op {
+    Op::OpenFor {
+        agent: 7,
+        message_id: "ask-menus-1".into(),
+        is_aside: false,
+    }
+}
+
+pub(crate) fn make_key() -> Op {
+    Op::MakeKey { quickchat: 12 }
+}
+
+pub(crate) fn name() -> Op {
+    Op::Name {
+        quickchat: 12,
+        words: "[[sealed:7/name/1f3a:c0ffee:AQAAAA]]".into(),
+    }
+}
+
+pub(crate) fn names() -> Query {
+    Query::Names {
+        quickchats: vec![12, 13],
+        page: PageRequest::first(20),
+    }
+}
+
 pub(crate) fn going() -> Query {
     Query::Going {
         account: 3,

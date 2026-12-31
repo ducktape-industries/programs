@@ -29,6 +29,9 @@ pub enum Stop {
     EncryptedAlready(String),
     NotAllPeople(String),
     NoAgentIn(String),
+    /// An account that is no agent, or one that answers only what everybody can read.
+    AnswersNothingEncrypted(u64),
+    NoQuickchat(String),
     /// What an agent noted in this conversation may be under a key that is not on this computer.
     LacksAKey(String),
     NothingToSay,
@@ -179,6 +182,14 @@ impl fmt::Display for Stop {
             Stop::NoAgentIn(named) => {
                 write!(f, "{named} is no encrypted conversation with an agent")
             }
+            Stop::AnswersNothingEncrypted(account) => write!(
+                f,
+                "account {account} is no agent that answers what is encrypted, so nothing was sent"
+            ),
+            Stop::NoQuickchat(named) => write!(
+                f,
+                "{named} is no quickchat, and only a quickchat takes a name of its own"
+            ),
             Stop::LacksAKey(named) => write!(
                 f,
                 "this computer has not every key of {named} yet, so what the agent noted may not open \

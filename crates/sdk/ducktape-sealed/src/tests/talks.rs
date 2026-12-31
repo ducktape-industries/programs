@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 
 use chat_sealed::Unsent;
+use conversations_contract::Resource;
 use encryption_role::in_thing;
 use program::implements::Called;
 use sealed_answers_trait::{AnswerSealed, Kept, answering};
@@ -125,26 +126,40 @@ impl Talk {
         format!("dm-{ADA}-{}", self.helper)
     }
 
-    fn room(&self) -> conversations_contract::Resource {
+    fn room(&self) -> Resource {
         chat_contract::address_of_place(&self.channel()).resource
     }
 
     /// The words of the agent under `item`, encrypted as an app of Ada's does it.
     fn encrypted(&self, item: &str, text: &str) -> String {
+        self.encrypted_in((&self.room(), chat_contract::PROGRAM), item, text)
+    }
+
+    fn encrypted_in(
+        &self,
+        (at, program): (&Resource, &'static str),
+        item: &str,
+        text: &str,
+    ) -> String {
         let text = Text::new(&format!("{}/{item}", self.helper), [3; 32], text.as_bytes());
         let blank = Part::blank(Holds::Words, &text, false).unwrap();
         let person = self.ada.person().unwrap();
-        let keys = person.keys_of(chat_contract::PROGRAM);
-        let sealed = block_on(keys.encrypt(&in_thing(&self.room(), &text.item), text.bytes));
+        let keys = person.keys_of(program);
+        let sealed = block_on(keys.encrypt(&in_thing(at, &text.item), text.bytes));
         let sealed = Some(sealed.unwrap());
         Part { sealed, ..blank }.token()
     }
 
     fn answers(&self, message_id: &str, text: &str) {
+        self.answers_in((&self.room(), chat_contract::PROGRAM), message_id, text);
+    }
+
+    fn answers_in(&self, place: (&Resource, &'static str), message_id: &str, text: &str) {
+        let item = format!("{CONVERSATION}/{message_id}");
         let answer = answering(AnswerSealed {
-            resource: self.room(),
+            resource: place.0.clone(),
             message_id: message_id.into(),
-            words: self.encrypted(&format!("{CONVERSATION}/{message_id}"), text),
+            words: self.encrypted_in(place, &item, text),
         });
         let answered = (self.chain).submit(signed(AGENT_KEY), conversations::PROGRAM, &answer);
         answered.unwrap();
@@ -163,6 +178,11 @@ impl Talk {
         };
         let said = words?.read().unwrap().said.into_iter();
         Some(said.map(|word| word.words).collect())
+    }
+
+    fn asks(&self, words: &str, apart: bool) -> Result<String, Stop> {
+        let person = self.ada.person().unwrap();
+        block_on(person.ask(self.helper.parse().unwrap(), words, &[], apart))
     }
 
     fn listed(&self) -> Vec<Listed> {
@@ -397,4 +417,135 @@ fn what_an_agent_noted_is_read_and_cleared_by_its_person() {
     assert_eq!(talk.notes(), None);
     let with_bo = block_on(talk.ada.person().unwrap().notes("2"));
     assert!(matches!(with_bo, Err(Stop::NoAgentIn(_))));
+}
+
+fn quickchat_at(number: u64) -> Resource {
+    quickchat_contract::resource(quickchat::PROGRAM, number)
+}
+
+fn encrypted_quickchat(id: &str, name: &str) -> Listed {
+    Listed {
+        id: id.into(),
+        name: name.into(),
+        is_sealed: true,
+    }
+}
+
+#[test]
+fn a_question_in_a_quickchat_is_read_by_its_person_alone_as_is_what_they_call_it() {
+    let talk = with_helper();
+    assert_eq!(talk.asks(DOCTOR, false).unwrap(), "quickchat/1");
+    let place = (&quickchat_at(1), quickchat::PROGRAM);
+    talk.answers_in(place, "answer-1", NOTED);
+    let goes_on = "And what do I bring?";
+    assert_eq!(talk.asks(goes_on, false).unwrap(), "quickchat/1");
+    let said = talk.ada.read("quickchat/1").unwrap();
+    assert_eq!(said, words([DOCTOR, NOTED, goes_on]));
+
+    let apart = "Where is the clinic?\nI walk there";
+    assert_eq!(talk.asks(apart, true).unwrap(), "quickchat/2");
+    let asked = conversations::Query::EncryptedWords {
+        resource: quickchat_at(2),
+        after: 0,
+        limit: 1,
+    };
+    let read = talk
+        .chain
+        .query_as(signed(LAPTOP), conversations::PROGRAM, &asked);
+    let conversations::Reply::EncryptedWords(Some(encrypted)) = read.unwrap() else {
+        panic!("the question went out encrypted");
+    };
+    let first = encrypted.read().unwrap().said.into_iter().next().unwrap();
+    let again = quickchat::Op::OpenFor {
+        agent: talk.helper.parse().unwrap(),
+        message_id: first.message_id,
+        is_aside: false,
+    };
+    let opened = talk
+        .chain
+        .submit(signed(LAPTOP), quickchat::PROGRAM, &again)
+        .unwrap();
+    assert_eq!(
+        abi::decode::<u64>(&opened).unwrap(),
+        2,
+        "one conversation for that question"
+    );
+    talk.ada.post("quickchat/2", "By bus, then").unwrap();
+    let said = talk.ada.read("quickchat/2").unwrap();
+    assert_eq!(said, words([apart, "By bus, then"]));
+    let listed = [
+        encrypted_quickchat("quickchat/2", "Where is the clinic?"),
+        encrypted_quickchat("quickchat/1", DOCTOR),
+    ];
+    assert_eq!(talk.listed(), listed, "by the first line of each");
+
+    let person = talk.ada.person().unwrap();
+    block_on(person.names_quickchat("quickchat/1", " My knee ")).unwrap();
+    drop(person);
+    assert_eq!(talk.listed()[1].name, "My knee");
+    for secret in [DOCTOR, NOTED, goes_on, "Where is the clinic", "My knee"] {
+        assert!(!shows(&talk.chain, secret.as_bytes()), "{secret}");
+    }
+    let bo = Computer::new(&talk.chain, DESK);
+    let looked = bo.read("quickchat/1");
+    assert!(matches!(looked, Err(Stop::NoSuchConversation(_))));
+}
+
+#[test]
+fn nobody_is_asked_in_a_quickchat_who_answers_only_in_the_clear() {
+    let talk = with_helper();
+    let person = talk.ada.person().unwrap();
+    let asked = block_on(person.ask(BO, DOCTOR, &[], false));
+    assert!(matches!(asked, Err(Stop::AnswersNothingEncrypted(BO))));
+    drop(person);
+    runs(|runs| runs.from_before = true);
+    let asked = talk.asks(DOCTOR, false);
+    assert!(matches!(asked, Err(Stop::AnswersNothingEncrypted(_))));
+    let looked = talk.ada.read("quickchat/1");
+    assert!(
+        matches!(looked, Err(Stop::NoSuchConversation(_))),
+        "none was opened"
+    );
+}
+
+#[test]
+fn a_quickchat_from_before_it_was_encrypted_is_from_its_next_message_on() {
+    let talk = with_helper();
+    let ask = quickchat::Op::Ask {
+        agent: talk.helper.parse().unwrap(),
+        message_id: "open-1".into(),
+        blocks: vec![conversations_contract::Block::paragraph(
+            "Which bus goes there?",
+        )],
+    };
+    (talk.chain.submit(signed(LAPTOP), quickchat::PROGRAM, &ask)).unwrap();
+    assert_eq!(
+        talk.ada.read("quickchat/1").unwrap(),
+        words(["Which bus goes there?"])
+    );
+    assert_eq!(talk.listed(), [], "everybody reads it");
+    let person = talk.ada.person().unwrap();
+    let named = block_on(person.names_quickchat("quickchat/1", "The bus"));
+    assert!(matches!(named, Err(Stop::NotEncrypted(_))));
+    drop(person);
+
+    talk.ada.post("quickchat/1", DOCTOR).unwrap();
+    let said = talk.ada.read("quickchat/1").unwrap();
+    assert_eq!(said, words(["Which bus goes there?", DOCTOR]));
+    assert!(!shows(&talk.chain, DOCTOR.as_bytes()));
+    let listed = encrypted_quickchat("quickchat/1", "Which bus goes there?");
+    assert_eq!(talk.listed(), [listed]);
+
+    let person = talk.ada.person().unwrap();
+    block_on(person.names_quickchat("quickchat/1", "The bus")).unwrap();
+    drop(person);
+    joins(&talk.chain, (ADA, LAPTOP), PHONE);
+    let phone = Computer::new(&talk.chain, PHONE);
+    let listed = || block_on(phone.person().unwrap().conversations()).unwrap();
+    assert_eq!(listed(), [encrypted_quickchat("quickchat/1", "Helper")]);
+    assert_eq!(
+        talk.listed(),
+        [encrypted_quickchat("quickchat/1", "The bus")]
+    );
+    assert_eq!(listed(), [encrypted_quickchat("quickchat/1", "The bus")]);
 }

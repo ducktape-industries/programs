@@ -1,69 +1,27 @@
 //! A direct room of the reader's with an agent, encrypted: how the agent stands there
-//! (`chat_sealed::talk`), with whose the computers are that may answer, what was said opened, the key a
+//! (`conversations_sealed::talk`), with whose the computers are that may answer, what was said opened, the key a
 //! post waits for, and what the reader presses there: asking the agent again and clearing its notes.
 use std::collections::BTreeSet;
 
-use chat_sealed::{Awaits, talk};
+use chat_sealed::Awaits;
 use conversation::frame;
 use conversations_sealed::frame::{HeardKey, NextPost};
+use conversations_sealed::talk;
+pub(crate) use conversations_sealed::talk::on_device::{Computer, Talk};
 use encryption_role::device::Keys;
-use futures::future::{try_join, try_join_all};
 use sealed_talk_trait::act::{AskAgain, ClearNotes};
-use sealed_words::feed::{Begun, Key};
+use sealed_words::feed::Key;
 use view::prelude::*;
 
-use crate::frame::{answer, place_of};
+use crate::frame::answer;
 use crate::member::Slot;
 use crate::sealing::{Read, said};
 use crate::state::Press;
 use crate::{Chat, posting, words};
 
-/// A computer by its key, and whose it is.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Computer {
-    pub(crate) node: Vec<u8>,
-    pub(crate) owner: Option<u64>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Talk {
-    pub(crate) stands: talk::Talk,
-    pub(crate) computers: Vec<Computer>,
-    pub(crate) has_words: bool,
-}
-
-impl Talk {
-    /// Whether everybody reads what was said so far, and the next message is the first that is encrypted.
-    pub(crate) fn begins_with_the_next_message(&self) -> bool {
-        self.has_words & self.stands.since.is_none()
-    }
-}
-
 /// What a room stands at, and, where it is one with an agent that answers what is encrypted, how that one
 /// stands there.
 pub(crate) type Stood = (Read, Option<Talk>);
-
-async fn computer(host: &Host, node: &[u8]) -> Result<Computer, Error> {
-    let key = node.to_vec();
-    let listed = host.query(halo_role::ask::Node { key: key.clone() });
-    let owner = listed.await?.and_then(|listed| listed.owner);
-    Ok(Computer { node: key, owner })
-}
-
-async fn read(host: &Host, room: &str, me: u64) -> Result<Option<Talk>, Error> {
-    let Some(stands) = talk::read(host, &Keys(host.clone()), room, me).await? else {
-        return Ok(None);
-    };
-    let computers = stands.computers.iter().map(|node| computer(host, node));
-    let resources = vec![crate::place::resource(room)];
-    let heads = host.query(crate::rooms::spoken_in(resources));
-    let (computers, heads) = try_join(try_join_all(computers), heads).await?;
-    Ok(Some(Talk {
-        stands,
-        computers,
-        has_words: !heads.items.is_empty(),
-    }))
-}
 
 pub(crate) async fn stood(host: Host, slot: Slot, room: String, me: u64) -> Result<Stood, Error> {
     let stands = chat_sealed::read_room(&host, &slot, &room, me).await?;
@@ -71,9 +29,9 @@ pub(crate) async fn stood(host: Host, slot: Slot, room: String, me: u64) -> Resu
         Read::Open { direct, .. } => direct.as_ref().is_some_and(|direct| !direct.sealed_only),
         Read::Sealed(_) => false,
     };
-    let talk = match is_unsealed {
-        true => read(&host, &room, me).await?,
-        false => None,
+    let talk = match chat_sealed::talk::with(&room, me).filter(|_| is_unsealed) {
+        Some(with) => talk::on_device::read(&host, &with).await?,
+        None => None,
     };
     Ok((stands, talk))
 }
@@ -132,7 +90,9 @@ impl Chat {
             chat.read_seal(room.clone(), cx);
             cx.notify();
         };
-        self.await_keys(&thing, lacked, again, cx);
+        self.seals
+            .keys
+            .wait(&thing, lacked, |chat| &mut chat.seals.keys, again, cx);
     }
 
     /// Whether what is encrypted in a room opens by a key of the room's own: one with an agent, as its
@@ -162,7 +122,7 @@ impl Chat {
         let whose = self.whose.clone();
         let shown = async move {
             let keys = Keys(host.clone());
-            talk::shown(&host, &keys, &room, &asked).await
+            talk::shown(&host, &keys, &crate::place::resource(&room), &asked).await
         };
         cx.land(shown, move |chat, shown, cx| {
             if chat.whose != whose {
@@ -172,14 +132,14 @@ impl Chat {
                 Ok(None) if !chat.seals.talks.contains_key(&id) => {
                     return chat.open_kept(ask, id, seqs, cx);
                 }
-                Ok(None) => crate::frame::unopened(&seqs),
+                Ok(None) => conversations_sealed::frame::unopened(&seqs),
                 Ok(Some((rows, lacked))) => {
                     chat.wait_to_open(&id, &lacked, cx);
-                    crate::frame::opened(rows)
+                    conversations_sealed::frame::opened(rows)
                 }
                 Err(refusal) => {
                     cx.log_refused("what was said with the agent", &refusal);
-                    crate::frame::unopened(&seqs)
+                    conversations_sealed::frame::unopened(&seqs)
                 }
             };
             answer(cx.host(), ask, frame::encode(&opened), cx);
@@ -189,12 +149,7 @@ impl Chat {
 
     /// Answers the key that an answer being written is heard by, or none where it does not open here.
     pub(crate) fn key_asked(&mut self, ask: u64, heard: HeardKey, cx: &mut Context<Self>) {
-        let (keys, room) = (Keys(cx.host()), place_of(&heard.at));
-        let opened = async move {
-            let begun = frame::decode::<Begun>(&heard.begun);
-            let unread = || view::host::malformed(as_is!("no answer begins so").to_owned());
-            talk::heard_by(&keys, &room, begun.ok_or_else(unread)?).await
-        };
+        let opened = talk::heard_by(Keys(cx.host()), heard);
         cx.land(opened, move |_, opened: Result<Key, Error>, cx| {
             if let Err(refusal) = &opened {
                 cx.log_refused("the key of an answer being written", refusal);

@@ -8,12 +8,12 @@ use chat_sealed::{Beside, Direct, Ended, RoomSeal};
 pub(crate) use conversations_sealed::Entering;
 use conversations_sealed::Lost;
 use conversations_sealed::frame::NextPost;
+use conversations_sealed::talk::Waits;
 use identity_role::{Known, Nature};
 use mls_view::ready;
 use view::prelude::*;
 
 use crate::Chat;
-use crate::keys_awaited::KeysAwaited;
 use crate::member::{InApp, Rooms, Slot};
 use crate::talk::{Stood, Talk, stood};
 use crate::words;
@@ -31,7 +31,7 @@ pub(crate) struct Seals {
     // the direct rooms with an agent that answers there what is encrypted (`talk.rs`)
     pub(crate) talks: BTreeMap<String, Talk>,
     // the keys of those rooms that something shown is under and this device lacks
-    pub(crate) keys: KeysAwaited,
+    pub(crate) keys: Waits,
     // how the next post of each direct room leaves, as its conversation was last told
     pub(crate) next: BTreeMap<String, NextPost>,
     // the rooms whose posts wait for a key to go under

@@ -10,6 +10,8 @@ license.workspace = true
 document = ["conversations-contract/document"]
 
 [dependencies]
+# a person's encrypted post to an agent, from a client speaking only traits
+sealed-posts-trait = { path = "../../traits/sealed-posts" }
 # which of its ops are done in person, for whoever offers to agree ahead
 ahead-trait = { path = "../../traits/ahead" }
 notifier-trait = { path = "../../traits/notifier" }
