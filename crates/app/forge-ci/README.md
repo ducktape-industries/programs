@@ -185,7 +185,7 @@ Until it does, the check stays queued, and a merge that requires it waits. Repor
 
 forge-ci has no screen of its own. forge shows a change's checks on the change, so send whoever has to look at a red one the link of the change (forge's guide, `## Links`), with the line of the log that says why.
 
-- `duck://example-0a1b2c3d/@ducktape-industries/files/home/ducktape-industries/forge-ci/checks/bakery-site/26607f522099476177a45a8058a93108fba5a84d/tests/unit-1/log`: the log of one attempt, the path a check's `log` answers. It is long, so quote what counts beside it.
+- `duck://example-0a1b2c3d/@ducktape-industries/files/home/ducktape-industries/forge-ci/checks/bakery-site/26607f522099476177a45a8058a93108fba5a84d/tests/unit-418/log`: the log of one check, the path its `log` answers. It is long, so quote what counts beside it.
 - `duck://example-0a1b2c3d/@ducktape-industries/forge-ci/check/418` opens nothing. It is what a task awaits to wake once that attempt of the check ended.
 
 # Inside forge-ci
@@ -466,7 +466,7 @@ A checkout is the repository at `<repo>/` at the check's commit, with the branch
 beside it: a change's target, for its merge line's squash too, or a pushed branch's previous head. Each
 side reaches down to the two commits' merge base and no further. What a squash was built on is its
 parent, `HEAD^`: behind the front of a line that is the squash ahead, not the target's head. What the
-jobs it needs left is at `needs/<job>/<path>`. Its log is kept under `/home/<forge-ci's id>/checks/<repo>/<commit>/<file>/<job>-<attempt>`.
+jobs it needs left is at `needs/<job>/<path>`. Its log is kept under `/home/<forge-ci's id>/checks/<repo>/<commit>/<file>/<job>-<check>`, by the check's number: a job of a file runs more than once on one commit (the squash a merge line tested lands as that same commit), and files keeps only what was written last at a path. Read where it went from the check's `log`.
 
 A job's cache line is `<repo>/<file>/<job> <branch>`. A push to a protected branch (or the
 repository's head), a dispatch or trigger of a commit one holds, an announcement, and a merge line's squash into one

@@ -155,15 +155,7 @@ pub(crate) fn offer_of(
         steps: job.steps.clone(),
         env: job.env.clone(),
         inputs,
-        keep: format!(
-            "/home/{}/checks/{}/{}/{}/{}-{}",
-            ctx.env().program,
-            run.repo,
-            run.commit,
-            file_name(run),
-            job.id,
-            check.attempt
-        ),
+        keep: kept_at(ctx, run, check),
         outputs: job.outputs.clone(),
         cache: Cache {
             line: format!("{name} {}", cache.branch),
@@ -173,6 +165,18 @@ pub(crate) fn offer_of(
         first: Later(lines::a_merge_waits(ctx, run)?),
         with: Later(run.told_beside(&job.id).to_owned()),
     })
+}
+
+/// The folder a check's log and files are left in. It is named by the check's number, not its
+/// attempt: one commit runs a job of a file more than once (a merge line's squash lands as that
+/// same commit), and files keeps only what was written last at a path.
+fn kept_at(ctx: &QueryCtx, run: &RunRow, check: &CheckRow) -> String {
+    let program = &ctx.env().program;
+    let file = file_name(run);
+    format!(
+        "/home/{program}/checks/{}/{}/{file}/{}-{}",
+        run.repo, run.commit, check.job, check.id
+    )
 }
 
 fn file_name(run: &RunRow) -> &str {

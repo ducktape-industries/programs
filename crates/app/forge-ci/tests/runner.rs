@@ -72,8 +72,9 @@ fn a_job_that_names_no_account_is_offered_whole_to_the_program_ci_names() {
         env: vec![("LEVEL".into(), "2".into())],
         inputs: vec![checkout],
         keep: format!(
-            "/home/{}/checks/{REPO}/{commit}/ci/build-1",
-            forge_ci::PROGRAM
+            "/home/{}/checks/{REPO}/{commit}/ci/build-{}",
+            forge_ci::PROGRAM,
+            build.id
         ),
         outputs: Keep::Blobs {
             kind: Some("program".into()),

@@ -24,6 +24,20 @@ fn a_staged_squash_runs_the_required_jobs_alone_and_lands_when_they_pass() {
 }
 
 #[test]
+fn the_push_that_lands_a_squash_keeps_its_log_apart_from_the_merge_lines() {
+    let mut world = World::new();
+    let squash = world.staged_with(BUILD, &["ci.toml#build"]);
+    let in_line = world.offered(MAC.1).remove(0);
+
+    world.pass(in_line.check);
+
+    assert_eq!(world.head("main"), Some(squash.clone()));
+    let on_main = world.offered(MAC.1).remove(0);
+    assert_eq!(on_main.commit, squash);
+    assert_ne!(on_main.keep, in_line.keep);
+}
+
+#[test]
 fn a_change_that_leaves_its_line_ends_what_its_squash_still_runs() {
     let mut world = World::new();
     let staged = world.staged_with(ON_MERGE_ONLY, &["ci.toml#build", "ci.toml#lint"]);
