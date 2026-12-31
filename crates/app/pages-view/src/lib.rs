@@ -241,6 +241,8 @@ pub struct Pages {
     pub(crate) side_w: f32,
     #[serde(default)]
     pub(crate) comments_h: Option<f32>,
+    #[serde(default)]
+    pub(crate) presses_to_write: u64,
     /// Whether a link's card frames it, cut off at the card's edge.
     #[serde(skip)]
     pub(crate) in_a_card: bool,
@@ -327,6 +329,7 @@ impl Default for Pages {
             side: Side::None,
             side_w: 0.,
             comments_h: None,
+            presses_to_write: 0,
             in_a_card: false,
             framing_heard: false,
             card: Default::default(),

@@ -1,7 +1,7 @@
 //! What a page shows of the talk about it as a whole: under its title and on the button of Discussion.
 use std::cell::RefCell;
 
-use conversation::frame::{self, Given};
+use conversation::frame::{self, Given, ToWrite};
 use messaging_trait::{FirstLine, Gist, Principal};
 use resource_trait::before::Access;
 use resource_trait::{Posting, Readers};
@@ -106,15 +106,15 @@ impl Open {
         label.map(ToString::to_string).unwrap_or_default()
     }
 
-    fn opened_to_write(&self) -> bool {
-        match self.cx.node("pages-discussion-frame") {
-            view::wire::Node::Embed { given, .. } => {
-                frame::decode::<Given>(given)
-                    .expect("the frame is handed a given")
-                    .compose
-            }
+    fn pressed_to_write(&self) -> Option<u64> {
+        let given = match self.cx.node("pages-discussion-frame") {
+            view::wire::Node::Embed { given, .. } => frame::decode::<Given>(given),
             node => panic!("no frame: {node:?}"),
-        }
+        };
+        let ToWrite { press, at } = given.expect("the frame is handed a given").write?;
+        let page = pages::discussed::resource(PAGE);
+        assert_eq!(at, messaging_trait::Address::of(page));
+        Some(press)
     }
 }
 
@@ -133,7 +133,11 @@ fn a_page_people_talk_about_says_so_under_its_title_and_leads_to_the_talk() {
         for _ in 0..2 {
             open.presses(LINE);
             assert_eq!(open.side(), Side::Discussion, "a press never closes it");
-            assert!(!open.opened_to_write(), "it is there to be read first");
+            assert_eq!(
+                open.pressed_to_write(),
+                None,
+                "it is there to be read first"
+            );
         }
     }
 }
@@ -147,11 +151,14 @@ fn a_page_nobody_wrote_about_asks_for_a_word_and_opens_discussion_to_write_in() 
         assert!(!open.cx.has_text("0"), "{:?}", open.cx.texts());
         open.presses(LINE);
         assert_eq!(open.side(), Side::Discussion);
-        assert!(open.opened_to_write());
+        assert_eq!(open.pressed_to_write(), Some(1));
+        open.presses(LINE);
+        let again = open.pressed_to_write();
+        assert_eq!(again, Some(2), "each press raises the keyboard");
         for _ in 0..2 {
             open.presses(BUTTON);
         }
-        assert!(!open.opened_to_write(), "opened to be read");
+        assert_eq!(open.pressed_to_write(), None, "opened to be read");
     }
 }
 

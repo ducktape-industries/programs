@@ -308,7 +308,7 @@ fn own_words_open_discussion_to_write_in_and_say_whom_to_name() {
     assert_eq!(pages.read(|view| view.side), Side::Discussion);
     let asked = given(&cx);
     let intro = asked.intro.unwrap_or_default();
-    assert!(asked.compose & intro.contains("@ada"), "{intro}");
+    assert!(asked.write.is_some() & intro.contains("@ada"), "{intro}");
     for _ in 0..2 {
         cx.simulate_click("pages-discussion");
         cx.run_until_parked();

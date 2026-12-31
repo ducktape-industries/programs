@@ -145,11 +145,12 @@ and agents write together, and a `Home` page is made with the + beside Mine.
 ## The talk about the page as a whole
 
 What people write about a page and not about one block of it stands in Discussion, and one line under
-the title says that it is there (`src/talk_line.rs`, `src/ui/talk_line.rs`): the faces of who wrote last,
-how many messages and the newest cut to one line. A press opens Discussion. Where nobody has written,
-the line asks for a word instead and opens Discussion with the keyboard in its composer. The button of
-Discussion says the same number, so it is seen wherever the page is scrolled to. The number is of
-messages alone: Discussion also tells of every edit, and those would make it say nothing.
+the title says that it is there (`src/talk_line.rs`, `src/ui/talk_line.rs`): the faces of who wrote
+last, how many messages and the newest cut to one line. A press opens Discussion. Where nobody has
+written, the line asks for a word instead and opens Discussion with the keyboard in its composer,
+raised under a finger too, since that press is one to write (`Given::write`). The button of Discussion
+says the same number, so it is seen wherever the page is scrolled to. The number is of messages alone:
+Discussion also tells of every edit, and those would make it say nothing.
 
 All of it is one question, the `messaging` trait's `Gist`. It counts up to a hundred, so past that the
 page says `99+`. Somebody the reader blocks is counted and neither shown nor quoted, as with the

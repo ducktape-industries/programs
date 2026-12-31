@@ -54,10 +54,11 @@ impl Pages {
     }
 
     pub(crate) fn open_talk(&mut self, cx: &mut Context<Self>) {
-        let is_unsaid = self.messages() == Some(0);
-        let talk = &mut self.open_page.talk;
-        talk.cancel_jump();
-        talk.asks_for_words = is_unsaid;
+        self.open_page.talk.cancel_jump();
+        self.open_page.talk.asks_for_words = false;
+        if self.messages() == Some(0) {
+            self.pressed_to_write();
+        }
         self.side = Side::Discussion;
         cx.notify();
     }

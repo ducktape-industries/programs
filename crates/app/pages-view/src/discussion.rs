@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::rc::Rc;
 
+use conversation::frame::ToWrite;
 use mention_view::MentionChoice;
 use messaging_trait::{Address, Gist, Head, Message, PageRequest, Places};
 use pages_contract::{BlockId, Marked, PageId, Style, TITLE};
@@ -376,6 +377,19 @@ impl Pages {
         self.show_comments(block);
         let block = Some(block);
         self.open_page.talk.jump = Jump::To { block, seq };
+    }
+
+    pub(crate) fn pressed_to_write(&mut self) {
+        self.presses_to_write += 1;
+        self.open_page.talk.asks_for_words = true;
+    }
+
+    pub(crate) fn to_write(&self) -> Option<ToWrite> {
+        let page = self.doc.as_ref()?.page.id;
+        self.open_page.talk.asks_for_words.then(|| ToWrite {
+            press: self.presses_to_write,
+            at: pages_contract::discussed::block_address(page, TITLE),
+        })
     }
 
     pub(crate) fn discussion_asked(&mut self, asked: &view::FrameAsked, cx: &mut Context<Self>) {

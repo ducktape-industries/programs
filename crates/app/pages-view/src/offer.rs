@@ -139,6 +139,7 @@ impl Pages {
 
     pub(crate) fn ask_in_words(&mut self, cx: Cx) {
         self.open_page.offer.is_asked_in_words = true;
+        self.pressed_to_write();
         self.side = Side::Discussion;
         cx.notify();
     }
