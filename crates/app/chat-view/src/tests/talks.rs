@@ -25,6 +25,8 @@ use crate::answers::RoomAnswers;
 use crate::sealing::Entering;
 use crate::words;
 
+mod embedded;
+
 const KEEPS_KEYS: &str = "acme/keys";
 const RUNS_AGENTS: &str = "acme/agents";
 const AGENT: u64 = 8;

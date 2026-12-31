@@ -310,6 +310,14 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   encrypted too and no message offers a thread. `Unread`: nothing leaves an open place until the embedder knows,
   as nothing does before its first answer. One that answers nothing seals nothing of its own (`AsItStands`). So an
   embedder moves `Given::seal` whenever its answer is another.
+- `conversations.next_text` (`attach/handed_in.rs`): where the embedder sends what is written, the view asks it for a
+  text the person pressed for, such as a mail they have open in another program (conversations' README, A text for what
+  is written there). It asks once what was begun in that place before stands there (`Records::has_heard_of`), since a
+  draft that begins sooner hides that. The text joins the files of the draft as a picked file does, once it is known
+  how that post leaves, and only where it leaves encrypted: elsewhere the draft says why it was not attached. One of
+  the same thing takes the place of the one the draft still has (`Attaching::handed`, its link). One that is on the
+  draft never goes with a message that leaves open either, sent again or not: its reader takes it off. Either way the
+  view then asks for the one after it. An answer that is no text ends that until the reader goes to another place.
 - `Given { story: true, .. }`: the embedder's conversation is an agent's own work told to one reader
   (a quickchat), so its part is drawn as a story (`story.rs`). An agent at work stands at the
   timeline's end as the message it is about to write: its face with a ring round it, since when it

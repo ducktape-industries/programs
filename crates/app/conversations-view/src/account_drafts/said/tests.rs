@@ -47,6 +47,7 @@ fn file(name: &str) -> Attaching {
         photo: None,
         again: None,
         sealing: Default::default(),
+        handed: None,
         voice: None,
     }
 }

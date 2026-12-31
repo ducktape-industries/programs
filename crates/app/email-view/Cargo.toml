@@ -16,6 +16,8 @@ doctest = false
 
 [dependencies]
 abi.workspace = true
+# the agents a mail may be shown to
+agents-trait = { path = "../../traits/agents" }
 # what a letter hashes to
 borsh.workspace = true
 # the sealed conversation that older keys of a mailbox were posted in
@@ -48,6 +50,8 @@ policy-view = { path = "../../sdk/policy-view" }
 prose = { path = "../../lib/prose" }
 # what "Encryption details" shows of a mail
 proof-view = { path = "../../sdk/proof-view" }
+# the conversation of a reader and the agent a mail is shown to
+rooms-trait = { path = "../../traits/rooms" }
 serde.workspace = true
 # a letter not sent yet, as its record on this device holds it
 serde_json.workspace = true

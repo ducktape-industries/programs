@@ -180,6 +180,7 @@ impl Conversation {
         self.seat_drafts(cx);
         self.settle_shown_edit(cx);
         self.settle_kept_drafts(cx);
+        self.settle_handed_in(cx);
         self.settle_keyboard(window, cx);
         self.settle_gates(cx);
         self.settle_away(cx);

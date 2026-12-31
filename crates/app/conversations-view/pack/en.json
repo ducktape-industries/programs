@@ -128,6 +128,7 @@
     "in_input_out_output": "In {input, number} / Out {output, number}",
     "inbox": "inbox",
     "is_answering": "is answering",
+    "it_wasnt_attached_as_not_encrypted": "It wasn't attached, because this conversation isn't encrypted.",
     "joined_channel": "joined the channel",
     "joined_channel_added_by_by": "joined the channel, added by {by}",
     "kept_draft_does_not_open": "the kept draft does not open",

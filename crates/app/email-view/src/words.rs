@@ -165,6 +165,46 @@ pub(crate) fn address_on(domain: &str) -> String {
     format!("support@{domain}")
 }
 
+pub(crate) fn show_to(who: &str) -> String {
+    say!(show_to_who, who)
+}
+
+pub(crate) fn picks_another_than(who: &str) -> String {
+    say!(pick_another_agent_than, who)
+}
+
+pub(crate) fn newest_of(count: usize) -> String {
+    say!(count_mails_newest_first, count)
+}
+
+pub(crate) fn subject_line(subject: &str) -> String {
+    say!(subject_is, subject)
+}
+
+pub(crate) fn came_to(address: &str) -> String {
+    say!(mailbox_is, address)
+}
+
+pub(crate) fn from_line(who: &str) -> String {
+    say!(from_is, who)
+}
+
+pub(crate) fn to_line(who: &str) -> String {
+    say!(to_is, who)
+}
+
+pub(crate) fn copied_line(who: &str) -> String {
+    say!(cc_is, who)
+}
+
+pub(crate) fn date_line(when: &str) -> String {
+    say!(date_is, when)
+}
+
+pub(crate) fn files_left_out(files: &str) -> String {
+    say!(files_came_with_it, files)
+}
+
 pub(crate) fn sends_from(address: &str) -> String {
     say!(it_sends_from_address, address)
 }

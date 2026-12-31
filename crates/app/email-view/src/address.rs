@@ -12,7 +12,7 @@ use view::{Div, Stateful};
 
 use crate::people::{For, control};
 use crate::route::Route;
-use crate::ui::{Cx, Look, coming, framed, icon_button, is_by_keys, quiet, refused};
+use crate::ui::{Cx, Look, Sees, coming, framed, icon_button, is_by_keys, quiet, refused};
 use crate::{Email, apps, send, words};
 
 const TAKE_OFF: &str = "email-take-off";
@@ -224,8 +224,12 @@ pub(crate) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
 /// The head of a page of an address's details, where a list stands beside it.
 pub(crate) fn head(title: impl Into<SharedString>, look: &Look, cx: Cx) -> Div {
     let Look { ladder, theme, .. } = look;
+    const SEES: Sees = Sees {
+        list: false,
+        talk: false,
+    };
     let back = cx
-        .listener(|view: &mut Email, _: &ClickEvent, window, cx| view.step_back(false, window, cx));
+        .listener(|view: &mut Email, _: &ClickEvent, window, cx| view.step_back(SEES, window, cx));
     div()
         .flex_none()
         .flex()

@@ -1,6 +1,7 @@
 //! The open room: its header, notices, filter chips and joining's strip over the conversation
 //! conversations-view draws in an embed, the strip under it (rules, archived), and search results while
-//! a search stands.
+//! a search stands. Under a title its embedder draws it has no header, and keeps of it how the
+//! conversation is sealed and why an agent doesn't answer.
 
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -46,22 +47,24 @@ pub fn render(
     let joining = joining.map(|strip| div().px(design::space::BLOCK).child(strip));
     let is_room = crate::place::is_room(&room.id);
     let place_in_chat_s_pane = !is_room && !chat.framed;
-    pane.when(is_room, |pane| {
-        pane.child(header(chat, room, cx, theme, ladder))
-    })
-    .when(place_in_chat_s_pane, |pane| {
-        pane.child(place_header(chat, room, theme, ladder))
-    })
-    .children(session_unread(chat, theme))
-    .children(super::widget::pinned(chat, cx, theme, ladder))
-    .children(
-        super::filters::chips(chat, cx, theme, ladder).filter(|_| chat.search.query.is_empty()),
-    )
-    .children(settings_started_again(chat, cx, theme, ladder))
-    .children(notice(chat, cx, theme, ladder))
-    .children(joining)
-    .children(body)
-    .children(strip(chat, cx, theme, ladder))
+    let pane = match (chat.titled, is_room) {
+        (false, true) => pane.child(header(chat, room, cx, theme, ladder)),
+        (false, false) if place_in_chat_s_pane => {
+            pane.child(place_header(chat, room, theme, ladder))
+        }
+        (true, true) => pane.children(under_its_title(chat, room, cx, theme, ladder)),
+        (_, false) => pane,
+    };
+    pane.children(session_unread(chat, theme))
+        .children(super::widget::pinned(chat, cx, theme, ladder))
+        .children(
+            super::filters::chips(chat, cx, theme, ladder).filter(|_| chat.search.query.is_empty()),
+        )
+        .children(settings_started_again(chat, cx, theme, ladder))
+        .children(notice(chat, cx, theme, ladder))
+        .children(joining)
+        .children(body)
+        .children(strip(chat, cx, theme, ladder))
 }
 
 /// The conversation of room `id` (its thread under `root`), as conversations-view draws it.
@@ -296,25 +299,7 @@ fn header(
     if drops_rooms {
         title = title.children(rooms_board::unread(chat, cx, theme, ladder));
     }
-    let is_said = chat
-        .talk()
-        .is_some_and(|talk| talk.stands.stopped.is_some());
-    let unanswered = chat
-        .my_account()
-        .and_then(|me| crate::names::dm_peer_of(me, &room.id))
-        .map(chat_contract::Principal::Account)
-        .and_then(|peer| {
-            let name = chat.names().member(&peer);
-            let why = chat.unanswered(&peer).filter(|_| !is_said)?;
-            Some(say!(name_answers_why_messages_here, name, why))
-        })
-        .map(|line| {
-            div()
-                .id("chat-room-unanswered")
-                .text_type(design::text::SECONDARY)
-                .text_color(theme.muted)
-                .child(line)
-        });
+    let unanswered = unanswered(chat, room, theme);
     let seal_line = super::seal::line(chat, cx, theme, ladder);
     let huddle_line = chat.huddle(None).map(|live| {
         div()
@@ -370,6 +355,38 @@ fn header(
         false => header,
     };
     header.child(design::section_bar(named, buttons))
+}
+
+/// Why the agent a direct room is with answers nothing there, where the line of its seal doesn't say it.
+fn unanswered(chat: &Chat, room: &Room, theme: &Theme) -> Option<Stateful<Div>> {
+    let is_said = chat
+        .talk()
+        .is_some_and(|talk| talk.stands.stopped.is_some());
+    let me = chat.my_account().filter(|_| !is_said)?;
+    let peer = chat_contract::Principal::Account(crate::names::dm_peer_of(me, &room.id)?);
+    let name = chat.names().member(&peer);
+    let why = chat.unanswered(&peer)?;
+    let line = say!(name_answers_why_messages_here, name, why);
+    let line = div()
+        .id("chat-room-unanswered")
+        .text_type(design::text::SECONDARY)
+        .text_color(theme.muted)
+        .child(line);
+    Some(line)
+}
+
+fn under_its_title(
+    chat: &Chat,
+    room: &Room,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl Iterator<Item = AnyElement> + use<> {
+    let unanswered = unanswered(chat, room, theme)
+        .map(|line| line.px(design::space::BLOCK).pt(design::space::SM));
+    let sealed = super::seal::band(chat, cx, theme, ladder);
+    let lines = unanswered.into_iter().chain(sealed);
+    lines.map(IntoElement::into_any_element)
 }
 
 fn place_header(chat: &Chat, room: &Room, theme: &Theme, ladder: &Ladder) -> impl IntoElement {

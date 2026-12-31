@@ -13,7 +13,7 @@ use conversation::frame::{
 };
 use conversations_sealed::frame::{HEARD_KEY, HeardKey, NEXT_POST, NextPostAsk};
 use messaging_trait::Address;
-use view::methods::{FrameAnswer, FrameAnswering};
+use view::methods::{FrameAnswer, FrameAnswering, FrameAsk, FrameAsking};
 use view::prelude::*;
 use view::{Div, Stateful, relative};
 
@@ -434,13 +434,29 @@ impl Chat {
                 self.post_asked(ask, post, cx);
                 None
             }),
-            _ => None,
+            _ => {
+                self.embedder_asked(ask, asked, cx);
+                Some(None)
+            }
         };
         match read {
             Some(Some(answered)) => answer(host, ask, answered, cx),
             Some(None) => {}
             None => answer(host, ask, Vec::new(), cx),
         }
+    }
+
+    /// An ask that is none of chat's goes to whoever embeds chat, whose answer is the frame's, whenever it
+    /// comes: that view may have something for a conversation it opened here. In a pane nobody hears it.
+    fn embedder_asked(&self, ask: u64, asked: &view::FrameAsked, cx: &mut Context<Self>) {
+        let asked = cx.host().ask::<FrameAsk>(FrameAsking {
+            kind: asked.kind.clone(),
+            body: asked.body.clone(),
+        });
+        cx.land(asked, move |_, answered, cx| {
+            answer(cx.host(), ask, answered.unwrap_or_default(), cx);
+        })
+        .detach();
     }
 
     fn thread_followed(&mut self, told: ThreadFollowed, cx: &mut Context<Self>) {

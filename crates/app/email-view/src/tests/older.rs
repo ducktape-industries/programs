@@ -56,7 +56,7 @@ async fn made_a_key(host: prelude::Host, me: u64, key: Vec<u8>) -> Result<(), Er
     }
 }
 
-fn read_before(net: &Network, member: &KeptMember) -> FakeHost {
+pub(super) fn read_before(net: &Network, member: &KeptMember) -> FakeHost {
     let (me, address) = (net.me(), ADDRESS.to_owned());
     let readers = vec![me];
     net.submit(me, PROGRAM, &Op::Open { address, readers })

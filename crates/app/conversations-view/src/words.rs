@@ -698,6 +698,8 @@ pub(crate) const HANDED_UNSENT: Words = crate::sentences::this_message_wasnt_sen
 pub(crate) const SEALED_UNHEARD: Words = crate::sentences::this_conversation_is_sealed_and;
 pub(crate) const NOT_SEALED_NOW: Words = crate::sentences::this_conversation_isnt_sealed_now;
 pub(crate) const SEAL_UNREAD: Words = crate::sentences::couldnt_check_whether_this_conversation;
+pub(crate) const NOT_SEALED_NOT_ATTACHED: Words =
+    crate::sentences::it_wasnt_attached_as_not_encrypted;
 pub(crate) const SEALED_NO_EDIT: Words = crate::sentences::sealed_messages_cant_be_edited;
 
 pub(crate) fn joined(by: Option<&str>) -> String {

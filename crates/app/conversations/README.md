@@ -1807,6 +1807,31 @@ markdown out of the words, since only the embedder knows how they were written. 
 a field or variant is only ever appended, never moved or removed, and each side reads a body with
 `frame::decode`, which takes the prefix it knows and leaves what a newer side added.
 
+### A text for what is written there
+
+A view that sends what is written in the conversation it embeds may have a text of its own for it, such as the mail its
+reader pressed to show an agent. conversations-view asks for one with `host.frame_ask`, under the kind
+`conversations.next_text`, and a view that embeds such a view hands the ask on to its own embedder, as chat does. An
+embedder answers once a person pressed for a text, however long after, or with no bytes where none is to come, and then
+it isn't asked again. The text joins the files of the draft, beside what was begun there before, or the draft says that
+it goes nowhere because the conversation isn't encrypted. Nothing goes out before a person sends it.
+
+In borsh a text is its length as a little-endian `u32` and its UTF-8, a list its length and its items, and an option a
+byte, 0 or 1, and what it holds:
+
+- The ask: `at`, the address of what is written (`resource`: `program`, `kind`, `id`; then `anchor`, a list), and
+  `after`, an option: the `id` of the text that ended here last, attached or refused. In the direct room `dm-2-5` of
+  `acme/rooms`, after `a1`:
+  `0a00000061636d652f726f6f6d7304000000726f6f6d06000000646d2d322d350000000001020000006131`
+- The answer: `id`, `of`, the link of what the text is of, `name` and `text`. `a2`,
+  `duck://harborlight-fafd4f3a/@acme/mail/1/8`, `Invoice.txt`, `Is it paid?`:
+  `0200000061322a0000006475636b3a2f2f686172626f726c696768742d66616664346633612f4061636d652f6d61696c2f312f380b000000496e766f6963652e7478740b000000497320697420706169643f`
+
+Each press gets an `id` of its own, as `host.random` draws one: a text is attached once for each. Where the draft still
+has a text of the same `of`, the new one takes its place. Hand a text again until an ask names it in `after`, since a
+view that starts over asks again. Answer for the conversation you opened and no other its reader went on to there. And
+end an ask you hold, with no bytes, once that conversation leaves your screen: the app keeps its view until then.
+
 ## Link previews
 
 `LinkPreviews { paths, page }` returns `LinkPreviews(PageResponse<(Vec<String>, Option<String>)>)`,

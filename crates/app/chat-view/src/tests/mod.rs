@@ -307,6 +307,8 @@ pub(crate) fn configure(cx: &mut TestAppContext) {
     quiet_methods(cx);
     cx.host().handle::<view::methods::FrameAnswer>(|_| Ok(()));
     cx.host()
+        .refuse::<view::methods::FrameAsk>("unheard", "no view embeds this one");
+    cx.host()
         .refuse::<view::methods::NamedQuery>("unsupported", "No preview query");
     answer_both(&cx.host(), |query| Ok(chat_reply(query)));
     cx.host()

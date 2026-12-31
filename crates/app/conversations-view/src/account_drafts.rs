@@ -305,6 +305,7 @@ impl Attaching {
             voice: self.voice.clone(),
             again: self.again.clone(),
             sealing: self.sealing.clone(),
+            handed: self.handed.clone(),
         })
     }
 }

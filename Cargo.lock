@@ -4746,6 +4746,7 @@ name = "email-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "agents-trait",
  "awaits-role",
  "borsh",
  "conversations",
@@ -4776,6 +4777,7 @@ dependencies = [
  "proof-view",
  "prose",
  "rig",
+ "rooms-trait",
  "scheduler",
  "sentences",
  "serde",

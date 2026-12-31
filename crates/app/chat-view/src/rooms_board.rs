@@ -211,7 +211,7 @@ impl Chat {
     pub(crate) fn drops_rooms(&self, cx: &App) -> bool {
         let room = self.room.as_ref().filter(|_| !self.inbox_open);
         let shows_a_room = room.is_some_and(|room| crate::place::is_room(&room.id));
-        let is_a_window = !self.framed & !self.inline & !cx.touch();
+        let is_a_window = !self.framed & !self.inline & !self.titled & !cx.touch();
         shows_a_room & is_a_window && self.draws_full_width(cx)
     }
 

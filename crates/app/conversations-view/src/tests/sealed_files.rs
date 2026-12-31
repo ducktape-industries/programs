@@ -22,10 +22,13 @@ use super::staged_pictures::{chips, under};
 use super::voices::{Kept, labelled};
 use super::*;
 use crate::attach::Incoming;
+use crate::attach::handed_in::NEXT_TEXT;
 use crate::composer::Target;
 use crate::composer::attachments::Sealing;
 use crate::delivery::Stage;
 use crate::voice::Voice;
+
+mod handed_in;
 
 const DRAWN: [u8; 32] = [7; 32];
 const CHUNK: [u8; 32] = [9; 32];
@@ -64,7 +67,7 @@ fn tape() -> Attachment {
 fn embeds(cx: &TestAppContext, handed: &Handed, next: &Next) {
     let (handed, next) = (handed.clone(), next.clone());
     cx.host()
-        .handle::<FrameAsk>(move |asking| match asking.kind.as_str() {
+        .handle_or_hold::<FrameAsk>(move |asking| match asking.kind.as_str() {
             SEALED_OPEN => {
                 let open: SealedOpen = borsh::from_slice(&asking.body).expect("an open decodes");
                 let says = || Some(vec![Block::Attachment(tape())]);
@@ -72,15 +75,16 @@ fn embeds(cx: &TestAppContext, handed: &Handed, next: &Next) {
                     rows: open.seqs.iter().map(|seq| (*seq, says())).collect(),
                     files: Later(vec![posted_before()]),
                 };
-                Ok(borsh::to_vec(&opened).expect("rows encode"))
+                Some(Ok(borsh::to_vec(&opened).expect("rows encode")))
             }
             POST => {
                 let post = borsh::from_slice(&asking.body).expect("a post decodes");
                 handed.borrow_mut().push(post);
-                Ok(borsh::to_vec(&Posted::Taken).expect("an answer encodes"))
+                Some(Ok(borsh::to_vec(&Posted::Taken).expect("an answer encodes")))
             }
-            NEXT_POST => Ok(borsh::to_vec(&next.get()).expect("an answer encodes")),
-            _ => Err(view::host::Error::new("unsupported", "not asked here")),
+            NEXT_POST => Some(Ok(borsh::to_vec(&next.get()).expect("an answer encodes"))),
+            NEXT_TEXT => None,
+            _ => Some(Err(view::host::Error::new("unsupported", "not asked here"))),
         });
 }
 

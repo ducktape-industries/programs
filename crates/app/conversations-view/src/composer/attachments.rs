@@ -146,6 +146,10 @@ pub struct Attaching {
     pub again: Option<Attachment>,
     #[serde(default)]
     pub sealing: Sealing,
+    /// The link of what it is a text of, where whoever embeds this view handed it in: that is told to those
+    /// its message is sealed for, or to nobody.
+    #[serde(default)]
+    pub handed: Option<String>,
 }
 
 /// How much of each picture was up when it was last drawn.
@@ -263,6 +267,11 @@ impl Attaching {
         if has_set_out {
             return None;
         }
+        if self.handed.is_some() & !is_sealed {
+            let why = crate::words::NOT_SEALED_NOT_ATTACHED.to_owned();
+            self.open = Some(Upload::Failed(why));
+            return None;
+        }
         let device = self.file.map(Source::Device);
         if is_sealed {
             if self.upload != Upload::Here {
@@ -310,7 +319,7 @@ impl Attaching {
     /// bytes are all up is kept and let go of, since nothing else takes them off the network.
     pub(crate) fn copy_can_stop(&self) -> bool {
         let is_going = matches!(self.upload, Upload::Putting { .. }) && self.goes_sealed();
-        is_going && self.progress().is_some_and(|(sent, all)| sent < all)
+        is_going && self.handed.is_none() && self.progress().is_some_and(|(sent, all)| sent < all)
     }
 
     /// The locked copy nobody needs once the file lies open where its message names it.
@@ -438,25 +447,33 @@ impl Draft {
     // `picked` among the draft's files, named apart from the others; its id, the host's handle and
     // its size
     pub fn attach(&mut self, picked: Picked, voice: Option<Voice>) -> (u64, u64, u64) {
-        let name = self.name_for(&picked.name);
+        let attached = self.attach_unheld(picked.name, picked.size);
+        attached.file = Some(picked.file);
+        attached.voice = voice;
+        (attached.id, picked.file, picked.size)
+    }
+
+    // the same of a file the host holds none of the bytes of
+    pub(crate) fn attach_unheld(&mut self, original: String, size: u64) -> &mut Attaching {
+        let name = self.name_for(&original);
         self.attached += 1;
-        self.attachments.push(Attaching {
+        self.attachments.push_mut(Attaching {
             id: self.attached,
             content_type: view::file_preview::content_type(&name).to_owned(),
             name,
-            original: picked.name,
-            size: picked.size,
+            original,
+            size,
             upload: Upload::Here,
             open: None,
-            file: Some(picked.file),
+            file: None,
             sent: false,
             stopped: None,
-            voice,
+            voice: None,
             photo: None,
             again: None,
             sealing: Sealing::No,
-        });
-        (self.attached, picked.file, picked.size)
+            handed: None,
+        })
     }
 
     // a file a message has, among the draft's as one of its own: its chunks are up already, so
@@ -485,6 +502,7 @@ impl Draft {
             photo: None,
             again: Some(file),
             sealing: sealed.map_or(Sealing::No, |file| Sealing::Done(file.into())),
+            handed: None,
         });
     }
 

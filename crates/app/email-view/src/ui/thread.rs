@@ -73,7 +73,8 @@ pub(super) fn controls(view: &Email, look: &Look, cx: Cx) -> Vec<AnyElement> {
     };
     let delete = icon_button("email-delete", "trash", say!(delete), look, delete);
     let delete = delete.into_any_element();
-    vec![archive, delete]
+    let show = super::show::control(view, look, cx);
+    show.into_iter().chain([archive, delete]).collect()
 }
 
 pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
@@ -95,7 +96,7 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         );
         return unread.into_any_element();
     }
-    let may_open_yet = !talk.is_open() && view.key_is_coming(talk.mailbox);
+    let may_open_yet = view.may_open_yet(&talk);
     let Some(held) = talk.held.ready().filter(|_| !may_open_yet) else {
         let thread = coming("email-thread-reading", look).names(Lead::Nothing, 1);
         let thread = thread.names(Lead::Face, 1).said(ROWS);
@@ -161,13 +162,18 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
 }
 
 /// The address the open mail came to, which leads to who reads it.
-fn address_of(view: &Email, look: &Look, cx: Cx) -> Option<Stateful<Div>> {
+fn address_of(view: &Email, look: &Look, cx: Cx) -> Option<AnyElement> {
     let Look { ladder, theme, .. } = look;
     let at = view.at()?;
     let mailbox = at.id;
     let details = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
         view.go(Route::People(mailbox), cx);
     });
+    let said = design::heard([at.address.clone(), say!(address_details).to_owned()]);
+    if !look.head_has_room {
+        let icon = icon_button("email-thread-address", "users", said, look, details);
+        return Some(icon.into_any_element());
+    }
     let address = div()
         .min_w_0()
         .truncate()
@@ -176,10 +182,7 @@ fn address_of(view: &Email, look: &Look, cx: Cx) -> Option<Stateful<Div>> {
     let row = div()
         .id("email-thread-address")
         .role(Role::Button)
-        .aria_label(design::heard([
-            at.address.clone(),
-            say!(address_details).to_owned(),
-        ]))
+        .aria_label(said)
         .focusable()
         .on_click(details)
         .flex_shrink(1.)
@@ -191,7 +194,7 @@ fn address_of(view: &Email, look: &Look, cx: Cx) -> Option<Stateful<Div>> {
         .text_color(theme.muted)
         .child(design::icon("users", ladder.icon_row).flex_none())
         .child(address);
-    Some(design::pressed(row, ladder))
+    Some(design::pressed(row, ladder).into_any_element())
 }
 
 fn delete_ask(view: &Email, entity: &Entity<Talk>, look: &Look, cx: Cx) -> Div {

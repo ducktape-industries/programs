@@ -1,6 +1,7 @@
 //! A room (Expo `app/(tabs)/chat/[channel]/index.tsx`, boards 20-22): its title row (a channel's
 //! `#name` over its members and policy, a direct room's person), whose info button opens the room's
-//! details; under it the room's notice and the conversation conversations-view draws in an embed.
+//! details; under it the room's notice and the conversation conversations-view draws in an embed. Under
+//! a title its embedder draws it has no title row.
 use view::prelude::*;
 
 use super::parts;
@@ -64,6 +65,11 @@ pub(super) fn screen(
         .child(place)
         .into_any_element();
     }
+    let held = under_the_title(chat, frame, cx, theme, ladder);
+    if chat.titled {
+        let room = div().id("chat-room-page").size_full().flex().flex_col();
+        return room.children(held).into_any_element();
+    }
     let page = design::page(
         "chat-room-page",
         chat.room_name(&room.id),
@@ -91,6 +97,16 @@ pub(super) fn screen(
             None => page,
         },
     };
+    page.children(held).into_any_element()
+}
+
+fn under_the_title(
+    chat: &Chat,
+    frame: AnyElement,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
     let live = chat.huddle(None).map(|live| {
         div()
             .id("chat-room-huddle-live")
@@ -123,12 +139,14 @@ pub(super) fn screen(
         .chain(joining);
     let over = parts::band("chat-room-over", over, ladder);
     let under = crate::ui::room::strip(chat, cx, theme, ladder);
-    page.children(over)
-        .children(parts::settings_started_again(chat, cx, theme, ladder))
-        .children(parts::room_notice(chat, cx, theme, ladder))
-        .child(frame)
-        .children(parts::band("chat-room-under", under, ladder))
-        .into_any_element()
+    let started_again = parts::settings_started_again(chat, cx, theme, ladder);
+    let notice = parts::room_notice(chat, cx, theme, ladder);
+    let said = started_again.into_iter().chain(notice);
+    let mut held = over;
+    held.extend(said.map(IntoElement::into_any_element));
+    held.push(frame);
+    held.extend(parts::band("chat-room-under", under, ladder));
+    held
 }
 
 fn caption(chat: &Chat, room: &Room) -> Option<String> {

@@ -81,6 +81,12 @@ impl Records {
         self.reading.contains_key(label)
     }
 
+    /// Whether what was begun in `place` before stands here, or was refused: what is put on its draft
+    /// sooner would hide that.
+    pub(crate) fn has_heard_of(&self, place: &str) -> bool {
+        (self.open.as_deref() == Some(place)) & !self.reads(place)
+    }
+
     /// Whether another pane has the draft at `key` in hand, so what it says is that one's to tell.
     pub(crate) fn is_elsewhere(&self, key: &str) -> bool {
         let mut records = self.elsewhere.values();
@@ -411,7 +417,8 @@ impl Conversation {
             let kept = match read {
                 Ok(kept) => kept,
                 Err(refusal) => {
-                    return cx.log_refused("the kept drafts of a conversation", &refusal);
+                    cx.log_refused("the kept drafts of a conversation", &refusal);
+                    return chat.settle_handed_in(cx);
                 }
             };
             let is_listed = |label: &String| kept.iter().any(|(listed, _)| listed == label);
@@ -435,6 +442,7 @@ impl Conversation {
                 chat.goes_on(cx);
             }
             chat.settle_kept_drafts(cx);
+            chat.settle_handed_in(cx);
         });
         self.records.reading.insert(of, read);
     }

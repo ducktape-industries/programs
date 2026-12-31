@@ -328,6 +328,16 @@ frame sends:
   comes. Chat keeps it with that thread (`Room::thread_followed`) until another stands there or none,
   and hands the room's frame its root (`Given { followed_beside }`), which then lights no dot for it.
 
+## Chat in another program's screen
+A view that shows a room beside a thing of its own, as Email does beside a mail, embeds chat and hands it
+`view::Given { titled }` where it draws the room's name. Chat then draws no title on either design and keeps what
+stands under one: how the room is encrypted, with who can read it, and why its agent doesn't answer.
+
+An ask of the room's frame that chat has no answer for goes to that view as it is, and what it answers, whenever that
+comes, is the frame's answer (`Chat::embedder_asked`): so a view may have something for the conversation it opened that
+chat knows nothing of, as Email has the mail its reader shows an agent (conversations' README, A text for what is
+written there). In a pane of its own nobody hears such an ask, and the frame is answered with nothing.
+
 ## Channel description and agent instructions
 Channel details show Description separately from Agent instructions on desktop and phone,
 even when empty. Readers see both values. Whoever the existing channel policy admits sees each

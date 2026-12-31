@@ -4,6 +4,7 @@
 mod apps;
 mod devices;
 mod older;
+mod shown;
 
 use crate::Email;
 use crate::notifier::OlderKeys;
@@ -164,6 +165,8 @@ fn starts<N: Notifier>(
 
 struct Desk {
     net: Network,
+    /// The network's id as the app says it.
+    chain: String,
     unseen: Unseen,
     cx: TestAppContext,
     route: StreamSender<HostRoute>,
@@ -216,6 +219,7 @@ impl Desk {
         unseen.keys.answers(&host, PROGRAM);
         Desk {
             unseen,
+            chain: net.chain_id(),
             net,
             cx,
             route,
@@ -270,7 +274,7 @@ impl Desk {
         let visible = host.stream::<HostVisible>();
         opens(&mut self.cx);
         self.settles();
-        session.send(session_of(&self.net));
+        session.send(self.session());
         visible.send(true);
         self.settles();
     }
@@ -350,11 +354,17 @@ impl Desk {
 
     /// The same person on another network, with the page they were on still up.
     fn moves_to(&mut self, chain: &str) {
-        self.cx.host().stream::<HostSession>().send(Session {
-            chain_id: chain.to_owned(),
-            ..self.net.session()
-        });
+        self.chain = chain.to_owned();
+        let session = self.session();
+        self.cx.host().stream::<HostSession>().send(session);
         self.cx.run_until_parked();
+    }
+
+    fn session(&self) -> Session {
+        Session {
+            chain_id: self.chain.clone(),
+            ..self.net.session()
+        }
     }
 
     /// The addresses of the pane, in the order they stand.
@@ -553,6 +563,10 @@ fn signed(net: &Network, said: Said) -> Op {
 }
 
 fn comes_to(net: &Network, address: &str, id: u8, raw: &str) {
+    comes_at(net, address, id, raw, Place::default());
+}
+
+fn comes_at(net: &Network, address: &str, id: u8, raw: &str, place: Place) {
     let address = address.to_owned();
     let taker = Query::Takes {
         address: address.clone(),
@@ -585,7 +599,7 @@ fn comes_to(net: &Network, address: &str, id: u8, raw: &str) {
     let came = Said::CameTo {
         address,
         sealed: made.sealed,
-        place: Place::default(),
+        place,
     };
     says(net, came);
 }

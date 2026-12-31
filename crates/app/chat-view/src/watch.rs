@@ -34,9 +34,10 @@ impl Chat {
         .detach();
         cx.follow_framing(|chat, framing, cx| match framing {
             Ok(framing) => {
-                let inline = view::Given::of(&framing.given).inline;
-                if chat.inline != inline || !chat.framing_heard {
-                    chat.inline = inline;
+                let view::Given { inline, titled, .. } = view::Given::of(&framing.given);
+                let is_as_it_was = (chat.inline, chat.titled) == (inline, titled);
+                if !is_as_it_was || !chat.framing_heard {
+                    (chat.inline, chat.titled) = (inline, titled);
                     chat.framing_heard = true;
                     cx.notify();
                 }

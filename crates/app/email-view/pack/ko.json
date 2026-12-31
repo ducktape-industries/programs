@@ -107,6 +107,10 @@
     "Cancel",
     "취소"
   ],
+  "cc_is": [
+    "Cc: {who}",
+    "참조: {who}"
+  ],
   "change": [
     "Change",
     "바꾸기"
@@ -122,6 +126,10 @@
   "close_and_delete_all_mail": [
     "Close and delete all mail",
     "주소 닫고 메일 모두 삭제"
+  ],
+  "close_conversation": [
+    "Close conversation",
+    "대화 닫기"
   ],
   "close_inboxes": [
     "Close inboxes",
@@ -151,9 +159,17 @@
     "Copy text",
     "텍스트 복사"
   ],
+  "count_mails_newest_first": [
+    "{count} mails, the newest first",
+    "메일 {count}통, 최신 메일부터"
+  ],
   "count_unread": [
     "{count} unread",
     "읽지 않은 메일 {count}"
+  ],
+  "date_is": [
+    "Date: {when}",
+    "날짜: {when}"
   ],
   "delete": [
     "Delete",
@@ -166,6 +182,10 @@
   "draft": [
     "Draft",
     "작성 중"
+  ],
+  "each_mail_stands_indented": [
+    "What a mail says is indented under its sender.",
+    "메일 내용은 보낸 사람 아래에 들여 썼습니다."
   ],
   "email": [
     "Email",
@@ -199,9 +219,17 @@
     "Everyone loses all the mail at this address, and this can't be undone. New mail to it opens it again, empty.",
     "이 주소의 메일이 모든 사람의 메일함에서 삭제됩니다. 되돌릴 수 없습니다. 새 메일이 오면 기존 메일이 없는 상태로 주소가 다시 열립니다."
   ],
+  "files_came_with_it": [
+    "Files that came with it, not attached here: {files}",
+    "함께 온 파일(여기에는 없음): {files}"
+  ],
   "find_address": [
     "Find an address",
     "주소 찾기"
+  ],
+  "find_agent": [
+    "Find an agent",
+    "에이전트 찾기"
   ],
   "format": [
     "Format",
@@ -210,6 +238,10 @@
   "from": [
     "From",
     "보내는 주소"
+  ],
+  "from_is": [
+    "From: {who}",
+    "보낸 사람: {who}"
   ],
   "from_then_on_who_says": [
     "From then on {who} says who reads this address, and can hand it on or close it. You can't take it back, but whoever approves changes in this network can.",
@@ -266,6 +298,10 @@
   "it_opens_here_with_everything": [
     "It opens here, with everything that was answered.",
     "선택한 메일과 주고받은 답장이 함께 표시됩니다."
+  ],
+  "it_quotes": [
+    "It quotes:",
+    "인용한 내용:"
   ],
   "it_sends_from_address": [
     "Sends from {address}",
@@ -334,6 +370,10 @@
   "mail_you_are_answering_is": [
     "The mail you are answering is still opening.",
     "답장할 메일을 아직 여는 중입니다."
+  ],
+  "mailbox_is": [
+    "Mailbox: {address}",
+    "받은 주소: {address}"
   ],
   "making_this_addresss_lock": [
     "Making this address's lock",
@@ -463,6 +503,10 @@
     "The people who own this network add an address and say who reads it.",
     "이 네트워크의 소유자가 주소를 추가하고 읽기 권한을 설정합니다."
   ],
+  "pick_another_agent_than": [
+    "Pick another agent than {who}",
+    "{who} 말고 다른 에이전트 고르기"
+  ],
   "pick_another_inbox_than": [
     "{list}, pick another inbox",
     "{list}, 다른 받은편지함 고르기"
@@ -506,6 +550,10 @@
   "reading_older_mail": [
     "Reading older mail",
     "지난 메일을 불러오는 중"
+  ],
+  "rest_of_thread_left_out": [
+    "The rest is left out: an agent reads no more than this of one file.",
+    "나머지는 뺐습니다. 에이전트가 파일 하나에서 읽는 길이는 여기까지입니다."
   ],
   "room_for_size_more": [
     "Room for {size} more",
@@ -571,6 +619,14 @@
     "Sent today",
     "오늘 보낸 메일"
   ],
+  "show_to_agent": [
+    "Show to agent",
+    "에이전트에게 보이기"
+  ],
+  "show_to_who": [
+    "Show to {who}",
+    "{who}에게 보이기"
+  ],
   "show_what_it_quotes": [
     "Show what it quotes",
     "인용한 글 보기"
@@ -606,6 +662,10 @@
   "subject": [
     "Subject",
     "제목"
+  ],
+  "subject_is": [
+    "Subject: {subject}",
+    "제목: {subject}"
   ],
   "take_off": [
     "Take off",
@@ -711,6 +771,10 @@
     "To",
     "받는 사람"
   ],
+  "to_is": [
+    "To: {who}",
+    "받는 사람: {who}"
+  ],
   "to_names": [
     "to {names}",
     "받는 사람: {names}"
@@ -738,6 +802,10 @@
   "what_it_is": [
     "Mail at the network's own addresses, such as support@example.org, read and answered by the people of each.",
     "support@example.org처럼 이 네트워크에서 쓰는 이메일 주소마다 담당자가 메일을 읽고 답합니다."
+  ],
+  "what_it_quotes_left_out": [
+    "The earlier mail it quotes is left out.",
+    "인용한 이전 메일은 뺐습니다."
   ],
   "what_people_write_to_address": [
     "What people write to {address} comes here.",

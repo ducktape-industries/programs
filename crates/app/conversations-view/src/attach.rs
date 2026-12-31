@@ -6,6 +6,7 @@
 //! (`blob.unseal`).
 pub(crate) mod files;
 pub(crate) mod gallery;
+pub(crate) mod handed_in;
 pub(crate) mod line;
 pub(crate) mod picking;
 
@@ -30,6 +31,7 @@ use crate::composer::{Attaching, Target, Upload, attachments, editor_id};
 use crate::seals::Seal;
 use crate::voice::Voice;
 use crate::{Conversation, Pane, words};
+use handed_in::HandedText;
 
 #[derive(Clone, Default)]
 pub(crate) struct Shown {
@@ -75,12 +77,13 @@ pub(crate) fn files_of(blocks: &[Block]) -> Vec<Attachment> {
         .collect()
 }
 
-/// A file on its way into a draft: one the host holds, or one a message has, whose bytes are up
-/// already.
+/// A file on its way into a draft: one the host holds, one a message has, whose bytes are up already,
+/// or a text its embedder handed in.
 #[derive(Clone, Debug)]
 pub(crate) enum Incoming {
     Held(Picked, Option<Voice>),
     Kept(Kept),
+    Written(HandedText),
 }
 
 impl Incoming {
@@ -88,21 +91,28 @@ impl Incoming {
     fn begins_a_draft(&self) -> bool {
         match self {
             Incoming::Held(_, voice) => voice.is_some(),
-            Incoming::Kept(_) => true,
+            Incoming::Kept(_) | Incoming::Written(_) => true,
         }
     }
 
     fn was_sealed(&self) -> Option<bool> {
         match self {
-            Incoming::Held(..) => None,
+            Incoming::Held(..) | Incoming::Written(_) => None,
             Incoming::Kept(kept) => Some(kept.sealed.is_some()),
+        }
+    }
+
+    fn written(&self) -> Option<&HandedText> {
+        match self {
+            Incoming::Written(written) => Some(written),
+            Incoming::Held(..) | Incoming::Kept(_) => None,
         }
     }
 
     fn picked(&self) -> Option<&Picked> {
         match self {
             Incoming::Held(picked, _) => Some(picked),
-            Incoming::Kept(_) => None,
+            Incoming::Kept(_) | Incoming::Written(_) => None,
         }
     }
 }
@@ -447,21 +457,33 @@ impl Conversation {
         let sent_otherwise = files
             .iter()
             .any(|file| file.was_sealed() == Some(!is_sealed));
-        let refused = match sent_otherwise {
-            true => Some(words::SEAL_CHANGED.to_owned()),
-            false => self.no_files_sealed().filter(|_| is_sealed),
+        let is_handed_in = files.iter().any(|file| file.written().is_some());
+        let refused = match (is_sealed, sent_otherwise) {
+            (false, _) if is_handed_in => Some(words::NOT_SEALED_NOT_ATTACHED.to_owned()),
+            (_, true) => Some(words::SEAL_CHANGED.to_owned()),
+            (true, false) => self.no_files_sealed(),
+            (false, false) => None,
         };
         if let Some(why) = refused {
             return self.refuse_files(target, &files, &why, cx);
         }
+        for text in files.iter().filter_map(Incoming::written) {
+            self.takes_off_the_text_of(target, &text.of, cx);
+        }
         let Some(mut draft) = self.drafts.get_mut(&target.key()) else {
             return release_incoming(&files, cx);
         };
-        let mut goes_up = Vec::new();
+        let (mut goes_up, mut handed_texts) = (Vec::new(), Vec::new());
         for file in files {
             match file {
                 Incoming::Held(picked, voice) => goes_up.push(draft.attach(picked, voice)),
                 Incoming::Kept(kept) => draft.attach_again(kept),
+                Incoming::Written(HandedText { id, of, name, text }) => {
+                    let file = draft.attach_unheld(name, text.len() as u64);
+                    file.handed = Some(of);
+                    file.locks();
+                    handed_texts.push((file.id, id, text));
+                }
             }
         }
         drop(draft);
@@ -471,6 +493,11 @@ impl Conversation {
         self.post_what_waited(&target.key(), cx);
         for (id, ..) in goes_up {
             self.lock_up(target, id, cx);
+        }
+        for (file, id, text) in handed_texts {
+            let sealed = move |key: &[u8; 32]| handed_in::sealed_chunks(&text, key);
+            self.put_sealed(target, file, sealed, cx);
+            self.end_handed_in(&id, cx);
         }
         self.advance(target, cx);
     }
@@ -483,6 +510,9 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         release_incoming(files, cx);
+        for text in files.iter().filter_map(Incoming::written) {
+            self.end_handed_in(&text.id, cx);
+        }
         if let Some(mut draft) = self.drafts.get_mut(&target.key()) {
             draft.give_back_what_waits();
         }
@@ -540,7 +570,8 @@ impl Conversation {
         file.locks();
         let size = file.size;
         drop(draft);
-        self.put_sealed(target, id, (handle, size), cx);
+        let sealed = move |key: &[u8; 32]| sealed_chunks(handle, size, key);
+        self.put_sealed(target, id, sealed, cx);
     }
 
     /// Sends the files of each post that leaves on the way its place takes them. Into an open place a
@@ -576,7 +607,8 @@ impl Conversation {
         for (id, size, way, source) in goes {
             match (way, source) {
                 (Way::Locked, Source::Device(file)) => {
-                    self.put_sealed(target, id, (file, size), cx);
+                    let sealed = move |key: &[u8; 32]| sealed_chunks(file, size, key);
+                    self.put_sealed(target, id, sealed, cx);
                 }
                 (_, source) => self.put_open(target, id, source, size, cx),
             }
@@ -615,7 +647,7 @@ impl Conversation {
         &mut self,
         target: &Target,
         id: u64,
-        (file, size): (u64, u64),
+        chunks: impl FnOnce(&[u8; 32]) -> Vec<NewBlob> + 'static,
         cx: &mut Context<Self>,
     ) {
         let on = target.clone();
@@ -626,7 +658,7 @@ impl Conversation {
                     chat.putting(&on, id, Way::Locked, Ok(Putting::Sent(sent)), cx);
                 });
             };
-            let up = goes_up_sealed(&host, file, size, sent).await;
+            let up = goes_up_sealed(&host, chunks, sent).await;
             let _ = this.update(cx, |chat, cx| chat.went_up_sealed(&on, id, up, cx));
         });
         self.uploads.insert((target.key(), id, Way::Locked), task);
@@ -1255,26 +1287,30 @@ async fn held_at(host: &Host, path: &str, put: &Selected) -> Result<Option<[u8; 
 }
 
 /// A chunk blob for each segment of the held file, sealed by the host under `key`.
-fn sealed_chunks(file: u64, size: u64, key: [u8; 32]) -> Vec<NewBlob> {
+fn sealed_chunks(file: u64, size: u64, key: &[u8; 32]) -> Vec<NewBlob> {
     (0..segments::count(size))
         .map(|index| NewBlob {
             kind: files_trait::BLOB_KIND.into(),
-            body: BlobBody::Sealed { file, index, key },
+            body: BlobBody::Sealed {
+                file,
+                index,
+                key: *key,
+            },
         })
         .collect()
 }
 
-/// Puts a held file sealed under a key drawn for it alone, and answers the key and its chunks.
+/// Puts a file sealed under a key drawn for it alone, its chunks as `sealed` makes them under that
+/// one, and answers the key and what the chunks are held as.
 async fn goes_up_sealed(
     host: &Host,
-    file: u64,
-    size: u64,
+    sealed: impl FnOnce(&[u8; 32]) -> Vec<NewBlob>,
     mut sent: impl FnMut(u64),
 ) -> Result<([u8; 32], Vec<[u8; 32]>), Error> {
     let drawn = host.ask::<HostRandom>(seal::KEY as u32).await?;
     let key = (drawn.try_into())
         .map_err(|_| view::host::malformed(as_is!("the host drew no key").to_owned()))?;
-    let blobs = sealed_chunks(file, size, key);
+    let blobs = sealed(&key);
     if blobs.is_empty() {
         return Ok((key, Vec::new()));
     }

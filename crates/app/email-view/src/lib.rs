@@ -26,9 +26,11 @@ mod read;
 mod route;
 mod send;
 mod shortcuts;
+mod show;
 mod talk;
 #[cfg(test)]
 mod tests;
+mod told;
 mod ui;
 mod waits;
 mod words;
@@ -59,6 +61,7 @@ use people::Picking;
 use proof::Proof;
 use route::{Listed, Route};
 use send::{Leaving, Went};
+use show::Show;
 use talk::Talk;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -162,6 +165,9 @@ pub struct Email {
     /// The mail whose "Encryption details" are open.
     #[serde(skip)]
     proof: Option<Proof>,
+    /// The agent the open mail is shown to.
+    #[serde(skip)]
+    show: Show,
     /// The op sent for a press, until it is told how it went.
     #[serde(skip)]
     out: Option<Task<()>>,
@@ -234,8 +240,12 @@ impl View for Email {
             Err(refused) => cx.log_refused("visibility", &refused),
         })
         .detach();
-        cx.observe_self(|view, _, cx| view.look_for_whom(cx))
-            .detach();
+        cx.observe_self(|view, window, cx| {
+            view.look_for_whom(cx);
+            view.look_for_agents(cx);
+            view.lets_the_view_that_left_go(ui::stands_alone(window, cx), cx);
+        })
+        .detach();
         Records::follow(cx);
         let hosted = cx.host().hosted();
         cx.hear(hosted, |view, hosted, cx| {
@@ -262,6 +272,7 @@ impl Email {
         }
         if somebody_else {
             self.records.starts_anew();
+            self.ends_the_ask(cx);
             *self = Self {
                 records: std::mem::take(&mut self.records),
                 route: std::mem::take(&mut self.route),
@@ -485,6 +496,11 @@ impl Email {
         keys.is_some_and(|keys| keys.get().is_coming())
     }
 
+    /// Whether some mail of this thread is shut here only until its mailbox's key is read.
+    fn may_open_yet(&self, talk: &Talk) -> bool {
+        !talk.is_open() && self.key_is_coming(talk.mailbox)
+    }
+
     fn secrets(&self, home: MailboxId) -> Option<Secrets> {
         let keys = self.keys.get(&home)?.get();
         keys.stands.as_ref().map(|stands| stands.secrets.clone())
@@ -611,6 +627,7 @@ impl Email {
         if route != self.route {
             (self.picking, self.asking) = (None, None);
             (self.proof, self.menu) = (None, None);
+            self.show.picking = None;
             self.turned.clear();
             let listed = match self.list_leads_to(&route) {
                 true => self.listed,
@@ -687,15 +704,21 @@ impl Email {
         }
     }
 
-    /// Goes a step back from what the reader is at, the list among it where that is on screen.
-    fn step_back(&mut self, sees_list: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// Goes a step back from what the reader is at, of what is on screen.
+    fn step_back(&mut self, sees: ui::Sees, window: &mut Window, cx: &mut Context<Self>) {
         if self.proven().is_some() {
             return self.close_proof(cx);
         }
         if self.asking.is_some() {
             return self.asks(None, cx);
         }
-        if sees_list && self.has_over_the_list() {
+        if self.show.picking.is_some() {
+            return self.closes_agents(cx);
+        }
+        if sees.talk {
+            return self.puts_agent_away(cx);
+        }
+        if sees.list && self.has_over_the_list() {
             return self.leave_over_the_list(window, cx);
         }
         match self.visits.pops(self.depth()) {

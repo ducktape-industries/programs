@@ -1,9 +1,11 @@
-//! What Email draws: a list of mail beside the one that is open, or one of them at a time on a phone
-//! and in a pane too narrow for both. It only reads.
+//! What Email draws: a list of mail beside the one that is open, and beside that the conversation with the
+//! agent it is shown to, or one of them at a time on a phone and in a pane too narrow for two. It only
+//! reads.
 mod inboxes;
 mod list;
 mod parts;
 mod proof;
+mod show;
 mod thread;
 mod write;
 
@@ -22,6 +24,10 @@ pub(crate) use thread::{addresses, called, copy_id};
 
 const LIST_W: Rems = design::rem(384.);
 const DETAIL_KEEPS: Rems = design::rem(360.);
+/// How wide the conversation about a mail stands beside it. The list gives way where not all three fit.
+const TALK_W: Rems = design::rem(380.);
+/// How wide a mail stands for its head to have words beside its subject.
+const HEAD_WORDS: Rems = design::rem(560.);
 
 /// How everything on the screen is drawn: the sizes, the colours, and whether one page stands alone.
 #[derive(Clone, Copy)]
@@ -29,6 +35,44 @@ pub(crate) struct Look {
     pub(crate) ladder: Ladder,
     pub(crate) theme: Theme,
     pub(crate) alone: bool,
+    /// Whether the list stands beside the page that is open.
+    pub(crate) lists: bool,
+    /// Whether an open mail's head has room for its address and for whom it is shown to, in words.
+    pub(crate) head_has_room: bool,
+}
+
+/// What of Email is on screen: the list, and the conversation about the mail that is open.
+#[derive(Clone, Copy)]
+pub(crate) struct Sees {
+    pub(crate) list: bool,
+    pub(crate) talk: bool,
+}
+
+/// Whether one page stands alone: on a phone, and in a pane with no room for a list beside one.
+pub(crate) fn stands_alone(window: &Window, cx: &Context<Email>) -> bool {
+    let one = cx.rem_size();
+    let has_room = cx.measure(move |size| {
+        let [list, detail] = [LIST_W, DETAIL_KEEPS].map(|rems| f32::from(rems.to_pixels(one)));
+        design::docks(size.width.into(), list, detail)
+    });
+    window.touch() | !has_room
+}
+
+/// Whether the list stands beside a page in `width`, with the conversation about a mail there or not, and
+/// whether an open mail's head has room for words beside its subject.
+fn stands(width: f32, one: Pixels, has_talk: bool) -> (bool, bool) {
+    let wide = |rems: Rems| f32::from(rems.to_pixels(one));
+    let (list, detail) = (wide(LIST_W), wide(DETAIL_KEEPS));
+    let talk = match has_talk {
+        true => wide(TALK_W),
+        false => 0.,
+    };
+    let lists = design::docks(width, list, detail + talk);
+    let mail = match lists {
+        true => width - talk - list,
+        false => width - talk,
+    };
+    (lists, mail >= wide(HEAD_WORDS))
 }
 
 pub(crate) type Cx<'a, 'b> = &'a mut Context<'b, Email>;
@@ -41,14 +85,16 @@ pub(crate) fn render(view: &Email, window: &mut Window, cx: Cx) -> Stateful<Div>
     let theme = *cx.global::<Theme>();
     let ladder = window.ladder();
     let one = cx.rem_size();
-    let has_room = cx.measure(move |size| {
-        let (list, detail) = (LIST_W.to_pixels(one), DETAIL_KEEPS.to_pixels(one));
-        design::docks(size.width.into(), list.into(), detail.into())
-    });
+    let is_beside = view.beside().is_some();
+    let alone = stands_alone(window, cx);
+    let (lists, head_has_room) = cx.measure(move |size| stands(size.width.into(), one, is_beside));
+    let has_talk = view.sees_beside(alone);
     let look = &Look {
         ladder,
         theme,
-        alone: ladder.touch | !has_room,
+        alone,
+        lists: !alone & lists,
+        head_has_room: !alone & head_has_room,
     };
     let said = view.refused.clone().map(|said| {
         let line = div()
@@ -64,16 +110,22 @@ pub(crate) fn render(view: &Email, window: &mut Window, cx: Cx) -> Stateful<Div>
         false => said.or_else(|| led_nowhere(view, look, cx)),
     };
     let body = body(view, look, cx);
-    let sees_list = !look.alone || view.depth() == 0;
+    let sees_list = look.lists || view.depth() == 0;
+    let sees = Sees {
+        list: sees_list,
+        talk: has_talk,
+    };
     let back = cx.listener(move |view: &mut Email, _: &BackEvent, window, cx| {
-        view.step_back(sees_list, window, cx)
+        view.step_back(sees, window, cx)
     });
     let proof = proof::sheet(view, look, cx);
     let pops = view.visits.pops(view.depth())
         | proof.is_some()
         | view.asking.is_some()
+        | view.show.picking.is_some()
+        | has_talk
         | (sees_list && view.has_over_the_list());
-    let is_covered = view.menu.is_some() || proof.is_some();
+    let is_covered = view.menu.is_some() | proof.is_some() | (look.alone & has_talk);
     let screen = div()
         .size_full()
         .flex()
@@ -139,8 +191,12 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         let list = list.into_any_element();
         return match look.alone {
             true => page_or_bare(view, list, look, cx),
-            false => beside(list, div().into_any_element(), look),
+            false => beside(Some(list), div().into_any_element(), None, look),
         };
+    }
+    let mut talk = show::talk(view, look, cx);
+    if let Some(page) = talk.take_if(|_| look.alone) {
+        return page;
     }
     let detail = match &view.route {
         Route::AddAddress => Some(people::add_pane(view, look, cx)),
@@ -171,7 +227,8 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
                 )
             };
             let detail = detail.unwrap_or_else(|| pick().into_any_element());
-            beside(list::pane(view, look, cx), detail, look)
+            let list = look.lists.then(|| list::pane(view, look, cx));
+            beside(list, detail, talk, look)
         }
     }
 }
@@ -192,13 +249,30 @@ fn is_nowhere(view: &Email) -> bool {
     }
 }
 
-fn beside(list: AnyElement, detail: AnyElement, look: &Look) -> AnyElement {
-    let list = div()
-        .w(LIST_W)
-        .flex_none()
-        .h_full()
-        .bg(look.theme.sidebar)
-        .child(list);
+fn beside(
+    list: Option<AnyElement>,
+    detail: AnyElement,
+    talk: Option<AnyElement>,
+    look: &Look,
+) -> AnyElement {
+    let list = list.map(|list| {
+        div()
+            .w(LIST_W)
+            .flex_none()
+            .h_full()
+            .bg(look.theme.sidebar)
+            .child(list)
+    });
+    let talk = talk.map(|talk| {
+        div()
+            .id("email-talk")
+            .w(TALK_W)
+            .flex_none()
+            .h_full()
+            .border_l_1()
+            .border_color(look.theme.border)
+            .child(talk)
+    });
     let detail = div()
         .id("email-detail")
         .flex_1()
@@ -209,8 +283,9 @@ fn beside(list: AnyElement, detail: AnyElement, look: &Look) -> AnyElement {
         .flex_1()
         .min_h_0()
         .flex()
-        .child(list)
+        .children(list)
         .child(detail)
+        .children(talk)
         .into_any_element()
 }
 
@@ -276,7 +351,11 @@ fn page_or_bare(view: &Email, held: AnyElement, look: &Look, cx: Cx) -> AnyEleme
     let depth = view.depth();
     let sees_list = depth == 0;
     let back = cx.listener(move |view: &mut Email, _: &ClickEvent, window, cx| {
-        view.step_back(sees_list, window, cx)
+        let sees = Sees {
+            list: sees_list,
+            talk: false,
+        };
+        view.step_back(sees, window, cx)
     });
     let nav = match sees_list {
         true if view.has_over_the_list() => {

@@ -7,6 +7,8 @@ use conversations_sealed::frame::{NEXT_POST, NextPost};
 use view::methods::refusal::UNHEARD;
 use view::methods::{ClipboardWrite, FrameAsk, Framing, FramingGiven};
 
+use crate::attach::handed_in::NEXT_TEXT;
+
 const SAID: &str = "the offer is 40";
 const HASH_OF_THE_BYTES: &str =
     "bfca652f 5e96a3de 2157627a 800b350e 7798ded3 67fb74a7 eb52ef0a a35d9cfb";
@@ -420,7 +422,8 @@ fn nothing_leaves_an_open_place_before_its_embedder_said_how_the_next_post_goes(
     own_sent(&mut cx, &view);
     let asked = |cx: &TestAppContext| {
         let asked = cx.host().requests::<FrameAsk>().into_iter();
-        asked.map(|asked| asked.kind).collect::<Vec<String>>()
+        let of_posts = asked.filter(|asked| asked.kind != NEXT_TEXT);
+        of_posts.map(|asked| asked.kind).collect::<Vec<String>>()
     };
     assert_eq!(asked(&cx), [NEXT_POST]);
     assert!(!went_open(&cx));

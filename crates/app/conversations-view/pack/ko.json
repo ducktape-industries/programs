@@ -563,6 +563,10 @@
     "It leaves the room for everyone.",
     "대화방에서 더 이상 누구도 이 메시지를 볼 수 없습니다."
   ],
+  "it_wasnt_attached_as_not_encrypted": [
+    "It wasn't attached, because this conversation isn't encrypted.",
+    "이 대화는 암호화되지 않아서 첨부하지 않았습니다."
+  ],
   "joined_channel": [
     "joined the channel",
     "채널에 들어왔습니다"

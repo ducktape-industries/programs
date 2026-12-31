@@ -304,6 +304,8 @@ pub struct Conversation {
     pub(crate) composer_keyboard: crate::compose::Keyboard,
     #[serde(default)]
     pub(crate) to_write: crate::compose::ToWrite,
+    #[serde(default)]
+    pub(crate) handed_in: crate::attach::handed_in::HandedIn,
     #[serde(skip)]
     pub(crate) replying: crate::compose::Replying,
     #[serde(skip)]
