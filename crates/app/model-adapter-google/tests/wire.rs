@@ -541,3 +541,13 @@ fn a_pdf_goes_inline_and_a_refusal_that_names_one_is_over_the_requests_pictures(
     let refused = google::refused(400, &[], refused.to_string().as_bytes(), 0);
     assert_eq!(refused.class, Class::Pictures);
 }
+
+#[test]
+fn another_account_gets_the_search_terms_without_the_call_or_signature() {
+    let sealed = json!({"toolCall": {"toolType":"GOOGLE_SEARCH", "args":{"queries":["pond", "lake"]}}, "thoughtSignature":"private"});
+    let block = Block::ServerToolResult {
+        sealed: sealed.to_string(),
+    };
+    let words = Google::plain(&block).words.unwrap();
+    assert_eq!(words, "Earlier use of GOOGLE_SEARCH: queries: pond, lake");
+}

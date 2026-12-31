@@ -42,18 +42,23 @@ first (`Plain`), so an adapter never meets a seal of another provider:
   signatures), or the same model and account (OpenAI's encrypted reasoning, Gemini's thought signatures).
   Where its provider seals none, a model's own reasoning goes back to it as words. Otherwise the reasoning
   is left out, never sent as words: the new model would read them as its own reply.
-- A server tool's blocks and cited text go back as they were only to the same provider and
-  account; otherwise as their words, with each cited page's title and address.
-- A server tool's use and its result go back as they were together or as words together. The API
-  runs a use it deferred at the start of the next turn, so the two can sit in turns that name
-  different accounts, or none (a turn cut off before its answer named one); a use sent without its
-  result is refused, on every ask. A use no result answers goes as it was only in the newest turn,
-  to its own account, where the API still runs it. Anywhere else it is left out, with the reasoning
-  it would leave last: nobody else can run it, and as words behind the turn's tool calls it reads as a
-  prefill, which newer Claude models refuse. The model that reads the turn searches again if it needs to.
-- A turn paused at a server tool (`pause_turn`) ends the request that has it go on, which only its
-  own account takes. Any other is asked to go on in a user message after it, or, where the turn holds
-  nothing else that account reads, asked afresh without it.
+- Only the provider and account that ran a server tool get its blocks back as they were. Elsewhere,
+  including when either account is unknown, the assistant's text stays exactly what it said, without
+  native citations. What the tool looked up and found, and the titles and addresses the writer adds
+  to a cited text, go as a quote in the next user message. `Plain` describes the activity in words,
+  never as a call to imitate. If the writer is absent, its evidence is absent, not the assistant's text.
+- A server tool's use and result travel together, both native or both in words. A use can be deferred
+  until the next turn, which may name another account. Sending the use alone then gets the request
+  refused. Only its own account gets an unanswered use, and only in the newest turn, where the API
+  can still run it. Elsewhere it is left out, along with any reasoning left trailing. There is no
+  evidence of a search that did not run.
+- Across adjacent assistant turns the quotes wait for the next user message. They follow tool results,
+  never separating a call from its result. Where the API takes only results after a deferred use, its
+  adapter puts the quote inside the last result like anything else beside it.
+- A turn paused at a server tool (`pause_turn`) stays last for the account that can resume it. Any
+  earlier quotes go before that turn. Another account gets the quotes with the request to go on.
+  If nothing remains of the assistant's turn, the original question stands, with any findings but
+  without an invented reply or a request to continue it.
 - A sealed summary goes back to its own provider; any other reads its words. One that covers a tool
   change has no seal: Anthropic records the change in the block (`tool_changes`), under its signature, and
   would put it over the `tools` sent beside it, so its own provider reads its words too.

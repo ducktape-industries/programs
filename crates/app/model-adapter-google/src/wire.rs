@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use model_adapter_trait::summary::Metered;
-use model_adapter_trait::{events, header};
+use model_adapter_trait::{events, header, tools};
 use model_wire::{
     Block, Class, Event, Failure, Lane, Message, Model, Offered, Reply, Request, ServerTool, Shown,
     Stop, Thinking, Usage, UserBlock, blames_a_pdf, page_words,
@@ -405,7 +405,7 @@ pub fn plain(block: &Block) -> Option<String> {
                 return None;
             }
             let tool = call["toolType"].as_str().unwrap_or("tool");
-            format!("[{tool} {}]", call["args"])
+            format!("Earlier use of {tool}: {}", tools::details(&call["args"]))
         }
         _ => return None,
     };

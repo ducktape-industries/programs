@@ -169,6 +169,18 @@ fn search_actions_and_optional_metadata_survive_without_becoming_client_calls() 
         blocks: reply.said,
     }];
     assert_eq!(codex::body(&request)["input"], json!(items));
+    let Message::Assistant { blocks, .. } = &request.messages[0] else {
+        panic!()
+    };
+    let words = blocks
+        .iter()
+        .filter_map(|block| OpenAi::plain(block).words)
+        .collect::<Vec<_>>()
+        .join("\n");
+    for detail in ["a, b", "https://example.org", "word"] {
+        assert!(words.contains(detail), "{words}");
+    }
+    assert!(!words.contains(['[', '{']), "{words}");
 }
 
 #[test]

@@ -172,22 +172,33 @@ fn a_search_and_a_fetch_are_kept_as_sent_never_run_and_sent_back_whole_to_their_
     let mut asked: model_wire::Request = serde_json::from_value(body(chain, &request)).unwrap();
     asked.target = model_wire::Target::Unpinned;
     let refitted = to_anthropic(&asked, anthropic::Ask::Turn);
-    assert_eq!(refitted["messages"][1]["content"], json!(plain_words()));
-}
-
-fn plain_words() -> Vec<Value> {
-    let words = [
-        "Looking it up.",
-        "[web_search {\"query\":\"ducktape\"}]",
-        "[web_search_tool_result]\nDucktape https://ducktape.example",
-        "[web_fetch {\"url\":\"https://ducktape.example\"}]",
-        "[web_fetch_tool_result]\nhttps://ducktape.example\nDucktape is a network.",
-        "Ducktape is a network.\nDucktape https://ducktape.example",
-    ];
-    words
-        .iter()
-        .map(|text| json!({ "type": "text", "text": text }))
-        .collect()
+    assert_eq!(
+        refitted["messages"][1]["content"],
+        json!([
+            {"type":"text", "text":"Looking it up."},
+            {"type":"text", "text":"Ducktape is a network."},
+        ])
+    );
+    let after = &refitted["messages"][2];
+    assert_eq!(after["role"], "user");
+    let quoted = after["content"][0]["text"].as_str().unwrap();
+    for fact in [
+        "Web search for: ducktape",
+        "Search results:\n> Ducktape https://ducktape.example",
+        "Page requested: https://ducktape.example",
+        "Page returned:\n> https://ducktape.example\n> Ducktape is a network.",
+        "Cited sources:\n> Ducktape https://ducktape.example",
+    ] {
+        assert!(quoted.contains(fact), "{quoted}");
+    }
+    assert!(!quoted.contains("[web_"));
+    assert_eq!(
+        &after["content"].as_array().unwrap()[1..],
+        sent["messages"][2]["content"]
+            .as_array()
+            .unwrap()
+            .as_slice()
+    );
 }
 
 #[test]

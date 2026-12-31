@@ -518,7 +518,14 @@ pub fn tool_id(id: &str) -> String {
 
 pub fn plain(block: &Block) -> Option<String> {
     let text = match block {
-        Block::ServerToolUse { name, input, .. } => format!("[{name} {input}]"),
+        Block::ServerToolUse { name, input, .. } => {
+            let input: Value = serde_json::from_str(input).ok()?;
+            match name.as_str() {
+                "web_search" => format!("Web search for: {}", input["query"].as_str()?),
+                "web_fetch" => format!("Page requested: {}", input["url"].as_str()?),
+                _ => format!("Earlier use of {name}: {}", tools::details(&input)),
+            }
+        }
         Block::ServerToolResult { sealed } => plain_result(sealed),
         Block::Text { text, citations } => plain_cited(text, citations),
         _ => return None,
@@ -547,12 +554,21 @@ fn plain_result(block: &str) -> String {
     };
     let kind = text_of(&value, "type");
     let content = &value["content"];
-    let mut lines = vec![format!("[{kind}]")];
+    if let Some(code) = content["error_code"].as_str() {
+        return format!("The request failed: {code}");
+    }
+    let label = match kind.as_str() {
+        "web_search_tool_result" => "Search results:".to_owned(),
+        "web_fetch_tool_result" => "Page returned:".to_owned(),
+        _ => format!("Tool result ({kind}):"),
+    };
+    let mut lines = vec![label];
     let page = |item: &Value| {
         let (title, url) = (text_of(item, "title"), text_of(item, "url"));
         (!url.is_empty()).then(|| format!("{title} {url}").trim().to_owned())
     };
     match content {
+        Value::Array(items) if items.is_empty() => lines.push("No results.".to_owned()),
         Value::Array(items) => lines.extend(items.iter().filter_map(page)),
         Value::Object(_) => {
             lines.extend(page(content));

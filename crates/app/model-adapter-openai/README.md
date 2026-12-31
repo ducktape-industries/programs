@@ -37,8 +37,8 @@ indices in multiple output-text parts are shifted into the joined text. Continua
 same account replay those items and annotations unchanged, with retained source titles/URLs
 also rendered in a separate uncited text part. The original cited text and annotation indices
 stay unchanged; the extra part contains source metadata, not fetched page content or snippets.
-To any other account or provider each reads as its action and its cited titles and addresses (`wire::plain`),
-never as encrypted content or native annotations.
+For any other account or provider, `wire::plain` describes the action and gives the cited titles and
+addresses. The lane rule puts those in the next user message, without encrypted content or annotations.
 
 ## Pictures
 

@@ -230,15 +230,82 @@ fn claude_on_its_own_account_reads_its_own_blocks_whole_and_codexs_tool_calls_on
     }
 }
 
+fn assert_search(text: &str) {
+    assert!(text.contains("Web search for: ducktape"), "{text}");
+    assert!(
+        text.contains("Search results:\n> Ducktape https://ducktape.example"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Cited sources:\n> Ducktape https://ducktape.example"),
+        "{text}"
+    );
+    assert!(!text.contains("Ducktape is a network."), "{text}");
+    assert!(!text.contains("[web_"), "{text}");
+}
+
+#[test]
+fn an_unnamed_search_stays_out_of_the_reply_and_precedes_the_next_question() {
+    let mut asked = request(CLAUDE, Target::Unpinned);
+    asked.messages.truncate(3);
+    let Message::Assistant { lane, blocks } = &mut asked.messages[1] else {
+        panic!()
+    };
+    *lane = claude_named(None);
+    blocks.pop();
+    let question = UserBlock::Text {
+        text: "Which page?".into(),
+    };
+    asked.messages[2] = Message::User {
+        blocks: vec![question.clone()],
+    };
+    let fits = fitted(&asked, anthropic::PROVIDER);
+    assert_eq!(kinds(&fits.messages[1]), ["reasoning", "redacted", "text"]);
+    let Message::User { blocks } = &fits.messages[2] else {
+        panic!()
+    };
+    let [UserBlock::Text { text }, original] = &blocks[..] else {
+        panic!()
+    };
+    assert_search(text);
+    assert_eq!(original, &question);
+    let reader = Reader {
+        provider: openai::PROVIDER,
+        seals: OpenAi::about().seals,
+    };
+    let missing = fit(&asked, reader, &Plains::new());
+    let Message::Assistant { blocks, .. } = &missing.messages[1] else {
+        panic!()
+    };
+    assert_eq!(
+        blocks,
+        &[Block::Text {
+            text: "Ducktape is a network.".into(),
+            citations: vec![]
+        }]
+    );
+    assert_eq!(missing.messages[2], asked.messages[2]);
+}
+
 #[test]
 fn claude_on_another_account_keeps_its_thinking_and_reads_the_search_as_words() {
     let fits = fitted(
         &request(CLAUDE, pinned("models", "claude-b")),
         anthropic::PROVIDER,
     );
-    let claude = ["reasoning", "redacted", "text", "text", "text", "tool_use"];
+    let claude = ["reasoning", "redacted", "text", "tool_use"];
     assert_eq!(shown(&fits).0, claude.map(String::from).to_vec());
     let body = to_claude(&request(CLAUDE, pinned("models", "claude-b")));
+    let assistant = &body["messages"][1]["content"];
+    assert_eq!(
+        assistant[2],
+        json!({"type":"text", "text":"Ducktape is a network."})
+    );
+    assert_eq!(assistant[3]["id"], "toolu_1");
+    let after = &body["messages"][2];
+    assert_eq!(after["role"], "user");
+    assert_eq!(after["content"][0]["tool_use_id"], "toolu_1");
+    assert_search(after["content"][1]["text"].as_str().unwrap());
     let text = body.to_string();
     assert!(
         text.contains("claude-signature"),
@@ -284,7 +351,7 @@ fn another_claude_model_reads_no_thinking_and_codex_ids_fit_anthropics_pattern()
 fn codex_on_its_own_account_reads_its_reasoning_and_claudes_turn_as_words_and_calls() {
     let asked = request(GPT, pinned("zk-codex", "codex-a"));
     let fits = fitted(&asked, openai::PROVIDER);
-    let claude = ["text", "text", "text", "tool_use"];
+    let claude = ["text", "tool_use"];
     let gpt = ["reasoning", "tool_use", "tool_use"];
     assert_eq!(
         shown(&fits),
@@ -294,6 +361,13 @@ fn codex_on_its_own_account_reads_its_reasoning_and_claudes_turn_as_words_and_ca
         )
     );
     let body = to_gpt(&asked);
+    let input = &body["input"];
+    assert_eq!(input[1]["role"], "assistant");
+    assert_eq!(input[1]["content"][0]["text"], "Ducktape is a network.");
+    assert_eq!(input[2]["type"], "function_call");
+    assert_eq!(input[3]["type"], "function_call_output");
+    assert_eq!(input[4]["role"], "user");
+    assert_search(input[4]["content"][0]["text"].as_str().unwrap());
     let text = body.to_string();
     assert!(
         text.contains("gAAAA-codex-sealed"),
@@ -518,7 +592,7 @@ fn a_search_answered_a_turn_later_goes_back_sealed_only_where_its_result_does() 
     ] {
         assert_eq!(
             turns_sent_to_claude_a(searched_a_turn_later(asker, answerer)),
-            [vec!["text", "tool_use"], vec!["text", "text"]],
+            [vec!["tool_use"], vec!["text"]],
             "asked by {asker:?}, answered by {answerer:?}"
         );
     }
@@ -653,14 +727,87 @@ fn a_turn_paused_at_its_search_is_asked_afresh_or_asked_to_go_on_by_another_acco
     let first = [thought(), search("s1"), found("s1"), thought()];
     for rest in [vec![], vec![search("s2")]] {
         let paused = said_by_claude_a([first.to_vec(), rest].concat());
-        assert_eq!(
-            types_sent_to_anthropic(paused, "claude-b"),
-            [
-                asked.clone(),
-                sent("assistant", &["thinking", "text", "text"]),
-                asked.clone(),
-            ],
-            "a request that ends in the model's own turn is refused"
-        );
+        let body = to_claude(&Request {
+            messages: paused,
+            ..request(CLAUDE, pinned("models", "claude-b"))
+        });
+        let messages = body["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 1, "no assistant speech: {messages:?}");
+        assert_eq!(messages[0]["role"], "user");
+        assert_eq!(messages[0]["content"][0]["text"], "look it up");
+        let evidence = messages[0]["content"][1]["text"].as_str().unwrap();
+        assert_eq!(evidence.matches("Web search for:").count(), 1);
+        assert!(evidence.contains("No results."));
     }
+}
+
+#[test]
+fn a_paused_reply_keeps_its_words_and_the_continuation_gets_its_sources() {
+    let mut asked = request(CLAUDE, pinned("models", "claude-b"));
+    asked.messages.truncate(2);
+    let Message::Assistant { blocks, .. } = &mut asked.messages[1] else {
+        panic!()
+    };
+    blocks.pop();
+    blocks.push(thought());
+    let body = to_claude(&asked);
+    let messages = &body["messages"];
+    assert_eq!(messages[1]["role"], "assistant");
+    assert_eq!(messages[1]["content"].as_array().unwrap().len(), 3);
+    assert_eq!(messages[1]["content"][2]["text"], "Ducktape is a network.");
+    assert_eq!(messages[2]["role"], "user");
+    assert_search(messages[2]["content"][0]["text"].as_str().unwrap());
+    assert!(
+        messages[2]["content"][1]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Go on")
+    );
+}
+
+#[test]
+fn earlier_searches_wait_for_the_result_even_beside_a_native_deferral() {
+    let mut messages = said_by_claude_a(vec![search("s1"), found("s1")]);
+    messages.push(Message::Assistant {
+        lane: claude_named(None),
+        blocks: vec![search("s2"), found("s2")],
+    });
+    messages.extend(
+        search_deferred_behind_a_call(Some("claude-b"))
+            .into_iter()
+            .skip(1),
+    );
+    let asked = Request {
+        messages,
+        ..request(CLAUDE, pinned("models", "claude-b"))
+    };
+    let body = to_claude(&asked);
+    let messages = body["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 3);
+    assert_eq!(messages[1]["content"][0]["type"], "server_tool_use");
+    assert_eq!(messages[1]["content"][1]["id"], "toolu_1");
+    assert_eq!(messages[2]["role"], "user");
+    let answer = messages[2]["content"].as_array().unwrap();
+    assert_eq!(answer.len(), 1, "only tool results are allowed");
+    assert_eq!(answer[0]["tool_use_id"], "toolu_1");
+    assert_eq!(answer[0]["content"][0]["text"], "read toolu_1");
+    let quoted = answer[0]["content"][1]["text"].as_str().unwrap();
+    assert_eq!(quoted.matches("Web search for:").count(), 2);
+}
+
+#[test]
+fn earlier_results_do_not_end_a_native_pause() {
+    let mut messages = said_by_claude_a(vec![search("s1"), found("s1")]);
+    messages.push(Message::Assistant {
+        lane: claude_named(Some("claude-b")),
+        blocks: vec![search("s2")],
+    });
+    let asked = Request {
+        messages,
+        ..request(CLAUDE, pinned("models", "claude-b"))
+    };
+    let body = to_claude(&asked);
+    let messages = body["messages"].as_array().unwrap();
+    assert_eq!(messages.last().unwrap()["content"][0]["id"], "s2");
+    assert!(messages.iter().any(|message| message["role"] == "user" && message.to_string().contains("No results.")));
 }

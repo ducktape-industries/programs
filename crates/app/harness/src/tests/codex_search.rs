@@ -118,33 +118,30 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
         service: SERVICE.into(),
         account: "b".into(),
     };
-    let history = fitted(&moved, openai::PROVIDER)
-        .messages
-        .iter()
-        .filter_map(|message| match message {
-            Message::Assistant { lane, blocks } => {
-                assert_eq!(lane.provider, openai::PROVIDER);
-                Some(blocks)
-            }
-            _ => None,
-        })
-        .flatten()
-        .map(|block| match block {
-            Block::Text { text, citations } => {
-                assert!(citations.is_empty());
-                text.as_str()
-            }
-            _ => panic!("foreign evidence must be portable text: {block:?}"),
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(history.contains("ducktape"), "{history}");
-    assert!(history.contains("Ducktape source"), "{history}");
-    assert!(
-        history.contains("https://ducktape.example/source"),
-        "{history}"
+    let history = fitted(&moved, openai::PROVIDER).messages;
+    let Message::Assistant { lane, blocks } = &history[1] else {
+        panic!()
+    };
+    assert_eq!(lane.provider, openai::PROVIDER);
+    assert_eq!(
+        blocks,
+        &[Block::Text {
+            text: "Result".into(),
+            citations: vec![]
+        }]
     );
-    assert!(!history.contains("secret-search-state"), "{history}");
+    let Message::User { blocks } = &history[2] else {
+        panic!()
+    };
+    let model_wire::UserBlock::Text { text } = &blocks[0] else {
+        panic!()
+    };
+    assert!(text.contains("queries: ducktape"), "{text}");
+    assert!(
+        text.contains("Ducktape source https://ducktape.example/source"),
+        "{text}"
+    );
+    assert!(!text.contains("secret-search-state"));
     for sent in [
         to_openai(&moved),
         to_anthropic(&moved, anthropic::Ask::Turn),

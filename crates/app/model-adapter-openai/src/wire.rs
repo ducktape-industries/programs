@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use model_adapter_trait::summary::Metered;
 use model_adapter_trait::usage::{FULL, percent, period};
-use model_adapter_trait::{Window, events, header};
+use model_adapter_trait::{Window, events, header, tools};
 use model_wire::{
     Block, Class, Event, Failure, Image, Lane, Message, Offered, PDF, Reply, Request, ServerTool,
     Shown, Stop, Thinking, Usage, UserBlock, blames_a_pdf, page_words,
@@ -399,7 +399,7 @@ pub fn plain(block: &Block) -> Option<String> {
             if item["type"] != "web_search_call" {
                 return None;
             }
-            format!("[web_search {}]", item["action"])
+            format!("Web search activity: {}", tools::details(&item["action"]))
         }
         _ => return None,
     };

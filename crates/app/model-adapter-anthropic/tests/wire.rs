@@ -592,14 +592,31 @@ fn what_anthropic_sealed_or_cited_reads_as_words_to_anyone_else() {
     let expected = [
         None,
         None,
-        Some(r#"[web_search {"query":"x"}]"#),
-        Some("[web_search_tool_result]"),
+        Some("Web search for: x"),
+        Some("Search results:"),
         Some("cited"),
         None,
     ];
     assert_eq!(words, expected);
     let answers = plain.iter().filter_map(|plain| plain.answers.as_deref());
     assert_eq!(answers.collect::<Vec<_>>(), ["srvtoolu_1"]);
+}
+
+#[test]
+fn a_failed_fetch_is_not_a_page() {
+    let failed = json!({
+        "type":"web_fetch_tool_result", "tool_use_id":"srvtoolu_2",
+        "content":{"type":"web_fetch_tool_result_error", "error_code":"url_not_allowed"}
+    });
+    let block = Block::ServerToolResult {
+        sealed: failed.to_string(),
+    };
+    let plain = Anthropic::plain(&block);
+    assert_eq!(
+        plain.words.as_deref(),
+        Some("The request failed: url_not_allowed")
+    );
+    assert_eq!(plain.answers.as_deref(), Some("srvtoolu_2"));
 }
 
 #[test]

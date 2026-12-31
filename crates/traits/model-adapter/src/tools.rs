@@ -1,5 +1,21 @@
-//! For a model that is told its tools once and of no change to them after: the tools as they stand now.
+//! Tools as they stand for a model told of them once, and the details of earlier tool activity as
+//! words rather than the syntax that calls a tool.
 use model_wire::{Message, Request, Tool, UserBlock};
+use serde_json::Value;
+
+pub fn details(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        Value::Array(items) => items.iter().map(details).collect::<Vec<_>>().join(", "),
+        Value::Object(fields) => fields
+            .iter()
+            .map(|(key, value)| format!("{key}: {}", details(value)))
+            .collect::<Vec<_>>()
+            .join("; "),
+        Value::Null => String::new(),
+        _ => value.to_string(),
+    }
+}
 
 /// The request with every change to its tools made in its list of them, and told of nowhere else.
 pub fn as_they_stand(mut request: Request) -> Request {
