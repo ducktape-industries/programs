@@ -36,12 +36,12 @@
     "{folder} 안의 모든 파일도 읽을 수 있습니다."
   ],
   "it_can_run_any_command": [
-    "It can run any command there, as you.",
-    "내 권한으로 어떤 명령이든 실행할 수 있습니다."
+    "It can run any command there as you, and read whatever other apps keep there, such as the keys of AI accounts.",
+    "내 권한으로 어떤 명령이든 실행할 수 있습니다. AI 계정의 키처럼 다른 앱이 이 컴퓨터에 보관한 것도 읽을 수 있습니다."
   ],
   "it_can_run_commands_in_sandbox": [
-    "It can run commands there, shut in a sandbox.",
-    "격리된 공간에서 명령을 실행할 수 있습니다."
+    "It can run commands there in a sandbox that can read any folder of yours, and whatever other apps keep there, such as the keys of AI accounts.",
+    "격리된 공간에서 명령을 실행할 수 있습니다. 명령은 내 폴더를 모두 읽을 수 있고, AI 계정의 키처럼 다른 앱이 이 컴퓨터에 보관한 것도 읽을 수 있습니다."
   ],
   "it_can_see_what_other_apps_ask": [
     "It can see what each other app there asks of the computer, how often, and how long that takes.",

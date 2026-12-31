@@ -45,7 +45,12 @@ fn placing_a_program_asks_for_it_whom_it_answers_and_all_it_does_at_once() {
     let op = |callers| Op::Place {
         node: vec![7; 2],
         program: "o/bell".into(),
-        does: vec![Capability::Http, Capability::Submit, Capability::Shell],
+        does: vec![
+            Capability::Http,
+            Capability::Submit,
+            Capability::Shell,
+            Capability::Process,
+        ],
         callers,
     };
     let its_owner = op(Callers::Named(Vec::new()));
@@ -70,7 +75,8 @@ fn placing_a_program_asks_for_it_whom_it_answers_and_all_it_does_at_once() {
             [
                 asks,
                 "It can use the internet.",
-                "It can run any command there, as you.",
+                "It can run any command there as you, and read whatever other apps keep there, such as the keys of AI accounts.",
+                "It can run commands there in a sandbox that can read any folder of yours, and whatever other apps keep there, such as the keys of AI accounts.",
                 "The computer keeps what it logs there, up to 50 MB. Others read that only once you let them.",
                 "The computer is key 2.",
             ]
@@ -245,7 +251,7 @@ fn the_card_names_the_program_and_each_power_and_nothing_that_is_none() {
         &[
             "Let o/bell do this on your computer?",
             "It can use the internet.",
-            "It can run any command there, as you.",
+            "It can run any command there as you, and read whatever other apps keep there, such as the keys of AI accounts.",
             "The computer is key 2.",
         ]
     );
