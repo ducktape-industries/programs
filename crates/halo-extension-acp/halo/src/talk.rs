@@ -185,6 +185,9 @@ pub(crate) struct Talk {
     /// What the turn used by the answers to its earlier prompts.
     #[serde(default)]
     used: Usage,
+    /// Each of those answers holds what the ones before it told, by its adapter.
+    #[serde(default)]
+    sums_usage: bool,
     waiting: VecDeque<Waiting>,
     /// It hears a further prompt in the turn that goes on, by its adapter.
     #[serde(default)]
@@ -362,6 +365,7 @@ impl Talk {
             awaited: 0,
             earlier: Vec::new(),
             used: Usage::default(),
+            sums_usage: false,
             waiting: VecDeque::new(),
             takes_prompts_meanwhile: false,
             under_way: Vec::new(),
@@ -490,11 +494,13 @@ impl Talk {
                     meta,
                     takes_prompts_meanwhile,
                     asks_left,
+                    sums_usage,
                 } = opening;
                 self.adapter = Some(program);
                 self.asking_mode = asks_first;
                 self.begins_with = meta.and_then(|meta| serde_json::from_slice(&meta).ok());
                 self.takes_prompts_meanwhile = takes_prompts_meanwhile.0;
+                self.sums_usage = sums_usage.0;
                 self.tells = asks_left.0.map_or(Tells::Nothing, Tells::Asked);
             }
             Told::Calls(called) if self.has(&called) & !id_of(step).is_empty() => {
@@ -825,11 +831,16 @@ impl Talk {
     }
 
     fn uses(&mut self, result: &Value) {
-        let count = |name: &str| result["usage"][name].as_u64().unwrap_or_default();
-        self.used.input += count("inputTokens");
-        self.used.output += count("outputTokens");
-        self.used.cache_read += count("cachedReadTokens");
-        self.used.cache_write += count("cachedWriteTokens");
+        let sums_usage = self.sums_usage;
+        let count = |held: &mut u64, name: &str| match result["usage"][name].as_u64() {
+            Some(sum) if sums_usage => *held = sum,
+            Some(more) => *held += more,
+            None => {}
+        };
+        count(&mut self.used.input, "inputTokens");
+        count(&mut self.used.output, "outputTokens");
+        count(&mut self.used.cache_read, "cachedReadTokens");
+        count(&mut self.used.cache_write, "cachedWriteTokens");
     }
 
     /// Its last prompt is answered. An agent that is done and still waits for what a call brings rests.

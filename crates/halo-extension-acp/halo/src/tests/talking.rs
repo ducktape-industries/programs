@@ -2,7 +2,7 @@ use acp_adapter_trait::Adapter as _;
 use model_wire::{Class, Event, Message, Request, Shown, Thinking, Tool, Usage, UserBlock};
 use serde_json::{Value, json};
 
-use super::{A_SIGN_IN, GARDENER, Gardener, HEARS_PROMPTS, told};
+use super::{A_SIGN_IN, GARDENER, Gardener, HEARS_PROMPTS, SUMS_USAGE, told};
 use crate::said::SignIns;
 use crate::talk::{ASKS_IN_WORDS, Asked, Asks, Over, SIDE_BY_SIDE, STAYS_THERE, Step, Talk, Told};
 
@@ -785,6 +785,31 @@ fn an_agent_that_hears_nothing_while_it_works_is_told_once_it_has_nothing_left_t
     assert_eq!(said(&mut talk), ["under way 9-01"]);
     assert!(!talk.may_hear("9-01"));
     rests_and_is_told(&mut talk, &prompt);
+}
+
+#[test]
+fn a_turn_of_two_prompts_counts_each_once_also_where_its_agent_sums_them() {
+    for (version, used) in [("1.6.4", 350), (SUMS_USAGE, 250)] {
+        let mut agent = gardener();
+        agent["agentInfo"]["version"] = json!(version);
+        let (mut talk, prompt) = prompted_as(agent, false);
+        let done =
+            |tokens: u64| json!({ "stopReason": "end_turn", "usage": { "inputTokens": tokens } });
+        talk.goes_on_without("9-01".into(), "post".into(), "{}");
+        assert_eq!(answers(&mut talk, &prompt, done(100)), []);
+        let told = is_told(&mut talk);
+        answers(&mut talk, &told, done(250));
+        assert_eq!(ended(&mut talk).1, used, "{version}");
+    }
+    let mut agent = gardener();
+    agent["agentInfo"]["version"] = json!(SUMS_USAGE);
+    let (mut talk, prompt) = prompted_as(agent, false);
+    let first = json!({ "stopReason": "end_turn", "usage": { "inputTokens": 100 } });
+    talk.goes_on_without("9-01".into(), "post".into(), "{}");
+    answers(&mut talk, &prompt, first);
+    let told = is_told(&mut talk);
+    refuses(&mut talk, &told, -32603, "quota used up");
+    assert_eq!(ended(&mut talk).1, 100, "what it refused tells of nothing");
 }
 
 fn writes(text: &str) -> String {

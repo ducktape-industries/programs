@@ -24,6 +24,8 @@ const A_SIGN_IN: &str = "gd-key-";
 const HEARS_PROMPTS: &str = "2.0";
 /// The version that answers `/left` with how much of a plan is used.
 const TELLS_WHEN_ASKED: &str = "3.0";
+/// The version whose usage sums every prompt since its command opened the session.
+const SUMS_USAGE: &str = "4.0";
 const CALL: Named = Named {
     server: "of",
     tool: "tool",
@@ -78,6 +80,7 @@ impl Adapter for Gardener {
                 let tells = initialized["agentInfo"]["version"] == TELLS_WHEN_ASKED;
                 Later(tells.then(|| "/left".to_owned()))
             },
+            sums_usage: Later(initialized["agentInfo"]["version"] == SUMS_USAGE),
         })
     }
 

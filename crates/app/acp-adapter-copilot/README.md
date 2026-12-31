@@ -23,6 +23,8 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
 - It unpacks itself into its home as it first starts, so that first start takes longer.
 - It doesn't say how much of a plan is used, as of 1.0.129: neither by the protocol's `quota` nor by words it answers
   without its model.
+- The `usage` it answers a prompt with sums every prompt since its command opened the session, so `opens` says so
+  (`sums_usage`). A command that opens the session again begins from nothing. Seen of 1.0.129.
 - Nobody has seen it answer on a network yet. How it shows a step was seen with a model that stood in for its own.
 - `about` names no file that it reads. Whether its model is shown a PDF that a tool answers with hangs on the way
   Copilot asks that model: by two of three it was, and by the third (chat completions) it was left out without a word.

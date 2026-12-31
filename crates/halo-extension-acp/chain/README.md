@@ -261,6 +261,8 @@ and what it answers to `set_up` people paste into a terminal. So the network's o
    Try `session/cancel` as well, while its model writes and while a step runs: the agent has to answer the prompt with
    `cancelled` soon after, and with the `usage` until then. acp stops every agent so for a person's message, and what
    one leaves out there is counted nowhere.
+   Send a second prompt once the first is answered, too, with the same command still open. Where the `usage` of the
+   second holds the first one's as well, say so (`sums_usage`), so that nobody counts the first twice.
    Last, `asks_left` is what the agent is asked with how much of its person's plan is left, such as a command it answers
    by itself, never one that uses its model. `left` reads that answer into limits, or answers none where any of it is
    written in a way you haven't seen: a person takes a wrong figure for a true one. Leave both out where the agent has
@@ -403,10 +405,11 @@ that is approved on that computer now. Only of a product that tells nothing is i
 a product gives its limits pass the filter for sign-ins, and one with an address in it is left out. Limits with no whole
 beside them, such as credits, have no share to tell and are left out too.
 
-What a turn used, in tokens, is what the agent's answers to its prompts say (`usage`), each prompt's added up. Claude
-Code, Codex, OpenCode, Copilot and Antigravity say it of one that was stopped too; Gemini CLI (0.74.1) doesn't, so a turn
-of its that stops for a message counts as nothing. What helpers that an agent starts itself used isn't in it for
-Antigravity (1.6.5) and Claude Code (0.120.1), so a turn that had some used more than it counts.
+What a turn used, in tokens, is what the agent's answers to its prompts say (`usage`): each prompt's added up, or the
+last one's where the agent sums them itself (`Opening::sums_usage`), as Copilot does. Claude Code, Codex, OpenCode,
+Copilot and Antigravity say it of one that was stopped too; Gemini CLI (0.74.1) doesn't, so a turn of its that stops for
+a message counts as nothing. What helpers that an agent starts itself used isn't in it for Antigravity (1.6.5) and Claude
+Code (0.120.1), so a turn that had some used more than it counts.
 
 A turn that began uses of the plan however it ends, so its end marks what was read before as `used_since`. The look after
 one that broke off is what shows a plan that is used up. A turn that was taken back, or that this program was started

@@ -135,6 +135,9 @@ pub struct Provider {
     /// The accounts with room for a request of the asker's now, by name, that first which takes one no
     /// account holds the conversation of (`model_wire::budget::ACCOUNT`). None: it doesn't say.
     pub takes: Later<Option<Vec<String>>>,
+    /// Whether closing a conversation ends the asker there, which goes on between its turns with all it
+    /// left running, and remembers by itself what was said. None: nothing of it goes on between them.
+    pub closing_ends: Later<Option<bool>>,
 }
 
 /// The files a provider's models read whole, such as a film or a sound, each as it is.

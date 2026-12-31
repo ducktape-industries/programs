@@ -61,6 +61,9 @@ pub struct Opening {
     /// its model. What it answers is read by `Left`. None: it can't be asked, or has the protocol's `quota`,
     /// which goes before this.
     pub asks_left: Later<Option<String>>,
+    /// The `usage` of its answer to a prompt sums every prompt since its command opened the session, where
+    /// others tell of that prompt alone. The protocol leaves it open.
+    pub sums_usage: Later<bool>,
 }
 
 /// A step an agent tells of, or asks a person about.

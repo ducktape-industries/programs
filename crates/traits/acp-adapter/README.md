@@ -14,8 +14,8 @@ An adapter is asked and does nothing else. It keeps nothing, sends nothing and s
 - `SetUp`: the one line that installs it on a person's computer, the line that signs them in, and the command they
   approve. Where no such installation can work, the adapter refuses the query with the reason and what to do instead.
 - `Opens`: whether an agent that answered `initialize` so is this one, in which mode it asks before a step, where it
-  takes the network's words, whether it takes a further prompt while it works, and the words it is asked with how much of
-  its person's plan is left.
+  takes the network's words, whether it takes a further prompt while it works, the words it is asked with how much of its
+  person's plan is left, and whether what it says it used sums all its prompts.
 - `Calls`: whether a step is a call of one of the network's tools and nothing beside it.
 - `Left`: the limits of the plan, out of what the agent answered to those words.
 

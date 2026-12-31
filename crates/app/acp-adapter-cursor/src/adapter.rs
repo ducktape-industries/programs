@@ -95,6 +95,7 @@ impl Adapter for AcpAdapterCursor {
             meta: None,
             takes_prompts_meanwhile: Later(false),
             asks_left: Later(None),
+            sums_usage: Later(false),
         })
     }
 

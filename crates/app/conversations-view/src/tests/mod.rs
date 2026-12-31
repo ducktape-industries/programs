@@ -670,6 +670,7 @@ fn provider_said(
         standstill: Later(standstill),
         hides_steps: Later(None),
         takes: Later(None),
+        closing_ends: Later(None),
     };
     harness_provider_trait::Reply::Provider(Some(Open::of(&said)))
 }

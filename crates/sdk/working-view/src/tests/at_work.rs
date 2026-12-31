@@ -149,6 +149,7 @@ fn answered_by(provider: &str) -> Provider {
         standstill: Later(standstill),
         hides_steps: Later(None),
         takes: Later(None),
+        closing_ends: Later(None),
     }
 }
 

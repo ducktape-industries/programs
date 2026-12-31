@@ -126,6 +126,7 @@ impl HarnessProvider for Model {
             standstill: Later(standstill.map(standstill_told)),
             hides_steps: Later(None),
             takes: Later(Some(takes)),
+            closing_ends: Later(None),
             word,
         }))
     }

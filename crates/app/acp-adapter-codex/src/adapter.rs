@@ -129,6 +129,7 @@ impl Adapter for AcpAdapterCodex {
             meta: None,
             takes_prompts_meanwhile: Later(false),
             asks_left: Later(None),
+            sums_usage: Later(false),
         })
     }
 

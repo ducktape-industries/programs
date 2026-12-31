@@ -176,6 +176,7 @@ impl Adapter for AcpAdapterAntigravity {
             meta: takes_the_words.then(|| words.to_string().into_bytes()),
             takes_prompts_meanwhile: Later(true),
             asks_left: Later(Some("/usage".into())),
+            sums_usage: Later(false),
         })
     }
 

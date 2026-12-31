@@ -160,6 +160,7 @@ fn known_of(net: &Net, provider: &str) -> Option<Open<harness_provider_trait::Pr
         standstill: Later((ready == 0).then_some(nobody_answers)),
         hides_steps: Later(None),
         takes: Later(None),
+        closing_ends: Later(None),
     }))
 }
 
@@ -3952,6 +3953,7 @@ fn takes_turns(net: &Net, asker: Option<u64>) -> Open<harness_provider_trait::Pr
         standstill: Later(None),
         hides_steps: Later(net.hides_steps.filter(|_| asker.is_some())),
         takes: Later(None),
+        closing_ends: Later(None),
     })
 }
 

@@ -10,6 +10,7 @@ fn it_is_known_by_its_name() {
     let says = json!({ "agentInfo": { "name": "Copilot", "version": "1.0.129" } });
     let opening = It::opens(&says, "You tend the garden.").unwrap();
     assert!(opening.asks_first.unwrap().ends_with("#agent"));
+    assert!(opening.sums_usage.0);
     let another = json!({ "agentInfo": { "name": "Gardener" } });
     assert_eq!(It::opens(&another, ""), None);
 }
