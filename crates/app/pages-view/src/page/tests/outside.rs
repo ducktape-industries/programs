@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 
 use abi::carrier::valset::FOUND_BY_LINK;
-use abi::open::{Later, Open};
+use abi::open::Open;
 use identity_role::{EphemeralKey, Ground, ListedKey, Op, Opening, ResourceAddress, Rights, mock};
 use ownership_role::mock::Owns;
 use resource_trait::Readers;
@@ -220,7 +220,6 @@ fn votes(net: &Net, query: validators_role::Query) -> validators_role::Reply {
             core: None,
             turns: None,
             decisions: None,
-            ended: Later(None),
         })),
         Query::Votes {
             of: WhichVotes::Open,

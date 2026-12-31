@@ -25,7 +25,7 @@ pub(super) fn managed(number: AccountNumber, manager: AccountNumber) -> Profile 
     profile(number, kind)
 }
 
-pub(super) fn seated(origin: Origin, sender: Option<AccountNumber>) -> Env {
+fn seated(origin: Origin, sender: Option<AccountNumber>) -> Env {
     Env {
         sender: sender.map(Principal::Account),
         roles: MockHost::roles_and(MockHost::roles(), notifications_trait::NAME, FEED),
@@ -67,7 +67,7 @@ fn books(store: &MockHost, n: u8, account: Option<AccountNumber>, op: Op) {
     assert_eq!(sent.last(), Some(&booked), "the vote itself tells nobody");
 }
 
-pub(super) fn its_own() -> Env {
+fn its_own() -> Env {
     seated(Origin::Program(crate::PROGRAM.into()), None)
 }
 
@@ -80,10 +80,6 @@ fn tells(store: &MockHost) -> Vec<Report> {
     store
         .attempt(|| crate::notices::tell(&store.exec(its_own())))
         .unwrap();
-    reported(store)
-}
-
-pub(super) fn reported(store: &MockHost) -> Vec<Report> {
     let emitted = store.take_emissions().into_iter();
     let to_the_feed = emitted.filter(|message| message.target == FEED);
     to_the_feed
@@ -94,11 +90,11 @@ pub(super) fn reported(store: &MockHost) -> Vec<Report> {
         .collect()
 }
 
-pub(super) fn told(report: &Report) -> Vec<AccountNumber> {
+fn told(report: &Report) -> Vec<AccountNumber> {
     report.relations.iter().map(|to| to.recipient).collect()
 }
 
-pub(super) fn words(store: &MockHost, report: &Report) -> Option<Words> {
+fn words(store: &MockHost, report: &Report) -> Option<Words> {
     words_at(store, 3, report)
 }
 

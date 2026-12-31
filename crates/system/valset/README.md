@@ -192,17 +192,6 @@ Each of these is a motion for `propose`. `{"settings": {}}` answers in one read 
 - **Newer rules can't be taken back.** They begin only once enough validators run a core that knows them, and `runs` in `computers` says who does. A `begin` you propose waits for that by itself.
 - **A limit set too low** stops programs in the middle of their work, which looks like many faults at once. Read `limits` when several programs refuse for want of fuel or memory, and change one thing at a time so that you see what it did. `memory_bytes` belongs well below the memory of the smallest computer that validates: a computer that can't give a run what the limit allows stops.
 
-## End the network for everyone
-
-A network ends where the last computer that runs it is taken off, and everything in it is gone for everybody. Whoever else is in it can't tell that from a computer that is asleep, and waits. So say it first, while the network still answers:
-
-1. **Say what goes with it** to whoever asks for this: nobody can bring the network back once its computers are off.
-2. **Ask:** `{"propose": {"motion": {"end": {"ended": true}}, "note": "The project is over and its files are in the archive."}}`. Once it passed, each person but who ended it gets a notice that says who did, and `settings` answers that the network ended, by whom and when (`ended`).
-3. **Wait until that `ended` has `told` true,** about a minute and a half: the last notice was made by then and had the usual time to reach a phone. A computer that goes off sooner takes with it the notices that are not out yet. It is no proof that a phone rang: where the relay is down, push's `handed` says so. Where `told` stays false for minutes, go on without it.
-4. **Then the computers are taken off,** each by its owner: in the app, or with `ducktape remove` there.
-
-`{"motion": {"end": {"ended": false}}}` says that it goes on after all, while a computer of it still runs, and takes the notices back.
-
 ## When a vote does not pass
 
 `{"votes": {"of": "open"}}` names whom it waits on (`waits_on`) and who turned it down (`declined`). Tell the requester that, by name, instead of asking again: a request stands until it is answered, and asking anew with other words only takes the first one back. Asked again after a decline, that person is asked once more, so do it only with something new to say.
@@ -811,29 +800,6 @@ A closed network tells a stranger who its validators are and not where a compute
 home. So `anyone` in `src/program.rs` names no query that answers an address, `Members` among them, and what a
 computer that joins needs of it, the members' keys, the node answers by itself (core README, "Who may read what
 a node answers").
-
-## When a network is over
-
-Whoever takes the last computer of a network off ends it for everybody in it, and none of them can tell that from a
-computer that is asleep: nothing answers either way. So that they are told while something still answers,
-`Motion::End { ended: true }` says that the network is over. It keeps who ended it, when and in which block (`ended`),
-which `Settings` answers. Each person of the network but who ended it gets a notice, fifty in a block (`TellEnded`), so a
-phone whose app is closed says it too. The notice goes out while everything is still there, and says so: what is in the
-network goes once its computers are off.
-
-It stops nothing. Who runs the computers takes them off after it, once `ended` says `told`: a minute and a half after
-the last notice (`EndedTold`), since a phone is woken up to a minute after one, or in the next block where nobody got
-one. A computer that goes off sooner takes with it the notices that are not out yet. `told` is this program's own word,
-that it made the notices and that the time passed. Whether one left is push's to know, which says it of its last batch
-alone (`Handed`) and not whose notices that held.
-
-`ended: false` says that the network goes on after all: the row goes, and so do the notices. That there is a way back
-keeps a vote cast by mistake, or an ending somebody stopped half way, from leaving a network that lives called ended
-for good. For the same reason whatever a reader kept of the end holds only while nothing answers: a network that
-answers and says no end has none.
-
-`by` is who decides for the computer: where its own account cast the vote, whoever manages it, which may be an agent. Where several people approved, it is
-the last of them, whose approval ended the network. The name stays identity's to say.
 
 ## Settings
 

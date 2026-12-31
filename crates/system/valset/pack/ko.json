@@ -51,10 +51,6 @@
     "every {n} s",
     "{n}초마다"
   ],
-  "everyone_here_is_told_who_ended_it": [
-    "Everyone in it is told who ended it",
-    "누가 끝냈는지 모두에게 알려집니다"
-  ],
   "how_much_work_it_takes_changes": [
     "How much work this network takes on at once changes",
     "네트워크가 한 번에 처리할 수 있는 작업량을 변경할까요?"
@@ -146,14 +142,6 @@
   "the_web_app_changes": [
     "The web app changes to another version",
     "웹 앱을 다른 버전으로 변경할까요?"
-  ],
-  "this_network_ends_for_everyone": [
-    "This network ends, for everyone in it",
-    "이 네트워크를 모두에게서 끝낼까요?"
-  ],
-  "this_network_goes_on_after_all": [
-    "This network goes on after all",
-    "이 네트워크를 끝내지 않고 계속할까요?"
   ],
   "until_enough_of_names_approve": [
     "Nothing changes until enough of these approve: {names}.",

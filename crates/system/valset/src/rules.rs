@@ -189,8 +189,6 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         | Op::CarryTogether(_)
         | Op::TellPassed { .. }
         | Op::TellAskers { .. }
-        | Op::TellEnded { .. }
-        | Op::EndedTold { .. }
         | Op::CastEntrusted { .. }
         | Op::CastRefused { .. }
         | Op::Begun
@@ -1102,7 +1100,6 @@ pub(crate) fn fits_here(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
         Motion::Demote { key } => demotable(ctx, key),
         Motion::Remove { key } => removable(ctx, key),
         Motion::Door { open } => door_moves(ctx, *open),
-        Motion::End { ended } => crate::ended::moves(ctx, *ended),
         Motion::Role { role, .. } => ctx.env().role(role).map(drop),
         Motion::Queries { policy } => queries_move(ctx, *policy),
         Motion::ImportProtocol(_) => Ok(()),
@@ -1161,11 +1158,6 @@ pub(crate) fn put_in_force(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
         Motion::Door { open } => {
             DOOR.put(ctx, &open);
             Ok(())
-        }
-        Motion::End { ended } => {
-            let work = named(ctx, &Motion::End { ended });
-            let by = crate::passed::by(ctx, &work)?;
-            crate::ended::says(ctx, ended, by)
         }
         Motion::Role { role, op } => sent(ctx, role, op),
         Motion::ImportProtocol(proposal) => {

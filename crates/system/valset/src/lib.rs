@@ -10,7 +10,6 @@ mod asked;
 mod askers;
 mod by_trait;
 mod confirming;
-mod ended;
 mod entrusted;
 mod followed;
 mod hearing;
@@ -120,11 +119,6 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::CastRefused { motion, .. } => voted("Ask who has to approve", motion),
         Op::TellPassed { .. } => ("Tell what was left out".into(), vec![]),
         Op::TellAskers { .. } => ("Tell who asked how it ended".into(), vec![]),
-        Op::TellEnded { .. } => ("Tell everyone whether the network is over".into(), vec![]),
-        Op::EndedTold { .. } => (
-            "Keep that everyone was told the network is over".into(),
-            vec![],
-        ),
         Op::Begun => ("Tell that newer rules began".into(), vec![]),
         Op::EpochOpened => ("Carry out what waited for this epoch".into(), vec![]),
         Op::ReplaceAsked { motion, .. } => voted("Take back the requests it replaces", motion),
@@ -174,8 +168,6 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
         Motion::Remove { key: removed } => ("remove".into(), key(removed)),
         Motion::Door { open: true } => ("open the door".into(), vec![]),
         Motion::Door { open: false } => ("close the door".into(), vec![]),
-        Motion::End { ended: true } => ("end this network for everyone".into(), vec![]),
-        Motion::End { ended: false } => ("go on with this network".into(), vec![]),
         Motion::Role { role, op } => {
             let to = describe::To::Role(role.clone());
             let op = op.clone();

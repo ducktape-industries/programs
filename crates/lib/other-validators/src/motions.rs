@@ -292,9 +292,6 @@ pub fn admissible(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
             "a council leaves what its computers run to whoever runs them",
         )),
         Motion::Together(_) => Err(left_alone("a council votes for one thing at a time")),
-        Motion::End { .. } => Err(left_alone(
-            "a council has no word for the end of its network",
-        )),
     }
 }
 

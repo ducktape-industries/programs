@@ -53,11 +53,6 @@ pub enum Motion {
     /// Several motions as one: one vote, one count and one request. Once it passes, each part that
     /// can still be carried out is, and any other is left out with its reason (`Outcome::Each`).
     Together(Vec<Part>),
-    /// Whether the network is over, for everybody in it. It ends nothing by itself: who runs a computer of it takes
-    /// that off once people were told. One that goes on after all is told so by the other word.
-    End {
-        ended: bool,
-    },
 }
 
 /// One of the motions a `Motion::Together` holds, each of a kind another vote can take back.

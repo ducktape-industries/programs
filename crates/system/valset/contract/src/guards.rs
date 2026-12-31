@@ -30,8 +30,6 @@ pub fn counts(op: &Op) -> bool {
         | Op::CastEntrusted { .. }
         | Op::CastRefused { .. }
         | Op::EpochOpened
-        | Op::TellAskers { .. }
-        | Op::TellEnded { .. }
-        | Op::EndedTold { .. } => false,
+        | Op::TellAskers { .. } => false,
     }
 }

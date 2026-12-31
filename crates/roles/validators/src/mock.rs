@@ -1,7 +1,7 @@
 //! The validators role as native tests read it: a network of the computers, voters and settings given it.
 use ::program::{Error, MockHost, code};
 use abi::kernel::validators::QueryPolicy;
-use abi::open::{Later, Open};
+use abi::open::Open;
 use abi::version::Version;
 
 use crate::protocol::Activation;
@@ -51,7 +51,6 @@ impl Network {
                 core: None,
                 turns: None,
                 decisions: Some(0),
-                ended: Later(None),
             },
         }
     }

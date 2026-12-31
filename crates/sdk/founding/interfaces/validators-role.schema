@@ -251,33 +251,6 @@
       }
     ],
     [
-      "Ended",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "by",
-                "Option<u64>"
-              ],
-              [
-                "at",
-                "u64"
-              ],
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "told",
-                "Later<bool>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Failed",
       {
         "struct": {
@@ -625,16 +598,6 @@
       }
     ],
     [
-      "Later<Option<Open<Ended>>>",
-      {
-        "tuple": {
-          "elements": [
-            "Option<Open<Ended>>"
-          ]
-        }
-      }
-    ],
-    [
       "Later<Option<Open<Source>>>",
       {
         "tuple": {
@@ -782,11 +745,6 @@
               15,
               "Together",
               "Motion__Together"
-            ],
-            [
-              16,
-              "End",
-              "Motion__End"
             ]
           ]
         }
@@ -851,21 +809,6 @@
             "named_fields": [
               [
                 "open",
-                "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Motion__End",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "ended",
                 "bool"
               ]
             ]
@@ -1271,19 +1214,6 @@
       }
     ],
     [
-      "Open<Ended>",
-      {
-        "sequence": {
-          "elements": "u8",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Open<Motion>",
       {
         "sequence": {
@@ -1575,26 +1505,6 @@
               1,
               "Some",
               "NextLimits"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<Open<Ended>>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Open<Ended>"
             ]
           ]
         }
@@ -2903,10 +2813,6 @@
               [
                 "decisions",
                 "Option<u64>"
-              ],
-              [
-                "ended",
-                "Later<Option<Open<Ended>>>"
               ]
             ]
           }

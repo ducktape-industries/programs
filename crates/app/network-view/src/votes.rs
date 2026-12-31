@@ -106,8 +106,7 @@ fn setting_of(motion: &Motion) -> Option<Setting> {
         | Motion::Remove { .. }
         | Motion::Web { .. }
         | Motion::WebUpdate(_)
-        | Motion::Together(_)
-        | Motion::End { .. } => return None,
+        | Motion::Together(_) => return None,
     })
 }
 

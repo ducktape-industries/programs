@@ -115,17 +115,12 @@ pub fn again_in_turn(ctx: &ExecCtx, op: &impl BorshSerialize) {
 }
 
 pub fn run_apart(ctx: &ExecCtx, target: ProgramId, payload: Vec<u8>) {
-    let next = When::Height(ctx.env().height.saturating_add(1));
-    run_apart_at(ctx, next, target, payload);
-}
-
-pub fn run_apart_at(ctx: &ExecCtx, when: When, target: ProgramId, payload: Vec<u8>) {
     let env = ctx.env();
     let Ok(scheduler) = env.role(abi::role::SCHEDULER) else {
         return;
     };
     let apart = Op::Book {
-        when,
+        when: When::Height(env.height.saturating_add(1)),
         target,
         payload,
         told: None,

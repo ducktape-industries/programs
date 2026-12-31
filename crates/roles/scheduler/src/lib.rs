@@ -5,7 +5,7 @@ pub mod examples;
 
 use ::program::{Interface, ProgramId};
 pub use abi::kernel::scheduler::{Entry, EntryId};
-pub use booking::{Schedule, again_in_turn, again_next_block, next_block, run_apart, run_apart_at};
+pub use booking::{Schedule, again_in_turn, again_next_block, next_block, run_apart};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 #[derive(

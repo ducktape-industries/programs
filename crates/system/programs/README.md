@@ -2321,10 +2321,11 @@ Tag 1 (a `Rename` that is gone) is then in no schema, `network_schema`, tools
 section or `describe`; bytes that carry it no longer decode and are refused
 as invalid input; what that op returned leaves `returns` with it. The variants list shows the gap as `"-"`
 (`["Open", "-", "Vote", "Close"]`). A tag never means two things: a new
-variant goes past the highest. The last variant can't go until
-something is appended after it, since the next schema would no longer show
-its tag as taken. A variant a stored row may hold stays, or that row stops
-decoding. Moving tags is what breaks clients: deleting `programs`'
+variant goes past the highest. The last variant goes only with a test that
+nothing takes its tag, since the next schema no longer shows it as taken
+(valset's `the_tags_that_ended_a_network_for_its_people_stay_taken`). A variant
+a stored row may hold stays, or that row stops decoding. Moving tags is what
+breaks clients: deleting `programs`'
 `Query::Grants` (#478) without keeping its tag moved `Roster` from tag 7
 to 6, and every app built before the move could not list views on a
 network that ran it.

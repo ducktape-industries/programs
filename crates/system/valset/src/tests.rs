@@ -20,7 +20,6 @@ mod asked;
 mod askers;
 mod closed;
 mod confirming;
-mod ended;
 mod ends;
 mod entrusted;
 mod followed;
