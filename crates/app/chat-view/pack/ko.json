@@ -583,9 +583,9 @@
     "Not encrypted. Anyone who reads the network can read this conversation.",
     "암호화되지 않은 대화입니다. 네트워크에 읽기 권한이 있는 사람은 누구나 이 대화를 볼 수 있습니다."
   ],
-  "not_encrypted_agent_runs_on": [
-    "Not encrypted. {agent} runs on the network, so anyone who reads the network can read this conversation, and {agent}'s model provider receives what {agent} reads.",
-    "암호화되지 않은 대화입니다. {agent, particle, 은/는} 네트워크에서 실행되므로 네트워크에 읽기 권한이 있는 사람은 누구나 이 대화를 볼 수 있습니다. {agent}의 모델 제공업체에도 {agent, particle, 이/가} 읽는 내용이 전달됩니다."
+  "not_encrypted_agent": [
+    "Not encrypted. Anyone with read access to this network can read this conversation. What {agent} reads may be sent to its model provider.",
+    "암호화되지 않은 대화입니다. 이 네트워크에 읽기 권한이 있는 사람은 누구나 이 대화를 볼 수 있습니다. {agent, particle, 이/가} 읽는 내용은 모델 제공업체에 전달될 수 있습니다."
   ],
   "not_in_folder": [
     "Not in a folder",

@@ -438,7 +438,7 @@ pub(crate) const NO_BLOCK: Words = crate::sentences::network_didnt_take_it_in;
 pub(crate) const SEAL_NOT_LANDED: Words = crate::sentences::no_block_took_this_conversations;
 
 pub(crate) fn not_sealed(agent: &str) -> String {
-    say!(not_encrypted_agent_runs_on, agent)
+    say!(not_encrypted_agent, agent)
 }
 
 pub(crate) fn sealing_with(afar: &Afar) -> Option<String> {

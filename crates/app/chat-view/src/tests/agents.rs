@@ -82,3 +82,37 @@ fn a_dm_header_says_when_the_agent_will_not_reply() {
         assert!(cx.find("chat-room-frame").is_some());
     }
 }
+
+#[test]
+fn a_plain_dm_explains_who_can_read_it_wherever_the_agent_runs() {
+    let english = "Not encrypted. Anyone with read access to this network can read this conversation. \
+                   What finance-writer-1 reads may be sent to its model provider.";
+    let korean = "암호화되지 않은 대화입니다. 이 네트워크에 읽기 권한이 있는 사람은 누구나 이 대화를 볼 수 있습니다. \
+                  finance-writer-1이 읽는 내용은 모델 제공업체에 전달될 수 있습니다.";
+    for calls in [None, Some("harness")] {
+        for touch in [false, true] {
+            let mut cx = TestAppContext::new();
+            configure(&mut cx);
+            let peer = agent(8, "finance-writer-1", calls);
+            knowing(
+                &cx,
+                [person(7, "kim"), peer, person(10, "lee")].map(account),
+            );
+            let view = cx.open::<Chat>();
+            cx.simulate_touch(touch);
+            if touch {
+                cx.simulate_resize(390., 844.);
+            }
+            seat(&mut cx);
+            let room = super::dms::dm_id(8);
+            cx.host()
+                .stream::<view::methods::HostRoute>()
+                .send(room.clone());
+            cx.run_until_parked();
+            view.read(|chat| assert_eq!(chat.room_id(), room));
+            assert!(cx.has_text(english), "{:?}", cx.texts());
+            super::korean::read_in(&mut cx, "ko-KR");
+            assert!(cx.has_text(korean), "{:?}", cx.texts());
+        }
+    }
+}
