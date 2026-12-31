@@ -85,6 +85,7 @@ host.reads_told None Vec<SealedMark> -> bool
 host.return None () -> Vec<u8>
 host.route None () -> String
 host.session None () -> Session
+host.share_text None String -> ()
 host.show None Place -> ()
 host.showing None String -> ()
 host.shown None ReadPlace -> ()

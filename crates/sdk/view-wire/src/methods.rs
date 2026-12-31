@@ -3250,6 +3250,8 @@ methods! {
     WatchGuard, "host.guard", 136, (), GuardHere;
     /// `op.guard`: identity's `AddGuard` for the account in front, as the bytes of that op, with this device's key that signs only once its person was checked. The request is the op's `beside`: keys the account has already that become guards with it. The device makes the key where it has none, and checks the person to sign that it joins. The view sends it, by `op.submit` where the account has no guard yet and as a request to the person where another device of theirs has to sign it. At a press or key, else `needs_gesture`; refused `no_check` where this device has no such check of its own, or its check ended without the person.
     NewGuard, "op.guard", 136, Vec<Vec<u8>>, Vec<u8>;
+    #[doc = "`host.share_text`: offer one plain string in the system share sheet. Spends a press or key in this open view, else `needs_gesture`. Ask only where `host.methods` lists it. `()` acknowledges the handoff, never a destination or outcome."]
+    ShareText, "host.share_text", 141, String, ();
 }
 
 /// How one act of `op.submit_each` ended.

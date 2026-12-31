@@ -169,6 +169,13 @@ why = "What the page shows, where its links lead and where it sits, in the frame
 
 [[road]]
 of = "page"
+names = ["host.share_text"]
+why = """A page may offer misleading text even on an unrelated press. It spends one fresh press or key in its own \
+open pane. The system sheet receives a string, never a file or a URL to open. Only the person chooses whether and \
+where to send it. The page hears neither."""
+
+[[road]]
+of = "page"
 names = ["host.float"]
 why = """It opens a window as large as the page says, above the others. While a question the app waits on is in front, \
 the app's other windows give way to it, and a question that one of them may lie over takes no yes."""

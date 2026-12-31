@@ -1357,6 +1357,7 @@ fn every_method() -> Vec<Sampled> {
             },
         ),
         exchange::<ClipboardWrite>("copied".into(), ()),
+        exchange::<ShareText>("영수증\nTea\0$3".into(), ()),
         exchange::<NotifyPost>(notification(), Delivery::Banner),
         exchange::<NotifyPost>(notification(), Delivery::Logged),
         exchange::<NotifyPost>(notification(), Delivery::Blocked),

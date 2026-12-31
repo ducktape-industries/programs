@@ -16,7 +16,7 @@
     "allows_code": "hands the app texts to colour as code, a line at a time",
     "allows_device": "asks the code of other programs on this device and answers theirs: what one of them gets of its program's it gets by that program's rules, or because you said yes; where its program hands out keys, it signs that with nobody looking",
     "allows_file": "reads the files on this device you pick for it, never where they are, and saves one where you choose",
-    "allows_host": "knows the session: who you are, which chain, when it is on screen",
+    "allows_host": "knows your account, network and when this view is on screen; can offer text to share on a press. You choose where it goes",
     "allows_invite": "mints invites with the node's key",
     "allows_key": "signs messages in your name, apart from any operation, when you press; opens and seals its program's encrypted groups with this device's key",
     "allows_lane": "asks a node directly over its program's lanes, through your node: nothing it asks or hears lands on the chain",

@@ -40,8 +40,8 @@
     "사용자가 선택한 파일의 내용만 읽고 파일 위치는 알 수 없습니다. 파일을 저장할 때는 사용자가 위치를 선택합니다"
   ],
   "allows_host": [
-    "knows the session: who you are, which chain, when it is on screen",
-    "사용자 계정과 접속한 네트워크, 이 화면이 표시되는 시점을 확인합니다"
+    "knows your account, network and when this view is on screen; can offer text to share on a press. You choose where it goes",
+    "사용자 계정과 접속한 네트워크, 이 화면이 표시되는 시점을 확인합니다. 화면을 누르면 공유할 글을 띄울 수 있습니다. 어디로 보낼지는 직접 정하십니다"
   ],
   "allows_invite": [
     "mints invites with the node's key",

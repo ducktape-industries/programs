@@ -434,6 +434,7 @@ Only the app reaches the system's notices, its lock screen, and what lists thing
 | `host.card` | A thing of the view's on the lock screen, with how far along it is. |
 | `host.card_lower` | That card taken down. |
 | `host.cards` | Which of the view's cards are up. |
+| `host.share_text` | Offer one string in the system share sheet on a press or key. The person chooses where it goes. |
 | `host.network_away` | How the app says that this network is away, while it is. |
 | `host.network_mark` | The picture the app draws for this network. |
 | `host.words_wanted` | Which languages the app wants its network's words in, and for which of its crates. |
@@ -460,6 +461,13 @@ push program move it while the app is closed, so how a card looks is its program
 update changes none that is up. The person puts one up, by a press, and nothing else does. A device without such cards
 and a host before level 97 list none of the three in `host.methods` and answer them `unknown_request`;
 a view looks there first, and where they are missing asks for none and offers no card.
+
+From wire level 141 a view with the `host` capability can offer text to share. Show the action only
+where `host.methods` lists `host.share_text`: an older app or a device without the sheet leaves it out
+and answers `unknown_request`. On a press or key, ask `ShareText` with one `String`, such as a receipt.
+Even a file address stays plain text. The request spends that input in the open view (`needs_gesture`
+without a fresh one, `request_closed` after the pane closes). The answer `()` means the app handed the
+text to the presenter. The view cannot choose a destination or learn whether the person sent anything.
 
 At wire level 132 a view hears from the app that its network is away: `host.network_away`, a title and a note in the
 reader's language, or none while the network's node answers, and an item follows each change. The app is what tries to
