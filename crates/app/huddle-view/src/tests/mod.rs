@@ -1392,7 +1392,7 @@ fn floated(
 
 #[test]
 fn join_floats_and_leave_finishes_the_visit() {
-    let (mut cx, ..) = opened();
+    let mut cx = call::checking_for_return();
     cx.simulate_click("huddle-join");
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<HostFloat>(), [FLOAT]);
@@ -1459,7 +1459,7 @@ fn leave_still_returns_the_float_on_hosts_before_done() {
 /// (the microphone stays open; the camera does not blink).
 #[test]
 fn the_float_is_one_tile_with_its_controls_and_the_pieces_stay() {
-    let (mut cx, ..) = opened();
+    let mut cx = call::checking_for_return();
     let placement = cx.host().stream::<HostPlacement>();
     cx.simulate_click("huddle-join");
     cx.run_until_parked();
@@ -1514,7 +1514,7 @@ fn the_float_is_one_tile_with_its_controls_and_the_pieces_stay() {
 /// the desk with the call going on, where the bar's pin floats it again.
 #[test]
 fn the_pin_and_back() {
-    let (mut cx, ..) = opened();
+    let mut cx = call::checking_for_return();
     let placement = floated(&mut cx, (320., 200.));
     cx.simulate_click("huddle-pin");
     cx.run_until_parked();
@@ -1572,7 +1572,7 @@ fn the_pin_and_back() {
 /// over the strip, closed by its own close or the next press; back stays.
 #[test]
 fn wayland_floats_with_no_pin_and_says_so_once() {
-    let (mut cx, ..) = opened();
+    let mut cx = call::checking_for_return();
     cx.host().handle::<HostFloat>(|_| {
         Ok(Placement {
             floating: true,
@@ -1717,7 +1717,7 @@ fn bar_words(cx: &TestAppContext) -> [(&'static str, &'static str); 3] {
 
 #[test]
 fn a_narrow_bar_drops_its_words_and_keeps_the_clock_the_count_and_the_pin() {
-    let (mut cx, ..) = opened();
+    let mut cx = call::checking_for_return();
     cx.simulate_click("huddle-join");
     cx.run_until_parked();
     let worded = bar_words(&cx);

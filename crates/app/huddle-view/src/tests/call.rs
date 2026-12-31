@@ -107,6 +107,26 @@ fn line(touch: bool) -> Line {
     seated(ME, MockHost::default(), Rc::new(Cell::new(1_000)), touch)
 }
 
+fn returning_alone() -> Line {
+    let mut line = line(false);
+    line.block(
+        ME,
+        Op::Start {
+            call: MINTED.into(),
+            invited: vec![],
+        },
+    );
+    line.cx.simulate_click("huddle-head-back");
+    line.cx.run_until_parked();
+    line.cx.simulate_click(&format!("huddle-return-{MINTED}"));
+    line.cx.run_until_parked();
+    line
+}
+
+pub(super) fn checking_for_return() -> TestAppContext {
+    returning_alone().cx
+}
+
 /// Whoever keeps the rooms: a program of its own, which shares nothing with chat but the traits.
 const KEEPER: &str = "hall";
 

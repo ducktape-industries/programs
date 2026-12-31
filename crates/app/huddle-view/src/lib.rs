@@ -933,15 +933,10 @@ impl Huddle {
         cx.notify();
     }
 
-    /// Into the room, floated in the same press where the host floats: the
-    /// call stays in sight above other windows while the person works
-    /// elsewhere.
     pub(crate) fn join(&mut self, cx: &mut Context<Self>) {
         self.enter_room(cx);
         self.desk.joined_in(cx.measure(|size| size));
-        if !self.no_float {
-            self.float(true, cx);
-        }
+        self.float(true, cx);
     }
 
     fn leave_pressed(&mut self, cx: &mut Context<Self>) {
@@ -980,10 +975,17 @@ impl Huddle {
         }
     }
 
+    fn can_float_call(&self) -> bool {
+        !self.no_float && self.call.is_some()
+    }
+
     /// The pane in a window of its own (or, floating already, kept on top
     /// or not): at a press, as the host takes it. A host that keeps nothing
     /// on top says so in its answer, and the float says so once.
-    pub(crate) fn float(&mut self, on_top: bool, cx: &mut Context<Self>) {
+    fn float(&mut self, on_top: bool, cx: &mut Context<Self>) {
+        if !self.can_float_call() {
+            return;
+        }
         let fresh = !self.placement.floating;
         let will_be_told = fresh & self.placement_heard;
         self.on_its_way = will_be_told.then(|| OnItsWay::to_a_float(true, cx));

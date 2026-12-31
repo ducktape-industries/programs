@@ -108,10 +108,59 @@ fn a_huddle_whose_leave_never_went_is_offered_again() {
     assert!(is_offered_again(&line), "{:?}", line.cx.texts());
 }
 
+#[test]
+fn a_private_room_keeps_start_a_call_in_the_full_window() {
+    let mut line = line(false);
+    let placement = line.cx.host().stream::<HostPlacement>();
+    placement.send(Placement::default());
+    line.cx.simulate_click("huddle-head-back");
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-check-private");
+    line.cx.run_until_parked();
+    assert!(line.cx.has_text("Start a private huddle"));
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    assert!(line.cx.host().requests::<HostFloat>().is_empty());
+    assert!(line.sent.borrow().is_empty());
+    assert!(line.cx.find("huddle-pin").is_none());
+    assert!(line.cx.has_text("Start a call"));
+    line.cx.simulate_click("huddle-start");
+    line.cx.run_until_parked();
+    assert!(line.cx.has_text("Copy link"));
+    assert!(line.cx.host().requests::<HostFloat>().is_empty());
+    line.cx.simulate_click("huddle-pin");
+    line.cx.run_until_parked();
+    assert_eq!(line.cx.host().requests::<HostFloat>(), [crate::FLOAT]);
+    assert!(line.cx.find("huddle-back").is_some());
+}
+
+#[test]
+fn a_refused_public_start_never_opens_an_empty_window() {
+    let mut line = line(false);
+    line.cx.simulate_click("huddle-head-back");
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-create-public");
+    line.cx.run_until_parked();
+    line.cx.host().never::<Submit<Calls>>();
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    assert!(disabled(&line.cx, "huddle-copy-link"));
+    assert!(line.cx.host().requests::<HostFloat>().is_empty());
+    assert!(line.cx.find("huddle-pin").is_none());
+    line.cx
+        .host()
+        .refuse::<Submit<Calls>>("unavailable", "the node is away");
+    line.cx.host().answer_held::<Submit<Calls>>();
+    line.cx.run_until_parked();
+    assert!(line.cx.host().requests::<HostFloat>().is_empty());
+    assert!(line.cx.find("huddle-pin").is_none());
+    assert!(line.cx.find("huddle-start").is_some());
+}
+
 /// The window is small before the view hears so, and what it drew at the press is what stands there.
 #[test]
 fn the_room_is_small_from_the_press_that_floats_it() {
-    let mut line = line(false);
+    let mut line = returning_alone();
     let placement = line.cx.host().stream::<HostPlacement>();
     placement.send(Placement::default());
     line.cx.run_until_parked();
@@ -150,7 +199,7 @@ fn the_room_is_whole_from_the_press_that_takes_it_back() {
 
 #[test]
 fn a_room_whose_float_is_refused_is_laid_out_where_it_is() {
-    let mut line = line(false);
+    let mut line = returning_alone();
     line.cx
         .host()
         .refuse::<HostFloat>("needs_gesture", "not at a press");
@@ -159,6 +208,7 @@ fn a_room_whose_float_is_refused_is_laid_out_where_it_is() {
     line.cx.run_until_parked();
     line.cx.simulate_click("huddle-join");
     line.cx.run_until_parked();
+    assert_eq!(line.cx.host().requests::<HostFloat>(), [crate::FLOAT]);
     assert!(line.cx.find("huddle-bar").is_some());
     assert!(line.cx.find("huddle-back").is_none());
 }
@@ -406,7 +456,7 @@ fn your_face_is_as_large_at_the_first_look_as_after_the_stage_is_laid_out() {
 /// A room that floated as it was joined was never laid out on the desk it comes back to.
 #[test]
 fn your_face_is_as_large_at_once_where_the_room_comes_back_to() {
-    let mut line = line(false);
+    let mut line = returning_alone();
     let placement = line.cx.host().stream::<HostPlacement>();
     placement.send(Placement::default());
     line.cx.run_until_parked();

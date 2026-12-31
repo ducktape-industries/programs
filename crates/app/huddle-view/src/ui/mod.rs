@@ -85,8 +85,6 @@ impl Desk {
             .map(|(_, bounds)| *bounds)
     }
 
-    /// The room was joined in a pane of `size` and floats from then on. Taken back, it is drawn for
-    /// that size at the first look, since no layout has told the size it stands in whole.
     pub(crate) fn joined_in(&mut self, size: Size<Pixels>) {
         self.grid.get_or_insert_with(|| grid_in(size));
     }
@@ -1769,7 +1767,7 @@ fn pin_back(
 
 fn pin_and_back_shown(view: &Huddle) -> (bool, bool) {
     let floating = view.stands().floating;
-    let pin = !view.no_float && (!floating || !view.no_keep_on_top);
+    let pin = view.can_float_call() && (!floating || !view.no_keep_on_top);
     (pin, floating)
 }
 
