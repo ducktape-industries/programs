@@ -18,6 +18,9 @@ pub use store::{PageRequest, PageResponse};
 pub use blob::parts::{KIND as BLOB_KIND, SIZE as BLOB_SIZE};
 pub use program::BlobId;
 
+/// The most of a file that one answer carries, so that whoever answers never holds a long file whole.
+pub const PART: u64 = 8 * BLOB_SIZE;
+
 program::within!("files");
 
 /// The trait as a view asks it.
@@ -346,11 +349,13 @@ pub trait Files {
         page: PageRequest,
     ) -> Result<PageResponse<EntryInfo>, Error>;
 
+    /// `len` bytes of a file from an offset, or the rest of it where that is less.
     fn read(
         ctx: &QueryCtx,
         path: &str,
         at: Option<Snapshot>,
         offset: u64,
+        len: u64,
     ) -> Result<Contents, Error>;
 
     fn held(ctx: &QueryCtx, file: BlobId) -> Result<Option<Held>, Error>;
@@ -380,7 +385,9 @@ pub fn answer<F: Files>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     match query {
         Query::Stat { path, at } => F::stat(ctx, &path, at).map(Reply::Stood),
         Query::List { which, at, page } => F::list(ctx, which, at, page).map(Reply::Listed),
-        Query::Read { path, at, offset } => F::read(ctx, &path, at, offset).map(Reply::Contents),
+        Query::Read { path, at, offset } => {
+            F::read(ctx, &path, at, offset, PART).map(Reply::Contents)
+        }
         Query::Held { file } => F::held(ctx, file).map(Reply::Held),
         Query::Changed { path } => {
             let changed = F::changed(ctx, &path)?;
@@ -392,11 +399,7 @@ pub fn answer<F: Files>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Query::ReadsContents { query } => F::reads_contents(ctx, &query).map(Reply::ReadsContents),
         Query::Home { account } => F::home(ctx, account).map(Reply::Home),
         Query::Begins { path, at, len } => {
-            let mut contents = F::read(ctx, &path, at, 0)?;
-            let len = usize::try_from(len).unwrap_or(usize::MAX);
-            contents.ends &= contents.bytes.len() <= len;
-            contents.bytes.truncate(len);
-            Ok(Reply::Contents(contents))
+            F::read(ctx, &path, at, 0, len.min(PART)).map(Reply::Contents)
         }
     }
 }
@@ -515,7 +518,7 @@ pub fn file_at(ctx: &QueryCtx, path: &str, at: Option<Snapshot>) -> Result<Optio
     Ok(found.map(|(snapshot, file)| Found { snapshot, file }))
 }
 
-/// A file's first bytes, `len` of them where it has as many.
+/// A file's first bytes, `len` of them where it has as many, and never more than `PART`.
 pub fn begins(
     ctx: &QueryCtx,
     path: &str,

@@ -256,7 +256,8 @@ pub(crate) fn read(
 ) -> Result<Vec<u8>, Error> {
     let pieces = (spans_of(file, offset, len))
         .map_err(|index| corrupt(FILE, &[], format!("a file lacks chunk {index}")))?;
-    let mut bytes = Vec::new();
+    let all = pieces.iter().map(|piece| piece.len).sum::<u64>();
+    let mut bytes = Vec::with_capacity(all as usize);
     for Span { blob, from, len } in pieces {
         let piece = ctx
             .blob_read_stowed(blob, from, len)?

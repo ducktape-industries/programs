@@ -85,6 +85,21 @@ fn whoever_holds_a_files_link_reads_its_name_and_its_bytes_as_they_are_now() {
 }
 
 #[test]
+fn a_long_file_comes_to_whoever_holds_its_link_a_part_at_a_time() {
+    let host = host();
+    let long = put(&host, MENU, &longer_than_a_part());
+    commit(&host, ada(), None, vec![long]).unwrap();
+    open(&host, "file", MENU);
+    let first = part(&host, "1", 0).unwrap();
+    assert_eq!(
+        (first.bytes.len() as u64, first.ends),
+        (files_trait::PART, false)
+    );
+    let last = part(&host, "1", files_trait::PART).unwrap();
+    assert_eq!((last.bytes.as_slice(), last.ends), (&b"end"[..], true));
+}
+
+#[test]
 fn a_folder_a_symlink_a_path_written_otherwise_and_a_file_that_is_gone_are_shown_to_nobody() {
     let host = host();
     let linked = Change::Symlink {

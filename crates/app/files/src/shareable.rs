@@ -62,7 +62,7 @@ impl Shareable for Files {
         let Some(found) = standing.filter(|_| file == ITSELF) else {
             return Ok(None);
         };
-        let read = queries::read(ctx, id, Some(&found.snapshot), offset, u64::MAX)?;
+        let read = queries::read(ctx, id, Some(&found.snapshot), offset, files_trait::PART)?;
         Ok(Some(Part {
             of: abi::encode(&found.file),
             bytes: read.bytes,

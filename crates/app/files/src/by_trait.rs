@@ -174,9 +174,10 @@ impl files_trait::Files for Files {
         path: &str,
         at: Option<Snapshot>,
         offset: u64,
+        len: u64,
     ) -> Result<Contents, Error> {
         let at = at.map(Snapshot::id);
-        let read = queries::read(ctx, path, at.as_ref(), offset, u64::MAX)?;
+        let read = queries::read(ctx, path, at.as_ref(), offset, len)?;
         Ok(Contents {
             snapshot: Snapshot::named(read.snapshot),
             bytes: read.bytes,

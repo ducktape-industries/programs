@@ -810,6 +810,51 @@ fn a_large_file_names_its_chunks_and_reads_across_them() {
     assert_eq!(entry.meta["type"], "bytes");
 }
 
+// what one answer carries of a file and three bytes more, each chunk of it another blob
+fn longer_than_a_part() -> String {
+    let chunks = ('a'..).take((files_trait::PART / CHUNK_SIZE) as usize);
+    let chunks = chunks.map(|each| each.to_string().repeat(CHUNK_SIZE as usize));
+    chunks.collect::<String>() + "end"
+}
+
+fn asked_by_the_trait(host: &MockHost, query: &files_trait::Query) -> files_trait::Contents {
+    let asked = ::program::within::Sealed::of::<files_trait::Op>(query).bytes();
+    ::program::query::<Files>(&host.query(MockHost::env(PROGRAM)), &asked).unwrap();
+    match abi::decode(&host.take_response()).unwrap() {
+        files_trait::Reply::Contents(contents) => contents,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn another_program_reads_a_long_file_a_part_at_a_time_and_its_beginning_alone() {
+    let host = host();
+    let long = put(&host, "/shared/long", &longer_than_a_part());
+    commit(&host, ada(), None, vec![long]).unwrap();
+    let from = |offset| files_trait::Query::Read {
+        path: "/shared/long".into(),
+        at: None,
+        offset,
+    };
+    let first = asked_by_the_trait(&host, &from(0));
+    assert_eq!(
+        (first.bytes.len() as u64, first.ends),
+        (files_trait::PART, false)
+    );
+    let last = asked_by_the_trait(&host, &from(files_trait::PART));
+    assert_eq!((last.bytes.as_slice(), last.ends), (&b"end"[..], true));
+
+    host.borrow_mut().work = ::program::Work::default();
+    let three = files_trait::Query::Begins {
+        path: "/shared/long".into(),
+        at: None,
+        len: 3,
+    };
+    let begins = asked_by_the_trait(&host, &three);
+    assert_eq!((begins.bytes.as_slice(), begins.ends), (&b"aaa"[..], false));
+    assert!(host.borrow().work.blob_piece_bytes < 2 * CHUNK_SIZE);
+}
+
 #[test]
 fn an_older_snapshot_answers_pruned_and_history_lists_newest_first() {
     let host = host();

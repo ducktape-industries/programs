@@ -1821,6 +1821,7 @@ impl files_trait::Files for FilesHere {
         _: &str,
         _: Option<files_trait::Snapshot>,
         _: u64,
+        _: u64,
     ) -> Result<files_trait::Contents, Error> {
         not_asked()
     }

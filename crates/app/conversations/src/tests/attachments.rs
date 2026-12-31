@@ -145,6 +145,7 @@ impl files_trait::Files for FilesAtSnapshots {
         _: &str,
         _: Option<Snapshot>,
         _: u64,
+        _: u64,
     ) -> Result<files_trait::Contents, ::program::Error> {
         not_asked()
     }
