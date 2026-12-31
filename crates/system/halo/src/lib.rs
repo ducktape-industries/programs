@@ -42,8 +42,7 @@ fn does(grants: &[Capability]) -> describe::Value {
 
 const KEPT_FOR_ITS_LINK: &str = "this network's name, a fingerprint of its founding, and the public keys of the computers that run it with each change of them. None of their addresses";
 
-const WHO_SEES_ITS_ADDRESS: &str =
-    "whoever opens a public link to a page or a file here, also one made before";
+const WHO_SEES_ITS_ADDRESS: &str = "whoever opens a public link to a page or a file here, also one made before; nobody by such a link while the computers of its validators declare browsers-by-address, as newer ones do where the network has a web address";
 
 const FORGOTTEN: &str = "forgets this network once one of its computers is connected to it again";
 

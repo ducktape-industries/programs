@@ -12,7 +12,7 @@ use files_sealed::settings::{self, Field, Shared, Sharing};
 use identity_role::{EphemeralKey, ListedKey, Op as Identity, PageRequest, ResourceAddress, ask};
 use ownership_role::{WhichGroup, ask::GroupWith, lists_any};
 use profile_trait::{LINKS, Value};
-use validators_role::{Motion, QueryPolicy, WhichComputers};
+use validators_role::{BROWSERS_BY_ADDRESS, Computer, Motion, QueryPolicy, WhichComputers};
 use view::accounts::Principal;
 use view::block_clock::BlockClock;
 use view::prelude::*;
@@ -346,9 +346,10 @@ async fn ways(host: Host, reader: Option<u64>, openers: Vec<u64>) -> Result<Ways
         });
         let computers = computers.await?;
         let mut computers = computers.iter().filter_map(Open::read);
-        Ok::<bool, Error>(
-            computers.any(|computer| computer.speaks.iter().any(|name| name == FOUND_BY_LINK)),
-        )
+        let leads_home = |computer: Computer| {
+            computer.says(FOUND_BY_LINK) && !computer.says(BROWSERS_BY_ADDRESS)
+        };
+        Ok::<bool, Error>(computers.any(leads_home))
     };
     let settings = validators_role::ask::Settings { at_height: None };
     let (settings, page, votes, voters, clock, faces, operates, leads_home) = futures::try_join!(

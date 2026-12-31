@@ -42,9 +42,10 @@ reads may gain fields at its end, so read what you know and leave the rest.
    `<network>` is the network's id, such as `example-0a1b2c3d`. `<secret>` is 32 bytes in base64url with no padding, the
    seed of an Ed25519 key. What stands between the two is for people to see where a link leads, and opens nothing.
 2. **Ask** the network at a web address you know to be its own, or else at the computer it runs on, which its link
-   finds where the network chose so: a browser gets there over WebRTC, through any node with a web address (core's README,
-   "A page of a network at home, in a browser"). Either way it is `POST /v1/query`. Every query is signed with that key
-   under the namespace `ducktape:query`, over the newest block `GET /v1/status` names (core's README, "Use a network"). Bytes are borsh.
+   finds where the network chose so: a browser gets there over WebRTC, through any node with a web address (core's
+   `docs/reference.md`, "A page of a network at home, in a browser"). One whose network is registered at a web address
+   answers no browser there. Either way it is `POST /v1/query`. Every query is signed with that key under the namespace
+   `ducktape:query`, over the newest block `GET /v1/status` names (the same file, "Use a network"). Bytes are borsh.
 3. **Which program**: ask `identity` the query `Opens { key }`, `key` being the public key: tag 79, then the key's length
    (four bytes, little-endian) and the key. The answer is tag 60 and an option of an `Open` of
    `Opens { program, rights, until }`. None means that the link opens nothing, and nobody is told why.

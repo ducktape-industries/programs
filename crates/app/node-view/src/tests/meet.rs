@@ -7,7 +7,7 @@ use abi::carrier::valset::FOUND_BY_LINK;
 use crosspond_role::{Contract as Crosspond, Listed, Query as Links, Reply as Linked};
 use halo_contract::{Contract as Halo, Coordinator, Coordinators, Op, Query as Asked, Reply};
 use setting_view::testing::{self, Held, Votes, has_none, passes, press, reads, seated};
-use validators_role::{Motion, Query as Members, QueryPolicy, Settings};
+use validators_role::{BROWSERS_BY_ADDRESS, Motion, Query as Members, QueryPolicy, Settings};
 use view::methods::{HostBefore, HostRoute, HostSession, Lead, Session};
 
 use super::*;
@@ -28,6 +28,7 @@ struct Net {
     is_taken: bool,
     queries: QueryPolicy,
     linked: Vec<(&'static str, Vec<Coordinator>)>,
+    says: Vec<&'static str>,
 }
 
 impl Net {
@@ -38,6 +39,7 @@ impl Net {
             is_taken: false,
             queries: QueryPolicy::Open,
             linked: Vec::new(),
+            says: Vec::new(),
         }
     }
 
@@ -92,8 +94,9 @@ impl Net {
         match query {
             Members::Computers { .. } => {
                 let mut validator = computer(&testing::key(0), None, Role::Validator);
-                let speaks = self.is_taken.then(|| FOUND_BY_LINK.to_owned());
-                validator.speaks = speaks.into_iter().collect();
+                let taken = self.is_taken.then_some(FOUND_BY_LINK);
+                let says = self.says.iter().copied().chain(taken);
+                validator.speaks = says.map(str::to_owned).collect();
                 computers_of(&[validator])
             }
             Members::Settings { .. } => validators_role::Reply::Settings(Open::of(&Settings {
@@ -213,8 +216,8 @@ fn the_networks_link_is_turned_on_and_off_again_by_a_vote_each() {
         queries: QueryPolicy::Closed,
         ..Net::with_a_server()
     });
-    let told = design::agreed_to_with_a_short_link(&[RELAY.to_owned()]);
-    let told = told.each_ref().map(String::as_str);
+    let told = design::agreed_to_with_a_short_link(&[RELAY.to_owned()], true);
+    let told: Vec<&str> = told.iter().map(String::as_str).collect();
     reads(&cx, &[ONLY_HERE, "Ask to turn it on"]);
     reads(&cx, &told);
     press(&mut cx, TURN);
@@ -236,6 +239,23 @@ fn the_networks_link_is_turned_on_and_off_again_by_a_vote_each() {
     assert_eq!(testing::asked(&cx), [on, off.clone()]);
     passes(&mut cx, &held, &off, || net.borrow_mut().chosen.clear());
     reads(&cx, &[ONLY_HERE]);
+}
+
+#[test]
+fn where_the_computers_tell_no_browser_where_they_are_nobody_reads_that_they_do() {
+    let address = "While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this network runs on. That includes links made before.";
+    for (says, is_told) in [
+        (Vec::new(), true),
+        (vec!["stated-frames"], true),
+        (vec![BROWSERS_BY_ADDRESS, "stated-frames"], false),
+    ] {
+        let (cx, ..) = opened(Net {
+            says: says.clone(),
+            ..Net::with_a_server()
+        });
+        reads(&cx, &["Ask to turn it on"]);
+        assert_eq!(shows(&cx, address), is_told, "{says:?}");
+    }
 }
 
 #[test]

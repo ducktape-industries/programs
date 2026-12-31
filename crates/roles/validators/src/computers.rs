@@ -41,7 +41,15 @@ pub struct Computer {
     pub seating: Option<Open<Seating>>,
 }
 
+/// What a node says of itself while it leads no browser to where it is, not even one a public link brings:
+/// its network has a web address, where such links are read (core's `carrier::valset`).
+pub const BROWSERS_BY_ADDRESS: &str = "browsers-by-address";
+
 impl Computer {
+    pub fn says(&self, name: &str) -> bool {
+        self.speaks.iter().any(|said| said == name)
+    }
+
     pub fn validates(&self) -> bool {
         self.role == Some(Role::Validator)
     }

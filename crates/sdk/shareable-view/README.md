@@ -16,10 +16,12 @@ Opening the sheet asks `EphemeralKeys` afresh: a link may have expired since the
 work after the network took the address away. The sheet says whether any link is active and how to stop
 sharing independently of whether a new one can be made. Whether whoever
 opens a link may see the internet address of the computer the network runs on is the validators' to say too: where one
-of their computers says that the network is found by its link (`found-by-link`, `Computers`), that computer answers a
-browser directly, and the sheet and the note to them say so. The password is nobody's but its maker's: it is kept among the view's shared
-settings (files-sealed), which only her own devices open, before the op leaves, so that a link that
-opens is never one nobody can give. What is left where a vote was declined opens nothing.
+of their computers says that the network is found by its link (`found-by-link`, `Computers`) and not that it tells no
+browser where it is (`browsers-by-address`), that computer answers a browser directly, and the sheet and the note to
+them say so. A computer on an older core never says the second word and answers a browser whatever address the network
+has, so the views judge by the word and never by the address. The password is nobody's but its maker's: it is kept
+among the view's shared settings (files-sealed), which only her own devices open, before the op leaves, so that a link
+that opens is never one nobody can give. What is left where a vote was declined opens nothing.
 
 Whoever asks for a link has to come back for it: the password is on her devices alone. So the sheet says,
 before the press and while she waits, who has to approve it, what brings her back and that the link is copied

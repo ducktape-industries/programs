@@ -10,8 +10,8 @@ use ownership_role::mock::Owns;
 use resource_trait::Readers;
 use resource_trait::before::Access;
 use validators_role::{
-    Computer, Motion, PageRows, QueryPolicy, Request, Role, Settings, VoteStands, Voter,
-    WhichComputers, WhichVotes,
+    BROWSERS_BY_ADDRESS, Computer, Motion, PageRows, QueryPolicy, Request, Role, Settings,
+    VoteStands, Voter, WhichComputers, WhichVotes,
 };
 use view::methods::{ClipboardWrite, NodeStatus, StoreSet};
 
@@ -53,6 +53,7 @@ struct Net {
     /// Whether the program at identity's role keeps such links.
     has_links: bool,
     is_found_by_its_link: bool,
+    tells_no_browser: bool,
 }
 
 impl Default for Net {
@@ -67,6 +68,7 @@ impl Default for Net {
             is_kept_from_others: false,
             has_links: true,
             is_found_by_its_link: false,
+            tells_no_browser: false,
         }
     }
 }
@@ -240,11 +242,14 @@ fn votes(net: &Net, query: validators_role::Query) -> validators_role::Reply {
                 address: None,
                 halo: String::new(),
                 signs: true,
-                speaks: net
-                    .is_found_by_its_link
-                    .then(|| FOUND_BY_LINK.to_owned())
-                    .into_iter()
-                    .collect(),
+                speaks: [
+                    (FOUND_BY_LINK, net.is_found_by_its_link),
+                    (BROWSERS_BY_ADDRESS, net.tells_no_browser),
+                ]
+                .into_iter()
+                .filter(|(_, is_said)| *is_said)
+                .map(|(name, _)| name.to_owned())
+                .collect(),
                 runs: None,
                 seating: None,
             })],
@@ -538,22 +543,26 @@ fn a_closed_network_says_who_approves_a_link_and_where_it_is_once_they_have() {
 
 #[test]
 fn whoever_makes_or_approves_a_link_reads_that_it_shows_the_computers_address() {
-    for is_found_by_its_link in [false, true] {
+    for (is_found_by_its_link, tells_no_browser) in
+        [(false, false), (false, true), (true, false), (true, true)]
+    {
+        let is_seen = is_found_by_its_link && !tells_no_browser;
         let net = Net {
             is_closed: true,
             is_found_by_its_link,
+            tells_no_browser,
             ..Net::default()
         };
         let (mut cx, _) = plans_on(net);
         click(&mut cx, OPENS);
-        assert_eq!(cx.has_text(ADDRESS), is_found_by_its_link);
+        assert_eq!(cx.has_text(ADDRESS), is_seen);
         click(&mut cx, MAKES);
         let asked = cx.host().requests::<Votes>();
         let [validators_role::Op::Propose { note, .. }] = asked.as_slice() else {
             panic!("one vote is asked for: {asked:?}");
         };
         let is_told = note.lines().any(|line| line == ADDRESS);
-        assert_eq!(is_told, is_found_by_its_link, "{note}");
+        assert_eq!(is_told, is_seen, "{note}");
     }
 }
 

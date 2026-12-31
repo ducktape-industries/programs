@@ -88,8 +88,8 @@ fn means(view: &Nodes, on: On, link: &Link) -> String {
     }
 }
 
-fn told(on: On, servers: &[String]) -> Div {
-    let lines = design::agreed_to_with_a_short_link(servers);
+fn told(on: On, link: &Link) -> Div {
+    let lines = design::agreed_to_with_a_short_link(&link.servers, link.shows_its_address);
     let head = heading("nodes-link-told", say!(what_others_can_learn), on);
     let lines = lines.into_iter().map(|line| quiet(line, on));
     group().child(head).children(lines)
@@ -119,7 +119,7 @@ fn network_link(view: &Nodes, on: On, link: &Link, cx: &mut Context<Nodes>) -> V
         .child(quiet(means(view, on, link), on))
         .children(software.map(|open| div().flex().child(open.small())));
     let is_kept_somewhere = !link.servers.is_empty();
-    let told = is_kept_somewhere.then(|| told(on, &link.servers));
+    let told = is_kept_somewhere.then(|| told(on, link));
     let open = on.open.votes.iter().filter_map(|vote| {
         let title = match turns_the_link(vote)? {
             true => say!(network_link_on),

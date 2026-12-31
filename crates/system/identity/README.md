@@ -154,13 +154,14 @@ Tell Dana these before you open anything:
 - The baker can pass the link on, and nobody here sees who read the page.
 - Its last day or an earlier end stops the reading. What was read or copied stays with whoever did.
 - Where anyone may join (valset's `QueryPolicy` says `signed` or `open`), whoever has the link can make an account too and read the rest. Should the network close later, the link opens nothing from then on, until the network opens again: on a closed one, only what the vote opened is shown.
-- Where the network's link finds it (`Computers` of the validators role, `of` `epoch`, answers one that speaks `found-by-link`), the baker's browser may connect to the very computer the network runs on. So whoever has the link can see that computer's internet address, which says roughly where it is, and the one it has on its own network.
+- Where the network's link finds it (`Computers` of the validators role, `of` `epoch`, answers one that speaks `found-by-link` and not `browsers-by-address`), the baker's browser may connect to the very computer the network runs on. So whoever has the link can see that computer's internet address, which says roughly where it is, and the one it has on its own network.
 
 The baker reads it in a browser, on the web page this network names for its links: profile's
 `{"entries": {"names": ["links"]}}` answers its address, and null where there is none yet (profile's guide,
 `## Say which web page opens this network's links`). That page has to find this network. It asks one it lists
 at a web address (valset's guide, `### Give it a web address`), and every other at the computer it runs on, which it
-finds once the validators chose that the network's link does (`### Reach it from outside`, step 2). Where that computer's
+finds once the validators chose that the network's link does (`### Reach it from outside`, step 2), unless that one
+answers no browser because the network has a web address: then the page has to list that address. Where that computer's
 ducktape is too old to answer a browser the page says so, and an update ends it (valset's guide,
 `## Change what the network runs on`).
 

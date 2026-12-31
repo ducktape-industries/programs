@@ -239,7 +239,7 @@ pub enum Query {
     #[tool_query(description = "Kept for readers older than Waiting: read that. Motions, with protocol imports, upgrades, binaries and web apps besides.", example = crate::tools::ballots)]
     Ballots { page: PageRequest },
     #[ask(Reply::Speaks(Vec<String>))]
-    #[tool_query(description = "What one member's node declares it can do, in name order: found-by-link, for as long as a coordinator the network chose (halo's OpenByLink) takes the network's card from it, so the network's link leads there; and, for another node, the node-wire extensions it reads, such as stated (stated fetch). Empty for a key that declares none.", example = crate::tools::speaks)]
+    #[tool_query(description = "What one member's node declares it can do, in name order: found-by-link, for as long as a coordinator the network chose (halo's OpenByLink) takes the network's card from it, so the network's link leads there; browsers-by-address, for as long as it tells no browser where it is, since a member is registered at a web address and public links are read there; and, for another node, the node-wire extensions it reads, such as stated (stated fetch). Empty for a key that declares none.", example = crate::tools::speaks)]
     Speaks { key: Vec<u8> },
     #[ask(Reply::Core(Option<Core>))]
     #[tool_query(role = validators_role::Query)]

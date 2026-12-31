@@ -288,7 +288,9 @@ a press here has each validator's person asked, whoever presses it.
   stands first, whoever asked for it.
 - The network's link is on once a vote chose the servers it leads through (`OpenByLink`), and works once a validator
   says that one of them took the network (`FOUND_BY_LINK`). What those servers keep then, until when and who can
-  look it up is said beside the press (`design::agreed_to_with_a_short_link`). An app looks links up at one server, so
+  look it up is said beside the press (`design::agreed_to_with_a_short_link`), and that whoever opens a public link
+  then sees where this computer is, unless every validator's says that it tells no browser (`BROWSERS_BY_ADDRESS`). An
+  app looks links up at one server, so
   where the reader's says that this link leads it nowhere (`Session::lead`), the page says so.
 
 All of it is read whole as the page opens, since nothing else here shows it.

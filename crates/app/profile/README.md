@@ -49,9 +49,10 @@ opens:
 That page opens the links of every network that its link finds at the coordinator new networks start with (valset's
 guide, `### Reach it from outside`, step 2), with nothing to ask of anybody: the browser connects to the computer the
 network runs on, and so whoever opens a link can see its internet address. Where the network has a web address, whoever
-keeps the page can list it, and its links are asked for there instead. Or run a page of your own: anybody may, and it
-begins with identity's query `Opens`. Until this stands nobody here is offered a link in the app. Changing it changes
-the links copied from then on, and those already sent go on leading where they did.
+keeps the page can list it, and its links are asked for there instead. A network one of whose computers is registered at
+a web address has to be listed, since its computers answer no browser: nobody is to learn there where they are. Or run a
+page of your own: anybody may, and it begins with identity's query `Opens`. Until this stands nobody here is offered a
+link in the app. Changing it changes the links copied from then on, and those already sent go on leading where they did.
 
 ## Say where people here get Ducktape
 

@@ -7,7 +7,7 @@ use ducklink::NetworkLink;
 use futures::future::try_join_all;
 use halo_contract::{Coordinator, Op, ask};
 use setting_view::{Keeps, Setting};
-use validators_role::{Motion, QueryPolicy, WhichComputers};
+use validators_role::{BROWSERS_BY_ADDRESS, Computer, Motion, QueryPolicy, WhichComputers};
 use view::prelude::*;
 use vote_view::open::Vote;
 
@@ -43,6 +43,8 @@ pub(crate) struct Link {
     pub(crate) turn: Option<Motion>,
     /// Whether a newcomer needs an invite beside it.
     pub(crate) takes_invites: bool,
+    /// Whether a public link, once the network's link is on, shows somebody where its computer is.
+    pub(crate) shows_its_address: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,14 +116,13 @@ fn turned(through: Vec<Vec<u8>>) -> Motion {
     crate::hosting::motion(&Op::OpenByLink { through })
 }
 
-async fn is_taken(host: &Host) -> Result<bool, Error> {
+async fn validators(host: &Host) -> Result<Vec<Computer>, Error> {
     let of = |page| validators_role::ask::Computers {
         of: WhichComputers::Validators,
         page,
     };
     let validators = host.query_all(of).await?;
-    let mut validators = validators.iter().filter_map(Open::read);
-    Ok(validators.any(|computer| computer.speaks.iter().any(|word| word == FOUND_BY_LINK)))
+    Ok(validators.iter().filter_map(Open::read).collect())
 }
 
 async fn takes_invites(host: &Host) -> Result<bool, Error> {
@@ -132,13 +133,16 @@ async fn takes_invites(host: &Host) -> Result<bool, Error> {
 
 async fn link(host: &Host, servers: &[Coordinator]) -> Result<Link, Error> {
     let chosen = host.query(ask::OpensByLink);
-    let (chosen, takes_invites) = futures::try_join!(chosen, takes_invites(host))?;
+    let (chosen, takes_invites, validators) =
+        futures::try_join!(chosen, takes_invites(host), validators(host))?;
+    let is_said_by_one = |name| validators.iter().any(|computer| computer.says(name));
+    let is_said_by_all = |name| validators.iter().all(|computer| computer.says(name));
     let keys = servers.iter().map(|server| server.key.clone());
     let (state, turn) = match (servers.is_empty(), chosen.is_empty()) {
         (true, _) => (State::NoServer, None),
         (false, true) => (State::Off, Some(turned(keys.collect()))),
         (false, false) => {
-            let state = match is_taken(host).await? {
+            let state = match is_said_by_one(FOUND_BY_LINK) {
                 true => State::On,
                 false => State::NotTaken,
             };
@@ -151,6 +155,7 @@ async fn link(host: &Host, servers: &[Coordinator]) -> Result<Link, Error> {
         servers: addresses(servers.iter().filter(is_kept)),
         turn,
         takes_invites,
+        shows_its_address: !is_said_by_all(BROWSERS_BY_ADDRESS),
     })
 }
 
