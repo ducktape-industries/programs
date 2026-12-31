@@ -67,16 +67,6 @@ pub(crate) fn short_month_and_year(day: Day) -> String {
     say!(month_year, month = month_short(month).to_owned(), year)
 }
 
-/// `Thu 4`, for the head of a day in a list or a week.
-pub(crate) fn short_day(day: Day) -> String {
-    let number = date(day).day;
-    say!(
-        weekday_and_day,
-        weekday = weekday_short(day).to_owned(),
-        day = number
-    )
-}
-
 /// `Tue 9 Feb`, beside a thing that stands somewhere else.
 pub(crate) fn day_beside(day: Day) -> String {
     let Date {
@@ -171,12 +161,17 @@ pub(crate) fn day_and_month(day: Day) -> String {
     )
 }
 
-pub(crate) fn short_days(first: Day, last: Day) -> String {
-    say!(
-        from_until,
-        from = day_and_month(first),
-        until = day_and_month(last)
-    )
+/// `Feb – Mar`, for some weeks where there is little room.
+pub(crate) fn short_months(first: Day, last: Day) -> String {
+    let (from, to) = (date(first).month, date(last).month);
+    match from == to {
+        true => short_month_and_year(first),
+        false => say!(
+            from_until,
+            from = month_short(from).to_owned(),
+            until = month_short(to).to_owned()
+        ),
+    }
 }
 
 pub(crate) fn months(first: Day, last: Day) -> String {

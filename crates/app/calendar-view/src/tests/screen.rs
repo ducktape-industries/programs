@@ -65,9 +65,11 @@ fn a_week_shows_what_stands_on_it_and_a_press_opens_an_event_beside_it() {
 }
 
 #[test]
-fn a_week_not_yet_read_is_not_an_empty_week() {
+fn a_turned_week_is_there_at_once_and_one_not_yet_read_is_not_an_empty_week() {
     let mut cx = opened(Net::of(plan()), "");
     cx.host().never::<Asked<Contract>>();
+    press(&mut cx, "calendar-ahead");
+    says(&cx, "Launch");
     press(&mut cx, "calendar-ahead");
     assert!(cx.find("calendar-coming").is_some());
     assert!(cx.find("calendar-hours").is_none());
@@ -138,7 +140,7 @@ fn what_is_taken_by_hand_moves_at_once_where_nothing_waits_for_it() {
     lets_go(&mut cx, REVIEW);
     let moves = vec![moved(3, "2027-02-04 11:00", Some("2027-02-04 12:00"))];
     assert_eq!(sent(&cx), [Op::Move { moves }]);
-    says(&cx, "Review call is now Tomorrow, 11 AM");
+    says(&cx, "Review call moved: Tomorrow, 11 AM");
     // its row, as it was read last, still says where it was
     says_no(&cx, "10:00 – 11:00 AM");
 }
@@ -189,7 +191,7 @@ fn the_keys_take_a_thing_along_and_enter_leaves_it_there() {
     cx.run_until_parked();
     let moves = vec![moved(3, "2027-02-04 11:00", Some("2027-02-04 12:00"))];
     assert_eq!(sent(&cx), [Op::Move { moves }]);
-    says(&cx, "Review call is now Tomorrow, 11 AM");
+    says(&cx, "Review call moved: Tomorrow, 11 AM");
 }
 
 #[test]
@@ -211,7 +213,7 @@ fn shift_moves_its_end_alone_and_no_key_takes_it_off_the_days_that_are_shown() {
     assert_eq!(sent(&cx), [Op::Move { moves }]);
     says(
         &cx,
-        "Review call is now Friday 5 February, 10:00 – 11:30 AM",
+        "Review call moved: Friday 5 February, 10:00 – 11:30 AM",
     );
 }
 
@@ -261,10 +263,38 @@ fn narrow_week(net: Net, route: &str) -> TestAppContext {
     cx
 }
 
+fn holds(root: &view::wire::Node, one: &view::wire::Node) -> bool {
+    std::ptr::eq(root, one) || root.children().iter().any(|child| holds(child, one))
+}
+
 /// Whether the event that is open lies over the days, rather than beside them.
 fn is_over_the_days(cx: &TestAppContext) -> bool {
     cx.find("calendar-side-over")
         .is_some_and(|wrapper| wrapper.children().len() == 2)
+}
+
+#[test]
+fn what_is_asked_of_an_event_that_lies_over_the_days_lies_over_the_event() {
+    let items = plan();
+    let net = Net {
+        whole: Some(whole(&items[1], Vec::new())),
+        ..Net::of(items)
+    };
+    let mut cx = narrow_week(net, "2/1/1");
+    assert!(is_over_the_days(&cx));
+    let is_seen = |cx: &TestAppContext, sheet: &str| {
+        let event = &cx.node("calendar-side-over").children()[1];
+        holds(event, cx.node(sheet))
+    };
+    press(&mut cx, "calendar-event-menu");
+    assert!(is_seen(&cx, "calendar-menu"));
+    picks(&mut cx, say!(move_it));
+    assert!(is_seen(&cx, "calendar-move"));
+    cx.simulate_dismiss("calendar-move");
+    cx.run_until_parked();
+    press(&mut cx, "calendar-event-menu");
+    picks(&mut cx, say!(change));
+    assert!(is_seen(&cx, "calendar-form"));
 }
 
 fn shows_sunday(cx: &TestAppContext) {
@@ -332,17 +362,48 @@ fn details_coming_over_the_days_and_going_leave_them_where_they_were() {
 }
 
 #[test]
-fn hours_that_left_for_a_placeholder_come_back_at_their_opening_hour() {
-    let net = Net::of(plan());
-    let mut cx = opened(net.clone(), "");
+fn what_was_moved_stands_among_the_others_where_it_stands_once_it_is_read_again() {
+    let fair = |event: u64, day: &str| joined(shown("Fair", day, day), event, &[]);
+    let items = [
+        fair(3, "2027-02-03"),
+        fair(1, "2027-02-05"),
+        fair(2, "2027-02-05"),
+    ];
+    let mut cx = opened(Net::of(items.to_vec()), "");
+    cx.simulate_bounds("calendar-ground", (0., 0.), (700., 1344.));
+    cx.simulate_drag("calendar-3-1-1-over", 200., 0.);
+    cx.run_until_parked();
+    lets_go(&mut cx, "calendar-3-1-1-over");
+    let moves = vec![moved(3, "2027-02-05", None)];
+    assert_eq!(sent(&cx), [Op::Move { moves }]);
+    let drawn = format!("{:?}", cx.find("calendar-whole-days"));
+    let place = |event: u64| drawn.find(&format!("calendar-{event}-1-1-over"));
+    assert!((place(1) < place(2)) & (place(2) < place(3)), "{drawn}");
+}
+
+#[test]
+fn a_press_on_a_name_leaves_the_days_standing_until_theirs_are_here() {
+    let mut cx = opened(Net::of(plan()), "");
     let before = scrolls(&cx, "calendar-hours").count();
     cx.host().never::<Asked<Contract>>();
     press(&mut cx, &format!("calendar-whose-{JUN}"));
+    says(&cx, "Review call");
+    assert!(cx.find("calendar-coming").is_none());
+    assert_eq!(scrolls(&cx, "calendar-hours").count(), before);
+}
+
+#[test]
+fn hours_that_left_for_a_placeholder_come_back_at_their_opening_hour() {
+    let net = Net::of(plan());
+    let mut cx = opened(net.clone(), "");
+    cx.host().never::<Asked<Contract>>();
+    press(&mut cx, "calendar-ahead");
+    press(&mut cx, "calendar-ahead");
     assert!(cx.find("calendar-hours").is_none());
+    let before = scrolls(&cx, "calendar-hours").count();
     cx.host()
         .handle::<Asked<Contract>>(move |asked| net.answer(asked));
-    // pressed again he is taken out, and everybody's days are asked for anew
-    press(&mut cx, &format!("calendar-whose-{JUN}"));
+    press(&mut cx, "calendar-today");
     assert_eq!(scrolls(&cx, "calendar-hours").count(), before + 1);
     is_topped_by(&cx, 8.);
 }
@@ -380,7 +441,7 @@ fn a_move_by_key_brings_the_preview_into_sight_and_escape_brings_the_meeting_bac
 }
 
 #[test]
-fn an_open_event_keeps_its_day_in_sight_and_only_docks_where_all_the_lanes_fit() {
+fn an_open_event_keeps_its_day_in_sight_and_docks_wherever_the_days_can_still_be_read() {
     let sunday = joined(
         shown("Close", "2027-02-07 16:00", "2027-02-07 16:30"),
         5,
@@ -394,9 +455,17 @@ fn an_open_event_keeps_its_day_in_sight_and_only_docks_where_all_the_lanes_fit()
     cx.simulate_resize(500., 900.);
     cx.run_until_parked();
     assert!(cx.find("calendar-hours").is_none());
-    cx.simulate_resize(1100., 900.);
+    cx.simulate_resize(970., 900.);
     cx.run_until_parked();
     assert!(is_over_the_days(&cx));
+    cx.simulate_resize(1100., 900.);
+    cx.run_until_parked();
+    assert!(!is_over_the_days(&cx));
+    assert_eq!(
+        scroll(&cx, "calendar-week").0,
+        0.,
+        "the whole week is in sight"
+    );
     cx.simulate_resize(1440., 900.);
     cx.run_until_parked();
     assert!(!is_over_the_days(&cx));
@@ -429,6 +498,173 @@ fn an_open_lane_is_in_sight_even_when_the_day_itself_is_wider_than_the_window() 
     assert!((scroll(&cx, "calendar-week").0 + 700. - f32::from(edge)).abs() < 0.1);
 }
 
+/// The pointer over the hours of a week whose day has 1344 pixels, an hour 56 of them.
+fn over_the_hours(cx: &mut TestAppContext, on: &str, clock: f32) {
+    let moved = view::MouseMoveEvent {
+        position: view::Point {
+            x: view::px(500.),
+            y: view::px(clock * 56.),
+        },
+        pressed_button: Some(view::MouseButton::Left),
+        modifiers: view::Modifiers::default(),
+    };
+    cx.simulate_mouse_move(on, moved);
+    cx.run_until_parked();
+}
+
+fn button_goes(cx: &mut TestAppContext, on: &str, clock: f32, is_down: bool) {
+    let position = view::Point {
+        x: view::px(500.),
+        y: view::px(clock * 56.),
+    };
+    let (button, modifiers) = (view::MouseButton::Left, view::Modifiers::default());
+    match is_down {
+        true => cx.simulate_mouse_down(
+            on,
+            view::MouseDownEvent {
+                button,
+                position,
+                modifiers,
+                click_count: 1,
+                first_mouse: false,
+            },
+        ),
+        false => cx.simulate_mouse_up(
+            on,
+            view::MouseUpEvent {
+                button,
+                position,
+                modifiers,
+                click_count: 1,
+            },
+        ),
+    }
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_time_swept_over_the_empty_hours_is_the_time_of_the_event_it_makes() {
+    for (from, to) in [(10., 11.5), (11.5, 10.)] {
+        let mut cx = opened(Net::default(), "");
+        cx.simulate_bounds("calendar-ground", (0., 0.), (980., 1344.));
+        let hour = format!("calendar-at-20854-{}", from as u16 * 60);
+        button_goes(&mut cx, &hour, from, true);
+        assert!(cx.find("calendar-sweep").is_none(), "it may be a press");
+        over_the_hours(&mut cx, &hour, (from + to) / 2.);
+        over_the_hours(&mut cx, "calendar-sweep", to);
+        says(&cx, "10:00 – 11:30 AM");
+        button_goes(&mut cx, "calendar-sweep", to, false);
+        assert!(cx.find("calendar-swept").is_none());
+        types(&mut cx, "calendar-form-title", "Packaging");
+        press(&mut cx, "calendar-form-save");
+        let [Op::Create { when, .. }] = &sent(&cx)[..] else {
+            panic!("one op makes an event: {:?}", sent(&cx));
+        };
+        assert_eq!(
+            (when.starts.as_str(), when.ends.as_deref()),
+            ("2027-02-05 10:00", Some("2027-02-05 11:30"))
+        );
+    }
+}
+
+#[test]
+fn what_is_made_at_an_hour_that_was_pressed_leaves_the_hours_where_they_were() {
+    let review = joined(
+        shown("Review call", "2027-02-05 13:00", "2027-02-05 14:00"),
+        9,
+        &[],
+    );
+    let net = Net {
+        whole: Some(whole(&review, Vec::new())),
+        ..Net::of(vec![review])
+    };
+    let mut cx = opened(net, "");
+    cx.host()
+        .handle::<Submit<Contract>>(|_| Ok(applied(view::methods::encode(&9u64))));
+    press(&mut cx, "calendar-at-20854-780");
+    types(&mut cx, "calendar-form-title", "Review call");
+    let hours = scrolls(&cx, "calendar-hours").count();
+    press(&mut cx, "calendar-form-save");
+    assert!(cx.find("calendar-event").is_some());
+    assert_eq!(scrolls(&cx, "calendar-hours").count(), hours);
+}
+
+#[test]
+fn a_press_on_save_says_what_is_missing_and_puts_the_keys_there() {
+    let mut cx = opened(Net::default(), "");
+    press(&mut cx, "calendar-new");
+    press(&mut cx, "calendar-form-save");
+    says(&cx, say!(give_it_a_name));
+    assert!(has_the_keys(&cx, "calendar-form-title"));
+    assert_eq!(sent(&cx), []);
+    types(&mut cx, "calendar-form-title", "Packaging");
+    says_no(&cx, say!(give_it_a_name));
+    press(&mut cx, "calendar-form-save");
+    assert_eq!(sent(&cx).len(), 1);
+}
+
+#[test]
+fn whoever_brings_somebody_is_told_that_they_are_free_then() {
+    let mut cx = opened(Net::default(), "");
+    press(&mut cx, "calendar-new");
+    assert!(cx.find("calendar-form-all-free").is_none());
+    types(&mut cx, "calendar-form-who", "Jun");
+    press(&mut cx, "calendar-form-brings-18");
+    says(&cx, "Jun is free then");
+}
+
+fn tasting() -> Net {
+    let tasting = shown("Wine tasting", "2026-11-12 15:00", "2026-11-12 16:00");
+    let tasting = joined(tasting, 9, &[]);
+    Net {
+        whole: Some(whole(&tasting, Vec::new())),
+        ..Net::of(vec![tasting])
+    }
+}
+
+#[test]
+fn a_meeting_long_over_is_found_by_its_name_and_opens_in_its_own_week() {
+    for by_key in [false, true] {
+        let mut cx = opened(tasting(), "");
+        match by_key {
+            true => {
+                cx.simulate_focus("calendar-today");
+                cx.simulate_key_down("calendar-today", "ctrl-f");
+                cx.run_until_parked();
+            }
+            false => press(&mut cx, "calendar-find"),
+        }
+        let field = "calendar-look-for-event";
+        assert!(has_the_keys(&cx, field));
+        says(&cx, say!(what_a_find_reaches));
+        types(&mut cx, field, "beer");
+        says(&cx, say!(no_event_by_that_name));
+        types(&mut cx, field, "wine");
+        says(&cx, "Thursday 12 November 2026, 3:00 – 4:00 PM");
+        match by_key {
+            true => {
+                cx.simulate_submit(field);
+                cx.run_until_parked();
+            }
+            false => press(&mut cx, "calendar-found-9"),
+        }
+        is_at(&cx, "9/1/1");
+        assert!(cx.find(field).is_none());
+        says(&cx, "9 – 15 November 2026");
+    }
+}
+
+#[test]
+fn looking_for_an_event_leaves_what_is_being_written_alone() {
+    let mut cx = opened(tasting(), "");
+    press(&mut cx, "calendar-new");
+    types(&mut cx, "calendar-form-title", "Packaging");
+    cx.simulate_key_down("calendar-form-title", "ctrl-f");
+    cx.run_until_parked();
+    assert!(cx.find("calendar-look-for-event").is_none());
+    assert!(cx.find("calendar-form-title").is_some());
+}
+
 /// The hour whose name is the first thing in sight, from its upper edge.
 fn is_topped_by(cx: &TestAppContext, hour: f64) {
     let line = f64::from(design::text::SECONDARY.line_h().0) * design::ROOT;
@@ -457,9 +693,6 @@ fn hours_that_begin_at_midnight_are_scrolled_to_their_beginning() {
 
 #[test]
 fn the_longest_title_scrolls_with_the_event_and_the_days_it_can_move_to() {
-    fn holds(root: &view::wire::Node, one: &view::wire::Node) -> bool {
-        std::ptr::eq(root, one) || root.children().iter().any(|child| holds(child, one))
-    }
     let title = "회의".repeat(150);
     let event = due(&title, "2027-02-05");
     let net = Net {
@@ -559,6 +792,7 @@ fn a_moved_day_takes_along_what_would_come_too_early() {
     picks(&mut cx, say!(move_it));
     let day = days::At::read("2027-02-09").unwrap().day;
     press(&mut cx, &format!("calendar-move-days-{day}"));
+    says(&cx, "Tuesday 9 February");
     says(&cx, "1 thing would come too early");
     says(&cx, "Wed 10 Feb, 10 AM");
     says(&cx, "Review call, Fri 5");
@@ -601,6 +835,9 @@ fn an_agents_line_is_what_it_is_asked_to_do() {
     });
     cx.run_until_parked();
     types(&mut cx, "calendar-form-title", "Low stock");
+    press(&mut cx, "calendar-form-save");
+    assert_eq!(sent(&cx), []);
+    assert!(has_the_keys(&cx, "calendar-form-work-101"));
     types(&mut cx, "calendar-form-work-101", &does.work);
     press(&mut cx, "calendar-form-save");
     let [Op::Create { when, work, .. }] = &sent(&cx)[..] else {
@@ -723,6 +960,29 @@ fn an_event_called_off_as_a_whole_offers_only_to_bring_all_of_it_back() {
 }
 
 #[test]
+fn what_was_called_off_by_mistake_is_brought_back_beside_its_day() {
+    let mut net = every_week("FREQ=WEEKLY;BYDAY=FR");
+    let whole = net.whole.as_mut().expect("the event is told of");
+    whole.shown.stands = calendar_contract::Stands::CalledOff;
+    let mut cx = opened(net, "3/1/1");
+    press(&mut cx, "calendar-bring-back");
+    let back = Op::BringBack {
+        event: 3,
+        time: Some(FIRST),
+    };
+    assert_eq!(sent(&cx), [back]);
+}
+
+#[test]
+fn what_the_days_know_of_an_event_stands_as_it_opens() {
+    let mut cx = opened(Net::of(plan()), "");
+    cx.host().never::<Asked<Contract>>();
+    lets_go(&mut cx, REVIEW);
+    says(&cx, "Friday 5 February, 10:00 – 11:00 AM");
+    assert!(cx.find("calendar-event-coming").is_some());
+}
+
+#[test]
 fn a_link_to_a_whole_series_goes_on_being_the_time_it_opened() {
     let mut cx = opened(every_week("FREQ=WEEKLY;BYDAY=FR"), "3");
     is_at(&cx, "3/1/1");
@@ -760,6 +1020,53 @@ fn a_form_waits_for_its_own_answer_and_not_for_one_sent_before_it() {
     assert!(cx.find("calendar-form-title").is_some());
     goes_through(&mut cx);
     assert!(cx.find("calendar-form-title").is_none());
+}
+
+#[test]
+fn what_is_due_is_marked_done_on_it_and_nobody_is_asked_to_come() {
+    let item = with(
+        joined(due("Order flour", "2027-02-05"), 2, &[]),
+        &[MINA, JUN],
+    );
+    let net = Net {
+        whole: Some(whole(&item, Vec::new())),
+        ..Net::of(vec![item])
+    };
+    let mut cx = opened(net, "2/1/1");
+    assert!(cx.find("calendar-who").is_some());
+    assert!(cx.find("calendar-answers").is_none());
+    assert!(cx.find("calendar-join").is_none());
+    says_no(&cx, "coming");
+    says_no(&cx, "haven’t answered");
+    press(&mut cx, "calendar-finish");
+    assert_eq!(
+        sent(&cx),
+        [Op::Finish {
+            event: 2,
+            time: Some(FIRST),
+            done: true
+        }]
+    );
+}
+
+/// Two plans that follow each other share some weeks, so that what is read ahead holds days in sight.
+#[test]
+fn plans_that_are_read_stand_whatever_becomes_of_the_weeks_read_beside_them() {
+    for refused in [None, Some("this computer doesn't answer")] {
+        let net = Net::of(plan());
+        let mut cx = opened(net.clone(), "");
+        cx.host().handle_or_hold::<Asked<Contract>>(move |asked| {
+            let is_before =
+                matches!(&asked, Query::Days { from, .. } if from.as_str() < "2027-02-01");
+            match is_before {
+                true => refused.map(|why| Err(Error::new("unavailable", why))),
+                false => Some(net.answer(asked)),
+            }
+        });
+        press(&mut cx, "calendar-by-plan");
+        says(&cx, "Landing page done");
+        assert!(cx.find("calendar-coming").is_none());
+    }
 }
 
 #[test]

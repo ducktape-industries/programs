@@ -12,11 +12,11 @@ use crate::{Calendar, words};
 pub(super) fn title(view: &Calendar, look: Look) -> String {
     let (first, last) = view.window();
     match view.span() {
-        Span::Month if look.alone => words::short_month_and_year(view.month_shown()),
-        _ if look.alone => words::short_days(first, last),
+        Span::Plan if look.alone => words::short_months(first, last),
+        _ if look.alone => words::short_month_and_year(view.day_in_sight()),
         Span::Day => words::long_day(first, view.today),
         Span::Week => words::days(first, last),
-        Span::Month => words::month_and_year(view.month_shown()),
+        Span::Month => words::month_and_year(view.day_in_sight()),
         Span::Plan => words::months(first, last),
     }
 }
@@ -68,7 +68,24 @@ pub(super) fn turns(
         .child(turn(false, look, cx))
         .child(today(look, cx))
         .child(turn(true, look, cx))
+        .children(narrowed(view, look, cx))
         .children(elsewhere(view, look, cx))
+}
+
+/// That these are the reader's days alone, where no names stand over them that show it. A press has
+/// everybody's here again.
+fn narrowed(
+    view: &Calendar,
+    look: Look,
+    cx: &Context<Calendar>,
+) -> Option<impl IntoElement + use<>> {
+    view.only.is_alone(view.account?).then(|| {
+        let widens = cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| {
+            view.narrows_to(None, cx);
+        });
+        let (ladder, theme) = (look.ladder, look.theme);
+        design::button("calendar-narrowed", say!(only_me), ladder, theme, widens).small()
+    })
 }
 
 pub(super) fn head(
@@ -104,6 +121,12 @@ pub(super) fn head(
             .small()
     });
     let title = design::heading("calendar-title", title(view, look), 1, theme);
+    let finds = cx.listener(|view: &mut Calendar, _: &ClickEvent, window, cx| {
+        view.begins_to_find(window, cx);
+    });
+    let glass = design::icon("search", ladder.icon);
+    let tip = view::Shortcut::FIND.tip(say!(look_for_an_event), cx);
+    let find = design::icon_button("calendar-find", glass, tip, ladder, theme, finds);
     div()
         .flex_none()
         .flex()
@@ -129,6 +152,7 @@ pub(super) fn head(
                 .child(div().min_w_0().child(title))
                 .children(elsewhere(view, look, cx)),
         )
+        .child(find)
         .child(div().flex_none().child(spans))
         .children(new)
 }

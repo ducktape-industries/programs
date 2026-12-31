@@ -11,7 +11,7 @@ use super::{Look, block};
 use crate::days::At;
 use crate::drawn::is_done;
 use crate::held::there;
-use crate::offers::Menu;
+use crate::offers::{Does, Menu};
 use crate::private::{Stopped, Text, shut};
 use crate::{Calendar, Route, words};
 
@@ -102,7 +102,7 @@ fn pane_head(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyElement 
     let line = ladder.heading.line_h();
     let title = design::heading("calendar-side-title", view.open_title(), 2, theme)
         .text_type(ladder.heading);
-    let icon = view.open.whole().map(|whole| leads(&whole.shown));
+    let icon = view.shown_open().map(leads);
     let icon = led(icon.map(|icon| design::icon(icon, ladder.icon))).h(line);
     div()
         .flex_none()
@@ -178,25 +178,30 @@ fn details(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyElement {
             return empty.into_any_element();
         }
         let coming = design::coming("calendar-event-coming", say!(reading_it), ladder, theme);
-        return coming.said(3).build().into_any_element();
+        let coming = coming.said(3).build();
+        let Some(shown) = view.shown_open() else {
+            return coming.into_any_element();
+        };
+        return div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .children(title(view, look))
+            .child(when(view, shown, None, look))
+            .child(coming)
+            .into_any_element();
     };
     let mut parts = Vec::new();
-    if look.alone {
-        let title = design::heading("calendar-event-title", view.open_title(), 2, theme)
-            .text_type(ladder.heading)
-            .whitespace_normal()
-            .px(space::MD)
-            .pt(space::MD);
-        parts.push(title.into_any_element());
-    }
-    parts.push(when(view, whole, look));
+    parts.extend(title(view, look));
+    parts.push(when(view, &whole.shown, Some(whole), look));
+    parts.extend(at_hand(view, look, cx));
     parts.extend(kept_private(view, whole, look, cx));
     parts.extend(about(view, whole, look));
+    parts.extend(who(view, whole, look, cx));
     parts.extend(things(view, whole, look, cx));
     parts.extend(steps(view, say!(before_it), &whole.before, look, cx));
     parts.extend(steps(view, say!(after_it), &whole.later, look, cx));
     parts.extend(adds(view, whole, look, cx));
-    parts.extend(who(view, whole, look, cx));
     div()
         .flex_none()
         .flex()
@@ -206,11 +211,22 @@ fn details(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyElement {
         .into_any_element()
 }
 
-/// When it is, how far it is where it is something due, how often it takes place and by whose
-/// clock.
-fn when(view: &Calendar, whole: &Whole, look: Look) -> AnyElement {
+/// Beside the days the name stands over the pane.
+fn title(view: &Calendar, look: Look) -> Option<AnyElement> {
+    look.alone.then(|| {
+        design::heading("calendar-event-title", view.open_title(), 2, look.theme)
+            .text_type(look.ladder.heading)
+            .whitespace_normal()
+            .px(space::MD)
+            .pt(space::MD)
+            .into_any_element()
+    })
+}
+
+/// When it is and how far it is where it is something due, which the days tell already, and once the
+/// whole of it is read how often it takes place and by whose clock.
+fn when(view: &Calendar, shown: &Shown, whole: Option<&Whole>, look: Look) -> AnyElement {
     let Look { ladder, theme, .. } = look;
-    let shown = &whole.shown;
     let span = At::read(&shown.starts).zip(At::read(&shown.ends));
     let when = span.map(|(starts, ends)| words::when(starts, ends, view.today));
     let when = when.unwrap_or_default();
@@ -221,7 +237,7 @@ fn when(view: &Calendar, whole: &Whole, look: Look) -> AnyElement {
     let mut lines: Vec<(String, Hsla)> = Vec::new();
     match shown.stands {
         Stands::On => {}
-        Stands::NoLonger if whole.event.off.is_none() => {
+        Stands::NoLonger if whole.is_none_or(|whole| whole.event.off.is_none()) => {
             lines.push((say!(it_no_longer_takes_place).to_owned(), theme.muted))
         }
         _ => lines.push((say!(called_off).to_owned(), theme.danger)),
@@ -242,7 +258,7 @@ fn when(view: &Calendar, whole: &Whole, look: Look) -> AnyElement {
     if shown.is_early {
         lines.push((say!(it_comes_too_early).to_owned(), theme.danger));
     }
-    let goes_on = whole.goes_on.as_ref();
+    let goes_on = whole.and_then(|whole| whole.goes_on.as_ref());
     if let Some(often) = goes_on.and_then(|when| words::repeats(when, view.today)) {
         lines.push((often, theme.muted));
     }
@@ -254,7 +270,8 @@ fn when(view: &Calendar, whole: &Whole, look: Look) -> AnyElement {
             theme.muted,
         ));
     }
-    if let Some(changed) = whole.changed.as_ref().filter(|_| shown.is_moved) {
+    let changed = whole.and_then(|whole| whole.changed.as_ref());
+    if let Some(changed) = changed.filter(|_| shown.is_moved) {
         lines.push((
             say!(who_moved_it, who = view.named(changed.by)),
             theme.muted,
@@ -289,6 +306,31 @@ fn when(view: &Calendar, whole: &Whole, look: Look) -> AnyElement {
         .child(led(icon).h(ladder.body.line_h()))
         .child(words)
         .into_any_element()
+}
+
+/// What the event is opened for stands on it, and not only in its menu: what is due is marked done,
+/// and what was called off by mistake is brought back.
+fn at_hand(view: &Calendar, look: Look, cx: &Context<Calendar>) -> Option<AnyElement> {
+    let Look { ladder, theme, .. } = look;
+    let mut offers = view.offers(Menu::Event).into_iter();
+    let (id, offer) = offers.find_map(|offer| match offer.does {
+        Does::BringsBack(..) => Some(("calendar-bring-back", offer)),
+        Does::Finishes(..) => Some(("calendar-finish", offer)),
+        _ => None,
+    })?;
+    let does = offer.does;
+    let presses = cx.listener(move |view: &mut Calendar, _: &ClickEvent, window, cx| {
+        view.does(does.clone(), window, cx);
+    });
+    let button = design::button(id, offer.words, ladder, theme, presses);
+    Some(
+        div()
+            .flex()
+            .px(space::MD)
+            .pb(space::SM)
+            .child(button.small())
+            .into_any_element(),
+    )
 }
 
 fn about(view: &Calendar, whole: &Whole, look: Look) -> Option<AnyElement> {
@@ -606,11 +648,17 @@ pub(crate) fn comes(view: &Calendar, people: &[There]) -> String {
     all.collect::<Vec<String>>().join(", ")
 }
 
-/// The faces of those in it, and who of them comes.
+/// Whether people say if they come: nobody comes to what was called off, whatever they said before, and
+/// what is due is done by those in it rather than gone to.
+pub(crate) fn is_gone_to(shown: &Shown) -> bool {
+    (shown.stands == Stands::On) & shown.due.is_none()
+}
+
+/// The faces of those in it, and who of them comes where people go to it.
 pub(crate) fn everyone_in(
     view: &Calendar,
     people: &[There],
-    of: usize,
+    (of, is_gone_to): (usize, bool),
     ladder: &design::Ladder,
     theme: &Theme,
 ) -> Option<AnyElement> {
@@ -621,9 +669,9 @@ pub(crate) fn everyone_in(
     };
     let accounts: Vec<u64> = people.iter().map(|there| there.account).collect();
     let faces = block::faces(view, &accounts, of, block::FACES, look)?;
-    let words = div()
-        .text_type(ladder.secondary)
-        .child(view.who_comes(people, of));
+    let words = is_gone_to.then(|| view.who_comes(people, of));
+    let words = words.unwrap_or_else(|| view.all_named(&accounts, of));
+    let words = div().text_type(ladder.secondary).child(words);
     let line = div().flex().items_center().gap(space::SM).child(faces);
     Some(line.child(design::beside(words)).into_any_element())
 }
@@ -634,7 +682,8 @@ fn who(view: &Calendar, whole: &Whole, look: Look, cx: &Context<Calendar>) -> Op
     let (work, people): (Vec<There>, Vec<There>) =
         all.into_iter().partition(|one| one.does.is_some());
     let accounts: Vec<u64> = people.iter().map(|there| there.account).collect();
-    let is_ahead = !whole.shown.is_over & (whole.shown.stands == Stands::On);
+    let is_gone_to = is_gone_to(&whole.shown);
+    let is_ahead = !whole.shown.is_over & is_gone_to;
     let me = view
         .account
         .and_then(|me| people.iter().find(|there| there.account == me));
@@ -648,7 +697,7 @@ fn who(view: &Calendar, whole: &Whole, look: Look, cx: &Context<Calendar>) -> Op
         div().flex().child(button.small())
     });
     let of = whole.shown.in_it as usize - work.len();
-    let people = everyone_in(view, &people, of, ladder, theme);
+    let people = everyone_in(view, &people, (of, is_gone_to), ladder, theme);
     let work = work.iter().map(|there| works(view, whole, there, look));
     let work: Vec<AnyElement> = work.collect();
     if people.is_none() & work.is_empty() {
@@ -659,11 +708,8 @@ fn who(view: &Calendar, whole: &Whole, look: Look, cx: &Context<Calendar>) -> Op
             .id("calendar-who")
             .role(Role::Group)
             .aria_label(say!(who))
-            .mt(space::SM)
             .px(space::MD)
             .py(space::SM)
-            .border_t_1()
-            .border_color(theme.border)
             .flex()
             .flex_col()
             .gap(space::SM)
@@ -768,11 +814,16 @@ fn talk(view: &Calendar, whole: &Whole) -> Option<AnyElement> {
         return None;
     }
     let link = view.talk_link(shown.event, shown.time)?;
+    // the day stands over it already, in the reader's own language
+    let given = Given {
+        writes_to: Some(view.called(shown)),
+        ..Given::default()
+    };
     let id = SharedString::from(format!("calendar-talk-{}-{:?}", shown.event, shown.time));
     let frame = view::embed(id, link)
         .body()
         .shares_layer()
-        .given(frame::encode(&Given::default()))
+        .given(frame::encode(&given))
         .w_full()
         .flex_1();
     let frame = fitted(frame, |size, style| style.min_h(size.height * TALK_KEEPS));

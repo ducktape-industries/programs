@@ -18,7 +18,7 @@ const BAR_H: f64 = 22.;
 
 pub(super) fn plans(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyElement {
     let Look { ladder, theme, .. } = look;
-    let plans = joined(view.held.items());
+    let plans = joined(view.held.items(), view.window());
     if plans.is_empty() {
         let (title, about) = (say!(no_plans), say!(what_makes_a_plan));
         let glyph = "chart-gantt";
@@ -97,6 +97,14 @@ fn weeks(view: &Calendar, look: Look, cx: &Context<Calendar>) -> impl IntoElemen
         .text_color(theme.muted)
         .child(div().flex_none().w(design::rem(NAMES_W)))
         .child(weeks.on_bounds(measures).flex_1().min_w_0())
+}
+
+/// By what it is called by, and not by where that stands among the items, which is another place once
+/// others are read.
+fn plan_id(view: &Calendar, plan: &Plan) -> SharedString {
+    let named = view.held.items().get(plan.named_by).map(Of::item);
+    let named = named.map(|of| of.id()).unwrap_or_default();
+    format!("calendar-plan-{named}").into()
 }
 
 /// What a plan is called, and when it has to be done.
@@ -282,12 +290,11 @@ fn charted(view: &Calendar, plan: &Plan, look: Look, cx: &Context<Calendar>) -> 
         .flex_col()
         .children(names);
     div()
-        .id(SharedString::from(format!(
-            "calendar-plan-{}",
-            plan.named_by
-        )))
+        .id(plan_id(view, plan))
         .role(Role::ListItem)
         .flex_none()
+        .border_b_1()
+        .border_color(look.theme.border)
         .flex()
         .flex_col()
         .children(head(view, plan, look))
@@ -463,12 +470,11 @@ fn listed(view: &Calendar, plan: &Plan, look: Look, cx: &Context<Calendar>) -> A
     });
     let steps: Vec<_> = steps.collect();
     div()
-        .id(SharedString::from(format!(
-            "calendar-plan-{}",
-            plan.named_by
-        )))
+        .id(plan_id(view, plan))
         .role(Role::ListItem)
         .flex_none()
+        .border_b_1()
+        .border_color(look.theme.border)
         .flex()
         .flex_col()
         .children(head(view, plan, look))

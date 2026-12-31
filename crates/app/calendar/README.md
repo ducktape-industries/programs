@@ -23,7 +23,8 @@ Give the times in the zone of whoever asks you, and say which day of the week it
 you don't: `clock_of` answers it for whoever told the others. Where nothing says it, ask which place they go by, and
 let `zones` tell you what such a place is called.
 
-To find an event by its name, ask `links_found`.
+Asked about a meeting by its name, also one long over, ask `find`: it answers every event whose title has the words,
+each at the time of it that is on or comes next, else at its last.
 
 ## Make an event
 
@@ -177,33 +178,42 @@ would end a wait on an event that repeats without an end, so a task refuses that
 
 ## How the days line up
 
-In `calendar-view`, the names above a grid leave the same room for the scroll bar as its rows. That gives a day
-one width from its name to its last hour. The widest group of overlapping meetings decides how many lanes a
-day gets. A lane takes at least 88 pixels at the usual text size, weekends too. An event docks only if that
-leaves room for every lane. Otherwise it opens over the days. If even the full window is too narrow, the hours and
-their headings scroll sideways together. The same shares place a drag in its lane and bring the day looked
-at, a meeting opened by a link, an hour walked to or a move by key into sight. Pressing a meeting leaves the
-grid in place, and so do details that come over the days and go. A day alone never scrolls the hours: only
-new days, and hours that had left the screen for a placeholder or a list, are set to their opening hour.
-Each grid measures its own size: a month never counts its rows by the height of a week of hours. A meeting
-across midnight gives its end alone on the second day.
+In `calendar-view`, the names above a grid leave the same room for the scroll bar as its rows. That gives a day one
+width from its name to its last hour. The widest group of overlapping meetings decides how many lanes a day gets. A
+lane takes at least 88 pixels at the usual text size, weekends too. Whoever opens an event goes on seeing the days
+it is among: it stands beside them wherever that leaves them the 640 pixels a week is read in, and a lane gives way
+to it down to 56, since the event itself says the rest. A line too narrow for a name and what leads it keeps the
+name. Only in a smaller window does it open over the days, and
+then its menu, its move and its form hang in it: an app draws a sheet under a dialog that is open beside it. If
+even the full window is too narrow, the hours and their headings scroll sideways together. The same shares place a
+drag in its lane and bring the day looked at, a meeting opened by a link, an hour walked to or a move by key into
+sight. Pressing a meeting leaves the grid in place unless the event would cover it there, and so does making one at
+an hour that was pressed, and so do details that come over the days and go. A day alone never scrolls the hours: only new days, and hours that had left the screen
+for a placeholder or a list, are set to their opening hour. Each grid measures its own size: a month never counts
+its rows by the height of a week of hours. A meeting across midnight gives its end alone on the second day.
 
 Whole days scroll apart from the hours so even a long list of deadlines leaves the hours in reach. The height
 of a meeting and the type on this screen decide how many full lines fit. The answers stand above the names so
 that a name moving to another line can't move the answer under a finger. A title scrolls with its event and
-the days to move it to, so even the longest leaves every choice in reach. The last row of a list can be
-scrolled to the middle of the screen.
-A week on a phone is a list of the seven days from the one looked at. The heading names the first and last day
-of a list even if it's empty. Until a new window or filter answers, a placeholder stands in place of the days,
-not the previous answer or an empty grid. The clock, the icon and the faces of a row
-stand level with the first line of its name, which takes three lines at the most.
+the days to move it to, so even the longest leaves every choice in reach. The last row of a plan can be
+scrolled to the middle of the screen. The clock, the icon and the faces of a row stand level with the first
+line of its name, which takes three lines at the most.
 
-A month has no first row and no last: its weeks go on from 1900 to 2199 in one list (`weeks.rs`). They are read four
-together, those in sight and two past each end, and always by the same days wherever the list stands, so
-scrolling back asks nothing anew. A week that isn't read yet shows bars where its things will stand and never an
-empty day, which would look free. The month in the heading, in the numbers that step back and in the days that
-Back and Next turn is that of the third week from the top. Whoever opens a day and comes back finds the weeks
-where they left them.
+Some days have no first row and no last: the weeks of a month, and the days of a phone, which stand under each other
+with what each holds. They go on from 1900 to 2199 in one list (`endless.rs`). They are read four weeks
+together, those in sight and some past each end, and always by the same days wherever the list stands, so
+scrolling back asks nothing anew. A day that isn't read yet shows bars where its things will stand and never
+looks free. The month in the heading, in the numbers that step back and in the days that Back and Next turn is that of
+the third week from the top; a phone's day in sight names its month there. The name of that day stands over the list,
+and a name that comes to the top of the list goes up there, so nothing is read under the name of another day. For
+that a day has two rows, its name and what it holds. Whoever opens a day and comes back finds the days where they
+left them. In a phone's month a day shows the beginning of each name, as many as its height has room for, and is
+one press as a whole.
+
+A week of hours and a plan are turned, and what a turn leads to is read ahead, so it is there with the press. A press
+on a name leaves the days standing until those of the name are here (`Paged::after`), but by another clock the
+same things stand at other hours, so those wait. An event that is opened from the days shows what the days know of
+it while the rest is read.
 
 ## Acting on what stands there
 
@@ -212,11 +222,30 @@ Shift+F10 opens its menu: a day makes an event right there, and an event is chan
 off. An empty hour has its menu by the right press alone, since a plain one makes an event there already, and an
 event a finger can drag opens at a tap. `offers.rs` says what is offered for each, the details of an event among
 them, so the two never differ. Two presses on a day make an event at once. A thing over a day keeps its presses
-from the day under it. The menu lights what it is of.
+from the day under it. The menu lights what it is of. What an event is opened for stands on it besides in its menu:
+what is due is marked done there, and what was called off by mistake is brought back. People go to a meeting and say
+whether they come; something due is done by those in it, so it asks nobody.
 
 What can be taken elsewhere is a handle, on which an app hears the left button alone, so what hears the right press
 lies over it. No code gives the keys back after a menu: the app returns them to what had them as it opened, and
 it gives a handle no keys that a view asks for.
+
+A pointer that goes down on an empty hour and strays from there sweeps over a time, by quarters of an hour, and
+letting go opens the form for just that long (`sweep.rs`). Until it strayed it is a press, which makes an hour.
+
+## What the form asks
+
+Save can always be pressed. What an event can't be made without is asked by that press, which says it beside the
+button and puts the keys in the field: a button that is dim says neither what is missing nor where. An agent that
+is added is asked at once what it is to do. Whoever brings others is told whether they are free then, and where
+somebody isn't, the first time after it that is long enough for all of them.
+
+## Looking for an event
+
+The days show what is near. A meeting of last spring is found by a word of its name (`finding.rs`), from the glass
+over the days or by the keys an app has for it. The program looks through the titles (`find`), and answers each
+event at the time that is on or comes next, else at its last; a press goes to the days it stands on. Nobody but its
+people reads the title of a private event, so no program can look through those.
 
 ## Whose clock the days go by
 

@@ -12,6 +12,8 @@ use crate::held::Of;
 use crate::offers::On;
 use crate::{Calendar, Route, words};
 
+/// The least of a name that is worth reading beside what leads it.
+const NAME_W: f64 = 40.;
 /// How many faces stand in one thing before they are counted, where nothing stands beside them.
 pub(super) const FACES: usize = 4;
 
@@ -109,23 +111,34 @@ pub(super) fn lead(view: &Calendar, drawn: &Drawn, name: Hsla, look: Look) -> Op
     }
 }
 
-/// A thing in one line: what leads it and its name.
+/// A thing in one line: what leads it and its name. Where a day is too narrow for both, the name has the
+/// line to itself: what leads it comes after it and wraps to a second line, which nobody sees.
 pub(super) fn line(view: &Calendar, drawn: &Drawn, name: Hsla, look: Look) -> Div {
     let title = div()
         .flex_1()
+        .flex_basis(design::rem(NAME_W))
         .min_w_0()
         .truncate()
         .text_color(name)
         .when(drawn.is_off, Styled::line_through)
         .child(drawn.title.clone());
-    div()
+    let line = div()
         .w_full()
         .min_w_0()
         .flex()
         .items_center()
         .gap(space::XS)
-        .children(lead(view, drawn, name, look))
-        .child(title)
+        .child(title);
+    let Some(lead) = lead(view, drawn, name, look) else {
+        return line;
+    };
+    let ladder = look.ladder;
+    let high = ladder.secondary.line_h().0.max(ladder.avatar_inline.side.0);
+    line.h(view::Rems(high))
+        .overflow_hidden()
+        .flex_row_reverse()
+        .flex_wrap()
+        .child(lead)
 }
 
 /// What it is known by on one of its days. The first has the name it keeps wherever it is taken, so

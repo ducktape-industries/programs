@@ -21,6 +21,8 @@ const HEAD_H: f64 = 36.;
 const OVER_H: f64 = 24.;
 /// Space for the day heading and for one name wherever meetings overlap.
 const LANE_W: f64 = 88.;
+/// The same beside an event that is open: the whole week stays in sight, and the event says the rest.
+const LANE_BESIDE_W: f64 = 56.;
 
 /// The empty hours, by which they are given the keys.
 const EMPTY: &str = "calendar-empty-hours";
@@ -77,8 +79,8 @@ impl Sight {
         self.request = Request::Bring;
     }
 
-    pub(crate) fn pressed(&mut self, day: Day, of: Of) {
-        self.to = Some((At::whole(day), Some(of)));
+    pub(crate) fn pressed(&mut self, day: Day, of: Option<Of>) {
+        self.to = Some((At::whole(day), of));
         self.request = Request::Pressed;
     }
 
@@ -87,12 +89,12 @@ impl Sight {
     }
 }
 
-/// Show the whole day, or the lane itself if even the day is wider than the window.
+/// Show the whole day, or the lane itself if even the day is wider than what is left of the window.
 fn reveal(
     view: &mut Calendar,
     placed: &[InHours],
-    width: Pixels,
-    bar: Pixels,
+    (width, bar): (Pixels, Pixels),
+    side: Option<SidePane>,
     cx: &Context<Calendar>,
 ) {
     let (first, last) = view.window();
@@ -105,7 +107,11 @@ fn reveal(
     let day = target.map_or_else(|| view.day(), |(at, _)| at.day);
     let index = (day - first) as usize;
     let (before, share) = place(&view.hour_grid.shares, index, index);
-    let room = cx.measure(move |size| size.width.min(width)) - bar;
+    let left_of = move |all: Pixels| match side {
+        Some(side) => all - px(side.width(all)),
+        None => all,
+    };
+    let room = cx.measure(move |size| left_of(size.width).min(width)) - bar;
     let clocks = design::rem(CLOCKS_W).to_pixels(cx.rem_size());
     let days = width - clocks - bar;
     let mut left = clocks + days * before;
@@ -130,15 +136,20 @@ fn reveal(
     let sight = &mut view.held.sight;
     let was = sight.drawn.replace(drawn);
     let request = std::mem::take(&mut sight.request);
+    // what was pressed is in sight already, but where the event beside the days took its place
+    let is_covered = side.is_some() & was.is_some_and(|(stood, _)| stood != x);
     match request {
-        // what was pressed is in sight already
-        Request::Pressed if was.is_some() => return,
+        Request::Pressed if was.is_some() & !is_covered => return,
         Request::Still if was == Some(drawn) => return,
         _ => {}
     }
     sight.across = ScrollHandle::new();
     sight.across.set_offset(point(-x, px(0.)));
-    let keeps_hour = matches!(request, Request::Still) & (was.and_then(|(_, at)| at) == minute);
+    let keeps_hour = match request {
+        Request::Pressed => was.is_some(),
+        Request::Still => was.and_then(|(_, at)| at) == minute,
+        Request::Bring => false,
+    };
     // hours that were not on the screen stand at midnight until they are told otherwise
     let top = match minute {
         Some(_) if keeps_hour => None,
@@ -162,9 +173,13 @@ pub(super) fn hours(
     view.hour_grid.shares = shares(&placed, first, last);
     let lanes = f64::from(view.hour_grid.shares.iter().sum::<f32>());
     let bar = design::bar_room(look.ladder.touch);
-    let width = design::rem(CLOCKS_W + lanes * LANE_W).to_pixels(cx.rem_size()) + bar;
-    let side = super::dock(view, width, cx);
-    reveal(view, &placed, width, bar, cx);
+    let side = super::dock(view, cx);
+    let lane = match side {
+        Some(_) => LANE_BESIDE_W,
+        None => LANE_W,
+    };
+    let width = design::rem(CLOCKS_W + lanes * lane).to_pixels(cx.rem_size()) + bar;
+    reveal(view, &placed, (width, bar), side, cx);
     let shares = &view.hour_grid.shares;
     let days = div()
         .size_full()
@@ -442,6 +457,7 @@ fn in_the_hours(
     let ghost = ghost(view, shares, (first, last), look);
     let measures = cx.listener(|view: &mut Calendar, bounds: &Bounds<Pixels>, _, _| {
         view.hour_grid.size = bounds.size;
+        view.sweep.lies(*bounds);
     });
     let grid = div()
         .relative()
@@ -450,7 +466,9 @@ fn in_the_hours(
         .flex()
         .child(under)
         .children(days)
-        .children(ghost);
+        .children(ghost)
+        .children(swept(view, shares, first, look));
+    let grid = under_a_sweep(grid, view, cx);
     let grid = view::sensor("calendar-ground", grid)
         .on_bounds(measures)
         .flex_1()
@@ -505,7 +523,7 @@ fn empty_hours(
         cx.notify();
     });
     let makes = cx.listener(move |view: &mut Calendar, press: &design::Press, _, cx| {
-        view.makes(Some(hour_of(press.index)), cx);
+        view.presses_an_hour(hour_of(press.index), cx);
     });
     let grid = design::composite(EMPTY, Role::Grid, say!(empty_hours))
         .grid(columns)
@@ -576,6 +594,14 @@ fn empty_hour(
         .aria_label(say!(new_event_at, when = words::at(at, view.today)))
         .hover(move |style| style.bg(hover))
         .when(is_walked_to | here::is_of(view, &on), |hour| hour.bg(hover));
+    let begins = cx.listener(move |view: &mut Calendar, press: &MouseDownEvent, _, cx| {
+        view.begins_a_sweep(at.day, press, cx);
+    });
+    // a press that is the hour's own marks none of the words the pointer goes over
+    let hour = hour.when(!look.ladder.touch, |hour| {
+        hour.consumes_click()
+            .on_mouse_down(MouseButton::Left, begins)
+    });
     let hour = here::pressed(hour, (on, EMPTY.into()), look, cx);
     items.item(index, hour, Role::Button).into_any_element()
 }
@@ -626,6 +652,70 @@ fn in_its_hours(
         // the hour under it is pressed where nothing lies over it
         .block_mouse_except_scroll()
         .child(content)
+}
+
+/// Has the hours follow a pointer that went down on an empty one. Once it is no press any more, a layer
+/// over all of them keeps it from whatever else lies there.
+fn under_a_sweep(grid: view::Div, view: &Calendar, cx: &Context<Calendar>) -> view::Div {
+    if !view.sweep.is_held() {
+        return grid;
+    }
+    let follows = || {
+        cx.listener(|view: &mut Calendar, moved: &MouseMoveEvent, _, cx| view.sweeps_on(moved, cx))
+    };
+    let ends =
+        || cx.listener(|view: &mut Calendar, up: &MouseUpEvent, _, cx| view.ends_the_sweep(up, cx));
+    if view.sweep.time().is_none() {
+        return grid
+            .on_mouse_move(follows())
+            .on_mouse_up(MouseButton::Left, ends());
+    }
+    let layer = div()
+        .id("calendar-sweep")
+        .absolute()
+        .inset_0()
+        .block_mouse_except_scroll()
+        .on_mouse_move(follows())
+        .on_mouse_up(MouseButton::Left, ends())
+        .on_mouse_up_out(MouseButton::Left, ends());
+    grid.child(layer)
+}
+
+/// The time that is swept over, as the event it will be.
+fn swept(
+    view: &Calendar,
+    shares: &[f32],
+    first: Day,
+    look: Look,
+) -> Option<impl IntoElement + use<>> {
+    let (from, to) = view.sweep.time()?;
+    let column = usize::try_from(from.day - first).ok()?;
+    let (left, wide) = shares.get(column).map(|_| place(shares, column, column))?;
+    let (starts, long) = (from.minute?, (to.count() - from.count()) as Minute);
+    let words = words::clocks(starts, starts + long);
+    let theme = look.theme;
+    let event = div()
+        .id("calendar-swept")
+        .size_full()
+        .overflow_hidden()
+        .px(space::SM)
+        .bg(theme.surface_raised)
+        .border_1()
+        .border_l_2()
+        .border_color(theme.foreground)
+        .text_type(look.ladder.secondary)
+        .child(words);
+    Some(
+        div()
+            .absolute()
+            .top(height(starts))
+            .h(height(long))
+            .left(relative(left))
+            .w(relative(wide))
+            .pl(space::HAIR)
+            .pr(space::XS)
+            .child(event),
+    )
 }
 
 /// Where what is held would come to rest.
@@ -709,11 +799,16 @@ fn content(
         .then(|| block::faces(view, &drawn.who, drawn.who.len(), block::FACES, look))
         .flatten()
         .map(|faces| {
-            div()
+            // one that has no room is left out whole
+            faces
                 .absolute()
+                .left(space::XS)
                 .right(space::XS)
                 .bottom(space::XS)
-                .child(faces)
+                .h(ladder.avatar_inline.side)
+                .overflow_hidden()
+                .flex_wrap()
+                .justify_end()
         });
     let name = if shared {
         div()

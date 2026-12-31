@@ -150,7 +150,7 @@ impl Calendar {
 
     /// Everything that is drawn by a clock is asked for by the one that holds now.
     pub(crate) fn goes_by_another_clock(&mut self, cx: &mut Context<Self>) {
-        self.shows_the_month();
+        self.finds_its_place();
         self.read_days(cx);
         self.read_open(cx);
         self.the_form_moved(cx);

@@ -9,7 +9,7 @@ use identity_role::{Known, Sort};
 use view::prelude::*;
 
 use crate::Calendar;
-use crate::days::{At, Day, FULL, HOUR, Minute, typed_clock};
+use crate::days::{At, Day, FULL, HOUR, Minute, QUARTER, typed_clock};
 use crate::drawn::is_web;
 use crate::held::Thing;
 use crate::laid::span;
@@ -111,11 +111,29 @@ pub(crate) struct Form {
     pub(crate) opens: Option<Part>,
     /// A day of the month that is shown to choose from.
     pub(crate) month: Day,
+    /// The time on the days that was pressed to make it, which is in sight.
+    pressed: Option<At>,
     /// It changes a time beside those of the event's rule, which moves alone.
     pub(crate) is_beside: bool,
     /// What was sent of it, and it waits for how that ends.
     pub(crate) out: Option<ActId>,
     pub(crate) refused: Option<String>,
+}
+
+/// A field that is still to be filled in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lacks {
+    Title,
+    /// What this agent is to do.
+    Work(AccountNumber),
+}
+
+/// The field of what it is called.
+pub(crate) const TITLE: &str = "calendar-form-title";
+
+/// The field that says what an agent is to do.
+pub(crate) fn work_field(agent: AccountNumber) -> SharedString {
+    SharedString::from(format!("calendar-form-work-{agent}"))
 }
 
 /// Who has something else at the time the form says, and when all of them are free.
@@ -129,6 +147,34 @@ pub(crate) struct Busy {
 pub(crate) struct AtThatTime {
     pub(crate) busy: Vec<(AccountNumber, String)>,
     pub(crate) free: Option<At>,
+    /// Whom its maker brings.
+    pub(crate) others: Vec<AccountNumber>,
+}
+
+/// A minute of the moments that programs tell.
+const MINUTE: u64 = 60_000;
+
+/// When a meeting begins that lasts so long in one of these times, the first after the one that was
+/// chosen, else the first from `now` on. It begins on a quarter of an hour. What of a time is over is
+/// told by its moments: its clock is the meeting's, which may be another one than the reader's.
+fn next_free(slots: &[Slot], (chosen, now): (At, u64), lasts: Minute) -> Option<At> {
+    let quarter = |at: At| {
+        let past = at.minute.unwrap_or_default() % QUARTER;
+        at.later(0, (QUARTER - past) % QUARTER)
+    };
+    let left = |slot: &Slot| {
+        let (opens, closes) = At::read(&slot.starts).zip(At::read(&slot.ends))?;
+        let over = now.saturating_sub(slot.from).div_ceil(MINUTE);
+        Some((opens.later(0, over.try_into().ok()?), closes))
+    };
+    let fits = |least: Option<At>| {
+        slots.iter().filter_map(left).find_map(|(opens, closes)| {
+            let from = quarter(least.map_or(opens, |least| opens.max(least)));
+            let is_long_enough = from.count() + i64::from(lasts) <= closes.count();
+            (is_long_enough & (from != chosen)).then_some(from)
+        })
+    };
+    fits(Some(chosen)).or_else(|| fits(None))
 }
 
 /// An hour from the next full one, and tomorrow morning where the day is over.
@@ -167,10 +213,17 @@ impl Form {
             month: starts.day,
             starts,
             ends,
+            pressed: None,
             is_beside: false,
             out: None,
             refused: None,
         }
+    }
+
+    /// The day it stands on, where it begins at the time that was pressed to make it.
+    pub(crate) fn stands_where_it_was_pressed(&self) -> Option<Day> {
+        let pressed = self.pressed.filter(|at| *at == self.starts)?;
+        Some(pressed.day)
     }
 
     pub(crate) fn is_new(&self) -> bool {
@@ -206,10 +259,18 @@ impl Form {
         !(self.is_due | self.is_work())
     }
 
-    pub(crate) fn may_be_sent(&self) -> bool {
-        let is_named = !self.title.is_blank();
-        let works = self.work.iter().all(|(_, does)| !does.is_blank());
-        is_named & works & !self.is_coming() & self.out.is_none()
+    /// Whether a press on Save is heard: all of it is here and none of it is on its way.
+    pub(crate) fn takes_a_save(&self) -> bool {
+        !self.is_coming() & self.out.is_none()
+    }
+
+    /// What it can't be made without and doesn't say yet.
+    fn lacks(&self) -> Option<Lacks> {
+        let idle = |(agent, does): &(AccountNumber, TextField)| does.is_blank().then_some(*agent);
+        match self.title.is_blank() {
+            true => Some(Lacks::Title),
+            false => self.work.iter().find_map(idle).map(Lacks::Work),
+        }
     }
 
     fn is_said_again(&mut self) {
@@ -629,19 +690,30 @@ fn busy_then(form: &Form, items: &[Thing]) -> Vec<(AccountNumber, String)> {
 impl Calendar {
     /// Opens the form for a new event: at the time that was pressed, else at the next full hour.
     pub(crate) fn makes(&mut self, at: Option<At>, cx: &mut Context<Self>) {
+        let starts = at.unwrap_or_else(|| self.next_hour());
+        self.makes_from(starts, starts.later(0, HOUR), at, cx);
+    }
+
+    pub(crate) fn makes_from(
+        &mut self,
+        starts: At,
+        ends: At,
+        pressed: Option<At>,
+        cx: &mut Context<Self>,
+    ) {
         if !self.may_write() {
             return;
         }
         let Some(zone) = self.zone().map(str::to_owned) else {
             return;
         };
-        let starts = at.unwrap_or_else(|| self.next_hour());
-        let ends = starts.later(0, HOUR);
         self.over = None;
         self.drag = None;
         self.said = None;
-        self.form = Some(Form::begins(starts, ends, zone, self.account));
-        cx.notify();
+        let mut form = Form::begins(starts, ends, zone, self.account);
+        form.pressed = pressed;
+        self.form = Some(form);
+        self.the_form_moved(cx);
     }
 
     /// The hour an event begins at where nobody chose one.
@@ -738,6 +810,7 @@ impl Calendar {
         people.sort_unstable();
         let (zone, starts, ends) = (form.zone.clone(), form.starts, form.ends);
         let minutes = form.lasts().max(15) as u32;
+        let has_others = form.has_others();
         cx.stand(
             self,
             |view| &mut view.busy.days,
@@ -755,6 +828,9 @@ impl Calendar {
             },
             |_, cx| cx.notify(),
         );
+        if !has_others {
+            return;
+        }
         cx.stand(
             self,
             |view| &mut view.busy.free,
@@ -778,12 +854,12 @@ impl Calendar {
     pub(crate) fn who_is_busy(&self) -> Option<AtThatTime> {
         let form = self.form.as_ref().filter(|form| form.asks_who_is_free())?;
         let busy = busy_then(form, self.busy.days.ready()?);
-        let free = self.busy.free.ready().into_iter().flatten();
-        let free = free.filter(|slot| slot.from >= self.now);
-        let free = free
-            .filter_map(|slot| At::read(&slot.starts))
-            .find(|at| *at != form.starts);
-        Some(AtThatTime { busy, free })
+        let free = self.busy.free.ready().filter(|_| form.has_others());
+        let chosen = (form.starts, self.now);
+        let free = free.and_then(|slots| next_free(slots, chosen, form.lasts()));
+        let others = form.people.iter().copied();
+        let others = others.filter(|one| Some(*one) != self.account).collect();
+        Some(AtThatTime { busy, free, others })
     }
 
     /// Puts what was typed or pasted into the field in the form: an event of this calendar comes
@@ -865,10 +941,25 @@ impl Calendar {
         found.map(|shown| self.called(shown))
     }
 
-    pub(crate) fn sends_the_form(&mut self, cx: &mut Context<Self>) {
-        let Some(form) = self.form.as_mut().filter(|form| form.may_be_sent()) else {
+    pub(crate) fn sends_the_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(form) = self.form.as_ref().filter(|form| form.takes_a_save()) else {
             return;
         };
+        let asks = form.lacks().map(|lacks| match lacks {
+            Lacks::Title => (TITLE.into(), say!(give_it_a_name).to_owned()),
+            Lacks::Work(agent) => (
+                work_field(agent),
+                say!(say_what_to_do, name = self.named(agent)),
+            ),
+        });
+        let Some(form) = &mut self.form else {
+            return;
+        };
+        if let Some((field, words)) = asks {
+            form.refused = Some(words);
+            window.focus(field);
+            return cx.notify();
+        }
         let (ops, words) = (form.ops(), form.rewrites());
         let of = form.of.as_ref().map(|of| (of.event, of.over));
         if ops.is_empty() {
@@ -922,7 +1013,13 @@ impl Calendar {
 impl Form {
     /// Nobody has to be free for whole days, or for what is due or an agent's.
     fn asks_who_is_free(&self) -> bool {
-        self.has_an_end() & !self.is_whole_days() & (self.people.len() > 1) & (self.lasts() < FULL)
+        self.has_an_end() & !self.is_whole_days() & !self.people.is_empty() & (self.lasts() < FULL)
+    }
+
+    /// Whoever makes something for themselves beside something else of theirs means it to be then, and
+    /// is offered no other time.
+    fn has_others(&self) -> bool {
+        self.people.len() > 1
     }
 }
 
@@ -936,6 +1033,19 @@ mod tests {
 
     fn at(text: &str) -> At {
         At::read(text).unwrap()
+    }
+
+    fn moment(text: &str) -> u64 {
+        at(text).count() as u64 * MINUTE
+    }
+
+    fn slot(starts: &str, ends: &str) -> Slot {
+        Slot {
+            starts: starts.into(),
+            ends: ends.into(),
+            from: moment(starts),
+            to: moment(ends),
+        }
     }
 
     fn form() -> Form {
@@ -971,12 +1081,49 @@ mod tests {
     }
 
     #[test]
+    fn the_next_time_that_suits_all_is_the_first_long_enough_after_the_one_chosen() {
+        let slots = [
+            slot("2027-02-05 09:00", "2027-02-05 10:00"),
+            slot("2027-02-05 10:50", "2027-02-05 11:30"),
+            slot("2027-02-05 14:05", "2027-02-05 18:00"),
+        ];
+        let now = moment("2027-02-05 08:40");
+        let next = |chosen: &str| next_free(&slots, (at(chosen), now), HOUR);
+        let then = |text: &str| Some(at(text));
+        assert_eq!(next("2027-02-05 10:00"), then("2027-02-05 14:15"));
+        assert_eq!(next("2027-02-05 15:20"), then("2027-02-05 15:30"));
+        assert_eq!(next("2027-02-05 17:30"), then("2027-02-05 09:00"));
+        let nine = at("2027-02-05 09:00");
+        assert_eq!(next_free(&slots[..2], (nine, now), HOUR), None);
+        let now = moment("2027-02-05 09:05");
+        let ten = at("2027-02-05 10:00");
+        assert_eq!(next_free(&slots[..1], (ten, now), HOUR), None);
+    }
+
+    #[test]
+    fn what_is_over_of_a_time_that_suits_all_is_told_by_its_moment_and_not_by_the_readers_clock() {
+        let hours = |count: u64| count * 60 * MINUTE;
+        // in Seoul the clock is nine hours ahead of the one that moments are counted on
+        let mut seoul = slot("2027-02-05 09:00", "2027-02-05 18:00");
+        (seoul.from, seoul.to) = (seoul.from - hours(9), seoul.to - hours(9));
+        let (slots, chosen) = ([seoul], at("2027-02-05 17:30"));
+        let next = |now: u64| next_free(&slots, (chosen, now), HOUR);
+        let midnight = moment("2027-02-05 00:00");
+        assert_eq!(next(midnight - hours(1)), Some(at("2027-02-05 09:00")));
+        assert_eq!(next(midnight + hours(2)), Some(at("2027-02-05 11:00")));
+        assert_eq!(next(midnight + hours(9)), None);
+    }
+
+    #[test]
     fn what_only_agents_are_in_has_no_end() {
         let mut form = form();
         form.brings(ADA, true);
         assert!(form.has_an_end());
         form.lets_go(MINA);
-        assert!(form.is_work() && !form.may_be_sent());
+        assert_eq!(
+            (form.is_work(), form.lacks()),
+            (true, Some(Lacks::Work(ADA)))
+        );
         form.work[0].1.reset("Say what is low");
         let [
             Op::Create {

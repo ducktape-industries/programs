@@ -191,8 +191,9 @@ fn thing(ctx: &QueryCtx, path: &[String]) -> Result<Option<Thing>, Error> {
     }
 }
 
-/// The events whose title has every word of a text, the last as the start of one, the newest first.
-fn found(ctx: &QueryCtx, text: &str, page: &PageRequest) -> Result<PageResponse<FoundLink>, Error> {
+/// The events whose title has every word of a text, the last as the start of one, the newest first. A
+/// text without a word finds none.
+fn titled(ctx: &QueryCtx, text: &str) -> Result<Vec<EventId>, Error> {
     let words = filed::words(text);
     let last = text.to_lowercase();
     let last = last
@@ -200,6 +201,9 @@ fn found(ctx: &QueryCtx, text: &str, page: &PageRequest) -> Result<PageResponse<
         .find(|word| !word.is_empty())
         .unwrap_or_default()
         .to_owned();
+    if last.is_empty() {
+        return Ok(Vec::new());
+    }
     let starting = ::program::Range::prefix(CALLED.starting(&last));
     let named = CALLED.scan(ctx, starting)?.into_iter().map(|(_, id)| id);
     let mut ids: Vec<EventId> = named.collect();
@@ -209,6 +213,11 @@ fn found(ctx: &QueryCtx, text: &str, page: &PageRequest) -> Result<PageResponse<
         let mut others = words.iter().filter(|word| **word != last);
         others.all(|word| CALLED.has(ctx, &(word.clone(), *id)))
     });
+    Ok(ids)
+}
+
+fn found(ctx: &QueryCtx, text: &str, page: &PageRequest) -> Result<PageResponse<FoundLink>, Error> {
+    let ids = titled(ctx, text)?;
     let scope = PageRequest::scope_of(&("links-found", text));
     let page = page.listing(ctx, scope)?.slice(&ids)?;
     let links = page.try_map(|id| {
@@ -224,6 +233,31 @@ fn found(ctx: &QueryCtx, text: &str, page: &PageRequest) -> Result<PageResponse<
         })
     })?;
     Ok(links)
+}
+
+/// The same events as `found`, each as it stands on the days.
+fn find(
+    ctx: &QueryCtx,
+    text: &str,
+    zone: &recurring::Zone,
+    page: &PageRequest,
+) -> Result<PageRows<Open<Shown>>, Error> {
+    let ids = titled(ctx, text)?;
+    let scope = PageRequest::scope_of(&("find", text, zone.name()));
+    let page = page.listing(ctx, scope)?.slice(&ids)?;
+    let mut seen = Seen::default();
+    let reader = Reader::at_a_glance(zone, &[]);
+    let mut items = Vec::with_capacity(page.items.len());
+    for id in page.items {
+        let event = Timed::get(ctx, id)?;
+        if let Some(one) = event.nearest(ctx)? {
+            items.push(shown::shown(ctx, &mut seen, &event, &one, &reader)?.into());
+        }
+    }
+    Ok(PageRows {
+        items,
+        next: page.next,
+    })
 }
 
 /// The times of an event from now on, or back from the one that is on or comes next.
@@ -432,5 +466,10 @@ pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Query::LinkEnds(ask) => {
             Reply::LinkEnds(store::ends::answer(ctx, ask, |path| end(ctx, path))?)
         }
+        Query::Find {
+            text,
+            zone: of,
+            page,
+        } => Reply::Found(find(ctx, &text, &zone(&of)?, &page)?),
     })
 }

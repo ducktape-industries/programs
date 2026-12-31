@@ -7,18 +7,15 @@ use view::prelude::*;
 use view::{Div, Pixels, Size, Stateful};
 
 use crate::Calendar;
-use crate::days::{At, Day, FULL, HOUR, Minute, WEEK, typed_clock};
+use crate::days::{At, Day, FULL, HOUR, Minute, QUARTER, WEEK, typed_clock};
 use crate::held::{Gone, Of, Span, Thing};
 use crate::offers::Over;
 use crate::sends::{ActId, Then};
 use crate::ui::week_h;
 use crate::words::{self, Repeats};
 
-/// What is dragged comes to rest on quarters of an hour.
-const QUARTER: Minute = 15;
-
 /// Less than this is a press, and no drag.
-const PRESS: f32 = 4.;
+pub(crate) const PRESS: f32 = 4.;
 
 /// What is held by the hand, and how far it went.
 #[derive(Clone, Debug, PartialEq)]
@@ -439,7 +436,9 @@ impl Calendar {
             let mut held = if ends_there { to.1 } else { to.0 };
             held.minute = held.minute.filter(|_| has_hours);
             self.held.sight.bring(held, None);
-            self.weeks.brings(held.day);
+            if let Some(rows) = self.endless() {
+                rows.brings(held.day);
+            }
         }
         self.drag = match is_there {
             true => Some(next),

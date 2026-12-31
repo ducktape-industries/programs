@@ -182,8 +182,10 @@ impl Calendar {
                         self.writes(event, 0, words, cx);
                     }
                     // whoever closed the form meanwhile is at something else by now
-                    if form.is_some() {
-                        self.go(Route::Event(event, None), cx);
+                    if let Some(form) = form {
+                        let stands = form.stands_where_it_was_pressed();
+                        let pressed = stands.map(|day| (day, None));
+                        self.go_from(Route::Event(event, None), pressed, cx);
                     }
                 }
             }

@@ -10,6 +10,7 @@ use view::Paged;
 use view::prelude::*;
 
 use crate::days::{At, Day, WEEK, date, monday};
+use crate::endless::IN_SIGHT;
 use crate::sends::ActId;
 use crate::ui::Sight;
 use crate::whom::{Everybody, Whom};
@@ -36,16 +37,15 @@ pub(crate) enum Span {
 }
 
 impl Span {
-    /// The first and the last of the days around one that are shown, none where they go on without
-    /// end. A list on a phone is a week that begins with the day itself.
-    fn window(self, day: Day, is_listed: bool) -> Option<(Day, Day)> {
-        match self {
-            Span::Day | Span::Week if is_listed => Some((day, day + WEEK - 1)),
-            Span::Day => Some((day, day)),
-            Span::Week => Some((monday(day), monday(day) + WEEK - 1)),
-            Span::Month => None,
-            Span::Plan => Some((monday(day), monday(day) + PLANNED_DAYS - 1)),
-        }
+    /// The first and the last of the days that are shown around one, where they have an end.
+    fn window(self, day: Day) -> (Day, Day) {
+        let days = match self {
+            Span::Day => return (day, day),
+            Span::Week => WEEK,
+            Span::Month => IN_SIGHT as Day * WEEK,
+            Span::Plan => PLANNED_DAYS,
+        };
+        (monday(day), monday(day) + days - 1)
     }
 
     /// The day looked at after a step back or ahead.
@@ -89,7 +89,7 @@ impl Thing {
 }
 
 /// A thing on the calendar, by what stays the same while it is there.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Of {
     Event(EventId, Time),
     /// Of another program: its address, and when it begins, since one that repeats has one address.
@@ -148,8 +148,7 @@ struct Stretch {
 #[derive(Default)]
 pub(crate) struct Held {
     asked: Option<Asked>,
-    /// In their order. The days of a month go on without end, so that those near the screen are read a
-    /// few weeks at a time.
+    /// In their order: the days in sight and those beside them.
     stretches: Vec<Stretch>,
     /// The rows as they are drawn, with what is on its way at the place it goes to.
     items: Vec<Thing>,
@@ -203,15 +202,33 @@ impl Held {
         self.items.iter().find(|item| Of::item(item) == *of)
     }
 
-    pub(crate) fn failed(&self) -> Option<&view::host::Error> {
-        self.stretches.iter().find_map(|one| one.days.failed())
+    /// What tells of some days: the stretch that was asked for just these, else all that hold some of
+    /// them. What is read ahead of a turn can hold some of them too, and tells of the turn alone.
+    fn telling(&self, (first, last): (Day, Day)) -> impl Iterator<Item = &Stretch> {
+        let is_these = move |one: &Stretch| one.window == (first, last);
+        let is_asked_for = self.stretches.iter().any(is_these);
+        self.stretches.iter().filter(move |one| match is_asked_for {
+            true => is_these(one),
+            false => (one.window.0 <= last) & (first <= one.window.1),
+        })
+    }
+
+    /// Why some of these days couldn't be read.
+    pub(crate) fn failed(&self, days: (Day, Day)) -> Option<&view::host::Error> {
+        self.telling(days).find_map(|one| one.days.failed())
+    }
+
+    /// Whether what stands on days that are asked for by themselves is known.
+    pub(crate) fn has(&self, days: (Day, Day)) -> bool {
+        let mut stretches = self.stretches.iter();
+        stretches.any(|one| (one.window == days) & !one.days.is_loading())
     }
 
     /// Whether what stands on a day is known.
     pub(crate) fn is_read(&self, day: Day) -> bool {
         let here = |one: &&Stretch| (one.window.0..=one.window.1).contains(&day);
-        let stretch = self.stretches.iter().find(here);
-        stretch.is_some_and(|one| !one.days.is_loading())
+        let mut stretches = self.stretches.iter().filter(here);
+        stretches.any(|one| !one.days.is_loading())
     }
 
     pub(crate) fn is_turned(&mut self) {
@@ -290,6 +307,12 @@ impl Held {
             (*starts, *ends) = (gone.starts.written(), gone.ends.written());
             true
         });
+        // by what they are where they begin together, so that what was let go of beside others keeps its
+        // place among them as it is read again
+        items.sort_by_cached_key(|item| {
+            let starts = laid::span(item).map(|(starts, _)| starts.count());
+            (starts, Of::item(item))
+        });
         self.items = items;
     }
 }
@@ -322,16 +345,17 @@ impl Calendar {
 
     /// The first and the last day that are shown.
     pub(crate) fn window(&self) -> (Day, Day) {
-        let around = self.span().window(self.day(), self.alone);
-        around.unwrap_or_else(|| self.weeks.window())
+        match self.endless() {
+            Some(rows) => rows.window(),
+            None => self.span().window(self.day()),
+        }
     }
 
     /// Whether the days can't be drawn yet: it isn't known which they are, or nothing of them is here.
-    /// The days of a month are drawn meanwhile, each saying whether it is read.
+    /// Days without an end are drawn meanwhile, each saying whether it is read.
     pub(crate) fn is_coming(&self) -> bool {
         let is_known = self.kept.is_some() & (self.now != 0);
-        let is_endless = self.span() == Span::Month;
-        !(is_known & (is_endless | self.held.is_read(self.window().0)))
+        !(is_known & (self.endless().is_some() | self.held.has(self.window())))
     }
 
     pub(crate) fn read_lists(&mut self, cx: &mut Context<Self>) {
@@ -388,30 +412,40 @@ impl Calendar {
             of: kept.whom.asked(&self.only, &self.everybody, self.account),
             lists,
         };
-        let windows = match self.span() {
-            Span::Month => self.weeks.near(),
-            _ => vec![self.window()],
+        let span = self.span();
+        let beside = |ahead| span.window(span.turned(self.day(), ahead, self.alone));
+        let windows = match self.endless() {
+            Some(rows) => rows.near(),
+            // what a turn leads to is there as the days are turned
+            None => vec![self.window(), beside(true), beside(false)],
         };
-        if self.held.asked.as_ref() != Some(&asked) {
-            self.held.stretches.clear();
-        }
+        let was = self.held.asked.replace(asked.clone());
+        let mut others = match was.as_ref() == Some(&asked) {
+            true => Vec::new(),
+            false => std::mem::take(&mut self.held.stretches),
+        };
+        // by another clock the same things stand at other hours
+        others.retain(|_| was.as_ref().is_some_and(|was| was.zone == asked.zone));
         self.held
             .stretches
             .retain(|one| windows.contains(&one.window));
         for window in windows {
             if self.held.stretch(window).is_none() {
-                let days = Self::reads_a_stretch(asked.clone(), window, cx);
+                let stood = others.iter().position(|one| one.window == window);
+                let stood = stood.map(|at| others.swap_remove(at).days);
+                let days = Self::reads_a_stretch(asked.clone(), window, stood, cx);
                 self.held.stretches.push(Stretch { window, days });
                 cx.notify();
             }
         }
         self.held.stretches.sort_by_key(|one| one.window);
-        self.held.asked = Some(asked);
     }
 
+    /// Reads some days, in place of what stood on them for others or with other lists until it is here.
     fn reads_a_stretch(
         asked: Asked,
         window: (Day, Day),
+        stood: Option<Paged<Item, Calendar>>,
         cx: &mut Context<Self>,
     ) -> Paged<Item, Calendar> {
         let days = Paged::new(
@@ -433,7 +467,7 @@ impl Calendar {
             move |view: &mut Calendar| view.held.stretch(window),
             cx,
         );
-        days.on_moved(Self::days_moved)
+        days.after(stood).on_moved(Self::days_moved)
     }
 
     pub(crate) fn read_days_again(&mut self, cx: &mut Context<Self>) {

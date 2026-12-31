@@ -41,6 +41,7 @@ pub(super) fn sheet(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyE
     let asks = Asks {
         id: "calendar-address-sheet",
         title: say!(add_by_its_address).to_owned(),
+        stays: None,
         body,
         foot: Some(cancel.into_any_element()),
     };

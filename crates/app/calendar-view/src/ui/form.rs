@@ -8,11 +8,13 @@ use super::over::{Asks, problem};
 use super::{Look, block, picks};
 use crate::Calendar;
 use crate::days::Day;
-use crate::form::{AtThatTime, Form, Part, is_agent};
+use crate::form::{AtThatTime, Form, Part, TITLE, is_agent, work_field};
 use crate::words::{self, Last, REPEATS, Repeats};
 
 pub(super) const SHEET: &str = "calendar-form";
 
+/// What floats over the corner of a page under a finger, with room around it.
+const FLOATS_H: f64 = 88.;
 /// How many of those who were looked for are offered.
 const FOUND: usize = 6;
 
@@ -45,6 +47,7 @@ pub(super) fn sheet(
     let asks = Asks {
         id: SHEET,
         title: title(form).to_owned(),
+        stays: None,
         body: body(view, form, look, cx),
         foot: Some(verbs(form, look, cx)),
     };
@@ -66,6 +69,8 @@ pub(super) fn page(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyEl
         .flex_col()
         .gap(space::MD)
         .p(space::MD)
+        // the last line can be scrolled clear of the button that floats over every page
+        .when(look.ladder.touch, |body| body.pb(design::rem(FLOATS_H)))
         .children(body(view, form, look, cx));
     let foot = div()
         .flex_none()
@@ -83,22 +88,33 @@ pub(super) fn page(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyEl
 fn verbs(form: &Form, look: Look, cx: &Context<Calendar>) -> AnyElement {
     let Look { ladder, theme, .. } = look;
     let cancel = cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| view.step_back(cx));
-    let sends = cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| view.sends_the_form(cx));
+    let sends = cx.listener(|view: &mut Calendar, _: &ClickEvent, window, cx| {
+        view.sends_the_form(window, cx);
+    });
     let cancel = design::button("calendar-form-cancel", say!(cancel), ladder, theme, cancel)
         .kind(design::Kind::Quiet);
     let sends = design::button("calendar-form-save", say!(save), ladder, theme, sends)
         .kind(design::Kind::Primary)
         .busy(form.out.is_some())
-        .enabled(form.may_be_sent());
-    design::form_verbs(cancel, sends).into_any_element()
+        .enabled(form.takes_a_save());
+    // what is wrong stands by the press that found it, wherever the fields are scrolled to
+    div()
+        .flex()
+        .flex_col()
+        .gap(space::SM)
+        .children(form.refused.clone().map(|why| problem(why, look)))
+        .child(design::form_verbs(cancel, sends))
+        .into_any_element()
 }
 
 /// A field with its name before it, over it on a phone.
 fn named(name: impl Into<SharedString>, field: impl IntoElement, look: Look) -> AnyElement {
+    let name = name.into();
+    let has_a_name = !name.is_empty();
     let name = div()
         .text_type(look.ladder.secondary)
         .text_color(look.theme.muted)
-        .child(name.into());
+        .child(name);
     let field = div()
         .flex_1()
         .min_w_0()
@@ -108,7 +124,10 @@ fn named(name: impl Into<SharedString>, field: impl IntoElement, look: Look) -> 
         .child(field);
     let row = div().flex();
     let row = match look.alone {
-        true => row.flex_col().gap(space::XXS).child(name),
+        true => row
+            .flex_col()
+            .gap(space::XXS)
+            .children(has_a_name.then_some(name)),
         false => row.gap(space::SM).child(
             name.flex_none()
                 .w(design::rem(96.))
@@ -126,8 +145,10 @@ fn body(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> Vec
         return vec![coming.said(3).build().into_any_element()];
     }
     let changed = changes(cx, |form, _: &TextChange| form.refused = None);
-    let sends = cx.listener(|view: &mut Calendar, _: &(), _, cx| view.sends_the_form(cx));
-    let name = Input::new("calendar-form-title", &form.title, say!(what_it_is_called))
+    let sends = cx.listener(|view: &mut Calendar, _: &(), window, cx| {
+        view.sends_the_form(window, cx);
+    });
+    let name = Input::new(TITLE, &form.title, say!(what_it_is_called))
         .placeholder(say!(what_it_is_called))
         .on_change(changed)
         .on_submit(sends);
@@ -151,10 +172,11 @@ fn body(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> Vec
     body.push(named(say!(when), when(view, form, look, cx), look));
     body.push(named(say!(who), who(view, form, look, cx), look));
     body.extend(busy(view, look, cx));
+    body.extend(private(view, form, look, cx));
     body.extend(form.work.iter().map(|(agent, does)| {
         let name = view.named(*agent);
         let changed = changes(cx, |form, _: &TextChange| form.refused = None);
-        let id = SharedString::from(format!("calendar-form-work-{agent}"));
+        let id = work_field(*agent);
         let hint = say!(what_does_it_do, name = name.clone());
         let input = Textarea::new(id, does, hint.clone())
             .placeholder(hint)
@@ -177,40 +199,54 @@ fn body(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> Vec
         about(view, form, look, cx),
         look,
     ));
-    let toggles = changes(cx, |form, _: &ClickEvent| form.takes_due(!form.is_due));
-    let words = say!(has_to_be_done_by_then);
-    // something due has no agent at work in it: that work is an event before it
-    let may_be_due = form.work.is_empty();
-    let due = design::checkbox(
-        "calendar-form-due",
-        words,
-        form.is_due,
-        may_be_due,
-        ladder,
-        theme,
-        toggles,
-    );
-    body.push(due.into_any_element());
-    if form.is_new() & view.has_private_events() {
-        let toggles = changes(cx, |form, _: &ClickEvent| {
-            form.takes_private(!form.is_private)
-        });
-        // an agent opens nothing encrypted
-        let may_be_private = form.work.is_empty();
-        let id = "calendar-form-private";
-        let words = say!(only_its_people_read_what_it_is);
-        let is_on = form.is_private;
-        let private = design::checkbox(id, words, is_on, may_be_private, ladder, theme, toggles);
-        body.push(private.into_any_element());
-        let told = design::quiet(say!(others_see_who_is_busy), theme);
-        body.extend(is_on.then(|| told.into_any_element()));
-    }
     if form.is_work() {
         let words = design::quiet(say!(work_has_no_end), theme);
         body.push(words.into_any_element());
     }
-    body.extend(form.refused.clone().map(|why| problem(why, look)));
     body
+}
+
+/// Whether it has to be done by that day, beside whether it takes the whole of it.
+fn due(form: &Form, look: Look, cx: &Context<Calendar>) -> impl IntoElement + use<> {
+    let toggles = changes(cx, |form, _: &ClickEvent| form.takes_due(!form.is_due));
+    // something due has no agent at work in it: that work is an event before it
+    let may_be_due = form.work.is_empty();
+    design::checkbox(
+        "calendar-form-due",
+        say!(has_to_be_done_by_then),
+        form.is_due,
+        may_be_due,
+        look.ladder,
+        look.theme,
+        toggles,
+    )
+}
+
+/// Who reads what it is, under those who are in it.
+fn private(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> Option<AnyElement> {
+    if !(form.is_new() & view.has_private_events()) {
+        return None;
+    }
+    let toggles = changes(cx, |form, _: &ClickEvent| {
+        form.takes_private(!form.is_private)
+    });
+    // an agent opens nothing encrypted
+    let may_be_private = form.work.is_empty();
+    let private = design::checkbox(
+        "calendar-form-private",
+        say!(only_its_people_read_what_it_is),
+        form.is_private,
+        may_be_private,
+        look.ladder,
+        look.theme,
+        toggles,
+    );
+    let told = form
+        .is_private
+        .then(|| design::quiet(say!(others_see_who_is_busy), look.theme));
+    let both = div().flex().flex_col().gap(space::XS);
+    let both = both.child(div().flex().child(private)).children(told);
+    Some(named("", both, look))
 }
 
 fn plain(
@@ -420,7 +456,14 @@ fn when(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> Any
         .gap(space::SM)
         .child(line)
         .children(picks)
-        .child(div().flex().child(whole))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(space::MD)
+                .child(whole)
+                .child(due(form, look, cx)),
+        )
         .children(zone)
         .into_any_element()
 }
@@ -465,8 +508,15 @@ fn who(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> AnyE
         .filter(|known| known.is_somebody() & !(is_agent(known) & !form.takes_agents()));
     let found = found.take(FOUND).map(|known| {
         let (account, is_agent) = (known.number, is_agent(known));
-        let brings = changes(cx, move |form, _: &ClickEvent| {
-            form.brings(account, is_agent)
+        let brings = cx.listener(move |view: &mut Calendar, _: &ClickEvent, window, cx| {
+            if let Some(form) = &mut view.form {
+                form.brings(account, is_agent);
+            }
+            if is_agent {
+                // it comes to do something, which is asked at once
+                window.focus(work_field(account));
+            }
+            view.the_form_moved(cx);
         });
         let id = SharedString::from(format!("calendar-form-brings-{account}"));
         let hover = theme.hover;
@@ -503,18 +553,33 @@ fn who(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> AnyE
         .into_any_element()
 }
 
-/// Who has something else then, and the next time all of them are free, to be taken with a press.
+/// Who has something else then, and the next time all of them are free, to be taken with a press. Where
+/// nobody has, that is said too: whoever brings others wonders.
 fn busy(view: &Calendar, look: Look, cx: &Context<Calendar>) -> Option<AnyElement> {
     let Look { ladder, theme, .. } = look;
-    let AtThatTime { busy, free } = view.who_is_busy()?;
+    let AtThatTime { busy, free, others } = view.who_is_busy()?;
     if busy.is_empty() {
-        return None;
+        let icon = design::icon("check", ladder.icon_row).text_color(theme.muted);
+        let names = view.all_named(&others, others.len());
+        let words = say!(are_free_then, names, n = others.len() as u64);
+        let words = design::quiet(words, theme);
+        let said = div()
+            .id("calendar-form-all-free")
+            .flex()
+            .items_center()
+            .gap(space::XS)
+            .child(icon)
+            .child(design::beside(words));
+        return (!others.is_empty()).then(|| named("", said, look));
     }
     let lines = busy.into_iter().map(|(account, what)| {
         let name = view.named(account);
-        div().child(match what.is_empty() {
-            true => say!(is_busy_then, name),
-            false => say!(is_at_something, name, what),
+        let is_the_reader = view.account == Some(account);
+        div().child(match (is_the_reader, what.is_empty()) {
+            (true, true) => say!(you_are_busy_then).to_owned(),
+            (true, false) => say!(you_are_at_something, what),
+            (false, true) => say!(is_busy_then, name),
+            (false, false) => say!(is_at_something, name, what),
         })
     });
     let lines: Vec<_> = lines.collect();

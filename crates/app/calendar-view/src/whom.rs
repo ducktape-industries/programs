@@ -56,6 +56,15 @@ impl Only {
         }
     }
 
+    /// Shows the days of one of them alone, or everybody's.
+    pub(crate) fn narrows_to(&mut self, account: Option<AccountNumber>) {
+        self.of = account.into_iter().collect();
+    }
+
+    pub(crate) fn is_alone(&self, account: AccountNumber) -> bool {
+        (self.of.len() == 1) & self.of.contains(&account)
+    }
+
     pub(crate) fn sees(&mut self, items: &[Thing]) {
         for item in items {
             match item {
@@ -173,6 +182,12 @@ impl Whom {
 }
 
 impl Calendar {
+    pub(crate) fn narrows_to(&mut self, account: Option<AccountNumber>, cx: &mut Context<Self>) {
+        self.only.narrows_to(account);
+        self.read_days(cx);
+        cx.notify();
+    }
+
     pub(crate) fn read_everybody(&mut self, cx: &mut Context<Self>) {
         let of = |sort: Sort, limit: u64| identity_role::ask::Find {
             which: Which::Of(sort),

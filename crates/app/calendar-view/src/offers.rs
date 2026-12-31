@@ -8,6 +8,7 @@ use view::{Bounds, Pixels};
 
 use crate::days::{At, Day};
 use crate::drawn::over;
+use crate::finding::Finding;
 use crate::held::{Of, Span, Thing, there};
 use crate::moves::Moving;
 use crate::sends::{ActId, Then};
@@ -24,6 +25,7 @@ pub(crate) enum Over {
     Clock(TextField),
     /// Whose days and which lists stand here, with whom they look for.
     Whose(TextField),
+    Find(Box<Finding>),
     /// A calendar to add by its address (`Pasting`).
     Address,
 }
@@ -79,6 +81,7 @@ pub(crate) enum Does {
     /// The link of something, to the clipboard.
     Copies(String),
     Shows(Span),
+    Finds,
     AsksWhose,
     AsksWhichClock,
 }
@@ -144,6 +147,7 @@ impl Calendar {
                     ..offer(words, icon, Does::Shows(span))
                 });
                 let mut offers: Vec<Offer> = spans.collect();
+                offers.push(offer(say!(look_for_an_event), "search", Does::Finds));
                 offers.push(offer(say!(what_stands_here), "users", Does::AsksWhose));
                 offers.push(offer(say!(your_clock), "clock", Does::AsksWhichClock));
                 offers
@@ -342,7 +346,7 @@ impl Calendar {
         cx.notify();
     }
 
-    pub(crate) fn does(&mut self, does: Does, cx: &mut Context<Self>) {
+    pub(crate) fn does(&mut self, does: Does, window: &mut Window, cx: &mut Context<Self>) {
         self.over = None;
         match does {
             Does::Makes(at) => self.makes(Some(at), cx),
@@ -364,6 +368,7 @@ impl Calendar {
             Does::Finishes(event, time, done) => self.finishes(event, time, done, cx),
             Does::Copies(link) => self.copies(link, cx),
             Does::Shows(span) => self.shows_span(span, cx),
+            Does::Finds => self.begins_to_find(window, cx),
             Does::AsksWhose => self.over = Some(Over::Whose(TextField::default())),
             Does::AsksWhichClock => self.asks_the_clock(cx),
         }
@@ -486,11 +491,28 @@ impl Calendar {
         self.act(&[op], Then::Says { words, back }, cx);
     }
 
-    pub(crate) fn open_title(&self) -> String {
+    /// What is known of the event that is open: what was read of it, else what stands of it on the
+    /// days while it is read.
+    pub(crate) fn shown_open(&self) -> Option<&Shown> {
+        let Route::Event(event, Some((rule, n))) = self.route else {
+            return Some(&self.open.whole()?.shown);
+        };
+        let of = Of::Event(event, Time { rule, n });
+        let on_the_days = || match self.held.find(&of)? {
+            Thing::Event(shown) => Some(shown),
+            Thing::Listed(_) => None,
+        };
         match self.open.whole.ready() {
-            Some(Some(whole)) => self.called(&whole.shown),
-            Some(None) => say!(no_such_event).to_owned(),
-            None => say!(reading_it).to_owned(),
+            Some(whole) => whole.as_ref().map(|whole| &whole.shown),
+            None => on_the_days(),
+        }
+    }
+
+    pub(crate) fn open_title(&self) -> String {
+        match (self.shown_open(), self.open.whole.ready()) {
+            (Some(shown), _) => self.called(shown),
+            (None, Some(_)) => say!(no_such_event).to_owned(),
+            (None, None) => say!(reading_it).to_owned(),
         }
     }
 }

@@ -183,8 +183,8 @@ impl Calendar {
         }
     }
 
-    /// `After Landing page done`, or `For Landing page done` before it, where that other one stands
-    /// on these days too; else how much it holds.
+    /// `After Landing page done`, or `For Landing page done` before it, where that other one is
+    /// among what was read of these days and those beside them; else how much it holds.
     fn joined_line(&self, shown: &Shown) -> Option<String> {
         if shown.is_early {
             return Some(say!(it_comes_too_early).to_owned());

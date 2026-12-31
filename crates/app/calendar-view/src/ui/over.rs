@@ -5,7 +5,7 @@ use view::design::{self, space};
 use view::prelude::*;
 use view::wire::TextChange;
 
-use super::{Look, block, form, here, pasting, picks};
+use super::{Look, block, find, form, here, pasting, picks};
 use crate::days::At;
 use crate::moves::Moving;
 use crate::offers::{Menu, Offer, Over};
@@ -25,6 +25,7 @@ pub(super) fn sheet(view: &Calendar, look: Look, cx: &Context<Calendar>) -> Opti
         Some(Over::Move(moving)) if !moving.is_dropped => Some(moves(view, moving, look, cx)),
         Some(Over::Clock(typed)) => Some(clock(view, typed, look, cx)),
         Some(Over::Whose(typed)) => Some(whose(view, typed, look, cx)),
+        Some(Over::Find(finding)) => Some(find::sheet(view, finding, look, cx)),
         Some(Over::Address) => Some(pasting::sheet(view, look, cx)),
         _ if !look.alone => view
             .form
@@ -51,8 +52,8 @@ pub(super) fn offered(
     let Look { ladder, theme, .. } = look;
     let rows = offers.into_iter().enumerate().map(|(place, offer)| {
         let does = offer.does;
-        let click = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
-            view.does(does.clone(), cx);
+        let click = cx.listener(move |view: &mut Calendar, _: &ClickEvent, window, cx| {
+            view.does(does.clone(), window, cx);
         });
         let id = SharedString::from(format!("calendar-menu-{place}"));
         let row = design::sheet_row(id, offer.words, ladder, theme, click).icon(offer.icon);
@@ -81,6 +82,8 @@ pub(super) fn offered(
 pub(super) struct Asks {
     pub(super) id: &'static str,
     pub(super) title: String,
+    /// What stays in reach however far the rest is scrolled.
+    pub(super) stays: Option<AnyElement>,
     pub(super) body: Vec<AnyElement>,
     pub(super) foot: Option<AnyElement>,
 }
@@ -103,13 +106,15 @@ impl Asks {
             .px(space::BLOCK)
             .py(space::MD)
             .children(self.body);
-        let inside = div()
-            .id(id("body"))
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .child(head)
-            .child(fields);
+        let inside = div().id(id("body")).flex_1().min_h_0().overflow_y_scroll();
+        let (over, inside) = match self.stays {
+            Some(stays) => {
+                let stays = div().px(space::BLOCK).pt(space::MD).child(stays);
+                let over = div().flex_none().child(head).child(stays);
+                (Some(over), inside.child(fields))
+            }
+            None => (None, inside.child(head).child(fields)),
+        };
         let foot = self.foot.map(|foot| {
             div()
                 .flex_none()
@@ -120,6 +125,7 @@ impl Asks {
         });
         design::changing_sheet(self.id, self.title, ladder, theme)
             .on_dismiss(closes)
+            .children(over)
             .child(inside)
             .children(foot)
             .into_any_element()
@@ -182,6 +188,9 @@ fn moves(view: &Calendar, moving: &Moving, look: Look, cx: &Context<Calendar>) -
         let field = design::field(input, ladder, theme).label(say!(at_what_time));
         body.push(field.into_any_element());
     }
+    // the month beside it may be another one than the day that is picked
+    let when = words::when(moving.to.0, moving.to.1, view.today);
+    body.push(head(when, look));
     let shifts = view.shifts();
     let count = |shifts: &[Shift]| {
         shifts
@@ -211,6 +220,7 @@ fn moves(view: &Calendar, moving: &Moving, look: Look, cx: &Context<Calendar>) -
     let asks = Asks {
         id: "calendar-move",
         title: say!(move_name_to, name = moving.title.clone()),
+        stays: None,
         body,
         foot: Some(foot),
     };
@@ -222,7 +232,7 @@ fn shifted(view: &Calendar, shift: &Shift, look: Look) -> AnyElement {
     let Look { ladder, theme, .. } = look;
     let title = view.name_of(shift.to.event, &shift.title);
     let was = At::read(&shift.starts)
-        .map(|at| words::short_day(at.day))
+        .map(|at| words::day_beside(at.day))
         .unwrap_or_default();
     let to = At::read(&shift.to.starts)
         .map(|at| words::at(at, view.today))
@@ -299,7 +309,7 @@ fn stays(view: &Calendar, look: Look) -> Option<AnyElement> {
     }
     let lines = steps.into_iter().map(|step| {
         let day = At::read(&step.starts)
-            .map(|at| words::short_day(at.day))
+            .map(|at| words::day_beside(at.day))
             .unwrap_or_default();
         div().child(say!(name_and_day, name = step.title, day))
     });
@@ -370,20 +380,21 @@ fn verbs(
     foot.child(first).children(second).into_any_element()
 }
 
-fn search(
+pub(super) fn search(
     id: &'static str,
     typed: &TextField,
     words: &'static str,
+    looks: fn(&mut Calendar, &mut Context<Calendar>),
     cx: &Context<Calendar>,
 ) -> Input {
-    let changed = cx.listener(|_: &mut Calendar, _: &TextChange, _, cx| cx.notify());
+    let changed = cx.listener(move |view: &mut Calendar, _: &TextChange, _, cx| looks(view, cx));
     Input::new(id, typed, words)
         .placeholder(words)
         .autocorrect(false)
         .on_change(changed)
 }
 
-fn searched(input: Input, look: Look) -> AnyElement {
+pub(super) fn searched(input: Input, look: Look) -> AnyElement {
     let field = design::field(input, look.ladder, look.theme);
     field.lead("search").into_any_element()
 }
@@ -452,7 +463,13 @@ fn clock(view: &Calendar, typed: &TextField, look: Look, cx: &Context<Calendar>)
             view.goes_by(first, cx);
         }
     });
-    let field = search("calendar-look-for-place", typed, say!(look_for_a_place), cx);
+    let field = search(
+        "calendar-look-for-place",
+        typed,
+        say!(look_for_a_place),
+        |_, cx| cx.notify(),
+        cx,
+    );
     let field = field.on_submit(takes_the_first);
     let choices: Vec<Choice> = match typed.is_blank() {
         true => {
@@ -503,15 +520,41 @@ fn clock(view: &Calendar, typed: &TextField, look: Look, cx: &Context<Calendar>)
             .child(about)
             .into_any_element()
     });
-    let mut body = vec![searched(field, look), rows.into_any_element()];
+    let mut body = vec![rows.into_any_element()];
     body.extend(tells);
     let asks = Asks {
         id: "calendar-clock-sheet",
         title: say!(which_clock).to_owned(),
+        stays: Some(searched(field, look)),
         body,
         foot: None,
     };
     asks.drawn(look, cx)
+}
+
+/// Everybody's days, or the reader's alone.
+fn narrows(
+    view: &Calendar,
+    look: Look,
+    cx: &Context<Calendar>,
+) -> Option<impl IntoElement + use<>> {
+    let me = view.account?;
+    let picked = match view.only.is_everybody() {
+        true => Some(0),
+        false => view.only.is_alone(me).then_some(1),
+    };
+    let choices = [
+        ("calendar-of-everybody", say!(everybody)),
+        ("calendar-of-mine", say!(only_me)),
+    ];
+    let choices = choices.map(|(id, words)| (ElementId::Name(id.into()), words.into()));
+    let picks = cx.processor(move |view: &mut Calendar, at: usize, _, cx| {
+        view.narrows_to(Some(me).filter(|_| at == 1), cx);
+    });
+    let (ladder, theme) = (look.ladder, look.theme);
+    let id = "calendar-of";
+    let of = design::segmented(id, say!(whose_days), ladder, theme, picked, choices, picks);
+    Some(div().flex().child(of.when(ladder.touch, Styled::w_full)))
 }
 
 /// Whose days stand here for this reader, and which lists of other apps for everybody.
@@ -522,8 +565,18 @@ fn whose(view: &Calendar, typed: &TextField, look: Look, cx: &Context<Calendar>)
         .as_ref()
         .map(|kept| kept.whom.clone())
         .unwrap_or_default();
-    let field = search("calendar-look-for-whom", typed, say!(look_for_somebody), cx);
-    let mut body = vec![searched(field, look)];
+    let field = search(
+        "calendar-look-for-whom",
+        typed,
+        say!(look_for_somebody),
+        |_, cx| cx.notify(),
+        cx,
+    );
+    let stays = div().flex().flex_col().gap(space::SM);
+    let stays = stays
+        .child(searched(field, look))
+        .children(narrows(view, look, cx));
+    let mut body = Vec::new();
     let found = view.finds(typed);
     let everybody: Vec<u64> = match typed.is_blank() {
         true => view.everybody.all().take(FOUND).collect(),
@@ -581,6 +634,7 @@ fn whose(view: &Calendar, typed: &TextField, look: Look, cx: &Context<Calendar>)
     let asks = Asks {
         id: "calendar-whose-sheet",
         title: say!(what_stands_here).to_owned(),
+        stays: Some(stays.into_any_element()),
         body,
         foot: None,
     };

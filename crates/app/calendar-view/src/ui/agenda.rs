@@ -1,86 +1,141 @@
 //! The days under each other, each with what it holds: how a phone shows them.
-use view::design::{self, space};
+use view::design::{self, placeholder, space};
 use view::prelude::*;
-use view::{Div, Hsla};
+use view::{Div, Hsla, relative};
 
-use super::{Look, block, week};
+use super::{Look, block, here, week};
 use crate::Calendar;
 use crate::days::Day;
 use crate::held::Thing;
 use crate::laid::by_day;
+use crate::offers::On;
 use crate::words;
 
 const CLOCK_W: f64 = 64.;
+/// A line of a day that isn't read yet.
+const COMING_H: f64 = 12.;
 /// How many faces stand beside a name before they are counted.
 const FACES: usize = 3;
 /// How many lines a name takes at the most. The event's own page has it whole.
 const NAME_LINES: usize = 3;
 
+/// Every day, before the ones in sight and after them too, so that a day with nothing on it is seen to
+/// be free. The name of the day that stands first is over the list. A name that comes to the top of the
+/// list goes up there, so that nothing is ever read under the name of another day.
 pub(super) fn list(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyElement {
-    let Look { ladder, theme, .. } = look;
     let (first, last) = view.window();
-    let items = view.held.items();
-    let days = by_day(items, first, last).into_iter();
-    let days: Vec<(Day, Vec<usize>)> = days.filter(|(_, here)| !here.is_empty()).collect();
-    let nothing = days.is_empty().then(|| {
-        let title = say!(nothing_on_these_days);
-        let empty = design::empty_state("calendar-empty", "calendar", title, "", ladder, theme);
-        div().flex_none().py(space::XL).child(empty)
+    let draws = cx.processor(move |view: &mut Calendar, at: usize, window, cx| {
+        let look = Look {
+            ladder: &window.ladder(),
+            theme: cx.global::<Theme>(),
+            alone: true,
+        };
+        let days = &view.rows.days;
+        let day = days.day_at(at);
+        if days.holds_what_is_on_it(at) {
+            return whole(view, day, look, cx);
+        }
+        let id = SharedString::from(format!("calendar-day-{day}"));
+        head(view, day, (id, !days.begins_at(at)), look, cx)
     });
-    let days = days.into_iter().map(|(day, here)| {
-        let rows = here
-            .into_iter()
-            .filter_map(|at| row(view, at, day, look, cx));
-        div()
-            .flex_none()
-            .flex()
-            .flex_col()
-            .child(head(view, day, look))
-            .children(rows)
-    });
+    let days = view::list("calendar-list", view.rows.days.list.clone(), draws).size_full();
+    let id = SharedString::new_static("calendar-day-in-sight");
     div()
-        .id(SharedString::from(format!("calendar-list-{first}")))
+        .id("calendar-days")
         .role(Role::Group)
         .aria_label(words::days(first, last))
         .size_full()
-        .overflow_y_scroll()
         .flex()
         .flex_col()
-        .children(nothing)
-        .children(days)
-        .child(super::list_end())
+        .child(
+            div()
+                .flex_none()
+                .child(head(view, first, (id, true), look, cx)),
+        )
+        .child(div().flex_1().min_h_0().child(days))
         .into_any_element()
 }
 
-fn head(view: &Calendar, day: Day, look: Look) -> impl IntoElement + use<> {
+/// What stands on a day, by its place among all that is held.
+fn rows_of(view: &Calendar, day: Day) -> Vec<usize> {
+    if !view.held.is_read(day) {
+        return Vec::new();
+    }
+    let days = by_day(view.held.items(), day, day).into_iter();
+    days.flat_map(|(_, rows)| rows).collect()
+}
+
+/// What a day holds. One that isn't read yet says that something may come.
+fn whole(view: &Calendar, day: Day, look: Look, cx: &Context<Calendar>) -> AnyElement {
     let theme = look.theme;
+    let rows = rows_of(view, day).into_iter();
+    let rows = rows.filter_map(|at| row(view, at, day, look, cx));
+    let comes = (!view.held.is_read(day) & view.rows.days.is_near(day)).then(|| {
+        let bar = placeholder::bar(theme.surface_raised);
+        let bar = bar.w(relative(0.5)).h(design::rem(COMING_H));
+        let id = SharedString::from(format!("calendar-day-{day}-coming"));
+        let shapes = div()
+            .pl(design::rem(CLOCK_W))
+            .py(space::MD)
+            .child(div().px(space::MD).child(bar));
+        placeholder::region(id, say!(reading_the_days), shapes)
+    });
+    div()
+        .id(SharedString::from(format!("calendar-day-{day}-all")))
+        .w_full()
+        .flex()
+        .flex_col()
+        // a day with nothing on it has a height too, so that it can be the first in sight
+        .pb(space::HAIR)
+        .children(rows)
+        .children(comes)
+        .into_any_element()
+}
+
+/// The name of a day, with room for it alone where it is read somewhere else.
+fn head(
+    view: &Calendar,
+    day: Day,
+    (id, is_said): (SharedString, bool),
+    look: Look,
+    cx: &Context<Calendar>,
+) -> AnyElement {
+    let theme = look.theme;
+    let is_free = rows_of(view, day).is_empty();
+    let day_and_month = div()
+        .when(is_free, |name| name.text_color(theme.muted))
+        .when(!is_free, |name| name.font_weight(theme.strong))
+        .child(words::day_beside(day));
     let near = match day - view.today {
         0 => Some(say!(today)),
         1 => Some(say!(tomorrow)),
         _ => None,
     };
     let near = near.map(|near| div().text_color(theme.muted).child(near));
-    let named = if crate::days::date(day).month == crate::days::date(view.day()).month {
-        words::short_day(day)
-    } else {
-        words::day_beside(day)
-    };
-    let day_name = div().font_weight(theme.strong).child(named);
-    div()
-        .id(SharedString::from(format!("calendar-day-{day}")))
-        .role(Role::Heading)
-        .aria_level(2)
-        .aria_label(words::long_day(day, view.today))
-        .flex_none()
+    let name = div()
         .flex()
         .items_center()
         .gap(space::XS)
+        .text_type(look.ladder.label)
+        .child(day_and_month)
+        .children(near)
+        .when(!is_said, Styled::invisible);
+    let on = On::Day(day);
+    let ground = match here::is_of(view, &on) {
+        true => theme.hover,
+        false => theme.surface,
+    };
+    let head = div()
+        .id(id.clone())
+        .role(Role::Heading)
+        .aria_level(2)
+        .aria_label(words::long_day(day, view.today))
+        .w_full()
         .px(space::MD)
         .py(space::SM)
-        .bg(theme.surface)
-        .text_type(look.ladder.label)
-        .child(day_name)
-        .children(near)
+        .bg(ground)
+        .child(name);
+    here::offers(head, view, (on, id), look, cx).into_any_element()
 }
 
 /// What stands beside a name, level with the first of its lines.

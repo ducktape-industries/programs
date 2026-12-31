@@ -4,8 +4,9 @@ use std::collections::BTreeMap;
 
 use calendar_contract::{EventId, Shown, Stands};
 
+use crate::days::Day;
 use crate::held::Thing;
-use crate::laid::span;
+use crate::laid::{span, touches};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Plan {
@@ -32,10 +33,14 @@ fn first_of(joined: &BTreeMap<EventId, EventId>, event: EventId) -> EventId {
 }
 
 /// The plans on these days, the one that is over first coming first.
-pub(crate) fn plans(items: &[Thing]) -> Vec<Plan> {
+pub(crate) fn plans(items: &[Thing], (first, last): (Day, Day)) -> Vec<Plan> {
+    let event = |item| {
+        let (from, to) = touches(item)?;
+        event(item).filter(|_| (from <= last) & (first <= to))
+    };
     let mut joined: BTreeMap<EventId, EventId> = BTreeMap::new();
     let mut is_joined: Vec<EventId> = Vec::new();
-    for shown in items.iter().filter_map(event) {
+    for shown in items.iter().filter_map(&event) {
         joined.entry(shown.event).or_insert(shown.event);
         for before in &shown.after {
             joined.entry(*before).or_insert(*before);
@@ -79,6 +84,8 @@ mod tests {
     use super::*;
     use crate::tests::made::{due, joined, listed, shown};
 
+    const EVER: (Day, Day) = (Day::MIN, Day::MAX);
+
     #[test]
     fn what_comes_after_one_another_is_one_plan_called_by_what_is_due_in_it() {
         let mut words = joined(
@@ -105,7 +112,7 @@ mod tests {
         );
         let row = listed("Customers", "Corner Loaf", "2027-02-05");
         let items = [launch, page, review, lunch, samples, row, words.clone()];
-        let made = plans(&items);
+        let made = plans(&items, EVER);
         assert_eq!(made.len(), 2);
         assert_eq!((made[0].named_by, made[0].steps.clone()), (4, vec![4]));
         assert_eq!(
@@ -116,7 +123,7 @@ mod tests {
         if let Thing::Event(shown) = &mut words {
             shown.stands = Stands::CalledOff;
         }
-        assert_eq!(plans(&[words]), []);
+        assert_eq!(plans(&[words], EVER), []);
     }
 
     #[test]
@@ -131,7 +138,7 @@ mod tests {
             2,
             &[1],
         );
-        let made = plans(&[then, first]);
+        let made = plans(&[then, first], EVER);
         assert_eq!((made[0].named_by, made[0].steps.clone()), (0, vec![1, 0]));
     }
 }

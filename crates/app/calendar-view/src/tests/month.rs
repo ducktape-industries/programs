@@ -2,7 +2,6 @@
 use super::made::shown;
 use super::*;
 use crate::days::{At, Day, WEEK};
-use crate::weeks::monday_at;
 
 fn day(text: &str) -> Day {
     At::read(text).expect("a day").day
@@ -10,7 +9,7 @@ fn day(text: &str) -> Day {
 
 /// The weeks are scrolled until the one that begins on this Monday is the first in sight.
 fn scrolls_to(cx: &mut TestAppContext, monday: &str) {
-    let place = ((day(monday) - monday_at(0)) / WEEK) as usize;
+    let place = ((day(monday) - day("1900-01-01")) / WEEK) as usize;
     cx.simulate_range("calendar-weeks", place..place + 6);
     cx.run_until_parked();
 }

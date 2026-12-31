@@ -1,6 +1,7 @@
 //! The calendar on a phone: the days under each other, and one page at a time.
 use super::made::{due, joined, shown, whole};
 use super::*;
+use crate::days::{At, Day};
 
 const PHONE: (f32, f32) = (390., 844.);
 
@@ -20,13 +21,24 @@ fn week() -> Vec<Thing> {
     ]
 }
 
+fn day(text: &str) -> Day {
+    At::read(text).expect("a day").day
+}
+
+/// The days are scrolled until this one is the first in sight.
+fn scrolls_to(cx: &mut TestAppContext, first: &str) {
+    let what_it_holds = (day(first) - day("1900-01-01")) as usize * 2 + 1;
+    cx.simulate_range("calendar-list", what_it_holds..what_it_holds + 18);
+    cx.run_until_parked();
+}
+
 #[test]
-fn a_phone_lists_the_days_that_hold_something() {
+fn a_phone_lists_every_day_with_what_it_holds() {
     let mut cx = on_a_phone(Net::of(week()), "");
-    says(&cx, "Wed 3");
+    says(&cx, "Wed 3 Feb");
     says(&cx, "4 PM");
-    says(&cx, "Fri 5");
-    says_no(&cx, "Thu 4");
+    says(&cx, "Thu 4 Feb");
+    says(&cx, "Fri 5 Feb");
     press(&mut cx, "calendar-spans");
     picks(&mut cx, say!(month));
     says(&cx, "Feb 2027");
@@ -38,6 +50,29 @@ fn a_phone_lists_the_days_that_hold_something() {
     says(&cx, "Mar 2027");
     press(&mut cx, "calendar-today");
     says(&cx, "Feb 2027");
+}
+
+#[test]
+fn a_month_on_a_phone_names_what_a_day_holds_and_counts_what_it_has_no_room_for() {
+    let mut items = week();
+    let hours = [(3, "09"), (4, "10"), (5, "11"), (6, "13")];
+    items.extend(hours.map(|(event, hour)| {
+        let at = |minute: &str| format!("2027-02-10 {hour}:{minute}");
+        let tasting = shown(&format!("Tasting {hour}"), &at("00"), &at("30"));
+        joined(tasting, event, &[])
+    }));
+    let mut cx = on_a_phone(Net::of(items), "");
+    press(&mut cx, "calendar-spans");
+    picks(&mut cx, say!(month));
+    cx.simulate_bounds("calendar-month-ground", (0., 0.), (390., 600.));
+    cx.run_until_parked();
+    says(&cx, "Pay review");
+    says(&cx, "Landing page done");
+    says(&cx, "Tasting 10");
+    says_no(&cx, "Tasting 11");
+    says(&cx, "+2");
+    press(&mut cx, "calendar-day-20859");
+    says(&cx, "Tasting 13");
 }
 
 /// Has a finger rest on something.
@@ -66,31 +101,100 @@ fn what_a_finger_holds_is_acted_on_where_it_stands() {
 }
 
 #[test]
-fn a_week_on_a_phone_is_seven_days_from_the_one_looked_at() {
-    let items = vec![
-        shown("Stocktaking", "2027-02-09 09:00", "2027-02-09 10:00"),
-        joined(due("Tax return", "2027-02-10"), 2, &[]),
-    ];
-    let mut cx = on_a_phone(Net::of(items), "");
-    says(&cx, "3 Feb – 9 Feb");
-    says(&cx, "Stocktaking");
-    says_no(&cx, "Tax return");
-    press(&mut cx, "calendar-ahead");
-    says(&cx, "10 Feb – 16 Feb");
-    says_no(&cx, "Stocktaking");
-    says(&cx, "Tax return");
+fn a_day_of_the_list_that_a_finger_holds_makes_an_event_there() {
+    let mut cx = on_a_phone(Net::of(week()), "");
+    holds(&mut cx, "calendar-day-20854");
+    says(&cx, "Friday 5 February");
+    picks(&mut cx, say!(new_event));
+    assert!(cx.find("calendar-form-title").is_some());
 }
 
 #[test]
-fn even_an_empty_week_names_the_days_it_covers_across_a_year() {
-    let mut cx = on_a_phone(Net::of(Vec::new()), "day/2026-12-31");
-    says(&cx, "31 Dec – 6 Jan");
-    says(&cx, say!(nothing_on_these_days));
-    cx.host().never::<Asked<Contract>>();
+fn the_days_go_on_after_these_and_before_them_and_today_brings_them_back() {
+    let items = vec![
+        shown("Stocktaking", "2027-06-16 09:00", "2027-06-16 10:00"),
+        joined(due("Tax return", "2026-12-31"), 2, &[]),
+    ];
+    let mut cx = on_a_phone(Net::of(items), "");
+    says(&cx, "Feb 2027");
+    says_no(&cx, "Stocktaking");
+    says_no(&cx, "Tax return");
+    scrolls_to(&mut cx, "2027-06-14");
+    says(&cx, "Jun 2027");
+    says(&cx, "Stocktaking");
+    scrolls_to(&mut cx, "2026-12-28");
+    says(&cx, "Dec 2026");
+    says(&cx, "Tax return");
+    press(&mut cx, "calendar-today");
+    says(&cx, "Feb 2027");
     press(&mut cx, "calendar-ahead");
-    says(&cx, "7 Jan – 13 Jan");
-    assert!(cx.find("calendar-coming").is_some());
-    says_no(&cx, say!(nothing_on_these_days));
+    assert_eq!(words_in(cx.node("calendar-day-in-sight")), ["Wed 10 Feb"]);
+}
+
+fn words_in(node: &view::wire::Node) -> Vec<&str> {
+    let within = node.children().iter().flat_map(words_in);
+    node.text().into_iter().chain(within).collect()
+}
+
+#[test]
+fn what_a_day_holds_is_never_under_the_name_of_another() {
+    let items = vec![shown("Stocktaking", "2027-06-16 09:00", "2027-06-16 10:00")];
+    let mut cx = on_a_phone(Net::of(items), "");
+    let wednesday = day("2027-06-16");
+    let name = format!("calendar-day-{wednesday}");
+    let is_said = |cx: &TestAppContext| {
+        let words = &cx.node(&name).children()[0];
+        let style = &cx.styles()[words.style().unwrap()];
+        style.visibility.is_none()
+    };
+    scrolls_to(&mut cx, "2027-06-14");
+    assert_eq!(words_in(cx.node("calendar-day-in-sight")), ["Mon 14 Jun"]);
+    assert!(is_said(&cx));
+    // the name of the day comes to the top of the list, and what the day holds stands under it
+    let place = (wednesday - day("1900-01-01")) as usize * 2;
+    cx.simulate_range("calendar-list", place..place + 18);
+    cx.run_until_parked();
+    assert_eq!(words_in(cx.node("calendar-day-in-sight")), ["Wed 16 Jun"]);
+    assert!(!is_said(&cx), "it is said once");
+    let its = words_in(cx.node(&format!("{name}-all")));
+    assert!(its.contains(&"Stocktaking"), "{its:?}");
+}
+
+/// Whose days were read last.
+fn read_of(cx: &TestAppContext) -> Vec<u64> {
+    let asked = cx.host().requests::<Asked<Contract>>().into_iter();
+    let mut whose = asked.filter_map(|asked| match asked {
+        Query::Days { of, .. } => Some(of),
+        _ => None,
+    });
+    whose.next_back().expect("the days are read")
+}
+
+#[test]
+fn a_reader_has_their_own_days_alone_at_a_press_and_everybodys_again() {
+    let mut cx = on_a_phone(Net::of(week()), "");
+    let everybodys = read_of(&cx);
+    press(&mut cx, "calendar-spans");
+    picks(&mut cx, say!(what_stands_here));
+    press(&mut cx, "calendar-of-mine");
+    cx.simulate_dismiss("calendar-whose-sheet");
+    cx.run_until_parked();
+    assert_eq!(read_of(&cx), [MINA]);
+    press(&mut cx, "calendar-narrowed");
+    assert_eq!(read_of(&cx), everybodys);
+    assert!(cx.find("calendar-narrowed").is_none());
+}
+
+#[test]
+fn a_day_of_the_list_that_is_not_read_yet_does_not_look_free() {
+    let mut cx = on_a_phone(Net::of(Vec::new()), "day/2026-12-31");
+    says(&cx, "Dec 2026");
+    let comes = |text: &str| format!("calendar-day-{}-coming", day(text));
+    assert!(cx.find(&comes("2026-12-31")).is_none());
+    cx.host().never::<Asked<Contract>>();
+    scrolls_to(&mut cx, "2027-06-14");
+    says(&cx, "Mon 14 Jun");
+    assert!(cx.find(&comes("2027-06-14")).is_some());
 }
 
 #[test]
@@ -104,13 +208,12 @@ fn a_clock_stands_on_the_first_line_of_a_name() {
 }
 
 #[test]
-fn agenda_and_plan_can_lift_the_last_line_clear_of_the_bottom_corner() {
+fn a_plan_can_lift_the_last_line_clear_of_the_bottom_corner() {
     let mut cx = on_a_phone(Net::of(week()), "");
     let end = Some(view::relative(0.5).into());
-    assert_eq!(cx.style("calendar-list-end").size.height, end);
     press(&mut cx, "calendar-spans");
     picks(&mut cx, say!(plan));
-    says(&cx, "1 Feb – 14 Mar");
+    says(&cx, "Feb – Mar");
     assert_eq!(cx.style("calendar-list-end").size.height, end);
 }
 
@@ -228,4 +331,26 @@ fn somebody_found_for_a_new_event_is_a_row_a_finger_picks() {
     press(&mut cx, "calendar-new");
     types(&mut cx, "calendar-form-who", "Ju");
     assert!(cx.find(&format!("calendar-form-brings-{JUN}")).is_some());
+}
+
+#[test]
+fn an_event_is_looked_for_from_the_menu_of_the_days_and_opens_as_its_page() {
+    let tasting = joined(
+        shown("Wine tasting", "2026-11-12 15:00", "2026-11-12 16:00"),
+        9,
+        &[],
+    );
+    let net = Net {
+        whole: Some(whole(&tasting, Vec::new())),
+        ..Net::of(vec![tasting])
+    };
+    let mut cx = on_a_phone(net, "");
+    press(&mut cx, "calendar-spans");
+    picks(&mut cx, say!(look_for_an_event));
+    let field = "calendar-look-for-event";
+    assert!(has_the_keys(&cx, field));
+    types(&mut cx, field, "wine");
+    press(&mut cx, "calendar-found-9");
+    is_at(&cx, "9/1/1");
+    assert!(cx.find("calendar-event").is_some());
 }

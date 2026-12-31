@@ -129,6 +129,41 @@ fn an_event_is_found_by_the_words_of_its_title() {
 }
 
 #[test]
+fn a_meeting_that_is_over_is_found_by_its_name_at_its_last_time() {
+    let world = world();
+    let event = world.makes(meeting(
+        "Spring menu tasting",
+        "2027-02-04 15:00",
+        "2027-02-04 16:00",
+    ));
+    world.at(START + 90 * DAY);
+    let found = |text: &str| {
+        let ask = Query::Find {
+            text: text.to_owned(),
+            zone: "Asia/Seoul".into(),
+            page: PageRequest::first(10),
+        };
+        world.asks(ask, |reply| match reply {
+            Reply::Found(page) => {
+                Some(page.items.iter().filter_map(Open::read).collect::<Vec<_>>())
+            }
+            _ => None,
+        })
+    };
+    for no_word in ["", "?", "( - )"] {
+        assert_eq!(found(no_word), [], "{no_word:?}");
+    }
+    let found = found("tasting spr");
+    let [shown] = &found[..] else {
+        panic!("one event is called so: {found:?}");
+    };
+    assert_eq!(
+        (shown.event, shown.starts.as_str()),
+        (event, "2027-02-04 15:00")
+    );
+}
+
+#[test]
 fn a_meeting_stands_as_to_come_as_under_way_and_as_over() {
     let world = world();
     let event = world.makes(Make {

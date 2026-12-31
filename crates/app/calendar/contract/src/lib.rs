@@ -237,6 +237,13 @@ pub enum Query {
     #[ask(Reply::LinkEnds(Endings))]
     #[tool_query(description = "What ends a wait at a link: at one time of an event, that it is over, is called off or takes place no more; at an event, that nothing of it is to come. At an event that goes on without an end nothing does: wait at one of its times.", example = crate::examples::link_ends)]
     LinkEnds(store::ends::LinkEnds) = 17,
+    #[ask(Reply::Found(PageRows<Open<Shown>>))]
+    #[tool_query(description = "The events whose title has every word of a text, the last as the start of one, the newest made first: each at the time of it that is on or comes next, else at its last, on zone's clock. So this finds the meeting somebody half remembers, also one long over. A private event has no title anybody can look through.", example = crate::examples::find)]
+    Find {
+        text: String,
+        zone: String,
+        page: PageRequest,
+    } = 18,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -261,6 +268,7 @@ pub enum Reply {
     Pasted(Vec<Open<Takes>>) = 15,
     LinkGlances(Glances) = 16,
     LinkEnds(Endings) = 17,
+    Found(PageRows<Open<Shown>>) = 18,
 }
 
 pub struct Contract;
@@ -320,6 +328,7 @@ fn variants_only_append() {
             "Pasted",
             "LinkGlances",
             "LinkEnds",
+            "Find",
         ]
     );
 }

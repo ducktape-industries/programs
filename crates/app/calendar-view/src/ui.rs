@@ -3,6 +3,7 @@
 mod agenda;
 mod bar;
 mod block;
+mod find;
 mod form;
 mod here;
 mod month;
@@ -14,12 +15,12 @@ mod side;
 mod week;
 
 pub(crate) use month::week_h;
-pub(crate) use side::{comes, everyone_in};
+pub(crate) use side::{comes, everyone_in, is_gone_to};
 pub(crate) use week::Sight;
 
 use view::design::{self, Ladder, SidePane, space};
 use view::prelude::*;
-use view::{Div, Pixels, Rems, Stateful};
+use view::{Div, Rems, Stateful};
 
 use crate::held::Span;
 use crate::{Calendar, Route};
@@ -74,14 +75,16 @@ pub(crate) fn render(
     };
     if view.alone != look.alone {
         view.alone = look.alone;
+        view.finds_its_place();
         view.held.sight.redraw();
         view.relaid.note(|relaid| !std::mem::replace(relaid, true));
     }
     let is_open = matches!(view.route, Route::Event(..));
+    let mut sheet = over::sheet(view, look, cx);
     let body = match (look.alone, view.form.is_some(), is_open) {
         (true, true, _) => form::page(view, look, cx),
         (true, false, true) => side::page(view, look, cx),
-        _ => days(view, look, cx),
+        _ => days(view, &mut sheet, look, cx),
     };
     let goes_back = [
         view.over.is_some(),
@@ -89,8 +92,10 @@ pub(crate) fn render(
         view.visits.pops(view.route.depth()),
     ];
     let back = cx.listener(|view: &mut Calendar, _: &BackEvent, _, cx| view.step_back(cx));
+    let finds = cx.listener(|view: &mut Calendar, _: &KeyDownEvent, window, cx| {
+        view.begins_to_find(window, cx);
+    });
     let body = here::over(view, body, look, cx);
-    let sheet = over::sheet(view, look, cx);
     div()
         .id("calendar")
         .role(Role::Group)
@@ -101,26 +106,28 @@ pub(crate) fn render(
         .text_color(theme.foreground)
         .text_type(look.ladder.body)
         .when(goes_back.contains(&true), |root| root.on_back(back))
+        .on_shortcut(view::Shortcut::FIND, finds)
         .child(body)
         .child(view.along.drawn(cx))
         .children(sheet)
 }
 
-fn dock(view: &Calendar, width: Pixels, cx: &Context<Calendar>) -> Option<SidePane> {
+fn dock(view: &Calendar, cx: &Context<Calendar>) -> Option<SidePane> {
     if !matches!(view.route, Route::Event(..)) {
         return None;
     }
-    let least = LISTED_BELOW.to_pixels(cx.rem_size());
-    let side = SidePane::after(SIDE_W, f32::from(least.max(width)));
+    let keeps = LISTED_BELOW.to_pixels(cx.rem_size());
+    let side = SidePane::after(SIDE_W, f32::from(keeps));
     cx.measure(move |size| side.docks(size.width))
         .then_some(side)
 }
 
 /// The days with the event that is open beside them or over them. They hang under one wrapper in
-/// every case, so the host keeps what was scrolled while details come and go.
+/// every case, so the host keeps what was scrolled while details come and go. An app draws a sheet under
+/// every dialog that is open beside it, so an event that lies over the days takes the sheet into it.
 fn beside(
     view: &Calendar,
-    page: AnyElement,
+    (page, sheet): (AnyElement, &mut Option<AnyElement>),
     dock: Option<SidePane>,
     look: Look,
     cx: &Context<Calendar>,
@@ -150,20 +157,25 @@ fn beside(
             .into_any_element();
     }
     let closes = cx.listener(|view: &mut Calendar, _: &(), _, cx| view.step_back(cx));
-    let pane = div().child(pane);
+    let pane = div().child(pane).children(sheet.take());
     holds(page, view.open_title(), Some(pane))
         .on_dismiss(closes)
         .into_any_element()
 }
 
-fn days(view: &mut Calendar, look: Look, cx: &mut Context<Calendar>) -> AnyElement {
+fn days(
+    view: &mut Calendar,
+    sheet: &mut Option<AnyElement>,
+    look: Look,
+    cx: &mut Context<Calendar>,
+) -> AnyElement {
     let unread = unread(view, look, cx);
     let has_hours = matches!(view.span(), Span::Day | Span::Week) & !look.alone;
     if unread.is_some() | !has_hours {
         // the host forgets where hours were scrolled to as they leave the screen
         view.held.sight.redraw();
     }
-    let plain = |body| (body, dock(view, px(0.), cx));
+    let plain = |body| (body, dock(view, cx));
     let (body, side) = match unread {
         Some(unread) => plain(unread),
         None => match (look.alone, view.span()) {
@@ -204,18 +216,18 @@ fn days(view: &mut Calendar, look: Look, cx: &mut Context<Calendar>) -> AnyEleme
         .flex()
         .flex_col()
         .child(bar::head(view, look, cx))
+        .children(said(view, look, cx))
         .child(bar::whose(view, look, cx))
         .children(missing)
-        .children(said(view, look, cx))
         .child(body)
         .into_any_element();
-    beside(view, page, side, look, cx)
+    beside(view, (page, sheet), side, look, cx)
 }
 
 /// What is drawn in place of days that are not here: on their way, or refused.
 fn unread(view: &Calendar, look: Look, cx: &Context<Calendar>) -> Option<AnyElement> {
     let Look { ladder, theme, .. } = look;
-    let refused = view.held.failed().or(view.everybody.refused());
+    let refused = view.held.failed(view.window()).or(view.everybody.refused());
     if let Some(refused) = refused {
         let again = cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| {
             view.reads_all_again(cx);
@@ -231,7 +243,8 @@ fn unread(view: &Calendar, look: Look, cx: &Context<Calendar>) -> Option<AnyElem
 }
 
 /// What is said over the page: that a link led nowhere, else what came of what was done last, with
-/// what undoes it. Both leave the calendar as it is, so nothing is lost with the line.
+/// what undoes it. Both leave the calendar as it is, so nothing is lost with the line. It lies over
+/// what comes next in the page, which is whose days these are and none of the days.
 fn said(view: &Calendar, look: Look, cx: &Context<Calendar>) -> Option<Div> {
     let Look { ladder, theme, .. } = look;
     let nowhere = view

@@ -74,9 +74,9 @@ fn popup(
     let offers = view.offers_on(&here.on).into_iter().enumerate();
     Some(offers.fold(menu, |menu, (place, offer)| {
         let does = offer.does;
-        let runs = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
+        let runs = cx.listener(move |view: &mut Calendar, _: &ClickEvent, window, cx| {
             view.closes_over(cx);
-            view.does(does.clone(), cx);
+            view.does(does.clone(), window, cx);
         });
         let id = SharedString::from(format!("calendar-menu-{place}"));
         let item = design::menu_item(id, offer.words, ladder, theme, runs).icon(offer.icon);

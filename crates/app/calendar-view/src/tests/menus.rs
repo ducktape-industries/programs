@@ -3,7 +3,7 @@
 use view::methods::ClipboardWrite;
 use view::{Modifiers, MouseButton, MouseDownEvent, Point, px};
 
-use super::made::{FIRST, joined, listed, shown};
+use super::made::{FIRST, joined, listed, shown, with};
 use super::*;
 
 const REVIEW: &str = "calendar-3-1-1";
@@ -84,6 +84,16 @@ fn a_right_press_on_an_hour_makes_an_event_at_that_hour() {
     right(&mut cx, "calendar-at-20853-900");
     picks(&mut cx, say!(new_event));
     assert_eq!(begins(&mut cx), "2027-02-04 15:00");
+}
+
+#[test]
+fn whoever_makes_an_event_is_told_what_else_they_have_then() {
+    let review = shown("Review call", "2027-02-05 10:00", "2027-02-05 11:00");
+    let mut cx = opened(Net::of(vec![with(joined(review, 3, &[]), &[MINA])]), "");
+    right(&mut cx, "calendar-at-20854-600");
+    picks(&mut cx, say!(new_event));
+    says(&cx, "You are at Review call then");
+    assert!(cx.find("calendar-form-free").is_none());
 }
 
 #[test]

@@ -11,6 +11,8 @@ pub(crate) type Minute = i32;
 
 pub(crate) const HOUR: Minute = 60;
 pub(crate) const FULL: Minute = 24 * HOUR;
+/// What is taken along or swept over with the pointer comes to rest on these.
+pub(crate) const QUARTER: Minute = 15;
 pub(crate) const WEEK: Day = 7;
 
 const BEFORE_1970: i64 = 719_468;

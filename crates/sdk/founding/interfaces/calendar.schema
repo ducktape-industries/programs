@@ -2961,6 +2961,11 @@
               17,
               "LinkEnds",
               "Query__LinkEnds"
+            ],
+            [
+              18,
+              "Find",
+              "Query__Find"
             ]
           ]
         }
@@ -3025,6 +3030,29 @@
               [
                 "event",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Find",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "zone",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -3420,6 +3448,11 @@
               17,
               "LinkEnds",
               "Reply__LinkEnds"
+            ],
+            [
+              18,
+              "Found",
+              "Reply__Found"
             ]
           ]
         }
@@ -3456,6 +3489,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Open<Event>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Found",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Shown>>"
             ]
           }
         }

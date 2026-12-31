@@ -101,6 +101,17 @@ impl Net {
                 items: Vec::new(),
                 next: None,
             }),
+            Query::Find { text, .. } => {
+                let found = self.items.iter().filter_map(|item| match item {
+                    Thing::Event(shown) => Some(shown),
+                    Thing::Listed(_) => None,
+                });
+                let found = found.filter(|shown| shown.title.to_lowercase().contains(&text));
+                Reply::Found(calendar_contract::PageRows {
+                    items: found.cloned().map(Open::from).collect(),
+                    next: None,
+                })
+            }
             Query::ClockOf { .. } => Reply::ClockOf(None),
             Query::Pasted { .. } => {
                 let takes = self.takes.borrow();
@@ -155,6 +166,11 @@ fn press(cx: &mut TestAppContext, name: &str) {
 fn types(cx: &mut TestAppContext, field: &str, words: &str) {
     cx.simulate_input(field, words);
     cx.run_until_parked();
+}
+
+/// Whether the keys are in this field.
+fn has_the_keys(cx: &TestAppContext, field: &str) -> bool {
+    cx.focused().and_then(view::wire::Node::key) == Some(field)
 }
 
 /// Presses the line of the menu that is open that says `label`.

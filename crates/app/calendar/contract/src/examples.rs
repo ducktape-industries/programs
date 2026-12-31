@@ -322,6 +322,14 @@ pub(crate) fn links_found() -> Query {
     })
 }
 
+pub(crate) fn find() -> Query {
+    Query::Find {
+        text: "design rev".to_owned(),
+        zone: "Asia/Seoul".to_owned(),
+        page: page(),
+    }
+}
+
 pub(crate) fn pasted() -> Query {
     Query::Pasted {
         words: "https://example.org/school/holidays.ics".to_owned(),

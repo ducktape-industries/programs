@@ -6,7 +6,7 @@ use view::{Given, Linked, fitted};
 
 use crate::days::At;
 use crate::held::{Thing, there};
-use crate::ui::{comes, everyone_in};
+use crate::ui::{comes, everyone_in, is_gone_to};
 use crate::{Calendar, words};
 
 /// What a link's card shows, where one frames this.
@@ -101,7 +101,7 @@ impl Calendar {
         let (work, people): (Vec<_>, Vec<_>) =
             people.into_iter().partition(|one| one.does.is_some());
         let of = shown.in_it as usize - work.len();
-        if let Some(faces) = everyone_in(self, &people, of, ladder, theme) {
+        if let Some(faces) = everyone_in(self, &people, (of, is_gone_to(shown)), ladder, theme) {
             lines.push(faces);
         }
         let work = work.into_iter().map(|there| {

@@ -7,6 +7,8 @@ extern crate view as _;
 mod card;
 mod days;
 mod drawn;
+mod endless;
+mod finding;
 mod form;
 mod held;
 mod laid;
@@ -17,10 +19,10 @@ mod places;
 mod plans;
 mod private;
 mod sends;
+mod sweep;
 #[cfg(test)]
 mod tests;
 mod ui;
-mod weeks;
 mod whom;
 mod words;
 mod zones;
@@ -37,6 +39,7 @@ use view::methods::ChainHeads;
 use view::prelude::*;
 
 use days::{Day, Minute};
+use endless::Rows;
 use form::{Busy, Form};
 use held::{Held, Kept, Of, Open, Span};
 use moves::{Along, Answers, Drag, Ground};
@@ -44,7 +47,6 @@ use offers::Over;
 use pasting::Pasting;
 use private::Private;
 use sends::{Said, Sends};
-use weeks::Weeks;
 use whom::{Everybody, Only};
 use zones::Clocks;
 
@@ -147,7 +149,7 @@ pub struct Calendar {
     #[serde(skip)]
     held: Held,
     #[serde(skip)]
-    weeks: Weeks,
+    rows: Rows,
     #[serde(skip)]
     open: Open,
     #[serde(skip)]
@@ -171,6 +173,8 @@ pub struct Calendar {
     busy: Busy,
     #[serde(skip)]
     drag: Option<Drag>,
+    #[serde(skip)]
+    sweep: sweep::Sweep,
     #[serde(skip)]
     along: Along,
     /// How the days stand under a hand that moves something over them.
@@ -225,13 +229,13 @@ impl View for Calendar {
         // how long a line over the page stands
         Capability::Clock,
     ];
+    const SHORTCUTS: &'static [view::Shortcut] = &[view::Shortcut::FIND];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.hears_what_frames_it(cx);
         self.clocks.country = places::country_of(&window.locale());
-        let moved = cx.listener(Self::weeks_moved);
-        self.weeks.list.set_scroll_handler(moved);
+        self.hears_the_rows(cx);
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         view::Visits::follow_links(cx, |view| &mut view.visits, route_of, Self::go);
         self.visits = view::Visits::follow(
@@ -283,7 +287,7 @@ impl Calendar {
             return self.goes_by_another_clock(cx);
         }
         if self.today != was.0 {
-            self.shows_the_month();
+            self.finds_its_place();
             self.read_days(cx);
         }
         if (self.today, self.minute) != was {
@@ -350,7 +354,7 @@ impl Calendar {
     pub(crate) fn go_from(
         &mut self,
         route: Route,
-        pressed: Option<(Day, Of)>,
+        pressed: Option<(Day, Option<Of>)>,
         cx: &mut Context<Self>,
     ) {
         if route != self.route {
@@ -434,8 +438,8 @@ impl Calendar {
     pub(crate) fn looks_at(&mut self, day: Day, cx: &mut Context<Self>) {
         let was = self.window();
         self.at = Some(day).filter(|day| *day != self.today);
-        if self.span() == Span::Month {
-            self.weeks.shows(day);
+        if self.endless().is_some() {
+            self.begins_with(day);
         }
         if self.window() == was {
             self.held.hour = None;
@@ -450,7 +454,7 @@ impl Calendar {
 
     /// Shows the days before these or after them.
     pub(crate) fn turns(&mut self, ahead: bool, cx: &mut Context<Self>) {
-        let to = self.span().turned(self.month_shown(), ahead, self.alone);
+        let to = self.span().turned(self.day_in_sight(), ahead, self.alone);
         self.looks_at(to, cx);
     }
 
@@ -473,7 +477,7 @@ impl Calendar {
     pub(crate) fn opens(&mut self, of: &Of, day: Day, cx: &mut Context<Self>) {
         match of {
             Of::Event(event, time) => {
-                let pressed = Some((day, of.clone()));
+                let pressed = Some((day, Some(of.clone())));
                 self.go_from(Route::at(*event, *time), pressed, cx);
             }
             Of::Listed(address, _) => {
@@ -488,7 +492,7 @@ impl Calendar {
         self.keeps(|kept| kept.span = span, cx);
         self.held.is_turned();
         self.over = None;
-        self.shows_the_month();
+        self.finds_its_place();
         self.read_days(cx);
         cx.notify();
     }
