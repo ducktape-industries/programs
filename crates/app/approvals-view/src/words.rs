@@ -80,18 +80,15 @@ pub fn together(count: usize) -> String {
     }
 }
 
-pub fn review_whole(asks: &Asks) -> String {
-    match asks {
-        Asks::One(_) => say!(review_in_full).to_owned(),
-        Asks::Several { ops, .. } => say!(review_all_ops, ops = ops.len()),
-    }
-}
-
-pub fn summed(names: &Names, count: usize, said: &Said, but: Option<usize>) -> String {
+pub fn summed(names: &Names, count: Option<usize>, said: &Said, but: Option<usize>) -> String {
     let line = said_line(names, said, but);
-    match said.program() {
-        Some(program) => format!("{count} × {line} · {program}"),
-        None => format!("{count} × {line}"),
+    let line = match said.program() {
+        Some(program) => format!("{line} · {program}"),
+        None => line,
+    };
+    match count {
+        Some(count) => format!("{count} × {line}"),
+        None => line,
     }
 }
 

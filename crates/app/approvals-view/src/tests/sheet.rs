@@ -4,14 +4,12 @@ use confirming_trait::{
     Asked as Confirming, Head, Paper, Query as Confirms, Reply as Confirmed, Run, Said, Sheet,
     Shown, Words,
 };
-use view::methods::{HostRoute, LinkPlace, LinkVisit, OpBulk};
+use view::methods::{HostRoute, LinkVisit, OpBulk};
 use view::prelude::Query as Asks;
 use view::testing::TestAppContext;
 
 use super::titled::is_told_of_the_card;
-use super::{
-    Book, ORTHORY, REQUEST_3, asked, hosting, one, opening, press, rename, shows, sign_in,
-};
+use super::{Book, ORTHORY, asked, hosting, one, opening, press, rename, shows, sign_in};
 use crate::Requests;
 
 const TITLE: &str = "Let Bookings send this email instead";
@@ -116,14 +114,22 @@ fn a_letter_that_changed_says_what_went_and_what_came() {
 }
 
 #[test]
-fn under_a_link_card_it_is_a_summary_and_opens_whole_before_any_approve() {
-    let mut cx = opening(&book(), 3);
-    sends(&cx, None);
-    is_told_of_the_card(&cx);
-    cx.run_until_parked();
-    assert!(!shows(&cx, "approval-verb-0"), "{:?}", cx.texts());
-    cx.host().handle::<LinkVisit>(|_| Ok(()));
-    press(&mut cx, "approval-review");
-    assert_eq!(cx.host().visited(LinkPlace::Beside), [REQUEST_3]);
-    assert!(cx.host().requests::<OpBulk>().is_empty());
+fn under_a_link_card_the_letter_unfolds_but_approve_needs_no_other_press() {
+    let letter = "We keep it for 10 minutes.";
+    for opens in [false, true] {
+        let mut cx = opening(&book(), 3);
+        sends(&cx, None);
+        is_told_of_the_card(&cx);
+        cx.run_until_parked();
+        assert!(cx.texts().iter().any(|line| line.starts_with(TITLE)));
+        assert!(!cx.has_text(letter) && shows(&cx, "approval-verb-0"));
+        if opens {
+            press(&mut cx, "approval-details");
+            assert!(cx.has_text(letter));
+            assert!(cx.host().requests::<OpBulk>().is_empty());
+        }
+        press(&mut cx, "approval-verb-0");
+        assert_eq!(cx.host().requests::<OpBulk>().len(), 1);
+        assert!(cx.host().requests::<LinkVisit>().is_empty());
+    }
 }

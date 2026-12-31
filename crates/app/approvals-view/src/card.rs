@@ -22,6 +22,7 @@ pub(crate) struct Card {
     by_its_row: Option<Shown>,
     pub(crate) signed: design::Moves<(), bool>,
     pub(crate) unfolds_origin: bool,
+    pub(crate) unfolds_details: bool,
     /// Whose later requests the reader pressed to have go through unasked.
     agrees_to: Option<u64>,
     /// The most answers it offered at once, whose room stays theirs once one of them is given.
@@ -44,6 +45,7 @@ impl Card {
             by_its_row,
             signed: design::Moves::default(),
             unfolds_origin: false,
+            unfolds_details: false,
             agrees_to: None,
             offered: 0,
         };
@@ -54,6 +56,7 @@ impl Card {
     pub(crate) fn read_as(&mut self, reader: Option<u64>, cx: &mut Context<Self>) {
         let offered_verbs = self.reader.is_some();
         self.reader = reader;
+        self.unfolds_details = false;
         self.by_its_row = None;
         self.agrees_to = None;
         if offered_verbs {
@@ -114,6 +117,11 @@ impl Card {
             Loadable::Idle | Loadable::Loading(_) => self.by_its_row.as_ref(),
             _ => self.shown(),
         }
+    }
+
+    pub(crate) fn toggle_details(&mut self, cx: &mut Context<Self>) {
+        self.unfolds_details = !self.unfolds_details;
+        cx.notify();
     }
 
     pub(crate) fn toggle_origin(&mut self, cx: &mut Context<Self>) {

@@ -183,12 +183,18 @@ impl Asks {
         self.ops().iter().flat_map(Said::accounts).collect()
     }
 
+    pub(crate) const CARD_LINES: usize = 10;
+
     pub(crate) fn is_told_whole_in_a_card(&self, names: &Names) -> bool {
-        match self {
-            Asks::One(Said::Described(told)) => told.fits_a_card(names),
-            Asks::One(Said::Unread(raw)) => raw.payload.is_empty(),
-            Asks::Several { .. } => false,
+        let mut lines = self.ops().len();
+        for op in self.ops() {
+            match op {
+                Said::Described(told) if told.fits_a_card(names) => lines += told.facts.len(),
+                Said::Unread(raw) if raw.payload.is_empty() => {}
+                _ => return false,
+            }
         }
+        lines <= Self::CARD_LINES
     }
 }
 
@@ -211,16 +217,20 @@ impl Told {
     }
 
     fn fits_a_card(&self, names: &Names) -> bool {
-        let is_short_enough = self.in_full.is_none() & self.sent.is_none();
+        let is_short_enough = self.in_full.is_none() && self.sent.is_none();
         let is_whole = is_short_enough && is_short(&self.title);
-        is_whole && self.facts.iter().all(|fact| is_short(&fact.text(names)))
+        is_whole
+            && self
+                .facts
+                .iter()
+                .all(|fact| is_short(&fact.label) && is_short(&fact.text(names)))
     }
 }
 
 /// One line no longer than a key or a digest in hex, the longest a description carries whole.
 fn is_short(said: &str) -> bool {
     let no_longer_than_a_digest = said.chars().count() <= 2 * Value::WHOLE_BYTES;
-    no_longer_than_a_digest && !said.contains('\n')
+    no_longer_than_a_digest && !said.contains(['\r', '\n'])
 }
 
 impl Said {

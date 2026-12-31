@@ -358,6 +358,12 @@ impl Requests {
         asked.filter_map(|asked| asked.from.clone()).collect()
     }
 
+    pub(crate) fn toggle_details(&mut self, cx: &mut Context<Self>) {
+        if let Some(card) = &self.card {
+            card.update(cx, Card::toggle_details);
+        }
+    }
+
     pub(crate) fn toggle_origin(&mut self, cx: &mut Context<Self>) {
         if let Some(card) = &self.card {
             card.update(cx, Card::toggle_origin);
@@ -561,12 +567,6 @@ impl Requests {
     pub(crate) fn copy_link(&mut self, cx: &mut Context<Self>) {
         if let Some(link) = self.link() {
             design::copies(link, ui::COPY, |view: &mut Self| &mut view.copied, cx);
-        }
-    }
-
-    pub(crate) fn open_whole(&mut self, cx: &mut Context<Self>) {
-        if let Some(link) = self.link() {
-            cx.host().open_link_beside(&link);
         }
     }
 }

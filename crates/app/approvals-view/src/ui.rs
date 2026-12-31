@@ -225,26 +225,26 @@ fn under_its_title(
     let names = view.names();
     let asks = &*shown.asked.asks;
     let whole = asks.is_told_whole_in_a_card(names);
-    let signed = shown.signed(view.reader).filter(|_| whole);
+    let signed = shown.signed(view.reader);
     let answered = answered_beside(names, shown, |reply| {
         Some(reply.by) != view.reader && Some(reply) != signed
     });
-    let (told, verbs) = match asks {
-        Asks::One(said) if whole => (
-            one_op(
-                Within { view, cx },
-                &shown.asked.n.to_string(),
-                said,
-                None,
-                ladder,
-                theme,
-            ),
-            answer(view, card, shown, ladder, theme, cx),
-        ),
-        _ => (
-            summed(view, asks, ladder, theme),
-            Some(review(asks, ladder, theme, cx).into_any_element()),
-        ),
+    let answer = answer(view, card, shown, ladder, theme, cx);
+    let full = || operations(Within { view, cx }, &shown.asked, ladder, theme);
+    let (told, controls, details) = match whole {
+        true => (full(), answer, None),
+        false => {
+            let details = card.unfolds_details.then(full);
+            let press =
+                cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.toggle_details(cx));
+            let button = design::button("approval-details", say!(details), ladder, theme, press)
+                .kind(design::Kind::Quiet)
+                .folds(card.unfolds_details)
+                .into_any_element();
+            let row = answer.into_iter().chain([button]).collect();
+            let controls = verb_row(row, ladder).into_any_element();
+            (summed(view, asks, ladder, theme), Some(controls), details)
+        }
     };
     div()
         .id("approval")
@@ -263,7 +263,7 @@ fn under_its_title(
         ))
         .children(refused(shown, ladder, theme))
         .children(origin(view, card, shown, ladder, theme, cx))
-        .child(boxed("approval-op", theme).child(told))
+        .child(told)
         .children(stopped(
             view,
             "approval-stopped",
@@ -271,51 +271,50 @@ fn under_its_title(
             ladder,
             theme,
         ))
-        .children(verbs)
+        .children(controls)
+        .children(details)
         .into_any_element()
 }
 
 fn summed(view: &Requests, asks: &Asks, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let names = view.names();
-    let line = |line: String, said: &Said| {
-        let line = design::one_line(div().min_w_0(), ladder).child(line);
+    let line = |said: &Said, count, but| {
+        let text = words::summed(names, count, said, but).replace(['\r', '\n'], " ");
+        let line = div().min_w_0().flex_none().truncate().child(text);
         view.once_named(line, said.accounts())
     };
-    let (together, lines) = match asks {
-        Asks::One(said) => (None, vec![line(words::said_line(names, said, None), said)]),
-        Asks::Several { ops, groups } => {
-            let each = groups.iter().map(|group| {
-                let first = &ops[group.first()];
-                let summed = words::summed(names, group.members.len(), first, group.varies);
-                line(summed, first)
-            });
-            (Some(together(ops.len(), ladder)), each.collect())
-        }
-    };
-    div()
-        .id("approval-summed")
-        .flex()
-        .flex_col()
-        .gap(space::XS)
+    let summary = boxed("approval-summed", theme)
         .text_type(ladder.secondary)
-        .text_color(theme.foreground)
-        .children(together)
-        .children(lines)
-        .into_any_element()
+        .text_color(theme.foreground);
+    match asks {
+        Asks::One(said) => {
+            let vote = said
+                .vote()
+                .map(|_| tag("approval-summary-vote", say!(your_vote), ladder, theme));
+            summary.children(vote).child(line(said, None, None))
+        }
+        Asks::Several { ops, groups } => {
+            let each = groups
+                .iter()
+                .map(|group| line(&ops[group.first()], Some(group.members.len()), group.varies));
+            let lines = Asks::CARD_LINES as f32;
+            let height = ladder.secondary.line_h() * lines + space::XS * (lines - 1.);
+            let list = div()
+                .id("approval-summary-lines")
+                .flex()
+                .flex_col()
+                .gap(space::XS)
+                .max_h(height)
+                .overflow_y_scroll()
+                .children(each);
+            summary.child(together(ops.len(), ladder)).child(list)
+        }
+    }
+    .into_any_element()
 }
 
-fn review(asks: &Asks, ladder: &Ladder, theme: &Theme, cx: &mut Context<Requests>) -> Div {
-    let press = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.open_whole(cx));
-    let label = words::review_whole(asks);
-    let button = design::button("approval-review", label, ladder, theme, press)
-        .kind(design::Kind::Primary)
-        .into_any_element();
-    verb_row(vec![button], ladder)
-}
-
-fn together(count: usize, ladder: &Ladder) -> Stateful<Div> {
+fn together(count: usize, ladder: &Ladder) -> Div {
     div()
-        .id("approval-together")
         .flex()
         .items_center()
         .gap(space::XS)
@@ -397,19 +396,7 @@ fn alone(
         .border_color(theme.border)
         .child(told)
         .children(origin(view, card, shown, ladder, theme, cx));
-    let (within, n) = (Within { view, cx }, shown.asked.n);
-    let asks = match &*shown.asked.asks {
-        Asks::One(said) => {
-            let op = one_op(within, &n.to_string(), said, None, ladder, theme);
-            let sends = said.told().is_some_and(|told| told.sent.is_some());
-            let place = match sends {
-                true => div().id("approval-op"),
-                false => boxed("approval-op", theme),
-            };
-            place.child(op).into_any_element()
-        }
-        Asks::Several { ops, groups } => several(within, n, ops, groups, ladder, theme),
-    };
+    let asks = operations(Within { view, cx }, &shown.asked, ladder, theme);
     let stopped = stopped(view, "approval-stopped", &shown.asked, ladder, theme);
     div()
         .id("approval")
@@ -429,6 +416,22 @@ fn alone(
                 .map(|answer| div().px(space::BLOCK).pb(space::BLOCK).child(answer)),
         )
         .into_any_element()
+}
+
+fn operations(within: Within<'_>, asked: &Asked, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let n = asked.n;
+    match &*asked.asks {
+        Asks::One(said) => {
+            let op = one_op(within, &n.to_string(), said, None, ladder, theme);
+            let sends = said.told().is_some_and(|told| told.sent.is_some());
+            let place = match sends {
+                true => div().id("approval-op"),
+                false => boxed("approval-op", theme),
+            };
+            place.child(op).into_any_element()
+        }
+        Asks::Several { ops, groups } => several(within, n, ops, groups, ladder, theme),
+    }
 }
 
 fn refused(shown: &Shown, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {

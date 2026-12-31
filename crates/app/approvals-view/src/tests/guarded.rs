@@ -63,7 +63,7 @@ fn guarded() -> Book {
     guarding(three())
 }
 
-fn guarding(book: Book) -> Book {
+pub(super) fn guarding(book: Book) -> Book {
     *book.guards.borrow_mut() = guards().to_vec();
     book
 }

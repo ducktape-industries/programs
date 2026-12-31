@@ -143,6 +143,10 @@
     "Declining {count}",
     "{count}개 거절하는 중"
   ],
+  "details": [
+    "Details",
+    "상세 내용"
+  ],
   "done": [
     "Done",
     "완료"
@@ -398,14 +402,6 @@
   "review": [
     "Review",
     "검토"
-  ],
-  "review_all_ops": [
-    "Review all {ops}",
-    "{ops}개 모두 검토"
-  ],
-  "review_in_full": [
-    "Review in full",
-    "전체 내용 검토"
   ],
   "sending": [
     "Sending",

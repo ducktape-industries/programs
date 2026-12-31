@@ -7,21 +7,26 @@ request with the lists beside it, or one press away where both do not fit. Drawn
 page's embed or a chat message and chat's link preview in place of the link, it is that request's
 card and nothing else.
 
-## What the reader signs is on the screen
+## What the reader can sign from a summary
 
-approvals fills the `approvals` role, so the app asks nothing more before it signs what this view
-sends, save what a program's own warning marks: the identity removals, and agreeing ahead to an agent. The view's own list is the confirmation,
-and these hold for every screen that signs:
+A signer can approve **one request**, including all its ops, from the summary in a link card.
+The person who asked wrote the reason. The programs that will run the ops supply their descriptions.
+The card shows both. Details are optional: pressing Approve signs the entire request even if the
+reader never unfolds it. On the request's own page and when reviewing a selection, the full list
+always stands above Approve. The lists' rows sign nothing.
 
-- Approve stands under the full list of what it signs, in the same scroll, never pinned over it.
+This view fills the `approvals` role's screen. The app asks nothing more before signing except where
+a program marks a warning, as for identity removals and agreeing ahead to an agent. Approve scrolls
+with the descriptions, never pinned over them. In the full list:
+
 - Every op is drawn with the program it runs on, and for a vote the role. The title and the fields
   are that program's own description of the op, so what it leaves out is not on the screen.
 - An op that has sent or put up a text in its signer's name shows that text as whoever gets it will see it
   (`src/sheet.rs`), where its program answers `Sheet` of the `confirming` trait: what follows from the yes, the
   paper with its examples marked, and beside it the rest of what is signed, a row each, all in that program's
   words. Where the text takes the place of one approved before, what goes stands struck beside what comes
-  (`src/difference.rs`), and a legend names each ground. Under a link card that already
-  wrote the request's title it is summed up, with Review in place of the answers.
+  (`src/difference.rs`), and a legend names each ground. In a link card the text is
+  under Details.
 - Nothing drawn of what is signed is cut short. Keys, hashes and times are written whole. A
   description carries long bytes only as a preview; the op's arguments then stand beneath in full.
 - A key, a digest, whole bytes and the arguments in full are copied by a press on them
@@ -37,10 +42,6 @@ and these hold for every screen that signs:
 - An op nothing reads stands as its program, why it does not read, and its bytes.
 - There is no select-all. A selection is made of rows the reader ticked, a group being one row.
 - Labels are drawn apart from values, so a value cannot pass for another field.
-
-The lists' rows are a summary, clamped, and sign nothing.
-
-An app that starts asking for itself about the ops of a view in a role reopens these.
 
 ## The lists
 
@@ -183,8 +184,8 @@ did; while it is open, whom it waits for, and who passed it on to them), what it
 program's words (the host's `program.describe`, else the op's variant and arguments by the program's
 interface; for a vote, the op of the program the role names), and the verbs approvals' `LinkActions`
 offers the reader. It says that it waits for the reader only where Decline is among those: whoever is
-asked may decline, though nothing is left to approve, and its asker can only withdraw it. A request
-of several ops writes out every one of them, with runs of alike ones gathered.
+asked may decline, though nothing is left to approve, and its asker can only withdraw it. The request's
+own page writes out every op, with runs of alike ones gathered.
 
 What a request came from (`Numbered`) is the kit's link card (`design::link_card`): what its
 program calls the thing, which one press opens in a pane, and a chevron that unfolds the thing in
@@ -196,17 +197,21 @@ and the gathered list say the link itself, its network and program first, and it
 sent it. A request asked with no origin, a program's own choice or one from before approvals kept them,
 has no such card.
 
-Under a link card that already wrote the request's title and how it stands (`Given::titled`, in
-a conversation or an agent's record) the view leaves out the headline and how it stands, and draws the
-why's other lines, who sent it, what it came from, the op and the verbs. That is for one op whose
-every value, whatever its kind, is one line no longer than a key or a digest in hex, which is the
-longest a description carries whole (`Value::WHOLE_BYTES`). A request of several ops, or one with a
-longer value (a text, a list, bytes given as a preview), is a summary with one button that opens the
-request in a pane. The summary carries no Approve, since it is not the full list of what Approve
-signs. Approved, the same frame has a signature where its verbs stood, and none for what was done unasked,
-which its line says instead; declined, or a summary, it
-loses them and nothing else. The view draws nothing there until the request and all it shows of it are
-read (`Requests::settle_card`), so Approve first stands where it is pressed.
+Where a link card already gives the title and status (`Given::titled`), the view adds the rest of
+the reason, who asked, the origin, the ops and the answers. `LinkActions` and the device check
+decide which answers the reader has, just as on the request's own page. The length of the request
+only decides how much to show at first.
+
+The card writes the ops out if their titles and fields together take at most ten lines before
+wrapping, counting one per title and one per field. Each title, label and value must be a single
+line no longer than a digest in hex (twice `Value::WHOLE_BYTES`). A sheet, arguments shown beneath
+a preview and unread bytes always go under Details.
+
+Otherwise the summary gives one line per op or group of alike ops, including the reason an op
+could not be read. A long line ends in an ellipsis; more than ten lines scroll. Details opens the
+same list as on the request's page, below the answers so that unfolding never moves Approve under
+the pointer. It stays open on a redraw of that request for that reader, even after an answer.
+`Requests::settle_card` waits for the initial read before the card appears.
 
 The card is a group named by the headline, so Approve in a chat full of cards says what it
 approves.
@@ -220,9 +225,10 @@ already answered when it was opened tells nothing. The lines themselves are plai
 
 ## In large letters
 
-In a pane narrower than the smallest phone (`Ladder::narrow`, the view crate's README) nothing a person
-signs by is cut: a row's why, its op and what tells alike requests apart go on for as many lines as they
-need, the facts of a card stand under each other, and a signature keeps its least room and grows.
+In a pane narrower than the smallest phone (`Ladder::narrow`, the view crate's README), only the
+link card's summary stays short. In a list a row's why, its op and what tells alike requests apart
+go on for as many lines as they need. The facts of a card stand under each other, and a signature
+keeps its least room and grows.
 `src/tests/narrow.rs` holds the two lists.
 
 ## The signature
@@ -233,8 +239,8 @@ signer out. It is written before a reader who had the request open unsigned, and
 anyone who opens it later. The signature and the verbs hold one place of one height
 (`approval-answer`), because an answer is a signature and nothing may slide under a press: a card
 that is answered leaves the ones around it where they were. On a phone, where the verbs stand under
-each other, that is the height of as many as the card offered. A summary has no signature, since it had
-no Approve.
+each other, that is the height of as many as the card offered. The same holds for a summary.
+A decline, a withdrawal or an op that ran unasked has no signature.
 
 A name in Latin letters is drawn as script (`signature/letters.rs`), the first word alone when the
 whole is wider than the narrowest card, and as large as fits there. Any other name is set in type and
@@ -267,7 +273,7 @@ language and leaves any other program's words as they were written.
   Approve sends, as one bulk. The account it names is read out of the op that is signed, so the button
   never says another than whom it is for. The app asks about it with identity's warning before it signs.
   It is a yes, so it stands only where Approve does (`send::is_a_yes`), and not in Record it, among many
-  answered at once or on a summary. Where the ops go in turn it goes first, and a no to it sends nothing
+  answered at once. Where the ops go in turn it goes first, and a no to it sends nothing
   after it. Once pressed, the card says under the signature that tech's requests go through from now on,
   with a link to where that is turned off, for as long as identity says so (`Shown::agreed_to`).
 - Decline and Withdraw are one approvals op each. On a choice a program asked, Approve and Decline
@@ -299,10 +305,10 @@ nothing changed.
 
 `Requests` (`lib.rs`) holds the screen, the tab, who reads and the names, and opens the rest:
 
-- `Card` (`card.rs`) is the one request on the screen: its read, whether what it came from is unfolded,
-  which press was answered on it, and its signature's moves. It is made anew for another request. When
-  another account signs in it drops what it read before it asks again, so a verb offered to one
-  account is never pressed by the next.
+- `Card` (`card.rs`) holds the one request on the screen, which press was answered on it and its
+  signature's moves. It keeps the origin and the details open independently. A new request gets a
+  new card. When another account signs in, the card folds the details and drops the first reader's
+  offers, so a verb offered to one account is never pressed by the next.
 - `Lists` (`lists.rs`) is one reader's two lists, made anew for another reader. The names its rows
   are sorted with come to it as the view's names change.
 - `Held` (`read.rs`) keeps what each request asks and came from, for the lists and the card alike.
@@ -324,7 +330,7 @@ lists and alone, `src/tests/many.rs` the gathering and what each press sends,
 `src/tests/grown.rs` the lists of a reader with hundreds of requests: what is asked and what is drawn,
 `src/tests/items.rs` what a room an op names is called, before it is signed and after, and the press
 that opens it, `src/tests/passed_on.rs` a request whose op needs someone else's signature,
-`src/tests/titled.rs` the card under one that wrote its title, `src/tests/sheet.rs` an op that has
+`src/tests/titled.rs` signing from a link card with or without opening Details, `src/tests/sheet.rs` an op that has
 sent a text, and what changed in it, `src/tests/origin.rs` what a request
 came from and the press that opens it, `src/tests/reader.rs` a card whose reader changes,
 `src/tests/always.rs` an agent approved for good from its request, `src/tests/two_writers.rs` a request answered elsewhere under the press, `src/tests/signed.rs` the
