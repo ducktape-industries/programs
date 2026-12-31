@@ -460,6 +460,26 @@ fn lists_one(cx: &TestAppContext) {
 }
 
 #[test]
+fn the_list_says_what_it_reads_until_the_titles_arrive() {
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        lists_one(&cx);
+        cx.host().never::<Asked>();
+        let session = cx.host().stream::<HostSession>();
+        let _pages = cx.open::<Pages>();
+        cx.simulate_touch(touch);
+        session.send(seated(15));
+        cx.run_until_parked();
+        assert!(cx.has_text(&words::READING_PAGES), "{:?}", cx.texts());
+        lists_one(&cx);
+        cx.host().answer_held::<Asked>();
+        cx.run_until_parked();
+        assert!(cx.has_text("The harbor"), "{:?}", cx.texts());
+        assert!(!cx.has_text(&words::READING_PAGES));
+    }
+}
+
+#[test]
 fn the_list_stays_until_the_page_opened_from_it_or_made_there_is_read() {
     for is_made in [true, false] {
         let mut cx = TestAppContext::new();
@@ -497,6 +517,7 @@ fn a_page_opened_by_its_address_is_said_to_be_read_and_not_called_untitled() {
     follows(&mut cx, &routes, PLANS);
     assert!(cx.find("pages-reading").is_some(), "{:?}", cx.texts());
     assert!(cx.is_reading(&words::READING_PAGE));
+    assert!(cx.has_text(&words::READING_PAGE));
     assert!(!cx.has_text(&words::UNTITLED) & !cx.has_text(&words::PAGES));
     lists_one(&cx);
     cx.host().answer_held::<Asked>();
@@ -529,6 +550,7 @@ fn on_the_phone_a_page_a_link_opens_comes_in_once_and_is_read_where_it_stands() 
     let pages = a_link_opens(&mut cx);
     assert_eq!(drawn_depth(&cx), Some(1), "{:?}", cx.texts());
     assert!(cx.find("pages-reading").is_some());
+    assert!(cx.has_text(&words::READING_PAGE));
     assert_eq!(steps(&cx), [visit(PLANS, 1)], "Back leads to the link");
     assert_eq!(cx.back_handler(), None);
     lists_one(&cx);

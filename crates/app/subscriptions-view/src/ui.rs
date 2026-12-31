@@ -408,7 +408,7 @@ fn to_come(look: &Look) -> AnyElement {
         &look.theme,
     );
     let lines = lines.rows(design::Lead::Face, design::placeholder::PAGE);
-    lines.build().into_any_element()
+    lines.pane().into_any_element()
 }
 
 fn rest_of(

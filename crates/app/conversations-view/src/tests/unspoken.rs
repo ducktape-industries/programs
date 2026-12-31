@@ -115,11 +115,13 @@ fn an_empty_page_is_not_the_end_of_a_conversation_among_notices() {
                 answer(&mut cx, after, Some(more(next)));
                 assert!(!cx.has_text(&words::NO_MESSAGES), "{:?}", cx.texts());
                 assert!(cx.find("chat-messages-loading").is_some());
+                assert_eq!(cx.has_text(&words::LOADING_MESSAGES), !inline);
                 after = Some(next);
             }
             let asked = end.as_ref().is_some_and(|page| !page.items.is_empty());
             answer(&mut cx, after, end);
             assert!(cx.find("chat-messages-loading").is_none());
+            assert!(!cx.has_text(&words::LOADING_MESSAGES));
             assert_eq!(cx.has_text("Please check the invoice"), asked);
             assert_eq!(cx.has_text(&words::NO_MESSAGES), !asked);
         }

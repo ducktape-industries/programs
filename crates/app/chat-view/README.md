@@ -147,8 +147,8 @@ which is English whoever reads.
   (`full_width.rs`), shared among the account's phones as `full-width` and among its desktops as
   `full-width-on-desktops`: each kind of screen offers and hands on its own. A room a window opens
   with waits until these are read here, or cannot be (`Chat::choices_are_out`), so it is never drawn
-  as they are by default first. The rows a host draws for a frame on its way stand in its place until
-  then (`ui/placeholders.rs`).
+  as they are by default first. Until then the room says it is reading the channel above the rows that stand in
+  for its messages. The list of rooms says what it reads in the same way (`ui/placeholders.rs`).
 - While Full-width messages is on, a desktop keeps a room as rows beside their faces, every message whole and in
   the order it was said, and gives the whole width to the words of a thread: what is said in a room leads on from
   what was said before it, and is followed down one edge, while a thread is read

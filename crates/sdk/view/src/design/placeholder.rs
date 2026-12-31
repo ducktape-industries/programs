@@ -1,6 +1,6 @@
-//! What stands where a read has not landed: shapes in the skeleton's colour and no words, laid out as
-//! the rows that replace them. [`coming`] draws the kit's own rows, facts and heads; a view whose rows
-//! are its own draws theirs from [`line`], [`face`] and [`bar`] in a [`region`].
+//! Shapes where a read has not landed, under a progress line for a whole pane. [`coming`] draws
+//! the kit's own rows, facts and heads; a view whose rows are its own draws theirs from [`line`],
+//! [`face`] and [`bar`] in a [`pane`] or a smaller [`region`].
 use super::{Face, Ladder, Type, rem, space};
 use crate::prelude::*;
 use crate::{Div, Hsla, Length, Pixels, Rems, Stateful, px, relative};
@@ -49,15 +49,45 @@ pub fn region(
     label: impl Into<SharedString>,
     shapes: Div,
 ) -> Stateful<Div> {
-    stands(id, shapes).role(Role::Group).aria_label(label)
+    stands(id)
+        .role(Role::Group)
+        .aria_label(label)
+        .child(pulsing(shapes))
 }
 
-fn stands(id: impl Into<ElementId>, shapes: Div) -> Stateful<Div> {
+pub fn pane(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    shapes: Div,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let label = label.into();
+    let line = super::quiet(label.clone(), theme)
+        .flex_none()
+        .px(space::BLOCK)
+        .py(space::SM);
+    stands(id)
+        .role(Role::ProgressIndicator)
+        .aria_label(label)
+        .aria_live(crate::accesskit::Live::Polite)
+        .flex()
+        .flex_col()
+        .w_full()
+        .min_h_0()
+        .overflow_hidden()
+        .child(line)
+        .child(pulsing(shapes).flex_auto().min_h_0().overflow_hidden())
+}
+
+fn stands(id: impl Into<ElementId>) -> Stateful<Div> {
     div()
         .id(id)
         .aria_busy(true)
         .motion(super::shows_if_it_lasts())
-        .child(shapes.id("shapes").motion(super::pulses()))
+}
+
+fn pulsing(shapes: Div) -> Stateful<Div> {
+    shapes.id("shapes").motion(super::pulses())
 }
 
 /// What a row or a page's head leads with.
@@ -142,11 +172,21 @@ impl Coming<'_> {
         self
     }
 
-    pub fn build(self) -> Stateful<Div> {
+    fn shapes(&self) -> Div {
         let drawn: Vec<Div> = self.parts.iter().map(|part| self.drawn(part)).collect();
-        let shapes = div().flex().flex_col().children(drawn);
-        super::announced(stands(self.id, shapes))
+        div().flex().flex_col().children(drawn)
+    }
+
+    pub fn pane(self) -> Stateful<Div> {
+        let shapes = self.shapes();
+        pane(self.id, self.label, shapes, self.look.1)
+    }
+
+    pub fn build(self) -> Stateful<Div> {
+        let shapes = self.shapes();
+        super::announced(stands(self.id))
             .aria_value(self.label)
+            .child(pulsing(shapes))
             .w_full()
             .min_h(px(0.))
             .overflow_hidden()
@@ -332,6 +372,27 @@ mod tests {
             let parts = node.children()[0].children();
             let many: Vec<usize> = parts.iter().map(|part| part.children().len()).collect();
             assert_eq!(many, [2, ROWS, 4, 2, PAGE]);
+        }
+    }
+
+    #[test]
+    fn a_pane_shows_its_progress_label_above_the_shapes_and_only_the_shapes_pulse() {
+        let theme = Theme::light();
+        for ladder in [&TOUCH, &POINTER] {
+            let read = coming("reading", "Reading the list", ladder, &theme);
+            let (node, _) = lower(read.names(Lead::Icon, PAGE).pane());
+            let held = node.interactivity().unwrap();
+            assert_eq!(held.role, Some(Role::ProgressIndicator));
+            assert_eq!(held.aria.label.as_deref(), Some("Reading the list"));
+            assert!(held.aria.busy & held.aria.live.is_some());
+            assert!(held.motion.as_ref().unwrap().enter.is_some());
+            let [line, shapes] = node.children() else {
+                panic!()
+            };
+            assert!(holds_words(line) & !holds_words(shapes));
+            let pulse = shapes.interactivity().unwrap().motion.as_ref().unwrap();
+            assert!(pulse.repeat.is_some());
+            assert!(wire::audit(&node).is_empty());
         }
     }
 

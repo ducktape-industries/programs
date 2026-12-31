@@ -85,7 +85,7 @@ fn a_room_opened_first_waits_for_what_the_reader_chose_and_is_drawn_as_that_from
         seat(&mut cx);
         assert!(!is_framed(&cx), "what they chose is still being read");
         assert!(cx.is_reading(&words::LOADING_CHANNEL), "{:?}", cx.texts());
-        assert!(!cx.has_text(&words::LOADING_CHANNEL), "its rows say so");
+        assert!(cx.has_text(&words::LOADING_CHANNEL));
         assert!(cx.find("chat-room-header").is_none());
         assert_eq!(
             cx.find("chat-room-page").is_some(),
@@ -99,6 +99,7 @@ fn a_room_opened_first_waits_for_what_the_reader_chose_and_is_drawn_as_that_from
         cx.run_until_parked();
         assert!(is_drawn_as_chosen(&cx, is_touch));
         assert!(!cx.is_reading(&words::LOADING_CHANNEL));
+        assert!(!cx.has_text(&words::LOADING_CHANNEL));
 
         let stood = cx.snapshot().unwrap();
         let mut newer = TestAppContext::new();

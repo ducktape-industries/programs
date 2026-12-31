@@ -1,11 +1,15 @@
-//! What chat draws while its reads are out: each pane's static placeholders, which say they are
-//! busy and draw no words, and "Not connected" only once a session says so.
+//! What chat draws while its reads are out: the name of each pane's read over its rows,
+//! and "Not connected" only once a session says so.
 use super::*;
 
 fn busy(cx: &TestAppContext, key: &str, label: &str) {
     assert!(cx.is_reading(label), "{key} says it is busy");
     let node = cx.find(key).expect(key);
-    assert!(!holds_words(node), "{key} draws no words: {node:?}");
+    assert!(cx.has_text(label));
+    let [line, shapes] = node.children() else {
+        panic!("{key}")
+    };
+    assert!(holds_words(line) & !holds_words(shapes));
 }
 
 fn holds_words(node: &wire::Node) -> bool {

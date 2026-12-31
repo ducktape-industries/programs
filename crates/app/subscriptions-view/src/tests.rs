@@ -929,10 +929,12 @@ fn the_screen_first_stands_as_everyone_on_it_is_known() {
     names_wait(&cx, None);
     let mut cx = shown(cx);
     assert!(cx.find("now-reading").is_some(), "{:?}", cx.texts());
+    assert!(cx.has_text("Reading what everyone does"));
     assert!(cx.find("now-lines").is_none());
     net.serve(&cx);
     cx.host().answer_held::<Asked<Identity>>();
     cx.run_until_parked();
+    assert!(!cx.has_text("Reading what everyone does"));
     assert!(cx.has_text("Everyone is asleep"), "{:?}", cx.texts());
     assert_eq!(at_rest(&cx), [READER, CLO]);
 }

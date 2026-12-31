@@ -20,8 +20,8 @@ pub(crate) fn messages(
     let fill = theme.surface_raised;
     let face = Head::of(chat, pane, ladder).face.side;
     let body = design::text::BODY;
-    let (id, label) = loading(pane);
-    let many = shapes(chat, pane);
+    let fit = chat.list_fit(pane);
+    let many = shapes(fit);
     let shapes = div().children((0..many).map(move |place| {
         let at = from_the_newest(pane, place, many);
         if chat.full_width {
@@ -54,7 +54,7 @@ pub(crate) fn messages(
             )
             .into_any_element()
     }));
-    held(pane, placeholder::region(id, label, shapes))
+    held(pane, fit, shapes, theme)
 }
 
 pub(crate) fn phone_messages(
@@ -66,8 +66,8 @@ pub(crate) fn phone_messages(
     let fill = theme.surface_raised;
     let ladder = *ladder;
     let face = Head::of(chat, pane, &ladder).face;
-    let (id, label) = loading(pane);
-    let many = shapes(chat, pane);
+    let fit = chat.list_fit(pane);
+    let many = shapes(fit);
     let shapes = div().children((0..many).map(move |place| {
         let at = from_the_newest(pane, place, many);
         if chat.full_width {
@@ -103,7 +103,7 @@ pub(crate) fn phone_messages(
                     .child(placeholder::line(ladder.body, caption_at(at), fill)),
             )
     }));
-    held(pane, placeholder::region(id, label, shapes))
+    held(pane, fit, shapes, theme)
 }
 
 // A card is as tall as what it shows, and how tall its message is stands once it is read: until
@@ -113,8 +113,14 @@ pub(crate) fn card() -> Stateful<Div> {
     placeholder::region(id, label, div())
 }
 
-fn held(pane: Pane, shapes: Stateful<Div>) -> Stateful<Div> {
-    shapes
+fn held(pane: Pane, fit: ListFit, shapes: Div, theme: &Theme) -> Stateful<Div> {
+    let (id, label) = loading(pane);
+    if fit == ListFit::Fill {
+        let rows = div().flex().flex_col().child(shapes.flex_none());
+        let rows = rows.when(pane == Pane::Timeline, |rows| rows.justify_end());
+        return placeholder::pane(id, label, rows, theme).flex_1();
+    }
+    placeholder::region(id, label, shapes)
         .flex_1()
         .min_h(px(0.))
         .flex()
@@ -123,8 +129,8 @@ fn held(pane: Pane, shapes: Stateful<Div>) -> Stateful<Div> {
         .overflow_hidden()
 }
 
-fn shapes(chat: &Conversation, pane: Pane) -> usize {
-    match chat.list_fit(pane) {
+fn shapes(fit: ListFit) -> usize {
+    match fit {
         ListFit::Shrinks => 0,
         ListFit::Capped(_) | ListFit::Boxed | ListFit::Whole => ROWS,
         ListFit::Fill => PAGE,

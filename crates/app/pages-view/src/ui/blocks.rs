@@ -265,7 +265,7 @@ pub(crate) fn unread_paper(view: &Pages, k: &Kit) -> AnyElement {
         .gap(space::MD)
         .child(placeholder::line(k.ladder.title, placeholder::TITLE, fill))
         .children([1., 0.9, 0.6].map(line));
-    let words = placeholder::region("pages-reading", words::READING_PAGE, shapes);
+    let words = placeholder::pane("pages-reading", words::READING_PAGE, shapes, &k.theme);
     let words = under_the_words(view, k).child(words);
     let column = column(view, k).pt(space::XL).child(words);
     in_the_column(Line::End, column).into_any_element()

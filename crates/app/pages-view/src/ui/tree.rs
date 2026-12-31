@@ -119,7 +119,7 @@ pub(crate) fn unlisted(view: &Pages, id: &str, mine: bool, k: &Kit) -> Stateful<
     }
     let pages = design::coming(named("reading"), words::READING_PAGES, &k.ladder, &k.theme);
     let pages = pages.names(design::Lead::Icon, design::placeholder::PAGE);
-    pages.build()
+    pages.pane()
 }
 
 pub(crate) fn hits(view: &Pages, id: String, mine: bool, cx: Cx, k: &Kit) -> AnyElement {

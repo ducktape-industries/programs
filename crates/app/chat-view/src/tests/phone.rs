@@ -136,10 +136,7 @@ fn the_rooms_page_says_it_is_loading_until_the_channels_land() {
     seat(&mut cx);
     assert!(cx.find("chat-rooms-loading").is_some());
     assert!(cx.is_reading("Reading the rooms"), "{:?}", cx.reading());
-    assert!(
-        !cx.has_text("Reading the rooms"),
-        "its placeholders draw no words"
-    );
+    assert!(cx.has_text("Reading the rooms"));
 }
 
 #[test]

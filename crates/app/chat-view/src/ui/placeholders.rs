@@ -33,18 +33,18 @@ pub(crate) fn sidebar_rooms(theme: &Theme) -> Stateful<Div> {
                         .min_w_0(),
                 )
         }));
-    placeholder::region("chat-sidebar-loading", words::LOADING_ROOMS, shapes)
+    placeholder::pane("chat-sidebar-loading", words::LOADING_ROOMS, shapes, theme)
 }
 
 pub(crate) fn phone_rooms(theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let rooms = design::coming("chat-rooms-loading", words::LOADING_ROOMS, ladder, theme);
-    rooms.names(design::Lead::Icon, PAGE).build()
+    rooms.names(design::Lead::Icon, PAGE).pane()
 }
 
 pub(crate) fn conversation(theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let said = words::LOADING_CHANNEL;
     let rows = design::coming("chat-conversation-loading", said, ladder, theme);
-    rows.rows(design::Lead::Nothing, PAGE).build().flex_1()
+    rows.rows(design::Lead::Nothing, PAGE).pane().flex_1()
 }
 
 pub(crate) fn room(theme: &Theme, ladder: &Ladder) -> Div {

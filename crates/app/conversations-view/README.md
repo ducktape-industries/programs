@@ -376,7 +376,8 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   posts has) it asks for none. A place it opens shows its messages once the first page is answered, for a
   row that came after them would move those already read (`has_yet_to_show_a_row`). At a desk a place read for the
   first time stands there whole at once: its ground covers it for as long as its placeholders are unseen
-  (`Room::is_first_read`, `design::comes_whole`). On a new revision it
+  (`Room::is_first_read`, `design::comes_whole`). In a frame that fills its pane, a line above the rows
+  says what the pane reads until its messages or replies arrive. On a new revision it
   reads again from the top until a page reaches the newest place it had
   read, and replaces each row in place. New code goes on from the rows read, except where their room may be
   sealed, for its embedder's words lie in no snapshot either. An ask left without an answer is not repeated in that room before a new

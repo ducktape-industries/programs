@@ -1817,10 +1817,16 @@ fn a_fitting_frame_whose_messages_are_read_holds_its_composer_alone() {
         cx.host().stream::<HostRoute>().send(route());
         framed_to_write(&mut cx, layout);
         assert!(cx.find("chat-room-compose").is_some());
-        let [shapes] = cx.node("chat-messages-loading").children() else {
-            panic!("the shapes stand in one box");
-        };
-        shapes.children().len()
+        let loading = cx.node("chat-messages-loading");
+        assert_eq!(
+            cx.has_text(&words::LOADING_MESSAGES),
+            layout == FrameLayout::Fill
+        );
+        match loading.children() {
+            [_, rows] => rows.children()[0].children().len(),
+            [shapes] => shapes.children().len(),
+            _ => panic!("the shapes stand in one box"),
+        }
     };
     assert_eq!(shapes(FrameLayout::Fill), view::design::placeholder::PAGE);
     assert_eq!(
