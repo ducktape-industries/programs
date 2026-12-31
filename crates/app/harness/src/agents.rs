@@ -594,7 +594,7 @@ pub(crate) fn conversation_words(
              arrives here, from every person and every place (channels, direct messages, \
              threads), except from a place one of your other conversations is bound to. Each \
              names who wrote it and where. {}",
-            answers.at_several_places(rooms),
+            answers.how_to_reply(None, rooms),
         );
     };
     let several = !others.is_empty();
@@ -607,7 +607,7 @@ pub(crate) fn conversation_words(
              anywhere else go to your other conversations. Each names who wrote it and where. \
              {how}",
             places = listed(&every),
-            how = answers.at_several_places(rooms),
+            how = answers.how_to_reply(None, rooms),
         );
     }
     format!(
@@ -615,7 +615,7 @@ pub(crate) fn conversation_words(
          to {words}: only messages from there arrive here, and messages from anywhere else go \
          to your other conversations. Each names who wrote it. {how}",
         words = place.words(),
-        how = answers.at_one_place(place, rooms),
+        how = answers.how_to_reply(Some(place), rooms),
     )
 }
 
@@ -700,39 +700,36 @@ impl Answers {
                  wrong is put right by another post."
             }
             Answers::InWholeTurns => {
-                "The text you end your turn on is posted for you, as it stands: where the newest \
-                 message that waits was said, or, when none waits and you were woken because something \
-                 you started is over, back where that work began. Write your answer there, and \
-                 post it with no tool. What you write before a step or a call reaches nobody. An answer of yours that turned out \
-                 wrong is put right by another."
+                "End your turn with the answer itself. Only the text after your last step or call \
+                 is posted for you. When no message waits and you hear that work you started is \
+                 over, your answer goes back where that work began. Correct a mistake with a new \
+                 answer."
             }
         }
     }
 
-    fn at_one_place(self, place: &Place, rooms: &str) -> String {
-        match self {
-            Answers::ByReplies => {
+    pub(crate) const FINAL_REPLY: &str = "Your final text is posted for you. Use no tool to send or \
+        close this reply, even if network or tool instructions say to use `post`, `network_call` or \
+        `owed`. Do not post an acknowledgement first: it can take the place of your answer. Reply to \
+        the last message you heard that still waits, unless asked to write again in a particular \
+        place. Answer all messages waiting for that same reply together. Harness handles buried \
+        threads and closes those `owed` numbers for you. For a different thread or place, use `post` \
+        if available. Otherwise a message still waiting there comes back to you.";
+
+    fn how_to_reply(self, only: Option<&Place>, rooms: &str) -> String {
+        match (self, only) {
+            (Answers::InWholeTurns, _) => Self::FINAL_REPLY.to_owned(),
+            (Answers::ByReplies, Some(place)) => {
                 let mut at = place.address();
                 at.resource = named_now(at.resource, Some(rooms));
                 let post = post_text_at(&at, place.root());
                 format!("Answer there: {post}.")
             }
-            Answers::InWholeTurns => "The text you end your turn on is posted there.".to_owned(),
-        }
-    }
-
-    fn at_several_places(self, rooms: &str) -> String {
-        let with_post = format!(
-            "in its thread with post at the place it names (a chat channel's at is {}) and \
-             reply_to its thread's root, the message itself when it was said at a top level that \
-             keeps threads.",
-            chat_at(rooms)
-        );
-        match self {
-            Answers::ByReplies => format!("Answer each {with_post}"),
-            Answers::InWholeTurns => format!(
-                "The text you end your turn on answers the newest that waits. Answer one that \
-                 waits at another place {with_post}"
+            (Answers::ByReplies, None) => format!(
+                "Answer each in its thread with post at the place it names (a chat channel's at is {}) \
+                 and reply_to its thread's root, the message itself when it was said at a top level \
+                 that keeps threads.",
+                chat_at(rooms)
             ),
         }
     }

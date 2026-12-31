@@ -232,7 +232,9 @@ pub(crate) fn opening(
     let mut offers = crate::tools::offers(&sources.rooms, &written.tools);
     offers.retain(|offer| crate::light::has(named.as_deref(), &offer.name));
     if whole.is_some() {
-        offers.iter_mut().for_each(within_a_whole_turn);
+        for offer in &mut offers {
+            within_a_whole_turn(offer, &sources.rooms);
+        }
     }
     if let Some(reads) = &reads {
         let views = offers.iter_mut().filter(|offer| offer.name == View::NAME);
@@ -268,10 +270,15 @@ fn system(
 ) -> Vec<String> {
     let bound = sources.bound.as_ref();
     let (manual, conversation) = match &pin.light {
-        Some(light) => (
-            crate::light::manual(&sources.agent, &sources.network, light),
-            crate::light::conversation_words(bound, &sources.also),
-        ),
+        Some(light) => {
+            let manual = crate::light::manual(&sources.agent, &sources.network, light);
+            let mut conversation = crate::light::conversation_words(bound, &sources.also);
+            if answers == Answers::InWholeTurns {
+                conversation.push(' ');
+                conversation.push_str(Answers::FINAL_REPLY);
+            }
+            (manual, conversation)
+        }
         None => (
             manual(&sources.agent, &sources.network, &sources.rooms, answers),
             conversation_words(

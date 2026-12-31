@@ -21,7 +21,10 @@ fn is_asked(tool: &str) -> bool {
     posts(tool) || [SETS_TOPIC, SENDS_AN_OP].contains(&tool)
 }
 
-pub(crate) fn within_a_whole_turn(offer: &mut ToolOffer) {
+pub(crate) fn within_a_whole_turn(offer: &mut ToolOffer, rooms: &str) {
+    if posts(&offer.name) {
+        offer.description = super::taught(super::post::IN_WHOLE_TURNS, rooms);
+    }
     if !is_asked(&offer.name) {
         return;
     }
@@ -30,6 +33,13 @@ pub(crate) fn within_a_whole_turn(offer: &mut ToolOffer) {
     };
     if let Some(fields) = schema["properties"].as_object_mut() {
         fields.remove(ENDS_TURN);
+        if let Some(owed) = fields.get_mut("owed") {
+            owed["description"] = Value::from(
+                "The owed=<n> numbers answered by this post in another thread or place. Never give \
+                 those answered by your final text: harness closes them for you. An op that posts \
+                 nothing closes none.",
+            );
+        }
     }
     if let Some(required) = schema["required"].as_array_mut() {
         required.retain(|field| field != ENDS_TURN);

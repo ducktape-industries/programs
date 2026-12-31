@@ -447,13 +447,73 @@ fn a_thread_is_one_talk_that_is_told_only_what_is_new_there() {
 }
 
 #[test]
+fn its_final_text_answers_even_where_the_network_says_to_use_a_tool() {
+    use super::network_context::{ROOT, told_of_a_network};
+    let world = brought(&["post", "network_call"]);
+    let chain = &world.chain;
+    told_of_a_network(chain);
+    let rule = "Always use post or network_call with owed.";
+    commit(chain, ADA, &format!("{ROOT}/network.md"), rule);
+    mentions(&world, "m1", "hi~");
+    let first = answers(chain, "Hi.");
+    let system = first.asked["system"].to_string();
+    let (_, after) = system.split_once(rule).expect("the network's own rule");
+    assert!(after.contains("closes those `owed` numbers for you"));
+    assert!(after.contains("Use no tool to send or close this reply, even if network"));
+    assert!(after.contains("For a different thread or place, use `post` if available"));
+    let tools = first.asked["tools"].as_array().unwrap();
+    for name in ["post", "network_call"] {
+        let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
+        let owed = &tool["schema"]["properties"]["owed"]["description"];
+        assert!(
+            owed.as_str()
+                .unwrap()
+                .contains("answered by your final text")
+        );
+        if name == "post" {
+            let says = tool["description"].as_str().unwrap();
+            assert!(says.contains("not to acknowledge or answer here"));
+            assert!(!says.contains("before you read anything"));
+        }
+    }
+    let answer = posted(chain, the_thread(&world));
+    assert_eq!(answer.thread, Some(1));
+    assert_eq!(answer.blocks, ::conversations::parse_message("Hi."));
+    assert!(owed_lines(chain, world.agent).is_empty());
+    next_block(chain);
+    assert!(turns_open(chain).is_empty());
+}
+
+#[test]
+fn a_whole_turn_keeps_the_same_reply_rule_with_a_light_manual() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    let pin = Pin {
+        light: Some(crate::config::Light { tools: Vec::new() }),
+        ..pin_of(acp::PROGRAM)
+    };
+    let config = Config {
+        model: acp::ITS_OWN_CHOICE.into(),
+        ..scout()
+    };
+    commit(chain, ADA, CONFIG, &one_conversation(&config, pin));
+    mentions(&world, "m1", "hi~");
+    let first = answers(chain, "Hi.");
+    let system = first.asked["system"].to_string();
+    assert!(system.contains("Answer by writing"));
+    assert!(system.contains("Use no tool to send or close this reply"));
+    assert!(first.tools().is_empty());
+    assert_eq!(posted(chain, the_thread(&world)).thread, Some(1));
+}
+
+#[test]
 fn a_talk_keeps_the_system_prompt_it_began_with_and_is_told_what_changed() {
     let world = brought(&[]);
     let chain = &world.chain;
     mentions(&world, "m1", "when is lunch?");
     let first = answers(chain, "At noon.");
     let began_with = first.asked["system"].to_string();
-    assert!(began_with.contains("answers the newest that waits"));
+    assert!(began_with.contains("the last message you heard that still waits"));
     assert!(!began_with.contains("Answer there: post at"));
     posted(chain, the_thread(&world));
 
@@ -736,7 +796,9 @@ fn what_is_said_at_a_place_it_bound_to_a_conversation_of_its_own_goes_on_with_th
     let second = answers(chain, "It is deeper now.");
     assert_eq!(second.talk(), first.talk());
     assert_eq!(second.asked["system"], first.asked["system"]);
-    assert!(second.told().contains("answers the newest that waits"));
+    let system = first.asked["system"].to_string();
+    assert!(system.contains("the last message you heard that still waits"));
+    assert!(second.told().contains("only messages from these places"));
     assert!(second.told().contains("dig the left one deeper"));
     assert!(!second.told().contains("dig the beds"), "{}", second.told());
     let answer = posted(chain, the_thread(&world));

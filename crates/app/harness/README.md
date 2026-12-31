@@ -2387,6 +2387,13 @@ editing a file.
   words, such as a command the agent left running, and takes nothing away from them. Words a step follows were a note
   on the work and no answer: they are not posted, and stay drafted until others take their place ("A light agent's
   text").
+  The instruction after the network's own words says which rule to follow when those words ask every
+  agent to call `post` with `owed`. For this reply, write the answer and stop. Harness chooses the
+  thread, moves a late reply above a buried thread and settles the messages that were waiting for
+  that same reply when it asked. An agent with `post` can use it for another thread or place. Its
+  tool description and the `owed` field on `post` and `network_call` say so too. Unlike a light agent
+  asked reply by reply, a whole turn can answer with a post of its own: even an acknowledgement there
+  can settle what was owed, leaving no message for its final text to answer.
 - **The text of a turn that answers no message** goes where the work began (`src/light.rs`). Harness notes the
   place as it asks, and keeps it with the turn that made a call or the entry that booked a run. A result can then
   return to that thread even after somebody asked something elsewhere. A mention in the text of a document names
@@ -2670,8 +2677,9 @@ An agent whose settings say `light` answers with the text its turn ends on. harn
 call of its own, `answer-<frame>-<height>` for the newest frame the model was asked with and the height the
 words came at (`answer-<frame>` for a reply that was not heard as it was written), so a restart, a refusal
 and the facts kept of a post are as for any other. The transcript keeps the text as the model wrote it.
-Text beside a tool call is no answer, nor what comes before a tool its provider ran. Nor is what a tool of its
-posts on the way, wherever that is said: a message in the same room goes on waiting for the text.
+Text beside a tool call is no answer, nor what comes before a tool its provider ran. For a light agent
+asked reply by reply, a post by a tool on the way leaves the message waiting for the text. For whole
+turns a tool post can itself be the answer ("The text its turn ends on is its answer").
 
 - **What it answers** is settled as the model is asked: the newest message that waits, and those whose
   answer goes to the same place, since everybody there reads the one text. The post closes these
