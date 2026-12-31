@@ -120,6 +120,7 @@ impl HarnessProvider for Model {
             reads: Later(None),
             accounts: Later(Some(Accounts { held, ready })),
             standstill: Later(standstill.map(standstill_told)),
+            hides_steps: Later(None),
             word,
         }))
     }

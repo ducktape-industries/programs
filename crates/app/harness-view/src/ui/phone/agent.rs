@@ -13,8 +13,8 @@ use crate::setup::Press;
 use crate::ui::setup::editor;
 use crate::ui::ways::{self, Way};
 use crate::ui::{
-    agent_gone, agent_to_come, face_by_now, is_said_by_its_day, mends, opens_the_file, plans,
-    sessions_more, sessions_toggle, state_badge, takes_an_act, unnamed,
+    agent_gone, agent_to_come, face_by_now, hiding, is_said_by_its_day, mends, opens_the_file,
+    plans, sessions_more, sessions_toggle, state_badge, takes_an_act, unnamed,
 };
 use crate::usage::Tab;
 use crate::walked::List;
@@ -185,7 +185,10 @@ fn tab_that_stands(
                 let set_up = detail.and_then(|detail| Some((detail, detail.setup.as_ref()?)));
                 let rows = set_up
                     .map(|(detail, setup)| setup_rows(setup, detail, called, cx, theme, ladder));
-                page.children(rows)
+                let hides = set_up.and_then(|(detail, setup)| {
+                    hiding::setting(view, setup, detail, cx, theme, ladder)
+                });
+                page.children(rows).children(hides)
             }
         })
     })

@@ -1468,6 +1468,32 @@ impl Agents {
         cx.notify();
     }
 
+    /// Has the program that does an agent's turns, `by`, hide what its steps hold, or show it.
+    pub(crate) fn hide_steps(
+        &mut self,
+        agent: u64,
+        by: &str,
+        hidden: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let name = self.agent_name(agent);
+        let doing = match hidden {
+            true => say!(hiding_what_agent_reads, agent = name),
+            false => say!(showing_what_agent_reads, agent = name),
+        };
+        let (sent, host) = self.acts(doing, None, cx);
+        let by = by.to_owned();
+        let work = async move {
+            let hide = harness_provider_trait::act::HideSteps { agent, hidden };
+            sends::to(&host, &by, hide).await
+        };
+        cx.hear(work, move |view, ended, cx| {
+            view.act_ended(&sent, ended.err(), cx);
+        })
+        .detach();
+        cx.notify();
+    }
+
     fn act_ended(&mut self, sent: &Sent, undone: Option<Undone>, cx: &mut Context<Self>) {
         self.acting = None;
         match undone {

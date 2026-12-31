@@ -141,10 +141,12 @@ was not read before. What was made is left out then, since what stands is of now
 each call with what came back folded into it, which `CallEnd` finds however long after it stands. A call
 unfolds in its place to what was sent and what came back by their fields, a read's kept result is asked
 for only then, and a press on either opens it whole. A thought its provider gives no words of draws no
-row. The rows can be picked down to what was asked and answered, which leaves out what the agent says to
-itself between its calls, or to what failed (`Moments` again, which names each
-refused call with why), or, where several agents are at the work, to another's record. A stretch of steps
-that Progress leads to is a visit of its own, so Back returns to the moment it came from.
+row. A step whose agent hides what it held (model-wire's `OwnStep`) says its kind in this library's
+words, and, unfolded, that the rest stays on that agent's computer. The rows can be picked down to what
+was asked and answered, which leaves out what the agent says to itself between its calls, or to what
+failed (`Moments` again, which names each refused call with why), or, where several agents are at the
+work, to another's record. A stretch of steps that Progress leads to is a visit of its own, so Back
+returns to the moment it came from.
 
 What only whoever runs an agent looks for stands on a page over this one (`src/ui/conversation/used.rs`):
 how the conversation was opened, its agent's note to itself, what waits in it, what fills its context,
@@ -597,7 +599,7 @@ matter. Its Setup keeps the model, the provider and the file as what it was set 
 ## A person's own plan
 
 An agent that runs in a person's own coding agent uses up that person's plan with its maker, which no account in Models
-stands for. `read::plans` asks the program its settings name for its provider who takes its turns (`Through`, of the
+stands for. `read::done_whole` asks the program its settings name for its provider who takes its turns (`Through`, of the
 `harness-provider` trait) and asks that one of the provider for this agent (`Of`), whose answer names the plans. Nothing
 here knows which program or product that is. One that fails at it leaves the rest of the page.
 
@@ -605,3 +607,8 @@ here knows which program or product that is. One that fails at it leaves the res
 words and bars (`crates/sdk/limits-view`). The limits of one part of a plan stand together, the shortest first. A plan
 nobody could read, or whose product doesn't say what is used, is told as that and shows no figure. `src/tests/plans.rs`
 holds it.
+
+The same answer says whether the agent hides what it reads and thinks (`hides_steps`), or nothing where that program can
+hide none. `src/ui/hiding.rs` draws it as a switch on the Setup tab, for whoever manages the agent and nobody else, since
+only they may send the trait's `HideSteps`, which goes to the program that answered. `src/tests/hiding.rs` holds that,
+and how a hidden step reads.

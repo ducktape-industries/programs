@@ -167,3 +167,14 @@ pub(crate) fn returned() -> Query {
         calls: vec!["9-0000000000000001ab".into()],
     }
 }
+
+pub(crate) fn hide_steps() -> Op {
+    Op::HideSteps {
+        agent: 42,
+        hidden: true,
+    }
+}
+
+pub(crate) fn hides_steps() -> Query {
+    Query::HidesSteps { agent: 42 }
+}

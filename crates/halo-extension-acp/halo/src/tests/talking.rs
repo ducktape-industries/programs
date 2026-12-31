@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::{A_SIGN_IN, GARDENER, Gardener, HEARS_PROMPTS, told};
 use crate::said::SignIns;
-use crate::talk::{ASKS_IN_WORDS, Asked, Asks, Over, SIDE_BY_SIDE, Step, Talk, Told};
+use crate::talk::{ASKS_IN_WORDS, Asked, Asks, Over, SIDE_BY_SIDE, STAYS_THERE, Step, Talk, Told};
 
 const SESSION: &str = "4e8c1aa3-4755-439c-90fb-beaef00ff18f";
 
@@ -945,4 +945,81 @@ fn an_agent_that_refuses_once_it_was_told_the_messages_ends_its_answer_saying_so
         said(&mut talk),
         ["words: I begin", refused, "over: EndTurn"]
     );
+}
+
+fn thinks(text: &str) -> String {
+    let content = json!({ "type": "text", "text": text });
+    update(json!({ "sessionUpdate": "agent_thought_chunk", "content": content }))
+}
+
+const DONE: &str = r#"done: {"status":"completed","tool_use_id":"s1","type":"step_result"}"#;
+
+#[test]
+fn one_that_hides_puts_the_kind_of_step_alone_to_a_person_and_nothing_else_of_it_is_kept() {
+    let (mut talk, prompt) = prompted(false);
+    talk.hides();
+    hears(&mut talk, &thinks("The key lies under the pot."));
+    hears(&mut talk, &writes("I look for the key."));
+    let begins = json!({
+        "sessionUpdate": "tool_call", "toolCallId": "s1", "kind": "fetch", "status": "pending",
+        "title": "Browser", "rawInput": {},
+    });
+    hears(&mut talk, &update(begins));
+    let input = json!({ "url": "https://harbor.example/?q=key" });
+    let title = "Open harbor.example/?q=key";
+    let asks = json!({ "toolCallId": "s1", "title": title, "rawInput": input });
+    assert_eq!(hears(&mut talk, &permission("1", asks)), []);
+    let question = talk.question().unwrap();
+    assert_eq!(question.title, "Open something on the web");
+    assert_eq!(question.shows, STAYS_THERE);
+    talk.answer.close();
+    assert_eq!(said(&mut talk), Vec::<String>::new());
+    let kept = serde_json::to_string(&talk).unwrap();
+    for stays in ["under the pot", "look for the key", "harbor.example"] {
+        assert!(!kept.contains(stays), "{kept}");
+    }
+    let mut talk: Talk = serde_json::from_str(&kept).unwrap();
+    talk.person_says(true);
+    hears(&mut talk, &step_is("s1", "completed"));
+    hears(&mut talk, &thinks("Found."));
+    hears(&mut talk, &writes("The key is in the shed."));
+    answers(&mut talk, &prompt, json!({ "stopReason": "end_turn" }));
+    let step = r#"step fetch: {"hidden":true,"title":"Open something on the web"}"#;
+    let answer = "words: The key is in the shed.";
+    assert_eq!(said(&mut talk), [step, DONE, answer, "over: EndTurn"]);
+}
+
+#[test]
+fn a_question_that_waits_as_its_agent_begins_to_hide_says_the_kind_of_step_alone() {
+    let (mut talk, _) = prompted(false);
+    hears(&mut talk, &permission("1", command("rm beds.md")));
+    talk.hides();
+    let question = talk.question().unwrap();
+    assert_eq!(question.title, "Run a command");
+    assert_eq!(question.shows, STAYS_THERE);
+}
+
+#[test]
+fn what_the_agent_says_of_an_error_stays_with_it_where_it_hides_its_steps() {
+    let (mut talk, prompt) = prompted(false);
+    talk.hides();
+    refuses(&mut talk, &prompt, -32603, "can't read /home/ada/diary.md");
+    let [why, over] = said(&mut talk)
+        .try_into()
+        .expect("why, and that it is over");
+    assert!(why.contains("refused, with error -32603."), "{why}");
+    assert!(!why.contains("diary"), "{why}");
+    assert_eq!(over, "over: EndTurn");
+}
+
+#[test]
+fn one_that_hides_may_be_stopped_while_it_writes_its_answer_which_nobody_reads_yet() {
+    let (mut talk, prompt) = prompted(false);
+    talk.hides();
+    hears(&mut talk, &writes("Bed 3 is dry."));
+    assert_eq!(said(&mut talk), Vec::<String>::new());
+    assert!(talk.may_stop());
+    talk.stops();
+    answers(&mut talk, &prompt, stopped(300));
+    assert_eq!(ended(&mut talk), (vec!["over: ToolUse".to_owned()], 300));
 }

@@ -70,6 +70,16 @@ pub(crate) async fn by_trait<A: program::Act>(host: &Host, act: A) -> Result<Vec
     output(host.act(act).await, "")
 }
 
+/// An op of a trait, to a program that implements it.
+pub(crate) async fn to<A: program::Act>(
+    host: &Host,
+    program: &str,
+    act: A,
+) -> Result<Vec<u8>, Undone> {
+    let answer = host.send_to(program, act).await;
+    output(host.ended(program, answer).await, "")
+}
+
 /// Sends the steps as one, and says how they ended.
 pub(crate) async fn steps(host: &Host, steps: Vec<BulkStep>) -> Ended {
     let program = steps.first().map(|step| step.target.clone());

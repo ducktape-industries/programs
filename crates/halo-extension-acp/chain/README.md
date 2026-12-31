@@ -17,10 +17,11 @@ It differs in four ways from an agent that harness runs on a model's key, so say
 - It has the tools of this network its settings file names, and none where the file names none. Some ops are never sent
   for it, whatever the file says: those of a program that runs commands on computers, and those that change what an
   agent is told or whom it answers.
-- What it says, does and asks here is public, as every op is. That includes the summaries of its thinking, the path of
-  each file it opens, and the beginning of each command it runs, even when its questions are allowed at once. A question
-  it asks a person shows more of the step, such as the whole command or the text it is about to write. acp itself sends
-  neither what a file holds nor what a command printed, but the agent may repeat both in what it says, thinks or asks.
+- What it says, does and asks here is public, as every op is, until whoever manages it has it hide its steps
+  (`## Hide what an agent reads and thinks`). That includes the summaries of its thinking, the path of each file it
+  opens, and the beginning of each command it runs, even when its questions are allowed at once. A question it asks a
+  person shows more of the step, such as the whole command or the text it is about to write. acp itself sends neither
+  what a file holds nor what a command printed, but the agent may repeat both in what it says, thinks or asks.
   acp takes out what looks like a sign-in of a product there is an adapter for, and nothing else.
   How much of its owner's plan is used stands on the agent's page for everybody too, where the product says it
   (`## See how much of a plan is used`).
@@ -131,6 +132,31 @@ person that run by one command use up one plan and say the same.
 A product that doesn't tell says so there (`unsaid`), and shows no figure. `unread` is one that would tell and whose
 answer couldn't be read; where it was read before, those figures stay, as of their time. Whether a product tells shows
 with the agent's first answer.
+
+## Hide what an agent reads and thinks
+
+An agent that reads somebody's mail or searches in their browser shows all of that to everybody here, since each of its
+steps is an op. Whoever manages it has it keep that to itself with
+
+```json
+{"hide_steps": {"agent": 41, "hidden": true}}
+```
+
+or by a switch on the agent's Setup tab in Agents, and with `false` it shows its steps again. `hides_steps` answers how
+it stands. You can't send it for them, so tell them where the switch is, or ask for their approval.
+
+From then on each step shows as the kind of step it was, such as a search or a page opened, as it is taken. What the step
+was given, what it read, what the agent thought and what it noted on the way never leave its computer: they are in no op,
+so nobody finds them on the chain either. Say these four things before somebody relies on it:
+
+- What was said before stays, and nobody can take it back. A turn that goes on hides from its next words on.
+- The answer is as public as ever, and so is what it does with this network's tools, such as a page it writes. An agent
+  that repeats in its answer what it read has said it.
+- The answer shows whole once it is done, and not as it is written: until then nobody can tell it from a note.
+- A question before a step names its kind alone, since the question stands on the chain too. Who is asked knows what
+  they wanted of the agent and no more. If that doesn't tell them, they say no and ask the agent.
+
+An agent that is handed to somebody else goes on hiding until they have it show its steps.
 
 ## See where an agent runs, and end it
 
@@ -263,7 +289,8 @@ acp has no screen of its own. Where somebody has to look or sign, send one of th
 ## Who owns what
 
 acp keeps which session each talk is and the command that keeps it, the computer each agent stays on, how far each open
-turn is, whose steps are allowed ahead, and how much of a plan each command said last is used. The rest is its owner's:
+turn is, whose steps are allowed ahead, which agents hide theirs, and how much of a plan each command said last is used.
+The rest is its owner's:
 
 - The agent's settings file, which harness reads, says which product it is, by the adapter's name.
 - halo holds the command: its file, words, folder, ports and checksum, and which person said yes. acp names it by a
@@ -459,8 +486,9 @@ Every session is put in the mode in which its adapter says that the agent asks b
 say, and put back where it leaves that. Where its steps are allowed ahead (`questions/`) acp allows each once. That yes
 is of one agent, one command, its file and its folder: another file under the same name is asked about again. Else acp
 asks a person by approvals, with the step's title and what it would do; what was too long to show says how much is
-missing. The turn's run on the computer ends meanwhile, since a person may answer hours later, and starts again with the
-answer.
+missing. Of an agent that hides its steps it says the kind of step alone, by what the agent said as the step began where
+it doesn't say it again, and that the rest stays on the computer (`STAYS_THERE`). The turn's run on the computer ends
+meanwhile, since a person may answer hours later, and starts again with the answer.
 
 The step is taken on somebody's computer with their sign-in, so the person asked is whoever had approved the command as
 the turn came to it (`Handed.by`), and nobody else's answer counts. They say yes in person, never through somebody they
@@ -490,6 +518,22 @@ back an unfinished word until it can tell. It is any product and not the agent's
 maker's key, and it is those turned off too, whose beginnings the owner's choice keeps: what was printed once stands on
 the chain. A key of another form goes through.
 
+An agent that hides its steps (`hidden/`) says less, and that is decided on its computer before anything is an op
+(`halo/src/said.rs`): whatever took it out later would only keep it off a screen. The row is read as something of the
+agent's is heard and again as anything is about to land, never as the turn is handed over, so it holds from the block it
+stands in. Where it can't be read the agent hides, since what has left the computer is not taken back. A turn that hid
+once hides to its end: what it held back was written by an agent that hid. What goes and what stays:
+
+| what the agent says | what lands |
+|---|---|
+| a thought | nothing |
+| a step | its kind where the protocol lists it and `other` where not, since an agent may write anything there, with our words for that (`kinds.rs`) and the mark `hidden` (model-wire's `OwnStep`), by which a screen says so |
+| words | none until the turn is over. Words before a step, a call or a question were a note and are dropped, and what stands at the end is the answer. harness tells the two apart by the same rule |
+| an error of its own | its code |
+| a call of this network's tools | all of it: harness runs it, and it is this network's own act |
+
+What a turn keeps on the chain while a person is asked holds none of the first three either.
+
 A file whose checksum isn't the approved one is told once (`Changed`), and acp asks whoever approved the command to
 approve it as it is now, once for each checksum while the same approval stands. Which approval stands is told by its
 block (halo's `at`), since the next may say the same again: after a new one the person is asked anew. On a network with
@@ -501,6 +545,7 @@ no program that does approvals' work nobody can be asked, so the turn's failure 
   its sign-ins began then. One with no row goes by the rule alone.
 - `questions/` (agent, computer, command) → who allowed that agent's steps by that command ahead, and its file and
   folder as they stood approved then.
+- `hidden/` agent → it hides what its steps hold. Who said so isn't kept: it stands for the agent, whoever manages it.
 - `sessions/` (agent, talk) → the session, and the computer and the command that keep it.
 - `homes/` agent → the computer that took the newest talk it began, where it stays. It counts for nothing once no command
   that fits is approved there by who manages the agent, and is written over then as another computer takes a talk. For

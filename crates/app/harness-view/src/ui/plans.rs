@@ -23,14 +23,16 @@ pub(super) fn of_agent(
     let uses_one = |view: &Agents| {
         let read = view.detail();
         let detail = read.data.ready();
-        detail.is_some_and(|detail| !detail.plans.is_empty())
+        detail.is_some_and(|detail| !detail.done_whole.plans.is_empty())
     };
     let (theme, ladder) = (*theme, *ladder);
     uses_one(view).then(|| {
         cx.part(PLANS, move |view, _, cx| {
             let read = view.detail();
             let plans = read.data.ready().into_iter();
-            let plans = plans.flat_map(|detail| &detail.plans).enumerate();
+            let plans = plans
+                .flat_map(|detail| &detail.done_whole.plans)
+                .enumerate();
             let name = view.agent_name(agent);
             let plans = plans.map(|(at, plan)| {
                 let owner = view.agent_name(plan.owner);

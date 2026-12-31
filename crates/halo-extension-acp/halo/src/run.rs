@@ -1,9 +1,10 @@
 //! A turn on this computer. Its command starts, is told what `talk` says and heard until the turn is
 //! over, and is stopped before the end is said, so a session is never open in two at once. What is used of
 //! its person's plan is told after that (`plan`), so no answer waits for it. What it says goes to the chain
-//! as it comes, one op at a time. A question to a person ends the run and leaves the command standing; the
-//! answer goes on with it in a run of its own. Nothing here fails: whatever breaks ends the turn in words
-//! its reader sees.
+//! as it comes, one op at a time, and less of it from the moment whoever manages the agent has it hide its
+//! steps: the row that says so is read before what was heard is taken in and before anything of it lands. A
+//! question to a person ends the run and leaves the command standing; the answer goes on with it in a run of
+//! its own. Nothing here fails: whatever breaks ends the turn in words its reader sees.
 use std::future::{Future, poll_fn};
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -11,7 +12,7 @@ use std::task::{Context, Poll};
 use abi::BlobId;
 use abi::role::halo::http::Response;
 use abi::role::halo::{ApprovedAsk, ApprovedSaid, ApprovedStart, MAX_PAGE};
-use acp::{FIRST_WORDS, Handed, ITS_OWN_CHOICE, Op, PROGRAM, SESSIONS, Stage, UNDER_WAY};
+use acp::{FIRST_WORDS, HIDDEN, Handed, ITS_OWN_CHOICE, Op, PROGRAM, SESSIONS, Stage, UNDER_WAY};
 use halo_queue::Call;
 use model_wire::{Class, Failure, Message, Request, Shown, Stop, Tool, Usage, UserBlock};
 use program::{Ctx, Error, decoded};
@@ -80,6 +81,7 @@ struct Waited {
 struct Turn {
     ctx: Ctx,
     id: u64,
+    agent: u64,
     /// The talk's name, as whoever asked for the turn calls it.
     name: String,
     /// The computer, and the approved command by its name.
@@ -281,7 +283,7 @@ impl Turn {
             questions_allowed: handed.questions_allowed,
             sign_ins: adapting::sign_ins(&adapters),
         });
-        let mut turn = Turn::new(ctx, call, handed.command, name, command, tools, talk);
+        let mut turn = Turn::new(ctx, call, handed, name, command, tools, talk);
         turn.adapter = adapter;
         Ok(turn)
     }
@@ -298,7 +300,7 @@ impl Turn {
         let adapter = kept.talk.adapter.as_deref();
         let adapter = adapter.and_then(|program| adapting::still_knows(program, &adapters));
         let handed: Handed = decoded(PROGRAM, "Handed", &call.ask).map_err(cut_off)?;
-        let request = request_of(ctx, handed.body).await;
+        let request = request_of(ctx, handed.body.clone()).await;
         let request =
             request.map_err(|failure| format!("(This was cut off: {}.)", failure.message))?;
         let name = request.cache_key.unwrap_or_default();
@@ -306,7 +308,7 @@ impl Turn {
             .map_err(cut_off)?
             .next;
         let (command, tools) = (command.id, request.tools);
-        let mut turn = Turn::new(ctx, call, handed.command, name, command, tools, kept.talk);
+        let mut turn = Turn::new(ctx, call, handed, name, command, tools, kept.talk);
         turn.adapter = adapter;
         turn.lines = Lines::past(kept.read);
         turn.seq = next;
@@ -316,7 +318,7 @@ impl Turn {
     fn new(
         ctx: &Ctx,
         call: &Call,
-        approved: String,
+        handed: Handed,
         name: String,
         command: u64,
         tools: Vec<Tool>,
@@ -325,9 +327,10 @@ impl Turn {
         Turn {
             ctx: ctx.clone(),
             id: call.id,
+            agent: handed.agent,
             name,
             node: call.node.clone(),
-            approved,
+            approved: handed.command,
             command,
             adapter: None,
             tools,
@@ -449,7 +452,17 @@ impl Turn {
         }));
     }
 
+    /// Has the agent hide its steps where whoever manages it chose that by now, and where nobody can tell:
+    /// what has left this computer is not taken back.
+    fn heeds_the_choice(&mut self) {
+        let chosen = HIDDEN.row_of(&self.ctx, &self.ctx.env().program, &self.agent);
+        if chosen.unwrap_or(true) {
+            self.talk.hides();
+        }
+    }
+
     fn says(&mut self, most: usize) -> Vec<acp::Event> {
+        self.heeds_the_choice();
         let said = self.talk.answer.unsaid(most);
         let events = events(self.id, self.seq, &said);
         self.seq += events.len() as u64;
@@ -476,6 +489,7 @@ impl Turn {
             if let Some(lands) = self.lands.take() {
                 lands.await?;
             }
+            self.heeds_the_choice();
             if self.talk.answer.how_many_unsaid() <= most {
                 return Ok(());
             }
@@ -536,6 +550,7 @@ impl Turn {
             }) => return Some(Left::Broken(ended(exit_code, signal))),
             Err(error) => return Some(Left::Broken(error.message)),
         };
+        self.heeds_the_choice();
         self.lines.hears(past, bytes);
         while let Some(said) = self.lines.next() {
             let told = match self.told(&said).await {

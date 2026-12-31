@@ -20,7 +20,7 @@ use placed_trait::Placed;
 use store::PageRequest;
 
 use crate::commands::{Stands, stands};
-use crate::{Acp, ITS_OWN_CHOICE, adapters, plans, questions, turns};
+use crate::{Acp, ITS_OWN_CHOICE, adapters, hiding, plans, questions, turns};
 
 fn waits(ctx: &QueryCtx, asker: &ProgramId, delivery: Delivery) -> Result<Option<Waits>, Error> {
     let one = PageRequest::first(1);
@@ -130,7 +130,12 @@ impl HarnessProvider for Acp {
             reads: Later(Some(reads)),
             accounts: Later(None),
             standstill: Later(None),
+            hides_steps: Later(asker.map(|agent| hiding::hides(ctx, agent))),
         }))
+    }
+
+    fn hide_steps(ctx: &Ctx, agent: AccountNumber, hidden: bool) -> Result<(), Error> {
+        hiding::hide(ctx, agent, hidden)
     }
 
     fn draws(

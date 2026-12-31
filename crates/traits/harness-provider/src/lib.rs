@@ -129,6 +129,9 @@ pub struct Provider {
     pub accounts: Later<Option<Accounts>>,
     /// Why it answers nobody now. None where it does or will.
     pub standstill: Later<Option<Standstill>>,
+    /// Whether what the asker reads, types and thinks stays on the computer it runs on (`Op::HideSteps`).
+    /// None: all of it shows, and nothing changes that.
+    pub hides_steps: Later<Option<bool>>,
 }
 
 /// The files a provider's models read whole, such as a film or a sound, each as it is.
@@ -280,6 +283,13 @@ pub enum Op {
     Request(crate::Request) = 0,
     /// Taken as long as the turn goes on. Its asker brings one that came too late with the next request.
     Returned(crate::Returned) = 1,
+    /// From whoever manages an agent: whether what it reads, types and thinks stays on the computer it runs
+    /// on. Its steps then show as the kind of step each was, and nothing they held is in any op. Where
+    /// `Provider::hides_steps` is none it is refused.
+    HideSteps {
+        agent: AccountNumber,
+        hidden: bool,
+    } = 2,
 }
 
 #[derive(
@@ -387,6 +397,13 @@ pub trait HarnessProvider {
         std::future::ready(Err(takes_no_turns()))
     }
 
+    fn hide_steps(_ctx: &Ctx, _agent: AccountNumber, _hidden: bool) -> Result<(), Error> {
+        Err(Error::new(
+            code::UNSUPPORTED,
+            "this program shows all of an agent's steps, and hides none",
+        ))
+    }
+
     fn answering(
         _ctx: &QueryCtx,
         _provider: String,
@@ -454,6 +471,9 @@ pub fn take<T: HarnessProvider>(ctx: &Ctx, op: Op) -> Root {
     match op {
         Op::Request(request) => Box::pin(T::request(ctx, request)),
         Op::Returned(returned) => Box::pin(T::returned(ctx, returned)),
+        Op::HideSteps { agent, hidden } => {
+            Box::pin(std::future::ready(T::hide_steps(ctx, agent, hidden)))
+        }
     }
 }
 

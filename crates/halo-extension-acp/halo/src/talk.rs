@@ -14,9 +14,9 @@ use model_wire::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::mcp;
 use crate::plan::Tells;
 use crate::said::{Answer, SignIns};
+use crate::{kinds, mcp};
 
 const PROTOCOL: u64 = 1;
 pub(crate) const NOT_SIGNED_IN: i64 = -32000;
@@ -28,6 +28,8 @@ pub(crate) const SIDE_BY_SIDE: &str = "Other talks of yours may be at work in th
 pub(crate) const ASKS_IN_WORDS: &str = "Nobody sees a form, a menu or a terminal of yours. To ask a person something, write the question with its options as your answer and end your turn there: their reply comes as the next message.";
 /// The update that holds words of the agent's.
 const WORDS: &str = "agent_message_chunk";
+/// What the person asked about a step is shown in place of what it would do.
+pub(crate) const STAYS_THERE: &str = "Its steps are hidden, so what exactly it would do stays on the computer it runs on. If what you asked of it doesn't tell you, say no: it goes on without this step, and you can ask it what it wanted to do.";
 const LONGEST_TITLE: usize = 300;
 const LONGEST_INPUT: usize = 3000;
 const LONGEST_REFUSAL: usize = 500;
@@ -106,8 +108,17 @@ struct Waiting {
     id: Value,
     yes: Option<String>,
     no: Option<String>,
+    #[serde(default)]
+    kind: String,
     title: String,
     shows: String,
+}
+
+impl Waiting {
+    fn hides(&mut self) {
+        self.title = kinds::of(&self.kind).1.to_owned();
+        self.shows = STAYS_THERE.to_owned();
+    }
 }
 
 /// A call the agent goes on without, and what tells it from another once its result is there.
@@ -198,6 +209,9 @@ pub(crate) struct Talk {
     /// The steps under way that are calls of this network's tools.
     #[serde(default)]
     calls: BTreeSet<String>,
+    /// The kind of each step of its own under way. What it asks about one may not say it.
+    #[serde(default)]
+    kinds: BTreeMap<String, String>,
     /// What the agent said since it was asked to stop. None: it was not.
     #[serde(default)]
     since_the_stop: Option<Vec<Value>>,
@@ -223,13 +237,18 @@ fn failed(class: Class, why: impl Into<String>) -> Vec<Step> {
     vec![Step::Over(Over::Failed(Failure::new(class, why)))]
 }
 
-fn said_no(error: &Value, sign_ins: &SignIns) -> String {
+fn said_no(error: &Value, answer: &Answer) -> String {
     if error["code"].as_i64() == Some(NOT_SIGNED_IN) {
         return "The agent's sign-in on its computer is missing or has run out, so its owner has to sign in there again.".to_owned();
     }
     let message = error["message"].as_str().unwrap_or("it did not say why");
-    let message = sign_ins.shown(message, LONGEST_REFUSAL);
-    format!("The agent on its computer refused: {message}")
+    match answer.quoted(message, LONGEST_REFUSAL) {
+        Some(message) => format!("The agent on its computer refused: {message}"),
+        None => format!(
+            "The agent on its computer refused, with error {}. What it said of that stays there, since its steps are hidden.",
+            error["code"].as_i64().unwrap_or_default()
+        ),
+    }
 }
 
 fn with_arguments(tool: Tool) -> (String, BTreeSet<String>) {
@@ -352,12 +371,19 @@ impl Talk {
             tells: Tells::default(),
             is_answered: false,
             calls: BTreeSet::new(),
+            kinds: BTreeMap::new(),
             since_the_stop: None,
         }
     }
 
     pub(crate) fn begins(&mut self) -> Vec<Step> {
         vec![self.goes_on(Phase::Initialize, "initialize", of_ourselves())]
+    }
+
+    /// What its steps hold stays on this computer from here on, until the turn is over.
+    pub(crate) fn hides(&mut self) {
+        self.answer.hides();
+        self.waiting.iter_mut().for_each(Waiting::hides);
     }
 
     pub(crate) fn has_begun(&self) -> bool {
@@ -652,7 +678,7 @@ impl Talk {
         let is_signed_out = error["code"].as_i64() == Some(NOT_SIGNED_IN);
         match self.phase {
             Phase::Prompt => {
-                self.breaks_off(&said_no(error, &self.answer.sign_ins));
+                self.breaks_off(&said_no(error, &self.answer));
                 vec![Step::Over(Over::Said)]
             }
             Phase::Load if is_gone => vec![Step::Over(Over::Gone)],
@@ -663,7 +689,7 @@ impl Talk {
                 vec![self.goes_on(Phase::Load, "session/load", params)]
             }
             Phase::Initialize | Phase::New | Phase::Resume | Phase::Load | Phase::Set => {
-                failed(Class::Provider, said_no(error, &self.answer.sign_ins))
+                failed(Class::Provider, said_no(error, &self.answer))
             }
         }
     }
@@ -906,6 +932,8 @@ impl Talk {
         }
         let kind = step["kind"].as_str().unwrap_or("other");
         let title = step["title"].as_str().unwrap_or(kind);
+        let (its_kind, _) = kinds::of(kind);
+        self.kinds.insert(id.to_owned(), its_kind.to_owned());
         match is_still_written(step) {
             true => self.answer.step_unwritten(id, kind, title),
             false => self.answer.step(id, kind, title),
@@ -930,6 +958,7 @@ impl Talk {
         let id = id_of(step);
         if let Some(status @ ("completed" | "failed")) = step["status"].as_str() {
             self.calls.remove(id);
+            self.kinds.remove(id);
             self.answer.stepped(id, status);
         }
     }
@@ -981,13 +1010,20 @@ impl Talk {
             return vec![decided(id, yes)];
         }
         let title = step["title"].as_str().unwrap_or("a step it does not name");
-        self.waiting.push_back(Waiting {
+        let of_the_step = self.kinds.get(id_of(step)).map(String::as_str);
+        let kind = step["kind"].as_str().or(of_the_step).unwrap_or_default();
+        let mut waiting = Waiting {
             id: id.clone(),
             yes,
             no,
+            kind: kinds::of(kind).0.to_owned(),
             title: self.answer.sign_ins.shown(title, LONGEST_TITLE),
             shows: self.answer.sign_ins.shown(&input_of(step), LONGEST_INPUT),
-        });
+        };
+        if self.answer.hides {
+            waiting.hides();
+        }
+        self.waiting.push_back(waiting);
         Vec::new()
     }
 }

@@ -65,6 +65,16 @@ pub enum Target {
     },
 }
 
+/// What a step an agent took by itself says of itself, as JSON in the `input` of its `server_tool_use`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OwnStep {
+    pub title: String,
+    /// What the step held stays on the computer the agent runs on, as whoever manages it chose: `title` says
+    /// no more than its kind does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Thinking {

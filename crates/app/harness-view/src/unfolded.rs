@@ -172,6 +172,7 @@ mod tests {
             took: None,
             answered: None,
             why: Some("no such repository".into()),
+            is_hidden: false,
         };
         let (read, results) = (gathered(), Results::default());
         assert_eq!(

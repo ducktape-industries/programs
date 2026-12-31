@@ -13,8 +13,8 @@ use super::setup::editor;
 use super::ways::{self, Way};
 use super::{
     agent_gone, agent_to_come, asks, back, caption, docked, face_by_now, fact, fold, folded_head,
-    holds_nothing, is_said_by_its_day, nobody_answers, opened, opens_the_file, panel, plans,
-    sessions_more, sessions_toggle, state_badge, takes_an_act, unnamed,
+    hiding, holds_nothing, is_said_by_its_day, nobody_answers, opened, opens_the_file, panel,
+    plans, sessions_more, sessions_toggle, state_badge, takes_an_act, unnamed,
 };
 use crate::detail::Session;
 use crate::read::{Card, Detail};
@@ -197,11 +197,15 @@ fn setup_tab(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
             let setup_fold = setup_fold(view, setup, detail, cx, &theme, &ladder);
             let prompt_fold = prompt_fold(view, setup, cx, &theme, &ladder);
             let tools_fold = tools_fold(view, setup, detail, cx, &theme, &ladder);
-            [
+            let hides = hiding::setting(view, setup, detail, cx, &theme, &ladder);
+            let folds = [
                 setup_fold.into_any_element(),
                 prompt_fold.into_any_element(),
                 tools_fold.into_any_element(),
-            ]
+            ];
+            folds
+                .into_iter()
+                .chain(hides.map(IntoElement::into_any_element))
         });
         div()
             .id(SETUP)

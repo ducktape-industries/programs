@@ -7,6 +7,7 @@ pub(crate) mod conversation;
 mod create;
 mod day;
 mod front;
+mod hiding;
 mod list;
 pub(crate) mod model_pick;
 mod pages;

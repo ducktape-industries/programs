@@ -426,8 +426,22 @@ pub(crate) struct Detail {
     pub more: bool,
     /// where its current conversation's place opens
     pub opening: Option<Opening>,
+    pub done_whole: DoneWhole,
+}
+
+/// What a program that does an agent's turns whole says of it: nothing where none does.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct DoneWhole {
     /// The plans of a person's own that its answers use up.
     pub plans: Vec<Plan>,
+    pub hiding: Option<Hiding>,
+}
+
+/// Whether an agent hides what its steps hold, by the program that has it do so.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Hiding {
+    pub by: String,
+    pub is_on: bool,
 }
 
 /// Which of an agent's conversations its list shows: its open or its closed ones, and how many
@@ -465,27 +479,30 @@ impl Detail {
     }
 }
 
-/// The plans that the agent's answers use up, where a program tells of any. One that fails at it leaves the
-/// rest of the agent to be read.
-async fn plans(host: &Host, agent: u64, setup: Option<&AgentSetup>) -> Result<Vec<Plan>, Error> {
+/// One that fails at it leaves the rest of the agent to be read.
+async fn done_whole(
+    host: &Host,
+    agent: u64,
+    setup: Option<&AgentSetup>,
+) -> Result<DoneWhole, Error> {
     let reached = setup.and_then(|setup| setup.configured.reached());
     let Some(provider) = reached.map(|reached| reached.provider.to_owned()) else {
-        return Ok(Vec::new());
+        return Ok(DoneWhole::default());
     };
-    match plans_of(host, provider, agent).await {
+    match said_by_who_does(host, provider, agent).await {
         Err(refusal) if !host::unanswered(&refusal) => {
-            crate::log_refused(host, "the plans of an agent", &refusal);
-            Ok(Vec::new())
+            crate::log_refused(host, "what an agent's provider says of it", &refusal);
+            Ok(DoneWhole::default())
         }
-        plans => plans,
+        said => said,
     }
 }
 
 /// Asked of the program that takes the turns: the one the settings name, or the one that says it works
 /// through. A provider named by a word, which no program runs under, is one the network has accounts of.
-async fn plans_of(host: &Host, provider: String, asker: u64) -> Result<Vec<Plan>, Error> {
+async fn said_by_who_does(host: &Host, provider: String, asker: u64) -> Result<DoneWhole, Error> {
     let Some(named) = renamed::Names::default().now(host, &provider).await? else {
-        return Ok(Vec::new());
+        return Ok(DoneWhole::default());
     };
     let through = host.query_of(&named, harness_provider_trait::ask::Through);
     let program = host::known(through.await)?.flatten().unwrap_or(named);
@@ -494,9 +511,17 @@ async fn plans_of(host: &Host, provider: String, asker: u64) -> Result<Vec<Plan>
         asker: Some(asker),
     };
     let known = host::known(host.query_of(&program, asked).await)?.flatten();
-    let plans = known.and_then(|known| known.read());
-    let plans = plans.map(|known| known.plans.0).unwrap_or_default();
-    Ok(plans.iter().filter_map(Open::read).collect())
+    let Some(known) = known.and_then(|known| known.read()) else {
+        return Ok(DoneWhole::default());
+    };
+    let hiding = known
+        .hides_steps
+        .0
+        .map(|is_on| Hiding { by: program, is_on });
+    Ok(DoneWhole {
+        plans: known.plans.0.iter().filter_map(Open::read).collect(),
+        hiding,
+    })
 }
 
 async fn sessions(host: &Host, shown: Shown) -> Result<(Vec<SessionRow>, bool), Error> {
@@ -569,9 +594,9 @@ pub(crate) async fn detail(host: Host, rooms: Rooms, shown: Shown) -> Result<Det
         channel: id.clone(),
     });
     let names = name_rooms(&host, &rooms, places.chain(listened));
-    let plans = plans(&host, agent, setup.as_ref());
-    let (config_writers, may_start, opening, _, plans) =
-        futures::try_join!(config_writers, may_start, opening, names, plans)?;
+    let done_whole = done_whole(&host, agent, setup.as_ref());
+    let (config_writers, may_start, opening, _, done_whole) =
+        futures::try_join!(config_writers, may_start, opening, names, done_whole)?;
     let mut detail = Detail {
         setup,
         ownership,
@@ -585,7 +610,7 @@ pub(crate) async fn detail(host: Host, rooms: Rooms, shown: Shown) -> Result<Det
         closed: shown.closed,
         more,
         opening,
-        plans,
+        done_whole,
     };
     detail.lists(rows);
     Ok(detail)

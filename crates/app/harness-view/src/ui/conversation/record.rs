@@ -13,7 +13,7 @@ use super::before::{day, said_by};
 use super::call::Made;
 use super::{Look, payload_beside, said_in, to_come};
 use crate::Agents;
-use crate::entries::{Entry, Voice, named};
+use crate::entries::{Entry, Voice, hidden_step, named};
 use crate::moments::is_to_come;
 use crate::page::Pick;
 use crate::talk::{Row, Talk};
@@ -607,6 +607,12 @@ fn written(partial: &Partial, wearer: Option<Wearer>, name: &str, look: &Look) -
     let Look { sizes, theme, .. } = look;
     let (flow, _) = flow_words(partial);
     let is_broken = flow_failed(partial);
+    let step = |does: String| {
+        div()
+            .text_type(sizes.words)
+            .font_weight(FontWeight::MEDIUM)
+            .child(does)
+    };
     let said = partial.said.iter().filter_map(|said| match said {
         Said::Text(text) | Said::Cited { text, .. } => {
             Some(div().text_type(sizes.words).child(text.clone()))
@@ -617,12 +623,11 @@ fn written(partial: &Partial, wearer: Option<Wearer>, name: &str, look: &Look) -
                 .text_color(theme.muted)
                 .child(text.clone()),
         ),
-        Said::ToolUse { name, .. } | Said::ServerToolUse { name, .. } => Some(
-            div()
-                .text_type(sizes.words)
-                .font_weight(FontWeight::MEDIUM)
-                .child(named(name)),
-        ),
+        Said::ToolUse { name, .. } => Some(step(named(name))),
+        Said::ServerToolUse { name, input, .. } => {
+            let hidden = hidden_step(name, input).map(str::to_owned);
+            Some(step(hidden.unwrap_or_else(|| named(name))))
+        }
         Said::RedactedThinking(_) | Said::ServerToolResult(_) => None,
     });
     let said: Vec<Div> = said.collect();

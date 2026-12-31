@@ -21,6 +21,7 @@ use crate::*;
 mod adapters;
 mod asking;
 mod commands;
+mod hiding;
 mod plans;
 mod programs;
 mod turns;

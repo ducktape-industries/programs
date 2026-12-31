@@ -7,6 +7,7 @@
 //! What a turn's stage says decides what is done with it here, however it comes.
 mod adapting;
 mod hosted;
+mod kinds;
 mod lines;
 mod mcp;
 mod plan;

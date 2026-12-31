@@ -859,6 +859,18 @@
     "Have it run here",
     "이 네트워크에 실행 맡기기"
   ],
+  "hide_what_it_reads": [
+    "Hide what it reads and thinks",
+    "읽고 생각한 내용 숨기기"
+  ],
+  "hide_what_it_reads_about": [
+    "Everybody here still sees its answer and what kind each step was, such as a search. What it typed, read and thought stays on its computer. What showed before can't be taken back.",
+    "다른 사람에게는 답변과 단계의 종류(검색 등)만 보입니다. 입력하고 읽고 생각한 내용은 에이전트가 실행되는 컴퓨터에만 남습니다. 이미 표시된 내용은 되돌릴 수 없습니다."
+  ],
+  "hiding_what_agent_reads": [
+    "Hiding what {agent} reads",
+    "{agent, particle, 이/가} 읽는 내용을 숨기는 중"
+  ],
   "high": [
     "High",
     "높음"
@@ -2191,6 +2203,10 @@
     "Show {too} more",
     "{too}개 더 보기"
   ],
+  "showing_what_agent_reads": [
+    "Showing what {agent} reads",
+    "{agent, particle, 이/가} 읽는 내용을 표시하는 중"
+  ],
   "since_day": [
     "Since {day}",
     "{day}부터"
@@ -2238,6 +2254,42 @@
   "stats": [
     "Stats",
     "통계"
+  ],
+  "step_changes": [
+    "changing something",
+    "수정 중"
+  ],
+  "step_deletes": [
+    "deleting something",
+    "삭제 중"
+  ],
+  "step_moves": [
+    "moving something",
+    "옮기는 중"
+  ],
+  "step_of_another_kind": [
+    "taking a step of another kind",
+    "다른 작업 중"
+  ],
+  "step_opens_a_page": [
+    "opening something on the web",
+    "웹에서 여는 중"
+  ],
+  "step_reads": [
+    "reading something",
+    "읽는 중"
+  ],
+  "step_runs_a_command": [
+    "running a command",
+    "명령 실행 중"
+  ],
+  "step_searches": [
+    "searching",
+    "검색 중"
+  ],
+  "step_thinks": [
+    "thinking something through",
+    "생각 중"
   ],
   "steps": [
     "{count, plural, one {# step} other {# steps}}",
@@ -2702,6 +2754,14 @@
   "what_is_shown": [
     "What is shown",
     "보여 줄 것"
+  ],
+  "what_it_held_is_hidden": [
+    "What it held is hidden",
+    "내용 숨김"
+  ],
+  "what_it_held_stays_on_its_computer": [
+    "Whoever manages this agent hides what it reads and thinks, so what this step held stayed on the computer it runs on.",
+    "이 에이전트의 관리자가 읽고 생각한 내용을 숨기도록 설정했습니다. 이 단계의 내용은 에이전트가 실행되는 컴퓨터에만 있습니다."
   ],
   "what_it_is": [
     "The agents this network runs, and how each one worked: threads, tool calls and usage.",

@@ -851,6 +851,11 @@
               "Op__Left"
             ],
             [
+              18,
+              "HideSteps",
+              "Op__HideSteps"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1056,6 +1061,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__HideSteps",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "hidden",
+                "bool"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1487,6 +1511,11 @@
               8,
               "Interrupts",
               "Query__Interrupts"
+            ],
+            [
+              9,
+              "HidesSteps",
+              "Query__HidesSteps"
             ]
           ]
         }
@@ -1515,6 +1544,21 @@
             "named_fields": [
               [
                 "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__HidesSteps",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
                 "u64"
               ]
             ]
@@ -1721,6 +1765,11 @@
               7,
               "Plans",
               "Reply__Plans"
+            ],
+            [
+              8,
+              "HidesSteps",
+              "Reply__HidesSteps"
             ]
           ]
         }
@@ -1740,6 +1789,18 @@
     ],
     [
       "Reply__Enough",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__HidesSteps",
       {
         "struct": {
           "fields": {
@@ -2158,6 +2219,10 @@
                 "Allowed"
               ],
               [
+                "hidden/",
+                "()"
+              ],
+              [
                 "sessions/",
                 "Session"
               ],
@@ -2416,6 +2481,11 @@
             [
               6837959447464870815,
               "harness-provider/op/Returned",
+              "()"
+            ],
+            [
+              8695646489419091757,
+              "harness-provider/op/HideSteps",
               "()"
             ],
             [

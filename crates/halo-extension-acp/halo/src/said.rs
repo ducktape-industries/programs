@@ -1,11 +1,15 @@
 //! An answer as it forms: what an agent says, thinks, does and calls, as events of the harness wire,
-//! each block at its place after the one `Began` opened. A person's sign-in is taken out of it here,
-//! before anything leaves the computer.
+//! each block at its place after the one `Began` opened. What is not to leave the computer stays behind
+//! here: a person's sign-in is taken out of all of it, and an agent that hides its steps says only what
+//! kind each was, its calls of this network's tools and its answer. Which of its words are the answer nobody
+//! can tell before the turn is over, so it says that whole at the end.
 use std::collections::VecDeque;
 
-use model_wire::{Block, Event, Filled, Over, Stop, Usage, forming};
+use model_wire::{Block, Event, Filled, Over, OwnStep, Stop, Usage, forming};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+
+use crate::kinds;
 
 const LEAST_AFTER_ITS_BEGINNING: usize = 20;
 const TAKEN_OUT: &str = "(a sign-in, taken out)";
@@ -15,6 +19,16 @@ const LONGEST_TITLE: usize = 300;
 enum Grows {
     Words,
     Thoughts,
+}
+
+impl Grows {
+    fn within(block: &Block) -> Option<Grows> {
+        match block {
+            Block::Text { .. } => Some(Grows::Words),
+            Block::Reasoning { .. } => Some(Grows::Thoughts),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -61,6 +75,19 @@ pub(crate) struct Answer {
     context: Option<Filled>,
     #[serde(skip)]
     events: VecDeque<Event>,
+    /// What grows in the block that is open among the events said already. None: none is.
+    #[serde(default)]
+    grows_there: Option<Grows>,
+    /// It hides what its steps hold, from when that was chosen until the turn is over.
+    #[serde(default)]
+    pub(crate) hides: bool,
+    /// The words of one that hides since its last step or call. What is kept of an answer stands on the
+    /// chain, so these never are.
+    #[serde(skip)]
+    held_back: String,
+    /// A step ended behind them, and the next words are said in their place.
+    #[serde(skip)]
+    is_parted: bool,
 }
 
 impl Answer {
@@ -76,6 +103,73 @@ impl Answer {
         Answer {
             place: u64::from(u32::MAX),
             ..Answer::default()
+        }
+    }
+
+    /// Nothing leaves from here on that one that hides its steps doesn't say, whenever it was said.
+    pub(crate) fn hides(&mut self) {
+        if self.hides {
+            return;
+        }
+        self.close();
+        self.hides = true;
+        for step in std::mem::take(&mut self.unwritten) {
+            self.step_unwritten(&step.id, &step.kind, "");
+        }
+        let mut grows = self.grows_there;
+        let mut is_there = grows.is_some();
+        for event in std::mem::take(&mut self.events) {
+            match event {
+                Event::Block { index, block } => {
+                    grows = Grows::within(&block);
+                    is_there = grows.is_none();
+                    if index == self.worked_at {
+                        self.held_back.clear();
+                    }
+                    self.is_parted |= matches!(block, Block::ServerToolResult { .. });
+                    let block = match block {
+                        Block::ServerToolUse { id, name, .. } => self.its_own(id, &name, ""),
+                        block => block,
+                    };
+                    if is_there {
+                        self.events.push_back(Event::Block { index, block });
+                    }
+                }
+                Event::Delta { text, .. } if grows == Some(Grows::Words) => self.holds_back(&text),
+                Event::Delta { .. } => {}
+                Event::End { .. } if !is_there => {}
+                Event::Over(over) => self.ends_with(over),
+                event => self.events.push_back(event),
+            }
+        }
+    }
+
+    /// Something the agent said, no longer than that many letters. None: it hides what it says there.
+    pub(crate) fn quoted(&self, text: &str, longest: usize) -> Option<String> {
+        (!self.hides).then(|| self.sign_ins.shown(text, longest))
+    }
+
+    /// A step's kind and what it does.
+    fn said_of(&self, kind: &str, title: &str) -> (String, String) {
+        match self.quoted(title, LONGEST_TITLE) {
+            Some(title) => (kind.to_owned(), title),
+            None => {
+                let (kind, title) = kinds::of(kind);
+                (kind.to_owned(), title.to_owned())
+            }
+        }
+    }
+
+    fn its_own(&self, id: String, kind: &str, title: &str) -> Block {
+        let (name, title) = self.said_of(kind, title);
+        let said = OwnStep {
+            title,
+            hidden: self.hides,
+        };
+        Block::ServerToolUse {
+            id,
+            name,
+            input: json!(said).to_string(),
         }
     }
 
@@ -117,7 +211,7 @@ impl Answer {
     }
 
     pub(crate) fn is_about_to_write(&self) -> bool {
-        self.has_words_among(&self.events)
+        self.has_words_among(&self.events) | !self.held_back.is_empty()
     }
 
     fn has_words_among<'a>(&self, events: impl IntoIterator<Item = &'a Event>) -> bool {
@@ -140,21 +234,16 @@ impl Answer {
 
     pub(crate) fn step(&mut self, id: &str, kind: &str, title: &str) {
         self.steps.push(id.to_owned());
-        self.passes_its_words(Block::ServerToolUse {
-            id: id.to_owned(),
-            name: kind.to_owned(),
-            input: json!({ "title": self.sign_ins.shown(title, LONGEST_TITLE) }).to_string(),
-        });
+        let step = self.its_own(id.to_owned(), kind, title);
+        self.passes_its_words(step);
     }
 
     /// A step its agent has yet to say what it does of: it shows once that is `written`, once it is done, or
     /// ahead of the words that come behind it.
     pub(crate) fn step_unwritten(&mut self, id: &str, kind: &str, title: &str) {
-        self.unwritten.push(Unwritten {
-            id: id.to_owned(),
-            kind: kind.to_owned(),
-            title: self.sign_ins.shown(title, LONGEST_TITLE),
-        });
+        let (kind, title) = self.said_of(kind, title);
+        let id = id.to_owned();
+        self.unwritten.push(Unwritten { id, kind, title });
     }
 
     pub(crate) fn written(&mut self, id: &str, title: Option<&str>) {
@@ -169,6 +258,7 @@ impl Answer {
         self.steps.retain(|step| step != id);
         if self.steps.len() < before {
             self.whole(done(id, status));
+            self.is_parted = true;
             self.has_worked = true;
         }
     }
@@ -199,6 +289,7 @@ impl Answer {
     pub(crate) fn breaks_off(&mut self, why: &str) {
         self.close();
         self.end_steps();
+        self.held_back.clear();
         self.words(&format!("\n\n{why}"));
     }
 
@@ -218,12 +309,24 @@ impl Answer {
     pub(crate) fn over(&mut self, model: &str, stop: Stop, usage: Usage) {
         self.end_steps();
         self.close();
-        self.events.push_back(Event::Over(Over {
+        self.ends_with(Over {
             model: model.to_owned(),
             stop,
             usage,
             context: self.context,
-        }));
+        });
+    }
+
+    /// Words held back until now are the answer, but for those of an agent that stopped as it was asked to.
+    fn ends_with(&mut self, over: Over) {
+        let answer = std::mem::take(&mut self.held_back);
+        let is_answered = (over.stop != Stop::ToolUse) & !answer.is_empty();
+        if is_answered {
+            self.opens(Grows::Words);
+            self.goes_out(&answer);
+            self.events.push_back(Event::End { index: self.place });
+        }
+        self.events.push_back(Event::Over(over));
     }
 
     pub(crate) fn how_many_unsaid(&self) -> usize {
@@ -234,6 +337,13 @@ impl Answer {
         let most = most.min(self.events.len());
         let unsaid: Vec<Event> = self.events.drain(..most).collect();
         self.has_words_out |= self.has_words_among(&unsaid);
+        for event in &unsaid {
+            match event {
+                Event::Block { block, .. } => self.grows_there = Grows::within(block),
+                Event::End { .. } => self.grows_there = None,
+                _ => {}
+            }
+        }
         unsaid
     }
 
@@ -242,24 +352,23 @@ impl Answer {
         self.events.clear();
         self.held.clear();
         self.grows = None;
+        self.grows_there = None;
     }
 
     fn grow(&mut self, grows: Grows, text: &str) {
         if text.is_empty() {
             return;
         }
+        if self.hides {
+            self.grows = Some(grows);
+            if grows == Grows::Words {
+                self.holds_back(text);
+            }
+            return;
+        }
         if self.grows != Some(grows) {
             self.close();
-            self.open(match grows {
-                Grows::Words => Block::Text {
-                    text: String::new(),
-                    citations: Vec::new(),
-                },
-                Grows::Thoughts => Block::Reasoning {
-                    text: String::new(),
-                    sealed: None,
-                },
-            });
+            self.opens(grows);
             self.grows = Some(grows);
         }
         self.held.push_str(text);
@@ -267,6 +376,27 @@ impl Answer {
         let held = self.held.split_off(told_by_what_comes);
         let ready = std::mem::replace(&mut self.held, held);
         self.goes_out(&ready);
+    }
+
+    fn opens(&mut self, grows: Grows) {
+        self.open(match grows {
+            Grows::Words => Block::Text {
+                text: String::new(),
+                citations: Vec::new(),
+            },
+            Grows::Thoughts => Block::Reasoning {
+                text: String::new(),
+                sealed: None,
+            },
+        });
+    }
+
+    fn holds_back(&mut self, text: &str) {
+        if self.is_parted & !text.trim().is_empty() {
+            self.is_parted = false;
+            self.held_back.clear();
+        }
+        self.held_back.push_str(text);
     }
 
     fn goes_out(&mut self, text: &str) {
@@ -287,7 +417,8 @@ impl Answer {
     pub(crate) fn close(&mut self) {
         let held = std::mem::take(&mut self.held);
         self.goes_out(&held);
-        if self.grows.take().is_some() {
+        let has_grown = self.grows.take().is_some();
+        if has_grown & !self.hides {
             self.events.push_back(Event::End { index: self.place });
         }
     }
@@ -295,6 +426,7 @@ impl Answer {
     /// What it wrote before a step or a call was a note on the work, and no answer.
     fn passes_its_words(&mut self, block: Block) {
         self.whole(block);
+        self.held_back.clear();
         self.worked_at = self.place;
         self.has_words_out = false;
     }

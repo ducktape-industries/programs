@@ -13,8 +13,8 @@ use abi::role::halo::{
 };
 use abi::{Blob, BlobId};
 use acp::{
-    Adapter, HOMES, Handed, LastRead, Op, PLANS, PROGRAM, PageResponse, Query, Reply, SESSIONS,
-    STOPPING, Said, Session, Stage, TOLD, TURNS, Told, Turn, UNDER_WAY,
+    Adapter, HIDDEN, HOMES, Handed, LastRead, Op, PLANS, PROGRAM, PageResponse, Query, Reply,
+    SESSIONS, STOPPING, Said, Session, Stage, TOLD, TURNS, Told, Turn, UNDER_WAY,
 };
 use halo_queue::{Call, Come};
 use halo_role::{ApprovedCommand, Command};
@@ -59,6 +59,15 @@ enum Does {
 
 type Script = Box<dyn FnMut(&Value) -> Vec<Does>>;
 
+/// What the chain says where a computer asks whether the agent hides its steps.
+#[derive(Clone, Copy)]
+enum Hides {
+    No,
+    /// It does from this block on.
+    From(u64),
+    Unread,
+}
+
 struct Desk {
     script: Script,
     output: Vec<u8>,
@@ -78,6 +87,7 @@ struct Desk {
     returns_at: Option<u64>,
     /// Whether the turn was told that it goes on without its call.
     goes_on_without: bool,
+    hides: Hides,
     /// The block from which whoever asked for the turn would have it end.
     enough_at: Option<u64>,
     /// Whether they heard something for its agent that can't wait, and at each time they were asked, whether
@@ -145,6 +155,7 @@ impl Desk {
             landed_before_it_stopped: None,
             returns_at: None,
             goes_on_without: false,
+            hides: Hides::No,
             enough_at: None,
             interrupts: false,
             asked_whether: Vec::new(),
@@ -358,15 +369,7 @@ impl Desk {
 
     fn plays(&mut self, session: Option<&str>) {
         let host = MockHost::placed();
-        rows(
-            &host,
-            self.call(),
-            session,
-            self.events().len() as u64,
-            None,
-            self.goes_on_without,
-            self.last_read.as_ref(),
-        );
+        self.keeps(&host, session, None);
         let named = self.named.to_owned();
         let (ran, _) =
             host.run_placed_as_answers_come::<Runs>(&named, |call, env| self.answers(call, env));
@@ -382,9 +385,7 @@ impl Desk {
     /// The computer hears of a row of acp's own, with the turn at that stage.
     fn hears_of(&mut self, row: Vec<u8>, stage: Option<Stage>) {
         let host = MockHost::placed();
-        let said = self.events().len() as u64;
-        let (goes_on_without, last) = (self.goes_on_without, self.last_read.as_ref());
-        rows(&host, self.call(), None, said, stage, goes_on_without, last);
+        self.keeps(&host, None, stage);
         self.follows(&host, TOLD_OR_TAKEN_BACK, row);
     }
 
@@ -422,6 +423,36 @@ impl Desk {
 
     fn call(&self) -> Call {
         call(self.named)
+    }
+
+    /// The rows acp has of the turn, with what was said of it on the chain.
+    fn keeps(&self, host: &MockHost, session: Option<&str>, stage: Option<Stage>) {
+        let session = session.map(|session| Session {
+            session: session.into(),
+            node: NODE.to_vec(),
+            command: CODER.into(),
+        });
+        let talk = SESSIONS.key(&(AGENT, TALK.to_owned()));
+        let sessions = session.map(|session| (talk, abi::encode(&session)));
+        let on_the_chain = self.events().len() as u64;
+        let stream = abi::encode(&(on_the_chain, 0_u64, None::<u8>));
+        let stream = (STREAMS.key(&TURN), stream);
+        let held = (CALLS.key(&TURN), abi::encode(&(self.call(), 1_u64)));
+        let turn = stage.map(|stage| at_stage(TURN, stage));
+        let its_call = UNDER_WAY.key(&(TURN, format!("{TURN}-01")));
+        let under_way = self.goes_on_without.then(|| (its_call, abi::encode(&())));
+        let of_the_command = PLANS.key(&(NODE.to_vec(), CODER.to_owned()));
+        let last_read = self.last_read.as_ref();
+        let last_read = last_read.map(|last| (of_the_command, abi::encode(last)));
+        let of_acp = sessions.into_iter().chain(turn).chain(under_way);
+        let of_acp = of_acp.chain(last_read).chain([stream, held]).collect();
+        reads(host, PROGRAM, of_acp, self.hides);
+    }
+
+    /// Whether these words stand in anything the computer sent.
+    fn has_sent(&self, words: &str) -> bool {
+        let sent = abi::encode(&[&self.landed, &self.of_the_plan]);
+        String::from_utf8_lossy(&sent).contains(words)
     }
 
     fn end(&self) -> (Response, Option<String>) {
@@ -560,43 +591,14 @@ fn waited_for(waiting: &[u64]) -> MockHost {
     let waiting = waiting.iter().map(|id| at_stage(*id, Stage::Handed));
     let begun = at_stage(TURN, Stage::Begun);
     let home = (HOMES.key(&AGENT), abi::encode(&ITS_HOME.to_vec()));
-    reads(&host, PROGRAM, waiting.chain([begun, home]).collect());
+    let rows = waiting.chain([begun, home]).collect();
+    reads(&host, PROGRAM, rows, Hides::No);
     host
 }
 
 fn at_stage(id: u64, stage: Stage) -> (Vec<u8>, Vec<u8>) {
     let agent = AGENT;
     (TURNS.key(&id), abi::encode(&Turn { agent, stage }))
-}
-
-fn rows(
-    host: &MockHost,
-    call: Call,
-    session: Option<&str>,
-    on_the_chain: u64,
-    stage: Option<Stage>,
-    goes_on_without: bool,
-    last_read: Option<&LastRead>,
-) {
-    let session = session.map(|session| Session {
-        session: session.into(),
-        node: NODE.to_vec(),
-        command: CODER.into(),
-    });
-    let talk = SESSIONS.key(&(AGENT, TALK.to_owned()));
-    let sessions = session.map(|session| (talk, abi::encode(&session)));
-    let stream = abi::encode(&(on_the_chain, 0_u64, None::<u8>));
-    let stream = (STREAMS.key(&TURN), stream);
-    let held = (CALLS.key(&TURN), abi::encode(&(call, 1_u64)));
-    let turn = stage.map(|stage| at_stage(TURN, stage));
-    let its_call = UNDER_WAY.key(&(TURN, format!("{TURN}-01")));
-    let under_way = goes_on_without.then(|| (its_call, abi::encode(&())));
-    let of_the_command = PLANS.key(&(NODE.to_vec(), CODER.to_owned()));
-    let last_read = last_read.map(|last| (of_the_command, abi::encode(last)));
-    let of_acp = sessions.into_iter().chain(turn).chain(under_way);
-    let of_acp = of_acp.chain(last_read);
-    let of_acp = of_acp.chain([stream, held]).collect();
-    reads(host, PROGRAM, of_acp);
 }
 
 /// What the programs beside acp answer: the command approved here, and nothing of note to a question that
@@ -645,10 +647,19 @@ fn followed(program: &str, query: &[u8]) -> Option<Vec<u8>> {
     })
 }
 
-fn reads(host: &MockHost, program: &str, rows: Vec<(Vec<u8>, Vec<u8>)>) {
-    let answers: program::Sibling = Box::new(move |_, request| {
+fn reads(host: &MockHost, program: &str, rows: Vec<(Vec<u8>, Vec<u8>)>, hides: Hides) {
+    let hidden = (HIDDEN.key(&AGENT), abi::encode(&()));
+    let answers: program::Sibling = Box::new(move |env, request| {
         let scan: abi::Scan = abi::decode(request).map_err(program::kernel::error_from)?;
-        let admitted = rows.iter().filter(|(key, _)| scan.admits(key));
+        let is_hidden = match hides {
+            Hides::Unread if scan.admits(&hidden.0) => {
+                return Err(invalid("a row that doesn't read"));
+            }
+            Hides::From(block) => block <= env.height,
+            Hides::No | Hides::Unread => false,
+        };
+        let rows = rows.iter().chain(is_hidden.then_some(&hidden));
+        let admitted = rows.filter(|(key, _)| scan.admits(key));
         let rows = admitted.cloned().map(|(key, value)| Row { key, value });
         let rows = rows.collect();
         Ok(abi::encode(&Rows { rows, next: None }))
@@ -700,6 +711,16 @@ fn says_of_itself(its: Value, mut works: impl FnMut(&Value) -> Vec<Does> + 'stat
         }
         _ => works(line),
     })
+}
+
+fn thinks(text: &str) -> Does {
+    let content = json!({ "type": "text", "text": text });
+    update(json!({ "sessionUpdate": "agent_thought_chunk", "content": content }))
+}
+
+fn searches(id: &str, title: &str) -> Does {
+    let kind = "tool_call";
+    update(json!({ "sessionUpdate": kind, "toolCallId": id, "kind": "search", "title": title }))
 }
 
 fn over(prompt: &Value) -> Does {
@@ -1390,7 +1411,7 @@ fn a_turn_the_program_was_started_again_in_stops_its_command_and_may_be_asked_on
     desk.landed.push(Op::Began { id: TURN, talk });
     let host = MockHost::placed();
     let begun = Some(Stage::Begun);
-    rows(&host, call(PROGRAM), Some("s-1"), 1, begun, false, None);
+    desk.keeps(&host, Some("s-1"), begun);
     let answers = |call: &Called, env: &mut Env| desk.answers(call, env);
     let (ran, _) = host.run_placed_as_answers_come::<Restarts>(&(), answers);
     ran.unwrap();
@@ -1637,4 +1658,97 @@ fn a_turn_that_never_began_used_nothing_and_tells_of_no_plan() {
     desk.plays(None);
     assert_eq!(desk.failure().class, Class::Provider);
     assert_eq!(desk.of_the_plan, []);
+}
+
+const HAS_SEARCHED: &str = r#"step search: {"hidden":true,"title":"Search for something"}"#;
+
+fn done(id: &str) -> String {
+    format!(r#"done: {{"status":"completed","tool_use_id":"{id}","type":"step_result"}}"#)
+}
+
+#[test]
+fn nothing_an_agent_that_hides_read_or_thought_is_sent_and_so_where_nobody_can_tell_if_it_does() {
+    for hides in [Hides::From(0), Hides::Unread] {
+        let mut desk = gardener(|line| {
+            vec![
+                thinks("They mean the third."),
+                words("I look it up."),
+                searches("s1", "is it wet"),
+                has_looked("s1"),
+                words("Bed 3 "),
+                words("is dry."),
+                over(line),
+            ]
+        });
+        desk.hides = hides;
+        desk.plays(None);
+        let answer = "words: Bed 3 is dry.";
+        let said = ["begins", HAS_SEARCHED, &done("s1"), answer, "over: EndTurn"];
+        assert_eq!(desk.said(), said);
+        for stays in ["the third", "look it up", "is it wet"] {
+            assert!(!desk.has_sent(stays), "{stays}");
+        }
+    }
+}
+
+#[test]
+fn an_agent_hides_from_the_block_on_in_which_that_was_chosen_in_a_turn_that_goes_on_too() {
+    let mut prompt = Value::Null;
+    let mut desk = gardener(move |line| {
+        if line["method"] == "session/prompt" {
+            prompt = line.clone();
+            let looks = [searches("s1", "is it wet"), has_looked("s1")];
+            return looks.into_iter().chain([asks_for_a_post()]).collect();
+        }
+        vec![
+            thinks("Now the shed."),
+            searches("s2", "is it locked"),
+            has_looked("s2"),
+            words("All is well."),
+            over(&prompt),
+        ]
+    });
+    desk.hides = Hides::From(9);
+    desk.returns_at = Some(12);
+    desk.plays(None);
+    assert_eq!(
+        desk.said(),
+        [
+            "begins",
+            r#"step search: {"title":"is it wet"}"#,
+            &done("s1"),
+            "call post: {}",
+            "had 9-01",
+            HAS_SEARCHED,
+            &done("s2"),
+            "words: All is well.",
+            "over: EndTurn",
+        ]
+    );
+    assert!(!desk.has_sent("Now the shed"));
+    assert!(!desk.has_sent("is it locked"));
+}
+
+#[test]
+fn a_question_of_an_agent_that_hides_sends_nothing_of_the_step_and_it_hides_after_the_answer() {
+    let mut prompt = Value::Null;
+    let mut desk = gardener(move |line| {
+        if line["method"] == "session/prompt" {
+            prompt = line.clone();
+            return vec![thinks("The roses died."), asks("1", "rm roses.md")];
+        }
+        let says = [thinks("No roses then."), words("I left it."), over(&prompt)];
+        says.into_iter().collect()
+    });
+    desk.hides = Hides::From(0);
+    desk.plays(None);
+    let Some(Op::Asks { question, kept, .. }) = desk.landed.last().cloned() else {
+        panic!("it asks a person: {:?}", desk.landed);
+    };
+    assert_eq!(question.title, "Run a command");
+    assert_eq!(desk.said(), ["begins"]);
+    desk.is_told(false, kept);
+    let said = ["begins", "words: I left it.", "over: EndTurn"];
+    assert_eq!(desk.said(), said);
+    assert!(!desk.has_sent("roses"));
 }

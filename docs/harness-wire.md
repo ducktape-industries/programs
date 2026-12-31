@@ -86,7 +86,11 @@ same, read so:
 - **A `tool_use` runs as its block ends**, as in any answer, and the answer goes on. Its result is handed to the turn
   by the trait's `Returned`: one `UserBlock` of kind `result`, as JSON, in the blobs named there, joined in order. It
   names the call by its `id`. A step the agent takes by itself is a `server_tool_use`, and what came of it a
-  `server_tool_result` whose `sealed` names the step (`tool_use_id`); harness runs neither.
+  `server_tool_result` whose `sealed` names the step (`tool_use_id`); harness runs neither. The step's `input` is an
+  `OwnStep`: `title`, and `hidden` where what the step held stays with whoever does the turn. The `title` then says no
+  more than the kind of step in `name` does.
+- **Words may land with the end.** Whoever does the turn may hold back what the agent writes and say with the `over`
+  what of it was the answer, as for an agent whose notes stay with it.
 - **`under_way` says that the agent goes on without a call**: `{"under_way": {"call": "<id>"}}`, once the agent was told
   that the call is not done yet. harness allows that by the trait's `Returned` with no result, as the call starts, and a
   result that is there soon goes before it. Whoever does the turn may do it unasked where an agent waits no longer. The

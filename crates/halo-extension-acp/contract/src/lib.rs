@@ -116,6 +116,8 @@ pub enum Op {
         session: Option<String>,
         left: Told,
     } = 17,
+    #[tool_op(ends = at_once, description = "Say whether what an agent reads, types and thinks stays on the computer it runs on. While hidden is true each of its steps still shows as it comes, as the kind of step it was (searched, opened something on the web, ran a command), and nothing of what the step held or the agent thought, nor of the notes it writes between steps, is in any op: it never leaves that computer, so nobody can read it on the chain either. Its answer shows whole once it is done instead of as it is written, and a step it asks about first names its kind alone. Its calls of this network's tools and their results are the network's own and show as ever. It holds from the next thing the agent says, in a turn that goes on too, which then stays so to its end. What was said before stays, and nobody can take that back. While nobody said so, all of it shows. Whoever manages the agent.", example = crate::examples::hide_steps)]
+    HideSteps { agent: AccountNumber, hidden: bool } = 18,
 }
 
 #[derive(
@@ -157,6 +159,9 @@ pub enum Query {
     #[tool_query(description = "Whether an open turn is to stop for a message that can't wait for its end, asked where nobody has read the answer it is about to write and no step or call of it runs. has_worked says that it took a step or was told of a call, so to stop here loses nothing but what would come next. For the computer the turn is on, which then has the agent stop, and ends the turn with what it used until then.", example = crate::examples::interrupts)]
     #[ask(Reply::Enough(bool))]
     Interrupts { id: u64, has_worked: bool } = 8,
+    #[tool_query(description = "Whether what an agent reads, types and thinks stays on the computer it runs on (HideSteps), or shows, as it does while nobody said so.", example = crate::examples::hides_steps)]
+    #[ask(Reply::HidesSteps(bool))]
+    HidesSteps { agent: AccountNumber } = 9,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -169,6 +174,7 @@ pub enum Reply {
     Takes(Vec<u64>) = 5,
     Enough(bool) = 6,
     Plans(Vec<Open<Plan>>) = 7,
+    HidesSteps(bool) = 8,
 }
 
 pub struct Contract;

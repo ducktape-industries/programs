@@ -4,6 +4,7 @@
 use abi::open::Open;
 use harness_contract::gathered::{GATHER, calls_of};
 use harness_contract::{Body, Frame, GistPart, GistTold, Moment, Place, Principal, Said, ToolKind};
+use model_wire::OwnStep;
 use serde_json::Value;
 
 use crate::spoken::Words;
@@ -18,6 +19,8 @@ pub(crate) struct Call {
     pub took: Option<String>,
     pub answered: Option<String>,
     pub why: Option<String>,
+    /// What it held stayed on the computer its agent runs on.
+    pub is_hidden: bool,
 }
 
 /// Whose words some are.
@@ -60,6 +63,9 @@ impl Call {
     }
 
     pub(crate) fn line(&self) -> String {
+        if self.is_hidden {
+            return say!(what_it_held_is_hidden).to_owned();
+        }
         let Some(took) = &self.took else {
             return String::new();
         };
@@ -112,7 +118,40 @@ fn call(tool: &str, part: GistPart, took: String, told: &[GistTold]) -> Call {
         took: Some(took),
         answered: None,
         why: None,
+        is_hidden: false,
     }
+}
+
+/// What a step an agent took by itself does, by its kind, where what it held stays on that agent's
+/// computer.
+pub(crate) fn hidden_step(kind: &str, took: &str) -> Option<&'static str> {
+    let own = serde_json::from_str::<OwnStep>(took).ok()?;
+    own.hidden.then(|| match kind {
+        "read" => say!(step_reads),
+        "edit" => say!(step_changes),
+        "delete" => say!(step_deletes),
+        "move" => say!(step_moves),
+        "search" => say!(step_searches),
+        "execute" => say!(step_runs_a_command),
+        "think" => say!(step_thinks),
+        "fetch" => say!(step_opens_a_page),
+        _ => say!(step_of_another_kind),
+    })
+}
+
+fn own_step(id: &str, name: &str, took: &str, told: &[GistTold]) -> Vec<Entry> {
+    let Some(does) = hidden_step(name, took) else {
+        return calls(id, name, took, told);
+    };
+    let part = GistPart {
+        call: id.to_owned(),
+        nth: 0,
+    };
+    vec![Entry::Called(Call {
+        doing: does.to_owned(),
+        is_hidden: true,
+        ..call(name, part, took.to_owned(), told)
+    })]
 }
 
 fn calls(id: &str, tool: &str, took: &str, told: &[GistTold]) -> Vec<Entry> {
@@ -192,8 +231,9 @@ fn turned(said: &[Said], told: &[GistTold]) -> Vec<Entry> {
             | Said::Cited { .. }
             | Said::Thinking { .. }
             | Said::RedactedThinking(_) => {}
-            Said::ToolUse { id, name, input } | Said::ServerToolUse { id, name, input } => {
-                entries.extend(calls(id, name, input, told));
+            Said::ToolUse { id, name, input } => entries.extend(calls(id, name, input, told)),
+            Said::ServerToolUse { id, name, input } => {
+                entries.extend(own_step(id, name, input, told));
             }
             Said::ServerToolResult(answered) => {
                 if let Some(Entry::Called(call)) = entries.last_mut() {
@@ -288,6 +328,7 @@ pub(crate) fn of_a_moment(moment: &Moment) -> Vec<Entry> {
             took: None,
             answered: None,
             why: Some(refused.why.clone()),
+            is_hidden: false,
         })
     });
     let told = moment.told.iter().filter_map(Open::read);

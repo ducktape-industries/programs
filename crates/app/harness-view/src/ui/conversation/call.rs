@@ -123,7 +123,11 @@ impl Made {
         let is_reading = unread.is_none() && shown.back.is_none();
         let to_come =
             is_reading.then(|| placeholders::words(format!("{id}-loading"), theme, ladder));
-        let took = shown.took.as_deref().map(|took| {
+        let stays = call
+            .is_hidden
+            .then(|| quiet(say!(what_it_held_stays_on_its_computer), look));
+        let took = shown.took.as_deref().filter(|_| !call.is_hidden);
+        let took = took.map(|took| {
             let table = Table {
                 key: format!("{id}-sent"),
                 label: say!(sent),
@@ -157,6 +161,7 @@ impl Made {
                 .flex_col()
                 .gap(space::XS)
                 .children(took)
+                .children(stays)
                 .children(back)
                 .children(in_parts)
                 .children(to_come)

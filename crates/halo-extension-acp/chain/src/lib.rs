@@ -3,11 +3,13 @@
 //! the computer the agent stays on, the first that took one of its talks. It waits there while that is off
 //! (`turns`). The command keeps each talk itself; here stands which session is whose. What the command asks
 //! before a step goes to that same person through approvals (`questions`), unless they allowed all of it at
-//! once. How much of that person's plan is used their computer says once an answer is over (`plans`). What is
-//! true of one coding agent alone, a program of its own says (`adapters`), which the agent's settings name.
+//! once. What an agent read and thought stays on its computer where they chose that (`hiding`). How much of
+//! that person's plan is used their computer says once an answer is over (`plans`). What is true of one
+//! coding agent alone, a program of its own says (`adapters`), which the agent's settings name.
 mod adapters;
 mod by_trait;
 mod commands;
+mod hiding;
 mod plans;
 mod questions;
 #[cfg(test)]
@@ -27,6 +29,7 @@ pub use adapters::{FAMILY, chosen_rows};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use commands::{Fits, fits};
 pub use contract::*;
+pub use hiding::HIDDEN;
 pub use plans::{LastRead, PLANS, Said};
 use store::{Map, Set};
 pub use turns::{begins, event};
@@ -112,6 +115,7 @@ const ASKED_FOR: Map<(Vec<u8>, String), AskedFor> = Map::new("asked-for/");
 const OWN: &[Table] = &[
     adapters::CHOSEN.table(),
     questions::ALLOWED.table(),
+    HIDDEN.table(),
     SESSIONS.table(),
     HOMES.table(),
     TURNS.table(),
@@ -214,6 +218,7 @@ impl Program for Acp {
                 let plans = plans::of(ctx, &commands::stands(ctx, agent, &provider, None)?)?;
                 Ok(Reply::Plans(plans.iter().map(Open::of).collect()))
             }
+            Query::HidesSteps { agent } => Ok(Reply::HidesSteps(hiding::hides(ctx, agent))),
         }
     }
 }
@@ -254,6 +259,7 @@ impl Awaiting for Acp {
                 session,
                 left,
             } => plans::read(&ctx, command, session, left),
+            Op::HideSteps { agent, hidden } => hiding::hide(&ctx, agent, hidden),
         }
     }
 }
@@ -337,6 +343,13 @@ pub fn describe(op: &Op) -> describe::Description {
             "A computer says how much of a coding agent's plan is used",
             vec![field("command", Value::text(command))],
         ),
+        Op::HideSteps { agent, hidden } => {
+            let title = match hidden {
+                true => "Keep what an agent reads and thinks on the computer it runs on",
+                false => "Show what an agent reads and thinks to everybody here",
+            };
+            (title, vec![field("agent", Value::Account(*agent))])
+        }
     };
     describe::Description {
         title: title.to_owned(),
