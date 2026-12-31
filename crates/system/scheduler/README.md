@@ -54,7 +54,8 @@ scheduler keeps the runs programs book (`Book { when, target, payload, told }`) 
 (`When::Height`), for a moment of the block clock (`Time`, ms since the epoch, run in the first block
 at or past it) or for the end of the block they ask in (`ThisBlock`, below), each answered with
 the entry id, and those that wait for their turn (`InTurn`, below), which have none. `Schedule`, `ScheduleAt`,
-`ScheduleTold` and `ScheduleInTurn` are what code built before `Book` sends, each one case of it. Only the program
+`ScheduleTold` and `ScheduleInTurn` are what code built before `Book` sends, each one case of it. Code that sends `Book` comes in together
+with a scheduler that reads it, so `upgraded` says that this one needs `Version::AsOne`. Only the program
 that scheduled an entry cancels it, and only before it runs. A length a person feels, such as how long a ring lasts, is a moment: how many
 blocks it takes is each network's own. The kernel asks what is due (`Due`) at the end of each
 block, runs each entry as the program that scheduled it (`Cause::Scheduled`) and hands back

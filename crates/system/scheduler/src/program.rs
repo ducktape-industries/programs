@@ -40,7 +40,7 @@ impl Program for Scheduler {
     }
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
-        let ctx = upgrade.may_wait();
+        let ctx = upgrade.lands_as_one();
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
         moves::land(ctx, &[], &Op::CarryOn, crate::upgrade::carry_on)
     }

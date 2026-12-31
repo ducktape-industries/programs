@@ -61,6 +61,10 @@ know. The refusal would undo the upgrade, and every change that needs it would e
   height 0 it runs the work at once, since a founding has nothing older beside it.
 - `after_landing` keeps the work unstarted while any change is due and has not landed yet.
 
+Either booking goes to the scheduler that runs right then, which may itself wait in the same round, and an
+older one can't read how new code books. So the scheduler here says that it needs `Version::AsOne`
+(`Upgrade::lands_as_one`), and what books with it waits for those rules too.
+
 `carry_on` moves no page while a change is due and has not landed yet, by any rules: the programs role may
 itself have landed in the middle of such a round, and a page refused there would stop its walk.
 

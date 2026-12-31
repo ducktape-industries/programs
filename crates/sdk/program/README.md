@@ -106,7 +106,8 @@ The `protocol` crate writes the entry.
 `since` is the protocol version a program's code runs since. The SDK makes every
 host call through `ask!`, which marks the code with the version `abi::began`
 gives its op, and the linker drops the mark with the call. An `upgraded` that
-cannot wait is marked the same way, by `Upgrade::ctx`. `pack` refuses code
+cannot wait, or that lands only together with what it needs, is marked the same way, by `Upgrade::ctx`
+and `Upgrade::lands_as_one`. `pack` refuses code
 that kept no mark, and writes the newest as the `ducktape.since` section
 (`SECTION`, a borsh `u64`), left out where every version runs the code. The
 programs program refuses to schedule the code on a network whose voted version
@@ -222,12 +223,18 @@ another program goes through `moves::land`, which waits there until those progra
 the landing block keeps the old code and everything it kept: refuse
 only where the new code cannot run at all.
 
-`Upgrade` hands out the context in two ways, and `Upgrade::from` is the code that ran before:
+`Upgrade` hands out the context in three ways, and `Upgrade::from` is the code that ran before:
 
 - `ctx` marks the code as needing `Version::Upgraded`, so a network that runs an older version refuses
   to schedule it and says why. A program takes it where its new code is wrong until `upgraded` has
   run: it registers itself there, or it cannot find what its older rows hold until they are moved.
   Below that version nobody calls it, and that would last until someone who knows sent the ops.
+- `lands_as_one` marks the code as needing `Version::AsOne`. A program takes it where new code that lands
+  beside it asks it something new as it lands, while it needs new code of theirs itself. Below that
+  version such changes land one after another in the order of their names, so the first of them meets
+  older code, is refused, and every change that needs it is refused with it. scheduler takes it, since
+  nearly every program books with it as it lands. release has the validators' people asked for that
+  version, and what needs the scheduler waits with it until it begins.
 - `may_wait` leaves no mark. A program takes it where its new code answers right over the older rows,
   or refuses, saying so, the one thing it cannot do yet. A network on an older version may take that
   code, and its walks start as the version begins.
