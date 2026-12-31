@@ -120,6 +120,7 @@ const PAIRS: &[Pairs] = &[
             "model",
             "ownership",
             "pages",
+            "profile",
             "programs",
             "push",
             "release",

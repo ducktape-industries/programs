@@ -1,5 +1,5 @@
 //! Writes what the founding offers, read from the pack: `FOUNDED` from founding.toml and
-//! catalog.toml, and `RECOMMENDED` from the anchors file FOUNDING_ANCHORS names.
+//! catalog.toml, and `RECOMMENDED` and `PUBLIC_LINKS` from the anchors file FOUNDING_ANCHORS names.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -51,17 +51,20 @@ fn founded(out: &mut String) {
 }
 
 fn bytes(hex: &str) -> Vec<u8> {
-    let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).expect("a network id is hex");
+    let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).expect("ids and keys are hex");
     (0..hex.len()).step_by(2).map(byte).collect()
 }
 
-fn recommended(out: &mut String) {
+fn anchors() -> toml::Table {
     println!("cargo::rerun-if-env-changed=FOUNDING_ANCHORS");
-    let anchors = match std::env::var("FOUNDING_ANCHORS") {
+    match std::env::var("FOUNDING_ANCHORS") {
         Ok(file) if !file.is_empty() => table(&file),
         _ => toml::Table::new(),
-    };
-    let candidates = rows(&anchors, "offered");
+    }
+}
+
+fn recommended(out: &mut String, anchors: &toml::Table) {
+    let candidates = rows(anchors, "offered");
     let mut marked = candidates
         .into_iter()
         .filter(|row| row.contains_key("bootstrap"));
@@ -99,10 +102,32 @@ fn recommended(out: &mut String) {
     .expect("a string takes a write");
 }
 
+fn public_links(out: &mut String, anchors: &toml::Table) {
+    let links = match anchors.get("public_links") {
+        Some(links) => {
+            let named = |key: &str| {
+                let named = links.get(key).and_then(toml::Value::as_str);
+                named.unwrap_or_else(|| panic!("[public_links] names its {key} as text"))
+            };
+            let page = named("page");
+            let through = bytes(named("through"));
+            format!("Some(PublicLinks {{ page: {page:?}, through: {through:?} }})")
+        }
+        None => "None".to_owned(),
+    };
+    writeln!(
+        out,
+        "pub const PUBLIC_LINKS: Option<PublicLinks> = {links};"
+    )
+    .expect("a string takes a write");
+}
+
 fn main() {
     let mut out = String::new();
     founded(&mut out);
-    recommended(&mut out);
+    let anchors = anchors();
+    recommended(&mut out, &anchors);
+    public_links(&mut out, &anchors);
     let dir = std::env::var("OUT_DIR").expect("cargo sets OUT_DIR");
     std::fs::write(Path::new(&dir).join("pack.rs"), out).expect("OUT_DIR takes pack.rs");
     sentences::build();

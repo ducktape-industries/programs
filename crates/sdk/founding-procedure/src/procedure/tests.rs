@@ -21,11 +21,12 @@ use identity_contract as identity;
 use model_contract::sign_in::{Blank, Gives, WayToAdd};
 use model_wire::naming::Naming;
 use ownership_contract as ownership;
+use profile_contract as profile;
 use release_contract as release;
 use valset_contract as valset;
 
 use super::folder::{WORKSPACE, Works};
-use super::pack::Recommended;
+use super::pack::{PublicLinks, Recommended};
 use crate::port::Port;
 use crate::sentences::PACK;
 
@@ -80,6 +81,7 @@ struct Chain {
     policies: Vec<ownership::Policy>,
     groups: Vec<Vec<u64>>,
     owners: Option<u64>,
+    link_page: Option<profile::Entry>,
     halos: Vec<crosspond::Relay>,
     found_through: Vec<Vec<u8>>,
     reached: Vec<([u8; 32], String)>,
@@ -205,6 +207,8 @@ struct Fake {
     /// Whether Acme's way asks where the founder's own server stands.
     asks_where: bool,
     coordinators: Vec<halo::Coordinator>,
+    public_links: Option<PublicLinks>,
+    has_an_older_profile: bool,
     /// From before a network was found by its link.
     has_an_older_halo: bool,
 }
@@ -677,6 +681,24 @@ impl Fake {
                 ownership::Query::Owners => ownership::Reply::Owners(chain.owners),
                 _ => ownership::Reply::Policies(page(chain.policies.clone())),
             }),
+            profile::PROGRAM => abi::encode(&match decoded(query) {
+                profile::Query::Kinds => {
+                    let mut kinds = vec![("bio".to_owned(), profile::Kind::Text)];
+                    if !self.has_an_older_profile {
+                        kinds.push((profile::LINKS.to_owned(), profile::Kind::Text));
+                    }
+                    profile::Reply::Kinds(kinds)
+                }
+                profile::Query::Entries { names } => {
+                    assert!(!self.has_an_older_profile);
+                    assert_eq!(names, [profile::LINKS]);
+                    profile::Reply::Entries(vec![(
+                        profile::LINKS.to_owned(),
+                        chain.link_page.clone(),
+                    )])
+                }
+                other => panic!("unexpected profile query {other:?}"),
+            }),
             "programs" => {
                 let programs_contract::Query::Program(id) = decoded(query) else {
                     panic!("programs is asked another query than Program");
@@ -929,6 +951,20 @@ impl Fake {
                 }
                 other => panic!("unexpected harness op {other:?}"),
             },
+            profile::PROGRAM => {
+                let profile::Op::Set { name, value } = decoded(op) else {
+                    panic!("the founder only sets the page for public links");
+                };
+                assert_eq!(name, profile::LINKS);
+                let group = chain.owners.expect("the vote names the owners first");
+                assert_eq!(chain.groups[group as usize - 1], [FOUNDER_ACCOUNT]);
+                chain.link_page = Some(profile::Entry {
+                    value,
+                    set_by: FOUNDER_ACCOUNT,
+                    height: HEIGHT,
+                });
+                Vec::new()
+            }
             "ownership" => match decoded::<ownership::Op>(op) {
                 ownership::Op::Create { name, write } => {
                     let id = 30 + chain.policies.len() as u64;
@@ -1196,7 +1232,9 @@ fn recommending(
     start: Opened,
 ) -> Result<(), String> {
     let speech = PACK.speech(&[fake.language.to_owned()]);
-    let founding = || futures::executor::block_on(super::founding(fake, start, recommended));
+    let founding = || {
+        futures::executor::block_on(super::founding(fake, start, recommended, fake.public_links))
+    };
     speech.saying(founding).map_err(|stop| match stop {
         super::Stop::Failed(why) | super::Stop::Recover(why) => why,
     })
@@ -1463,12 +1501,12 @@ fn resume(action: Action) -> Opened {
 
 #[test]
 fn what_no_answer_separates_is_one_frame() {
-    let fake = Fake::default();
+    let fake = by_link::with_page();
     run(&fake, new()).unwrap();
     let asked = [
         "the voting agent, whose number the node's consent names",
         "the founder's claim to the node, from which on it tells what it can do",
-        "the vote, what each app may do, the halo programs, the links and the network's owners",
+        "the vote, apps, halo programs, network link, owners and page for public links",
         "the model pool's usage",
         "the provider's models",
         "the agents' workspace on this node",

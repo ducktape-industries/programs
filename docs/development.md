@@ -513,6 +513,22 @@ to the new one's people and agents, whose answers its founder pays for, so that 
 (crosspond `Decide`). Where halo lists coordinators once the network is made (whoever releases the pack
 names them, never this repository), the founder's votes have it found by its network link through each of them
 (halo `OpenByLink`), and the founding tells them that too; with none listed, no server knows of the network.
+
+The same file can recommend the web page that opens links to a single page or file (profile's README,
+`## Say which web page opens this network's links`), whether or not it recommends a network:
+
+```toml
+[public_links]
+page = "https://links.example.org"
+through = "<the public key of a coordinator that page reaches networks by>"
+```
+
+That page sees the password in every link it opens, so name one only if you trust whoever keeps it. The founder sets it
+as `links` in the network's profile, in the same frame as the vote that names the network's first owners and only where
+that network is found by its link through the coordinator `through` names: the page could not reach any other. It is
+set once. A page an owner clears or replaces stays so, whatever update comes, and a network that already runs is never
+given one.
+
 `programs.params`
 names the namespaces the founder's key holds from genesis. A network is founded from one built at a commit on forge
 `main`; core's `docs/found-a-network.md` walks a founding through every step.

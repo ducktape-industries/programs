@@ -39,8 +39,10 @@ from the screen that says so, straight to whoever makes the app, and needs no po
 
 Somebody here shows one page or file to a person with no account by a link (identity's guide,
 `## Show one thing to somebody with no account`), and a web page has to open it: it reads the link, asks this network and
-draws what it is answered. Which page that is, the network says itself, since the page sees the password in every link it
-opens:
+draws what it is answered. That page sees the password in every link it opens, so a network trusts whoever keeps it with
+all it shows outside. `{"entries": {"names": ["links"]}}` answers which page that is here, or null. A new network starts
+with the page its founding pack recommends, where the pack names one that can find the network, and an owner sets the
+first one or another:
 
 ```json
 {"set": {"name": "links", "value": {"text": "https://link.ducktape.industries"}}}
@@ -51,8 +53,10 @@ guide, `### Reach it from outside`, step 2), with nothing to ask of anybody: the
 network runs on, and so whoever opens a link can see its internet address. Where the network has a web address, whoever
 keeps the page can list it, and its links are asked for there instead. A network one of whose computers is registered at
 a web address has to be listed, since its computers answer no browser: nobody is to learn there where they are. Or run a
-page of your own: anybody may, and it begins with identity's query `Opens`. Until this stands nobody here is offered a
-link in the app. Changing it changes the links copied from then on, and those already sent go on leading where they did.
+page of your own: anybody may, and it begins with identity's query `Opens`.
+
+`{"clear": {"name": "links"}}` takes the page away, and while none stands the app offers nobody here a link. Links already
+sent go on leading where they did, whatever stands here since: whoever wants one to stop ends it on the page or the file.
 
 ## Say where people here get Ducktape
 

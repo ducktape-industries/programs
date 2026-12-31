@@ -28,7 +28,7 @@ use crate::drive::{Driven, Stop};
 use crate::port::{Port, Refused};
 use first_day::Day;
 use folder::{WORKSPACE, Works};
-use pack::Recommended;
+use pack::{PublicLinks, Recommended};
 use placing::Placing;
 
 const CHAT: &str = chat_contract::PROGRAM;
@@ -219,7 +219,8 @@ impl<'a, P: Port> Stages<'a, P> {
 pub async fn found(port: Driven, opened: Opened) -> Result<(), Stop> {
     let founds = |program: &&str| pack::FOUNDED.contains(program);
     let takes_updates = [CROSSPOND, EGRESS, RELEASE].iter().all(founds);
-    founding(&port, opened, pack::RECOMMENDED.filter(|_| takes_updates)).await
+    let recommended = pack::RECOMMENDED.filter(|_| takes_updates);
+    founding(&port, opened, recommended, pack::PUBLIC_LINKS).await
 }
 
 struct Runs {
@@ -306,6 +307,7 @@ pub(crate) async fn founding(
     port: &impl Port,
     opened: Opened,
     recommended: Option<Recommended>,
+    public_links: Option<PublicLinks>,
 ) -> Result<(), Stop> {
     let Opened { named, created } = opened;
     let mut stages = Stages::new(port, &named);
@@ -384,7 +386,15 @@ pub(crate) async fn founding(
     let updates_from = updates_from.map(|linked| linked.name);
     stages.says_what_is_on(updates_from, &runs.found_through);
     let runs_there = (&runs, &placing);
-    let started = network::start(port, &genesis.halo, number, voter, runs_there, recommended);
+    let started = network::start(
+        port,
+        &genesis.halo,
+        number,
+        voter,
+        runs_there,
+        recommended,
+        public_links,
+    );
     let starting = doing(
         say!(starting_what_the_network_runs_on),
         say!(network_not_running_yet),

@@ -237,8 +237,9 @@ wasm-modules: wasm-programs wasm-schemas wasm-views
 ## wrote into its fresh directory. The
 ## archive is the same bytes each time the same modules are packed at the
 ## same commit (names sorted, owner 0, each file dated at the commit), so a
-## second publish of it finds it unchanged. ANCHORS=FILE names the networks whoever publishes
-## the pack recommends (docs/development.md); with none, a network founded from it is told of nobody.
+## second publish of it finds it unchanged. ANCHORS=FILE names the networks and the page for public
+## links whoever publishes the pack recommends (docs/development.md); with none, a network founded from
+## it is told of nobody.
 export FOUNDING_ANCHORS := $(if $(ANCHORS),$(abspath $(ANCHORS)))
 wasm-founding: wasm-modules packers-built
 	@rm -rf $(WASM_OUT)/founding $(WASM_OUT)/founding.tar.gz $(WASM_OUT)/packed $(WASM_OUT)/config

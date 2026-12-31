@@ -9,7 +9,7 @@ use identity_contract::{self as identity, PageRequest};
 use valset_contract::{self as valset, web};
 
 use super::call::{self, Batch};
-use super::pack::Recommended;
+use super::pack::{PublicLinks, Recommended};
 use super::placing::Placing;
 use super::{Runs, by_link, owners, updates};
 use crate::port::{Port, Refused};
@@ -122,6 +122,7 @@ pub async fn start(
     voter: Option<identity::Op>,
     (runs, placing): (&Runs, &Placing),
     recommended: Option<Recommended>,
+    public_links: Option<PublicLinks>,
 ) -> Result<(), Refused> {
     let mut batch = Batch::default();
     let is_new = voter.is_some();
@@ -140,7 +141,12 @@ pub async fn start(
         votes.extend(updates::from(port, founder, recommended, &mut batch).await?);
     }
     if runs.ownership {
-        votes.extend(owners::name(port, founder, &mut batch).await?);
+        let naming = owners::name(port, founder, &mut batch).await?;
+        let first_owners = is_new && naming.is_some();
+        votes.extend(naming);
+        if first_owners {
+            by_link::set_page(port, public_links, &runs.found_through, &mut batch).await?;
+        }
     }
     let outputs = batch.send(port).await?;
     passed(port, &outputs, votes).await

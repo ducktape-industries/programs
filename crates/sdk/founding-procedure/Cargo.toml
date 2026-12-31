@@ -37,6 +37,7 @@ model-wire = { path = "../../lib/model-wire" }
 notifications-contract = { path = "../../app/attribution/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 pages-contract = { path = "../../app/pages/contract" }
+profile-contract = { path = "../../app/profile/contract" }
 program = { path = "../program" }
 programs-contract = { path = "../../system/programs/contract" }
 push-contract = { path = "../../app/push/contract" }

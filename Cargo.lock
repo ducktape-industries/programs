@@ -5793,6 +5793,7 @@ dependencies = [
  "notifications-contract",
  "ownership-contract",
  "pages-contract",
+ "profile-contract",
  "program",
  "programs-contract",
  "push-contract",
