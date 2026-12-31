@@ -210,11 +210,11 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   (`Pages  Title  Specs / Workspace`): a folder by its name, an entry as Workspace calls it (below)
   and an app itself by the rail's name for it. A trail is handed once every name in it is read,
   and one of an item on Desk before any pane shows it, so a pane that turns to it changes its folders and its title at once. The view reads them, by the `hierarchy` trait's `Located`, for
-  every item Desk or a pane shows, in one live read. A Desk row is too narrow for the whole trail, so it draws only the nearest folder's name, muted,
-  ahead of the title. Where the two do not fit, the shorter of them keeps its width up to half the row
-  and the other is cut, so a folder with a long name leaves the title to read, and a long title its
-  folder. An Ungrouped item, or one
-  filed at the top, shows its title alone. A host before it refuses it `unknown_request`, and its
+  every item Desk or a pane shows, in one live read. On a computer Desk draws only the nearest
+  folder, muted in the secondary size, ahead of the title. Where the two do not fit side by side,
+  the title starts below the folder, so each has the full width between the icon and the marks at
+  the end of the row. Each name takes one line except that in large letters the title can run
+  on. An Ungrouped item, or one filed at the top, shows its title alone. A host before it refuses it `unknown_request`, and its
   strips show titles alone.
 - `slot.creatables` (level 57): what the app's views make, a row per label their manifest's
   `creates` line names (chat's Chat, pages' Page, task's Task). A host before level 57 refuses
@@ -677,9 +677,14 @@ The sensor that tells a row's place stands around the row, so a drag lands by wh
 rest and a slide tells the view nothing. With no rows it is not drawn, save
 for its head and Tidy's line while a tidy that ended is not heard or can be taken back, and save while
 rows are on their way to it by themselves (`coming.rs`, `desk_is_coming`): then shapes stand under its
-head in the room they will take, so Workspace is where it will be from the first drawing. That room is
-as many lines as Desk held last on this device (`shape/stood`), or all it may take where none was kept.
-It is kept once Desk holds all it will (`desk_is_all_there`), and never before the session names an
+head, one for each entry last shown on this device (`shape/stood`), or as many as it may take where
+none was kept. On a computer a shape, a group head and an item have the same least height, including
+the gap at a group break. At large type in a narrow column the buttons stand on their own line below,
+still on the right. A title or group name can then take more lines than a shape holds, and the list
+scrolls through them. Even a title that runs on has one folder line's room, half above and half below
+until the folder comes. So reading the folders moves neither the buttons nor Workspace.
+The count is kept once Desk holds
+all it will (`desk_is_all_there`), and never before the session names an
 account: a Desk nobody was asked about yet is not an empty one.
 Beside that number stands the folder each row named, so a row names its folder as it comes. Nothing
 under Now is drawn before the store has told the sidebar's shape, so all the store keeps is asked for at once,
@@ -976,7 +981,7 @@ app's dock.
   neither a row nor Ungrouped it says `Nothing here`. A long press on an app opens its menu on a sheet at
   any time.
 - What an app says of itself stands in its row on Desk too, where a row of a thing in a program says the program,
-  and App where it says nothing. A computer's row there is one line and shows none, so it asks for none.
+  and App where it says nothing. A computer's row there shows none, so it asks for none.
 - An op the network refused is said on every place until there was time to read it, and a tap takes it away at once.
 - A long press on a row, a line or an app opens on a sheet what a right click opens in a menu
   (`shows_its_menu` in `rows.rs`): the app tells it as an aux click and never as a click.

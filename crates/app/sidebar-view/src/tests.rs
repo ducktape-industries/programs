@@ -1432,7 +1432,10 @@ fn pressing_the_line_under_desk_and_dragging_sets_the_same_height_past_half() {
     cx.simulate_bounds("sidebar-desk-drawn", (0., 0.), (300., 300.));
     cx.simulate_bounds("sidebar-desk-head-drawn", (0., 8.), (300., 28.));
     cx.simulate_bounds("sidebar-modes-drawn", (0., 308.), (300., 40.));
-    let row = f32::from(view::design::POINTER.row.to_pixels(cx.rem_size()));
+    let ladder = view::design::POINTER;
+    let entry = crate::resources::desk_entry(&ladder);
+    let least = view::Rems(view::design::space::SM.0 + ladder.row.0 + entry.0);
+    let row = f32::from(entry.to_pixels(cx.rem_size()));
     let height = |cx: &TestAppContext| cx.style("sidebar-desk-group").size.height;
     let hold = |cx: &TestAppContext| match cx.find("sidebar-desk-edge") {
         Some(view::wire::Node::ResizeHandle { hold, .. }) => *hold,
@@ -1457,11 +1460,7 @@ fn pressing_the_line_under_desk_and_dragging_sets_the_same_height_past_half() {
             group.flex_shrink,
             group.min_size.height
         ),
-        (
-            None,
-            Some(crate::DESK_YIELDS),
-            Some(view::Rems(view::design::POINTER.row.0 * crate::DESK_LEAST).into())
-        ),
+        (None, Some(crate::DESK_YIELDS), Some(least.into())),
         "a set height has no half cap and gives way to a shorter column, down to its head and a row"
     );
     assert_eq!(
@@ -2127,11 +2126,6 @@ fn desk_rows_name_their_nearest_folder_whole_and_the_panes_strips_the_whole_trai
     assert!(
         !drawn.contains("Harbor"),
         "nor the entry the item sits under: {drawn}"
-    );
-    assert_eq!(
-        cx.style(&notes_place).flex_shrink,
-        Some(0.),
-        "the shorter of the two, here the folder, keeps its width and the title gives way"
     );
     let general_place = format!("place-{}", open_key("chat", "general"));
     assert!(

@@ -306,7 +306,15 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
                     });
                 item_row(id.clone(), wears, active, depth, ladder, theme)
                     .aria_expanded(*unfolded)
-                    .child(face(body, &id, icon, None, title, wears, ladder, theme))
+                    .child(face(
+                        body,
+                        &id,
+                        icon,
+                        Name::Item(title),
+                        wears,
+                        ladder,
+                        theme,
+                    ))
                     .child(fold)
             }
             false => {
@@ -441,7 +449,14 @@ fn folder(
     theme: &Theme,
 ) -> Stateful<Div> {
     let row = design::sidebar_folder(id.clone(), active, depth, ladder, theme);
-    let named = design::sidebar_folder_name(name.to_owned(), ladder.touch, ladder, theme);
+    let group = gear.is_some() & !ladder.touch;
+    let named = design::sidebar_folder_name(name.to_owned(), ladder.touch, ladder, theme).when(
+        group & ladder.narrow,
+        |name| {
+            name.flex_basis(relative(1.))
+                .text_type(ladder.secondary.on_line(FOLDER_LINE))
+        },
+    );
     let row = match ladder.touch {
         true => {
             let glyph = design::icon("folder", ladder.icon_row);
@@ -458,9 +473,10 @@ fn folder(
         false => row.child(named),
     };
     let fold = design::sidebar_fold(format!("{id}-fold"), unfolded, ladder, theme);
+    let buttons = ends().when(group, Styled::ml_auto);
     row.aria_expanded(unfolded)
         .children(mark)
-        .child(ends().children(gear).child(fold))
+        .child(buttons.children(gear).child(fold))
 }
 
 fn gear(id: &str, name: &str, ladder: &Ladder, theme: &Theme, raise: &Raise) -> Stateful<Div> {
@@ -518,7 +534,7 @@ fn item(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let body = face(opens(id), id, icon, None, title, wears, ladder, theme);
+    let body = face(opens(id), id, icon, Name::Item(title), wears, ladder, theme);
     item_row(id.to_owned(), wears, active, depth, ladder, theme).child(body)
 }
 
@@ -542,25 +558,29 @@ pub(crate) fn item_row(
     indented(row, depth)
 }
 
-#[allow(clippy::too_many_arguments)]
+pub(crate) enum Name<'a> {
+    Item(Option<&'a str>),
+    Desk {
+        folder: Option<&'a str>,
+        title: &'a str,
+    },
+}
+
 pub(crate) fn face<E: ParentElement>(
     into: E,
     key: &str,
     icon: &Option<String>,
-    place: Option<&str>,
-    title: Option<&str>,
+    name: Name<'_>,
     wears: Wears,
     ladder: &Ladder,
     theme: &Theme,
 ) -> E {
     let strong = wears.front | wears.unread;
-    let into = match place {
-        None => titled(into, icon, title, strong, ladder, theme),
-        Some(folder) => {
-            let into = iconed(into, icon, strong, ladder, theme);
-            into.child(in_a_folder(folder, key, title, strong, ladder, theme))
-        }
+    let words = match name {
+        Name::Item(title) => named(title, strong, ladder, theme).flex_1(),
+        Name::Desk { folder, title } => desk_name(folder, key, title, strong, ladder, theme),
     };
+    let into = iconed(into, icon, strong, ladder, theme).child(words);
     match wears.unread {
         true => {
             let dot = SharedString::from(format!("unread-{key}"));
@@ -568,18 +588,6 @@ pub(crate) fn face<E: ParentElement>(
         }
         false => into,
     }
-}
-
-pub(crate) fn titled<E: ParentElement>(
-    into: E,
-    icon: &Option<String>,
-    title: Option<&str>,
-    strong: bool,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> E {
-    let named = named(title, strong, ladder, theme);
-    iconed(into, icon, strong, ladder, theme).child(named.flex_1())
 }
 
 fn iconed<E: ParentElement>(
@@ -609,22 +617,47 @@ fn named(title: Option<&str>, strong: bool, ladder: &Ladder, theme: &Theme) -> D
     named.min_w_0()
 }
 
-const HALF: f32 = 0.5;
+const FOLDER_LINE: Rems = design::rem(14.);
+const TITLE_LINE: Rems = design::rem(16.);
+pub(crate) const DESK_NAMES: Rems = Rems(FOLDER_LINE.0 + TITLE_LINE.0);
 
-/// A title after the folder it is in. The shorter of the two is whole up to half the room and the
-/// other takes what that leaves, so both are read however long either is, and both are whole wherever
-/// the two fit.
-fn in_a_folder(
-    folder: &str,
+pub(crate) fn desk_entry(ladder: &Ladder) -> Rems {
+    let words = Rems(DESK_NAMES.0 + design::space::HAIR.0);
+    match ladder.narrow {
+        true => Rems(words.0 + design::space::XS.0 + ladder.hit.0),
+        false => words,
+    }
+}
+
+pub(crate) fn desk_frame(row: Stateful<Div>, gap: bool, ladder: &Ladder) -> Stateful<Div> {
+    let height = desk_entry(ladder);
+    match gap {
+        false => row.min_h(height),
+        true => row
+            .mt(design::space::HAIR)
+            .min_h(Rems(height.0 - design::space::HAIR.0)),
+    }
+}
+
+fn desk_name(
+    folder: Option<&str>,
     key: &str,
-    title: Option<&str>,
+    title: &str,
     strong: bool,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
+    let named = named(Some(title), strong, ladder, theme)
+        .min_h(TITLE_LINE)
+        .text_type(ladder.body.on_line(TITLE_LINE));
+    let Some(folder) = folder else {
+        return named.flex_1().my(Rems(FOLDER_LINE.0 / 2.));
+    };
     let words = |words: String| {
         design::sidebar_title(words, false, ladder, theme)
-            .text_type(ladder.body)
+            .truncate()
+            .min_h(FOLDER_LINE)
+            .text_type(ladder.secondary.on_line(FOLDER_LINE))
             .text_color(theme.muted)
     };
     let place = div()
@@ -634,23 +667,15 @@ fn in_a_folder(
         .gap_x(design::space::XXS)
         .child(words(folder.to_owned()).min_w_0())
         .child(words("/".to_owned()).flex_none());
-    let named = named(title, strong, ladder, theme);
-    let room = design::wraps(div().flex_1().min_w_0().flex(), ladder)
+    div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_wrap()
         .items_center()
-        .gap_x(design::space::XS);
-    if ladder.narrow {
-        return room.child(place.flex_none().max_w_full()).child(named);
-    }
-    let folder_is_shorter =
-        title.is_none_or(|title| design::at_most_wide(folder) <= design::at_most_wide(title));
-    match folder_is_shorter {
-        true => room
-            .child(place.flex_none().max_w(relative(HALF)))
-            .child(named),
-        false => room
-            .child(place)
-            .child(named.flex_none().max_w(relative(HALF))),
-    }
+        .gap_x(design::space::XS)
+        .child(place.flex_none().max_w_full())
+        .child(named.flex_none().max_w_full())
 }
 
 pub(crate) fn goes_once_read(
