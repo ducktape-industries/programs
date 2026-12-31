@@ -40,7 +40,7 @@ pub(super) fn in_town(
         (None, Query::DoneFor { .. }) => Ok(Reply::DoneFor(page(Vec::new()))),
         (None, Query::RecoveryKeys { .. }) => Ok(Reply::RecoveryKeys(page(Vec::new()))),
         (None, Query::AgreedAhead { .. }) => Ok(Reply::AgreedAhead(None)),
-        (None, Query::Invites { .. }) => Ok(Reply::Invites(page(Vec::new()))),
+        (None, Query::UnusedInvites { .. }) => Ok(Reply::UnusedInvites(page(Vec::new()).into())),
         (None, Query::ActsAs { .. }) => Ok(Reply::MayActFor(Vec::new())),
         (None, asked) => of_everyone(asked),
     }
@@ -56,7 +56,7 @@ pub(super) fn shown_to(
     respond(&mut cx);
     let host = cx.host();
     host.handle::<Query<Identity>>(in_town(|_| None));
-    host.handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
+    host.handle::<Submit<Identity>>(|op| Ok(view::testing::applied(invites::kept(&op))));
     invites::makes(&cx, invites::LINK);
     meeting::names(&cx, vec![meeting::server(meeting::RELAY)]);
     prepares(&cx);

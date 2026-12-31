@@ -42,6 +42,12 @@ pub(super) fn row(id: String, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     }
 }
 
+/// A moment as the reader's day reads it: its clock alone where it is of today.
+pub(super) fn moment(time: u64, cx: &App) -> String {
+    let read = cx.timed(move |now| design::moment(time, now));
+    read.unwrap_or_else(|| design::moment(time, 0))
+}
+
 pub(super) fn said(line: String, ladder: &Ladder, theme: &Theme) -> Div {
     div()
         .min_w_0()

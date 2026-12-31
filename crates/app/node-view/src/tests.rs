@@ -154,6 +154,14 @@ fn serve_identity(
         .collect();
     cx.host()
         .handle::<Query<identity_role::Contract>>(move |query| {
+            if let identity_role::Query::NodeInvite { .. } = query {
+                let stands = identity_role::NodeInvite {
+                    owner: 1,
+                    asks: false,
+                };
+                let stands = abi::open::Open::of(&stands);
+                return Ok(identity_role::Reply::NodeInvite(Some(stands)));
+            }
             let answer = identity_role::mock::held(&accounts, &query);
             Ok(answer.unwrap_or_else(|| panic!("unexpected query: {query:?}")))
         });

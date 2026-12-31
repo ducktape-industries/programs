@@ -7,7 +7,7 @@ use crate::entrusted::{ACTS, CARRIED, DONE, DONE_AT, ENTRUSTED, ENTRUSTED_TO};
 use crate::ephemeral::{EPHEMERAL, EPHEMERAL_OF};
 use crate::finding::{AMONG, BY_NAME, LISTED, NAMED, RUN_BY};
 use crate::groups::{COULD_OPEN, LEFT, SHARES};
-use crate::invites::{INVITES_OF, NODE_INVITES};
+use crate::invites::{NODE_INVITES, UNTIL, UNUSED};
 use crate::let_in::LET_IN;
 use crate::line::LINES_MADE;
 use crate::recovery::{KEYS, SEALS};
@@ -48,7 +48,8 @@ const OWN: &[Table] = &[
     SHARES.table(),
     COULD_OPEN.table(),
     LEFT.table(),
-    INVITES_OF.table(),
+    UNTIL.table(),
+    UNUSED.table(),
     EPHEMERAL.table(),
     EPHEMERAL_OF.table(),
     ASKING.table(),

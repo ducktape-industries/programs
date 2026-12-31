@@ -1,10 +1,10 @@
 //! What brings a person or a device in: the invite just made (the host's text, kept on identity until
 //! a device uses it or it is withdrawn), the reader's invites nobody used, and what leads a device
 //! here from elsewhere. It is read while its page is shown.
-use identity_contract::{AccountNumber, Op, ask};
+use identity_contract::{AccountNumber, LONGEST_INVITE_MINUTES, Op, UnusedInvite, ask};
 use store::PageRequest;
 use view::prelude::*;
-use view::{Paged, Task};
+use view::{Ended, Paged, Task};
 
 use crate::approvals::ended;
 use crate::{Members, words};
@@ -17,14 +17,45 @@ impl meeting_view::Meets for Members {
     }
 }
 
-/// The account the page is shown to; the invite just made; those that account made that still stand on
-/// identity, each withdrawn by its key; the one write out, the one withdrawn last, which the read before it
-/// still names, what refused one, and the copy.
+/// How long a new invite works, of what Invites offers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Lasts {
+    Hour,
+    Day,
+    #[default]
+    Longest,
+}
+
+impl Lasts {
+    pub(crate) const ALL: [Lasts; 3] = [Lasts::Hour, Lasts::Day, Lasts::Longest];
+
+    fn minutes(self) -> u32 {
+        match self {
+            Lasts::Hour => 60,
+            Lasts::Day => 24 * 60,
+            Lasts::Longest => LONGEST_INVITE_MINUTES,
+        }
+    }
+
+    pub(crate) fn said(self) -> &'static str {
+        match self {
+            Lasts::Hour => say!(one_hour),
+            Lasts::Day => say!(one_day),
+            Lasts::Longest => say!(three_days),
+        }
+    }
+}
+
+/// The account the page is shown to; how long the next invite will work; the invite just made;
+/// those that account made that still stand on identity, each with its end and withdrawn by its
+/// key; the one write out, the one withdrawn last, which the read before it still names, what
+/// refused one, and the copy.
 #[derive(Default)]
 pub(crate) struct DeviceInviting {
     maker: Option<AccountNumber>,
+    pub(crate) lasts: Lasts,
     pub(crate) made: Option<MadeInvite>,
-    pub(crate) standing: Option<Paged<Vec<u8>, Members>>,
+    pub(crate) standing: Option<Paged<UnusedInvite, Members>>,
     pub(crate) makes_none: bool,
     pub(crate) _asks: Option<Task<()>>,
     pub(crate) out: Option<InviteWrite>,
@@ -83,11 +114,12 @@ impl DeviceInviting {
     }
 }
 
-/// The invite just made: its code where its text is a link, whether it brings in only a device on a
-/// network of its own with a computer of this one, which it then names, and whether identity still
-/// keeps it, which `_stands` hears.
+/// The invite just made: when it ends, its code where its text is a link, whether it brings in only a
+/// device on a network of its own with a computer of this one, which it then names, and whether it was
+/// used, which `_stands` hears: identity says so apart from its having run out.
 pub(crate) struct MadeInvite {
     pub(crate) invite: DeviceInvite,
+    pub(crate) until: u64,
     pub(crate) code: Option<design::Qr>,
     pub(crate) nearby: bool,
     pub(crate) used: bool,
@@ -96,17 +128,26 @@ pub(crate) struct MadeInvite {
 
 /// `stray` is what is said of an invite that says nowhere where a computer is, where no server leads here either: it
 /// would bring nobody in, so none is kept.
-async fn device_invite(host: Host, stray: Option<String>) -> Result<DeviceInvite, String> {
+async fn device_invite(
+    host: Host,
+    lasts: Lasts,
+    stray: Option<String>,
+) -> Result<(DeviceInvite, u64), String> {
     let made = host.ask::<InviteDevice>(()).await;
     let made = made.map_err(|refusal| design::sentence(&refusal))?;
     if let Some(why) = stray.filter(|_| !meeting_view::says_where(&made.text)) {
         return Err(why);
     }
-    let key = made.key.clone();
-    match design::ended(&ended(host, Op::Invite { key }).await) {
-        None => Ok(made),
-        Some(said) => Err(said),
-    }
+    let keep = Op::InviteFor {
+        key: made.key.clone(),
+        minutes: lasts.minutes(),
+    };
+    let ended = ended(host, keep).await;
+    let Ended::Applied(output) = &ended else {
+        return Err(design::ended(&ended).unwrap_or_default());
+    };
+    let until = abi::decode(output).map_err(|fault| fault.sentence)?;
+    Ok((made, until))
 }
 
 impl Members {
@@ -119,6 +160,11 @@ impl Members {
         }
     }
 
+    pub(crate) fn invites_last(&mut self, lasts: Lasts, cx: &mut Context<Self>) {
+        self.device.lasts = lasts;
+        cx.notify();
+    }
+
     pub(crate) fn make_device_invite(&mut self, cx: &mut Context<Self>) {
         if self.device.out.is_some() {
             return;
@@ -126,7 +172,7 @@ impl Members {
         let network = words::network(&self.chain);
         let names_no_server = self.meeting.names_no_server();
         let stray = names_no_server.then(|| meeting_view::ui::says_no_where(network));
-        let making = device_invite(cx.host(), stray);
+        let making = device_invite(cx.host(), self.device.lasts, stray);
         let making = cx.hear(making, |view: &mut Self, made, cx| {
             view.device.out = None;
             match made {
@@ -145,6 +191,7 @@ impl Members {
         });
         self.device = DeviceInviting {
             maker: self.device.maker,
+            lasts: self.device.lasts,
             standing: self.device.standing.take(),
             makes_none: self.device.makes_none,
             _asks: self.device._asks.take(),
@@ -157,10 +204,10 @@ impl Members {
         cx.notify();
     }
 
-    fn made_invite(invite: DeviceInvite, cx: &mut Context<Self>) -> MadeInvite {
+    fn made_invite((invite, until): (DeviceInvite, u64), cx: &mut Context<Self>) -> MadeInvite {
         let key = invite.key.clone();
-        let stands = cx.watch(ask::Invite { key }, |view: &mut Self, maker, cx| {
-            if let (Ok(None), Some(made)) = (maker, view.device.made.as_mut()) {
+        let stands = cx.watch(ask::UnusedInvite { key }, |view: &mut Self, unused, cx| {
+            if let (Ok(None), Some(made)) = (unused, view.device.made.as_mut()) {
                 made.used = true;
                 cx.notify();
             }
@@ -169,6 +216,7 @@ impl Members {
         MadeInvite {
             code: is_link.then(|| design::Qr::of(&invite.text)).flatten(),
             nearby: meeting_view::says_where(&invite.text),
+            until,
             invite,
             used: false,
             _stands: stands,
@@ -205,8 +253,9 @@ impl Members {
                     let page = PageRequest { after, limit: None };
                     let host = reading.host();
                     async move {
-                        let invites = host.query(ask::Invites { maker, page }).await?;
-                        Ok((invites.items, invites.next))
+                        let invites = host.query(ask::UnusedInvites { maker, page }).await?;
+                        let read = invites.items.iter().filter_map(|invite| invite.read());
+                        Ok((read.collect(), invites.next))
                     }
                 },
                 |view: &mut Members| view.device.standing.as_mut(),

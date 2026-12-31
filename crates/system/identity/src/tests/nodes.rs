@@ -9,7 +9,7 @@ use ducklink::{ChainId, Lets, NetworkLink};
 use validators_role::mock::Network;
 use validators_role::protocol::Start;
 
-use super::invites::{INVITE, used_by};
+use super::invites::{INVITE, THREE_DAYS, query_at, used_by};
 use super::*;
 use crate::ComputerInvite;
 
@@ -315,6 +315,30 @@ fn a_computers_invite_gives_the_node_that_proves_it_a_named_account_and_is_used_
     assert_eq!(invite_stands(&store), None);
     let again = node_invited(&OTHER_NODE, "loft", used_by(&OTHER_NODE));
     assert_eq!(refused(&store, &halo, again).code, code::NOT_FOUND);
+}
+
+#[test]
+fn a_computer_shows_its_invite_within_three_days_and_its_owner_may_say_yes_later() {
+    let store = memory();
+    let halo = as_halo(&store);
+    create(&store, ALICE, "Alice");
+    invites_a_node(&store, ALICE);
+    let brought = |time| {
+        let key = INVITE.to_vec();
+        match query_at(&store, time, Query::NodeInvite { key }) {
+            Reply::NodeInvite(made) => made.is_some(),
+            other => panic!("NodeInvite answers whose computer it is, not {other:?}"),
+        }
+    };
+    let until = halo.time + THREE_DAYS;
+    assert_eq!([until - 1, until].map(brought), [true, false]);
+    let later = ::program::Env {
+        time: until + THREE_DAYS,
+        ..halo
+    };
+    let shed = node_invited(&NODE, "shed", used_by(&NODE));
+    run(&store, &later, shed).unwrap();
+    assert_eq!(invite_stands(&store), None);
 }
 
 #[test]

@@ -362,10 +362,11 @@ Who may do what (the acting account is `ctx.sender()`). A key that holds no acco
 | `RegisterProgram { program }` | the system (`Root` origin) alone; a program that has an account keeps it |
 | `Create { name, scheme }` | a key that holds no account; it becomes a user's first key. Refused, `unauthorized`, while the validators role's `Settings` say `QueryPolicy::Closed`: such a network answers its accounts alone, so one anyone may make would let anyone read it all, and `CreateInvited` is the way in |
 | `MakeAgent { name, manager, changes }` | any account that acts; it becomes the manager of a new program account of the `Agent` category, or `manager` does where it names one, with no key and changed as `SetAccount` would. One made for somebody else acts for nobody above it until they said that they want it, as with `SetManager`. Once every key on it is a computer's and no program runs it, it is `Computer` |
-| `Invite { key }` | any account that acts; the invite stands under it and lets a person in |
-| `InviteNode { key, owner }` | any account that acts; the invite stands under it and brings in a computer for `owner`, by default the sender, or for an agent the person above it: `SetComputer` alone uses it up. The computer is the owner's at once where a person made it for themselves by a `key` whose secret they hold, and asks them otherwise |
-| `WithdrawInvite { key }` | the account that made the invite |
-| `CreateInvited` | as `Create`, while the invite it names stands and was made for a person; it uses the invite up |
+| `Invite { key }` | any account that acts; the invite stands under it for 3 days and lets a person in |
+| `InviteFor { key, minutes }` | as `Invite`, for as many minutes as it says: 1 to 4320, which is 3 days |
+| `InviteNode { key, owner }` | any account that acts; the invite stands under it for 3 days and brings in a computer for `owner`, by default the sender, or for an agent the person above it: `SetComputer` alone uses it up. The computer is the owner's at once where a person made it for themselves by a `key` whose secret they hold, and asks them otherwise |
+| `WithdrawInvite { key }` | the account that made the invite, one that ran out too |
+| `CreateInvited` | as `Create`, while the invite it names stands (nobody used it, it did not run out and its maker acts) and was made for a person; it uses the invite up |
 | `AddKeyInvited` | as `AddKey`, while the invite it names stands and was made for a person; it uses the invite up |
 | `AskToJoin { scheme, hello }` | a key that holds no account and reads as none; it asks once at a time |
 | `StopAsking { request }` | the key that asked, while that request stands |

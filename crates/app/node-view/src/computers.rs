@@ -16,7 +16,7 @@ use crate::limits::Entry;
 use crate::whom::{Picking, Whom};
 use crate::{Nodes, Pick};
 
-const FULL_NODE_DAYS: u64 = 7;
+const FULL_NODE_DAYS: u64 = 3;
 
 #[derive(Default)]
 pub(crate) struct Owned {
@@ -51,7 +51,8 @@ pub(crate) struct Named {
 }
 
 /// The line a person pastes on the computer to add. It holds a secret, so it is never kept with the
-/// view's state, and stands until a computer comes, so opening the page again makes no other.
+/// view's state, and stands until a computer comes or it runs out, so opening the page again makes no other
+/// before that.
 #[derive(Default)]
 pub(crate) enum Line {
     #[default]
@@ -71,6 +72,8 @@ pub(crate) enum Line {
         asks: bool,
         /// It brings in only a computer on a network of its own with one of this network.
         nearby: bool,
+        /// The invite in it, by which identity says whether it still brings a computer in.
+        key: Vec<u8>,
         line: String,
         notes: Vec<String>,
         before: Option<Vec<Vec<u8>>>,
@@ -312,6 +315,7 @@ async fn names(host: &Host, keys: &[Vec<u8>]) -> Result<Vec<(Vec<u8>, String)>, 
 /// A line a computer joins by. Where this app can make no invite, as in a browser, the network makes
 /// the whole line: everyone can read that one, so whichever computer runs it asks first.
 struct Invite {
+    key: Vec<u8>,
     line: String,
     asks: bool,
     nearby: bool,
@@ -338,7 +342,12 @@ async fn invite(host: &Host, names_no_server: bool) -> Result<Invite, Unmade> {
         let why = say!(network_answered_with_no_line);
         Unmade::Refused(why.to_owned())
     })?;
-    Ok(Invite { line, asks, nearby })
+    Ok(Invite {
+        key: kept.key,
+        line,
+        asks,
+        nearby,
+    })
 }
 
 async fn kept(host: &Host, key: Option<Vec<u8>>) -> Result<ComputerInvite, String> {
@@ -457,10 +466,35 @@ impl Nodes {
             | Line::Elsewhere { .. }
             | Line::InTheApp => false,
         };
-        if !stands {
-            self.owned.line = Line::Waits { full };
-            meeting_view::read(self, cx);
+        match stands {
+            true => self.asks_whether_the_line_works(cx),
+            false => self.starts_a_line(full, cx),
         }
+    }
+
+    fn starts_a_line(&mut self, full: bool, cx: &mut Context<Self>) {
+        self.owned.line = Line::Waits { full };
+        meeting_view::read(self, cx);
+    }
+
+    /// Nothing says of a line that it runs out, so one that stands from before is asked about, and made
+    /// anew where it brings no computer in any more.
+    fn asks_whether_the_line_works(&mut self, cx: &mut Context<Self>) {
+        let Line::Made { key, .. } = &self.owned.line else {
+            return;
+        };
+        let (key, asked) = (key.clone(), ask::NodeInvite { key: key.clone() });
+        let works = cx.host().query(asked);
+        let works = cx.hear(works, move |view, works, cx| {
+            let stands = match &view.owned.line {
+                Line::Made { full, key: of, .. } if *of == key => Some(*full),
+                _ => None,
+            };
+            if let (Ok(None), Some(full)) = (works, stands) {
+                view.starts_a_line(full, cx);
+            }
+        });
+        works.detach();
     }
 
     pub(crate) fn make_line(&mut self, full: bool, cx: &mut Context<Self>) {
@@ -483,6 +517,7 @@ impl Nodes {
                     full,
                     asks: invite.asks,
                     nearby: invite.nearby,
+                    key: invite.key,
                     line: invite.line,
                     notes,
                     before,

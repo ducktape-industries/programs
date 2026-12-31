@@ -82,7 +82,8 @@ fn add(ctx: &ExecCtx, key: Vec<u8>, opening: Opening) -> Result<(), Error> {
     Ok(())
 }
 
-fn last_first(until: u64) -> u64 {
+/// A time as a key that sorts the later one first, and such a key as its time.
+pub(crate) fn last_first(until: u64) -> u64 {
     u64::MAX - until
 }
 

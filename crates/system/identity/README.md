@@ -125,10 +125,12 @@ everybody reads. Answer "invite Mina" with `duck://example-0a1b2c3d/identity/inv
 the link and its QR code. They find it without you too: press their own name, then Invite someone…, and on a phone in
 Settings.
 
-One invite is for one person, on one device, once. It does not run out, so one that went unused is withdrawn on the same
-screen; `Invites` lists those of an account that were neither used nor withdrawn, and `WithdrawInvite` ends one, signed
-by whoever made it. An invite lets nobody in while its maker is suspended or revoked. Whoever comes in makes an account
-of their own, in no team and in few rooms: seat them in the rooms (chat) and teams (ownership) they need.
+One invite is for one person, on one device, once, and for 3 days at most: whoever makes it can choose less on that
+screen (`InviteFor`). One nobody used ends by itself then, and whoever opens it later is told to ask for a new one, so
+tell Mina until when hers works. `UnusedInvites` lists those of an account that somebody can still come in with, each
+with its end, and `WithdrawInvite` ends one before that, signed by whoever made it: the same screen does it. An invite
+lets nobody in while its maker is suspended or revoked. Whoever comes in makes an account of their own, in no team and
+in few rooms: seat them in the rooms (chat) and teams (ownership) they need.
 
 Nobody who has an account here needs one, and on a network anyone may join nobody does: the network's link,
 `duck://example-0a1b2c3d`, is enough on a device that was here before, and on any device once the network chose to be
@@ -208,7 +210,8 @@ A computer joins to run things for the network or for its owner; a person who on
 Then halo's `NodesOf { owner }` lists it. Nothing runs on it for having come by a line: halo's guide says how its owner
 gives it work. "This network names no
 coordinator" means no line or invite would lead anybody here: valset's guide, `## Opening the network to the public`,
-says how one is named. An unused line is withdrawn as any invite is.
+says how one is named. A line works for 3 days, within which its computer has to run it; the owner may say yes later. An
+unused one is withdrawn as any invite is.
 
 The line downloads Ducktape and runs it, from the site this network says its people get it from. Where people here run
 another Ducktape than the one it brings, an owner names another site: profile's guide,
@@ -445,6 +448,16 @@ leads nobody here yet, it travels in the node's access text instead: the device 
 and its own (`node_seal::reach`), and the node reads the invite through the carrier (`Read::Invite`) and takes the
 device while it stands. `CreateInvited` and `AddKeyInvited` remove it in the
 same op, with the secret's signature over the key that joins (`INVITE_NAMESPACE`, `InviteUse`), so it serves once.
+
+An invite is a word whoever finds it can use, so it ends by itself: `LONGEST_INVITE_MINUTES`, 3 days, after the block
+that kept it, or after the minutes `InviteFor` names. The network decides that and not whoever makes one, so it holds
+for an older app and for a client of somebody's own too, by the block's time and nobody's clock. `invites::maker`
+answers none from the end on, which shuts every way in: the node turns the device down, and `CreateInvited` and
+`AddKeyInvited` are refused. Nothing runs as an invite ends. Its rows stay (`UNTIL`), so that whoever uses it late hears
+that it ran out and whoever shows it can tell that from its having been used (`Query::UnusedInvite`), and `UNUSED` keeps
+each account's by a number that goes down the later one ends, so a listing stops at the first that did. A computer's
+invite has to stand as the computer comes with it (`NodeInvite`, which halo asks then); its owner may be away for days,
+so their yes counts after the end as well. Invites from before they ended have 3 days from the upgrade on.
 
 An invite is its maker's word, so it stands while its maker acts (`invites::maker`). While they are paused, suspended or
 revoked, `Invite`, `NodeInvite` and `Read::Invite` answer none and every use is refused; resumed, their invites stand

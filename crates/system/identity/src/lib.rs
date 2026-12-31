@@ -357,6 +357,13 @@ pub fn describe(op: &Op) -> describe::Description {
             "Invite a device".into(),
             vec![field("invite", Value::Key(key.clone()))],
         ),
+        Op::InviteFor { key, minutes } => (
+            "Invite a device".into(),
+            vec![
+                field("invite", Value::Key(key.clone())),
+                field("minutes", Value::Text(minutes.to_string())),
+            ],
+        ),
         Op::InviteNode { key, owner } => (
             "Invite a computer".into(),
             (key.iter()

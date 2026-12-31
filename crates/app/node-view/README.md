@@ -141,8 +141,10 @@ page's alone: `ducktape invite-computer` makes the same line, and whoever sends 
 their own, as an agent does, is answered a whole one, whose computer then asks its owner here. Where the app
 can make no invite (`invite_unsupported`), as in a browser, the page takes such a line itself, says that its
 computer will ask, and opens the one that does. The line holds the
-invite's secret, so it stays in this view's memory alone: reopened, the page shows the same line, and a
-restart forgets it, though the invite stands among the reader's invites until it is used or withdrawn.
+invite's secret, so it stays in this view's memory alone: reopened, the page shows the same line, or makes another
+where identity says that this one brings in no computer any more (`NodeInvite`), as it does 3 days after the invite was
+made. A restart forgets the line, though the invite stands among the reader's invites until it is used, withdrawn or
+runs out.
 On a network whose halo names no server that leads a computer to it, the line brings one in only from the same
 Wi-Fi or a private network, which the page says beside it, with the way to where one is named below (meeting-view).
 Only an app knows where a computer of the network is, so in a browser the page says there to make the line in one,

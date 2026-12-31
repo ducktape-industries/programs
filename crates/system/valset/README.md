@@ -53,7 +53,7 @@ If it fails, the app says why:
 | the link leads to a different network than the one this phone knows | Other computers keep a network under this link now. Where that is right, since the old computer is gone for good, have somebody here make an invite, which says which computers are the right ones. Where nobody here knows of it, do not go on. |
 | the link could not be looked up | The phone's own connection blocks it, or the coordinator is down. Try mobile data or another Wi-Fi. |
 | new people come in by invite | They have no account on that device. Add the device from another one of theirs, or make them an invite. |
-| the node turned this device down | The invite was used or withdrawn. Make a new one. |
+| the node turned this device down | The invite was used, was withdrawn or ran out: one works for 3 days at most. Make a new one. |
 | no way in opened | They are let in, and neither router lets the direct link through; the coordinator carries nobody who is in. Try another connection. If most of them fail, the app on the network's computer names one UDP port under Settings, Networks, This computer's node: have the person forward it in their router. Or give the network a web address. |
 
 ### Let anyone read it, or anyone join

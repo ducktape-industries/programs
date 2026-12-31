@@ -45,6 +45,7 @@ pub fn counts(op: &Op) -> bool {
         | Op::Block { .. }
         | Op::SetStandIns { .. }
         | Op::Invite { .. }
+        | Op::InviteFor { .. }
         | Op::InviteNode { .. }
         | Op::WithdrawInvite { .. }
         | Op::SetEphemeralKey { .. }

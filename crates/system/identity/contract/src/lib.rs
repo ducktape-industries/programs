@@ -3,6 +3,7 @@
 mod entrusted;
 pub mod examples;
 mod guards;
+mod invites;
 mod older;
 mod removal;
 
@@ -28,6 +29,7 @@ pub use identity_role::{
     asker, by_itself, entrusted_by, ephemeral_proven, had_it_sent, in_person, in_person_or_agreed,
     invite_proven, is_a_passkey, known, name, name_and_number, nobody_signs_for, under, unguarded,
 };
+pub use invites::{LONGEST_INVITE_MINUTES, UnusedInvite};
 pub use older::{Acting, RemovalAgreement};
 use program::{BlobId, Scheme};
 pub use removal::{Removal, agreements_needed_to_remove_a_senior_key, removal};
@@ -469,7 +471,7 @@ pub enum Op {
     NodeAccount { key: Vec<u8>, active: bool },
     #[tool_op(ends = at_once, role = identity_role::Op)]
     Invite { key: Vec<u8> },
-    #[tool_op(ends = at_once, description = "Take an invite back before it is used, by its key: Invites lists those its maker has left. The account that made it alone; for a computer's invite too.", example = examples::withdraw_invite)]
+    #[tool_op(ends = at_once, description = "Take an invite back before it is used or runs out, by its key: UnusedInvites lists those its maker has left. The account that made it alone; for a computer's invite too.", example = examples::withdraw_invite)]
     WithdrawInvite { key: Vec<u8> },
     #[tool_op(ends = at_once, returns = AccountNumber, role = identity_role::Op)]
     CreateInvited {
@@ -666,6 +668,8 @@ pub enum Op {
         key: Vec<u8>,
         opens: Option<Opening>,
     },
+    #[tool_op(ends = at_once, description = "Invite, for a time its maker chose: minutes, from 1 to 4320, which is the 3 days Invite gives, counted from the block this runs in. A person's own device sends it as it sends Invite: they choose on the Invites screen. Returns when the invite ends, in milliseconds since 1970.", returns = u64, example = examples::invite_for)]
+    InviteFor { key: Vec<u8>, minutes: u32 },
 }
 
 #[derive(
@@ -846,7 +850,7 @@ pub enum Query {
     #[tool_query(role = identity_role::Query)]
     Invite { key: Vec<u8> },
     #[ask(Reply::Invites(PageResponse<Vec<u8>>))]
-    #[tool_query(description = "The keys of the invites maker made that were neither used nor withdrawn, a page at a time: what WithdrawInvite takes. They let nobody in while maker is suspended or revoked. A person's own stand under that person's number.", example = examples::invites)]
+    #[tool_query(description = "UnusedInvites with the keys alone, as callers built before it ask it.", example = examples::invites)]
     Invites {
         maker: AccountNumber,
         page: PageRequest,
@@ -1066,6 +1070,15 @@ pub enum Query {
         pairs: Vec<(AccountNumber, AccountNumber)>,
         why: Refusal,
     },
+    #[ask(Reply::UnusedInvites(PageRows<Open<UnusedInvite>>))]
+    #[tool_query(description = "The invites maker made that somebody can still come in with, the one that ends last first, a page at a time: each one's key, which WithdrawInvite takes, and until when it works, in milliseconds since 1970. One that was used, withdrawn or ran out is not among them. They let nobody in while maker is suspended or revoked. A person's own stand under that person's number.", example = examples::unused_invites)]
+    UnusedInvites {
+        maker: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::UnusedInvite(Option<Open<UnusedInvite>>))]
+    #[tool_query(description = "Whether anybody used an invite, by its key: until when it works, in milliseconds since 1970, for as long as nobody did, also once that time is past; null once it was used or withdrawn, and for one never made. Invite says whether it lets somebody in now.", example = examples::unused_invite)]
+    UnusedInvite { key: Vec<u8> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1144,6 +1157,8 @@ pub enum Reply {
     Listed(KnownPage),
     ReadFor(Open<ReadsFor>),
     Refuses(Vec<bool>),
+    UnusedInvites(PageRows<Open<UnusedInvite>>),
+    UnusedInvite(Option<Open<UnusedInvite>>),
 }
 
 /// The identity program as its callers speak to it.
@@ -1259,6 +1274,7 @@ fn op_variants_only_append() {
             "ActAs",
             "SetComputer",
             "SetEphemeralKey",
+            "InviteFor",
         ]
     );
 }
@@ -1358,6 +1374,8 @@ fn query_and_reply_variants_only_append() {
             "ReadFor",
             "DoneBy",
             "Refuses",
+            "UnusedInvites",
+            "UnusedInvite",
         ]
     );
     assert_eq!(
@@ -1432,6 +1450,8 @@ fn query_and_reply_variants_only_append() {
             "Listed",
             "ReadFor",
             "Refuses",
+            "UnusedInvites",
+            "UnusedInvite",
         ]
     );
 }

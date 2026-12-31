@@ -112,10 +112,10 @@ pub enum Op {
         label: Option<String>,
     } = 17,
     /// An invite into this network, under the sender's account.
-    #[tool_op(ends = at_once, description = "From a person's own device, for a person or one more device: keep an invite under your account, by key, the 32-byte Ed25519 public key of a secret that device made. An agent sends none, since whoever holds the secret comes in: somebody who wants to invite does it on their own screen, which makes the link and its QR code. While it stands, a node's halo takes the device that proves the secret. It ends as CreateInvited or AddKeyInvited uses it up, or as it is withdrawn. Any account that acts may.", example = crate::examples::invite)]
+    #[tool_op(ends = at_once, description = "From a person's own device, for a person or one more device: keep an invite under your account, by key, the 32-byte Ed25519 public key of a secret that device made. An agent sends none, since whoever holds the secret comes in: somebody who wants to invite does it on their own screen, which makes the link and its QR code. While it stands, a node's halo takes the device that proves the secret. It ends as CreateInvited or AddKeyInvited uses it up, as it is withdrawn, or by itself 3 days after it was made. Any account that acts may.", example = crate::examples::invite)]
     Invite { key: Vec<u8> } = 29,
     /// `Create`, by an invite it uses up.
-    #[tool_op(ends = at_once, description = "Make a person's account as Create does, by an invite, which it uses up: proof is the invite secret's Ed25519 signature under ducktape:identity:invite over the borsh of InviteUse { network, scheme, the signing key }. Refused where the invite was used, withdrawn or made for a computer. Returns the new account's number.", returns = AccountNumber, example = crate::examples::create_invited)]
+    #[tool_op(ends = at_once, description = "Make a person's account as Create does, by an invite, which it uses up: proof is the invite secret's Ed25519 signature under ducktape:identity:invite over the borsh of InviteUse { network, scheme, the signing key }. Refused where the invite was used, was withdrawn, ran out or was made for a computer. Returns the new account's number.", returns = AccountNumber, example = crate::examples::create_invited)]
     CreateInvited {
         name: String,
         scheme: Scheme,
@@ -165,7 +165,7 @@ pub enum Op {
         blocked: bool,
     } = 40,
     /// An invite for somebody's computer.
-    #[tool_op(ends = at_once, description = "Make an invite that adds a computer. With key null the answer's line is whole, for whoever sits at that computer to paste into its terminal. Everyone can read such a line here, so the computer it brings waits until its owner says yes to it (halo's Claim). With key, the 32-byte Ed25519 public key of a secret made on a person's own device, line is null and join is the command that goes before the text that device writes, which holds that secret: the network's own link, or the node's access text where the link leads nobody here yet; a computer that person adds for themselves this way is theirs at once. Both begin with a script of whoever publishes the Ducktape people use here, which the network's profile names. owner is whose computer it will be: null is yourself, and for an agent the person above it. What an agent makes, or anyone for somebody else, asks that owner whoever made the secret (NodeInvite says which). It stands under your account until one computer uses it, or until it is withdrawn. It lets no person in. Refused where no person stands above you and owner is null, and with key null where the network names no coordinator (halo's Coordinators). Any account that acts may.", returns = ComputerInvite, example = crate::examples::invite_node)]
+    #[tool_op(ends = at_once, description = "Make an invite that adds a computer. With key null the answer's line is whole, for whoever sits at that computer to paste into its terminal. Everyone can read such a line here, so the computer it brings waits until its owner says yes to it (halo's Claim). With key, the 32-byte Ed25519 public key of a secret made on a person's own device, line is null and join is the command that goes before the text that device writes, which holds that secret: the network's own link, or the node's access text where the link leads nobody here yet; a computer that person adds for themselves this way is theirs at once. Both begin with a script of whoever publishes the Ducktape people use here, which the network's profile names. owner is whose computer it will be: null is yourself, and for an agent the person above it. What an agent makes, or anyone for somebody else, asks that owner whoever made the secret (NodeInvite says which). It stands under your account for 3 days, unless one computer uses it or you withdraw it before; the owner of a computer that came with it in time may say yes later. It lets no person in. Refused where no person stands above you and owner is null, and with key null where the network names no coordinator (halo's Coordinators). Any account that acts may.", returns = ComputerInvite, example = crate::examples::invite_node)]
     InviteNode {
         key: Option<Vec<u8>>,
         owner: Option<AccountNumber>,
@@ -262,7 +262,7 @@ pub enum Query {
     } = 17,
     /// Whose invite a key is, while it lets somebody in.
     #[ask(Reply::Number(Option<AccountNumber>))]
-    #[tool_query(description = "Who made the invite a key names, while it stands; null once it was used or withdrawn, was never made, or while its maker is suspended or revoked.", example = crate::examples::invite_of)]
+    #[tool_query(description = "Who made the invite a key names, while it stands; null once it was used, was withdrawn or ran out, for one never made, and while its maker is suspended or revoked.", example = crate::examples::invite_of)]
     Invite { key: Vec<u8> } = 35,
     /// An account's keys that are words on paper.
     #[ask(Reply::RecoveryKeys(PageResponse<RecoveryKey>))]
@@ -285,7 +285,7 @@ pub enum Query {
     AskingAnswers { request: u64, from: u32, limit: u32 } = 46,
     /// Whose computer an invite brings in.
     #[ask(Reply::NodeInvite(Option<Open<NodeInvite>>))]
-    #[tool_query(description = "Whose computer an invite made with InviteNode brings in, and whether that owner is asked before it is theirs. Null for a person's invite, once it was used or withdrawn, and while its maker is suspended or revoked.", example = crate::examples::node_invite)]
+    #[tool_query(description = "Whose computer an invite made with InviteNode brings in, and whether that owner is asked before it is theirs. Null for a person's invite, once it was used, was withdrawn or ran out, and while its maker is suspended or revoked.", example = crate::examples::node_invite)]
     NodeInvite { key: Vec<u8> } = 64,
     /// The keys that open one thing.
     #[ask(Reply::EphemeralKeys(PageRows<Open<ListedKey>>))]

@@ -7,7 +7,7 @@ use view::accounts::{Principal, Read};
 use view::design::{Kind, Ladder, Lead, PickerList, space};
 use view::prelude::*;
 
-use super::lines::{head, refused, row, said};
+use super::lines::{head, moment, refused, row, said};
 use crate::approvals::{ADD, Held, Press};
 use crate::{Members, words};
 
@@ -291,9 +291,7 @@ fn line(
 ) -> AnyElement {
     let name = view.names().spoken(&Principal::Account(act.by));
     let face = view.accounts.faces().of(act.by);
-    let time = act.time;
-    let when = cx.timed(move |now| design::moment(time, now));
-    let when = when.unwrap_or_else(|| design::moment(time, 0));
+    let when = moment(act.time, cx);
     let title = design::row_title(name, ladder, theme);
     let what = said(words::act(&act.op), ladder, theme);
     let when = div()

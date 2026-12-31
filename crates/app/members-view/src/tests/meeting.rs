@@ -37,8 +37,10 @@ pub(super) fn names(cx: &TestAppContext, list: Vec<Coordinator>) {
 fn invites(asked: &identity::Query) -> Option<Result<identity::Reply, Error>> {
     use identity::{Query as Ask, Reply};
     Some(Ok(match asked {
-        Ask::Invite { .. } => Reply::Number(Some(MAYA)),
-        Ask::Invites { .. } => Reply::Invites(page(vec![vec![0x5a; 32]])),
+        Ask::UnusedInvite { .. } => Reply::UnusedInvite(Some(invites::unused([0x6b; 32]))),
+        Ask::UnusedInvites { .. } => {
+            Reply::UnusedInvites(page(vec![invites::unused([0x5a; 32])]).into())
+        }
         _ => return None,
     }))
 }

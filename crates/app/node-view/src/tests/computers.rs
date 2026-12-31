@@ -933,6 +933,24 @@ fn the_line_is_made_once_copied_whole_and_shown_with_its_secret_cut() {
     assert_eq!(invites, [mine]);
 }
 
+#[test]
+fn a_line_that_brings_nothing_in_any_more_is_made_anew_as_its_page_is_opened_again() {
+    let (mut cx, _) = opens(&THIS, Vec::new());
+    click(&mut cx, "nodes-add-computer");
+    cx.host()
+        .handle::<Query<identity_role::Contract>>(|query| match query {
+            identity_role::Query::NodeInvite { key } => {
+                assert_eq!(key, vec![5; 32]);
+                Ok(identity_role::Reply::NodeInvite(None))
+            }
+            query => Ok(identity_role::mock::held(&[], &query).expect("nobody is there")),
+        });
+    click(&mut cx, "nodes-network");
+    click(&mut cx, "nodes-add-computer");
+    assert_eq!(cx.host().requests::<InviteDevice>().len(), 2);
+    assert!(cx.find("nodes-line-copy").is_some(), "{:?}", cx.texts());
+}
+
 fn invites_a_device(cx: &TestAppContext) {
     cx.host().handle::<InviteDevice>(|()| {
         Ok(DeviceInvite {
@@ -944,7 +962,7 @@ fn invites_a_device(cx: &TestAppContext) {
 
 fn invites_a_node(cx: &TestAppContext) {
     cx.host().handle::<InviteCreate>(|asked| {
-        assert_eq!(asked.ttl_days, 7);
+        assert_eq!(asked.ttl_days, 3);
         Ok(view::methods::Invite {
             invite: "NODE-INVITE".into(),
             notes: Vec::new(),
@@ -979,10 +997,8 @@ fn says_nothing_of_a_line(cx: &TestAppContext) -> bool {
         say!(open_terminal_on_computer_you),
         say!(paste_this_line_on_computer_that),
         say!(nothing_runs_on_that_computer),
-        words::works_once(false, false),
-        words::works_once(false, true),
-        words::works_once(true, false),
-        words::works_once(true, true),
+        words::works_once(false),
+        words::works_once(true),
     ];
     !of_a_line.iter().any(|words| shows(cx, words))
 }
@@ -1148,7 +1164,7 @@ fn a_full_nodes_line_brings_both_invites_and_its_computer_is_the_readers_too() {
         "A full node keeps a copy of everything in Workshop"
     ));
     assert!(shows(&cx, say!(paste_this_line_on_computer_that)));
-    assert!(shows(&cx, say!(line_works_once_in_next)));
+    assert!(shows(&cx, say!(line_works_once_first_computer)));
     click(&mut cx, "nodes-line-copy");
     assert_eq!(copied(&cx), Some(format!("{LINE} 'NODE-INVITE'")));
     world.borrow_mut().machines.push(shed());
@@ -1164,8 +1180,8 @@ fn a_full_nodes_line_the_network_makes_says_that_its_computer_asks() {
     invites_a_node(&cx);
     click(&mut cx, "nodes-add-computer");
     click(&mut cx, "nodes-full");
-    assert!(shows(&cx, say!(line_works_once_in_next_and_asks)));
-    assert!(!shows(&cx, say!(line_works_once_in_next)));
+    assert!(shows(&cx, say!(line_works_once_and_asks)));
+    assert!(!shows(&cx, say!(line_works_once_first_computer)));
     click(&mut cx, "nodes-line-copy");
     assert_eq!(copied(&cx), Some(format!("{LINE} 'NODE-INVITE'")));
 }

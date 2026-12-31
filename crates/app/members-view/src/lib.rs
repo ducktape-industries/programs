@@ -492,6 +492,11 @@ impl View for Members {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
+        cx.follow::<ChainHeads>((), |_, head, cx| match head {
+            Ok(head) => cx.time_is(head.time),
+            Err(refusal) => cx.log_refused("the chain's heads", &refusal),
+        })
+        .detach();
         view::Visits::follow_links(cx, |view| &mut view.visits, way_of, Self::follow_link);
         self.visits = view::Visits::follow(
             cx,

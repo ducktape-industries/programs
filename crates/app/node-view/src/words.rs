@@ -230,13 +230,11 @@ pub(crate) fn full_node(network: &str) -> String {
     say!(full_node_keeps_copy_of_everything, network)
 }
 
-/// How often a line works and whose the computer that runs it becomes.
-pub(crate) fn works_once(full: bool, asks: bool) -> &'static str {
-    match (full, asks) {
-        (false, false) => say!(line_works_once_first_computer),
-        (false, true) => say!(line_works_once_and_asks),
-        (true, false) => say!(line_works_once_in_next),
-        (true, true) => say!(line_works_once_in_next_and_asks),
+/// How often and how long a line works, and whose the computer that runs it becomes.
+pub(crate) fn works_once(asks: bool) -> &'static str {
+    match asks {
+        false => say!(line_works_once_first_computer),
+        true => say!(line_works_once_and_asks),
     }
 }
 

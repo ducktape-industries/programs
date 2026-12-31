@@ -30,7 +30,7 @@ type Rule<F> = (&'static [&'static str], fn(&F));
 
 /// Every identity rule, each on a fresh host.
 pub fn run<F: Fixture>(fixture: &F) {
-    let rules: [Rule<F>; 28] = [
+    let rules: [Rule<F>; 29] = [
         (&[], only_the_system_registers_a_program),
         (&[], a_renamed_program_keeps_its_account),
         (&[], a_key_or_a_program_nobody_knows_holds_nothing),
@@ -61,6 +61,7 @@ pub fn run<F: Fixture>(fixture: &F) {
         ),
         (&["codes"], a_device_asks_to_join_by_a_code),
         (&["invites"], an_invite_lets_one_in),
+        (&["invites"], an_invite_nobody_used_ends_by_itself),
         (
             &["changes"],
             what_an_account_shows_changes_whole_or_not_at_all,
@@ -890,6 +891,33 @@ pub fn an_invite_lets_one_in<F: Fixture>(fixture: &F) {
     assert_eq!(of(&invite), None, "identity: it is used up");
     assert!(comes("cy").is_err(), "identity: an invite lets one in");
     assert_eq!(network.acts_as(&key_of("cy")), Ok(None));
+}
+
+/// From three days after it was made on, an invite lets nobody in.
+pub fn an_invite_nobody_used_ends_by_itself<F: Fixture>(fixture: &F) {
+    const THREE_DAYS: u64 = 3 * 24 * 60 * 60 * 1_000;
+    let network = Network::founded(fixture);
+    let ada = network.person("ada");
+    let invite = vec![9; 32];
+    let key = invite.clone();
+    network.does(&ada, Op::Invite { key });
+    let comes_after = |passed: u64| {
+        let made = network.by_key(&key_of("bea"), None);
+        let later = Env {
+            time: made.time + passed,
+            ..made
+        };
+        let op = Op::CreateInvited {
+            name: "bea".into(),
+            scheme: Scheme::Ed25519,
+            invite: invite.clone(),
+            proof: vec![0; 64],
+        };
+        network.sends(later, &op)
+    };
+    assert!(comes_after(THREE_DAYS).is_err(), "identity: it ran out");
+    let in_time = comes_after(THREE_DAYS - 1);
+    in_time.unwrap_or_else(|e| panic!("identity: an invite stands for three days: {e:?}"));
 }
 
 /// The new device asks at a place, a device of the account answers there, and whoever asked reads it.

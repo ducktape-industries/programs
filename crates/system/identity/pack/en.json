@@ -3,7 +3,9 @@
   "no_network_may_word": {
     "anyone_can_see_whom_you_block": "Anyone here can see whom you block.",
     "it_answers_anyone_until": "It answers anyone here until you decide otherwise.",
-    "it_works_once": "It works once.",
+    "it_works_once_within_n_days": "It works once, within {n, plural, one {a day} other {# days}}.",
+    "it_works_once_within_n_hours": "It works once, within {n, plural, one {an hour} other {# hours}}.",
+    "it_works_once_within_n_minutes": "It works once, within {n, plural, one {a minute} other {# minutes}}.",
     "its_settings": "Its settings",
     "makes_an_agent_called_name": "Makes an agent called {name}",
     "manager_manages_who": "{manager} manages {who} from now on",

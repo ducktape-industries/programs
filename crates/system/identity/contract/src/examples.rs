@@ -65,6 +65,24 @@ pub(crate) fn count() -> Query {
     Query::Count { sort: Sort::Person }
 }
 
+pub(crate) fn invite_for() -> Op {
+    Op::InviteFor {
+        key: key(),
+        minutes: 60,
+    }
+}
+
+pub(crate) fn unused_invite() -> Query {
+    Query::UnusedInvite { key: key() }
+}
+
+pub(crate) fn unused_invites() -> Query {
+    Query::UnusedInvites {
+        maker: 21,
+        page: PageRequest::first(20),
+    }
+}
+
 pub(crate) fn invites() -> Query {
     Query::Invites {
         maker: 21,

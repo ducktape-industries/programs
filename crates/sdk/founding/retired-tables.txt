@@ -172,3 +172,4 @@ chat mls-departures/ who had left a room's group, from before conversations kept
 chat mls-account-pool/ the keys an account could be let in by, from before conversations kept them: chat never wrote one: it declared the table with the others of `mls-groups`, and conversations kept the groups before there were any
 chat mls-pool-upload/ how those keys were put up, from before conversations kept them: chat never wrote one: it declared the table with the others of `mls-groups`, and conversations kept the groups before there were any
 conversations handing/ how far each program's older messages had been taken over: no network that takes the code without it holds any, since conversations refuses that code while a row stands (`holds_whole_histories`)
+identity invites-of/ the invites of each account by their key, from before invites ended: noted again by when they end from the invites themselves, and cleared by the walk "invites by their key alone let go"

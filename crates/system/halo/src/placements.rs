@@ -524,7 +524,7 @@ fn whose(ctx: &ExecCtx, invite: Vec<u8>) -> Result<identity_role::NodeInvite, Er
     };
     let made = made.ok_or_else(|| {
         not_found(
-            "no invite for a computer stands under this key: it was used, withdrawn or never made, whoever made it is suspended or revoked, or it lets a person in",
+            "no invite for a computer stands under this key: it was used, was withdrawn, ran out or was never made, whoever made it is suspended or revoked, or it lets a person in",
         )
     })?;
     (made.read()).ok_or_else(|| wrong_state("identity answered an invite no build of it wrote"))

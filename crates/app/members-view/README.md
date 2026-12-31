@@ -77,23 +77,27 @@ ops for it, or none: Approvals at `duck://<chain>/identity/approvals` and Invite
 to both, and Settings links to them. They are the reader's alone, and each says so to somebody it isn't for: an agent's
 key has no approvals, and a key on no account makes no invite.
 
-Invites makes a device's invite (the host's `invite.device`, stood on chain by identity's `Invite`). It
-is a link: it is shown as a QR code (`design::Qr`) for a phone's camera and copied for a message, until
-identity's `Invite` query names no maker, which is a device having come in with it or a withdraw
-elsewhere. A host whose text is no link shows the text alone.
-Where the network names no server that leads a device in, an invite brings in only one on the same Wi-Fi
-or a private network with a computer of it (meeting-view): the row that makes one says so, and below it
-stands what brings in one from anywhere else, with the way to Nodes, where the network names a server
-(`duck://<chain>/halo/meet`). An invite that stands from before one was named says it on its own card, since it
-still brings in no other. An invite made on such a network that says nowhere where a computer is, as an app or a node from before makes it, would bring nobody:
-it is not kept, and the page says what to update. Which of the unused invites are such ones from before
-cannot be told, since identity keeps no more of an invite than its key.
-A computer that runs with no app on it joins by a line of its own, which Nodes makes for whoever has an
-account: Invites links there (`duck://<chain>/halo/add`).
+Invites makes a device's invite (the host's `invite.device`, stood on chain by identity's `InviteFor`,
+for as long as the reader chose there, three days at most). It is a link: it is shown as a QR code
+(`design::Qr`) for a phone's camera and copied for a message, with the moment it ends, which identity
+answered as it kept it. The code goes once identity's `UnusedInvite` query answers none, which is a
+device having come in with it or a withdraw elsewhere, or once the chain's time (`ChainHeads`) is past
+its end: identity goes on answering one that ran out, so the card never says of it that somebody came in.
+A host whose text is no link shows the text alone. Where the network names no server that leads a device
+in, an invite brings in only one on the same Wi-Fi or a private network with a computer of it
+(meeting-view): the row that makes one says so, and below it stands what brings in one from anywhere
+else, with the way to Nodes, where the network names a server (`duck://<chain>/halo/meet`). An invite
+that stands from before one was named says it on its own card, since it still brings in no other. An
+invite made on such a network that says nowhere where a computer is, as an app or a node from before
+makes it, would bring nobody: it is not kept, and the page says what to update. Which of the unused
+invites are such ones from before cannot be told, since identity keeps no more of an invite than its key
+and its end. A computer that runs with no app on it joins by a line of its own, which Nodes makes for
+whoever has an account: Invites links there (`duck://<chain>/halo/add`).
 
-Unused invites, below, are the device invites that still stand, read while the page is open and drawn last,
-since they come after the page stands. The one shown as a code is no row of theirs. One write is out
-at a time: the button that sent it turns, the others wait, and a refusal is said where it was pressed.
+Unused invites, below, are the device invites that still stand (`UnusedInvites`), each with its end, read
+while the page is open and drawn last, since they come after the page stands. One leaves as its time is
+over. The one shown as a code is no row of theirs. One write is out at a time: the button that sent it
+turns, the others wait, and a refusal is said where it was pressed.
 
 Approvals is what a person's yes takes, and what is done as them without one, so an agent's account has none. Its first
 part (`guarding.rs`) has each approval ask for the person: the switch makes this device's key a guard (identity's

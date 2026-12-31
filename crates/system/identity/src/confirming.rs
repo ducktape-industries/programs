@@ -3,6 +3,7 @@
 //! no account has that number yet, so it reads as the new one.
 use ::program::{Error, QueryCtx};
 use confirming_trait::{Confirming, Said, Sending, Words, in_each, listed, utc_day};
+use identity_contract::LONGEST_INVITE_MINUTES;
 use resource_trait::What;
 
 use crate::finding::called_apart;
@@ -80,9 +81,8 @@ impl Confirming for Identity {
                     }
                 })
             }
-            Op::Invite { .. } => in_each(&PACK, || {
-                Words::of(say!(whoever_has_the_invite_comes_in)).follows(say!(it_works_once))
-            }),
+            Op::Invite { .. } => invites(LONGEST_INVITE_MINUTES),
+            Op::InviteFor { minutes, .. } => invites(*minutes),
             Op::WithdrawInvite { .. } => {
                 in_each(&PACK, || Words::of(say!(the_invite_lets_nobody_in)))
             }
@@ -108,6 +108,20 @@ impl Confirming for Identity {
             _ => Vec::new(),
         })
     }
+}
+
+/// An invite says for how long whoever has it can come in, in the unit its maker chose it by.
+fn invites(minutes: u32) -> Vec<Said> {
+    const HOUR: u32 = 60;
+    const DAY: u32 = 24 * HOUR;
+    in_each(&PACK, || {
+        let works = match (minutes % DAY, minutes % HOUR) {
+            (0, _) => say!(it_works_once_within_n_days, n = minutes / DAY),
+            (_, 0) => say!(it_works_once_within_n_hours, n = minutes / HOUR),
+            _ => say!(it_works_once_within_n_minutes, n = minutes),
+        };
+        Words::of(say!(whoever_has_the_invite_comes_in)).follows(works)
+    })
 }
 
 fn opens(ctx: &QueryCtx, place: &ResourceAddress, rights: &Rights, until: u64) -> Vec<Said> {

@@ -414,7 +414,7 @@ fn line_page(
         .children(notes.iter().map(|note| design::quiet(note.clone(), theme)));
     let notes = design::section(theme)
         .child(quiet(say!(nothing_runs_on_that_computer)))
-        .child(quiet(words::works_once(is_full, asks)))
+        .child(quiet(words::works_once(asks)))
         .children(needs_none);
     let above = match one_page {
         true => "nodes-picked-back",

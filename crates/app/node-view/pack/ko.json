@@ -612,20 +612,12 @@
     "{network}에 지정된 서버가 없어 브라우저에서는 이 명령어를 만들 수 없습니다. Ducktape 앱에서 만드세요."
   ],
   "line_works_once_and_asks": [
-    "The line works once. The computer that runs it then asks here to be yours. Say yes only if the key it shows here is the one on its own terminal.",
-    "한 번만 사용할 수 있는 명령어입니다. 실행하면 이 화면에 컴퓨터 등록 요청이 표시됩니다. 표시된 키가 해당 컴퓨터의 터미널에 나온 키와 같을 때만 수락하세요."
+    "The line works once, within 3 days of being made. The computer that runs it then asks here to be yours. Say yes only if the key it shows here is the one on its own terminal.",
+    "만든 뒤 3일 안에 한 번만 사용할 수 있는 명령어입니다. 실행하면 이 화면에 컴퓨터 등록 요청이 표시됩니다. 표시된 키가 해당 컴퓨터의 터미널에 나온 키와 같을 때만 수락하세요."
   ],
   "line_works_once_first_computer": [
-    "The line works once. The first computer that runs it becomes yours, so give it to nobody else.",
-    "한 번만 사용할 수 있는 명령어입니다. 처음 실행한 컴퓨터가 본인의 컴퓨터로 등록되므로 다른 사람에게 보내지 마세요."
-  ],
-  "line_works_once_in_next": [
-    "The line works once, in the next 7 days. The first computer that runs it becomes yours, so give it to nobody else.",
-    "7일 이내에 한 번만 사용할 수 있는 명령어입니다. 처음 실행한 컴퓨터가 본인의 컴퓨터로 등록되므로 다른 사람에게 보내지 마세요."
-  ],
-  "line_works_once_in_next_and_asks": [
-    "The line works once, in the next 7 days. The computer that runs it then asks here to be yours. Say yes only if the key it shows here is the one on its own terminal.",
-    "7일 이내에 한 번만 사용할 수 있는 명령어입니다. 실행하면 이 화면에 컴퓨터 등록 요청이 표시됩니다. 표시된 키가 해당 컴퓨터의 터미널에 나온 키와 같을 때만 수락하세요."
+    "The line works once, within 3 days of being made. The first computer that runs it becomes yours, so give it to nobody else.",
+    "만든 뒤 3일 안에 한 번만 사용할 수 있는 명령어입니다. 처음 실행한 컴퓨터가 본인의 컴퓨터로 등록되므로 다른 사람에게 보내지 마세요."
   ],
   "link_is_kept_elsewhere": [
     "{link} is kept at {servers}. This app looks links up at another server, so it does not open this network by it. Add a new phone from another device, and bring newcomers in by an invite.",

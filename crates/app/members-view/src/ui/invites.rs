@@ -1,11 +1,12 @@
 //! The Invites page, as both designs draw it: making an invite, with the one made as a code to scan
 //! or a text to copy, adding a computer, and the invites nobody used.
+use identity_contract::UnusedInvite;
 use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, Paged, Stateful};
 
-use super::lines::head;
-use crate::invites::{COPY, DeviceInviting, InvitePart, MadeInvite};
+use super::lines::{head, moment};
+use crate::invites::{COPY, DeviceInviting, InvitePart, Lasts, MadeInvite};
 use crate::{Members, words};
 
 pub(crate) fn pane(
@@ -105,7 +106,44 @@ fn invite_maker(
     )
 }
 
-/// Invites' device invite: make one, the one made with its copy and its withdraw, and what brings in
+/// How long the next invite works. One made before keeps the end it was made with.
+fn invites_last(
+    view: &Members,
+    cx: &mut Context<Members>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let choices = Lasts::ALL.iter().enumerate().map(|(at, lasts)| {
+        let id = ElementId::from(format!("invites/device/lasts-{at}"));
+        (id, SharedString::from(lasts.said()))
+    });
+    let pick = cx.processor(|view: &mut Members, picked: usize, _, cx| {
+        let lasts = Lasts::ALL.get(picked).copied();
+        view.invites_last(lasts.unwrap_or_default(), cx);
+    });
+    let picked = Lasts::ALL
+        .iter()
+        .position(|lasts| *lasts == view.device.lasts);
+    let title = say!(new_invite_works_for);
+    design::setting_row(
+        "invites/device/lasts",
+        title,
+        say!(after_that_nobody_comes_in),
+        design::segmented(
+            "invites/device/lasts/choice",
+            title,
+            ladder,
+            theme,
+            picked,
+            choices,
+            pick,
+        ),
+        ladder,
+        theme,
+    )
+}
+
+/// Invites' device invite: make one, for how long, the one made with its copy and its withdraw, and what brings in
 /// somebody who is elsewhere where no server does yet.
 fn device_invite(
     view: &Members,
@@ -129,6 +167,7 @@ fn device_invite(
         ),
         false => invite_maker(view, cx, theme, ladder),
     };
+    let lasts = (!device.makes_none).then(|| invites_last(view, cx, theme, ladder));
     let problem = (device.refused(InvitePart::Made))
         .filter(|_| !device.makes_none)
         .map(|said| refusal_line("device", said, theme).my(space::SM));
@@ -137,14 +176,16 @@ fn device_invite(
         let is_used = made.used && !is_going_by_us;
         let is_said_above = view.meeting.names_no_server();
         let nearby = (made.nearby & !is_said_above).then(|| meeting_view::ui::nearby(network));
-        match is_used {
-            true => used_invite(ladder, theme),
-            false => made_invite(device, (made, nearby), cx, ladder, theme),
+        match (is_used, ran_out(made.until, cx)) {
+            (true, _) => used_invite(ladder, theme),
+            (false, true) => late_invite(ladder, theme),
+            (false, false) => made_invite(device, (made, nearby), cx, ladder, theme),
         }
     });
     column("invites/device")
         .gap_0()
         .child(row)
+        .children(lasts)
         .children(problem)
         .children(made)
         .children(elsewhere)
@@ -169,6 +210,11 @@ fn unused_invites(
     }
     let is_read = !standing.is_loading();
     is_read.then(|| standing_invites(standing, device, cx, theme, ladder))
+}
+
+/// Whether an invite that works until then lets nobody in any more, by the chain's time.
+fn ran_out(until: u64, cx: &App) -> bool {
+    cx.timed(move |now| until <= now).unwrap_or_default()
 }
 
 fn made_invite(
@@ -223,9 +269,11 @@ fn made_invite(
         design::section_head("invites/device/made-label", title, ladder, theme).px_0()
     };
     let line = |id: &str, text: &str| said(id, text, ladder, theme);
+    let until = say!(works_until_once, moment = moment(made.until, cx));
+    let first = say!(whoever_uses_it_first_comes_in);
     let once = match nearby {
-        Some(nearby) => format!("{} {nearby}", say!(works_once_for_one_device)),
-        None => say!(works_once_for_one_device).to_owned(),
+        Some(nearby) => format!("{until} {first} {nearby}"),
+        None => format!("{until} {first}"),
     };
     let once = line("invites/device/once", &once);
     let shown = match &made.code {
@@ -278,45 +326,58 @@ fn made_invite(
 }
 
 fn used_invite(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    let words = (say!(this_invite_is_used_up), say!(device_came_in_with_it));
+    let look = ("check", theme.success, theme.success_soft);
+    over("used", words, look, ladder, theme)
+}
+
+fn late_invite(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    let words = (say!(this_invite_ran_out), say!(nobody_used_it_in_time));
+    let look = ("clock", theme.muted, theme.surface_raised);
+    over("ran-out", words, look, ladder, theme)
+}
+
+/// What stands where the invite just made stood once it lets nobody in any more.
+fn over(
+    how: &str,
+    (title, why): (&'static str, &str),
+    (icon, ink, ground): (&'static str, Hsla, Hsla),
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let id = format!("invites/device/{how}");
     let words = div()
         .flex_1()
         .min_w_0()
         .flex()
         .flex_col()
         .gap(space::HAIR)
-        .child(
-            design::row_title(say!(this_invite_is_used_up), ladder, theme)
-                .id("invites/device/used-label"),
-        )
-        .child(said(
-            "invites/device/used-why",
-            say!(device_came_in_with_it),
-            ladder,
-            theme,
-        ));
-    design::announced(div().id("invites/device/used"))
+        .child(design::row_title(title, ladder, theme).id(format!("{id}-label")))
+        .child(said(&format!("{id}-why"), why, ladder, theme));
+    design::announced(div().id(id))
         .flex()
         .items_start()
         .gap(space::SM)
         .my(space::MD)
         .p(space::LG)
-        .bg(theme.success_soft)
-        .child(design::icon("check", ladder.icon_row).text_color(theme.success))
+        .bg(ground)
+        .child(design::icon(icon, ladder.icon_row).text_color(ink))
         .child(words)
 }
 
 fn standing_invites(
-    standing: &Paged<Vec<u8>, Members>,
+    standing: &Paged<UnusedInvite, Members>,
     device: &DeviceInviting,
     cx: &mut Context<Members>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let rows: Vec<Stateful<Div>> = (standing.rows().iter())
-        .filter(|key| device.lists(key))
-        .map(|key| {
+        .filter(|invite| device.lists(&invite.key) && !ran_out(invite.until, cx))
+        .map(|UnusedInvite { key, until }| {
             let shown: String = key.iter().take(6).map(|b| format!("{b:02x}")).collect();
-            let invite = say!(invite_shown, shown = design::spelled(&shown));
+            let until = moment(*until, cx);
+            let invite = say!(invite_until_in_text, moment = &until);
             let withdrawn = key.clone();
             let withdraw = cx.listener(move |v: &mut Members, _: &ClickEvent, _, cx| {
                 v.withdraw_device_invite(withdrawn.clone(), cx)
@@ -335,9 +396,8 @@ fn standing_invites(
                 .gap(space::SM)
                 .child(
                     div()
-                        .font_family(design::fonts::FAMILY_MONO)
-                        .text_size(design::text::SECONDARY)
-                        .child(format!("{shown}…")),
+                        .text_type(ladder.body)
+                        .child(say!(until_moment, moment = until)),
                 )
                 .child(
                     design::button(format!("{id}/withdraw"), verb, ladder, theme, withdraw)

@@ -133,6 +133,7 @@ pub fn warning(op: &Op) -> Description {
         | Op::SetComputer { .. }
         | Op::NodeInvited { .. }
         | Op::Invite { .. }
+        | Op::InviteFor { .. }
         | Op::InviteNode { .. }
         | Op::WithdrawInvite { .. }
         | Op::SetEphemeralKey { opens: None, .. }

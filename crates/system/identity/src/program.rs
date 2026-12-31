@@ -253,6 +253,7 @@ impl Program for Identity {
                 sealed,
             } => crate::groups::share_secret(ctx, program, name, generation, epoch, sealed),
             Op::Invite { key } => crate::invites::invite(ctx, key),
+            Op::InviteFor { key, minutes } => crate::invites::invite_for(ctx, key, minutes),
             Op::InviteNode { key, owner } => crate::invites::invite_node(ctx, key, owner),
             Op::WithdrawInvite { key } => crate::invites::withdraw(ctx, key),
             Op::SetEphemeralKey { key, opens } => crate::ephemeral::set(ctx, key, opens),
@@ -557,7 +558,15 @@ impl Program for Identity {
             }
             Query::Invite { key } => Reply::Number(crate::invites::maker(ctx, &key)?),
             Query::Invites { maker, page } => {
-                Reply::Invites(crate::invites::made_by(ctx, maker, &page)?)
+                Reply::Invites(crate::invites::unused(ctx, maker, &page)?.map(|invite| invite.key))
+            }
+            Query::UnusedInvites { maker, page } => {
+                let unused = crate::invites::unused(ctx, maker, &page)?;
+                Reply::UnusedInvites(unused.map(|invite| Open::of(&invite)).into())
+            }
+            Query::UnusedInvite { key } => {
+                let unused = crate::invites::nobody_used(ctx, key)?;
+                Reply::UnusedInvite(unused.map(|invite| Open::of(&invite)))
             }
             Query::DeviceEntry { key, program } => {
                 Reply::Device(crate::devices::entry_of(ctx, &key, &program)?)

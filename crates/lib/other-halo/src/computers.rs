@@ -77,7 +77,9 @@ fn who_invited(ctx: &QueryCtx, key: Vec<u8>) -> Result<NodeInvite, Error> {
         other => return Err(unexpected_reply(&identity, "NodeInvite", &other)),
     };
     let made = made.ok_or_else(|| {
-        not_found("no invite for a computer stands under this key: it was used or taken back")
+        not_found(
+            "no invite for a computer stands under this key: it was used, taken back or ran out",
+        )
     })?;
     (made.read()).ok_or_else(|| wrong_state("identity answers an invite this program cannot read"))
 }

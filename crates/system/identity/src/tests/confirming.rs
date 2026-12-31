@@ -49,6 +49,30 @@ fn an_account_still_to_be_made_is_the_new_one_whatever_number_stands_for_it() {
 }
 
 #[test]
+fn an_invite_says_for_how_long_whoever_has_it_can_come_in() {
+    let store = memory();
+    let key = vec![9; 32];
+    let within = |op: &Op, language| said(&store, op, language).unwrap().follows;
+    let longest = Op::Invite { key: key.clone() };
+    assert_eq!(within(&longest, "en"), ["It works once, within 3 days."]);
+    let chosen = [
+        (3 * 24 * 60, "It works once, within 3 days."),
+        (24 * 60, "It works once, within a day."),
+        (60, "It works once, within an hour."),
+        (90, "It works once, within 90 minutes."),
+    ];
+    for (minutes, words) in chosen {
+        let key = key.clone();
+        assert_eq!(within(&Op::InviteFor { key, minutes }, "en"), [words]);
+    }
+    let hour = Op::InviteFor { key, minutes: 60 };
+    assert_eq!(
+        within(&hour, "ko"),
+        ["1시간 안에 한 번만 사용할 수 있습니다."]
+    );
+}
+
+#[test]
 fn whom_an_agent_answers_is_said_by_name() {
     let store = memory();
     let ada = create(&store, b"ada", "Ada");

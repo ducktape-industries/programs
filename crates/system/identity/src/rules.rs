@@ -1815,6 +1815,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::AddEphemeralKey { .. }
         | Op::RemoveEphemeralKey { .. }
         | Op::Invite { .. }
+        | Op::InviteFor { .. }
         | Op::InviteNode { .. }
         | Op::WithdrawInvite { .. }
         | Op::CreateInvited { .. }
