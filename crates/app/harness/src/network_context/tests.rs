@@ -1,8 +1,7 @@
 use ::program::BlobId;
 
-use super::notices::{changes, whole};
+use super::words::of;
 use super::{ContextPiece as Piece, ContextTold as Told};
-use crate::wire::notice::notice_words;
 
 fn piece(section: &str, key: &str, text: &str) -> Piece {
     Piece {
@@ -12,10 +11,10 @@ fn piece(section: &str, key: &str, text: &str) -> Piece {
     }
 }
 
-fn told(tree: u8, pieces: Vec<Piece>) -> Told {
+fn told(pieces: Vec<Piece>) -> Told {
     Told {
         root: "/shared/network".into(),
-        tree: BlobId::Sha256([tree; 32]),
+        tree: BlobId::Sha256([1; 32]),
         pieces,
         entry_folders: vec![("Agents".into(), "/shared/network/agents".into())],
     }
@@ -23,21 +22,18 @@ fn told(tree: u8, pieces: Vec<Piece>) -> Told {
 
 #[test]
 fn the_whole_context_lists_each_section_and_asks_an_agent_without_an_entry_to_write_one() {
-    let now = told(
-        1,
-        vec![
-            piece("Network", "", "What this network is."),
-            piece("Agents", "17", "chief (account 17): runs the board."),
-        ],
-    );
-    let said = notice_words(&whole(&now, Some(17)).unwrap());
+    let now = told(vec![
+        piece("Network", "", "What this network is."),
+        piece("Agents", "17", "chief (account 17): runs the board."),
+    ]);
+    let said = of(&now, Some(17)).unwrap();
     assert!(said.contains("## Network\nWhat this network is."), "{said}");
     assert!(
         said.contains("## Agents\n- chief (account 17): runs the board."),
         "{said}"
     );
     assert!(!said.contains("missing"), "{said}");
-    let unlisted = notice_words(&whole(&now, Some(21)).unwrap());
+    let unlisted = of(&now, Some(21)).unwrap();
     assert!(
         unlisted.contains("write /shared/network/agents/21.md"),
         "{unlisted}"
@@ -46,52 +42,11 @@ fn the_whole_context_lists_each_section_and_asks_an_agent_without_an_entry_to_wr
 
 #[test]
 fn a_context_that_lists_nothing_is_not_told() {
-    let mut now = told(1, Vec::new());
-    assert!(
-        whole(&now, Some(21)).is_some(),
-        "an entry is still asked for"
-    );
-    assert!(
-        whole(&now, None).is_none(),
-        "a light agent is asked for none"
-    );
+    let mut now = told(Vec::new());
+    assert!(of(&now, Some(21)).is_some(), "an entry is still asked for");
+    assert!(of(&now, None).is_none(), "a light agent is asked for none");
     now.entry_folders.clear();
-    assert!(whole(&now, Some(21)).is_none());
-}
-
-#[test]
-fn a_changed_context_tells_only_what_changed_and_nothing_when_its_words_are_the_same() {
-    let before = told(
-        1,
-        vec![
-            piece("Network", "", "What this network is."),
-            piece("Agents", "17", "chief (account 17): runs the board."),
-            piece("Agents", "21", "tech (account 21): builds."),
-        ],
-    );
-    let after = told(
-        2,
-        vec![
-            piece("Network", "", "What this network is."),
-            piece(
-                "Agents",
-                "17",
-                "chief (account 17): runs the board and routes jobs.",
-            ),
-        ],
-    );
-    let said = notice_words(&changes(&before, &after).expect("something changed"));
-    assert!(!said.contains("What this network is."), "{said}");
-    assert!(
-        said.contains("- Agents: chief (account 17): runs the board and routes jobs."),
-        "{said}"
-    );
-    assert!(
-        said.contains("- removed from Agents: tech (account 21): builds."),
-        "{said}"
-    );
-    let same_words = told(3, before.pieces.clone());
-    assert_eq!(changes(&before, &same_words), None);
+    assert!(of(&now, Some(21)).is_none());
 }
 
 #[test]

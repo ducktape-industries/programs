@@ -23,6 +23,7 @@ mod clock;
 mod codec;
 pub mod config;
 mod context_shares;
+mod context_told_before;
 mod conversations;
 mod copies;
 mod covers;

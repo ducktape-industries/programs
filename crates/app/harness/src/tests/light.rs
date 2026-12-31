@@ -495,10 +495,10 @@ fn is_told_the_network(untold: impl Fn(AccountNumber) -> String, is_light: bool)
     if is_light {
         starts_light(&world, &[]);
     }
-    let thread = world.opened("m1", "hello", Some(WINDOW));
-    let told = frames(chain, thread).into_iter().chain(held(chain, thread));
-    let mut words = told.map(|body| body.text());
-    words.any(|text| text.contains("A test network."))
+    world.opened("m1", "hello", Some(WINDOW));
+    let (request, _) = open_request(chain);
+    let system = provider_body(chain, &request)["system"].to_string();
+    system.contains("A test network.")
 }
 
 #[test]

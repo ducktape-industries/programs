@@ -280,6 +280,35 @@ fn a_tool_changed_while_a_turn_pauses_mid_fetch_is_told_beside_the_next_input() 
     assert_eq!(changes[0]["defined"][0]["name"], "channel_name");
 }
 
+#[test]
+fn the_context_changed_while_a_turn_pauses_mid_fetch_is_told_beside_the_next_input() {
+    use super::network_context::{ROOT, posts, told_of_a_network};
+    let mut world = world();
+    super::accounts::offered(&mut world, &["a"]);
+    let chain = &world.chain;
+    commit(chain, ADA, CONFIG, &md(&searcher()));
+    told_of_a_network(chain);
+    let thread = world.opened("m1", "fetch it", Some(WINDOW));
+    let network = format!("{ROOT}/network.md");
+    commit(chain, ADA, &network, "A changed network.");
+    chain.at(3, 0);
+    let all = searched_and_fetched();
+    let blocks = all.as_array().unwrap();
+    said_on_one_account(chain, json!(blocks[3..4].to_vec()), "pause_turn", 10);
+    let (request, _) = open_request(chain);
+    let sent = provider_body(chain, &request)["messages"].to_string();
+    assert!(sent.contains("server_tool_use"), "{sent}");
+    assert_eq!(posts(chain, thread).len(), 1, "nothing is told mid turn");
+    chain.at(4, 0);
+    model_says(chain, json!(blocks[4..].to_vec()), "end_turn");
+    world.mention("m2", "name a channel");
+    let heard = posts(chain, thread);
+    let changed = heard
+        .iter()
+        .filter(|text| text.contains("A changed network."));
+    assert_eq!(changed.count(), 1, "{heard:?}");
+}
+
 fn continuation_refused(chain: &MockChain) {
     let (request, _) = open_request(chain);
     let refused = json!({

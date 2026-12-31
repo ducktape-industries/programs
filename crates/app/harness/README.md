@@ -163,13 +163,14 @@ folder = "agents"
 Worth telling everyone: who the people are and what each decides, words this network uses in its own
 way, where a kind of thing is kept, and for each agent what it takes care of and when to ask it, so that
 work reaches the right one. What only one agent needs stays in its own file, since everyone pays for
-these words at every answer.
+these words at every answer. They stand in the system prompt, where all of an agent's conversations
+read them from one cached copy.
 
 A name in `file` or `folder` goes from the folder, or is written whole, beginning with the folder's own
 path. The words themselves stand in those files alone: nothing else in `context.toml` is told. The answer
 to an agent's write of it names each section no agent is told, and why.
 
-A change to a file reaches every agent before its next turn. The network's owners decide who may
+A change to a file reaches every agent before its next answer, as the lines that changed. The network's owners decide who may
 write the folder. Naming it takes an account that holds harness's name (programs' `Names`) or the
 validators' vote, which holds that name on a new network. harness fills no role a vote could name, so
 the vote reaches it through the scheduler, whose guide shows how under its
@@ -778,17 +779,18 @@ there being none.
 
 What a model call opens with, its system prompt and its tools, is made only when something it is made
 of has moved (`src/prepared.rs`). harness keeps the parts of the request it made beside how each
-source stood then (`prepared/`), and at every call asks how they stand now: the settings file, each
+source stood then (`prepared-opening/`), and at every call asks how they stand now: the settings file, each
 file it opens with and each folder of tool files by the id of what it holds, the programs that run by
 their code, and by value the agent, the conversation's title and places, the network's id and what is
 asked of the model. The same answers mean the same words, and one that differs has all of it made
 again there and then. Asking is what makes a stale prompt impossible: nothing here waits to be told of
 a change, so no notice can be missed. The making is handed those sources and nothing else, so what a
-later prompt is to say goes in `Sources` first. What the provider's models read beside images, which
-`image_view` is offered with, is the one source with a row of its own (`prepared-reads/`): a field more in
-`prepared/` is a row that the harness before can't read, so it could not be put back. What was made while one of those files
+later prompt is to say goes in `Sources` first. Two sources have a row of their own instead, since a field
+more in `prepared-opening/` is a row that the harness before can't read, so it could not be put back: what the
+provider's models read beside images, which `image_view` is offered with (`prepared-reads/`), and how the
+network's context stands (`prepared-context/`). What was made while one of those files
 was not read as it now is, by a storage that did not answer or a copy of another version, is sent and
-not kept, and neither is what was made while a change of the tools still waits for an input to be told
+not kept, and neither is what was made while a change of the system prompt or of the tools still waits for an input to be told
 beside.
 
 Each answer says what it was asked with (`src/asked_with.rs`): `AskedWith { thread, seq, offset }`
@@ -802,8 +804,9 @@ the frames ahead of an answer say the rest of what its agent knew.
 A conversation's own words come last in the system prompt, in one block (`src/prepared.rs`):
 its title, where it is held and how to answer there, or just where it is held for a light agent.
 Two conversations of one agent with the same settings, tools and network can then share a cached
-prefix through the last block before that one. The topic itself stays out. Network context comes
-as input, not in that prefix: what each conversation has been told of it can differ.
+prefix through the last block before that one, which is the network's context: a conversation that
+begins, or goes on after a summary, reads all of it from the provider's cache and stores its own words
+alone. The topic itself stays out.
 
 Except for a light agent the system prompt carries the network's program list after the
 resource manual: each program the programs role runs, what its code's `ducktape.tools`
@@ -1473,7 +1476,7 @@ it in since. Left in, it could have every later input refused as well. Which of 
 refused nothing says, and asking them apart would ask a refused one again, so all of them go: several inputs
 heard at once, results of tool calls, the turn that made the calls, one that paused or was refused once its
 calls had started. The calls stay, without their inputs, since each has its result.
-What the conversation runs on stays: a room's rules, the network's context, the changes of its system prompt and
+What the conversation runs on stays: a room's rules, the changes of its system prompt and
 tools, and a call's receipt. Since the marks are made from the frames, a conversation an older harness left
 stuck comes free with its next input. A message left out reads as who wrote it, where, and one line in place of
 its words, and so it does where the agent looks it up (`thread_search`, `thread_read`) and where any agent
@@ -1633,7 +1636,7 @@ agent waited for as the waits went (`WaitsGone`, and `WaitOver` and `WakeOver` i
 before), a booked
 run's answer or refusal (`Ran`), a work conversation closed (`WorkClosed`), a place's rules
 (`Rules`, which also carries those of another place that hold here too), the network's context whole
-or what changed (`Context`, `ContextChanged`), the system
+or what changed (`Context`, `ContextChanged`, in frames from before the system prompt carried it), the system
 prompt changed or read as sent again (`SystemChanged`, `SystemRestored`), the tools changed
 (`ToolsChanged`, which the model gets as the tools and no words), a renewal (`Renewed`),
 a model change asked (`ModelChange`), what a streamed tool call said or how its end was lost
@@ -2319,7 +2322,7 @@ editing a file.
   agents add a changed prompt to the one they have, so that every edit and every program that is Set would stand in the
   talk once more in full. A change alone starts no turn. A talk that is not known begins with the prompt as it is now,
   and so does the next conversation at the place of one that closed.
-- **A talk it does not know** (`knows_the_talk` false: a first word, or a session that is gone) is told the network's
+- **A talk it does not know** (`knows_the_talk` false: a first word, or a session that is gone) is told a room's
   rules again and what was said at each of its places, which are named where it has several. It is read from the
   network, newest first until 120,000 bytes in all, which the places share. Where it had spoken there, it is told to
   open its answer by saying that it no longer remembers.
@@ -2724,12 +2727,17 @@ The network's context (`SetContext { root }`, sent by
 the validators' vote or an account holding harness's name, `programs_role::Query::Names`) is the files folder whose
 `context.toml` lists `[[section]]`s, each a `name` with a `file` (its text) or a `folder` (an
 entry per agent, `<account>.md`; an agent whose identity standing isn't active, suspended or
-retired, is left out until it is resumed). Each new turn asks the folder's tree and each entry's
-standing, and reads what the context says only where the conversation was not told of just these
-(`network-context-read` counts the readings, `network-context-told-at/` keeps the one it was told and
-who was left out): a conversation not told yet (new, or summarized since) gets every section as one input,
-one told something else since gets only the pieces that changed or went, and nothing wakes for it; a folder gone missing
+retired, is left out until it is resumed). It is a block of the system prompt, the last ahead of the
+conversation's own words. Each model call asks the folder's tree and each entry's
+standing, and reads what the context says only where the prompt was not made of just these
+(`network-context-read` counts the readings, `prepared-context/` keeps the one a conversation's prompt was
+made of and who was left out). `src/kept_system.rs` alone keeps what a conversation was told of it, as of
+the rest of the prompt: one that is new, or summarized since, begins with every section,
+one that goes on is told the lines that changed, and nothing wakes for it. A folder gone missing
 leaves the last context read, and an agent with no entry of its own is asked to write one, save one whose settings say `light`.
+Before the prompt carried it, each conversation was told it as an input. What an open one was told so
+(`network-context-told/`) counts as told with its prompt (`src/context_told_before.rs`), so that it hears
+none of it a second time.
 An agent whose settings say `light` and whom `context.toml`'s `untold` names is told none of it
 (`network_context::goes_without`). An `untold` that is neither a list of accounts nor `"light"` leaves nobody
 out, so a slip in that line never takes the rules from the others; `Revise` refuses to write one.
@@ -2746,7 +2754,7 @@ for the file it is, and its row, `settings-of/`, leaves the prompt's words in th
 wrote them: who may write one is its files write list's to say, as for any file, and an agent
 writes its own prompt with `files_write` where its list admits it. Any write reaches each
 conversation that reads the file the same way, whoever made it: before its next turn as the lines
-that changed (`kept_system.rs`, `network_context.rs`), and whole after its next summary.
+that changed (`kept_system.rs`), and whole after its next summary.
 `Revise { path, source, reason, model_of }` is one way to write one: harness reads the source
 message itself (as the sender reads it: `channel` is a chat room's id, or any other place's key,
 `/<program> <kind> <id>`), the rule it is rewritten by (the context's `revise.md` whole, or harness's own

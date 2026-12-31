@@ -145,7 +145,6 @@ pub(crate) fn told_afresh(ctx: &ExecCtx, thread: &ThreadRow, agent: &Agent) -> R
             knows_the_talk: false,
         };
     if is_unknown {
-        crate::network_context::forget(ctx, thread.id);
         let through = TOLD.get(ctx, &thread.id)?.unwrap_or(thread.seen);
         crate::room_rules::forget_through(ctx, thread.id, through)?;
     }

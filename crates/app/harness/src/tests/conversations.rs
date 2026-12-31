@@ -744,6 +744,7 @@ fn a_harness_link_reads_as_its_agent_s_name_or_its_conversation_s_topic() {
 fn two_bound_conversations_run_at_once_and_keep_their_inputs_calls_and_context_apart() {
     let world = world();
     let chain = &world.chain;
+    super::network_context::told_of_a_network(chain);
     let canonical = answered(&world, "m1", "hello from general");
     let before = frames(chain, canonical);
     room(&world, "j-a");
@@ -764,9 +765,12 @@ fn two_bound_conversations_run_at_once_and_keep_their_inputs_calls_and_context_a
         shared_a, shared_b,
         "everything before the last block is shared"
     );
-    assert_eq!(
-        shared_a.last().unwrap()["cache_control"]["type"],
-        "ephemeral"
+    let last_shared = shared_a.last().unwrap();
+    assert_eq!(last_shared["cache_control"]["type"], "ephemeral");
+    let networks = last_shared["text"].as_str().unwrap();
+    assert!(
+        networks.ends_with("## Network\nA test network."),
+        "{networks}"
     );
     for (here, thread, room) in [(here_a, a, "j-a"), (here_b, b, "j-b")] {
         assert!(

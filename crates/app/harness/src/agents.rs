@@ -569,6 +569,8 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) const CONVERSATION: &str = "- Conversation: ";
+
 pub(crate) fn conversation_words(
     title: &str,
     bound: Option<&Place>,
@@ -579,7 +581,7 @@ pub(crate) fn conversation_words(
     let others: Vec<&Place> = also.iter().filter(|place| Some(*place) != bound).collect();
     let Some(place) = bound else {
         return format!(
-            "- Conversation: {title}. It is your canonical conversation: every message to you \
+            "{CONVERSATION}{title}. It is your canonical conversation: every message to you \
              arrives here, from every person and every place (channels, direct messages, \
              threads), except from a place one of your other conversations is bound to. Each \
              names who wrote it and where. {}",
@@ -591,7 +593,7 @@ pub(crate) fn conversation_words(
         let mut every = vec![place];
         every.extend(others);
         return format!(
-            "- Conversation: {title}. It is one of several conversations you hold at once, bound \
+            "{CONVERSATION}{title}. It is one of several conversations you hold at once, bound \
              to {places}: only messages from these places arrive here, and messages from \
              anywhere else go to your other conversations. Each names who wrote it and where. \
              {how}",
@@ -600,7 +602,7 @@ pub(crate) fn conversation_words(
         );
     }
     format!(
-        "- Conversation: {title}. It is one of several conversations you hold at once, bound \
+        "{CONVERSATION}{title}. It is one of several conversations you hold at once, bound \
          to {words}: only messages from there arrive here, and messages from anywhere else go \
          to your other conversations. Each names who wrote it. {how}",
         words = place.words(),

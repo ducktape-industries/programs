@@ -8,8 +8,8 @@ pub use heard::{heard_words, said_in};
 pub(crate) mod notice;
 use crate::Wire;
 pub use notice::{
-    CALL_CLOSED_EARLY, CALL_MAY_RUN, EndOf, SYSTEM_CHANGED, SYSTEM_RESTORED, end_told,
-    model_changes, notice_words,
+    CALL_CLOSED_EARLY, CALL_MAY_RUN, EndOf, SYSTEM_CHANGED, SYSTEM_RESTORED, context_words,
+    end_told, model_changes, notice_words,
 };
 
 pub fn summary_words(written: Wire, block: &str) -> String {

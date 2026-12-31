@@ -3,6 +3,7 @@
 use ::program::{Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
+use crate::agents::CONVERSATION;
 use crate::payloads::Payloads;
 use crate::{Body, HarnessNotice, PromptHunk, ThreadRow};
 
@@ -71,19 +72,33 @@ pub(crate) fn delivered(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
     planned: &Planned,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     if let Some(notice) = &planned.notice {
+        if !crate::turns::ends_with_an_input(ctx, thread)? {
+            return Ok(false);
+        }
         let notice = notice.clone();
         crate::turns::append(ctx, thread, Body::Harness { notice })?;
     }
     if planned.to_store {
         KEPT.put(ctx, &thread.id, &planned.kept)?;
     }
-    Ok(())
+    Ok(true)
 }
 
 pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {
     KEPT.remove(ctx, &thread);
+}
+
+pub(crate) fn was_told(ctx: &ExecCtx, thread: u64, block: String) -> Result<(), Error> {
+    let Some(kept) = KEPT.get(ctx, &thread)? else {
+        return Ok(());
+    };
+    let mut told = kept.told.unwrap_or_else(|| kept.sent.clone());
+    let own_words_last = (told.last()).is_some_and(|last| last.starts_with(CONVERSATION));
+    told.insert(told.len() - usize::from(own_words_last), block);
+    let told = Some(told);
+    KEPT.put(ctx, &thread, &KeptSystem { told, ..kept })
 }
 
 pub(crate) fn changes(told: &[String], fresh: &[String]) -> Option<HarnessNotice> {

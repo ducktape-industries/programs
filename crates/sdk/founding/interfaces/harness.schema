@@ -3157,6 +3157,25 @@
       }
     ],
     [
+      "ContextStands",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reading",
+                "u64"
+              ],
+              [
+                "left_out",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ContextTold",
       {
         "struct": {
@@ -3177,25 +3196,6 @@
               [
                 "entry_folders",
                 "Vec<(String, String)>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "ContextToldAt",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "reading",
-                "u64"
-              ],
-              [
-                "left_out",
-                "Vec<u64>"
               ]
             ]
           }
@@ -20950,6 +20950,10 @@
                 "Reads"
               ],
               [
+                "prepared-context/",
+                "ContextStands"
+              ],
+              [
                 "asked-with/",
                 "Vec<BlobId>"
               ],
@@ -20976,10 +20980,6 @@
               [
                 "network-context-read",
                 "ContextRead"
-              ],
-              [
-                "network-context-told-at/",
-                "ContextToldAt"
               ],
               [
                 "inherited-through/",
@@ -26523,6 +26523,14 @@
               ],
               [
                 "models chosen before work had sizes",
+                "()"
+              ],
+              [
+                "network context told apart joins the system prompt",
+                "()"
+              ],
+              [
+                "readings of the network context told apart let go",
                 "()"
               ]
             ]

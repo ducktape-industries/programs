@@ -67,5 +67,7 @@ pub(crate) const OF_THE_CODE_THAT_RAN: &[&str] = &["running"];
 /// what it is made of: a call makes it anew.
 pub(crate) const OF_OPENINGS_BEFORE_ROOMS: &[&str] = &["prepared/"];
 
+pub(crate) const OF_THE_CONTEXT_TOLD_APART: &[&str] = &["network-context-told-at/"];
+
 /// The block each answer could be read from, before its words stood in a row of their own.
 pub(crate) const OF_ANSWERS_READ_FROM: &[&str] = &["read-from/"];

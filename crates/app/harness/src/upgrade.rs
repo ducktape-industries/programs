@@ -301,6 +301,19 @@ pub(crate) const MOVES: &[Move] = &[
         crate::sizes::chosen_before_page(ctx, after, 64)
     })
     .into(&[crate::sizes::BY_HAND.table()]),
+    Move::new(
+        "network context told apart joins the system prompt",
+        |ctx, after| crate::context_told_before::page(ctx, after, 16),
+    )
+    .out_of(&[crate::context_told_before::TOLD.prefix()]),
+    Move::new(
+        "readings of the network context told apart let go",
+        |ctx, after| {
+            let tables = crate::retired::OF_THE_CONTEXT_TOLD_APART;
+            Ok(moves::clear(ctx, tables, after, 64))
+        },
+    )
+    .out_of(crate::retired::OF_THE_CONTEXT_TOLD_APART),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

@@ -35,13 +35,13 @@ pub enum HarnessNotice {
         name: String,
         rules: Option<RoomRules>,
     },
-    /// The network's context whole, with each entry section the agent has no entry in yet.
+    /// The network's context whole, in frames from before the system prompt carried it.
     Context {
         root: String,
         pieces: Vec<ContextPiece>,
         missing: Vec<MissingEntry>,
     },
-    /// What changed in the network's context since the conversation was told it.
+    /// What changed in a context told so (`Context`).
     ContextChanged {
         root: String,
         changed: Vec<ContextPiece>,

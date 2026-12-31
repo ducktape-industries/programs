@@ -11,7 +11,7 @@ use super::forge_commit::tool_files;
 use super::listen::Heard;
 use super::*;
 use crate::config::ServerTool;
-use crate::prepared::{Opens, PREPARED, PREPARED_READS, Prepared};
+use crate::prepared::{Opens, PREPARED, PREPARED_CONTEXT, PREPARED_READS, Prepared};
 use crate::schema::tests::{listed, packed, tooled};
 use crate::state::FRAMES;
 use crate::tools::file::{BROUGHT, FOLDERS, SHARED};
@@ -97,6 +97,14 @@ const MOVES: &[Moved] = &[
                 ("fresh", packed::<chat::Chat>()),
             ];
             listed(&world.chain, &codes);
+        },
+    },
+    Moved {
+        what: "what the network tells every agent",
+        sent: "A network of tests.",
+        moves: |world, _| {
+            let told = format!("{}/network.md", super::network_context::ROOT);
+            commit(&world.chain, ADA, &told, "A network of tests.");
         },
     },
     Moved {
@@ -217,6 +225,8 @@ fn kept(chain: &MockChain, thread: u64) -> Option<Prepared> {
 fn forgets_all_it_keeps(chain: &MockChain, thread: u64) {
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     PREPARED.remove(&ctx, &thread);
+    PREPARED_CONTEXT.remove(&ctx, &thread);
+    crate::network_context::CONTEXT_READ.remove(&ctx);
     crate::settings::READ.remove(&ctx, &CONFIG.to_owned());
     crate::network_list::LIST.remove(&ctx);
     for (program, _) in crate::network_list::LINES.all(&ctx).unwrap() {
@@ -243,6 +253,7 @@ fn sent_as_each_moves(keeps: bool) -> Vec<String> {
     linked(&world.chain, POINTER, POINTED);
     commit(&world.chain, ADA, CHANNEL_FILE, CHANNEL);
     configured(&world.chain, "Keep notes in /shared.", Vec::new());
+    super::network_context::told_of_a_network(&world.chain);
     let thread = bind(&world, ADA, in_room("general")).unwrap();
     world.opened("m0", "hello", Some(WINDOW));
     let mut sent = vec![request(&world.chain)];

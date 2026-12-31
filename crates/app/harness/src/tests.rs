@@ -15,6 +15,7 @@ mod compact_at;
 mod compaction_instruction;
 mod compaction_progress;
 mod config;
+mod context_told_before;
 mod continued;
 mod conversations;
 mod copies;

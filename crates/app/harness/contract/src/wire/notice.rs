@@ -108,7 +108,7 @@ fn parts(notice: &HarnessNotice) -> (Vec<String>, String) {
             root,
             pieces,
             missing,
-        } => (vec![format!("root={root}")], context_whole(pieces, missing)),
+        } => (vec![format!("root={root}")], context_words(pieces, missing)),
         HarnessNotice::ContextChanged {
             root,
             changed,
@@ -341,7 +341,7 @@ pub const CALL_MAY_RUN: &str = "This is not its result: what it ran may still be
 pub const SYSTEM_CHANGED: &str = "This asks nothing of you and needs no answer: go on with what you were doing. Until the next summary these changes apply to the system prompt this conversation was sent, on top of those told since the last summary:";
 pub const SYSTEM_RESTORED: &str = "This asks nothing of you and needs no answer: go on with what you were doing. The system prompt reads again as the one this conversation was sent: none of the changes told since the last summary applies any longer.";
 
-fn context_whole(pieces: &[ContextPiece], missing: &[MissingEntry]) -> String {
+pub fn context_words(pieces: &[ContextPiece], missing: &[MissingEntry]) -> String {
     let mut sections: Vec<&str> = Vec::new();
     let named = pieces.iter().map(|piece| piece.section.as_str());
     let unwritten = missing.iter().map(|entry| entry.section.as_str());

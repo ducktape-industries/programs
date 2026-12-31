@@ -8,8 +8,12 @@ const ENGLISH: &str = "Write in English.";
 const FILE: &str = "/shared/rules.md";
 
 pub(super) fn set_rules(world: &World, value: &str) {
+    set_rules_of(world, "general", value);
+}
+
+pub(super) fn set_rules_of(world: &World, room: &str, value: &str) {
     let op = chat::Op::SetChannelMeta {
-        channel_id: "general".into(),
+        channel_id: room.into(),
         key: chat::RULES.into(),
         value: value.into(),
     };

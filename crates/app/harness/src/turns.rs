@@ -1428,7 +1428,6 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
         crate::public_activity::begin(ctx, &thread)?;
         crate::public_activity::clear_tools(ctx, id)?;
         whole_turns::told_afresh(ctx, &thread, &agent)?;
-        crate::network_context::tell(ctx, &mut thread, &agent)?;
         bound.tell(ctx, &mut thread)?;
     }
     let summary_before = thread.summary;
@@ -1964,7 +1963,6 @@ pub(crate) fn goes_on_from(
     tokens: u64,
 ) -> Result<(), Error> {
     crate::room_rules::forget_through(ctx, thread.id, through)?;
-    crate::network_context::forget(ctx, thread.id);
     thread.summary = Some(thread.frames);
     thread.context = Context::Measured(tokens);
     thread.base = through + 1;

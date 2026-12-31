@@ -1,7 +1,6 @@
-//! What a conversation's model calls open with (the system prompt and the tools, as the parts of the
-//! request's header), kept beside how each of its sources stood as it was made. A call asks how they
-//! stand now and makes it anew only where one moved. It is made of `Sources` alone: what the making
-//! is to read goes in there first, or a change of it would reach no model.
+//! What a conversation's model calls open with (the request's system prompt and tools), kept beside how
+//! each of its sources stood and made anew once one moved. It is made of `Sources` and the rows beside
+//! them alone: what the making is to read goes in there first, or a change of it would reach no model.
 use std::collections::BTreeSet;
 
 use ::program::{BlobId, Error, ExecCtx, HashKind, ProgramId, QueryCtx};
@@ -13,6 +12,7 @@ use crate::agents::{Agent, Answers, conversation_words, manual, opening_files};
 use crate::calls::refusal;
 use crate::config::{Config, Pin, ServerTool};
 use crate::copies::{self, Unread};
+use crate::network_context::{self, ContextStands};
 use crate::network_list::{self, Told};
 use crate::tools::Tool;
 use crate::tools::file;
@@ -21,12 +21,15 @@ use crate::tools::turn_end::within_a_whole_turn;
 use crate::turns::held_on;
 use crate::whole_turns::{self, Known};
 use crate::wire::{self, Header};
-use crate::{Frame, PART, Place, Thinking, ThreadRow, kept_system, kept_tools};
+use crate::{
+    Frame, PART, Place, Thinking, ThreadRow, context_told_before, kept_system, kept_tools,
+};
 
 pub(crate) const PREPARED: Map<u64, Prepared> = Map::new("prepared-opening/");
 /// What the provider's models read beside images, which `image_view` was offered with in those parts; no row
 /// where it says nothing. It stands beside `Prepared` because a harness that is put back reads that row whole.
 pub(crate) const PREPARED_READS: Map<u64, Reads> = Map::new("prepared-reads/");
+pub(crate) const PREPARED_CONTEXT: Map<u64, ContextStands> = Map::new("prepared-context/");
 
 /// The parts, and what they were made of; the row stands while the lines under `header` hold just these.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -91,6 +94,7 @@ pub(crate) struct Opening {
 struct Made {
     row: Prepared,
     reads: Option<Reads>,
+    context: Option<ContextStands>,
     system: kept_system::Planned,
     tools: kept_tools::Planned,
     read_whole: bool,
@@ -109,6 +113,11 @@ fn stood(ctx: &QueryCtx, path: &str) -> Result<Option<BlobId>, Error> {
         files_trait::Node::Dir { tree, .. } => Some(tree),
         files_trait::Node::Symlink { .. } => None,
     }))
+}
+
+fn untried(unread: Vec<Unread>, tried: &BTreeSet<Unread>) -> Vec<Unread> {
+    let is_untried = |one: &Unread| !tried.contains(one);
+    unread.into_iter().filter(is_untried).collect()
 }
 
 fn or_why<T>(read: Result<T, Error>) -> Result<T, String> {
@@ -157,14 +166,24 @@ pub(crate) fn opening(
     whole: Option<Known>,
     tried: &BTreeSet<Unread>,
 ) -> Result<Opens, Error> {
+    context_told_before::joins_the_prompt(ctx, thread.id)?;
+    let unread = copies::unread(ctx, network_context::untold(ctx, agent)?)?;
+    let has_the_context = unread.is_empty();
+    let untried_context = untried(unread, tried);
+    if !untried_context.is_empty() {
+        return Ok(Opens::Reads(untried_context));
+    }
+    let context = network_context::stands(ctx, agent)?;
     let reads = crate::model_program::reads(ctx, provider, thread.agent);
     let sources = Sources::now(ctx, thread, agent, &pin.opens_with)?;
     let asks = Asks::of(config);
     if let Some(tools_since) = kept_tools::since(ctx, thread)? {
         let kept = PREPARED.get(ctx, &thread.id)?;
         let reads_the_same = PREPARED_READS.get(ctx, &thread.id)? == reads;
+        let context_the_same = has_the_context && PREPARED_CONTEXT.get(ctx, &thread.id)? == context;
+        let beside_the_same = reads_the_same && context_the_same;
         let stands =
-            |kept: &Prepared| kept.sources == sources && kept.asks == asks && reads_the_same;
+            |kept: &Prepared| kept.sources == sources && kept.asks == asks && beside_the_same;
         if let Some(kept) = kept.filter(stands) {
             return Ok(Opens::With(Opening {
                 parts: kept.parts,
@@ -176,11 +195,8 @@ pub(crate) fn opening(
     let mut paths: Vec<String> = sources.files.iter().map(|(path, _)| path.clone()).collect();
     paths.extend(file::unlisted(ctx, &sources.folders, sources.roster()));
     let unread = copies::unread(ctx, paths)?;
-    let read_whole = unread.is_empty();
-    let untried: Vec<Unread> = unread
-        .into_iter()
-        .filter(|one| !tried.contains(one))
-        .collect();
+    let read_whole = has_the_context && unread.is_empty();
+    let untried = untried(unread, tried);
     if !untried.is_empty() {
         return Ok(Opens::Reads(untried));
     }
@@ -206,8 +222,11 @@ pub(crate) fn opening(
         &sources,
         pin,
         answers,
-        programs,
-        file::left_out(&written.problems),
+        [
+            programs,
+            file::left_out(&written.problems),
+            network_context::words(ctx, agent)?,
+        ],
     );
     let system = kept_system::planned(ctx, thread, system)?;
     let mut offers = crate::tools::offers(&sources.rooms, &written.tools);
@@ -232,6 +251,7 @@ pub(crate) fn opening(
                 parts,
             },
             reads,
+            context,
             system,
             tools,
             read_whole,
@@ -244,8 +264,7 @@ fn system(
     sources: &Sources,
     pin: &Pin,
     answers: Answers,
-    programs: Option<String>,
-    left_out: Option<String>,
+    shared: [Option<String>; 3],
 ) -> Vec<String> {
     let bound = sources.bound.as_ref();
     let (manual, conversation) = match &pin.light {
@@ -267,8 +286,7 @@ fn system(
     let mut system = opening_files(ctx, &pin.opens_with);
     system.extend(crate::settings::paragraphs(ctx, &sources.agent.path));
     system.push(manual);
-    system.extend(programs);
-    system.extend(left_out);
+    system.extend(shared.into_iter().flatten());
     system.push(conversation);
     system
 }
@@ -311,14 +329,18 @@ pub(crate) fn delivered(
     let Some(made) = &opening.made else {
         return Ok(());
     };
-    kept_system::delivered(ctx, thread, &made.system)?;
+    let told_the_system = kept_system::delivered(ctx, thread, &made.system)?;
     let told_the_tools = kept_tools::delivered(ctx, thread, &made.tools)?;
-    let settled = told_the_tools && made.read_whole;
+    let settled = told_the_system && told_the_tools && made.read_whole;
     if settled {
         PREPARED.put(ctx, &thread.id, &made.row);
         match &made.reads {
             Some(reads) => PREPARED_READS.put(ctx, &thread.id, reads),
             None => PREPARED_READS.remove(ctx, &thread.id),
+        }
+        match &made.context {
+            Some(context) => PREPARED_CONTEXT.put(ctx, &thread.id, context),
+            None => PREPARED_CONTEXT.remove(ctx, &thread.id),
         }
     }
     Ok(())
@@ -327,5 +349,6 @@ pub(crate) fn delivered(
 pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {
     PREPARED.remove(ctx, &thread);
     PREPARED_READS.remove(ctx, &thread);
+    PREPARED_CONTEXT.remove(ctx, &thread);
     ctx.blob_release_lines(held_on(thread, LINE));
 }

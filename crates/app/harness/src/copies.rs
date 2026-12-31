@@ -211,11 +211,9 @@ pub(crate) fn before_asking(
     if !new_turn {
         return Ok((Vec::new(), Bound::default()));
     }
-    let mut told = crate::network_context::untold(ctx, agent)?;
     let bound = match thread.last_input > thread.seen {
         true => crate::room_rules::where_bound(ctx, thread)?,
         false => Bound::default(),
     };
-    told.extend(bound.files());
-    Ok((unread(ctx, told)?, bound))
+    Ok((unread(ctx, bound.files())?, bound))
 }
