@@ -768,9 +768,12 @@ impl Conversation {
     }
 
     pub(crate) fn open_link(&mut self, link: String, cx: &mut Context<Self>) {
-        match self.pressed_link(link) {
-            Some(url) => cx.host().open_link(&url),
-            None => cx.host().log("no link to open: the session names no chain"),
+        let Some(url) = self.pressed_link(link) else {
+            return cx.host().log("no link to open: the session names no chain");
+        };
+        match self.links_another_item(&url, cx.touch()) {
+            true => cx.host().open_link_beside(&url),
+            false => cx.host().open_link(&url),
         }
     }
 
@@ -789,35 +792,11 @@ impl Conversation {
         let chain = &self.session.chain_id;
         let mut found: Vec<(String, String)> = Vec::new();
         let blocks = self.rooms_shown.blocks(message.blocks.clone());
-        for block in conversations_contract::every_block(&blocks) {
-            let spans = match block {
-                conversations_contract::Block::Paragraph(spans)
-                | conversations_contract::Block::Quote(spans) => spans.clone(),
-                conversations_contract::Block::Details { summary, .. } => summary.clone(),
-                conversations_contract::Block::Notice(notice) => {
-                    crate::message::notice_spans(notice, chain)
-                }
-                conversations_contract::Block::Citations(citations) => citations
-                    .iter()
-                    .enumerate()
-                    .flat_map(|(at, citation)| crate::message::citation_spans(citation, at))
-                    .collect(),
-                _ => continue,
-            };
-            for span in spans {
-                let link = span.marks.iter().find_map(|mark| match mark {
-                    conversations_contract::Mark::Link(url) => Some(url.clone()),
-                    _ => None,
-                });
-                let Some(link) = link else {
-                    continue;
-                };
-                let listed = found.iter().any(|(_, seen)| *seen == link);
-                if !listed {
-                    found.push((span.text, link));
-                }
+        links::each_link(&blocks, chain, |text, link| {
+            if !found.iter().any(|(_, seen)| seen == link) {
+                found.push((text.to_owned(), link.to_owned()));
             }
-        }
+        });
         found
     }
 

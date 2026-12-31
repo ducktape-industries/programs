@@ -363,8 +363,10 @@ page and stands unfolded for its writer, who goes on writing in it. What leads t
 folded one, a link, a comment or a word that find steps to, unfolds it (`Doc::unfold_to`).
 
 **Where a link in a page opens.** On a computer, pressing a link to another page in the text or
-opening a page listed in a block asks the app for a new pane in front (`Pages::follow`). The original
-page keeps its scroll position. A link within the same page takes the reader there in the same pane.
+opening a page listed in a block asks the app for `Beside` (`Pages::follow`). The original page
+keeps its scroll position. A desktop that matches `Beside` by item brings up the tab showing that
+page or opens a new one. Earlier desktops always open a new pane. A link within the same page
+takes the reader there in the same pane.
 On a phone the next page replaces this one, and Back returns to the line the reader left. Only links
 on the same network can open in place: the app handles links to other networks.
 

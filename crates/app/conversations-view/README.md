@@ -514,10 +514,16 @@ right edge (`full::on_its_side`).
 
 ## A press on a link
 
-A link or a mention in a message's words opens at the press, on a desktop and a phone
-(`Conversation::open_link`, the host's `link.visit`), and the app decides where: to the right of
-the room with the secondary key held, else where it opens any link. The view puts nothing in between, since the
-link's card says what it holds.
+A link or a mention opens at the press (`Conversation::open_link`, the host's `link.visit`).
+In comments on a computer, a link to another item of the same program asks for `Beside`. The
+conversation address gives the item directly. For links written by the program itself, `LinkedAt`
+names the item while the link shows. A block or a quote in the same item still opens here. The
+anchor and message number choose where to go within it, not which tab to use. A link with no known
+item, a link in a room or a press on a phone asks for an ordinary visit.
+
+A desktop that matches `Beside` by item brings an existing tab to the front. Earlier desktops
+open a new pane for `Beside` even when another pane already shows the destination. The secondary
+key still opens a link to the right of the reader.
 
 A right press, a held finger or the Menu key on a link opens the message's menu on it
 (`src/pressed_on.rs`), and Copy link address then copies the whole address of that link, whatever

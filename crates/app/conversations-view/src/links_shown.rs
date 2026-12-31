@@ -16,6 +16,8 @@ pub(crate) struct LinksShown {
     pub(crate) read: BTreeSet<String>,
     /// The links drawn as cards.
     pub(crate) embedded: BTreeSet<String>,
+    /// The links in comments that only the program showing the item can place.
+    pub(crate) into_owner: BTreeSet<String>,
     /// The messages the cards are of, and those that rows quote.
     pub(crate) messages: BTreeSet<(String, u64)>,
     pub(crate) quoted: BTreeSet<(String, u64)>,
@@ -60,7 +62,15 @@ fn bare_links_here<'a>(
 
 impl Conversation {
     pub(crate) fn links_shown(&self) -> LinksShown {
+        self.links_shown_for(None)
+    }
+
+    pub(crate) fn links_shown_for(&self, comments: Option<&str>) -> LinksShown {
         let mut found = LinksShown::default();
+        let chain = &self.session.chain_id;
+        let into_owner = |link: &str| {
+            comments.is_some_and(|owner| links::into_program(chain, &self.stored, owner, link))
+        };
         let unsealed = self.room_unsealed();
         let shown = self.on_screen();
         for row in shown.iter().flat_map(|shown| shown.rows()) {
@@ -69,6 +79,13 @@ impl Conversation {
             found.drawing.of(row, named_now);
             if unsealed {
                 self.links_of_a_row(row, embeds, &mut found);
+                if comments.is_some() {
+                    links::each_link(&row.blocks, chain, |_, link| {
+                        if into_owner(link) {
+                            found.into_owner.insert(link.to_owned());
+                        }
+                    });
+                }
             }
         }
         for message in self.fold(Pane::Timeline).iter() {
@@ -76,10 +93,12 @@ impl Conversation {
                 found.drawing.tells(self.as_named_now(link));
                 if unsealed {
                     found.embeds(link.clone());
+                    if into_owner(link) {
+                        found.into_owner.insert(link.clone());
+                    }
                 }
             }
         }
-        let chain = &self.session.chain_id;
         let here: Option<ChainId> = chain.parse().ok();
         for row in &self.hosted.rows {
             self.quotes_in(&row.blocks, &mut found);

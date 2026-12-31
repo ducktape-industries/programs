@@ -7,7 +7,7 @@ use super::linked::{NOW, Works};
 use super::threads::a_whole_page;
 use super::*;
 use conversations::{Block, Mark, Span};
-use view::methods::LinkPlace;
+use view::methods::{BlobSection, LinkPlace};
 use view::testing::drawn_px;
 use view::testing::laid::laid;
 
@@ -206,6 +206,7 @@ fn a_press_on_a_link_opens_it_at_once_wherever_it_leads() {
         "duck://othernet-0f1e2d3c/@ducktape-industries/pages/7".to_owned(),
         links::conversation_link(&chain, &at(), Some(1)).expect("a message of this conversation"),
         here("ducktape-industries/files", &["shared", "notes.txt"]),
+        here("ducktape-industries/pages", &["8"]),
         here("ducktape-industries/approvals", &["12"]),
     ];
     let listed: Vec<Span> = (links.iter())
@@ -236,5 +237,61 @@ fn a_press_on_a_link_opens_it_at_once_wherever_it_leads() {
         let opened = press(&mut cx, "chat-message-m4-block-1", 0);
         assert_eq!(opened.last(), Some(&links[0]), "touch: {touch}");
         assert_eq!(opened.len(), links.len() + 1, "a heading's too");
+    }
+}
+
+#[test]
+fn only_a_link_to_another_item_in_the_comments_asks_for_a_tab_on_a_computer() {
+    let chain = session().chain_id;
+    let page = at();
+    let title = Address::of(page.resource.clone());
+    let task = Address::of_root_key("ducktape-industries/task task 37").expect("a task");
+    let here = ducklink::mint(&chain, &task.resource.program, &["37"]).expect("a link");
+    let next_task = ducklink::mint(&chain, &task.resource.program, &["41"]).expect("a link");
+    let room = Address::of(::chat::room("general"));
+    let block = ducklink::mint(&chain, &page.resource.program, &["7", "9"]).expect("a link");
+    let next = Address::of_root_key("ducktape-industries/pages page 8").expect("a page");
+    let elsewhere = links::conversation_link(&chain, &next, Some(2)).expect("a link");
+    let whole = ducklink::mint(&chain, &page.resource.program, &["8"]).expect("a link");
+    let other = ducklink::mint(&chain, &page.resource.program, &["unplaced"]).expect("a link");
+    let another = ducklink::mint(&chain, &page.resource.program, &["8", "23"]).expect("a link");
+    let comment = links::conversation_link(&chain, &page, Some(2)).expect("a link");
+    let chat = ducklink::mint(&chain, &room.resource.program, &["other"]).expect("a link");
+    let away = "duck://othernet-0f1e2d3c/@ducktape-industries/pages/8".to_owned();
+    for (at, touch, link, place) in [
+        (&page, false, &another, LinkPlace::Beside),
+        (&title, false, &another, LinkPlace::Beside),
+        (&task, false, &next_task, LinkPlace::Beside),
+        (&task, false, &here, LinkPlace::Here),
+        (&page, false, &comment, LinkPlace::Here),
+        (&page, false, &block, LinkPlace::Here),
+        (&page, false, &elsewhere, LinkPlace::Beside),
+        (&page, false, &whole, LinkPlace::Beside),
+        (&page, false, &other, LinkPlace::Here),
+        (&page, true, &another, LinkPlace::Here),
+        (&page, false, &chat, LinkPlace::Here),
+        (&page, false, &away, LinkPlace::Here),
+        (&room, false, &chat, LinkPlace::Here),
+        (&room, false, &another, LinkPlace::Here),
+    ] {
+        let talk = Talk::new();
+        talk.rows.borrow_mut().push(MsgRow {
+            root_key: at.root_key(),
+            blocks: vec![Block::Paragraph(vec![leads("read this", link)])],
+            ..row(4, 8, "")
+        });
+        // A room's link draws a card, which reads its program's manifest. The press is on the words.
+        let (mut cx, _, _) = open_on(talk, |cx| cx.host().never::<BlobSection>());
+        cx.simulate_touch(touch);
+        let route = conversations::link::path(at, None).join("/");
+        cx.host().stream::<HostRoute>().send(route);
+        super::frame::framed(&mut cx, None, false);
+        cx.simulate_rich_click("chat-message-m4-block-0", 0);
+        cx.run_until_parked();
+        assert_eq!(
+            cx.host().visited(place).as_slice(),
+            std::slice::from_ref(link),
+            "from {at:?} to {link}, touch: {touch}"
+        );
     }
 }

@@ -21,7 +21,26 @@ fn pages_link(tail: &[&str]) -> String {
 }
 
 pub(super) fn linked_at(link: &str) -> Option<(Address, Option<u64>)> {
-    (link == pages_link(&["7", "9", "2"])).then(|| (block("9"), Some(2)))
+    if link == pages_link(&["7", "9", "2"]) {
+        return Some((block("9"), Some(2)));
+    }
+    if link == pages_link(&["7", "9"]) {
+        return Some((block("9"), None));
+    }
+    let next = conversations::Resource::new("ducktape-industries/pages", "page", "8");
+    if link == pages_link(&["8"]) {
+        return Some((Address::of(next), None));
+    }
+    if link == pages_link(&["8", "23"]) {
+        return Some((Address::at(next, vec![Part::new("block", "23")]), None));
+    }
+    for id in ["37", "41"] {
+        let task = conversations::Resource::new("ducktape-industries/task", "task", id);
+        if ducklink::mint(&session().chain_id, &task.program, &[id]).as_deref() == Some(link) {
+            return Some((Address::of(task), None));
+        }
+    }
+    None
 }
 
 fn with_a_row_linking(link: &str) -> Talk {

@@ -68,6 +68,39 @@ pub fn link_target(chain: &str, programs: &Programs, url: &str) -> Option<(Strin
     }
 }
 
+pub(crate) fn each_link(blocks: &[Block], chain: &str, mut take: impl FnMut(&str, &str)) {
+    use std::borrow::Cow;
+    for block in conversations_contract::every_block(blocks) {
+        let spans = match block {
+            Block::Notice(notice) => Cow::Owned(crate::message::notice_spans(notice, chain)),
+            Block::Citations(citations) => Cow::Owned(
+                citations
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(at, citation)| crate::message::citation_spans(citation, at))
+                    .collect(),
+            ),
+            _ => Cow::Borrowed(block.spans()),
+        };
+        for span in spans.iter() {
+            if let Some(url) = span.marks.iter().find_map(|mark| match mark {
+                Mark::Link(url) => Some(url),
+                _ => None,
+            }) {
+                take(&span.text, url);
+            }
+        }
+    }
+}
+
+pub(crate) fn into_program(chain: &str, programs: &Programs, owner: &str, url: &str) -> bool {
+    let Ok(link) = ducklink::Link::parse(url) else {
+        return false;
+    };
+    let local = chain.parse::<ducklink::ChainId>().ok() == Some(link.chain);
+    local && !link.tail.is_empty() && programs.program(&link.program) == owner
+}
+
 /// Whether only a link's own program can say if it names a message: a link of another program on this network
 /// that ends in a number after what it names.
 pub(crate) fn may_name_a_message(chain: &str, programs: &Programs, url: &str) -> bool {

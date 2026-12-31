@@ -182,8 +182,9 @@ impl Conversation {
         self.settle_keyboard(window, cx);
         self.settle_gates(cx);
         self.settle_away(cx);
-        let links = self.links_shown();
-        self.settle_messages_linked(&links, cx);
+        let comments = self.commented_item(window.touch());
+        let links = self.links_shown_for(comments.as_ref().map(|item| item.program.as_str()));
+        self.settle_places_linked(&links, cx);
         self.settle_quotes(&links, cx);
         self.follow_working(cx);
         self.follow_post_facts(cx);
