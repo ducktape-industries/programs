@@ -403,6 +403,10 @@
     "Open #founders",
     "#founders 열기"
   ],
+  "open_it_from_anywhere": [
+    "open it from anywhere by its network link",
+    "네트워크 링크로 어디서나 열기"
+  ],
   "opening_rooms": [
     "Opening {rooms}",
     "{rooms} 방을 여는 중"
@@ -410,6 +414,10 @@
   "opening_your_network": [
     "Opening your network",
     "네트워크를 열고 있습니다"
+  ],
+  "opens_from_anywhere": [
+    "You and people you invite can open this network from anywhere by its network link. For that, its name and its computers’ public keys are kept at {servers}, never their addresses.",
+    "나와 내가 초대한 사람은 네트워크 링크로 어디서나 이 네트워크를 열 수 있습니다. 이를 위해 {servers}에 네트워크 이름과 컴퓨터들의 공개 키가 보관됩니다. 컴퓨터의 주소는 보관되지 않습니다."
   ],
   "opens_once_greeted": [
     "The network opens once {lead} writes the first message.",
@@ -787,6 +795,10 @@
     "Try two tasks",
     "할 일 두 가지 해 보기"
   ],
+  "turned_off_in_network_settings": [
+    "{count, plural, one {You can turn that off in Network settings.} other {You can turn both off in Network settings.}}",
+    "네트워크 설정에서 끌 수 있습니다."
+  ],
   "tutorials": [
     "Tutorials",
     "튜토리얼"
@@ -808,8 +820,8 @@
     "{network} 네트워크가 {linked} 네트워크에 연결돼 있으면 상대 네트워크에서 제공하는 앱 업데이트가 자동으로 설치됩니다. 앱의 변경 사항도 상대 네트워크에서 결정합니다. 업데이트마다 먼저 검토하려면 ‘네트워크 설정’의 ‘업데이트 출처’에서 ‘자동’을 끄고 설정 변경 요청을 승인하세요. 이후에는 ‘소프트웨어’에서 직접 승인한 업데이트만 설치됩니다."
   ],
   "updates_install_by_themselves": [
-    "Updates come from {from} and install by themselves. You can turn that off in Network settings.",
-    "{from}에서 업데이트를 받아 자동으로 설치합니다. 네트워크 설정에서 끌 수 있습니다."
+    "Updates come from {from} and install by themselves.",
+    "{from}에서 업데이트를 받아 자동으로 설치합니다."
   ],
   "vote_is_counted": [
     "You approved “{about}”, {votes, number} of the {needed, number} approvals it needs: it holds once the others approve it too.",

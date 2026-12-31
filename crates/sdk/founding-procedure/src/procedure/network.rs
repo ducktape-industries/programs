@@ -11,7 +11,7 @@ use valset_contract::{self as valset, web};
 use super::call::{self, Batch};
 use super::pack::Recommended;
 use super::placing::Placing;
-use super::{Runs, owners, updates};
+use super::{Runs, by_link, owners, updates};
 use crate::port::{Port, Refused};
 
 pub const IDENTITY: &str = identity::PROGRAM;
@@ -124,6 +124,7 @@ pub async fn start(
     recommended: Option<Recommended>,
 ) -> Result<(), Refused> {
     let mut batch = Batch::default();
+    let is_new = voter.is_some();
     if let Some(key) = voter {
         batch.add(IDENTITY, &key);
     }
@@ -131,6 +132,9 @@ pub async fn start(
     votes.extend(serve(port, &mut batch).await?);
     if runs.crosspond {
         votes.extend(link(port, node, &mut batch).await?);
+    }
+    if is_new {
+        votes.extend(by_link::open(&runs.found_through, &mut batch));
     }
     if let Some(recommended) = recommended {
         votes.extend(updates::from(port, founder, recommended, &mut batch).await?);

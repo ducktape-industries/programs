@@ -508,7 +508,10 @@ what it sends by itself, and the founding tells them so. A pack that founds with
 release recommends nobody. Its `ports` hold `crosspond/release` and leave out
 `crosspond/messaging`, or the pack does not build: over messaging everyone of the recommended network could write
 to the new one's people and agents, whose answers its founder pays for, so that is asked of the founder on the first day
-(crosspond `Decide`). `programs.params`
+(crosspond `Decide`). Where halo lists coordinators once the network is made (whoever releases the pack
+names them, never this repository), the founder's votes have it found by its network link through each of them
+(halo `OpenByLink`), and the founding tells them that too; with none listed, no server knows of the network.
+`programs.params`
 names the namespaces the founder's key holds from genesis. A network is founded from one built at a commit on forge
 `main`; core's `docs/found-a-network.md` walks a founding through every step.
 A local network founds from the same `make wasm-founding`, at whatever commit its checkout is.

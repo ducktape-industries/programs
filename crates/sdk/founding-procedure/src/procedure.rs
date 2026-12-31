@@ -1,5 +1,6 @@
 //! The pack declares the two stages it shows, each with the things it makes listed before any is made.
 
+mod by_link;
 mod call;
 mod first_day;
 mod folder;
@@ -19,6 +20,7 @@ use std::future::Future;
 use std::ops::Range;
 
 use abi::founding::{Created, Named, Opened, Part, Progress, Step};
+use halo_contract::Coordinator;
 use model_contract::PROGRAM as MODEL;
 use programs_contract::Entry;
 
@@ -118,8 +120,18 @@ impl<'a, P: Port> Stages<'a, P> {
         self.port.show(self.steps.clone());
     }
 
-    fn says_whose_updates_come(&mut self, from: &str) {
-        self.steps[0].about = say!(updates_install_by_themselves, from);
+    fn says_what_is_on(&mut self, updates_from: Option<&str>, found_through: &[Coordinator]) {
+        let mut on = Vec::new();
+        on.extend(updates_from.map(|from| say!(updates_install_by_themselves, from)));
+        if !found_through.is_empty() {
+            let servers: Vec<&str> = found_through.iter().map(|it| it.at.as_str()).collect();
+            on.push(say!(opens_from_anywhere, servers = servers.join(", ")));
+        }
+        if on.is_empty() {
+            return;
+        }
+        on.push(say!(turned_off_in_network_settings, count = on.len()));
+        self.steps[0].about = on.join(" ");
     }
 
     /// Not so on a network an earlier pack founded, whose founding this one goes on with.
@@ -222,6 +234,7 @@ struct Runs {
     team: bool,
     releases: bool,
     egress: bool,
+    found_through: Vec<Coordinator>,
 }
 
 impl Runs {
@@ -260,7 +273,7 @@ async fn entry(port: &impl Port, program: &str) -> Result<Option<Entry>, Refused
     Ok(entry)
 }
 
-async fn runs(port: &impl Port) -> Result<Runs, Refused> {
+async fn runs(port: &impl Port, started_before: bool) -> Result<Runs, Refused> {
     let rooms = match entry(port, CHAT).await? {
         Some(_) => entry(port, SUBSCRIPTIONS).await?.is_some(),
         None => false,
@@ -281,6 +294,7 @@ async fn runs(port: &impl Port) -> Result<Runs, Refused> {
         team: entry(port, HARNESS).await?.is_some(),
         releases: entry(port, RELEASE).await?.is_some(),
         egress: entry(port, EGRESS).await?.is_some(),
+        found_through: by_link::through(port, started_before).await?,
     })
 }
 
@@ -321,7 +335,9 @@ pub(crate) async fn founding(
         say!(checking_what_the_network_runs),
         say!(what_the_network_runs_is_not_known),
     );
-    let runs = stages.run(MADE, checking, runs(port)).await?;
+    let runs = stages
+        .run(MADE, checking, runs(port, started_before))
+        .await?;
     let claiming = network::claim(port, &genesis.halo);
     let taking = doing(
         say!(making_the_computer_yours),
@@ -364,9 +380,9 @@ pub(crate) async fn founding(
         Works::Here if placing.keeps_off(WORKSPACE) => Works::Later,
         works => works,
     };
-    if let Some(linked) = recommended.filter(|_| runs.egress) {
-        stages.says_whose_updates_come(linked.name);
-    }
+    let updates_from = recommended.filter(|_| runs.egress);
+    let updates_from = updates_from.map(|linked| linked.name);
+    stages.says_what_is_on(updates_from, &runs.found_through);
     let runs_there = (&runs, &placing);
     let started = network::start(port, &genesis.halo, number, voter, runs_there, recommended);
     let starting = doing(

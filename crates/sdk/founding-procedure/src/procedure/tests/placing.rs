@@ -108,7 +108,7 @@ fn a_founder_who_took_egress_off_is_promised_no_updates() {
     takes_off(&fake, EGRESS);
     fake.showings.borrow_mut().clear();
     recommending(Some(RECOMMENDED), &fake, resume(Action::Continue)).unwrap();
-    assert_eq!(whose_updates(&fake), [""]);
+    assert_eq!(what_is_on(&fake), [""]);
 }
 
 #[test]

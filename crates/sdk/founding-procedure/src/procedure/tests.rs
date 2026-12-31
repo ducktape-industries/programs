@@ -28,6 +28,7 @@ use super::pack::Recommended;
 use crate::port::Port;
 use crate::sentences::PACK;
 
+mod by_link;
 mod first_day;
 mod folder;
 mod labels;
@@ -79,6 +80,7 @@ struct Chain {
     groups: Vec<Vec<u64>>,
     owners: Option<u64>,
     halos: Vec<crosspond::Relay>,
+    found_through: Vec<Vec<u8>>,
     reached: Vec<([u8; 32], String)>,
     followed: Vec<release::Op>,
     installer: Option<u64>,
@@ -196,6 +198,9 @@ struct Fake {
     halo: Knows,
     /// From before an agent's settings could name an adapter.
     has_an_older_harness: bool,
+    coordinators: Vec<halo::Coordinator>,
+    /// From before a network was found by its link.
+    has_an_older_halo: bool,
 }
 
 /// How a program is put on a computer by the halo the network runs.
@@ -420,6 +425,11 @@ impl Fake {
                         targets: Vec::new(),
                     }))
                 }
+                halo::Query::OpensByLink => halo::Reply::OpensByLink(chain.found_through.clone()),
+                halo::Query::Coordinators => halo::Reply::Coordinators(halo::Coordinators {
+                    list: self.coordinators.clone(),
+                    sequence: 1,
+                }),
                 halo::Query::Machine { key } => {
                     assert_eq!(key, HALO);
                     assert!(chain.claimed, "it tells once an account claimed it");
@@ -797,6 +807,10 @@ impl Fake {
                         halo::Op::PlaceOn { program, .. } if self.halo != Knows::Place => {
                             chain.places(program);
                         }
+                        halo::Op::OpenByLink { through } => {
+                            assert!(!through.is_empty(), "a founding turns no link off");
+                            chain.found_through = through;
+                        }
                         other => panic!("unexpected halo vote {other:?}"),
                     },
                 }
@@ -1081,6 +1095,14 @@ impl Port for Fake {
                 let refusal = Refusal::new(abi::reason::INVALID_INPUT, "no such query");
                 Answer::Queried(Err(refusal))
             }
+            Request::Query { program, query }
+                if self.has_an_older_halo
+                    && program == halo::PROGRAM
+                    && matches!(decoded(&query), halo::Query::OpensByLink) =>
+            {
+                let refusal = Refusal::new(abi::reason::INVALID_INPUT, "no such query");
+                Answer::Queried(Err(refusal))
+            }
             Request::Query { program, query } => Answer::Queried(Ok(self.query(&program, &query))),
             Request::Send { program, op } => Answer::Sent(Outcome::Applied {
                 output: self.frame(&program, &op),
@@ -1283,7 +1305,7 @@ const RECOMMENDED: Recommended = Recommended {
     origin: "https://node.example.org",
 };
 
-fn whose_updates(fake: &Fake) -> Vec<String> {
+fn what_is_on(fake: &Fake) -> Vec<String> {
     let showings = fake.showings.borrow();
     let mut said: Vec<String> = showings
         .iter()
@@ -1305,7 +1327,7 @@ fn a_pack_that_recommends_a_network_links_with_it_and_lets_its_updates_install_t
     let told = format!(
         "Updates come from {name} and install by themselves. You can turn that off in Network settings."
     );
-    assert_eq!(whose_updates(&fake), ["", told.as_str()]);
+    assert_eq!(what_is_on(&fake), ["", told.as_str()]);
     let chain = fake.chain.borrow();
     assert_eq!(chain.reached, [(network, origin.to_owned())]);
     let follow = release::Op::FollowNetwork {
