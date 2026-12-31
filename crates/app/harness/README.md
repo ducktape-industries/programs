@@ -2631,7 +2631,8 @@ An agent whose settings say `light` answers with the text its turn ends on. harn
 call of its own, `answer-<frame>-<height>` for the newest frame the model was asked with and the height the
 words came at (`answer-<frame>` for a reply that was not heard as it was written), so a restart, a refusal
 and the facts kept of a post are as for any other. The transcript keeps the text as the model wrote it.
-Text beside a tool call is no answer, nor what comes before a tool its provider ran.
+Text beside a tool call is no answer, nor what comes before a tool its provider ran. Nor is what a tool of its
+posts on the way, wherever that is said: a message in the same room goes on waiting for the text.
 
 - **What it answers** is settled as the model is asked: the newest message that waits, and those whose
   answer goes to the same place, since everybody there reads the one text. The post closes these

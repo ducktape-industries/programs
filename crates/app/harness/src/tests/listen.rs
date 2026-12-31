@@ -300,6 +300,23 @@ fn linked() -> World {
 }
 
 #[test]
+fn whoever_of_a_linked_network_tags_an_agent_that_does_not_answer_them_is_told_so() {
+    let world = linked();
+    let chain = &world.chain;
+    let theirs = an_agent_there(chain, 18, "chief");
+    linked_to_their_lobby(chain);
+    manager_only(&world);
+    let asks = format!("<@{}> are you there?", world.agent);
+    posted_there(chain, theirs, "general", "b1", &asks);
+    let copy = chat::copy_id(chat::PROGRAM, LINK, "b1");
+    let asked = ::conversations::Query::MessageById {
+        message_id: undelivered(world.agent, &copy),
+    };
+    let told = chain.query(::conversations::PROGRAM, &asked).unwrap();
+    assert!(matches!(told, ::conversations::Reply::Message(Some(_))));
+}
+
+#[test]
 fn whom_an_agent_writes_to_alone_is_an_account_here_on_a_linked_network_too() {
     let world = linked();
     let chain = &world.chain;

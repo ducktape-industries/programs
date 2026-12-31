@@ -1552,6 +1552,8 @@ fn not_delivered(
         concerns: vec![author],
     };
     let at = crate::posted::beside(said);
-    let id = format!("undelivered-{}-{message_id}", agent.number);
+    // what a linked network wrote is named under chat, and a colon id is its poster's own namespace
+    let name = format!("undelivered-{}-{message_id}", agent.number);
+    let id = messaging_trait::message_id(&ctx.env().program, &name);
     Ok((message_id, crate::messages::notice(ctx, &at, id, notice)?))
 }

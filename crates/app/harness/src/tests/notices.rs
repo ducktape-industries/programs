@@ -341,7 +341,7 @@ fn a_mention_it_does_not_answer_is_told_to_its_author_in_the_thread() {
         }
     };
     let mention = by_id("b1");
-    let told = by_id(&format!("undelivered-{}-b1", world.agent));
+    let told = by_id(&undelivered(world.agent, "b1"));
     assert_eq!(told.author, Principal::Account(world.agent));
     assert_eq!(told.thread, Some(mention.seq));
     assert!(
@@ -372,7 +372,7 @@ fn a_mention_it_does_not_answer_leaves_what_it_owes_in_that_thread_owed() {
     let asks = format!("<@{}> and mine", world.agent);
     super::handoff::said_in_thread(&world, BO, 1, "b1", &asks);
     let asked = ::conversations::Query::MessageById {
-        message_id: format!("undelivered-{}-b1", world.agent),
+        message_id: undelivered(world.agent, "b1"),
     };
     let told = chain.query(::conversations::PROGRAM, &asked).unwrap();
     assert!(
@@ -399,7 +399,7 @@ fn a_drop_whose_author_notice_chat_refuses_keeps_its_notice_and_says_the_author_
         "the mention reaches no conversation"
     );
     let asked = ::conversations::Query::MessageById {
-        message_id: format!("undelivered-{}-c1", world.agent),
+        message_id: undelivered(world.agent, "c1"),
     };
     let unposted = chain.query(::conversations::PROGRAM, &asked).unwrap();
     assert!(

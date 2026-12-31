@@ -161,6 +161,11 @@ thread_local! {
 fn harness() -> String {
     SEATED.with(|seated| seated.borrow().clone())
 }
+
+/// The id of the notice an agent leaves whoever wrote a message it never read.
+fn undelivered(agent: AccountNumber, message_id: &str) -> String {
+    messaging_trait::message_id(&harness(), &format!("undelivered-{agent}-{message_id}"))
+}
 const SERVICE: &str = PROVIDER;
 const ADA: &[u8] = b"ada-key";
 const BO: &[u8] = b"bo-key";
