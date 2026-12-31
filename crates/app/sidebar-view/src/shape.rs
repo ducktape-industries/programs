@@ -5,13 +5,14 @@
 use std::collections::BTreeSet;
 
 use borsh::BorshSerialize;
+use futures::join;
 use view::store::Store;
 
 use crate::coming::Stood;
 use crate::recent::Recent;
 use crate::titles::Known;
 use crate::workspace::Holder;
-use crate::{Mode, Node, kept_under};
+use crate::{Mode, Node, kept, kept_under};
 
 const MODE: &str = "shape/mode";
 const DESK_FOLDED: &str = "shape/desk-folded";
@@ -50,35 +51,48 @@ pub(crate) struct Shape {
 
 impl Shape {
     pub(crate) async fn read(store: &Store) -> Read {
-        let mode = match store.get::<Mode>(MODE).await {
+        let (
+            mode,
+            opened,
+            closed,
+            unfolded,
+            desk_folded,
+            desk_height,
+            waits_unfolded,
+            waited,
+            stood,
+            recent,
+            known,
+        ) = join!(
+            store.get::<Mode>(MODE),
+            kept_under::<Holder>(store, HELD),
+            kept_under::<Holder>(store, CLOSED),
+            kept_under::<Node>(store, NODE),
+            kept::<bool>(store, DESK_FOLDED),
+            kept::<f32>(store, DESK_HEIGHT),
+            kept::<bool>(store, WAITS_UNFOLDED),
+            kept::<bool>(store, WAITED),
+            kept::<Stood>(store, STOOD),
+            kept::<Recent>(store, RECENT),
+            kept::<Known>(store, KNOWN),
+        );
+        let mode = match mode {
             Ok(Some(mode)) => mode,
             Ok(None) => return Read::Nothing,
             Err(_) => return Read::Refused,
         };
-        let desk_folded = store.get::<bool>(DESK_FOLDED).await.ok().flatten();
-        let waits_unfolded = store.get::<bool>(WAITS_UNFOLDED).await.ok().flatten();
-        let waited = store.get::<bool>(WAITED).await.ok().flatten();
         Read::Kept(Shape {
             mode,
-            opened: kept_under::<Holder>(store, HELD)
-                .await
-                .into_values()
-                .collect(),
-            closed: kept_under::<Holder>(store, CLOSED)
-                .await
-                .into_values()
-                .collect(),
-            unfolded: kept_under::<Node>(store, NODE)
-                .await
-                .into_values()
-                .collect(),
+            opened: opened.into_values().collect(),
+            closed: closed.into_values().collect(),
+            unfolded: unfolded.into_values().collect(),
             desk_folded: desk_folded.unwrap_or_default(),
-            desk_height: store.get::<f32>(DESK_HEIGHT).await.ok().flatten(),
+            desk_height,
             waits_unfolded: waits_unfolded.unwrap_or_default(),
             waited: waited.unwrap_or_default(),
-            stood: store.get::<Stood>(STOOD).await.ok().flatten(),
-            recent: (store.get::<Recent>(RECENT).await.ok().flatten()).unwrap_or_default(),
-            known: (store.get::<Known>(KNOWN).await.ok().flatten()).unwrap_or_default(),
+            stood,
+            recent: recent.unwrap_or_default(),
+            known: known.unwrap_or_default(),
         })
     }
 

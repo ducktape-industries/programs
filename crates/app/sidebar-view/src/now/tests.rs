@@ -345,6 +345,7 @@ fn now_has_its_room_before_its_lines_and_their_coming_moves_nothing() {
         cx.host().never::<Asked<subscriptions_trait::Asked>>();
         let mut cx = seated(cx, Some(READER));
         assert!(is_reading(&cx));
+        assert!(cx.has_text("Now"), "{:?}", cx.texts());
         let room = tall(&cx);
         assert_eq!(room, in_px(view::design::POINTER.row.0 + 3. * EACH.0));
         cx.simulate_hover("sidebar", true);

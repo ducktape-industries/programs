@@ -17,7 +17,7 @@ use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 use view::wire::manifest::Manifest;
 
-use crate::model::{KeptRow, OpenItem, Rows, Writes, open_key, told_the_person};
+use crate::model::{KeptRow, NOTICED, OpenItem, Rows, Writes, open_key, told_the_person};
 use crate::workspace::Holder;
 use crate::{Mode, Node, Sidebar};
 use hierarchy_trait::Asked as Hierarchy;
@@ -4098,6 +4098,34 @@ fn a_sidebar_built_with_no_node_reached_shows_the_workspace_it_last_showed() {
         !away.host().requests::<Asked<Hierarchy>>().is_empty(),
         "and what it shows is asked again"
     );
+}
+
+/// Asked one after another, each value waits for the answer before it, and the person for them all.
+#[test]
+fn all_that_this_device_keeps_of_the_sidebar_is_asked_for_at_once() {
+    use view::methods::StoreGet;
+    let mut cx = TestAppContext::new();
+    shared(&cx, &Rc::new(Tree::default()));
+    let listed = [
+        "shape/held/a",
+        "shape/closed/a",
+        "shape/node/a",
+        "shape/node/b",
+    ]
+    .map(String::from);
+    let rows = ["7", "8"].map(|item| open_key("pages", item));
+    let listed: Vec<String> = listed.into_iter().chain(rows).collect();
+    for key in &listed {
+        cx.host().keep(key, &0u8);
+    }
+    cx.host().never::<StoreGet>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    let asked = cx.host().requests::<StoreGet>();
+    let own = ["shape/mode", "shape/desk-height", "shape/known", NOTICED].map(String::from);
+    for key in own.iter().chain(&listed) {
+        assert!(asked.contains(key), "{key} waits for another's answer");
+    }
 }
 
 #[test]

@@ -60,6 +60,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use files_sealed::settings::{Seat, Shared};
+use futures::future::join_all;
+use futures::join;
 use notifier_trait::Filed;
 use serde::{Deserialize, Serialize};
 use view::accounts::Accounts;
@@ -567,18 +569,14 @@ impl Sidebar {
         self.desk.loaded = false;
         let store = cx.store();
         let reading = cx.spawn(async move |this, cx| {
-            let shape = Shape::read(&store).await;
-            let kept: BTreeMap<String, OpenItem> = (kept_under::<KeptRow>(&store, OPEN).await)
-                .into_iter()
-                .map(|(key, row)| (key, row.into()))
-                .collect();
-            let noticed = store.get::<u64>(NOTICED).await.ok().flatten();
-            let follows_shared = store.get::<bool>(FOLLOWS_SHARED).await.ok().flatten();
-            for retired in RETIRED {
-                for key in store.list(retired).await.unwrap_or_default() {
-                    store.remove(&key);
-                }
-            }
+            let (shape, rows, noticed, follows_shared) = join!(
+                Shape::read(&store),
+                kept_under::<KeptRow>(&store, OPEN),
+                kept::<u64>(&store, NOTICED),
+                kept::<bool>(&store, FOLLOWS_SHARED),
+            );
+            let rows = rows.into_iter().map(|(key, row)| (key, row.into()));
+            let rows: BTreeMap<String, OpenItem> = rows.collect();
             let _ = this.update(cx, |view, cx| {
                 match shape {
                     Read::Kept(shape) => view.shaped(shape),
@@ -587,13 +585,18 @@ impl Sidebar {
                 }
                 view.shape_is_read = true;
                 view.open_shared(cx);
-                view.offer_kept_rows(kept, cx);
+                view.offer_kept_rows(rows, cx);
                 view.desk.rows.noticed = noticed;
                 view.desk.rows.caught_up = false;
                 view.desk.rows.follows_shared = follows_shared.unwrap_or_default();
                 view.desk.loaded = true;
                 cx.notify();
             });
+            for retired in RETIRED {
+                for key in store.list(retired).await.unwrap_or_default() {
+                    store.remove(&key);
+                }
+            }
         });
         self.desk.reading = Some(reading);
     }
@@ -607,7 +610,7 @@ impl Sidebar {
             return;
         }
         let store = cx.store();
-        let point = async move { Ok::<_, Error>(store.get::<u64>(NOTICED).await.ok().flatten()) };
+        let point = async move { Ok::<_, Error>(kept::<u64>(&store, NOTICED).await) };
         self.desk.reading_point = Some(cx.land(point, |view, point, cx| {
             let point = point.ok().flatten();
             if view.desk.rows.noticed != point {
@@ -800,17 +803,16 @@ fn fits(cx: &App) -> u32 {
     fits.max(1)
 }
 
+async fn kept<T: BorshDeserialize>(store: &Store, key: &str) -> Option<T> {
+    store.get::<T>(key).await.ok().flatten()
+}
+
 async fn kept_under<T: BorshDeserialize>(store: &Store, prefix: &str) -> BTreeMap<String, T> {
-    let mut kept = BTreeMap::new();
-    let Ok(keys) = store.list(prefix).await else {
-        return kept;
-    };
-    for key in keys {
-        if let Ok(Some(value)) = store.get::<T>(&key).await {
-            kept.insert(key, value);
-        }
-    }
-    kept
+    let keys = store.list(prefix).await.unwrap_or_default();
+    let values = join_all(keys.iter().map(|key| kept::<T>(store, key))).await;
+    let read = keys.into_iter().zip(values);
+    read.filter_map(|(key, value)| Some((key, value?)))
+        .collect()
 }
 
 export_view!(Sidebar);

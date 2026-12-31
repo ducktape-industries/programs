@@ -172,11 +172,22 @@ impl Sidebar {
     fn room_of_now(&self, is_one_row: bool, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
         let is_read = self.now.found().is_some();
         let room = (self.now.room > 0).then(|| {
-            let shapes = shapes(self.now.room, is_one_row, ladder, theme);
+            let head = (!is_one_row).then(|| {
+                in_a_row(name_of_now(ladder, theme))
+                    .id("sidebar-now-name")
+                    .h(ladder.row)
+                    .px(space::SM)
+                    .motion(design::shows_if_it_lasts())
+            });
+            let room = div().flex().flex_col().children(head);
+            let lines = lines_to_come(self.now.room, is_one_row, ladder, theme);
             match is_read {
-                true => shapes.invisible().into_any_element(),
-                false => placeholder::region("sidebar-now-reading", say!(reading_now), shapes)
-                    .into_any_element(),
+                true => room.child(lines).invisible(),
+                false => {
+                    let lines =
+                        placeholder::region("sidebar-now-reading", say!(reading_now), lines);
+                    room.child(lines)
+                }
             }
         });
         design::unfolded("sidebar-now-room", room)
@@ -191,11 +202,7 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let head = div()
-            .child(
-                design::sidebar_caption(NOW, ladder, theme)
-                    .font_weight(FontWeight::MEDIUM)
-                    .flex_none(),
-            )
+            .child(name_of_now(ladder, theme))
             .child(beat(newest, beats, theme));
         match (self.now_alone(), ladder.touch) {
             (Some(alone), true) => {
@@ -441,7 +448,13 @@ fn rule(theme: &Theme) -> Div {
         .child(div().border_t_1().border_color(theme.sidebar_border))
 }
 
-fn shapes(lines: usize, is_one_row: bool, ladder: &Ladder, theme: &Theme) -> Div {
+fn name_of_now(ladder: &Ladder, theme: &Theme) -> Div {
+    design::sidebar_caption(NOW, ladder, theme)
+        .font_weight(FontWeight::MEDIUM)
+        .flex_none()
+}
+
+fn lines_to_come(lines: usize, is_one_row: bool, ladder: &Ladder, theme: &Theme) -> Div {
     let fill = theme.sidebar_raised;
     let line = |_| {
         let words = placeholder::line(ladder.secondary, relative(0.7), fill);
@@ -455,12 +468,7 @@ fn shapes(lines: usize, is_one_row: bool, ladder: &Ladder, theme: &Theme) -> Div
     if is_one_row {
         return column.child(line(0));
     }
-    let name = placeholder::line(ladder.secondary, design::rem(28.), fill);
-    let head = in_a_row(div()).h(ladder.row).px(space::SM).child(name);
-    column
-        .child(head)
-        .children((0..lines).map(line))
-        .child(rule(theme))
+    column.children((0..lines).map(line)).child(rule(theme))
 }
 
 fn placed(opacity: f32, below: Rems) -> Pose {

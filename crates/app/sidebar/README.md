@@ -245,8 +245,8 @@ fewer than three are then the whole answer. A new line comes in from below, the
 dot beside the head beats once, and all rests until the next. A network whose subscriptions has no `Newest`
 shows no Now.
 
-Desk, the + and the list stand under Now, so its room is there from the first frame, three lines tall, and the
-lines come in without moving a row (`Now::room`). Where fewer come, or none, the room goes to what was found only
+Desk, the + and the list stand under Now, so its room is there from the first frame, three lines tall under its
+name, and the lines come in without moving a row (`Now::room`). Where fewer come, or none, the room goes to what was found only
 while the sidebar is left alone (`Sidebar::is_left_alone`): no pointer is over it and no menu, name or ask is open
 there. The first line of a network where nobody had done anything waits for that too.
 
@@ -676,7 +676,8 @@ as many lines as Desk held last on this device (`shape/stood`), or all it may ta
 It is kept once Desk holds all it will (`desk_is_all_there`), and never before the session names an
 account: a Desk nobody was asked about yet is not an empty one.
 Beside that number stands the folder each row named, so a row names its folder as it comes. Nothing
-under Now is drawn before the store has told the sidebar's shape. New code that takes over a running sidebar, as at
+under Now is drawn before the store has told the sidebar's shape, so all the store keeps is asked for at once,
+never one value after another (`read_store` in `lib.rs`). New code that takes over a running sidebar, as at
 a Set, holds in its state what the host and the store told the code before it, so its first picture is the
 one that stood, and it reads all of it again from there (`go_on` in `lib.rs`): what the person sees never
 empties to fill again, and a Desk with no row that nothing was on its way to gets no shapes (`desk_rested`). Each row has a star and a ×, in
