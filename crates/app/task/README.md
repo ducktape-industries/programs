@@ -242,9 +242,20 @@ they can do about it. The task then waits for that thing, and its NOW names it.
 
 ## Ask a person to decide
 
-Ask what only they can settle: what they would get differs, or it cannot be taken back. Everything else
-you decide, and write into the brief. A good question is whole where it stands, for someone who has not
-followed: what each choice gives them, which one you would take and why. Then one press answers it.
+Ask only what the person must decide. Settle the rest yourself and record it in the brief. Write for
+someone who hasn't followed the work. Put the choice in the first line, not their name or a request to
+look at a plan. Say what happens today, what yes changes, what no leaves, what can and cannot be undone,
+and which answer you recommend and why. A link can show the details, but they should be able to decide
+without opening it. “The design is here and the reviewer has read it” gives no reason to choose.
+
+For example, a task called “Share the workshop schedule” might ask:
+
+> Should anyone with the link be able to read the schedule?
+>
+> Today only members can read it. Yes lets guests see the dates without an account, but anyone they
+> forward the link to can read them too. No keeps it members-only, so we have to send guests the dates
+> ourselves. We can turn the link off, but we can't take back copies. I recommend no because the
+> schedule lists the hosts' home addresses.
 
 1. Post the question in the task's conversation, tagging them, since a tag is what rings their phone.
    Its first line is the question itself: their list says the message's own words, over the answers they
@@ -260,7 +271,7 @@ followed: what each choice gives them, which one you would take and why. Then on
      "task": 12,
      "link": "duck://example-0a1b2c3d/@ducktape-industries/task/12/4",
      "recommended": {
-       "answer": "Yes, use the reader chat has",
+       "answer": "No, keep the schedule members-only",
        "can_be_undone": true,
        "parts": []
      },
@@ -484,11 +495,11 @@ clears it as well (`clears`, a `Clear`). `finished` (`finished.rs`) is what was 
 bar an hour, and is not there on a day nothing was.
 
 `Asks { account, rows }` is what waits on the account's answer and nothing else (attribution's "What waits on you"), the
-newest first: the words of the message that asks (`question_lines`: its first line, and under it the rest, or the task's
-title where that was all), who asks and since when, the task itself as its
-link (at the very message, where the question stands in the task's own conversation), the press an answer
-recommended has and the one that clears it. The words are never NOW, which moves on while the question stands; only what
-is asked in no message the account may read, such as a review, says the task's title and NOW. The sidebar follows it. It is
+newest first: the task's title (`text`), the words of the message that asks (`line`), who asks and since when,
+the task itself as its link (at the very message, where the question stands in the task's own conversation),
+the press an answer recommended has and the one that clears it. A greeting to the reader such as “For Lee:” or
+“@Lee” is left off the beginning (`question_lines`), not out of the message. Only where there is no question the
+account can read, such as a review, does `line` say NOW instead. What waits on the reader is
 the tasks `AwaitedBy` lists, a row for each thing they wait on the account for, which `LinkGlances` counts too; what was
 answered or cleared has left it. The role asks both of task by the `notifier` trait, as of every
 program that reports to it, and task says that it is one as its code is upgraded, before it reports anything.

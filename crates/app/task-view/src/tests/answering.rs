@@ -133,10 +133,7 @@ pub(super) fn is_ticked(cx: &TestAppContext, part: usize) -> bool {
 fn one_press_answers_where_it_was_asked_in_the_words_on_the_button() {
     for touch in [false, true] {
         let mut cx = sees(plain(YES), touch);
-        reads_in_order(
-            &cx,
-            &[ASKED_FOR, "Payment words", "Answer", "2 hours ago", YES],
-        );
+        reads_in_order(&cx, &[ASKED_FOR, "Answer", "2 hours ago", YES]);
         press(&mut cx, "asks-recommended");
         let room = messaging_trait::Resource::new("ducktape-industries/chat", "room", "room-1");
         let posts = posted(&cx);
@@ -338,6 +335,41 @@ fn an_answer_and_a_clear_are_never_out_together_and_one_refused_leaves_both() {
     press(&mut cx, "asks-recommended");
     assert_eq!(lines(&cx), [[YES]]);
     assert!(cx.find("asks-clear").is_none(), "it is answered");
+}
+
+#[test]
+fn a_question_in_chat_keeps_its_task_beside_it_and_opens_the_message() {
+    for touch in [false, true] {
+        let cx = hosting(None);
+        cx.host().handle::<Talk>(|query| {
+            let messaging_trait::Query::Messages {
+                around: Some(7), ..
+            } = query
+            else {
+                return talk(query);
+            };
+            let mut asked = message(7);
+            asked.blocks = messaging_trait::parse_message(&format!(
+                "<@{EDDY}> Send the invoice?\nIt can't be recalled."
+            ));
+            Ok(messaging_trait::Reply::Messages(spoken(vec![asked])))
+        });
+        let mut cx = seen(cx, touch);
+        let place = "Payment words · in a conversation,";
+        reads_in_order(
+            &cx,
+            &[
+                "Send the invoice?",
+                "It can't be recalled.",
+                "Answer",
+                place,
+            ],
+        );
+        press(&mut cx, "asks-lay");
+        reads_in_order(&cx, &["Send the invoice?", place, "2 hours ago"]);
+        press(&mut cx, &format!("asks-{ASKS_EDDY}/{ASKED_IN}"));
+        assert_eq!(cx.host().visited(LinkPlace::Beside), [ASKED_IN]);
+    }
 }
 
 #[test]

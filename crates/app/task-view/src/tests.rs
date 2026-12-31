@@ -548,6 +548,10 @@ fn described(query: resource_trait::Query) -> Result<resource_trait::Reply, Erro
             let asked = Address::of(::task::resource(waits::ASKS_EDDY));
             Some((asked, Some(7), None))
         }
+        Of::Link { tail } if tail == ["1720", "9"] => {
+            let asked = Address::of(::task::resource(waits::ASKS_EDDY));
+            Some((asked, Some(9), None))
+        }
         Of::Link { tail } => {
             let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
             messaging_trait::link::of(&tail).map(|(at, seq)| (at, seq, None))

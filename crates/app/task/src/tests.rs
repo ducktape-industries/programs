@@ -210,8 +210,11 @@ pub(crate) fn talks_answer(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
 /// The words of the questions these tests ask in a task's conversation; what stands elsewhere is not read here.
 fn question_said(at: Address, seq: u64) -> Option<messaging_trait::Message> {
     let lines: &[&str] = match (at.resource.kind.as_str(), seq) {
-        (TASK, 4) => &["Shall I go ahead as drawn?", "The drawing is up."],
-        (TASK, 5) => &["Shall I go ahead as drawn, and share it?"],
+        (TASK, 4) => &[
+            "For person 15: Shall I go ahead as drawn?",
+            "The drawing is up.",
+        ],
+        (TASK, 5) => &["person 15: Shall I go ahead as drawn, and share it?"],
         _ => return None,
     };
     let said = lines.iter().copied().map(messaging_trait::Block::paragraph);

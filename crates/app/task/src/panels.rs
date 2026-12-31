@@ -143,12 +143,13 @@ fn agents(ctx: &QueryCtx, of: PanelsFor) -> Result<Panel, Error> {
 
 pub(crate) fn asks(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<PanelRow>, Error> {
     let awaited = AWAITED.scan(ctx, AWAITED.prefix_of(&of.account))?;
-    let asked = asked(ctx, of.account, awaited)?.into_iter();
+    let asked = asked(ctx, of.account, awaited)?;
+    let reader = reader(ctx, of.account, &asked);
     let mut rows = Vec::new();
-    for (task, wait) in asked.take(of.rows.into()) {
-        let row = asking(ctx, &task, (&wait, of.account))?;
+    for (task, wait) in asked.iter().take(of.rows.into()) {
+        let row = asking(ctx, task, wait, of.account, reader.as_deref())?;
         let link = match crate::heard::is_its_own_talk(ctx, task.id, &wait.link)? {
-            true => asked_at(&wait),
+            true => asked_at(wait),
             false => row.link.clone(),
         };
         rows.push(PanelRow { link, ..row });
@@ -174,10 +175,17 @@ fn asked(
     Ok(asked)
 }
 
+fn reader(ctx: &QueryCtx, account: AccountNumber, asked: &[(TaskRow, WaitRow)]) -> Option<String> {
+    asked.first()?;
+    Some(identity_role::known(ctx, account).ok()??.called())
+}
+
 fn asking(
     ctx: &QueryCtx,
     task: &TaskRow,
-    (wait, account): (&WaitRow, AccountNumber),
+    wait: &WaitRow,
+    account: AccountNumber,
+    reader: Option<&str>,
 ) -> Result<PanelRow, Error> {
     let clear = crate::Op::Clear {
         task: task.id,
@@ -189,14 +197,14 @@ fn asking(
         leaves_it: Unanswered::Cleared,
         op: abi::encode(&clear),
     };
-    let row = row(ctx, task, PanelMark::Due);
+    let mut row = row(ctx, task, PanelMark::Due);
     let words = crate::said::words(ctx, task.id, &wait.link, account);
-    let lines = crate::question_lines(words, &task.title);
-    let (text, line) = lines.unwrap_or((row.text, row.line.0));
+    let lines = crate::question_lines(words, reader).collect::<Vec<_>>();
+    if !lines.is_empty() {
+        row.line = Later(lines.join(" "));
+    }
     Ok(PanelRow {
         who: Some(wait.at.by),
-        text,
-        line: Later(line),
         at: Later(Some(wait.at.time)),
         press: Later(press(ctx, task.id, wait)?),
         clears: Later(Some(clears)),
@@ -232,8 +240,10 @@ fn own(ctx: &QueryCtx, of: PanelsFor) -> Result<Panel, Error> {
         others.extend(tasks.into_iter().map(|task| (task, mark)));
     }
     let count = counted(due, more);
-    let asked = asked.iter();
-    let asked = asked.map(|(task, wait)| asking(ctx, task, (wait, of.account)));
+    let reader = reader(ctx, of.account, &asked);
+    let asked = asked
+        .iter()
+        .map(|(task, wait)| asking(ctx, task, wait, of.account, reader.as_deref()));
     let others = others.iter().map(|(task, mark)| Ok(row(ctx, task, *mark)));
     let rows = asked.chain(others).take(of.rows.into());
     let rows = rows.map(|row| row.map(Open::from));

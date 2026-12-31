@@ -214,32 +214,49 @@ impl List {
         asked.is_some_and(|(chain, wait)| is_within_the_task(&wait.link, chain, row.id))
     }
 
-    /// What a card says of it: the question's own words, since NOW moves on while the question stands.
-    fn lines_of(&self, question: &Question) -> (String, String) {
-        let row = &question.row;
+    fn lines_of(&self, question: &Question) -> Option<(String, String)> {
         let words = question.says.iter();
         let words = words.filter(|block| !matches!(block, Block::Attachment(_)));
         let names = self.faces.names();
         let words = words.map(|block| document::one_line(std::slice::from_ref(block), names));
-        ::task_contract::question_lines(words, &row.title)
-            .unwrap_or_else(|| (row.title.clone(), on_one_line(&self.faces, &row.now)))
+        let reader = self
+            .around
+            .account
+            .and_then(|account| self.faces.name(account));
+        let mut lines = ::task_contract::question_lines(words, reader);
+        let first = lines.next()?;
+        Some((first, lines.collect::<Vec<_>>().join(" ")))
     }
 
     fn ask_of(&self, question: &Question) -> Ask {
         let row = &question.row;
-        let (title, said) = self.lines_of(question);
         let link = row.wait.as_ref().map(|wait| wait.link.as_str());
         let link = link.unwrap_or_default();
-        let place = match self.asks_within_itself(row) {
+        let within = self.asks_within_itself(row);
+        let place = match within {
             true => Place::within_the_task(),
             false => Place::of(link, &self.labels, &self.around.kinds),
+        };
+        let (title, said, where_asked) = match self.lines_of(question) {
+            Some((first, rest)) => {
+                let task = match within {
+                    true => row.title.clone(),
+                    false => format!("{} · {}", row.title, place.said()),
+                };
+                (first, rest, task)
+            }
+            None => (
+                row.title.clone(),
+                on_one_line(&self.faces, &row.now),
+                place.said(),
+            ),
         };
         Ask {
             id: format!("{}/{link}", row.id),
             title,
             said,
             icon: place.icon,
-            place: place.said(),
+            place: where_asked,
             opens: (self.around.chain.as_deref()).and_then(|chain| crate::task_link(chain, row.id)),
             answers: row.wait.as_ref().map(|wait| wait.link.clone()),
         }

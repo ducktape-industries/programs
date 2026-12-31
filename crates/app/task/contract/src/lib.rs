@@ -148,21 +148,51 @@ pub struct TaskRow {
     pub steps: u32,
 }
 
-/// What a list says of a question: the first of its words, and under them the rest, or its task's title where
-/// that was all. None where nothing it says can be read.
+/// The words of a question for its reader, leaving out only the address to that reader at the start.
 pub fn question_lines(
     words: impl IntoIterator<Item = String>,
-    title: &str,
-) -> Option<(String, String)> {
+    reader: Option<&str>,
+) -> impl Iterator<Item = String> {
     let mut words = words.into_iter().filter(|line| !line.trim().is_empty());
-    let first = words.next()?;
-    let rest = words.collect::<Vec<_>>().join(" ");
-    let under = if rest.is_empty() {
-        title.to_owned()
-    } else {
-        rest
+    let first = words.next().map(|line| {
+        let address = reader.and_then(|name| addressed(line.trim_start(), name));
+        match address {
+            Some(rest) => rest.trim_start().to_owned(),
+            None => line,
+        }
+    });
+    first
+        .filter(|line| !line.is_empty())
+        .into_iter()
+        .chain(words)
+}
+
+fn addressed<'a>(line: &'a str, name: &str) -> Option<&'a str> {
+    if let Some(tag) = line.strip_prefix('@') {
+        let after = tag.strip_prefix(name)?;
+        return match after.chars().next() {
+            Some(':' | ',') => Some(&after[1..]),
+            Some(c) if !c.is_whitespace() => None,
+            _ => Some(after),
+        };
+    }
+    let to = line.strip_prefix("For ").unwrap_or(line);
+    to.strip_prefix(name)?.strip_prefix(':')
+}
+
+#[test]
+fn only_the_opening_address_to_the_reader_is_left_out() {
+    let said = |line: &str| {
+        let words = ["", line, "Lee: keep this"].map(str::to_owned);
+        question_lines(words, Some("Lee")).collect::<Vec<_>>()
     };
-    Some((first, under))
+    for line in ["Lee: Send?", "For Lee: Send?", "@Lee Send?", "@Lee, Send?"] {
+        assert_eq!(said(line), ["Send?", "Lee: keep this"]);
+    }
+    for line in ["For Jo: Send?", "@Lees Send?", "Cost: $2", "Ask @Lee"] {
+        assert_eq!(said(line), [line, "Lee: keep this"]);
+    }
+    assert_eq!(said("@Lee"), ["Lee: keep this"]);
 }
 
 /// What has to be over before a task is finished, and who said so when.
@@ -350,7 +380,7 @@ pub enum Op {
     } = 19,
     #[tool_op(ends = at_once, description = "Only the program filling the hierarchy role sends it: a task went into a Personal Workspace, or came out of one.", example = crate::examples::kept)]
     Kept { rest: String } = 21,
-    #[tool_op(ends = at_once, description = "Make a task wait on a link, in place of all it waited on (await_also adds one), linking it first. The task becomes waiting; as the wait ends its owner is told, an agent in its conversation on the task, and once nothing is left to wait for the task is active again by itself. So send it, set NOW and end your turn. A wait ends when what one waits for at that link came, whoever brought it: a change merged or closed, a check or a run over, a task done or cancelled, a request in approvals settled, a branch or a file moved. awaited, when given, is the account whose own act there ends it too: a reply, a review, which ends no wait that does not name the reviewer. To ask a person something, wait on the message that asks, with them as awaited (guide: Ask a person to decide): it stands on their list of what waits on them until they answer, there or in the task's own conversation, or clear it. Where they only told you to hold on, nothing is asked of them, so send hold instead. Refused for a finished task, another network's address, and a wait nothing would end, saying which: it came already (go on from what the refusal says came), only somebody's act ends one there and awaited names nobody, nothing is announced at that address (guide: Wait for something, for the links), awaited cleared that very question before, and a new one goes in a message of its own, or the task asks awaited something in another message already: it asks a person one thing at a time, so put both into one (await_instead). Moving the task out of waiting, or unlinking the link, drops the wait. Where the owner is an agent that is not at work, the wait stays, marked unwoken, for a person to see. A step. Answers, where awaited is a person, that they are asked now, else null. Any account.", returns = Option<String>, example = crate::examples::await_on)]
+    #[tool_op(ends = at_once, description = "Make a task wait on a link, in place of all it waited on (await_also adds one), linking it first. The task becomes waiting; as the wait ends its owner is told, an agent in its conversation on the task, and once nothing is left to wait for the task is active again by itself. So send it, set NOW and end your turn. A wait ends when what one waits for at that link came, whoever brought it: a change merged or closed, a check or a run over, a task done or cancelled, a request in approvals settled, a branch or a file moved. awaited, when given, is the account whose own act there ends it too: a reply, a review, which ends no wait that does not name the reviewer. For a decision, make the message enough on its own: the choice first, what happens today, what yes changes and no leaves, what can be undone, and your recommendation and why. Wait on that message, with them as awaited (guide: Ask a person to decide): it stands on their list of what waits on them until they answer, there or in the task's own conversation, or clear it. Where they only told you to hold on, nothing is asked of them, so send hold instead. Refused for a finished task, another network's address, and a wait nothing would end, saying which: it came already (go on from what the refusal says came), only somebody's act ends one there and awaited names nobody, nothing is announced at that address (guide: Wait for something, for the links), awaited cleared that very question before, and a new one goes in a message of its own, or the task asks awaited something in another message already: it asks a person one thing at a time, so put both into one (await_instead). Moving the task out of waiting, or unlinking the link, drops the wait. Where the owner is an agent that is not at work, the wait stays, marked unwoken, for a person to see. A step. Answers, where awaited is a person, that they are asked now, else null. Any account.", returns = Option<String>, example = crate::examples::await_on)]
     Await {
         task: TaskId,
         link: String,
@@ -399,7 +429,7 @@ pub enum Op {
         link: String,
         awaited: Option<AccountNumber>,
     },
-    #[tool_op(ends = at_once, description = "Say what you would have someone answer to the question a task waits on, so that they answer with one press on the card at the head of their list. Send it right after await, on the same task and link. answer is the whole answer in their words and language: the button says it, and pressing it posts exactly that as their own message, which ends the wait. They can still write something else. parts are for an answer they may give in part, each ticked or left out: the post then lists every part, ✓ before one they took and ✗ before one they left out, so do what has ✓ alone. can_be_undone is false for an answer, or a part, nobody can take back once you act on it (something deleted, sent outside, paid): that answer is slid rather than pressed, and that part starts left out. recommended null takes it back. over is what recommendations answered you, whole (null for none): where someone wrote another since, this is refused stale, saying who and what. It goes as its wait ends or is made anew. Refused where the task waits at that link for nobody's answer (await it with awaited first), for a blank answer or part, two parts of one name, and a link where the task would not hear an answer, such as another task's. No step; unchanged writes nothing. Any account.", example = crate::examples::recommend)]
+    #[tool_op(ends = at_once, description = "Say what you would have someone answer to the question a task waits on, so that they answer with one press on the card at the head of their list. Send it right after await, on the same task and link. The message itself must explain today, yes, no, reversibility and why you recommend this answer, without making them read the task. answer is the whole answer in their words and language: the button says it, and pressing it posts exactly that as their own message, which ends the wait. They can still write something else. parts are for an answer they may give in part, each ticked or left out: the post then lists every part, ✓ before one they took and ✗ before one they left out, so do what has ✓ alone. can_be_undone is false for an answer, or a part, nobody can take back once you act on it (something deleted, sent outside, paid): that answer is slid rather than pressed, and that part starts left out. recommended null takes it back. over is what recommendations answered you, whole (null for none): where someone wrote another since, this is refused stale, saying who and what. It goes as its wait ends or is made anew. Refused where the task waits at that link for nobody's answer (await it with awaited first), for a blank answer or part, two parts of one name, and a link where the task would not hear an answer, such as another task's. No step; unchanged writes nothing. Any account.", example = crate::examples::recommend)]
     Recommend {
         task: TaskId,
         link: String,

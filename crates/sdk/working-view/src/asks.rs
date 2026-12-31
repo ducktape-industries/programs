@@ -80,7 +80,9 @@ impl Words {
             Words::Title => div()
                 .font_weight(FontWeight::MEDIUM)
                 .child(ask.title.clone()),
-            Words::Said => div().text_color(look.theme.muted).child(ask.said.clone()),
+            Words::Said => div()
+                .text_color(look.theme.muted)
+                .when(!ask.said.is_empty(), |said| said.child(ask.said.clone())),
         };
         words
             .text_type(self.typed(&look.sizes))

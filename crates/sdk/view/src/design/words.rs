@@ -53,8 +53,13 @@ pub fn bytes(bytes: u64) -> String {
     format!("{value:.1} {}", UNITS[unit])
 }
 
-/// The words with their first letter raised, as a badge or a line that opens says them.
+/// The words with their first letter raised, as a badge or a line that opens says them. A first
+/// word that brings a capital of its own, as iPhone does, stays as written.
 pub fn capital(words: &str) -> String {
+    let first_word = words.split_whitespace().next().unwrap_or_default();
+    if first_word.chars().skip(1).any(char::is_uppercase) {
+        return String::from(words);
+    }
     let mut letters = words.chars();
     let first = letters.next().map(char::to_uppercase);
     first.into_iter().flatten().chain(letters).collect()
@@ -462,5 +467,16 @@ mod tests {
             said(Err(error("unknown_program", "activity"))),
             "That didn’t go through: This network runs no program called activity."
         );
+    }
+
+    #[test]
+    fn a_first_word_with_a_capital_of_its_own_stays_as_written() {
+        assert_eq!(super::capital("in this task"), "In this task");
+        assert_eq!(super::capital("iPhone build"), "iPhone build");
+        assert_eq!(
+            super::capital("macOS signing · in #infra"),
+            "macOS signing · in #infra"
+        );
+        assert_eq!(super::capital("pay the Printer"), "Pay the Printer");
     }
 }

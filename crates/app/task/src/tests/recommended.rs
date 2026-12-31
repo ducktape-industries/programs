@@ -316,8 +316,11 @@ fn what_waits_on_an_account_is_each_question_whole_and_only_until_it_answered() 
         panic!("a task of its own asks it nothing: {waiting:?}");
     };
     assert_eq!(asked.who, Some(TECH));
-    assert_eq!(asked.text, "Shall I go ahead as drawn?");
-    assert_eq!(asked.line.0, "The drawing is up.", "and not NOW");
+    assert_eq!(asked.text, task(&host, id).title);
+    assert_eq!(
+        asked.line.0, "Shall I go ahead as drawn? The drawing is up.",
+        "and not NOW"
+    );
     let link = "@ducktape-industries/task/1104/4";
     assert_eq!(asked.link.as_deref(), Some(link), "where it is answered");
     let press = asked.press.0.as_ref().unwrap();
@@ -327,8 +330,9 @@ fn what_waits_on_an_account_is_each_question_whole_and_only_until_it_answered() 
     announce(&host, posted(resource(id), Some(5), ORTHORY)).unwrap();
     assert_eq!(waiting_on(&host, ORTHORY), []);
 
-    let (host, _) = asking(MESSAGE);
+    let (host, id) = asking(MESSAGE);
     let elsewhere = waiting_on(&host, ORTHORY).remove(0);
+    assert_eq!(elsewhere.text, task(&host, id).title);
     let itself = "@ducktape-industries/task/1104";
     assert_eq!(
         elsewhere.link.as_deref(),

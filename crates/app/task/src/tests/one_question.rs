@@ -75,8 +75,8 @@ fn one_question_takes_the_place_of_the_open_one_in_one_act_and_every_other_wait_
     let [asked] = listed.as_slice() else {
         panic!("one question: {listed:?}");
     };
-    assert_eq!(asked.text, "Shall I go ahead as drawn, and share it?");
-    assert_eq!(asked.line.0, task(&host, id).title);
+    assert_eq!(asked.text, task(&host, id).title);
+    assert_eq!(asked.line.0, "Shall I go ahead as drawn, and share it?");
     assert_eq!(waiting_on(&host, REVIEWER).len(), 1);
 }
 
@@ -144,7 +144,7 @@ fn what_waits_for_an_act_stands_beside_a_question_and_each_list_has_and_counts_b
     await_also(&host, id, CHANGE, Some(ORTHORY));
     await_also(&host, id, OTHER_CHANGE, Some(ORTHORY));
     let title = task(&host, id).title;
-    let all = ["Shall I go ahead as drawn?", &title, &title];
+    let all = [title.as_str(); 3];
     let listed = waiting_on(&host, ORTHORY);
     let texts: Vec<&str> = listed.iter().map(|row| row.text.as_str()).collect();
     assert_eq!(texts, all);
@@ -165,14 +165,15 @@ fn a_question_is_told_in_its_words_but_for_one_in_another_tasks_conversation() {
         "duck://net-725bcad1/@ducktape-industries/conversations/%40ducktape-industries/task/task";
     let (host, _) = asking(&format!("{talk}/1104/4"));
     assert_eq!(
-        waiting_on(&host, ORTHORY)[0].text,
-        "Shall I go ahead as drawn?"
+        waiting_on(&host, ORTHORY)[0].line.0,
+        "Shall I go ahead as drawn? The drawing is up."
     );
     let (host, id) = asking(FIRST);
     let elsewhere = format!("{talk}/1105/4");
     let refused = await_on(&host, id, &elsewhere, Some(ORTHORY)).unwrap_err();
     assert_eq!(refused.code, code::WRONG_STATE);
     let (host, id) = asking(&elsewhere);
-    let title = task(&host, id).title;
-    assert_eq!(waiting_on(&host, ORTHORY)[0].text, title);
+    let row = waiting_on(&host, ORTHORY).remove(0);
+    assert_eq!(row.text, task(&host, id).title);
+    assert_eq!(row.line.0, task(&host, id).now);
 }

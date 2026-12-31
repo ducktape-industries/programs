@@ -211,7 +211,15 @@ fn a_question_asked_inside_a_task_is_answered_there() {
     for (link, touch) in cases {
         let cx = asking_by(&[ASKS_EDDY], Arc::default(), move || wait(link));
         let mut cx = sees(cx, Some(EDDY), touch);
-        reads_in_order(&cx, &["Payment words", "Answer", "In this task,"]);
+        reads_in_order(
+            &cx,
+            &["What does the card say?", "Answer", "Payment words,"],
+        );
+        lacks(&cx, &["In this task,"]);
+        let shown = cx.texts();
+        let answer = shown.iter().position(|said| said == "Answer");
+        let above = &shown[..answer.unwrap_or(shown.len())];
+        assert!(above.iter().all(|text| !text.is_empty()), "{shown:?}");
         press(&mut cx, "asks-answer");
         assert!(shows_task(&cx), "the task opens, where it is answered");
         assert!(cx.host().visited(LinkPlace::Beside).is_empty());
@@ -256,10 +264,15 @@ fn a_question_says_its_own_words_and_what_waits_for_an_act_beside_it_has_a_card_
         let cx = asking_by(&[ASKS_EDDY], Arc::default(), waits);
         let mut cx = sees(cx, Some(EDDY), touch);
         has(&cx, &["2 things wait on you", "4 waiting"]);
-        reads_in_order(&cx, &[ASKED_FOR, "Payment words", "In this task,"]);
+        reads_in_order(&cx, &[ASKED_FOR, "Answer", "Payment words,"]);
+        lacks(&cx, &["In this task,", "Payment words"]);
         // The words it turned from stay in the tree to be rolled off, so what is told is read by its name.
         let told = |cx: &TestAppContext| cx.interactivity("asks-told").aria.label.clone();
         assert_eq!(told(&cx).as_deref(), Some(ASKED_FOR));
+        press(&mut cx, "asks-lay");
+        reads_in_order(&cx, &[ASKED_FOR, "Payment words,", "2 hours ago"]);
+        lacks(&cx, &["In this task,"]);
+        press(&mut cx, "asks-lay");
         let card = format!("asks-card-{}", named(ASKS_EDDY, OTHER_TASK));
         press(&mut cx, &card);
         reads_in_order(&cx, &["Payment words", "On another task,"]);
