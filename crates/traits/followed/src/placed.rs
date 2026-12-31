@@ -2,7 +2,7 @@
 //! answer may be another now, and follows what the new one was read from.
 use std::collections::{BTreeMap, BTreeSet};
 
-use abi::role::halo::{Event, FOLLOW, FollowAsk, QUERY, QueryAsk};
+use abi::role::halo::{Event, FOLLOW, FollowAsk, MAX_PAGE, QUERY, QueryAsk};
 use program::followed::answered_in;
 use program::kernel::error_from;
 use program::within::Sealed;
@@ -179,12 +179,14 @@ fn follows(id: u32, from: Vec<From>) -> Result<Vec<FollowAsk>, Error> {
     }
 }
 
+/// Lines a server takes, none of which names more than the `MAX_PAGE` prefixes that a node takes in one.
 fn in_lines(prefixes: BTreeSet<Vec<u8>>) -> Vec<Vec<Vec<u8>>> {
     let mut lines: Vec<Vec<Vec<u8>>> = Vec::new();
     let mut room = 0;
     for prefix in prefixes {
         let takes = "prefix=&".len() + 2 * prefix.len();
-        if takes > room {
+        let is_full = (lines.last()).is_some_and(|line| line.len() >= MAX_PAGE as usize);
+        if is_full || takes > room {
             lines.push(Vec::new());
             room = LINE;
         }
@@ -201,17 +203,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn many_rows_are_followed_in_lines_a_server_takes_and_too_many_are_refused() {
-        let rows = |count: u32| {
-            let under = (0..count).map(|row| [b"seat/".as_slice(), &row.to_be_bytes()].concat());
+    fn many_rows_are_followed_in_lines_a_server_and_a_node_take_and_too_many_are_refused() {
+        let rows = |table: &str, count: u32| {
+            let under = (0..count).map(|row| [table.as_bytes(), &row.to_be_bytes()].concat());
             vec![Ok(vec![Rows {
                 program: "rooms".into(),
                 under: under.collect(),
             }])]
         };
-        let asks = follows(3, rows(1000)).unwrap();
-        assert!(asks.len() > 1);
-        let lines = asks.iter().map(|ask| {
+        let asks = follows(3, rows("seat/", 1000)).unwrap();
+        assert_eq!(asks.len(), 1000 / MAX_PAGE as usize);
+        let named = asks.iter().map(|ask| ask.prefixes.len());
+        assert!(named.max().unwrap() <= MAX_PAGE as usize);
+        let long = follows(3, rows(&"seat/".repeat(20), 1000)).unwrap();
+        let lines = long.iter().map(|ask| {
             let takes = |prefix: &Vec<u8>| "prefix=&".len() + 2 * prefix.len();
             ask.prefixes.iter().map(takes).sum::<usize>()
         });
@@ -221,6 +226,6 @@ mod tests {
         let numbers: BTreeSet<u32> = asks.iter().map(|ask| ask.id).collect();
         assert_eq!(numbers.len(), asks.len());
         assert_eq!(numbers.first(), Some(&first(3)));
-        assert!(follows(3, rows(100_000)).is_err());
+        assert!(follows(3, rows("seat/", 100_000)).is_err());
     }
 }

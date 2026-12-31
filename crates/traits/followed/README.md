@@ -39,6 +39,9 @@ the same words or others, the rows of the new answer take the place of the old o
 the code where they were many more, which only has it ask once too often. The number tells apart the questions of one
 piece of code and nothing else, and never meets the numbers of what that code follows by itself.
 
+A computer has 200 follows for all that is placed on it, and an answer takes one for every hundred rows its program
+read one by one; a scan of a table counts as one, however long. So a question about many things asks for a page of them.
+
 The event says that the answer may be another, not that it is, and what moved isn't in it. So compare, or do again only
 what does no harm twice. A change that comes between the answer and the follow is heard as well, because a follow begins
 with the rows as they stand.

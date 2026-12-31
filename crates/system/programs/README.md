@@ -1819,10 +1819,11 @@ the choice for work the chain's rows announce: follow those rows (the `FOLLOW` h
 `Placed` and again at `Unfinished`) and act on `Seeded`, `Changed` and `Unanswered`, so a quiet
 network starts no run. Work a run left open is handed again to either kind (below).
 `Heads::Each` costs a run and a pin at the node every block on every node the program is placed on,
-and is for work no row of this network announces, such as another network's peers (crosspond's
-relay). A time the chain knows needs none: the program books it with the scheduler and writes the
-row its placed code follows, as model does for each grant's renewal. Nor does what another program
-answers: follow the rows it answers from, as files follows identity's.
+and is for work no row of this network announces. None of ours needs it: where crosspond waits for
+another network, it moves a row of its own once an epoch. A time the chain knows needs none: the
+program books it with the scheduler and writes the row its placed code follows, as model does for
+each grant's renewal. Nor does what another program answers: follow the rows it answers from, as
+files follows identity's.
 
 A halo hands a placement that takes them a run for every new head without waiting for the last one
 to end; only a run that takes the `HOLD` host call makes the next head wait. Work that must not overlap
@@ -1846,7 +1847,17 @@ that can never be done, tell the chain so and return `Ok`; an `Err` there comes 
 A run whose `SUBMIT` frame no block came to hold has its work handed again too, though it returned
 `Ok`. A frame its program refused has not: a run that must know what the chain answered awaits
 `LAND`. A follow the node refuses arrives once as `Cut` and the halo opens it again, so a run handed
-`Cut` has nothing to do. Work the chain handed to a node that then stops running the program is told
+`Cut` has nothing to do where the refusal passes by itself.
+
+A follow past the node's bounds is refused at every head, and your code goes on without those rows,
+with the computer's log alone to say so. A computer holds at most 200 follows and proofs at once for all the
+programs placed on it, one follow names at most `MAX_PAGE` prefixes, and one your code asks no more
+keeps its place until new code is placed. So neither may grow with your rows, as one follow for each
+order or each linked network does. Follow a table by its prefix and act on the keys each event hands.
+Where one row's work must not hold up another's, spread the rows by their number over a fixed count
+of follows, as crosspond does with its links (`crates/halo-extension-crosspond/halo/src/follows.rs`).
+
+Work the chain handed to a node that then stops running the program is told
 to the program by halo, through the `placed` trait ([halo's README](../halo/README.md)).
 
 **An emit is a write** the target runs in this frame, as a message from
