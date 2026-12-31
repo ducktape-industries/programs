@@ -38,6 +38,24 @@ impl Machine {
         machine
     }
 
+    pub(super) fn on_a_disk_that_shares(shares: bool) -> Machine {
+        use std::os::unix::fs::PermissionsExt;
+        let machine = Machine::new();
+        let asked = if shares { "shift" } else { "exit 1" };
+        let cp = format!(
+            "#!/bin/sh\ncase $1 in --reflink=always) {asked} ;; esac\nexec /bin/cp \"$@\"\n"
+        );
+        fs::create_dir(machine.programs()).unwrap();
+        fs::write(machine.programs().join("cp"), cp).unwrap();
+        let runs = fs::Permissions::from_mode(0o755);
+        fs::set_permissions(machine.programs().join("cp"), runs).unwrap();
+        machine
+    }
+
+    fn programs(&self) -> PathBuf {
+        self.folder.path().join("programs")
+    }
+
     pub(super) fn origin(&self) -> PathBuf {
         self.folder.path().join("origin")
     }
@@ -96,6 +114,8 @@ impl Machine {
             ("CARGO_NET_GIT_FETCH_WITH_CLI", "true".into()),
             ("CARGO_TARGET_DIR", tree.join("cache/target")),
         ];
+        let path = std::env::var("PATH").unwrap();
+        let path = format!("{}:{path}", self.programs().display());
         let read = read(body).unwrap();
         let run = steps::steps("1-1".into(), &read, 7, &offer(), Some(FORGE)).unwrap();
         for step in &run.steps {
@@ -110,6 +130,7 @@ impl Machine {
             let ran = (Command::new(&step.argv[0]).args(&step.argv[1..]))
                 .envs(toolchain.map(|(name, value)| (name, value)))
                 .envs(env)
+                .env("PATH", &path)
                 .current_dir(tree.join(step.workdir.as_deref().unwrap_or_default()))
                 .output()
                 .unwrap();

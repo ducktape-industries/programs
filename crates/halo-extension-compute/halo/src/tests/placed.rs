@@ -74,6 +74,35 @@ fn a_depth_is_cut_from_the_nodes_store_once_that_holds_the_repository() {
 }
 
 #[test]
+fn a_whole_branch_beside_a_depth_comes_through_the_nodes_store() {
+    let machine = Machine::new();
+    let [first, second] = two_commits(&machine);
+    let target = json!({"branch": "main", "commit": first});
+    machine.ran(json!({
+        "command": ["sh", "-ec", format!("git rev-list origin/main | grep {first}\n{BUILD}")],
+        "workdir": "app",
+        "inputs": [{"path": "app", "forge":
+            {"repo": "app", "commit": second, "depth": 1, "target": target}}],
+    }));
+    assert_eq!(kept(&machine), first);
+}
+
+#[test]
+fn a_depth_is_the_same_checkout_whether_or_not_the_disk_shares_the_stores_copy() {
+    for (shares, older) in [(true, "test -n"), (false, "test -z")] {
+        let machine = Machine::on_a_disk_that_shares(shares);
+        let [first, second] = two_commits(&machine);
+        machine.built(&first, BUILD);
+        let checkout = format!(
+            "test \"$(git rev-list HEAD refs/placed/commit)\" = {second}\n\
+             test -z \"$(git status --porcelain)\"\n\
+             {older} \"$(echo {first} | git cat-file --batch-check | grep -v missing)\""
+        );
+        deep(&machine, &second, &checkout);
+    }
+}
+
+#[test]
 fn a_command_that_ruins_its_checkouts_objects_ruins_no_other_runs() {
     let machine = Machine::new();
     let [_, second] = two_commits(&machine);

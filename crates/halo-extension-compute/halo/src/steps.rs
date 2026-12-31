@@ -23,33 +23,40 @@ const GIT: &str = "git";
 
 const FETCH: &str = r#"set -eu
 at=$1 commit=$2 depth=$3 store=$4 branch=$5 target=$6 tdepth=$7 url=$FORGE_URL
-here=$(pwd)
-: > unfetched/source
-fetched() {
-  if [ -n "$2" ] && ! git -C "$store" rev-parse --quiet --verify refs/fetched/last >/dev/null; then
-    git -C "$at" fetch --quiet --no-tags --depth="$2" origin "$1"
-    return
-  fi
-  git -C "$store" fetch --quiet --no-tags origin "$1"
-  git -C "$store" update-ref refs/fetched/last "$1"
-  if [ -n "$2" ]; then
-    git -C "$at" fetch --quiet --no-tags --depth="$2" "file://$here/$store" "$1"
-  else
-    cp -Rf "$store/objects/." "$at/.git/objects/"
-  fi
+from=origin
+placed() {
+  git -C "$at" update-ref "$1" "$2" 2>/dev/null || :
+  git -C "$at" fetch --quiet --no-tags ${3:+--depth="$3"} "$from" "$2"
+  git -C "$at" update-ref "$1" "$2"
 }
+: > unfetched/source
 git init --quiet --bare "$store"
 git -C "$store" config remote.origin.url "$url"
 git -C "$store" config uploadpack.allowAnySHA1InWant true
 git -C "$store" config gc.autoDetach false
 git init --quiet "$at"
 git -C "$at" remote add origin "$url"
-fetched "$commit" "$depth"
-if [ -n "$branch" ]; then
-  fetched "$target" "$tdepth"
-  git -C "$at" update-ref "refs/remotes/origin/$branch" "$target"
+whole=
+if [ -z "$depth" ] || { [ -n "$target" ] && [ -z "$tdepth" ]; }; then
+  whole=1
 fi
-git -C "$at" update-ref refs/placed/commit "$commit"
+if [ -n "$whole" ] || git -C "$store" rev-parse --quiet --verify refs/fetched/last >/dev/null; then
+  from=file://$(pwd)/$store
+  for wanted in "$commit" ${target:+"$target"}; do
+    git -C "$store" fetch --quiet --no-tags origin "$wanted"
+    git -C "$store" update-ref refs/fetched/last "$wanted"
+  done
+  if cp --reflink=always "$store/HEAD" "$at/.git/shares" 2>/dev/null; then
+    cp --reflink=always -Rf "$store/objects/." "$at/.git/objects/"
+  elif [ -n "$whole" ]; then
+    cp -Rf "$store/objects/." "$at/.git/objects/"
+  fi
+  rm -f "$at/.git/shares"
+fi
+placed refs/placed/commit "$commit" "$depth"
+if [ -n "$branch" ]; then
+  placed "refs/remotes/origin/$branch" "$target" "$tdepth"
+fi
 git -C "$at" -c advice.detachedHead=false checkout --quiet "$commit"
 rm unfetched/source
 "#;
