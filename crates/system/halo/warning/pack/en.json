@@ -20,6 +20,7 @@
     "it_can_run_commands_in_its_folder": "It can run commands that write only in its own folder. They can use the internet, your home network and the servers on this computer.",
     "it_can_run_commands_in_sandbox": "It can run commands there in a sandbox that can read any folder of yours, and whatever other apps keep there, such as the keys of AI accounts.",
     "it_can_run_commands_shut_in": "It can run commands there, shut in a sandbox.",
+    "it_can_see_how_others_started_on_mac": "On a Mac, it can also see what your other programs were started with, which can hold passwords.",
     "it_can_see_what_other_apps_ask": "It can see what each other app there asks of the computer, how often, and how long that takes.",
     "it_can_see_your_screen": "It can see your screen.",
     "it_can_start_what_you_approve": "It can start commands there that you approve one by one.",

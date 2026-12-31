@@ -173,6 +173,7 @@ impl Gives<'_> {
             Gives::AllBeside(does) => {
                 let named = does.iter().filter(|power| named_by_place(**power));
                 let mut each: Vec<Vec<Value>> = named.map(|power| line(can(*power))).collect();
+                each.extend(seen_by_what_it_runs(does));
                 each.push(line(say!(it_can_do_all_in_its_name)));
                 each
             }
@@ -218,6 +219,15 @@ const IN_ORDER: [Capability; 14] = [
     Capability::Abroad,
 ];
 
+/// What a sandbox on a Mac leaves open to the commands that `powers` let a program run there. Shell's own line
+/// says as much.
+fn seen_by_what_it_runs(powers: &[Capability]) -> Option<Vec<Value>> {
+    let has = |power| powers.contains(&power);
+    let shut_in = has(Capability::Process) || has(Capability::Confined);
+    let sees = shut_in && !has(Capability::Shell);
+    sees.then(|| line(say!(it_can_see_how_others_started_on_mac)))
+}
+
 /// A line for each part of `given`. A folder, a server and a program it acts in stand there whether or not
 /// the power that opens them does, since another op may bring that one.
 fn each_part(given: &Open<Given>) -> Vec<Vec<Value>> {
@@ -236,6 +246,7 @@ fn each_part(given: &Open<Given>) -> Vec<Vec<Value>> {
             power => line(can(power)),
         })
         .collect();
+    each.extend(seen_by_what_it_runs(&known.powers));
     each.extend((known.folders.iter()).filter_map(|folder| {
         let path = folder.path.as_str();
         let said_with_process = path == "/" && known.has(Capability::Process);
@@ -406,7 +417,8 @@ fn starts(node: &[u8], program: &str, command: &Command, reaches: Option<&String
             say!(it_can_write_only_in_folder, folder = folder),
         ];
         let place = reaches.map(|place| say!(it_can_reach_one_place, place = place));
-        let told = told.into_iter().chain(reads).chain([internet]);
+        let on_a_mac = say!(it_can_see_how_others_started_on_mac).to_owned();
+        let told = told.into_iter().chain(reads).chain([on_a_mac, internet]);
         let told = told.chain(place);
         let told = told.map(|told| vec![Value::text(told)]);
         let decides = around(say!(program_decides_for_you, program = DRAWN), &program);

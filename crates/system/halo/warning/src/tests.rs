@@ -124,12 +124,12 @@ fn each_part_of_what_a_program_is_given_is_a_line_and_the_computer_is_last_by_wh
     };
     let named = [
         (0, "o/bell"),
-        (6, "/srv/films"),
-        (7, "/srv/cut"),
-        (8, "127.0.0.1:8080, 127.0.0.1:9000"),
-        (9, "Blobs"),
-        (10, "o/till"),
-        (12, "key 2"),
+        (7, "/srv/films"),
+        (8, "/srv/cut"),
+        (9, "127.0.0.1:8080, 127.0.0.1:9000"),
+        (10, "Blobs"),
+        (11, "o/till"),
+        (13, "key 2"),
     ];
     assert_eq!(
         in_english(&placing_within(Open::of(&gives)), &named),
@@ -140,6 +140,7 @@ fn each_part_of_what_a_program_is_given_is_a_line_and_the_computer_is_last_by_wh
             "It can put files from there on this network, where everyone in it can read them.",
             "It can connect to other computers, and they to it, directly.",
             "It can connect to computers outside this network, and they learn this computer's internet address.",
+            "On a Mac, it can also see what your other programs were started with, which can hold passwords.",
             "Its commands can also read /srv/films.",
             "Its commands can also change what is in /srv/cut.",
             "It can talk to 127.0.0.1:8080, 127.0.0.1:9000 on this computer.",
@@ -167,18 +168,57 @@ fn a_sandbox_says_whether_it_reads_every_folder() {
         card.truncate(card.len() - 2);
         card.split_off(1)
     };
-    assert_eq!(runs(&[]), ["It can run commands there, shut in a sandbox."]);
+    let on_a_mac = "On a Mac, it can also see what your other programs were started with, which can hold passwords.";
+    assert_eq!(
+        runs(&[]),
+        ["It can run commands there, shut in a sandbox.", on_a_mac]
+    );
     assert_eq!(
         runs(&[("/", false)]),
         [
-            "It can run commands there in a sandbox that can read any folder of yours, and whatever other apps keep there, such as the keys of AI accounts."
+            "It can run commands there in a sandbox that can read any folder of yours, and whatever other apps keep there, such as the keys of AI accounts.",
+            on_a_mac,
         ]
     );
     let writes_everywhere = runs(&[("/", true)]);
     assert_eq!(
-        writes_everywhere[1],
+        writes_everywhere[2],
         "Its commands can also change what is in /."
     );
+}
+
+/// Whichever op gives it: both ways to say powers bring the same line, once, and a shell's own says as much.
+#[test]
+fn whoever_lets_a_program_run_commands_reads_what_a_sandbox_leaves_open_to_them_on_a_mac() {
+    let on_a_mac = "On a Mac, it can also see what your other programs were started with, which can hold passwords.";
+    let said = |powers: &[Capability]| {
+        let powers = powers.to_vec();
+        let given = Given {
+            powers: powers.clone(),
+            ..Given::default()
+        };
+        let place = Op::Place {
+            node: vec![7; 2],
+            program: "o/bell".into(),
+            does: powers.clone(),
+            callers: Callers::Named(Vec::new()),
+        };
+        let allow = Op::AllowProgram {
+            node: vec![7; 2],
+            program: "o/bell".into(),
+            add: powers,
+            remove: Vec::new(),
+        };
+        [placing_within(Open::of(&given)), place, allow].map(|op| {
+            let card = in_english(&op, &[(0, "o/bell")]);
+            card.iter().filter(|line| *line == on_a_mac).count()
+        })
+    };
+    assert_eq!(said(&[Capability::Confined]), [1; 3]);
+    assert_eq!(said(&[Capability::Process]), [1; 3]);
+    assert_eq!(said(&[Capability::Process, Capability::Confined]), [1; 3]);
+    assert_eq!(said(&[Capability::Shell, Capability::Confined]), [0; 3]);
+    assert_eq!(said(&[Capability::Http, Capability::Workdir]), [0; 3]);
 }
 
 /// A yes to one op is no yes to what the next one would bring to life with it.
@@ -477,6 +517,7 @@ fn the_card_of_a_command_shows_it_whole_and_all_that_limits_it() {
             "Let o/acp start this command on your computer?",
             "/home/ada/agy acp \"two words\"",
             "It can write only in /home/ada/one, and read that folder, its own files and the system's.",
+            "On a Mac, it can also see what your other programs were started with, which can hold passwords.",
             "It can use the internet (port 53, 443) and send away what it reads. On a Mac, it can also reach that Mac and your home network at these ports, and other programs there can reach what it serves.",
             "It can do all this without asking you: o/acp starts it and answers its questions.",
             "Nothing starts yet. The computer first tells which version it has, and you are asked once more for that one.",
@@ -489,7 +530,7 @@ fn the_card_of_a_command_shows_it_whole_and_all_that_limits_it() {
             (0, "o/acp"),
             (1, "two words"),
             (2, "/home/ada/one"),
-            (3, "53, 443"),
+            (4, "53, 443"),
         ] {
             assert!(each[at].contains(named), "{language}: {each:?}");
         }
@@ -513,10 +554,10 @@ fn the_card_of_a_command_shows_it_whole_and_all_that_limits_it() {
     let known = lines(&op(command(Some([1; 32]), Vec::new())));
     let (_, english) = &known[0];
     assert_eq!(
-        english[3],
+        english[4],
         "It can't use the internet. On a Mac, other programs there can reach what it serves."
     );
-    assert!(english[5].starts_with("Only the version it has now starts."));
+    assert!(english[6].starts_with("Only the version it has now starts."));
 }
 
 #[test]
@@ -543,12 +584,12 @@ fn the_card_of_a_command_that_reaches_a_place_names_that_place() {
         reaches: "192.168.1.9:22".into(),
     });
     assert_eq!(
-        said[0].1[4],
+        said[0].1[5],
         "On its own network, it can reach 192.168.1.9:22 and nothing else."
     );
     for ((language, mut each), (_, without)) in said.into_iter().zip(without) {
-        assert!(each[4].contains("192.168.1.9:22"), "{language}: {each:?}");
-        each.remove(4);
+        assert!(each[5].contains("192.168.1.9:22"), "{language}: {each:?}");
+        each.remove(5);
         assert_eq!(each, without, "{language}: nothing else differs");
     }
 }

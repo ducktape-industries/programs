@@ -95,6 +95,8 @@ What lies in the computer's system folders, such as `/usr`, its commands read al
 | `full` | the same folder and paths with no other program of the computer in sight, and of the network only their node and the TCP ports in `connect`. A computer that can't confine so refuses the call |
 | `unconfined`, where workspace was given `shell` | whatever the user that ducktape runs as reaches, which on a person's own computer is all their files, and there what every other program keeps, keys among it |
 
+On a Mac the first two also see what the other programs of that user were started with, their arguments and their environment, and people keep passwords there: macOS shows it to whatever runs as the same user, and no sandbox there closes it.
+
 ## When something has to be clicked
 
 No computer shows an agent its screen or takes a click or a key from one, and no permission changes that. So say that first, and offer what does work:
