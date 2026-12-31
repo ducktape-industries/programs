@@ -9,11 +9,11 @@ use view::{Div, FontWeight, Stateful};
 use crate::alike::Group;
 use crate::answering::Press;
 use crate::card::Card;
-use crate::describe::{Asks, Fact, Said};
+use crate::describe::{Asks, Fact, Said, Told};
 use crate::guarded::Approves;
 use crate::read::{Asked, Reply, Shown};
 use crate::send::{self, Stands, Stop};
-use crate::{Requests, Screen, gather, lists, signature, words};
+use crate::{Requests, Screen, gather, lists, sheet, signature, words};
 
 const LIST: f32 = 400.;
 const PANE_KEEPS: f32 = 440.;
@@ -399,9 +399,15 @@ fn alone(
         .children(origin(view, card, shown, ladder, theme, cx));
     let (within, n) = (Within { view, cx }, shown.asked.n);
     let asks = match &*shown.asked.asks {
-        Asks::One(said) => boxed("approval-op", theme)
-            .child(one_op(within, &n.to_string(), said, None, ladder, theme))
-            .into_any_element(),
+        Asks::One(said) => {
+            let op = one_op(within, &n.to_string(), said, None, ladder, theme);
+            let sends = said.told().is_some_and(|told| told.sent.is_some());
+            let place = match sends {
+                true => div().id("approval-op"),
+                false => boxed("approval-op", theme),
+            };
+            place.child(op).into_any_element()
+        }
         Asks::Several { ops, groups } => several(within, n, ops, groups, ladder, theme),
     };
     let stopped = stopped(view, "approval-stopped", &shown.asked, ladder, theme);
@@ -718,6 +724,14 @@ pub(crate) fn one_op(
     let vote = vote_badge(said, ladder, theme);
     let runs_on = words::runs_on(said.program(), said.vote());
     let runs_on = runs_on.map(|runs_on| quiet("approval-op-program", runs_on, ladder, theme));
+    let sends = (said.told()).and_then(|told| Some((told, told.sent.as_deref()?)));
+    let told = match sends {
+        Some((told, sent)) => {
+            let beside = signed_beside(within, place, told, ladder, theme);
+            sheet::sheet(sent, beside, ladder, theme)
+        }
+        None => facts(within, place, said, but, ladder, theme),
+    };
     div()
         .flex()
         .flex_col()
@@ -732,7 +746,7 @@ pub(crate) fn one_op(
                 .children(vote),
         )
         .children(runs_on)
-        .child(facts(within, place, said, but, ladder, theme))
+        .child(told)
         .into_any_element()
 }
 
@@ -751,6 +765,70 @@ pub(crate) fn tag(
         .when(!ladder.narrow, Styled::flex_none)
 }
 
+/// What an op that has sent a text is signed with beside that text.
+fn signed_beside(
+    within: Within<'_>,
+    place: &str,
+    told: &Told,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    let drawn = |at: usize, fact: &Fact| {
+        let drawn = value(within, format!("{place}-{at}"), fact, ladder, theme);
+        let drawn = within.view.once_named(div().child(drawn), fact.accounts());
+        drawn.into_any_element()
+    };
+    let rest = told.in_full.iter();
+    let rest = rest.map(|rest| {
+        let (label, in_text) = (say!(in_full), say!(in_full_in_text));
+        in_full(within, place, [label, in_text], rest, ladder, theme)
+    });
+    sheet::rows(&told.facts, drawn, ladder, theme).children(rest)
+}
+
+fn labelled(
+    id: String,
+    label: &str,
+    value: AnyElement,
+    is_to_copy: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .max_w_full()
+        .flex()
+        .map(|fact| match is_to_copy && ladder.touch {
+            true => fact.flex_col(),
+            false => {
+                design::wraps(fact.gap(space::XS), ladder).when(ladder.touch, Styled::items_center)
+            }
+        })
+        .child(
+            div()
+                .flex_none()
+                .text_color(theme.muted)
+                .child(label.to_owned()),
+        )
+        .child(value)
+}
+
+/// What a description cuts short, whole, under its label and what a copy of it is called.
+fn in_full(
+    within: Within<'_>,
+    place: &str,
+    [label, in_text]: [&str; 2],
+    whole: &str,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let id = format!("{place}-in-full");
+    let (in_text, whole) = (in_text.to_owned(), whole.to_owned());
+    let whole = copied(within, id, in_text, whole, ladder, theme);
+    let id = "approval-op-in-full".to_owned();
+    labelled(id, label, whole, true, ladder, theme)
+}
+
 fn facts(
     within: Within<'_>,
     place: &str,
@@ -759,36 +837,8 @@ fn facts(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
-    let fact = |id: String, label: &str, value: AnyElement, is_to_copy: bool| {
-        div()
-            .id(id)
-            .max_w_full()
-            .flex()
-            .map(|fact| match is_to_copy && ladder.touch {
-                true => fact.flex_col(),
-                false => design::wraps(fact.gap(space::XS), ladder)
-                    .when(ladder.touch, Styled::items_center),
-            })
-            .child(
-                div()
-                    .flex_none()
-                    .text_color(theme.muted)
-                    .child(label.to_owned()),
-            )
-            .child(value)
-    };
-    let in_full = |label: &str, in_text: &str, whole: &str| {
-        let id = format!("{place}-in-full");
-        let whole = copied(
-            within,
-            id,
-            in_text.to_owned(),
-            whole.to_owned(),
-            ladder,
-            theme,
-        );
-        fact("approval-op-in-full".to_owned(), label, whole, true)
-    };
+    let in_full =
+        |words: [&str; 2], whole: &str| in_full(within, place, words, whole, ladder, theme);
     let shown: Vec<Stateful<Div>> = match said {
         Said::Described(told) => {
             let own = told.facts.iter().enumerate();
@@ -796,15 +846,15 @@ fn facts(
                 let id = format!("approval-op-field-{at}");
                 let place = format!("{place}-{at}");
                 let drawn = value(within, place, own, ladder, theme);
-                let drawn = fact(id, &own.label, drawn, own.is_to_copy());
+                let drawn = labelled(id, &own.label, drawn, own.is_to_copy(), ladder, theme);
                 within.view.once_named(drawn, own.accounts())
             });
             let rest = told.in_full.iter();
-            own.chain(rest.map(|rest| in_full(say!(in_full), say!(in_full_in_text), rest)))
+            own.chain(rest.map(|rest| in_full([say!(in_full), say!(in_full_in_text)], rest)))
                 .collect()
         }
         Said::Unread(raw) => (Some(&raw.payload).filter(|payload| !payload.is_empty()))
-            .map(|payload| in_full(say!(its_bytes), say!(its_bytes_in_text), payload))
+            .map(|payload| in_full([say!(its_bytes), say!(its_bytes_in_text)], payload))
             .into_iter()
             .collect(),
     };

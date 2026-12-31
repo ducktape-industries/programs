@@ -1,0 +1,31 @@
+{
+  "a_network_may_word": {},
+  "no_network_may_word": {
+    "a_changed_letter_asks_again": "If one letter of it changes, you are asked again. You can stop it in Email at any time.",
+    "all_apps_send_n_a_day": "The apps here together send {n, plural, one {# email} other {# emails}} a day at most from now on",
+    "app_sends_name_from_address_no_more": "{app} no longer sends the email {name} from {address}",
+    "app_sends_nothing_from_address": "{app} sends no more email from {address}",
+    "approved_on_day": "approved on {day}",
+    "approved_until_now": "The one until now",
+    "blank_n_letters": "{blank} up to {n}",
+    "blanks_never_a_link": "Letters each takes: {blanks}. Never a link.",
+    "called": "Called",
+    "filled_in_by_the_app": "Filled in by the app",
+    "from": "From",
+    "full_name_of_the_app": "The app's full name",
+    "in_one_day": "In one day",
+    "it_goes_by_itself_from_then_on": "After your yes the app sends it by itself. You aren't asked for every email.",
+    "it_has_to_ask_again": "To send again it has to ask a person again.",
+    "let_app_send_this": "Let {app} send this email",
+    "let_app_send_this_instead": "Let {app} send this email instead",
+    "n_emails": "{n, plural, one {# email} other {# emails}}",
+    "n_emails_at_most": "{n, plural, one {# email} other {# emails}} at most, everybody it goes to together",
+    "n_emails_at_most_now_m": "{n, plural, one {# email} other {# emails}} at most, everybody it goes to together. Until now {now}.",
+    "now": "Until now",
+    "subject": "Subject",
+    "the_app_fills_these_in": "An example. The app fills these in for each person.",
+    "the_email_people_get": "The email people get",
+    "to": "To",
+    "what_waits_does_not_go": "Emails still on their way out don't go either."
+  }
+}

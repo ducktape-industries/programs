@@ -3,7 +3,7 @@
 //! a list's threads with what opens their newest mails, and how many of them are new.
 use std::collections::{BTreeMap, BTreeSet};
 
-use email_contract::{ASKED, Mailbox, MailboxId, Name, PageRequest, Thread, ask};
+use email_contract::{ASKED, Appeared, Mailbox, MailboxId, PageRequest, Thread, ask};
 use email_sealed::{Contents, Keys};
 use futures::future::{join_all, try_join_all};
 use ownership_role::ask::GroupWith;
@@ -76,7 +76,7 @@ pub(crate) async fn names(
     host: Host,
     ending: MailboxId,
     after: Option<Vec<u8>>,
-) -> Result<Page<Name>, Error> {
+) -> Result<Page<Appeared>, Error> {
     let (mailbox, page) = (ending, PageRequest::resume(after, PAGE));
     let names = host.query(ask::Names { mailbox, page }).await?;
     let rows = names.items.into_iter().filter_map(|row| row.read());

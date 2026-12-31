@@ -4,6 +4,9 @@
 //! name, the version and the time it stands at now. A program that has no such words, as one without the
 //! trait, leaves the card with the op's own description (the describe crate).
 //!
+//! What an op has sent or put up in its signer's name, a letter say, the program shows as whoever gets it will
+//! see it (`Sheet`), since no words about a text stand for reading it.
+//!
 //! An op that carries another program's op is said by asking that program in turn (`words_of`), so each
 //! program words what it changes itself, and nobody else words it for it.
 #[macro_use(say)]
@@ -20,17 +23,28 @@ pub use time::{in_blocks, takes_effect, takes_effect_by, utc_day};
 
 program::within!("confirming", of_an_address);
 
+/// The trait as a view asks it.
+pub type Asked = program::within::ByTrait<Op>;
+
 /// Nothing is done to a program by this trait: it is only asked.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Op(pub Nothing);
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Ask,
+)]
+#[ask(Asked)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
     /// What the op would change as things stand now, in each language the program brings. None where the
     /// program has no words for it, or cannot read it.
+    #[ask(Reply::Words(Vec<Said>))]
     Words(Sending) = 0,
+    /// What the op has sent or put up, as whoever gets it will see it, in the same languages. None where it
+    /// does nothing of the kind.
+    #[ask(Reply::Sheet(Vec<Shown>))]
+    Sheet(Sending) = 1,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -38,6 +52,7 @@ pub enum Query {
 #[repr(u8)]
 pub enum Reply {
     Words(Vec<Said>) = 0,
+    Sheet(Vec<Shown>) = 1,
 }
 
 /// An op, as somebody is about to send it.
@@ -69,6 +84,70 @@ pub struct Words {
     pub facts: Vec<Fact>,
     /// False where the op holds something that none of this says: the card then shows its fields as well.
     pub is_whole: bool,
+}
+
+/// The sheet in one language, by its tag.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Shown {
+    pub language: String,
+    pub sheet: Sheet,
+}
+
+/// A text the op has sent or put up, whole, with what stands in its place until then.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Sheet {
+    /// What it is, as the heading over it: "The email people get".
+    pub label: String,
+    pub paper: Paper,
+    /// What stands there now and this takes the place of.
+    pub instead_of: Option<Paper>,
+    /// Of its examples, what they are and who puts what in their place.
+    pub examples: Option<String>,
+}
+
+/// The lines at its head, then its text, which breaks into lines where it holds a line feed.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Paper {
+    pub heads: Vec<Head>,
+    pub text: Vec<Run>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Head {
+    pub label: String,
+    pub said: Vec<Run>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Run {
+    pub text: String,
+    /// It stands for something that differs each time.
+    pub is_example: bool,
+}
+
+impl Run {
+    pub fn said(text: impl Into<String>) -> Run {
+        Run {
+            text: text.into(),
+            is_example: false,
+        }
+    }
+
+    pub fn example(text: impl Into<String>) -> Run {
+        Run {
+            text: text.into(),
+            is_example: true,
+        }
+    }
+}
+
+impl Head {
+    pub fn new(label: impl Into<String>, said: Vec<Run>) -> Head {
+        Head {
+            label: label.into(),
+            said,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -126,6 +205,10 @@ impl Words {
 
 pub trait Confirming {
     fn words(ctx: &QueryCtx, sending: Sending) -> Result<Vec<Said>, Error>;
+
+    fn sheet(_: &QueryCtx, _: Sending) -> Result<Vec<Shown>, Error> {
+        Ok(Vec::new())
+    }
 }
 
 pub fn take<C: Confirming>(_: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -135,6 +218,7 @@ pub fn take<C: Confirming>(_: &ExecCtx, op: Op) -> Result<(), Error> {
 pub fn answer<C: Confirming>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     match query {
         Query::Words(sending) => C::words(ctx, sending).map(Reply::Words),
+        Query::Sheet(sending) => C::sheet(ctx, sending).map(Reply::Sheet),
     }
 }
 
@@ -154,10 +238,29 @@ pub fn in_language<'a>(said: &'a [Said], language: &str) -> Option<&'a Words> {
     by(language).or_else(|| by("en")).map(|said| &said.words)
 }
 
+/// The sheet that `draw` draws in each language that `pack` brings, English first.
+pub fn sheet_in_each(pack: &Pack, draw: impl Fn() -> Sheet) -> Vec<Shown> {
+    let drawn = pack.in_each(draw).into_iter();
+    drawn
+        .map(|(language, sheet)| Shown {
+            language: language.to_owned(),
+            sheet,
+        })
+        .collect()
+}
+
+/// The sheet for `language` among `shown`, else the English.
+pub fn sheet_in_language<'a>(shown: &'a [Shown], language: &str) -> Option<&'a Sheet> {
+    let by = |tag: &str| shown.iter().find(|shown| shown.language == tag);
+    by(language).or_else(|| by("en")).map(|shown| &shown.sheet)
+}
+
 /// What `program` says of an op that is for it: none where it says nothing, or has no such trait.
 pub fn words_of(ctx: &QueryCtx, program: &ProgramId, sending: Sending) -> Vec<Said> {
-    let said = ask_of::<Op>(ctx, program.clone(), &Query::Words(sending));
-    said.map_or_else(|_| Vec::new(), |Reply::Words(said)| said)
+    match ask_of::<Op>(ctx, program.clone(), &Query::Words(sending)) {
+        Ok(Reply::Words(said)) => said,
+        Ok(Reply::Sheet(_)) | Err(_) => Vec::new(),
+    }
 }
 
 /// Names one after another, as a sentence holds them.

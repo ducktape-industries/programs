@@ -455,6 +455,7 @@ fn network_founded(how: Founded) -> Rc<MockChain> {
             (subscriptions_trait::NAME, subscriptions::PROGRAM),
             (mls::ROLE, mls::PROGRAM),
             (encryption::ROLE, how.encryption()),
+            (email_trait::NAME, email::PROGRAM),
         ] {
             roles = MockHost::roles_and(roles, role, program);
         }

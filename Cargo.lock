@@ -841,6 +841,7 @@ dependencies = [
  "approvals",
  "approvals-contract",
  "chat",
+ "confirming-trait",
  "ducklink",
  "error",
  "futures",
@@ -4248,6 +4249,7 @@ dependencies = [
  "email",
  "email-contract",
  "email-sealed",
+ "email-trait",
  "encryption",
  "encryption-client",
  "encryption-contract",
@@ -4528,14 +4530,19 @@ name = "email"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "ahead-trait",
+ "approvals-trait",
  "attribution",
  "awaits",
  "awaits-role",
  "borsh",
+ "confirming-trait",
+ "crosspond-trait",
  "describe",
  "ducklink",
  "egress-trait",
  "email-contract",
+ "email-trait",
  "encryption-role",
  "halo-role",
  "identity-role",
@@ -4549,9 +4556,12 @@ dependencies = [
  "ownership-role",
  "pending-trait",
  "program",
+ "programs-role",
  "resource-trait",
  "scheduler",
  "scheduler-role",
+ "sentence",
+ "sentences",
  "store",
 ]
 
@@ -4579,6 +4589,7 @@ dependencies = [
  "abi",
  "borsh",
  "describe",
+ "email-trait",
  "encryption-role",
  "messaging-trait",
  "notifier-trait",
@@ -4625,10 +4636,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "email-trait"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "awaits-role",
+ "borsh",
+ "pack",
+ "program",
+ "records",
+]
+
+[[package]]
 name = "email-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "awaits-role",
  "borsh",
  "conversations",
  "conversations-contract",
@@ -4638,6 +4662,7 @@ dependencies = [
  "email",
  "email-contract",
  "email-sealed",
+ "email-trait",
  "encryption",
  "encryption-client",
  "encryption-role",

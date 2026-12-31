@@ -1,6 +1,7 @@
 //! Email over the fake node, the real programs and a device's app: an address is added, encryption's code beside
 //! Email makes its key, and a mail that comes to it is read and answered. The test is the carrier: it seals what
 //! comes, opens what goes, and says what became of it.
+mod apps;
 mod devices;
 mod older;
 
@@ -8,10 +9,11 @@ use crate::Email;
 use crate::notifier::OlderKeys;
 use crate::route::Route;
 use crate::words;
+use abi::open::Open;
 use email_contract::{
-    BODY, Carrier, Contract, File, Goes, LARGEST, Letter, Mail, MailId, Mailbox, Op, Outcome,
-    PROGRAM, Place, Query, Reply, Said, Sender, Signed, Standing, Statement, Taking, Thread, Way,
-    What, file_fits, letter_weighs,
+    App, BODY, Blank, Carrier, Contract, File, Goes, LARGEST, Letter, Mail, MailId, Mailbox, Op,
+    Outcome, PROGRAM, PageRequest, Place, Query, Reply, Said, Sender, Signed, Standing, Statement,
+    Taking, Thread, Way, What, Wording, file_fits, letter_weighs,
 };
 use encryption_client::testing::{Device, Own, a_moved_key_is_heard_of, founds, owns};
 use mail::page::Piece;
@@ -20,16 +22,17 @@ use rig::{KeptMember, Network};
 use sha2::Digest;
 use view::design;
 use view::methods::{
-    ChainHeads, ClipboardFiles, ClipboardWrite, FilePick, FileRead, FileRelease, FileSaveBytes,
-    Head, HostBefore, HostNavigate, HostRandom, HostRoute, HostSession, HostVisible, HostWidget,
-    Interface, KeyState, LinkVisit, Navigation, Pasted, Picked, Session, StoreChanges, StoreSet,
-    Submit, Submitted, WaitDevice, WatchKey,
+    BlobSection, ChainHeads, ClipboardFiles, ClipboardWrite, FilePick, FileRead, FileRelease,
+    FileSaveBytes, Head, HostBefore, HostNavigate, HostRandom, HostRoute, HostSession, HostVisible,
+    HostWidget, Interface, KeyState, LinkVisit, Navigation, Pasted, Picked, Sectioned, Session,
+    StoreChanges, StoreSet, Submit, Submitted, WaitDevice, WatchKey,
 };
 use view::prelude::Error;
 use view::prelude::Query as Asks;
 use view::testing::laid::laid_within;
 use view::testing::{FakeHost, StreamSender, TestAppContext, TestNotifier, sweep};
 use view::wire::WidgetCommand;
+use view::wire::manifest::MANIFEST_SECTION;
 use view::{Notifier, prelude};
 
 const ADDRESS: &str = "support@example.org";
@@ -38,6 +41,8 @@ const ENDING: &str = "+orders@example.org";
 const MINAS: &str = "mina+orders@example.org";
 const JUNS: &str = "jun+orders@example.org";
 const CARRIER: [u8; KEY] = [9; KEY];
+/// An app that asks to mail whoever booked with it.
+const BOOKINGS: &str = "example/bookings";
 const MAIL: &str = "From: Mina Park <mina@example.com>\r\n\
     To: support@example.org\r\n\
     Subject: Invoice for December\r\n\
@@ -71,8 +76,10 @@ fn network() -> Network {
     net.seat::<ownership::Ownership>(ownership::PROGRAM);
     net.seat::<halo::Halo>(halo::PROGRAM);
     net.seat_awaiting::<egress::Egress>(egress::PROGRAM);
+    net.seat_awaiting::<apps::Bookings>(BOOKINGS);
     let conversations = net.seat::<conversations::Conversations>(conversations::PROGRAM);
     let email = net.seat_awaiting::<email::Email>(PROGRAM);
+    net.give_role(email_trait::NAME, PROGRAM);
     for program in [conversations, email] {
         program.borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
     }
@@ -196,6 +203,13 @@ impl Desk {
             drawn += 1;
             let bytes = drawn.to_le_bytes().into_iter().cycle();
             Ok(bytes.take(length as usize).collect())
+        });
+        host.handle::<BlobSection>(|asked| {
+            let is_the_manifest = asked.name == MANIFEST_SECTION;
+            let manifest = || view::testing::manifest_naming("Bookings", &[]);
+            Ok(Some(Sectioned {
+                section: is_the_manifest.then(manifest),
+            }))
         });
         let route = host.stream::<HostRoute>();
         let unseen = Unseen::on(&net, &member, kept);
@@ -409,6 +423,14 @@ impl Desk {
         self.found(Query::Mailbox { mailbox: 1 })
     }
 
+    fn apps(&self) -> Vec<Open<App>> {
+        let page = PageRequest::first(10);
+        match self.ask(Query::Apps { mailbox: 1, page }) {
+            Reply::Apps(apps) => apps.items,
+            other => panic!("{other:?}"),
+        }
+    }
+
     fn found(&self, mailbox: Query) -> Mailbox {
         found(&self.net, mailbox)
     }
@@ -501,6 +523,13 @@ fn found(net: &Network, mailbox: Query) -> Mailbox {
 }
 
 fn says(net: &Network, said: Said) {
+    let op = signed(net, said);
+    let outside = net.person("Outside");
+    net.submit(outside, PROGRAM, &op).unwrap();
+}
+
+/// What a carrier says at its door, as the op the door sends.
+fn signed(net: &Network, said: Said) -> Op {
     let statement = abi::encode(&Statement {
         network: net.chain_id().into_bytes(),
         program: PROGRAM.to_owned(),
@@ -510,8 +539,7 @@ fn says(net: &Network, said: Said) {
         statement,
         signature: vec![1; 64],
     };
-    let outside = net.person("Outside");
-    net.submit(outside, PROGRAM, &Op::Said { signed }).unwrap();
+    Op::Said { signed }
 }
 
 fn comes_to(net: &Network, address: &str, id: u8, raw: &str) {
@@ -1020,6 +1048,112 @@ fn an_address_is_closed_once_whoever_decides_said_so_twice() {
     let gone = desk.ask(Query::Mailbox { mailbox: 1 });
     assert!(matches!(gone, Reply::Mailbox(None)), "{gone:?}");
     desk.sees("You have no address yet");
+}
+
+fn booked() -> Wording {
+    let blank = |name: &str, example: &str| Blank {
+        name: name.to_owned(),
+        most: 40,
+        example: example.to_owned(),
+    };
+    Wording {
+        name: "Table booked".to_owned(),
+        whom: "the guest who booked".to_owned(),
+        sender: "Harbor Bistro".to_owned(),
+        subject: "Your table on {day}".to_owned(),
+        text: "Hello {guest},\nwe keep it for you.".to_owned(),
+        blanks: vec![blank("guest", "Mina Park"), blank("day", "9 January")],
+    }
+}
+
+/// The network's owner approves words an app may mail in from the address, 50 letters a day.
+fn approves(desk: &mut Desk, words: Wording) {
+    let op = Op::AllowApp {
+        address: ADDRESS.to_owned(),
+        program: BOOKINGS.to_owned(),
+        words,
+        a_day: 50,
+    };
+    desk.net.submit(desk.net.me(), PROGRAM, &op).unwrap();
+    desk.settles();
+}
+
+#[test]
+fn an_address_lists_the_apps_that_mail_from_it_and_each_shows_its_letters_as_they_arrive() {
+    let mut desk = Desk::with_an_address();
+    for (details, app) in [
+        ("1/people", "1/apps/example/bookings"),
+        ("manage/1", "manage/1/apps/example/bookings"),
+    ] {
+        desk.goes(details);
+        if desk.apps().is_empty() {
+            assert!(!desk.cx.has_text("Apps that send from it"), "none does yet");
+            approves(&mut desk, booked());
+            let before = Wording {
+                name: "The day before".to_owned(),
+                subject: "See you on {day}".to_owned(),
+                ..booked()
+            };
+            approves(&mut desk, before);
+        }
+        desk.sees("Apps that send from it");
+        desk.sees("2 approved emails · 0 of 50 sent today");
+        desk.clicks("email-app-example/bookings");
+        for said in [
+            "example/bookings",
+            "Sends from support@example.org",
+            "0 of 50",
+            "Harbor Bistro <support@example.org>",
+            "the guest who booked",
+            "Your table on 9 January",
+        ] {
+            desk.sees(said);
+        }
+        let (first, other) = ("Your table on 9 January", "See you on 9 January");
+        assert!(!desk.cx.has_text(other), "only the first is open");
+        desk.clicks("email-app-letter-1");
+        desk.sees(other);
+        desk.clicks("email-app-letter-0");
+        assert!(!desk.cx.has_text(first), "a press closes it");
+        desk.goes_back();
+        desk.sees("Who reads mail");
+        desk.goes(app);
+        desk.sees(first);
+    }
+}
+
+#[test]
+fn whoever_decides_takes_back_all_that_an_app_may_send() {
+    let mut desk = Desk::with_an_address();
+    approves(&mut desk, booked());
+    desk.goes("1/people");
+    desk.clicks("email-app-example/bookings");
+    desk.clicks("email-app-stop");
+    desk.sees("Stop all email from Bookings?");
+    desk.goes_back();
+    assert!(
+        desk.cx.find("email-app-stop-yes").is_none(),
+        "back leaves the ask, not the page"
+    );
+    desk.clicks("email-app-stop");
+    desk.clicks("email-app-stop-yes");
+    assert!(desk.apps().is_empty());
+    desk.sees("Who reads mail");
+    assert!(!desk.cx.has_text("Apps that send from it"));
+    desk.goes("1/apps/example/bookings");
+    desk.sees("It sends nothing from this address");
+}
+
+#[test]
+fn one_who_reads_an_address_and_does_not_decide_sees_its_apps_and_stops_none() {
+    let mut desk = Desk::with_an_address();
+    approves(&mut desk, booked());
+    let ida = desk.net.person("Ida");
+    desk.gives_the_network_to(ida);
+    desk.settles();
+    desk.goes("1/apps/example/bookings");
+    desk.sees("Your table on 9 January");
+    assert!(desk.cx.find("email-app-stop").is_none());
 }
 
 #[test]
@@ -1857,6 +1991,7 @@ fn every_page_fits_a_phone() {
         let mut desk = Desk::with_a_mail_open();
         desk.opens(ENDING);
         desk.comes_to(MINAS, 2, MAIL);
+        approves(&mut desk, booked());
         desk
     };
     cx.host().stream::<HostBefore>().send(false);
@@ -1870,8 +2005,10 @@ fn every_page_fits_a_phone() {
             "1/1",
             "1/new",
             "1/people",
+            "1/apps/example/bookings",
             "manage",
             "manage/1",
+            "manage/1/apps/example/bookings",
             "add",
             "2",
             "3",

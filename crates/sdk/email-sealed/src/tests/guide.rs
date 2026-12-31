@@ -3,8 +3,8 @@
 use abi::{encode, hex};
 use conversations_contract::group_id;
 use email_contract::{
-    Bound, ENVELOPE, File, ID, Keyring, PART, PROGRAM, Person, SCHEME, file_weighs, item,
-    words_weigh,
+    Bound, ENVELOPE, FILLING, FIRST_WORDS, File, Filling, ID, Keyring, LETTER_FORM, PART, PROGRAM,
+    Person, SCHEME, file_weighs, item, words_weigh,
 };
 use mail::sealing::{KEY, Kept, RANDOM, To, WRAP, public_of};
 use sha2::{Digest as _, Sha256};
@@ -47,6 +47,7 @@ fn the_guide_says_what_every_piece_is_and_how_large() {
             "Why { attempt }",
             ", `u32 attempt`",
         ),
+        (What::Filling, "Filling", ""),
     ];
     for (what, name, counted) in pieces {
         let begins = format!("| `{name}`");
@@ -62,6 +63,11 @@ fn the_guide_says_what_every_piece_is_and_how_large() {
         "at most {} bytes: `person from`",
         grouped(ENVELOPE as u64)
     ));
+    says(&format!(
+        "Sealed it is at most {} bytes",
+        grouped(FILLING as u64)
+    ));
+    says(&format!("`Sealing.form` names `{LETTER_FORM}`"));
     says(&format!("at most {FIRST_WORDS} characters"));
     says(&format!("cut in parts of {} bytes", grouped(PART as u64)));
     says(&format!("at most {} bytes", grouped(LARGEST)));
@@ -134,13 +140,29 @@ fn the_guides_example_comes_out_here() {
     };
     let mut random = [3; RANDOM];
     random[KEY..].copy_from_slice(&[4; WRAP]);
-    let made = kept.mail(to, &envelope(&letter), encode(&letter), &random);
+    let made = kept.mail(to, &written_here(&letter), encode(&letter), &random);
     let made = made.unwrap();
     says(&format!("draws: `{}`", sha256(&made.sealed.content)));
     let sealed = hex(&made.sealed.envelope);
     says(&format!("`sealed.envelope`: `{sealed}`"));
     let parts: Vec<String> = made.parts.iter().map(|part| hex(part)).collect();
     says(&format!("part of its body: `{}`", parts.join("` `")));
+
+    let value = |blank: &str, value: &str| (blank.to_owned(), value.to_owned());
+    let filling = Filling {
+        app: "example/bookings".into(),
+        words: "Table booked".into(),
+        to: "mina@example.com".into(),
+        blanks: vec![
+            value("guest", "Mina Park"),
+            value("day", "Saturday 9 January"),
+            value("time", "7 pm"),
+        ],
+    };
+    let filling = encode(&filling);
+    says(&format!("Its `Filling`: `{}`", hex(&filling)));
+    let sealed = kept.seal(&[3; KEY], What::Filling, &filling).unwrap();
+    says(&format!("`filling`, that sealed: `{}`", hex(&sealed)));
 
     let page = "<p>It is in your <b>account</b>.</p>";
     says(&format!("Laid out as the page `{page}`"));

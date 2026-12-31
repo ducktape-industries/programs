@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use conversations_sealed::{Ended, keep_account};
 use email_contract::{
-    Envelope, File, Letter, Mail, MailId, Mailbox, MailboxId, Name, Op, PROGRAM, PageRequest,
-    Sealed, Standing, Thread, ThreadId, Way, ask, ending,
+    Appeared, Envelope, File, Filling, Letter, Mail, MailId, Mailbox, MailboxId, Op, PROGRAM,
+    PageRequest, Sealed, SealedWith, Slip, Standing, Thread, ThreadId, Way, ask, ending,
 };
 use email_sealed::{
     Answered, Asks, Held, Keys, Mailboxes, Opens, Unread, people, says_nothing, thing,
@@ -177,7 +177,7 @@ impl<N: Net> Person<N> {
     }
 
     /// The addresses that appeared under one of theirs, where that one is an ending.
-    pub async fn under(&self, of: &Mailbox) -> Result<Vec<Name>, Stop> {
+    pub async fn under(&self, of: &Mailbox) -> Result<Vec<Appeared>, Stop> {
         match ending(&of.address) == Some(of.address.as_str()) {
             true => Ok(email_sealed::names(&self.mail, of.id).await?),
             false => Ok(Vec::new()),
@@ -500,5 +500,35 @@ impl<N: Net> Person<N> {
         let sent = self.mail.net.send(PROGRAM, abi::encode(&op)).await;
         sent.applied()?;
         Ok(mail.thread)
+    }
+
+    /// One letter for an app, sealed on this computer to go in words that stand approved for the app.
+    pub async fn for_an_app(&self, from: &str, filling: Filling) -> Result<Slip, Stop> {
+        let to = email_contract::address(&filling.to);
+        let to = to.ok_or_else(|| Stop::NoAddress(filling.to.clone()))?;
+        let hand = &self.mail;
+        if hand.filling(email_trait::NAME).await?.is_none() {
+            return Err(Stop::AppsSendNone);
+        }
+        let allowed = email_trait::ask::Allowed {
+            program: filling.app.clone(),
+            from: from.to_owned(),
+            words: filling.words.clone(),
+        };
+        let allowed = hand.query(allowed).await?;
+        let allowed = allowed.ok_or_else(|| Stop::NotApproved {
+            app: filling.app.clone(),
+            words: filling.words.clone(),
+            from: from.to_owned(),
+        })?;
+        let filled = allowed.words.filled(&filling.blanks);
+        filled.map_err(Stop::NotFilled)?;
+        let from = from.to_owned();
+        let sealing = email_trait::ask::Sealing { from: from.clone() };
+        let sealing = hand.query(sealing).await?.ok_or(Stop::SendsNone(from))?;
+        let with = SealedWith::of(&sealing).ok_or(Stop::Newer)?;
+        let filling = Filling { to, ..filling };
+        let sealed = email_sealed::for_an_app(hand, &with, &filling).await;
+        sealed.map_err(Stop::Unsealed)
     }
 }

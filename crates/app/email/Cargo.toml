@@ -7,11 +7,23 @@ publish = false
 
 [dependencies]
 abi = { workspace = true }
+# which op no yes given ahead reaches
+ahead-trait = { path = "../../traits/ahead" }
+# an app's words, put before whoever decides about the address
+approvals-trait = { path = "../../traits/approvals" }
+# how an app's letter ended, told to the app
+awaits-role = { path = "../../roles/awaits" }
 borsh = { workspace = true }
+# an app's letter as it arrives, shown to whoever approves it
+confirming-trait = { path = "../../traits/confirming" }
 describe = { path = "../../sdk/describe" }
+# the page an app's words are asked for from
+ducklink = { workspace = true }
 # where a carrier is told that a letter waits
 egress-trait = { path = "../../traits/egress" }
 email-contract = { path = "contract" }
+# how apps have people outside mailed
+email-trait = { path = "../../traits/email" }
 # whose keys an address's mail is encrypted under
 encryption-role = { path = "../../roles/encryption" }
 halo-role = { path = "../../roles/halo" }
@@ -24,17 +36,23 @@ notifications-trait = { path = "../../traits/notifications" }
 notifier-trait = { path = "../../traits/notifier" }
 ownership-role = { path = "../../roles/ownership" }
 pending-trait = { path = "../../traits/pending" }
-program = { path = "../../sdk/program" }
+program = { path = "../../sdk/program", features = ["titles"] }
+# what an app is called
+programs-role = { path = "../../roles/programs" }
 # what a mailbox is called, and who reads it
 resource-trait = { path = "../../traits/resource" }
 scheduler-role = { path = "../../roles/scheduler" }
+sentence = { path = "../../sdk/sentence" }
 store = { path = "../../sdk/store" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 attribution = { path = "../attribution" }
 awaits = { path = "../../system/awaits" }
-awaits-role = { path = "../../roles/awaits" }
-ducklink = { workspace = true }
+# what the network is called from outside, which a request's link begins with
+crosspond-trait = { path = "../../traits/crosspond" }
 # the program at the role `encryption` that the tests run beside
 other-encryption = { path = "../../lib/other-encryption" }
 # another program in the role that keeps the conversations

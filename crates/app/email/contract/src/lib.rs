@@ -1,5 +1,6 @@
 //! email's contract: the mailboxes and mails it keeps, the ops and queries on them, and in
 //! `carrier.rs` what a mail server speaks to carry them in and out.
+mod apps;
 mod carrier;
 mod discussed;
 pub mod examples;
@@ -9,6 +10,7 @@ mod state;
 
 pub use ::program::{AccountNumber, BlobId, Principal};
 use abi::open::{Later, Open};
+pub use apps::*;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use carrier::*;
 pub use discussed::{MAILBOX, resource};
@@ -109,7 +111,7 @@ impl Mailbox {
 /// An address that appeared under an ending with its first mail: its mailbox, and when its newest
 /// mail was kept.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Name {
+pub struct Appeared {
     pub mailbox: MailboxId,
     pub address: String,
     pub opened: Stamp,
@@ -192,7 +194,7 @@ impl Thread {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Email inside the network: addresses such as support@example.org that several people read and answer together, in the app's Email or at a terminal. Use it to open an address, say who reads it, hand it to somebody or close it, to connect a domain, and to find out why a mail did not come or whether an answer went out. Every mail is sealed to its readers' devices, so an agent can't read or send one: to help, have a reader copy what matters into your conversation and draft the answer there (## Help with a mail). Only people read an address, never an agent, and it takes the network's owners to open one."
+    "Email inside the network: addresses such as support@example.org that several people read and answer together, in the app's Email or at a terminal. Use it to open an address, say who reads it, hand it to somebody or close it, to connect a domain, and to find out why a mail did not come or whether an answer went out. Every mail is sealed to its readers' devices, so an agent can't read or send one: to help, have a reader copy what matters into your conversation and draft the answer there (## Help with a mail). Only people read an address, never an agent, and it takes the network's owners to open one. An app that runs here can mail people outside by itself, to confirm a booking or remind of it the day before, in words that a person approved: ## Have an app send mail."
 )]
 pub enum Op {
     #[tool_op(ends = at_once, description = "Say which carrier brings a domain's mail in and takes its letters out: `service` is the egress service that reaches it, registered first, `signs` and `opens` the two public keys the carrier shows once it is up. From a member of the network's owners group. Again changes the carrier in place, and letters still waiting come back as not sent, for their writer to send again. The guide's ## Connect a domain has the steps before and after.", example = examples::connect)]
@@ -238,6 +240,23 @@ pub enum Op {
     CarryOn,
     #[tool_op(ends = at_once, description = "Close an address for good. Its mail and letters are deleted for every reader, and whoever writes to it from then on is told that there is no such address. Nothing brings a mail back, so say that to whoever asks for it before you send this. The address itself can be opened again, empty and with a key of its own. One that appeared under an ending closes alone and appears again with the next mail to it; closing the ending closes all of them. From whoever decides about the address, as with SetReaders.", example = examples::close)]
     Close { mailbox: MailboxId },
+    #[tool_op(ends = at_once, description = "Let an app mail people outside from an address by itself, in these words and no others, and up to a_day letters a day in all its words together. Only a person signs it, themselves, and one who decides about the address (as with SetReaders): agreeing ahead to whatever somebody asks doesn't reach it. So an agent asks them for it with approvals' AskFrom, where they read the letter as it arrives, and an app asks by itself through the trait `email`. program is the app's id. In subject and text `{name}` stands for the blank of that name, which the app fills in each letter with a line of at most `most` letters, never a link; `example` stands there for whoever approves. Under a name that has words already these take their place, and until then those go on. StopApp takes it back. ## Have an app send mail has the whole way.", example = examples::allow_app)]
+    AllowApp {
+        address: String,
+        program: String,
+        words: Wording,
+        a_day: u32,
+    },
+    #[tool_op(ends = at_once, description = "Take back what AllowApp let an app send from an address: the words of one name, or with words null all of them. What it asked for and has not gone out doesn't go. To send again it has to ask a person again. From whoever decides about the address, as with SetReaders.", example = examples::stop_app)]
+    StopApp {
+        address: String,
+        program: String,
+        words: Option<String>,
+    },
+    #[tool_op(ends = at_once, description = "Say how many letters all apps of the network send in a day together, whatever each may alone; 100 while nobody said. 0 lets none go. A mail service takes only so many a day, and the people here write by the same one, so leave them room (## How much an app sends). From a member of the network's owners group.", example = examples::limit_apps)]
+    LimitApps { a_day: u32 },
+    #[tool_op(ends = at_once, description = "From this program's own booked run alone: tell the carrier of a letter that an app asked for.", example = examples::wake_asked)]
+    WakeAsked { mailbox: MailboxId, id: [u8; ID] },
 }
 
 #[derive(
@@ -316,7 +335,7 @@ pub enum Query {
     Words {
         change: Box<notifier_trait::Reported>,
     },
-    #[ask(Reply::Names(PageResponse<Open<Name>>))]
+    #[ask(Reply::Names(PageResponse<Open<Appeared>>))]
     #[tool_query(description = "The addresses that appeared under an ending such as +orders@example.org, the one with the newest mail first, a page at a time. Each is a mailbox of its own: Threads lists its mail.", example = examples::names)]
     Names {
         mailbox: MailboxId,
@@ -346,6 +365,21 @@ pub enum Query {
     #[ask(Reply::KeptAs(Option<MailId>))]
     #[tool_query(description = "For a client whose Send nobody answered: the number a letter was kept under, by its mailbox and the `id` it was sealed with, one deleted since too; null where none was kept. The same letter sent again under its id is kept once.", example = examples::kept_as)]
     KeptAs { mailbox: MailboxId, id: [u8; ID] },
+    #[ask(Reply::Apps(PageResponse<Open<App>>))]
+    #[tool_query(description = "The apps that may mail from an address, a page at a time: how many letters a day each, how many it sent today, and its words with who approved them and when. Empty where none may.", example = examples::apps)]
+    Apps {
+        mailbox: MailboxId,
+        page: PageRequest,
+    },
+    #[ask(Reply::Together(Open<Together>))]
+    #[tool_query(description = "How many letters all apps here may send in a day together, and how many they sent today (UTC).", example = examples::together)]
+    Together,
+    #[ask(Reply::WrittenFor(Option<Open<WrittenFor>>))]
+    #[tool_query(description = "Whether a letter was written for an app, by its number: which app, and the name of its words. Null for one a person wrote, for a mail that came and for none.", example = examples::written_for)]
+    WrittenFor { mail: MailId },
+    #[ask(Reply::ToWrite(Option<Open<ToWrite>>))]
+    #[tool_query(description = "For the door: a letter an app asked for that its carrier has still to write, with the words that stand approved. Null once it is written, or its words changed or were taken back.", example = examples::to_write)]
+    ToWrite { mailbox: MailboxId, id: [u8; ID] },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -363,10 +397,14 @@ pub enum Reply {
     Members(Vec<AccountNumber>),
     Label(Option<resource_trait::Label>),
     Words(Option<notifier_trait::Words>),
-    Names(PageResponse<Open<Name>>),
+    Names(PageResponse<Open<Appeared>>),
     Drawn(Option<Open<notifier_trait::Drawn>>),
     Unread(Vec<u64>),
     KeptAs(Option<MailId>),
+    Apps(PageResponse<Open<App>>),
+    Together(Open<Together>),
+    WrittenFor(Option<Open<WrittenFor>>),
+    ToWrite(Option<Open<ToWrite>>),
 }
 
 #[test]
@@ -388,6 +426,10 @@ fn op_query_and_reply_variants_only_append() {
             "OpenLanes",
             "CarryOn",
             "Close",
+            "AllowApp",
+            "StopApp",
+            "LimitApps",
+            "WakeAsked",
         ]
     );
     assert_eq!(
@@ -413,6 +455,10 @@ fn op_query_and_reply_variants_only_append() {
             "AllThreads",
             "Unread",
             "KeptAs",
+            "Apps",
+            "Together",
+            "WrittenFor",
+            "ToWrite",
         ]
     );
     assert_eq!(
@@ -435,6 +481,10 @@ fn op_query_and_reply_variants_only_append() {
             "Drawn",
             "Unread",
             "KeptAs",
+            "Apps",
+            "Together",
+            "WrittenFor",
+            "ToWrite",
         ]
     );
 }

@@ -348,6 +348,7 @@ mod tests {
             }],
             in_full: None,
             decoded: Some(json!({"archive": {"room": room}})),
+            sent: None,
         };
         Asked {
             n,

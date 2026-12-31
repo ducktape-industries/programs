@@ -1,7 +1,8 @@
 //! A working value of each email op and query, as `#[tool_op]` and `#[tool_query]` name them: what
 //! an agent edits rather than build one from the schema.
 use crate::{
-    BlobId, Carrier, Op, PageRequest, Place, Principal, Query, Said, Sealed, Signed, Statement,
+    Blank, BlobId, Carrier, Op, PageRequest, Place, Principal, Query, Said, Sealed, Signed,
+    Statement, Wording,
 };
 
 fn page() -> PageRequest {
@@ -125,6 +126,61 @@ pub(crate) fn close() -> Op {
     Op::Close { mailbox: 1 }
 }
 
+const BOOKINGS: &str = "ducktape-industries/tables";
+
+fn blank(name: &str, most: u32, example: &str) -> Blank {
+    Blank {
+        name: name.into(),
+        most,
+        example: example.into(),
+    }
+}
+
+/// Words an app might ask to send.
+pub fn wording() -> Wording {
+    Wording {
+        name: "Table booked".into(),
+        whom: "the guest who booked".into(),
+        sender: "Maru Kitchen".into(),
+        subject: "Your table on {day} is booked".into(),
+        text: "Hello {guest},\n\nyour table is booked for {day} at {time}.\n\nTo change or cancel it, answer this email.\n\nMaru Kitchen"
+            .into(),
+        blanks: vec![
+            blank("guest", 40, "Mina Park"),
+            blank("day", 30, "Saturday 9 January"),
+            blank("time", 20, "7 pm"),
+        ],
+    }
+}
+
+pub(crate) fn allow_app() -> Op {
+    Op::AllowApp {
+        address: "booking@example.org".into(),
+        program: BOOKINGS.into(),
+        words: wording(),
+        a_day: 50,
+    }
+}
+
+pub(crate) fn stop_app() -> Op {
+    Op::StopApp {
+        address: "booking@example.org".into(),
+        program: BOOKINGS.into(),
+        words: None,
+    }
+}
+
+pub(crate) fn limit_apps() -> Op {
+    Op::LimitApps { a_day: 100 }
+}
+
+pub(crate) fn wake_asked() -> Op {
+    Op::WakeAsked {
+        mailbox: 1,
+        id: sealed().id,
+    }
+}
+
 pub(crate) fn carriers() -> Query {
     Query::Carriers { page: page() }
 }
@@ -203,6 +259,28 @@ pub(crate) fn mail() -> Query {
 
 pub(crate) fn kept_as() -> Query {
     Query::KeptAs {
+        mailbox: 1,
+        id: sealed().id,
+    }
+}
+
+pub(crate) fn apps() -> Query {
+    Query::Apps {
+        mailbox: 1,
+        page: page(),
+    }
+}
+
+pub(crate) fn together() -> Query {
+    Query::Together
+}
+
+pub(crate) fn written_for() -> Query {
+    Query::WrittenFor { mail: 4 }
+}
+
+pub(crate) fn to_write() -> Query {
+    Query::ToWrite {
         mailbox: 1,
         id: sealed().id,
     }

@@ -7,6 +7,7 @@ extern crate view as _;
 
 mod address;
 mod answers;
+mod apps;
 mod body;
 mod codes;
 mod draft;
@@ -33,7 +34,7 @@ mod waits;
 mod words;
 mod writing;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use email_contract::{ID, Letter, MailId, Mailbox, MailboxId, Op, Person, Thread, ThreadId};
 use email_sealed::{Opens, Secrets};
@@ -48,6 +49,7 @@ use view::prelude::*;
 use view::unsent::Records;
 
 use address::{Asking, Deciding};
+use apps::Senders;
 use draft::{Draft, Sent};
 use inbox::{Inbox, Looks};
 use inboxes::{Menu, Pane};
@@ -147,6 +149,12 @@ pub struct Email {
     /// What ownership keeps of the address whose details are open.
     #[serde(skip)]
     deciding: Option<Entity<Deciding>>,
+    /// The apps that mail from that address.
+    #[serde(skip)]
+    senders: Option<Entity<Senders>>,
+    /// The letters of an app whose fold was pressed since its page opened, by name.
+    #[serde(skip)]
+    turned: BTreeSet<String>,
     #[serde(skip)]
     asking: Option<Asking>,
     #[serde(skip)]
@@ -447,7 +455,10 @@ impl Email {
     /// The address whose details are open.
     fn detailed(&self) -> Option<&Mailbox> {
         match self.route {
-            Route::People(mailbox) | Route::ManageOne(mailbox) => self.mailbox(mailbox),
+            Route::People(mailbox)
+            | Route::App(mailbox, _)
+            | Route::ManageOne(mailbox)
+            | Route::ManageApp(mailbox, _) => self.mailbox(mailbox),
             _ => None,
         }
     }
@@ -522,6 +533,7 @@ impl Email {
     /// Opens the details, the list and the thread the route is at, and leaves those it is not.
     fn open_places(&mut self, cx: &mut Context<Self>) {
         self.open_details(cx);
+        self.open_senders(cx);
         self.open_inbox(cx);
         self.open_talk(cx);
     }
@@ -599,6 +611,7 @@ impl Email {
         if route != self.route {
             (self.picking, self.asking) = (None, None);
             (self.proof, self.menu) = (None, None);
+            self.turned.clear();
             let listed = match self.list_leads_to(&route) {
                 true => self.listed,
                 false => Listed::default(),
@@ -642,13 +655,16 @@ impl Email {
         match self.route {
             Route::All | Route::AllArchive | Route::Inbox(_) | Route::Archive(_) => 0,
             Route::Manage | Route::People(_) | Route::Thread(..) | Route::Write(..) => 1,
-            Route::ManageOne(_) | Route::AddAddress => 2,
+            Route::App(..) | Route::ManageOne(_) | Route::AddAddress => 2,
+            Route::ManageApp(..) => 3,
         }
     }
 
     /// The page under the one the route is at.
     fn under(&self) -> Route {
         match self.route {
+            Route::App(mailbox, _) => Route::People(mailbox),
+            Route::ManageApp(mailbox, _) => Route::ManageOne(mailbox),
             Route::ManageOne(_) | Route::AddAddress => Route::Manage,
             _ => self.listed.route(),
         }
@@ -756,8 +772,11 @@ impl Email {
     }
 
     fn named(&self, account: u64) -> String {
-        let names = self.accounts.names();
-        words::account(account, names.name(&Principal::Account(account)))
+        let (names, by) = (self.accounts.names(), Principal::Account(account));
+        match names.program(&by) {
+            Some(program) => self.app_called(program),
+            None => words::account(account, names.name(&by)),
+        }
     }
 
     /// The name a letter's writer goes by in a list, the reader's own as "You".

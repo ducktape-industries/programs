@@ -1,16 +1,17 @@
 //! What a carrier does with a mail and a letter, whichever mail system it stands in: its keys, all
-//! made from one seed, a mail sealed and signed for, and a letter opened.
+//! made from one seed, a mail sealed and signed for, a letter an app asked for written in its approved
+//! words, and a letter opened.
 use borsh::BorshSerialize;
 use ed25519_dalek::{Signer, SigningKey};
 use email_contract::{
-    Handed, ID, Letter, Outcome, Place, REFERS, SAID, SEALED_PART, Said, Sealing, Sender, Signed,
-    Statement, Tag, ThreadId, To as SealedTo, What, address, domain, referred_thread,
-    thread_reference,
+    Filling, Handed, ID, Letter, NotWritten, Outcome, Person, Place, REFERS, SAID, SEALED_PART,
+    Said, Sealing, Sender, Signed, Statement, Tag, ThreadId, To as SealedTo, ToWrite, What,
+    Writing, address, domain, referred_thread, thread_reference,
 };
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
-use mail::reading::{Read, envelope, glance, top_header};
-use mail::sealing::{KEY, Kept, RANDOM, To, public_of};
+use mail::reading::{Read, envelope, glance, top_header, written_here};
+use mail::sealing::{KEY, Kept, Made, RANDOM, To, public_of};
 use sha2::{Digest, Sha256};
 
 pub const SEED: usize = 32;
@@ -199,6 +200,73 @@ impl Carrier {
             place,
         };
         Ok((self.signed(said), made.parts))
+    }
+
+    /// A letter an app asked for, in the words a person approved, sealed as one a person wrote: what to say
+    /// of it, and the sealed parts of its body.
+    pub fn wrote(&self, letter: &ToWrite) -> (Writing, Vec<Vec<u8>>) {
+        match self.written(letter) {
+            Ok(Made { sealed, parts, .. }) => {
+                let written = Writing::Written {
+                    envelope: sealed.envelope,
+                    body: sealed.body,
+                    size: sealed.size,
+                };
+                (written, parts)
+            }
+            Err(why) => (Writing::NotWritten { why }, Vec::new()),
+        }
+    }
+
+    fn written(&self, asked: &ToWrite) -> Result<Made, NotWritten> {
+        let ToWrite {
+            network,
+            program,
+            address: ours,
+            apps,
+            words,
+            slip,
+        } = asked;
+        let kept = Kept {
+            network,
+            program,
+            address: ours,
+            mail: slip.id,
+        };
+        let content = kept.unwrap(self.opens, What::ToCarrier, &slip.to_carrier);
+        let content = content.map_err(|_| NotWritten::NotOpened)?;
+        let filling = kept.open(&content, What::Filling, &slip.filling);
+        let filling = filling.map_err(|_| NotWritten::NotOpened)?;
+        let filling: Filling = abi::decode(&filling).map_err(|_| NotWritten::NotOpened)?;
+        let is_what_was_sealed = apps.contains(&filling.app) & (filling.words == words.name);
+        let is_its_own = self.is_for(network, program) & is_what_was_sealed;
+        if !is_its_own {
+            return Err(NotWritten::NotOpened);
+        }
+        let to = address(&filling.to).ok_or(NotWritten::NoAddress)?;
+        let said = words.filled(&filling.blanks);
+        let said = said.map_err(|how| NotWritten::NotFilled { how })?;
+        let from = Person {
+            name: words.sender.clone(),
+            address: ours.clone(),
+        };
+        let to = Person {
+            name: String::new(),
+            address: to,
+        };
+        let letter = Letter {
+            from,
+            to: vec![to],
+            cc: Vec::new(),
+            subject: said.subject,
+            text: said.text,
+            answers: None,
+            refers: Vec::new(),
+            files: Vec::new(),
+        };
+        let key = (slip.key, slip.content.clone());
+        let made = kept.under(content, key, &written_here(&letter), abi::encode(&letter));
+        made.map_err(|_| NotWritten::NotOpened)
     }
 
     fn content(&self, handed: &Handed) -> Option<[u8; KEY]> {

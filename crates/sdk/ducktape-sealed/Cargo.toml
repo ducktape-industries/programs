@@ -26,6 +26,7 @@ ducklink.workspace = true
 ducktape-home.workspace = true
 email-contract = { path = "../../app/email/contract" }
 email-sealed = { path = "../email-sealed" }
+email-trait = { path = "../../traits/email" }
 encryption-client = { path = "../encryption-client" }
 encryption-contract = { path = "../../app/encryption/contract" }
 encryption-role = { path = "../../roles/encryption" }

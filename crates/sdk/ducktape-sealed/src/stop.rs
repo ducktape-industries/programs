@@ -2,7 +2,7 @@
 use std::fmt;
 
 use chat_sealed::{Awaits, Unsent};
-use email_contract::{MailId, ThreadId};
+use email_contract::{MailId, NotFilled, PROGRAM, ThreadId};
 use email_sealed::{Unopened, Unread, Unsealed};
 use encryption_client::Usable;
 use error::Error;
@@ -80,6 +80,17 @@ pub enum Stop {
     Unsealed(Unsealed),
     /// The letter went out from this address, and no answer says whether it is there.
     LetterMayHaveGone(String),
+    /// No program of the network sends a letter for an app.
+    AppsSendNone,
+    /// Words of this name stand approved for this app at no such address.
+    NotApproved {
+        app: String,
+        words: String,
+        from: String,
+    },
+    NotFilled(NotFilled),
+    /// Nothing goes out from this address now.
+    SendsNone(String),
     /// The network runs no Secrets.
     NoSecrets,
     /// Its Secrets keeps values on a computer, as it did before it sealed them.
@@ -269,6 +280,20 @@ impl fmt::Display for Stop {
                 "no answer came back, so the letter may be on its way or not: look with \
                  `ducktape-sealed mail list {}` before you send it again",
                 typed(address)
+            ),
+            Stop::AppsSendNone => f.write_str(
+                "this network's Email sends nothing for an app yet; the Software page of the app \
+                 brings one that does",
+            ),
+            Stop::NotApproved { app, words, from } => write!(
+                f,
+                "nobody approved words named {words} for {app} to send from {from}; `ducktape \
+                 schema {PROGRAM}` tells how an app asks for that"
+            ),
+            Stop::NotFilled(how) => write!(f, "{}; nothing was sealed", how.said()),
+            Stop::SendsNone(address) => write!(
+                f,
+                "{address} sends nothing now: it waits for a key, or nothing carries its mail"
             ),
             Stop::NoSecrets => f.write_str(
                 "this network does not run Secrets, so it keeps none; whoever looks after the \

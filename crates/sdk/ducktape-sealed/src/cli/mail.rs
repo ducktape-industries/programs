@@ -2,7 +2,9 @@
 use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
-use email_contract::{File, LARGEST, Mailbox, Name, Sender, Standing, Taking, ThreadId, Way};
+use email_contract::{
+    Appeared, File, Filling, LARGEST, Mailbox, Sender, Standing, Taking, ThreadId, Way,
+};
 use email_sealed::{Answered, Says, Unread, Unsealed, also_sent_to, formatted, parts, written};
 use mail::reading::Read;
 
@@ -92,6 +94,40 @@ pub enum Verb {
         mail: u64,
     },
     #[command(
+        about = "seal one letter that an app is to send in words approved for it, and print it in \
+                 hex, as the app's own op takes it. Whom it goes to and what fills its blanks are \
+                 read by the mail server outside and by those who read the address, and by nobody \
+                 else"
+    )]
+    ForApp {
+        #[arg(help = ADDRESS)]
+        address: String,
+        #[arg(
+            long,
+            help = "the app, by the id of its program, like example/bookings"
+        )]
+        app: String,
+        #[arg(
+            long,
+            value_name = "NAME",
+            help = "the words, by the name they were approved under"
+        )]
+        words: String,
+        #[arg(
+            long,
+            value_name = "ADDRESS",
+            help = "whom it goes to, by the address alone"
+        )]
+        to: String,
+        #[arg(
+            long = "fill",
+            value_name = "BLANK=WORDS",
+            value_parser = filled,
+            help = "what fills a blank of the words, by its name; --fill again for the next"
+        )]
+        blanks: Vec<(String, String)>,
+    },
+    #[command(
         about = "make or hand on the key of each address you read, where one is owed: an address \
                  takes no mail while it waits for a key, after someone or some device that held it \
                  left"
@@ -154,6 +190,12 @@ fn attached(path: &Path) -> Result<File, Stop> {
     })
 }
 
+fn filled(given: &str) -> Result<(String, String), String> {
+    let (blank, words) = (given.split_once('='))
+        .ok_or("say the blank's name, then = and what fills it, like day='2 January'")?;
+    Ok((blank.to_owned(), words.to_owned()))
+}
+
 fn line(text: &str) -> String {
     shown(text, &[])
 }
@@ -177,7 +219,7 @@ pub fn address(mailbox: &Mailbox) -> String {
     format!("{}\t{stands}\n", mailbox.address)
 }
 
-pub fn named(name: &Name) -> String {
+pub fn named(name: &Appeared) -> String {
     format!("  {}\t{}\n", line(&name.address), time(name.newest.time))
 }
 
@@ -383,6 +425,22 @@ impl Verb {
                 went(person.write(&address, new).await?)
             }
             Verb::Again { mail } => went(person.sends_again(mail).await?),
+            Verb::ForApp {
+                address,
+                app,
+                words,
+                to,
+                blanks,
+            } => {
+                let filling = Filling {
+                    app,
+                    words,
+                    to,
+                    blanks,
+                };
+                let sealed = person.for_an_app(&address, filling).await?;
+                print(format!("{}\n", abi::hex(&abi::encode(&sealed))).as_bytes())
+            }
             Verb::Keys => {
                 let addresses = person.keeps_keys().await?;
                 print(addresses.iter().map(kept).collect::<String>().as_bytes())

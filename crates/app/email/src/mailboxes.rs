@@ -33,7 +33,7 @@ pub(crate) fn now(ctx: &QueryCtx) -> Stamp {
 }
 
 /// The network's owners group, once the sender is one of it.
-fn by_an_owner(ctx: &ExecCtx) -> Result<GroupId, Error> {
+pub(crate) fn by_an_owner(ctx: &ExecCtx) -> Result<GroupId, Error> {
     let account = ctx.sender_account()?;
     if let Some(owners) = network_owners(ctx)?
         && acts_for(ctx, &Party::Group(owners), account)?
@@ -41,7 +41,7 @@ fn by_an_owner(ctx: &ExecCtx) -> Result<GroupId, Error> {
         return Ok(owners);
     }
     Err(unauthorized(
-        "a member of the network's owners group connects a domain, opens an address and says who reads it: ask one of them (ownership's Owners) to sign this, through approvals",
+        "a member of the network's owners group connects a domain, opens an address and says how much apps send together: ask one of them (ownership's Owners) to sign this, through approvals",
     ))
 }
 

@@ -133,6 +133,8 @@ pub enum What {
     Body { part: u32 },
     /// Why the carrier's mail system refused a letter, at this attempt.
     Why { attempt: u32 },
+    /// The [`Filling`](crate::Filling) of a letter an app asked for.
+    Filling,
 }
 
 /// A name and an address, as a mail writes them.

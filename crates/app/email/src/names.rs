@@ -8,7 +8,7 @@ use crate::closing::{is_closed, nothing};
 use crate::mailboxes::{keep_address, mailbox_at, next_number, now};
 use crate::mails::newest_first;
 use crate::state::{NAMED, NAMES, NameRow};
-use crate::{Mail, MailboxId, Name, PageRequest, PageResponse, ending};
+use crate::{Appeared, Mail, MailboxId, PageRequest, PageResponse, ending};
 
 /// The mailbox that takes mail to an address: its own, or that of the ending it has.
 pub(crate) fn taker(ctx: &QueryCtx, address: &str) -> Result<Option<MailboxId>, Error> {
@@ -73,7 +73,7 @@ pub(crate) fn listed(
     ctx: &QueryCtx,
     ending: MailboxId,
     page: &PageRequest,
-) -> Result<PageResponse<Open<Name>>, Error> {
+) -> Result<PageResponse<Open<Appeared>>, Error> {
     if is_closed(ctx, ending)? {
         return Ok(nothing(ctx));
     }
@@ -81,7 +81,7 @@ pub(crate) fn listed(
     named.try_map(|(_, mailbox)| {
         let row = NAMES.get(ctx, &mailbox)?;
         let row = row.ok_or_else(|| not_found(format!("there is no mailbox {mailbox}")))?;
-        Ok(Open::from(Name {
+        Ok(Open::from(Appeared {
             mailbox,
             address: row.address,
             opened: row.opened,

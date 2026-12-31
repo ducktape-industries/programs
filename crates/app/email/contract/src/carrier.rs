@@ -1,6 +1,6 @@
 //! What a carrier and this program say to each other: its signed statements, and the requests at the
 //! program's halo door and at the carrier's own address. `README.md` § Build a carrier walks them.
-use crate::{MailId, MailboxId, Sealed, ThreadId, Under};
+use crate::{ID, MailId, MailboxId, Sealed, ThreadId, Under, Writing};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 /// The namespace a carrier's Ed25519 signature is made under.
@@ -50,6 +50,12 @@ pub enum Said {
         address: String,
         sealed: Sealed,
         place: Place,
+    },
+    /// What it made of a letter an app asked for, by the mailbox and the id it was told of.
+    Wrote {
+        mailbox: MailboxId,
+        id: [u8; ID],
+        how: Writing,
     },
 }
 

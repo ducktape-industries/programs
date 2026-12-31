@@ -15,6 +15,8 @@ doctest = false
 [dependencies]
 view = { path = "../../sdk/view" }
 approvals-contract = { path = "../approvals/contract" }
+# the text an op has sent, and its program's words for it
+confirming-trait = { path = "../../traits/confirming" }
 # the code the kernel refuses an op with that cannot be one step of several
 error = { path = "../../sdk/error" }
 identity-role = { path = "../../roles/identity" }

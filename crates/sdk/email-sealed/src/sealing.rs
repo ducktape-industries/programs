@@ -1,12 +1,13 @@
 //! A letter sealed on this device to its mailbox and to the carrier before anything of it leaves, and
 //! one kept already sealed to its carrier once more.
 use email_contract::{
-    Carrier, Envelope, FIRST_WORDS, ID, LARGEST, Letter, Mail, Mailbox, MailboxId, Op, Sender,
+    Carrier, Filling, ID, LARGEST, Letter, Mail, Mailbox, MailboxId, Op, SealedWith, Slip,
     Standing, Taking, ThreadId, Way, What, ask, item,
 };
 use encryption_role::in_thing;
 use error::Error;
-use mail::sealing::{Kept, Made, To};
+use mail::reading::written_here;
+use mail::sealing::{Kept, Made, To, slip};
 use mls_view::Device;
 
 use crate::{Asks, Keys, Mailer, Opens, Unopened, carriers, thing};
@@ -53,18 +54,6 @@ async fn drawn<const N: usize, H: Device>(host: &H) -> Result<[u8; N], Error> {
     Ok(drawn)
 }
 
-fn envelope(letter: &Letter) -> Envelope {
-    let first_words: String = mail::reading::first_words(&letter.text);
-    Envelope {
-        from: letter.from.clone(),
-        sender: Sender::Us,
-        to: letter.to.iter().chain(&letter.cc).cloned().collect(),
-        subject: letter.subject.clone(),
-        first_words: first_words.chars().take(FIRST_WORDS).collect(),
-        files: letter.attached().count() as u32,
-    }
-}
-
 /// An id for a letter, drawn before it is sealed: who sends it holds the id from then on, and asks by it
 /// ([`kept_as`](crate::kept_as)) what became of the letter where no answer came.
 pub async fn letter_id<H: Device>(host: &H) -> Result<[u8; ID], Error> {
@@ -96,7 +85,7 @@ async fn made<H: Device, A: Asks>(
     mailbox: &Mailbox,
     letter: &Letter,
 ) -> Result<Made, Unsealed> {
-    let (envelope, body) = (envelope(letter), abi::encode(letter));
+    let (envelope, body) = (written_here(letter), abi::encode(letter));
     let own = (mailbox.key.as_ref()).filter(|_| mailbox.taking == Taking::Mail);
     let made = match (&mailbox.under.0, own) {
         (Some(_), _) => {
@@ -207,6 +196,15 @@ pub async fn once_more<S: Mailer>(
         mail: mail.id,
         to_carrier: to_carrier.map_err(|_| Unsealed::NotSealed)?,
     })
+}
+
+/// One letter for an app, sealed with what email answers of the address it goes from.
+pub async fn for_an_app<H: Device>(
+    host: &H,
+    with: &SealedWith,
+    filling: &Filling,
+) -> Result<Slip, Unsealed> {
+    slip(with, filling, &drawn(host).await?).map_err(|_| Unsealed::NotSealed)
 }
 
 #[cfg(test)]

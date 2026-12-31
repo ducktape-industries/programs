@@ -1,7 +1,7 @@
 //! What email lists, read whole: the addresses, those that appeared under an ending, who carries their
 //! mail, and a thread with its mails.
 use email_contract::{
-    Carrier, ID, Mail, MailId, Mailbox, MailboxId, Name, Thread, ThreadId, Way, ask,
+    App, Appeared, Carrier, ID, Mail, MailId, Mailbox, MailboxId, Thread, ThreadId, Way, ask,
 };
 use error::Error;
 use mls_view::Device;
@@ -28,8 +28,14 @@ pub async fn mailboxes<H: Device>(host: &H, reader: Option<u64>) -> Result<Vec<M
 }
 
 /// The addresses that appeared under an ending, the one with the newest mail first.
-pub async fn names<H: Device>(host: &H, mailbox: MailboxId) -> Result<Vec<Name>, Error> {
+pub async fn names<H: Device>(host: &H, mailbox: MailboxId) -> Result<Vec<Appeared>, Error> {
     let rows = every(host, |page| ask::Names { mailbox, page }).await?;
+    Ok(rows.into_iter().filter_map(|row| row.read()).collect())
+}
+
+/// The apps that may mail from an address, with the words a person approved for each.
+pub async fn apps<H: Device>(host: &H, mailbox: MailboxId) -> Result<Vec<App>, Error> {
+    let rows = every(host, |page| ask::Apps { mailbox, page }).await?;
     Ok(rows.into_iter().filter_map(|row| row.read()).collect())
 }
 

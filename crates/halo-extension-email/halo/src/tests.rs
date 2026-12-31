@@ -6,7 +6,9 @@ use abi::role::halo::{
 };
 use abi::{Blob, HashKind};
 use blob::contract::{Op as Blobs, Released};
-use email::{MailboxKey, Op, Place, Stamp, Standing, Under};
+use email::{
+    MailboxKey, NotWritten, Op, Place, Sealed, Slip, Stamp, Standing, Under, asked_path, examples,
+};
 use program::{Called, MockHost, ProgramId, blob_id, stale};
 
 use super::*;
@@ -16,6 +18,7 @@ const NOW: Stamp = Stamp { height: 1, time: 2 };
 struct Network {
     body: Vec<u8>,
     mailbox: Option<Mailbox>,
+    to_write: Option<ToWrite>,
     wanted: Result<bool, Error>,
     landed: Vec<(ProgramId, Vec<u8>)>,
     put: usize,
@@ -58,6 +61,7 @@ fn network(body: Vec<u8>) -> Network {
     Network {
         body,
         mailbox: Some(mailbox(Taking::Mail)),
+        to_write: None,
         wanted: Ok(true),
         landed: Vec::new(),
         put: 0,
@@ -101,6 +105,11 @@ impl Network {
                     }
                     Query::Mailbox { .. } => Reply::Mailbox(found()),
                     Query::Wanted { .. } => Reply::Wanted(self.wanted.clone()?),
+                    Query::ToWrite { mailbox, id } => {
+                        let waits = self.to_write.clone();
+                        let waits = waits.filter(|letter| (mailbox, id) == (4, letter.slip.id));
+                        Reply::ToWrite(waits.map(Into::into))
+                    }
                     Query::Mail { mail } => Reply::Mail(Some(
                         Mail {
                             id: mail,
@@ -338,4 +347,70 @@ fn a_carrier_that_takes_a_letter_is_handed_it_with_its_body() {
     assert_eq!(letter.to_carrier, [9; 1168]);
     assert_eq!(parts, [5; 40]);
     assert_eq!(network.ops(), [Op::Said { signed: took }]);
+}
+
+fn to_write() -> ToWrite {
+    ToWrite {
+        network: b"net".to_vec(),
+        program: PROGRAM.into(),
+        address: "support@example.org".into(),
+        apps: vec!["example/bookings".into()],
+        words: examples::wording(),
+        slip: Slip {
+            id: [1; 32],
+            key: 2,
+            content: vec![1; 1168],
+            to_carrier: vec![9; 1168],
+            filling: vec![2; 90],
+        },
+    }
+}
+
+#[test]
+fn a_letter_an_app_asked_for_is_answered_while_it_waits_to_be_written() {
+    let mut network = network(Vec::new());
+    network.to_write = Some(to_write());
+    let mut found = |mailbox, id| {
+        let (status, body) = network.asked("GET", &asked_path(mailbox, &[id; 32]));
+        assert_eq!(status, 200);
+        abi::decode::<Option<ToWrite>>(&body).unwrap()
+    };
+    assert_eq!(found(4, 1), Some(to_write()));
+    assert_eq!((found(4, 2), found(5, 1)), (None, None));
+    assert_eq!(network.asked("GET", "/asked/4/ab").0, 404);
+}
+
+#[test]
+fn a_letter_the_carrier_wrote_is_put_and_said_and_one_it_did_not_write_is_said_alone() {
+    let wrote = |how| {
+        signed(Said::Wrote {
+            mailbox: 4,
+            id: [1; 32],
+            how,
+        })
+    };
+    let body = vec![6; 40];
+    let sealed = sealed(&body);
+    let written = wrote(Writing::Written {
+        envelope: sealed.envelope,
+        body: sealed.body,
+        size: sealed.size,
+    });
+    let mut network = network(framed(&written, &[&body]));
+    assert_eq!(network.asked("POST", SAID_PATH).0, 200);
+    assert_eq!((network.put, network.releases()), (1, 1));
+    assert_eq!(network.ops(), [Op::Said { signed: written }]);
+
+    let not_written = wrote(Writing::NotWritten {
+        why: NotWritten::NoAddress,
+    });
+    let mut network = self::network(framed(&not_written, &[]));
+    assert_eq!(network.asked("POST", SAID_PATH).0, 200);
+    assert_eq!((network.put, network.releases()), (0, 0));
+    assert_eq!(
+        network.ops(),
+        [Op::Said {
+            signed: not_written
+        }]
+    );
 }

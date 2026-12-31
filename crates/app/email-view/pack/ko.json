@@ -75,6 +75,14 @@
     "Anyone on this network",
     "이 네트워크의 누구나"
   ],
+  "approved_by_who_on_day": [
+    "Approved by {who} on {day}",
+    "{day} {who} 승인"
+  ],
+  "apps_that_send_from_it": [
+    "Apps that send from it",
+    "이 주소로 메일을 보내는 앱"
+  ],
   "archive": [
     "Archive",
     "보관함"
@@ -163,6 +171,10 @@
     "Email",
     "이메일"
   ],
+  "emails_it_may_send": [
+    "Emails it may send",
+    "보낼 수 있는 메일"
+  ],
   "encrypted_subject_and_first": [
     "Encrypted subject and first words",
     "암호화된 제목과 첫 부분"
@@ -207,6 +219,10 @@
     "From then on you say who reads this address, and can hand it on or close it. Nobody else who decides now can take it back, but whoever approves changes in this network can.",
     "본인이 주소 소유자가 됩니다. 이후에는 직접 읽기 권한을 설정하고 주소를 이전하거나 닫을 수 있습니다. 기존 공동 관리자는 이전을 취소할 수 없으며 네트워크 변경 승인자만 되돌릴 수 있습니다."
   ],
+  "from_whom": [
+    "From",
+    "보낸 사람"
+  ],
   "goes_out_from_address": [
     "Goes out from {address}",
     "{address}에서 보냅니다"
@@ -250,6 +266,18 @@
   "it_opens_here_with_everything": [
     "It opens here, with everything that was answered.",
     "선택한 메일과 주고받은 답장이 함께 표시됩니다."
+  ],
+  "it_sends_from_address": [
+    "Sends from {address}",
+    "{address} 주소로 보냅니다"
+  ],
+  "it_sends_nothing_from_here": [
+    "It sends nothing from this address",
+    "이 주소로 보내는 메일이 없습니다"
+  ],
+  "it_stops_at_once": [
+    "It stops at once, and emails still on their way out don't go. To send again it has to ask a person again.",
+    "바로 멈추고, 아직 나가지 않은 메일도 가지 않습니다. 다시 보내려면 처음부터 승인을 받아야 합니다."
   ],
   "it_was_closed_or_you": [
     "It was closed, or you aren't one of its readers.",
@@ -335,6 +363,10 @@
     "Move up",
     "위로 옮기기"
   ],
+  "n_approved_sent_of_a_day": [
+    "{n, plural, one {# approved email} other {# approved emails}} · {sent} of {a_day} sent today",
+    "승인한 메일 {n}가지 · 오늘 {a_day}통 중 {sent}통"
+  ],
   "network_did_not_take_it": [
     "The network did not take it. Try again.",
     "네트워크가 받지 않았습니다. 다시 시도하세요."
@@ -398,6 +430,10 @@
   "nothing_in_archive": [
     "Nothing in the archive",
     "보관함이 비어 있습니다"
+  ],
+  "nothing_stands_approved": [
+    "No email of it is approved, or somebody stopped it.",
+    "승인한 메일이 없거나, 누군가 이미 멈췄습니다."
   ],
   "older_mail": [
     "Older mail",
@@ -527,6 +563,14 @@
     "Sent",
     "보냄"
   ],
+  "sent_of_a_day": [
+    "{sent} of {a_day}",
+    "{a_day}통 중 {sent}통"
+  ],
+  "sent_today": [
+    "Sent today",
+    "오늘 보낸 메일"
+  ],
   "show_what_it_quotes": [
     "Show what it quotes",
     "인용한 글 보기"
@@ -547,6 +591,18 @@
     "Someone who reads this address deleted it.",
     "이 주소를 읽는 사람이 지웠습니다."
   ],
+  "stop": [
+    "Stop",
+    "멈추기"
+  ],
+  "stop_all_email_from_app": [
+    "Stop all email from {app}?",
+    "{app}에서 보내는 메일을 모두 멈출까요?"
+  ],
+  "stop_its_emails": [
+    "Stop its emails",
+    "이 앱의 메일 멈추기"
+  ],
   "subject": [
     "Subject",
     "제목"
@@ -563,6 +619,10 @@
     "Take {who} off this address?",
     "{who, particle, 을/를} 이 주소에서 뺄까요?"
   ],
+  "the_app_fills_these_in": [
+    "An example. The app fills these in for each person.",
+    "예시입니다. 받는 사람마다 앱이 채워 넣습니다."
+  ],
   "there_is_room_for_size": [
     "These files are too large. There is room for {size} more.",
     "파일이 너무 큽니다. {size}까지 더 넣을 수 있습니다."
@@ -570,6 +630,10 @@
   "these_addresses_did_not_read": [
     "These addresses did not read",
     "이 주소들을 읽을 수 없습니다"
+  ],
+  "these_apps_did_not_read": [
+    "These apps did not read",
+    "이 앱들을 읽을 수 없습니다"
   ],
   "they_open_nothing_that_comes": [
     "They open nothing that comes from now on. New mail waits outside until one of you who stays opens Email.",

@@ -8,9 +8,12 @@ use abi::open::Open;
 use abi::role::halo::Capability;
 use halo_role::Class;
 
+use crate::state::PROGRAMS;
 use crate::upgrade::{ASKS, MOVES};
 use crate::{BODY, LANE, Op, PROGRAM, Query, Reply};
-use crate::{closing, discussed, keys, later, letters, mailboxes, mails, names, notices};
+use crate::{
+    apps, asked, closing, discussed, keys, later, letters, mailboxes, mails, names, notices,
+};
 
 pub struct Email;
 
@@ -20,8 +23,9 @@ fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
 
 impl Program for Email {
     const NAME: &'static str = PROGRAM;
-    const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Email: notifier_trait, resource_trait));
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
+        Email: ahead_trait, confirming_trait, email_trait, notifier_trait, resource_trait
+    ));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -38,6 +42,7 @@ impl Program for Email {
             encryption_role::ROLE,
             messaging_trait::NAME,
             notifications_trait::NAME,
+            approvals_trait::NAME,
         ],
         halo: Some(Halo {
             grants: &[Capability::Lane, Capability::Submit],
@@ -80,8 +85,13 @@ impl Program for Email {
         })?;
         ctx.blob_unread(BODY);
         letters::cut_off(ctx)?;
+        asked::cut_off(ctx)?;
         later::go_on(ctx)?;
         open_lanes(ctx)
+    }
+
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        PROGRAMS.follow(ctx, from, to)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -131,6 +141,14 @@ impl Program for Email {
             }
             Query::Takes { address } => Reply::Mailbox(mailboxes::takes(ctx, &address)?),
             Query::KeptAs { mailbox, id } => Reply::KeptAs(mails::kept_under(ctx, mailbox, id)?),
+            Query::Apps { mailbox, page } => Reply::Apps(apps::listed(ctx, mailbox, &page)?),
+            Query::Together => Reply::Together(apps::together(ctx)?.into()),
+            Query::WrittenFor { mail } => {
+                Reply::WrittenFor(asked::written_for(ctx, mail)?.map(Open::from))
+            }
+            Query::ToWrite { mailbox, id } => {
+                Reply::ToWrite(asked::to_write(ctx, (mailbox, id))?.map(Open::from))
+            }
         })
     }
 }
@@ -161,6 +179,19 @@ impl Awaiting for Email {
                 later::carry_on(ctx)
             }),
             Op::Close { mailbox } => closing::close(&ctx, mailbox),
+            Op::AllowApp {
+                address,
+                program,
+                words,
+                a_day,
+            } => apps::allow(&ctx, &address, &program, words, a_day),
+            Op::StopApp {
+                address,
+                program,
+                words,
+            } => apps::stop(&ctx, &address, &program, words),
+            Op::LimitApps { a_day } => apps::limit(&ctx, a_day),
+            Op::WakeAsked { mailbox, id } => asked::wake(ctx, (mailbox, id)).await,
         }
     }
 }

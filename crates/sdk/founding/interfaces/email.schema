@@ -19,6 +19,17 @@
       }
     ],
     [
+      "(u64, [u8; 32])",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "[u8; 32]"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, u64)",
       {
         "tuple": {
@@ -54,6 +65,191 @@
               [
                 "moving",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "App",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "a_day",
+                "u32"
+              ],
+              [
+                "sent_today",
+                "u32"
+              ],
+              [
+                "words",
+                "Vec<Open<Approved>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AppRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "a_day",
+                "u32"
+              ],
+              [
+                "sent",
+                "Today"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Appeared",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "mailbox",
+                "u64"
+              ],
+              [
+                "address",
+                "String"
+              ],
+              [
+                "opened",
+                "Stamp"
+              ],
+              [
+                "newest",
+                "Stamp"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Approved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "words",
+                "Wording"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "at",
+                "Stamp"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ApprovedRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
+                "u64"
+              ],
+              [
+                "words",
+                "Wording"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "at",
+                "Stamp"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AskedRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "mailbox",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "words",
+                "String"
+              ],
+              [
+                "approval",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "slip",
+                "Slip"
+              ],
+              [
+                "at",
+                "Stamp"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Blank",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "most",
+                "u32"
+              ],
+              [
+                "example",
+                "String"
               ]
             ]
           }
@@ -187,6 +383,37 @@
           "elements": [
             "String"
           ]
+        }
+      }
+    ],
+    [
+      "MadeRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "words",
+                "String"
+              ],
+              [
+                "approval",
+                "u64"
+              ],
+              [
+                "asked",
+                "(u64, [u8; 32])"
+              ],
+              [
+                "attempt",
+                "u32"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -377,27 +604,20 @@
     [
       "Name",
       {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "mailbox",
-                "u64"
-              ],
-              [
-                "address",
-                "String"
-              ],
-              [
-                "opened",
-                "Stamp"
-              ],
-              [
-                "newest",
-                "Stamp"
-              ]
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "StoredAs",
+              "Name__StoredAs"
+            ],
+            [
+              1,
+              "Now",
+              "Name__Now"
             ]
-          }
+          ]
         }
       }
     ],
@@ -423,6 +643,30 @@
                 "newest",
                 "Option<(u64, Stamp)>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name__Now",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name__StoredAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
             ]
           }
         }
@@ -1213,11 +1457,58 @@
               "Op__Close"
             ],
             [
+              14,
+              "AllowApp",
+              "Op__AllowApp"
+            ],
+            [
+              15,
+              "StopApp",
+              "Op__StopApp"
+            ],
+            [
+              16,
+              "LimitApps",
+              "Op__LimitApps"
+            ],
+            [
+              17,
+              "WakeAsked",
+              "Op__WakeAsked"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__AllowApp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "words",
+                "Wording"
+              ],
+              [
+                "a_day",
+                "u32"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1287,6 +1578,21 @@
               [
                 "thread",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__LimitApps",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "a_day",
+                "u32"
               ]
             ]
           }
@@ -1443,6 +1749,29 @@
       }
     ],
     [
+      "Op__StopApp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "words",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Wake",
       {
         "struct": {
@@ -1458,6 +1787,64 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__WakeAsked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "mailbox",
+                "u64"
+              ],
+              [
+                "id",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<App>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Appeared>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Approved>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -1489,19 +1876,6 @@
     ],
     [
       "Open<Mailbox>",
-      {
-        "sequence": {
-          "elements": "u8",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Open<Name>",
       {
         "sequence": {
           "elements": "u8",
@@ -1554,6 +1928,45 @@
     ],
     [
       "Open<Thread>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<ToWrite>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Together>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<WrittenFor>",
       {
         "sequence": {
           "elements": "u8",
@@ -1826,6 +2239,46 @@
       }
     ],
     [
+      "Option<Open<ToWrite>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<ToWrite>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<WrittenFor>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<WrittenFor>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<String>",
       {
         "enum": {
@@ -1925,6 +2378,52 @@
       }
     ],
     [
+      "PageResponse<Open<App>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<App>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Appeared>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Appeared>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Open<Carrier>>",
       {
         "struct": {
@@ -1983,29 +2482,6 @@
               [
                 "items",
                 "Vec<Open<Mailbox>>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<Open<Name>>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<Open<Name>>"
               ],
               [
                 "next",
@@ -2129,6 +2605,29 @@
       }
     ],
     [
+      "PutRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "words",
+                "Wording"
+              ],
+              [
+                "a_day",
+                "u32"
+              ],
+              [
+                "request",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -2233,6 +2732,26 @@
               19,
               "KeptAs",
               "Query__KeptAs"
+            ],
+            [
+              20,
+              "Apps",
+              "Query__Apps"
+            ],
+            [
+              21,
+              "Together",
+              "Query__Together"
+            ],
+            [
+              22,
+              "WrittenFor",
+              "Query__WrittenFor"
+            ],
+            [
+              23,
+              "ToWrite",
+              "Query__ToWrite"
             ]
           ]
         }
@@ -2250,6 +2769,25 @@
               ],
               [
                 "reader",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Apps",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "mailbox",
                 "u64"
               ],
               [
@@ -2558,6 +3096,33 @@
       }
     ],
     [
+      "Query__ToWrite",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "mailbox",
+                "u64"
+              ],
+              [
+                "id",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Together",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Query__Unread",
       {
         "struct": {
@@ -2600,6 +3165,21 @@
               [
                 "change",
                 "NoticeChange"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__WrittenFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "mail",
+                "u64"
               ]
             ]
           }
@@ -2736,8 +3316,40 @@
               16,
               "KeptAs",
               "Reply__KeptAs"
+            ],
+            [
+              17,
+              "Apps",
+              "Reply__Apps"
+            ],
+            [
+              18,
+              "Together",
+              "Reply__Together"
+            ],
+            [
+              19,
+              "WrittenFor",
+              "Reply__WrittenFor"
+            ],
+            [
+              20,
+              "ToWrite",
+              "Reply__ToWrite"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Apps",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<App>>"
+            ]
+          }
         }
       }
     ],
@@ -2879,7 +3491,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<Open<Name>>"
+              "PageResponse<Open<Appeared>>"
             ]
           }
         }
@@ -2904,6 +3516,30 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Open<Thread>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ToWrite",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<ToWrite>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Together",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<Together>"
             ]
           }
         }
@@ -2940,6 +3576,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<NoticeWords>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__WrittenFor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<WrittenFor>>"
             ]
           }
         }
@@ -3011,6 +3659,37 @@
               ],
               [
                 "signature",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Slip",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "[u8; 32]"
+              ],
+              [
+                "key",
+                "u32"
+              ],
+              [
+                "content",
+                "Vec<u8>"
+              ],
+              [
+                "to_carrier",
+                "Vec<u8>"
+              ],
+              [
+                "filling",
                 "Vec<u8>"
               ]
             ]
@@ -3282,6 +3961,42 @@
                 "()"
               ],
               [
+                "app/",
+                "AppRow"
+              ],
+              [
+                "approved/",
+                "ApprovedRow"
+              ],
+              [
+                "put/",
+                "PutRow"
+              ],
+              [
+                "together",
+                "TogetherRow"
+              ],
+              [
+                "next-approval",
+                "u64"
+              ],
+              [
+                "asked/",
+                "AskedRow"
+              ],
+              [
+                "begun/",
+                "u64"
+              ],
+              [
+                "made/",
+                "MadeRow"
+              ],
+              [
+                "program-name/",
+                "Name"
+              ],
+              [
                 "moves/",
                 "MoveReached"
               ],
@@ -3442,11 +4157,158 @@
       }
     ],
     [
+      "ToWrite",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "address",
+                "String"
+              ],
+              [
+                "apps",
+                "Vec<String>"
+              ],
+              [
+                "words",
+                "Wording"
+              ],
+              [
+                "slip",
+                "Slip"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Today",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "day",
+                "u64"
+              ],
+              [
+                "letters",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Together",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "a_day",
+                "u32"
+              ],
+              [
+                "sent_today",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "TogetherRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "a_day",
+                "u32"
+              ],
+              [
+                "sent",
+                "Today"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "TraitsByName",
       {
         "enum": {
           "tag_width": 8,
           "variants": [
+            [
+              652191733204241863,
+              "ahead",
+              "()"
+            ],
+            [
+              8199680312772977528,
+              "ahead/query/InPerson",
+              "()"
+            ],
+            [
+              7734946135381678358,
+              "ahead/query/AskedFor",
+              "()"
+            ],
+            [
+              997054733433966068,
+              "confirming",
+              "()"
+            ],
+            [
+              2363049064254416354,
+              "confirming/query/Words",
+              "()"
+            ],
+            [
+              5213413149171536291,
+              "confirming/query/Sheet",
+              "()"
+            ],
+            [
+              655893707347090947,
+              "email",
+              "()"
+            ],
+            [
+              7860615139206954143,
+              "email/op/Send",
+              "()"
+            ],
+            [
+              1959268089328762956,
+              "email/op/AskToAllow",
+              "()"
+            ],
+            [
+              530679215021131698,
+              "email/query/Sealing",
+              "()"
+            ],
+            [
+              7802890591671587031,
+              "email/query/Allowed",
+              "()"
+            ],
             [
               7656384791027928253,
               "notifier",
@@ -3557,10 +4419,62 @@
       }
     ],
     [
+      "Vec<Blank>",
+      {
+        "sequence": {
+          "elements": "Blank",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<BlobId>",
       {
         "sequence": {
           "elements": "BlobId",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<App>>",
+      {
+        "sequence": {
+          "elements": "Open<App>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Appeared>>",
+      {
+        "sequence": {
+          "elements": "Open<Appeared>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Approved>>",
+      {
+        "sequence": {
+          "elements": "Open<Approved>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3600,19 +4514,6 @@
       {
         "sequence": {
           "elements": "Open<Mailbox>",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Open<Name>>",
-      {
-        "sequence": {
-          "elements": "Open<Name>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3749,6 +4650,60 @@
               [
                 "to_carrier",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Wording",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "whom",
+                "String"
+              ],
+              [
+                "sender",
+                "String"
+              ],
+              [
+                "subject",
+                "String"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "blanks",
+                "Vec<Blank>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WrittenFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "words",
+                "String"
               ]
             ]
           }

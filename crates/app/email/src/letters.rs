@@ -13,7 +13,7 @@ use crate::state::{MAILS, ON_THEIR_WAY};
 use crate::{
     Mail, MailId, MailboxId, Op, Outcome, Sealed, Standing, ThreadId, WRAPPED, Way, letter_path,
 };
-use crate::{keys, notices};
+use crate::{asked, keys, notices};
 
 struct Out {
     attempt: u32,
@@ -43,19 +43,20 @@ fn at_attempt(mail: &Mail, attempt: u32) -> Result<Standing, Error> {
     }
 }
 
-fn now_stands(ctx: &ExecCtx, mut mail: Mail, stands: Standing) {
+fn now_stands(ctx: &ExecCtx, mut mail: Mail, stands: Standing) -> Result<(), Error> {
     let is_on_its_way = matches!(stands, Standing::Waiting | Standing::Taken);
     match is_on_its_way {
         true => ON_THEIR_WAY.insert(ctx, &mail.id),
         false => ON_THEIR_WAY.remove(ctx, &mail.id),
     }
     if let Way::Out { standing, .. } = &mut mail.way {
-        *standing = stands;
+        *standing = stands.clone();
     }
     MAILS.put(ctx, &(mail.thread, mail.id), &mail);
+    asked::stands(ctx, &mail, &stands)
 }
 
-fn wrapped_for_the_carrier(to_carrier: &[u8]) -> Result<(), Error> {
+pub(crate) fn wrapped_for_the_carrier(to_carrier: &[u8]) -> Result<(), Error> {
     match to_carrier.len() == WRAPPED {
         true => Ok(()),
         false => Err(invalid(
@@ -67,6 +68,12 @@ fn wrapped_for_the_carrier(to_carrier: &[u8]) -> Result<(), Error> {
 fn wake_next(ctx: &ExecCtx, mail: MailId, attempt: u32) -> Result<(), Error> {
     let wake = Op::Wake { mail, attempt };
     scheduler_role::next_block(ctx, &ctx.env().program, &wake)
+}
+
+/// Has the carrier told of a letter that was just kept.
+pub(crate) fn on_its_way(ctx: &ExecCtx, mail: MailId, attempt: u32) -> Result<(), Error> {
+    ON_THEIR_WAY.insert(ctx, &mail);
+    wake_next(ctx, mail, attempt)
 }
 
 pub(crate) fn send(
@@ -100,21 +107,30 @@ pub(crate) fn send(
         to_carrier,
     };
     let letter = keep(ctx, &mailbox_row.address, mailbox, answered, way, sealed)?;
-    ON_THEIR_WAY.insert(ctx, &letter.id);
     ctx.set_return_data(abi::encode(&letter.id));
-    wake_next(ctx, letter.id, attempt)?;
+    on_its_way(ctx, letter.id, attempt)?;
     notices::told(ctx, letter.thread, notices::Moved::Same)
 }
 
 pub(crate) fn send_again(ctx: &ExecCtx, id: MailId, wrapped: Vec<u8>) -> Result<(), Error> {
-    let mut letter = kept(ctx, id)?;
+    let letter = kept(ctx, id)?;
     read_by_the_sender(ctx, letter.mailbox)?;
     wrapped_for_the_carrier(&wrapped)?;
     let went = matches!(out(&letter)?.standing, Standing::Sent { .. });
     if went {
         return Err(wrong_state(format!("letter {id} went out")));
     }
-    let mut next = 0;
+    once_more(ctx, letter, Some(wrapped)).map(drop)
+}
+
+/// Sends a letter that has not gone out on its way again, with its content key wrapped anew where the
+/// carrier may have other keys now. Answers which attempt this is.
+pub(crate) fn once_more(
+    ctx: &ExecCtx,
+    mut letter: Mail,
+    wrapped: Option<Vec<u8>>,
+) -> Result<u32, Error> {
+    let (id, mut next) = (letter.id, 0);
     if let Way::Out {
         attempt,
         to_carrier,
@@ -122,15 +138,19 @@ pub(crate) fn send_again(ctx: &ExecCtx, id: MailId, wrapped: Vec<u8>) -> Result<
     } = &mut letter.way
     {
         *attempt += 1;
-        *to_carrier = wrapped;
         next = *attempt;
+        if let Some(wrapped) = wrapped {
+            *to_carrier = wrapped;
+        }
     }
-    now_stands(ctx, letter, Standing::Waiting);
-    wake_next(ctx, id, next)
+    now_stands(ctx, letter, Standing::Waiting)?;
+    wake_next(ctx, id, next)?;
+    Ok(next)
 }
 
 pub(crate) fn taken_next(ctx: &QueryCtx, id: MailId, attempt: u32) -> Result<Mail, Error> {
     let letter = kept(ctx, id)?;
+    asked::may_go(ctx, &letter, attempt)?;
     match at_attempt(&letter, attempt)? {
         Standing::Waiting => Ok(letter),
         other => Err(wrong_state(format!(
@@ -141,8 +161,7 @@ pub(crate) fn taken_next(ctx: &QueryCtx, id: MailId, attempt: u32) -> Result<Mai
 
 pub(crate) fn took(ctx: &ExecCtx, id: MailId, attempt: u32) -> Result<(), Error> {
     let letter = taken_next(ctx, id, attempt)?;
-    now_stands(ctx, letter, Standing::Taken);
-    Ok(())
+    now_stands(ctx, letter, Standing::Taken)
 }
 
 pub(crate) fn ends_next(ctx: &QueryCtx, id: MailId, attempt: u32) -> Result<Mail, Error> {
@@ -165,17 +184,18 @@ pub(crate) fn went(ctx: &ExecCtx, id: MailId, attempt: u32, how: Outcome) -> Res
         Outcome::Refused { why } => Standing::Refused { why },
         Outcome::NotOpened => Standing::NotTaken,
     };
-    now_stands(ctx, letter, stands);
-    Ok(())
+    now_stands(ctx, letter, stands)
 }
 
-fn by_its_own_run(ctx: &ExecCtx) -> Result<(), Error> {
+pub(crate) fn by_its_own_run(ctx: &ExecCtx) -> Result<(), Error> {
     let env = ctx.env();
     let is_scheduled = matches!(env.cause, Cause::Scheduled { .. });
     let is_its_own = is_scheduled && ctx.sent_by_program(&env.program)?;
     match is_its_own {
         true => Ok(()),
-        false => Err(unauthorized("Wake is the program's own scheduled run")),
+        false => Err(unauthorized(
+            "a carrier is told of a letter by the program's own scheduled run",
+        )),
     }
 }
 
@@ -209,9 +229,8 @@ pub(crate) async fn wake(ctx: Ctx, id: MailId, attempt: u32) -> Result<(), Error
     match at_attempt(&letter, attempt) {
         Ok(Standing::Waiting) => now_stands(&ctx, letter, Standing::NotTaken),
         Ok(Standing::Taken) => now_stands(&ctx, letter, Standing::Unknown),
-        _ => {}
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// A new code of the program cuts off the runs that waited for a carrier: a letter nobody took is
@@ -223,7 +242,7 @@ pub(crate) fn cut_off(ctx: &ExecCtx) -> Result<(), Error> {
         };
         let out = out(&letter)?;
         match out.standing {
-            Standing::Taken => now_stands(ctx, letter, Standing::Unknown),
+            Standing::Taken => now_stands(ctx, letter, Standing::Unknown)?,
             _ => wake_next(ctx, id, out.attempt)?,
         }
     }

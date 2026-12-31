@@ -7,6 +7,8 @@ license.workspace = true
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
+# the words a person approves for an app, and what fills them
+email-trait = { path = "../../../traits/email" }
 # a mail's content key as it is encrypted for its mailbox
 encryption-role = { path = "../../../roles/encryption" }
 # the post an older key lies in

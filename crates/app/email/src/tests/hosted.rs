@@ -1,11 +1,14 @@
 //! The chain email runs on here: attribution, scheduler, awaits and ownership as they are; another
-//! program in the role that keeps the conversations; halo, egress and encryption as far as email asks them;
-//! and identity's own stand-in, which knows who each account is and how many of its devices went.
+//! program in the role that keeps the conversations; halo, egress, encryption and approvals as far as email
+//! asks them; what this network is called from outside; an app that has people mailed; and identity's own
+//! stand-in, which knows who each account is and how many of its devices went.
+use ::program::within::Sealed as Asked;
 use ::program::{
-    AccountNumber, Ctx, Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Scheme,
-    Ticket, invalid,
+    AccountNumber, Awaiting, Ctx, Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx,
+    Scheme, Ticket, invalid,
 };
-use awaits_role::Resolve as _;
+use approvals_trait::{Choice, Settled, ToSign};
+use awaits_role::{CallBrought, CallCame, Resolve as _, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use encryption_role as encryption;
 use identity_role::mock::Profiles as _;
@@ -15,6 +18,7 @@ use notifier_trait::{Change, Words};
 use other_encryption::Circle;
 use other_messaging::{Board, took};
 use ownership::Party;
+use programs_role::mock::Rostered;
 use store::Item;
 
 use crate::state::MAILBOXES;
@@ -126,12 +130,121 @@ fn kept_open(ctx: &Ctx, request: egress_trait::Request) -> Result<(), Error> {
     Ok(())
 }
 
+/// A program in the role `approvals`, which keeps what it is asked to have signed.
+pub(super) struct Petitions;
+
+const PUT: Item<Vec<ToSign>> = Item::new("put");
+
+impl Program for Petitions {
+    const NAME: &'static str = "petitions";
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Petitions: approvals_trait));
+    type Op = ();
+    type Query = ();
+    type Reply = Vec<ToSign>;
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<ToSign>, Error> {
+        Ok(PUT.get(ctx)?.unwrap_or_default())
+    }
+}
+
+fn email_asks_for_a_signature_alone<T>() -> Result<T, Error> {
+    Err(invalid("email asks people to sign an op, and nothing else"))
+}
+
+impl approvals_trait::Approvals for Petitions {
+    fn ask(_: &ExecCtx, _: Choice) -> Result<u64, Error> {
+        email_asks_for_a_signature_alone()
+    }
+
+    fn settle(_: &ExecCtx, _: String, _: Settled) -> Result<(), Error> {
+        email_asks_for_a_signature_alone()
+    }
+
+    fn ask_to_sign(ctx: &ExecCtx, to_sign: ToSign) -> Result<u64, Error> {
+        let mut put = PUT.get(ctx)?.unwrap_or_default();
+        put.push(to_sign);
+        PUT.put(ctx, &put);
+        Ok(put.len() as u64)
+    }
+
+    fn open(_: &QueryCtx, _: String, _: String) -> Result<Option<u64>, Error> {
+        email_asks_for_a_signature_alone()
+    }
+}
+
+/// An app that mails whoever booked: it asks for what a test hands it, and keeps how each letter ended.
+pub(super) struct Bookings;
+
+pub(super) const BOOKINGS: &str = "example/bookings";
+const HEARD: Item<Vec<WorkEnd>> = Item::new("heard");
+
+#[derive(Clone, Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(super) enum Booked {
+    Asks(email_trait::Asking),
+    Mails(email_trait::Letter),
+    Came(CallBrought),
+}
+
+impl Program for Bookings {
+    const NAME: &'static str = BOOKINGS;
+    type Op = Booked;
+    type Query = ();
+    type Reply = Vec<WorkEnd>;
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<WorkEnd>, Error> {
+        Ok(HEARD.get(ctx)?.unwrap_or_default())
+    }
+}
+
+impl Awaiting for Bookings {
+    async fn execute(ctx: Ctx, booked: Booked) -> Result<(), Error> {
+        match booked {
+            Booked::Asks(asking) => {
+                let request = email_trait::ask_to_allow(&ctx, asking).await?;
+                ctx.set_return_data(abi::encode(&request));
+                Ok(())
+            }
+            Booked::Mails(letter) => {
+                email_trait::send(&ctx, letter, CallBrought::to_op(Booked::Came)).await
+            }
+            Booked::Came(brought) => {
+                let CallCame::End(end) = brought.came else {
+                    panic!("the run that asked is over: only the end is brought");
+                };
+                let mut heard = HEARD.get(&ctx)?.unwrap_or_default();
+                heard.push(end);
+                HEARD.put(&ctx, &heard);
+                Ok(())
+            }
+        }
+    }
+}
+
+/// What this network is called from outside: `net-11111111`.
+struct Links;
+
+impl Program for Links {
+    const NAME: &'static str = "crosspond";
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Links: crosspond_trait));
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl crosspond_trait::mock::StandIn for Links {}
+
 pub(super) struct World {
     pub(super) chain: MockChain,
     height: u64,
 }
 
-fn key(account: u64) -> Vec<u8> {
+pub(super) fn key(account: u64) -> Vec<u8> {
     format!("key-{account}").into_bytes()
 }
 
@@ -140,6 +253,9 @@ impl World {
         let roles = MockHost::roles_with(notifications_trait::NAME, attribution::PROGRAM);
         let roles = MockHost::roles_and(roles, encryption::ROLE, Encryption::NAME);
         let roles = MockHost::roles_and(roles, messaging_trait::NAME, Board::NAME);
+        let roles = MockHost::roles_and(roles, approvals_trait::NAME, Petitions::NAME);
+        let roles = MockHost::roles_and(roles, email_trait::NAME, PROGRAM);
+        let roles = MockHost::roles_and(roles, abi::role::CROSSPOND, Links::NAME);
         let mut chain = MockChain::founded(roles);
         chain.seat::<awaits::Awaits>(awaits::PROGRAM);
         chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
@@ -149,6 +265,10 @@ impl World {
         chain.seat::<Halo>(Halo::NAME);
         chain.seat::<Egress>(Egress::NAME);
         chain.seat::<Encryption>(Encryption::NAME);
+        chain.seat::<Petitions>(Petitions::NAME);
+        chain.seat::<Links>(Links::NAME);
+        chain.seat::<Rostered>(Rostered::NAME);
+        chain.seat_awaiting::<Bookings>(BOOKINGS);
         let email = chain.seat_awaiting::<Email>(PROGRAM);
         email.borrow_mut().verifier = Some(Box::new(|scheme, key, namespace, message, signed| {
             let by = [key, namespace, message].concat();
@@ -163,6 +283,8 @@ impl World {
             Egress::NAME,
             Encryption::NAME,
             PROGRAM,
+            Petitions::NAME,
+            BOOKINGS,
         ]
         .into_iter()
         .zip(900..)
@@ -242,6 +364,17 @@ impl World {
     pub(super) fn send(&self, account: u64, op: Op) -> Result<Vec<u8>, Error> {
         self.chain
             .submit(Origin::Signed(key(account)), PROGRAM, &op)
+    }
+
+    /// What the app does as orthory has it do so.
+    pub(super) fn app(&self, booked: Booked) -> Result<Vec<u8>, Error> {
+        let by = Origin::Signed(key(ORTHORY));
+        self.chain.submit(by, BOOKINGS, &booked)
+    }
+
+    pub(super) fn by_the_trait(&self, query: &email_trait::Query) -> email_trait::Reply {
+        let asked = Asked::of::<email_trait::Op>(query);
+        self.chain.query(PROGRAM, &asked).unwrap()
     }
 
     pub(super) fn ask(&self, query: Query) -> Reply {

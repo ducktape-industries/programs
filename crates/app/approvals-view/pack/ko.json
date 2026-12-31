@@ -215,6 +215,10 @@
     "Needs someone else’s approval, and still waiting for you",
     "다른 사람의 승인도 필요합니다. 아직 답하지 않은 요청입니다."
   ],
+  "new_words": [
+    "New",
+    "새로 들어간 말"
+  ],
   "no_answers_yet": [
     "No answers yet",
     "아직 답한 요청이 없습니다"
@@ -522,6 +526,10 @@
   "withdrawn": [
     "Withdrawn",
     "취소됨"
+  ],
+  "words_gone": [
+    "Gone",
+    "빠진 말"
   ],
   "your_vote": [
     "Network change",

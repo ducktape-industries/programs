@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use email_contract::{Envelope, FIRST_WORDS, File, Person, Sender};
+use email_contract::{Envelope, FIRST_WORDS, File, Letter, Person, Sender};
 use mail_parser::{
     Address, HeaderValue, Message, MessageParser, MessagePart, MimeHeaders, PartType,
 };
@@ -311,6 +311,18 @@ pub fn envelope(read: &Read, sender: Sender) -> Envelope {
         subject: read.subject.clone(),
         first_words: first_words(&read.text),
         files: read.files.len() as u32,
+    }
+}
+
+/// What a mailbox's list shows of a letter written here.
+pub fn written_here(letter: &Letter) -> Envelope {
+    Envelope {
+        from: letter.from.clone(),
+        sender: Sender::Us,
+        to: letter.to.iter().chain(&letter.cc).cloned().collect(),
+        subject: letter.subject.clone(),
+        first_words: first_words(&letter.text),
+        files: letter.attached().count() as u32,
     }
 }
 

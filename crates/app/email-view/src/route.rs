@@ -41,6 +41,8 @@ pub(crate) enum Route {
     Manage,
     /// Who reads one of those.
     ManageOne(MailboxId),
+    /// An app that mails from one of those.
+    ManageApp(MailboxId, String),
     AddAddress,
     Inbox(MailboxId),
     Archive(MailboxId),
@@ -48,6 +50,8 @@ pub(crate) enum Route {
     /// A new letter, or the one written over a letter that did not go out.
     Write(MailboxId, Option<MailId>),
     People(MailboxId),
+    /// An app that mails from it, by its program's id.
+    App(MailboxId, String),
 }
 
 impl Route {
@@ -60,9 +64,15 @@ impl Route {
             ["add"] => Some(Route::AddAddress),
             ["manage"] => Some(Route::Manage),
             ["manage", mailbox] => number(mailbox).map(Route::ManageOne),
+            ["manage", mailbox, "apps", app @ ..] if !app.is_empty() => {
+                number(mailbox).map(|mailbox| Route::ManageApp(mailbox, app.join("/")))
+            }
             [mailbox] => number(mailbox).map(Route::Inbox),
             [mailbox, "archive"] => number(mailbox).map(Route::Archive),
             [mailbox, "people"] => number(mailbox).map(Route::People),
+            [mailbox, "apps", app @ ..] if !app.is_empty() => {
+                number(mailbox).map(|mailbox| Route::App(mailbox, app.join("/")))
+            }
             [mailbox, "new"] => number(mailbox).map(|mailbox| Route::Write(mailbox, None)),
             [mailbox, "new", over] => number(mailbox)
                 .zip(number(over))
@@ -81,12 +91,14 @@ impl Route {
             Route::AddAddress => "add".to_owned(),
             Route::Manage => "manage".to_owned(),
             Route::ManageOne(mailbox) => format!("manage/{mailbox}"),
+            Route::ManageApp(mailbox, app) => format!("manage/{mailbox}/apps/{app}"),
             Route::Inbox(mailbox) => mailbox.to_string(),
             Route::Archive(mailbox) => format!("{mailbox}/archive"),
             Route::Thread(mailbox, thread) => format!("{mailbox}/{thread}"),
             Route::Write(mailbox, None) => format!("{mailbox}/new"),
             Route::Write(mailbox, Some(over)) => format!("{mailbox}/new/{over}"),
             Route::People(mailbox) => format!("{mailbox}/people"),
+            Route::App(mailbox, app) => format!("{mailbox}/apps/{app}"),
         }
     }
 
@@ -106,12 +118,30 @@ impl Route {
     pub(crate) fn mailbox(&self) -> Option<MailboxId> {
         match self {
             Route::All | Route::AllArchive => None,
-            Route::AddAddress | Route::Manage | Route::ManageOne(_) => None,
+            Route::AddAddress | Route::Manage => None,
+            Route::ManageOne(_) | Route::ManageApp(..) => None,
             Route::Inbox(mailbox)
             | Route::Archive(mailbox)
             | Route::Thread(mailbox, _)
             | Route::Write(mailbox, _)
-            | Route::People(mailbox) => Some(*mailbox),
+            | Route::People(mailbox)
+            | Route::App(mailbox, _) => Some(*mailbox),
+        }
+    }
+
+    pub(crate) fn app(&self) -> Option<&str> {
+        match self {
+            Route::App(_, app) | Route::ManageApp(_, app) => Some(app),
+            _ => None,
+        }
+    }
+
+    /// The page of an app that mails from the address whose details it is.
+    pub(crate) fn of_app(&self, app: String) -> Option<Route> {
+        match self {
+            Route::People(mailbox) => Some(Route::App(*mailbox, app)),
+            Route::ManageOne(mailbox) => Some(Route::ManageApp(*mailbox, app)),
+            _ => None,
         }
     }
 
@@ -135,7 +165,7 @@ impl Route {
     pub(crate) fn manages(&self) -> bool {
         matches!(
             self,
-            Route::Manage | Route::ManageOne(_) | Route::AddAddress
+            Route::Manage | Route::ManageOne(_) | Route::ManageApp(..) | Route::AddAddress
         )
     }
 
@@ -153,12 +183,15 @@ fn a_route_is_read_back_from_its_path_and_anything_else_is_none() {
         Route::AddAddress,
         Route::Manage,
         Route::ManageOne(3),
+        Route::ManageApp(3, "example/bookings".to_owned()),
         Route::Inbox(3),
         Route::Archive(3),
         Route::Thread(3, 41),
         Route::Write(3, None),
         Route::Write(3, Some(44)),
         Route::People(3),
+        Route::App(3, "example/bookings".to_owned()),
+        Route::App(3, "bookings".to_owned()),
     ];
     for route in routes {
         assert_eq!(Route::of(&route.path()), Some(route.clone()));
@@ -169,7 +202,15 @@ fn a_route_is_read_back_from_its_path_and_anything_else_is_none() {
         let listed = route.listed();
         assert!(listed.is_none_or(|listed| listed.route() == route));
     }
-    for wrong in ["mail", "3/what", "3/41/2", "3/new/x", "manage/x"] {
+    for wrong in [
+        "mail",
+        "3/what",
+        "3/41/2",
+        "3/new/x",
+        "3/apps",
+        "manage/x",
+        "manage/3/apps",
+    ] {
         assert_eq!(Route::of(wrong), None, "{wrong}");
     }
 }

@@ -25,9 +25,9 @@ pub use formatted::{Part, Says, formatted, parts};
 pub use keys::{
     Contents, Older, Secrets, Stands, bring_older, contents, decrypted, lacking, read, read_its_own,
 };
-pub use listing::{Held, carriers, kept_as, mailboxes, names, thread};
+pub use listing::{Held, apps, carriers, kept_as, mailboxes, names, thread};
 pub use opening::{Opens, Unread};
-pub use sealing::{Unsealed, letter, letter_id, once_more, once_rekeyed};
+pub use sealing::{Unsealed, for_an_app, letter, letter_id, once_more, once_rekeyed};
 
 /// How a client reaches the sealed parts of email's mails.
 pub trait Mailer: Holder {

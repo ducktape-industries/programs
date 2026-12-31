@@ -1,6 +1,7 @@
 //! email's door: a node that places email answers a carrier's plain HTTP requests on lane
-//! ducktape-industries/email/mail: what an address's mail is sealed to, and what the carrier
-//! says under its signature, with a mail's body or a letter's beside it.
+//! ducktape-industries/email/mail: what an address's mail is sealed to, a letter an app asked for
+//! that the carrier has still to write, and what the carrier says under its signature, with a mail's
+//! body or a letter's beside it.
 mod hosted;
 #[cfg(test)]
 mod tests;
@@ -10,9 +11,9 @@ use std::ops::Range;
 use abi::BlobId;
 use abi::role::halo::{Arrived, Event, Heads, HttpAsked};
 use email::{
-    Handed, LANE, MAILBOX_PATH, Mail, Mailbox, OpenMailbox, PROGRAM, Query, Reply, SAID_PATH,
-    SEALED_PART, SEALING_PATH, Said, Sealed, Sealing, Signed, Statement, Taking, To, Way, framed,
-    unframed,
+    Handed, ID, LANE, MAILBOX_PATH, Mail, Mailbox, MailboxId, OpenMailbox, PROGRAM, Query, Reply,
+    SAID_PATH, SEALED_PART, SEALING_PATH, Said, Sealing, Signed, Statement, Taking, To, ToWrite,
+    Way, Writing, framed, told_asked, unframed,
 };
 use encryption_role::{KEY_BEHIND, NO_KEY};
 use halo_http::{Answer, percent_decoded};
@@ -93,10 +94,11 @@ async fn served(ctx: &Ctx, asked: &HttpAsked, body: &[u8]) -> Result<Answer, Err
     let method = asked.method.to_ascii_uppercase();
     let after = |path: &str| asked.path.strip_prefix(path).map(percent_decoded);
     match (method.as_str(), asked.path.as_str()) {
-        ("GET", _) => match (after(SEALING_PATH), after(MAILBOX_PATH)) {
-            (Some(address), _) => sealing(ctx, &address).await,
-            (None, Some(address)) => mailbox(ctx, &address).await,
-            (None, None) => Ok(Answer::empty(404)),
+        ("GET", path) => match (after(SEALING_PATH), after(MAILBOX_PATH), told_asked(path)) {
+            (Some(address), _, _) => sealing(ctx, &address).await,
+            (None, Some(address), _) => mailbox(ctx, &address).await,
+            (None, None, Some(asked)) => to_write(ctx, asked).await,
+            (None, None, None) => Ok(Answer::empty(404)),
         },
         ("POST", SAID_PATH) => said(ctx, body).await,
         _ => Ok(Answer::empty(404)),
@@ -173,6 +175,18 @@ async fn mailbox(ctx: &Ctx, address: &str) -> Result<Answer, Error> {
     Ok(bytes(abi::encode(&Some(open))))
 }
 
+async fn to_write(ctx: &Ctx, (mailbox, id): (MailboxId, [u8; ID])) -> Result<Answer, Error> {
+    let found = match hosted::email(ctx, &Query::ToWrite { mailbox, id }).await? {
+        Reply::ToWrite(found) => found,
+        other => return Err(unexpected_reply(PROGRAM, "ToWrite", &other)),
+    };
+    let letter: Option<ToWrite> = match found {
+        Some(found) => Some(found.read().ok_or_else(newer)?),
+        None => None,
+    };
+    Ok(bytes(abi::encode(&letter)))
+}
+
 fn bytes(body: Vec<u8>) -> Answer {
     Answer::typed(200, "application/octet-stream", body)
 }
@@ -190,7 +204,14 @@ async fn said(ctx: &Ctx, body: &[u8]) -> Result<Answer, Error> {
     }
     match statement.said {
         Said::Came { sealed, .. } | Said::CameTo { sealed, .. } => {
-            came(ctx, signed, &sealed, parts).await
+            with_its_body(ctx, signed, &sealed.body, parts).await
+        }
+        Said::Wrote { how, .. } => {
+            let body = match how {
+                Writing::Written { body, .. } => body,
+                Writing::NotWritten { .. } => Vec::new(),
+            };
+            with_its_body(ctx, signed, &body, parts).await
         }
         Said::Took { mail, .. } => {
             hosted::land(ctx, &email::Op::Said { signed }).await?;
@@ -213,14 +234,20 @@ async fn wanted(ctx: &Ctx, signed: &Signed) -> Result<bool, Error> {
     }
 }
 
-async fn came(ctx: &Ctx, signed: Signed, sealed: &Sealed, parts: &[u8]) -> Result<Answer, Error> {
+/// Lands a statement that names a body, once that body, brought beside it, is on the network.
+async fn with_its_body(
+    ctx: &Ctx,
+    signed: Signed,
+    body: &[BlobId],
+    parts: &[u8],
+) -> Result<Answer, Error> {
     let parts: Vec<_> = parts.chunks(SEALED_PART).map(<[u8]>::to_vec).collect();
     if parts.is_empty() {
         hosted::land(ctx, &email::Op::Said { signed }).await?;
         return Ok(Answer::empty(200));
     }
     let (bundle, put) = hosted::put(ctx, parts).await?;
-    let kept = match put == sealed.body {
+    let kept = match put == body {
         true => hosted::land(ctx, &email::Op::Said { signed })
             .await
             .map(|()| Answer::empty(200)),

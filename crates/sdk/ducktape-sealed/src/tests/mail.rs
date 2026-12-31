@@ -4,8 +4,9 @@ use std::collections::BTreeSet;
 
 use ::mail::sealing::{KEY, Kept, RANDOM, To, public_of};
 use email::{
-    BODY, Carrier, File, Letter, Mail, MailId, Mailbox, Op, Outcome, PROGRAM, Place, Query, Reply,
-    Said, Sender, Signed, Standing, Statement, Taking, ThreadId, Way, What,
+    BODY, Blank, Carrier, File, Filling, Letter, Mail, MailId, Mailbox, NotFilled, Op, Outcome,
+    PROGRAM, Place, Query, Reply, Said, Sender, Signed, Standing, Statement, Taking, ThreadId, Way,
+    What, Wording,
 };
 use email_sealed::{Unread, Unsealed};
 use encryption_client::Usable;
@@ -631,4 +632,62 @@ fn recovery_words_open_the_mail_before_them_where_no_device_is_left() {
         phone.read("2").unwrap(),
         words(["See you at 9", "On my way"])
     );
+}
+
+#[test]
+fn a_letter_for_an_app_is_sealed_in_words_that_stand_approved_for_it() {
+    let chain = network_with_mail(vec![ADA]);
+    let ada = Computer::new(&chain, LAPTOP);
+    ada.keeps_keys().unwrap();
+    let booked = Filling {
+        app: chat::PROGRAM.into(),
+        words: "Table booked".into(),
+        to: "Mina@Example.com ".into(),
+        blanks: vec![("day".into(), "Saturday, 2 January".into())],
+    };
+    let seals = |filling: &Filling| {
+        let person = ada.person().unwrap();
+        block_on(person.for_an_app(ADDRESS, filling.clone()))
+    };
+    assert!(matches!(seals(&booked), Err(Stop::NotApproved { .. })));
+
+    let words = Wording {
+        name: "Table booked".into(),
+        whom: "the guest who booked".into(),
+        sender: "Example Table".into(),
+        subject: "Your table on {day}".into(),
+        text: "See you on {day}.".into(),
+        blanks: vec![Blank {
+            name: "day".into(),
+            most: 40,
+            example: "Friday, 1 January".into(),
+        }],
+    };
+    let allowed = Op::AllowApp {
+        address: ADDRESS.into(),
+        program: chat::PROGRAM.into(),
+        words,
+        a_day: 50,
+    };
+    chain.submit(signed(LAPTOP), PROGRAM, &allowed).unwrap();
+
+    let empty = Filling {
+        blanks: Vec::new(),
+        ..booked.clone()
+    };
+    let lacks = NotFilled::Lacks {
+        blank: "day".into(),
+    };
+    assert!(matches!(seals(&empty), Err(Stop::NotFilled(how)) if how == lacks));
+
+    let slip = seals(&booked).unwrap();
+    assert_eq!(slip.key, version(&chain));
+    let kept = kept(ADDRESS, slip.id);
+    let content = kept.unwrap(CARRIER, What::ToCarrier, &slip.to_carrier);
+    let filling = kept.open(&content.unwrap(), What::Filling, &slip.filling);
+    let mina = Filling {
+        to: "mina@example.com".into(),
+        ..booked
+    };
+    assert_eq!(abi::decode(&filling.unwrap()), Ok(mina));
 }

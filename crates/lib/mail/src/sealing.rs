@@ -1,9 +1,11 @@
 //! A mail sealed as email's contract says: its content key for the mailbox's readers (and a letter's
 //! wrapped to the carrier too), its envelope and each part of its body under that key, every piece bound
-//! to the network, the program, the address, the mail and its place in it.
+//! to the network, the program, the address, the mail and its place in it. A letter that an app is to send
+//! is sealed on the device where whom it goes to is typed (`slip`), and its carrier writes the rest.
 use abi::{BlobId, HashKind};
 use email_contract::{
-    BODY, Bound, ENVELOPE, Envelope, ID, MAILBOX, MailboxId, PART, Sealed, Under, What, item,
+    BODY, Bound, ENVELOPE, Envelope, Filling, ID, MAILBOX, MailboxId, PART, Sealed, SealedWith,
+    Slip, Under, What, item,
 };
 use seal::{Refused, hybrid, open_bytes, seal_bytes};
 use thing_keys::{At, SCHEME, seal_to};
@@ -12,6 +14,8 @@ pub const KEY: usize = seal::KEY;
 pub const RANDOM: usize = KEY + WRAP;
 /// The random bytes a wrap takes.
 pub const WRAP: usize = hybrid::RANDOM;
+/// The random bytes a letter for an app takes: its id, its content key, and what wraps that key twice.
+pub const SLIP_RANDOM: usize = ID + KEY + 2 * WRAP;
 const TAG: usize = 16;
 
 /// Where a mail is kept: all that every piece of it is bound to.
@@ -85,18 +89,7 @@ impl Kept<'_> {
         let wrap = <[u8; WRAP]>::try_from(wrap).expect("RANDOM ends with WRAP bytes");
         let key = match to {
             To::Under { mailbox, under } => {
-                if under.scheme != SCHEME {
-                    return Err(Refused::NoSealingKey);
-                }
-                let at = At {
-                    network: self.network,
-                    bound_to: &under.bound_to,
-                    kind: MAILBOX,
-                    id: &mailbox.to_string(),
-                    version: under.version,
-                };
-                let name = item(&self.mail);
-                let sealed = seal_to(&under.public, &at, &name, &content, wrap)?;
+                let sealed = self.for_its_readers(mailbox, under, &content, wrap)?;
                 (under.version, sealed)
             }
             To::Mailbox { key, public } => {
@@ -105,6 +98,26 @@ impl Kept<'_> {
             }
         };
         self.under(content, key, envelope, body)
+    }
+
+    fn for_its_readers(
+        &self,
+        mailbox: MailboxId,
+        under: &Under,
+        content: &[u8; KEY],
+        random: [u8; WRAP],
+    ) -> Result<Vec<u8>, Refused> {
+        if under.scheme != SCHEME {
+            return Err(Refused::NoSealingKey);
+        }
+        let at = At {
+            network: self.network,
+            bound_to: &under.bound_to,
+            kind: MAILBOX,
+            id: &mailbox.to_string(),
+            version: under.version,
+        };
+        seal_to(&under.public, &at, &item(&self.mail), content, random)
     }
 
     pub fn under(
@@ -161,6 +174,42 @@ impl Kept<'_> {
         }
         Ok(body)
     }
+}
+
+fn taken<const N: usize>(random: &mut &[u8]) -> [u8; N] {
+    let (taken, rest) = random
+        .split_first_chunk()
+        .expect("SLIP_RANDOM is all a letter for an app takes");
+    *random = rest;
+    *taken
+}
+
+/// One letter for an app, sealed with what email answers of the address it goes from. The random bytes make
+/// its key and its id, so they are drawn anew for each.
+pub fn slip(
+    with: &SealedWith,
+    filling: &Filling,
+    random: &[u8; SLIP_RANDOM],
+) -> Result<Slip, Refused> {
+    let mut random = random.as_slice();
+    let id = taken::<ID>(&mut random);
+    let content = taken::<KEY>(&mut random);
+    let kept = Kept {
+        network: &with.network,
+        program: &with.program,
+        address: &with.address,
+        mail: id,
+    };
+    let for_readers =
+        kept.for_its_readers(with.mailbox, &with.under, &content, taken(&mut random))?;
+    let to_carrier = kept.wrap(&with.opens, What::ToCarrier, &content, taken(&mut random))?;
+    Ok(Slip {
+        id,
+        key: with.under.version,
+        content: for_readers,
+        to_carrier,
+        filling: kept.seal(&content, What::Filling, &abi::encode(filling))?,
+    })
 }
 
 pub fn public_of(secret: [u8; KEY]) -> Vec<u8> {

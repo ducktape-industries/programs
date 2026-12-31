@@ -10,12 +10,14 @@ mod answering;
 mod batch;
 mod card;
 mod describe;
+mod difference;
 mod gather;
 mod guarded;
 mod items;
 mod lists;
 mod read;
 mod send;
+mod sheet;
 mod signature;
 #[cfg(test)]
 mod tests;

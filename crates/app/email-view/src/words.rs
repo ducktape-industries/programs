@@ -164,3 +164,24 @@ pub(crate) fn ending_hint(domain: &str) -> String {
 pub(crate) fn address_on(domain: &str) -> String {
     format!("support@{domain}")
 }
+
+pub(crate) fn sends_from(address: &str) -> String {
+    say!(it_sends_from_address, address)
+}
+
+/// How many letters it may send, and how many of a day's it sent today.
+pub(crate) fn app_sends(letters: u32, sent: u32, a_day: u32) -> String {
+    say!(n_approved_sent_of_a_day, n = letters, sent, a_day)
+}
+
+pub(crate) fn of_a_day(sent: u32, a_day: u32) -> String {
+    say!(sent_of_a_day, sent, a_day)
+}
+
+pub(crate) fn approved_by(who: &str, day: &str) -> String {
+    say!(approved_by_who_on_day, who, day)
+}
+
+pub(crate) fn stop_ask(app: &str) -> String {
+    say!(stop_all_email_from_app, app)
+}

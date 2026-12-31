@@ -1,9 +1,11 @@
 // email's carrier on Cloudflare: each mail to the domain is sealed here and said at the network's
-// door, and each letter the network tells of is taken there and sent. Nothing is kept here. What is
-// sealed, signed and read is the Rust beside this (`src/`), as `carrier.wasm`.
+// door, each letter an app asked for is written here in its approved words, and each letter the network
+// tells of is taken there and sent. Nothing is kept here. What is sealed, signed and read is the Rust
+// beside this (`src/`), as `carrier.wasm`.
 import carrier from "./carrier.wasm";
 
 const RANDOM = 96;
+const ASKED = "/asked/";
 
 // A module of its own for each question, whose memory goes with it: a Worker has 128 MB, and a mail
 // may take 25 MB, so one is read straight into that memory and never held here beside it.
@@ -84,6 +86,14 @@ async function carry(env, took) {
   await say(env, went.bytes);
 }
 
+async function write(env, path) {
+  const letter = await answered(await fetch(`${env.DOOR}${path}`));
+  const wrote = await ask(env, "wrote", { path }, letter.length, [letter]);
+  if (wrote.nothing) return 404;
+  await say(env, wrote.bytes);
+  return 204;
+}
+
 export default {
   // Whatever is thrown here is a temporary error to the server that sends the mail, which keeps it
   // and tries again.
@@ -105,6 +115,11 @@ export default {
     if (path === "/") {
       const { signs, opens } = await ask(env, "keys");
       return Response.json({ signs, opens });
+    }
+    if (path.startsWith(ASKED)) {
+      const written = write(env, path);
+      ctx.waitUntil(written);
+      return new Response(null, { status: await written });
     }
     const took = await ask(env, "took", { path });
     if (!took.letter) return new Response(null, { status: 404 });

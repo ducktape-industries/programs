@@ -162,3 +162,51 @@ fn an_envelope_to_a_crowd_still_fits_its_row() {
     assert!(!opened.to.is_empty());
     assert!(crowded.subject.starts_with(&opened.subject));
 }
+
+#[test]
+fn a_letter_for_an_app_opens_to_the_readers_and_to_the_carrier_and_is_another_each_time() {
+    let (key, carrier) = (thing_keys::ThingKey::new([7; KEY]), [8; KEY]);
+    let with = SealedWith {
+        network: HERE.network.to_vec(),
+        program: HERE.program.into(),
+        address: HERE.address.into(),
+        mailbox: 4,
+        under: Under {
+            bound_to: "acme/mail".into(),
+            version: 3,
+            scheme: SCHEME.into(),
+            public: key.public(),
+        },
+        opens: public_of(carrier),
+    };
+    let filling = Filling {
+        app: "example/bookings".into(),
+        words: "Table booked".into(),
+        to: "mina@example.com".into(),
+        blanks: vec![("guest".into(), "Mina Park".into())],
+    };
+    let drawn = |from: u8| slip(&with, &filling, &std::array::from_fn(|at| from ^ at as u8));
+    let one = drawn(0).unwrap();
+    let kept = Kept {
+        mail: one.id,
+        ..HERE
+    };
+    let content = kept
+        .unwrap(carrier, What::ToCarrier, &one.to_carrier)
+        .unwrap();
+    let opened = kept.open(&content, What::Filling, &one.filling).unwrap();
+    assert_eq!(abi::decode(&opened), Ok(filling.clone()));
+    let at = At {
+        network: HERE.network,
+        bound_to: "acme/mail",
+        kind: MAILBOX,
+        id: "4",
+        version: one.key,
+    };
+    let for_readers = key.decrypt(&at, &item(&one.id), &one.content);
+    assert_eq!(for_readers.as_deref(), Ok(content.as_slice()));
+
+    let another = drawn(1).unwrap();
+    assert_ne!(another.id, one.id);
+    assert_ne!(another.filling, one.filling);
+}

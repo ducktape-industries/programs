@@ -40,6 +40,7 @@ mod narrow;
 mod origin;
 mod passed_on;
 mod reader;
+mod sheet;
 mod signed;
 mod titled;
 mod two_writers;
@@ -570,6 +571,10 @@ fn hosting(book: &Book) -> TestAppContext {
     });
     cx.host()
         .handle::<ProgramDescribe>(|(_, bytes)| Ok(described(&bytes)));
+    cx.host().handle::<Asks<confirming_trait::Asked>>(|_| {
+        let sends_nothing = Vec::new();
+        Ok(confirming_trait::Reply::Sheet(sends_nothing))
+    });
     cx.host().handle::<ChainFacts>(|ask| {
         let height = ask.before.expect("the block after") - 1;
         Ok(FactsPage {

@@ -17,7 +17,7 @@ use crate::{
     AccountNumber, BODY, ENVELOPE, ID, LARGEST, Mail, MailId, MailboxId, PART, PageRequest,
     PageResponse, Place, REFERS, SAID, Said, Sealed, Signed, Statement, Tag, Thread, ThreadId, Way,
 };
-use crate::{address, ending, keys, letters, mailboxes, names, notices};
+use crate::{address, asked, ending, keys, letters, mailboxes, names, notices};
 
 const SEAL: u64 = 16;
 
@@ -306,6 +306,7 @@ fn address_of(ctx: &QueryCtx, said: &Said) -> Result<String, Error> {
         Said::CameTo { address, .. } => return Ok(address.clone()),
         Said::Came { mailbox, .. } => *mailbox,
         Said::Took { mail, .. } | Said::Went { mail, .. } => kept(ctx, *mail)?.mailbox,
+        Said::Wrote { mailbox, id, .. } => return asked::address_of(ctx, &(*mailbox, *id)),
     };
     Ok(row(ctx, mailbox)?.address)
 }
@@ -346,6 +347,7 @@ pub(crate) fn wanted(ctx: &QueryCtx, signed: &Signed) -> Result<bool, Error> {
         } => is_new(ctx, &address, taker_of(ctx, &address)?, &sealed),
         Said::Took { mail, attempt } => letters::taken_next(ctx, mail, attempt).map(|_| true),
         Said::Went { mail, attempt, .. } => letters::ends_next(ctx, mail, attempt).map(|_| true),
+        Said::Wrote { mailbox, id, .. } => asked::waiting(ctx, &(mailbox, id)).map(|_| true),
     }
 }
 
@@ -378,18 +380,23 @@ pub(crate) fn said(ctx: &ExecCtx, signed: &Signed) -> Result<(), Error> {
         }
         Said::Took { mail, attempt } => letters::took(ctx, mail, attempt),
         Said::Went { mail, attempt, how } => letters::went(ctx, mail, attempt, how),
+        Said::Wrote { mailbox, id, how } => asked::wrote(ctx, (mailbox, id), how),
     }
 }
 
 pub(crate) fn archive(ctx: &ExecCtx, id: ThreadId, archived: bool) -> Result<(), Error> {
+    read_by_the_sender(ctx, thread(ctx, id)?.mailbox)?;
+    put_away(ctx, id, archived)?;
+    notices::told(ctx, id, notices::Moved::Same)
+}
+
+pub(crate) fn put_away(ctx: &ExecCtx, id: ThreadId, archived: bool) -> Result<(), Error> {
     let before = thread(ctx, id)?;
-    read_by_the_sender(ctx, before.mailbox)?;
     let row = ThreadRow {
         archived,
         ..before.clone()
     };
-    put_thread(ctx, id, Some(&before), &row)?;
-    notices::told(ctx, id, notices::Moved::Same)
+    put_thread(ctx, id, Some(&before), &row)
 }
 
 pub(crate) fn delete(ctx: &ExecCtx, id: ThreadId) -> Result<(), Error> {
@@ -415,6 +422,7 @@ pub(crate) fn clear(ctx: &ExecCtx, id: ThreadId) -> Result<(), Error> {
         MAILS.remove(ctx, &(id, *mail));
         THREAD_OF.remove(ctx, mail);
         ON_THEIR_WAY.remove(ctx, mail);
+        asked::deleted(ctx, *mail)?;
         ctx.blob_release_lines(line(id, *mail));
     }
     let has_more = page.len() as u64 == PAGE;

@@ -11,7 +11,7 @@ use crate::state::{
     CLOSED, FIRST, LEFT, LISTED, MAILBOXES, NAMED, NAMES, READING, TAGGED, THREADS,
 };
 use crate::upgrade::MOVES;
-use crate::{ADDRESSES, MailboxId, PageResponse, keys};
+use crate::{ADDRESSES, MailboxId, PageResponse, apps, keys};
 
 /// Whether a mailbox is closed, itself or with the ending it appeared under, and waits to be cleared.
 pub(crate) fn is_closed(ctx: &QueryCtx, mailbox: MailboxId) -> Result<bool, Error> {
@@ -90,8 +90,8 @@ fn close_name(ctx: &ExecCtx, mailbox: MailboxId) -> Result<(), Error> {
 }
 
 /// Clears a page of what a closed mailbox held: the addresses under an ending, each closed by itself,
-/// then its threads, then the tags that placed a mail in one. Nothing goes while an upgrade still lists the
-/// threads anew, or one that was not listed yet would stay.
+/// then its threads, then the tags that placed a mail in one and what apps might send. Nothing goes while
+/// an upgrade still lists the threads anew, or one that was not listed yet would stay.
 pub(crate) fn clear(ctx: &ExecCtx, mailbox: MailboxId) -> Result<(), Error> {
     let all_are_listed = moves::are_done(ctx, MOVES)?;
     if !all_are_listed {
@@ -112,7 +112,7 @@ pub(crate) fn clear(ctx: &ExecCtx, mailbox: MailboxId) -> Result<(), Error> {
     for (at, _) in &tagged {
         TAGGED.remove(ctx, at);
     }
-    let has_more = tagged.len() == PAGE as usize;
+    let has_more = apps::clear(ctx, mailbox)? | (tagged.len() == PAGE as usize);
     if !has_more {
         NAMES.remove(ctx, &mailbox);
         CLOSED.remove(ctx, &mailbox);

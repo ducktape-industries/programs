@@ -16,6 +16,12 @@ and these hold for every screen that signs:
 - Approve stands under the full list of what it signs, in the same scroll, never pinned over it.
 - Every op is drawn with the program it runs on, and for a vote the role. The title and the fields
   are that program's own description of the op, so what it leaves out is not on the screen.
+- An op that has sent or put up a text in its signer's name shows that text as whoever gets it will see it
+  (`src/sheet.rs`), where its program answers `Sheet` of the `confirming` trait: what follows from the yes, the
+  paper with its examples marked, and beside it the rest of what is signed, a row each, all in that program's
+  words. Where the text takes the place of one approved before, what goes stands struck beside what comes
+  (`src/difference.rs`), and a legend names each ground. Under a link card that already
+  wrote the request's title it is summed up, with Review in place of the answers.
 - Nothing drawn of what is signed is cut short. Keys, hashes and times are written whole. A
   description carries long bytes only as a preview; the op's arguments then stand beneath in full.
 - A key, a digest, whole bytes and the arguments in full are copied by a press on them
@@ -315,7 +321,8 @@ lists and alone, `src/tests/many.rs` the gathering and what each press sends,
 `src/tests/grown.rs` the lists of a reader with hundreds of requests: what is asked and what is drawn,
 `src/tests/items.rs` what a room an op names is called, before it is signed and after, and the press
 that opens it, `src/tests/passed_on.rs` a request whose op needs someone else's signature,
-`src/tests/titled.rs` the card under one that wrote its title, `src/tests/origin.rs` what a request
+`src/tests/titled.rs` the card under one that wrote its title, `src/tests/sheet.rs` an op that has
+sent a text, and what changed in it, `src/tests/origin.rs` what a request
 came from and the press that opens it, `src/tests/reader.rs` a card whose reader changes,
 `src/tests/always.rs` an agent approved for good from its request, `src/tests/two_writers.rs` a request answered elsewhere under the press, `src/tests/signed.rs` the
 signature, `src/tests/narrow.rs` the lists in large letters, and `src/tests/unseen.rs` the lists and

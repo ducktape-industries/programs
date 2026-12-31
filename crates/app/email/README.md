@@ -120,6 +120,146 @@ not something you were asked.
 You can say without them whether the answer went: `Mails` of the thread names each letter, who wrote it and how far
 it got.
 
+## Have an app send mail
+
+Hana's network runs an app that takes bookings for a restaurant. She wants whoever books to get a confirmation, and a
+reminder the day before, with nobody's app open. The app can do that once a person approved the letter word for word. It
+names those words and gives none of its own, so what guests receive is what somebody here read.
+
+1. **An address**, like any other (`## Open an address`), since guests answer that mail and people read it. A domain of
+   its own for it, such as `app.example.org`, is connected by itself and keeps complaints about an app's mail from hurting
+   the mail people write.
+2. **The words**, one letter for each occasion, so a confirmation and a reminder are two. What changes from guest to
+   guest is a blank:
+
+   ```json
+   {"allow_app": {
+     "address": "booking@example.org",
+     "program": "example/bookings",
+     "words": {
+       "name": "Table booked",
+       "whom": "the guest who booked",
+       "sender": "Maru Kitchen",
+       "subject": "Your table on {day} is booked",
+       "text": "Hello {guest},\n\nyour table is booked for {day} at {time}.\n\nTo change or cancel it, answer this email.\n\nMaru Kitchen",
+       "blanks": [
+         {"name": "guest", "most": 40, "example": "Mina Park"},
+         {"name": "day", "most": 30, "example": "Saturday 9 January"},
+         {"name": "time", "most": 20, "example": "7 pm"}
+       ]
+     },
+     "a_day": 50
+   }}
+   ```
+
+   A blank takes one line of at most `most` letters, up to 200, and nothing that a mail program makes a link of. Make
+   `most` as small as what goes there: whoever fills it writes in a letter that is in your name. `whom` is read by whoever
+   approves and by no guest.
+3. **Ask whoever decides about the address** with approvals' `ask_from`. The request shows them the letter as it arrives,
+   with the examples in its blanks, whom it goes to, from which address, the app by its id, and how many letters a day it
+   may send in all its words together. Only a person's own signature counts, also where they agreed ahead to whatever you
+   ask.
+4. **Have the app send it.** An app that somebody wrote for it does so by itself (`### In an app of your own`); one that
+   knows nothing of mail has to be changed first.
+
+When the words change, by one letter even, send `allow_app` again under the same name. The old ones go on until a person
+approves, and they are shown what differs. `apps` answers what an app may send, who approved it and how many letters went
+today. `stop_app` ends it at once, and a letter that was asked for and has not gone out stays here.
+
+What an app sent is in the archive of its address, not in the inbox, and says how far it got as any letter does. A
+guest's answer comes to the inbox.
+
+### In an app of your own
+
+All of it is the trait of the crate `email-trait`, which works with whichever program fills the role `email`. Name that
+role among those your program works with (`Requires`).
+
+The app asks for its words by itself, where somebody sets it up:
+
+```rust
+let asking = email_trait::Asking {
+    from: "booking@example.org".into(),
+    words: booked(),
+    a_day: 50,
+    why: "Guests get a confirmation as soon as they book.\nWithout it, somebody has to write to each.".into(),
+};
+let request = email_trait::ask_to_allow(&ctx, asking).await?;
+```
+
+The first line of `why` heads the request wherever somebody finds it, so give each letter one of its own. The call
+answers the request's number to link to, or none where the same stands approved. The same words are put to people once,
+so a no stands. An app has 20 words for one address at most, those approved and those put to people together. `stop_app`
+makes room.
+
+The screen where a booking is typed seals the letter, since whom it goes to is nothing the network may read:
+
+```rust
+let from = "booking@example.org".to_owned();
+let sealing = host.query(email_trait::ask::Sealing { from }).await?;
+let with = sealing.as_ref().and_then(email_contract::SealedWith::of);
+let filling = email_contract::Filling {
+    app: "example/bookings".into(),
+    words: "Table booked".into(),
+    to: guest.address,
+    blanks: vec![("guest".into(), guest.name), ("day".into(), day), ("time".into(), time)],
+};
+let sealed = abi::encode(&mail::sealing::slip(&with, &filling, &random)?);
+```
+
+There is no `with` while the address sends nothing. `random` is `mail::sealing::SLIP_RANDOM` bytes of the device
+(`host.ask::<HostRandom>`), drawn anew for each letter. `Allowed` answers the words that stand approved, and `words.filled(&blanks)`
+says what does not fit while it is being typed. Take the crate `mail` with `default-features = false`. Seal the reminder
+in the same press, as a letter of its own: your program keeps the bytes and sends them the day before
+(the role `scheduler`).
+
+Then your program sends it, in the op the booking comes with or at the hour it is due:
+
+```rust
+let letter = email_trait::Letter {
+    from: "booking@example.org".into(),
+    words: "Table booked".into(),
+    sealed,
+};
+email_trait::send(&ctx, letter, CallBrought::to_op(|went| Op::Went { booking, went })).await?;
+```
+
+`Op::Went` is an op of yours whose last field takes the `CallBrought`. It comes once the letter went out, or with why not.
+A letter goes once, however often you send the same bytes. Sent again after it is known not to have gone out, it is tried
+once more. These refusals are yours to answer:
+
+| Code | What it means | What to do |
+|---|---|---|
+| `not_approved` | nobody approved words of this name for your app, or they were taken back | ask again, or show that no mail goes |
+| `day_is_full` | the app, or all apps together, sent what they may today | send the same bytes after midnight UTC |
+| `stale` | the words changed after an earlier try with these bytes | have a device seal a new letter |
+
+Your program never learns whom a letter went to, and can't open what it keeps. Where the restaurant itself needs the
+guest's address, for a call or a list, the screen encrypts that for its people apart (encryption's guide, `## Keep something
+encrypted in a program of your own`). Do that for a reminder far ahead too: where the domain gets another carrier in
+between, a letter sealed to the one before can't go out, and somebody has to seal it again.
+
+Somebody at a terminal seals one with
+
+```
+ducktape-sealed mail for-app booking@example.org --app example/bookings --words 'Table booked' \
+  --to mina@example.com --fill guest='Mina Park' --fill day='Saturday 9 January' --fill time='7 pm'
+```
+
+which prints the bytes in hex. `### A letter for an app` has them for a client in another language.
+
+## How much an app sends
+
+`a_day` is what one app sends from one address, all its words together. All apps of the network send at most 100 a day
+together, until an owner says another number:
+
+```json
+{"limit_apps": {"a_day": 200}}
+```
+
+The people here write by the same mail service, which takes only so many letters a day from one account. Ask whoever holds
+it for that number, and leave people half. `together` answers how many went today. A day is one of UTC, and a letter counts
+as its app asks for it, whether or not it goes out.
+
 ## When mail does not come, or a letter does not go
 
 A mail that is missing: ask `Mailbox` first. `not_yet` and `new_key_owed` both mean that mail waits at its sender,
@@ -140,6 +280,9 @@ A letter says it on `Mail`:
 | `unknown` | the carrier was lost before it said | ask whoever it was for, before sending it twice |
 
 Nothing is sent again by itself.
+
+A letter that an app asked for says the same there, under the archive of its address; `written_for` names the app and the
+words of one. Where there is none, it never came to be written: the app was told why, so ask what its program shows.
 
 ## Connect a domain
 
@@ -206,6 +349,9 @@ People ask this before they give an address to customers, so answer it as it is.
 - Everyone on the network sees which addresses there are and who reads each, when a mail came or a letter went and how
   large it was, who wrote a letter, how far it got, and who archived, deleted or saw what. An address that appeared
   under an ending is one of those from its first mail on.
+- What an app sends is read by the device it was typed on, by the carrier that writes it, and by those who read the
+  address. The app itself, and everyone else here, sees which words went from which address, when, and how many, and
+  neither whom to nor what filled the blanks, unless the app keeps those in the open itself.
 - The computer with the door opens no mail. One that was changed to cheat could give the carrier a key of its own and
   read what comes from then on, which is why step 1 says whom to trust.
 - A new mail's notice says who wrote and what about on a device whose app ran since the address got its key, and
@@ -232,6 +378,8 @@ deal of mail fills the network's disks with it.
   is what a new reader presses to see it. `…/email/1` is the inbox of address 1 alone.
 - `…/email/add` is the form an owner opens an address with. `…/email/1/people` is the details of address 1: who
   decides about it and who reads it, and for whoever decides the way to change that, hand it over or close it.
+- `…/email/1/apps/example/bookings` is what the app `example/bookings` may mail from address 1: each letter as it arrives,
+  who approved it and when, and for whoever decides the way to stop it.
 - `…/email/1/3` is thread 3 of address 1, for a reader who should answer it; `…/email/1/new` a new letter from it;
   `…/email/1/archive` what was put away. An address that appeared under an ending has a number of its own and the same
   links.
@@ -339,6 +487,34 @@ is `NotTaken`, and one still `Taken` is `Unknown` until its carrier says. Nothin
 itself, since no mail system says whether it sent one already: `SendAgain` begins the next attempt. A new code of the program cuts off the requests that were open, so it tells the carrier
 again of each letter that waits and marks each taken one `Unknown`.
 
+## A letter an app asks for
+
+The app's program calls `Send` of the trait `email` (`crates/traits/email`), and that call ends when the letter's fate is
+known (`Ends`). `src/apps.rs` has what stands approved, `src/asked.rs` the way of a letter until it is written.
+
+1. `Send` judges the words, the day's count and the key's version, keeps the letter as `ASKED` and books `WakeAsked`, which
+   tells the carrier `POST /asked/<mailbox>/<id>` a block later.
+2. The carrier reads the letter at the door (`GET /asked/<mailbox>/<id>`) with the words that stand approved then, never from
+   the request, since anybody on the internet can send it one. It opens the letter, fills the words and says `Wrote`.
+3. What it wrote is a letter like one a person wrote, put in the archive, and goes the way of `## A letter that goes`:
+   whoever reads the address opens it, and can send it again.
+
+The approval is looked at in each of the three, and once more as the carrier comes for the letter, so taking it back stops
+one at any point before that. A letter that a reader sends again is that person's, and goes.
+
+An approval's number stands for one wording: the same words approved over, with another number a day, keep it, and letters on
+their way go on. Under other words, or after the approval was taken back, neither a letter that waits nor one the app asks
+for once more goes out in the old ones.
+
+`KEPT` holds a written letter's id for good, so its bytes make one mail, and only the app that had it written hears of it.
+Until it is written `BEGUN` holds the number it was asked for under: one content key seals one text, so bytes begun in
+earlier words are refused, and a device seals new ones. A carrier that could not write it frees the id, since another app may have sent the bytes it copied off the chain.
+That app gets nothing by it: `Filling` names the app and the words, and the carrier writes for no other.
+
+`AllowApp` is a person's own act: `Ahead::in_person` keeps it out of what they agreed ahead to, and `src/apps.rs` refuses an
+agent. What they read before they sign is `src/confirming.rs`: the words of the op, and the letter as a `Sheet`, which the
+request's screen draws beside the one it takes the place of.
+
 ## A client of a mailbox
 
 What a reader's device does to read an address and answer from it, with frames and queries alone. The two clients
@@ -430,6 +606,7 @@ its chain id before the salt: `pond` of `pond-1a2b3c4d`.
   | `Envelope` | the byte 2 |
   | `Body { part }`, a part of the body, counted from 0 | the byte 3, `u32 part` |
   | `Why { attempt }`, why a letter was refused | the byte 4, `u32 attempt` |
+  | `Filling`, whom a letter for an app goes to and what fills its words | the byte 5 |
 
 - *Bound* is what each seal is bound to: `text "ducktape-email/1", bytes net, text "ducktape-industries/email", text
   address, 32 bytes id`, and the bytes of *what*. The address is in lower case.
@@ -459,6 +636,25 @@ its chain id before the salt: `pond` of `pond-1a2b3c4d`.
   for each of `text` and its files, 78 for every 57 bytes of a file, begun ones too, and 78 for every 25 bytes of `text`
   and of its page.
 
+### A letter for an app
+
+What an app's `Letter.sealed` holds, in the form that `Sealing.form` names `ducktape-email/1/letter`, is a `Slip`: `32 bytes id,
+u32 key, bytes content, bytes to_carrier, bytes filling`. The id and the content key are 32 random bytes each, drawn anew
+for each letter.
+
+- `Sealing.with` holds what it is sealed with: `bytes net, text program, text address, u64 mailbox`, then `Under` as
+  `## Build a carrier` has it, and `bytes opens`, the carrier's key. The trait is asked by programs and screens. A client
+  that asks by JSON finds the same in `at_address` (`id`, or `within` where that is not null, and `under`) and `carriers`.
+- `content` is the content key for the readers, encrypted under the version `key` as that of a mail is, and `to_carrier` the
+  same key wrapped to the carrier.
+- `filling` is a `Filling` sealed under the content key as `Filling`: `text app, text words, text to`, then a list of `text
+  name, text value`, one for each blank. `app` is the id of the program that will send it, and `words` the name of its
+  words. A letter still goes out where the program was given another id since. `to` is one address and no name. Sealed it
+  is at most 24,576 bytes.
+- A value is one line, not empty, of at most the letters its blank takes, with no character that is not seen, and nothing a
+  mail program makes a link of: no `://`, no `www.`, no `@`, and no full stop with a letter or digit right before it and
+  two letters right after. `fits` (`crates/traits/email/src/words.rs`) judges it on the device and at the carrier.
+
 ### A worked example
 
 A client can check itself against these bytes, all in hex, and against those of encryption's guide for the content key under
@@ -481,6 +677,12 @@ answers the mail `a1@example.com`. Its id is 32 bytes of `01` and its content ke
 - Laid out as the page `<p>It is in your <b>account</b>.</p>`, the same letter ends in this list of files, where it had an empty
   one: `010000000b0000006c65747465722e68746d6c15000000746578742f68746d6c3b206369643d6c6574746572240000003c703e497420697320696e20796f7572203c623e6163636f756e743c2f623e2e3c2f703e`
 
+A letter for the app `example/bookings` in its words "Table booked" goes to `mina@example.com`, with "Mina Park" for `guest`,
+"Saturday 9 January" for `day` and "7 pm" for `time`. Its id and its content key are those of the letter above.
+
+- Its `Filling`: `100000006578616d706c652f626f6f6b696e67730c0000005461626c6520626f6f6b6564100000006d696e61406578616d706c652e636f6d03000000050000006775657374090000004d696e61205061726b030000006461791200000053617475726461792039204a616e756172790400000074696d65040000003720706d`
+- `filling`, that sealed: `715dfc049dfe8caecec1691afd4810db0c579a628148fb86cad20200ba36ebd826448b7bb6ec719a05f6c812ff7864ee3a1d976f1b8578370f80f6408a52efd458506dc8af320e7ff243c7a0d734cfcf64564dcac11e4b7de208a06b46bcafd391f23112873811b0c541d322ae0205291ff01b15a5df8712f1c9942996b090a5350de9a836a4168261ded8815af607`
+
 ## Build a carrier
 
 A carrier is a program with an Ed25519 key that signs, an X-Wing key that opens letters, a secret for its tags,
@@ -501,6 +703,8 @@ At the door, under `<node>/v1/lane/ducktape-industries/email/mail/http`:
   It answers a `Took` with `Handed` and the letter's sealed parts, laid out the same. An error says why in
   text: 400 for what no other try mends, 403 for another signer, 404 for a letter deleted since, 409 for a
   mailbox whose key moved on or a letter that waits for no carrier at that attempt, 503 for the rest.
+- `GET /asked/<mailbox>/<id>` answers a borsh `Option<ToWrite>`: a letter an app asked for, with the words that stand
+  approved; null where none waits, and then nothing is to be done.
 
 A `Signed` holds the borsh bytes of a `Statement` and the Ed25519 signature over the length of the namespace
 `ducktape-email/said/1` as one byte, that namespace, and those bytes. A statement names the network and the
@@ -520,5 +724,12 @@ program, so it counts nowhere else.
 - A letter with a page goes out with both, the text for whoever reads no page (`multipart/alternative`), each picture
   beside the page under its id as `Content-ID` (`multipart/related`), and every other file attached. The part of
   `content_type` from `; cid=` on is for the clients here, and goes into no mail.
+- `Wrote`, when `POST /asked/<mailbox>/<id>` comes to the carrier's own address, from anyone, and the door answered it the
+  letter. Unwrap its content key bound to `ToWrite.address`, open its `Filling`, and write only where its `app` is one of
+  `ToWrite.apps`, which are all the ids that app has had, its `words` is the name of those in `ToWrite`, `to` is an address
+  and every blank is filled as `fits` has it: else say `NotWritten` with why, and nothing goes out. `Written` holds the
+  envelope and the parts of the `Letter`, sealed under that same content key, and its body travels beside the statement as
+  a mail's does. Write the same bytes each time it is asked, since the key seals each piece once. The letter goes out
+  later, by `Took` as any other.
 - `Went`, before the answer to that request. Say `Refused` or `NotOpened` only where it is sure that nothing
   went out, and say nothing where it is not.

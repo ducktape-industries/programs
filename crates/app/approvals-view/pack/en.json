@@ -120,6 +120,7 @@
     "its_bytes_in_text": "its bytes",
     "landed_of_all_approved": "{landed} of {all} approved",
     "landed_of_all_declined": "{landed} of {all} declined",
+    "new_words": "New",
     "passed": "Approved",
     "refused": "Refused",
     "refused_without_asking_by": "refused, and {by} was not asked: {why}",
@@ -131,6 +132,7 @@
     "whos_requests_go_through_from_now_on": "{who}'s requests go through without asking you from now on.",
     "withdraw": "Withdraw",
     "withdrawn": "Withdrawn",
+    "words_gone": "Gone",
     "your_vote": "Network change"
   },
   "the_manifest_says": {

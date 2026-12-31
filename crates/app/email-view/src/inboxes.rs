@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Later;
-use email_contract::{COUNTED, Mailbox, MailboxId, Name, Thread, ending};
+use email_contract::{Appeared, COUNTED, Mailbox, MailboxId, Thread, ending};
 use view::design::{self, Carries, Carrying, Lands, LetGo, Way};
 use view::prelude::*;
 use view::{Paged, Point};
@@ -89,7 +89,7 @@ impl Arranged {
 
 /// The addresses that appeared under an ending, the one with the newest mail first.
 pub(crate) struct Names {
-    pub(crate) rows: Paged<Name, Names>,
+    pub(crate) rows: Paged<Appeared, Names>,
 }
 
 impl Names {

@@ -10,7 +10,7 @@ use view::{Div, Stateful};
 use crate::address::{self, Asking};
 use crate::route::Route;
 use crate::ui::{Cx, Look, coming, framed, quiet, refused, verb};
-use crate::{Email, words};
+use crate::{Email, apps, words};
 
 /// What somebody is picked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,7 +165,10 @@ impl Email {
 /// Every address of the network, for an owner of it to say who reads which, or one of them open.
 pub(crate) fn manage_pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     if view.detailed().is_some() {
-        return address::pane(view, look, cx);
+        return match view.route.app() {
+            Some(_) => apps::pane(view, look, cx),
+            None => address::pane(view, look, cx),
+        };
     }
     let Look { ladder, theme, .. } = look;
     let head = (!look.alone)

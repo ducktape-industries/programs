@@ -12,7 +12,7 @@ use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use crate::route::Route;
-use crate::{Email, address, people, shortcuts, words};
+use crate::{Email, address, apps, people, shortcuts, words};
 
 pub(crate) use list::{LOOKS, OPENS_SEARCH, row_id};
 pub(crate) use parts::{
@@ -98,7 +98,7 @@ pub(crate) fn render(view: &Email, window: &mut Window, cx: Cx) -> Stateful<Div>
     }
 }
 
-fn empty(
+pub(crate) fn empty(
     id: &'static str,
     title: impl Into<SharedString>,
     hint: impl Into<SharedString>,
@@ -144,9 +144,12 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     }
     let detail = match &view.route {
         Route::AddAddress => Some(people::add_pane(view, look, cx)),
-        Route::Manage | Route::ManageOne(_) => Some(people::manage_pane(view, look, cx)),
+        Route::Manage | Route::ManageOne(_) | Route::ManageApp(..) => {
+            Some(people::manage_pane(view, look, cx))
+        }
         _ if is_nowhere(view) => Some(no_address(view, look, cx)),
         Route::People(_) => Some(address::pane(view, look, cx)),
+        Route::App(..) => Some(apps::pane(view, look, cx)),
         Route::Write(..) => Some(write::pane(view, look, cx)),
         Route::Thread(..) => Some(thread::pane(view, look, cx)),
         Route::All | Route::AllArchive | Route::Inbox(_) | Route::Archive(_) => None,
@@ -262,9 +265,12 @@ fn page_or_bare(view: &Email, held: AnyElement, look: &Look, cx: Cx) -> AnyEleme
         Route::All | Route::AllArchive | Route::Inbox(_) | Route::Archive(_) => view.list_said(),
         Route::AddAddress => say!(add_address).to_owned(),
         Route::Manage => say!(manage_addresses).to_owned(),
-        Route::ManageOne(_) if view.detailed().is_none() => say!(manage_addresses).to_owned(),
+        Route::ManageOne(_) | Route::ManageApp(..) if view.detailed().is_none() => {
+            say!(manage_addresses).to_owned()
+        }
         Route::Write(..) => say!(new_mail).to_owned(),
         Route::People(_) | Route::ManageOne(_) => say!(address_details).to_owned(),
+        Route::App(_, app) | Route::ManageApp(_, app) => view.app_called(app),
         Route::Thread(..) => thread::title(view),
     };
     let depth = view.depth();

@@ -24,6 +24,7 @@
 //! - a state: [`empty_state`], [`refused`], [`quiet`], and work under way: [`spinner`], [`dots`],
 //!   [`gleams`], [`bar`], [`top_bar`]
 //! - a value a person takes elsewhere (a key, an address, a command): [`value_to_copy`]
+//! - a letter as whoever gets it will see it: [`paper`], with what changed in it marked and a [`paper_legend`]
 //! - a press answered for a moment: [`Button::result`], [`done_icon`], [`SheetRow::done`] and
 //!   [`done_line`], with [`Answers`] for which control was pressed
 //! - what moves: a row [`reorders`] or [`slides`], or comes in with [`appears_in_turn`] and
@@ -72,6 +73,7 @@ mod opening;
 mod over;
 mod owed;
 mod pages;
+mod paper;
 mod parts;
 mod picker;
 #[cfg(test)]
@@ -176,6 +178,7 @@ pub use pages::{
     BACK, Nav, Page, PageHeader, Pages, TitleRow, back_arrow, back_button, list_button, page,
     page_header, title_row,
 };
+pub use paper::{Inked, Inking, Paper, inked, labels_width, paper, paper_legend};
 pub use parts::{Figure, Meter, Tone, bar, dot, figure, meter, status};
 pub use picker::{
     Picker, PickerChoice, PickerList, picker, picker_choice, picker_list, picker_search,

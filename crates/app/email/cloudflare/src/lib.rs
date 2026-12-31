@@ -8,7 +8,9 @@ mod exports;
 mod tests;
 
 use carrier::{Arrival, Carrier};
-use email_contract::{Handed, OpenMailbox, Outcome, Said, Sealing, framed, told_letter, unframed};
+use email_contract::{
+    Handed, OpenMailbox, Outcome, Said, Sealing, ToWrite, framed, told_asked, told_letter, unframed,
+};
 use mail::sealing::RANDOM;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -36,6 +38,9 @@ enum Ask {
         #[serde(default)]
         older: bool,
     },
+    /// The network told of a letter an app asked for, at `path`; beside it what the door answered there.
+    /// Answers what to say at the door, or `nothing` where none waits to be written.
+    Wrote { path: String },
     /// The network told of a letter at `path`. Answers it, or null, and what to say at the door.
     Took { path: String },
     /// What the door handed over. Answers the message to send, or null, with its files beside it,
@@ -92,6 +97,7 @@ fn answered(asked: &[u8], bytes: Vec<u8>) -> Result<Answer, String> {
             open,
             older,
         } => came(&carrier, &address, (open, older), bytes),
+        Ask::Wrote { path } => wrote(&carrier, &path, &bytes),
         Ask::Took { path } => Ok(took(&carrier, &path)),
         Ask::Letter => Ok(letter(&carrier, bytes)),
         Ask::Went { letter, how } => went(&carrier, letter, how, &bytes),
@@ -129,6 +135,21 @@ fn came(
         raw: bytes,
     };
     let (signed, parts) = carrier.came(&open, arrival, &random)?;
+    let parts: Vec<_> = parts.iter().map(Vec::as_slice).collect();
+    Ok(Answer {
+        words: json!({}),
+        bytes: framed(&signed, &parts),
+    })
+}
+
+fn wrote(carrier: &Carrier, path: &str, letter: &[u8]) -> Result<Answer, String> {
+    let (mailbox, id) = told_asked(path).ok_or("the path names no letter")?;
+    let letter: Option<ToWrite> = abi::decode(letter).map_err(|fault| fault.sentence)?;
+    let Some(letter) = letter.filter(|letter| letter.slip.id == id) else {
+        return Ok(Answer::of(json!({ "nothing": true })));
+    };
+    let (how, parts) = carrier.wrote(&letter);
+    let signed = carrier.signed(Said::Wrote { mailbox, id, how });
     let parts: Vec<_> = parts.iter().map(Vec::as_slice).collect();
     Ok(Answer {
         words: json!({}),

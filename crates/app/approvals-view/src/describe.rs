@@ -1,16 +1,24 @@
 //! What a request asks for, in its programs' own words: the host's describe of each op, else the
-//! op's variant and arguments as the program's interface reads them. A vote's op is the op its
-//! role's program runs once the validators carry it.
+//! op's variant and arguments as the program's interface reads them. An op that has sent or put up a text
+//! in its signer's name reads as its program words it beside that text (the `confirming` trait). A vote's op
+//! is the op its role's program runs once the validators carry it.
 use approvals_contract::Target;
+use confirming_trait::{Paper, Sending, Sheet, Words, in_language, sheet_in_language};
 use futures::future::join_all;
 use view::accounts::{Names, Principal};
 use view::methods::{Description, Field, ProgramDescribe, Value};
 use view::prelude::*;
+use view::sentence::spoken;
 
 use crate::alike::{self, Group};
+use crate::difference::inked;
 use crate::items::untailed;
 use crate::read::Source;
 use crate::words;
+
+/// Whether an op takes effect as the reader answers, or once others approved it too.
+const HERE_AND_NOW: bool = false;
+const ONCE_OTHERS_APPROVE: bool = true;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Asks {
@@ -40,6 +48,45 @@ pub(crate) struct Told {
     pub(crate) facts: Vec<Fact>,
     pub(crate) in_full: Option<String>,
     pub(crate) decoded: Option<serde_json::Value>,
+    pub(crate) sent: Option<Box<Sent>>,
+}
+
+/// What an op has sent or put up in its signer's name: what follows from that, and the text as whoever gets
+/// it will see it, with what it takes the place of.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Sent {
+    pub(crate) follows: Vec<String>,
+    pub(crate) label: String,
+    pub(crate) paper: design::Paper,
+    pub(crate) examples: Option<String>,
+}
+
+impl Sent {
+    fn of(follows: Vec<String>, sheet: &Sheet) -> Sent {
+        let before = sheet.instead_of.as_ref();
+        let stood = |label: &str| {
+            let heads = before.map(|before| before.heads.iter());
+            let head = heads.and_then(|mut heads| heads.find(|head| head.label == label));
+            head.map(|head| head.said.as_slice())
+        };
+        let Paper { heads, text } = &sheet.paper;
+        let gone = before.into_iter().flat_map(|before| &before.heads);
+        let gone = gone.filter(|head| heads.iter().all(|now| now.label != head.label));
+        let heads = heads.iter().map(|head| {
+            let before = before.map(|_| stood(&head.label).unwrap_or_default());
+            (head.label.clone(), inked(before, &head.said))
+        });
+        let gone = gone.map(|head| (head.label.clone(), inked(Some(&head.said), &[])));
+        Sent {
+            follows,
+            label: sheet.label.clone(),
+            paper: design::Paper {
+                heads: heads.chain(gone).collect(),
+                text: inked(before.map(|before| before.text.as_slice()), text),
+            },
+            examples: sheet.examples.clone(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -122,8 +169,26 @@ impl Asks {
 }
 
 impl Told {
+    /// The same in its program's own words, beside the text it has sent. It is like no other op, since a row
+    /// of several shows no text.
+    fn that_sends(self, words: Words, sheet: &Sheet) -> Told {
+        let said = words.facts.into_iter().map(|fact| Fact {
+            label: fact.label,
+            value: Value::Text(fact.value),
+        });
+        let own = self.facts.into_iter().filter(|_| !words.is_whole);
+        Told {
+            title: words.title,
+            facts: said.chain(own).collect(),
+            decoded: None,
+            sent: Some(Box::new(Sent::of(words.follows, sheet))),
+            ..self
+        }
+    }
+
     fn fits_a_card(&self, names: &Names) -> bool {
-        let is_whole = self.in_full.is_none() && is_short(&self.title);
+        let is_short_enough = self.in_full.is_none() & self.sent.is_none();
+        let is_whole = is_short_enough && is_short(&self.title);
         is_whole && self.facts.iter().all(|fact| is_short(&fact.text(names)))
     }
 }
@@ -183,12 +248,21 @@ impl Said {
 impl Source {
     pub(crate) async fn read(&self, target: &Target) -> Asks {
         match target {
-            Target::Op { program, payload } => Asks::One(self.said(program, payload).await),
+            Target::Op { program, payload } => {
+                Asks::One(self.said(program, payload, HERE_AND_NOW).await)
+            }
             Target::Choice {
                 program, approve, ..
-            } => Asks::One(self.said(program, approve).await.like_no_other()),
+            } => Asks::One(
+                self.said(program, approve, HERE_AND_NOW)
+                    .await
+                    .like_no_other(),
+            ),
             Target::Vote { role, op } => Asks::One(match self.role_program(role).await {
-                Ok(program) => self.said(&program, op).await.cast_as_vote(role),
+                Ok(program) => {
+                    let said = self.said(&program, op, ONCE_OTHERS_APPROVE).await;
+                    said.cast_as_vote(role)
+                }
                 Err(why) => Said::Unread(Raw {
                     why,
                     program: None,
@@ -197,7 +271,9 @@ impl Source {
                 }),
             }),
             Target::Ops(ops) => {
-                let each = ops.iter().map(|op| self.said(&op.program, &op.payload));
+                let each = ops
+                    .iter()
+                    .map(|op| self.said(&op.program, &op.payload, HERE_AND_NOW));
                 let ops = join_all(each).await;
                 let groups = alike::ops(&ops);
                 Asks::Several { ops, groups }
@@ -205,12 +281,13 @@ impl Source {
         }
     }
 
-    async fn said(&self, program: &str, bytes: &[u8]) -> Said {
+    async fn said(&self, program: &str, bytes: &[u8], once_approved: bool) -> Said {
         let described = self
             .host
             .ask::<ProgramDescribe>((program.to_owned(), bytes.to_vec()));
         let decoded = self.decoded(program, bytes);
-        let (described, decoded) = futures::join!(described, decoded);
+        let sent = self.sent(program, bytes, once_approved);
+        let (described, decoded, sent) = futures::join!(described, decoded, sent);
         let description = match (described.ok().flatten(), &decoded) {
             (Some(description), _) => description,
             (None, Ok(decoded)) => read_by_schema(decoded.clone()),
@@ -233,14 +310,42 @@ impl Source {
             value: field.value,
             label: field.label,
         });
-        Said::Described(Told {
+        let told = Told {
             program: program.to_owned(),
             vote: None,
             title,
             facts: facts.collect(),
             in_full,
             decoded: decoded.ok(),
+            sent: None,
+        };
+        Said::Described(match sent {
+            Some((words, sheet)) => told.that_sends(words, &sheet),
+            None => told,
         })
+    }
+
+    /// The text the op has sent and its program's words for that, in the language spoken. None from a program
+    /// that says nothing of the kind, as most do of most ops.
+    async fn sent(
+        &self,
+        program: &str,
+        bytes: &[u8],
+        once_approved: bool,
+    ) -> Option<(Words, Sheet)> {
+        let sending = || Sending {
+            op: bytes.to_vec(),
+            by: None,
+            once_approved,
+            block_time: None,
+        };
+        let language = spoken().language();
+        let sheets = confirming_trait::ask::Sheet(sending());
+        let sheets = self.host.query_of(program, sheets).await.ok()?;
+        let sheet = sheet_in_language(&sheets, language)?.clone();
+        let words = confirming_trait::ask::Words(sending());
+        let words = self.host.query_of(program, words).await.ok()?;
+        Some((in_language(&words, language)?.clone(), sheet))
     }
 
     async fn decoded(&self, program: &str, bytes: &[u8]) -> Result<serde_json::Value, String> {

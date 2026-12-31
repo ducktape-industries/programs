@@ -8,7 +8,7 @@ use identity_role::{Reference, ask};
 
 use crate::program::Email;
 use crate::state::MailboxRow;
-use crate::{CONTENT, MAILBOX, MailboxId, Sealed, Taking, Under};
+use crate::{CONTENT, MAILBOX, MailboxId, Sealed, Slip, Taking, Under, item};
 
 impl Encryption for Email {}
 
@@ -95,14 +95,34 @@ pub(crate) fn takes(
     let Some(content_key) = sealed.under_a_key() else {
         return takes_by_its_own(ctx, home, row, sealed.key);
     };
-    if content_key.bytes.len() > CONTENT {
-        return Err(invalid(format!(
-            "a content key of {} bytes is none: encrypt the mail's 32 bytes for its mailbox, which takes {CONTENT} at most",
-            content_key.bytes.len()
-        )));
-    }
+    is_a_content_key(&content_key.bytes)?;
     let named = in_thing(&thing(ctx, home), &sealed.item());
     chain::check(ctx, &named, &content_key)
+}
+
+fn is_a_content_key(sealed: &[u8]) -> Result<(), Error> {
+    match sealed.len() > CONTENT {
+        true => Err(invalid(format!(
+            "a content key of {} bytes is none: encrypt the mail's 32 bytes for its mailbox, which takes {CONTENT} at most",
+            sealed.len()
+        ))),
+        false => Ok(()),
+    }
+}
+
+/// Refuses an app's letter that no version of its mailbox's key opens. An earlier version is one: the letter
+/// may have been sealed long before the day it goes.
+pub(crate) fn was_sealed(ctx: &QueryCtx, mailbox: MailboxId, slip: &Slip) -> Result<(), Error> {
+    is_a_content_key(&slip.content)?;
+    let newest = key(ctx, mailbox)?.map_or(0, |key| key.version);
+    match (1..=newest).contains(&slip.key) {
+        true => Ok(()),
+        false => Err(invalid(format!(
+            "{} is under version {} of its mailbox's key, which had {newest}: seal it with what Sealing answers",
+            item(&slip.id),
+            slip.key
+        ))),
+    }
 }
 
 fn takes_by_its_own(

@@ -1,0 +1,410 @@
+{
+  "declaration": "(Op, Query, Reply)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Op, Query, Reply)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Query",
+            "Reply"
+          ]
+        }
+      }
+    ],
+    [
+      "Allowed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "words",
+                "Wording"
+              ],
+              [
+                "a_day",
+                "u32"
+              ],
+              [
+                "left_today",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Asking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "String"
+              ],
+              [
+                "words",
+                "Wording"
+              ],
+              [
+                "a_day",
+                "u32"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Blank",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "most",
+                "u32"
+              ],
+              [
+                "example",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Letter",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "String"
+              ],
+              [
+                "words",
+                "String"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Send",
+              "Op__Send"
+            ],
+            [
+              1,
+              "AskToAllow",
+              "Op__AskToAllow"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__AskToAllow",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Asking"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Send",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Letter"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Allowed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Allowed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Sealing>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Sealing"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sealing",
+              "Query__Sealing"
+            ],
+            [
+              1,
+              "Allowed",
+              "Query__Allowed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Allowed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "from",
+                "String"
+              ],
+              [
+                "words",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Sealing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sealing",
+              "Reply__Sealing"
+            ],
+            [
+              1,
+              "Allowed",
+              "Reply__Allowed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Allowed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Allowed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Sealing",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Sealing>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Sealing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "form",
+                "String"
+              ],
+              [
+                "with",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Blank>",
+      {
+        "sequence": {
+          "elements": "Blank",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Wording",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "whom",
+                "String"
+              ],
+              [
+                "sender",
+                "String"
+              ],
+              [
+                "subject",
+                "String"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "blanks",
+                "Vec<Blank>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

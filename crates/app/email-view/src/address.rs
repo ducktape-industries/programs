@@ -13,7 +13,7 @@ use view::{Div, Stateful};
 use crate::people::{For, control};
 use crate::route::Route;
 use crate::ui::{Cx, Look, coming, framed, icon_button, is_by_keys, quiet, refused};
-use crate::{Email, send, words};
+use crate::{Email, apps, send, words};
 
 const TAKE_OFF: &str = "email-take-off";
 const HAND_OVER: &str = "email-hand-over";
@@ -25,6 +25,8 @@ pub(crate) enum Asking {
     TakeOff(u64),
     /// Whom the address goes to, once one is picked.
     HandOver(Option<u64>),
+    /// That an app mails no more from it.
+    Stop,
     Close,
 }
 
@@ -110,7 +112,7 @@ impl Email {
     }
 
     /// Whether the reader decides about the address whose details are open, which ownership says.
-    fn decides(&self) -> bool {
+    pub(crate) fn decides(&self) -> bool {
         let Some(deciding) = &self.deciding else {
             return false;
         };
@@ -188,7 +190,7 @@ pub(crate) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         return div().into_any_element();
     };
     let Look { ladder, theme, .. } = look;
-    let head = (!look.alone).then(|| head(look, cx));
+    let head = (!look.alone).then(|| head(say!(address_details), look, cx));
     let (id, what) = ("email-details-address", say!(address));
     let address = design::value_to_copy(id, what, at.address.clone(), ladder, theme);
     let address = address.copies(&view.copied, |view: &mut Email| &mut view.copied, cx);
@@ -208,6 +210,7 @@ pub(crate) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         .child(who_decides(view, at, look, cx))
         .children(hand_over)
         .child(who_reads(view, at, look, cx))
+        .children(apps::listed(view, look, cx))
         .children(view.decides().then(|| closing(view, at, look, cx)));
     div()
         .size_full()
@@ -218,7 +221,8 @@ pub(crate) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         .into_any_element()
 }
 
-fn head(look: &Look, cx: Cx) -> Div {
+/// The head of a page of an address's details, where a list stands beside it.
+pub(crate) fn head(title: impl Into<SharedString>, look: &Look, cx: Cx) -> Div {
     let Look { ladder, theme, .. } = look;
     let back = cx
         .listener(|view: &mut Email, _: &ClickEvent, window, cx| view.step_back(false, window, cx));
@@ -237,15 +241,10 @@ fn head(look: &Look, cx: Cx) -> Div {
             ladder,
             theme,
         ))
-        .child(design::heading(
-            "email-details-title",
-            say!(address_details),
-            1,
-            theme,
-        ))
+        .child(design::heading("email-details-title", title, 1, theme))
 }
 
-fn part(look: &Look) -> Div {
+pub(crate) fn part(look: &Look) -> Div {
     div()
         .flex()
         .flex_col()
@@ -387,7 +386,7 @@ fn hand_over_ask(view: &Email, at: &Mailbox, to: Option<u64>, look: &Look, cx: C
 }
 
 /// The button that leaves an ask undone, and puts the focus of the keys back where it was asked.
-fn leave(
+pub(crate) fn leave(
     id: &'static str,
     asked_at: SharedString,
     busy: bool,

@@ -1,10 +1,11 @@
 //! A mail that comes and a letter that goes, asked the way `worker.js` asks: what the door is told
 //! opens to the mailbox alone, and what Cloudflare is given is what was written.
 use email_contract::{
-    Carrier as Connected, Envelope, File, Letter as Written, OpenMailbox, PART, Person, Place,
-    Sealed, Sealing, Sender, Signed, Statement, Under, What,
+    Carrier as Connected, Envelope, File, Filling, Letter as Written, NotWritten, OpenMailbox,
+    PART, Person, Place, Sealed, SealedWith, Sealing, Sender, Signed, Slip, Statement, Under, What,
+    Writing, asked_path, examples,
 };
-use mail::sealing::{KEY, Kept, To, WRAP, public_of};
+use mail::sealing::{KEY, Kept, SLIP_RANDOM, To, WRAP, public_of, slip};
 
 use super::*;
 
@@ -425,6 +426,208 @@ fn a_letter_to_other_keys_or_from_another_address_is_not_opened() {
     let (said, _) = statement(&asks(went, Vec::new()));
     let how = Outcome::NotOpened;
     assert!(matches!(said, Said::Went { how: said, .. } if said == how));
+}
+
+const APP: &str = "example/bookings";
+
+fn booked() -> Filling {
+    let words = examples::wording();
+    let mut blanks = words.examples();
+    blanks[0].1 = "Lee Min".into();
+    Filling {
+        app: APP.into(),
+        words: words.name,
+        to: " Lee@Example.com".into(),
+        blanks,
+    }
+}
+
+fn readers_key() -> thing_keys::ThingKey {
+    thing_keys::ThingKey::new(SECRET)
+}
+
+fn slipped(opens: Vec<u8>, filling: &Filling) -> Slip {
+    let with = SealedWith {
+        network: NETWORK.into(),
+        program: PROGRAM.into(),
+        address: ADDRESS.into(),
+        mailbox: 4,
+        under: Under {
+            bound_to: "email".into(),
+            version: 6,
+            scheme: thing_keys::SCHEME.into(),
+            public: readers_key().public(),
+        },
+        opens,
+    };
+    slip(&with, filling, &[9; SLIP_RANDOM]).unwrap()
+}
+
+fn asked_for(slip: Slip) -> ToWrite {
+    ToWrite {
+        network: NETWORK.into(),
+        program: PROGRAM.into(),
+        address: ADDRESS.into(),
+        apps: vec![APP.into()],
+        words: examples::wording(),
+        slip,
+    }
+}
+
+fn wrote(letter: &ToWrite) -> (Writing, Vec<u8>) {
+    let id = letter.slip.id;
+    let asked = json!({ "does": "wrote", "path": asked_path(4, &id) });
+    let answer = asks(asked, abi::encode(&Some(letter)));
+    assert_eq!(answer.words, json!({}));
+    let (said, parts) = statement(&answer);
+    let Said::Wrote {
+        mailbox: 4,
+        id: of,
+        how,
+    } = said
+    else {
+        panic!("{said:?}");
+    };
+    assert_eq!(of, id);
+    (how, parts)
+}
+
+#[test]
+fn a_letter_an_app_asked_for_is_its_approved_words_and_goes_as_any_other() {
+    let opens = connected().opens;
+    let asked = asked_for(slipped(opens, &booked()));
+    let (how, parts) = wrote(&asked);
+    let Writing::Written {
+        envelope,
+        body,
+        size,
+    } = how
+    else {
+        panic!("{how:?}");
+    };
+    let ToWrite { slip, .. } = asked.clone();
+    let handed = Handed {
+        network: NETWORK.into(),
+        program: PROGRAM.into(),
+        address: ADDRESS.into(),
+        thread: 7,
+        sealed: Sealed {
+            id: slip.id,
+            key: slip.key,
+            content: slip.content,
+            envelope,
+            body,
+            size,
+        },
+        to_carrier: slip.to_carrier,
+    };
+    let opened = asks(json!({ "does": "letter" }), framed(&handed, &[&parts]));
+    let message = &opened.words["message"];
+    assert_eq!(
+        message["from"],
+        json!({ "email": ADDRESS, "name": "Maru Kitchen" })
+    );
+    assert_eq!(message["to"], json!(["lee@example.com"]));
+    assert_eq!(
+        message["subject"],
+        "Your table on Saturday 9 January is booked"
+    );
+    let text = message["text"].as_str().unwrap();
+    assert!(
+        text.starts_with("Hello Lee Min,\n\nyour table is booked for Saturday 9 January at 7 pm."),
+        "{text}"
+    );
+
+    let at = thing_keys::At {
+        network: NETWORK.as_bytes(),
+        bound_to: "email",
+        kind: "mailbox",
+        id: "4",
+        version: 6,
+    };
+    let sealed = &handed.sealed;
+    let content = readers_key().decrypt(&at, &sealed.item(), &sealed.content);
+    let content = content.unwrap().try_into().unwrap();
+    let shown = here(slip.id).envelope(&content, sealed).unwrap();
+    assert_eq!((shown.sender, shown.files), (Sender::Us, 0));
+    assert_eq!(shown.to, [person("", "lee@example.com")]);
+    assert!(shown.first_words.starts_with("Hello Lee Min, your table"));
+    assert_eq!(wrote(&asked), (written_as(&handed.sealed), parts));
+}
+
+fn written_as(sealed: &Sealed) -> Writing {
+    Writing::Written {
+        envelope: sealed.envelope.clone(),
+        body: sealed.body.clone(),
+        size: sealed.size,
+    }
+}
+
+#[test]
+fn an_app_gets_no_letter_but_its_own_in_the_words_that_stand() {
+    let opens = || connected().opens;
+    let whole = asked_for(slipped(opens(), &booked()));
+    let with = |change: fn(&mut ToWrite)| {
+        let mut asked = whole.clone();
+        change(&mut asked);
+        wrote(&asked)
+    };
+    let not = |why| (Writing::NotWritten { why }, Vec::new());
+    let not_opened = || not(NotWritten::NotOpened);
+    assert_eq!(
+        with(|asked| asked.apps = vec!["example/spam".into()]),
+        not_opened()
+    );
+    assert_eq!(
+        with(|asked| asked.words.name = "Other".into()),
+        not_opened()
+    );
+    assert_eq!(
+        with(|asked| asked.address = "sales@example.org".into()),
+        not_opened()
+    );
+    let to_another = asked_for(slipped(public_of([1; KEY]), &booked()));
+    assert_eq!(wrote(&to_another), not_opened());
+
+    let filled = |change: fn(&mut Filling)| {
+        let mut filling = booked();
+        change(&mut filling);
+        wrote(&asked_for(slipped(opens(), &filling))).0
+    };
+    let nobody = filled(|filling| filling.to = "nobody".into());
+    assert_eq!(nobody, not(NotWritten::NoAddress).0);
+    let link = filled(|filling| filling.blanks[0].1 = "win at spam.example".into());
+    let left_out = filled(|filling| filling.blanks.truncate(1));
+    for how in [link, left_out] {
+        let is_not_filled = matches!(
+            how,
+            Writing::NotWritten {
+                why: NotWritten::NotFilled { .. }
+            }
+        );
+        assert!(is_not_filled, "{how:?}");
+    }
+}
+
+#[test]
+fn a_letter_sealed_before_its_app_got_another_name_is_written() {
+    let sealed_before = asked_for(slipped(connected().opens, &booked()));
+    let mut asked = sealed_before.clone();
+    asked.apps.push("example/tables".into());
+    let (how, parts) = wrote(&asked);
+    assert!(matches!(how, Writing::Written { .. }), "{how:?}");
+    assert_eq!((how, parts), wrote(&sealed_before));
+}
+
+#[test]
+fn nothing_is_written_where_no_letter_waits() {
+    let path = asked_path(4, &[1; 32]);
+    let asked = json!({ "does": "wrote", "path": path });
+    let nothing = json!({ "nothing": true });
+    let none = abi::encode(&None::<ToWrite>);
+    assert_eq!(asks(asked.clone(), none).words, nothing);
+    let another = Some(asked_for(slipped(connected().opens, &booked())));
+    assert_eq!(asks(asked, abi::encode(&another)).words, nothing);
 }
 
 #[test]
