@@ -141,3 +141,21 @@ fn what_keeps_the_code_is_asked_for_once_for_every_change_an_answer_names() {
     };
     assert_eq!(asks(2), asks(20));
 }
+
+#[test]
+fn what_a_task_was_opened_from_is_asked_without_waiting_for_its_steps() {
+    let mut cx = routed(false, "1111");
+    cx.host()
+        .handle_or_hold::<Asked<::task::Task>>(|query| match query {
+            Query::NewestSteps { .. } => None,
+            query => Some(answer(query, false)),
+        });
+    let ask = RowsAsk {
+        since: None,
+        after: None,
+        limit: 20,
+    };
+    ask_for_rows(&mut cx, 1, &ask);
+    let asks = reads_of(&cx, |query| matches!(query, Query::LinkStamps { .. }));
+    assert_eq!(asks, 1);
+}

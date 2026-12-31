@@ -313,17 +313,22 @@ pub(crate) async fn read_numbered(
     Ok(rows.map(|row| (row.id, Rc::new(row))).collect())
 }
 
+/// A task's links, each with the block it was written in. A link written in the block the task was
+/// opened in is one the task was opened from.
+pub(crate) async fn read_links(host: &Host, task: u32) -> Vec<(String, u64)> {
+    let stamps = host.query_all(|page| ::task_contract::ask::LinkStamps { task, page });
+    let stamps = stamps.await.unwrap_or_default().into_iter();
+    let written = stamps.filter_map(|(link, stamp)| Some((link, stamp?.height)));
+    written.collect()
+}
+
 async fn asking_message(
     host: &Host,
     chain: &str,
     task: &TaskRow,
+    links: Vec<(String, u64)>,
 ) -> Result<Option<(String, Message)>, Error> {
-    let stamps = host.query_all(|page| ::task_contract::ask::LinkStamps {
-        task: task.id,
-        page,
-    });
-    let opening = (stamps.await?.into_iter())
-        .filter(|(_, stamp)| stamp.is_some_and(|stamp| stamp.height == task.created.height));
+    let opening = (links.into_iter()).filter(|(_, height)| *height == task.created.height);
     for (link, _) in opening {
         if let Some(message) = message_at(host, chain, &link).await? {
             return Ok(Some((link, message)));
@@ -343,8 +348,12 @@ pub(crate) async fn read_asked(
     host: &Host,
     chain: &str,
     task: &TaskRow,
+    links: Vec<(String, u64)>,
 ) -> Option<(String, Message)> {
-    let read = asking_message(host, chain, task).await.ok().flatten();
+    let read = asking_message(host, chain, task, links)
+        .await
+        .ok()
+        .flatten();
     read.filter(|(_, message)| !message.deleted && !plain_text(&message.blocks).trim().is_empty())
 }
 

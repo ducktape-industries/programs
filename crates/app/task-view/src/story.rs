@@ -6,7 +6,7 @@ use messaging_trait::{Message, Principal, plain_text};
 use view::prelude::*;
 use view::renamed::Names;
 
-use crate::read::{read_asked, read_task, steps_down};
+use crate::read::{read_asked, read_links, read_task, steps_down};
 
 const STEPS_IN_A_PAGE: u64 = 100;
 const ASKED: &str = "asked";
@@ -68,17 +68,28 @@ pub(crate) async fn read(
         limit: wanted.limit.max(STEPS_IN_A_PAGE),
         ..wanted
     };
-    let ((steps, next), task) = futures::future::try_join(
+    // The links are asked beside the task: asked after it, they would be one more trip before the
+    // first rows.
+    let links = async {
+        match &asked_in_before {
+            None => read_links(&host, task).await,
+            Some(_) => Vec::new(),
+        }
+    };
+    let read = futures::future::try_join(
         steps_down(&host, &mut names, task, wanted),
         read_task(&host, task),
-    )
-    .await?;
+    );
+    let (links, read) = futures::future::join(links, read).await;
+    let ((steps, next), task) = read?;
     let owner = task.as_ref().and_then(|task| task.owner);
     let ends_here = next.is_none();
     let asked_in = match (&task, asked_in_before) {
         (Some(task), None) if ends_here => {
             let chain = chain.as_deref().unwrap_or_default();
-            read_asked(&host, chain, task).await.and_then(asked_in)
+            read_asked(&host, chain, task, links)
+                .await
+                .and_then(asked_in)
         }
         (_, before) => before,
     };
