@@ -82,6 +82,13 @@ fn draft_quotes(view: &Entity<Conversation>) -> Option<Quoting> {
 fn the_words_open_all_chosen_and_copy_takes_the_ones_chosen_then() {
     let (mut cx, view, _) = chosen_from();
     assert_eq!(cx.field_text(WORDS), Some(format!("{ASKED}\n{THANKS}")));
+    let Node::Field { options, .. } = cx.node(WORDS) else {
+        panic!("the words are in a field");
+    };
+    assert!(
+        options.caret_only,
+        "the host draws no box around words only read"
+    );
     view.read(|chat| {
         let field = chat.menu.as_ref().and_then(|menu| menu.words.as_ref());
         assert_eq!(

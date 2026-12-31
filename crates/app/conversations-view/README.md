@@ -1470,10 +1470,11 @@ Back still put it away.
 Select, among what can be done with a message held on a phone, puts its words in a sheet of their own
 (`src/ui/phone/select.rs`): a field that is only read, where the phone's own handles choose. It opens
 with all of them chosen, so the handles are there to be dragged, and Copy and Quote below take what is
-chosen then. The words are those Copy takes of the whole message (`text_of`), and they stay as they
-opened while the message is edited, since a change would lose what is being chosen. A message deleted
-meanwhile takes the sheet with it. The field grows to half the window and then scrolls inside itself,
-where a handle dragged to its edge brings the next words.
+chosen then. The field wears no ring of focus (`caret_only`): the words stand on the sheet, and the
+chosen ones show where the choosing is. They are the words Copy takes of the whole message
+(`text_of`), and they stay as they opened while the message is edited, since a change would lose what
+is being chosen. A message deleted meanwhile takes the sheet with it. The field grows to half the
+window and then scrolls inside itself, where a handle dragged to its edge brings the next words.
 
 It is offered on a message that says something, in an app that selects in such a field
 (`Hosted::selects_where_only_read`), and stands in the row of what is done with the message while it fits

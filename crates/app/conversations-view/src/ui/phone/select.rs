@@ -54,6 +54,7 @@ pub(super) fn sheet(
     let (_, tall) = chat.layout.window;
     let text = Textarea::new(WORDS, field, words::SELECT_TEXT)
         .read_only(true)
+        .caret_only()
         .w_full()
         .max_h(px(tall * MOST_OF_THE_WINDOW))
         .text_type(ladder.body);
