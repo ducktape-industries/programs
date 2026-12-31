@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-use abi::role::halo::{Content, Keep, KeptAs, Line, LineUse, Place, Reads, Step, Steps};
+use abi::role::halo::{Content, Keep, KeptAs, KeptFiles, Line, LineUse, Place, Reads, Step, Steps};
 use compute::workload::{Input, WORK, Workload};
 use compute::{Cache, Forge, Id, Offer, Source};
 
@@ -182,9 +182,22 @@ pub fn kept_at(keep: &str, path: &str) -> String {
     format!("{}/{path}", keep.trim_end_matches('/'))
 }
 
-pub fn says_unfetched(path: &str) -> bool {
-    path.split_once('/')
-        .is_some_and(|(folder, _)| folder == UNFETCHED)
+pub fn take_fetch_mark(kept: &mut KeptFiles) -> bool {
+    let mut marked = false;
+    let mut only_fetch = kept.outputs.is_empty();
+    kept.files.retain(|file| match file.path.split_once('/') {
+        Some((UNFETCHED, name)) => {
+            let empty = file.size == 0 && file.chunks.is_empty() && !file.exec;
+            only_fetch &= name == "source" && empty;
+            marked = true;
+            false
+        }
+        _ => {
+            only_fetch &= file.path == "log";
+            true
+        }
+    });
+    marked && only_fetch
 }
 
 pub fn output_at(path: &str) -> String {

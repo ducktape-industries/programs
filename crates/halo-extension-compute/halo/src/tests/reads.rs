@@ -36,7 +36,7 @@ fn a_command_reads_what_compute_answers_as_it_starts_and_computes_own_steps_noth
     assert_eq!(commands, [false, true, false]);
     assert_eq!(reads, &[Reads::Nothing, these, Reads::Nothing]);
     assert_eq!(node.asked_at, Some(9), "the block it was handed over at");
-    assert_eq!(node.landed, 1);
+    assert_eq!(node.landed.len(), 1);
 }
 
 #[test]

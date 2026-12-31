@@ -1,5 +1,5 @@
 //! One run compute handed this computer, started here as Steps or, left by an earlier load, found by its
-//! name: waited on, each phase a `note`, what it kept landed under its keep folder, its custody ended;
+//! name: waited on, each phase a `note`, then kept or queued again if a fetch failed across a load;
 //! stopped, keeping nothing, as compute's row asks once its call ended; then what is in use is said.
 use abi::role::halo::{
     self, FollowAsk, Phase, ProcessAsk, Reads, RunOutcome, Started, Stopped, Waited,
@@ -14,18 +14,27 @@ use program::{Ctx, Error, unexpected_reply};
 
 use crate::{RESTARTED, answered, cut, land, process, requeue, steps, submit, taken, takes, used};
 
+#[derive(Clone, Copy)]
+pub(crate) enum Pickup {
+    Started,
+    Adopted,
+    Unanswered,
+}
+
 struct Said {
     id: u64,
     assigned: u64,
     seq: u64,
+    pickup: Pickup,
 }
 
 impl Said {
-    fn of(row: &Call, seq: u64) -> Said {
+    fn of(row: &Call, seq: u64, pickup: Pickup) -> Said {
         Said {
             id: row.id,
             assigned: row.assigned,
             seq,
+            pickup,
         }
     }
 
@@ -42,6 +51,25 @@ impl Said {
         submit(ctx, &Op::Events(vec![event])).await?;
         self.seq += 1;
         Ok(())
+    }
+
+    async fn ended(self, ctx: &Ctx, kept: halo::KeptFiles, keep: &str) -> Result<(), Error> {
+        if !self.heard(ctx)? {
+            return Ok(());
+        }
+        let id = self.id;
+        let kept = match finish(kept, keep, self.pickup) {
+            Finish::Requeue => {
+                let why = "compute found the run after a reload but its source fetch failed before the command ran";
+                return requeue(ctx, id, why.into()).await;
+            }
+            Finish::Keep(kept) => kept,
+        };
+        let events = self.seq;
+        match land(ctx, &Op::KeptFiles { id, events, kept }).await {
+            Ok(_) => Ok(()),
+            Err(error) => self.refused(ctx, error.message).await,
+        }
     }
 
     async fn refused(mut self, ctx: &Ctx, why: String) -> Result<(), Error> {
@@ -67,23 +95,32 @@ pub fn line(run: &str, phase: Phase) -> String {
     }
 }
 
-pub fn kept_of(kept: halo::KeptFiles, keep: &str) -> KeptFiles {
-    let (unfetched, files): (Vec<_>, Vec<_>) =
-        (kept.files.into_iter()).partition(|file| steps::says_unfetched(&file.path));
+pub(crate) enum Finish {
+    Keep(KeptFiles),
+    Requeue,
+}
+
+pub(crate) fn finish(mut kept: halo::KeptFiles, keep: &str, pickup: Pickup) -> Finish {
+    let unfetched = steps::take_fetch_mark(&mut kept);
     let (outcome, line) = match kept.outcome {
-        RunOutcome::Failed if !unfetched.is_empty() => (
-            Outcome::Errored,
-            format!(
-                "its source did not come from forge, so its command never ran: {}",
-                kept.line
-            ),
-        ),
+        RunOutcome::Failed if unfetched => {
+            if let Pickup::Adopted = pickup {
+                return Finish::Requeue;
+            }
+            (
+                Outcome::Errored,
+                format!(
+                    "its source did not come from forge, so its command never ran: {}",
+                    kept.line
+                ),
+            )
+        }
         RunOutcome::Passed => (Outcome::Passed, kept.line),
         RunOutcome::Failed => (Outcome::Failed, kept.line),
         RunOutcome::Errored => (Outcome::Errored, kept.line),
         RunOutcome::Cancelled => (Outcome::Cancelled, kept.line),
     };
-    let files = files.into_iter().map(|file| KeptFile {
+    let files = kept.files.into_iter().map(|file| KeptFile {
         path: steps::kept_at(keep, &file.path),
         size: file.size,
         chunks: file.chunks,
@@ -94,17 +131,17 @@ pub fn kept_of(kept: halo::KeptFiles, keep: &str) -> KeptFiles {
         blob: output.blob,
         size: output.size,
     });
-    KeptFiles {
+    Finish::Keep(KeptFiles {
         outcome,
         exit_code: kept.exit_code,
         line,
         tail: kept.tail,
         files: files.collect(),
         outputs: outputs.collect(),
-    }
+    })
 }
 
-pub fn put_here(kept: &KeptFiles) -> Vec<program::BlobId> {
+pub fn put_here(kept: &halo::KeptFiles) -> Vec<program::BlobId> {
     let chunks = (kept.files.iter()).flat_map(|file| file.chunks.iter().copied());
     let outputs = kept.outputs.iter().map(|output| output.blob);
     let put: std::collections::BTreeSet<program::BlobId> = chunks.chain(outputs).collect();
@@ -161,7 +198,7 @@ async fn adopt(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<(), Error> 
     let at = halo_queue::placed_stream_at(ctx, row.id)?;
     let held = process(ctx, &ProcessAsk::Held { name: named(&row) }).await;
     match left(held, at.moved > row.assigned) {
-        Left::Held(command) => resumed(ctx, row, command, at.next).await,
+        Left::Held(command) => resumed(ctx, row, command, at.next, Pickup::Adopted).await,
         Left::Unstarted => run(ctx, row, offer).await,
         Left::Lost(why) => requeue(ctx, row.id, why).await,
     }
@@ -171,13 +208,19 @@ async fn refused(ctx: &Ctx, row: Call, why: String) -> Result<(), Error> {
     let at = halo_queue::placed_stream_at(ctx, row.id)?;
     let held = process(ctx, &ProcessAsk::Held { name: named(&row) }).await;
     match left(held, at.moved > row.assigned) {
-        Left::Held(command) => resumed(ctx, row, command, at.next).await,
+        Left::Held(command) => resumed(ctx, row, command, at.next, Pickup::Unanswered).await,
         Left::Unstarted | Left::Lost(_) => cut(ctx, row, why).await,
     }
 }
 
-async fn resumed(ctx: &Ctx, row: Call, command: u64, seq: u64) -> Result<(), Error> {
-    let said = Said::of(&row, seq);
+async fn resumed(
+    ctx: &Ctx,
+    row: Call,
+    command: u64,
+    seq: u64,
+    pickup: Pickup,
+) -> Result<(), Error> {
+    let said = Said::of(&row, seq, pickup);
     match abi::decode::<Run>(&row.ask) {
         Ok(run) => waited(ctx, said, command, &run).await,
         Err(fault) => {
@@ -188,7 +231,7 @@ async fn resumed(ctx: &Ctx, row: Call, command: u64, seq: u64) -> Result<(), Err
 }
 
 async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<(), Error> {
-    let mut said = Said::of(&row, 0);
+    let mut said = Said::of(&row, 0, Pickup::Started);
     if !said.heard(ctx)? {
         return Ok(());
     }
@@ -258,7 +301,7 @@ async fn stopped(ctx: &Ctx, command: u64) -> Result<(), Error> {
         match process::<Waited>(ctx, &next(command)).await {
             Ok(Waited::Beat | Waited::Logged { .. } | Waited::Phase(_)) => continue,
             Ok(Waited::KeptFiles(kept)) => {
-                return taken(ctx, put_here(&kept_of(kept, ""))).await;
+                return taken(ctx, put_here(&kept)).await;
             }
             Ok(_) | Err(_) => return Ok(()),
         }
@@ -313,23 +356,13 @@ fn next(command: u64) -> ProcessAsk {
 async fn waited(ctx: &Ctx, mut said: Said, command: u64, run: &Run) -> Result<(), Error> {
     let id = said.id;
     loop {
-        let answer = process::<Waited>(ctx, &next(command)).await;
-        let heard = said.heard(ctx)?;
-        match answer {
+        match process::<Waited>(ctx, &next(command)).await {
             Ok(Waited::KeptFiles(kept)) => {
-                let kept = kept_of(kept, &run.keep);
                 let put = put_here(&kept);
-                if !heard {
-                    return taken(ctx, put).await;
-                }
-                let events = said.seq;
-                let landed = land(ctx, &Op::KeptFiles { id, events, kept }).await;
-                if let Err(error) = landed {
-                    said.refused(ctx, error.message).await?;
-                }
-                return taken(ctx, put).await;
+                let ended = said.ended(ctx, kept, &run.keep).await;
+                return ended.and(taken(ctx, put).await);
             }
-            _ if !heard => return stopped(ctx, command).await,
+            _ if !said.heard(ctx)? => return stopped(ctx, command).await,
             Ok(Waited::Beat | Waited::Logged { .. }) => continue,
             Ok(Waited::Phase(phase)) => {
                 let note = Note {

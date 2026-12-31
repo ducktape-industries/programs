@@ -13,15 +13,25 @@ use program::{BlobId, Called, Error, MockHost, code};
 use serde_json::json;
 use store::{Map, Set};
 
-use crate::ran::{Left, STOPS_FOLLOWED, kept_of, left, line, put_here, stops, stops_followed};
+use crate::ran::{
+    Finish, Left, Pickup, STOPS_FOLLOWED, finish, left, line, put_here, stops, stops_followed,
+};
 use crate::steps::{self, GIT_LINE, LENT, output_at};
 use crate::{ComputeHalo, RESTARTED};
 
+mod fetch;
 mod placed;
 mod reads;
 mod sources;
 mod times;
 mod used;
+
+fn kept_of(kept: halo::KeptFiles, keep: &str) -> compute::KeptFiles {
+    let Finish::Keep(kept) = finish(kept, keep, Pickup::Started) else {
+        panic!("a run started here is not queued again");
+    };
+    kept
+}
 
 #[test]
 fn a_kept_run_reads_in_the_chains_words_each_file_executable_as_the_run_left_it() {
@@ -132,7 +142,7 @@ fn what_a_node_put_for_a_run_is_every_kept_chunk_and_output_once() {
         }],
         unpacked: Vec::new(),
     };
-    assert_eq!(put_here(&kept_of(kept, "/shared/x")), [log, shared, output]);
+    assert_eq!(put_here(&kept), [log, shared, output]);
 }
 
 #[test]
@@ -457,7 +467,8 @@ struct Node {
     held: Rc<Cell<bool>>,
     waited: usize,
     stopped: usize,
-    landed: usize,
+    landed: Vec<Op>,
+    assigned: Call,
     said: Vec<Op>,
     taken: Vec<BlobId>,
     handed: Option<Call>,
@@ -485,7 +496,8 @@ impl Node {
             held: Rc::new(Cell::new(true)),
             waited: 0,
             stopped: 0,
-            landed: 0,
+            landed: Vec::new(),
+            assigned: call(),
             said: Vec::new(),
             taken: Vec::new(),
             handed: None,
@@ -582,7 +594,9 @@ impl Node {
                 })))
             }
             halo::LAND => {
-                self.landed += 1;
+                let (to, op): (String, Vec<u8>) = abi::decode(&call.payload).unwrap();
+                assert_eq!(to, compute::PROGRAM);
+                self.landed.push(abi::decode(&op).unwrap());
                 match self.refuses {
                     Some(why) => Err(Error::new(code::INVALID_INPUT, why)),
                     None => Ok(Vec::new()),
@@ -592,6 +606,10 @@ impl Node {
                 let (to, op): (String, Vec<u8>) = abi::decode(&call.payload).unwrap();
                 if to == compute::PROGRAM {
                     self.said.push(abi::decode(&op).unwrap());
+                    if let (Some(why), Some(Op::Requeue { .. })) = (self.refuses, self.said.last())
+                    {
+                        return Err(Error::new(code::INVALID_INPUT, why));
+                    }
                     return Ok(Vec::new());
                 }
                 let blob::contract::Op::Taken { blobs } = abi::decode(&op).unwrap() else {
@@ -629,6 +647,7 @@ impl Node {
     fn hears(&mut self, event: &halo::Event) -> Result<(), Error> {
         let host = MockHost::default();
         let held = self.held.clone();
+        let assigned = self.assigned.clone();
         let handed = self.handed.clone();
         let used = self.row.clone();
         let rows = Box::new(move |_, asked: &[u8]| {
@@ -643,7 +662,7 @@ impl Node {
                 }),
                 (true, key) if key == CALLS.key(&4u64) => Some(halo::Row {
                     key,
-                    value: abi::encode(&(call(), 1u64)),
+                    value: abi::encode(&(&assigned, 1u64)),
                 }),
                 (_, key) if key == compute::USES.key(&NODE.to_vec()) => {
                     used.as_ref().map(|used| halo::Row {
@@ -663,7 +682,11 @@ impl Node {
         host.borrow_mut()
             .siblings
             .insert(compute::PROGRAM.into(), rows);
-        let env = || MockHost::env(compute::PROGRAM);
+        let env = || {
+            let mut env = MockHost::env(compute::PROGRAM);
+            env.roles = MockHost::roles_with(forge_trait::NAME, FORGE);
+            env
+        };
         let mut step = start::<ComputeHalo>(host.exec(env()), &abi::encode(event));
         let mut calls = Vec::new();
         loop {
@@ -711,7 +734,7 @@ fn a_run_cancelled_while_its_node_waits_on_it_is_stopped_and_says_and_keeps_noth
     node.adopts().unwrap();
     assert_eq!(node.stopped, 1);
     assert_eq!(node.said.len(), 1, "what it said before the end");
-    assert_eq!(node.landed, 0);
+    assert_eq!(node.landed.len(), 0);
     assert_eq!(node.taken, [BlobId::Sha256([5; 32])]);
 }
 
@@ -738,7 +761,7 @@ fn a_run_cancelled_while_its_node_was_away_is_stopped_when_the_node_hears_the_ro
     node.is_asked_to_stop().unwrap();
     assert_eq!(node.stopped, 1);
     assert!(node.said.is_empty());
-    assert_eq!(node.landed, 1, "it tells compute the run is stopped");
+    assert_eq!(node.landed.len(), 1, "it tells compute the run is stopped");
     assert_eq!(node.taken, [BlobId::Sha256([5; 32])]);
 }
 
@@ -761,7 +784,7 @@ fn a_run_that_is_over_leaves_word_of_the_disk_and_one_its_halo_counts_none_for_l
     let mut node = Node::running(vec![kept()]);
     node.disk_free = Some(9_000);
     node.adopts().unwrap();
-    assert_eq!(node.landed, 1);
+    assert_eq!(node.landed.len(), 1);
     assert_eq!(node.said, [Op::DiskFree { free: 9_000 }]);
     let mut full = Node::running(vec![kept()]);
     full.refuses = Some("files takes no such path");
