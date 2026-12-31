@@ -642,7 +642,8 @@ app that refuses the former name too is held old only where it is older than tha
   `sensor`), a search field above every choice, each word typed narrowing them; ↑ ↓ walk them,
   Enter picks, Escape or a press outside closes. The list opens in its control's place; `out_from(corner,
   wide)` stands it clear of one it may not cover, over or under that. A choice that is an account wears its
-  `face`. `design::picker_with(control, list)` draws the two,
+  `face`. A choice's `caption` takes what its name leaves of the row and is cut first: the name gives
+  way to it only past two thirds of the row. `design::picker_with(control, list)` draws the two,
   so that a list that goes leaves the keys to its control, or to what a press outside gave them to:
   write no focus call for it. Where Escape gives the keys back to something else, like the words the
   choice is made over, that is the list's `on_escape`. Where Tab goes on to what the view says comes next,

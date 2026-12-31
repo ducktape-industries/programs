@@ -14,6 +14,8 @@ struct Form {
     picked: usize,
     /// How many people a network found, where it is one that looks for them.
     found: Option<usize>,
+    /// What stands beside each fixed choice's name.
+    caption: Option<String>,
     #[serde(skip)]
     scroll: UniformListScrollHandle,
 }
@@ -54,9 +56,11 @@ impl Form {
                 (view.picked, view.is_open) = (at, false);
                 cx.notify();
             });
-            list.choice(picker_choice(name, name, move |window, app| {
-                pick(&(), window, app)
-            }))
+            let choice = picker_choice(name, name, move |window, app| pick(&(), window, app));
+            list.choice(match &self.caption {
+                Some(caption) => choice.caption(caption.clone()),
+                None => choice,
+            })
         }))
     }
 }
@@ -120,6 +124,28 @@ fn a_press_outside_an_open_list_keeps_the_keys_where_it_puts_them() {
         assert!(cx.find("who-search").is_none(), "{:?}", cx.texts());
         assert_eq!(keys_on(&cx), Some(pressed));
     }
+}
+
+#[test]
+fn a_caption_takes_only_what_its_choices_name_leaves() {
+    let mut cx = TestAppContext::new();
+    let form = cx.open::<Form>();
+    cx.update(&form, |form, _, cx| {
+        form.caption = Some("●●○○○".into());
+        cx.notify();
+    });
+    cx.simulate_click("who");
+    cx.simulate_bounds("anchor", (24., 120.), (220., 28.));
+    cx.run_until_parked();
+    let [.., name, caption] = cx.node("Ada").children() else {
+        panic!("a choice draws its name and its caption");
+    };
+    let look = |node: &Node| cx.styles()[node.style().expect("styled")].clone();
+    assert_eq!(
+        look(name).max_size.width,
+        Some(gpui::relative(2. / 3.).into())
+    );
+    assert_eq!(look(caption).min_size.width, Some(gpui::px(0.).into()));
 }
 
 #[test]

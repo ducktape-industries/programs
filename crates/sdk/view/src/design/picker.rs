@@ -5,6 +5,8 @@
 use std::ops::Range;
 use std::rc::Rc;
 
+use gpui::relative;
+
 use super::{Ladder, composite, focus_shown, icon, rem, sentence, space};
 use crate::host::Error;
 use crate::prelude::*;
@@ -18,7 +20,8 @@ use crate::{
 const SHOWN_ROWS: usize = 12;
 /// A phone's keyboard is up for as long as a list is: its search takes the keys as it opens.
 const ROWS_OVER_A_KEYBOARD: usize = 6;
-const CAPTION_ROOM: Rems = rem(96.);
+/// The most of its row a choice's name keeps where a caption stands beside it.
+const NAME_MOST: f32 = 2. / 3.;
 const OFF_ITS_CONTROL: Rems = rem(6.);
 const FRAME_LINES: Rems = rem(3.);
 const SEARCHING: Words = crate::sentences::searching;
@@ -191,7 +194,7 @@ impl PickerChoice {
         let caption = self.caption.clone().map(|caption| {
             div()
                 .flex_1()
-                .min_w(CAPTION_ROOM)
+                .min_w_0()
                 .truncate()
                 .text_right()
                 .text_type(ladder.secondary)
@@ -199,7 +202,7 @@ impl PickerChoice {
                 .child(caption)
         });
         let words = match caption {
-            Some(_) => div().flex_initial().min_w_0(),
+            Some(_) => div().flex_initial().min_w_0().max_w(relative(NAME_MOST)),
             None => div().flex_1().min_w_0(),
         };
         let words = super::one_line(words, &ladder)
