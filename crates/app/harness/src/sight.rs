@@ -201,14 +201,14 @@ impl Seen<'_> {
                 continue;
             };
             let grown = crate::replies::block_text(self.sight.ctx, self.thread, block)?;
-            if !self.sees_forming(name, &[input.as_str(), &grown].concat()) {
+            if !self.sees_where_it_posts(name, &[input.as_str(), &grown].concat()) {
                 return Ok(false);
             }
         }
         self.sees_now()
     }
 
-    fn sees_forming(&self, tool: &str, input: &str) -> bool {
+    fn sees_where_it_posts(&self, tool: &str, input: &str) -> bool {
         if post_input::posts(tool) {
             return match PostInput::of(input).destination() {
                 Destination::At(at) => self.sees(&at.resource),
@@ -222,7 +222,7 @@ impl Seen<'_> {
         let Ok(held) = serde_json::from_str(input) else {
             return false;
         };
-        calls_of(&held).all(|(tool, input)| self.sees_forming(tool, &input.to_string()))
+        calls_of(&held).all(|(tool, input)| self.sees_where_it_posts(tool, &input.to_string()))
     }
 
     pub(crate) fn frame(&self, frame: Frame) -> Result<Frame, Error> {
@@ -421,6 +421,11 @@ impl Seen<'_> {
     }
 
     fn said(&self, said: Vec<Said>, is_seen: bool) -> Vec<Said> {
+        let words_are_seen = is_seen
+            && said.iter().all(|said| match said {
+                Said::ToolUse { name, input, .. } => self.sees_where_it_posts(name, input),
+                _ => true,
+            });
         let mut told: Vec<Said> = Vec::new();
         for said in said {
             told.push(match said {
@@ -429,12 +434,13 @@ impl Seen<'_> {
                     id,
                     name,
                 },
-                said if is_seen => said,
+                said if words_are_seen => said,
                 Said::Text(_) | Said::Cited { .. } => match told.last() {
                     Some(Said::Text(_)) => continue,
                     _ => Said::Text(SAID_PRIVATELY.to_owned()),
                 },
                 Said::Thinking { .. } | Said::RedactedThinking(_) => continue,
+                said if is_seen => said,
                 Said::ServerToolUse { id, name, .. } => Said::ServerToolUse {
                     id,
                     name,

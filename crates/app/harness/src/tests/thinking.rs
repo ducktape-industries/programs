@@ -12,7 +12,8 @@ fn the_thinking_level_the_configuration_names_reaches_the_model_and_its_thinking
     let thread = world.opened("m1", "think about it", Some(WINDOW));
     let (request, _) = open_request(chain);
     let sent = provider_body(chain, &request);
-    assert_eq!(sent["thinking"], json!({ "type": "adaptive" }));
+    let thinking = json!({ "type": "adaptive", "display": "summarized" });
+    assert_eq!(sent["thinking"], thinking);
     assert_eq!(sent["output_config"], json!({ "effort": "high" }));
     chain.at(3, 0);
     model_says(

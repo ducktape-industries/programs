@@ -45,7 +45,7 @@ fn front_now() -> [Value; 4] {
     [
         json!(NEXT),
         json!(2048),
-        json!({ "type": "adaptive" }),
+        json!({ "type": "adaptive", "display": "summarized" }),
         Value::Null,
     ]
 }

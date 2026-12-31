@@ -323,8 +323,9 @@ manager narrows that with the change `answers` of identity's `SetAccount`: to on
   as its adapter's name, and many older files say it. With none, the agent takes no turn and `Agent`
   answers `Configured::Unprovided`.
 - `thinking` (`off`, `low`, `medium`, `high`, `xhigh` or `max`; default none, the model's own): the
-  reasoning effort. Its provider's adapter puts the word in the provider's own: Anthropic is
-  sent `off` as thinking disabled and a level as adaptive thinking at that effort. An older or smaller model may take no level, as Claude Haiku 4.5 does
+  reasoning effort. Its provider's adapter puts the word in the provider's own, and asks for the
+  thinking in words where the provider has them; a model that thinks unasked, as Claude's do from version 5
+  on, thinks at `off` too. An older or smaller model may take no level, as Claude Haiku 4.5 does
   not: its provider then refuses every ask. `ChangeModel` tries it on one conversation first, and
   a refused change leaves that one as it was; set it in the file once that held.
 - `compact_at` (tokens, at least 1; default none): once a conversation's measured context
@@ -2963,9 +2964,9 @@ that took over or to the agent's current one, and `call-made-in/` keeps there wh
 its conversation ever worked for. A conversation opened bound to a private place, or kept outside harness at
 one, works for it alone. One no place was given has none of its own, though its row names the first it heard
 at. Four things are judged by themselves, whatever work they are in: each message heard, by the place it was
-said in; a post, by the place it goes to; words from another conversation of the agent (`Handed`, the
-handoff of `open_work`, the topic of `WorkClosed`), by that conversation; and a booked run with what it did,
-by the conversation it was booked in. A run booked in none is read by its agent alone. So words the agent
+said in; a post, by the place it goes to, and with it what its turn said and thought beside it; words from
+another conversation of the agent (`Handed`, the handoff of `open_work`, the topic of `WorkClosed`), by that
+conversation; and a booked run with what it did, by the conversation it was booked in. A run booked in none is read by its agent alone. So words the agent
 chose to hand to the conversation of a public task are hidden there, and the work done for them is not. What
 a conversation was not told, as it was closed or the call was reported lost, it keeps as words alone in a
 `Body::Notice`. That is judged as it is read, by the work it stands among and by what its words name

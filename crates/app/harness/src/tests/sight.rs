@@ -3,6 +3,7 @@
 //! draws an agent's work from.
 use super::conversations::{in_room, room, thread_at};
 use super::gists::{kept, turn, uses};
+use super::kept::done;
 use super::service_tools::{as_compute, computed, filled, passed};
 use super::*;
 use std::collections::BTreeSet;
@@ -930,6 +931,63 @@ fn private_words_handed_on_or_posted_from_public_work_are_seen_by_their_own_peop
         !read.contains("reply_to"),
         "a post told without its words names no more than its agent wrote"
     );
+}
+
+fn thoughts(world: &World, reader: &[u8], thread: u64) -> Vec<String> {
+    let frames = Query::Frames {
+        thread,
+        page: PageRequest::every(),
+    };
+    let Reply::Frames(read) = asked_as(world, reader, &frames) else {
+        panic!("Frames answers frames")
+    };
+    let said = read.items.into_iter().flat_map(|frame| match frame.body {
+        Body::Turn { said, .. } => said,
+        _ => Vec::new(),
+    });
+    said.filter_map(|said| match said {
+        Said::Thinking { text, .. } => Some(text),
+        _ => None,
+    })
+    .collect()
+}
+
+#[test]
+fn a_thought_is_read_by_who_reads_the_work_it_is_of_and_the_place_its_turn_posts_to() {
+    let world = world();
+    let chain = &world.chain;
+    let room = alone(&world);
+    let thread = world.opened("m1", "When is the release?", Some(WINDOW));
+    chain.at(3, 0);
+    done(chain);
+    let thinks = |thought: &str, then: Vec<Said>| {
+        let thought = Said::Thinking {
+            text: thought.into(),
+            signature: "sealed".into(),
+        };
+        turn([vec![thought], then].concat())
+    };
+    let posts = |at: &str, text: &str| {
+        let post = json!({ "at": room_at(at), "text": text });
+        uses("said", "post", post)
+    };
+    const OPEN: &str = "The notes are nearly done.";
+    let asked_in_public = vec![
+        heard(&world, "general", "And the notes?"),
+        thinks(OPEN, vec![posts("general", "Tomorrow.")]),
+        thinks(THOUGHT, vec![Said::Text(NOTE.into()), posts(&room, ANSWER)]),
+    ];
+    let asked_in_private = vec![
+        heard(&world, &room, ASK),
+        thinks(THOUGHT, vec![Said::Text(ANSWER.into())]),
+    ];
+    for (height, bodies) in (10..).zip([asked_in_public, asked_in_private]) {
+        chain.at(height, height * 1_000);
+        kept(chain, thread, bodies);
+    }
+    assert_eq!(thoughts(&world, BO, thread), [OPEN]);
+    assert_eq!(thoughts(&world, ADA, thread), [OPEN, THOUGHT, THOUGHT]);
+    assert_eq!(words_in(&read_by(&world, BO, thread)), [""; 0]);
 }
 
 #[test]

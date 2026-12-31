@@ -455,7 +455,7 @@ fn a_turn_goes_out_as_harness_writes_it_today() {
     let expected = json!({
         "model": MODEL,
         "max_tokens": 1024,
-        "thinking": { "type": "adaptive" },
+        "thinking": { "type": "adaptive", "display": "summarized" },
         "output_config": { "effort": "high" },
         "tools": [{
             "name": "files_read",
@@ -859,6 +859,10 @@ fn a_turn_after_this_providers_compaction_asks_under_the_compaction_beta() {
     );
 }
 
+fn in_words() -> Value {
+    json!({ "type": "adaptive", "display": "summarized" })
+}
+
 #[test]
 fn each_thinking_level_goes_out_as_anthropics_effort_of_that_name() {
     for (level, effort) in [
@@ -871,19 +875,38 @@ fn each_thinking_level_goes_out_as_anthropics_effort_of_that_name() {
         let mut thinks = request(vec![user()]);
         thinks.thinking = Some(level);
         let body = anthropic::body(&thinks, Ask::Turn);
-        assert_eq!(body["thinking"], json!({ "type": "adaptive" }));
+        assert_eq!(body["thinking"], in_words());
         assert_eq!(body["output_config"], json!({ "effort": effort }));
         assert_eq!(json!(level), effort);
     }
 }
 
 #[test]
-fn thinking_off_asks_no_thinking_at_all() {
-    let mut off = request(vec![user()]);
-    off.thinking = Some(Thinking::Off);
-    let body = anthropic::body(&off, Ask::Turn);
-    assert!(body.get("thinking").is_none(), "{body}");
-    assert!(body.get("output_config").is_none(), "{body}");
+fn a_model_told_no_level_is_asked_for_its_thinking_in_words_only_where_it_thinks_unasked() {
+    for (model, thinks) in [
+        ("claude-opus-5-6", true),
+        ("claude-sonnet-5", true),
+        ("claude-sonnet-5-20260630", true),
+        ("claude-haiku-5-5", true),
+        ("claude-fable-5-2", true),
+        ("claude-opus-4-8", false),
+        ("claude-sonnet-4-6", false),
+        ("claude-haiku-4-5-20251001", false),
+        ("claude-mythos-preview", false),
+        ("claude-test", false),
+    ] {
+        for level in [None, Some(Thinking::Off)] {
+            let mut asked = request(vec![user()]);
+            asked.model = model.into();
+            asked.thinking = level;
+            for ask in [Ask::Turn, Ask::Summary] {
+                let body = anthropic::body(&asked, ask);
+                let expected = thinks.then(in_words);
+                assert_eq!(body.get("thinking"), expected.as_ref(), "{model}");
+                assert_eq!(body.get("output_config"), None, "{model}");
+            }
+        }
+    }
 }
 
 #[test]

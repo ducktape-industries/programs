@@ -95,7 +95,7 @@ fn carries_a_compaction(request: &Request) -> bool {
     })
 }
 
-pub fn takes_tool_changes(model: &str) -> bool {
+fn release(model: &str) -> Option<(String, Vec<u64>)> {
     let families = ["Opus", "Fable", "Mythos", "Sonnet", "Haiku"];
     let named = Naming {
         prefix: "claude".to_owned(),
@@ -103,15 +103,24 @@ pub fn takes_tool_changes(model: &str) -> bool {
         family_last: false,
         dated: true,
     };
-    let Some((family, version)) = naming::release(&named, model) else {
+    let (family, version) = naming::release(&named, model)?;
+    Some((family.to_owned(), version))
+}
+
+pub fn takes_tool_changes(model: &str) -> bool {
+    let Some((family, version)) = release(model) else {
         return false;
     };
-    let first: &[u64] = match family {
+    let first: &[u64] = match family.as_str() {
         "Fable" | "Mythos" => &[5],
         "Opus" => &[4, 8],
         _ => &[5, 5],
     };
     version.as_slice() >= first
+}
+
+pub fn thinks_unasked(model: &str) -> bool {
+    release(model).is_some_and(|(_, version)| version[0] >= 5)
 }
 
 fn tells_tool_changes(request: &Request) -> bool {
@@ -151,17 +160,24 @@ fn server_definition(tool: &ServerTool) -> Option<Value> {
     Some(json!({ "type": kind, "name": tool.word() }))
 }
 
-fn thought(body: &mut Map<String, Value>, thinking: Thinking) {
-    let effort = match thinking {
-        Thinking::Off => return,
-        Thinking::Low => "low",
-        Thinking::Medium => "medium",
-        Thinking::High => "high",
-        Thinking::Xhigh => "xhigh",
-        Thinking::Max => "max",
+fn thought(body: &mut Map<String, Value>, request: &Request) {
+    let effort = match request.thinking {
+        None | Some(Thinking::Off) => None,
+        Some(Thinking::Low) => Some("low"),
+        Some(Thinking::Medium) => Some("medium"),
+        Some(Thinking::High) => Some("high"),
+        Some(Thinking::Xhigh) => Some("xhigh"),
+        Some(Thinking::Max) => Some("max"),
     };
-    body.insert("thinking".into(), json!({ "type": "adaptive" }));
-    body.insert("output_config".into(), json!({ "effort": effort }));
+    let will_think = effort.is_some() || thinks_unasked(&request.model);
+    if !will_think {
+        return;
+    }
+    let thinking = json!({ "type": "adaptive", "display": "summarized" });
+    body.insert("thinking".into(), thinking);
+    if let Some(effort) = effort {
+        body.insert("output_config".into(), json!({ "effort": effort }));
+    }
 }
 
 fn definition(tool: &Tool) -> Value {
@@ -202,9 +218,7 @@ pub fn body(request: &Request, ask: Ask) -> Value {
     let mut body = Map::new();
     body.insert("model".into(), json!(request.model));
     body.insert("max_tokens".into(), json!(request.max_tokens));
-    if let Some(thinking) = request.thinking {
-        thought(&mut body, thinking);
-    }
+    thought(&mut body, request);
     body.insert("tools".into(), Value::Array(tools));
     let mut system: Vec<Value> = request
         .system

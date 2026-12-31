@@ -22,6 +22,18 @@ A login's requests open with the line that names the program it was given to (`w
 a key's never do, whichever the prompt opened with. Its usage, and whose it is, are asked at two addresses
 of the same server that take a login alone.
 
+## Thinking
+
+A thinking level goes out as adaptive thinking at that effort. Unless a request says otherwise, a newer model
+sends each of its thoughts sealed and empty, so every request that has a model think asks for the thinking in
+words (`display: "summarized"`): a summary Anthropic writes of it, billed no differently and changing neither
+the thinking nor what the prompt cache holds. The words of a thought begin only once the model is done with
+it, and now and then one has none.
+
+Every Claude from version 5 on thinks without being asked to (`wire::thinks_unasked`). So with no level, and
+at `off`, those are asked for the words alone, with no effort named, and think just as they would have. To an
+older one the same field would start thinking, or be refused, so it gets none.
+
 ## Tools
 
 A model is told of a change to its tools right after the message it came with (a `system` message of
