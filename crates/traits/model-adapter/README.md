@@ -15,9 +15,20 @@ to read. It does read each conversation it is asked about and writes what its mo
 network's owners turn one on.
 
 Beside the questions stand what most adapters share, each written once: server-sent events cut anywhere
-(`events`), a summary asked as one more turn (`summary`), a provider's limits read by their length (`usage`),
-one list of tools for a model that takes no change to it (`tools`), and how models are shown by family and
-release (`naming`). `program!` makes an `Adapter` a whole program.
+(`events`), the end of an answer whose model has lost its place in a tool call (`input`), a summary asked as
+one more turn (`summary`), a provider's limits read by their length (`usage`), one list of tools for a model
+that takes no change to it (`tools`), and how models are shown by family and release (`naming`). `program!`
+makes an `Adapter` a whole program.
+
+## A model that has lost its place (`input`)
+
+A provider that holds a tool call's input to JSON lets a model that wrote a key wrong go on with a colon or
+with blanks alone, and a model that takes to blanks writes them until the provider cuts the answer, a quarter
+of an hour later at OpenAI. Nothing that comes on the way can become a call. So `events` ends such an answer
+as `dropped` at the 1,000th blank in a row outside a JSON string, and harness asks again as after any answer
+that broke off. No clock is read, so an answer that only takes long goes on. A model that writes an input as
+it should puts no blank or one between two parts, and one that lays it out in lines as many as the part is
+deep. Blanks inside a string are what the model means to say, and are not counted.
 
 ## The lane rule (`fit`)
 

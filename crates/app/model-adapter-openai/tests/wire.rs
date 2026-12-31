@@ -5,7 +5,9 @@ use model_adapter_openai::ModelAdapterOpenai as OpenAi;
 use model_adapter_openai::wire::{self as codex, Fold};
 use model_adapter_trait::events::Fold as _;
 use model_adapter_trait::summary::{Metered, Summing};
-use model_adapter_trait::{Account, Adapter, Answer, Ask, Call, Method, Path, Said, Told, Window};
+use model_adapter_trait::{
+    Account, Adapter, Answer, Ask, Call, Method, Path, Piece, Said, Told, Window,
+};
 use model_wire::{
     Block, Class, Event, Lane, Message, PDF, Reply, Request, Shown, Stop, SummaryEvent, Target,
     Thinking, Tool, Usage, UserBlock,
@@ -82,6 +84,49 @@ fn text(text: &str) -> Block {
         text: text.into(),
         citations: Vec::new(),
     }
+}
+
+fn heard(events: &[Value]) -> Vec<Vec<Event>> {
+    let mut state = Vec::new();
+    let pieces = events.iter().map(|event| {
+        let heard = OpenAi::hear(Piece {
+            ask: Ask::Turn,
+            model: MODEL.into(),
+            state: std::mem::take(&mut state),
+            bytes: format!("data: {event}\n\n").into_bytes(),
+            last: false,
+        });
+        state = heard.state;
+        let said = heard.said.iter();
+        said.map(|said| serde_json::from_slice(said).unwrap())
+            .collect()
+    });
+    pieces.collect()
+}
+
+#[test]
+fn a_call_that_goes_on_in_blanks_after_a_key_ends_dropped_and_nothing_after_it_is_heard() {
+    let opened = json!({
+        "type": "function_call", "id": "fc_1", "call_id": "call_1", "name": "forge_commit",
+        "arguments": "", "status": "in_progress",
+    });
+    let delta = |text: &str| json!({ "type": "response.function_call_arguments.delta", "output_index": 0, "item_id": "fc_1", "delta": text });
+    let wrong_key = delta("{\"edits\":[{\"replace\":\"open: false\",\"open: false))]\"");
+    let blanks = delta(&" \n\t\t".repeat(100));
+    let mut stream = vec![
+        created(),
+        json!({ "type": "response.output_item.added", "output_index": 0, "item": opened }),
+        wrong_key,
+    ];
+    stream.extend(vec![blanks; 5]);
+    stream.push(completed(json!([call_item("{}")]), usage(1000, 800, 5)));
+    let said = heard(&stream);
+    assert!(said[3..5].iter().flatten().all(|event| !event.ends()));
+    let [Event::Failed(failure)] = said[5].as_slice() else {
+        panic!("one failure, not {:?}", said[5]);
+    };
+    assert_eq!(failure.class, Class::Dropped);
+    assert!(said[6..].iter().all(Vec::is_empty));
 }
 
 #[test]

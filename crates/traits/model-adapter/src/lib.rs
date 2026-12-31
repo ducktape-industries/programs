@@ -5,6 +5,7 @@
 mod about;
 pub mod events;
 pub mod fit;
+mod input;
 pub mod summary;
 pub mod tools;
 pub mod usage;

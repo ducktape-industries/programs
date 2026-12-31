@@ -429,24 +429,25 @@ impl Failure {
     }
 }
 
-// why a call failed: the stream broke or ended early, or a summary called a tool in place of its
-// words (`dropped`), the provider refused or failed it (`provider`), it was busy (`overloaded`),
-// its answer could not be read (`wire`), the prompt does not fit the model's window (`overflow`),
-// the model refused its images (`pictures`), the account is out of its limit until `reset`, in
-// seconds since the epoch (`limited`), the limit named in `limit` as its provider names it, or the
-// words asked were turned down (`refused`): the
-// provider names them as what it refuses, or the model finished with nothing of what was asked for,
-// so the same words asked again are answered the same
+/// Why a call failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Class {
+    /// The answer broke off, its model lost its place in a tool call, or a summary called a tool.
     Dropped,
+    /// The provider refused or failed it.
     Provider,
+    /// The provider was busy.
     Overloaded,
+    /// Its answer could not be read.
     Wire,
+    /// The prompt does not fit the model's window.
     Overflow,
+    /// The model refused its images.
     Pictures,
+    /// The account is out of `limit`, as its provider names it, until `reset`, in seconds since the epoch.
     Limited,
+    /// The words asked were turned down or answered with nothing, and asked again they are again.
     Refused,
     #[serde(other)]
     Unknown,

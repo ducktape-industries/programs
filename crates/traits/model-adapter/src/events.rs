@@ -6,12 +6,15 @@ use program::EventSplitter;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::input::Writing;
 use crate::{Heard, Piece, json};
 
 pub trait Says: Serialize {
     fn failed(failure: Failure) -> Self;
 
     fn ends(&self) -> bool;
+
+    fn of_a_turn(&self) -> Option<&Event>;
 }
 
 impl Says for Event {
@@ -22,6 +25,10 @@ impl Says for Event {
     fn ends(&self) -> bool {
         Event::ends(self)
     }
+
+    fn of_a_turn(&self) -> Option<&Event> {
+        Some(self)
+    }
 }
 
 impl Says for SummaryEvent {
@@ -31,6 +38,10 @@ impl Says for SummaryEvent {
 
     fn ends(&self) -> bool {
         matches!(self, SummaryEvent::Summary(_) | SummaryEvent::Failed(_))
+    }
+
+    fn of_a_turn(&self) -> Option<&Event> {
+        None
     }
 }
 
@@ -46,13 +57,14 @@ pub trait Fold: Serialize + DeserializeOwned {
     fn cut(&mut self) -> Self::Said;
 }
 
-type State = (EventSplitter, bool, Vec<u8>);
+type State = (EventSplitter, bool, Writing, Vec<u8>);
 
 pub fn heard<F: Fold>(piece: Piece) -> Heard {
-    let read = begun::<F>(&piece).and_then(|(split, ended, fold)| {
+    let read = begun::<F>(&piece).and_then(|(split, ended, writing, fold)| {
         let mut hearing = Hearing {
             fold,
             ended,
+            writing,
             said: Vec::new(),
         };
         let split = hearing.hears(split, &piece)?;
@@ -60,13 +72,14 @@ pub fn heard<F: Fold>(piece: Piece) -> Heard {
     });
     match read {
         Ok((split, hearing)) => Heard {
-            state: abi::encode(&(split, hearing.ended, json(&hearing.fold))),
+            state: abi::encode(&(split, hearing.ended, hearing.writing, json(&hearing.fold))),
             said: hearing.said.iter().map(json).collect(),
         },
         Err(why) => Heard {
             state: abi::encode(&(
                 EventSplitter::default(),
                 true,
+                Writing::default(),
                 json(&F::begun(&piece.model)),
             )),
             said: vec![json(&F::Said::failed(Failure::new(Class::Wire, why)))],
@@ -74,22 +87,24 @@ pub fn heard<F: Fold>(piece: Piece) -> Heard {
     }
 }
 
-fn begun<F: Fold>(piece: &Piece) -> Result<(EventSplitter, bool, F), String> {
+fn begun<F: Fold>(piece: &Piece) -> Result<(EventSplitter, bool, Writing, F), String> {
     if piece.state.is_empty() {
-        return Ok((EventSplitter::default(), false, F::begun(&piece.model)));
+        let fold = F::begun(&piece.model);
+        return Ok((EventSplitter::default(), false, Writing::default(), fold));
     }
     let unread = |why: String| {
         format!("the adapter was changed while this answer came, and can't read what it had: {why}")
     };
-    let (split, ended, fold): State =
+    let (split, ended, writing, fold): State =
         abi::decode(&piece.state).map_err(|fault| unread(fault.sentence.to_string()))?;
     let fold = serde_json::from_slice(&fold).map_err(|error| unread(error.to_string()))?;
-    Ok((split, ended, fold))
+    Ok((split, ended, writing, fold))
 }
 
 struct Hearing<F: Fold> {
     fold: F,
     ended: bool,
+    writing: Writing,
     said: Vec<F::Said>,
 }
 
@@ -115,6 +130,8 @@ impl<F: Fold> Hearing<F> {
         for data in events.iter().filter_map(|event| event_data(event)) {
             for said in self.fold.event(&data) {
                 if !self.ended {
+                    let lost = said.of_a_turn().and_then(|event| self.writing.lost(event));
+                    let said = lost.map_or(said, F::Said::failed);
                     self.ended = said.ends();
                     self.said.push(said);
                 }
