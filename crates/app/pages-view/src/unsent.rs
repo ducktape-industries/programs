@@ -16,7 +16,7 @@ use crate::doc::Doc;
 use crate::open_page::OpenPage;
 use crate::store;
 use crate::sync::{Fate, Sync, Teller, Tree};
-use crate::{Pages, words};
+use crate::{Pages, things, words};
 
 /// How a page stands against the program: all landed, edited, an edit in flight, refused, lost.
 #[derive(Clone, Debug, Default, PartialEq, BorshSerialize, BorshDeserialize)]
@@ -272,8 +272,11 @@ impl Pages {
             return;
         };
         let makes = self.makes(key);
+        let edits = self.things.as_given(edits);
+        let addresses = things::addresses(&edits);
         let send = store::edit(cx.host(), key.1, tag, edits, makes);
         cx.land(send, move |view, answer, cx| {
+            view.shows_what_is_there(addresses, &answer, cx);
             view.answered(key, tag, answer, cx)
         })
         .detach();

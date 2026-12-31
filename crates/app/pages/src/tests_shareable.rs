@@ -65,7 +65,7 @@ fn files(request: &[u8]) -> Result<Vec<u8>, Error> {
     Ok(abi::encode(&reply))
 }
 
-fn crosspond(_: &[u8]) -> Result<Vec<u8>, Error> {
+pub(crate) fn crosspond(_: &[u8]) -> Result<Vec<u8>, Error> {
     let mut genesis = [0; 32];
     genesis[..4].copy_from_slice(&[0x72, 0x5b, 0xca, 0xd1]);
     let here = crosspond_trait::mock::home(genesis);

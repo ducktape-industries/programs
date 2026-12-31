@@ -497,7 +497,13 @@ fn address_of(written: &str) -> String {
 fn embedded(line: &str) -> Option<String> {
     let link = line.trim_end().strip_prefix('<')?.strip_suffix('>')?;
     let link = typed_link::address(link);
-    ducklink::Link::parse(&link).is_ok().then_some(link)
+    let is_a_card = is_of_the_web(&link) | ducklink::Link::parse(&link).is_ok();
+    is_a_card.then_some(link)
+}
+
+fn is_of_the_web(link: &str) -> bool {
+    let place = link.strip_prefix("https://").unwrap_or_default();
+    !place.is_empty() & !link.contains([' ', '<', '>'])
 }
 
 fn is_definition(line: &str) -> bool {

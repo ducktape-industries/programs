@@ -8,7 +8,8 @@ use subscriber_trait::Announcement;
 
 use crate::discussed::{agent, is_agent};
 use crate::heard::{Reached, Settled};
-use crate::rules::{address, kept, set_status_at, stamp, step, stored};
+use crate::outside::address;
+use crate::rules::{kept, set_status_at, stamp, step, stored};
 use crate::state::{AWAITED, CLEARED, MESSAGES_LINKED, MORE_WAITS, TASKS, WAITS, WaitRow};
 use crate::{
     Dealt, Happened, Held, PageRequest, PageResponse, Stamp, Status, TaskId, TaskRow, Wait,
@@ -290,7 +291,7 @@ pub(crate) fn clear(
     asked: u64,
 ) -> Result<(), Error> {
     let mut task = stored(ctx, id)?;
-    let link = address(ctx, to)?;
+    let link = address(ctx, id, &to)?;
     let cleared = (id, link.clone(), account);
     let asks = |wait: &WaitRow| wait.link == link && wait.asks() == Some(account);
     let Some(wait) = all(ctx, id)?.into_iter().find(asks) else {

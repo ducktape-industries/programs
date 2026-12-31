@@ -12,6 +12,7 @@ use pending_trait::Delivery;
 use scheduler_role::{Op as Scheduler, RunRefused, When};
 
 use crate::fetching::{self, Came, Page};
+use crate::outside::{kept::is_a_thing, looked};
 use crate::state::{
     FEEDS, FOUND, FeedId, FeedRow, HANDED_IN, Look, SAMPLES, SENT, keep, keep_handed_in,
 };
@@ -26,7 +27,7 @@ fn delivery(feed: FeedId, look: u64) -> Delivery {
     }
 }
 
-fn book(ctx: &ExecCtx, row: &mut FeedRow, at: u64) {
+pub(crate) fn book(ctx: &ExecCtx, row: &mut FeedRow, at: u64) {
     row.booked += 1;
     row.next = Some(at);
     let env = ctx.env();
@@ -112,14 +113,19 @@ fn troubled(ctx: &ExecCtx, row: &mut FeedRow, why: Why) {
 
 /// Notes that a look came to nothing. A feed that never was read is looked at no more, since most often
 /// its address is wrong and whoever followed it hears so now; and so is one whose page is not to be read
-/// a second time, since each such page costs every validator the whole of it.
+/// a second time, since each such page costs every validator the whole of it. A thing outside has nobody
+/// who hears of it now.
 fn failed(ctx: &ExecCtx, row: &mut FeedRow, look: Look, why: Why) -> Result<(), Error> {
     row.look = None;
+    let is_a_thing = is_a_thing(&row.name);
     let may_pass = !matches!(why, Why::TooLong | Why::BrokeOff { .. });
-    match (row.read.is_some() && may_pass, &why) {
+    match (is_a_thing || row.read.is_some() && may_pass, &why) {
         (false, _) => row.next = None,
         (true, Why::AskedToWait { until }) if row.next < Some(*until) => book(ctx, row, *until),
         (true, _) => {}
+    }
+    if is_a_thing {
+        looked::not_read(ctx, row, &why)?;
     }
     let said = format!("{} can't be read: {why}", row.name);
     troubled(ctx, row, why);
@@ -137,7 +143,9 @@ pub(crate) fn due(ctx: &ExecCtx, feed: FeedId, booked: u64) -> Result<(), Error>
     if let Some(look) = let_go(ctx, &mut row) {
         failed(ctx, &mut row, look, Why::Unanswered)?;
     }
-    if row.next.is_some() {
+    let is_a_thing = is_a_thing(&row.name);
+    let is_its_turn = row.next.is_some() && (!is_a_thing || looked::may_begin(ctx, &mut row)?);
+    if is_its_turn {
         begin(ctx, &mut row, None);
     }
     keep(ctx, &row)
@@ -172,10 +180,11 @@ fn waits(ctx: &QueryCtx, feed: FeedId, n: u64) -> Result<Option<(FeedRow, Look)>
 }
 
 /// What is read of a feed in place of its address: what was found before, or, as long as it was not read,
-/// what is known of the service it is at.
+/// what is known of the service it is at. A thing outside is read by what is known now.
 fn read_instead(ctx: &QueryCtx, row: &FeedRow) -> Result<Option<Found>, Error> {
     let found = FOUND.get(ctx, &row.id)?;
-    let may_be_known = row.read.is_none() && row.how == How::Standard;
+    let is_not_settled = row.read.is_none() || is_a_thing(&row.name);
+    let may_be_known = is_not_settled && row.how == How::Standard;
     let known = || may_be_known.then(|| services::known(&row.url)).flatten();
     Ok(found.or_else(known))
 }
@@ -268,14 +277,16 @@ fn over(
     page: Result<Option<Page>, Why>,
 ) -> Result<(), Error> {
     let how = found.as_ref().map_or(&row.how, |found| &found.how).clone();
+    let is_a_thing = is_a_thing(&row.name);
     let landed = match page {
+        Ok(page) if is_a_thing => looked::landed(ctx, &mut row, &how, page)?,
         Ok(page) => landing::landed(ctx, &mut row, &how, page)?,
         Err(why) => Err(why),
     };
     match landed {
         Ok(said) => {
             was_read(ctx, &mut row);
-            if let Some(found) = found {
+            if let Some(found) = found.filter(|_| !is_a_thing) {
                 FOUND.put(ctx, &row.id, &found);
             }
             ended(ctx, &row, look, WorkEnd::done(said))?;

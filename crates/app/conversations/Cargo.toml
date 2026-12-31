@@ -18,6 +18,8 @@ conversations-contract = { path = "contract" }
 programs-role = { path = "../../roles/programs" }
 crosspond-trait = { path = "../../traits/crosspond" }
 messaging-trait = { path = "../../traits/messaging" }
+# what a message links outside the network, told to whoever keeps those things
+outside-trait = { path = "../../traits/outside" }
 # telling a resource's program of each write there
 written-trait = { path = "../../traits/written" }
 deeds-trait = { path = "../../traits/deeds" }

@@ -80,6 +80,7 @@ pub(crate) fn came(row: &FeedRow, answer: Response, now: u64) -> Result<Came, Wh
         return Ok(Came::SentOn(to.to_owned()));
     }
     let asked_to_wait = header(&answer, "retry-after").and_then(|after| after_waiting(after, now));
+    let asked_to_wait = asked_to_wait.or_else(|| once_it_counts_anew(&answer, now));
     Err(match asked_to_wait {
         Some(until) => Why::AskedToWait { until },
         None => Why::Status { status },
@@ -93,6 +94,15 @@ fn after_waiting(said: &str, now: u64) -> Option<u64> {
         Err(_) => moment::read(said),
     };
     until.map(|until| until.min(now.saturating_add(DAY)))
+}
+
+/// When a server that was asked as often as it allows counts from the start again, as GitHub says it.
+fn once_it_counts_anew(answer: &Response, now: u64) -> Option<u64> {
+    let is_refused_for_it =
+        [403, 429].contains(&answer.status) && header(answer, "x-ratelimit-remaining") == Some("0");
+    let resets = header(answer, "x-ratelimit-reset").filter(|_| is_refused_for_it)?;
+    let until = resets.parse::<u64>().ok()?.saturating_mul(1_000);
+    Some(until.clamp(now, now.saturating_add(DAY)))
 }
 
 fn tag(answer: &Response) -> Option<Tag> {

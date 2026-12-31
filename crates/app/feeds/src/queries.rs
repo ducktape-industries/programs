@@ -4,13 +4,15 @@ use ::program::{Error, QueryCtx, Range};
 use abi::open::{Later, Open};
 use store::Listing;
 use store::ends::WaitEnd;
+use store::standings::Standing;
 
 use crate::following::below;
+use crate::outside::asked;
 use crate::state::{
     COUNTED, ENTRIES, EntryRow, FEEDS, FOUND, FeedId, FeedRow, HANDED_IN, LATE, LATEST, MOVES,
     NAMED, SAMPLES, STANDS, followed, named, quiet_since,
 };
-use crate::{Entry, Feed, Headline, PageRequest, PageResponse, Query, Reply, Stands, when};
+use crate::{Entry, Feed, Headline, PageRequest, PageResponse, Path, Query, Reply, Stands, when};
 
 pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     Ok(match query {
@@ -34,6 +36,16 @@ pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         }
         Query::Latest { name, page } => Reply::Headlines(latest(ctx, &name, &page)?),
         Query::Ahead { name, page } => Reply::Headlines(ahead(ctx, &name, &page)?),
+        Query::Thing { address } => Reply::Thing(asked::whole(ctx, &address)?.map(Open::from)),
+        Query::Linked { address, page } => Reply::Linked(asked::linked(ctx, &address, &page)?),
+        Query::LinkStandings(ask) => {
+            let standing = |path: &[String]| standing(ctx, path);
+            Reply::LinkStandings(store::standings::answer(ctx, ask, standing)?)
+        }
+        Query::LinksFound(ask) => {
+            let found = |typed: &str, page: PageRequest| asked::found(ctx, typed, &page);
+            Reply::LinksFound(store::found::answer(ctx, ask, found)?)
+        }
     })
 }
 
@@ -211,23 +223,29 @@ fn entry(ctx: &QueryCtx, name: &str, n: u64) -> Result<Option<(FeedRow, Entry)>,
     Ok(entry.map(|entry| (row, entry.standing(stands))))
 }
 
-/// The entry a link names, if its last step is a number.
-fn entry_at(ctx: &QueryCtx, path: &[String]) -> Result<Option<(FeedRow, Entry)>, Error> {
-    let Some((n, name)) = path.split_last() else {
-        return Ok(None);
-    };
-    match ducklink::number(n) {
-        Some(n) => entry(ctx, &name.join("/"), n),
-        None => Ok(None),
-    }
+fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
+    Ok(match Path::read(path) {
+        Path::Feeds => None,
+        Path::Thing(path) => asked::label(ctx, path)?,
+        Path::Entry { feed, n } => entry(ctx, &feed, n)?.map(|(_, entry)| entry.head.title),
+        Path::Feed(name) => holds_feeds(ctx, &name)?.then_some(name),
+    })
 }
 
-fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
-    if let Some((_, entry)) = entry_at(ctx, path)? {
-        return Ok(Some(entry.head.title));
-    }
-    let name = path.join("/");
-    Ok(holds_feeds(ctx, &name)?.then_some(name))
+/// How a thing or an entry stands, where its source says so. A feed goes on for as long as it is followed.
+fn standing(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standing>, Error> {
+    Ok(match Path::read(path) {
+        Path::Feeds | Path::Feed(_) => None,
+        Path::Thing(path) => asked::stage(ctx, path)?,
+        Path::Entry { feed, n } => {
+            let head = entry(ctx, &feed, n)?.map(|(_, entry)| entry.head);
+            head.and_then(|head| {
+                let stands = head.stands.0?;
+                let says_how = stands.over || stands.is_open();
+                says_how.then(|| asked::stage_of(&stands, head.came))
+            })
+        }
+    })
 }
 
 /// Whether a feed has this name, or one below it.
@@ -239,14 +257,19 @@ fn holds_feeds(ctx: &QueryCtx, name: &str) -> Result<bool, Error> {
 /// At feeds itself, at a feed and at a path above several something comes for as long as somebody
 /// follows one there, and at an entry that is open, that it is over. Nothing is told of a sample's.
 fn end(ctx: &QueryCtx, path: &[String]) -> Result<Option<WaitEnd>, Error> {
-    if let Some((row, Entry { head, .. })) = entry_at(ctx, path)? {
-        let is_open = head.stands.0.is_some_and(|stands| stands.is_open());
-        return Ok(match (is_open, row.read) {
-            (true, Some(_)) => Some(WaitEnd::Comes),
-            (true, None) => None,
-            (false, _) => Some(WaitEnd::Came { text: head.title }),
-        });
-    }
-    let comes = path.is_empty() || holds_feeds(ctx, &path.join("/"))?;
-    Ok(comes.then_some(WaitEnd::Comes))
+    let (feed, n) = match Path::read(path) {
+        Path::Feeds => return Ok(Some(WaitEnd::Comes)),
+        Path::Feed(name) => return Ok(holds_feeds(ctx, &name)?.then_some(WaitEnd::Comes)),
+        Path::Thing(path) => return asked::end(ctx, path),
+        Path::Entry { feed, n } => (feed, n),
+    };
+    let Some((row, Entry { head, .. })) = entry(ctx, &feed, n)? else {
+        return Ok(None);
+    };
+    let is_open = head.stands.0.is_some_and(|stands| stands.is_open());
+    Ok(match (is_open, row.read) {
+        (true, Some(_)) => Some(WaitEnd::Comes),
+        (true, None) => None,
+        (false, _) => Some(WaitEnd::Came { text: head.title }),
+    })
 }

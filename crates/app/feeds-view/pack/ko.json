@@ -35,6 +35,10 @@
     "Being read for the first time",
     "처음 읽는 중"
   ],
+  "brought_in_by": [
+    "{site}, {who} added it {when}",
+    "{site}, {who, particle, 이/가} {when}에 추가함"
+  ],
   "cancel": [
     "Cancel",
     "취소"
@@ -58,6 +62,10 @@
   "coming_up": [
     "Coming up",
     "다가오는 일정"
+  ],
+  "due_at": [
+    "Due {when}",
+    "{when}까지"
   ],
   "entry": [
     "Entry",
@@ -115,6 +123,14 @@
     "How often",
     "얼마나 자주"
   ],
+  "in_the_word_of": [
+    "{who} said so, {when}",
+    "{who, particle, 이/가} {when}에 알림"
+  ],
+  "it_is_here_while_linked": [
+    "A thing outside is here for as long as a room, a task or a page links it.",
+    "바깥의 것은 방, 작업, 페이지 중 어딘가에 링크되어 있는 동안 여기 있습니다."
+  ],
   "it_is_no_longer_kept": [
     "It is no longer kept, or never came.",
     "더는 보관하지 않거나 들어온 적이 없습니다."
@@ -134,6 +150,14 @@
   "keep_following": [
     "Keep following",
     "계속 팔로우"
+  ],
+  "link": [
+    "Link",
+    "링크"
+  ],
+  "linked_by": [
+    "By {who}, {when}",
+    "{who}, {when}"
   ],
   "look_again": [
     "Look again",
@@ -187,6 +211,10 @@
     "Nothing was handed in since {when}",
     "{when}부터 전해진 것이 없음"
   ],
+  "nothing_here_links_it": [
+    "Nothing here links it",
+    "링크한 곳이 없습니다"
+  ],
   "nothing_is_followed_yet": [
     "Nothing is followed yet",
     "아직 팔로우하는 것이 없습니다"
@@ -195,6 +223,10 @@
     "Nothing is here",
     "비어 있습니다"
   ],
+  "nothing_links_it_now": [
+    "Nothing links it now.",
+    "지금은 링크한 곳이 없습니다."
+  ],
   "one_day": [
     "1 day",
     "하루"
@@ -202,6 +234,10 @@
   "one_hour": [
     "1 hour",
     "1시간"
+  ],
+  "open_in_site": [
+    "Open in {site}",
+    "{site}에서 열기"
   ],
   "open_on_host": [
     "Open on {host}",
@@ -234,6 +270,10 @@
   "server_asked_to_wait": [
     "The server asked to be left alone until {when}.",
     "서버가 {when}까지 기다려 달라고 했습니다."
+  ],
+  "service_has_no_such_thing": [
+    "{site} says there is no such thing, or shows it only to those who sign in.",
+    "{site}에 없거나, 로그인한 사람에게만 보입니다."
   ],
   "stop_following": [
     "Stop following",
@@ -294,5 +334,9 @@
   "what_stands_there_is_no_news": [
     "What stands there now is kept. What comes later is news.",
     "지금 있는 것은 보관만 합니다. 나중에 오는 것부터 새 소식입니다."
+  ],
+  "where_it_is_linked": [
+    "Where it’s linked",
+    "링크한 곳"
   ]
 }

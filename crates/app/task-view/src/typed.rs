@@ -150,6 +150,7 @@ impl Tasks {
         if text == typed.opened_on.trim() {
             return self.let_typed_go(task, field, window, cx);
         }
+        let link = (field == Field::Link).then(|| text.clone());
         let op = op(task, field, typed.over, text);
         let host = cx.host();
         let sent = async move {
@@ -160,6 +161,9 @@ impl Tasks {
             let refused = design::ended(&ended);
             if refused.is_none() {
                 view.typing_landed(task, field, cx);
+                let (host, linked) = (cx.host(), link.clone());
+                cx.spawn(async move |_, _| outside_view::show(host, linked).await)
+                    .detach();
             } else if let Some(typed) = view.typed.get_mut(&key) {
                 typed.stands = Stands::Typed { refused };
             }

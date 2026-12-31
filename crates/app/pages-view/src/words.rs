@@ -106,6 +106,13 @@ pub(crate) fn opens(name: &str) -> String {
 
 pub(crate) const SUB_PAGE: Words = crate::sentences::sub_page;
 pub(crate) const EMBED: Words = crate::sentences::embed;
+pub(crate) const TOO_LONG_FOR_A_PAGE_OF_YOURS: Words = crate::sentences::it_is_too_long_for_a;
+
+pub(crate) fn no_card(why: &str) -> String {
+    let why = design::clause(why);
+    say!(address_cant_be_a_card, why)
+}
+
 pub(crate) const COPY_MARKDOWN: Words = crate::sentences::copy_as_markdown;
 pub(crate) const COPIED: Words = crate::sentences::copied;
 pub(crate) const NOTHING_TO_PASTE: Words = crate::sentences::clipboard_gave_no_text_or;

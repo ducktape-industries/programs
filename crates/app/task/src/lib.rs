@@ -14,6 +14,7 @@ mod kept;
 mod kept_for_others;
 mod kept_open;
 mod nows;
+mod outside;
 mod panels;
 mod program;
 mod recommended;
@@ -28,6 +29,8 @@ mod tests;
 mod tests_kept;
 #[cfg(test)]
 mod tests_linking;
+#[cfg(test)]
+mod tests_outside;
 mod things;
 mod upgrade;
 mod waits;

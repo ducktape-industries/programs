@@ -12,7 +12,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use design::sentence::{Pack, Put, Rules, Speech};
 use serde::{Deserialize, Serialize};
 
-use super::{Labels, Standings, place};
+use super::{Labels, Led, Standings, place};
 use crate::methods::{
     BlobSection, Call, Capability, NamedChanges, NamedQuery, Query as Ask, Sectioned, StoreGet,
 };
@@ -309,6 +309,27 @@ fn where_a_link_leads_leaves_out_an_id_something_made_up() {
         leads(&["notes", "2026-12-26.md"]),
         "Huddle · notes/2026-12-26.md"
     );
+}
+
+/// Whichever program keeps the thing at an address, a card of it says where the address leads.
+#[test]
+fn a_link_whose_path_spells_an_address_reads_as_that_address() {
+    let link = link(
+        "a/shelf",
+        &["https:", "github.com", "acme", "shop", "issues", "7"],
+    );
+    assert_eq!(place(CHAIN, &link), "github.com/acme/shop/issues/7");
+    let labels = Labels {
+        chain: CHAIN.to_owned(),
+        ..Labels::default()
+    };
+    let unnamed = ["github.com/acme/shop/issues/7", "github.com"];
+    assert_eq!(card(&labels, &link), unnamed);
+    let led = Led::on(CHAIN, &link).expect("a link");
+    assert_eq!(led.under("A wider shelf"), "github.com/acme/shop/issues/7");
+    let hash = format!("#{}", "3f9a".repeat(16));
+    let too_long = self::link("a/shelf", &["https:", "example.org", &hash]);
+    assert_eq!(place(CHAIN, &too_long), "example.org");
 }
 
 /// A card's two lines, once what the link names is known.

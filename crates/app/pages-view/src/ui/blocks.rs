@@ -1139,7 +1139,7 @@ fn embedded(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
     let opened = link.to_owned();
     let open =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.follow(opened.clone(), cx));
-    let under = view.labels.under(link);
+    let under = outside_view::under(view.labels.under(link), view.standings.answer(link));
     let title = view.labels.title(link);
     let shows = match crate::blocks::names_a_page(link, &view.renames()) {
         true => design::LinkShows::Drawn(None),

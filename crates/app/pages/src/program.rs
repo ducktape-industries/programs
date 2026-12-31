@@ -61,6 +61,14 @@ impl Program for Pages {
         })
     }
 
+    fn reply(
+        ctx: &ExecCtx,
+        _id: &::program::MessageId,
+        outcome: &::program::Outcome,
+    ) -> Result<(), Error> {
+        crate::outside::answered(ctx, outcome)
+    }
+
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.ctx();
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;

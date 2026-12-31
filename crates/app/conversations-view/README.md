@@ -551,7 +551,12 @@ card ends right under it.
   discarded, or a view that closes before its message is held, shows no page.
 - Every reader draws what the network keeps (`WebPages`, stood for the messages on screen), so no
   reader's device visits the page.
-- In a sealed room no page is read and none is asked for. A host that does not list `link.page` (the
+- Where the network has a program that keeps what stands outside (trait `outside`), each bare address on
+  screen is asked of it, up to a hundred to a question that stands (`src/things.rs`). A thing's card
+  takes the place of the page: what it is called, where it is, and how it stands there or else who
+  brought it here, as its program says them now for every place that links it. Pressing the card
+  opens the thing's page on this network, and the address in the message opens the site.
+- In a sealed room no page is read and none is asked for, and no address is asked of anyone. A host that does not list `link.page` (the
   web, an app older than it) reads none, and still draws what others' devices read.
 
 ## Links to messages

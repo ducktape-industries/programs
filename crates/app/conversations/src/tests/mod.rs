@@ -41,6 +41,7 @@ mod mentions;
 mod messages;
 mod order;
 mod origin;
+mod outside;
 mod parts;
 mod posts_watched;
 mod previews;
@@ -128,6 +129,7 @@ struct Talk {
     openers: std::collections::BTreeMap<String, Principal>,
     announcing: bool,
     transcribing: bool,
+    has_a_keeper: bool,
 }
 
 const SUBSCRIPTIONS: &str = "subscriptions";
@@ -215,6 +217,7 @@ impl Default for Talk {
             openers: Default::default(),
             announcing: false,
             transcribing: false,
+            has_a_keeper: false,
         };
         talk.ok(
             &ROOM_PROGRAM,
@@ -340,6 +343,10 @@ impl Talk {
         let roles = match self.transcribing {
             true => MockHost::roles_and(announced, transcripts_trait::NAME, voices::SCRIBE),
             false => announced,
+        };
+        let roles = match self.has_a_keeper {
+            true => MockHost::roles_and(roles, outside_trait::NAME, outside::KEEPS_OUTSIDE),
+            false => roles,
         };
         Env {
             height: self.height,

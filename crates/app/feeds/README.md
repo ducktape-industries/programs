@@ -6,11 +6,55 @@ minutes, keeps each entry it has not seen before, notices when one it knows stan
 both, so that whoever waits for something from outside hears it by itself: a person in a room, an agent
 through a trigger, a task, a repository's checks.
 
+What somebody links here that stands elsewhere, a file at a service, an issue, a web page, is kept as one
+thing, however often its address is pasted: what it is called, whether it is over, where people here work with it, and
+a place to talk about it.
+
 It has no code on any computer. The scheduler books each look, egress fetches the page, and reading it is
 part of a block: which address was asked, everything it answered and what was made of that stand on the
 chain, and every validator reads the page itself. What nobody here can check is the page as the computer
 that fetched it says it was; that computer signed for it. Where a page wants a key, whoever has one reads it
 and hands it in, and signs for it in the same way.
+
+## Link a thing outside
+
+Sora pastes `https://github.com/acme/shop/issues/7` into a room, and Theo puts the same issue on a task. Both
+have linked one thing, with one link of its own, one card and one place to talk about it:
+`duck://example-0a1b2c3d/@ducktape-industries/feeds/https%3A/github.com/acme/shop/issues/7`.
+
+1. **Give the address itself.** A task, a page and a message take `https://…` as people copy it. A task and a page keep
+   the thing's link in its place. In a message only an address that stands as itself is a thing's, not one behind
+   other words, and of one message the first 20 count.
+2. **Look what is known.** `thing` takes the address, or the link. Its name is the first of what its service says, what
+   an account called it, what its address says (`/design/AbC/Landing-page`), and the title of its page as the app of
+   whoever pasted it read that. For an address that an agent linked nobody's app does that: it reads the page through
+   egress and sends the page's own title, words and picture with `show`. `linked` lists the rooms, tasks and pages
+   that link it, by whom and when.
+3. **Wait for it.** An issue or a pull request on GitHub, gitlab.com or Codeberg, and a Trello card, are looked at as
+   they are first linked and every four hours after that, until they are over: a task that awaits the address wakes as
+   the issue is closed. One that is opened again stays over here until somebody links it anew or sends `look_again`.
+   All looks at things take 30 an hour of one service at the most. Whoever has to know sooner follows the
+   repository's issues as a feed.
+4. **Say it where nobody can read it.** A file behind a login has no state here, and GitHub answers 404 for a private
+   repository. Whoever links it and saw how it stands sends `call`:
+
+   ```json
+   {"call": {
+     "address": "https://www.figma.com/design/AbC123/Landing-page",
+     "title": "Landing page",
+     "stands": {"state": "in review", "over": false, "due": null}
+   }}
+   ```
+
+   From then on a task can wait there, and `over` true ends that, so say it only of what you saw. The card says whose
+   word it is. For a whole list behind a key take `## Hand in a page that only you can read`.
+
+Two spellings of an address are one thing: with `www.` or without, with a heading or a frame at its end, with what an
+advertisement hung on it. The card opens the address as it was given last. A thing goes with the last message, task or
+page that links it. What was said at it comes back if somebody links it again.
+
+Everybody on the network reads what is linked in the open. So a direct room, a sealed room, a private task and a page in
+somebody's Personal Workspace tell nothing of what they link, and an address with a key or a password in it is no thing.
 
 ## Follow something
 
@@ -228,9 +272,19 @@ own address.
 | `…/feeds/library-releases` | Those below a path |
 | `…/feeds/library-releases/shop-kit` | One feed and what came of it |
 | `…/feeds/library-releases/shop-kit/14` | One entry |
+| `…/feeds/https%3A/figma.com/design/AbC123` | One thing outside: how it stands, where it is linked and what was said at it |
 
 A name keeps its numbers. When a feed ends and another gets its name, that one counts on, so a link to an
 entry never comes to mean another.
+
+The first step tells a thing outside from a feed, whatever follows it, and no feed's name begins with it. The rest is the
+thing's address in the one form all its spellings come to: the host in small ASCII letters without `www.`, each step of
+the path and the query as it is, without what says only how somebody came by it, and what follows `#` only where that is
+a page of its own (`#/orders/7`). No slash stands beside another or at the end, and a part with nothing in it is none.
+So a link read back as an address has that same link again. Whoever knows the address knows the link, so two who paste
+at once link one thing. The table in `outside/address.rs` says of a service which part of an address names the thing. An
+address too long for a link has `#` and the 64 digits of its hash in its place, which leads back to the address only as
+long as something links the thing.
 
 ## How a look goes
 
@@ -269,6 +323,31 @@ What becomes of an entry is told by the page it came from and by no other. So wh
 to another address begins the feed anew under another number, as reading it another way does, and what came before is
 cleared like that of a feed nobody follows. As that is done, whoever waits at an entry that was still open is told.
 
+## How a thing outside is kept
+
+Whoever keeps links tells, by the trait `outside`, what each spot of theirs links from now on: a message, a block of a
+page, a link of a task. They tell all of it each time, so one telling that was lost is made good by the next, and each
+teller's spots are their own. A thing is there from the first spot that links it to the last.
+
+Nobody tells that a place went. Each time it matters feeds asks the place's program, by the trait `resource`, whether it
+still has a name for the place and whether everyone reads it: before a look, and as `linked` is answered. Once no place
+stands any more nothing is asked of the service, and whoever waits at the thing is told so. Its rows stay, and the
+trait's `Thing` says `is_left`, so that no program lets anything wait there anew. The next link, `call` or `look_again`
+begins anew.
+
+A look at a thing goes as a feed's does, under a number of its own among the feeds' rows, but the thing is in none of the
+tables that list feeds. What the service says is kept as the thing's and has no entries. A thing is read whatever
+came of the look before, except where its service says that there is none (404 or 410). Of the 60 times an hour GitHub
+answers one computer things take 30 at the most, and what comes due beyond that waits for the next hour in its order,
+which `look_again` doesn't change for one that waits so.
+
+A web page nobody here knows is read by the app of whoever pasted it, never by a node: an address that works only once
+would be spent, and one inside a home or an office would be asked for from elsewhere. That app sends what the page says
+of itself, with `show` or by the trait's `Shows`. A program may do so for an account whose link it told of. Where the
+address calls the thing something and the page's title doesn't, the page is one the service shows to everybody who isn't
+logged in, and its words and its picture are left out. The name of the service always comes from the address, so no
+title makes a card look as if it led somewhere else.
+
 ## Rows
 
 | Row | What it holds |
@@ -288,6 +367,14 @@ cleared like that of a feed nobody follows. As that is done, whoever waits at an
 | `latest/` | Those of them that are kept whole, in the order in which each last came or moved |
 | `times-moved/` | How often an entry of a name moved. It stays when the feed ends |
 | `ended/`, `called/` | Feeds that ended and whose entries are still to be cleared, a page a run, and what they were called |
+| `outside/` | Each thing outside by its path: the address that opens it, who brought it in, the number in `feed/` of the looks at it, and until when one was put off last |
+| `outside-read/`, `outside-said/`, `outside-shown/` | What its service, an account by `call` and its web page said of it last |
+| `outside-talk/` | The thing people talk at under an id |
+| `linked/`, `linker/`, `links/` | Each spot that links a thing: by the thing and the place, by the thing and the account, and by the spot |
+| `places-asked/` | How far a thing's places were asked whether they still stand, while that takes more than one run |
+| `asked/` | How often the things at a host were looked at this hour |
+| `outside-word/` | What a thing is found by |
+| `outside-ids/` | The names that programs whose places link something had before |
 
 The feeds before these, which a computer of the network read, kept other rows. The walk in `upgrade` clears them, and
 nothing of them is carried over: those feeds are followed anew.

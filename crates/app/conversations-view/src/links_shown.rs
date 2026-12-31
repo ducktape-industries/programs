@@ -2,7 +2,7 @@
 //! cards of things, the messages quoted, the pages read, is told by this and walks no row again.
 use std::collections::BTreeSet;
 
-use conversations_contract::{Block, Mark, MsgRow};
+use conversations_contract::{Block, Mark, MsgRow, web_links};
 use ducklink::{ChainId, Link};
 
 use crate::linking::Drawing;
@@ -19,8 +19,9 @@ pub(crate) struct LinksShown {
     /// The messages the cards are of, and those that rows quote.
     pub(crate) messages: BTreeSet<(String, u64)>,
     pub(crate) quoted: BTreeSet<(String, u64)>,
-    /// The messages that link a page of the web.
+    /// The messages that link a page of the web, and the addresses they link.
     pub(crate) linking_pages: BTreeSet<u64>,
+    pub(crate) outside: BTreeSet<String>,
     pub(crate) drawing: Drawing,
 }
 
@@ -106,6 +107,8 @@ impl Conversation {
         self.quotes_in(&row.blocks, found);
         if web_pages::links_a_page(row) {
             found.linking_pages.insert(row.seq);
+            let linked = web_links(&row.blocks).into_iter();
+            found.outside.extend(linked.map(str::to_owned));
         }
         let is_read = !markup::embeds_links(Some(&row.author), self.host_draws_embeds);
         let here: Option<ChainId> = self.session.chain_id.parse().ok();

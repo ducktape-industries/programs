@@ -107,6 +107,14 @@
     "asked {when}",
     "{when}에 요청"
   ],
+  "at_a_site_added_by": [
+    "{site}, {who} added it",
+    "{site}, {who, particle, 이/가} 추가함"
+  ],
+  "at_a_site_and_stands": [
+    "{site}, {state}",
+    "{site}, {state}"
+  ],
   "attach_again": [
     "Attach again",
     "다시 첨부"

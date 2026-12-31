@@ -143,6 +143,16 @@ pub(crate) fn proposal_not_json(why: &str) -> String {
     say!(proposal_is_not_program_op, why)
 }
 
+/// Under the name of a thing outside: where it is, and how it stands there or else who brought it here.
+pub(crate) fn of_a_thing(thing: &outside_trait::Thing, who: &str) -> String {
+    let site = &thing.site;
+    let state = thing.stands.as_ref().map(|stands| stands.state.as_str());
+    match state.filter(|state| !state.is_empty()) {
+        Some(state) => say!(at_a_site_and_stands, site, state),
+        None => say!(at_a_site_added_by, site, who),
+    }
+}
+
 pub(crate) fn proposed_op(program: &str, op: &str) -> String {
     say!(op_on_program, op, program)
 }

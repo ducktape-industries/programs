@@ -105,8 +105,18 @@ impl Pages {
 
     /// Whether the page is known to be kept from others, as one in a Personal Workspace is.
     pub(crate) fn is_kept_from_others(&self) -> bool {
-        let access = self.open_page.access.ready().and_then(Option::as_ref);
-        access.is_some_and(|access| access.readers != Readers::Anyone)
+        self.readers()
+            .is_some_and(|readers| *readers != Readers::Anyone)
+    }
+
+    /// Whether the page is known to be everyone's to read.
+    pub(crate) fn is_everyones(&self) -> bool {
+        self.readers() == Some(&Readers::Anyone)
+    }
+
+    fn readers(&self) -> Option<&Readers> {
+        let access = self.open_page.access.ready()?.as_ref();
+        access.map(|access| &access.readers)
     }
 }
 

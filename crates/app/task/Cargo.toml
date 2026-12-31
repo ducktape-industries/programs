@@ -21,6 +21,8 @@ subscriber-trait = { path = "../../traits/subscriber" }
 figures-trait = { path = "../../traits/figures" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
 messaging-trait = { path = "../../traits/messaging" }
+# an address of the web is linked as the thing it is here
+outside-trait = { path = "../../traits/outside" }
 resource-trait = { path = "../../traits/resource" }
 hierarchy-trait = { path = "../../traits/hierarchy" }
 personal-trait = { path = "../../traits/personal" }
@@ -55,6 +57,8 @@ scheduler = { path = "../../system/scheduler" }
 other-messaging = { path = "../../lib/other-messaging" }
 programs = { path = "../../system/programs" }
 forge = { path = "../forge" }
+# whoever keeps what is outside the network, told by the tests' tasks what they link there
+feeds = { path = "../feeds" }
 # the program the tests seat at the notifications role, whose ops task's reports decode as
 attribution = { path = "../attribution" }
 # a fake crosspond says which network the tests' links are on

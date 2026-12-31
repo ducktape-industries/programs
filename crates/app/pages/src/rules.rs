@@ -12,6 +12,7 @@ use store::{PageRequest, PageResponse, PageRows};
 
 use crate::history::{self, Touched};
 use crate::markdown::{self, Names, Node};
+use crate::outside::{self, Given};
 use crate::reword::{self, Put};
 use crate::search::Indexed;
 use crate::state::{
@@ -44,16 +45,6 @@ fn may_edit(ctx: &ExecCtx, sender: AccountNumber, place: &Place) -> Result<(), E
             ctx.ask_account_to_sign(*owner, "this op")?
         ))),
         Place::Shared | Place::Home(_) => Ok(()),
-    }
-}
-
-fn placeable(kind: &Kind) -> Result<(), Error> {
-    match kind {
-        Kind::Title => Err(invalid("a page has one title, its block 0")),
-        Kind::Embed { link, .. } => ducklink::Link::parse(link)
-            .map(|_| ())
-            .map_err(|refused| invalid(format!("an embed holds a duck:// link: {refused}"))),
-        _ => Ok(()),
     }
 }
 
@@ -379,6 +370,7 @@ pub(crate) fn write_markdown(
     let mut made = Vec::new();
     let mut previous = after;
     for node in markdown::read(text, &names) {
+        let node = outside::cards_or_lines(ctx, page, node);
         let placed = inserted(node, (parent, previous), &mut next, &mut edits, &mut made)?;
         previous = Some(placed);
     }
@@ -522,16 +514,23 @@ fn land<T>(
         words: Indexed::of(&row),
         written,
         touched: Touched::default(),
+        given: Given::default(),
     };
     let (changes, answer) = apply(&mut editing)?;
     row.seq += 1;
     let touched = &editing.touched;
     history::plan(ctx, page, sender, row.seq, touched)?.write(ctx, page);
+    let mut links_otherwise = Vec::new();
     for (block, stood) in touched.each() {
         let stands = BLOCKS.get(ctx, &(page, block))?;
         let (before, after) = (mentions_in(stood), mentions_in(stands.as_ref()));
         notes::tell_block_mentions(ctx, sender, (page, block), &before, &after)?;
+        let links = outside::links_of(ctx, stands.as_ref())?;
+        if links != outside::links_of(ctx, stood)? {
+            links_otherwise.push((block, links));
+        }
     }
+    outside::tell(ctx, page, sender, &editing.given, links_otherwise)?;
     let event = Event {
         seq: row.seq,
         height: editing.height,
@@ -558,6 +557,7 @@ struct Editing<'a> {
     words: Indexed,
     written: Written,
     touched: Touched,
+    given: Given,
 }
 
 /// Where a new block goes: under its parent, after its sibling.
@@ -613,6 +613,20 @@ impl Editing<'_> {
                 self.page
             ))
         })
+    }
+
+    /// The kind as a block keeps it.
+    fn placeable(&mut self, kind: Kind) -> Result<Kind, Error> {
+        let (link, show) = match kind {
+            Kind::Title => return Err(invalid("a page has one title, its block 0")),
+            Kind::Embed { link, show } => (link, show),
+            kind => return Ok(kind),
+        };
+        let link = self.given.kept(self.ctx, self.page, link)?;
+        match ducklink::Link::parse(&link) {
+            Ok(_) => Ok(Kind::Embed { link, show }),
+            Err(refused) => Err(invalid(format!("an embed holds a duck:// link: {refused}"))),
+        }
     }
 
     fn touch(&mut self, block: BlockId) -> Result<(), Error> {
@@ -689,7 +703,7 @@ impl Editing<'_> {
         marks: Vec<Marked>,
     ) -> Result<(Change, u64), Error> {
         self.not_the_title(block)?;
-        placeable(&kind)?;
+        let kind = self.placeable(kind)?;
         if BLOCKS.has(self.ctx, &(self.page, block)) {
             return Err(already_exists(format!(
                 "page {} already has a block {block}: {} is free",
@@ -928,7 +942,7 @@ impl Editing<'_> {
 
     fn set_kind(&mut self, block: BlockId, kind: Kind) -> Result<(Change, u64), Error> {
         self.not_the_title(block)?;
-        placeable(&kind)?;
+        let kind = self.placeable(kind)?;
         let mut row = self.block(block)?;
         if row.kind == kind {
             let rev = row.rev;

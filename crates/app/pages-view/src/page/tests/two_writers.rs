@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use pages::{BlockEdit, BlockId, Kind, Op, PageRequest, Splice, Style};
-use program::{Env, MockHost, Program};
+use program::{Env, MockHost, Program, Sibling};
 use view::methods::{ClipboardFiles, HostWidget, Pasted};
 use view::wire::{Node, WidgetCommand};
 
@@ -20,6 +20,11 @@ use crate::unsent::{Loss, Saving};
 pub(super) const ADA: u64 = 15;
 pub(super) const BO: u64 = 16;
 pub(super) const SHARED: PageId = 3;
+/// The program that keeps what stands outside, where the network has one.
+pub(super) const SHELF: &str = "shelf";
+const CROSSPOND: &str = "crosspond";
+/// How the network the screens are on, `left::CHAIN`, began.
+const GENESIS: [u8; 4] = [0xb5, 0xb6, 0xea, 0x90];
 
 /// The pages program as the one node both screens ask, and the block it is at.
 #[derive(Clone)]
@@ -71,10 +76,51 @@ impl Net {
         )
     }
 
+    /// The network has a program at the role `outside`, which knows an address by its own letters.
+    pub(super) fn beside_a_shelf(self) -> Self {
+        let crosspond: Sibling = Box::new(|_, _| {
+            let mut genesis = [0; 32];
+            genesis[..4].copy_from_slice(&GENESIS);
+            let here = crosspond_trait::mock::home(genesis);
+            Ok(abi::encode(&crosspond_trait::Reply::Here(here)))
+        });
+        let shelf: Sibling = Box::new(|_, asked| Ok(outside_trait::mock::answers(asked, &[])));
+        for (program, answers) in [(CROSSPOND, crosspond), (SHELF, shelf)] {
+            let siblings = &mut self.0.borrow_mut().siblings;
+            siblings.insert(program.into(), answers);
+        }
+        self
+    }
+
+    /// The addresses the shelf was told a block of the page links, each time it was told.
+    pub(super) fn told_outside(&self) -> Vec<Vec<String>> {
+        let told = self.0.take_emitted().into_iter();
+        let told = told.filter(|emitted| emitted.message.target == SHELF);
+        told.map(
+            |emitted| match outside_trait::mock::told(&emitted.message.payload) {
+                outside_trait::Op::Links { links, .. } => links,
+                other => panic!("pages tells what it links: {other:?}"),
+            },
+        )
+        .collect()
+    }
+
     fn env(&self, by: u64) -> Env {
+        let env = MockHost::env(pages::PROGRAM).signed([by as u8; 32], Some(by));
+        let has_a_shelf = self.0.borrow().siblings.contains_key(SHELF);
+        let seated = [
+            (abi::role::CROSSPOND, CROSSPOND),
+            (outside_trait::NAME, SHELF),
+        ];
+        let seated = seated.into_iter().filter(|_| has_a_shelf);
+        let roles = seated.fold(env.roles.clone(), |roles, (role, program)| {
+            MockHost::roles_and(roles, role, program)
+        });
         Env {
+            chain_id: b"dognet".to_vec(),
             height: self.1.get(),
-            ..MockHost::env(pages::PROGRAM).signed([by as u8; 32], Some(by))
+            roles,
+            ..env
         }
     }
 

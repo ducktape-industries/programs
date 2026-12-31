@@ -1,5 +1,6 @@
 //! A web page a message links: read by the host as the message goes, shown under it once the
-//! network holds it, and drawn from what the network keeps, on a desktop and on a phone.
+//! network holds it, and drawn from what the network keeps, on a desktop and on a phone. Where the network
+//! knows the address as a thing outside, the card is that thing's.
 use super::two_writers::{editing, saves, writes};
 use super::*;
 use conversations::frame::POST;
@@ -410,4 +411,71 @@ fn a_card_names_the_site_its_link_opens() {
     ] {
         assert_eq!(crate::web_pages::web_host(link), site, "{link}");
     }
+}
+
+/// The network has a program that keeps things outside, and one at `LINK`.
+fn keeps_what_is_outside(cx: &TestAppContext, thing: outside_trait::Thing) {
+    use outside_trait::{Asked, NAME, mock};
+    cx.host().fills(NAME, Some("shelf"));
+    cx.host().handle::<Ask<Asked>>(move |asked| {
+        let at = |address: &str| (address == LINK).then(|| thing.clone());
+        Ok(mock::answered(&asked, at))
+    });
+}
+
+fn an_issue() -> outside_trait::Thing {
+    outside_trait::Thing {
+        site: "GitHub".into(),
+        title: "The till counts twice".into(),
+        about: Some(SAID.into()),
+        stands: Some(outside_trait::Stands {
+            state: "open".into(),
+            over: false,
+            due: None,
+        }),
+        by: 8,
+        ..outside_trait::mock::thing(LINK)
+    }
+}
+
+#[test]
+fn a_thing_outside_shows_as_it_stands_in_place_of_the_page_and_opens_here() {
+    let (mut cx, _view, _) = open_on(showing(a_page_says()), |cx| {
+        keeps_what_is_outside(cx, an_issue());
+    });
+    for shown in ["The till counts twice", "GitHub, open", SAID] {
+        assert!(cx.has_text(shown), "{shown}: {:?}", cx.texts());
+    }
+    assert!(!cx.has_text(TITLE), "the page read once is not the thing");
+    cx.simulate_click(&part("open"));
+    cx.run_until_parked();
+    let opened = cx.host().visited(LinkPlace::Beside);
+    let its_page = "duck://testnet-0a1b2c3d/shelf/https%3A/example.com/blog/a-post";
+    assert_eq!(opened.len(), 1);
+    assert!(opened[0].starts_with(its_page), "{opened:?}");
+}
+
+/// An address nobody can read a page of, such as one inside an office, is a thing here all the same.
+#[test]
+fn a_thing_that_says_nothing_of_itself_says_who_brought_it_here() {
+    let unsaid = outside_trait::Thing {
+        site: "example.com".into(),
+        about: None,
+        stands: None,
+        ..an_issue()
+    };
+    let talk = linking(LINK, vec![Mark::Link(LINK.into())]);
+    let (cx, _view, _) = open_on(talk, |cx| keeps_what_is_outside(cx, unsaid.clone()));
+    assert!(cx.has_text("example.com, ada added it"), "{:?}", cx.texts());
+    assert!(cx.find(&part("unfold")).is_none(), "it holds no more");
+}
+
+#[test]
+fn a_sealed_room_asks_nobody_what_its_links_are() {
+    let sealed = linking(LINK, vec![Mark::Link(LINK.into())]);
+    sealed.sealing.borrow_mut().push(at().resource);
+    let (cx, _view, _) = open_on(sealed, |cx| keeps_what_is_outside(cx, an_issue()));
+    let asked = cx.host().requests::<Ask<outside_trait::Asked>>();
+    assert!(asked.is_empty(), "{asked:?}");
+    assert!(!cx.has_text("GitHub, open"));
 }

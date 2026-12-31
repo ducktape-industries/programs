@@ -11,11 +11,12 @@ use store::standings::{On, Stage, Standing};
 
 use crate::attributed::report;
 use crate::discussed::{follow, retell, tell, wake};
-use crate::filed::{made_in, made_under_nothing, register_opened, tell_again};
+use crate::filed::{is_kept_there, made_in, made_under_nothing, register_opened, tell_again};
 use crate::heard::{
     announce_asked, announce_progress, announce_status, ends, hear_link, hear_links,
-    is_asked_of_another, is_its_own_talk, own_address, unhear_link,
+    is_asked_of_another, is_its_own_talk, is_kept, own_address, unhear_link,
 };
+use crate::outside::{self, address, address_in};
 use crate::said::{Message, message};
 use crate::stages::ended;
 use crate::state::{
@@ -155,10 +156,10 @@ fn titled(title: String) -> Result<String, Error> {
     Ok(title)
 }
 
-pub(crate) fn address(ctx: &QueryCtx, link: String) -> Result<String, Error> {
-    let link = link.trim().to_owned();
-    match ducklink::Link::parse(&link) {
-        Ok(_) => Ok(link),
+pub(crate) fn duck_link(ctx: &QueryCtx, link: &str) -> Result<String, Error> {
+    let link = link.trim();
+    match ducklink::Link::parse(link) {
+        Ok(_) => Ok(link.to_owned()),
         Err(refused) => Err(invalid(format!("{} {}", refused.sentence, links_here(ctx)))),
     }
 }
@@ -222,18 +223,23 @@ pub(crate) struct Opening {
 
 pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
     let title = titled(opening.title)?;
-    let links = opening
-        .links
-        .into_iter()
-        .map(|link| address(ctx, link))
-        .collect::<Result<Vec<_>, Error>>()?;
     let made = match opening.parent {
         Some(parent) => made_in(ctx, parent)?,
         None => made_under_nothing(ctx)?,
     };
     let at = stamp(ctx)?;
+    let is_for_itself = [opening.owner, opening.requester] == [Some(at.by); 2];
+    let is_everyones = !(is_for_itself && is_kept_there(ctx, &made, at.by)?);
+    let links = (opening.links.iter())
+        .map(|given| address_in(ctx, given, is_everyones))
+        .collect::<Result<Vec<_>, Error>>()?;
     let id = NEXT.get(ctx)?.unwrap_or(1);
     NEXT.put(ctx, &(id + 1));
+    if is_everyones {
+        for (link, given) in links.iter().zip(&opening.links) {
+            outside::linked(ctx, id, link, given, at.by)?;
+        }
+    }
     let mut task = TaskRow {
         id,
         title: title.clone(),
@@ -458,11 +464,15 @@ pub(crate) fn retitle(ctx: &ExecCtx, id: TaskId, title: String) -> Result<(), Er
 
 pub(crate) fn link(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Error> {
     let mut task = stored(ctx, id)?;
-    let link = address(ctx, link)?;
+    let given = link;
+    let link = address(ctx, id, &given)?;
+    let at = stamp(ctx)?;
+    if !is_kept(ctx, id)? {
+        outside::linked(ctx, id, &link, &given, at.by)?;
+    }
     if LINKS.has(ctx, &(id, link.clone())) {
         return Ok(());
     }
-    let at = stamp(ctx)?;
     keep_link(ctx, id, &link, message(ctx, &link).as_ref(), at)?;
     if !task.status.is_finished() {
         hear_link(ctx, id, &link)?;
@@ -475,7 +485,10 @@ pub(crate) fn link(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Error>
 
 pub(crate) fn unlink(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Error> {
     let mut task = stored(ctx, id)?;
-    let link = link.trim().to_owned();
+    let link = match outside_trait::is_an_address(&link) {
+        true => address(ctx, id, &link)?,
+        false => link.trim().to_owned(),
+    };
     let key = (id, link.clone());
     if !LINKS.has(ctx, &key) {
         return Ok(());
@@ -488,6 +501,9 @@ pub(crate) fn unlink(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Erro
         unhear_link(ctx, id, &link)?;
     }
     let at = stamp(ctx)?;
+    if !is_kept(ctx, id)? {
+        outside::unlinked(ctx, id, &link, at.by)?;
+    }
     for wait in unmark_on(ctx, id, std::slice::from_ref(&link))? {
         step(ctx, &mut task, at, What::Unawaited(wait.link));
     }
@@ -533,7 +549,7 @@ pub(crate) fn will_end(
     let (program, _) = never.unwrap_or(&ends[0]);
     Err(invalid(match never {
         Some(_) => format!(
-            "nothing {program} announces ends a wait on {link}: its LinkEnds query says at which of its addresses one ends"
+            "nothing {program} announces ends a wait on {link}: its LinkEnds query says at which of its addresses one ends, and its guide what makes one end there"
         ),
         None => format!(
             "{program} answers no LinkEnds query, so it does not say that anything ends a wait on {link}"
@@ -550,7 +566,7 @@ pub(crate) fn await_on(
     joins: Joins,
 ) -> Result<(), Error> {
     if let Some(account) = awaited {
-        may_ask(ctx, id, &address(ctx, to.clone())?, account)?;
+        may_ask(ctx, id, &address(ctx, id, &to)?, account)?;
     }
     wait(ctx, id, to, awaited, joins)?;
     let says = match awaited {
@@ -568,13 +584,16 @@ pub(crate) fn wait(
     awaited: Option<AccountNumber>,
     joins: Joins,
 ) -> Result<(), Error> {
-    let linked = address(ctx, to)?;
+    let linked = address(ctx, id, &to)?;
     let task = stored(ctx, id)?;
     if task.status.is_finished() {
         return Err(wrong_state(format!(
             "task {id} is {:?}: a finished task waits on nothing. Set it Active first (SetStatus) if its work goes on, or open a new one that links it",
             task.status
         )));
+    }
+    if is_kept(ctx, id)? {
+        outside::is_looked_at(ctx, &linked)?;
     }
     let is_its_own_talk = is_its_own_talk(ctx, id, &linked)?;
     match is_its_own_talk {
@@ -590,7 +609,7 @@ pub(crate) fn wait(
         return Ok(());
     }
     if !is_its_own_talk {
-        link(ctx, id, linked.clone())?;
+        link(ctx, id, to)?;
     }
     let at = stamp(ctx)?;
     set_status_at(ctx, id, Status::Waiting, at)?;
@@ -625,14 +644,14 @@ pub(crate) fn set_link_kind(
     to: String,
     kind: String,
 ) -> Result<(), Error> {
-    let linked = address(ctx, to)?;
+    let linked = address(ctx, id, &to)?;
     let kind = kind.trim().to_owned();
     let key = (id, linked.clone());
     let kind_before = LINK_KINDS.get(ctx, &key)?.unwrap_or_default();
     if kind_before == kind {
         return Ok(());
     }
-    link(ctx, id, linked.clone())?;
+    link(ctx, id, to)?;
     let mut task = stored(ctx, id)?;
     let clears = kind.is_empty();
     if clears {

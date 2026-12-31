@@ -151,7 +151,7 @@ impl Desk {
         self.cx.run_until_parked();
     }
 
-    fn pastes(&mut self, block: BlockId, at: usize, text: &'static str) {
+    pub(super) fn pastes(&mut self, block: BlockId, at: usize, text: &'static str) {
         (self.cx.host()).handle::<ClipboardFiles>(move |_| Ok(copied(text)));
         self.presses_at(block, at, "ctrl-v");
     }

@@ -1,11 +1,15 @@
 //! A working value of each op and query, as `#[tool_op]` and `#[tool_query]` name them: what an
 //! agent edits rather than build one from the schema.
+use abi::open::Open;
+use outside_trait::Page;
 use scheduler_role::RunRefused;
 use store::PageRequest;
 use store::ends::LinkEnds;
+use store::found::LinksFound;
 use store::labels::LinkPreviews;
+use store::standings::LinkStandings;
 
-use crate::{Op, Query};
+use crate::{Called, Due, Op, Query};
 
 const RELEASES: &str = "library-releases";
 const WASMTIME: &str = "library-releases/wasmtime";
@@ -156,4 +160,72 @@ pub(crate) fn ahead() -> Query {
         name: name(),
         page: page(),
     }
+}
+
+const FILE: &str = "https://www.figma.com/design/AbC123/Landing-page";
+const ISSUE: &str = "https://github.com/acme/shop/issues/7";
+const SITE: &str = "https://example.org/bread";
+
+fn thing_paths() -> Vec<Vec<String>> {
+    let steps = ["https:", "github.com", "acme", "shop", "issues", "7"];
+    vec![steps.map(str::to_owned).to_vec()]
+}
+
+pub(crate) fn call() -> Op {
+    Op::Call {
+        address: FILE.into(),
+        title: "Landing page".into(),
+        stands: Some(Called {
+            state: "in review".into(),
+            over: false,
+            due: Some(Due {
+                clock: "2027-01-07".into(),
+                zone: "Pacific/Auckland".into(),
+            }),
+        }),
+    }
+}
+
+pub(crate) fn look_again() -> Op {
+    Op::LookAgain {
+        address: ISSUE.into(),
+    }
+}
+
+pub(crate) fn show() -> Op {
+    Op::Show {
+        address: SITE.into(),
+        page: Open::from(Page {
+            title: "Bread, every morning from six".into(),
+            about: Some("What the bakery on Harbour Street has today".into()),
+            picture: None,
+        }),
+    }
+}
+
+pub(crate) fn thing() -> Query {
+    Query::Thing {
+        address: ISSUE.into(),
+    }
+}
+
+pub(crate) fn linked() -> Query {
+    Query::Linked {
+        address: FILE.into(),
+        page: page(),
+    }
+}
+
+pub(crate) fn link_standings() -> Query {
+    Query::LinkStandings(LinkStandings {
+        paths: thing_paths(),
+        page: page(),
+    })
+}
+
+pub(crate) fn links_found() -> Query {
+    Query::LinksFound(LinksFound {
+        text: "landing page".into(),
+        page: page(),
+    })
 }

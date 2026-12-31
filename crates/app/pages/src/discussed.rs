@@ -215,10 +215,11 @@ pub(crate) fn part_label(
     let [part] = anchor else {
         return Ok(None);
     };
-    let names_a_block = part.kind == BLOCK;
-    if !names_a_block {
-        return Ok(None);
-    }
+    let opens_beside_it = match part.kind.as_str() {
+        BLOCK => Some(COMMENTS.to_owned()),
+        outside_trait::LINK => None,
+        _ => return Ok(None),
+    };
     let Ok(block) = part.id.parse::<crate::BlockId>() else {
         return Ok(None);
     };
@@ -229,9 +230,10 @@ pub(crate) fn part_label(
         return Ok(None);
     };
     let first_line = row.text.lines().next().unwrap_or_default().to_owned();
+    let steps = [page.to_string(), block.to_string()].into_iter();
     Ok(Some(Label {
         title: first_line,
-        path: vec![page.to_string(), block.to_string(), COMMENTS.to_owned()],
+        path: steps.chain(opens_beside_it).collect(),
     }))
 }
 

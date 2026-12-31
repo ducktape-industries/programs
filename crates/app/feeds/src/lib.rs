@@ -3,7 +3,8 @@
 //! asked of a server and what its answer comes to, `services` which page that is where people know another
 //! address, `reading` a page as its entries, `text`, `moment` and `when` what those say, when they were
 //! written and when they take place, `landing` what is new among them, `telling` how that is announced, `upgrade`
-//! what is taken away a page a run, and `queries` and `figures` what is answered.
+//! what is taken away a page a run, and `queries` and `figures` what is answered. `outside` is what is linked
+//! here and stands outside, one thing for each address, whose service is looked at as a feed is.
 //!
 //! Nothing here reaches outside itself: the page is asked of whoever fills the egress role, so each request
 //! and each answer stands on the chain, and every validator reads the same page the same way.
@@ -13,6 +14,7 @@ mod following;
 mod landing;
 mod looking;
 mod moment;
+mod outside;
 mod queries;
 mod reading;
 mod services;
@@ -56,7 +58,7 @@ impl Program for Feeds {
     };
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Feeds: figures_trait));
+        Some(::program::implements!(Feeds: figures_trait, outside_trait, resource_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
 
     const TABLES: &'static [Table] = state::TABLES;
@@ -81,6 +83,10 @@ impl Program for Feeds {
         moves::land(ctx, &[], &Op::CarryOn, |ctx| {
             moves::carry_on(ctx, MOVES, &Op::CarryOn)
         })
+    }
+
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        outside::kept::NAMES.follow(ctx, from, to)
     }
 
     /// Of what it sends (a booking, a withdrawal, an announcement), only a look that was refused leaves
@@ -126,12 +132,42 @@ impl Awaiting for Feeds {
                 how,
             } => following::open(&ctx, name, url, every, how),
             Op::HandIn { name, page } => following::hand_in(&ctx, &name, page),
+            Op::Call {
+                address,
+                title,
+                stands,
+            } => outside::linking::call(&ctx, &address, &title, stands),
+            Op::LookAgain { address } => outside::looked::look_again(&ctx, &address),
+            Op::Show { address, page } => outside::linking::shows(&ctx, &address, page, None),
             Op::CarryOn => {
                 moves::carry_on(&ctx, MOVES, &Op::CarryOn)?;
                 upgrade::carry_on(&ctx)
             }
         }
     }
+}
+
+/// An op somebody sent by a trait.
+pub fn describe_by_trait(op: &[u8]) -> Option<describe::Description> {
+    use describe::{Value, field};
+    use outside_trait::Op as Asked;
+    let asked = ::program::implements::Called::opened::<Asked, Asked>(op)?;
+    let (title, fields) = match asked {
+        Asked::Shows { address, page, .. } => {
+            let mut fields = vec![field("at", Value::text(address))];
+            let title = page.read().map(|page| page.title);
+            fields.extend(title.map(|title| field("called", Value::text(title))));
+            ("Show what a linked page says of itself", fields)
+        }
+        Asked::Links { links, .. } => {
+            let count = Value::count(links.len() as u64);
+            ("Tell what is linked outside", vec![field("links", count)])
+        }
+    };
+    Some(describe::Description {
+        title: title.to_owned(),
+        fields,
+    })
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -146,6 +182,7 @@ pub fn describe(op: &Op) -> describe::Description {
         }
     };
     let of = |feed: u64| field("number", Value::count(feed));
+    let at_address = |address: &String| field("at", Value::text(address));
     let (title, fields) = match op {
         Op::Follow {
             name,
@@ -203,6 +240,38 @@ pub fn describe(op: &Op) -> describe::Description {
             ("Hand in a feed's page", vec![named(name), long])
         }
         Op::CarryOn => ("Take away what ended feeds left behind", Vec::new()),
+        Op::Call {
+            address,
+            title,
+            stands,
+        } => {
+            let mut fields = vec![at_address(address), field("called", Value::text(title))];
+            if let Some(stands) = stands {
+                let is_over = match stands.over {
+                    true => "yes, which ends what waits there",
+                    false => "no",
+                };
+                let state = field("stands", Value::text(&stands.state));
+                fields.extend((!stands.state.is_empty()).then_some(state));
+                fields.push(field("over", Value::text(is_over)));
+                let due = stands
+                    .due
+                    .as_ref()
+                    .map(|due| format!("{} {}", due.clock, due.zone));
+                fields.extend(due.map(|due| field("due", Value::text(due.trim()))));
+            }
+            ("Say what a linked thing outside is called", fields)
+        }
+        Op::LookAgain { address } => (
+            "Look at a linked thing outside again",
+            vec![at_address(address)],
+        ),
+        Op::Show { address, page } => {
+            let mut fields = vec![at_address(address)];
+            let title = page.read().map(|page| page.title);
+            fields.extend(title.map(|title| field("called", Value::text(title))));
+            ("Show what a linked page says of itself", fields)
+        }
     };
     describe::Description {
         title: title.to_owned(),

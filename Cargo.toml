@@ -292,6 +292,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.question-view]
 opt-level = 3
+[profile.release.package.outside-view]
+opt-level = 3
 [profile.release.package.triggers-view]
 opt-level = 3
 [profile.release.package.metrics-view]

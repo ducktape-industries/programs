@@ -67,6 +67,7 @@ pub(crate) struct Seen {
     tagged: Vec<view::faces::Wearer>,
     links: Vec<Option<u64>>,
     web_pages: Vec<Option<conversations_contract::WebPage>>,
+    things: Vec<Option<crate::things::Card>>,
     embeds: bool,
     labels: Vec<Option<String>>,
     cards: Vec<Option<crate::cards::MessageCard>>,
@@ -195,6 +196,10 @@ impl Seen {
             web_pages: conversations_contract::web_links(&message.blocks)
                 .into_iter()
                 .map(|link| chat.web_page(message.seq, link).cloned())
+                .collect(),
+            things: conversations_contract::web_links(&message.blocks)
+                .into_iter()
+                .map(|link| chat.thing_card(link))
                 .collect(),
             embeds: chat.host_draws_embeds,
             labels: (chat.bare_links(&message.blocks).into_iter())

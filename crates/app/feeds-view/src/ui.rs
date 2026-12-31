@@ -1,17 +1,22 @@
 //! What the view draws: the list beside the page that is open, or one of them at a time on a phone
-//! and in a pane too narrow for both. It only reads.
+//! and in a pane too narrow for both. A thing outside is no feed, so its page has no list beside it. It only
+//! reads.
 mod entry;
 mod feed;
 mod form;
 mod list;
 mod parts;
+mod thing;
 
+use feeds_contract::Thing;
 use view::design::{self, Ladder};
 use view::prelude::*;
-use view::{Div, Paged, Rems, Stateful};
+use view::{Div, Paged, Rems};
 
 use crate::open::Named;
 use crate::{Feeds, Route};
+
+pub(crate) use thing::is_linked_read;
 
 const LIST_W: Rems = design::widths::SIDE;
 const DETAIL_KEEPS: Rems = design::rem(280.);
@@ -27,9 +32,12 @@ struct Look<'a> {
     alone: bool,
 }
 
-pub(crate) fn render(view: &Feeds, window: &mut Window, cx: &mut Context<Feeds>) -> Stateful<Div> {
+pub(crate) fn render(view: &Feeds, window: &mut Window, cx: &mut Context<Feeds>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &window.ladder();
+    if let Some(card) = view.in_its_card(ladder, &theme, cx) {
+        return card;
+    }
     let one = cx.rem_size();
     let has_room = cx.measure(move |size| {
         let (keeps, side) = (LIST_W.to_pixels(one), DETAIL_KEEPS.to_pixels(one));
@@ -42,6 +50,7 @@ pub(crate) fn render(view: &Feeds, window: &mut Window, cx: &mut Context<Feeds>)
     };
     let body = match look.alone {
         true => page_alone(view, look, cx),
+        false if view.route.is_a_thing() => opened(view, look, cx),
         false => beside_the_list(view, look, cx),
     };
     let nowhere = (!look.alone).then(|| led_nowhere(view, look, cx)).flatten();
@@ -61,6 +70,7 @@ pub(crate) fn render(view: &Feeds, window: &mut Window, cx: &mut Context<Feeds>)
         .when(goes_back, |root| root.on_back(back))
         .children(nowhere)
         .child(body)
+        .into_any_element()
 }
 
 fn led_nowhere(view: &Feeds, look: Look, cx: &Context<Feeds>) -> Option<Div> {
@@ -93,7 +103,7 @@ fn page_alone(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
     let nav = match (&view.route, view.visits.landed_on(depth)) {
         _ if view.form.is_some() => design::Nav::back(depth + 1, back),
         (Route::List, _) => design::Nav::Child,
-        (_, false) => design::Nav::back(depth, back),
+        (_, false) | (Route::Thing(_), _) => design::Nav::back(depth, back),
         (route, true) => design::Nav::landed(depth, back, title(&route.under()), under),
     };
     let is_the_list = view.route == Route::List && view.form.is_none();
@@ -109,11 +119,12 @@ fn page_alone(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
         Some(another) => page.trailing(another),
         None => page,
     };
+    let slides_by_itself = view.route.is_a_thing() && view.form.is_none();
     let body = div()
         .id("feeds-page-body")
         .flex_1()
         .min_h_0()
-        .overflow_y_scroll()
+        .when(!slides_by_itself, |body| body.overflow_y_scroll())
         .child(opened(view, look, cx));
     page.child(body).into_any_element()
 }
@@ -123,6 +134,7 @@ fn title(route: &Route) -> &'static str {
         Route::List => say!(feeds),
         Route::Feed(_) => say!(feed),
         Route::Entry(..) => say!(entry),
+        Route::Thing(_) => say!(link),
     }
 }
 
@@ -146,7 +158,55 @@ fn opened(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
         ),
         Route::Feed(name) => named(view, name, look, cx),
         Route::Entry(..) => entry(view, look, cx),
+        Route::Thing(_) => a_thing(view, look, cx),
     }
+}
+
+fn a_thing(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
+    let thing = &view.open.thing;
+    match (thing.ready(), thing.failed()) {
+        (Some(Some(thing)), _) => thing::page(view, thing, look, cx),
+        (Some(None), _) => empty(
+            "thing-gone",
+            say!(nothing_here_links_it),
+            say!(it_is_here_while_linked),
+            look,
+        ),
+        (None, Some(refusal)) => refused(refusal, look, cx),
+        (None, None) => parts::page_to_come(look),
+    }
+}
+
+/// A thing in a link's card, under the lines that say what it is called and where it is.
+pub(crate) fn thing_in_a_card(
+    view: &Feeds,
+    thing: &Thing,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Feeds>,
+) -> AnyElement {
+    let look = Look {
+        ladder,
+        theme,
+        alone: true,
+    };
+    let page = thing.shown.as_ref().and_then(|shown| shown.page.read());
+    let (about, picture) = page.map(|page| (page.about, page.picture)).unzip();
+    let about = about
+        .flatten()
+        .map(|about| div().line_clamp(3).child(about));
+    div()
+        .flex()
+        .flex_col()
+        .gap(design::space::SM)
+        .children(about)
+        .children(
+            picture
+                .flatten()
+                .map(|picture| thing::pictured(&picture, theme)),
+        )
+        .child(thing::linked(view, look, cx))
+        .into_any_element()
 }
 
 /// The feed of this name, or those below it.

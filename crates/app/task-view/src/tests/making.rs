@@ -560,6 +560,51 @@ fn a_brief_is_written_over_the_one_it_was_opened_on_or_cleared_and_a_link_is_add
     }
 }
 
+/// No computer of the network goes to look at an address somebody typed: their own app does, once.
+#[test]
+fn an_address_is_linked_as_it_is_typed_and_its_page_is_read_once_the_task_has_it() {
+    use view::methods::{LinkPage, LinkedPage};
+    type ToOutside = Submit<outside_trait::Asked>;
+    const SITE: &str = "https://example.org/bread";
+
+    let mut cx = opened_in(Status::Active);
+    takes_as(&cx, 0);
+    let host = cx.host();
+    host.fills(outside_trait::NAME, Some("shelf"));
+    host.handle::<Asked<outside_trait::Asked>>(|asked| {
+        let waits = |address: &str| {
+            Some(outside_trait::Thing {
+                wants_page: true,
+                ..outside_trait::mock::thing(address)
+            })
+        };
+        Ok(outside_trait::mock::answered(&asked, waits))
+    });
+    host.handle::<LinkPage>(|_| {
+        Ok(Some(LinkedPage {
+            title: "A loaf for Friday".into(),
+            description: None,
+            picture: None,
+        }))
+    });
+    host.handle::<ToOutside>(|_| Ok(applied(Vec::new())));
+    press(&mut cx, "task-link-open");
+    type_in(&mut cx, "task-link", &format!(" {SITE} "));
+    assert!(host.requests::<LinkPage>().is_empty());
+    press(&mut cx, "task-link-save");
+    let link = Op::Link {
+        task: 1111,
+        link: SITE.into(),
+    };
+    assert_eq!(host.requests::<Sends>(), [link]);
+    assert_eq!(host.requests::<LinkPage>(), [SITE]);
+    let shown = host.requests::<ToOutside>();
+    let [outside_trait::Op::Shows { address, .. }] = shown.as_slice() else {
+        panic!("the page is shown at the address alone: {shown:?}");
+    };
+    assert_eq!(address, SITE);
+}
+
 #[test]
 fn a_reader_with_no_account_is_offered_nothing_to_change() {
     let mut cx = routed(false, "1111");

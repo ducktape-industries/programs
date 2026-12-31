@@ -40,6 +40,17 @@ pub(crate) fn made_in(ctx: &QueryCtx, parent: String) -> Result<Made, Error> {
     })
 }
 
+/// Whether whoever keeps the hierarchy has what this account opens there for itself be its alone from the start.
+pub(crate) fn is_kept_there(ctx: &QueryCtx, made: &Made, by: AccountNumber) -> Result<bool, Error> {
+    match (&made.under, hierarchy_trait::seated(ctx)) {
+        (Some(parent), Some(_)) => {
+            let owners = hierarchy_trait::kept(ctx, vec![parent.clone()])?;
+            Ok(owners == [Some(by)])
+        }
+        _ => Ok(false),
+    }
+}
+
 fn filed_as(ctx: &QueryCtx, resource: &Resource) -> Result<Option<String>, Error> {
     let what = What::Object {
         kind: resource.kind.clone(),

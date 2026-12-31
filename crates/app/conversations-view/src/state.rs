@@ -52,6 +52,9 @@ pub struct Conversation {
     /// The program that keeps the network's accounts, whose screen shows who somebody is.
     #[serde(default)]
     pub(crate) accounts_kept: view::Seat,
+    /// The program that keeps the things outside that something here links.
+    #[serde(default)]
+    pub(crate) outside: view::Seat,
     #[serde(skip)]
     pub(crate) quotes: crate::quoting::Quotes,
     #[serde(default)]
@@ -117,6 +120,8 @@ pub struct Conversation {
     pub(crate) by_id: BTreeMap<String, view::Standing>,
     #[serde(skip)]
     pub(crate) web_pages: crate::web_pages::WebPages,
+    #[serde(skip)]
+    pub(crate) things: crate::things::Things,
     /// the line over the room: what was last refused, until it was read or the reader moves on
     pub(crate) notice: String,
     pub(crate) layout: Layout,

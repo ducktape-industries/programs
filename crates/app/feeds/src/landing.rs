@@ -351,17 +351,17 @@ fn taken_away(
     Ok(taken)
 }
 
-/// A state as a word, which `true` and `false` are not.
-fn word(stands: &Stands) -> &str {
-    match stands.state.as_str() {
-        "true" | "false" => "",
+/// A state as a word, which `true` and `false` are not, nor two of them together.
+pub(crate) fn word(state: &str) -> &str {
+    match state {
+        "true" | "false" | "truefalse" | "falsetrue" | "truetrue" | "falsefalse" => "",
         state => state,
     }
 }
 
 /// What is said of an entry that stood one way and stands another.
-fn otherwise(was: &Stands, is: &Stands) -> Vec<String> {
-    let state = match (word(was), word(is)) {
+pub(crate) fn otherwise(was: &Stands, is: &Stands) -> Vec<String> {
+    let state = match (word(&was.state), word(&is.state)) {
         (was_so, is_so) if was_so != is_so => Some(match (was_so, is_so) {
             ("", is_so) => is_so.to_owned(),
             (was_so, "") => format!("no longer {was_so}"),

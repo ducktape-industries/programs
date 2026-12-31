@@ -122,8 +122,10 @@ it yourself:
 3. Where it has a picture and it is a JPEG, put it as a blob of kind `web-picture`.
 4. Send `ShowWebPage` with the message's number, the same address, and the page.
 
-`WebPages` answers what stands under the message. Send the page's own words and leave yours in the message:
-nobody checks them, and they read as the page's.
+In a conversation that everyone reads, the page stands on the card of the thing the address is on this network (feeds,
+`## Link a thing outside`), here and wherever else somebody links it, and what is there already need not be sent again:
+feeds answers it by `thing`. In a direct room it stands under this message alone, and `WebPages` answers it. Send the
+page's own words and leave yours in the message: nobody checks them, and they read as the page's.
 
 ## Correct or take back
 
@@ -579,7 +581,10 @@ which reads it off the computers it is placed on as it is asked, and a network t
 
 No node reads pages. The app of whoever wrote the message does (view-wire's `link.page`), once the message stands, and sends
 `ShowWebPage` as them, so a message waits on no site and the site hears only from the person who linked it.
-`src/web_pages.rs` keeps each page under `web-page/` beside its message, with the picture, a blob of kind
+Where everyone reads the conversation and a program fills the role `outside`, that program is shown the page for the
+message's author (`src/outside.rs`), after it was told what the message links: an address of the web that stands as itself,
+or the link of the thing one is here. It is told so as a message is written, edited and deleted, and what it refuses undoes
+nothing. Elsewhere `src/web_pages.rs` keeps each page under `web-page/` beside its message, with the picture, a blob of kind
 `WEB_PICTURE`, held on a line of it. An edit that no longer writes the link and a delete drop the page
 and let the picture go. A message's blocks and `text` never change for a page, so search, quotes, notices and previews read
 the link alone, and a linked network, which is carried the message and not its pages, shows the link.

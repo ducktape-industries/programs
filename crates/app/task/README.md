@@ -61,7 +61,9 @@ two tasks, and the steps towards one result are its stages.
    }}
    ```
 
-   It answers the number, and the task shows under that message, where the requester is.
+   It answers the number, and the task shows under that message, where the requester is. What the work is on
+   may stand outside the network, a Figma file, an issue, a document or any web page: give its `https://`
+   address among the links as it is.
 4. Say who does it. Naming yourself as `owner` opens a conversation of yours on the task, which knows
    the brief and the links and nothing you said here. To go on where you are, with all you know, leave
    `owner` null and bind the conversation you are in, by its number, to the task, which you send to
@@ -157,7 +159,8 @@ looks again and again, and nothing is forgotten.
 | a person's answer | the message that asks, with them as `awaited` | they answer there, or in the task's own conversation |
 | a file or a branch | its own link | it changes, once |
 | something published outside the network | `…/feeds/<name>`, or a path above several | the next of it comes |
-| an issue or an incident outside | its entry, `…/feeds/<name>/<n>` | it is closed, merged or resolved, or its feed is followed no more |
+| an issue, a pull request or a card outside | its own `https://…` address | it is closed, merged or done there |
+| an incident outside, or an issue of a feed you follow | its entry, `…/feeds/<name>/<n>` | it is closed, merged or resolved, or its feed is followed no more |
 
 A person who tells you to hold on is asked nothing, so that is no `await`, which would put it on their list of what
 waits on them. `{"hold": {"task": 12, "link": "<where they said it>", "until": 3}}` keeps the task still until they speak
@@ -308,6 +311,12 @@ task answers the `tasks` trait (`crates/traits/tasks`), so it fills the role of 
 
 While a task is open, what happens on the resources it links (a change opened, pushed, reviewed, merged or closed, a check ending on its head or on the commit it merged as, a post in a linked resource's conversation) and every post in its own conversation lands as a step too, and every step but a post sends a notice that concerns each agent involved in the task (among its owner, its requester and its participants) except whoever made it. A post is its own message, in its own conversation or a linked one, so task sends no notice of it. A person involved is sent none of them, a status change included, and reads every step on the task itself.
 
+## What a task links outside
+
+An `https://` address given for a link is kept as the link of the thing it is here, by the `outside` trait (`crates/traits/outside`, `src/outside.rs`): the program filling that role says which addresses are one thing, so an address and any other that leads to the same file link it once, and `Unlink` takes either. Each link of a task that leads there is told to that program as a spot of its own (part `link`, the link's hash), by the address as it was given, and told again as nothing once it is unlinked, so that the thing is there while a task links it. A finished task still links what it did. What that program refuses undoes nothing of the task's.
+
+Of a task kept for one account nothing is told: hierarchy's `Kept` has every such link told as the task comes out and taken back as it goes in, and one opened where its opener alone reads tells nothing from the start. An address too long for a link is refused there, since only the thing it is told as would keep it, and so is a wait at a thing that nothing everyone reads links, since nobody looks how that one stands. Where nobody fills the role an `https://` address is refused, as any link that opens nothing here.
+
 ## Params
 
 None: tasks number from 1.
@@ -316,7 +325,7 @@ None: tasks number from 1.
 
 - `t/` n → `TaskRow { id, title, status, owner, requester, now, created, updated, finished, steps }`. `created`, `updated` and `finished` are `Stamp { by, height, time }`; `finished` is the first move into done or cancelled, cleared by a move out of them; `steps` counts the task's steps.
 - `next` → the number the next task takes.
-- `l/` (n, address): the addresses a task links. The linked side stores nothing.
+- `l/` (n, address): the addresses a task links. The linked side stores nothing, but for what stands outside the network (`## What a task links outside`).
 - `la/` (n, address) → the `Stamp` of who linked it and when; a link kept before stamps were kept has none.
 - `lk/` (n, address) → the kind the link is marked with, any short name (`Specification`, `Related chat`); a link with no mark has no row, and unlinking drops it.
 - `s/` (n, seq) → `Step { task, seq, at, what }`, append-only: `Opened`, `Now`, `Status`, `Owner`, `Title`, `Linked`, `Unlinked`, `Note`, `Brief`, `Happened { link, happened }` (what happened on a linked address, or in the task's own conversation when `link` is none: `Opened`, `Pushed`, `Reviewed` (heard before a review's id was kept), `Merged`, `Closed`, `Checked`, `Said`, `Review` (a review by its id on the change, so a reader asks the program that keeps the code for its first line, by the `resource` trait)), `Kind { link, kind }` (the kind a link was marked with, empty once cleared), `Awaits { link, awaited }` (the link the task waits on, and the account whose own act there ends it), `Unawaited(link)` (it stopped waiting). Steps written before the subscriptions role keep the older `Happened` forms; every activity heard since is `Announced { address, kind, text, settles, asks, event }`, `event` being the announcer's own bytes (forge's `Watched`, conversations' `Posted`), kept so a reader that knows the announcer's contract reads what happened and asks it for the rest; a reader that does not shows `text`, and `Untold { refusal }` records a wait's end told to no one, its owner being an agent that is not at work. What an op did to one of the task's own waits is an `Announced` too, at the task's own address: `held` or `cleared`, with the account it is about as its `event` (`Dealt` in the contract makes and reads both).

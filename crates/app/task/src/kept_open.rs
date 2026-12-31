@@ -6,7 +6,8 @@ use ::program::{Error, ExecCtx, QueryCtx, unauthorized, wrong_state};
 use abi::open::Open;
 use store::ends::{Said, WaitEnd};
 
-use crate::rules::{address, stamp, stored, will_end};
+use crate::outside::{address, is_looked_at};
+use crate::rules::{stamp, stored, will_end};
 use crate::state::KEPT_OPEN;
 use crate::{KeptOpen, PageRequest, PageResponse, TaskId};
 
@@ -37,7 +38,7 @@ pub(crate) fn keep_open(ctx: &ExecCtx, id: TaskId, until: Option<String>) -> Res
             "task {id} is finished, so there is nothing to keep open: set it Active first (SetStatus) if its work goes on"
         )));
     }
-    let until = until.map(|until| address(ctx, until)).transpose()?;
+    let until = until.map(|until| address(ctx, id, &until)).transpose()?;
     let at = stamp(ctx)?;
     let kept = KEPT_OPEN.get(ctx, &id)?;
     let says = |kept: &KeptOpen| Some(&kept.until) == until.as_ref();
@@ -60,6 +61,7 @@ pub(crate) fn keep_open(ctx: &ExecCtx, id: TaskId, until: Option<String>) -> Res
     }
     match until {
         Some(until) => {
+            is_looked_at(ctx, &until)?;
             will_end(ctx, &until, None)?;
             KEPT_OPEN.put(ctx, &id, &KeptOpen { until, at });
         }
