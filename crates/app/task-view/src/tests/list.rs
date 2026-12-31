@@ -518,7 +518,7 @@ fn a_head_that_moves_nothing_the_list_shows_draws_nothing() {
 }
 
 #[test]
-fn active_work_that_nothing_will_wake_says_so_in_the_list_too() {
+fn a_row_says_stopped_in_place_of_now_only_where_nothing_will_wake_its_owner() {
     for touch in [false, true] {
         let mut cx = hosted(false);
         super::turns::people(&cx);
@@ -541,10 +541,11 @@ fn active_work_that_nothing_will_wake_says_so_in_the_list_too() {
         cx.open::<Tasks>();
         in_session(&mut cx, touch);
         has(&cx, &["Op cards", "Stopped"]);
+        lacks(&cx, &[SAID_NOW]);
         at.set(true);
         cx.host().stand::<agents_trait::Asked>().moved();
         cx.run_until_parked();
-        has(&cx, &["Waiting on 2026-12-31 23:15 UTC"]);
-        lacks(&cx, &["Stopped"]);
+        has(&cx, &["Op cards", SAID_NOW]);
+        lacks(&cx, &["Stopped", "Waiting on 2026-12-31 23:15 UTC"]);
     }
 }

@@ -351,7 +351,7 @@ fn a_task_wait_comes_before_a_booking_and_one_working_session_rules_out_a_stop()
 }
 
 #[test]
-fn the_list_and_foot_use_the_wait_of_the_task_that_holds_the_linked_session() {
+fn a_linked_session_waits_as_its_own_task_does_at_the_foot_and_stops_no_row() {
     for touch in [false, true] {
         let mut cx = hosted(false);
         people(&cx);
@@ -364,7 +364,7 @@ fn the_list_and_foot_use_the_wait_of_the_task_that_holds_the_linked_session() {
         cx.open::<Tasks>();
         in_session(&mut cx, touch);
         let waiting = "Waiting on Forge · programs/change/1902";
-        has(&cx, &["Op cards", waiting]);
+        has(&cx, &["Op cards", SAID_NOW]);
         lacks(&cx, &["Stopped"]);
         press(&mut cx, "task-1111");
         let idle = end(&cx).first.unwrap().rests.unwrap();

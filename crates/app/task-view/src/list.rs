@@ -296,14 +296,6 @@ impl List {
             .flatten();
         let owners = working_view::session_owners(rows);
         working_view::follow_owners(self, &chain, owners, cx);
-        let holds = self
-            .active
-            .iter()
-            .filter_map(|((_, owner), read)| {
-                self.waits.idle(*owner, read.ready()?)?.hold().cloned()
-            })
-            .collect();
-        working_view::follow_waits(self, &chain, holds, cx);
     }
 
     fn follow_one(&mut self, key: (u32, u64), chain: String, cx: &mut Context<Self>) {
@@ -316,20 +308,15 @@ impl List {
         );
     }
 
-    pub(crate) fn idle(&self, row: &Row) -> Option<Says> {
+    /// Said only where nothing will wake the owner: while something will, the row keeps its NOW.
+    pub(crate) fn stopped(&self, row: &Row) -> Option<Says> {
         let id = row.id;
         let read = self.active.get(&(id, row.owner?))?;
         let idle = self.waits.idle(row.owner?, read.ready()?)?;
         let working = self.hands().tells(move |hands| !hands.at(id).is_empty());
         let unknown = working || read.refused().is_some();
-        if unknown {
-            return None;
-        }
-        let said = sessions::said(idle.hold(), &self.faces, &self.waits);
-        Some(match idle.hold() {
-            None => Says::Stopped(said),
-            Some(_) => Says::Waits(said),
-        })
+        let unheld = idle.hold().is_none();
+        (unheld && !unknown).then(|| Says::Stopped(say!(stopped).to_owned()))
     }
 
     fn listed(&self) -> impl Iterator<Item = &Row> {
