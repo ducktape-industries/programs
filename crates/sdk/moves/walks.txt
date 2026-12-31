@@ -135,6 +135,7 @@ harness: moments and steps noted
 harness: work by each moment noted
 harness: private work told by notices kept as words noted
 harness: work of private conversations noted
+harness: whole turns share the ordinary conversation
 harness: frames in runs
 harness: calls in packs
 harness: places of calls in packs
@@ -166,7 +167,6 @@ harness: openings made before they named who keeps the rooms let go
 harness: models chosen before work had sizes
 harness: network context told apart joins the system prompt
 harness: readings of the network context told apart let go
-harness: whole turns share the ordinary conversation
 hierarchy: folders and entries in one order
 hierarchy: arrivals let go
 hierarchy: kept folders by owner
