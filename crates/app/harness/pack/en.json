@@ -33,5 +33,7 @@
     "unanswered": "Conversations no model answers",
     "unanswered_means": "An agent's conversations whose last ask of a model brought no answer, each with how many asks in a row went so. Whoever wrote there waits for nothing until this is mended."
   },
-  "no_network_may_word": {}
+  "no_network_may_word": {
+    "agents_conversations": "Agents' conversations"
+  }
 }

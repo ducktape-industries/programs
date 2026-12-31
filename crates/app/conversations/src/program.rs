@@ -56,8 +56,8 @@ impl Program for Conversations {
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
     const OWNS: &'static [::program::owns::Owns] = &[
-        crate::state::MESSAGE_IDS.owned(&[("en", "Chat messages"), ("ko", "채팅 메시지")]),
-        crate::state::EMOJIS.owned(&[("en", "Emoji"), ("ko", "이모지")]),
+        crate::state::MESSAGE_IDS.owned(sentence::in_each!(crate::sentences::chat_messages)),
+        crate::state::EMOJIS.owned(sentence::in_each!(crate::sentences::emoji)),
     ];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 

@@ -33,7 +33,7 @@ impl Program for Harness {
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
     const OWNS: &'static [::program::owns::Owns] = &[crate::state::CONVERSATIONS
-        .owned(&[("en", "Agents' conversations"), ("ko", "에이전트의 대화")])];
+        .owned(sentence::in_each!(crate::sentences::agents_conversations))];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {

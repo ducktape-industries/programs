@@ -6,6 +6,7 @@
     "changes_path": "Changes {path}",
     "deletes_path": "Deletes {path}",
     "everyone_can_still_read_it": "Everyone here can still read it.",
+    "files_and_folders": "Files and folders",
     "is_deleted": "is deleted",
     "is_new": "is new",
     "it_has_a_list_already": "It has a list of who can change it already.",

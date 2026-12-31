@@ -56,7 +56,11 @@ ducklink = { workspace = true }
 # the subscriptions role's interface: each event announced at its own duck:// path
 subscriptions-trait = { path = "../../traits/subscriptions" }
 # `#[derive(program::Ask)]` on `Query`: which tables each question reads
+sentence = { path = "../../sdk/sentence" }
 store = { path = "../../sdk/store" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 ownership = { path = "../../system/ownership" }

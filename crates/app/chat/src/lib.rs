@@ -48,3 +48,5 @@ pub const ROLE: &str = "chat";
 pub const LISTED: &str = "listed";
 
 pub const INVOLVED: &str = "involved";
+
+sentence::sentences!();

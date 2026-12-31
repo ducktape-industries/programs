@@ -401,7 +401,14 @@ impl Tool for Search {
     const NAME: &'static str = "network_search";
     const DOING: &'static str = "searching the network";
     const ICON: &'static str = "search";
-    const DESCRIPTION: &'static str = "Find where something is on this network, whatever keeps it, in one call: pages, files and the words in them, messages, rooms, tasks, code and its changes, people and agents, and the apps that could be added here. Call it first whenever somebody speaks of a thing without its link: before you ask them which one they mean, before you say there is none, before you make a new one, and before you say this network can't do something. When a fact changes, such as a price or an hour, call it too: it may be written in several places, and each is wrong until you change it. Give several short texts, one or two words each, since a text is found only where all its words stand: what the thing would be called, in the person's language and in English, and another word for the same thing, such as [\"사물함\", \"locker\", \"storage box\"]. Each program answers the links it found, by name or by the words that hold it. Open what fits and read it before you act on it.";
+    const DESCRIPTION: &'static str = concat!(
+        "Find where something is on this network, whatever keeps it, in one call: pages, files and the words in them, messages, rooms, tasks, code and its changes, people and agents, and the apps that could be added here. ",
+        "Call it first whenever somebody speaks of a thing without its link: before you ask them which one they mean, before you say there is none, before you make a new one, and before you say this network can't do something. ",
+        "When a fact changes, such as a price or an hour, call it too: it may be written in several places, and each is wrong until you change it. ",
+        "Give several short texts, one or two words each, since a text is found only where all its words stand: what the thing would be called, in the person's language and in English, and another word for the same thing, such as [\"사물함\", \"locker\", \"storage box\"]. ",
+        "Each program answers the links it found, by name or by the words that hold it. ",
+        "Open what fits and read it before you act on it.",
+    );
     type Args = SearchArgs;
 
     fn schema() -> Value {

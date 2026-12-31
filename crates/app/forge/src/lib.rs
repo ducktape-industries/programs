@@ -86,3 +86,5 @@ pub use description::describe;
 pub use forge_contract::*;
 pub use links::{CodeLink, code_link};
 pub use program::Forge;
+
+sentence::sentences!();

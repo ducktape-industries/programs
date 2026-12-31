@@ -1,4 +1,4 @@
-//! A room link's label read the way a view reads it: through chat's own schema, page by page.
+//! The labels of a room and of its kind as a view reads them, through chat's schema and its code.
 use super::*;
 
 #[test]
@@ -20,4 +20,26 @@ fn a_room_link_reads_as_its_name_and_a_missing_room_as_none() {
             ]
         );
     }
+}
+
+#[test]
+fn the_kind_of_a_room_is_named_in_every_language_chat_brings() {
+    use ::program::owns;
+
+    const LEN: usize = owns::length(crate::Chat::OWNS);
+    let section = owns::section::<crate::Chat, LEN>();
+    let kinds = owns::read(&section).unwrap();
+    let channels = kinds
+        .iter()
+        .find(|kind| kind.kind == "chat.channel")
+        .unwrap();
+    let names = channels
+        .called
+        .iter()
+        .map(|(tag, name)| (tag.as_str(), name.as_str()))
+        .collect::<Vec<_>>();
+    let packed = crate::sentences::chat_channels
+        .in_each()
+        .collect::<Vec<_>>();
+    assert_eq!(names, packed);
 }

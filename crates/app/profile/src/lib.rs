@@ -2,10 +2,10 @@
 //! written by the owners group the validators' vote names. Every ducktape network answers it the
 //! same way, and its shapes only ever grow (README.md).
 mod by_trait;
+mod carried;
 mod linked;
 mod program;
 mod rules;
-mod sentences;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -125,3 +125,5 @@ fn names_are_only_added_never_renamed_retyped_or_removed() {
         ]
     );
 }
+
+sentence::sentences!();

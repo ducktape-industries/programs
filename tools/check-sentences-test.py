@@ -163,8 +163,22 @@ for left, path in (
     ('const TAG: &str = "ko";', "app/call-view/src/tests/names.rs"),
     ('const ORIGINAL: &str = "en";', "sdk/view/src/sentence.rs"),
     ('const CODES: [&str; 1] = ["認証"];', "app/email-view/src/codes.rs"),
-    ('const TAG: &str = "ko";', "app/call/src/lib.rs"),
+    ('const TAG: &str = "ko";', "app/call/src/tests_words.rs"),
+    ('const FIELD: &str = "id";', "app/chat/src/tool_answer.rs"),
+    ('const KIND: Owns = CHANNELS.owned(sentence::in_each!(crate::sentences::chat_channels));', "app/chat/src/program.rs"),
 ):
     code, said = checked({**VOICE, path: left + "\n"})
     assert code == 0, f"{left}: {said}"
-print("a word or a language in a view's code is named by its line, and nothing else is")
+PROGRAM_PACK = {key.replace("app/speech-view", "system/identity/warning"): value for key, value in VOICE.items()}
+for named, path in (
+    ('const TAG: &str = "ko";', "app/call/src/lib.rs"),
+    ('const KIND: Owns = CHANNELS.owned(&[("en", "Chat channels")]);', "app/chat/src/program.rs"),
+    ('fn is_korean() -> bool { true }', "app/call/src/helper.rs"),
+    ('const WORD: &str = "채널";', "system/access/src/helper.rs"),
+    ('enum Language { Polish }', "halo-extension-speech/chain/src/lib.rs"),
+    ('const TAG: &str = "ko";', "app/chat/src/tool_answer.rs"),
+    ('const TAG: &str = "pl";', "system/identity/warning/src/lib.rs"),
+):
+    code, said = checked({**VOICE, **PROGRAM_PACK, path: TESTED + named + "\n"})
+    assert code == 1 and said[0].startswith(f"crates/{path}:5: a language in the code"), f"{named}: {said}"
+print("a word in a view or a language in a view or program is named by its line, and nothing else is")

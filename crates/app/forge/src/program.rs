@@ -40,13 +40,12 @@ impl Program for Forge {
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
     const OWNS: &'static [::program::owns::Owns] = &[
-        crate::state::CUSTODY.owned(&[("en", "Forge repositories"), ("ko", "Forge 저장소")]),
-        crate::state::SETTINGS_CUSTODY.owned(&[
-            ("en", "Forge repository settings"),
-            ("ko", "Forge 저장소 설정"),
-        ]),
-        crate::state::AUTHORSHIP.owned(&[("en", "Forge changes"), ("ko", "Forge 변경 사항")]),
-        crate::state::REVIEWS.owned(&[("en", "Forge reviews"), ("ko", "Forge 리뷰")]),
+        crate::state::CUSTODY.owned(sentence::in_each!(crate::sentences::forge_repositories)),
+        crate::state::SETTINGS_CUSTODY.owned(sentence::in_each!(
+            crate::sentences::forge_repository_settings
+        )),
+        crate::state::AUTHORSHIP.owned(sentence::in_each!(crate::sentences::forge_changes)),
+        crate::state::REVIEWS.owned(sentence::in_each!(crate::sentences::forge_reviews)),
     ];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;

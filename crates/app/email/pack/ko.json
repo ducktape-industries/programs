@@ -35,6 +35,10 @@
     "Called",
     "메일 이름"
   ],
+  "email_addresses": [
+    "Email addresses",
+    "이메일 주소"
+  ],
   "filled_in_by_the_app": [
     "Filled in by the app",
     "앱이 채우는 칸"

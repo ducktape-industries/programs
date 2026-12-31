@@ -40,7 +40,11 @@ borsh = { workspace = true }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program", features = ["serde"] }
+sentence = { path = "../../sdk/sentence" }
 store = { path = "../../sdk/store" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 notifications-trait = { path = "../../traits/notifications" }

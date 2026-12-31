@@ -24,7 +24,11 @@ protocol = { path = "../../sdk/protocol" }
 scheduler-role = { path = "../../roles/scheduler" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sentence = { path = "../../sdk/sentence" }
 store = { path = "../../sdk/store" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 ownership = { path = "../../system/ownership" }

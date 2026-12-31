@@ -20,7 +20,7 @@ impl Program for Egress {
     type Reply = Reply;
     const ENDS: &'static str = crate::tools::ENDS;
     const OWNS: &'static [::program::owns::Owns] = &[egress_contract::state::SERVICES
-        .owned(&[("en", "External services"), ("ko", "외부 서비스")])];
+        .owned(sentence::in_each!(crate::sentences::external_services))];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const IMPLEMENTS: Option<::program::implements::Implements> =
         Some(::program::implements!(Egress: egress_trait, pending_trait, placed_trait));

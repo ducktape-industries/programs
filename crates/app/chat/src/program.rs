@@ -35,7 +35,7 @@ impl Program for Chat {
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
     const OWNS: &'static [::program::owns::Owns] =
-        &[crate::state::CHANNELS.owned(&[("en", "Chat channels"), ("ko", "채팅 채널")])];
+        &[crate::state::CHANNELS.owned(sentence::in_each!(crate::sentences::chat_channels))];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {

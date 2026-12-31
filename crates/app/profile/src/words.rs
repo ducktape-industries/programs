@@ -13,8 +13,6 @@ use crate::rules::owners_of;
 use crate::state::{SAY, Say, WORDED, WORDINGS};
 use crate::{Numbers, PageRequest, PageResponse, Spoken, Worded, Wording};
 
-const ENGLISH: &str = "en";
-
 pub(crate) fn say(ctx: &ExecCtx, language: String, lines: Vec<Wording>) -> Result<(), Error> {
     written_as_known(&language)?;
     let misfits: Vec<String> = lines.iter().filter_map(misfit).collect();
@@ -122,7 +120,8 @@ pub(crate) fn spoken(
     };
     let worded_in = worded_in.iter().map(|((_, language), _)| language.as_str());
     let offered: Vec<&str> = own.iter().map(String::as_str).chain(worded_in).collect();
-    let language = abi::locale::pick(languages, ENGLISH, &offered).to_owned();
+    let fallback = sentence::kit::Spoken::default().language();
+    let language = abi::locale::pick(languages, fallback, &offered).to_owned();
     let mut worded = Vec::new();
     for of in of {
         let at = (of, language.clone());

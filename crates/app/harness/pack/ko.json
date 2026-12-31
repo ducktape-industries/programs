@@ -1,4 +1,8 @@
 {
+  "agents_conversations": [
+    "Agents' conversations",
+    "에이전트의 대화"
+  ],
   "answer_begins": [
     "Time until an answer begins",
     "첫 응답 시간"

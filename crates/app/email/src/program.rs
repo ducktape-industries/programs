@@ -31,7 +31,7 @@ impl Program for Email {
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
     const OWNS: &'static [::program::owns::Owns] =
-        &[email_contract::ADDRESSES.owned(&[("en", "Email addresses"), ("ko", "이메일 주소")])];
+        &[email_contract::ADDRESSES.owned(sentence::in_each!(crate::sentences::email_addresses))];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {

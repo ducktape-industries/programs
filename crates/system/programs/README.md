@@ -1676,15 +1676,17 @@ pays nothing for the guard. When others' ops write an item's record (a change's 
 and merge), the owned row is a small row of its own beside the shared record
 (forge's `Authorship`), which the item's own ops write.
 
-The program states each owned table in its code, with what a person calls many of what it keeps, by the
-language's tag:
+The program states each owned table in its code. What a person calls many of those items is a sentence in the
+program's `pack/`, under `no_network_may_word` since it says what a policy governs. Give it no values, tabs or line
+breaks. With the pack built as for any program (`sentences::build` and `sentence::sentences!()`), `sentence::in_each!`
+pairs the sentence with each language's tag at compile time, English first:
 
 ```rust
-const OWNS: &'static [Owns] = &[POLLS.owned(&[("en", "Polls"), ("ko", "투표")])];
+const OWNS: &'static [Owns] = &[POLLS.owned(sentence::in_each!(crate::sentences::polls))];
 ```
 
 `export!` writes them into the wasm as the section `ducktape.owns`, a line per table: its kind, what its keys
-begin with, then each tag and its words, a tab between. `Query::Carried` answers it for every running program, so
+begin with, then each tag and its words, a tab between. `Query::Carries` answers it for every running program, so
 Settings offers a default for each kind this network's programs keep and a policy's page says what it governs, with
 no list of either anywhere. A program that claims a row of a kind its `OWNS` leaves out fails its own test
 (`program::owns`). What one item is called, and the link that opens it, its program says by the trait `resource`: a

@@ -29,7 +29,7 @@ impl Program for Secrets {
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
     const OWNS: &'static [::program::owns::Owns] =
-        &[crate::state::SECRETS.owned(&[("en", "Secrets"), ("ko", "비밀 정보")])];
+        &[crate::state::SECRETS.owned(sentence::in_each!(crate::sentences::secrets))];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {

@@ -354,6 +354,23 @@ macro_rules! sentences {
     };
 }
 
+#[macro_export]
+macro_rules! in_each {
+    ($line:path) => {{
+        const LINE: $crate::kit::Line = $line;
+        const PAIRS: [(&str, &str); LINE.lines.len()] = {
+            let mut pairs = [("", ""); LINE.lines.len()];
+            let mut at = 0;
+            while at < pairs.len() {
+                pairs[at] = (LINE.pack.languages[at].0, LINE.lines[at]);
+                at += 1;
+            }
+            pairs
+        };
+        &PAIRS
+    }};
+}
+
 /// A sentence of the crate's pack by its name, with its values by theirs: `say!(save)`, `say!(left, by, room = of(it))`.
 #[macro_export]
 #[allow(clippy::crate_in_macro_def)]
@@ -442,6 +459,20 @@ mod tests {
             english: english.to_owned(),
             line: says.to_owned(),
         }
+    }
+
+    #[test]
+    fn a_constant_carries_every_line_in_pack_order() {
+        const STORE: Line = Line {
+            pack: &Pack {
+                languages: &[("en", ENGLISH), ("de", ENGLISH), ("ko", KOREAN)],
+                ..OURS
+            },
+            lines: &["Save", "Speichern", "저장"],
+            ..SAVE
+        };
+        const LABELS: &[(&str, &str)] = in_each!(STORE);
+        assert!(LABELS.iter().copied().eq(STORE.in_each()));
     }
 
     #[test]

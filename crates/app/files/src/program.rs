@@ -24,7 +24,7 @@ impl Program for Files {
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
     const OWNS: &'static [::program::owns::Owns] =
-        &[crate::state::GUARDED.owned(&[("en", "Files and folders"), ("ko", "파일과 폴더")])];
+        &[crate::state::GUARDED.owned(sentence::in_each!(crate::sentences::files_and_folders))];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
     const TOOL_FILES: ::program::tools::ToolFiles = &crate::tool_answer::FILES;

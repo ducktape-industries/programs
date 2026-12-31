@@ -9,7 +9,7 @@ use protocol::Peer;
 
 use crate::linked;
 use crate::rules::{clear, entries, named, set};
-use crate::{GroupId, Kind, Op, PROGRAM, Query, Reply, kinds, sentences, words};
+use crate::{GroupId, Kind, Op, PROGRAM, Query, Reply, carried, kinds, words};
 
 pub struct Profile;
 
@@ -37,7 +37,7 @@ impl Program for Profile {
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
     const OWNS: &'static [::program::owns::Owns] =
-        &[crate::state::SAY.owned(&[("en", "Language packs"), ("ko", "언어팩")])];
+        &[crate::state::SAY.owned(sentence::in_each!(crate::sentences::language_packs))];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
@@ -107,7 +107,7 @@ impl Program for Profile {
                 of,
                 language,
                 page,
-            } => Reply::Sentences(sentences::sentences(ctx, program, of, language, &page)?),
+            } => Reply::Sentences(carried::sentences(ctx, program, of, language, &page)?),
             Query::Owners => Reply::Owners(owners(ctx)?),
             Query::Kinds => Reply::Kinds(taken()),
         })

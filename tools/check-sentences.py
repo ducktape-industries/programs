@@ -357,7 +357,7 @@ def before_its_tests(source):
 
 
 def is_a_test(within):
-    return bool(re.search(r"(^|[/_])(tests?|testing)([/.]|$)", within))
+    return bool(re.search(r"(^|[/_])(tests?|testing)([/._]|$)", within))
 
 
 def written_in(crate):
@@ -371,8 +371,13 @@ def written_in(crate):
 
 def is_shown(crate):
     """Whether whoever reads the screen reads each word the crate says. A program refuses in English, and an agent is
-    told in it, so one that draws nothing is held to its pack's languages alone."""
+    told in it, so a bare string in one that draws nothing need not be a sentence."""
     return crate.name in ALL_SHOWN or bool(DRAWS.search((crate / "Cargo.toml").read_text()))
+
+
+def is_program(crate):
+    group = crate.parent.name
+    return group in ("app", "system") or (group.startswith("halo-extension-") and crate.name == "chain")
 
 
 def languages(crate):
@@ -380,16 +385,58 @@ def languages(crate):
 
 
 OTHER_MEANINGS = {
+    "app/acp-adapter-aside/src/command.rs": {"id": "a JSON-RPC field"},
+    "app/acp-adapter-cursor/src/adapter.rs": {"id": "a sign-in method"},
+    "app/approvals/src/lib.rs": {"to": "who is asked"},
     "app/calendar-view/src/words.rs": dict.fromkeys(("MO", "TH", "FR", "SA", "SU"), "a weekday in iCalendar"),
+    "app/calendar/src/queries.rs": {"No": "an answer to an invitation"},
+    "app/calendar/src/telling.rs": {"No": "an answer to an invitation"},
     "app/canvas-view/src/document.rs": {"id": "a field of the document"},
+    "app/chat/src/tool_answer.rs": {"id": "a room's id"},
+    "app/conversations/src/description.rs": {"id": "a field"},
     "app/email-view/src/codes.rs": dict.fromkeys(
         ("인증", "코드", "コード", "認証", "验证码", "驗證碼"), "what a mail from outside calls the code in it, whoever reads it"
     ),
+    "app/email/src/description.rs": {"to": "the recipient"},
+    "app/feeds/src/reading.rs": {"id": "a field of an entry"},
+    "app/feeds/src/reading/list.rs": {"id": "a field of an entry"},
+    "app/feeds/src/text.rs": dict.fromkeys(("br", "hr", "kbd", "th", "tr", "tt"), "an HTML tag"),
     "app/files-view/src/lists.rs": {"lt": "an HTML entity"},
+    "app/files/src/commit.rs": {"it": "a pronoun in a refusal"},
+    "app/files/src/title.rs": {"lt": "an HTML entity"},
+    "app/files/src/tool_answer/diff.rs": {"to": "the later file"},
+    "app/forge-ci/src/jobs.rs": {"sh": "the shell"},
     "app/forge-view/src/resolve.rs": {"as": "a word of Rust"},
+    "app/forge/src/tool/mod.rs": {"id": "an object's id"},
+    "app/harness/src/conversations.rs": {"to": "the receiving conversation", "id": "a place's id"},
+    "app/harness/src/lib.rs": {"to": "a field"},
+    "app/harness/src/private_work.rs": {"is": "a word in a wake-up"},
+    "app/harness/src/tools/blob.rs": {"id": "a blob's id"},
+    "app/harness/src/tools/file.rs": {"as": "a tool field", "to": "a tool field"},
+    "app/harness/src/tools/file/flow.rs": {"as": "a tool field"},
+    "app/harness/src/tools/post.rs": {"id": "a place's id"},
+    "app/harness/src/tools/search.rs": {
+        r"""Give several short texts, one or two words each, since a text is found only where all its words stand: what the thing would be called, in the person's language and in English, and another word for the same thing, such as [\"사물함\", \"locker\", \"storage box\"]. """: "what to search for in the network's own words",
+    },
+    "app/harness/src/tools/thread.rs": {"id": "a place's id"},
+    "app/model-adapter-anthropic/src/wire.rs": {"id": "a field on the wire"},
+    "app/model-adapter-google/src/wire.rs": {"id": "a field on the wire"},
+    "app/model-adapter-openai/src/wire.rs": {"id": "a field on the wire"},
+    "app/model-adapter-vllm/src/server.rs": {"id": "a field on the wire"},
+    "app/profile/src/lib.rs": {
+        "{english} → {line}": "the original field beside the new line",
+        "{english}, as the screen itself says it": "the original field",
+    },
+    "app/profile/src/words.rs": {
+        "a line names its crate, its sentence and the English it is put for": "a required field of a wording",
+    },
+    "app/promises/src/work.rs": dict.fromkeys(("nd", "st", "th"), "an ordinal suffix"),
     "app/tables-view/src/at.rs": {"no": "not yes"},
     "app/tables-view/src/file.rs": {"no": "not yes"},
     "app/tables-view/src/form.rs": {"no": "not yes"},
+    "app/triggers/src/saying.rs": {"ms": "milliseconds"},
+    "halo-extension-connect/halo/src/mcp.rs": {"id": "a JSON-RPC field"},
+    "halo-extension-speech/chain/src/lib.rs": {"id": "a session id", "to": "a field"},
     "sdk/founding-procedure/src/procedure/first_day/pages.rs": {"id": "a field"},
     "sdk/founding-procedure/src/procedure/first_day/screen.rs": {"lg": "large"},
     "sdk/founding-procedure/src/procedure/first_day/tutorials.rs": {"id": "a field"},
@@ -397,11 +444,21 @@ OTHER_MEANINGS = {
     "sdk/json-render/src/draw.rs": {"lg": "large"},
     "sdk/json-render/src/expr.rs": {"lt": "less than"},
     "sdk/json-render/src/url.rs": {"lt": "an HTML entity"},
+    "sdk/view-wire/src/manifest.rs": {"en": "the original by which a name is found"},
     "sdk/view/src/picture.rs": {"pt": "a point, the unit"},
     "sdk/view/src/primitives/img.rs": {"ff": "a farbfeld picture"},
-    "sdk/view/src/shortcuts.rs": {"id": "a field"},
     "sdk/view/src/sentence.rs": {"en": "what a name of no pack is written in"},
+    "sdk/view/src/shortcuts.rs": {"id": "a field"},
     "sdk/view/src/speech.rs": {"en": "what every pack is written in first", "ENGLISH": "the same, by its name"},
+    "system/access/src/lib.rs": {"to": "a field"},
+    "system/blobs/src/lib.rs": {"to": "a field"},
+    "system/halo/src/lib.rs": {"no": "not yes", "to": "a field"},
+    "system/halo/src/older.rs": {"mo": "a table key"},
+    "system/identity/src/described.rs": {"as": "who acts"},
+    "system/identity/src/lib.rs": {"as": "who acts", "id": "a field"},
+    "system/ownership/src/lib.rs": {"to": "a field"},
+    "system/valset/src/notices.rs": {"is": "a verb"},
+    "traits/confirming/src/lib.rs": {"en": "the original where no translation was sent"},
 }
 TAG = re.compile(r"([A-Za-z]{2,3})([-_][A-Z][a-z]{3})?([-_]([A-Za-z]{2}|\d{3}))?")
 PACK_API = {
@@ -458,10 +515,11 @@ def main():
         if crate.name in HOLDS_MORE:
             written = {path: source for path, source in sources.items() if SAYS.search(source)}
         speaks = here or any(A_VIEW.search(source) for source in written.values())
-        if is_shown(crate):
+        shown = is_shown(crate)
+        if shown or here or is_program(crate):
             for path, source in sources.items():
                 held = list(outside_tests(source))
-                words = bare(held) if speaks and path in written else []
+                words = bare(held) if shown and speaks and path in written else []
                 others = OTHER_MEANINGS.get(str(path.relative_to(root / "crates")), {})
                 found += [f"{path.relative_to(root)}:{line}: no sentence of the pack: {said!r}" for line, said in words]
                 found += [

@@ -1,0 +1,9 @@
+{
+  "a_network_may_word": {},
+  "no_network_may_word": {
+    "forge_changes": "Forge changes",
+    "forge_repositories": "Forge repositories",
+    "forge_repository_settings": "Forge repository settings",
+    "forge_reviews": "Forge reviews"
+  }
+}

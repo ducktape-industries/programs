@@ -192,3 +192,5 @@ fn delivered(delivery: &Delivery) -> &'static str {
         Delivery::Batches { .. } => "event batches",
     }
 }
+
+sentence::sentences!();

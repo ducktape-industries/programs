@@ -153,3 +153,5 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     describe::Description { title, fields }
 }
+
+sentence::sentences!();

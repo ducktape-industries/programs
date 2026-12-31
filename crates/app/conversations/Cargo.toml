@@ -44,6 +44,7 @@ borsh = { workspace = true }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program", features = ["serde"] }
+sentence = { path = "../../sdk/sentence" }
 store = { path = "../../sdk/store" }
 # what an agent's tools that read a conversation answer
 heard-text = { path = "../../lib/heard-text" }
@@ -51,6 +52,9 @@ tool-answers = { path = "../../lib/tool-answers" }
 serde_json = { workspace = true }
 # how search cuts a message's text and a search's terms into words, shared with pages
 words = { path = "../../lib/words" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 ownership = { path = "../../system/ownership" }

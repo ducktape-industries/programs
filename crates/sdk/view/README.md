@@ -2042,8 +2042,8 @@ extern crate view as _;
 view::sentences!();
 ```
 
-A crate that draws nothing (a program that words its answers, the founding) does the same with `design`, and says what it
-says in its reader's language: `sentences::PACK.speech(&languages).saying(|| say!(..))`.
+A program that draws nothing does the same with `sentence` (`design` for a crate such as the founding that uses it).
+It answers in its reader's language with `sentences::PACK.speech(&languages).saying(|| say!(..))`.
 
 The build fails, naming every line at once, where a language leaves a sentence out, has one that is no more, translates an
 English that has changed, takes a value the English does not give or leaves out one it shows. So whoever changes a sentence
@@ -2107,17 +2107,19 @@ warning. Where a name is held rather than said, as in a constant or a shortcut, 
   to be kept, and so read by everyone alike (a post, a commit's message, a policy's name), is said in English:
   `sentence::in_english(|| say!(..))`.
 - **A sentence cannot stay out of the pack unseen.** `tools/check-sentences.py` refuses, on every change (`lint`), a string of
-  words in the code of a crate that has a pack, and a sentence whose letters the code changes where it says it
+  words in a crate that draws, and a sentence whose letters the code changes where it says it
   (`say!(people).to_lowercase()`), by file and line. It does not see an id made from a sentence. It passes over what no
   reader sees: a test, a panic and a log (`log_..`, `.._logged`).
-- **No view's code names a language**, by its tag, by what it is called or by a word in its letters, since such a view has
-  to be edited for the next one. A choice of languages is a sentence's `in_each()` (speech's Reply in), and so is what a
-  person may type in any of them (the halves of a day in calendar). A currency is data, not a sentence: tables looks it
+- **No view or program names a language in code**, even one that has no pack yet. A choice of languages is a sentence's
+  `in_each()` (speech's Reply in), and so is what a person may type in any of them (the halves of a day in calendar).
+  For a constant such as the name of an owned kind, `sentence::in_each!(crate::sentences::chat_channels)` gives a program
+  the same pairs as a slice. A currency is data, not a sentence: tables looks it
   up by region or language in `currencies.tsv`. `tools/check-sentences.py` looks for a tag alone in a string, even a
   pattern, for the names in the speech packs in strings and identifiers, and for words in other letters, even under
-  `as_is!`. It skips tests. `PACK_API` names the methods and fields that read the original of a sentence or a manifest
-  name. `OTHER_MEANINGS` lists exceptions by file: `"MO"` means Monday in iCalendar, a mail from outside has
-  its code under a word of its own language, and this crate says English for what has no pack.
+  `as_is!`. It checks views, app and system programs, the chain side of extensions and every other crate with a pack.
+  It skips tests. `PACK_API` names the methods and fields that read the original of a sentence or a manifest
+  name. `OTHER_MEANINGS` lists exceptions by file: `"MO"` means Monday in iCalendar, `"id"` a field on the wire, and a
+  mail from outside has its code under a word of its own language.
   Under the views three crates know a script or a language, and rightly: the Hangul
   faces of `design` follow the letters drawn, the particles of `crates/lib/language` are grammar, and EUC-KR in
   `crates/lib/table-files` is how old files are written.

@@ -75,3 +75,5 @@ pub use program::Conversations;
 pub use searched::tags;
 
 pub type QuoteRow = ((String, u64), Option<MsgRow>);
+
+sentence::sentences!();
