@@ -230,11 +230,11 @@ fn under_its_title(
         Some(reply.by) != view.reader && Some(reply) != signed
     });
     let answer = answer(view, card, shown, ladder, theme, cx);
-    let full = || operations(Within { view, cx }, &shown.asked, ladder, theme);
+    let full = |headed| operations(Within { view, cx }, &shown.asked, headed, ladder, theme);
     let (told, controls, details) = match whole {
-        true => (full(), answer, None),
+        true => (full(true), answer, None),
         false => {
-            let details = card.unfolds_details.then(full);
+            let details = card.unfolds_details.then(|| full(false));
             let press =
                 cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.toggle_details(cx));
             let button = design::button("approval-details", say!(details), ladder, theme, press)
@@ -242,7 +242,10 @@ fn under_its_title(
                 .folds(card.unfolds_details)
                 .into_any_element();
             let row = answer.into_iter().chain([button]).collect();
-            let controls = verb_row(row, ladder).into_any_element();
+            // Stretched, Details would centre itself in the room kept for the signature.
+            let controls = verb_row(row, ladder)
+                .when(!ladder.touch, Styled::items_start)
+                .into_any_element();
             (summed(view, asks, ladder, theme), Some(controls), details)
         }
     };
@@ -396,7 +399,7 @@ fn alone(
         .border_color(theme.border)
         .child(told)
         .children(origin(view, card, shown, ladder, theme, cx));
-    let asks = operations(Within { view, cx }, &shown.asked, ladder, theme);
+    let asks = operations(Within { view, cx }, &shown.asked, true, ladder, theme);
     let stopped = stopped(view, "approval-stopped", &shown.asked, ladder, theme);
     div()
         .id("approval")
@@ -418,7 +421,14 @@ fn alone(
         .into_any_element()
 }
 
-fn operations(within: Within<'_>, asked: &Asked, ladder: &Ladder, theme: &Theme) -> AnyElement {
+/// `headed` says the line that the ops go through together, unless a summary above already does.
+fn operations(
+    within: Within<'_>,
+    asked: &Asked,
+    headed: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
     let n = asked.n;
     match &*asked.asks {
         Asks::One(said) => {
@@ -430,7 +440,7 @@ fn operations(within: Within<'_>, asked: &Asked, ladder: &Ladder, theme: &Theme)
             };
             place.child(op).into_any_element()
         }
-        Asks::Several { ops, groups } => several(within, n, ops, groups, ladder, theme),
+        Asks::Several { ops, groups } => several(within, n, ops, groups, headed, ladder, theme),
     }
 }
 
@@ -979,6 +989,7 @@ fn several(
     n: u64,
     ops: &[Said],
     groups: &[Group],
+    headed: bool,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
@@ -1026,7 +1037,7 @@ fn several(
         .flex()
         .flex_col()
         .gap(space::SM)
-        .child(together(ops.len(), ladder))
+        .children(headed.then(|| together(ops.len(), ladder)))
         .children(boxes)
         .into_any_element()
 }

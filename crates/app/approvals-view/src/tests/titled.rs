@@ -198,6 +198,17 @@ fn a_long_list_of_short_ops_folds_without_dropping_any_group() {
 }
 
 #[test]
+fn unfolded_details_do_not_say_the_summary_again() {
+    let mut cx = titled(&tidy(long_ops()), 3);
+    let said = crate::words::together(3);
+    let times = |cx: &TestAppContext| cx.texts().iter().filter(|text| **text == said).count();
+    assert_eq!(times(&cx), 1, "{:?}", cx.texts());
+    press(&mut cx, DETAILS);
+    assert!(cx.has_text("beta"));
+    assert_eq!(times(&cx), 1, "{:?}", cx.texts());
+}
+
+#[test]
 fn details_belong_to_the_request_and_reader_not_the_drawing() {
     let book = tidy(long_ops());
     let mut cx = titled(&book, 3);
