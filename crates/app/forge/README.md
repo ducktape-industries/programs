@@ -762,13 +762,14 @@ answers the height of the op that asked for the merge, kept for good: a line lan
 it was asked, and that op is what identity's `DoneBy` knows by its height where somebody else had it
 sent as the one who merged. `ClosedAt { repo, n }` answers the same of the op that closed a change.
 `MergeTimes { page }` answers how long merges took in each repository (`src/merge_times.rs`): `waited`, from the ask
-of each change its lines landed until it was in, and `tested`, from when a squash was built until its required checks
-judged it: each passed, or one failed (`checks::have_judged`). The wait of a squash that passed for those in front of it
-is no part of `tested`, and a squash that is built anew before that, or one of whose checks broke or was superseded,
-counts for nothing, so it says how long one test takes at any depth. Each is a sum and how many took how long, by the buckets of `abi::spread`,
-and only grows. They are the two figures forge says of itself (`src/figures.rs`, the `figures` trait), so a network that
-keeps figures sees a line fill before anybody waits too long: one that tests the front alone lands no more in an hour
-than an hour divided by `tested`.
+of each change its lines landed until it was in, and `tested`, from when a squash was built until the required checks
+that run on it judged it: each passed, or one failed (`checks::have_judged`). What a squash waits for after that,
+those in front of it or what its change's own head says, is no part of `tested`, since the line tests the next change
+meanwhile. A squash that is built anew before that, or one of whose checks broke or was superseded, counts for
+nothing. So it says how long one test takes at any depth. Each is a sum and how many took how long, by the buckets of
+`abi::spread`, and only grows. They are the two figures forge says of itself (`src/figures.rs`, the `figures` trait),
+so a network that keeps figures sees a line fill before anybody waits too long: one that tests the front alone lands
+no more in an hour than an hour divided by `tested`.
 Nothing times a staged change out.
 
 `Merge` moves the target to a commit the client built (`result`), which must hold the target's current

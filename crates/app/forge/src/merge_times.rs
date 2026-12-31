@@ -1,5 +1,6 @@
 //! How long merges take in each repository: each change from its ask until it is in, and each commit forge built for one
-//! from then until its required checks judged it. Both only grow, so what came of any time is the difference of two reads.
+//! from then until the required checks that run on it judged it. Both only grow, so what came of any time is the
+//! difference of two reads.
 use ::program::{Error, ExecCtx, QueryCtx};
 use abi::open::Open;
 use abi::spread::bucket_of;

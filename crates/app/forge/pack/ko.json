@@ -20,8 +20,8 @@
     "머지 검사에 걸린 시간"
   ],
   "merge_test_means": [
-    "From when the commit a merge makes is built until its required checks passed or one failed. The shorter this is, the more changes a merge line lands in an hour.",
-    "머지할 커밋이 만들어진 때부터 필수 검사가 모두 통과하거나 하나가 실패할 때까지 걸린 시간입니다. 짧을수록 한 시간에 더 많은 변경이 들어갑니다."
+    "From when the commit a merge makes is built until the required checks that run on it passed or one failed. A wait for a check of the change itself is left out, since the next change is tested meanwhile. The shorter this is, the more changes a merge line lands in an hour.",
+    "머지할 커밋이 만들어진 때부터 그 커밋에서 도는 필수 검사가 모두 통과하거나 하나가 실패할 때까지 걸린 시간입니다. 변경 자체의 검사를 기다리는 시간은 넣지 않습니다. 그동안 다음 변경을 검사하기 때문입니다. 짧을수록 한 시간에 더 많은 변경이 들어갑니다."
   ],
   "merge_wait": [
     "Time to merge",

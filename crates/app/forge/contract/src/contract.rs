@@ -798,7 +798,7 @@ pub enum Query {
     #[tool_query(description = "The height at which change n was closed without a merge, which with identity's DoneBy says whether the person it names as closing it sent that op themselves. Null for a change that isn't closed, and for one closed before forge kept it.", example = crate::examples::closed_at)]
     ClosedAt { repo: String, n: u64 },
     #[ask(Reply::MergeTimes(PageRows<Open<MergeTimes>>))]
-    #[tool_query(description = "How long the merges of each repository took, a page of repositories at a time: waited, from the MergeAsk of each change its merge lines landed until it was in, and tested, from when forge built the squash of a change until its required checks judged it, which they did once each passed or one failed, so how long one test of the line takes, however many it tests side by side. Each is the microseconds of all of them together (us) and how many took how long (spread, [bucket, count], by the buckets of abi's spread, whose counts add up to how many there were). Both only grow, so what came of a day is the difference of two reads; a network that keeps figures over time reads them by itself. waited has only what a merge line landed: no change that left it, and none merged without one. tested has every squash that was judged, more than one of a change that was tested again, and none that was built anew before or whose checks broke, were superseded or never came.", example = crate::examples::merge_times)]
+    #[tool_query(description = "How long the merges of each repository took, a page of repositories at a time: waited, from the MergeAsk of each change its merge lines landed until it was in, and tested, from when forge built the squash of a change until the required checks that run on it judged it, which they did once each of them passed or one failed, so how long one test of the line takes, however many it tests side by side. A check that waits for what the change's own head says is no part of it, since the line tests the next change meanwhile. Each is the microseconds of all of them together (us) and how many took how long (spread, [bucket, count], by the buckets of abi's spread, whose counts add up to how many there were). Both only grow, so what came of a day is the difference of two reads; a network that keeps figures over time reads them by itself. waited has only what a merge line landed: no change that left it, and none merged without one. tested has every squash that was judged, more than one of a change that was tested again, and none that was built anew before or whose checks broke, were superseded or never came.", example = crate::examples::merge_times)]
     MergeTimes { page: PageRequest },
 }
 
@@ -1588,7 +1588,8 @@ pub struct Took {
     pub spread: BTreeMap<u16, u64>,
 }
 
-/// `waited` counts each change a merge line landed, `tested` each squash whose required checks all passed or one failed.
+/// `waited` counts each change a merge line landed, `tested` each squash where a required check failed or all that
+/// run there passed.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct MergesTook {
     pub waited: Took,

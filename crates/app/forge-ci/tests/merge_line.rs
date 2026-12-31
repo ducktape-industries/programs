@@ -706,6 +706,39 @@ fn the_next_change_is_tested_while_the_front_squash_waits_only_for_its_head() {
     assert_eq!(tested(&world), both[1..]);
 }
 
+fn merges_took(world: &World) -> forge::MergesTook {
+    let asked = forge::Query::MergeTimes {
+        page: PageRequest::default(),
+    };
+    let forge::Reply::MergeTimes(page) = world.ask_forge(&asked) else {
+        panic!("MergeTimes answers MergeTimes");
+    };
+    let repository = page.items.iter().map(read).next();
+    repository.map(|times| times.took).unwrap_or_default()
+}
+
+#[test]
+fn a_squash_that_waits_only_for_its_head_is_tested_no_longer() {
+    for head_ends in [World::pass, World::fail] {
+        let mut world = World::new();
+        let (heads, front) = two_in_line(&mut world, LINT_STANDS);
+        assert_eq!(merges_took(&world), forge::MergesTook::default());
+
+        world.pass(world.check(&front, "build").id);
+
+        let tested = merges_took(&world).tested;
+        assert_eq!(tested.spread.values().sum::<u64>(), 1);
+
+        for _ in 0..30 {
+            world.settle();
+        }
+        head_ends(&world, world.check(&heads[0], "clippy").id);
+
+        assert_ne!(world.staged(), Some(front));
+        assert_eq!(merges_took(&world).tested, tested);
+    }
+}
+
 #[test]
 fn a_front_squash_that_lints_itself_while_its_head_is_linted_too_keeps_the_next_waiting() {
     let runs_at_both = LINT_STANDS.replace("stands = true\n", "");

@@ -190,15 +190,18 @@ pub(crate) fn one_runs_at(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<bo
     Ok(to_end.any(|check| !elsewhere.contains(&(check.context, check.reporter))))
 }
 
+/// Whether the test of a merge line's squash is over: a required check failed there, or each that runs there
+/// passed. What waits for the change's head is no test of the squash.
 pub(crate) fn have_judged(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<bool, Error> {
-    let required = required_on(ctx, repo, commit)?;
-    let one_failed = required
+    let required = required_on(ctx, repo, commit)?.into_iter();
+    let said: Vec<CheckState> = required.filter_map(|check| check.said).collect();
+    if said.contains(&CheckState::Failed) {
+        return Ok(true);
+    }
+    let one_broke = said
         .iter()
-        .any(|check| check.said == Some(CheckState::Failed));
-    let each_passed = required
-        .iter()
-        .all(|check| check.said == Some(CheckState::Passed));
-    Ok(one_failed || each_passed)
+        .any(|said| matches!(said, CheckState::Errored | CheckState::Superseded { .. }));
+    Ok(!one_broke && !one_runs_at(ctx, repo, commit)?)
 }
 
 pub(crate) fn waits_for_ci(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<bool, Error> {

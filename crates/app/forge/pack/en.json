@@ -1,7 +1,7 @@
 {
   "a_network_may_word": {
     "merge_test": "Time a merge is tested",
-    "merge_test_means": "From when the commit a merge makes is built until its required checks passed or one failed. The shorter this is, the more changes a merge line lands in an hour.",
+    "merge_test_means": "From when the commit a merge makes is built until the required checks that run on it passed or one failed. A wait for a check of the change itself is left out, since the next change is tested meanwhile. The shorter this is, the more changes a merge line lands in an hour.",
     "merge_wait": "Time to merge",
     "merge_wait_means": "From the ask to merge a change until it is in.",
     "repositories": "Repositories"
