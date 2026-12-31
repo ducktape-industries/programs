@@ -458,14 +458,7 @@ fn folder(
     theme: &Theme,
 ) -> Stateful<Div> {
     let row = design::sidebar_folder(id.clone(), active, depth, ladder, theme);
-    let group = gear.is_some() & !ladder.touch;
-    let named = design::sidebar_folder_name(name.to_owned(), ladder.touch, ladder, theme).when(
-        group & ladder.narrow,
-        |name| {
-            name.flex_basis(relative(1.))
-                .text_type(ladder.secondary.on_line(FOLDER_LINE))
-        },
-    );
+    let named = design::sidebar_folder_name(name.to_owned(), ladder.touch, ladder, theme);
     let row = match ladder.touch {
         true => {
             let glyph = design::icon("folder", ladder.icon_row);
@@ -482,10 +475,9 @@ fn folder(
         false => row.child(named),
     };
     let fold = design::sidebar_fold(format!("{id}-fold"), unfolded, ladder, theme);
-    let buttons = ends().when(group, Styled::ml_auto);
     row.aria_expanded(unfolded)
         .children(mark)
-        .child(buttons.children(gear).child(fold))
+        .child(ends().children(gear).child(fold))
 }
 
 fn gear(
@@ -638,9 +630,9 @@ fn named(title: Option<&str>, strong: bool, ladder: &Ladder, theme: &Theme) -> D
 
 pub(crate) const DESK_GAP: Rems = design::space::XXS;
 pub(crate) const DESK_SEPARATION: Rems = design::space::HAIR;
-const FOLDER_LINE: Rems = design::rem(14.);
-const TITLE_LINE: Rems = design::rem(16.);
-const ENTRY_INSET: Rems = design::space::XXS;
+const READABLE_PREFIX: Rems = design::rem(48.);
+const READABLE_TITLE: Rems = design::rem(120.);
+const PREFIX_YIELDS: f32 = 1000.;
 
 pub(crate) fn desk_actions(ladder: &Ladder) -> Rems {
     let right = if ladder.narrow {
@@ -651,32 +643,21 @@ pub(crate) fn desk_actions(ladder: &Ladder) -> Rems {
     ladder.hit * 2. + right
 }
 
-pub(crate) fn desk_entry(ladder: &Ladder) -> Rems {
-    match ladder.narrow {
-        true => TITLE_LINE + ENTRY_INSET * 2. + design::space::XS + ladder.hit,
-        false => ladder.row,
+pub(crate) fn desk_folders(ladder: &Ladder, cx: &App) -> bool {
+    if ladder.narrow {
+        return true;
     }
+    let lead = design::sidebar_indent(0) + ladder.icon_row + DESK_GAP;
+    let actions = DESK_SEPARATION + desk_actions(ladder);
+    let names = READABLE_PREFIX + DESK_SEPARATION + READABLE_TITLE;
+    let rem = cx.rem_size();
+    let least = lead.to_pixels(rem) + names.to_pixels(rem) + actions.to_pixels(rem);
+    let width = least + design::bar_room(ladder.touch);
+    cx.measure(move |pane| pane.width >= width)
 }
 
-fn group_break(gap: bool) -> Rems {
-    if gap { design::space::HAIR } else { Rems(0.) }
-}
-
-pub(crate) fn desk_frame(row: Stateful<Div>, gap: bool, ladder: &Ladder) -> Stateful<Div> {
-    let above = group_break(gap);
-    row.mt(above).min_h(Rems(desk_entry(ladder).0 - above.0))
-}
-
-pub(crate) fn desk_open(key: &str, gap: bool, ladder: &Ladder) -> Stateful<Div> {
-    design::beside(div())
-        .id(SharedString::from(format!("open-{key}")))
-        .pt(Rems(ENTRY_INSET.0 - group_break(gap).0))
-        .pb(ENTRY_INSET)
-        .when(ladder.narrow, |row| row.flex_basis(relative(1.)))
-        .flex()
-        .items_center()
-}
-
+/// The prefix column asks for the full name. Its one flexible child can shrink to zero;
+/// the zero-height measure supplies the minimum, the actual prefix capped at READABLE_PREFIX.
 fn desk_name(
     folder: Option<&str>,
     key: &str,
@@ -685,35 +666,47 @@ fn desk_name(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
-    let named = named(Some(title), strong, ladder, theme)
-        .min_h(TITLE_LINE)
-        .text_type(ladder.body.on_line(TITLE_LINE));
+    let named = named(Some(title), strong, ladder, theme);
     let Some(folder) = folder else {
         return named.flex_1();
     };
     let words = |words: String| {
         design::sidebar_title(words, false, ladder, theme)
-            .truncate()
-            .min_h(FOLDER_LINE)
-            .text_type(ladder.secondary.on_line(FOLDER_LINE))
+            .text_type(if ladder.narrow {
+                ladder.body
+            } else {
+                ladder.secondary
+            })
             .text_color(theme.muted)
     };
-    let place = div()
-        .id(SharedString::from(format!("place-{key}")))
-        .flex()
-        .min_w_0()
-        .gap_x(design::space::XXS)
-        .child(words(folder.to_owned()).min_w_0())
-        .child(words("/".to_owned()).flex_none());
-    div()
-        .flex_1()
-        .min_w_0()
+    let prefix = || {
+        div()
+            .flex()
+            .min_w_0()
+            .gap_x(design::space::XXS)
+            .child(words(folder.to_owned()).min_w_0())
+            .child(words("/".to_owned()).flex_none())
+    };
+    let place = prefix().id(SharedString::from(format!("place-{key}")));
+    let room = design::wraps(div().flex_1().min_w_0().flex(), ladder).items_center();
+    if ladder.narrow {
+        return room
+            .gap_x(design::space::XS)
+            .child(place.flex_none().max_w_full())
+            .child(named);
+    }
+    let least = prefix().invisible().h(view::px(0.)).max_w(READABLE_PREFIX);
+    let full = div()
         .flex()
         .flex_wrap()
-        .items_center()
-        .gap_x(design::space::XS)
-        .child(place.flex_none().max_w_full())
-        .child(named.flex_none().max_w_full())
+        .child(place.flex_1().flex_basis(view::px(0.)));
+    let folder = div()
+        .flex()
+        .flex_col()
+        .flex_shrink(PREFIX_YIELDS)
+        .child(full)
+        .child(least);
+    room.gap_x(DESK_SEPARATION).child(folder).child(named)
 }
 
 pub(crate) fn goes_once_read(

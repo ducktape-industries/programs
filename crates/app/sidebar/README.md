@@ -215,11 +215,15 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   (`Pages  Title  Specs / Workspace`): a folder by its name, an entry as Workspace calls it (below)
   and an app itself by the rail's name for it. A trail is handed once every name in it is read,
   and one of an item on Desk before any pane shows it, so a pane that turns to it changes its folders and its title at once. The view reads them, by the `hierarchy` trait's `Located`, for
-  every item Desk or a pane shows, in one live read. On a computer Desk shows the nearest
-  folder in muted secondary type before the title. Where both names do not fit on one line,
-  the title starts just below its folder and can take the full width between the icon and
-  the marks at the end of the row. A screen reader hears the folder at either width.
-  An Ungrouped item, or one filed at the top, shows its title alone. A host before it refuses it `unknown_request`, and its
+  every item Desk or a pane shows, in one live read. On a computer Desk gives an item one
+  line. At the default width every row shows just its title. Desk adds the nearest folder
+  before each filed title when an ordinary row has room for 48 design pixels including
+  the slash, a 2 pixel gap and 120 for the title (268 pixels for the view at normal size,
+  including the scroll bar). An unread row in a group has 102 for the title at that width.
+  This is one decision for the whole list before layout,
+  independent of the titles. The muted folder gives way first, down to 48 or its own width
+  if shorter. The title takes the rest. A screen reader hears the folder at either width.
+  In large type the names can wrap instead, both at body size. An Ungrouped item, or one filed at the top, shows its title alone. A host before it refuses it `unknown_request`, and its
   strips show titles alone.
 - `slot.creatables` (level 57): what the app's views make, a row per label their manifest's
   `creates` line names (chat's Chat, pages' Page, task's Task). A host before level 57 refuses
@@ -694,15 +698,11 @@ rest and a slide tells the view nothing. With no rows it is not drawn, save
 for its head and Tidy's line while a tidy that ended is not heard or can be taken back, and save while
 rows are on their way to it by themselves (`coming.rs`, `desk_is_coming`): then shapes stand under its
 head, one for each entry last shown on this device (`shape/stood`), or as many as it may take where
-none was kept. On a computer a shape, a group head and a one-line entry take one row (26 design pixels).
-Only the names have padding, so only a pair that wraps grows to 38: 14 for its folder, 16 for its
-title and 4 above and below. A group break takes part of that space. In large type in a narrow
-column the buttons stand below the names on the right, and titles and group names can run on.
-The count is kept once Desk holds all it will (`desk_is_all_there`), and never before the session
-names an account: a Desk nobody was asked about yet is not an empty one. On a computer that Desk
-draws its folders from the same record, updated only while the sidebar is left alone. A newly read
-folder that needs another line then moves no button under the pointer.
-Beside that number stands the folder each row named, ready to show from the first frame. Nothing
+none was kept. On a computer each shape takes one ordinary row, as does an item or group head.
+Reading a folder later changes only the words on that line. A group break adds a gap, and in
+large type a name and the buttons can take more lines. The count is kept once Desk holds all it will (`desk_is_all_there`), and never before the session names an
+account: a Desk nobody was asked about yet is not an empty one.
+Beside that number stands the folder each row named, ready to show from the first frame where it fits. Nothing
 under Now is drawn before the store has told the sidebar's shape, so all the store keeps is asked for at once,
 never one value after another (`read_store` in `lib.rs`). New code that takes over a running sidebar, as at
 a Set, holds in its state what the host and the store told the code before it, so its first picture is the

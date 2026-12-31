@@ -120,21 +120,23 @@ impl Sidebar {
 fn row_to_come(ladder: &Ladder, theme: &Theme) -> Div {
     let fill = theme.sidebar_raised;
     let title = placeholder::line(ladder.body, TITLE, fill);
-    let row = div().flex().flex_none().items_center().px(space::SM);
+    let row = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .min_h(ladder.row_tall)
+        .px(space::SM);
     match ladder.touch {
         true => {
             let caption = placeholder::line(ladder.secondary, CAPTION, fill);
-            row.min_h(ladder.row_tall)
-                .gap(space::LG)
+            row.gap(space::LG)
                 .py(space::XS)
                 .child(placeholder::bar(fill).size(ROW_TILE))
                 .child(design::row_words(title).child(caption))
         }
         false => {
             let lead = design::lead(placeholder::bar(fill).size(ladder.icon_row));
-            crate::resources::desk_lead(row, Some(lead), ladder)
-                .min_h(crate::resources::desk_entry(ladder))
-                .child(title.flex_1().min_w_0())
+            crate::resources::desk_lead(row, Some(lead), ladder).child(title.flex_1().min_w_0())
         }
     }
 }

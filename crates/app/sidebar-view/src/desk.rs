@@ -236,11 +236,11 @@ impl Sidebar {
         self.desk.limit.max(fits(cx))
     }
 
-    pub(crate) fn desk_span(&self, column: Pixels, row: Pixels, entry: Pixels) -> DeskSpan {
+    pub(crate) fn desk_span(&self, column: Pixels, row: Pixels) -> DeskSpan {
         let drawn = self.desk_drawn;
         let above = drawn.whole.top() - drawn.now.top();
         let below = drawn.modes.bottom() - drawn.whole.bottom();
-        let least = f32::from(drawn.head.bottom() - drawn.whole.top() + entry);
+        let least = f32::from(drawn.head.bottom() - drawn.whole.top() + row);
         let most = f32::from(column - above - below - row * self.rows_under_desk()).max(least);
         let from = (self.desk_height).unwrap_or(f32::from(drawn.whole.size.height));
         DeskSpan {
@@ -250,15 +250,8 @@ impl Sidebar {
         }
     }
 
-    pub(crate) fn size_desk(
-        &mut self,
-        column: Pixels,
-        row: Pixels,
-        entry: Pixels,
-        moved: f32,
-        store: &Store,
-    ) {
-        let span = self.desk_span(column, row, entry);
+    pub(crate) fn size_desk(&mut self, column: Pixels, row: Pixels, moved: f32, store: &Store) {
+        let span = self.desk_span(column, row);
         let height = (span.from + moved).min(span.most).max(span.least);
         self.desk_height = Some(height);
         shape::keep_desk_height(store, height);

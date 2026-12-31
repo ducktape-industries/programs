@@ -65,14 +65,6 @@ impl Sidebar {
             .collect()
     }
 
-    pub(crate) fn desktop_folder(&self, program: &str, item: &str) -> Option<String> {
-        if self.desk_is_all_there() {
-            let at = address(program, item)?;
-            return self.stood.as_ref()?.folders.get(&at).cloned();
-        }
-        self.nearest_folder(program, item)
-    }
-
     /// The folder an item sits in, as it was told last on this device until it is told here.
     pub(crate) fn nearest_folder(&self, program: &str, item: &str) -> Option<String> {
         let at = address(program, item)?;

@@ -152,8 +152,12 @@ impl Sidebar {
         .on_hover(hover)
         .when(!shown.hand_is_at, |row| row.on_mouse_move(hand))
         .on_mouse_down(MouseButton::Right, menu);
+        let opens = design::beside(div())
+            .id(SharedString::from(format!("open-{key}")))
+            .flex()
+            .items_center();
         let opens = resources::face(
-            resources::desk_open(key, stands.gap, ladder),
+            opens,
             key,
             &shown.drawn.icon,
             resources::Name::Desk {
@@ -178,7 +182,7 @@ impl Sidebar {
             }));
         let row = row
             .child(opens)
-            .child(resources::ends().ml_auto().child(stars).child(removes));
+            .child(resources::ends().child(stars).child(removes));
         self.lists_on_desk(row, shown, cx)
     }
 

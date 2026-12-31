@@ -478,9 +478,7 @@ impl Sidebar {
         self.once_moved(Step::Things, Self::ask_of_things, cx);
         self.once_moved(Step::Labels, Self::ask_labels_of_what_no_program_titles, cx);
         self.once_moved(Step::Known, Self::remember_what_workspace_was_told, cx);
-        if cx.touch() | self.is_left_alone() {
-            self.once_moved(Step::Stood, Self::remember_what_desk_stood_as, cx);
-        }
+        self.once_moved(Step::Stood, Self::remember_what_desk_stood_as, cx);
         self.follow_glances(cx);
         self.begin_desk(cx);
         self.follow_notices(cx);
