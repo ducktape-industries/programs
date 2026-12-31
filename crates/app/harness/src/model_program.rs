@@ -236,14 +236,17 @@ pub(crate) fn accounts_of(ctx: &QueryCtx, provider: &str) -> Result<Option<Strin
     }
 }
 
-/// How long the program that a conversation's latest call went to holds what it was sent, by the
-/// provider's word. None where nobody here knows.
-pub(crate) fn remembers(ctx: &QueryCtx, id: u64, word: &str) -> Result<Option<u64>, Error> {
+pub(crate) fn of_its_latest_call(
+    ctx: &QueryCtx,
+    id: u64,
+    word: &str,
+    agent: AccountNumber,
+) -> Result<Option<Provider>, Error> {
     let Some(program) = of_conversation(ctx, id)? else {
         return Ok(None);
     };
-    let known = spoken(known(ctx, program, word.to_owned()))?.flatten();
-    Ok(known.and_then(|known| known.remembers))
+    let known = known_to(ctx, program, word.to_owned(), Some(agent));
+    Ok(spoken(known)?.flatten())
 }
 
 /// The files beside images that a provider's models read whole for this agent, whichever way settings name

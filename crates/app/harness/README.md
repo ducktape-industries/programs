@@ -335,7 +335,8 @@ manager narrows that with the change `answers` of identity's `SetAccount`: to on
 - `compact_at` (tokens, at least 1; default none): once a conversation's measured context
   reaches it, harness summarizes the conversation before its next turn, or, where a person waits
   for an answer that still fits the window, once they have it or the turn that read their message
-  has ended. With none, a conversation summarizes only when the next answer would not fit.
+  has ended. With none, a conversation summarizes only when the next answer would not fit, or when it is long
+  and moves to another account of its provider (`## The context window`).
 - `server_tools` (a list of `web_search` and `web_fetch`; default empty): the tools the provider
   runs itself that the model is offered. A name given twice counts once.
 - `listen` (a list of room ids; default empty): rooms whose every top-level message the
@@ -1322,9 +1323,12 @@ agent whose conversation it is, so a program can answer some agents and not othe
 that is no active agent of its own. model gives the call to the
 provider's first ready account in model's order for it (each account added at its end,
 moved by model's `Order`, which the owners group model's `Owners` answers alone sends, and sent to the
-end by model once it cannot answer and another takes over), so calls stay on one account
-until its provider limits it, one that comes back never takes them from the account in use,
-and the pool never splits between two. model assigns the call to that account's node
+end by model once it cannot answer, or is in its last percent, and another takes over), so new conversations stay
+on one account, and one that comes back takes none from the account in use. A provider keeps what it was sent for
+the account that sent it, so a conversation goes on with the account that holds it: its call names that account
+(`x-harness-account`, `routes::holder`) while the conversation is as that one answered it last (no summary since),
+less time has passed since its last call than the provider remembers it for (`Provider::remembers`), and the account
+has room (`Provider::takes`), and model gives it the call. model assigns the call to that account's node
 in the same op. With none ready but a login a node is still matching, the call waits in model's queue
 until that check ends; a call an account gives back goes on to the next account, never back to it. Every call speaks the harness wire (programs `docs/harness-wire.md`); the
 node has the provider's adapter put it in the provider's words, so harness sends every model the
@@ -2394,7 +2398,9 @@ each answer reports (a reply whose server tools ran it in several passes counts 
 pass, which `usage.iterations` reports under the compaction beta every turn sends, and
 which the harness wire's reply carries as `context`), and when that count reaches the
 agent's `compact_at`, or the next answer would not fit, or the model says the request
-was too long, it has the model summarize the thread so far in its wire (Anthropic's
+was too long, or it has 200k tokens or more and the account that holds it gives way to another (`takes` names another
+first), which would store anew all it is sent (a summary leaves about half as many, so for a shorter conversation it
+saves too little for what it loses), it has the model summarize the thread so far in its wire (Anthropic's
 compaction of its turn's own request, tools and all, so it reads the context its turns cached;
 Codex's with no tools) and sends that summary in place of the messages it covers; a summary frame
 names the wire that wrote it, and another wire is handed only its text, as every reader is of one that
@@ -2419,7 +2425,7 @@ summary is asked again before the turn after it. One the provider turned down fo
 the conversation idle with a final error, and the next input compacts again; it is not treated
 as a context overflow. Nor does a person wait behind a summary the next answer does
 not need: while a person's answer is on its way and can still be given where they asked
-(`owed::a_persons_answer_is_on_its_way`), one due by `compact_at` alone is passed over, and it is
+(`owed::a_persons_answer_is_on_its_way`), one due by `compact_at` or by its account giving way alone is passed over, and it is
 made at the first step where none is, or as the conversation rests, below. An answer is on its way from
 when the conversation hears the message, or is asked for it once more, until a turn that read it ends.
 What such a turn left is owed an answer still, but holds no summary back: an agent may well judge that
@@ -2444,7 +2450,8 @@ of at least 100k tokens and no failed ask unresolved, books a check for the mome
 provider's cache expires after its last model call (Anthropic's `ttl: 1h`; OpenAI's 30-minute
 minimum lifetime); if it is still idle then, it compacts, so
 the summary reads the context from the cache, and the wake that ends the wait caches the summary
-instead of rewriting the whole context. Any
+instead of rewriting the whole context. Where the account that answered it last takes no more by then, the
+summary would have another read the whole context anew, so the conversation is left as it is. Any
 input first runs a turn, which refreshes the cache, and the check moves to the new expiry. A
 compaction once due stays due until its summary lands, it gives up, the model changes or the
 conversation closes, so one whose call is withdrawn or lost, or whose request the model

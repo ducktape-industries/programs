@@ -9,7 +9,9 @@ use harness_provider_trait::Answering;
 use model_wire::pace::Pace;
 use store::{PageRequest, PageResponse};
 
-use crate::model_program::{answering, no_answer_now, still_answering, unknown};
+use crate::model_program::{
+    answering, no_answer_now, of_its_latest_call, still_answering, unknown,
+};
 use crate::providers::Reach;
 use crate::resume::header;
 use crate::state::{ANSWERED, MODEL_KEPT, PACES, PICKS, PREFERRED, Pick, ROUTES, THREADS};
@@ -99,6 +101,36 @@ pub(crate) fn pick(ctx: &ExecCtx, thread: &ThreadRow, reach: &Reach) -> Result<P
             Answering::Never => Picked::Unserved(unknown(&reach.provider)),
         },
     )
+}
+
+/// The account that holds a thread as it was last sent and has room, and whether another is next.
+pub(crate) struct Holder {
+    pub account: String,
+    pub gives_way: bool,
+}
+
+pub(crate) fn holder(
+    ctx: &QueryCtx,
+    thread: &ThreadRow,
+    pick: &Pick,
+) -> Result<Option<Holder>, Error> {
+    let route = ROUTES.get(ctx, &thread.id)?;
+    let is_as_it_was_sent = route.is_some_and(|route| route.summary == thread.summary);
+    let Some(account) = pick.account.clone().filter(|_| is_as_it_was_sent) else {
+        return Ok(None);
+    };
+    let Some(known) = of_its_latest_call(ctx, thread.id, &pick.service, thread.agent)? else {
+        return Ok(None);
+    };
+    let sent = crate::idle_compaction::last_model_call(ctx, thread.id)?;
+    let forgets = (known.remembers.zip(sent)).map(|(lifetime, sent)| sent.saturating_add(lifetime));
+    let is_remembered = forgets.is_some_and(|at| ctx.env().time < at);
+    let takes = known.takes.0.unwrap_or_default();
+    let place = takes.iter().position(|name| *name == account);
+    Ok(place.filter(|_| is_remembered).map(|place| Holder {
+        account,
+        gives_way: place > 0,
+    }))
 }
 
 pub(crate) fn heard(ctx: &ExecCtx, thread: u64, response: &http::Response) {

@@ -652,6 +652,7 @@ fn provider_said(
         accounts: Later(None),
         standstill: Later(standstill),
         hides_steps: Later(None),
+        takes: Later(None),
     };
     harness_provider_trait::Reply::Provider(Some(Open::of(&said)))
 }

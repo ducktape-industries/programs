@@ -1,6 +1,6 @@
-//! Model's network pool: each account is sealed to a node. A call goes to the first unlimited account
-//! in its provider's order, or the one whose limit ends soonest; an account another took over from
-//! goes to the end of that order. Availability counts only unlimited accounts.
+//! Model's network pool: each account is sealed to a node. A call goes to the account that holds its
+//! conversation, else the first in its provider's order that is unlimited and not in its last percent, else
+//! any unlimited, else the one back soonest. An account another took over from goes to the end of that order.
 #[macro_use(say)]
 extern crate design as _;
 
@@ -1123,6 +1123,7 @@ impl Purpose<'_> {
 #[derive(Default)]
 struct Destinations {
     unlimited: Vec<Destination>,
+    nearly_full: usize,
     passed_over: Vec<String>,
     count: u64,
     limited: Vec<(u64, Destination)>,
@@ -1339,8 +1340,12 @@ impl Destinations {
         Ok(false)
     }
 
+    fn with_much_room(&self) -> usize {
+        self.unlimited.len() - self.nearly_full
+    }
+
     fn pass_over(&mut self, key: &Key) {
-        if self.unlimited.is_empty() {
+        if self.with_much_room() == 0 {
             self.passed_over.push(key.1.clone());
         }
     }
@@ -1353,10 +1358,16 @@ impl Destinations {
         self.out.push((key, kept));
     }
 
-    fn include(&mut self, destination: Destination, limit: Option<u64>) {
+    fn include(&mut self, destination: Destination, limit: Option<u64>, is_nearly_full: bool) {
         let Some(until) = limit else {
-            self.unlimited.push(destination);
             self.count += 1;
+            if is_nearly_full {
+                self.pass_over(&destination.key);
+                self.unlimited.push(destination);
+                self.nearly_full += 1;
+            } else {
+                self.unlimited.insert(self.with_much_room(), destination);
+            }
             return;
         };
         self.pass_over(&destination.key);
@@ -1364,9 +1375,27 @@ impl Destinations {
         self.limited.insert(sooner, (until, destination));
     }
 
-    fn taken(&self, ctx: &QueryCtx, whose: Whose) -> Result<Option<Destination>, Error> {
+    fn taken(
+        &self,
+        ctx: &QueryCtx,
+        whose: Whose,
+        held_by: Option<&str>,
+    ) -> Result<Option<Destination>, Error> {
+        let holds = |to: &&Destination| held_by == Some(to.key.1.as_str());
+        let holder = self.unlimited.iter().filter(holds);
         let limited = self.limited.iter().map(|(_, to)| to);
-        Destination::first(ctx, self.unlimited.iter().chain(limited), whose)
+        let others = self.unlimited.iter().chain(limited);
+        Destination::first(ctx, holder.chain(others), whose)
+    }
+
+    fn with_room(&self, ctx: &QueryCtx, whose: Whose) -> Result<Vec<String>, Error> {
+        let mut names = Vec::new();
+        for to in &self.unlimited {
+            if takes_there(ctx, &to.node, whose)? == Takes::It {
+                names.push(to.key.1.clone());
+            }
+        }
+        Ok(names)
     }
 
     fn another(
@@ -1448,8 +1477,9 @@ fn destinations(
                 if !usable {
                     continue;
                 }
+                let is_nearly_full = readings::nearly_full(ctx, &key)?;
                 let node = kept.node;
-                pool.include(Destination { key, node }, limit);
+                pool.include(Destination { key, node }, limit, is_nearly_full);
             }
         }
     }
@@ -1458,7 +1488,7 @@ fn destinations(
 
 fn routed(ctx: &ExecCtx, provider: &str, need: Option<Capability>) -> Result<Destinations, Error> {
     let pool = destinations(ctx, provider, Purpose::Route, need)?;
-    let another_takes_over = !pool.unlimited.is_empty() && !pool.passed_over.is_empty();
+    let another_takes_over = pool.with_much_room() > 0 && !pool.passed_over.is_empty();
     if another_takes_over {
         let held = names(&ordered(ctx, provider)?);
         let is_passed_over = |name: &String| pool.passed_over.contains(name);
@@ -1532,7 +1562,8 @@ async fn requested(
     };
     let whose = Whose::of(ctx, &ask, asker)?;
     let pool = routed(ctx, &provider, need)?;
-    let destination = pool.taken(ctx, whose)?;
+    let held_by = model_wire::budget::account(&ask.head.headers);
+    let destination = pool.taken(ctx, whose, held_by)?;
     if destination.is_none()
         && let Some(why) = pool.never_takes(ctx, &provider, need, whose).await?
     {
@@ -1677,7 +1708,7 @@ impl Sweep {
         id: u64,
     ) -> Result<(), Error> {
         let whose = Whose::waiting(ctx, id)?;
-        match pool.taken(ctx, whose)? {
+        match pool.taken(ctx, whose, None)? {
             Some(destination) => waited(ctx, id, destination).await?,
             None => match pool.never_takes(ctx, provider, need, whose).await? {
                 Some(why) => waited_in_vain(ctx, id, why.message).await?,

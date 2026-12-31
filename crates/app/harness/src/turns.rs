@@ -43,6 +43,7 @@ struct Asked {
     /// The provider's word.
     service: String,
     account: Option<String>,
+    held_by: Option<String>,
     thread: u64,
     talk: String,
     config: BlobId,
@@ -425,11 +426,14 @@ pub(crate) fn answerable(ctx: &QueryCtx, provider: &str, asker: Option<u64>) -> 
 async fn call_model(
     ctx: &Ctx,
     asked: &Asked,
-    head: http::Head,
+    mut head: http::Head,
     parts: Vec<BlobId>,
     delivery: Delivery,
     purpose: Option<&str>,
 ) -> Result<http::Response, Failure> {
+    let holder = asked.held_by.clone();
+    let holder = holder.map(|account| (model_wire::budget::ACCOUNT.to_owned(), account));
+    head.headers.extend(holder);
     let prompted = !parts.is_empty();
     let requested = Requested {
         service: asked.service.clone(),
@@ -1509,11 +1513,14 @@ fn plan(
         }
     };
     let whole = whole_turns::plan(ctx, thread, &model.provider)?;
+    let holder = routes::holder(ctx, thread, &pick)?;
+    let gives_way = holder.as_ref().is_some_and(|holder| holder.gives_way);
     let asked = Asked {
         wire: Wire::Harness,
         provider: model.provider.clone(),
         service: pick.service,
         account: pick.account,
+        held_by: holder.map(|holder| holder.account),
         thread: thread.id,
         talk: whole_turns::name(ctx, thread, whole)?,
         config: copies::head(ctx)?.id(),
@@ -1556,7 +1563,8 @@ fn plan(
             return Ok(Some(Step::List(programs)));
         }
     };
-    let threshold = config.compact_at;
+    let as_it_moves = gives_way.then_some(crate::optional_compaction::MOVING_COMPACTION_TOKENS);
+    let threshold = config.compact_at.into_iter().chain(as_it_moves).min();
     let asks = crate::light::Asks {
         tools: whole_turns::tools(&pin, whole),
         text_answers: whole.is_some() || pin.light.is_some(),

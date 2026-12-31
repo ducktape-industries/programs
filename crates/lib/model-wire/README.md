@@ -23,7 +23,8 @@ the account was refused, and model marks it lapsed and hands the call to another
 401 refuses the access it was sent with, not the login: model marks the login lapsed only until its node
 holds a later access, and while the login is being renewed its calls wait for that.
 
-Every answer also names the account that gave it in `x-harness-account` (`budget::ACCOUNT`). What an
+Every answer also names the account that gave it in `x-harness-account` (`budget::ACCOUNT`), and an ask names
+in the same header the account that still holds its conversation, where one does. What an
 account has used is model's to read from its provider (model `Usage`), never an answer header. A turn's
 answer says how long it took there in `x-harness-pace` (`pace.rs`), where the computer can tell. Model's own code
 writes it, and drops one a provider sends.

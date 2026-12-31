@@ -194,7 +194,7 @@ pub enum Op {
         key: [u8; 32],
         sealed: Vec<u8>,
     },
-    #[tool_op(ends = at_once, description = "Move an account to a place in its provider's order, 0 the first: a member of the network's owners group alone (Owners). Ahead does the same by the account it passes, which is safer where somebody else may move one at the same time. model asks the accounts of a provider in that order, each until it can't answer; one that is limited, signed out or without its computer goes to the end by itself once another can answer, and waits its turn there after it can answer again. A place past the end is the end.", example = crate::examples::order)]
+    #[tool_op(ends = at_once, description = "Move an account to a place in its provider's order, 0 the first: a member of the network's owners group alone (Owners). Ahead does the same by the account it passes, which is safer where somebody else may move one at the same time. model asks the accounts of a provider in that order, each until it can't answer or is in its last percent; one that is, or that is limited, signed out or without its computer, goes to the end by itself once another can answer, and waits its turn there after it can answer again. A conversation that an account still holds goes on there until it is summarized or was left for too long, so one moved behind another empties by and by. A place past the end is the end.", example = crate::examples::order)]
     Order {
         provider: String,
         name: String,
@@ -254,7 +254,7 @@ pub enum Op {
         description = "Sent by itself: the next page of what model's rows from earlier builds need. An upgrade starts it and model books each next page. Writes nothing once every move is done. Any account, or a node an account claimed, may."
     )]
     CarryOn,
-    #[tool_op(ends = at_once, description = "Have model ask one account of a provider before another, both by name: a member of the network's owners group alone (Owners). It moves to right before of and every other keeps its place; where it is asked before of already, nothing changes. An account that cannot answer now goes back to the end at the next call, so move it once it is ready again. Refused as not_found naming the one that is gone.", example = crate::examples::ahead)]
+    #[tool_op(ends = at_once, description = "Have model ask one account of a provider before another, both by name: a member of the network's owners group alone (Owners). It moves to right before of and every other keeps its place; where it is asked before of already, nothing changes. It moves new conversations alone: one that another account still holds goes on there until it is summarized or was left for too long, so calls still go to that account for a while. An account that cannot answer now, or is in its last percent, goes back to the end at the next call, so move it once it is ready again. Refused as not_found naming the one that is gone.", example = crate::examples::ahead)]
     Ahead {
         provider: String,
         name: String,
@@ -428,7 +428,7 @@ pub enum Query {
     )]
     Opener,
     #[ask(Reply::Order(Vec<String>))]
-    #[tool_query(description = "A provider's account names in the order model asks them, the first that can answer taking every call. Order and Ahead move one, and model sends one that cannot answer to the end; any the order does not list come last, by name.", example = crate::asks::order)]
+    #[tool_query(description = "A provider's account names in the order model asks them, the first that can answer taking every call but those of conversations another still holds. Order and Ahead move one, and model sends one that cannot answer, or is in its last percent, to the end; any the order does not list come last, by name.", example = crate::asks::order)]
     Order { provider: String },
     #[ask(Reply::Owners(Option<u64>))]
     #[tool_query(description = "The ownership group whose members alone order model's accounts: the network's owners (ownership's Owners); null while ownership names none.", example = crate::asks::owners)]

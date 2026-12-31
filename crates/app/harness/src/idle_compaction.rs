@@ -1,12 +1,14 @@
 //! A conversation left idle with a large context compacts shortly before its provider's prompt
-//! cache expires, so the input that wakes it caches a summary instead of the whole context.
+//! cache expires, so the input that wakes it caches a summary instead of the whole context. Where the
+//! account that holds it takes no more, another would read all of it anew for the summary, so it is left.
 use ::program::{Ctx, EntryId, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use harness_provider_trait::Provider;
 use scheduler_role::When;
 use store::{Map, Set};
 
 use crate::agents::thread;
-use crate::state::{ASKED, CURRENT};
+use crate::state::{ASKED, CURRENT, PREFERRED};
 use crate::under_way::UNDER_WAY_IN;
 use crate::{Asking, Context, OwnRun, ThreadRow};
 
@@ -95,7 +97,7 @@ async fn book(ctx: &Ctx, id: u64, time: u64) {
     CHECKS.put(ctx, &id, &check);
 }
 
-fn last_model_call(ctx: &QueryCtx, id: u64) -> Result<Option<u64>, Error> {
+pub(crate) fn last_model_call(ctx: &QueryCtx, id: u64) -> Result<Option<u64>, Error> {
     let started = |purpose| -> Result<Option<u64>, Error> {
         let clock = crate::threads::clock(ctx, id, purpose)?;
         Ok(clock.and_then(|clock| clock.started))
@@ -125,9 +127,17 @@ fn idle_for(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<u64>, Error> {
     let woken_later =
         work_is_under_way || a_stream_is_watched || bound_to_a_place || the_agents_current;
     let compacts = quiet && large && woken_later && !changing_model && !would_end_the_same;
-    let asked = ASKED.get(ctx, &row.id)?.filter(|_| compacts);
-    match asked {
-        Some(lane) => crate::model_program::remembers(ctx, row.id, &lane.provider),
-        None => Ok(None),
-    }
+    let Some(lane) = ASKED.get(ctx, &row.id)?.filter(|_| compacts) else {
+        return Ok(None);
+    };
+    let word = &lane.provider;
+    let known = crate::model_program::of_its_latest_call(ctx, row.id, word, row.agent)?;
+    let answered_by = PREFERRED.get(ctx, &row.id)?.map(|(_, account)| account);
+    let is_taken_there = |known: &Provider| match (&known.takes.0, &answered_by) {
+        (Some(takes), Some(account)) => takes.contains(account),
+        _ => true,
+    };
+    Ok(known
+        .filter(is_taken_there)
+        .and_then(|known| known.remembers))
 }

@@ -126,6 +126,11 @@ same, read so:
 `Request.target` names the account a service answers as: `pinned {service, account}` that
 account alone, `unpinned` the service's choice, which a request that names no target is.
 
+An ask may name, in the header `x-harness-account` (model-wire `budget::ACCOUNT`), the account that still holds the
+conversation as it was last sent, so that reading it again there costs little. Whoever answers the ask gives it to that
+account while it has room, and to another otherwise. A name it doesn't know, and an ask without the header, leave the
+choice to it. No provider is sent the header.
+
 ## Answer header
 
 Each answer names the account that gave it in `x-harness-account` (model-wire `budget::ACCOUNT`),

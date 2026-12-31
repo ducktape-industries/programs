@@ -132,6 +132,9 @@ pub struct Provider {
     /// Whether what the asker reads, types and thinks stays on the computer it runs on (`Op::HideSteps`).
     /// None: all of it shows, and nothing changes that.
     pub hides_steps: Later<Option<bool>>,
+    /// The accounts with room for a request of the asker's now, by name, that first which takes one no
+    /// account holds the conversation of (`model_wire::budget::ACCOUNT`). None: it doesn't say.
+    pub takes: Later<Option<Vec<String>>>,
 }
 
 /// The files a provider's models read whole, such as a film or a sound, each as it is.

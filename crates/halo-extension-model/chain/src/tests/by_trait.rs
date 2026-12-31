@@ -82,11 +82,24 @@ fn question() -> Head {
 }
 
 fn asks(chain: &MockChain, provider: &str) {
+    asks_with(chain, provider, question());
+}
+
+fn asks_held_by(chain: &MockChain, account: &str) {
+    let holder = (model_wire::budget::ACCOUNT.to_owned(), account.to_owned());
+    let head = Head {
+        headers: vec![holder],
+        ..question()
+    };
+    asks_with(chain, "anthropic", head);
+}
+
+fn asks_with(chain: &MockChain, provider: &str, head: Head) {
     let asked = provider::Op::Request(Request {
         provider: provider.into(),
         talk: None,
         needs: None,
-        head: question(),
+        head,
         body: Vec::new(),
         delivery: Delivery::Whole,
     });
@@ -110,6 +123,38 @@ fn a_question_by_the_trait_goes_to_an_account_that_can() {
     say(&chain, OWNER_KEY, NODE, "a");
     asks(&chain, "anthropic");
     assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
+}
+
+#[test]
+fn a_conversation_stays_with_the_account_that_holds_it_and_any_other_leaves_one_nearly_full() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    let takes = || known(&chain, "anthropic").takes.0.unwrap();
+    let given = |node: [u8; 32]| pending(&chain, node).pop().unwrap();
+    let is_used = |share: u64| direct(&chain, NODE, vec![used("a", share)]);
+    assert_eq!(takes(), ["a", "b"]);
+    asks_held_by(&chain, "b");
+    assert_eq!(given(OTHER), (1, "b".to_owned()));
+    asks_held_by(&chain, "gone");
+    assert_eq!(given(NODE), (2, "a".to_owned()));
+    is_used(980_000);
+    asks(&chain, "anthropic");
+    assert_eq!(given(NODE), (3, "a".to_owned()));
+
+    is_used(990_000);
+    assert_eq!(takes(), ["b", "a"]);
+    asks(&chain, "anthropic");
+    assert_eq!(given(OTHER), (4, "b".to_owned()));
+    asks_held_by(&chain, "a");
+    assert_eq!(given(NODE), (5, "a".to_owned()));
+    is_used(10_000);
+    assert_eq!(takes(), ["b", "a"], "one with room again takes none back");
+
+    is_used(1_000_000);
+    assert_eq!(takes(), ["b"]);
+    asks_held_by(&chain, "a");
+    assert_eq!(given(OTHER), (6, "b".to_owned()));
 }
 
 #[test]

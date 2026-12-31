@@ -94,8 +94,9 @@ pub(super) fn pinned_to(chain: &MockChain, row: &Called) -> Option<String> {
         Vec::new()
     };
     let mut headers = head.headers.clone();
-    headers.retain(|(name, _)| name != model_wire::forming::HEADER);
-    assert_eq!(headers, expected, "only the body names an account");
+    let of_its_own = [model_wire::forming::HEADER, model_wire::budget::ACCOUNT];
+    headers.retain(|(name, _)| !of_its_own.contains(&name.as_str()));
+    assert_eq!(headers, expected);
     if row.ask.body.is_empty() {
         return None;
     }

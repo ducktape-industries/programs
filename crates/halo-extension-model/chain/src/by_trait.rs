@@ -94,7 +94,7 @@ impl HarnessProvider for Model {
     fn of(
         ctx: &QueryCtx,
         provider: String,
-        _: Option<AccountNumber>,
+        asker: Option<AccountNumber>,
     ) -> Result<Option<Provider>, Error> {
         let about = match adapters::named(ctx, &provider)? {
             Some(about) => Some(about),
@@ -109,6 +109,7 @@ impl HarnessProvider for Model {
         }
         let pool = destinations(ctx, &word, Purpose::Route, None)?;
         let ready = pool.routable();
+        let takes = pool.with_room(ctx, whose(asker))?;
         let standstill = crate::standstill::of(ctx, &word, pool)?;
         let adapter = adapters::of(ctx, &word)?.ok();
         Ok(Some(Provider {
@@ -121,6 +122,7 @@ impl HarnessProvider for Model {
             accounts: Later(Some(Accounts { held, ready })),
             standstill: Later(standstill.map(standstill_told)),
             hides_steps: Later(None),
+            takes: Later(Some(takes)),
             word,
         }))
     }

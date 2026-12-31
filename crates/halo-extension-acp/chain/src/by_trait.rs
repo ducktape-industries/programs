@@ -131,6 +131,7 @@ impl HarnessProvider for Acp {
             accounts: Later(None),
             standstill: Later(None),
             hides_steps: Later(asker.map(|agent| hiding::hides(ctx, agent))),
+            takes: Later(None),
         }))
     }
 

@@ -56,6 +56,13 @@ pub(super) fn windows(ctx: &QueryCtx, key: &Key) -> Result<Vec<UsageWindow>, Err
     Ok(periods.map(|period| period.window).collect())
 }
 
+pub(super) fn nearly_full(ctx: &QueryCtx, key: &Key) -> Result<bool, Error> {
+    let windows = windows(ctx, key)?;
+    let left = usage::left(windows.iter(), None, ctx.env().time);
+    let last_percent = usage::FULL_IN_MILLIONTHS / 100;
+    Ok(left.is_some_and(|left| u64::from(left.part) <= last_percent))
+}
+
 fn advance(record: &mut Observations) -> Result<u64, Error> {
     record.revision = record
         .revision

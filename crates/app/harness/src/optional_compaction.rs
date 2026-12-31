@@ -1,11 +1,13 @@
-//! A compaction asked only because a thread's context reached its agent's `compact_at` while the
-//! next answer still fits the model's window: when no answer comes for it, the turn behind it is
-//! asked uncompacted, and the thread is due to compact again before the turn after that.
+//! A compaction the next answer would fit without, asked as a thread's context reached its agent's
+//! `compact_at`, or as a long thread goes to another account: when no answer comes for it, the turn behind
+//! it is asked uncompacted, and the thread is due to compact again before the turn after that.
 use ::program::{Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Map;
 
 pub(crate) const OPTIONAL: Map<u64, OptionalCompaction> = Map::new("optional-compaction/");
+
+pub(crate) const MOVING_COMPACTION_TOKENS: u64 = 200_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize, BorshSchema)]
 pub(crate) enum OptionalCompaction {
