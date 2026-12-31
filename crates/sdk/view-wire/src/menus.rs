@@ -37,6 +37,8 @@ impl Menu {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MenuRow {
     pub menu: Menu,
+    /// Open this row in a temporary card, not a pane.
+    pub card: bool,
     /// What the view is handed as its `host.route` when the row is picked, none for its front.
     pub route: Option<String>,
     pub icon: String,

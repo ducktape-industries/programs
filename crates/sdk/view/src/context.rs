@@ -80,6 +80,7 @@ pub(crate) struct AppState {
     /// The device's primary pointer is a finger, as the host last said
     /// (`Event::Pointer`): what [`Window::touch`] reads.
     pub touch: Cell<bool>,
+    pub in_card: Cell<bool>,
     pub command_keys: Cell<Option<bool>>,
     pub mac_signs: Cell<bool>,
     pub shortcuts: RefCell<Vec<crate::wire::shortcuts::Keyed>>,
@@ -213,6 +214,7 @@ impl App {
                 rem: Cell::new(gpui::px(crate::design::ROOT as f32)),
                 least_width: Cell::new(crate::design::NARROW),
                 touch: Cell::default(),
+                in_card: Cell::default(),
                 command_keys: Cell::default(),
                 mac_signs: Cell::default(),
                 shortcuts: RefCell::default(),
@@ -241,6 +243,10 @@ impl App {
     /// The device's primary pointer is a finger, as [`Window::touch`] says it.
     pub fn touch(&self) -> bool {
         self.inner.touch.get()
+    }
+    /// Whether the app already draws a frame with Close around this view. Render its body alone.
+    pub fn in_card(&self) -> bool {
+        self.inner.in_card.get()
     }
     /// How large the reader's text is, as [`Window::rem_size`] says it.
     pub fn rem_size(&self) -> gpui::Pixels {

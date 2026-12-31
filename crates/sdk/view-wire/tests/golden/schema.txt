@@ -436,8 +436,9 @@ LaneHeard__Opened = Struct { fields: Empty }
 LinkAsk = Struct { fields: NamedFields([("link", "String"), ("offset", "u64"), ("limit", "u64")]) }
 LinkContent = Struct { fields: NamedFields([("status", "u16"), ("content_type", "Option<String>"), ("total", "Option<u64>"), ("body", "Vec<u8>"), ("next", "Option<u64>")]) }
 LinkFrom = Struct { fields: NamedFields([("link", "String"), ("origin", "u64")]) }
-LinkPlace = Enum { tag_width: 1, variants: [(0, "Here", "LinkPlace__Here"), (1, "Beside", "LinkPlace__Beside"), (2, "Window", "LinkPlace__Window")] }
+LinkPlace = Enum { tag_width: 1, variants: [(0, "Here", "LinkPlace__Here"), (1, "Beside", "LinkPlace__Beside"), (2, "Window", "LinkPlace__Window"), (3, "Card", "LinkPlace__Card")] }
 LinkPlace__Beside = Struct { fields: Empty }
+LinkPlace__Card = Struct { fields: Empty }
 LinkPlace__Here = Struct { fields: Empty }
 LinkPlace__Window = Struct { fields: Empty }
 LinkedPage = Struct { fields: NamedFields([("title", "String"), ("description", "Option<String>"), ("picture", "Option<PagePicture>")]) }
@@ -1299,6 +1300,7 @@ Event enum
   49 FocusWithin struct
     handler: U32
     within: Bool
+  50 InCard: Unit
 Follows struct
   pose: TypeName("Pose")
   scroll: Option(TypeName("Scroll"))

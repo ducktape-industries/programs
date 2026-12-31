@@ -29,7 +29,7 @@ pub struct HelpSection {
 
 impl Line<'_> {
     /// The rows of a view, as `wire::manifest::menus` reads them.
-    pub(crate) const fn menus(mut self, rows: &[MenuRow]) -> usize {
+    pub(crate) const fn menus(mut self, rows: &[MenuRow], cards: &[&str]) -> usize {
         if rows.is_empty() {
             return self.at;
         }
@@ -49,6 +49,15 @@ impl Line<'_> {
                 self.quoted(row.route);
             }
             self.put(b",");
+            let mut at = 0;
+            while at < cards.len() {
+                if crate::line::is_same(cards[at].as_bytes(), row.route.as_bytes()) {
+                    self.member("card");
+                    self.put(b"true,");
+                    break;
+                }
+                at += 1;
+            }
             self.member("icon");
             self.quoted(row.icon);
             self.put(b",");
@@ -139,11 +148,12 @@ mod tests {
 
     #[test]
     fn a_view_reads_back_in_the_apps_menus_and_help_as_it_said_itself() {
-        let line = written(|line| line.menus(ROWS));
+        let line = written(|line| line.menus(ROWS, &["invites"]));
         let rows = manifest::menus(&format!("{}{line}", "\n".repeat(27)));
         let given = |text: &str| (!text.is_empty()).then(|| text.to_owned());
         let row = |row: &MenuRow| read::MenuRow {
             menu: row.menu,
+            card: row.route == "invites",
             route: given(row.route),
             icon: row.icon.to_owned(),
             name: row.name.to_owned(),
@@ -160,7 +170,7 @@ mod tests {
         let all: Vec<_> = SECTIONS.iter().map(section).collect();
         assert_eq!(sections, all, "{line}");
 
-        assert_eq!(written(|line| line.menus(&[])), "");
+        assert_eq!(written(|line| line.menus(&[], &[])), "");
         assert_eq!(written(|line| line.help(&[])), "");
     }
 }

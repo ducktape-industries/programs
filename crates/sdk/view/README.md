@@ -515,14 +515,26 @@ fact a program keeps for others changes only through that program's ops. A host 
 89 answers none of the three, and `Acts` then offers nothing.
 
 `cx.host().open_link(link)` opens a link in place, `open_link_beside` in a pane in front of the
-view, and `visit(Visit)` names the place itself (`link.visit`: `LinkPlace::Here`, `Beside` or
-`Window`). At a press with ⌘ held (Ctrl off a Mac) each opens it to the right of the view, which
+view, and `visit(Visit)` names the place itself (`link.visit`: `LinkPlace::Here`, `Beside`,
+`Window` or `Card`). At a press with ⌘ held (Ctrl off a Mac) each opens it to the right of the view, which
 stays and keeps the keys. `Hosted::opens_beside` says
 whether the host has room beside. The view in the app's sidebar slot may give a visit `Here` a
 number of its own (`Visit::origin`). When the pane it lands in opens the item the link names,
 `slot.showing_from` hands that opening's `SlotShowing` back with the number. Every other change
 comes with none: the places a view shows on its way to that item, every change after it, and
 what other opens make. An open that changes no pane tells nothing.
+
+To let someone make a booking without losing the order they're editing, ask for the calendar
+link in a card: `cx.host().visit(Visit::to(link, LinkPlace::Card))`. The app names and frames the
+calendar over the order. The calendar reads `cx.in_card()` at draw and shows the form alone when
+true. The app offers Close. On a press in the form the calendar can finish with `Navigation::Done`.
+It can't see the order, and the order gets no reply with the booking. Any booking they both need to
+know about belongs in a program.
+
+Ask `cx.host().is_at_level(view::wire::CARD_LEVEL)` when first offering the button, or use the
+`cx.host().hosted()` answer if already asking for it. `Host::visit` asks for `Here` instead until
+the app is known to speak level 140. That way the button works on older apps too. The destination
+has to work as an ordinary page as well as in a card.
 
 `cx.host().fresh_id("message")` is a new id under that prefix, for what the view is about to
 make: the bytes of a `host.random` in hex. Ids say nothing of when they were made, so a list
@@ -1901,6 +1913,9 @@ impl View for Settings {
   talks to, which a phone has on that network's page, and `Menu::Computer` what the app's Settings say of
   the computer it runs on, which a phone and a web page have not. They stand beside the app's own rows
   (Lock, Add a device…, Copy node address, the switch of this computer's halo).
+- For menu rows that open a card, list their routes in `View::MENU_CARDS`, for example
+  `const MENU_CARDS: &'static [&'static str] = &["book"];`. This changes only the menu press.
+  Earlier apps ignore that part of the row and open the same route as a page.
 - Views of the group `Settings` come first, then the others as the app lists them; a view's rows keep its order.
 - A press opens the view with the row's `route` as its `host.route`, or at its front where the route is `""`.
 - `about` says what the row opens where its name does not, else it is `""`: a phone draws it under the name, a

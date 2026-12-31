@@ -325,6 +325,8 @@ pub fn menus(text: &str) -> Vec<MenuRow> {
     struct Row {
         menu: String,
         #[serde(default)]
+        card: bool,
+        #[serde(default)]
         route: String,
         icon: String,
         name: String,
@@ -336,6 +338,7 @@ pub fn menus(text: &str) -> Vec<MenuRow> {
         let is_read = is_menu_row(&row.route, &row.icon) & are_lines;
         is_read.then(|| MenuRow {
             menu,
+            card: row.card,
             route: Some(row.route).filter(|route| !route.is_empty()),
             icon: row.icon,
             name: row.name,
@@ -928,6 +931,7 @@ mod tests {
         let row =
             |menu, route: Option<&str>, icon: &str, name: &str, about: Option<&str>| MenuRow {
                 menu,
+                card: false,
                 route: route.map(str::to_owned),
                 icon: icon.to_owned(),
                 name: name.to_owned(),

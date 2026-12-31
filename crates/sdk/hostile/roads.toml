@@ -37,7 +37,8 @@ names = [
 ]
 open_until = "the person says yes to each place outside that a page speaks to"
 why = """Any press on the page lets it open an address that it chose, in the browser or beside itself, and the \
-address takes whatever the page has read outside."""
+address takes whatever the page has read outside. A press can also open a local view in a card that imitates \
+the app. Its name and Close are outside what it can draw, and a real approval always comes above it."""
 
 [[road]]
 of = "page"

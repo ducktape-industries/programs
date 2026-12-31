@@ -334,6 +334,8 @@ pub enum Event {
         handler: u32,
         within: bool,
     },
+    /// This view lives in the app's card. Sent before its first draw, never to views it embeds.
+    InCard,
     // An event this build cannot read, from a host of a later build: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). The view drops it; it never crosses.
@@ -422,6 +424,7 @@ impl Event {
             Self::Level { .. } => crate::SOUND_LEVEL,
             Self::Drawn { .. } => crate::DRAWN_LEVEL,
             Self::FocusWithin { .. } => crate::FOCUS_WITHIN_LEVEL,
+            Self::InCard => crate::CARD_LEVEL,
             Self::Unknown { .. } => u32::MAX,
         }
     }

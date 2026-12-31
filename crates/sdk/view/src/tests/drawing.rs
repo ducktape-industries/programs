@@ -350,6 +350,18 @@ fn a_view_that_opens_or_comes_back_on_a_phone_is_never_settled_as_if_it_stood_on
 }
 
 #[test]
+fn the_frame_belongs_to_the_host_not_the_snapshot() {
+    let mut cx = TestAppContext::new();
+    let page = cx.open::<Doorway>();
+    assert!(!cx.update(&page, |_, _, cx| cx.in_card()));
+    cx.simulate_event(Event::InCard);
+    assert!(cx.update(&page, |_, _, cx| cx.in_card()));
+    let kept = cx.snapshot().unwrap();
+    let back = cx.restore::<Doorway>(&kept).unwrap();
+    assert!(!cx.update(&back, |_, _, cx| cx.in_card()));
+}
+
+#[test]
 fn all_that_one_tick_says_of_the_window_is_settled_at_once() {
     let mut cx = TestAppContext::new();
     let doorway = cx.open::<Doorway>();

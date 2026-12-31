@@ -82,6 +82,8 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     const OVER_ALL: &'static str = "";
     /// The rows that open this view's pages in the app's menus, in their order.
     const MENUS: &'static [crate::MenuRow] = &[];
+    /// Routes of `MENUS` rows to open as cards. Earlier apps open the route in an ordinary pane.
+    const MENU_CARDS: &'static [&'static str] = &[];
     /// What the app's help says of this view, in sections of its own.
     const HELP: &'static [crate::HelpSection] = &[];
     /// The `<capability>` halves of the method kinds this view asks

@@ -500,6 +500,7 @@ pub fn every_event() -> Vec<Event> {
             handler: 27,
             within: true,
         },
+        Event::InCard,
     ]
 }
 
@@ -600,6 +601,7 @@ pub fn event_variant(event: &Event) -> &'static str {
         Event::Level { .. } => "Level",
         Event::Drawn { .. } => "Drawn",
         Event::FocusWithin { .. } => "FocusWithin",
+        Event::InCard => "InCard",
         Event::Unknown { .. } => unreachable!("an event this build cannot read never crosses"),
     }
 }

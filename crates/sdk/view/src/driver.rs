@@ -431,6 +431,7 @@ impl<V: View> Driver<V> {
             }
             wire::Event::Theme { .. }
             | wire::Event::RetiredWebOpen { .. }
+            | wire::Event::InCard
             | wire::Event::Pointer { .. }
             | wire::Event::Viewport { .. }
             | wire::Event::Offset { .. }

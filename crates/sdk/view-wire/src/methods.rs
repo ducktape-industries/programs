@@ -2537,6 +2537,8 @@ pub enum LinkPlace {
     /// In a window of its own; the one an earlier visit opened for the same link comes forward
     /// instead. A host with one window (a phone) opens it here.
     Window,
+    /// Open a local view over the current one in the app's frame ([`crate::CARD_LEVEL`]); other links open normally.
+    Card,
 }
 impl PutBlobs {
     /// Whether the put holds what the node offers ([`BlobBody::Offered`]).

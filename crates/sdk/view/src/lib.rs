@@ -248,6 +248,7 @@ pub struct Manifested {
     pub notices: &'static str,
     pub shared_lanes: &'static [&'static str],
     pub menus: &'static [MenuRow],
+    pub menu_cards: &'static [&'static str],
     pub help: &'static [HelpSection],
     pub over_all: &'static str,
     /// The view's pack, whose `manifest` says each text above that a reader is shown. A notifier has none here: its name
@@ -301,6 +302,7 @@ impl Manifested {
             notices: V::NOTICES,
             shared_lanes: V::SHARED_LANES,
             menus: V::MENUS,
+            menu_cards: V::MENU_CARDS,
             help: V::HELP,
             over_all: V::OVER_ALL,
             pack: V::PACK,
@@ -330,6 +332,7 @@ impl Manifested {
             notices: "",
             shared_lanes: &[],
             menus: &[],
+            menu_cards: &[],
             help: &[],
             over_all: "",
             pack: None,
@@ -443,7 +446,7 @@ impl Manifested {
         let line = line::Line { out: None, at: len };
         len = line.says(self) + 1;
         let line = line::Line { out: None, at: len };
-        len = line.menus(self.menus) + 1;
+        len = line.menus(self.menus, self.menu_cards) + 1;
         let line = line::Line { out: None, at: len };
         line.help(self.help) + 1 + self.over_all.len() + 1
     }
@@ -619,7 +622,7 @@ impl Manifested {
             out: Some(&mut out),
             at,
         };
-        at = line.menus(self.menus);
+        at = line.menus(self.menus, self.menu_cards);
         at = put(&mut out, at, b"\n");
         let line = line::Line {
             out: Some(&mut out),

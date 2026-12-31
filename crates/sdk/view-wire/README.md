@@ -227,11 +227,22 @@ press.
 
 | Name | What it does |
 |---|---|
-| `link.visit` | Opens a link: here, in a pane beside, or in a window. A press with ⌘ held (Ctrl off a Mac) says more than the place named: the link opens to the right of the view, which stays and keeps the keys. Wherever it was asked to open, a program whose view is in a live room (it sends a track or plays one) is handed it there, since a second view of the program would take the call from the first. |
+| `link.visit` | Opens a link: here, in a pane beside, in a window or in a card. A press with ⌘ held (Ctrl off a Mac) says more than the place named: the link opens to the right of the view, which stays and keeps the keys. Wherever it was asked to open, a program whose view is in a live room (it sends a track or plays one) is handed it there, since a second view of the program would take the call from the first. |
 | `link.press` | What a view built to preview the links in its text asks at a press on one: opened to the right of the view with ⌘ held, else left for that view to preview. A new view opens it with `link.visit`. |
 | `link.read` | The bytes a `duck://` link names, from the node that serves them. |
 | `link.catch` | Opens a page in the browser and answers the address on this computer it came back to. |
 | `link.page` | What a web page the person linked says of itself: its title, what it is about, its picture. |
+
+At level 140 (`CARD_LEVEL`), `LinkPlace::Card` on `link.visit` asks to open a local view over the
+current screen, without replacing it or adding a visit to its history. A menu row can say the same
+with `"card":true`. A card is a new instance. The app sends it `Event::InCard` before it draws, so
+it can show the body alone. It tells no embedded view. There is no event in an ordinary pane.
+The app draws the surrounding frame and identifies the destination outside the area the view can paint.
+Close, Back or `host.navigate` with `Done` dismisses it. A real request for consent always takes
+precedence. A card neither reads the view underneath nor gives a result to whoever opened it.
+Links elsewhere and live rooms keep their ordinary opening. Only send `Card` to a host at level 140
+or later; earlier apps ignore the menu field. `Host::visit` in the view SDK uses `Here` when the
+host's level isn't known yet or is too low.
 
 From wire level 131 (`MAIL_LEVEL`) `link.visit` also opens an email address, `mailto:` and the address
 alone (`methods::mail_address`): the device's own mail app comes up with an empty letter to it. A link

@@ -24,6 +24,10 @@ fn learn(app: &mut App, root: u64, event: wire::Event, others: &mut Vec<wire::Ev
             colours,
             strong,
         } => app.set_global(Theme::from_host(dark, &colours, strong)),
+        wire::Event::InCard => {
+            app.inner.in_card.set(true);
+            app.inner.forget_kept();
+        }
         wire::Event::Pointer { touch } => {
             if app.inner.touch.replace(touch) == touch {
                 return false;

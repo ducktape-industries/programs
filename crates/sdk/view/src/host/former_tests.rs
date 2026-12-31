@@ -59,6 +59,42 @@ fn an_older_host_opens_a_link_by_the_name_it_knows() {
 }
 
 #[test]
+fn a_card_opens_here_until_the_host_is_known_to_draw_one() {
+    let host = Host::default();
+    let opens = |place| {
+        host.visit(Visit::to("duck://chat/room", LinkPlace::Card));
+        let sent = sent(&host);
+        assert_eq!(sent.kind, LinkVisit::KIND);
+        assert_eq!(
+            LinkVisit::decode_request(&sent.payload).unwrap(),
+            Visit::to("duck://chat/room", place)
+        );
+    };
+    opens(LinkPlace::Here);
+    assert!(host.wants_hosted());
+    host.learn(Hosted {
+        level: crate::wire::CARD_LEVEL - 1,
+        ..Hosted::default()
+    });
+    opens(LinkPlace::Here);
+    let host = Host::default();
+    let asking = host.hosted();
+    let request = sent(&host);
+    let hosted = Hosted {
+        level: crate::wire::CARD_LEVEL,
+        ..Hosted::default()
+    };
+    host.fulfill(request.id, Ok(HostMethods::encode_reply(&hosted)), true);
+    assert_eq!(asking.now_or_never(), Some(Some(hosted)));
+    let card = Visit::to("duck://chat/room", LinkPlace::Card);
+    host.visit(card.clone());
+    assert_eq!(
+        LinkVisit::decode_request(&sent(&host).payload).unwrap(),
+        card
+    );
+}
+
+#[test]
 fn a_host_that_knows_the_name_is_asked_once() {
     let host = Host::default();
     host.open_link("a");

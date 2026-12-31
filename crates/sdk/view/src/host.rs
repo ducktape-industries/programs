@@ -887,7 +887,14 @@ impl Host {
     // it: ask the kind, and fall back on `unknown_request`.
     pub fn hosted(&self) -> impl Future<Output = Option<methods::Hosted>> + 'static + use<> {
         let asked = self.ask::<methods::HostMethods>(());
-        async move { asked.await.ok() }
+        let host = self.clone();
+        async move {
+            let hosted = asked.await.ok()?;
+            if host.hosted_level().is_none() {
+                host.learn(hosted.clone());
+            }
+            Some(hosted)
+        }
     }
     pub fn fresh_id(
         &self,
@@ -966,7 +973,12 @@ impl Host {
     pub fn open_link_beside(&self, link: &str) {
         self.visit(Visit::to(link, LinkPlace::Beside));
     }
-    pub fn visit(&self, visit: Visit) {
+    pub fn visit(&self, mut visit: Visit) {
+        let card_unavailable =
+            visit.place == LinkPlace::Card && !self.is_at_level(crate::wire::CARD_LEVEL);
+        if card_unavailable {
+            visit.place = LinkPlace::Here;
+        }
         if methods::mail_address(&visit.link).is_some() {
             let mut registry = self.registry.borrow_mut();
             (registry.grown).insert(methods::LinkVisit::KIND, crate::wire::MAIL_LEVEL);

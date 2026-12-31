@@ -845,6 +845,7 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
         notices: "",
         shared_lanes: &[],
         menus: &[],
+        menu_cards: &[],
         help: &[],
         over_all: "",
         pack: None,
