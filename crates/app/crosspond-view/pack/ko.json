@@ -59,17 +59,13 @@
     "done, refused there: {sentence}",
     "완료 · 상대 네트워크에서 거부함: {sentence}"
   ],
-  "each_open_port_and_links": [
-    "each open port and the links it takes from",
-    "열린 포트와 각 포트가 받는 연결"
-  ],
-  "each_open_port_and_which": [
-    "each open port and which of {links} it takes from",
-    "열린 포트와 {links} 중 각 포트가 받는 연결"
-  ],
   "epochs_of_epoch_length_blocks": [
     "each epoch {epoch_length, number} heights long",
     "에포크 하나에 높이 {epoch_length, number}개"
+  ],
+  "first_links_only": [
+    "First {read, plural, one {link} other {# links}} only",
+    "처음 {read}개 연결만 표시"
   ],
   "first_rows_are_shown": [
     "The first {rows} are shown.",
@@ -78,10 +74,6 @@
   "header_held": [
     "Header held",
     "보관한 헤더"
-  ],
-  "holder": [
-    "Holder",
-    "보유자"
   ],
   "hours_and_minutes": [
     "{hours} h {minutes} min",
@@ -107,9 +99,13 @@
     "link {link}",
     "연결 {link}"
   ],
-  "links": [
-    "{read, plural, one {# link} other {# links}}",
-    "연결 {read}개"
+  "link_management": [
+    "Link management",
+    "연결 관리 권한"
+  ],
+  "links_by_port": [
+    "Links by port",
+    "포트별 연결"
   ],
   "links_heading": [
     "Links",
@@ -215,10 +211,6 @@
     "Open packet {seq}",
     "패킷 {seq} 열기"
   ],
-  "over_links": [
-    "over {read, plural, one {# link} other {# links}}",
-    "연결 {read}개 이상"
-  ],
   "over_read": [
     "over {read}",
     "{read}개 이상"
@@ -251,17 +243,13 @@
     "Port",
     "포트"
   ],
-  "ports": [
-    "Ports",
-    "포트"
-  ],
   "queue_heading": [
     "Queue",
     "대기열"
   ],
   "reading_holder": [
-    "Reading the holder",
-    "소유자를 불러오는 중"
+    "Checking who manages links",
+    "연결 관리 권한 확인 중"
   ],
   "reading_its_status": [
     "Reading its status",
@@ -364,8 +352,8 @@
     "신뢰하는 에포크"
   ],
   "validators_vote": [
-    "the network's approval",
-    "네트워크 승인"
+    "Network approval required",
+    "네트워크 승인 필요"
   ],
   "via_via": [
     ", via {via}",
@@ -380,8 +368,8 @@
     "{what, particle, 을/를} 읽을 수 없습니다: {message}"
   ],
   "what_it_is": [
-    "This network's links to other networks: each link's state, the packets it owes, the receipts it keeps, its ports and who holds them.",
-    "다른 네트워크와의 연결 상태, 보낼 패킷과 처리 기록, 포트별 보유자를 확인합니다."
+    "Check links to other networks, queued packets and receipts. See links by port and who manages links.",
+    "다른 네트워크와의 연결 상태, 보낼 패킷과 처리 기록, 포트별 연결과 연결 관리 권한을 확인합니다."
   ],
   "what_last_attempt_answered": [
     "What the last attempt answered.",

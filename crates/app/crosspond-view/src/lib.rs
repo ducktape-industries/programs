@@ -1,5 +1,5 @@
 //! Crosspond: this network's links to other networks, the open link's owed packets and receipts, the
-//! ports and their holder. The list and the holder are read here; what one link shows is `link.rs`'s.
+//! links by port and who manages links. This reads the list and holder; `link.rs` reads one link.
 
 #[macro_use(say)]
 extern crate view as _;

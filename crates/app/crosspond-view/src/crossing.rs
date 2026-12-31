@@ -1,5 +1,5 @@
 //! What the links page draws: the links listed, the open link's figures, queue and receipts, the
-//! ports with the links each takes from, and the packet opened from the queue. It only reads.
+//! links by port, who manages links, and the packet opened from the queue. It only reads.
 use std::collections::BTreeMap;
 
 use crosspond_contract::{Holder, Link, Listed, NetworkId, Receipt, Status};
@@ -28,14 +28,6 @@ fn count(links: &Paged<Listed, Links>) -> String {
     match links.goes_on() {
         true => say!(over_read, read),
         false => design::grouped(read),
-    }
-}
-
-fn counted(links: &Paged<Listed, Links>) -> String {
-    let read = links.rows().len() as u64;
-    match links.goes_on() {
-        true => say!(over_links, read),
-        false => say!(links, read),
     }
 }
 
@@ -195,18 +187,17 @@ pub(crate) fn page(
         let links = links.rows(design::Lead::Icon, design::placeholder::PAGE);
         return root.child(links.build());
     };
-    let listed = links_listed(view, links, ladder, theme, cx);
-    let ports = ports(view, links, ladder, theme);
-    let Some(open) = &view.open else {
-        return root.child(listed).child(ports);
-    };
-    let open = open.get();
-    let name = name_of(links, &open);
-    root.child(listed)
-        .children(row_of(view, &open, ladder, theme, cx))
-        .child(queue(&open, view.tip_time, ladder, theme, cx))
-        .child(receipts(&open, name, ladder, theme, cx))
-        .child(ports)
+    let mut page = root.child(links_listed(view, links, ladder, theme, cx));
+    if let Some(open) = &view.open {
+        let open = open.get();
+        let name = name_of(links, &open);
+        page = page
+            .children(row_of(view, &open, ladder, theme, cx))
+            .child(queue(&open, view.tip_time, ladder, theme, cx))
+            .child(receipts(&open, name, ladder, theme, cx));
+    }
+    page.children(links_by_port(links, ladder, theme))
+        .child(holder(view, ladder, theme))
 }
 
 fn name_of(links: &Paged<Listed, Links>, open: &OpenLink) -> String {
@@ -577,49 +568,54 @@ fn receipts(
     receipts.child(none(caption, theme).pt(design::space::SM))
 }
 
-fn ports(view: &Links, links: &Paged<Listed, Links>, ladder: &Ladder, theme: &Theme) -> Div {
-    let aside = match links.goes_on() {
-        true => say!(each_open_port_and_which, links = counted(links)),
-        false => say!(each_open_port_and_links).into(),
-    };
-    let mut ports = section(head(
-        ("crosspond-ports-head", say!(ports)),
-        aside,
-        ladder,
-        theme,
-    ));
-    let mut takes: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+fn links_by_port(links: &Paged<Listed, Links>, ladder: &Ladder, theme: &Theme) -> Option<Div> {
+    let mut names: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for link in links.rows() {
         for role in &link.roles {
-            takes.entry(role).or_default().push(&link.name);
+            names.entry(role).or_default().push(&link.name);
         }
     }
-    for (role, from) in takes {
+    if names.is_empty() {
+        return None;
+    }
+    let title = design::section_head("crosspond-ports-head", say!(links_by_port), ladder, theme);
+    let mut ports = section(title.when(links.goes_on(), |title| {
+        title.child(say!(first_links_only, read = links.rows().len()))
+    }));
+    for (role, links) in names {
         let id = ElementId::Name(format!("crosspond-port-{role}").into());
         let port = design::row_words(design::row_title(role.to_owned(), ladder, theme));
-        let from = design::row_caption(from.join(", "), ladder, theme);
+        let from = crate::ui::caption(links.join(", "), ladder, theme);
         let row = design::row(id, ladder, theme);
         ports = ports.child(match ladder.touch {
             true => row.child(port.child(from)),
             false => row.child(port).child(from),
         });
     }
-    let held_by = match holder_words(&view.holder, view.accounts.names()) {
-        Some(held_by) => design::row_caption(held_by, ladder, theme).into_any_element(),
-        None => {
-            let reading = design::reading("crosspond-holder-reading", say!(reading_holder), theme);
-            reading.into_any_element()
-        }
+    Some(ports)
+}
+
+fn holder(view: &Links, ladder: &Ladder, theme: &Theme) -> Div {
+    let value = div()
+        .px(design::space::BLOCK)
+        .pb(design::space::LG)
+        .text_type(ladder.body)
+        .text_color(theme.foreground);
+    let value = match holder_words(&view.holder, view.accounts.names()) {
+        Some(held_by) => value.child(held_by),
+        None => value.child(design::reading(
+            "crosspond-holder-reading",
+            say!(reading_holder),
+            theme,
+        )),
     };
-    ports.child(
-        design::row("crosspond-holder", ladder, theme)
-            .child(design::row_words(design::row_title(
-                say!(holder),
-                ladder,
-                theme,
-            )))
-            .child(held_by),
-    )
+    section(design::section_head(
+        "crosspond-holder",
+        say!(link_management),
+        ladder,
+        theme,
+    ))
+    .child(value)
 }
 
 pub(crate) fn packet(

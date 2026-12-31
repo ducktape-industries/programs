@@ -254,18 +254,62 @@ fn a_closed_link_is_listed_as_closed_and_an_open_one_opens_first() {
 }
 
 #[test]
+fn a_phone_shows_who_manages_links_even_when_there_are_no_ports() {
+    for links in [vec![], vec![listed(1, "harbor", &[])]] {
+        let mut cx = opened((390., 844.), links, Rc::new(Cell::new(1)));
+        cx.simulate_touch(true);
+        assert!(cx.find("crosspond-ports-head").is_none());
+        assert!(has(&cx, "Link management"));
+        assert!(has(&cx, "Network approval required"));
+        cx.simulate_locale(&["ko"]);
+        assert!(has(&cx, "연결 관리 권한"));
+        assert!(has(&cx, "네트워크 승인 필요"));
+    }
+}
+
+#[test]
+fn ports_group_the_links_listed_on_a_phone_including_closed_links() {
+    let closed = crosspond::Listed {
+        closed: true,
+        ..listed(1, "harbor", &["chat"])
+    };
+    let links = vec![closed, stuck()];
+    let mut cx = opened((390., 844.), links, Rc::new(Cell::new(1)));
+    cx.simulate_touch(true);
+    assert!(has(&cx, "Links by port"));
+    assert!(has(&cx, "harbor, sealpond"));
+    assert!(has(&cx, "Link management"));
+    cx.simulate_locale(&["ko"]);
+    assert!(has(&cx, "포트별 연결"));
+    assert!(has(&cx, "harbor, sealpond"));
+}
+
+#[test]
 fn links_past_crossponds_page_are_read_when_asked_for() {
-    let links = (1..=65)
-        .map(|link| listed(link, &format!("network {link}"), &["chat"]))
-        .collect();
-    let mut cx = opened(DESKTOP, links, Rc::new(Cell::new(7)));
-    assert!(has(&cx, "over 64 links"));
-    assert!(cx.find("crosspond-link-64").is_none());
-    cx.simulate_click("crosspond-links-more");
-    cx.run_until_parked();
-    assert!(cx.find("crosspond-link-64").is_some());
-    assert!(cx.find("crosspond-links-more").is_none());
-    assert!(has(&cx, "65"));
+    for size in [DESKTOP, (390., 844.)] {
+        let mut links: Vec<_> = (1..=64)
+            .map(|link| listed(link, &format!("network {link}"), &["chat"]))
+            .collect();
+        links.push(listed(65, "harbor", &["chat", "board"]));
+        let mut cx = opened(size, links, Rc::new(Cell::new(7)));
+        cx.simulate_touch(size != DESKTOP);
+        assert!(has(&cx, "over 64"));
+        assert!(has(&cx, "First 64 links only"));
+        assert!(cx.find("crosspond-link-64").is_none());
+        assert!(cx.find("crosspond-port-board").is_none());
+        cx.simulate_locale(&["ko"]);
+        assert!(has(&cx, "처음 64개 연결만 표시"));
+        cx.simulate_click("crosspond-links-more");
+        cx.run_until_parked();
+        assert!(cx.find("crosspond-link-64").is_some());
+        assert!(cx.find("crosspond-links-more").is_none());
+        assert!(cx.find("crosspond-port-board").is_some());
+        assert!(has(&cx, "network 64, harbor"));
+        assert!(!has(&cx, "처음 64개 연결만 표시"));
+        cx.simulate_locale(&["en"]);
+        assert!(!has(&cx, "First 64 links only"));
+        assert!(has(&cx, "65"));
+    }
 }
 
 #[test]
