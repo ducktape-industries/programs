@@ -241,7 +241,7 @@ impl Talk {
         };
         (self.rows.borrow().clone().into_iter())
             .map(|row| MsgRow {
-                reply_count: under(row.seq).count() as u64,
+                reply_count: under(row.seq).filter(|reply| !reply.deleted).count() as u64,
                 last_reply_seq: under(row.seq).map(|reply| reply.seq).max(),
                 ..row
             })

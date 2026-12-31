@@ -899,6 +899,12 @@ fn a_thread_shown_alone_reads_its_older_replies_a_page_at_a_time() {
             cx, view, reader, ..
         } = &mut reading;
         reader.settles(cx, FRAMES);
+        view.read(|chat| {
+            let page = chat.messages(Pane::Thread(1));
+            assert!(page.len() < 201);
+            assert_eq!(page[0].seq, 1);
+            assert_eq!(page[0].reply_count, 200);
+        });
         reads_up((cx, view, reader), Pane::Thread(1), 4, step);
     }
 }

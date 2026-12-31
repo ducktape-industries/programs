@@ -1371,15 +1371,6 @@ fn replies(
     let answering = answering_under(chat, pane, message.seq);
     let mark = crate::ui::answering::mark(&message.id, &answering, theme)
         .map(|mark| mark.text_type(design::text::SECONDARY));
-    if chat.flat() {
-        return mark.map(|mark| {
-            div()
-                .flex()
-                .pt(design::space::XXS)
-                .child(mark)
-                .into_any_element()
-        });
-    }
     if let Some(thread) = ThreadButton::on(chat, message, pane) {
         let at = message.in_thread();
         let part = match shown_from_its_thread(message, pane) {
@@ -1411,7 +1402,8 @@ fn replies(
             .children(mark);
         return Some(line.into_any_element());
     }
-    if message.reply_count == 0 {
+    let separates = pane.root() == Some(message.seq) && !chat.flat();
+    if !separates {
         return mark.map(|mark| {
             div()
                 .flex()

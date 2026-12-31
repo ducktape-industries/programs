@@ -1589,6 +1589,14 @@ again they land on the reply again; only the root's own count hides it. That but
 layouts (`ThreadButton`, `ui/reply_mark.rs`): over the thread it opened it is the label of its
 replies, and its name says what a press on it does.
 
+The count is the root's total of posted replies still standing, even when only the last page is
+open. A thread shown alone can already have more posted replies than its copy of the root knows
+about. Its fold takes the larger of the root's total and the live replies it has read, including a
+message read by id before its page arrives. Words still being written or sent have no message
+number yet and do not count. The separator belongs to the root of the open thread, not to the
+count: it says Thread until the first reply is posted, so the number takes its place without
+pushing the reply down.
+
 A thread open below its message is comments on it, and is drawn as such (`ui/below.rs`). Under the
 root, in the place of the button that opened it, a label in line with the replies' faces says how many
 they are, and a press on it hides them. It stands in the root's own row, so the arrows reach it there

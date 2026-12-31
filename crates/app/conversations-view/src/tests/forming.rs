@@ -24,6 +24,7 @@ const REPLY: u64 = 4;
 
 #[derive(Clone)]
 pub(super) struct Writer {
+    at: Address,
     root: Option<u64>,
     state: Rc<RefCell<ActivityState>>,
     text: Rc<RefCell<Option<String>>>,
@@ -44,6 +45,7 @@ pub(super) struct Writer {
 impl Writer {
     fn at(root: Option<u64>, text: &str) -> Writer {
         Writer {
+            at: at(),
             root,
             state: Rc::new(RefCell::new(ActivityState::Answering)),
             text: Rc::new(RefCell::new(Some(text.to_owned()))),
@@ -73,7 +75,7 @@ impl Writer {
 
     /// The first words of the post its reply makes as its block `index`.
     fn begins_as(&self, index: u64, call: &str, text: &str) -> Vec<Event> {
-        let at = serde_json::to_string(&at()).unwrap();
+        let at = serde_json::to_string(&self.at).unwrap();
         let to = self.root.map(|root| format!(r#","reply_to":{root}"#));
         let to = to.unwrap_or_default();
         let block = Written::ToolUse {
@@ -86,7 +88,7 @@ impl Writer {
     }
 
     fn place(&self) -> Address {
-        at().threaded(self.root)
+        self.at.threaded(self.root)
     }
 
     fn mark(&self) -> Mark {
@@ -567,6 +569,137 @@ fn an_answer_that_posts_nothing_leaves() {
 }
 
 #[test]
+fn the_room_and_the_thread_count_the_answer_once_it_has_a_message() {
+    use super::frame::{framed, thread_opened_by, told};
+    use super::older::routes;
+
+    for touch in [false, true] {
+        let room = Address::of(chat::room("founders"));
+        let mut writer = Writer::at(Some(2), "The harbor opens");
+        writer.at = room.clone();
+        let talk = Talk::new();
+        talk.rows.replace(vec![MsgRow {
+            root_key: room.root_key(),
+            ..row(2, 7, "When does the harbor open?")
+        }]);
+        let reply = |seq, author, text| MsgRow {
+            root_key: room.root_key(),
+            thread: Some(2),
+            ..row(seq, author, text)
+        };
+        talk.replies.replace(vec![
+            reply(3, 8, "At five"),
+            reply(4, 7, "And on a Sunday?"),
+        ]);
+        let (mut cx, view, talk) = open_on(talk, writer.answers());
+        let _ = told(&mut cx);
+        let asked = thread_opened_by(&mut cx, ThreadOpened::Opened);
+        cx.simulate_touch(touch);
+        if touch {
+            cx.simulate_resize(390., 844.);
+        }
+        routes(&mut cx, &room, None);
+        framed(&mut cx, None, true);
+        let button = "chat-message-m2-replies";
+        let root = if touch {
+            "chat-message-m2-row"
+        } else {
+            "chat-message-m2"
+        };
+        let in_room = |cx: &TestAppContext, count: &str| {
+            assert!(cx.has_text(count));
+            assert!(named(cx, button).contains(count));
+            assert!(named(cx, root).contains(count));
+        };
+        in_room(&cx, "2 replies");
+        assert!(says(&cx, "writing"));
+        cx.simulate_click(button);
+        cx.run_until_parked();
+        let open = &asked.borrow()[0];
+        let thread = crate::place::in_thread(&open.at.place_key(), Some(open.root));
+        routes(&mut cx, &thread, None);
+        cx.run_until_parked();
+        let in_thread = |cx: &TestAppContext, count: &str| {
+            assert_eq!(
+                super::linked::says(cx, "chat-message-m2-reply-separator"),
+                [count]
+            );
+            assert_eq!(times_listed(&view, Pane::Thread(2), ANSWER), 1);
+        };
+        assert!(says(&cx, "The harbor opens"));
+        in_thread(&cx, "2 replies");
+        let words = "The harbor opens at six";
+        writer.writes(&mut cx, words);
+        assert!(says(&cx, words));
+        in_thread(&cx, "2 replies");
+
+        let posted = MsgRow {
+            message_id: ANSWER.into(),
+            ..reply(5, 8, words)
+        };
+        talk.held_unlisted.borrow_mut().push(posted.clone());
+        writer.ends(&mut cx, PostFate::Posted);
+        in_thread(&cx, "3 replies");
+        talk.held_unlisted.borrow_mut().clear();
+        talk.replies.borrow_mut().push(posted);
+        moved(&mut cx);
+        in_thread(&cx, "3 replies");
+        routes(&mut cx, &room, None);
+        cx.run_until_parked();
+        in_room(&cx, "3 replies");
+        routes(&mut cx, &thread, None);
+        cx.run_until_parked();
+        talk.replies.borrow_mut()[0].deleted = true;
+        moved(&mut cx);
+        in_thread(&cx, "2 replies");
+    }
+}
+
+#[test]
+fn neither_an_abandoned_answer_nor_a_post_still_on_the_way_is_a_first_reply() {
+    for touch in [false, true] {
+        let mut writer = Writer::at(Some(2), "An unfinished answer");
+        writer.at = Address::of(a_page());
+        let (mut cx, view, _) = opened_with(writer.answers());
+        cx.simulate_touch(touch);
+        super::frame::framed(&mut cx, None, false);
+        cx.host().stream::<HostRoute>().send(a_whole_page_thread(2));
+        cx.run_until_parked();
+        let line = "chat-message-m2-reply-separator";
+        assert!(says(&cx, "An unfinished answer"));
+        assert_eq!(super::linked::says(&cx, line), ["Thread"]);
+        writer.ends(&mut cx, PostFate::BrokeOff);
+        assert!(!says(&cx, "An unfinished answer"));
+        assert_eq!(super::linked::says(&cx, line), ["Thread"]);
+
+        let draft = format!("draft-{}/2", writer.at.place_key());
+        let send = match touch {
+            true => "send".to_owned(),
+            false => format!("{draft}/send"),
+        };
+        cx.host().never::<Submit<conversations::Conversations>>();
+        cx.simulate_input(&format!("{draft}/editor"), "On Sunday?");
+        cx.simulate_click(&send);
+        cx.run_until_parked();
+        let post = waiting_id(&view);
+        assert!(cx.find(&format!("delivery-{post}-sending")).is_some());
+        assert_eq!(super::linked::says(&cx, line), ["Thread"]);
+        cx.host()
+            .handle::<Submit<conversations::Conversations>>(|_| {
+                Err(view::host::Error::new(
+                    view::methods::refusal::SESSION_LOCKED,
+                    "Unlock the key",
+                ))
+            });
+        cx.host()
+            .answer_held::<Submit<conversations::Conversations>>();
+        cx.run_until_parked();
+        assert!(cx.has_text("Not sent"));
+        assert_eq!(super::linked::says(&cx, line), ["Thread"]);
+    }
+}
+
+#[test]
 fn an_answer_in_a_thread_stands_in_none_of_the_rooms_own_rows() {
     let writer = Writer::at(Some(2), "Two words");
     let (_cx, view, _) = opened_with(writer.answers());
@@ -618,6 +751,10 @@ fn an_answer_heard_to_its_end_stands_until_its_message_is_read_however_late_that
         stands(&cx, "said to its end");
         writer.ends(&mut cx, PostFate::Posted);
         stands(&cx, "posted, and its message not read yet");
+        let count = || view.read(|chat| chat.messages(pane)[0].reply_count);
+        if root.is_some() {
+            assert_eq!(count(), 0);
+        }
         block_of_the_agents(&mut cx);
         stands(&cx, "another block of the agents later");
         let posted = MsgRow {
@@ -631,6 +768,9 @@ fn an_answer_heard_to_its_end_stands_until_its_message_is_read_however_late_that
         }
         moved(&mut cx);
         stands(&cx, "its message read");
+        if root.is_some() {
+            assert_eq!(count(), 1);
+        }
     }
 }
 

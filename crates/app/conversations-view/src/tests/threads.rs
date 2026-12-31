@@ -220,22 +220,30 @@ fn retained_and_redrawn_originals_offer_the_same_first_reply() {
 }
 
 #[test]
-fn a_first_reply_comes_with_the_line_that_counts_it() {
-    let (mut cx, _, _) = opened();
+fn the_first_reply_is_visible_at_once_and_counted_when_posted() {
+    let (mut cx, view, talk) = opened();
     super::below::framed(&mut cx, false);
     let route = a_whole_page_thread(2);
     cx.host().stream::<HostRoute>().send(route);
     cx.run_until_parked();
     let line = "chat-message-m2-reply-separator";
     assert!(cx.has_text("hi there"), "{:?}", cx.texts());
-    assert!(cx.find(line).is_none());
+    assert_eq!(super::linked::says(&cx, line), ["Thread"]);
     cx.host().never::<Submit<::conversations::Conversations>>();
     let draft = format!("draft-{}/2", Address::of(a_page()).place_key());
     cx.simulate_input(&format!("{draft}/editor"), "first reply");
     cx.simulate_click(&format!("{draft}/send"));
     cx.run_until_parked();
     assert!(cx.has_text("first reply"), "{:?}", cx.texts());
-    assert!(cx.find(line).is_some(), "{:?}", cx.texts());
+    assert_eq!(super::linked::says(&cx, line), ["Thread"]);
+    talk.replies.borrow_mut().push(MsgRow {
+        root_key: Address::of(a_page()).root_key(),
+        thread: Some(2),
+        message_id: waiting_id(&view),
+        ..row(4, 7, "first reply")
+    });
+    moved(&mut cx);
+    assert_eq!(super::linked::says(&cx, line), ["1 reply"]);
 }
 
 #[test]

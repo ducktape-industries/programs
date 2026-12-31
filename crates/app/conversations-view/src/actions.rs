@@ -454,7 +454,7 @@ impl Conversation {
             message.just_sealed = message.sealed && locks.stands_by(row);
         }
         if let Some(root) = pane.root() {
-            count_what_stands(root, &rows, &mut messages);
+            count_posted_replies(root, &rows, &mut messages);
         }
         mark_message_groups(&mut messages, read.as_ref(), &around, self.today, &lay);
         let held_back = rows.drain(..context).next();
@@ -860,14 +860,14 @@ impl Conversation {
     }
 }
 
-fn count_what_stands(root: u64, rows: &[MsgRow], messages: &mut [ChatMessage]) {
-    let stands = |message: &&ChatMessage| {
-        message.thread == Some(root) && !message.deleted && !message.failed
+fn count_posted_replies(root: u64, rows: &[MsgRow], messages: &mut [ChatMessage]) {
+    let posted = |message: &&ChatMessage| {
+        message.thread == Some(root) && !message.pending && !message.deleted
     };
-    let standing = messages.iter().filter(stands).count() as u64;
+    let live = messages.iter().filter(posted).count() as u64;
     let of_the_root = rows.iter().zip(messages).find(|(row, _)| row.seq == root);
     if let Some((row, message)) = of_the_root {
-        message.reply_count = row.reply_count.max(standing);
+        message.reply_count = row.reply_count.max(live);
     }
 }
 
