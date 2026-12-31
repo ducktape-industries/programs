@@ -173,6 +173,13 @@ fn has_the_keys(cx: &TestAppContext, field: &str) -> bool {
     cx.focused().and_then(view::wire::Node::key) == Some(field)
 }
 
+/// The menu of the event beside the days, once the screen has told where its button lies.
+fn opens_its_menu(cx: &mut TestAppContext) {
+    press(cx, "calendar-event-menu");
+    cx.simulate_bounds("calendar-here-anchor", (1380., 60.), (28., 28.));
+    cx.run_until_parked();
+}
+
 /// Presses the line of the menu that is open that says `label`.
 #[track_caller]
 fn picks(cx: &mut TestAppContext, label: &str) {

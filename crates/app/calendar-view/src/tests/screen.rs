@@ -1,4 +1,5 @@
 //! The days on a computer, the event beside them and the form over them.
+use calendar_contract::Seat;
 use view::design;
 use view::wire::WidgetCommand;
 
@@ -72,7 +73,6 @@ fn a_turned_week_is_there_at_once_and_one_not_yet_read_is_not_an_empty_week() {
     says(&cx, "Launch");
     press(&mut cx, "calendar-ahead");
     assert!(cx.find("calendar-coming").is_some());
-    assert!(cx.find("calendar-hours").is_none());
 }
 
 #[test]
@@ -286,13 +286,13 @@ fn what_is_asked_of_an_event_that_lies_over_the_days_lies_over_the_event() {
         let event = &cx.node("calendar-side-over").children()[1];
         holds(event, cx.node(sheet))
     };
-    press(&mut cx, "calendar-event-menu");
-    assert!(is_seen(&cx, "calendar-menu"));
+    opens_its_menu(&mut cx);
+    assert!(is_seen(&cx, "calendar-here"));
     picks(&mut cx, say!(move_it));
     assert!(is_seen(&cx, "calendar-move"));
     cx.simulate_dismiss("calendar-move");
     cx.run_until_parked();
-    press(&mut cx, "calendar-event-menu");
+    opens_its_menu(&mut cx);
     picks(&mut cx, say!(change));
     assert!(is_seen(&cx, "calendar-form"));
 }
@@ -393,17 +393,20 @@ fn a_press_on_a_name_leaves_the_days_standing_until_theirs_are_here() {
 }
 
 #[test]
-fn hours_that_left_for_a_placeholder_come_back_at_their_opening_hour() {
+fn the_hours_in_sight_stay_there_while_the_days_turn_and_open_anew_after_a_month() {
     let net = Net::of(plan());
     let mut cx = opened(net.clone(), "");
+    let before = scrolls(&cx, "calendar-hours").count();
     cx.host().never::<Asked<Contract>>();
     press(&mut cx, "calendar-ahead");
     press(&mut cx, "calendar-ahead");
-    assert!(cx.find("calendar-hours").is_none());
-    let before = scrolls(&cx, "calendar-hours").count();
+    assert!(cx.find("calendar-hours").is_some(), "they aren't read yet");
     cx.host()
         .handle::<Asked<Contract>>(move |asked| net.answer(asked));
     press(&mut cx, "calendar-today");
+    assert_eq!(scrolls(&cx, "calendar-hours").count(), before);
+    press(&mut cx, "calendar-by-month");
+    press(&mut cx, "calendar-by-week");
     assert_eq!(scrolls(&cx, "calendar-hours").count(), before + 1);
     is_topped_by(&cx, 8.);
 }
@@ -708,7 +711,7 @@ fn the_longest_title_scrolls_with_the_event_and_the_days_it_can_move_to() {
         cx.node("calendar-event"),
         cx.node("calendar-side-title")
     ));
-    press(&mut cx, "calendar-event-menu");
+    opens_its_menu(&mut cx);
     picks(&mut cx, say!(move_it));
     assert!(holds(
         cx.node("calendar-move-body"),
@@ -788,7 +791,7 @@ fn a_moved_day_takes_along_what_would_come_too_early() {
         ..Net::of(items)
     };
     let mut cx = opened(net, "2/1/1");
-    press(&mut cx, "calendar-event-menu");
+    opens_its_menu(&mut cx);
     picks(&mut cx, say!(move_it));
     let day = days::At::read("2027-02-09").unwrap().day;
     press(&mut cx, &format!("calendar-move-days-{day}"));
@@ -857,7 +860,7 @@ fn every_week(rule: &str) -> Net {
 }
 
 fn changes_it(cx: &mut TestAppContext) {
-    press(cx, "calendar-event-menu");
+    opens_its_menu(cx);
     picks(cx, say!(change));
 }
 
@@ -913,6 +916,32 @@ fn a_time_moved_for_good_takes_its_rule_along_with_as_many_times_as_are_left() {
 }
 
 #[test]
+fn every_time_that_was_moved_goes_back_by_the_rule_it_went_by() {
+    let mut cx = opened(every_week("FREQ=WEEKLY;BYDAY=FR"), "");
+    let there = calendar_contract::Time { rule: 2, n: 1 };
+    cx.host()
+        .handle::<Submit<Contract>>(move |_| Ok(applied(view::methods::encode(&there))));
+    cx.simulate_bounds("calendar-ground", (0., 0.), (1280., 1344.));
+    cx.simulate_drag(REVIEW, -200., 56.);
+    cx.run_until_parked();
+    lets_go(&mut cx, REVIEW);
+    press(&mut cx, "calendar-move-every");
+    press(&mut cx, "calendar-said-back");
+    let when = When {
+        starts: "2027-02-05 10:00".into(),
+        ends: Some("2027-02-05 11:00".into()),
+        zone: Some("Europe/London".into()),
+        repeats: Some("FREQ=WEEKLY;BYDAY=FR".into()),
+    };
+    let back = Op::SetWhen {
+        event: 3,
+        from: there,
+        when,
+    };
+    assert_eq!(sent(&cx).last(), Some(&back));
+}
+
+#[test]
 fn a_time_beside_the_rule_is_changed_alone() {
     let mut net = every_week("FREQ=WEEKLY;BYDAY=FR");
     let beside = calendar_contract::Time {
@@ -946,7 +975,7 @@ fn an_event_called_off_as_a_whole_offers_only_to_bring_all_of_it_back() {
     whole.shown.stands = calendar_contract::Stands::CalledOff;
     whole.event.off = Some(calendar_contract::Stamp { by: JUN, at: NOW });
     let mut cx = opened(net, "3/1/1");
-    press(&mut cx, "calendar-event-menu");
+    opens_its_menu(&mut cx);
     says_no(&cx, say!(change));
     says_no(&cx, say!(call_off_all));
     picks(&mut cx, say!(bring_all_back));
@@ -986,19 +1015,35 @@ fn what_the_days_know_of_an_event_stands_as_it_opens() {
 fn a_link_to_a_whole_series_goes_on_being_the_time_it_opened() {
     let mut cx = opened(every_week("FREQ=WEEKLY;BYDAY=FR"), "3");
     is_at(&cx, "3/1/1");
-    press(&mut cx, "calendar-event-menu");
+    opens_its_menu(&mut cx);
     picks(&mut cx, say!(call_off_this_time));
     let once = Op::CallOff {
         event: 3,
         time: Some(FIRST),
     };
     assert_eq!(sent(&cx), [once]);
+    says(&cx, "Review call is called off: ");
     let asked = cx.host().requests::<Asked<Contract>>().into_iter();
     let mut times = asked.filter_map(|asked| match asked {
         Query::Whole { time, .. } => Some(time),
         _ => None,
     });
     assert_eq!(times.next_back(), Some(Some(FIRST)));
+}
+
+#[test]
+fn whoever_was_invited_is_asked_whether_they_come_and_told_by_whom() {
+    let items = plan();
+    let mut asked = whole(&items[0], Vec::new());
+    let seats = asked.event.people.iter().filter_map(|seat| seat.read());
+    let by_jun = seats.map(|seat| Seat { by: JUN, ..seat });
+    asked.event.people = by_jun.map(Open::from).collect();
+    let net = Net {
+        whole: Some(asked),
+        ..Net::of(items)
+    };
+    let cx = opened(net, "3/1/1");
+    says(&cx, "Jun invited you. Are you coming?");
 }
 
 #[test]

@@ -80,11 +80,14 @@ pub(crate) fn render(
         view.relaid.note(|relaid| !std::mem::replace(relaid, true));
     }
     let is_open = matches!(view.route, Route::Event(..));
-    let mut sheet = over::sheet(view, look, cx);
+    let mut hung = Hung {
+        sheet: over::sheet(view, look, cx),
+        menu: here::popup(view, look, cx),
+    };
     let body = match (look.alone, view.form.is_some(), is_open) {
         (true, true, _) => form::page(view, look, cx),
         (true, false, true) => side::page(view, look, cx),
-        _ => days(view, &mut sheet, look, cx),
+        _ => days(view, &mut hung, look, cx),
     };
     let goes_back = [
         view.over.is_some(),
@@ -95,7 +98,7 @@ pub(crate) fn render(
     let finds = cx.listener(|view: &mut Calendar, _: &KeyDownEvent, window, cx| {
         view.begins_to_find(window, cx);
     });
-    let body = here::over(view, body, look, cx);
+    let body = here::over("calendar-here-over", body, hung.menu, cx);
     div()
         .id("calendar")
         .role(Role::Group)
@@ -109,7 +112,7 @@ pub(crate) fn render(
         .on_shortcut(view::Shortcut::FIND, finds)
         .child(body)
         .child(view.along.drawn(cx))
-        .children(sheet)
+        .children(hung.sheet)
 }
 
 fn dock(view: &Calendar, cx: &Context<Calendar>) -> Option<SidePane> {
@@ -122,12 +125,18 @@ fn dock(view: &Calendar, cx: &Context<Calendar>) -> Option<SidePane> {
         .then_some(side)
 }
 
+/// What is open over the page. An app draws it under every dialog that is open beside it, so an event
+/// that lies over the days takes it into itself.
+struct Hung {
+    sheet: Option<AnyElement>,
+    menu: Option<here::Popup>,
+}
+
 /// The days with the event that is open beside them or over them. They hang under one wrapper in
-/// every case, so the host keeps what was scrolled while details come and go. An app draws a sheet under
-/// every dialog that is open beside it, so an event that lies over the days takes the sheet into it.
+/// every case, so the host keeps what was scrolled while details come and go.
 fn beside(
     view: &Calendar,
-    (page, sheet): (AnyElement, &mut Option<AnyElement>),
+    (page, hung): (AnyElement, &mut Hung),
     dock: Option<SidePane>,
     look: Look,
     cx: &Context<Calendar>,
@@ -157,7 +166,8 @@ fn beside(
             .into_any_element();
     }
     let closes = cx.listener(|view: &mut Calendar, _: &(), _, cx| view.step_back(cx));
-    let pane = div().child(pane).children(sheet.take());
+    let pane = here::over("calendar-event-over", pane, hung.menu.take(), cx);
+    let pane = div().child(pane).children(hung.sheet.take());
     holds(page, view.open_title(), Some(pane))
         .on_dismiss(closes)
         .into_any_element()
@@ -165,12 +175,14 @@ fn beside(
 
 fn days(
     view: &mut Calendar,
-    sheet: &mut Option<AnyElement>,
+    hung: &mut Hung,
     look: Look,
     cx: &mut Context<Calendar>,
 ) -> AnyElement {
-    let unread = unread(view, look, cx);
     let has_hours = matches!(view.span(), Span::Day | Span::Week) & !look.alone;
+    // hours that stand go on standing while the days they turned to are read
+    let keeps_hours = has_hours & view.held.sight.stands();
+    let unread = unread(view, keeps_hours, look, cx);
     if unread.is_some() | !has_hours {
         // the host forgets where hours were scrolled to as they leave the screen
         view.held.sight.redraw();
@@ -221,11 +233,17 @@ fn days(
         .children(missing)
         .child(body)
         .into_any_element();
-    beside(view, (page, sheet), side, look, cx)
+    beside(view, (page, hung), side, look, cx)
 }
 
-/// What is drawn in place of days that are not here: on their way, or refused.
-fn unread(view: &Calendar, look: Look, cx: &Context<Calendar>) -> Option<AnyElement> {
+/// What is drawn in place of days that are not here: refused, or on their way where no hours stand that
+/// say so themselves.
+fn unread(
+    view: &Calendar,
+    keeps_hours: bool,
+    look: Look,
+    cx: &Context<Calendar>,
+) -> Option<AnyElement> {
     let Look { ladder, theme, .. } = look;
     let refused = view.held.failed(view.window()).or(view.everybody.refused());
     if let Some(refused) = refused {
@@ -236,7 +254,7 @@ fn unread(view: &Calendar, look: Look, cx: &Context<Calendar>) -> Option<AnyElem
         let refused = design::refused("calendar", why, ladder, theme, again);
         return Some(refused.into_any_element());
     }
-    view.is_coming().then(|| {
+    (view.is_coming() & !keeps_hours).then(|| {
         let coming = design::coming("calendar-coming", say!(reading_the_days), ladder, theme);
         coming.said(3).build().into_any_element()
     })

@@ -3,7 +3,7 @@
 use view::methods::ClipboardWrite;
 use view::{Modifiers, MouseButton, MouseDownEvent, Point, px};
 
-use super::made::{FIRST, joined, listed, shown, with};
+use super::made::{FIRST, joined, listed, shown, whole, with};
 use super::*;
 
 const REVIEW: &str = "calendar-3-1-1";
@@ -146,6 +146,16 @@ fn the_keys_open_the_menu_under_what_holds_them() {
     // what the menu was asked for on has the keys again
     cx.simulate_key_down(REVIEW, "down");
     assert_eq!(sent(&cx), []);
+}
+
+#[test]
+fn the_menu_of_the_open_event_stands_at_its_button() {
+    let mut net = plan();
+    net.whole = Some(whole(&net.items[0], Vec::new()));
+    let mut cx = opened(net, "3/1/1");
+    opens_its_menu(&mut cx);
+    cx.assert_anchored(MENU, view::wire::Anchor::TopRight, [1408., 92.]);
+    says(&cx, say!(move_it));
 }
 
 #[test]

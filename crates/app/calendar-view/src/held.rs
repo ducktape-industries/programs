@@ -194,6 +194,11 @@ impl Held {
         &self.items
     }
 
+    /// The zone by whose clock what stands here was asked for.
+    pub(crate) fn zone(&self) -> Option<&str> {
+        self.asked.as_ref().map(|asked| asked.zone.as_str())
+    }
+
     pub(crate) fn silent(&self) -> &[Silent] {
         &self.silent
     }
@@ -233,7 +238,7 @@ impl Held {
 
     pub(crate) fn is_turned(&mut self) {
         self.hour = None;
-        self.sight = Sight::default();
+        self.sight.turned();
     }
 
     fn stretch(&mut self, window: (Day, Day)) -> Option<&mut Paged<Item, Calendar>> {
@@ -439,6 +444,7 @@ impl Calendar {
             }
         }
         self.held.stretches.sort_by_key(|one| one.window);
+        self.held.settle();
     }
 
     /// Reads some days, in place of what stood on them for others or with other lists until it is here.

@@ -646,6 +646,8 @@ impl Calendar {
     /// it.
     pub(crate) fn moves_every_time(&mut self, cx: &mut Context<Self>) {
         let rule = self.every_time();
+        let whole = self.answers.whole.ready().and_then(Option::as_ref);
+        let was = whole.and_then(|whole| whole.goes_on.clone());
         let today = self.today;
         let Some(moving) = self.moving_mut() else {
             return;
@@ -666,8 +668,14 @@ impl Calendar {
             from: time,
             when,
         };
-        let back = Vec::new();
-        let act = self.act(&[op], Then::Says { words, back }, cx);
+        let then = match was {
+            Some(was) => Then::SaysOfTheRule { words, event, was },
+            None => Then::Says {
+                words,
+                back: Vec::new(),
+            },
+        };
+        let act = self.act(&[op], then, cx);
         self.waits_for_the_move(act);
     }
 

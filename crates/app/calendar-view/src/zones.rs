@@ -5,6 +5,7 @@ use recurring::zones::{Zone, alike};
 use view::prelude::*;
 
 use crate::days::{Day, FULL, Minute};
+use crate::offers::Over;
 use crate::{Calendar, places};
 
 /// How far apart a year of clocks is looked at (ms), often enough to meet each summer time.
@@ -148,8 +149,14 @@ impl Calendar {
         self.goes_by_another_clock(cx);
     }
 
-    /// Everything that is drawn by a clock is asked for by the one that holds now.
+    /// Everything that is drawn by a clock is asked for by the one that holds now. Nothing that was read
+    /// by another stands meanwhile: a time taken from it would be sent as one of this clock.
     pub(crate) fn goes_by_another_clock(&mut self, cx: &mut Context<Self>) {
+        if self.held.zone().is_some_and(|was| Some(was) != self.zone()) {
+            self.open.whole = Reread::default();
+            self.drag = None;
+            self.over.take_if(|over| matches!(over, Over::Move(_)));
+        }
         self.finds_its_place();
         self.read_days(cx);
         self.read_open(cx);

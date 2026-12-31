@@ -168,10 +168,11 @@ pub(crate) fn by_day(items: &[Thing], first: Day, last: Day) -> Vec<(Day, Vec<us
     days.collect()
 }
 
-/// The hour the days are opened at: an hour before the first thing in them, and eight where that is
-/// later or nothing is there.
-pub(crate) fn opens_at(placed: &[InHours]) -> Minute {
-    let first = placed.iter().map(|one| one.from).min();
+/// The hour the days are opened at: an hour before the first thing that begins in them, and eight where
+/// that is later or nothing is there. What goes on from the night before begins nowhere in them.
+pub(crate) fn opens_at(items: &[Thing], placed: &[InHours]) -> Minute {
+    let begins = |one: &&InHours| span(&items[one.at]).is_some_and(|(at, _)| at.day == one.day);
+    let first = placed.iter().filter(begins).map(|one| one.from).min();
     let first = first.map_or(8 * HOUR, |first| first - HOUR);
     first.clamp(0, 8 * HOUR)
 }
@@ -249,9 +250,16 @@ mod tests {
 
     #[test]
     fn the_hours_open_where_the_first_thing_begins() {
-        let items = [shown("Early", "2027-02-02 06:30", "2027-02-02 07:00")];
+        let items = [
+            shown("Night bake", "2027-02-01 22:00", "2027-02-02 02:00"),
+            shown("Early", "2027-02-02 06:30", "2027-02-02 07:00"),
+        ];
         let there = day("2027-02-02");
-        assert_eq!(opens_at(&in_hours(&items, there, there)), 330);
-        assert_eq!(opens_at(&[]), 480);
+        assert_eq!(opens_at(&items, &in_hours(&items, there, there)), 330);
+        assert_eq!(
+            opens_at(&items[..1], &in_hours(&items[..1], there, there)),
+            480
+        );
+        assert_eq!(opens_at(&[], &[]), 480);
     }
 }

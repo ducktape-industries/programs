@@ -2,7 +2,8 @@
 //! write, all of it or nothing, so that a form with several changed parts never lands in half.
 use std::collections::VecDeque;
 
-use calendar_contract::{EventId, Op, Words};
+use borsh::BorshDeserialize;
+use calendar_contract::{EventId, Op, Time, When, Words};
 use view::bulk;
 use view::host::Ended;
 use view::methods::{BulkStep, Bulked};
@@ -31,6 +32,13 @@ pub(crate) enum Then {
     Says {
         words: String,
         back: Vec<BulkStep>,
+    },
+    /// What an event goes by from one of its times on is another rule now. The time from which it is put
+    /// back is called as the program answers.
+    SaysOfTheRule {
+        words: String,
+        event: EventId,
+        was: When,
     },
     /// The event it made, with what only its people read of it.
     Opens(Option<Words>),
@@ -93,8 +101,8 @@ impl Sends {
     }
 }
 
-/// The number of the event that the first step of a write made.
-fn made(output: &[u8]) -> Option<EventId> {
+/// What the first step of a write answered: the number of the event it made, or the time it named.
+fn answer<T: BorshDeserialize>(output: &[u8]) -> Option<T> {
     let outputs: Vec<Vec<u8>> = view::methods::decode(output).ok()?;
     borsh::from_slice(outputs.first()?).ok()
 }
@@ -175,9 +183,18 @@ impl Calendar {
         match act.then {
             Then::Nothing => {}
             Then::Says { words, back } => self.says(words, back),
+            Then::SaysOfTheRule { words, event, was } => {
+                let back = answer(output).map(|from: Time| Op::SetWhen {
+                    event,
+                    from,
+                    when: was,
+                });
+                let back = back.iter().map(|op| self.step(op)).collect();
+                self.says(words, back);
+            }
             Then::Writes { event, over, words } => self.writes(event, over, words, cx),
             Then::Opens(words) => {
-                if let Some(event) = made(output) {
+                if let Some(event) = answer(output) {
                     if let Some(words) = words {
                         self.writes(event, 0, words, cx);
                     }

@@ -1,4 +1,5 @@
 //! Whose clock the days go by: the device's with nothing asked, or that of any city the reader finds.
+use super::made::{shown, whole};
 use super::*;
 
 fn by_zone(cx: &TestAppContext) -> Option<String> {
@@ -65,6 +66,26 @@ fn any_city_is_found_and_the_days_go_by_its_clock() {
     let when = makes_one(&mut cx);
     let nine = hour("2027-02-03 21:00", "2027-02-03 22:00", "Asia/Seoul");
     assert_eq!(when, nine);
+}
+
+#[test]
+fn nothing_that_was_read_by_the_old_clock_stands_under_the_new_one() {
+    let review = shown("Review call", "2027-02-05 10:00", "2027-02-05 11:00");
+    let net = Net {
+        whole: Some(whole(&review, Vec::new())),
+        ..Net::of(vec![review])
+    };
+    let mut cx = opened(net, "1/1/1");
+    assert!(cx.find("calendar-1-1-1").is_some());
+    says(&cx, "10:00 – 11:00 AM");
+    cx.host().never::<Asked<Contract>>();
+    press(&mut cx, "calendar-clock");
+    types(&mut cx, "calendar-look-for-place", "seoul");
+    press(&mut cx, "calendar-zone-Asia/Seoul-Seoul");
+    says(&cx, "Seoul time");
+    assert!(cx.find("calendar-1-1-1").is_none());
+    assert!(cx.find("calendar-coming").is_some());
+    says_no(&cx, "10:00 – 11:00 AM");
 }
 
 #[test]

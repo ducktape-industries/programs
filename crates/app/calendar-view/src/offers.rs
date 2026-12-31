@@ -12,7 +12,7 @@ use crate::finding::Finding;
 use crate::held::{Of, Span, Thing, there};
 use crate::moves::Moving;
 use crate::sends::{ActId, Then};
-use crate::{Calendar, Route};
+use crate::{Calendar, Route, words};
 
 /// The menu of what stands on the calendar, by which it is given the keys.
 pub(crate) const HERE: &str = "calendar-here";
@@ -46,6 +46,8 @@ pub(crate) enum On {
     Hour(At),
     /// A thing, on one of the days it takes.
     Thing(Of, Day),
+    /// The event that is open.
+    Open,
 }
 
 /// The menu of such a place.
@@ -172,6 +174,7 @@ impl Calendar {
                 Some(Thing::Listed(listed)) => self.of_listed(listed, of, *day),
                 None => Vec::new(),
             },
+            On::Open => self.offers(Menu::Event),
         }
     }
 
@@ -305,7 +308,7 @@ impl Calendar {
         cx.notify();
     }
 
-    /// The menu waited to be told where what the keys asked for it on lies.
+    /// The menu waited to be told where the button or the row lies that it was asked for on.
     pub(crate) fn places_here(
         &mut self,
         under: Bounds<Pixels>,
@@ -356,9 +359,8 @@ impl Calendar {
             Does::AsksWhereTo(of) => self.asks_where_to(&of, cx),
             Does::WorksNow => self.works_now(cx),
             Does::CallsOff(event, time) => {
-                let name = self.title_of(event).unwrap_or_default();
                 let back = vec![self.step(&Op::BringBack { event, time })];
-                let words = say!(it_is_called_off, name);
+                let words = self.says_it_is_off(event, time);
                 let then = Then::Says { words, back };
                 self.act(&[Op::CallOff { event, time }], then, cx);
             }
@@ -373,6 +375,23 @@ impl Calendar {
             Does::AsksWhichClock => self.asks_the_clock(cx),
         }
         cx.notify();
+    }
+
+    /// Of what goes on at its other times it is said which one is off.
+    fn says_it_is_off(&self, event: EventId, time: Option<Time>) -> String {
+        let name = self.title_of(event).unwrap_or_default();
+        let shown = time.and_then(|time| match self.held.find(&Of::Event(event, time)) {
+            Some(Thing::Event(shown)) => Some(shown),
+            _ => self.shown_open().filter(|shown| shown.time == time),
+        });
+        match shown.and_then(|shown| At::read(&shown.starts)) {
+            Some(at) => say!(
+                one_time_is_called_off,
+                name,
+                when = words::at(at, self.today)
+            ),
+            None => say!(it_is_called_off, name),
+        }
     }
 
     fn copies(&mut self, link: String, cx: &mut Context<Self>) {

@@ -1,6 +1,6 @@
 //! Days beside each other with their hours: what lasts whole days lies over them, and what has a
 //! clock stands in them, to be pressed, taken elsewhere or drawn out by hand.
-use view::design::{self, SidePane, space};
+use view::design::{self, SidePane, placeholder, space};
 use view::prelude::*;
 use view::wire::gpui::point;
 use view::{Bounds, CursorStyle, Pixels, Rems, ScrollHandle, relative};
@@ -84,6 +84,17 @@ impl Sight {
         self.request = Request::Pressed;
     }
 
+    /// Other days stand there now, at the hours that are in sight.
+    pub(crate) fn turned(&mut self) {
+        self.to = None;
+        self.request = Request::Still;
+    }
+
+    /// Whether the hours are on the screen.
+    pub(super) fn stands(&self) -> bool {
+        self.drawn.is_some()
+    }
+
     pub(super) fn redraw(&mut self) {
         self.drawn = None;
     }
@@ -133,6 +144,7 @@ fn reveal(
         None => None,
     };
     let drawn = (x, minute);
+    let opening = opens_at(view.held.items(), placed);
     let sight = &mut view.held.sight;
     let was = sight.drawn.replace(drawn);
     let request = std::mem::take(&mut sight.request);
@@ -154,7 +166,7 @@ fn reveal(
     let top = match minute {
         Some(_) if keeps_hour => None,
         Some(minute) => Some((minute - 3 * HOUR).max(0)),
-        None => was.is_none().then(|| opens_at(placed)),
+        None => was.is_none().then_some(opening),
     };
     if let Some(minute) = top {
         let y = top_of_name(minute).to_pixels(cx.rem_size()).max(px(0.));
@@ -182,13 +194,15 @@ pub(super) fn hours(
     reveal(view, &placed, (width, bar), side, cx);
     let shares = &view.hour_grid.shares;
     let days = div()
+        .relative()
         .size_full()
         .min_w(width)
         .flex()
         .flex_col()
         .child(heads(view, shares, first, look, cx))
         .children(over(view, shares, (first, last), look, cx))
-        .child(in_the_hours(view, &placed, (first, last), look, cx));
+        .child(in_the_hours(view, &placed, (first, last), look, cx))
+        .children(view.is_coming().then(|| coming(shares, look)));
     let grid = div()
         .id("calendar-week")
         .size_full()
@@ -197,6 +211,23 @@ pub(super) fn hours(
         .pb(bar)
         .child(days);
     (grid.into_any_element(), side)
+}
+
+/// Where the things of the days will stand, so that days nobody has read yet don't look free.
+fn coming(shares: &[f32], look: Look) -> impl IntoElement + use<> {
+    let bars = shares.iter().enumerate().map(|(at, _)| {
+        let (_, wide) = place(shares, at, at);
+        let bar = placeholder::bar(look.theme.surface_raised);
+        let bar = bar.w(relative(0.7)).h(design::rem(HOUR_H / 2.));
+        div().w(relative(wide)).flex().justify_center().child(bar)
+    });
+    let bars: Vec<_> = bars.collect();
+    let bars = div().w_full().flex().children(bars);
+    placeholder::region("calendar-coming", say!(reading_the_days), bars)
+        .absolute()
+        .top(design::rem(HEAD_H + HOUR_H))
+        .left(design::rem(CLOCKS_W))
+        .right(design::bar_room(look.ladder.touch))
 }
 
 fn heads(

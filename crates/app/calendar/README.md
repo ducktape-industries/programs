@@ -180,17 +180,20 @@ would end a wait on an event that repeats without an end, so a task refuses that
 
 In `calendar-view`, the names above a grid leave the same room for the scroll bar as its rows. That gives a day one
 width from its name to its last hour. The widest group of overlapping meetings decides how many lanes a day gets. A
-lane takes at least 88 pixels at the usual text size, weekends too. Whoever opens an event goes on seeing the days
-it is among: it stands beside them wherever that leaves them the 640 pixels a week is read in, and a lane gives way
-to it down to 56, since the event itself says the rest. A line too narrow for a name and what leads it keeps the
-name. Only in a smaller window does it open over the days, and
-then its menu, its move and its form hang in it: an app draws a sheet under a dialog that is open beside it. If
-even the full window is too narrow, the hours and their headings scroll sideways together. The same shares place a
-drag in its lane and bring the day looked at, a meeting opened by a link, an hour walked to or a move by key into
-sight. Pressing a meeting leaves the grid in place unless the event would cover it there, and so does making one at
-an hour that was pressed, and so do details that come over the days and go. A day alone never scrolls the hours: only new days, and hours that had left the screen
-for a placeholder or a list, are set to their opening hour. Each grid measures its own size: a month never counts
-its rows by the height of a week of hours. A meeting across midnight gives its end alone on the second day.
+lane takes at least 88 pixels at the usual text size, weekends too. Whoever opens an event goes on seeing the days it
+is among: it stands beside them wherever that leaves them the 640 pixels a week is read in, and a lane gives way to it
+down to 56, since the event itself says the rest. A line too narrow for a name and what leads it keeps the name. Only
+in a smaller window does it open over the days, and then its menu, its move and its form hang in it: an app draws a
+sheet under a dialog that is open beside it. If even the full window is too narrow, the hours and their headings
+scroll sideways together. The same shares place a drag in its lane and bring the day looked at, a meeting opened by a
+link, an hour walked to or a move by key into sight. Pressing a meeting leaves the grid in place unless the event
+would cover it there, and so does making one at an hour that was pressed, and so do details that come over the days
+and go. Turning the days keeps the hours in sight too, so the grid goes on standing while the days it turned to are
+read, with bars where their things will be: an app forgets how far something was scrolled once it leaves the screen.
+Only hours that weren't on the screen, as after a month, are set to their opening hour, an hour before the first thing
+that begins in those days and eight at the latest. What goes on from the night before doesn't count, or one night
+shift would open a week at midnight. Each grid measures its own size: a month never counts its rows by the height of a
+week of hours. A meeting across midnight gives its end alone on the second day.
 
 Whole days scroll apart from the hours so even a long list of deadlines leaves the hours in reach. The height
 of a meeting and the type on this screen decide how many full lines fit. The answers stand above the names so
@@ -212,18 +215,21 @@ one press as a whole.
 
 A week of hours and a plan are turned, and what a turn leads to is read ahead, so it is there with the press. A press
 on a name leaves the days standing until those of the name are here (`Paged::after`), but by another clock the
-same things stand at other hours, so those wait. An event that is opened from the days shows what the days know of
-it while the rest is read.
+same things stand at other hours, so nothing read by the old one stays, on the days or of the open event: a time
+taken from it would be sent as one of the new clock. An event that is opened from the days shows what the days know
+of it while the rest is read.
 
 ## Acting on what stands there
 
-Whatever stands on the calendar is acted on where it stands. A right press, a finger that holds it, or
-Shift+F10 opens its menu: a day makes an event right there, and an event is changed, moved, linked or called
-off. An empty hour has its menu by the right press alone, since a plain one makes an event there already, and an
-event a finger can drag opens at a tap. `offers.rs` says what is offered for each, the details of an event among
-them, so the two never differ. Two presses on a day make an event at once. A thing over a day keeps its presses
-from the day under it. The menu lights what it is of. What an event is opened for stands on it besides in its menu:
-what is due is marked done there, and what was called off by mistake is brought back. People go to a meeting and say
+Whatever stands on the calendar is acted on where it stands. A right press, a finger that holds it, or Shift+F10 opens
+its menu, and so does the button of the open event, right at the button: a day makes an event right there, and an
+event is changed, moved, linked or called off. An empty hour has its menu by the right press alone, since a plain one
+makes an event there already, and an event a finger can drag opens at a tap. `offers.rs` says what is offered for
+each, the details of an event among them, so the two never differ. Two presses on a day make an event at once. A thing
+over a day keeps its presses from the day under it. The menu lights what it is of. What an event is opened for stands
+on it besides in its menu: what is due is marked done there, and what was called off by mistake is brought back. What
+a press moved or called off is said in a line with "Put it back", which sends the op that undoes it. Every time that
+was moved goes back by the rule it went by, from the time that `SetWhen` answered. People go to a meeting and say
 whether they come; something due is done by those in it, so it asks nobody.
 
 What can be taken elsewhere is a handle, on which an app hears the left button alone, so what hears the right press

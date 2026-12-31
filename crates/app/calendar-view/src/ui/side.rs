@@ -2,16 +2,16 @@
 //! in it, and what is said about it. Beside the days on a computer, a page of its own on a phone.
 use calendar_contract::{Answer, Seat, Shown, Stands, Step, There, Whole, is_link};
 use conversation::frame::{self, Given};
-use view::design::{self, space};
+use view::design::{self, MenuOrigin, space};
 use view::prelude::*;
 use view::wire::TextChange;
 use view::{Div, Hsla, fitted};
 
-use super::{Look, block};
+use super::{Look, block, here};
 use crate::days::At;
 use crate::drawn::is_done;
 use crate::held::there;
-use crate::offers::{Does, Menu};
+use crate::offers::{Does, Menu, On};
 use crate::private::{Stopped, Text, shut};
 use crate::{Calendar, Route, words};
 
@@ -43,12 +43,11 @@ pub(super) fn page(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyEl
         Some(_) => page,
         None => page.still_read(),
     };
+    let opens = cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| {
+        view.opens_menu(Menu::Event, cx);
+    });
     let page = match has_a_menu(view) {
-        true => page.drops(
-            say!(what_to_do_with_it),
-            view.has_open(Menu::Event),
-            opens_menu(cx),
-        ),
+        true => page.drops(say!(what_to_do_with_it), view.has_open(Menu::Event), opens),
         false => page,
     };
     page.over_content(super::said(view, look, cx))
@@ -67,14 +66,6 @@ fn has_a_menu(view: &Calendar) -> bool {
     !view.offers(Menu::Event).is_empty()
 }
 
-fn opens_menu(
-    cx: &Context<Calendar>,
-) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<> {
-    cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| {
-        view.opens_menu(Menu::Event, cx);
-    })
-}
-
 fn menu(view: &Calendar, look: Look, cx: &Context<Calendar>) -> Option<AnyElement> {
     let Look { ladder, theme, .. } = look;
     if !has_a_menu(view) {
@@ -83,8 +74,14 @@ fn menu(view: &Calendar, look: Look, cx: &Context<Calendar>) -> Option<AnyElemen
     let glyph = design::icon("ellipsis", ladder.icon);
     let id = "calendar-event-menu";
     let words = say!(what_to_do_with_it);
-    let button = design::icon_button(id, glyph, words, ladder, theme, opens_menu(cx));
-    Some(button.drops(view.has_open(Menu::Event)).into_any_element())
+    let opens = cx.listener(|view: &mut Calendar, _: &ClickEvent, window, cx| {
+        view.opens_here((On::Open, id.into()), MenuOrigin::Button, window, cx);
+    });
+    let button = design::icon_button(id, glyph, words, ladder, theme, opens)
+        .drops(here::is_of(view, &On::Open));
+    let lies = here::lies(view, id, look, cx);
+    let box_of_it = div().relative().child(button).children(lies);
+    Some(box_of_it.into_any_element())
 }
 
 fn pane_head(view: &Calendar, look: Look, cx: &Context<Calendar>) -> AnyElement {
@@ -741,9 +738,17 @@ fn answers(
     let picks = cx.processor(move |view: &mut Calendar, at: usize, _, cx| {
         view.answers_whether(all[at], true, cx);
     });
-    let label = say!(do_you_come);
+    let mut seats = whole.event.people.iter().filter_map(|seat| seat.read());
+    let my_seat = seats.find(|seat| Some(seat.account) == view.account);
+    let invited_by = my_seat
+        .map(|seat| seat.by)
+        .filter(|by| Some(*by) != view.account);
+    let label = match invited_by {
+        Some(by) => say!(asked_you_to_come, who = view.named(by)),
+        None => say!(do_you_come).to_owned(),
+    };
     let id = "calendar-answers";
-    let picker = design::segmented(id, label, ladder, theme, picked, choices, picks);
+    let picker = design::segmented(id, label.clone(), ladder, theme, picked, choices, picks);
     let for_all = mine.filter(|_| whole.shown.repeats).map(|mine| {
         let says = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
             view.answers_whether(mine, false, cx);
@@ -764,6 +769,7 @@ fn answers(
         .flex_wrap()
         .items_center()
         .gap(space::SM)
+        .child(div().w_full().child(label))
         .child(
             div()
                 .flex_none()

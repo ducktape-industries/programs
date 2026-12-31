@@ -51,6 +51,10 @@
     "{names} {n, plural, one {is} other {are}} free then",
     "{names, particle, 은/는} 그때 비어 있습니다"
   ],
+  "asked_you_to_come": [
+    "{who} invited you. Are you coming?",
+    "{who, particle, 이/가} 초대했습니다. 오시나요?"
+  ],
   "at_what_time": [
     "At what time",
     "몇 시에"
@@ -200,7 +204,7 @@
     "지금 하게 하기"
   ],
   "do_you_come": [
-    "Do you come?",
+    "Are you coming?",
     "오시나요?"
   ],
   "does_it_then": [
@@ -622,6 +626,10 @@
   "october": [
     "October",
     "10월"
+  ],
+  "one_time_is_called_off": [
+    "{name} is called off: {when}",
+    "{when} {name, particle, 을/를} 취소했습니다"
   ],
   "only_its_people_open_it": [
     "Only the people in it can open what it says.",

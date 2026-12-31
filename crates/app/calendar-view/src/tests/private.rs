@@ -166,7 +166,7 @@ fn what_was_written_over_older_words_is_not_lost() {
     let mut cx = on_a_device(net, &key, "9/1/1");
     cx.host()
         .handle::<Submit<Contract>>(|_| Ok(refused("stale", "the words were written since")));
-    press(&mut cx, "calendar-event-menu");
+    opens_its_menu(&mut cx);
     picks(&mut cx, say!(change));
     types(&mut cx, "calendar-form-title", "Dentist, upstairs");
     press(&mut cx, "calendar-form-save");
