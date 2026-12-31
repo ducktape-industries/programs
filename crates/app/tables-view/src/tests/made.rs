@@ -1,5 +1,5 @@
 //! Columns of a kind somebody made: how one is picked, and what its cells show, take and open.
-use tables_contract::examples;
+use tables_contract::{Filter, Offered, Pick, Test, examples};
 use view::methods::LinkVisit;
 use view::testing::drawn_px;
 use view::testing::laid::laid;
@@ -33,6 +33,61 @@ fn orders(edit: ColumnEdit) -> Op {
         table: 1,
         column: "Orders".into(),
         edit,
+        from: None,
+    }
+}
+
+/// Table 1 with `column` turned into a kind of `kept` whose list calls these values so.
+fn with_a_list(kept: Kind, offers: &[(&str, &str)], column: &str) -> Net {
+    let net = Net::started();
+    let offers = offers.iter().map(|(value, says)| Offered {
+        value: (*value).into(),
+        says: Some((*says).into()),
+    });
+    let made = Op::MakeKind {
+        name: "Listed".into(),
+        icon: None,
+        kind: kept,
+        takes: None,
+        shows: None,
+        opens: None,
+        offers: Some(offers.collect()),
+        whom: None,
+        from: None,
+    };
+    net.does(BO, made);
+    let kind = ColumnEdit::Kind {
+        kind: Kind::Made(1),
+        choices: None,
+    };
+    let turned = Op::EditColumn {
+        table: 1,
+        column: column.into(),
+        edit: kind,
+        from: None,
+    };
+    net.does(ADA, turned);
+    net
+}
+
+/// A view of table 1 that lets through the rows where `column` is what is `written`.
+fn only(column: &str, written: &str) -> Op {
+    let filter = Filter {
+        column: column.into(),
+        test: Test::Is,
+        values: Some(vec![written.into()]),
+    };
+    Op::SaveView {
+        table: 1,
+        view: None,
+        name: "Only".into(),
+        pick: Some(Pick {
+            filters: Some(vec![filter]),
+            ..Pick::default()
+        }),
+        group: None,
+        columns: None,
+        drawn: None,
         from: None,
     }
 }
@@ -164,6 +219,76 @@ fn a_cell_shows_its_rule_and_takes_what_the_list_calls_a_value() {
     assert_eq!(net.says(&["Orders"])[0], "4");
     press(&mut cx, "cell-3-1");
     says(&cx, &dots(4));
+}
+
+#[test]
+fn a_filter_ticks_the_names_of_a_list_and_says_them() {
+    let net = with_a_roast();
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "table-add-filter");
+    picks(&mut cx, "Orders");
+    says(&cx, "Medium dark");
+    press(&mut cx, "tables-value-5");
+    press(&mut cx, "tables-form-send");
+    says(&cx, "Orders is Dark");
+    assert_eq!(names(&cx), ["Kaitaia Cafe"]);
+}
+
+#[test]
+fn a_filter_written_with_a_lists_names_opens_with_them_ticked() {
+    let net = with_a_roast();
+    net.does(ADA, only("#4", "dark"));
+    let mut cx = opened(&net, "1/view/1");
+    press(&mut cx, "table-filter-0");
+    press(&mut cx, "tables-value-5");
+    press(&mut cx, "tables-value-2");
+    press(&mut cx, "tables-form-send");
+    says(&cx, "Orders is Medium light");
+    assert_eq!(names(&cx), ["Northside Dental"]);
+}
+
+#[test]
+fn a_yes_or_no_kind_with_a_list_is_ticked_and_said_by_its_names() {
+    let net = with_a_list(Kind::YesNo, &[("true", "Approved")], "Paid");
+    net.does(ADA, only("#7", "approved"));
+    let mut cx = opened(&net, "1/view/1");
+    says(&cx, "Paid is Approved");
+    assert_eq!(names(&cx), ["Northside Dental"]);
+    press(&mut cx, "table-filter-0");
+    reads_out(&cx, "tables-value-yes", "Approved");
+    press(&mut cx, "tables-value-yes");
+    press(&mut cx, "tables-value-no");
+    press(&mut cx, "tables-form-send");
+    says(&cx, "Paid is No");
+    assert_eq!(names(&cx), ["Kaitaia Cafe"]);
+}
+
+#[test]
+fn has_takes_the_words_as_typed_and_sends_no_name_that_was_ticked_before() {
+    let offers = [("S", "Small"), ("XS", "Extra small")];
+    let net = with_a_list(Kind::Text, &offers, "Orders");
+    net.does(ADA, write(1, 4, "S"));
+    net.does(ADA, write(2, 4, "XS"));
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "table-add-filter");
+    picks(&mut cx, "Orders");
+    press(&mut cx, "tables-value-S");
+    press(&mut cx, "tables-test-Has");
+    assert!(cx.find("tables-value-S").is_none(), "{:?}", cx.texts());
+    types(&mut cx, crate::form::FIELD, "XS");
+    press(&mut cx, "tables-form-send");
+    says(&cx, "Orders has XS");
+    assert_eq!(names(&cx), ["Kaitaia Cafe"]);
+}
+
+#[test]
+fn a_day_that_a_kinds_list_names_is_said_by_the_name() {
+    let day = Kind::Date { order: None };
+    let net = with_a_list(day, &[("2026-12-21", "Launch")], "Last order");
+    net.does(ADA, only("#5", "2026-12-21"));
+    let cx = opened(&net, "1/view/1");
+    says(&cx, "Last order is Launch");
+    assert_eq!(names(&cx), ["Kaitaia Cafe"]);
 }
 
 #[test]

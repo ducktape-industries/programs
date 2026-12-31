@@ -575,7 +575,8 @@ impl Tables {
         let has_a_field = match &form {
             Form::Filter(form) => {
                 let column = self.open.column(form.column);
-                column.is_some_and(|column| form.is_typed(&column.kind))
+                // A list to tick stands above the field, and a phone's keyboard would cover it.
+                column.is_some_and(|column| form.is_typed(&column.kind) & !form.shows_list(column))
             }
             Form::Column(_) | Form::Name(..) => true,
         };

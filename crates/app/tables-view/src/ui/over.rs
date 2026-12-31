@@ -12,7 +12,7 @@ use super::{Look, bar, in_words};
 use crate::asks::Drawing;
 use crate::form::{self, ColumnForm, FIELD, FilterForm, Form, KINDS, KindIs, Naming};
 use crate::offers::{Menu, Opener, Over, Stands};
-use crate::{Tables, words};
+use crate::{Tables, offered, words};
 
 /// The page with a menu over it, and the sheet that stands over both.
 pub(super) fn over(
@@ -334,10 +334,28 @@ fn filter(view: &Tables, form: &FilterForm, look: Look, cx: &Context<Tables>) ->
             Kind::Date { .. } => Some(say!(a_day_filter_can_move)),
             _ => None,
         };
+        let offers = match form.shows_list(column) {
+            true => offered::of_list(&view.open.rulebook, column),
+            false => Vec::new(),
+        };
         let named = match &column.kind {
             Kind::Money { currency } => say!(value_in, currency = currency.clone()),
+            _ if !offers.is_empty() => say!(or_type_a_value).to_owned(),
             _ => say!(value).to_owned(),
         };
+        if !offers.is_empty() {
+            // Each as a cell shows it and as the list calls it, like "●●●●○  High".
+            let offers = offers.into_iter().map(|offer| {
+                let is_unnamed = offer.named == offer.puts;
+                let label = match offer.shown {
+                    Some(shown) if is_unnamed => shown,
+                    Some(shown) => format!("{shown}  {}", offer.named),
+                    None => offer.named.clone(),
+                };
+                (offer.puts, label, offer.named)
+            });
+            body.push(value_boxes(form, offers.collect(), look, cx));
+        }
         body.push(field(FIELD, &form.value, &named, look, cx));
         body.extend(hint.map(|hint| design::quiet(hint, theme).into_any_element()));
         let others = form.others.iter().map(|value| {
@@ -372,7 +390,22 @@ fn filter(view: &Tables, form: &FilterForm, look: Look, cx: &Context<Tables>) ->
     if values.is_empty() {
         body.push(design::quiet(say!(nothing_to_pick), theme).into_any_element());
     }
-    let values = values.into_iter().map(|(value, named)| {
+    let values = values.into_iter();
+    let values = values.map(|(value, named)| (value, named.clone(), named));
+    body.push(value_boxes(form, values.collect(), look, cx));
+    body.push(apart);
+    body
+}
+
+/// Values to tick, each with its label and what is read out for it.
+fn value_boxes(
+    form: &FilterForm,
+    values: Vec<(String, String, String)>,
+    look: Look,
+    cx: &Context<Tables>,
+) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let boxes = values.into_iter().map(|(value, label, read_out)| {
         let is_picked = form.picked.contains(&value);
         let id = SharedString::from(format!("tables-value-{value}"));
         let toggles = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
@@ -384,19 +417,17 @@ fn filter(view: &Tables, form: &FilterForm, look: Look, cx: &Context<Tables>) ->
             }
             cx.notify();
         });
-        design::checkbox(id, named, is_picked, true, ladder, theme, toggles)
+        design::checkbox(id, label, is_picked, true, ladder, theme, toggles).aria_label(read_out)
     });
-    let values = div()
+    div()
         .id("tables-values")
         .max_h(design::rem(280.))
         .overflow_y_scroll()
         .flex()
         .flex_col()
         .gap(space::XXS)
-        .children(values);
-    body.push(values.into_any_element());
-    body.push(apart);
-    body
+        .children(boxes)
+        .into_any_element()
 }
 
 fn column(view: &Tables, form: &ColumnForm, look: Look, cx: &Context<Tables>) -> Vec<AnyElement> {

@@ -3,10 +3,10 @@ use std::collections::BTreeSet;
 
 use tables_contract::day::DayOrder;
 use tables_contract::pick::Names;
-use tables_contract::sheet;
+use tables_contract::sheet::{self, Rulebook};
 use tables_contract::{
-    Cell, Column, ColumnEdit, Filter, Kind, Made, NewColumn, Op, PageRequest, Shown, Test, Total,
-    ask,
+    Cell, Column, ColumnEdit, Filter, Kind, Made, NewColumn, Offered, Op, PageRequest, Shown, Test,
+    Total, ask,
 };
 use view::Paged;
 use view::prelude::*;
@@ -168,21 +168,67 @@ pub(crate) fn picks_values(kind: &Kind) -> bool {
     matches!(kind, Kind::Choice | Kind::Person | Kind::YesNo)
 }
 
+/// Whether the column is of a kind somebody made that has a list of values. A filter offers them to tick
+/// beside its field, which stays for what the list does not have.
+fn offers_a_list(column: &Column) -> bool {
+    column.made().is_some_and(|made| !made.offers.is_empty())
+}
+
+/// Whether the test looks for words inside a cell, where what a list calls a whole value says nothing.
+fn looks_inside(test: Test) -> bool {
+    matches!(test, Test::Has | Test::HasNot)
+}
+
+/// The value of a made kind's list that `word` means, read as the program reads what a cell is compared
+/// with: by what the list calls it, or as a cell takes it.
+fn offer_of(column: &Column, word: &str) -> Option<Offered> {
+    let offers = column.made()?.offers;
+    let rulebook = Rulebook::of([column]);
+    let is = rulebook.read(column, word, None);
+    let mut offers = offers.into_iter();
+    offers.find(|offer| rulebook.read(column, &offer.value, None) == is)
+}
+
+/// How a filter writes what `word` means, where the column has other words for it: yes and no, and the
+/// values of a made kind's list. "has" takes its words as they stand.
+fn in_list(column: &Column, test: Test, word: &str) -> Option<String> {
+    if looks_inside(test) {
+        return None;
+    }
+    if column.kind == Kind::YesNo {
+        let is = Rulebook::of([column]).read(column, word, None);
+        return matches!(is, Cell::Yes(_)).then(|| sheet::text(column, &is));
+    }
+    offer_of(column, word).map(|offer| offer.value)
+}
+
+/// What a made kind's list calls a value.
+fn called(column: &Column, value: &str) -> Option<String> {
+    offer_of(column, value)?.says
+}
+
 impl Form {
     pub(crate) fn filter(column: &Column, of: Option<(usize, &Filter)>) -> Form {
-        let first = tests(column)[0];
-        let values = of.and_then(|(_, filter)| filter.values.clone());
-        let values = values.unwrap_or_default();
-        let is_picked = picks_values(&column.kind);
-        let (picked, typed) = match is_picked {
-            true => (values, Vec::new()),
-            false => (Vec::new(), values),
+        // Who ticks names means that a cell is one of them, so a kind with a list begins at "is".
+        let test = match of {
+            Some((_, filter)) => filter.test,
+            None if offers_a_list(column) => Test::Is,
+            None => tests(column)[0],
         };
+        let values = of.and_then(|(_, filter)| filter.values.clone());
+        let (mut picked, mut typed) = (Vec::new(), Vec::new());
+        for value in values.unwrap_or_default() {
+            match (picks_values(&column.kind), in_list(column, test, &value)) {
+                (_, Some(listed)) => picked.push(listed),
+                (true, None) => picked.push(value),
+                (false, None) => typed.push(value),
+            }
+        }
         let mut typed = typed.into_iter();
         Form::Filter(FilterForm {
             at: of.map(|(at, _)| at),
             column: column.column,
-            test: of.map_or(first, |(_, filter)| filter.test),
+            test,
             value: TextField::new(typed.next().unwrap_or_default()),
             others: typed.collect(),
             picked: picked.into_iter().collect(),
@@ -380,7 +426,10 @@ impl Tables {
     pub(crate) fn values_of(&self, column: &Column) -> Vec<(String, String)> {
         match column.kind {
             Kind::YesNo => [("yes", say!(yes)), ("no", say!(no))]
-                .map(|(value, words)| (value.to_owned(), words.to_owned()))
+                .map(|(value, words)| {
+                    let named = called(column, value).unwrap_or_else(|| words.to_owned());
+                    (value.to_owned(), named)
+                })
                 .into(),
             Kind::Choice => {
                 let offered = column.choices.iter();
@@ -546,8 +595,19 @@ impl FilterForm {
         takes_a_value(self.test) & !picks_values(kind)
     }
 
+    /// Whether the values of the column's list stand to be ticked beside the field.
+    pub(crate) fn shows_list(&self, column: &Column) -> bool {
+        offers_a_list(column) & !looks_inside(self.test)
+    }
+
+    /// What is ticked, which "has" leaves aside until the test is one of whole values again.
+    fn ticked(&self) -> impl Iterator<Item = String> {
+        let is_asked = !looks_inside(self.test);
+        self.picked.iter().filter(move |_| is_asked).cloned()
+    }
+
     fn has_a_value(&self) -> bool {
-        !self.value.is_blank() | !self.others.is_empty() | !self.picked.is_empty()
+        !self.value.is_blank() | !self.others.is_empty() | self.ticked().next().is_some()
     }
 
     /// Puts what is typed beside the others and leaves the field for one more.
@@ -561,11 +621,16 @@ impl FilterForm {
     pub(crate) fn filter(&self, column: &Column) -> Filter {
         let values = match (takes_a_value(self.test), picks_values(&column.kind)) {
             (false, _) => None,
-            (true, true) => Some(self.picked.iter().cloned().collect()),
+            (true, true) => Some(self.ticked().collect()),
             (true, false) => {
                 let typed = Some(self.value.text().trim().to_owned());
                 let typed = typed.filter(|typed| !typed.is_empty());
-                Some(typed.into_iter().chain(self.others.clone()).collect())
+                Some(
+                    self.ticked()
+                        .chain(typed)
+                        .chain(self.others.clone())
+                        .collect(),
+                )
             }
         };
         Filter {
@@ -583,15 +648,19 @@ pub(crate) fn said(view: &Tables, filter: &Filter) -> String {
         return String::new();
     };
     let values = filter.values.iter().flatten();
-    let values = values.map(|value| match (&column.kind, sheet::person(value)) {
-        (Kind::Person, Some(account)) => view.named(account),
-        (Kind::Date { order }, _) => words::span(value, order.unwrap_or_default(), view.today),
-        (Kind::YesNo, _) => match value.as_str() {
-            "yes" => say!(yes).to_owned(),
-            "no" => say!(no).to_owned(),
-            value => value.to_owned(),
-        },
-        _ => value.clone(),
+    let values = values.map(|value| {
+        let listed = in_list(column, filter.test, value);
+        if let Some(name) = listed.as_deref().and_then(|listed| called(column, listed)) {
+            return name;
+        }
+        let value = listed.as_deref().unwrap_or(value);
+        match (&column.kind, sheet::person(value)) {
+            (Kind::Person, Some(account)) => view.named(account),
+            (Kind::Date { order }, _) => words::span(value, order.unwrap_or_default(), view.today),
+            (Kind::YesNo, _) if value == "yes" => say!(yes).to_owned(),
+            (Kind::YesNo, _) if value == "no" => say!(no).to_owned(),
+            _ => value.to_owned(),
+        }
     });
     let values: Vec<String> = values.collect();
     words::filter(column, filter.test, &values)

@@ -53,6 +53,12 @@ fn of_made(
     lines
 }
 
+/// Every value of the list of the column's made kind, for where no one cell is asked about.
+pub(crate) fn of_list(rulebook: &Rulebook, column: &Column) -> Vec<Offer> {
+    let of = |made: Made| of_made(rulebook, (&made, column), &Cell::Empty, "");
+    column.made().map(of).unwrap_or_default()
+}
+
 pub(crate) fn offered(view: &Tables, at: &At, column: &Column, picking: &Picking) -> Vec<Offer> {
     let cell = view.open.cell(at.row, at.column);
     let typed = picking.typed();

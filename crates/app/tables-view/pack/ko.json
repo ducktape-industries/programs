@@ -691,6 +691,10 @@
     "+ Add another value",
     "+ 다른 값 추가"
   ],
+  "or_type_a_value": [
+    "Or type a value",
+    "또는 직접 입력"
+  ],
   "or_whatever_is": [
     "Or any cell that",
     "또는 다음에 해당하는 셀"
