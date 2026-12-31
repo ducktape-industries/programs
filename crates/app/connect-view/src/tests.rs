@@ -85,7 +85,7 @@ fn halo_answers(
             Query::Permits { programs, node } => {
                 assert_eq!(programs, [PROGRAM]);
                 let does = row.iter().copied().filter(|_| node.is_some());
-                let does = does.filter(|grant| halo_role::over_a_computer(*grant));
+                let does = does.filter(|grant| halo_role::named_by_place(*grant));
                 let permitted = Permitted {
                     grants: granted(&row),
                     does: does.collect(),

@@ -399,6 +399,7 @@ impl Hosting {
             optional: Vec::new(),
             placed: placed.is_some(),
             does: placed.unwrap_or_default(),
+            ..halo::Permitted::default()
         })
     }
 }

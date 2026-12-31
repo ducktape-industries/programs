@@ -77,7 +77,7 @@ impl Program for ForgeSync {
         halo: Some(Halo {
             grants: &[Capability::Submit],
             targets: &["blobs"],
-            optional: &[],
+            optional: &[Capability::Upload],
         }),
     };
 

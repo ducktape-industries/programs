@@ -74,6 +74,30 @@ fn the_press_that_adds_a_storage_lets_it_do_what_it_asks_for_there() {
 }
 
 #[test]
+fn the_press_names_each_part_where_the_network_asks_an_owner_for_each() {
+    let asks_for = "Running it on your node lets it use the internet, keep files in a folder of its own and \
+                    write to the network as that computer there. You are asked first.";
+    let (mut cx, world, _) = shown(World {
+        asks: vec![Grant::Http, Grant::Workdir],
+        by_parts: true,
+        ..empty()
+    });
+    fill(&mut cx);
+    reads(&cx, &[asks_for]);
+    press(&mut cx, SEND);
+    let gives = halo::given::powers(&[Grant::Http, Grant::Workdir, Grant::Submit]);
+    let puts = halo::Op::PlaceWithin {
+        node: node_key(),
+        program: BUCKET.into(),
+        gives: Open::of(&gives),
+        callers: halo::Callers::Named(Vec::new()),
+    };
+    let sent = cx.host().requests::<Submit<halo::Contract>>();
+    assert_eq!(sent, [puts]);
+    assert_eq!(world.borrow().slots, BTreeSet::from([node_key()]));
+}
+
+#[test]
 fn an_app_that_the_network_has_yet_to_let_do_more_is_updated_first() {
     let (mut cx, _, _) = shown(World {
         waits: vec![Grant::Http],

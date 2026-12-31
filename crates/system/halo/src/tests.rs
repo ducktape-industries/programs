@@ -44,8 +44,11 @@ fn seat_validators(chain: &mut MockChain) {
 }
 
 fn chain() -> MockChain {
+    founded_on(MockChain::default())
+}
+
+fn founded_on(mut chain: MockChain) -> MockChain {
     surplus::reset();
-    let mut chain = MockChain::default();
     identity_role::mock::answer_identity(&chain);
     seat_validators(&mut chain);
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
@@ -750,7 +753,9 @@ mod again;
 mod commands;
 mod folders;
 mod followed;
+mod given;
 mod guards;
+mod in_its_name;
 mod logs;
 mod may;
 mod older;

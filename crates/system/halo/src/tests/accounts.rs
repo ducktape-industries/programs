@@ -540,7 +540,7 @@ fn only_its_owner_placing_it_there_has_it_run_anything(chain: &MockChain) {
     assert!(!runs_anything(chain, NODE), "nobody was asked yet");
     let names_no_power = has_it_run_commands(chain, &[]).unwrap_err();
     assert_eq!(names_no_power.code, code::WRONG_STATE);
-    let whole = r#""does":["shell"]"#;
+    let whole = r#""powers":["shell"]"#;
     assert!(names_no_power.message.contains(whole), "{names_no_power:?}");
     has_it_run_commands(chain, &[Capability::Shell]).unwrap();
     assert!(runs_anything(chain, NODE));

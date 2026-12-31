@@ -242,6 +242,7 @@ fn permits(
                 optional: permits.optional,
                 does: does.unwrap_or_default(),
                 placed: there.is_some_and(|there| there.work(&program).is_some()),
+                given: Later(None),
             })
         }));
     }

@@ -11,6 +11,26 @@
     "What is read is then there for everyone in this network to see, and can't be deleted.",
     "읽은 내용은 모든 네트워크 구성원이 볼 수 있고 삭제할 수 없습니다."
   ],
+  "it_can_act_in_blobs": [
+    "It can act in Blobs, where this network keeps large files, as this computer.",
+    "네트워크의 큰 파일을 보관하는 Blobs에서 이 컴퓨터의 이름으로 행동할 수 있습니다."
+  ],
+  "it_can_act_in_program": [
+    "It can act in {program} as this computer.",
+    "{program} 앱에서 이 컴퓨터의 이름으로 행동할 수 있습니다."
+  ],
+  "it_can_connect_outside": [
+    "It can connect to computers outside this network, and they learn this computer's internet address.",
+    "네트워크 밖의 컴퓨터와 연결할 수 있고, 그 컴퓨터는 이 컴퓨터의 인터넷 주소를 알게 됩니다."
+  ],
+  "it_can_connect_to_computers": [
+    "It can connect to other computers, and they to it, directly.",
+    "다른 컴퓨터와 직접 연결할 수 있습니다."
+  ],
+  "it_can_do_all_in_its_name": [
+    "It can act in any app of this network as this computer, connect to any other computer, which then learns this one's internet address, and put files from there on this network, where everyone in it can read them.",
+    "네트워크의 모든 앱에서 이 컴퓨터의 이름으로 행동하고, 이 컴퓨터의 파일을 모든 구성원이 읽을 수 있게 네트워크에 올릴 수 있습니다. 다른 어떤 컴퓨터와도 연결할 수 있고, 그 컴퓨터는 이 컴퓨터의 인터넷 주소를 알게 됩니다."
+  ],
   "it_can_do_what_has_no_words": [
     "It can do something this network has no words for yet.",
     "이 네트워크에서 아직 설명을 제공하지 않는 권한도 부여됩니다."
@@ -27,6 +47,10 @@
     "It can move the mouse and type.",
     "마우스와 키보드를 조작할 수 있습니다."
   ],
+  "it_can_put_files_on_network": [
+    "It can put files from there on this network, where everyone in it can read them.",
+    "이 컴퓨터의 파일을 모든 구성원이 읽을 수 있게 네트워크에 올릴 수 있습니다."
+  ],
   "it_can_reach_one_place": [
     "On its own network, it can reach {place} and nothing else.",
     "컴퓨터가 있는 네트워크에서는 {place}에만 접속할 수 있습니다."
@@ -39,9 +63,17 @@
     "It can run any command there as you, and read whatever other apps keep there, such as the keys of AI accounts.",
     "내 권한으로 어떤 명령이든 실행할 수 있습니다. AI 계정의 키처럼 다른 앱이 이 컴퓨터에 보관한 것도 읽을 수 있습니다."
   ],
+  "it_can_run_commands_in_its_folder": [
+    "It can run commands that write only in its own folder. They can use the internet, your home network and the servers on this computer.",
+    "전용 폴더에만 쓰는 명령을 실행할 수 있습니다. 명령은 인터넷, 집 네트워크, 이 컴퓨터 안의 서버를 쓸 수 있습니다."
+  ],
   "it_can_run_commands_in_sandbox": [
     "It can run commands there in a sandbox that can read any folder of yours, and whatever other apps keep there, such as the keys of AI accounts.",
     "격리된 공간에서 명령을 실행할 수 있습니다. 명령은 내 폴더를 모두 읽을 수 있고, AI 계정의 키처럼 다른 앱이 이 컴퓨터에 보관한 것도 읽을 수 있습니다."
+  ],
+  "it_can_run_commands_shut_in": [
+    "It can run commands there, shut in a sandbox.",
+    "격리된 공간에서 명령을 실행할 수 있습니다."
   ],
   "it_can_see_what_other_apps_ask": [
     "It can see what each other app there asks of the computer, how often, and how long that takes.",
@@ -58,6 +90,10 @@
   "it_can_talk_to_apps_there": [
     "It can talk to any app that runs there, such as an AI model or a database.",
     "AI 모델이나 데이터베이스 등 이 컴퓨터에서 실행 중인 모든 앱과 통신할 수 있습니다."
+  ],
+  "it_can_talk_to_servers_there": [
+    "It can talk to {servers} on this computer.",
+    "이 컴퓨터의 {servers}에서 실행 중인 앱과 통신할 수 있습니다."
   ],
   "it_can_use_internet": [
     "It can use the internet.",
@@ -78,6 +114,14 @@
   "it_goes_for_every_program": [
     "This goes for every program on it, and for each you put there later.",
     "현재 설치된 앱과 앞으로 추가할 앱에 모두 적용됩니다."
+  ],
+  "its_commands_can_change_folder": [
+    "Its commands can also change what is in {folder}.",
+    "명령이 {folder} 안의 파일도 바꿀 수 있습니다."
+  ],
+  "its_commands_can_read_folder": [
+    "Its commands can also read {folder}.",
+    "명령이 {folder} 안의 모든 파일도 읽을 수 있습니다."
   ],
   "let_everyone_use_a_program": [
     "Let everyone in this network use the program in slot {slot} of your computer?",
@@ -142,6 +186,10 @@
   "that_computer_is": [
     "The computer is {computer}.",
     "컴퓨터: {computer}"
+  ],
+  "what_it_writes_carries_its_name": [
+    "The computer is {computer}, and what the app writes to this network carries its name.",
+    "컴퓨터: {computer}. 앱이 네트워크에 쓰는 것은 이 컴퓨터의 이름으로 남습니다."
   ],
   "who_may_run_commands_can": [
     "Where one of them can run commands, everyone can have it run some.",

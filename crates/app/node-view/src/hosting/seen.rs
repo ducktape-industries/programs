@@ -107,7 +107,6 @@ fn fails(does: &Does, can: &[Capability], unrunnable: Option<String>) -> Option<
         Able::No { whys, .. } if whys.is_empty() => Some(say!(it_has_not_said_why).to_owned()),
         Able::No { whys, .. } => Some(whys.join(". ")),
     };
-    let is_barred = !does.kept_back.is_empty();
-    let barred = is_barred.then(|| say!(its_owner_has_not_allowed).to_owned());
+    let barred = (does.is_kept_back.0).then(|| say!(its_owner_has_not_allowed).to_owned());
     unrunnable.or(unable).or(barred)
 }

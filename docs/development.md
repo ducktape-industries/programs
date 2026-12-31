@@ -410,7 +410,8 @@ which the founder's vote then sends the network's work (`SendWork`), workspace, 
 founder alone. It asks the founder nothing: who makes a network wants it to work, and each app has a switch in
 Nodes. What the team may do on that computer stands on the question of a provider, and once the team is made
 workspace answers its members too, by name (`procedure/folder.rs`). A power stands beside an app in that list only
-once a person has said yes to that app and that power, both by name, as in `crates/sdk/founding/powers.toml`.
+once a person has said yes to that app and that power, both by name, as in `crates/sdk/founding/powers.toml`;
+`Place` brings along what it has no name for, writing to the network as the computer above all.
 Whatever else an app's code asks for waits for the computer's owner, and a test holds the list to what each of them
 needs and names.
 What stands there no more as a founding goes on, the founder took off, and it stays off: without model there is no

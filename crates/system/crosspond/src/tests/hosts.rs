@@ -108,7 +108,7 @@ fn halos_named_before_their_placements_counted_stay_named_after_one_stops() {
 fn a_link_no_halo_speaks_on_says_which_op_ends_that_and_who_sends_it() {
     let chain = linked();
     let nobody = why(&chain).unwrap();
-    assert!(nobody.contains("halo's Place"), "{nobody}");
+    assert!(nobody.contains("halo's PlaceWithin"), "{nobody}");
     assert!(nobody.contains("the validators' vote names it"), "{nobody}");
     vote(
         &chain,
@@ -127,7 +127,7 @@ fn a_link_no_halo_speaks_on_says_which_op_ends_that_and_who_sends_it() {
     rig::unplace(&chain, &[FIRST; 32]);
     let stopped = why(&chain).unwrap();
     assert!(stopped.contains(&"0e".repeat(32)), "{stopped}");
-    assert!(stopped.contains("halo's Place"), "{stopped}");
+    assert!(stopped.contains("halo's PlaceWithin"), "{stopped}");
     vote(&chain, &Op::Close { link: LINK }).unwrap();
     assert_eq!(why(&chain), None);
 }

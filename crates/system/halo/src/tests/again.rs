@@ -20,7 +20,7 @@ const PUP: (u8, u64) = (51, 61);
 const GRACE: (u8, u64) = (52, 62);
 const TECH: (u8, u64) = (53, 63);
 
-fn runs(starts_again: bool) -> Runs {
+pub(super) fn runs(starts_again: bool) -> Runs {
     Runs {
         commit: None,
         core: None,
@@ -31,6 +31,7 @@ fn runs(starts_again: bool) -> Runs {
         caught_up: Later(None),
         keeps_logs: Later(false),
         in_app: Later(false),
+        reads_given: Later(false),
     }
 }
 

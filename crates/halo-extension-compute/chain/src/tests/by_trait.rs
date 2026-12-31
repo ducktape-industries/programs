@@ -299,7 +299,7 @@ fn a_run_that_waits_names_the_op_by_which_a_computer_its_owner_rules_would_take_
     let why = waits_for(&chain, 7);
     let node = abi::hex(&NODE);
     let lets_it_in = format!(
-        r#"in with halo's op {{"place":{{"node":"{node}","program":"{PROGRAM}","does":[],"callers":{{"named":["#
+        r#"in with halo's op {{"place_within":{{"node":"{node}","program":"{PROGRAM}","gives":{{"powers":["#
     );
     let both = why.split_once(&lets_it_in);
     let (_, then) = both.unwrap_or_else(|| panic!("{why}"));

@@ -14,8 +14,9 @@ use super::{
     enacted, founded_code, founded_grants, key, listed, owned_by, pass, placements_on, registered,
 };
 use crate::{
-    Callers, Capability, Grants, Halo, Hosting, MAX_PAGE, Op, Open, PROGRAM, Placement,
-    PlacementId, ProgramPlacers, Query, Removed, Reply, Running, Runs, Slot, Terms, Unrunnable,
+    Callers, Capability, Given, Grants, Halo, Hosting, MAX_PAGE, Op, Open, PROGRAM, Placed,
+    Placement, PlacementId, ProgramPlacers, Query, Removed, Reply, Running, Runs, Slot, Terms,
+    Unrunnable,
 };
 
 pub(super) const DEPLOYER: u8 = 30;
@@ -104,6 +105,31 @@ pub(super) fn places(
         callers,
     };
     chain.submit(as_key(by), PROGRAM, &op).map(drop)
+}
+
+/// Its owner has the program do there what it does and `gives`, for nobody new.
+pub(super) fn gives(
+    chain: &MockChain,
+    by: u8,
+    node: u8,
+    program: &str,
+    gives: &Given,
+) -> Result<Placed, Error> {
+    let op = Op::PlaceWithin {
+        node: key(node),
+        program: program.into(),
+        gives: Open::of(gives),
+        callers: nobody_new(),
+    };
+    let answer = chain.submit(as_key(by), PROGRAM, &op)?;
+    Ok(abi::decode(&answer).unwrap())
+}
+
+pub(super) fn targets(names: &[&str]) -> Given {
+    Given {
+        targets: names.iter().map(|name| (*name).into()).collect(),
+        ..Given::default()
+    }
 }
 
 /// Its owner places the program for themselves, with all it needs.
@@ -248,6 +274,7 @@ fn a_slot_runs_its_programs_live_code_within_its_grants_row_and_follows_each_gra
         grants: vec![Capability::Process],
         targets: vec!["blobs".into()],
     };
+    gives(&chain, OPERATOR_KEY, 20, "compute", &targets(&["blobs"])).unwrap();
     enacted(&chain, &granting("compute", Some(narrowed.clone()))).unwrap();
     let running = placement(&chain, 0).unwrap();
     assert_eq!(
@@ -420,9 +447,9 @@ fn a_place_that_leaves_out_what_the_program_needs_answers_the_whole_one_that_lan
     assert_eq!(refused.code, code::WRONG_STATE);
     let node = abi::hex(&key(20));
     let how = format!(
-        r#"{{"place":{{"node":"{node}","program":"compute","does":["process", "shell"],"callers":{{"named":[]}}}}}}"#
+        r#"{{"place_within":{{"node":"{node}","program":"compute","gives":{{"powers":["process", "shell", "upload"],"targets":[],"folders":[{{"path":"/","writable":false}}],"servers":{{"these":[]}}}},"callers":{{"named":[]}}}}}}"#
     );
-    assert!(refused.message.ends_with(&how), "{}", refused.message);
+    assert!(refused.message.contains(&how), "{}", refused.message);
     place(&chain, OPERATOR_KEY, 20, "compute").unwrap();
 }
 
@@ -1197,6 +1224,7 @@ fn each_listed_nodes_halo_says_what_it_runs_and_the_row_leaves_with_the_node() {
             caught_up: Later(None),
             keeps_logs: Later(false),
             in_app: Later(false),
+            reads_given: Later(false),
         })
     };
     let own = told(2, None);
@@ -1455,6 +1483,7 @@ fn a_node_is_answered_its_slots_each_with_its_programs_grants_row() {
         grants: vec![Capability::Process],
         targets: vec!["blobs".into()],
     };
+    gives(&chain, DEPLOYER, 20, "compute", &targets(&["blobs"])).unwrap();
     enacted(&chain, &granting("compute", Some(row.clone()))).unwrap();
     let asked = halo::Read::Slots {
         node: key(20),

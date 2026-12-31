@@ -1,22 +1,24 @@
-//! What halo took and kept before placing a program was its owner's one yes (`Op::Place`): the ops that the
-//! views, the requests and above all the foundings of the release before still send, and the slots it kept
-//! as their computer's owner's, which answer every agent that owner has at each call, until an upgrade has
-//! written each of their lists out. All of it goes once no network runs that release.
+//! What halo took and kept before one act of a computer's owner said all that a program is given there
+//! (`Op::PlaceWithin`): the ops that the views, the requests and above all the foundings of the releases
+//! before still send, and the slots it kept as their computer's owner's, which answer every agent that owner
+//! has at each call, until an upgrade has written each of their lists out. All of it goes once no network
+//! runs those releases.
 //!
-//! Each op does what it did, on the word of the computer's owner alone. The vote puts a program there only
+//! Each op does what it did, on the word of the computer's owner alone, and gives with a power's name what
+//! went with it unsaid (`gave::brought_along`), which its card says. The vote puts a program there only
 //! where that owner said both what the program may do (`Op::AllowProgram`) and that the network places
 //! there (`Op::Attach`).
 use ::program::{Error, ExecCtx, QueryCtx, invalid};
+use halo_role::given::{placing_within, with, without};
 use identity_role::{AccountNumber, Which, in_person_or_agreed, under};
 use store::{Item, Map, PageRequest, Set};
 
-use crate::changed::Changed;
 use crate::place::{exist, for_its_owner, lets_in, rule, ruled, ruled_whole, stands_with};
 use crate::placements::{
-    SLOTS, chain_admits, cut_page, held_id, its_owners, listed_node, node, owned_by_sender,
-    page_size, runs_there, stands, tell,
+    SLOTS, admitted, chain_admits, cut_page, held_id, its_owners, listed_node, node,
+    owned_by_sender, page_size, placed_at, stands, tell,
 };
-use crate::{Callers, Capability, Node, PlacementId, Slot, Terms, may, placing};
+use crate::{Callers, Capability, Given, Node, PlacementId, Slot, Terms, gave};
 
 pub(crate) const FOR_OWNERS: Map<String, bool> = Map::new("for-owners/");
 /// The slots that answered their computer's owner, every agent of theirs and whom they lent it to.
@@ -37,10 +39,28 @@ pub(crate) fn allow_program(
     if !add.is_empty() {
         in_person_or_agreed(ctx)?;
     }
-    may::settled(ctx)?;
+    gave::settled(ctx)?;
     let listed = owned_by_sender(ctx, &node)?;
-    let now = Changed::new(add, remove).on(may::may(ctx, &node, &program)?);
-    may::says(ctx, &listed, program, now)
+    let taken = Given {
+        powers: remove,
+        ..Given::default()
+    };
+    let left = without(gave::given(ctx, &node, &program)?, &taken);
+    let now = match add.is_empty() {
+        true => left,
+        false => with(left, &gave::brought_along(ctx, &program, add)?),
+    };
+    gave::says(ctx, &listed, program, now)
+}
+
+/// What a placement by an op that says nothing of it gives: where the program stands there, what it was given,
+/// else what its owner let it do there by name (`Op::AllowProgram`), and all that no name says.
+fn as_said(ctx: &QueryCtx, node: &[u8], program: &str) -> Result<Given, Error> {
+    let said = gave::given(ctx, node, program)?;
+    match placed_at(ctx, program.to_owned(), node.to_vec())? {
+        Some(_) => Ok(said),
+        None => gave::brought_along(ctx, program, said.powers),
+    }
 }
 
 pub(crate) fn place_on(
@@ -62,19 +82,21 @@ pub(crate) fn place_on(
     if held_id(ctx, &node, &program)?.is_some() {
         return Ok(());
     }
-    runs_there(ctx, &listed, &program)?;
+    gave::settled(ctx)?;
+    admitted(ctx, &program)?;
     let ruled = match is_its_owner {
         true => for_its_owner(ctx, &node)?,
         false => Terms::default(),
     };
-    stands_with(ctx, &listed, program, None, ruled).map(drop)
+    let now = as_said(ctx, &node, &program)?;
+    stands_with(ctx, &listed, program, None, ruled, now).map(drop)
 }
 
 /// Whether the vote, or an account it let place `program`, is the sender, and the computer's owner said that
 /// the network places there and what this program may do.
 fn the_network_may(ctx: &ExecCtx, node: &[u8], program: &str) -> Result<bool, Error> {
     let its_owner_said_so =
-        network_places(ctx, node)? && may::unsaid(ctx, node, program)?.is_empty();
+        network_places(ctx, node)? && gave::is_said_by_name(ctx, node, program)?;
     Ok(its_owner_said_so && chain_admits(ctx, program, ctx.sender_account()?)?)
 }
 
@@ -92,7 +114,8 @@ pub(crate) fn place_for(
     if listed.owner != Some(ctx.sender_account()?) {
         return Err(its_owner_places(ctx, &listed, &program)?);
     }
-    runs_there(ctx, &listed, &program)?;
+    gave::settled(ctx)?;
+    admitted(ctx, &program)?;
     let held = held_id(ctx, &node, &program)?;
     let ruled = match held {
         Some(id) => ruled_whole(ctx, id)?,
@@ -104,13 +127,9 @@ pub(crate) fn place_for(
         None => in_person_or_agreed(ctx)?,
     }
     let callers = Some(callers.unwrap_or_default());
-    let id = stands_with(
-        ctx,
-        &listed,
-        program.clone(),
-        held,
-        Terms { callers, ..ruled },
-    )?;
+    let ruled = Terms { callers, ..ruled };
+    let now = as_said(ctx, &node, &program)?;
+    let id = stands_with(ctx, &listed, program.clone(), held, ruled, now)?;
     if for_its_owner {
         OWNERS_SLOTS.insert(ctx, &id);
         tell(ctx, &node, &program)?;
@@ -120,8 +139,8 @@ pub(crate) fn place_for(
 
 /// The refusal of a placement somebody else sends, with the op that asks its owner for it for everyone.
 fn its_owner_places(ctx: &ExecCtx, listed: &Node, program: &str) -> Result<Error, Error> {
-    let does = may::placing(ctx, &listed.key, program)?;
-    let place = placing(&abi::hex(&listed.key), program, &does, &Callers::Everyone);
+    let gives = gave::proposed(ctx, &listed.key, program)?;
+    let place = placing_within(&abi::hex(&listed.key), program, &gives, &Callers::Everyone);
     its_owners(ctx, listed, &format!("{place} in its place"))
 }
 
@@ -149,7 +168,7 @@ pub(crate) fn attach(ctx: &ExecCtx, node: Vec<u8>, attached: bool) -> Result<(),
 
 pub(crate) fn allow() -> Result<(), Error> {
     Err(invalid(
-        "a computer takes what its owner placed programs there with, and nothing beside: Place names what one may do there, and Unplace takes it off with all of that",
+        "a computer takes what its owner placed programs there with, and nothing beside: PlaceWithin names what one may do there, TakeBack takes part of it away, and Unplace takes it off with all of that",
     ))
 }
 

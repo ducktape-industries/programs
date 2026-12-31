@@ -8,10 +8,10 @@ fn slot(chain: &MockChain, key: [u8; 32]) -> u64 {
 fn runs_egress_for_its_owner_alone(chain: &MockChain, key: [u8; 32]) {
     register_node(chain, key);
     has_a_row(chain);
-    let does = [Capability::Http];
+    let does = [Capability::Submit, Capability::Http];
     let its_owner = halo::Callers::Named(vec![owner_account(chain)]);
     halo::mock::places(chain, OWNER, &key, PROGRAM, &does, its_owner);
-    halo::mock::needs(chain, PROGRAM, &[Capability::Submit, Capability::Http]);
+    halo::mock::needs(chain, PROGRAM, &does);
 }
 
 fn lets_in(chain: &MockChain, key: [u8; 32], account: AccountNumber) {

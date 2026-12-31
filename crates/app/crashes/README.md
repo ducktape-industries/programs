@@ -51,8 +51,9 @@ anyone can read, so a report can be made up all the same. Look at the source bef
    `app` and `programs` (`Params`, one list of texts). It has to run beside forge, which says whether one of them holds
    the commit of a report. A program counts as yours where it runs here and was built from such a commit.
 2. Let one computer take them. It needs an address on the internet, since every person's app sends there. Its owner
-   puts the program there with halo's `place` (halo's guide, `## Put a program to work on a computer`), whose `does` is
-   `["workdir"]`, a folder of its own to keep them in and no other. The address is then
+   puts the program there with halo's `place_within` (halo's guide, `## Put a program to work on a computer`), as
+   halo's `does` has it under `gives`: a folder of its own to keep them in and no other, the connections they come by,
+   and writing to the network as that computer that one came. The address is then
    `https://<the computer's address>/v1/lane/ducktape-industries/crashes/door/http/`. The same port answers for the
    whole node, so have what stands in front of it pass that one path and nothing beside it.
 3. Write that address where the app's build reads its publisher (`REPORTS` in the app's `publisher.env`), and the

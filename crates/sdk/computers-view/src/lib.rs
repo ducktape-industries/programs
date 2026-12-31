@@ -6,13 +6,15 @@ extern crate view as _;
 
 use abi::open::Open;
 use futures::future::try_join_all;
+use halo_role::given::{beyond, is_nothing, with_all_that_opens};
 use halo_role::{
-    Callers, Capability, Grants, Op, Permitted, Which, act, allows, ask, lacking, over_a_computer,
-    unheld,
+    Callers, Capability, Computer, Given, Grants, Op, Permitted, Placing, Which, act, allows, ask,
+    lacking, named_by_place,
 };
 use program::requires::{self, Stated, StatedHalo};
 use validators_role::{Motion, Waiting};
 use view::bulk;
+use view::host::Ended;
 use view::methods::{BlobSection, BulkStep, Bulked, SectionAsk};
 use view::prelude::*;
 use vote_view::{RoleVote, Undone, Waits, reads};
@@ -201,44 +203,124 @@ pub async fn yes_where_it_runs(
     else {
         return Ok(Vec::new());
     };
-    let adds = add.grants.iter().chain(optional).copied();
-    let adds: Vec<Capability> = adds.filter(|power| over_a_computer(*power)).collect();
-    let keys = owned(host, owner).await?;
-    let each = keys.into_iter().map(|key| yes(host, program, key, &adds));
+    let adds = Given {
+        powers: [&add.grants[..], optional].concat(),
+        targets: add.targets.clone(),
+        ..Given::default()
+    };
+    let there = computers(host, owner).await?;
+    let each = there
+        .iter()
+        .map(|computer| yes(host, program, computer, &adds));
     Ok(try_join_all(each).await?.into_iter().flatten().collect())
 }
 
+/// Its owner's yes to `adds` on `computer`, where `program` runs and does not do all of that yet.
 async fn yes(
     host: &Host,
     program: &str,
-    node: Vec<u8>,
-    adds: &[Capability],
+    computer: &Computer,
+    adds: &Given,
 ) -> Result<Option<BulkStep>, Error> {
     let asked = ask::Permits {
         programs: vec![program.to_owned()],
-        node: Some(node.clone()),
+        node: Some(computer.key.clone()),
     };
     let there = host.query(asked).await?;
     let there = there.into_iter().flatten().find_map(|there| there.read());
-    let Some(there) = there.filter(|there| there.placed) else {
-        return Ok(None);
-    };
-    let beside = unheld(&there.does, adds.to_vec());
-    if beside.is_empty() {
-        return Ok(None);
+    let there = there.filter(|there| there.placed);
+    let place = there.and_then(|there| asking(&there, computer, program, adds.clone()));
+    match place {
+        Some(place) => step(host, place).await.map(Some),
+        None => Ok(None),
     }
-    let place = act::Place {
-        node,
-        program: program.to_owned(),
-        does: [there.does, beside].concat(),
-        callers: Callers::Named(Vec::new()),
+}
+
+/// What `computer`'s owner is asked for so that `program`, which stands there as `there` says or is put there,
+/// does `wants` too, and answers nobody more; none where it does all that.
+pub fn asking(
+    there: &Permitted,
+    computer: &Computer,
+    program: &str,
+    wants: Given,
+) -> Option<Placing> {
+    let wants = match computer.holds_each_to_its_own() {
+        true => wants,
+        false => with_all_that_opens(wants),
     };
-    host.step(place).await.map(Some)
+    let has = there.gives().unwrap_or_else(|| said_by_name(there, &wants));
+    let does_all = there.placed && is_nothing(&beyond(&has, &wants));
+    let (node, nobody_new) = (computer.key.clone(), Callers::Named(Vec::new()));
+    (!does_all).then(|| there.placing(node, program.to_owned(), &wants, nobody_new))
+}
+
+/// What `there` has of `wants` where halo is from before an owner gave a program each part: its powers by
+/// their names, and whatever has none there, which nobody could be asked for.
+fn said_by_name(there: &Permitted, wants: &Given) -> Given {
+    let unasked = wants.powers.iter().copied();
+    let unasked = unasked.filter(|power| !named_by_place(*power));
+    Given {
+        powers: there.does.iter().copied().chain(unasked).collect(),
+        ..wants.clone()
+    }
+}
+
+/// A placement as the op it goes as. A page sends that one and not halo's `Op`, whose every op its code would
+/// then ask for.
+enum Sent {
+    Whole(act::PlaceWithin),
+    ByName(act::Place),
+}
+
+impl From<Placing> for Sent {
+    fn from(placing: Placing) -> Sent {
+        let Placing {
+            node,
+            program,
+            gives,
+            callers,
+            is_whole,
+        } = placing;
+        match is_whole {
+            true => Sent::Whole(act::PlaceWithin {
+                node,
+                program,
+                gives: Open::of(&gives),
+                callers,
+            }),
+            false => Sent::ByName(act::Place {
+                node,
+                program,
+                does: gives.powers,
+                callers,
+            }),
+        }
+    }
+}
+
+async fn step(host: &Host, placing: Placing) -> Result<BulkStep, Error> {
+    match placing.into() {
+        Sent::Whole(place) => host.step(place).await,
+        Sent::ByName(place) => host.step(place).await,
+    }
+}
+
+/// Has the owner asked for `placing`, and says how that ended.
+pub async fn places(host: &Host, placing: Placing) -> Ended {
+    match placing.into() {
+        Sent::Whole(place) => host.act(place).await,
+        Sent::ByName(place) => host.act(place).await,
+    }
 }
 
 /// The keys of the computers `owner` has here.
 pub async fn owned(host: &Host, owner: u64) -> Result<Vec<Vec<u8>>, Error> {
-    let (mut keys, mut after) = (Vec::new(), None);
+    let computers = computers(host, owner).await?;
+    Ok(computers.into_iter().map(|computer| computer.key).collect())
+}
+
+pub async fn computers(host: &Host, owner: u64) -> Result<Vec<Computer>, Error> {
+    let (mut computers, mut after) = (Vec::new(), None);
     loop {
         let asked = ask::Computers {
             which: Which::Of(owner),
@@ -246,11 +328,10 @@ pub async fn owned(host: &Host, owner: u64) -> Result<Vec<Vec<u8>>, Error> {
             limit: None,
         };
         let (page, next) = host.query(asked).await?;
-        let page = page.iter().filter_map(|computer| computer.read());
-        keys.extend(page.map(|computer| computer.key));
+        computers.extend(page.iter().filter_map(|computer| computer.read()));
         after = next;
         if after.is_none() {
-            return Ok(keys);
+            return Ok(computers);
         }
     }
 }

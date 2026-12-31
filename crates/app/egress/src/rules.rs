@@ -561,8 +561,9 @@ impl Eligible {
 
 fn asks_its_owner(ctx: &QueryCtx, node: &[u8], caller: AccountNumber) -> Result<String, Error> {
     let owner = halo_queue::owner_of(ctx, node)?;
-    let place = halo_queue::letting_in(ctx, node, &ctx.env().program, &[], caller)?;
-    ctx.ask_account_to_sign(owner, &format!("halo's Place, {place}"))
+    let nothing = halo_queue::Given::default();
+    let place = halo_queue::letting_in(ctx, node, &ctx.env().program, &nothing, caller)?;
+    ctx.ask_account_to_sign(owner, &format!("halo's op {place}"))
 }
 
 pub(crate) fn serving(

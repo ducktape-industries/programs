@@ -80,7 +80,10 @@ fn a_program_runs_only_once_its_owner_placed_it_with_all_it_needs() {
     for part in [nothing, &BUILDS[..1]] {
         let refused = puts(&chain, COMPUTE, part).unwrap_err();
         assert_eq!(refused.code, code::WRONG_STATE);
-        assert!(refused.message.contains(r#"{"place":{"#), "{refused}");
+        assert!(
+            refused.message.contains(r#"{"place_within":{"#),
+            "{refused}"
+        );
         assert_eq!(does(&chain, COMPUTE).stands, None);
     }
     puts(&chain, COMPUTE, &BUILDS).unwrap();
@@ -168,14 +171,9 @@ fn a_vote_that_adds_a_power_waits_for_the_owner_of_each_computer_the_program_run
     );
     let refused = enacted(&chain, &commands).unwrap_err();
     assert_eq!(refused.code, code::WRONG_STATE);
-    let signs = format!(r#"account {OPERATOR} sends {{"place""#);
+    let signs = format!(r#"account {OPERATOR} sends {{"place_within""#);
     assert!(refused.message.contains(&signs), "{refused}");
     assert_eq!(placement(&chain, 0).unwrap().grants, BUILDS);
-    let speaks = granting(
-        COMPUTE,
-        Some(row(&[BUILDS[0], BUILDS[1], Capability::Submit])),
-    );
-    enacted(&chain, &speaks).expect("what speaks to the network is no power over a computer");
     puts(&chain, COMPUTE, &[Capability::Shell]).unwrap();
     enacted(&chain, &commands).unwrap();
     let does = placement(&chain, 0).unwrap().grants;
@@ -359,7 +357,7 @@ fn a_slot_an_earlier_halo_handed_more_than_its_owners_yes_ends_when_this_one_is_
     assert_eq!(said(&chain), kept);
 }
 
-fn stated(needs: &[Capability], optional: &[Capability]) -> requires::StatedHalo {
+pub(super) fn stated(needs: &[Capability], optional: &[Capability]) -> requires::StatedHalo {
     requires::StatedHalo {
         grants: needs.to_vec(),
         targets: Vec::new(),

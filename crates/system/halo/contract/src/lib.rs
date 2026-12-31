@@ -9,16 +9,16 @@ mod powers;
 pub use abi::carrier::Runs;
 pub use abi::open::{Later, Open};
 pub use abi::role::halo::{
-    Capability, Class, Coordinator, Coordinators, Grants, Lane, LaneId, LogLines, MAX_NAME,
-    MAX_PAGE, Placement, PlacementId, Share, Slot,
+    Capability, Class, Coordinator, Coordinators, Given, Grants, Lane, LaneId, LogLines, MAX_NAME,
+    MAX_PAGE, Opened, Placement, PlacementId, Servers, Share, Slot,
 };
 use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use guards::counts;
 pub use halo_role::{
     ApprovedCommand, Call, Callers, Command, Computer, Founded, Genesis, Lent, Node, Permitted,
-    Placed, Removed, Terms, Which, Working, all_it_does, asks_to, claimed_owner, computer,
-    letting_in, listed, node_label, offering, open_lane, over_a_computer, placed_opens, placing,
+    Placed, Removed, Terms, Which, Working, asks_to, claimed_owner, computer, given, letting_in,
+    listed, named_by_place, node_label, offering, open_lane, placed_opens, placing,
     signed_by_an_account_or_node, unheld,
 };
 pub use powers::placed_with;
@@ -186,9 +186,7 @@ pub enum Op {
         remove: Vec<AccountNumber>,
     } = 38,
     /// The part of `Place` that says what a program may do there, without placing it, and what takes some of
-    /// it back. The slot ends, and `Removed` names it, where what is taken back is something the program
-    /// needs, or something it may have besides that another program's placement keeps on that computer's
-    /// list.
+    /// it back by its powers' names, as `TakeBack` does.
     AllowProgram {
         node: Vec<u8>,
         program: String,
@@ -220,10 +218,9 @@ pub enum Op {
     /// The signing node says the most its halo can hold what it starts to, none of a kind it can hold to
     /// no limit.
     Lends { most: Open<Share> } = 44,
-    /// The node's owner puts a program on it, says what it may do there (`does`, of which what is no power
-    /// over a computer is left out) and whom it answers beside the owner. A program has a power over a
-    /// computer by this alone: no vote, no new version of its code and no placement of another program gives
-    /// it one. One that stands there keeps its slot and gets both besides what it has. `Placed` answers it.
+    /// `PlaceWithin` for whoever has only the names of a program's powers to say. It gives `does` and all
+    /// that no name there says (`named_by_place`): what the program asks for of submit, its targets, lane,
+    /// abroad and upload, every folder with process and every server with loopback.
     Place {
         node: Vec<u8>,
         program: String,
@@ -281,6 +278,25 @@ pub enum Op {
         add: Vec<AccountNumber>,
         remove: Vec<AccountNumber>,
     } = 53,
+    /// The node's owner puts a program on it, gives it all it may do there and says whom it answers beside
+    /// the owner. A program does on a computer, and as it, what this gave it and nothing else: no vote, no
+    /// new version of its code and no placement of another program adds to it. One that stands there keeps
+    /// its slot and gets both besides what it has. `Placed` answers it.
+    PlaceWithin {
+        node: Vec<u8>,
+        program: String,
+        gives: Open<Given>,
+        callers: Callers,
+    } = 54,
+    /// The node's owner takes back part of what a program was given there. The slot ends, and `Removed` names
+    /// it, where the program needs what is taken. Refused where it would stay open: a folder inside one that
+    /// is still given, a server where every one is, and on a computer whose core reads no such part, all but
+    /// a whole power.
+    TakeBack {
+        node: Vec<u8>,
+        program: String,
+        takes: Open<Given>,
+    } = 55,
 }
 
 /// What a node takes: `allowed`, what its owner placed its programs with, and `takes`, those of it that its
@@ -494,7 +510,7 @@ pub enum Query {
         limit: Option<u32>,
     } = 42,
     /// What the network lets each of `programs`, at most MAX_PAGE, do on computers, in the order asked, and
-    /// what a `Place` names of it on `node`.
+    /// what a `PlaceWithin` names of it on `node`.
     #[ask(Reply::Permits(Vec<Option<Open<Permitted>>>))]
     Permits {
         programs: Vec<String>,
@@ -580,11 +596,12 @@ pub struct Does {
     /// What it needs that the computer cannot do, each with the computer's own reason where it told
     /// one; one it can do in part stands here with that reason.
     pub lacks: Vec<(Capability, Option<String>)>,
-    /// What it needs that the owner has not let it do there.
+    /// What it needs that the owner has not let it do there, of the powers that a `Place` names.
     pub kept_back: Vec<Capability>,
-    /// What the network lets it ask for there that the owner has not let it do, needed or not.
+    /// What the network lets it ask for there that the owner has not let it do, needed or not, of the powers
+    /// that a `Place` names. `gives` over `given` tells the rest.
     pub asks: Later<Vec<Capability>>,
-    /// What the owner lets it do there.
+    /// What the owner lets it do there, of the powers that a `Place` names.
     pub may: Later<Vec<Capability>>,
     /// What placing it there takes, as `does` of `Op::Place`: what it needs, what it can do without but asks
     /// for with that, and what the node would hand it since another program there has it. The rest of `asks`
@@ -593,6 +610,13 @@ pub struct Does {
     /// Whom the slot answers by its owner's own list, none for everyone: `Stands::callers`, but for a
     /// computer open to everyone, whose lists hold again once it is not.
     pub listed: Later<Option<Vec<AccountNumber>>>,
+    /// What placing it there takes, as `gives` of `Op::PlaceWithin`: `placing` with what no name of a power
+    /// says. None while halo notes what the version before it kept.
+    pub gives: Later<Option<Open<Given>>>,
+    /// What its owner gave it there so far. None while halo notes it.
+    pub given: Later<Option<Open<Given>>>,
+    /// It does not run there before its owner gives it more, whichever part `kept_back` has a name for.
+    pub is_kept_back: Later<bool>,
 }
 
 /// A program's slot on one computer, and whom it answers.
@@ -733,6 +757,8 @@ impl program::Interface for Contract {
         ::program::schema::returns::<Placed>("Place"),
         ::program::schema::returns::<Removed>("ApproveCommandThatReaches"),
         ::program::schema::returns::<Open<LogLines>>("ReadLog"),
+        ::program::schema::returns::<Placed>("PlaceWithin"),
+        ::program::schema::returns::<Removed>("TakeBack"),
     ];
 }
 
@@ -794,7 +820,9 @@ fn op_variants_only_append() {
             "ReadLog",
             "LogRead",
             "AnswerLogAsk",
-            "ChangeLogReaders"
+            "ChangeLogReaders",
+            "PlaceWithin",
+            "TakeBack"
         ]
     );
 }

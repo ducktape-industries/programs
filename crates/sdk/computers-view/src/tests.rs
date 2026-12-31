@@ -1,11 +1,12 @@
 //! What a vote lets a program do on computers beside what it may: what its code states and it may not yet.
 //! And what no page asks for, since it cannot name all of it.
-use halo_role::Capability::{Http, Lane, Process, Secrets, Submit};
-use halo_role::{Capability, Grants, Op, Permitted, allows};
+use abi::open::Open;
+use halo_role::Capability::{Abroad, Http, Lane, Process, Secrets, Submit, Upload};
+use halo_role::{Capability, Computer, Given, Grants, Lent, Op, Permitted, Runs, Share, allows};
 use program::requires::StatedHalo;
 use validators_role::{Later, Waiting};
 
-use crate::{Row, holds, motion};
+use crate::{Row, asking, holds, motion};
 
 const MODEL: &str = "ducktape-industries/model";
 
@@ -47,6 +48,82 @@ fn permit(add: Grants, optional: Vec<Capability>) -> Option<Op> {
         add,
         optional,
     })
+}
+
+fn computer(reads_given: bool) -> Computer {
+    Computer {
+        key: vec![7; 32],
+        owner: Some(18),
+        since: 1,
+        beside: None,
+        runs: Some(Open::of(&Runs {
+            commit: None,
+            core: None,
+            protocol: 1,
+            leaves: Later(None),
+            went_back: Later(None),
+            starts_again: Later(false),
+            caught_up: Later(None),
+            keeps_logs: Later(false),
+            in_app: Later(false),
+            reads_given: Later(reads_given),
+        })),
+        lent: Open::of(&Lent {
+            share: Open::of(&Share::default()),
+            most: None,
+            anyone: Later(false),
+        }),
+    }
+}
+
+fn gives(powers: &[Capability], targets: &[&str]) -> Given {
+    Given {
+        powers: powers.to_vec(),
+        targets: targets.iter().map(|target| (*target).to_owned()).collect(),
+        ..Given::default()
+    }
+}
+
+/// What an owner is asked for over `there`, and whether it goes whole.
+fn asks(there: &Permitted, reads_given: bool, wants: Given) -> Option<(Given, bool)> {
+    let placing = asking(there, &computer(reads_given), MODEL, wants)?;
+    Some((placing.gives, placing.is_whole))
+}
+
+#[test]
+fn an_owner_is_asked_for_each_part_that_a_program_there_lacks() {
+    let there = |given: Given| Permitted {
+        placed: true,
+        given: Later(Some(Open::of(&given))),
+        ..Permitted::default()
+    };
+    let held = there(gives(&[Http, Submit], &["blobs"]));
+    let wants = gives(&[Lane, Submit], &["identity"]);
+    let whole = gives(&[Http, Submit, Lane], &["blobs", "identity"]);
+    assert_eq!(asks(&held, true, wants.clone()), Some((whole, true)));
+    let opened = gives(
+        &[Http, Submit, Lane, Abroad, Upload],
+        &["blobs", "identity"],
+    );
+    assert_eq!(asks(&held, false, wants.clone()), Some((opened, true)));
+    assert_eq!(asks(&there(wants.clone()), true, wants), None);
+}
+
+#[test]
+fn an_older_network_is_asked_for_powers_by_their_names_and_for_no_other_part() {
+    let there = |placed: bool, does: &[Capability]| Permitted {
+        placed,
+        does: does.to_vec(),
+        ..Permitted::default()
+    };
+    let wants = gives(&[Submit, Lane, Process], &["blobs"]);
+    let by_name = Some((gives(&[Process], &[]), false));
+    assert_eq!(asks(&there(true, &[]), false, wants.clone()), by_name);
+    assert_eq!(asks(&there(true, &[Process]), false, wants), None);
+    let nothing_named = gives(&[Submit, Lane], &["blobs"]);
+    assert_eq!(asks(&there(true, &[]), false, nothing_named.clone()), None);
+    let put_there = Some((Given::default(), false));
+    assert_eq!(asks(&there(false, &[]), false, nothing_named), put_there);
 }
 
 #[test]
@@ -104,7 +181,7 @@ fn a_page_says_in_plain_words_only_what_the_code_newly_asks() {
     assert_eq!(
         row.asks(),
         [
-            "Take connections from other computers",
+            "Connect to other computers, and take connections from them",
             "Write to identity, signed as that node",
             "Run commands in a sandbox there (it runs without this too)",
         ]

@@ -14,8 +14,9 @@ use crate::placements::{
 use crate::rules::{LANES, NEXT};
 use crate::share::MOST_LENT;
 use crate::tables::{
-    ACCEPTS, APPROVED, APPROVED_PLACES, COORDINATORS, COUNTS_BY_NAME, GRANTS, HEARS, MAY, NODES,
-    OPEN_SLOTS, OPENS_BY_LINK, OWNER_GRANTS, PLACED_FOR, SHARES, STARTS_AGAIN, TERMS, UNRUNNABLE,
+    ACCEPTS, APPROVED, APPROVED_PLACES, COORDINATORS, COUNTS_BY_NAME, GIVEN, GIVEN_BY_NAME, GRANTS,
+    HEARS, MAY, NODES, OPEN_SLOTS, OPENS_BY_LINK, OWNER_GRANTS, PLACED_FOR, SHARES, STARTS_AGAIN,
+    TERMS, UNRUNNABLE,
 };
 use crate::waiting::{NEXT_WAITING, WAITING, WAITS_AT};
 use ::program::schema::Table;
@@ -40,6 +41,8 @@ pub(crate) const TABLES: &[Table] = &[
     OPTIONAL.table(),
     GRANTS.table(),
     crate::surplus::SEEN.table(),
+    crate::surplus::ASKED.table(),
+    crate::surplus::UNNAMED.table(),
     ACCEPTS.table(),
     ACCEPTS_MIGRATED.table(),
     LACKS.table(),
@@ -51,6 +54,8 @@ pub(crate) const TABLES: &[Table] = &[
     PLACERS_OF.table(),
     FOLLOWING.table(),
     OWNER_GRANTS.table(),
+    GIVEN.table(),
+    GIVEN_BY_NAME.table(),
     MAY.table(),
     APPROVED.table(),
     APPROVED_PLACES.table(),

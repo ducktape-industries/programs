@@ -2,19 +2,20 @@
 //! words after it, its folder and its ports each, and the one place on that computer's own network it reaches
 //! where they said one (`Op::ApproveCommandThatReaches`). The computer reads the rows itself at each start
 //! (core's `Approved` and `ApprovedPlace`), so the program says no more than which one. An approval is the yes
-//! to `command` spelled out and stands only beside it: `may` writes every yes, and ends here what a yes no
-//! longer covers.
+//! to `command` spelled out and stands only beside it: `may` writes every power, and ends here what none
+//! covers any more.
 use crate::tables::{APPROVED, APPROVED_PLACES};
 use ::program::{Error, ExecCtx, QueryCtx, unauthorized, unexpected_reply};
 use abi::open::{Later, Open};
 use abi::role::halo::{Approved, ApprovedPlace};
+use halo_role::given::with;
 use halo_role::{place_named, place_said};
 use identity_role::{AccountNumber, AsksAccount as _, Kind};
 use store::Map;
 
-use crate::may;
+use crate::gave;
 use crate::placements::{FOLLOWING, ask_its_owner, cut_page, listed_node, page_size};
-use crate::{ApprovedCommand, Capability, Command, Node};
+use crate::{ApprovedCommand, Capability, Command, Given, Node};
 
 type Named = (Vec<u8>, String, String);
 
@@ -30,17 +31,18 @@ pub(crate) fn approve(
     command: Command,
     reaches: Option<String>,
 ) -> Result<(), Error> {
-    may::settled(ctx)?;
+    gave::settled(ctx)?;
     let listed = listed_node(ctx, &node)?;
     let by = the_person(ctx, &listed)?;
     identity_role::in_person_or_agreed(ctx)?;
     command.shows_whole(&name)?;
     let place = reaches.as_deref().map(place_named).transpose()?;
-    let mut now = may::may(ctx, &node, &program)?;
-    if !now.contains(&Capability::Command) {
-        now.push(Capability::Command);
-    }
-    may::says(ctx, &listed, program.clone(), now)?;
+    let starts = Given {
+        powers: vec![Capability::Command],
+        ..Given::default()
+    };
+    let now = with(gave::given(ctx, &node, &program)?, &starts);
+    gave::says(ctx, &listed, program.clone(), now)?;
     let Command {
         file,
         words,

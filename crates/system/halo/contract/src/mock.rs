@@ -1,9 +1,11 @@
 //! The halo role for a native test of a program it places: a computer that lists itself and the account
 //! that claims it, what the vote lets a program do on computers, and a slot its computer's owner makes.
 use abi::AccountNumber;
+use abi::carrier::{Act, Runs, halo};
+use abi::open::{Later, Open};
 use program::{MockChain, Origin};
 
-use crate::{Callers, Capability, Grants, Op, PROGRAM, PlacementId, Query, Reply, Terms};
+use crate::{Callers, Capability, Grants, Op, PROGRAM, PlacementId, Query, Reply, Terms, given};
 
 /// Who sends an op of the validators' vote. Its account is the test's to register.
 pub fn the_vote() -> Origin {
@@ -27,6 +29,32 @@ pub fn joins(chain: &MockChain, node: &[u8], owner: AccountNumber, key: &[u8]) {
         node: node.to_vec(),
     };
     sent(chain, Origin::Signed(key.to_vec()), &claim);
+}
+
+/// `node` says that it opens to each program what its owner gave that one, as every core does that knows the
+/// rows of it. Before it says so it is one from before them.
+pub fn holds_each_to_its_own(chain: &MockChain, node: &[u8]) {
+    let runs = Runs {
+        commit: None,
+        core: None,
+        protocol: 1,
+        leaves: Later(None),
+        went_back: Later(None),
+        starts_again: Later(false),
+        caught_up: Later(None),
+        keeps_logs: Later(false),
+        in_app: Later(false),
+        reads_given: Later(true),
+    };
+    let act = Act::Halo(halo::Act::Runs(Open::of(&runs)));
+    chain.carry(node, PROGRAM, act).unwrap();
+}
+
+/// The op a refusal writes out for the owner of `node`, a computer from before the rows of what each program was
+/// given: `does`, with all else that opens there.
+pub fn written_out(node: &[u8], program: &str, does: &[Capability], callers: &Callers) -> String {
+    let gives = given::with_all_that_opens(given::powers(does));
+    given::placing_within(&abi::hex(node), program, &gives, callers)
 }
 
 /// What `program` needs on each computer it is placed on.

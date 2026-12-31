@@ -228,6 +228,7 @@ fn founded() -> MockChain {
     chain.seat::<::programs::Programs>(::programs::PROGRAM);
     chain.seat_awaiting::<Egress>(PROGRAM);
     chain.seat_awaiting::<Asker>(ASKER);
+    rostered(&chain);
     chain
         .init(halo::PROGRAM, &halo::Genesis::default())
         .unwrap();
@@ -242,7 +243,6 @@ fn founded() -> MockChain {
         queries: validators_role::QueryPolicy::Signed,
     };
     chain.init("valset", &genesis).unwrap();
-    rostered(&chain);
     for (key, name) in [(OWNER, "Owner"), (OTHER, "Other")] {
         let create = identity::Op::Create {
             name: name.into(),
@@ -271,7 +271,7 @@ fn rostered(chain: &MockChain) {
         params: Vec::new(),
     };
     let genesis = ::programs::Genesis {
-        programs: vec![entry(PROGRAM), entry("valset")],
+        programs: [PROGRAM, "valset", halo::PROGRAM].map(entry).to_vec(),
         blobs: Vec::new(),
         hooks: Vec::new(),
         roles: ::program::Roles::default(),

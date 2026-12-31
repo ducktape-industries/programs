@@ -6,6 +6,7 @@ mod coordinators;
 mod counts;
 mod does;
 mod folders;
+mod gave;
 mod kept;
 mod logs;
 mod may;
@@ -42,6 +43,8 @@ fn does(grants: &[Capability]) -> describe::Value {
     describe::Value::text(each.collect::<Vec<_>>().join("; "))
 }
 
+const UNNAMED_BY_PLACE: &str = "whatever it asks for that no name here says: writing to this network as that computer, connecting to other computers, putting files from it here where everyone reads them, and every folder and server its powers can open";
+
 const KEPT_FOR_ITS_LINK: &str = "this network's name, a fingerprint of its founding, and the public keys of the computers that run it with each change of them. None of their addresses";
 
 const WHO_SEES_ITS_ADDRESS: &str = "whoever opens a public link to a page or a file here, also one made before; nobody by such a link while the computers of its validators declare browsers-by-address, as newer ones do where the network has a web address";
@@ -59,6 +62,52 @@ fn accounts(callers: &[u64]) -> Vec<String> {
 
 fn does_if_any(label: &'static str, grants: &[Capability]) -> Option<describe::Field> {
     (!grants.is_empty()).then(|| describe::field(label, does(grants)))
+}
+
+/// Each part of what a program is given on a computer, or of what is taken back, under its own label.
+fn parts(of: &Open<Given>, labels: [&'static str; 5]) -> Vec<describe::Field> {
+    let [does, acts_in, reads, writes_in, calls] = labels;
+    let Some(of) = of.read() else {
+        let unread = "something this version has no words for";
+        return vec![describe::field(does, describe::Value::text(unread))];
+    };
+    let folders = |writable: bool| -> Vec<String> {
+        let folders = of
+            .folders
+            .iter()
+            .filter(|folder| folder.writable == writable);
+        folders.map(|folder| folder.path.clone()).collect()
+    };
+    let servers = match of.servers.read() {
+        Some(Servers::Every) => vec!["every server inside that computer".to_owned()],
+        Some(Servers::These(servers)) => servers,
+        None => vec!["servers in words this version does not read".to_owned()],
+    };
+    [
+        does_if_any(does, &of.powers),
+        named(acts_in, of.targets.clone()),
+        named(reads, folders(false)),
+        named(writes_in, folders(true)),
+        named(calls, servers),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+fn lets_use_it(callers: &Callers) -> Option<describe::Field> {
+    use describe::{Value, field};
+    match callers {
+        Callers::Everyone => Some(field(
+            "lets use it",
+            Value::text("everyone in this network"),
+        )),
+        Callers::Named(people) if people.is_empty() => None,
+        Callers::Named(people) => {
+            let people = people.iter().copied().map(Value::Account).collect();
+            Some(field("lets use it", Value::List(people)))
+        }
+    }
 }
 
 const NO_LIMIT: &str = "no limit";
@@ -202,22 +251,54 @@ pub fn describe(op: &Op) -> describe::Description {
             [
                 Some(field("computer", Value::text(abi::hex(node)))),
                 does_if_any("lets it", powers),
-                match callers {
-                    Callers::Everyone => Some(field(
-                        "lets use it",
-                        Value::text("everyone in this network"),
-                    )),
-                    Callers::Named(people) if people.is_empty() => None,
-                    Callers::Named(people) => {
-                        let people = people.iter().copied().map(Value::Account).collect();
-                        Some(field("lets use it", Value::List(people)))
-                    }
-                },
+                Some(field("lets it besides", Value::text(UNNAMED_BY_PLACE))),
+                lets_use_it(callers),
             ]
             .into_iter()
             .flatten()
             .collect(),
         ),
+        Op::PlaceWithin {
+            node,
+            program,
+            gives,
+            callers,
+        } => {
+            let labels = [
+                "lets it",
+                "acts as that computer in",
+                "reads",
+                "writes in",
+                "calls",
+            ];
+            let computer = field("computer", Value::text(abi::hex(node)));
+            (
+                format!("Put {program} on a computer of mine"),
+                [computer]
+                    .into_iter()
+                    .chain(parts(gives, labels))
+                    .chain(lets_use_it(callers))
+                    .collect(),
+            )
+        }
+        Op::TakeBack {
+            node,
+            program,
+            takes,
+        } => {
+            let labels = [
+                "no longer",
+                "acts as that computer no longer in",
+                "opens no longer",
+                "writes no longer in",
+                "calls no longer",
+            ];
+            let computer = field("computer", Value::text(abi::hex(node)));
+            (
+                format!("Let {program} do less on a computer of mine"),
+                [computer].into_iter().chain(parts(takes, labels)).collect(),
+            )
+        }
         Op::OpenMachine { node, open: true } => (
             "Let everyone in this network use a computer of mine".to_owned(),
             vec![

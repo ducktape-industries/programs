@@ -7,7 +7,7 @@ use super::{COMPUTE_CODE, enacted};
 use crate::{Capability::*, Grants, Op, PROGRAM};
 use ::program::implements::Called;
 use ::program::{
-    Error, MockChain, Origin, code, requires::StatedHalo, section::MODULE, within::Sealed,
+    Error, MockChain, Origin, Outcome, code, requires::StatedHalo, section::MODULE, within::Sealed,
 };
 use abi::{BlobId, open::Open};
 use programs_role::{Came, Change, ChangeEnded, Course, ENDED_KIND, Entry, PageRequest, PageRows};
@@ -114,6 +114,27 @@ pub(super) fn listening() -> MockChain {
     chain
 }
 
+#[test]
+fn halo_is_founded_ahead_of_subscriptions_and_asks_it_at_the_next_op_until_it_can_hear() {
+    let mut chain = MockChain::default();
+    chain.give_role(subscriptions_trait::NAME, EVENTS);
+    let chain = super::founded_on(chain);
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let asks = || {
+        crate::surplus::before(&ctx, &Op::CarryOn).unwrap();
+        let sent = chain.host(PROGRAM).take_emissions();
+        sent.iter().filter(|sent| sent.target == EVENTS).count()
+    };
+    assert_eq!((asks(), asks()), (1, 0), "asked once and not refused yet");
+    let asked = crate::surplus::ASKED.get(&ctx).unwrap().unwrap();
+    let applied = Outcome::Applied { output: Vec::new() };
+    let refused = Outcome::Rejected(Error::new(code::UNKNOWN_PROGRAM, EVENTS));
+    crate::surplus::answered(&ctx, asked, &applied).unwrap();
+    assert_eq!(asks(), 0);
+    crate::surplus::answered(&ctx, asked, &refused).unwrap();
+    assert_eq!(asks(), 1);
+}
+
 fn building() -> MockChain {
     let chain = listening();
     let StatedHalo {
@@ -182,10 +203,10 @@ fn delivered(chain: &MockChain, height: u64, from: &str) -> Result<(), ::program
 }
 
 fn kept(chain: &MockChain, name: &str) {
-    let both = [Process, Workdir];
-    assert_eq!(grants_of(chain, name), Some(row(&both)));
-    assert!(optional(chain, name).is_empty());
-    assert_eq!(said(chain), [(name.to_owned(), both.to_vec())]);
+    let both = vec![Process, Workdir];
+    assert_eq!(grants_of(chain, name), Some(row(&[Process])));
+    assert_eq!(optional(chain, name), [Workdir]);
+    assert_eq!(said(chain), [(name.to_owned(), both)]);
     assert_eq!(placed_on(chain, name, 20), Some(0));
 }
 
@@ -201,7 +222,7 @@ fn a_power_dropped_in_between_is_gone_even_if_only_the_later_notice_arrives() {
     enacted(&chain, &offered).unwrap();
     heard(&chain, 10);
     heard(&chain, 11);
-    assert_eq!(optional(&chain, COMPUTE), [Http]);
+    assert_eq!(optional(&chain, COMPUTE), [Http, Workdir]);
     assert_eq!(said(&chain), [(COMPUTE.to_owned(), vec![Process, Workdir])]);
 }
 
@@ -283,29 +304,26 @@ fn only_the_subscriptions_role_delivers_and_a_vote_catches_up_even_without_it() 
     chain.at(11, 0);
     assert!(delivered(&chain, 10, COMPUTE).is_err());
     assert_eq!(optional(&chain, COMPUTE), [Http]);
-    let changed = Op::ChangeGrants {
-        program: COMPUTE.into(),
-        add: row(&[Submit]),
-        remove: Grants::default(),
-    };
-    enacted(&chain, &changed).unwrap();
+    enacted(&chain, &beside(COMPUTE, &[Screen])).unwrap();
     heard(&chain, 10);
-    assert_eq!(
-        grants_of(&chain, COMPUTE),
-        Some(row(&[Process, Workdir, Submit]))
-    );
-    assert!(optional(&chain, COMPUTE).is_empty());
+    assert_eq!(grants_of(&chain, COMPUTE), Some(row(&[Process])));
+    assert_eq!(optional(&chain, COMPUTE), [Workdir, Screen]);
     assert_eq!(said(&chain), [(COMPUTE.to_owned(), vec![Process, Workdir])]);
 }
 
 fn preparing_less(chain: &MockChain) {
+    let less = BlobId::Sha256(code_that_states(chain, less()));
+    waits(COMPUTE, less, 10);
+}
+
+pub(super) fn waits(program: &str, code: BlobId, height: u64) {
     let entry = Entry {
-        program: COMPUTE.into(),
-        code: BlobId::Sha256(code_that_states(chain, less())),
+        program: program.into(),
+        code,
         params: Vec::new(),
     };
     let pending = Course {
-        height: 10,
+        height,
         source: None,
         asked: None,
         came: Came::Waits { after: Vec::new() },
@@ -460,7 +478,7 @@ fn a_change_from_a_newer_roster_does_not_hide_a_withdrawal_on_another_page() {
     kept(&chain, COMPUTE);
     enacted(&chain, &beside(COMPUTE, &[Http])).unwrap();
     heard(&chain, 10);
-    assert_eq!(optional(&chain, COMPUTE), [Http]);
+    assert_eq!(optional(&chain, COMPUTE), [Http, Workdir]);
 }
 
 fn without_section(chain: &MockChain) -> [u8; 32] {

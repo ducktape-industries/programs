@@ -2,14 +2,16 @@
 use crate::tables::{GRANTS, UNRUNNABLE};
 use ::program::{Error, QueryCtx, Range};
 use abi::open::Open;
+use halo_role::given::{beyond, is_nothing};
 
 use crate::older::{OWNERS_SLOTS, answered_by_name};
 use crate::place::{answers, ruled};
 use crate::placements::{
-    accepts, cut_page, grants, missing, node, owner_grants, page_size, placed_at, rostered,
-    told_lacks,
+    accepts, cut_page, grants, missing, node, page_size, placed_at, rostered, told_lacks,
 };
-use crate::{Capability, Does, Grants, Later, Node, PlacementId, Stands, may, over_a_computer};
+use crate::{
+    Capability, Does, Given, Grants, Later, Node, PlacementId, Stands, gave, named_by_place,
+};
 
 type Page = (Vec<Open<Does>>, Option<String>);
 
@@ -49,7 +51,6 @@ pub(crate) fn does_there(
 struct Machine {
     node: Node,
     can: Vec<Capability>,
-    allowed: Vec<Capability>,
     told: Vec<(Capability, String)>,
 }
 
@@ -60,7 +61,6 @@ impl Machine {
         };
         Ok(Some(Machine {
             can: accepts(ctx, key)?,
-            allowed: owner_grants(ctx, key)?,
             told: told_lacks(ctx, key)?,
             node,
         }))
@@ -91,22 +91,38 @@ impl Machine {
             let does_all_of_it = self.can.contains(grant) && why.is_none();
             (!does_all_of_it).then_some((*grant, why))
         });
-        let may = may::may(ctx, key, &program)?;
-        let could = may::asked_for(ctx, &program, &row.grants)?;
-        let kept_back = (row.grants.iter().copied()).filter(|grant| {
-            let said = !over_a_computer(*grant) || may.contains(grant);
-            !(said && self.allowed.contains(grant))
-        });
+        let given = gave::given(ctx, key, &program)?;
+        let lets = gave::lets(ctx, key, &program)?;
+        let kept_back =
+            (row.grants.iter().copied()).filter(|need| !given.has(*need) || !lets.contains(need));
+        let gives = gave::proposed(ctx, key, &program)?;
+        let by_name = |powers: &[Capability]| -> Vec<Capability> {
+            let named = powers.iter().copied();
+            named.filter(|power| named_by_place(*power)).collect()
+        };
+        let asks = missing(&gave::asked_for(ctx, &program)?, &given.powers);
+        let kept_back = by_name(&kept_back.collect::<Vec<_>>());
+        let is_noted = gave::is_noted(ctx)?;
+        let needs = Given {
+            powers: row.grants.clone(),
+            targets: row.targets.clone(),
+            ..Given::default()
+        };
+        let lacks_a_part = is_noted && !is_nothing(&beyond(&given, &needs));
+        let whole = |given: &Given| Later(is_noted.then(|| Open::of(given)));
         Ok(Some(Open::of(&Does {
             for_owners: true,
             lacks: lacks.collect(),
-            kept_back: kept_back.collect(),
+            is_kept_back: Later(lacks_a_part || !kept_back.is_empty()),
+            kept_back,
             stands,
-            placing: Later(may::placing(ctx, key, &program)?),
+            placing: Later(by_name(&gives.powers)),
             listed: Later(listed),
+            asks: Later(by_name(&asks)),
+            may: Later(by_name(&given.powers)),
+            gives: whole(&gives),
+            given: whole(&given),
             program,
-            asks: Later(missing(&could, &may)),
-            may: Later(may),
         })))
     }
 

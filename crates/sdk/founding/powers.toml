@@ -1,19 +1,65 @@
-# What the code of each program here asks to do on somebody's computer (core's `Capability`). `submit` and
-# `lane` are left out: they speak to the network and run and read nothing there. A person says yes to a
-# program and a power, both by name, before a line gains one: a yes to a feature, or to an update, is not
-# that. So no tool writes this file.
-"ducktape-industries/acp" = ["command"]
-"ducktape-industries/compute" = ["process"]
-"ducktape-industries/connect" = ["http", "secrets"]
-"ducktape-industries/crashes" = ["workdir"]
-"ducktape-industries/egress" = ["http"]
-"ducktape-industries/files" = ["secrets"]
-"ducktape-industries/metrics" = ["counts"]
-"ducktape-industries/model" = ["http", "loopback", "secrets"]
-"ducktape-industries/push" = ["secrets"]
-"ducktape-industries/secrets" = ["secrets"]
-"ducktape-industries/speech" = ["http", "secrets"]
-"ducktape-industries/storage-bucket" = ["http", "secrets"]
-"ducktape-industries/storage-folder" = ["secrets", "workdir"]
-"ducktape-industries/transcripts" = ["process"]
-"ducktape-industries/workspace" = ["shell", "workdir"]
+# What the code of each program here asks to do on somebody's computer: the powers it names (core's
+# `Capability`), and the programs it writes to in that computer's name (`targets`). A person says yes to a
+# program and a power or a target, both by name, before a line gains one: a yes to a feature, or to an
+# update, is not that. So no tool writes this file.
+["ducktape-industries/acp"]
+powers = ["command", "submit"]
+
+["ducktape-industries/compute"]
+powers = ["process", "submit", "upload"]
+targets = ["blobs"]
+
+["ducktape-industries/connect"]
+powers = ["http", "lane", "secrets", "submit"]
+
+["ducktape-industries/crashes"]
+powers = ["lane", "submit", "workdir"]
+
+["ducktape-industries/egress"]
+powers = ["http", "submit"]
+
+["ducktape-industries/email"]
+powers = ["lane", "submit", "upload"]
+targets = ["blobs"]
+
+["ducktape-industries/files"]
+powers = ["lane", "secrets", "submit"]
+targets = ["identity"]
+
+["ducktape-industries/forge-sync"]
+powers = ["submit", "upload"]
+targets = ["blobs"]
+
+["ducktape-industries/metrics"]
+powers = ["counts", "submit"]
+
+["ducktape-industries/model"]
+powers = ["http", "lane", "loopback", "secrets", "submit", "upload"]
+
+["ducktape-industries/push"]
+powers = ["secrets", "submit"]
+targets = ["blobs"]
+
+["ducktape-industries/secrets"]
+powers = ["secrets", "submit"]
+
+["ducktape-industries/speech"]
+powers = ["http", "secrets", "submit"]
+
+["ducktape-industries/storage-bucket"]
+powers = ["http", "lane", "secrets", "submit"]
+
+["ducktape-industries/storage-folder"]
+powers = ["lane", "secrets", "submit", "workdir"]
+
+["ducktape-industries/transcripts"]
+powers = ["process", "submit", "upload"]
+targets = ["blobs"]
+
+["ducktape-industries/workspace"]
+powers = ["shell", "submit", "upload", "workdir"]
+targets = ["blobs"]
+
+[crosspond]
+powers = ["abroad", "lane", "submit", "upload"]
+targets = ["blobs"]

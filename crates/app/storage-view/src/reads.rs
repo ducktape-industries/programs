@@ -3,7 +3,7 @@
 use blobs_contract::storage::{Storage, Storages};
 use blobs_contract::{Contract as Blobs, Query as Asked, Reply as Told};
 use futures::future::{join_all, try_join_all};
-use halo_role::{Capability, Computer, Permitted, Which, ask, over_a_computer, unheld};
+use halo_role::{Computer, Which, ask};
 use identity_role::Reference;
 use storage_words::{Form, Place, Query, Reply};
 use validators_role::Voter;
@@ -116,10 +116,8 @@ async fn mine(host: &Host, reader: Option<u64>, voters: &[Voter]) -> Result<Vec<
         same.count() > 1
     };
     let mine = computers.into_iter().zip(&names).map(|(computer, name)| {
-        let Computer { key, beside, .. } = computer;
         let own = Own {
-            key,
-            beside,
+            computer,
             name: name.clone().filter(|name| !is_shared(name)),
             validates: false,
         };
@@ -129,22 +127,8 @@ async fn mine(host: &Host, reader: Option<u64>, voters: &[Voter]) -> Result<Vec<
     Ok(mine.collect())
 }
 
-/// What an `Op::Place` has to name for a program to do there all it may; none where it does.
-fn placing(there: Permitted) -> Option<Vec<Capability>> {
-    let Permitted {
-        grants,
-        optional,
-        does,
-        placed,
-    } = there;
-    let may = grants.grants.into_iter().chain(optional);
-    let powers = may.filter(|power| over_a_computer(*power)).collect();
-    let beside = unheld(&does, powers);
-    let is_whole = placed & beside.is_empty();
-    (!is_whole).then(|| [does, beside].concat())
-}
-
-async fn there(host: &Host, program: &str, key: Vec<u8>) -> Result<There, Error> {
+async fn there(host: &Host, program: &str, computer: &Computer) -> Result<There, Error> {
+    let key = computer.key.clone();
     let asked = ask::Permits {
         programs: vec![program.to_owned()],
         node: Some(key.clone()),
@@ -156,7 +140,7 @@ async fn there(host: &Host, program: &str, key: Vec<u8>) -> Result<There, Error>
         key,
         place,
         runs: permitted.placed,
-        placing: placing(permitted),
+        placing: computers_view::asking(&permitted, computer, program, permitted.may()),
     })
 }
 
@@ -168,7 +152,7 @@ async fn kind(host: &Host, program: &str, mine: &[Own]) -> Result<Option<Kind>, 
         return Ok(None);
     };
     let code = schedule_view::code_id(&live.code);
-    let each = mine.iter().map(|own| there(host, program, own.key.clone()));
+    let each = mine.iter().map(|own| there(host, program, &own.computer));
     let row = computers_view::row(host, program, &code);
     let (row, there) = futures::try_join!(row, try_join_all(each))?;
     Ok(Some(Kind {

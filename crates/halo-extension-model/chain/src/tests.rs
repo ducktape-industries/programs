@@ -114,15 +114,15 @@ fn seated(chain: &mut MockChain) {
     chain.seat::<model_adapter_openai::ModelAdapterOpenai>(model_adapter_openai::PROGRAM);
     let roster = chain.seat::<Programs>(programs::PROGRAM);
     validators_role::mock::Network::of([]).sits_in(&roster);
-    chain
-        .init(halo::PROGRAM, &halo::Genesis::default())
-        .unwrap();
 }
 
 fn founded_with(chain: &MockChain, others: &[&str]) {
+    holding(chain, others);
+    chain
+        .init(halo::PROGRAM, &halo::Genesis::default())
+        .unwrap();
     let owner = user(chain, OWNER_KEY, "Owner");
     let other = user(chain, OTHER_KEY, "Other");
-    holding(chain, others);
     let nodes = [
         (NODE, owner, OWNER_KEY),
         (OTHER, owner, OWNER_KEY),
@@ -190,6 +190,7 @@ fn holding(chain: &MockChain, others: &[&str]) {
     let mut programs = vec![entry(PROGRAM)];
     let always = [
         "valset",
+        halo::PROGRAM,
         model_adapter_anthropic::PROGRAM,
         model_adapter_google::PROGRAM,
         model_adapter_openai::PROGRAM,
@@ -565,9 +566,9 @@ fn any_account_adds_under_its_bases_provider_and_moves_or_removes_only_its_own()
     halo::mock::joins(&chain, &unplaced, other, OTHER_KEY);
     let idle = add_as(&chain, OTHER_KEY, unplaced, "y", BASE).unwrap_err();
     assert_eq!(idle.code, code::WRONG_STATE);
-    let node = abi::hex(&unplaced);
     let nobody = halo::Callers::Named(Vec::new());
-    let keyed = halo::placing(&node, PROGRAM, &[Grant::Http, Grant::Secrets], &nobody);
+    let keyed =
+        halo::mock::written_out(&unplaced, PROGRAM, &[Grant::Http, Grant::Secrets], &nobody);
     assert!(idle.message.contains(&keyed), "{idle}");
     let inside = Op::Join {
         provider: "llamacpp".into(),
@@ -582,7 +583,7 @@ fn any_account_adds_under_its_bases_provider_and_moves_or_removes_only_its_own()
     let idle = chain.submit(by_its_owner, PROGRAM, &inside).unwrap_err();
     assert_eq!(idle.code, code::WRONG_STATE);
     let all = [Grant::Http, Grant::Secrets, Grant::Loopback];
-    let near = halo::placing(&node, PROGRAM, &all, &nobody);
+    let near = halo::mock::written_out(&unplaced, PROGRAM, &all, &nobody);
     assert!(idle.message.contains(&near), "{idle}");
     remove_as(&chain, OTHER_KEY, "openai", "far").unwrap();
     remove_as(&chain, OTHER_KEY, "anthropic", "mine").unwrap();
@@ -628,7 +629,7 @@ fn an_account_is_held_and_called_only_where_its_computer_lets_model_do_what_it_n
         let refused = add_as(&chain, OWNER_KEY, node, "c", BASE).unwrap_err();
         assert_eq!(refused.code, code::WRONG_STATE);
         let nobody = halo::Callers::Named(Vec::new());
-        let mends = halo::placing(&abi::hex(&node), PROGRAM, &[does, power], &nobody);
+        let mends = halo::mock::written_out(&node, PROGRAM, &[does, power], &nobody);
         assert!(refused.message.contains(says), "{refused}");
         assert!(refused.message.contains(&mends), "{refused}");
         serves(&chain, &node);

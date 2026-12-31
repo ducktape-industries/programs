@@ -242,7 +242,7 @@ fn whose(view: &Storages, on: On, kept: &Kept, cx: &mut Context<Storages>) -> Ve
 /// What the press lets the storage's program do on the reader's computer, which their app asks them first.
 fn asks_its_owner(view: &Storages, on: On) -> Option<AnyElement> {
     let target = view.target()?;
-    let asks = design::powers(target.placing()?);
+    let asks = design::powers(&target.placing()?.gives);
     let says = match asks.is_empty() {
         true => say!(it_runs_on_your_node).to_owned(),
         false => say!(running_it_there_lets_it, asks),

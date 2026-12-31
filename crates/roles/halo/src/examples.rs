@@ -1,7 +1,7 @@
 //! A working value of each op and query, as its description shows it.
 use crate::{
-    Call, Callers, Capability, Class, Command, Grants, LogLines, Op, Open, Query, Share, Which,
-    node_label,
+    Call, Callers, Capability, Class, Command, Given, Grants, LogLines, Op, Open, Opened, Query,
+    Share, Which, node_label,
 };
 
 const COMPUTE: &str = "ducktape-industries/compute";
@@ -81,6 +81,24 @@ pub fn place() -> Op {
         node: node_key(),
         program: "ducktape-industries/workspace".into(),
         does: vec![Capability::Shell, Capability::Workdir],
+        callers: Callers::Named(vec![17, 21]),
+    }
+}
+
+pub fn place_within() -> Op {
+    let gives = Given {
+        powers: vec![Capability::Process, Capability::Submit, Capability::Upload],
+        targets: vec!["blobs".into()],
+        folders: vec![Opened {
+            path: "/home/ada/toolchains".into(),
+            writable: false,
+        }],
+        servers: Open::default(),
+    };
+    Op::PlaceWithin {
+        node: node_key(),
+        program: COMPUTE.into(),
+        gives: Open::of(&gives),
         callers: Callers::Named(vec![17, 21]),
     }
 }

@@ -3,6 +3,10 @@
     "account {number}",
     "계정 {number}"
   ],
+  "act_in_apps_as_it": [
+    "act in {apps} as that computer",
+    "해당 컴퓨터 명의로 {apps}에서 작업"
+  ],
   "agent": [
     "Agent",
     "에이전트"
@@ -15,9 +19,25 @@
     "Anyone who has the link can look this up there.",
     "링크가 있는 사람은 누구나 이 정보를 조회할 수 있습니다."
   ],
+  "change_every_folder_there": [
+    "change what is in every folder there",
+    "거기 있는 모든 폴더의 내용 변경"
+  ],
+  "change_what_is_in_folder": [
+    "change what is in {folder}",
+    "{folder} 폴더의 내용 변경"
+  ],
   "computer": [
     "Computer",
     "컴퓨터"
+  ],
+  "connect_outside_the_network": [
+    "connect to computers outside this network and show them its internet address",
+    "네트워크 밖의 컴퓨터에 연결하고 인터넷 주소 공개"
+  ],
+  "connect_with_other_computers": [
+    "connect with other computers",
+    "다른 컴퓨터와 서로 연결"
   ],
   "do_what_has_no_name_yet": [
     "do something this app has no name for yet",
@@ -67,6 +87,18 @@
     "While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this network runs on. That includes links made before.",
     "사용 중에는 페이지나 파일의 공개 링크를 여는 사람에게 이 네트워크를 실행하는 컴퓨터의 인터넷 주소가 공개됩니다. 기존 링크도 마찬가지입니다."
   ],
+  "put_files_on_the_network": [
+    "put files from there on this network for everyone in it to read",
+    "거기 있는 파일을 네트워크의 모두가 읽을 수 있게 올리기"
+  ],
+  "read_every_folder_there": [
+    "read every folder there",
+    "거기 있는 모든 폴더 읽기"
+  ],
+  "read_what_is_in_folder": [
+    "read what is in {folder}",
+    "{folder} 폴더의 내용 읽기"
+  ],
   "resource": [
     "Resource",
     "리소스"
@@ -82,6 +114,10 @@
   "run_commands_in_a_sandbox": [
     "run commands in a sandbox",
     "격리된 공간에서 명령 실행"
+  ],
+  "run_commands_in_your_folders": [
+    "run commands that open only the folders you choose",
+    "내가 고른 폴더만 여는 명령 실행"
   ],
   "see_what_other_apps_ask_there": [
     "see what the other apps there ask of that computer, and how often",
@@ -107,13 +143,13 @@
     "system",
     "시스템"
   ],
-  "take_connections_there": [
-    "take connections from other computers",
-    "다른 컴퓨터의 연결 받기"
-  ],
   "talk_to_apps_that_run_there": [
     "talk to apps that run there",
     "거기서 실행 중인 앱과 통신"
+  ],
+  "talk_to_servers_there": [
+    "talk to {servers} there",
+    "거기서 {servers} 서버와 통신"
   ],
   "use_the_internet": [
     "use the internet",

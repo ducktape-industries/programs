@@ -103,6 +103,7 @@ fn founded(placed_on: &[[u8; 32]]) -> MockChain {
     validators_role::mock::Network::of([]).sits_in(&roster);
     chain.seat_awaiting::<Transcripts>(PROGRAM);
     chain.seat_awaiting::<Asker>(ASKER);
+    with_params(&chain, Vec::new());
     chain
         .init(halo::PROGRAM, &halo::Genesis::default())
         .unwrap();
@@ -118,7 +119,6 @@ fn founded(placed_on: &[[u8; 32]]) -> MockChain {
     };
     let register = abi::kernel::Ask::Identity(register);
     chain.kernel(identity::PROGRAM, register).unwrap();
-    with_params(&chain, Vec::new());
     halo::mock::needs(&chain, PROGRAM, &[]);
     for node in [NODE, SPARE] {
         halo::mock::joins(&chain, &node, owner, OWNER_KEY);
@@ -145,7 +145,11 @@ fn with_params(chain: &MockChain, params: Vec<u8>) {
         params,
     };
     let genesis = programs::Genesis {
-        programs: vec![entry(PROGRAM, params), entry("valset", Vec::new())],
+        programs: vec![
+            entry(PROGRAM, params),
+            entry("valset", Vec::new()),
+            entry(halo::PROGRAM, Vec::new()),
+        ],
         blobs: Vec::new(),
         hooks: Vec::new(),
         roles: ::program::Roles::default(),

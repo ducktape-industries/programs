@@ -146,6 +146,7 @@ impl Program for Yard {
     const TABLES: &'static [program::schema::Table] = rows::TABLES;
     const IMPLEMENTS: Option<Implements> = Some(program::implements!(Yard: followed_trait));
     const LEAVES_OUT: &'static [LeftOut] = &[
+        LeftOut::of::<halo_role::Contract>("giving"),
         LeftOut::of::<halo_role::Contract>("leaving"),
         LeftOut::of::<halo_role::Contract>("beside"),
         LeftOut::of::<halo_role::Contract>("lacking"),

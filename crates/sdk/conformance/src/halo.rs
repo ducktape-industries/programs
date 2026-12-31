@@ -7,13 +7,14 @@ use std::marker::PhantomData;
 
 use abi::carrier::halo::{Act, Answer, Held, Read};
 use abi::carrier::{Runs, WentBack};
+use abi::given::{Given, GivenTo};
 use abi::open::{Later, Open};
 use abi::role::halo::{Approved, ApprovedPlace};
 use abi::{AccountNumber, BlobId, carrier, role};
 use halo_role::{
     ApprovedCommand, Call, Callers, Capability, Class, Command, Computer, Coordinators, Grants,
-    Lane, Node, Op, Permitted, Placed, PlacementId, Query, Removed, Reply, Slot, Which, Working,
-    node_label,
+    Lane, Node, Op, Opened, Permitted, Placed, PlacementId, Query, Removed, Reply, Slot, Which,
+    Working, node_label,
 };
 use identity_role::mock::{Profiles as _, answer_identity};
 use identity_role::{Category, Kind, Profile, Standing};
@@ -51,6 +52,9 @@ pub fn run<F: Fixture>(fixture: &F) {
     if has::<halo_role::Contract, F::Program>("reaching") {
         a_command_reaches_the_one_place_its_person_signed(fixture);
     }
+    if has::<halo_role::Contract, F::Program>("giving") {
+        an_owner_gives_a_program_each_part_of_what_it_does_there(fixture);
+    }
     a_computer_taken_out_leaves_nothing_and_whoever_ran_there_hears_of_it(fixture);
     the_rows_a_halo_proves_are_what_the_role_answers(fixture);
     whoever_follows_an_answer_hears_it_change(fixture);
@@ -81,6 +85,7 @@ const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> = Map::new(role::halo::OWNER_G
 const APPROVED: Map<(Vec<u8>, String, String), Approved> = Map::new(role::halo::APPROVED);
 const APPROVED_PLACES: Map<(Vec<u8>, String, String), Open<ApprovedPlace>> =
     Map::new(role::halo::APPROVED_PLACES);
+const GIVEN: Map<(Vec<u8>, String), Open<GivenTo>> = Map::new(role::halo::GIVEN);
 
 fn key(n: u8) -> Vec<u8> {
     vec![n; 32]
@@ -127,6 +132,15 @@ fn place(node: u8, does: &[Capability], callers: &[u8]) -> Op {
         program: WORKS.into(),
         does: does.to_vec(),
         callers: Callers::Named(callers.collect()),
+    }
+}
+
+fn place_within(node: u8, gives: &Given) -> Op {
+    Op::PlaceWithin {
+        node: key(node),
+        program: WORKS.into(),
+        gives: Open::of(gives),
+        callers: Callers::Named(Vec::new()),
     }
 }
 
@@ -579,17 +593,7 @@ pub fn a_computer_is_whose_it_asked_once_they_say_so<F: Fixture>(fixture: &F) {
         panic!("halo: a node reads whose a computer is");
     };
     assert_eq!(told.owner, Some(ADA.into()));
-    let tells = Open::of(&Runs {
-        commit: Some(CODE),
-        core: None,
-        protocol: 1,
-        leaves: Later(None),
-        went_back: Later(None::<WentBack>),
-        starts_again: Later(true),
-        caught_up: Later(None),
-        keeps_logs: Later(false),
-        in_app: Later(false),
-    });
+    let tells = Open::of(&runs(false));
     network.signs(SHED, Act::Runs(tells.clone()));
     let runs = network.computer(SHED).and_then(|listed| listed.runs);
     assert_eq!(
@@ -666,6 +670,7 @@ pub fn the_vote_alone_lets_a_program_do_more_and_takes_nothing_from_it<F: Fixtur
         optional: vec![Capability::Screen],
         does: Vec::new(),
         placed: false,
+        given: Later(None),
     };
     assert_eq!(
         network.permits(&[IDLE, WORKS], None),
@@ -858,6 +863,22 @@ pub fn a_slot_its_computer_gives_up_ends_with_all_the_owner_let_it_do<F: Fixture
     assert_eq!(computer.owner, Some(ADA.into()));
 }
 
+/// What a computer says of what it runs, and whether it holds each program to its own row.
+fn runs(reads_given: bool) -> Runs {
+    Runs {
+        commit: Some(CODE),
+        core: None,
+        protocol: 1,
+        leaves: Later(None),
+        went_back: Later(None::<WentBack>),
+        starts_again: Later(true),
+        caught_up: Later(None),
+        keeps_logs: Later(false),
+        in_app: Later(false),
+        reads_given: Later(reads_given),
+    }
+}
+
 fn describe(accepts: &[Capability]) -> Act {
     Act::Describe {
         accepts: accepts.to_vec(),
@@ -1012,6 +1033,84 @@ pub fn a_command_reaches_the_one_place_its_person_signed<F: Fixture>(fixture: &F
         None,
         "halo: a place ends with the slot of its program"
     );
+}
+
+/// An owner gives a program its powers, the other programs it writes to as that computer and the folders it
+/// opens, and the computer reads them in the row core names. It is refused where a part of what the program
+/// would do is left out, and a vote that adds a part waits until they gave it.
+pub fn an_owner_gives_a_program_each_part_of_what_it_does_there<F: Fixture>(fixture: &F) {
+    let network = Network::founded(fixture);
+    let needs = |grants: &[Capability], target: &str| Op::Permit {
+        program: WORKS.into(),
+        add: Grants {
+            grants: grants.to_vec(),
+            targets: vec![target.into()],
+        },
+        optional: Vec::new(),
+    };
+    network.does(the_vote(), &needs(&NEEDS, "blobs"));
+    network.owned(SHED, ADA);
+    network.signs(SHED, Act::Runs(Open::of(&runs(true))));
+    let there = || {
+        let gives = network.stands(SHED).gives();
+        gives.expect("halo: it says what an owner gives it there")
+    };
+    let takes = there();
+    assert!(NEEDS.iter().all(|need| takes.has(*need)), "halo: {takes:?}");
+    assert_eq!(takes.targets, ["blobs"]);
+
+    let unsigned = Given {
+        powers: NEEDS.to_vec(),
+        ..Given::default()
+    };
+    let untold = network.sends(by(ADA), &place_within(SHED, &unsigned));
+    let said = untold.expect_err("halo: its owner has not let it write to blobs");
+    let names_it = said.message.contains("blobs") && said.message.contains(&abi::hex(&key(SHED)));
+    assert!(
+        names_it,
+        "halo: the refusal says what is left out: {said:?}"
+    );
+    let builds = Given {
+        folders: vec![Opened {
+            path: "/srv/builds".into(),
+            writable: true,
+        }],
+        ..takes
+    };
+    for who in [by(BEN), by(ADAS_AGENT), the_vote()] {
+        network.refuses(who, &place_within(SHED, &builds), code::UNAUTHORIZED);
+    }
+    let slot = network.puts(by(ADA), &place_within(SHED, &builds)).slot;
+    assert_eq!(there(), builds);
+    let named = (key(SHED), WORKS.to_owned());
+    let row = || {
+        let row = GIVEN.get(&network.rows(), &named);
+        let row = row.expect("halo: the row reads as core's");
+        row.map(|row| row.read().expect("halo: the row reads as core's"))
+    };
+    let kept = |given: &Given| GivenTo {
+        slot,
+        given: Open::of(given),
+    };
+    assert_eq!(row(), Some(kept(&builds)));
+
+    let more = needs(&[], "scheduler");
+    let refused = network.sends(the_vote(), &more);
+    let said = refused.expect_err("halo: its owner has not let it write there");
+    assert!(said.message.contains("scheduler"), "halo: {said:?}");
+    let scheduler = Given {
+        targets: vec!["scheduler".into()],
+        ..Given::default()
+    };
+    network.does(by(ADA), &place_within(SHED, &scheduler));
+    network.does(the_vote(), &more);
+    let both = Given {
+        targets: vec!["blobs".into(), "scheduler".into()],
+        ..builds
+    };
+    assert_eq!((there(), row()), (both.clone(), Some(kept(&both))));
+    network.signs(SHED, Act::Unplace { id: slot });
+    assert_eq!(row(), None, "halo: it ends with the slot");
 }
 
 /// `TakeOut` is its owner's, its own key's or the vote's. Of that computer nothing is left, the validators'

@@ -286,7 +286,7 @@ fn none_approved(
         None => "a coding agent",
     };
     Ok(Stands::Awaits(format!(
-        "{} has approved no command yet that starts {what} on a computer that runs {own}. Its SetUp answers the line that installs it and the command to approve, and halo's Place has a computer run {own}",
+        "{} has approved no command yet that starts {what} on a computer that runs {own}. Its SetUp answers the line that installs it and the command to approve, and halo's PlaceWithin has a computer run {own}",
         ctx.called(by)?
     )))
 }

@@ -16,8 +16,8 @@ use abi::role::halo::{Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, S
 use awaits_role::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use halo_role::{
-    Callers, Terms, Working, all_it_does, claimed_owner, letting_in, node_label, offering, placing,
-    signed_by_an_account_or_node,
+    Callers, Given, Terms, Working, claimed_owner, given, letting_in, node_label, offering,
+    placing, signed_by_an_account_or_node,
 };
 use scheduler_role::EntryId;
 use scheduler_role::Schedule as _;

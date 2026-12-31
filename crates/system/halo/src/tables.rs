@@ -2,6 +2,7 @@
 //! at the keys `abi::role::halo` names (docs/roles.md, "Rows read as they are stored"): whatever fills the
 //! role keeps those in these shapes. Every other row is halo's own to move.
 use abi::BlobId;
+use abi::given::GivenTo;
 use abi::open::Open;
 use abi::role::halo::{Approved, ApprovedPlace, Share};
 use store::{Item, Map, Set, Shrunk};
@@ -20,10 +21,15 @@ pub(crate) const GRANTS: Map<String, Grants> = Map::new(abi::role::halo::GRANTS)
 pub(crate) const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
 pub(crate) const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> =
     Map::new(abi::role::halo::OWNER_GRANTS);
+/// What a computer's owner gave each program placed there. A computer opens nothing to it that isn't here.
+pub(crate) const GIVEN: Map<(Vec<u8>, String), Open<GivenTo>> = Map::new(abi::role::halo::GIVEN);
+/// The code of this program that wrote a row there for each slot. While another runs, a computer reads
+/// `OWNER_GRANTS`.
+pub(crate) const GIVEN_BY_NAME: Item<BlobId> = Item::new(abi::role::halo::GIVEN_BY_NAME);
 /// Written once and for good, as each program that is to read what the others did on a computer has
 /// `Capability::Counts` by name. From then on a computer tells it to no other.
 pub(crate) const COUNTS_BY_NAME: Item<bool> = Item::new(abi::role::halo::COUNTS_BY_NAME);
-/// What each computer's owner lets each program do there: a program with no row may do nothing there.
+/// The powers of each such row by name, as halo kept them before there were any (`may`).
 pub(crate) const MAY: Map<(String, Vec<u8>), Vec<Capability>> = Map::new("may/");
 /// What a person approved each program to start on each computer, by the command's name. The computer reads
 /// it at each start and takes nothing of it from the program.

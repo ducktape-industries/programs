@@ -1,11 +1,12 @@
-//! What a computer's owner decides there, and nobody else: which programs run on it and with what powers
-//! (`Op::Place`, `Op::Unplace`), whom each answers (`Op::ChangeTerms`), and whether the whole computer is
-//! open to everyone in the network (`Op::OpenMachine`). Which slots get the work that names no computer is
-//! the network's: a slot's labels, and whether it is reserved for those who name one.
+//! What a computer's owner decides there, and nobody else: which programs run on it and what each may do
+//! (`Op::PlaceWithin`, `Op::Unplace`; `given` keeps it), whom each answers (`Op::ChangeTerms`), and whether
+//! the whole computer is open to everyone in the network (`Op::OpenMachine`). Which slots get the work that
+//! names no computer is the network's: a slot's labels, and whether it is reserved for those who name one.
 //!
 //! `TERMS` always holds whom a slot answers now, since every program that hands out work reads it there. On
 //! an open computer that is everyone, so the owner's own list waits in `LISTED` until it is open no longer.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, wrong_state};
+use halo_role::given::with;
 use identity_role::{AccountNumber, RequireAccount as _, in_person_or_agreed};
 use store::{Map, Set};
 
@@ -14,8 +15,8 @@ use crate::placements::{
     remove, runs_there, seat, seated, stands, tell, unplaced, voted,
 };
 use crate::{
-    Callers, Capability, Node, Placed, PlacementId, Slot, TERMS, Terms, folders, logs, may,
-    node_label, older, open_slots,
+    Callers, Capability, Given, Node, Open, Placed, PlacementId, Slot, TERMS, Terms, folders, gave,
+    logs, node_label, older, open_slots,
 };
 
 /// The computers whose owner opened them to everyone in the network.
@@ -23,6 +24,7 @@ pub(crate) const OPEN: Set<Vec<u8>> = Set::new("open-to-everyone/");
 /// The owner's list of each slot on an open computer, but for one that answers everyone by itself.
 pub(crate) const LISTED: Map<PlacementId, Vec<AccountNumber>> = Map::new("listed/");
 
+/// By its powers' names alone, which brings along all that no name says.
 pub(crate) fn place(
     ctx: &ExecCtx,
     node: Vec<u8>,
@@ -30,16 +32,46 @@ pub(crate) fn place(
     does: Vec<Capability>,
     callers: Callers,
 ) -> Result<(), Error> {
-    let listed = owned_by_sender(ctx, &node)?;
+    let listed = may_place(ctx, &node, &program, &callers)?;
+    let gives = gave::brought_along(ctx, &program, does.clone())?;
+    puts(ctx, listed, program, gives, &does, callers)
+}
+
+pub(crate) fn place_within(
+    ctx: &ExecCtx,
+    node: Vec<u8>,
+    program: String,
+    gives: &Open<Given>,
+    callers: Callers,
+) -> Result<(), Error> {
+    let listed = may_place(ctx, &node, &program, &callers)?;
+    let gives = gave::asked_by_its_owner(ctx, &node, &program, gives, &callers)?;
+    let does = gives.powers.clone();
+    puts(ctx, listed, program, gives, &does, callers)
+}
+
+/// Whether the sender puts `program` there for `callers` now.
+fn may_place(ctx: &ExecCtx, node: &[u8], program: &str, callers: &Callers) -> Result<Node, Error> {
+    let listed = owned_by_sender(ctx, node)?;
     in_person_or_agreed(ctx)?;
-    may::settled(ctx)?;
-    admitted(ctx, &program)?;
-    if let Callers::Named(named) = &callers {
+    gave::settled(ctx)?;
+    admitted(ctx, program)?;
+    if let Callers::Named(named) = callers {
         exist(ctx, named)?;
     }
-    may::adds(ctx, &node, &program, &does)?;
-    runs_there(ctx, &listed, &program)?;
-    may::said_yes_there(ctx, &listed)?;
+    Ok(listed)
+}
+
+/// The program has there what it had and what `gives` adds, and answers `callers` besides whoever it did.
+fn puts(
+    ctx: &ExecCtx,
+    listed: Node,
+    program: String,
+    gives: Given,
+    named: &[Capability],
+    callers: Callers,
+) -> Result<(), Error> {
+    let node = listed.key.clone();
     let held = held_id(ctx, &node, &program)?;
     let ruled = match held {
         Some(id) => ruled_whole(ctx, id)?,
@@ -49,9 +81,10 @@ pub(crate) fn place(
         Callers::Everyone => None,
         Callers::Named(named) => Some([list, named].concat()),
     });
-    let waits_for_vote = may::unasked(ctx, &program, &does)?;
     let ruled = Terms { callers, ..ruled };
-    let slot = stands_with(ctx, &listed, program.clone(), held, ruled)?;
+    let now = with(gave::given(ctx, &node, &program)?, &gives);
+    let waits_for_vote = gave::unasked(ctx, &program, named)?;
+    let slot = stands_with(ctx, &listed, program.clone(), held, ruled, now)?;
     logs::keeps(ctx, node, program)?;
     let placed = Placed {
         slot,
@@ -70,14 +103,16 @@ pub(crate) fn for_its_owner(ctx: &ExecCtx, node: &[u8]) -> Result<Terms, Error> 
     })
 }
 
-/// The program stands on its owner's computer as the owner now rules it: in the slot it held, or in a new
-/// one.
+/// The program stands on its owner's computer as the owner now rules it and with all they gave it: in the
+/// slot it held, or in a new one. What it is given is the slot's, so the slot is there first, and a refusal
+/// undoes both.
 pub(crate) fn stands_with(
     ctx: &ExecCtx,
     listed: &Node,
     program: String,
     held: Option<PlacementId>,
     ruled: Terms,
+    now: Given,
 ) -> Result<PlacementId, Error> {
     let by = ctx.sender_account()?;
     let stood = match held {
@@ -97,6 +132,9 @@ pub(crate) fn stands_with(
         },
     };
     seat(ctx, &slot);
+    gave::say(ctx, &slot.node, &slot.program, now)?;
+    runs_there(ctx, listed, &slot.program)?;
+    gave::said_yes_there(ctx, listed)?;
     match is_new {
         true => write(ctx, &slot.node, slot.id, &slot.program, ruled)?,
         false => rule(ctx, &slot.node, slot.id, &slot.program, ruled)?,
@@ -136,7 +174,7 @@ pub(crate) fn send_work(
 ) -> Result<(), Error> {
     let Some(id) = held_id(ctx, &node, &program)? else {
         return Err(wrong_state(format!(
-            "{program} is not on computer {}: its owner puts it there first, with Place",
+            "{program} is not on computer {}: its owner puts it there first, with PlaceWithin",
             abi::hex(&node)
         )));
     };
@@ -295,7 +333,7 @@ pub(crate) fn has_a_shell(
     account: AccountNumber,
 ) -> Result<bool, Error> {
     for (_, slot) in SLOTS.scan(ctx, SLOTS.prefix_of(node))? {
-        if !may::may(ctx, node, &slot.program)?.contains(&Capability::Shell) {
+        if !gave::given(ctx, node, &slot.program)?.has(Capability::Shell) {
             continue;
         }
         let named = ruled(ctx, slot.id)?.callers.unwrap_or_default();

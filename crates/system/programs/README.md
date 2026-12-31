@@ -1214,9 +1214,10 @@ a section of its own, `ducktape.asks` (`program::asks`), so a view lists nothing
 **What a program cannot run without is its `Program::REQUIRES`**
 (`crates/sdk/program/src/requires.rs`), what it needs of a network at its first block: the roles and
 the programs it cannot run without, by id only a program it calls by that id, and for node code
-the grants, reachable programs and optional grants halo's row holds. Every grant but `submit` and `lane` is
-a power over somebody's computer, and `crates/sdk/founding/powers.toml` lists which program here asks for which:
-a line gains one once a person has said yes to that program and that power, both by name, and
+the grants, reachable programs and optional grants halo's row holds. Each of them is something the program does on
+somebody's computer or in its name, which that computer's owner says yes to, and `crates/sdk/founding/powers.toml`
+lists which program here asks for which: a line gains one once a person has said yes to that program and that power
+or target, both by name, and
 `crates/sdk/founding/tests/powers.rs` holds the code to it. The part is
 `<program>.requires`, the `ducktape.requires` section, which names the program's `NAME` too, the id
 its view and its callers ask for. No list elsewhere

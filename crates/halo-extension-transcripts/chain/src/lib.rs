@@ -76,7 +76,7 @@ impl Program for Transcripts {
         halo: Some(Halo {
             grants: &[Capability::Process, Capability::Submit],
             targets: &["blobs"],
-            optional: &[],
+            optional: &[Capability::Upload],
         }),
     };
 

@@ -39,7 +39,7 @@ fn stands_with_them(ctx: &ExecCtx, program: &String) -> Result<(), Error> {
         OPTIONAL.put(ctx, program, &beside);
     }
     for (node, _) in slots_for(ctx, program)? {
-        may::adds(ctx, &node, program, &[Capability::Counts])?;
+        may::adds(ctx, &node, program, Capability::Counts)?;
     }
     Ok(())
 }

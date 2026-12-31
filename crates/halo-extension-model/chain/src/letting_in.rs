@@ -7,7 +7,6 @@ use ::program::{Ctx, Error, ExecCtx, QueryCtx, unauthorized};
 use abi::AccountNumber;
 use abi::role::halo::PlacementId;
 use approvals_trait::{Op as Asked, Target, ToSign, ask_to_sign};
-use halo_role as halo;
 use identity_role::{AsksAccount as _, CallsAccount as _};
 use store::Map;
 
@@ -39,7 +38,7 @@ pub(crate) async fn asked(ctx: &Ctx, yes: Yes) -> Result<Option<Error>, Error> {
         Err(refused) => {
             let place = place(ctx, &yes)?;
             let why = format!(
-                "Nobody could be asked for it: {}. What that owner sends to let it in is halo's Place, {place}",
+                "Nobody could be asked for it: {}. What that owner sends to let it in is halo's op {place}",
                 refused.message
             );
             Ok(Some(not_let_in(ctx, &yes, &why)?))
@@ -54,7 +53,7 @@ pub(crate) fn nobody_can_ask(ctx: &QueryCtx, yes: &Yes) -> Result<Option<Error>,
     }
     let owner = halo_queue::owner_of(ctx, &yes.node)?;
     let place = place(ctx, yes)?;
-    let ask = ctx.ask_account_to_sign(owner, &format!("halo's Place, {place}"))?;
+    let ask = ctx.ask_account_to_sign(owner, &format!("halo's op {place}"))?;
     Ok(Some(not_let_in(ctx, yes, &ask)?))
 }
 
@@ -64,7 +63,13 @@ fn asked_from(ctx: &QueryCtx, yes: &Yes) -> Result<Option<String>, Error> {
 }
 
 fn place(ctx: &QueryCtx, yes: &Yes) -> Result<String, Error> {
-    halo_queue::letting_in(ctx, &yes.node, &ctx.env().program, &[], yes.agent)
+    Ok(placing(ctx, yes)?.written())
+}
+
+fn placing(ctx: &QueryCtx, yes: &Yes) -> Result<halo_role::Op, Error> {
+    let agent = halo_queue::Callers::Named(vec![yes.agent]);
+    let nothing = halo_queue::Given::default();
+    halo_queue::placing(ctx, &yes.node, &ctx.env().program, &nothing, agent)
 }
 
 fn not_let_in(ctx: &QueryCtx, yes: &Yes, ask: &str) -> Result<Error, Error> {
@@ -77,17 +82,10 @@ fn not_let_in(ctx: &QueryCtx, yes: &Yes, ask: &str) -> Result<Error, Error> {
 }
 
 fn to_sign(ctx: &QueryCtx, yes: &Yes, from: String) -> Result<ToSign, Error> {
-    let program = ctx.env().program.clone();
-    let place = halo::Op::Place {
-        node: yes.node.clone(),
-        does: halo_queue::all_it_does(ctx, &yes.node, &program, &[])?,
-        program,
-        callers: halo::Callers::Named(vec![yes.agent]),
-    };
     Ok(ToSign {
         target: Target::Op {
             program: ctx.env().role(abi::role::HALO)?.clone(),
-            op: abi::encode(&place),
+            op: abi::encode(&placing(ctx, yes)?),
         },
         why: why(&ctx.called(yes.agent)?, &yes.node),
         signers: vec![halo_queue::owner_of(ctx, &yes.node)?],

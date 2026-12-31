@@ -2,7 +2,7 @@
 //! the account's key goes with it. An address may leave blank what is each customer's own, a name in braces,
 //! `https://{resource}.example.com/v1`, which letters, digits and hyphens fill, so that it leads to no other server.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 const SCHEMES: [(&str, u16); 2] = [("https://", 443), ("http://", 80)];
 
@@ -15,7 +15,8 @@ struct Server<'a> {
     scheme: &'static str,
     host: &'a str,
     is: Host,
-    port: Option<u16>,
+    port: u16,
+    usual: u16,
 }
 
 /// What a host is. None where it is none, or an IP address written as only some read it, like `127.1`,
@@ -67,7 +68,8 @@ fn server(address: &str) -> Option<Server<'_>> {
         scheme,
         host,
         is: read(host)?,
-        port: port.filter(|port| *port != usual),
+        port: port.unwrap_or(usual),
+        usual,
     })
 }
 
@@ -76,8 +78,10 @@ fn server(address: &str) -> Option<Server<'_>> {
 pub fn origin(address: &str) -> Option<String> {
     let server = server(address)?;
     let host = server.host.to_ascii_lowercase();
-    let port = server.port;
-    let port = port.map_or_else(String::new, |port| format!(":{port}"));
+    let port = match server.port == server.usual {
+        true => String::new(),
+        false => format!(":{}", server.port),
+    };
     Some(format!("{}{host}{port}", server.scheme))
 }
 
@@ -88,6 +92,17 @@ pub fn is_outside(address: &str) -> bool {
         Host::Named => true,
         Host::At(ip) => !ip.to_canonical().is_loopback(),
     })
+}
+
+/// The server inside a computer that an address is of, as that computer's owner names it to halo.
+pub fn inside(address: &str) -> Option<String> {
+    let server = server(address)?;
+    let Host::At(ip) = server.is else {
+        return None;
+    };
+    let ip = ip.to_canonical();
+    ip.is_loopback()
+        .then(|| SocketAddr::new(ip, server.port).to_string())
 }
 
 pub fn same_server(one: &str, other: &str) -> bool {
@@ -186,7 +201,9 @@ fn steps_elsewhere(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Grant, HOLDS_A_KEY, Kind, needs};
+    use crate::{Grant, HOLDS_A_KEY, Kind, takes};
+    use abi::open::Open;
+    use halo_queue::given::shows_whole;
 
     #[test]
     fn a_server_is_told_whatever_stands_after_it() {
@@ -322,11 +339,39 @@ mod tests {
     fn an_account_needs_the_way_to_its_server_and_a_place_for_what_it_holds() {
         let (outside, inside) = ("https://api.example.com", "http://127.0.0.1:9009");
         for kind in [Kind::Key, Kind::Grant] {
-            assert_eq!(needs(outside, kind), HOLDS_A_KEY);
-            assert_eq!(needs(inside, kind), [Grant::Loopback, Grant::Secrets]);
+            assert_eq!(takes(outside, kind).powers, HOLDS_A_KEY);
+            let powers = [Grant::Loopback, Grant::Secrets];
+            assert_eq!(takes(inside, kind).powers, powers);
         }
-        assert_eq!(needs(outside, Kind::None), [Grant::Http]);
-        assert_eq!(needs(inside, Kind::None), [Grant::Loopback]);
+        assert_eq!(takes(outside, Kind::None).powers, [Grant::Http]);
+        assert_eq!(takes(inside, Kind::None).powers, [Grant::Loopback]);
+    }
+
+    #[test]
+    fn a_server_inside_a_computer_is_named_as_its_owner_names_it() {
+        for (address, named) in [
+            ("http://127.0.0.1:9009/v1", "127.0.0.1:9009"),
+            ("http://127.8.8.8", "127.8.8.8:80"),
+            ("https://127.0.0.1/v1", "127.0.0.1:443"),
+            ("http://[::1]:8080", "[::1]:8080"),
+            ("http://[::ffff:127.0.0.1]:8080", "127.0.0.1:8080"),
+        ] {
+            assert_eq!(inside(address).as_deref(), Some(named), "{address}");
+            let calls = takes(address, Kind::None);
+            shows_whole(&calls).unwrap();
+            assert!(calls.calls(named.parse().unwrap()), "{address}");
+        }
+        for outside in [
+            "https://api.example.com/v1",
+            "https://203.0.113.7:8443",
+            "http://localhost:9009",
+        ] {
+            assert_eq!(inside(outside), None, "{outside}");
+        }
+        assert_eq!(
+            takes("https://api.example.com", Kind::Key).servers,
+            Open::default()
+        );
     }
 
     #[test]
@@ -347,6 +392,7 @@ mod tests {
             "http://[::ffff:127.0.0.1]:8080",
         ] {
             assert!(origin(inside).is_some() && !is_outside(inside), "{inside}");
+            assert!(super::inside(inside).is_some(), "{inside}");
         }
         for otherwise in [
             "http://127.1:9009",

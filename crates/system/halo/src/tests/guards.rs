@@ -3,10 +3,11 @@
 
 use ::program::{Error, MockChain, code};
 
+use super::given::powers;
 use super::may::{beside, owned, said};
 use super::slots::{OPERATOR, OPERATOR_KEY, nobody_new, owners_terms};
 use super::{STRANGER, as_key, enacted, key};
-use crate::{Callers, Capability, Command, LogSeen, Op, PROGRAM, Share, Terms, counts};
+use crate::{Callers, Capability, Command, LogSeen, Op, Open, PROGRAM, Share, Terms, counts};
 
 const NODE: u8 = 20;
 const FACE: u8 = 90;
@@ -31,6 +32,23 @@ fn place(callers: Callers) -> Op {
         program: COMPUTE.into(),
         does: BUILDS.to_vec(),
         callers,
+    }
+}
+
+fn place_within() -> Op {
+    Op::PlaceWithin {
+        node: key(NODE),
+        program: COMPUTE.into(),
+        gives: Open::of(&powers(&BUILDS)),
+        callers: nobody_new(),
+    }
+}
+
+fn take_back(program: &str, taken: &[Capability]) -> Op {
+    Op::TakeBack {
+        node: key(NODE),
+        program: program.into(),
+        takes: Open::of(&powers(taken)),
     }
 }
 
@@ -150,6 +168,7 @@ fn a_program_or_a_person_comes_onto_a_computer_by_its_owners_guard_alone() {
     let counted = [
         place(nobody_new()),
         place(Callers::Everyone),
+        place_within(),
         open(true),
         attach(true),
         change_terms(&[STRANGER], &[]),
@@ -204,6 +223,7 @@ fn whatever_takes_it_back_goes_by_any_key_of_theirs() {
         open(false),
         attach(false),
         limit,
+        take_back(COMPUTE, &BUILDS[1..]),
         allow(&[], &BUILDS),
         log_readers(&[], &[STRANGER]),
     ];

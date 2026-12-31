@@ -1,6 +1,7 @@
 //! The reader's own computers on screen: their rows in the list, the page of the line that adds one,
 //! and one computer's page with what it runs and whom that answers, what it asks in its place, and the
 //! one that asks to be the reader's.
+use halo_contract::given::is_nothing;
 use view::design::{Kind, Ladder, Tone};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, Toggled};
@@ -979,7 +980,9 @@ pub(super) fn switched(
         theme,
         toggle,
     );
-    let can = is_on.then(|| words::can(&does.may, &does.waits)).flatten();
+    let can = is_on
+        .then(|| words::can(&does.may(), &does.waits))
+        .flatten();
     let (about, can) = match called.says {
         Some(says) => (says, can),
         None => (can.unwrap_or_default(), None),
@@ -1023,7 +1026,7 @@ fn more(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Option<Div> {
-    let asks_nothing = !does.is_on() || does.asks.powers.is_empty();
+    let asks_nothing = !does.is_on() || is_nothing(&does.asks.gives);
     if asks_nothing {
         return None;
     }
@@ -1040,7 +1043,7 @@ fn more(
         .flex_1()
         .min_w_0()
         .text_type(ladder.secondary)
-        .child(words::asks_for_more(&does.asks.powers, does.is_kept_back));
+        .child(words::asks_for_more(&does.asks.gives, does.is_kept_back));
     let line = div().flex().items_center().gap(design::space::SM);
     Some(line.child(words).child(lets))
 }
@@ -1179,7 +1182,7 @@ fn who(
     cx: &mut Context<Nodes>,
 ) -> Div {
     let title = words::who_may(&does.title, &read.name(key));
-    let can = (!does.may.is_empty()).then(|| words::can_for_each(&does.may));
+    let can = words::can_for_each(&does.may());
     let everyone = moves(None, cx, |view, cx| view.tick_everyone(cx));
     let anyone = words::anyone_in(&network(view));
     let anyone = box_of(

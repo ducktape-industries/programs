@@ -49,7 +49,7 @@ beside the list: a block of a pane comes once the ones above it are answered.
 
 ### Your computers
 
-Above the members stand the reader's own computers (halo's `NodesOf`) and those that ask to be theirs
+Above the members stand the reader's own computers (halo's `Computers`) and those that ask to be theirs
 (`Asking`), with what stands on each (`src/hosting/computer.rs`). A row says the name the computer's account has, or the
 short form of its key while it has none, which one is this computer, and how many things run on it. It
 does not say whether the computer is reachable, since nothing on chain does. A computer set up anew
@@ -69,7 +69,7 @@ how far that is, with a press that asks again where no vote is open.
 
 Under that stands what it runs (`runs`): a switch for each program whose own code says that accounts ask it there
 (`Program::ON_A_COMPUTER`, `works_for`). Its title and its sentence come from there too, so this view names no
-program. On puts the program on the computer and off takes it off (halo's `Place`, `Unplace`): there is no yes
+program. On puts the program on the computer and off takes it off (halo's `PlaceWithin`, `Unplace`): there is no yes
 beside it, and what a program does there is on the card the app shows before the owner's key signs. Once on, a row
 says whom the program answers, its owner alone at first, and what it can do there. Change (`src/whom.rs`) ticks
 the reader's agents, those let in already and whoever is found by name (`src/ui/picking.rs`), or everyone. Who
@@ -79,7 +79,7 @@ that is left out asks the owner by itself as soon as it needs the computer, and 
 After an update a program may ask for more than it does there. It goes on without that, or stands still where its new
 code needs it, and the row says which, with one press that lets it. That press brings the network's vote too
 where it passes with the reader's alone, and else the row says what waits for the network (`waits`). What a
-program can do without and would share with nobody else there (halo's `placing` leaves it out, as the servers
+program can do without and would share with nobody else there (halo's `gives` leaves it out, as the servers
 inside a computer) is not asked for here: whatever needs it asks for it.
 
 A program whose work only the network gives, or that nobody calls, has no switch to put it there. Those are one
@@ -103,7 +103,7 @@ stands as it stood. Nothing here says that they declined, whether it was a switc
 (`Refused::switch`), so it says of itself what was refused.
 
 Under those switches, Logs (`src/ui/logs.rs`) lists what the computer keeps and who may read it. A program
-placed before logs has a Keep a log button: `Place` again as it stands, with the owner's consent to use the
+placed before logs has a Keep a log button: `PlaceWithin` again as it stands, with the owner's consent to use the
 disk. An older computer needs an update. On a standalone computer one approval puts a reader on this list,
 with the day beside the name. Take back sends `ChangeLogReaders` and leaves the row in place as Taken back.
 Even if the computer goes back to a release without logs, a grant can still be taken back.
@@ -177,7 +177,7 @@ the line but does not withdraw the invite. Nothing on this path signs a replacem
 ### What a press sends
 
 `src/hosting` holds what halo tells of computers and the acts of their owners. What a program does once it is
-switched on is halo's to say (`Does.placing`), so the page tells it beside the switch, and the words its code states
+switched on is halo's to say (`Does.gives`), so the page tells it beside the switch, and the words its code states
 decide how it is put on a computer (`WorksFor`, `Put`):
 
 - one that works for `Named` accounts answers its owner alone at first;

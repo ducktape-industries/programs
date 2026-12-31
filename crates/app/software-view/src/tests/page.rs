@@ -512,7 +512,7 @@ struct Chain {
     refused: Vec<(&'static str, u8, &'static str)>,
     fills: Vec<(&'static str, &'static str)>,
     serves: Serves,
-    rows: Rows,
+    rows: Vec<(String, Grants)>,
     offered: Vec<(String, Vec<Capability>)>,
     releases: Option<Releases>,
     /// What of the frame sent last the reader sent as themselves.
@@ -672,10 +672,13 @@ impl Chain {
         else {
             panic!("unexpected op: {op:?}");
         };
-        let held = self.rows.iter_mut().find(|(id, _)| *id == program);
-        let (_, held) = held.expect("a row the test gave");
-        held.grants.extend(add.grants);
-        held.targets.extend(add.targets);
+        match self.rows.iter_mut().find(|(id, _)| *id == program) {
+            Some((_, held)) => {
+                held.grants.extend(add.grants);
+                held.targets.extend(add.targets);
+            }
+            None => self.rows.push((program.clone(), add)),
+        }
         self.offered.push((program, optional));
     }
 
@@ -1121,7 +1124,11 @@ fn open_in(network: Network, mut cx: TestAppContext) -> (TestAppContext, Held) {
         refused: network.refused,
         fills: network.fills,
         serves: network.serves,
-        rows: network.rows,
+        rows: network
+            .rows
+            .into_iter()
+            .map(|(id, row)| (id.to_owned(), row))
+            .collect(),
         offered: Vec::new(),
         releases: network.releases,
         sent: Vec::new(),

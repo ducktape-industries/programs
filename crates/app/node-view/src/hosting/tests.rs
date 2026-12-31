@@ -1,6 +1,6 @@
 //! How a program is put on a computer, and what the network is asked for in the same act.
 use halo_contract::Capability::{Http, Submit};
-use halo_contract::{Callers, Grants, Op};
+use halo_contract::{Callers, Given, Grants, Op, Open};
 use program::requires::WorksFor;
 use validators_role::{Motion, Op as ValsetOp};
 
@@ -12,21 +12,25 @@ const MODEL: &str = "ducktape-industries/model";
 #[test]
 fn a_program_answers_its_owner_at_first_and_the_network_where_that_alone_has_work_for_it() {
     let node = [7; 32];
-    let does = [Http, Submit];
+    let gives = Given {
+        powers: vec![Http, Submit],
+        targets: vec!["blobs".into()],
+        ..Given::default()
+    };
     let put = |works_for: WorksFor, is_open: bool| {
         let put = Put {
             node: &node,
             program: MODEL,
-            does: &does,
+            gives: &gives,
             works_for,
             is_open,
         };
         put.ops()
     };
-    let place = |callers: Callers| Op::Place {
+    let place = |callers: Callers| Op::PlaceWithin {
         node: node.to_vec(),
         program: MODEL.into(),
-        does: vec![Http],
+        gives: Open::of(&gives),
         callers,
     };
     let sends = Op::SendWork {

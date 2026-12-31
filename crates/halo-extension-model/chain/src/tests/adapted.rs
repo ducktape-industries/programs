@@ -290,13 +290,59 @@ fn a_server_inside_a_computer_is_its_owners_to_say_though_an_adapter_names_its_a
     let unlet = join(&chain, OWNER_KEY, PROVIDER, INSIDE, &[]).unwrap_err();
     assert_eq!(unlet.code, code::WRONG_STATE, "{}", unlet.message);
     assert!(!unlet.message.contains("permit"), "{}", unlet.message);
-    let more = r#""does":["http", "secrets", "loopback"]"#;
+    let more = r#""powers":["http", "secrets", "loopback"]"#;
     assert!(unlet.message.contains(more), "{}", unlet.message);
+    let every = r#""servers":"every""#;
+    assert!(unlet.message.contains(every), "{}", unlet.message);
     placed_anew(&chain, NODE, &[Grant::Loopback], &[]);
     join(&chain, OWNER_KEY, PROVIDER, INSIDE, &[]).unwrap();
     let keyed = add_as(&chain, OWNER_KEY, NODE, "keyed", BASE).unwrap_err();
-    let mends = r#""does":["loopback", "http", "secrets"]"#;
-    assert!(keyed.message.contains(mends), "{}", keyed.message);
+    for mends in [more, every] {
+        assert!(keyed.message.contains(mends), "{}", keyed.message);
+    }
+}
+
+#[test]
+fn a_computer_that_opens_the_servers_its_owner_names_is_to_name_the_accounts() {
+    let chain = with_a_strangers_adapter();
+    turn_on(&chain, OWNER_KEY, running_code(&chain)).unwrap();
+    halo::mock::holds_each_to_its_own(&chain, &NODE);
+    let gives = |server: &str| {
+        let inside = Given {
+            servers: Open::of(&Servers::These(vec![server.into()])),
+            ..given::powers(&[Grant::Loopback])
+        };
+        let place = halo::Op::PlaceWithin {
+            node: NODE.to_vec(),
+            program: PROGRAM.into(),
+            gives: Open::of(&inside),
+            callers: halo::Callers::Named(Vec::new()),
+        };
+        let owner = Origin::Signed(OWNER_KEY.to_vec());
+        chain.submit(owner, halo::PROGRAM, &place).unwrap();
+    };
+    gives("127.0.0.1:9010");
+    let unlet = join(&chain, OWNER_KEY, PROVIDER, INSIDE, &[]).unwrap_err();
+    for told in [
+        "does not let model call 127.0.0.1:9009,",
+        r#""servers":{"these":["127.0.0.1:9009", "127.0.0.1:9010"]}"#,
+    ] {
+        assert!(unlet.message.contains(told), "{}", unlet.message);
+    }
+    gives("127.0.0.1:9009");
+    join(&chain, OWNER_KEY, PROVIDER, INSIDE, &[]).unwrap();
+    let taken = halo::Op::TakeBack {
+        node: NODE.to_vec(),
+        program: PROGRAM.into(),
+        takes: Open::of(&contract::takes(INSIDE, Kind::None)),
+    };
+    let owner = Origin::Signed(OWNER_KEY.to_vec());
+    chain.submit(owner, halo::PROGRAM, &taken).unwrap();
+    let [kept] = held(&chain).try_into().unwrap();
+    let State::Failed(why) = kept.state else {
+        panic!("its computer lets model call it no more");
+    };
+    assert!(why.contains("127.0.0.1:9009"), "{why}");
 }
 
 #[test]
@@ -311,7 +357,7 @@ fn a_network_that_lets_model_reach_no_server_inside_a_computer_is_asked_for_its_
     );
     let (vote, place) = (
         unlet.message.find(&vote),
-        unlet.message.find(r#"{"place":"#),
+        unlet.message.find(r#"{"place_within":"#),
     );
     assert!(vote.is_some() && vote < place, "{}", unlet.message);
 }

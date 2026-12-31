@@ -295,7 +295,7 @@ sending to anyone else takes the Workers Paid plan, so ask whoever pays before y
 a Worker off at 10 ms of work where a small mail takes 25 to 90, so mail may be late on it. Put the Worker up again
 once the plan has changed: it keeps the limit it was put up with.
 
-1. **The door.** Run email on a computer of this network that a public HTTPS address reaches: halo's `Place`, by the
+1. **The door.** Run email on a computer of this network that a public HTTPS address reaches: halo's `PlaceWithin`, by the
    computer's owner, which says in one act all email does there. Anyone on the internet may ask at this door, so take a computer the network can do without, and one
    you trust with the domain's name. The door is that address followed by
    `/v1/lane/ducktape-industries/email/mail/http`.

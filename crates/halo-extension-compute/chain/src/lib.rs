@@ -116,7 +116,7 @@ impl Program for Compute {
         halo: Some(Halo {
             grants: &[Capability::Process, Capability::Submit],
             targets: &["blobs"],
-            optional: &[],
+            optional: &[Capability::Upload],
         }),
     };
 
@@ -621,7 +621,8 @@ impl Kept {
         let mut once = Vec::new();
         if self.keeps_it_out {
             let program = &ctx.env().program;
-            let place = halo_queue::letting_in(ctx, node, program, &[], account)?;
+            let nothing = halo_queue::Given::default();
+            let place = halo_queue::letting_in(ctx, node, program, &nothing, account)?;
             once.push(format!(
                 "its owner lets account {account} in with halo's op {place}"
             ));

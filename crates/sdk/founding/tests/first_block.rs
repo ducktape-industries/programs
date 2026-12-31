@@ -656,7 +656,7 @@ fn no_upgrade_lets_a_program_do_on_computers_what_the_vote_took_and_no_owner_let
         let powers = hosting
             .allowed
             .into_iter()
-            .filter(|grant| halo::over_a_computer(*grant));
+            .filter(|grant| halo::named_by_place(*grant));
         assert_eq!(powers.count(), 0, "{} upgraded", offer.id);
         for other in &every {
             let may = may_do_on_computers(&chain, &other.id);

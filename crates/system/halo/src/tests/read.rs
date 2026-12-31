@@ -1,11 +1,11 @@
 //! What the halo role is asked of whole things at once, and the one op by which the vote adds all that an app
 //! asks of computers.
 use super::slots::{
-    DEPLOYER, OPERATOR, OPERATOR_KEY, describe, hosted, nobody_new, place, placed, places, rule,
-    serve, terms,
+    DEPLOYER, OPERATOR, OPERATOR_KEY, describe, gives, hosted, nobody_new, place, placed, places,
+    rule, serve, terms,
 };
 use super::*;
-use crate::{Call, Computer, Open, Permitted, Share, Terms, Which, Working};
+use crate::{Call, Computer, Given, Open, Permitted, Share, Terms, Which, Working};
 
 fn slots(chain: &MockChain, asked: &Query) -> (Vec<Working>, Option<Vec<u8>>) {
     match chain.query(PROGRAM, asked).unwrap() {
@@ -125,6 +125,7 @@ fn one_vote_adds_all_an_app_asks_of_computers_and_takes_nothing_from_it() {
         optional: vec![Capability::Screen],
         does: Vec::new(),
         placed: false,
+        given: abi::open::Later(None),
     };
     let twice_beside_none = permits(&chain, &[NOTES, "acme/none", NOTES]);
     assert_eq!(
@@ -170,9 +171,15 @@ fn a_power_more_waits_for_the_owner_of_each_computer_the_program_runs_on_and_is_
     };
     sees("model");
     let refused = enacted(&chain, &more).unwrap_err();
-    assert!(refused.message.contains(r#"{"place":"#), "{refused}");
+    assert!(refused.message.contains(r#"{"place_within":"#), "{refused}");
     assert_eq!(permits(&chain, &["compute"]), before);
     sees("compute");
+    enacted(&chain, &more).expect_err("no name of a power it was placed by says lane");
+    let connects = Given {
+        powers: vec![Capability::Lane, Capability::Abroad],
+        ..Given::default()
+    };
+    gives(&chain, OPERATOR_KEY, 20, "compute", &connects).unwrap();
     enacted(&chain, &more).unwrap();
     let now = permits(&chain, &["compute"]).remove(0).unwrap();
     assert_eq!(now.optional, [Capability::Screen]);
@@ -188,11 +195,14 @@ fn what_a_place_names_is_what_putting_a_program_there_takes_and_then_all_it_does
     enacted(&chain, &permit("compute", &[], &beside)).unwrap();
     let stands = |node: Option<u8>| {
         let one = permits_on(&chain, &["compute"], node).remove(0).unwrap();
+        let mut by_name = one.gives().map_or_else(Vec::new, |gives| gives.powers);
+        by_name.retain(|power| crate::named_by_place(*power));
+        assert_eq!(by_name, one.does);
         (one.does, one.placed)
     };
     let builds_and = |power: Capability| {
         let mut does = [founded_grants(), vec![power]].concat();
-        does.retain(|grant| crate::over_a_computer(*grant));
+        does.retain(|grant| crate::named_by_place(*grant));
         does.sort();
         does
     };

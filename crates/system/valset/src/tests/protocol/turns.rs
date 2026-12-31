@@ -33,6 +33,7 @@ fn runs(core: Option<u8>, protocol: u64) -> Runs {
         caught_up: Later(None),
         keeps_logs: Later(false),
         in_app: Later(false),
+        reads_given: Later(false),
     }
 }
 

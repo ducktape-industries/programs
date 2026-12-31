@@ -167,6 +167,7 @@ fn says(chain: &MockChain, keeps_logs: bool, in_app: bool) {
         caught_up: Later(None),
         keeps_logs: Later(keeps_logs),
         in_app: Later(in_app),
+        reads_given: Later(false),
     };
     let act = carrier::Act::Halo(halo::Act::Runs(Open::of(&runs)));
     chain.carry(&key(NODE), PROGRAM, act).unwrap();
@@ -838,7 +839,7 @@ fn a_log_is_read_where_its_owner_let_it_be_kept_and_by_a_call_that_waits() {
         &store.exec(chain.env(PROGRAM)),
         &(key(NODE), EGRESS.to_owned()),
     );
-    refuses(&read_log(EGRESS), r#"{"place":{"#);
+    refuses(&read_log(EGRESS), r#"{"place_within":{"#);
     says(&chain, false, false);
     refuses(&read_log(EGRESS), "keeps no logs");
     assert_eq!(requests(&chain), []);

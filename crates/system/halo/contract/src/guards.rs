@@ -5,7 +5,8 @@ use crate::{Op, Terms};
 /// What takes any of that back never does, and nor does what the vote, a program or a node says.
 pub fn counts(op: &Op) -> bool {
     match op {
-        Op::Place { .. }
+        Op::PlaceWithin { .. }
+        | Op::Place { .. }
         | Op::PlaceOn { .. }
         | Op::PlaceFor { .. }
         | Op::ApproveCommand { .. }
@@ -40,6 +41,7 @@ pub fn counts(op: &Op) -> bool {
         }
         | Op::PlacersOf { .. }
         | Op::ForOwners { .. }
+        | Op::TakeBack { .. }
         | Op::TakeBackCommand { .. }
         | Op::Unlist { .. }
         | Op::TakeOut { .. }

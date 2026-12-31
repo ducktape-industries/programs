@@ -10,7 +10,7 @@ use abi::{AccountNumber, encode};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use halo_role::{
     Capability, Command, Coordinators, Grants, Lane, Open, PlacementId, Runs, Slot, Terms,
-    node_label, over_a_computer,
+    named_by_place, node_label,
 };
 use program::schema::Table;
 use program::{Error, ExecCtx, QueryCtx, not_found};
@@ -168,7 +168,7 @@ impl Machine {
         let lets = self.apps.get(program).map(|app| app.lets.as_slice());
         let lets = lets.unwrap_or_default();
         let mut unsaid = self.hands(permits);
-        unsaid.retain(|grant| over_a_computer(*grant) & !lets.contains(grant));
+        unsaid.retain(|grant| named_by_place(*grant) & !lets.contains(grant));
         unsaid
     }
 

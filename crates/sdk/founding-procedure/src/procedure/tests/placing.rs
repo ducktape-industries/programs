@@ -75,7 +75,7 @@ fn each_is_let_in_to_all_it_needs_there_and_to_nothing_its_code_does_not_name() 
         let Halo {
             grants, optional, ..
         } = stated.expect("it works on a computer");
-        let mut needs = grants.iter().filter(|need| halo::over_a_computer(**need));
+        let mut needs = grants.iter().filter(|need| halo::named_by_place(**need));
         assert!(
             needs.all(|need| powers.contains(need)),
             "{program} needs a power there that no person has said yes to"

@@ -140,12 +140,12 @@ fn world_on(mut chain: MockChain) -> World {
     validators_role::mock::Network::of([]).sits_in(&roster);
     chain.seat_awaiting::<Compute>(PROGRAM);
     chain.seat_awaiting::<Caller>(CALLER);
+    listed(&chain);
     chain
         .init(halo::PROGRAM, &halo::Genesis::default())
         .unwrap();
     let owner = user(&chain, OWNER_KEY, "Owner");
     let other = user(&chain, OTHER_KEY, "Other");
-    listed(&chain);
     registered(&chain, CALLER);
     for (node, owned, key) in [(NODE, owner, OWNER_KEY), (RESERVED, other, OTHER_KEY)] {
         halo::mock::joins(&chain, &node, owned, key);
@@ -213,7 +213,7 @@ fn listed(chain: &MockChain) {
         params: Vec::new(),
     };
     let genesis = programs::Genesis {
-        programs: vec![entry(PROGRAM), entry("valset")],
+        programs: [PROGRAM, "valset", halo::PROGRAM].map(entry).to_vec(),
         blobs: Vec::new(),
         hooks: Vec::new(),
         roles: ::program::Roles::default(),

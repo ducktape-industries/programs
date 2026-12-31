@@ -63,7 +63,7 @@ impl Program for Crosspond {
         halo: Some(Halo {
             grants: &[Capability::Lane, Capability::Submit],
             targets: &["blobs"],
-            optional: &[],
+            optional: &[Capability::Abroad, Capability::Upload],
         }),
     };
 

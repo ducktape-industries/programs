@@ -3,14 +3,15 @@
 use ::program::{Error, QueryCtx, invalid};
 use abi::open::Open;
 
-use crate::may::named_by_a_place;
 use crate::place::{answers, takes_call};
 use crate::placements::{
     cut_page, grants, node, nodes, nodes_of, optional, other_key, page_size, placed_at, ran,
     slot_of, slots_of,
 };
 use crate::share::lent_of;
-use crate::{Call, Computer, MAX_PAGE, Node, Permitted, Which, Working};
+use crate::{
+    Call, Computer, Given, Later, MAX_PAGE, Node, Permitted, Which, Working, gave, named_by_place,
+};
 
 type Page<T> = (Vec<T>, Option<Vec<u8>>);
 
@@ -64,18 +65,24 @@ fn permitted(
     let Some(grants) = grants(ctx, program)? else {
         return Ok(None);
     };
-    let (does, placed) = match on {
+    let (given, placed) = match on {
         Some(node) => {
             let slot = placed_at(ctx, program.to_owned(), node.to_vec())?;
-            (named_by_a_place(ctx, node, program)?, slot.is_some())
+            let given = gave::named_by_a_place(ctx, node, program)?;
+            (given, slot.is_some())
         }
-        None => (Vec::new(), false),
+        None => (Given::default(), false),
     };
+    let says_all = on.is_some() && gave::is_noted(ctx)?;
+    let whole = says_all.then(|| Open::of(&given));
+    let mut does = given.powers;
+    does.retain(|power| named_by_place(*power));
     let permitted = Permitted {
         grants,
         optional: optional(ctx, program)?,
         does,
         placed,
+        given: Later(whole),
     };
     Ok(Some(Open::of(&permitted)))
 }

@@ -13,10 +13,11 @@ use crate::commands;
 use crate::coordinators::{coordinators, found, name, open_by_link, opens_by_link};
 use crate::counts;
 use crate::does::{does, does_there};
+use crate::gave;
 use crate::logs;
 use crate::older;
 use crate::open_slots::newest;
-use crate::place::{open_machine, place, send_work, set_terms, takes_call, unplace};
+use crate::place::{open_machine, place, place_within, send_work, set_terms, takes_call, unplace};
 use crate::placements::{
     answered, asking, beside, claim, describe, follow, grants, grants_of, hears, held_slots,
     hosting, lacks, leave, machine, node, nodes, nodes_of, optional, other_key, placed_slot,
@@ -86,14 +87,14 @@ impl Program for Halo {
     }
 
     fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+        crate::surplus::answered(ctx, id.seq, outcome)?;
         answered(ctx, id.seq, outcome)
     }
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.may_wait();
         crate::surplus::hear(ctx)?;
-        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
-        moves::land(ctx, &[], &Op::CarryOn, crate::upgrade::carry_on)
+        crate::upgrade::landed(ctx, upgrade.from)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -156,6 +157,17 @@ impl Program for Halo {
                 does,
                 callers,
             } => place(ctx, node, program, does, callers),
+            Op::PlaceWithin {
+                node,
+                program,
+                gives,
+                callers,
+            } => place_within(ctx, node, program, &gives, callers),
+            Op::TakeBack {
+                node,
+                program,
+                takes,
+            } => gave::take_back(ctx, node, program, &takes),
             Op::OpenMachine { node, open } => open_machine(ctx, node, open),
             Op::SendWork {
                 node,

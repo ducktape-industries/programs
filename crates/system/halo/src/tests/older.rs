@@ -330,7 +330,7 @@ fn whoever_places_without_its_owners_word_is_told_the_op_that_asks_them_to_place
     without.push(sent(&chain, OUTSIDER, &place_on(EGRESS, None)));
     let node = abi::hex(&key(NODE));
     let place = format!(
-        r#"{{"place":{{"node":"{node}","program":"egress","does":["http"],"callers":"everyone"}}}}"#
+        r#"{{"place_within":{{"node":"{node}","program":"egress","gives":{{"powers":["http", "lane", "abroad"],"targets":[],"folders":[],"servers":{{"these":[]}}}},"callers":"everyone"}}}}"#
     );
     for refused in without {
         let refused = refused.unwrap_err();

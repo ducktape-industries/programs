@@ -698,7 +698,7 @@ fn a_call_that_names_its_node_is_that_nodes_at_once_and_refused_when_it_takes_no
     let refused = answers.last().unwrap().clone().unwrap_err();
     let does = [halo::Capability::Shell];
     let lets_in = halo::Callers::Named(vec![scout]);
-    let opens = halo::placing(&abi::hex(&NODE_B), PROGRAM, &does, &lets_in);
+    let opens = halo::mock::written_out(&NODE_B, PROGRAM, &does, &lets_in);
     assert!(refused.message.contains(&opens), "{refused}");
 }
 

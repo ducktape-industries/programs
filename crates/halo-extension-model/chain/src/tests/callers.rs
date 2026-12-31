@@ -144,7 +144,7 @@ fn a_call_no_computer_takes_is_refused_with_whom_to_ask_where_nobody_can_be_aske
     world.asks(world.other);
     let lets_in = halo::Callers::Named(vec![world.other]);
     let does = [Grant::Http, Grant::Secrets];
-    let place = halo::placing(&abi::hex(&NODE), PROGRAM, &does, &lets_in);
+    let place = halo::mock::written_out(&NODE, PROGRAM, &does, &lets_in);
     let [why] = world.refused().try_into().unwrap();
     assert!(why.starts_with("unauthorized: "), "{why}");
     for told in [&format!("other (account {})", world.other), &place] {
@@ -312,7 +312,7 @@ fn the_list_of_a_computer_that_answered_anyone_holds_for_good_once_its_owner_say
     assert_eq!(answered, [true, true, false]);
     let does = [Grant::Http, Grant::Secrets];
     let lets_it_in = halo::Callers::Named(vec![*other]);
-    let place = halo::placing(&abi::hex(&RIVAL), PROGRAM, &does, &lets_it_in);
+    let place = halo::mock::written_out(&RIVAL, PROGRAM, &does, &lets_it_in);
     let [why] = world.refused().try_into().unwrap();
     assert!(why.contains(&place), "{why}");
     halo::mock::changes_whom(chain, OTHER_KEY, slot, &[], &[later]);

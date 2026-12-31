@@ -6,8 +6,7 @@ use blobs_contract::Op as BlobsOp;
 use blobs_contract::storage::{Label, Storage};
 use delivery::{KEY, Seeds};
 use futures::StreamExt;
-use halo_role::act::Place as Puts;
-use halo_role::{Callers, Capability};
+use halo_role::Placing;
 use setting_view::{came, run};
 use storage_words::{Form, Op, Place, Setting, State};
 use validators_role::Motion;
@@ -65,7 +64,7 @@ pub(crate) struct Target<'a> {
 
 struct Making {
     at: At,
-    placing: Option<Vec<Capability>>,
+    placing: Option<Placing>,
     settings: Vec<Typed>,
     then: Then,
 }
@@ -156,14 +155,9 @@ async fn found(host: &Host, at: &At, before: Option<u64>) -> Result<Label, Strin
 
 async fn made(host: &Host, making: &Making) -> Result<Label, Undone> {
     let At { program, node } = &making.at;
-    if let Some(does) = &making.placing {
-        let puts = Puts {
-            node: node.clone(),
-            program: program.clone(),
-            does: does.clone(),
-            callers: Callers::Named(Vec::new()),
-        };
-        if let Some(undone) = Undone::at_the_end(&host.act(puts).await) {
+    if let Some(placing) = making.placing.clone() {
+        let placed = computers_view::places(host, placing).await;
+        if let Some(undone) = Undone::at_the_end(&placed) {
             return Err(undone);
         }
     }
@@ -200,8 +194,8 @@ impl Target<'_> {
     }
 
     /// What the press asks of the computer's owner first.
-    pub(crate) fn placing(&self) -> Option<&[Capability]> {
-        self.there?.placing.as_deref()
+    pub(crate) fn placing(&self) -> Option<&Placing> {
+        self.there?.placing.as_ref()
     }
 
     pub(crate) fn node(&self) -> &[u8] {
@@ -372,7 +366,7 @@ impl Storages {
         let settings = target.typed(&self.draft.fields)?;
         Ok(Making {
             at: target.at(),
-            placing: target.placing().map(<[_]>::to_vec),
+            placing: target.placing().cloned(),
             settings,
             then,
         })
@@ -401,7 +395,7 @@ impl Storages {
         };
         let making = Making {
             at: target.at(),
-            placing: target.placing().map(<[_]>::to_vec),
+            placing: target.placing().cloned(),
             settings: Vec::new(),
             then: Then::Says(say!(name_works_again, name)),
         };

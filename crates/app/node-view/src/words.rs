@@ -1,7 +1,8 @@
 //! Every word the view shows more than once or that tests read back: the reads' states, the list's
 //! and panes' heads, the pulse, the epoch, the vote's labels, and why cells are empty.
 //! What a vote does in words is `voting.rs`'s, a validator's status word `row.rs`'s.
-use halo_contract::{Capability, Share};
+use halo_contract::given::is_nothing;
+use halo_contract::{Capability, Given, Share};
 use node_wire::traffic::{Peer, PeerPath};
 use validators_role::GOES_ON_WITH_ONE_AWAY;
 use view::block_clock::BlockClock;
@@ -274,19 +275,19 @@ pub(crate) fn unnamed_work_comes_for(network: &str, titles: &[String]) -> String
 }
 
 /// What a program has its owner's yes to there: what it can do, and what it could once the network let it ask.
-pub(crate) fn can(may: &[Capability], waits: &[Capability]) -> Option<String> {
-    let now = (!may.is_empty()).then(|| say!(it_can, powers = design::powers(may)));
-    let later = (!waits.is_empty())
+pub(crate) fn can(may: &Given, waits: &Given) -> Option<String> {
+    let now = (!is_nothing(may)).then(|| say!(it_can, powers = design::powers(may)));
+    let later = (!is_nothing(waits))
         .then(|| say!(once_network_allows_it_too, powers = design::powers(waits)));
     let said: Vec<String> = now.into_iter().chain(later).collect();
     (!said.is_empty()).then(|| said.join(" "))
 }
 
-pub(crate) fn can_for_each(may: &[Capability]) -> String {
-    say!(for_each_of_them_it_can, powers = design::powers(may))
+pub(crate) fn can_for_each(may: &Given) -> Option<String> {
+    (!is_nothing(may)).then(|| say!(for_each_of_them_it_can, powers = design::powers(may)))
 }
 
-pub(crate) fn asks_for_more(asks: &[Capability], is_kept_back: bool) -> String {
+pub(crate) fn asks_for_more(asks: &Given, is_kept_back: bool) -> String {
     let asks = design::powers(asks);
     match is_kept_back {
         true => say!(it_needs_to_and_does_not_run, asks),

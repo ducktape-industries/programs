@@ -1,7 +1,11 @@
 use describe::Value;
-use halo_contract::{Callers, Capability, Command, LogSeen, Op, Terms, over_a_computer};
+use halo_contract::{
+    Callers, Capability, Command, Given, LogSeen, Op, Open, Opened, Servers, Terms,
+};
 
-use super::{PACK, can, warning};
+use super::{IN_ORDER, PACK, can, warning};
+
+const ALL_BESIDE: &str = "It can act in any app of this network as this computer, connect to any other computer, which then learns this one's internet address, and put files from there on this network, where everyone in it can read them.";
 
 fn lines(op: &Op) -> Vec<(String, Vec<String>)> {
     let shown = |part: &Value| match part {
@@ -41,7 +45,7 @@ fn in_english(op: &Op, named: &[(usize, &str)]) -> Vec<String> {
 }
 
 #[test]
-fn placing_a_program_asks_for_it_whom_it_answers_and_all_it_does_at_once() {
+fn placing_a_program_by_its_powers_names_asks_for_all_that_comes_with_them_too() {
     let op = |callers| Op::Place {
         node: vec![7; 2],
         program: "o/bell".into(),
@@ -77,11 +81,178 @@ fn placing_a_program_asks_for_it_whom_it_answers_and_all_it_does_at_once() {
                 "It can use the internet.",
                 "It can run any command there as you, and read whatever other apps keep there, such as the keys of AI accounts.",
                 "It can run commands there in a sandbox that can read any folder of yours, and whatever other apps keep there, such as the keys of AI accounts.",
+                ALL_BESIDE,
                 "The computer keeps what it logs there, up to 50 MB. Others read that only once you let them.",
                 "The computer is key 2.",
             ]
         );
     }
+}
+
+fn placing_within(gives: Open<Given>) -> Op {
+    Op::PlaceWithin {
+        node: vec![7; 2],
+        program: "o/bell".into(),
+        gives,
+        callers: Callers::Named(Vec::new()),
+    }
+}
+
+#[test]
+fn each_part_of_what_a_program_is_given_is_a_line_and_the_computer_is_last_by_whose_name_it_writes()
+{
+    let folder = |path: &str, writable| Opened {
+        path: path.into(),
+        writable,
+    };
+    let gives = Given {
+        powers: vec![
+            Capability::Workdir,
+            Capability::Submit,
+            Capability::Lane,
+            Capability::Loopback,
+            Capability::Confined,
+            Capability::Abroad,
+            Capability::Upload,
+        ],
+        targets: vec!["blobs".into(), "o/till".into()],
+        folders: vec![folder("/srv/films", false), folder("/srv/cut", true)],
+        servers: Open::of(&Servers::These(vec![
+            "127.0.0.1:8080".into(),
+            "127.0.0.1:9000".into(),
+        ])),
+    };
+    let named = [
+        (0, "o/bell"),
+        (6, "/srv/films"),
+        (7, "/srv/cut"),
+        (8, "127.0.0.1:8080, 127.0.0.1:9000"),
+        (9, "Blobs"),
+        (10, "o/till"),
+        (12, "key 2"),
+    ];
+    assert_eq!(
+        in_english(&placing_within(Open::of(&gives)), &named),
+        [
+            "Put o/bell on your computer?",
+            "It can run commands that write only in its own folder. They can use the internet, your home network and the servers on this computer.",
+            "It can keep files in a folder of its own.",
+            "It can put files from there on this network, where everyone in it can read them.",
+            "It can connect to other computers, and they to it, directly.",
+            "It can connect to computers outside this network, and they learn this computer's internet address.",
+            "Its commands can also read /srv/films.",
+            "Its commands can also change what is in /srv/cut.",
+            "It can talk to 127.0.0.1:8080, 127.0.0.1:9000 on this computer.",
+            "It can act in Blobs, where this network keeps large files, as this computer.",
+            "It can act in o/till as this computer.",
+            "The computer keeps what it logs there, up to 50 MB. Others read that only once you let them.",
+            "The computer is key 2, and what the app writes to this network carries its name.",
+        ]
+    );
+}
+
+#[test]
+fn a_sandbox_says_whether_it_reads_every_folder() {
+    let runs = |folders: &[(&str, bool)]| {
+        let folders = folders.iter().map(|(path, writable)| Opened {
+            path: (*path).into(),
+            writable: *writable,
+        });
+        let gives = Given {
+            powers: vec![Capability::Process],
+            folders: folders.collect(),
+            ..Given::default()
+        };
+        let mut card = in_english(&placing_within(Open::of(&gives)), &[(0, "o/bell")]);
+        card.truncate(card.len() - 2);
+        card.split_off(1)
+    };
+    assert_eq!(runs(&[]), ["It can run commands there, shut in a sandbox."]);
+    assert_eq!(
+        runs(&[("/", false)]),
+        [
+            "It can run commands there in a sandbox that can read any folder of yours, and whatever other apps keep there, such as the keys of AI accounts."
+        ]
+    );
+    let writes_everywhere = runs(&[("/", true)]);
+    assert_eq!(
+        writes_everywhere[1],
+        "Its commands can also change what is in /."
+    );
+}
+
+/// A yes to one op is no yes to what the next one would bring to life with it.
+#[test]
+fn what_no_power_of_the_same_op_opens_is_on_the_card_and_so_is_what_has_no_words() {
+    let any_app = "It can talk to any app that runs there, such as an AI model or a database.";
+    let cards = [
+        (
+            Given {
+                servers: Open::of(&Servers::Every),
+                ..Given::default()
+            },
+            any_app,
+        ),
+        (
+            Given {
+                powers: vec![Capability::Loopback],
+                ..Given::default()
+            },
+            any_app,
+        ),
+        (
+            Given {
+                targets: vec!["o/till".into()],
+                ..Given::default()
+            },
+            "It can act in o/till as this computer.",
+        ),
+        (
+            Given {
+                folders: vec![Opened {
+                    path: "/srv".into(),
+                    writable: false,
+                }],
+                ..Given::default()
+            },
+            "Its commands can also read /srv.",
+        ),
+        (
+            Given {
+                powers: vec![Capability::Other(200)],
+                ..Given::default()
+            },
+            "It can do something this network has no words for yet.",
+        ),
+    ];
+    for (gives, says) in cards {
+        let card = in_english(&placing_within(Open::of(&gives)), &[(0, "o/bell")]);
+        assert_eq!(card[1..card.len() - 2], [says], "{gives:?}");
+        assert_eq!(card[card.len() - 1], "The computer is key 2.");
+    }
+    let of_a_later_version = {
+        let mut bytes = Open::of(&Given::default()).bytes().to_vec();
+        bytes.push(1);
+        Open::carried(bytes)
+    };
+    let card = in_english(&placing_within(of_a_later_version), &[(0, "o/bell")]);
+    assert_eq!(
+        card[1],
+        "It can do something this network has no words for yet."
+    );
+}
+
+#[test]
+fn taking_something_back_asks_nothing() {
+    let takes = Op::TakeBack {
+        node: vec![7; 2],
+        program: "o/bell".into(),
+        takes: Open::of(&Given {
+            powers: vec![Capability::Submit],
+            ..Given::default()
+        }),
+    };
+    assert_eq!(lines(&takes), []);
 }
 
 #[test]
@@ -147,10 +318,23 @@ fn placing_a_program_the_old_way_names_whom_it_lets_in_too() {
     let named = "Let account 15, account 66 use o/bell on your computer?";
     for (callers, asks) in [(Some(vec![15, 66]), named), (None, the_owners)] {
         assert_eq!(
-            in_english(&op(callers), &[(0, "o/bell"), (1, "key 2")]),
-            [asks, "The computer is key 2."]
+            in_english(&op(callers), &[(0, "o/bell"), (2, "key 2")]),
+            [asks, ALL_BESIDE, "The computer is key 2."]
         );
     }
+    let by_its_owner = Op::PlaceOn {
+        program: "o/bell".into(),
+        node: vec![7; 2],
+        folder: None,
+    };
+    assert_eq!(
+        in_english(&by_its_owner, &[(0, "o/bell"), (2, "key 2")]),
+        [
+            "Put o/bell on your computer?",
+            ALL_BESIDE,
+            "The computer is key 2."
+        ]
+    );
 }
 
 #[test]
@@ -229,7 +413,7 @@ fn whoever_a_slots_terms_let_in_is_named_and_nobody_is_asked_to_take_one_off() {
 }
 
 #[test]
-fn the_card_names_the_program_and_each_power_and_nothing_that_is_none() {
+fn letting_a_program_do_more_the_old_way_names_each_power_and_all_that_comes_with_it() {
     let op = |add| Op::AllowProgram {
         node: vec![7; 2],
         program: "o/bell".into(),
@@ -252,17 +436,20 @@ fn the_card_names_the_program_and_each_power_and_nothing_that_is_none() {
             "Let o/bell do this on your computer?",
             "It can use the internet.",
             "It can run any command there as you, and read whatever other apps keep there, such as the keys of AI accounts.",
+            ALL_BESIDE,
             "The computer is key 2.",
         ]
     );
     for (language, each) in &said {
         assert_eq!(each.len(), english.len(), "{language}");
-        let named = each[0].contains("o/bell") && each[3].contains("key 2");
+        let named = each[0].contains("o/bell") && each[4].contains("key 2");
         assert!(named, "{language}: {each:?}");
     }
-    for speaks_to_the_network in [vec![], vec![Capability::Submit, Capability::Lane]] {
-        assert_eq!(lines(&op(speaks_to_the_network)), []);
-    }
+    assert_eq!(lines(&op(Vec::new())), []);
+    assert_eq!(
+        in_english(&op(vec![Capability::Submit]), &[(0, "o/bell")])[1],
+        ALL_BESIDE
+    );
 }
 
 #[test]
@@ -367,12 +554,13 @@ fn the_card_of_a_command_that_reaches_a_place_names_that_place() {
 }
 
 #[test]
-fn each_power_over_a_computer_has_words_of_its_own() {
-    let powers = || {
-        let all = Capability::ALL.into_iter();
-        let over = all.filter(|grant| over_a_computer(*grant));
-        over.chain([Capability::Other(200)])
-    };
+fn each_power_has_words_of_its_own() {
+    let powers = || IN_ORDER.into_iter().chain([Capability::Other(200)]);
+    let mut worded = [&IN_ORDER[..], &[Capability::Submit]].concat();
+    worded.sort();
+    let mut all = Capability::ALL.to_vec();
+    all.sort();
+    assert_eq!(worded, all, "Submit is a card's last line");
     for (language, said) in PACK.in_each(|| powers().map(can).collect::<Vec<_>>()) {
         for (at, words) in said.iter().enumerate() {
             assert!(!said[at + 1..].contains(words), "{language}: {words}");

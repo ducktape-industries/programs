@@ -4,7 +4,7 @@ use std::mem;
 
 use abi::{AccountNumber, BlobId};
 use halo_role::{
-    Callers, Capability, Command, Grants, Placed, PlacementId, Removed, over_a_computer, placing,
+    Callers, Capability, Command, Grants, Placed, PlacementId, Removed, named_by_place,
 };
 use identity_role::Kind;
 use program::{Error, ExecCtx, QueryCtx, not_found, unauthorized, unexpected_reply, wrong_state};
@@ -85,9 +85,13 @@ impl Machine {
         self.work(program)?;
         let unsaid = self.unsaid(program, permits);
         let does = with(self.named_by_a_place(program, permits), unsaid.clone());
-        let nobody_new = Callers::Named(Vec::new());
-        let place = || placing(&abi::hex(key), program, &does, &nobody_new);
-        (!unsaid.is_empty()).then(place)
+        let place = halo_role::Op::Place {
+            node: key.to_vec(),
+            program: program.to_owned(),
+            does,
+            callers: Callers::Named(Vec::new()),
+        };
+        (!unsaid.is_empty()).then(|| place.written())
     }
 }
 
@@ -128,7 +132,7 @@ pub(crate) fn place(
         )));
     }
     let mut does = does;
-    does.retain(|grant| over_a_computer(*grant));
+    does.retain(|grant| named_by_place(*grant));
     let asked_for = [may_run.grants.grants, may_run.optional].concat();
     let waits_for_vote = without(does.clone(), &asked_for);
     let by = ctx.sender_account()?;

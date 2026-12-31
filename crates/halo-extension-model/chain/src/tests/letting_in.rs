@@ -70,7 +70,7 @@ fn asks_go_to<Seat: Program>() -> MockChain {
     seated(&mut chain);
     chain.seat::<Seat>(approvals::PROGRAM);
     chain.seat::<Links>(crosspond_trait::NAME);
-    founded_with(&chain, &[halo::PROGRAM, approvals::PROGRAM]);
+    founded_with(&chain, &[approvals::PROGRAM]);
     for program in [PROGRAM, HARNESS, approvals::PROGRAM] {
         let register = abi::kernel::identity::Ask::RegisterProgram {
             program: program.into(),
@@ -104,6 +104,18 @@ fn answering(chain: &MockChain, asker: AccountNumber) -> Answering {
         provider::Reply::Answering(answering) => answering,
         other => panic!("Answering says whether the provider answers, not {other:?}"),
     }
+}
+
+fn given_on(chain: &MockChain, node: [u8; 32]) -> Given {
+    let asked = halo::Query::Permits {
+        programs: vec![PROGRAM.into()],
+        node: Some(node.to_vec()),
+    };
+    let halo::Reply::Permits(stands) = chain.query(halo::PROGRAM, &asked).unwrap() else {
+        panic!("Permits answers Permits");
+    };
+    let there = stands.into_iter().flatten().next().unwrap();
+    there.read().unwrap().gives().unwrap()
 }
 
 /// What the computer sends as whom it answers changes.
@@ -189,10 +201,12 @@ fn an_owner_is_asked_once_of_an_agent_and_its_calls_wait_for_their_yes() {
         panic!("an op of halo, not {:?}", request.target);
     };
     assert_eq!(program, halo::PROGRAM);
-    let lets_in = halo::Op::Place {
+    let has = given_on(&chain, NODE);
+    assert_eq!(has.powers, USES);
+    let lets_in = halo::Op::PlaceWithin {
         node: NODE.to_vec(),
         program: PROGRAM.into(),
-        does: USES.to_vec(),
+        gives: Open::of(&has),
         callers: halo::Callers::Named(vec![neon]),
     };
     assert_eq!(abi::decode::<halo::Op>(payload).unwrap(), lets_in);
@@ -216,7 +230,7 @@ fn a_call_ends_with_what_its_owner_would_send_where_nobody_is_asked_for_it() {
         assert_eq!(ended.len(), turn);
         let why = ended[turn - 1].clone().unwrap_err();
         assert_eq!(why.code, code::UNAUTHORIZED);
-        for told in ["Neon", NOT_ASKED, r#"{"place":"#] {
+        for told in ["Neon", NOT_ASKED, r#"{"place_within":"#] {
             assert!(why.message.contains(told), "{}", why.message);
         }
     }

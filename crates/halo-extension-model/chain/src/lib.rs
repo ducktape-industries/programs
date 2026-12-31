@@ -34,13 +34,14 @@ use ::program::{
 };
 use abi::AccountNumber;
 use abi::open::Open;
-use abi::role::halo::{Capability as Grant, MAX_PAGE, Placement, PlacementId};
+use abi::role::halo::{Capability as Grant, Given, MAX_PAGE, Placement, PlacementId, Servers};
 use adapters::Off;
 pub use attempts::{ASSIGNMENTS, Assignment, AttemptState};
 use attempts::{UNREACHED, UNSENT};
 use awaits_role::Several;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
+use halo_queue::given;
 use harness_provider_trait::Answering;
 use identity_role::{AsksAccount as _, CallsAccount as _, name_and_number};
 pub use lapses::{ACCESS, Access, LAPSES, Lapse, RENEWED, Renewed};
@@ -251,7 +252,7 @@ impl Program for Model {
         halo: Some(Halo {
             grants: &[Grant::Lane, Grant::Submit],
             targets: &[],
-            optional: &[Grant::Http, Grant::Secrets, Grant::Loopback],
+            optional: &[Grant::Http, Grant::Secrets, Grant::Loopback, Grant::Upload],
         }),
     };
 
@@ -267,8 +268,8 @@ impl Program for Model {
     ];
     // It hears a request from the agent it is for, and harness asked as itself before. It asks owners to
     // sign, by a trait that older approvals does not answer. It asks halo how it stands on one computer,
-    // has owners sign halo's Place and hears of a computer by the placed trait, none of which older halo
-    // knows.
+    // has owners sign halo's PlaceWithin and hears of a computer by the placed trait, none of which older
+    // halo knows.
     const LANDS_AFTER: &'static [&'static str] = &[
         "ducktape-industries/harness",
         "ducktape-industries/approvals",
@@ -583,33 +584,50 @@ enum Existing<'a> {
     Reject(&'a str),
 }
 
-/// What the computer of `slot` does not let model do there of all that an account needs. What a slot was
-/// given is halo's to say, and a slot alone says nothing of it.
-fn unlet(slot: &Placement, base: &str, kind: Kind) -> Vec<Grant> {
-    let mut unlet = contract::needs(base, kind);
-    unlet.retain(|need| !slot.grants.contains(need));
-    unlet
+/// What the computer `node` does not let model do there of all that an account needs. `slot`, model's there,
+/// says the powers, and the servers inside it are asked of halo where the account's is one of them.
+fn unlet(
+    ctx: &QueryCtx,
+    node: &[u8],
+    slot: &Placement,
+    base: &str,
+    kind: Kind,
+) -> Result<Given, Error> {
+    let servers = match contract::address::inside(base) {
+        Some(_) => calls_inside(ctx, node)?,
+        None => Open::default(),
+    };
+    let lets = Given {
+        servers,
+        ..given::powers(&slot.grants)
+    };
+    Ok(given::beyond(&lets, &contract::takes(base, kind)))
 }
 
-fn does(powers: &[Grant]) -> String {
-    let does = powers.iter().map(|power| halo_role::asks_to(*power));
-    does.collect::<Vec<_>>().join(" and ").to_lowercase()
+/// Which servers inside `node` model may call with the power to call any. Every one where halo names none:
+/// it is from before an owner could.
+fn calls_inside(ctx: &QueryCtx, node: &[u8]) -> Result<Open<Servers>, Error> {
+    let there = halo_role::given_there(ctx, node, &ctx.env().program)?;
+    Ok(there.map_or_else(|| Open::of(&Servers::Every), |given| given.servers))
 }
 
-/// How `node`'s owner has model do `needs` there, after the vote that lets model ask for them where it has yet to.
-fn starting(ctx: &ExecCtx, node: &[u8], needs: &[Grant]) -> Result<String, Error> {
+fn does(needs: &Given) -> String {
+    given::would(needs).join(" and ")
+}
+
+/// How `node`'s owner gives model `needs` there, after the vote that lets model ask for them where it has yet to.
+fn starting(ctx: &ExecCtx, node: &[u8], needs: &Given) -> Result<String, Error> {
     let program = &ctx.env().program;
-    let does = halo_queue::all_it_does(ctx, node, program, needs)?;
     let nobody = halo_queue::Callers::Named(Vec::new());
-    let place = halo_queue::placing(&abi::hex(node), program, &does, &nobody);
-    let offers = match halo_queue::offering(ctx, program, needs)? {
+    let place = halo_queue::placing(ctx, node, program, needs, nobody)?.written();
+    let offers = match halo_queue::offering(ctx, program, &needs.powers)? {
         Some(offers) => format!(
             "no computer of this network may let it yet, which the validators' vote changes with halo's Permit, {offers}. Then "
         ),
         None => String::new(),
     };
     Ok(format!(
-        "{offers}its owner puts model there to do that with halo's Place, {place}, and names in callers the agents it answers, or everyone"
+        "{offers}its owner puts model there to do that with halo's op {place}, and names in callers the agents it answers, or everyone"
     ))
 }
 
@@ -623,7 +641,7 @@ fn register(
     let mut accounts = accounts.into_iter().peekable();
     let Some(slot) = halo_queue::placed_on(ctx, &node)? else {
         let first = accounts.peek();
-        let needs = first.map_or_else(Vec::new, |one| contract::needs(&one.base, one.kind));
+        let needs = first.map_or_else(Given::default, |one| contract::takes(&one.base, one.kind));
         return Err(wrong_state(format!(
             "model is not placed on node {}, and an account is added to a node that runs it: {}",
             abi::hex(&node),
@@ -643,8 +661,8 @@ fn register(
                 continue;
             }
         };
-        let unlet = unlet(&slot, &account.base, account.kind);
-        if !unlet.is_empty() {
+        let unlet = unlet(ctx, &node, &slot, &account.base, account.kind)?;
+        if !given::is_nothing(&unlet) {
             let error = wrong_state(format!(
                 "node {} does not let model {}, which account {} needs: {}",
                 abi::hex(&node),
@@ -2082,8 +2100,8 @@ fn stands(
         let why = format!("The node holding {name} no longer runs model");
         return Ok(State::Failed(why));
     };
-    let unlet = unlet(slot, &kept.base, kept.kind);
-    if !unlet.is_empty() {
+    let unlet = unlet(ctx, &kept.node, slot, &kept.base, kept.kind)?;
+    if !given::is_nothing(&unlet) {
         let does = does(&unlet);
         let why = format!("The node holding {name} does not let model {does}");
         return Ok(State::Failed(why));

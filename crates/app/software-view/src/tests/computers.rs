@@ -127,6 +127,7 @@ pub fn runs(core: Option<u8>, commit: u8) -> Option<Runs> {
         caught_up: Later(None),
         keeps_logs: Later(false),
         in_app: Later(false),
+        reads_given: Later(false),
     })
 }
 

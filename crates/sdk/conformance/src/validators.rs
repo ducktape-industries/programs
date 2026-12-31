@@ -408,6 +408,7 @@ impl<P: Program> Network<P> {
             caught_up: Later(Some(self.height())),
             keeps_logs: Later(false),
             in_app: Later(false),
+            reads_given: Later(false),
         };
         let told = self.tells(n, carrier::valset::Act::Runs(Open::of(&runs)));
         told.unwrap_or_else(|e| panic!("validators: what a node says it runs is refused: {e:?}"));

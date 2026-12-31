@@ -98,12 +98,12 @@ pub fn place_said(place: ApprovedPlace) -> String {
     SocketAddrV4::new(place.ip.into(), place.port).to_string()
 }
 
-fn shows(said: &str) -> bool {
+pub(crate) fn shows(said: &str) -> bool {
     let bare = said.replace(['"', '\'', '\\'], "");
     bare.escape_debug().eq(bare.chars())
 }
 
-fn is_whole(path: &str) -> bool {
+pub(crate) fn is_whole(path: &str) -> bool {
     let down = path.strip_prefix('/').map(|down| down.split('/'));
     down.is_some_and(|mut down| down.all(|part| !["", ".", ".."].contains(&part)))
 }

@@ -59,6 +59,8 @@ struct World {
     asks: Vec<Grant>,
     /// What of that the reader let it do on their computers.
     may: Vec<Grant>,
+    /// Whether the network's halo asks an owner for each part of that, and their computers hold it to that.
+    by_parts: bool,
     /// What its code states and the network has yet to let it do.
     waits: Vec<Grant>,
 }
@@ -152,6 +154,7 @@ fn empty() -> World {
         readers: Vec::new(),
         asks: Vec::new(),
         may: Vec::new(),
+        by_parts: false,
         waits: Vec::new(),
     }
 }
@@ -246,7 +249,13 @@ impl World {
             } => {
                 assert_eq!(Some(owner), self.reader);
                 let computers = self.nodes.iter();
-                let computers = computers.map(|seed| Open::of(&computer(key_of(seed), owner)));
+                let runs = self.by_parts.then(|| Open::of(&holds_each_to_its_own()));
+                let computers = computers.map(|seed| {
+                    Open::of(&halo::Computer {
+                        runs: runs.clone(),
+                        ..computer(key_of(seed), owner)
+                    })
+                });
                 halo::Reply::Computers {
                     computers: computers.collect(),
                     next: None,
@@ -268,6 +277,14 @@ impl World {
             (Some(_), true) => self.may.as_slice(),
             (Some(_), false) => self.asks.as_slice(),
         };
+        let given = (self.by_parts & node.is_some()).then(|| {
+            let writes: &[Grant] = if does.is_empty() {
+                &[]
+            } else {
+                &[Grant::Submit]
+            };
+            Open::of(&halo::given::powers(&[writes, does].concat()))
+        });
         halo::Permitted {
             grants: halo::Grants {
                 grants: [&[Grant::Submit], self.asks.as_slice()].concat(),
@@ -275,13 +292,21 @@ impl World {
             },
             does: does.to_vec(),
             placed,
+            given: Later(given),
             ..halo::Permitted::default()
         }
     }
 
     fn placed(&mut self, op: halo::Op) {
-        let halo::Op::Place { node, does, .. } = op else {
-            panic!("this page only puts a program on a computer: {op:?}");
+        let (node, does) = match op {
+            halo::Op::Place { node, does, .. } if !self.by_parts => (node, does),
+            halo::Op::PlaceWithin { node, gives, .. } if self.by_parts => {
+                let gives = gives.read().expect("what this halo knows");
+                let mut does = gives.powers;
+                does.retain(|power| halo::named_by_place(*power));
+                (node, does)
+            }
+            op => panic!("this page only puts a program on a computer: {op:?}"),
         };
         assert_eq!(does, self.asks, "a placement names all it is to do there");
         self.may = does;
@@ -322,6 +347,21 @@ impl World {
                 other => panic!("nothing the page asks for: {other:?}"),
             }
         }
+    }
+}
+
+fn holds_each_to_its_own() -> halo::Runs {
+    halo::Runs {
+        commit: None,
+        core: None,
+        protocol: 1,
+        leaves: Later(None),
+        went_back: Later(None),
+        starts_again: Later(false),
+        caught_up: Later(None),
+        keeps_logs: Later(false),
+        in_app: Later(false),
+        reads_given: Later(true),
     }
 }
 

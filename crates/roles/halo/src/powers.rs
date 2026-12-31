@@ -4,13 +4,16 @@ use ::program::requires::StatedHalo;
 use ::program::{Error, QueryCtx};
 use abi::AccountNumber;
 
-use crate::{Callers, Capability, Grants, Op, Permitted, ask};
+use crate::given::{self, placing_within, with_all_that_opens};
+use crate::{Callers, Capability, Given, Grants, Op, Open, Permitted, ask, listed};
 
-/// Whether `grant` is a power over the computer the code runs on, which that computer's owner lets each
-/// program have there by name (`Op::Place`). The two that aren't speak to the network alone: they run and
-/// read nothing there.
-pub fn over_a_computer(grant: Capability) -> bool {
-    !matches!(grant, Capability::Submit | Capability::Lane)
+/// Whether an `Op::Place` says `power` by name. The others come with every one of them, unsaid but for its
+/// card: a network from before `Op::PlaceWithin` asked no owner for them.
+pub fn named_by_place(power: Capability) -> bool {
+    !matches!(
+        power,
+        Capability::Submit | Capability::Lane | Capability::Abroad | Capability::Upload
+    )
 }
 
 pub fn asks_to(grant: Capability) -> &'static str {
@@ -20,7 +23,14 @@ pub fn asks_to(grant: Capability) -> &'static str {
         Capability::Process => "Run commands in a sandbox there",
         Capability::Workdir => "Keep a folder of its own",
         Capability::Submit => "Write to the network, signed as that node",
-        Capability::Lane => "Take connections from other computers",
+        Capability::Lane => "Connect to other computers, and take connections from them",
+        Capability::Abroad => {
+            "Connect to computers outside this network, which learn that computer's internet address"
+        }
+        Capability::Upload => {
+            "Put files from there on this network, where everyone in it can read them"
+        }
+        Capability::Confined => "Run commands that open only the folders its owner names",
         Capability::Shell => "Run any command as the person who opened the app there",
         Capability::Screen => "See the screen",
         Capability::Input => "Move the mouse and type",
@@ -60,44 +70,160 @@ pub fn lacking(program: &str, stated: StatedHalo, stands: Option<Permitted>) -> 
 }
 
 /// `Op::Place` for the computer whose key is `node`, as whoever asks its owner for it writes it.
-pub fn placing(node: &str, program: &str, does: &[Capability], callers: &Callers) -> String {
-    let powers = does.iter().filter(|grant| over_a_computer(**grant));
-    let does: Vec<&str> = powers.map(|power| power.as_str()).collect();
-    let callers = match callers {
-        Callers::Everyone => r#""everyone""#.to_owned(),
-        Callers::Named(accounts) => format!(r#"{{"named":{accounts:?}}}"#),
-    };
+fn placing_by_names(node: &str, program: &str, does: &[Capability], callers: &Callers) -> String {
+    let does: Vec<&str> = does.iter().map(|power| power.as_str()).collect();
+    let callers = callers.said();
     format!(
         r#"{{"place":{{"node":"{node}","program":"{program}","does":{does:?},"callers":{callers}}}}}"#
     )
 }
 
-/// `Op::Place` that has `program` answer `caller` too on `node`, for a program that turns `caller` away
-/// there to ask its owner for. It names all the program does there, since that is what the owner lets
-/// `caller` do, and `beside`, what the call turned away needs and the program may not do there yet.
+impl Callers {
+    pub(crate) fn said(&self) -> String {
+        match self {
+            Callers::Everyone => r#""everyone""#.to_owned(),
+            Callers::Named(accounts) => format!(r#"{{"named":{accounts:?}}}"#),
+        }
+    }
+}
+
+/// A placement that a computer's owner is asked for, whichever op their network's halo takes it as.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Placing {
+    pub node: Vec<u8>,
+    pub program: String,
+    /// All it is to do there, as far as that op says it.
+    pub gives: Given,
+    pub callers: Callers,
+    /// It goes as `Op::PlaceWithin`; to a halo from before that, by its powers' names (`Op::Place`).
+    pub is_whole: bool,
+}
+
+impl From<Placing> for Op {
+    fn from(placing: Placing) -> Op {
+        let Placing {
+            node,
+            program,
+            gives,
+            callers,
+            is_whole,
+        } = placing;
+        match is_whole {
+            true => Op::PlaceWithin {
+                node,
+                program,
+                gives: Open::of(&gives),
+                callers,
+            },
+            false => Op::Place {
+                node,
+                program,
+                does: gives.powers,
+                callers,
+            },
+        }
+    }
+}
+
+impl Permitted {
+    /// What the owner gave it on the computer the question named, or what putting it there takes.
+    pub fn gives(&self) -> Option<Given> {
+        self.given.0.as_ref().and_then(Open::read)
+    }
+
+    /// All that the network lets it do, where a computer's owner gives it that.
+    pub fn may(&self) -> Given {
+        Given {
+            powers: [&self.grants.grants[..], &self.optional].concat(),
+            targets: self.grants.targets.clone(),
+            ..Given::default()
+        }
+    }
+
+    /// The placement that has `program` do there all this names and `beside`, and answer `callers`: by its
+    /// powers' names alone where the network's halo tells no more. `beside` is all that the computer would
+    /// open (`given::with_all_that_opens`), or halo refuses the op with the rest of it.
+    pub fn placing(
+        &self,
+        node: Vec<u8>,
+        program: String,
+        beside: &Given,
+        callers: Callers,
+    ) -> Placing {
+        let given = self.gives();
+        let is_whole = given.is_some();
+        let gives = given.map_or_else(
+            || {
+                let named = beside.powers.iter().copied();
+                let named = named.filter(|power| named_by_place(*power)).collect();
+                given::powers(&[self.does.clone(), unheld(&self.does, named)].concat())
+            },
+            |given| given::with(given, beside),
+        );
+        Placing {
+            node,
+            program,
+            gives,
+            callers,
+            is_whole,
+        }
+    }
+}
+
+/// The op that puts `program` on `node`, or has one that stands there do `beside` what it does, and answer
+/// `callers` too. It names all the program does there, since that is what the owner lets them do.
+pub fn placing(
+    ctx: &QueryCtx,
+    node: &[u8],
+    program: &str,
+    beside: &Given,
+    callers: Callers,
+) -> Result<Op, Error> {
+    let stands = permitted(ctx, program, Some(node))?.unwrap_or_default();
+    let there = listed(ctx, node)?;
+    let beside = match there.is_some_and(|there| there.holds_each_to_its_own()) {
+        true => beside.clone(),
+        false => with_all_that_opens(beside.clone()),
+    };
+    let placing = stands.placing(node.to_vec(), program.to_owned(), &beside, callers);
+    Ok(placing.into())
+}
+
+/// That op as text, for a program that turns `caller` away there to ask its owner for: `beside` is what the
+/// call turned away needs and the program may not do there yet.
 pub fn letting_in(
     ctx: &QueryCtx,
     node: &[u8],
     program: &str,
-    beside: &[Capability],
+    beside: &Given,
     caller: AccountNumber,
 ) -> Result<String, Error> {
     let callers = Callers::Named(vec![caller]);
-    let does = all_it_does(ctx, node, program, beside)?;
-    Ok(placing(&abi::hex(node), program, &does, &callers))
+    Ok(placing(ctx, node, program, beside, callers)?.written())
 }
 
-/// What a placement of `program` on `node` names for it to do there `beside` what it does.
-pub fn all_it_does(
-    ctx: &QueryCtx,
-    node: &[u8],
-    program: &str,
-    beside: &[Capability],
-) -> Result<Vec<Capability>, Error> {
-    let stands = permitted(ctx, program, Some(node))?;
-    let mut does = stands.map(|stands| stands.does).unwrap_or_default();
-    does.extend(unheld(&does, beside.to_vec()));
-    Ok(does)
+impl Op {
+    /// A placement as whoever asks a computer's owner for it writes it, and the name of any other op.
+    pub fn written(&self) -> String {
+        match self {
+            Op::Place {
+                node,
+                program,
+                does,
+                callers,
+            } => placing_by_names(&abi::hex(node), program, does, callers),
+            Op::PlaceWithin {
+                node,
+                program,
+                gives,
+                callers,
+            } => {
+                let gives = gives.read().unwrap_or_default();
+                placing_within(&abi::hex(node), program, &gives, callers)
+            }
+            other => format!("{other:?}"),
+        }
+    }
 }
 
 /// `Op::Permit` for what of `needs` the vote lets `program` ask for on no computer yet, as whoever asks the
@@ -109,14 +235,20 @@ pub fn offering(
 ) -> Result<Option<String>, Error> {
     let stands = permitted(ctx, program, None)?.unwrap_or_default();
     let lets = [stands.grants.grants, stands.optional].concat();
-    let powers = needs.iter().copied().filter(|need| over_a_computer(*need));
-    let lacks = unheld(&lets, powers.collect());
+    let lacks = unheld(&lets, needs.to_vec());
     let optional: Vec<&str> = lacks.iter().map(|power| power.as_str()).collect();
     Ok((!optional.is_empty()).then(|| {
         format!(
             r#"{{"permit":{{"program":"{program}","add":{{"grants":[],"targets":[]}},"optional":{optional:?}}}}}"#
         )
     }))
+}
+
+/// What `program` was given on `node`. None where it stands on none, or where this network's halo is from
+/// before an owner gave it part by part.
+pub fn given_there(ctx: &QueryCtx, node: &[u8], program: &str) -> Result<Option<Given>, Error> {
+    let there = permitted(ctx, program, Some(node))?.filter(|there| there.placed);
+    Ok(there.and_then(|there| there.gives()))
 }
 
 fn permitted(
@@ -138,13 +270,12 @@ pub fn waits_for_owners(stands: Option<&Permitted>, lacks: Option<&Op>) -> bool 
     stands.is_some() && lacks.is_some_and(asks_an_owner)
 }
 
-/// Whether `op` lets a program newly do something over a computer.
+/// Whether `op` lets a program newly do something on a computer or as it, which its owner says.
 pub fn asks_an_owner(op: &Op) -> bool {
-    let Op::Permit { add, optional, .. } = op else {
-        return false;
-    };
-    let mut adds = add.grants.iter().chain(optional);
-    adds.any(|grant| over_a_computer(*grant))
+    match op {
+        Op::Permit { add, optional, .. } => *add != Grants::default() || !optional.is_empty(),
+        _ => false,
+    }
 }
 
 /// Each of `stated` that `held` has not, once.

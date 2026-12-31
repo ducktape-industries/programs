@@ -1559,7 +1559,7 @@ fn a_pack_no_node_can_build_is_refused_and_one_built_for_a_closed_link_is_droppe
     let (host, world) = host();
     let placed = std::mem::take(&mut world.borrow_mut().placed);
     let refused = ask_pack(&host, REPO, 5).unwrap_err();
-    assert!(refused.message.contains("halo's Place"));
+    assert!(refused.message.contains("halo's PlaceWithin"));
     world.borrow_mut().placed = placed;
     let n = ask_pack(&host, REPO, 5).unwrap();
     world.borrow_mut().closed = true;

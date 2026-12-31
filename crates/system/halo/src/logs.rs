@@ -20,7 +20,7 @@ use store::{Item, Map, Set};
 use crate::placements::{
     account_of, claimed_signer, its_owners, listed_node, owned_by_sender, placed_at, ran, stated,
 };
-use crate::{LINES_TO_SEE, LOG_ASK, LogAsked, LogReader, LogSeen, Logs, Op, may, place, rules};
+use crate::{LINES_TO_SEE, LOG_ASK, LogAsked, LogReader, LogSeen, Logs, Op, gave, place, rules};
 
 /// A reading on a computer, by the computer's key and the reading's number.
 type At = (Vec<u8>, u64);
@@ -134,7 +134,7 @@ fn answers_for(ctx: &QueryCtx, node: &[u8], program: &str) -> Result<Runs, Error
             None => format!("{program} is not on computer {computer}, so there is no log of it"),
             Some(_) => format!(
                 "computer {computer} keeps no log of {program}, which came there before one could be kept: it keeps one from when its owner puts it there again, by {}",
-                may::with_all_of_it(ctx, node, program)?
+                gave::with_all_of_it(ctx, node, program)?
             ),
         },
     ))

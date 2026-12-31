@@ -57,7 +57,7 @@ impl Program for Workspace {
         halo: Some(Halo {
             grants: &[Capability::Workdir, Capability::Submit, Capability::Shell],
             targets: &["blobs"],
-            optional: &[],
+            optional: &[Capability::Upload],
         }),
     };
 
@@ -413,8 +413,9 @@ fn unopened(
             )));
         }
     }
-    let place = halo_queue::letting_in(ctx, node, PROGRAM, &[NEEDS], calling.agent)?;
-    let asked = ctx.ask_account_to_sign(owner, &format!("halo's Place, {place}"))?;
+    let beside = halo_queue::given::powers(&[NEEDS]);
+    let place = halo_queue::letting_in(ctx, node, PROGRAM, &beside, calling.agent)?;
+    let asked = ctx.ask_account_to_sign(owner, &format!("halo's op {place}"))?;
     Ok(wrong_state(format!("{nowhere}. {asked}")))
 }
 

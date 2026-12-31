@@ -4,6 +4,7 @@
 mod asking;
 mod commands;
 pub mod examples;
+pub mod given;
 pub mod link;
 mod powers;
 
@@ -12,8 +13,8 @@ use abi::AccountNumber;
 pub use abi::carrier::Runs;
 pub use abi::open::{Later, Open};
 pub use abi::role::halo::{
-    Capability, Class, Coordinator, Coordinators, Grants, Lane, LaneId, LogLines, MAX_NAME,
-    MAX_PAGE, Placement, PlacementId, Share, Slot,
+    Capability, Class, Coordinator, Coordinators, Given, Grants, Lane, LaneId, LogLines, MAX_NAME,
+    MAX_PAGE, Opened, Placement, PlacementId, Servers, Share, Slot,
 };
 pub use asking::{
     claimed_owner, commands_asked, commands_of, computer, is_put_on, listed, open_lane,
@@ -23,8 +24,8 @@ pub use asking::{
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use commands::{place_named, place_said};
 pub use powers::{
-    all_it_does, allows, asks_an_owner, asks_to, lacking, letting_in, offering, over_a_computer,
-    placing, unheld, waits_for_owners,
+    Placing, allows, asks_an_owner, asks_to, given_there, lacking, letting_in, named_by_place,
+    offering, placing, unheld, waits_for_owners,
 };
 
 #[derive(
@@ -78,8 +79,8 @@ pub enum Op {
     /// The signing computer says the most its halo can hold what it starts to.
     #[tool_op(ends = at_once, description = "A computer's own halo sends it by its key, once an account claimed it: the most it can hold what the network runs there to, none of a kind it can hold to no limit, such as cpu on a Mac. The query Computers answers it, in lent. It follows each word of what the computer can do, which clears what was said before.", example = crate::examples::lends)]
     Lends { most: abi::open::Open<Share> } = 44,
-    /// Puts a program on a computer, with what it may do there and who may use it.
-    #[tool_op(ends = at_once, returns = Placed, description = "Put a program to work on a computer, or let one that stands there do more or answer more: the computer's owner alone. This one act is the whole of it, and nobody is asked anything again. does names the program's powers there: http (the web), secrets (keys kept there, sealed), process (commands in a sandbox), workdir (a folder of its own), shell (any command, as the computer's user), loopback (the servers that listen only inside that computer, such as a model its person runs) and command (the commands a person approves for it one by one, with ApproveCommand). Permits, asked with the computer's key as node, answers under does the ones to send. callers says who may use it there: {\"named\": [<accounts>]}, who join whoever may already, the owner being one from the start, or \"everyone\" in the network, an agent of anybody's too. A program has a power on a computer by this alone. No vote, no update of its code and no other program placed there gives it one, so a new version that wants more waits for this op with what it wants. The app asks the person with a card of the network's own that names the program, each power and who may use it, whoever wrote the op, so an account they entrusted with it is refused, unless they agreed ahead to all that one asks. An agent places on its own computers with nobody's yes. One that stands keeps its slot and all it had: to give a program less, take it off and place it again. A new slot is called by naming its computer, whose own label is node=<key hex>. It answers the slot, and what of does waits for the validators' vote, since the network lets the program do that on no computer yet (Permit). Refused where the network lets the program run on no computer, where the computer cannot do what it needs, with its own reason where it told one, and where does leaves out something the program would do there: that refusal writes the op out whole.", example = crate::examples::place)]
+    /// Puts a program on a computer by its powers' names, as every network before `PlaceWithin` does.
+    #[tool_op(ends = at_once, returns = Placed, description = "PlaceWithin for whoever has only the names of a program's powers to say, as the releases from before that op do: send PlaceWithin. It gives does and, with it, all that no name there says: writing to this network as the computer and acting so in the other programs it may write to, connecting to other computers and to computers outside this network, putting files from there on it, reading any folder with process, and calling every server inside the computer with loopback. The card asks its owner for all of that. callers and what it answers are as in PlaceWithin.", example = crate::examples::place)]
     Place {
         node: Vec<u8>,
         program: String,
@@ -87,7 +88,7 @@ pub enum Op {
         callers: Callers,
     } = 45,
     /// The vote lets a program do more on computers and takes nothing from it.
-    #[tool_op(ends = at_once, description = "Let a program do more on computers, and take nothing from it: add names what it needs there and the other programs its node signature may reach (targets), and optional what it can do without and a computer's owner may let it have besides. It is all that a new app, or a new version of one, asks of computers, in one vote. The validators' vote alone. It gives nothing by itself: where a computer runs the program already, its owner lets it have there each power this adds (Place) before the vote passes, and it is refused until then, naming each. What the program may do already changes nothing.", example = crate::examples::permit)]
+    #[tool_op(ends = at_once, description = "Let a program do more on computers, and take nothing from it: add names what it needs there and the other programs its node signature may reach (targets), and optional what it can do without and a computer's owner may let it have besides. It is all that a new app, or a new version of one, asks of computers, in one vote. The validators' vote alone. It gives nothing by itself: where a computer runs the program already, its owner lets it have there each need this adds, a target too (PlaceWithin), before the vote passes, and it is refused until then, naming each. What the program may do already changes nothing.", example = crate::examples::permit)]
     Permit {
         program: String,
         add: Grants,
@@ -108,6 +109,14 @@ pub enum Op {
         ask: u64,
         read: Result<abi::open::Open<LogLines>, String>,
     } = 51,
+    /// Puts a program on a computer, with all it may do there and who may use it.
+    #[tool_op(ends = at_once, returns = Placed, description = "Put a program to work on a computer, or let one that stands there do more or answer more: the computer's owner alone. This one act is the whole of it, and nobody is asked anything again. gives is all it may do there. powers: http (the web), secrets (keys kept there, sealed), workdir (a folder of its own), submit (write to this network as that computer), lane (connect to other computers of it) and abroad (to computers outside it), upload (put files from there on it, where everyone in it reads them), process (commands in a sandbox), confined (commands that open only folders you give), shell (any command, as the computer's user), loopback (servers that listen only inside that computer, such as a model its person runs) and command (the commands a person approves for it one by one, with ApproveCommand). targets: the other programs it may act in as that computer. folders: what the commands of process and confined may open beside the program's own folder, each a whole path with no link in it, and whether they may write there; what lies in one they may write opens with the whole of it or not at all, and what that computer keeps for its network, its key above all, stays out of every one. servers: which servers loopback calls, {\"these\": [\"127.0.0.1:8080\"]} or \"every\". Permits, asked with the computer's key as node, answers under given the one to send. callers says who may use it there: {\"named\": [<accounts>]}, who join whoever may already, the owner being one from the start, or \"everyone\" in the network, an agent of anybody's too. A program does on a computer what this says and nothing more. No vote, no update of its code and no other program placed there adds to it, so a new version that wants more waits for this op with what it wants. The app asks the person with a card of the network's own that names the program, each part and who may use it, whoever wrote the op, so an account they entrusted with it is refused, unless they agreed ahead to all that one asks. An agent places on its own computers with nobody's yes. One that stands keeps its slot and all it had: this op takes nothing away. A new slot is called by naming its computer, whose own label is node=<key hex>. It answers the slot, and which powers wait for the validators' vote, since the network lets the program do that on no computer yet (Permit). Refused where the network lets the program run on no computer, where the computer cannot do what it needs, with its own reason where it told one, and where gives leaves out something the program would do there: that refusal writes the op out whole. A computer whose core is from before this op opens everything a power can, so there gives has to say so (every folder with process, every server with loopback) until its core is updated.", example = crate::examples::place_within)]
+    PlaceWithin {
+        node: Vec<u8>,
+        program: String,
+        gives: abi::open::Open<Given>,
+        callers: Callers,
+    } = 54,
 }
 
 #[derive(
@@ -165,7 +174,7 @@ pub enum Query {
     } = 42,
     /// What the network lets programs do on computers, and what each does on one of them.
     #[ask(Reply::Permits(Vec<Option<Open<Permitted>>>))]
-    #[tool_query(description = "What the network lets each of these programs, at most 100, do on computers, in the order asked: grants, what it needs there, with the other programs its node signature may reach (targets), and optional, what it can do without and a computer's owner may let it have besides. Null for a program the network lets run on no computer. With node, the key of one computer, does says which powers a Place names there: all that the program may do there now where it runs there, and what putting it there takes where it doesn't. placed says whether it was put there, also while the computer can't run it, as before it has a core new enough. does is empty and placed false where node is null, and for a computer that is not listed. What a program does on one computer is for that computer's owner to say.", example = crate::examples::permits)]
+    #[tool_query(description = "What the network lets each of these programs, at most 100, do on computers, in the order asked: grants, what it needs there, with the other programs its node signature may reach (targets), and optional, what it can do without and a computer's owner may let it have besides. Null for a program the network lets run on no computer. With node, the key of one computer, given is what a PlaceWithin names there: all that the program may do there now where it runs there, and what putting it there takes where it doesn't. It is null where node is null, for a computer that is not listed, and while halo still notes what earlier versions of it kept. placed says whether it was put there, also while the computer can't run it, as before it has a core new enough. does is given for whoever still sends Place, its powers alone. What a program does on one computer is for that computer's owner to say.", example = crate::examples::permits)]
     Permits {
         programs: Vec<String>,
         node: Option<Vec<u8>>,
@@ -217,7 +226,7 @@ pub enum Callers {
     Named(Vec<AccountNumber>) = 1,
 }
 
-/// What `Op::Place` answers: where the program stands, and what of it is not in force yet.
+/// What `Op::PlaceWithin` answers: where the program stands, and what of it is not in force yet.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Placed {
     pub slot: PlacementId,
@@ -251,6 +260,15 @@ pub struct Computer {
     /// What its halo says it runs, none where it said nothing.
     pub runs: Option<Open<Runs>>,
     pub lent: Open<Lent>,
+}
+
+impl Computer {
+    /// Whether it opens to each program there what its owner gave that one and nothing more. One whose core is
+    /// from before the rows of that opens all that a power can (`given::with_all_that_opens`).
+    pub fn holds_each_to_its_own(&self) -> bool {
+        let runs = self.runs.as_ref().and_then(Open::read);
+        runs.is_some_and(|runs| runs.reads_given.0)
+    }
 }
 
 /// Who may use a computer and how much of it.
@@ -336,6 +354,10 @@ pub struct Permitted {
     pub does: Vec<Capability>,
     /// Whether it was put on that computer, also while the computer can't run it.
     pub placed: bool,
+    /// What an `Op::PlaceWithin` names of it there: all its owner gave it where it was put there, and what
+    /// putting it there takes where it was not. None where the question names no computer, and from a network
+    /// whose halo is from before that op or still notes what the one before kept.
+    pub given: Later<Option<Open<Given>>>,
 }
 
 /// A command as a person approves it. What the computer starts is this and nothing else.
@@ -420,6 +442,11 @@ impl Interface for Contract {
             name: "owners",
             without: "only the network puts programs to work on computers here, and nobody puts one on their own",
             asked: &["op Place"],
+        },
+        Feature {
+            name: "giving",
+            without: "a computer's owner is not told which programs one acts in as their computer, nor which folders and servers it opens there",
+            asked: &["op PlaceWithin"],
         },
         Feature {
             name: "commands",

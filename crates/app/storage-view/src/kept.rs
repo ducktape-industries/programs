@@ -4,7 +4,7 @@ use abi::role;
 use abi::stowed::{Amount, Stowage};
 use blobs_contract::Op;
 use blobs_contract::storage::{Label, Storage, Stowing};
-use halo_role::Capability;
+use halo_role::{Computer, Placing};
 use storage_words::{Form, Place};
 use validators_role::{Motion, Part};
 use vote_view::open::{Open, Vote, of_a_role};
@@ -53,15 +53,13 @@ pub(crate) struct There {
     pub(crate) key: Vec<u8>,
     pub(crate) place: Option<Place>,
     pub(crate) runs: bool,
-    /// All it does there once its owner puts it there or lets it do more; none where nothing is left to say yes to.
-    pub(crate) placing: Option<Vec<Capability>>,
+    /// What its owner is asked for so that it runs there and does all it may; none where nothing is left to say yes to.
+    pub(crate) placing: Option<Placing>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Own {
-    pub(crate) key: Vec<u8>,
-    /// The key of the node beside it, where that is another.
-    pub(crate) beside: Option<Vec<u8>>,
+    pub(crate) computer: Computer,
     /// What it is called, where no other of theirs goes by that.
     pub(crate) name: Option<String>,
     pub(crate) validates: bool,
@@ -93,7 +91,7 @@ impl Doing {
 
 impl Own {
     pub(crate) fn is(&self, key: &[u8]) -> bool {
-        self.key == key || self.beside.as_deref() == Some(key)
+        self.computer.key == key || self.computer.beside.as_deref() == Some(key)
     }
 }
 

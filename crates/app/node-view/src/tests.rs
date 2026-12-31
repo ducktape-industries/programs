@@ -109,7 +109,11 @@ fn no_computers(cx: &TestAppContext) {
 fn none_of(query: halo_contract::Query) -> halo_contract::Reply {
     use halo_contract::{Query as Asked, Reply};
     match query {
-        Asked::NodesOf { .. } | Asked::Nodes { .. } => Reply::Nodes {
+        Asked::Computers { .. } => Reply::Computers {
+            computers: Vec::new(),
+            next: None,
+        },
+        Asked::Nodes { .. } => Reply::Nodes {
             height: 4200,
             nodes: Vec::new(),
             next: None,

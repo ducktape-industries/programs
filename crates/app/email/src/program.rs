@@ -47,7 +47,7 @@ impl Program for Email {
         halo: Some(Halo {
             grants: &[Capability::Lane, Capability::Submit],
             targets: &["blobs"],
-            optional: &[],
+            optional: &[Capability::Upload],
         }),
     };
     // It kept the keys of its mailboxes itself, and encryption keeps none without mls.

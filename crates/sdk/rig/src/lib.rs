@@ -588,6 +588,7 @@ impl Network {
             caught_up: Later(Some(env.height)),
             keeps_logs: Later(false),
             in_app: Later(false),
+            reads_given: Later(false),
         };
         let origin = Origin::Signed(self.key_of(who));
         let told = carrier::valset::Act::Runs(Open::of(&runs));

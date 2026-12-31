@@ -1,8 +1,11 @@
 //! A vote and a computer owner's yes end with the last code that asks for them. The programs role
 //! keeps the changes in order of the height they were given, not the order they landed in. Follow
 //! that record, not the delivery order of the announcements, before accepting any new permission.
+//! Subscriptions tells halo of them, and is asked to again at the next op where it could not hear yet: a
+//! network may be founded with halo ahead of it.
 use ::program::requires::{self, StatedHalo};
-use ::program::{Error, ExecCtx, QueryCtx, code, section};
+use ::program::within::wanted_of;
+use ::program::{Error, ExecCtx, Outcome, QueryCtx, code, section};
 use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use programs_role::{Came, Change, Course, PageRequest, Which, ask};
@@ -11,9 +14,15 @@ use store::{Item, Map, Row};
 use subscriber_trait::{Announcement, Subscriber};
 use subscriptions_trait::{Hears, Place};
 
-use crate::placements::{self, OPTIONAL, PLACERS_OF, rostered};
+use crate::placements::{self, OPTIONAL, PLACERS_OF, optional, rostered, write_optional};
 use crate::tables::{GRANTS, HEARS};
-use crate::{Halo, Op};
+use crate::{Capability, Halo, Op};
+
+const ASKS_FOR_NOTHING: StatedHalo = StatedHalo {
+    grants: Vec::new(),
+    targets: Vec::new(),
+    optional: Vec::new(),
+};
 
 /// Everything through this height, and the landings ahead of a change still in preparation.
 #[derive(Clone, Default, PartialEq, Eq, BorshDeserialize, BorshSerialize, BorshSchema)]
@@ -23,6 +32,11 @@ pub(crate) struct Seen {
 }
 
 pub(crate) const SEEN: Item<Seen> = Item::new("changes-seen");
+/// The message that asked to be told of each change, while nothing refused it.
+pub(crate) const ASKED: Item<u64> = Item::new("changes-asked");
+/// The code of each program that had `Capability::Abroad` or `Capability::Upload` with another power before
+/// either had a name. It goes on asking for them until other code runs, which says by name what it wants.
+pub(crate) const UNNAMED: Map<String, BlobId> = Map::new("opens-unnamed/");
 
 pub(crate) fn hear(ctx: &ExecCtx) -> Result<(), Error> {
     if ctx.env().role(abi::role::PROGRAMS).is_err() {
@@ -43,12 +57,30 @@ pub(crate) fn hear(ctx: &ExecCtx) -> Result<(), Error> {
     } else {
         catch_up(ctx, std::iter::empty())?;
     }
-    if subscriptions_trait::seated(ctx).is_some() {
-        let programs = Place::Role {
-            role: abi::role::PROGRAMS.into(),
-            tail: Vec::new(),
-        };
-        subscriptions_trait::subscribe(ctx, programs, Hears::All)?;
+    listen(ctx);
+    Ok(())
+}
+
+fn listen(ctx: &ExecCtx) {
+    let Some(subscriptions) = subscriptions_trait::seated(ctx) else {
+        return;
+    };
+    let programs = Place::Role {
+        role: abi::role::PROGRAMS.into(),
+        tail: Vec::new(),
+    };
+    let asks = subscriptions_trait::Op::Subscribe {
+        at: programs,
+        hears: Hears::All,
+    };
+    ASKED.put(ctx, &wanted_of(ctx, subscriptions, &asks).seq);
+}
+
+pub(crate) fn answered(ctx: &ExecCtx, message: u64, outcome: &Outcome) -> Result<(), Error> {
+    let is_refused = matches!(outcome, Outcome::Rejected(_));
+    let could_not_hear = is_refused && ASKED.get(ctx)? == Some(message);
+    if could_not_hear {
+        ASKED.remove(ctx);
     }
     Ok(())
 }
@@ -71,8 +103,12 @@ impl Subscriber for Halo {
 }
 
 pub(crate) fn before(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
+    if ASKED.get(ctx)?.is_none() {
+        listen(ctx);
+    }
     match op {
         Op::Place { program, .. }
+        | Op::PlaceWithin { program, .. }
         | Op::PlaceOn { program, .. }
         | Op::PlaceFor { program, .. }
         | Op::Grants { program, .. }
@@ -236,11 +272,12 @@ fn landed(
         _ => return Ok(()),
     };
     match declaration(ctx, entry.code) {
-        Ok(Some(asks)) => narrow(ctx, &name, asks),
+        Ok(Some(asks)) => narrow(ctx, &name, entry.code, asks),
         Ok(None) => {
             // Code predating declarations keeps its grants. Dropping a declaration gives them up.
             if before.is_some_and(|code| matches!(declaration(ctx, code), Ok(Some(_)))) {
-                placements::within(ctx, &name, &[], &[])?;
+                UNNAMED.remove(ctx, &name);
+                placements::within(ctx, &name, &ASKS_FOR_NOTHING)?;
             }
             Ok(())
         }
@@ -260,10 +297,56 @@ fn declaration(ctx: &QueryCtx, code: BlobId) -> Result<Option<StatedHalo>, Error
     Ok(requires::read(&bytes)?.halo)
 }
 
-fn narrow(ctx: &ExecCtx, name: &String, asks: StatedHalo) -> Result<(), Error> {
-    let mut powers = asks.grants;
-    powers.extend(asks.optional);
-    placements::within(ctx, name, &powers, &asks.targets)
+fn narrow(ctx: &ExecCtx, name: &String, code: BlobId, mut asks: StatedHalo) -> Result<(), Error> {
+    match UNNAMED.get(ctx, name)? {
+        Some(from_before) if from_before == code => {
+            let opened = opened_unnamed(&[&asks.grants[..], &asks.optional].concat());
+            asks.optional.extend(opened);
+        }
+        Some(_) => UNNAMED.remove(ctx, name),
+        None => {}
+    }
+    placements::within(ctx, name, &asks)
+}
+
+/// What `powers` opened besides, of what they leave out, before it had a name.
+fn opened_unnamed(powers: &[Capability]) -> Vec<Capability> {
+    let has = |power| powers.contains(&power);
+    let opened = [
+        (Capability::Abroad, has(Capability::Lane)),
+        (
+            Capability::Upload,
+            has(Capability::Submit) || has(Capability::Process),
+        ),
+    ];
+    let left_out = opened
+        .into_iter()
+        .filter(|(power, is_open)| *is_open && !has(*power));
+    left_out.map(|(power, _)| power).collect()
+}
+
+/// Each program from before those names asks for what it had, so that nothing it does stops.
+pub(crate) fn asks_by_name(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    size: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let page = GRANTS.batch(ctx, after.as_deref(), size)?;
+    for (program, row) in page.rows {
+        let Some(code) = rostered(ctx, &program)? else {
+            continue;
+        };
+        let mut beside = optional(ctx, &program)?;
+        let opened = opened_unnamed(&[&row.grants[..], &beside].concat());
+        if opened.is_empty() {
+            continue;
+        }
+        beside.extend(opened);
+        beside.sort();
+        write_optional(ctx, &program, &beside);
+        UNNAMED.put(ctx, &program, &code);
+    }
+    Ok(page.next)
 }
 
 pub(crate) fn of_earlier_code(
@@ -312,7 +395,7 @@ fn older<V: Row>(
 fn current(ctx: &ExecCtx, name: &String) -> Result<(), Error> {
     if let Some(code) = rostered(ctx, name)? {
         if let Ok(Some(asks)) = declaration(ctx, code) {
-            narrow(ctx, name, asks)?;
+            narrow(ctx, name, code, asks)?;
         }
         return Ok(());
     }

@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use ::program::kernel::error_from;
-use ::program::requires::{self, SECTION, Stated};
+use ::program::requires::{self, SECTION, Stated, StatedHalo};
 use ::program::{
     Error, ExecCtx, MessageId, Outcome, QueryCtx, Range, Scheme, already_exists, invalid,
     not_found, section, unauthorized, unexpected_reply, wrong_state,
@@ -28,9 +28,9 @@ use crate::share::MOST_LENT;
 use crate::{
     Asking, Capability, Grants, HEARS, Hosting, LONGEST_COMPUTER_NAME, MAX_PAGE, NODES, Node, Op,
     PLACED_FOR, Placement, PlacementId, ProgramGrants, ProgramPlacers, Removed, Running, Runs,
-    Slot, TERMS, Unrunnable, Writes, over_a_computer,
+    Slot, TERMS, Unrunnable, Writes, named_by_place,
 };
-use crate::{folders, logs, may, open_slots, waiting};
+use crate::{folders, gave, logs, may, open_slots, surplus, waiting};
 
 pub(crate) const SLOTS: Map<(Vec<u8>, PlacementId), Slot> = Map::new(abi::role::halo::SLOTS);
 pub(crate) const PLACED: Map<(Vec<u8>, PlacementId), Placement> = Map::new("p/");
@@ -74,32 +74,33 @@ pub(crate) fn seed(
     }
 }
 
-/// Narrow both copies during a rename. Keep required and optional as voted, even where the code
-/// changes one to the other: only a vote makes what was optional a condition of running.
-pub(crate) fn within(
-    ctx: &ExecCtx,
-    program: &String,
-    powers: &[Capability],
-    targets: &[String],
-) -> Result<(), Error> {
+/// Narrow both copies during a rename. What the vote let the program need and its code can do without now is
+/// optional from here on, since that asks for less. The other way stays as voted: only a vote makes what was
+/// optional a condition of running.
+pub(crate) fn within(ctx: &ExecCtx, program: &String, asks: &StatedHalo) -> Result<(), Error> {
+    let powers = [&asks.grants[..], &asks.optional].concat();
     let before = running_with(ctx, program)?;
     let following = FOLLOWING.get(ctx, program)?;
     for id in std::iter::once(program).chain(following.as_ref()) {
-        if let Some(mut row) = GRANTS.get(ctx, id)? {
-            let was = (row.grants.len(), row.targets.len());
-            row.grants.retain(|power| powers.contains(power));
-            row.targets.retain(|target| targets.contains(target));
-            if was != (row.grants.len(), row.targets.len()) {
+        let offered = optional(ctx, id)?;
+        let mut stays = offered.clone();
+        stays.retain(|power| powers.contains(power));
+        if let Some(held) = GRANTS.get(ctx, id)? {
+            let mut row = held.clone();
+            row.grants.retain(|power| asks.grants.contains(power));
+            row.targets.retain(|target| asks.targets.contains(target));
+            let needs_no_more = missing(&held.grants, &row.grants);
+            stays.extend(missing(&needs_no_more, &stays));
+            stays.retain(|power| powers.contains(power));
+            stays.sort();
+            if row != held {
                 GRANTS.put(ctx, id, &row);
             }
         }
-        let mut offered = optional(ctx, id)?;
-        let was = offered.len();
-        offered.retain(|power| powers.contains(power));
-        if offered.len() != was {
-            write_optional(ctx, id, &offered);
+        if stays != offered {
+            write_optional(ctx, id, &stays);
         }
-        may::within(ctx, id, powers)?;
+        gave::within(ctx, id, &powers, &asks.targets)?;
     }
     told_of_less(ctx, program, before)
 }
@@ -124,6 +125,7 @@ fn forget_program(ctx: &ExecCtx, program: &String) {
     OPTIONAL.remove(ctx, program);
     PLACERS_OF.remove(ctx, program);
     HEARS.remove(ctx, program);
+    surplus::UNNAMED.remove(ctx, program);
 }
 
 pub(crate) fn set_grants(
@@ -134,7 +136,7 @@ pub(crate) fn set_grants(
     ctx.env()
         .authority()
         .map_err(|_| voted(ctx, "a program's grants are set by the validators' vote"))?;
-    may::settled(ctx)?;
+    gave::settled(ctx)?;
     let placed = slots_for(ctx, &program)?;
     let Some(grants) = grants else {
         if !placed.is_empty() {
@@ -151,10 +153,10 @@ pub(crate) fn set_grants(
     let needed = GRANTS.get(ctx, &program)?.unwrap_or_default().grants;
     let before = running_with(ctx, &program)?;
     GRANTS.put(ctx, &program, &grants);
-    may::said_yes_wherever_it_runs(ctx, &program)?;
+    gave::said_yes_wherever_it_runs(ctx, &program)?;
     let mut refusing = Vec::new();
     for (node, _) in placed {
-        let taken = takes(ctx, &node)?;
+        let taken = takes(ctx, &node, &program)?;
         let idle = !runs(&needed, &taken);
         if idle {
             continue;
@@ -200,16 +202,16 @@ pub(crate) fn set_optional(
             "a program's optional halo grants are set by the validators' vote",
         )
     })?;
-    may::settled(ctx)?;
+    gave::settled(ctx)?;
     grants.sort();
     grants.dedup();
     let before = running_with(ctx, &program)?;
     write_optional(ctx, &program, &grants);
-    may::said_yes_wherever_it_runs(ctx, &program)?;
+    gave::said_yes_wherever_it_runs(ctx, &program)?;
     told_of_less(ctx, &program, before)
 }
 
-fn write_optional(ctx: &ExecCtx, program: &String, grants: &Vec<Capability>) {
+pub(crate) fn write_optional(ctx: &ExecCtx, program: &String, grants: &Vec<Capability>) {
     match grants.is_empty() {
         true => OPTIONAL.remove(ctx, program),
         false => OPTIONAL.put(ctx, program, grants),
@@ -231,7 +233,7 @@ fn granted_at(ctx: &QueryCtx, slot: Slot, code: BlobId) -> Result<Option<Placeme
     let Some(row) = grants(ctx, &slot.program)? else {
         return Ok(None);
     };
-    let taken = takes(ctx, &slot.node)?;
+    let taken = takes(ctx, &slot.node, &slot.program)?;
     let idle = !runs(&row.grants, &taken);
     if idle {
         return Ok(None);
@@ -307,6 +309,15 @@ fn placed_for(
     Ok(rows)
 }
 
+/// The slots kept under this very id, none of those a rename has yet to move to it.
+pub(crate) fn slots_under(
+    ctx: &QueryCtx,
+    program: &String,
+) -> Result<Vec<(Vec<u8>, PlacementId)>, Error> {
+    let rows = PLACED_FOR.scan(ctx, PLACED_FOR.prefix_of(program))?;
+    Ok(rows.into_iter().map(|((_, node), id)| (node, id)).collect())
+}
+
 fn ids(placed: &[(Vec<u8>, PlacementId)]) -> String {
     let ids: Vec<String> = placed.iter().map(|(_, id)| id.to_string()).collect();
     ids.join(", ")
@@ -328,24 +339,32 @@ pub(crate) fn owner_grants(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<Capability
     }
 }
 
-fn takes(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<Capability>, Error> {
+/// The powers `node` opens to `program` where the vote lets it ask for them: what its owner lets it do, as
+/// far as the computer can.
+fn takes(ctx: &QueryCtx, node: &[u8], program: &str) -> Result<Vec<Capability>, Error> {
+    let lets = gave::lets(ctx, node, program)?;
+    as_far_as_it_can(ctx, node, lets)
+}
+
+fn as_far_as_it_can(
+    ctx: &QueryCtx,
+    node: &[u8],
+    mut powers: Vec<Capability>,
+) -> Result<Vec<Capability>, Error> {
     let can = accepts(ctx, node)?;
-    let allowed = owner_grants(ctx, node)?;
-    Ok(allowed
-        .into_iter()
-        .filter(|grant| can.contains(grant))
-        .collect())
+    powers.retain(|power| can.contains(power));
+    Ok(powers)
 }
 
 fn placers_of(ctx: &QueryCtx, program: &str) -> Result<Option<u64>, Error> {
     PLACERS_OF.get(ctx, &program.to_owned())
 }
 
-/// What every computer takes: what speaks to the network alone. It lets no program have a power over it until
-/// its owner places that program with it (`Op::Place`).
+/// What is on every computer's own list from the start: what an `Op::Place` has no word for, so that a halo
+/// or a computer that reads that list alone goes on as it did.
 pub(crate) fn new_node_grants() -> Vec<Capability> {
     (Capability::BY_DEFAULT.into_iter())
-        .filter(|grant| !over_a_computer(*grant))
+        .filter(|grant| !named_by_place(*grant))
         .collect()
 }
 
@@ -468,7 +487,7 @@ pub(crate) fn runs_with(
     program: &str,
 ) -> Result<Vec<Capability>, Error> {
     let row = grants(ctx, program)?.unwrap_or_default();
-    let taken = takes(ctx, node)?;
+    let taken = takes(ctx, node, program)?;
     if !runs(&row.grants, &taken) {
         return Ok(Vec::new());
     }
@@ -623,7 +642,7 @@ fn owned_by(ctx: &ExecCtx, node: Node, owner: AccountNumber) -> Result<(), Error
         for (_, slot) in SLOTS.scan(ctx, SLOTS.prefix_of(&node.key))? {
             remove(ctx, &node.key, slot.id, &slot.program)?;
         }
-        may::forget(ctx, &node.key)?;
+        gave::forget(ctx, &node.key)?;
         logs::forget(ctx, &node.key)?;
         allows_nothing_yet(ctx, &node.key);
         SHARES.remove(ctx, &node.key);
@@ -1046,7 +1065,7 @@ pub(crate) fn forget(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     LACKS.remove(ctx, &key);
     MOST_LENT.remove(ctx, &key);
     SHARES.remove(ctx, &key);
-    may::forget(ctx, &key)?;
+    gave::forget(ctx, &key)?;
     logs::forget(ctx, &key)?;
     folders::forget(ctx, &key)?;
     RUNS.remove(ctx, &key);
@@ -1074,8 +1093,8 @@ fn tell_it_is_gone(ctx: &ExecCtx, node: &[u8]) -> Result<(), Error> {
 /// Whether the computer can run `program` as its owner now lets it.
 pub(crate) fn runs_there(ctx: &QueryCtx, listed: &Node, program: &str) -> Result<(), Error> {
     let row = admitted(ctx, program)?;
-    may::said_yes(ctx, listed, program)?;
-    let missing = missing(&row.grants, &takes(ctx, &listed.key)?);
+    gave::said_yes(ctx, listed, program)?;
+    let missing = missing(&row.grants, &takes(ctx, &listed.key, program)?);
     if missing.is_empty() {
         return Ok(());
     }
@@ -1141,10 +1160,12 @@ pub(crate) fn hosting(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Hosting>, Err
     let Some(node) = node(ctx, key)? else {
         return Ok(None);
     };
+    let mut allowed = owner_grants(ctx, key)?;
+    allowed.retain(|power| !matches!(power, Capability::Abroad | Capability::Upload));
     Ok(Some(Hosting {
         chain_places: network_places(ctx, key)?,
-        allowed: owner_grants(ctx, key)?,
-        takes: takes(ctx, key)?,
+        takes: as_far_as_it_can(ctx, key, allowed.clone())?,
+        allowed,
         node,
     }))
 }
@@ -1234,7 +1255,7 @@ fn take_slot(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) -> Resu
     UNRUNNABLE.remove(ctx, &at);
     open_slots::forget(ctx, program, id);
     logs::ends_there(ctx, node, program)?;
-    may::ends_there(ctx, node, program)
+    gave::ends_there(ctx, node, program)
 }
 
 pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
@@ -1263,6 +1284,9 @@ pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> 
     }
     if let Some(lost) = HEARS.get(ctx, &from)? {
         HEARS.put(ctx, &to, &lost);
+    }
+    if let Some(code) = surplus::UNNAMED.get(ctx, &from)? {
+        surplus::UNNAMED.put(ctx, &to, &code);
     }
     FOLLOWING.put(ctx, &to, &from);
     follow(ctx, to)
@@ -1306,6 +1330,8 @@ fn follow_slot(
     open_slots::forget(ctx, &from, id);
     open_slots::note(ctx, &to, id)?;
     logs::follow(ctx, &node, &from, &to)?;
+    gave::follow(ctx, &node, &from, &to)?;
+    may::follow_there(ctx, &node, &from, &to)?;
     let moved = Slot {
         program: to,
         folder: Some(slot.folder.clone().unwrap_or(from)),
@@ -1315,11 +1341,14 @@ fn follow_slot(
     Ok(())
 }
 
-fn followed(ctx: &ExecCtx, node: &[u8], program: &str) -> Result<(), Error> {
+/// All that is kept of a renamed program on this one computer is under its id now, before anything there is
+/// said of it.
+pub(crate) fn followed(ctx: &ExecCtx, node: &[u8], program: &str) -> Result<(), Error> {
     let Some(from) = FOLLOWING.get(ctx, &program.to_owned())? else {
         return Ok(());
     };
     folders::follow_there(ctx, &from, program, node)?;
+    may::follow_there(ctx, node, &from, program)?;
     match PLACED_FOR.get(ctx, &(from.clone(), node.to_owned()))? {
         Some(id) => follow_slot(ctx, &from, program, node.to_owned(), id),
         None => Ok(()),

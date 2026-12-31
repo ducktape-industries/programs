@@ -324,6 +324,9 @@ fn untold(program: String) -> halo::Does {
         may: Later(Vec::new()),
         placing: Later(Vec::new()),
         listed: Later(None),
+        is_kept_back: Later(false),
+        gives: Later(None),
+        given: Later(None),
     }
 }
 

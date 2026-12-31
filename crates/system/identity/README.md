@@ -271,7 +271,7 @@ sent it:
 | who else may act for them, and acting for whoever entrusted them something | here `Entrust`, `AgreeAhead`, `AgreeAheadTo`, `ActAs` and its older forms `ActFor` and `DoAgreed` |
 | a yes to a request | approvals' `Ran` and `RanAs`, connect's `Approve` |
 | a vote, and asking for one, which casts the votes others entrusted to them | valset's `Vote`, `VoteSince`, `Propose` |
-| what runs on a computer of theirs and who may use it there | halo's `Place`, `ApproveCommand`, `ApproveCommandThatReaches`, `OpenMachine` that opens one, `ChangeTerms` and `Terms` that let somebody in; workspace's `Reach` and `ChangeReach` that open something |
+| what runs on a computer of theirs and who may use it there | halo's `PlaceWithin`, `Place`, `ApproveCommand`, `ApproveCommandThatReaches`, `OpenMachine` that opens one, `ChangeTerms` and `Terms` that let somebody in; workspace's `Reach` and `ChangeReach` that open something |
 | handing over what is theirs, and who is in a team or manages it | ownership's `Transfer`, `SetMembers`, `EditGroup`, `AmendGroup` that names a manager |
 | letting somebody read a secret | secrets' `Offer` |
 | the code of an app, and who changes it | programs' `Schedule`, `ScheduleOver`, `ScheduleOverIn`, `ScheduleAfter`, `ScheduleTogether`, `Own`, `OwnNamespace`, `LetUpdate` that lets; release's `Go` and `GoLatest` |
@@ -371,7 +371,7 @@ room or page ownership's `LetWrite` lets you write it as yourself.
 you ask for one (`Propose`) or vote yourself (its guide, `## Vote without being asked each time`).
 
 What nobody does for a person: write or edit a message, start a quickchat or answer what a task waits on them for,
-since readers would take the words for theirs; let a program do more on their computer (halo's `place`) or
+since readers would take the words for theirs; let a program do more on their computer (halo's `place_within`) or
 open a folder there to an agent (workspace's `reach`), since they read what it opens on a card before they sign; ask
 the validators for a vote; anything of this program; what their own key has to sign, such as a sealed file; and what
 only a program may send, such as a compute run, which you send as yourself.
@@ -560,7 +560,7 @@ its name and not by its tag, which a later build may move, and is looked for in 
   only (`in_person`) are an op that speaks in its sender's name, as a message; and one that uses what others entrusted
   to its sender, as valset's `Propose`. One that opens the sender's computer is taken in person, since nobody read its
   warning when somebody else had it sent, or from whoever agreed ahead and read theirs (`in_person_or_agreed`): halo's
-  `Place`, `OpenMachine` that opens, `ChangeTerms` that lets somebody in, workspace's `Reach` and `ChangeReach` that open more.
+  `PlaceWithin`, `Place`, `OpenMachine` that opens, `ChangeTerms` that lets somebody in, workspace's `Reach` and `ChangeReach` that open more.
 - **A screen that names both** asks `DoneBy` with the sender, the program and the height.
 - A refusal undoes the record with the rest. Where the op's own work goes on, the record stands whatever becomes of it.
 
@@ -586,7 +586,7 @@ holder is suspended it doesn't count, and counts again after.
   the agents that act for an account at every level, for a person who means all of them.
 - **An agent that is listed** counts while the same account decides what it does, as with `Entrust`. `AgreedAhead` says
   under whom of those listed it stands (`under`).
-- A program that wants a warning read (halo's `Place`, workspace's `Reach`) asks `in_person_or_agreed`: the
+- A program that wants a warning read (halo's `PlaceWithin`, workspace's `Reach`) asks `in_person_or_agreed`: the
   warning of `AgreeAhead` names those powers. One that speaks in the sender's name asks `in_person`, and says of which
   ops by the `ahead` trait (`crates/traits/ahead`), as identity does by `is_signed_alone`. approvals asks it before it
   offers a person to agree ahead from a request: on one like that they would be asked again all the same.

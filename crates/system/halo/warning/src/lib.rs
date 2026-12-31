@@ -10,7 +10,7 @@ extern crate sentence as _;
 mod tests;
 
 use describe::{DRAWN, Description, Value, around};
-use halo_contract::{Callers, Capability, Command, Op, over_a_computer};
+use halo_contract::{Callers, Capability, Command, Given, Op, Open, Servers, named_by_place};
 
 use crate::sentences::PACK;
 
@@ -18,12 +18,28 @@ describe::export!(Op, warning, counts = halo_contract::counts);
 
 pub fn warning(op: &Op) -> Description {
     match op {
+        Op::PlaceWithin {
+            node,
+            program,
+            gives,
+            callers,
+        } => {
+            let gives = Gives::This(gives);
+            placed(node, program, gives, callers, Log::Kept)
+        }
         Op::Place {
             node,
             program,
             does,
             callers,
-        } => placed(node, program, does, callers, Log::Kept),
+        } => placed(node, program, Gives::AllBeside(does), callers, Log::Kept),
+        Op::PlaceOn { node, program, .. } => placed(
+            node,
+            program,
+            Gives::AllBeside(&[]),
+            &Callers::Named(Vec::new()),
+            Log::NotKept,
+        ),
         Op::PlaceFor {
             node,
             program,
@@ -31,7 +47,7 @@ pub fn warning(op: &Op) -> Description {
         } => placed(
             node,
             program,
-            &[],
+            Gives::AllBeside(&[]),
             &Callers::Named(callers.clone()),
             Log::NotKept,
         ),
@@ -82,7 +98,7 @@ pub fn warning(op: &Op) -> Description {
         | Op::Leave
         | Op::Unplace { .. }
         | Op::Claim { .. }
-        | Op::PlaceOn { .. }
+        | Op::TakeBack { .. }
         | Op::OpenMachine { .. }
         | Op::SendWork { .. }
         | Op::ChangeTerms { .. }
@@ -142,13 +158,115 @@ enum Log {
     NotKept,
 }
 
-fn placed(
-    node: &[u8],
-    program: &str,
-    does: &[Capability],
-    callers: &Callers,
-    log: Log,
-) -> Description {
+/// What an op lets a program do there: exactly what it says, or, from an op that has no more than the
+/// powers' names, those and all that no name says (`named_by_place`).
+#[derive(Clone, Copy)]
+enum Gives<'a> {
+    This(&'a Open<Given>),
+    AllBeside(&'a [Capability]),
+}
+
+impl Gives<'_> {
+    fn said(self) -> Vec<Vec<Value>> {
+        match self {
+            Gives::This(given) => each_part(given),
+            Gives::AllBeside(does) => {
+                let named = does.iter().filter(|power| named_by_place(**power));
+                let mut each: Vec<Vec<Value>> = named.map(|power| line(can(*power))).collect();
+                each.push(line(say!(it_can_do_all_in_its_name)));
+                each
+            }
+        }
+    }
+
+    /// What it writes, it writes in the computer's name, which the card names last.
+    fn names_the_computer(self, computer: &[Value]) -> Vec<Value> {
+        let writes = match self {
+            Gives::This(given) => given
+                .read()
+                .is_some_and(|given| given.has(Capability::Submit)),
+            Gives::AllBeside(_) => false,
+        };
+        let sentence = match writes {
+            true => say!(what_it_writes_carries_its_name, computer = DRAWN),
+            false => say!(that_computer_is, computer = DRAWN),
+        };
+        around(sentence, computer)
+    }
+}
+
+fn line(said: impl Into<String>) -> Vec<Value> {
+    vec![Value::text(said.into())]
+}
+
+/// The powers of a card, those that open most of the computer first, whichever way the op has them. Submit is
+/// its last line.
+const IN_ORDER: [Capability; 14] = [
+    Capability::Shell,
+    Capability::Process,
+    Capability::Confined,
+    Capability::Command,
+    Capability::Screen,
+    Capability::Input,
+    Capability::Loopback,
+    Capability::Counts,
+    Capability::Http,
+    Capability::Secrets,
+    Capability::Workdir,
+    Capability::Upload,
+    Capability::Lane,
+    Capability::Abroad,
+];
+
+/// A line for each part of `given`. A folder, a server and a program it acts in stand there whether or not
+/// the power that opens them does, since another op may bring that one.
+fn each_part(given: &Open<Given>) -> Vec<Vec<Value>> {
+    let known = given.read().unwrap_or_default();
+    let reads_all = (known.folders.iter()).any(|folder| folder.path == "/");
+    let servers = known.servers.read();
+    let is_worded = |power: &Capability| *power == Capability::Submit || IN_ORDER.contains(power);
+    let has_no_words =
+        Open::of(&known) != *given || servers.is_none() || !known.powers.iter().all(is_worded);
+
+    let powers = IN_ORDER.into_iter().filter(|power| known.has(*power));
+    let powers = powers.filter(|power| *power != Capability::Loopback);
+    let mut each: Vec<Vec<Value>> = powers
+        .map(|power| match power {
+            Capability::Process if !reads_all => line(say!(it_can_run_commands_shut_in)),
+            power => line(can(power)),
+        })
+        .collect();
+    each.extend((known.folders.iter()).filter_map(|folder| {
+        let path = folder.path.as_str();
+        let said_with_process = path == "/" && known.has(Capability::Process);
+        match folder.writable {
+            true => Some(line(say!(its_commands_can_change_folder, folder = path))),
+            false if said_with_process => None,
+            false => Some(line(say!(its_commands_can_read_folder, folder = path))),
+        }
+    }));
+    match servers {
+        Some(Servers::These(named)) if !named.is_empty() => {
+            let servers = named.join(", ");
+            each.push(line(say!(it_can_talk_to_servers_there, servers = &servers)));
+        }
+        Some(Servers::These(_)) if !known.has(Capability::Loopback) => {}
+        _ => each.push(line(can(Capability::Loopback))),
+    }
+    each.extend(known.targets.iter().map(|target| match target.as_str() {
+        "blobs" => line(say!(it_can_act_in_blobs)),
+        target => around(
+            say!(it_can_act_in_program, program = DRAWN),
+            &[Value::Program(target.to_owned())],
+        ),
+    }));
+    if has_no_words {
+        each.push(line(say!(it_can_do_what_has_no_words)));
+    }
+    each
+}
+
+fn placed(node: &[u8], program: &str, gives: Gives, callers: &Callers, log: Log) -> Description {
     let computer = [Value::Key(node.to_vec())];
     let named = [Value::Program(program.to_owned())];
     Description::warning(PACK.in_each(|| {
@@ -166,12 +284,9 @@ fn placed(
                 both(&ask, &listed(people), program)
             }
         };
-        let powers = does.iter().filter(|power| over_a_computer(**power));
-        let each = powers.map(|power| vec![Value::text(can(*power))]);
-        let keeps = (log == Log::Kept).then(|| vec![Value::text(say!(computer_keeps_its_log))]);
-        let ends = around(say!(that_computer_is, computer = DRAWN), &computer);
-        let told = [ask].into_iter().chain(each).chain(keeps);
-        told.chain([ends]).collect()
+        let keeps = (log == Log::Kept).then(|| line(say!(computer_keeps_its_log)));
+        let told = [ask].into_iter().chain(gives.said()).chain(keeps);
+        told.chain([gives.names_the_computer(&computer)]).collect()
     }))
 }
 
@@ -196,6 +311,7 @@ fn placed_for_its_owner(node: &[u8], program: &str) -> Description {
     Description::warning(PACK.in_each(|| {
         vec![
             around(say!(let_your_agents_use_program, program = DRAWN), &program),
+            line(say!(it_can_do_all_in_its_name)),
             around(say!(that_computer_is, computer = DRAWN), &computer),
         ]
     }))
@@ -246,19 +362,16 @@ fn let_in(slot: u64, callers: &Callers) -> Description {
 }
 
 fn asked(node: &[u8], program: &str, add: &[Capability]) -> Description {
-    let powers: Vec<Capability> = (add.iter().copied())
-        .filter(|grant| over_a_computer(*grant))
-        .collect();
-    if powers.is_empty() {
+    if add.is_empty() {
         return Description::default();
     }
     let program = [Value::Program(program.to_owned())];
     let computer = [Value::Key(node.to_vec())];
     Description::warning(PACK.in_each(|| {
         let ask = around(say!(let_program_do_this, program = DRAWN), &program);
-        let each = powers.iter().map(|power| vec![Value::text(can(*power))]);
         let ends = around(say!(that_computer_is, computer = DRAWN), &computer);
-        [ask].into_iter().chain(each).chain([ends]).collect()
+        let told = [ask].into_iter().chain(Gives::AllBeside(add).said());
+        told.chain([ends]).collect()
     }))
 }
 
@@ -321,9 +434,11 @@ fn can(power: Capability) -> &'static str {
         Capability::Loopback => say!(it_can_talk_to_apps_there),
         Capability::Command => say!(it_can_start_what_you_approve),
         Capability::Counts => say!(it_can_see_what_other_apps_ask),
-        Capability::Submit | Capability::Lane | Capability::Other(_) => {
-            say!(it_can_do_what_has_no_words)
-        }
+        Capability::Confined => say!(it_can_run_commands_in_its_folder),
+        Capability::Upload => say!(it_can_put_files_on_network),
+        Capability::Lane => say!(it_can_connect_to_computers),
+        Capability::Abroad => say!(it_can_connect_outside),
+        Capability::Submit | Capability::Other(_) => say!(it_can_do_what_has_no_words),
     }
 }
 

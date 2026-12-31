@@ -1,25 +1,31 @@
-//! What an app does on a node: the vote that updates it allows what its new code newly does there, and
-//! what a running app still lacks is allowed by a vote of its own.
+//! What an app does on a node: the vote that updates one that may run on none allows it that, and what one
+//! that may run on some still lacks is allowed by a vote of its own, once their owners let it.
 use super::*;
 
 const BEFORE: &[Capability] = &[Capability::Http, Capability::Submit];
 const AFTER: &[Capability] = &[Capability::Http, Capability::Submit, Capability::Lane];
 const GAINS: &[Capability] = &[Capability::Lane];
+/// All the new code of Accounts does there.
+const NEEDS: &[Capability] = &[Capability::Submit, Capability::Lane];
 const LATER: &[Capability] = &[Capability::Submit, Capability::Other(200)];
 const UNNAMED: &str = "It asks for something this page is too old to name, so it is neither allowed nor run from here.";
 const NEWLY: &str = "Newly allowed on a node";
-const TAKES_CONNECTIONS: &str = "Take connections from other computers";
+const CONNECTS: &str = "Connect to other computers, and take connections from them";
 const ON_PEOPLES_COMPUTERS: &str = "On people's computers";
 const SEES_THE_SCREEN: &str = "See the screen (it runs without this too)";
 const ON_A_NODE: &str = "apps-head-on-a-node";
 const UP_TO_DATE: &str = "Up to date with what this node offers.";
 
-fn gains(program: &str) -> halo::Op {
+fn lets(program: &str, does: &[Capability]) -> halo::Op {
     halo::Op::Permit {
         program: program.into(),
-        add: row(GAINS),
+        add: row(does),
         optional: Vec::new(),
     }
+}
+
+fn gains(program: &str) -> halo::Op {
+    lets(program, GAINS)
 }
 
 /// The vote for `steps` that allows `op` for the new code of Accounts too.
@@ -31,28 +37,28 @@ fn with_accounts(op: halo::Op, steps: Vec<Step>) -> Motion {
     update.motion().unwrap()
 }
 
-fn new_accounts_takes_connections() -> Network {
+/// Accounts may run on no node, and its new code needs one.
+fn new_accounts_runs_on_nodes() -> Network {
     Network {
         takes_connections: vec![IDENTITY],
-        rows: vec![("identity", row(BEFORE))],
         ..Network::default()
     }
 }
 
 #[test]
-fn an_update_that_does_more_on_a_node_says_so_and_the_same_vote_allows_it() {
-    let (mut cx, chain) = on_chain(new_accounts_takes_connections());
+fn an_update_that_brings_an_app_to_nodes_says_so_and_the_same_vote_allows_it() {
+    let (mut cx, chain) = on_chain(new_accounts_runs_on_nodes());
     press(&mut cx, "app-identity");
     has_none(&cx, &["apps-allow"]);
     press(&mut cx, "apps-update");
-    reads(&cx, &[NEWLY, TAKES_CONNECTIONS]);
+    reads(&cx, &[NEWLY, CONNECTS]);
     press(&mut cx, "apps-update-checked");
-    let motion = with_accounts(gains("identity"), both());
-    let note = "Let identity run on nodes and there take connections from other computers.";
+    let motion = with_accounts(lets("identity", NEEDS), both());
+    let note = "Let identity run on nodes and there write to the network, signed as that node, connect to other computers, and take connections from them.";
     assert_eq!(started(&cx), [(motion, note.to_owned())]);
     agreed(&mut cx, &chain);
     assert_eq!(chain.borrow().waiting.len(), 2, "{:?}", cx.texts());
-    assert_eq!(chain.borrow().row("identity"), Some(row(AFTER)));
+    assert_eq!(chain.borrow().row("identity"), Some(row(NEEDS)));
 }
 
 #[test]
@@ -60,26 +66,26 @@ fn what_an_update_newly_allows_is_shown_where_another_it_needs_lands_already() {
     let crosspond = to(CROSSPOND, NEW_CROSSPOND, 6).change;
     let mut cx = network(Network {
         waiting: vec![to_come(crosspond, None)],
-        ..new_accounts_takes_connections()
+        ..new_accounts_runs_on_nodes()
     });
     press(&mut cx, "app-identity");
     press(&mut cx, "apps-update");
-    reads(&cx, &[NEWLY, TAKES_CONNECTIONS]);
+    reads(&cx, &[NEWLY, CONNECTS]);
     press(&mut cx, "apps-update-checked");
     let goes = vec![after(&[CROSSPOND], to("identity", IDENTITY, 5))];
-    assert_eq!(asked(&cx), [with_accounts(gains("identity"), goes)]);
+    assert_eq!(asked(&cx), [with_accounts(lets("identity", NEEDS), goes)]);
 }
 
 #[test]
 fn a_vote_allows_nothing_the_check_did_not_show() {
     let (mut cx, chain) = on_chain(Network {
         rows: vec![("identity", row(AFTER))],
-        ..new_accounts_takes_connections()
+        ..new_accounts_runs_on_nodes()
     });
     press(&mut cx, "app-identity");
     press(&mut cx, "apps-update");
     assert!(!cx.has_text(NEWLY), "{:?}", cx.texts());
-    chain.borrow_mut().rows = vec![("identity", row(BEFORE))];
+    chain.borrow_mut().rows = Vec::new();
     press(&mut cx, "apps-update-checked");
     assert_eq!(asked(&cx), [vote(both())]);
 }
@@ -88,7 +94,7 @@ fn a_vote_allows_nothing_the_check_did_not_show() {
 fn a_network_whose_program_for_its_computers_leaves_that_out_is_asked_for_the_new_code_alone() {
     let mut cx = network(Network {
         otherwise: takes_no_such_op,
-        ..new_accounts_takes_connections()
+        ..new_accounts_runs_on_nodes()
     });
     press(&mut cx, "app-identity");
     press(&mut cx, "apps-update");
@@ -102,7 +108,7 @@ fn an_update_that_newly_does_what_this_page_cannot_name_goes_without_allowing_it
         let (mut cx, chain) = on_chain(Network {
             does: LATER.to_vec(),
             rows,
-            ..new_accounts_takes_connections()
+            ..new_accounts_runs_on_nodes()
         });
         let before = chain.borrow().row("identity");
         press(&mut cx, "app-identity");
@@ -116,24 +122,26 @@ fn an_update_that_newly_does_what_this_page_cannot_name_goes_without_allowing_it
 }
 
 #[test]
-fn an_update_brings_no_power_over_a_computer_that_runs_the_app_and_it_waits_to_be_allowed() {
-    let process = [BEFORE, &[Capability::Process]].concat();
-    let (mut cx, chain) = on_chain(Network {
-        does: process,
-        ..new_accounts_takes_connections()
-    });
-    press(&mut cx, "app-identity");
-    press(&mut cx, "apps-update");
-    assert!(!cx.has_text(NEWLY), "{:?}", cx.texts());
-    press(&mut cx, "apps-update-checked");
-    assert_eq!(asked(&cx), [vote(both())]);
-    agreed(&mut cx, &chain);
-    let at = chain.borrow().waiting[0].height;
-    comes(&mut cx, &chain, at);
-    cx.run_until_parked();
-    assert_eq!(chain.borrow().row("identity"), Some(row(BEFORE)));
-    reads(&cx, &["Not allowed on a node yet"]);
-    assert!(cx.find("apps-allow").is_some(), "{:?}", cx.texts());
+fn an_update_lets_an_app_do_nothing_more_where_it_runs_and_that_waits_to_be_allowed() {
+    for more in [Capability::Process, Capability::Lane] {
+        let (mut cx, chain) = on_chain(Network {
+            does: [BEFORE, &[more]].concat(),
+            rows: vec![("identity", row(BEFORE))],
+            ..new_accounts_runs_on_nodes()
+        });
+        press(&mut cx, "app-identity");
+        press(&mut cx, "apps-update");
+        assert!(!cx.has_text(NEWLY), "{:?}", cx.texts());
+        press(&mut cx, "apps-update-checked");
+        assert_eq!(asked(&cx), [vote(both())]);
+        agreed(&mut cx, &chain);
+        let at = chain.borrow().waiting[0].height;
+        comes(&mut cx, &chain, at);
+        cx.run_until_parked();
+        assert_eq!(chain.borrow().row("identity"), Some(row(BEFORE)));
+        reads(&cx, &["Not allowed on a node yet"]);
+        assert!(cx.find("apps-allow").is_some(), "{:?}", cx.texts());
+    }
 }
 
 #[test]
@@ -221,7 +229,7 @@ fn what_a_running_app_does_on_a_node_is_said_though_this_node_offers_no_such_app
     });
     press(&mut cx, &format!("app-{BOARD}"));
     assert!(cx.find(ON_A_NODE).is_some(), "{:?}", cx.texts());
-    reads(&cx, &[TAKES_CONNECTIONS]);
+    reads(&cx, &[CONNECTS]);
 }
 
 #[test]
@@ -279,15 +287,11 @@ fn a_running_app_that_lacks_something_on_a_node_is_allowed_by_a_vote_one_press_s
         press(&mut cx, "app-files");
         reads(
             &cx,
-            &[
-                "Not allowed yet",
-                "Not allowed on a node yet",
-                TAKES_CONNECTIONS,
-            ],
+            &["Not allowed yet", "Not allowed on a node yet", CONNECTS],
         );
         press(&mut cx, "apps-allow");
         let motion = computers_view::motion(&gains("files"));
-        let note = "Files runs already, and needs this to do its work.\nLet files run on nodes and there take connections from other computers.";
+        let note = "Files runs already, and needs this to do its work.\nLet files run on nodes and there connect to other computers, and take connections from them.";
         assert_eq!(started(&cx), [(motion, note.to_owned())]);
         reads(&cx, &["Waiting for approval", "0 of 1 approved"]);
         has_none(&cx, &["apps-allow"]);
@@ -329,7 +333,7 @@ fn what_a_running_app_asks_for_on_a_node_is_said_once() {
         });
         press(&mut cx, "app-files");
         let texts = cx.texts();
-        let said = texts.iter().filter(|text| *text == TAKES_CONNECTIONS);
+        let said = texts.iter().filter(|text| *text == CONNECTS);
         assert_eq!(said.count(), 1, "{texts:?}");
         assert_eq!(cx.find(ON_A_NODE).is_some(), is_allowed, "{texts:?}");
         assert_eq!(cx.find("apps-allow").is_some(), !is_allowed, "{texts:?}");

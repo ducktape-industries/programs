@@ -7,7 +7,10 @@ use std::rc::Rc;
 use abi::open::{Later, Open};
 use ducklink::{Brings, Lets, NetworkLink};
 use halo_contract as contract;
-use halo_contract::{Asking, Callers, Capability, Contract as Halo, Coordinator, Logs, Op, Share};
+use halo_contract::{
+    Asking, Callers, Capability, Contract as Halo, Coordinator, Given, Grants, Logs, Op, Share,
+    Which, given,
+};
 use program::requires::{self, Stated, StatedHalo, StatedOnAComputer};
 use programs_role::{Contract as Programs, Entry, UnderName};
 use validators_role::{
@@ -78,7 +81,9 @@ struct Machine {
     asks: Option<u64>,
     says_name: Option<&'static str>,
     /// What its owner lets each program do there.
-    may: Vec<(&'static str, Vec<Capability>)>,
+    may: Vec<(&'static str, Given)>,
+    /// Its core opens to each program what its owner gave that one, and no more.
+    holds_each_to_its_own: bool,
     lacks: Vec<(Capability, String)>,
     /// It does what it lacks but for the part its reason names.
     lacks_a_part: bool,
@@ -107,7 +112,7 @@ struct World {
     /// What the network newly lets a program ask for beside what it needs.
     asks_more: Option<(&'static str, Capability)>,
     /// What a program's code needs more since its update landed.
-    needs_more: Option<(&'static str, Capability)>,
+    needs_more: Option<(&'static str, Grants)>,
     /// Whether the network lets it ask for that yet.
     lets_that: bool,
     /// How many votes pass a motion.
@@ -125,22 +130,28 @@ struct World {
 type Shared = Rc<RefCell<World>>;
 
 impl Machine {
-    fn may(&self, program: &str) -> Vec<Capability> {
+    fn may(&self, program: &str) -> Given {
         let mut said = self.may.iter().filter(|(said, _)| *said == program);
         said.next().map(|(_, may)| may.clone()).unwrap_or_default()
     }
 
-    fn says(&mut self, program: &str, powers: &[Capability]) {
-        let mut may = self.may(program);
-        let new = powers.iter().filter(|power| !may.contains(power));
-        may.extend(new.copied().collect::<Vec<_>>());
+    fn says(&mut self, program: &str, gives: &Given) {
+        let may = given::with(self.may(program), gives);
         self.may.retain(|(said, _)| *said != program);
         let program = PROGRAMS.into_iter().find(|each| *each == program);
         self.may.push((program.unwrap(), may));
     }
 
     fn lets(&mut self, program: &str) {
-        self.says(program, &needs(program));
+        self.says(program, &given::powers(&needs(program)));
+    }
+
+    /// All that opens there with `given`.
+    fn opened(&self, given: Given) -> Given {
+        match self.holds_each_to_its_own {
+            true => given,
+            false => given::with_all_that_opens(given),
+        }
     }
 
     fn can(&self, need: &Capability) -> bool {
@@ -149,7 +160,7 @@ impl Machine {
 
     fn runs(&self, slot: &Slot) -> bool {
         let may = self.may(&slot.program);
-        let has = |need: &Capability| may.contains(need) && self.can(need);
+        let has = |need: &Capability| may.has(*need) && self.can(need);
         self.fails.is_none() & needs(&slot.program).iter().all(has)
     }
 }
@@ -168,6 +179,7 @@ fn shed() -> Machine {
         asks: Some(READER),
         says_name: None,
         may: Vec::new(),
+        holds_each_to_its_own: true,
         lacks: Vec::new(),
         lacks_a_part: false,
         says_why: true,
@@ -220,18 +232,33 @@ impl World {
     fn code(&self, program: &str) -> abi::BlobId {
         let at = PROGRAMS.iter().position(|each| *each == program);
         let at = at.unwrap_or(0x99);
-        let updates = self.since_its_update(program).count();
+        let updates = usize::from(self.since_its_update(program) != Grants::default());
         abi::BlobId::Sha256([(at + updates * PROGRAMS.len()) as u8; 32])
     }
 
-    fn since_its_update(&self, program: &str) -> impl Iterator<Item = Capability> {
-        let more = self.needs_more.filter(|(needs, _)| *needs == program);
-        more.map(|(_, power)| power).into_iter()
+    fn since_its_update(&self, program: &str) -> Grants {
+        let more = self.needs_more.as_ref();
+        let more = more.filter(|(needs, _)| *needs == program);
+        more.map(|(_, more)| more.clone()).unwrap_or_default()
     }
 
-    fn lets(&self, program: &str) -> Vec<Capability> {
-        let more = self.since_its_update(program).filter(|_| self.lets_that);
-        needs(program).into_iter().chain(more).collect()
+    /// What its code says that it needs.
+    fn states(&self, program: &str) -> Grants {
+        let more = self.since_its_update(program);
+        Grants {
+            grants: [needs(program), more.grants].concat(),
+            targets: more.targets,
+        }
+    }
+
+    fn lets(&self, program: &str) -> Grants {
+        match self.lets_that {
+            true => self.states(program),
+            false => Grants {
+                grants: needs(program),
+                targets: Vec::new(),
+            },
+        }
     }
 }
 
@@ -244,11 +271,53 @@ fn listed(machine: &Machine) -> contract::Node {
     }
 }
 
-fn network_lets(world: &World, program: &str) -> contract::Grants {
-    contract::Grants {
-        grants: world.lets(program),
-        targets: Vec::new(),
+fn beside(world: &World, key: &[u8]) -> Option<Vec<u8>> {
+    let mut machines = world.machines.iter();
+    let itself = machines.clone().find(|machine| machine.key == key);
+    let halo = machines.find(|machine| machine.node.as_deref() == Some(key));
+    let node = itself.and_then(|machine| machine.node.clone());
+    node.or(halo.map(|halo| halo.key.clone()))
+}
+
+fn computer(world: &World, machine: &Machine) -> contract::Computer {
+    let runs = contract::Runs {
+        commit: None,
+        core: None,
+        protocol: 1,
+        leaves: Later(None),
+        went_back: Later(None),
+        starts_again: Later(false),
+        caught_up: Later(None),
+        keeps_logs: Later(false),
+        in_app: Later(false),
+        reads_given: Later(machine.holds_each_to_its_own),
+    };
+    contract::Computer {
+        key: machine.key.clone(),
+        owner: machine.owner,
+        since: 4100,
+        beside: beside(world, &machine.key),
+        runs: Some(Open::of(&runs)),
+        lent: Open::of(&contract::Lent {
+            share: Open::of(&machine.limit),
+            most: machine.most.as_ref().map(Open::of),
+            anyone: Later(machine.is_open),
+        }),
     }
+}
+
+/// What it does on `machine` once its owner lets it, beside what they gave it.
+fn gives(world: &World, machine: &Machine, program: &str) -> Given {
+    let Grants { grants, targets } = world.lets(program);
+    let more = world.asks_more.filter(|(asks, _)| *asks == program);
+    let more: Vec<Capability> = more.map(|(_, power)| power).into_iter().collect();
+    let may = machine.may(program);
+    let takes = Given {
+        powers: contract::placed_with(&grants, &more, &may.powers),
+        targets,
+        ..Given::default()
+    };
+    given::with(may, &machine.opened(takes))
 }
 
 /// What the network lets a program do on computers, and what an `Op::Place` on `machine` would name of it.
@@ -258,31 +327,42 @@ fn permitted(
     program: &str,
 ) -> Option<Open<contract::Permitted>> {
     let is_let = PROGRAMS.contains(&program) & (world.yet_to_let != Some(program));
-    let does = machine
-        .map(|machine| contract::placed_with(&world.lets(program), &[], &machine.may(program)));
+    let given = machine.map(|machine| gives(world, machine, program));
+    let does = given.as_ref().map(|given| given.powers.clone());
     let runs = |machine: &Machine| machine.slots.iter().any(|slot| slot.program == program);
     is_let.then(|| {
         Open::of(&contract::Permitted {
-            grants: network_lets(world, program),
+            grants: world.lets(program),
             optional: Vec::new(),
             does: does.unwrap_or_default(),
             placed: machine.is_some_and(runs),
+            given: Later(given.as_ref().map(Open::of)),
         })
     })
 }
 
 fn does(world: &World, machine: &Machine, program: &str) -> contract::Does {
     let needs = world.lets(program);
+    let given = machine.may(program);
+    let gives = gives(world, machine, program);
     let slot = machine.slots.iter().find(|slot| slot.program == program);
     let lacked = machine.lacks.iter();
-    let lacked = lacked.filter(|(lacked, _)| needs.contains(lacked));
-    let may = machine.may(program);
-    let unsaid = |powers: Vec<Capability>| -> Vec<Capability> {
-        let unsaid = powers.into_iter().filter(|power| !may.contains(power));
-        unsaid.collect()
+    let lacked = lacked.filter(|(lacked, _)| needs.grants.contains(lacked));
+    let named = |given: Given| {
+        let powers = given.powers.into_iter();
+        powers
+            .filter(|power| contract::named_by_place(*power))
+            .collect::<Vec<_>>()
     };
     let more = world.asks_more.filter(|(asks, _)| *asks == program);
-    let more: Vec<Capability> = more.map(|(_, power)| power).into_iter().collect();
+    let more = more.map(|(_, power)| power);
+    let asked = [needs.grants.clone(), Vec::from_iter(more)].concat();
+    let needs = Given {
+        powers: needs.grants.clone(),
+        targets: needs.targets,
+        ..Given::default()
+    };
+    let unsaid = given::beyond(&given, &needs);
     contract::Does {
         program: program.into(),
         for_owners: true,
@@ -296,10 +376,13 @@ fn does(world: &World, machine: &Machine, program: &str) -> contract::Does {
         lacks: lacked
             .map(|(grant, why)| (*grant, machine.says_why.then(|| why.clone())))
             .collect(),
-        placing: Later(contract::placed_with(&needs, &more, &may)),
-        asks: Later(unsaid([needs.clone(), more].concat())),
-        kept_back: unsaid(needs),
-        may: Later(may),
+        asks: Later(named(given::beyond(&given, &given::powers(&asked)))),
+        is_kept_back: Later(!given::is_nothing(&unsaid)),
+        kept_back: named(unsaid),
+        gives: Later(Some(Open::of(&gives))),
+        placing: Later(named(gives)),
+        given: Later(Some(Open::of(&given))),
+        may: Later(named(given)),
     }
 }
 
@@ -329,11 +412,13 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
         since: 4150,
     };
     match query {
-        Query::NodesOf { owner, .. } => Reply::Nodes {
-            height: 4200,
-            nodes: (world.machines.iter())
+        Query::Computers {
+            which: Which::Of(owner),
+            ..
+        } => Reply::Computers {
+            computers: (world.machines.iter())
                 .filter(|machine| machine.owner == Some(owner))
-                .map(listed)
+                .map(|machine| Open::of(&computer(world, machine)))
                 .collect(),
             next: None,
         },
@@ -366,12 +451,12 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
                 .iter()
                 .map(|program| contract::ProgramGrants {
                     program: (*program).into(),
-                    grants: network_lets(world, program),
+                    grants: world.lets(program),
                 })
                 .collect(),
             next: None,
         },
-        Query::Grants { program } => Reply::Grants(Some(network_lets(world, &program))),
+        Query::Grants { program } => Reply::Grants(Some(world.lets(&program))),
         Query::Optional { .. } => Reply::Optional(Vec::new()),
         Query::Permits { programs, node } => {
             let on = node.as_deref().and_then(machine);
@@ -391,13 +476,6 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
                 Capability::Shell,
             ];
             all.into_iter().filter(|power| machine.can(power)).collect()
-        })),
-        Query::Lent { node } => Reply::Lent(machine(&node).map(|machine| {
-            Open::of(&contract::Lent {
-                share: Open::of(&machine.limit),
-                most: machine.most.as_ref().map(Open::of),
-                anyone: Later(machine.is_open),
-            })
         })),
         Query::Logs { node } => {
             let logs = machine(&node).and_then(|machine| machine.logs);
@@ -437,12 +515,7 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
                 .collect(),
             next: None,
         },
-        Query::Beside { key } => {
-            let mut machines = world.machines.iter();
-            let halo = machines.find(|machine| machine.node.as_ref() == Some(&key));
-            let node = machine(&key).and_then(|machine| machine.node);
-            Reply::Beside(node.or(halo.map(|halo| halo.key.clone())))
-        }
+        Query::Beside { key } => Reply::Beside(beside(world, &key)),
         Query::Coordinators => Reply::Coordinators(contract::Coordinators {
             sequence: 1,
             list: world.servers.clone(),
@@ -463,20 +536,23 @@ fn halo_applies(world: &mut World, op: Op) -> Submitted {
         machines, pages, ..
     } = world;
     match op {
-        Op::Place {
+        Op::PlaceWithin {
             node,
             program,
-            does,
+            gives,
             callers,
         } => {
             let machine = machines.iter_mut().find(|machine| machine.key == node);
             let machine = machine.unwrap();
-            machine.says(&program, &does);
+            let gives = gives.read().unwrap();
+            let all = machine.opened(given::with(machine.may(&program), &gives));
+            assert_eq!(gives, all, "a placement names all it does there");
+            machine.says(&program, &gives);
             if let Some(logs) = &mut machine.logs {
                 logs.programs.push(program.clone());
             }
             let may = machine.may(&program);
-            assert!(needs(&program).iter().all(|need| may.contains(need)));
+            assert!(needs(&program).iter().all(|need| may.has(*need)));
             let named = match callers {
                 Callers::Everyone => None,
                 Callers::Named(named) => Some(named),
@@ -571,7 +647,8 @@ fn validators_answer(world: &World, query: validators_role::Query) -> validators
             let validators = world.validators.iter().map(|key| (key, Role::Validator));
             let residents = world.residents.iter().map(|key| (key, Role::Resident));
             let members = validators.chain(residents);
-            let members = members.map(|(key, role)| computer(key, Some("10.0.0.1:4000"), role));
+            let members =
+                members.map(|(key, role)| super::computer(key, Some("10.0.0.1:4000"), role));
             computers_of(&members.collect::<Vec<_>>())
         }
         Query::Voters => {
@@ -728,12 +805,12 @@ fn a_network(
             let section = Some(requires::write(&Stated::default()));
             return Ok(Some(Sectioned { section }));
         };
-        let more = world.since_its_update(program);
+        let Grants { grants, targets } = world.states(program);
         let stated = Stated {
             on_a_computer: says(program),
             halo: (program != GONE).then(|| StatedHalo {
-                grants: needs(program).into_iter().chain(more).collect(),
-                targets: Vec::new(),
+                grants,
+                targets,
                 optional: Vec::new(),
             }),
             ..Stated::default()
@@ -818,10 +895,14 @@ fn sent(cx: &TestAppContext) -> Vec<Op> {
 }
 
 fn placed(program: &str, does: &[Capability], callers: Callers) -> Op {
-    Op::Place {
+    placed_within(program, &given::powers(does), callers)
+}
+
+fn placed_within(program: &str, gives: &Given, callers: Callers) -> Op {
+    Op::PlaceWithin {
         node: SHED.to_vec(),
         program: program.into(),
-        does: does.to_vec(),
+        gives: Open::of(&given::with(Given::default(), gives)),
         callers,
     }
 }
@@ -2051,7 +2132,21 @@ fn a_program_that_stands_still_without_what_its_new_code_needs_says_so() {
 /// An update whose code needs the reader's keys lands: the vote that lets it ask is not taken yet, so
 /// halo tells of nothing the owner could say yes to.
 fn updated(cx: &mut TestAppContext, world: &Shared, program: &'static str) {
-    world.borrow_mut().needs_more = Some((program, Capability::Secrets));
+    updated_to_need(cx, world, program, &[Capability::Secrets], &[]);
+}
+
+fn updated_to_need(
+    cx: &mut TestAppContext,
+    world: &Shared,
+    program: &'static str,
+    powers: &[Capability],
+    targets: &[&str],
+) {
+    let more = Grants {
+        grants: powers.to_vec(),
+        targets: targets.iter().map(|target| (*target).to_owned()).collect(),
+    };
+    world.borrow_mut().needs_more = Some((program, more));
     cx.host().stand::<Programs>().moved();
     cx.run_until_parked();
 }
@@ -2063,7 +2158,12 @@ fn passed(world: &mut World, op: Op) {
                 |machine: &&Machine| machine.slots.iter().any(|slot| slot.program == program);
             let is_let = |machine: &Machine| {
                 let may = machine.may(&program);
-                add.grants.iter().all(|power| may.contains(power))
+                let may_do = add.grants.iter().all(|power| may.has(*power));
+                may_do
+                    && add
+                        .targets
+                        .iter()
+                        .all(|target| may.targets.contains(target))
             };
             match world.machines.iter().filter(runs).all(is_let) {
                 true => world.lets_that = true,
@@ -2083,6 +2183,50 @@ fn passed(world: &mut World, op: Op) {
         }
         other => panic!("not what the page votes for: {other:?}"),
     }
+}
+
+#[test]
+fn an_update_that_acts_as_the_computer_waits_for_its_owner_who_reads_each_part_of_that() {
+    let (mut cx, world) = opens(&THIS, vec![works()]);
+    the_readers_vote_passes_alone(&mut cx, &world);
+    click(&mut cx, &row(SHED));
+    let as_it = [Capability::Submit, Capability::Lane];
+    updated_to_need(&mut cx, &world, SHELL, &as_it, &["blobs"]);
+    let asks = "It also asks to write to the network as that computer, connect with other computers and act in blobs as that computer. It runs without that until you let it.";
+    assert!(cx.has_text(asks), "{:?}", cx.texts());
+    click(&mut cx, &format!("nodes-more-{SHELL}"));
+    let all = Given {
+        powers: [&[Capability::Shell], &as_it[..]].concat(),
+        targets: vec!["blobs".into()],
+        ..Given::default()
+    };
+    assert_eq!(sent(&cx), [placed_within(SHELL, &all, named(&[]))]);
+    let lets_it = Op::Permit {
+        program: SHELL.into(),
+        add: Grants {
+            grants: as_it.to_vec(),
+            targets: vec!["blobs".into()],
+        },
+        optional: Vec::new(),
+    };
+    assert_eq!(voted_for(&cx), [crate::hosting::motion(&lets_it)]);
+    assert!(!cx.has_text(asks), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_computer_from_before_the_rows_says_all_that_opens_there_with_a_power() {
+    let older = Machine {
+        holds_each_to_its_own: false,
+        ..works()
+    };
+    let (mut cx, world) = opens(&THIS, vec![older]);
+    click(&mut cx, &row(SHED));
+    updated_to_need(&mut cx, &world, SHELL, &[Capability::Lane], &[]);
+    let asks = "It also asks to connect with other computers and connect to computers outside this network and show them its internet address. It runs without that until you let it.";
+    assert!(cx.has_text(asks), "{:?}", cx.texts());
+    click(&mut cx, &format!("nodes-more-{SHELL}"));
+    let all = [Capability::Shell, Capability::Lane, Capability::Abroad];
+    assert_eq!(sent(&cx), [placed(SHELL, &all, named(&[]))]);
 }
 
 fn votes_on(cx: &TestAppContext, world: &Shared) {

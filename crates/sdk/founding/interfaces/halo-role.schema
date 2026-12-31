@@ -234,6 +234,21 @@
               "Capability__Counts"
             ],
             [
+              13,
+              "Confined",
+              "Capability__Confined"
+            ],
+            [
+              14,
+              "Abroad",
+              "Capability__Abroad"
+            ],
+            [
+              15,
+              "Upload",
+              "Capability__Upload"
+            ],
+            [
               255,
               "Other",
               "Capability__Other"
@@ -243,7 +258,23 @@
       }
     ],
     [
+      "Capability__Abroad",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Capability__Command",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Confined",
       {
         "struct": {
           "fields": "empty"
@@ -332,6 +363,14 @@
     ],
     [
       "Capability__Submit",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Upload",
       {
         "struct": {
           "fields": "empty"
@@ -542,6 +581,21 @@
       }
     ],
     [
+      "Feature<halo/giving>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op PlaceWithin",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Feature<halo/joining>",
       {
         "struct": {
@@ -684,6 +738,10 @@
                 "Feature<halo/owners>"
               ],
               [
+                "halo/giving",
+                "Feature<halo/giving>"
+              ],
+              [
                 "halo/commands",
                 "Feature<halo/commands>"
               ],
@@ -714,6 +772,33 @@
               [
                 "halo/logs",
                 "Feature<halo/logs>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Given",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "powers",
+                "Vec<Capability>"
+              ],
+              [
+                "targets",
+                "Vec<String>"
+              ],
+              [
+                "folders",
+                "Vec<Opened>"
+              ],
+              [
+                "servers",
+                "Open<Servers>"
               ]
             ]
           }
@@ -806,6 +891,16 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Later<Option<Open<Given>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Open<Given>>"
+          ]
         }
       }
     ],
@@ -988,6 +1083,11 @@
               51,
               "LogRead",
               "Op__LogRead"
+            ],
+            [
+              54,
+              "PlaceWithin",
+              "Op__PlaceWithin"
             ]
           ]
         }
@@ -1208,6 +1308,33 @@
       }
     ],
     [
+      "Op__PlaceWithin",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "gives",
+                "Open<Given>"
+              ],
+              [
+                "callers",
+                "Callers"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__RegisterInvited",
       {
         "struct": {
@@ -1272,6 +1399,19 @@
       }
     ],
     [
+      "Open<Given>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Lent>",
       {
         "sequence": {
@@ -1324,6 +1464,19 @@
       }
     ],
     [
+      "Open<Servers>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Share>",
       {
         "sequence": {
@@ -1346,6 +1499,25 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Opened",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "writable",
+                "bool"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1444,6 +1616,26 @@
               1,
               "Some",
               "Node"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Given>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Given>"
             ]
           ]
         }
@@ -1670,6 +1862,10 @@
               [
                 "placed",
                 "bool"
+              ],
+              [
+                "given",
+                "Later<Option<Open<Given>>>"
               ]
             ]
           }
@@ -2202,6 +2398,10 @@
               [
                 "ApproveCommandThatReaches",
                 "Removed"
+              ],
+              [
+                "PlaceWithin",
+                "Placed"
               ]
             ]
           }
@@ -2249,7 +2449,51 @@
               [
                 "in_app",
                 "Later<bool>"
+              ],
+              [
+                "reads_given",
+                "Later<bool>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Servers",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "These",
+              "Servers__These"
+            ],
+            [
+              1,
+              "Every",
+              "Servers__Every"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Servers__Every",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Servers__These",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<String>"
             ]
           }
         }
@@ -2384,6 +2628,19 @@
       {
         "sequence": {
           "elements": "Open<Working>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Opened>",
+      {
+        "sequence": {
+          "elements": "Opened",
           "length_range": {
             "end": 4294967295,
             "start": 0

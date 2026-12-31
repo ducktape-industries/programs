@@ -86,6 +86,7 @@ impl conformance::halo::Fixture for Halo {
         let mut chain = MockChain::default();
         chain.seat::<halo::Halo>(halo::PROGRAM);
         chain.seat::<scheduler::Scheduler>(MockHost::role(abi::role::SCHEDULER));
+        chain.seat::<programs_role::mock::Rostered>(MockHost::role(abi::role::PROGRAMS));
         let nothing = halo::Genesis {
             lanes: Vec::new(),
             grants: Vec::new(),

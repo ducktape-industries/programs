@@ -15,7 +15,7 @@ storage-folder on that computer.
    write and delete in it. A key for the whole account would hand this network everything else they keep there.
    An expiry rule on the bucket deletes files of the network, so it has none.
 2. **Put this program on a computer** that is always on. halo's guide, `## Put a program to work on a computer`,
-   says how: its owner sends one `place`, with `callers` `"everyone"`, since the whole network calls it. Any
+   says how: its owner sends one `place_within`, with `callers` `"everyone"`, since the whole network calls it. Any
    computer does, a small one too, because what it takes in goes on to the bucket.
 3. **The computer's owner fills the form in**: **Add storage** on Storage, `duck://example-0a1b2c3d/blobs`. That
    one press does step 2, tries the bucket and has whoever approves changes here asked to list it, so of step 5

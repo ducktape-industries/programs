@@ -84,7 +84,7 @@ fn an_owner_is_asked_for_one_placement_that_names_the_agent_and_all_that_is_done
     let to_run = last_refusal(&chain);
     let callers = halo_queue::Callers::Named(vec![scout]);
     let shell = [halo::Capability::Shell];
-    let op = halo_queue::placing(&abi::hex(&LAPTOP), PROGRAM, &shell, &callers);
+    let op = halo::mock::written_out(&LAPTOP, PROGRAM, &shell, &callers);
     assert!(to_run.contains(&op), "{to_run}");
 }
 

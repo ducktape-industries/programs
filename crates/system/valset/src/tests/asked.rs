@@ -223,6 +223,7 @@ fn node_executes(chain: &MockChain, validator: u8, protocol: u64) {
         caught_up: Later(None),
         keeps_logs: Later(false),
         in_app: Later(false),
+        reads_given: Later(false),
     };
     its_node_tells(chain, validator, &runs);
 }

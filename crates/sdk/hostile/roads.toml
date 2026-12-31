@@ -446,19 +446,13 @@ why = "What it runs is lent an address at which it reads the network as that com
 
 [[road]]
 of = "computer"
-names = ["submit"]
-open_until = "the owner of the computer is asked for it by name"
-why = "It writes to the network as the computer, and the computer's owner is not told."
+names = ["submit", "lane", "abroad", "upload"]
+why = """The computer's owner agreed to it by that name. A new version that wants it goes on without it until they do, \
+and where the computer's core opens one of these with another, they are asked for both."""
 
 [[road]]
 of = "computer"
-names = ["lane"]
-open_until = "the owner of the computer is asked for it by name, and what it runs learns no address"
-why = "It takes other computers' connections with the owner not told, and may tell strangers the computer's address."
-
-[[road]]
-of = "computer"
-names = ["http", "loopback", "secrets", "workdir", "command", "counts"]
+names = ["http", "loopback", "secrets", "workdir", "command", "counts", "confined"]
 why = "It opens what its name says to that one program, once the computer's owner agreed to it by that name."
 
 [[road]]
@@ -476,8 +470,15 @@ why = "Halo follows landed code changes on notice and before new grants. A power
 [[road]]
 of = "around"
 names = ["a power it can do without, which another program on that computer has"]
-open_until = "the owner agrees to each power of each program apart"
-why = "The node keeps what an owner agreed to in one row for the whole computer, so it comes along unasked."
+why = """Halo keeps what an owner gave each program in a row of its own. A computer whose core reads one list for all \
+hands a power to each program there that may have it, so there halo gives it to none until the owner agreed to it for \
+each of them."""
+
+[[road]]
+of = "around"
+names = ["another program written to as the computer"]
+why = """Halo gives a program's code the computer's signature only for the programs its owner named to them, and takes \
+no vote that adds one until the owner of every computer it runs on did."""
 
 [[road]]
 of = "around"

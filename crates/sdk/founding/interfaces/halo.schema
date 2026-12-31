@@ -365,6 +365,21 @@
               "Capability__Counts"
             ],
             [
+              13,
+              "Confined",
+              "Capability__Confined"
+            ],
+            [
+              14,
+              "Abroad",
+              "Capability__Abroad"
+            ],
+            [
+              15,
+              "Upload",
+              "Capability__Upload"
+            ],
+            [
               255,
               "Other",
               "Capability__Other"
@@ -374,7 +389,23 @@
       }
     ],
     [
+      "Capability__Abroad",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Capability__Command",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Confined",
       {
         "struct": {
           "fields": "empty"
@@ -463,6 +494,14 @@
     ],
     [
       "Capability__Submit",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Upload",
       {
         "struct": {
           "fields": "empty"
@@ -698,6 +737,64 @@
               [
                 "listed",
                 "Later<Option<Vec<u64>>>"
+              ],
+              [
+                "gives",
+                "Later<Option<Open<Given>>>"
+              ],
+              [
+                "given",
+                "Later<Option<Open<Given>>>"
+              ],
+              [
+                "is_kept_back",
+                "Later<bool>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Given",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "powers",
+                "Vec<Capability>"
+              ],
+              [
+                "targets",
+                "Vec<String>"
+              ],
+              [
+                "folders",
+                "Vec<Opened>"
+              ],
+              [
+                "servers",
+                "Open<Servers>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GivenTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "slot",
+                "u64"
+              ],
+              [
+                "given",
+                "Open<Given>"
               ]
             ]
           }
@@ -805,6 +902,16 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Later<Option<Open<Given>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Open<Given>>"
+          ]
         }
       }
     ],
@@ -1356,6 +1463,16 @@
               53,
               "ChangeLogReaders",
               "Op__ChangeLogReaders"
+            ],
+            [
+              54,
+              "PlaceWithin",
+              "Op__PlaceWithin"
+            ],
+            [
+              55,
+              "TakeBack",
+              "Op__TakeBack"
             ],
             [
               255,
@@ -2058,6 +2175,33 @@
       }
     ],
     [
+      "Op__PlaceWithin",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "gives",
+                "Open<Given>"
+              ],
+              [
+                "callers",
+                "Callers"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__PlacersOf",
       {
         "struct": {
@@ -2196,6 +2340,29 @@
               [
                 "node",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__TakeBack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "takes",
+                "Open<Given>"
               ]
             ]
           }
@@ -2355,6 +2522,32 @@
       }
     ],
     [
+      "Open<Given>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<GivenTo>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Lent>",
       {
         "sequence": {
@@ -2433,6 +2626,19 @@
       }
     ],
     [
+      "Open<Servers>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Share>",
       {
         "sequence": {
@@ -2455,6 +2661,25 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Opened",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "writable",
+                "bool"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2633,6 +2858,26 @@
               1,
               "Some",
               "Open<Does>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Given>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Given>"
             ]
           ]
         }
@@ -3039,6 +3284,10 @@
               [
                 "placed",
                 "bool"
+              ],
+              [
+                "given",
+                "Later<Option<Open<Given>>>"
               ]
             ]
           }
@@ -4969,6 +5218,14 @@
               [
                 "ReadLog",
                 "Open<LogLines>"
+              ],
+              [
+                "PlaceWithin",
+                "Placed"
+              ],
+              [
+                "TakeBack",
+                "Removed"
               ]
             ]
           }
@@ -5035,6 +5292,10 @@
               [
                 "in_app",
                 "Later<bool>"
+              ],
+              [
+                "reads_given",
+                "Later<bool>"
               ]
             ]
           }
@@ -5055,6 +5316,46 @@
                 "ahead",
                 "BTreeSet<(u64, String)>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Servers",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "These",
+              "Servers__These"
+            ],
+            [
+              1,
+              "Every",
+              "Servers__Every"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Servers__Every",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Servers__These",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<String>"
             ]
           }
         }
@@ -5280,6 +5581,14 @@
                 "Seen"
               ],
               [
+                "changes-asked",
+                "u64"
+              ],
+              [
+                "opens-unnamed/",
+                "BlobId"
+              ],
+              [
                 "m/",
                 "Vec<Capability>"
               ],
@@ -5322,6 +5631,14 @@
               [
                 "w/",
                 "Vec<Capability>"
+              ],
+              [
+                "given/",
+                "Open<GivenTo>"
+              ],
+              [
+                "given-by-name",
+                "BlobId"
               ],
               [
                 "may/",
@@ -5753,6 +6070,19 @@
       }
     ],
     [
+      "Vec<Opened>",
+      {
+        "sequence": {
+          "elements": "Opened",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Option<Open<Permitted>>>",
       {
         "sequence": {
@@ -6009,6 +6339,14 @@
               ],
               [
                 "permissions still named in a program's code",
+                "()"
+              ],
+              [
+                "powers that opened with others before they had names",
+                "()"
+              ],
+              [
+                "what each program was given on a computer",
                 "()"
               ]
             ]
