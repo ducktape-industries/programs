@@ -19,6 +19,12 @@
 # on: what stands in for a program or a host in tests is left out there, so code that ships and names it builds
 # natively and fails where a deploy builds it. No test is built here, view-wire's golden samples among them: the merge
 # line runs those on each squash (gates.toml), and a landing waits for this run as much as for that one.
+# Last, tools' known-holes.py asks OSV about the libraries the change adds to a lock, and no others (tools
+# `docs/known-holes.md`): a hole that turns up in one main already holds is the `known holes` workflow's to show. The
+# job names the tools commit, not main: `stands` hands the head's word to the squash only while the job, its inputs'
+# commits among it, is the same, so a moving name would run the file again in the line after any landing in tools. It
+# asks what was added since the change left main, and a commit alone names no main, so nobody starts this file on a
+# bare commit (`trigger`).
 name = "lint"
 
 [on]
@@ -27,11 +33,13 @@ push = ["main"]
 stands = true
 supersede = "waiting"
 awaited = true
+trigger = false
 
 [[jobs]]
 id = "clippy"
 runs-on = ["check"]
 image = "rust-1.96.1"
+inputs = [{ path = "tools", forge = { repo = "tools", rev = "ce930b7f023c1dad52a6916d9de62611874d356d" } }]
 steps = ["""
 said=$(mktemp)
 (
@@ -45,6 +53,8 @@ if [ -n "$hits" ]; then printf '%s\\n' "$hits"; echo 'a test names a hosted node
 for workspace in examples fuzz; do
     cargo metadata --locked --format-version 1 --manifest-path $workspace/Cargo.toml > /dev/null || red=1
 done
+git config --global --add safe.directory '*'
+python3 "$WORK/tools/known-holes.py" . --since origin/main || red=1
 exit $red
 ) > "$said" 2>&1 &
 scripts=$!
