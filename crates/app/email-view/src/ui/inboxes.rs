@@ -1,4 +1,4 @@
-//! The pane of a reader's inboxes, over whose list they are on, and the menu at the pointer: that of
+//! The pane of a reader's inboxes, over whose list they are on, and the menu of
 //! an inbox, or of the addresses a new letter may go out from.
 use std::rc::Rc;
 
@@ -9,7 +9,7 @@ use view::{Div, Rems, Stateful};
 
 use super::{Cx, Look, coming, icon_button, is_by_keys, quiet, refused};
 use crate::Email;
-use crate::inboxes::{Does, FIND, FROM, MENU, Menu, Of, ROWS, counted};
+use crate::inboxes::{At, Does, FIND, FROM, MENU, Menu, Of, ROWS, counted};
 use crate::pane::{Line, Pick};
 use crate::route::Route;
 use crate::words;
@@ -29,8 +29,7 @@ struct Shown {
     is_picked: bool,
     is_active: bool,
     is_unfolded: Option<bool>,
-    /// Whether its menu is open, and whether that still waits to be told where.
-    opened: Option<bool>,
+    opened: Option<At>,
     /// The list it stands for.
     link: Option<String>,
     ladder: Ladder,
@@ -83,7 +82,7 @@ fn shown(view: &Email, pick: &Pick, (is_picked, is_active): (bool, bool), look: 
         is_picked,
         is_active,
         is_unfolded,
-        opened: menu.map(|menu| menu.at.is_none()),
+        opened: menu.map(|menu| menu.at),
         link,
         ladder: look.ladder,
     }
@@ -127,14 +126,22 @@ fn lead(shown: &Shown, look: &Look, cx: Cx) -> AnyElement {
 fn opens_menu(shown: &Shown, look: &Look, cx: Cx) -> Option<Div> {
     let of = shown.pick.menu()?;
     let press = cx.listener(move |view: &mut Email, press: &ClickEvent, window, cx| {
-        let at = (!is_by_keys(press)).then(|| press.position());
+        let at = match window.touch() {
+            false => At::Button,
+            true if is_by_keys(press) => At::Row,
+            true => At::context(press.position()),
+        };
         view.opens_menu(of.clone(), at, window, cx);
     });
     let id = SharedString::from(format!("{}-menu", row_id(&shown.pick)));
     let named = words::more_about(&shown.said);
     let button = icon_button(id, "ellipsis", named, look, press);
     let stays = look.ladder.touch || shown.opened.is_some();
-    let slot = div().flex_none().child(button);
+    let waits = shown.opened == Some(At::Button);
+    let slot = div()
+        .flex_none()
+        .child(button)
+        .when(waits, |slot| slot.relative().child(says_where(cx)));
     Some(match stays {
         true => slot,
         false => (slot.invisible()).group_hover(row_id(&shown.pick), |slot| slot.visible()),
@@ -205,13 +212,13 @@ fn under_its_menu(row: Stateful<Div>, shown: &Shown, look: &Look, cx: Cx) -> Sta
     let pressed = of.clone();
     let press = cx.listener(
         move |view: &mut Email, press: &MouseDownEvent, window, cx| {
-            view.opens_menu(pressed.clone(), Some(press.position), window, cx);
+            view.opens_menu(pressed.clone(), At::context(press.position), window, cx);
         },
     );
     let asked = cx.listener(move |view: &mut Email, _: &(), window, cx| {
-        view.opens_menu(of.clone(), None, window, cx);
+        view.opens_menu(of.clone(), At::Row, window, cx);
     });
-    let waits = shown.opened == Some(true);
+    let waits = shown.opened == Some(At::Row);
     row.when(!look.ladder.touch, |row| {
         row.on_mouse_down(MouseButton::Right, press)
     })
@@ -226,10 +233,7 @@ pub(super) fn says_where(cx: Cx) -> impl IntoElement + use<> {
     let placed = cx.listener(|view: &mut Email, bounds: &Bounds<Pixels>, window, cx| {
         view.places_menu(*bounds, window, cx);
     });
-    sensor("email-menu-anchor", div().size_full())
-        .absolute()
-        .inset_0()
-        .on_bounds(placed)
+    design::lies("email-menu-anchor").on_bounds(placed)
 }
 
 fn head(look: &Look, cx: Cx) -> Div {
@@ -412,7 +416,9 @@ fn does_said(does: Does) -> (&'static str, &'static str, &'static str) {
 
 fn popup(view: &Email, menu: &Menu, look: &Look, cx: Cx) -> Option<design::Menu> {
     let Look { ladder, theme, .. } = look;
-    let at = menu.at?;
+    let At::Placed(at) = menu.at else {
+        return None;
+    };
     let moved = cx.processor(|view: &mut Email, to: usize, _, cx| view.moves_in_menu(to, cx));
     let popup = design::menu(MENU, menu_said(menu), at, theme);
     let popup = popup.active(menu.active).on_move(moved);
@@ -471,9 +477,13 @@ pub(super) fn from(view: &Email, address: &str, look: &Look, cx: Cx) -> AnyEleme
         return goes_out.into_any_element();
     }
     let menu = view.menu.as_ref().filter(|menu| menu.of == Of::From);
-    let waits = menu.is_some_and(|menu| menu.at.is_none());
+    let waits = menu.is_some_and(|menu| !matches!(menu.at, At::Placed(_)));
     let open = cx.listener(|view: &mut Email, _: &ClickEvent, window, cx| {
-        view.opens_menu(Of::From, None, window, cx);
+        let at = match window.touch() {
+            true => At::Row,
+            false => At::Button,
+        };
+        view.opens_menu(Of::From, at, window, cx);
     });
     let row = div()
         .id(FROM)

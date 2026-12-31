@@ -9,7 +9,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Hsla, Rems, Stateful, relative};
 
 use crate::glances;
-use crate::menu::Target;
+use crate::menu::{At, Target};
 use crate::phone::Place;
 use crate::recent::Recent;
 use crate::render::{Drawn, Menus, head_shown, pressable, widely};
@@ -632,9 +632,9 @@ impl Sidebar {
         target: Target,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let anchor = (self.menu_waits_at(&target)).then(|| self.anchor(cx));
+        let anchor = (self.menu_waits_at(&target, At::Row)).then(|| self.anchor(cx));
         let opens = cx.listener(move |view, event: &MouseDownEvent, window, cx| {
-            view.open_menu(target.clone(), Some(event.position), window, cx)
+            view.open_menu(target.clone(), At::context(event.position), window, cx)
         });
         app.relative()
             .on_mouse_down(MouseButton::Right, opens)

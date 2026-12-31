@@ -7,7 +7,7 @@ use view::prelude::*;
 use email_contract::{Mailbox, MailboxId};
 
 use crate::Email;
-use crate::inboxes::{OPENS, Of};
+use crate::inboxes::{At, OPENS, Of};
 use crate::route::Listed;
 
 /// A line the keys stop at and a press opens.
@@ -237,7 +237,7 @@ impl Email {
             .filter(|_| design::asks_for_menu(&event.keystroke));
         if let Some(of) = menu {
             self.pane.picked = Some(pick.clone());
-            self.opens_menu(of, None, window, cx);
+            self.opens_menu(of, At::Row, window, cx);
             return true;
         }
         self.steps_in_pane(pick, picks.get(at + 1), event, cx)

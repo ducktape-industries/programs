@@ -301,6 +301,7 @@ fn opens(cx: &mut TestAppContext, opener: &str, item: &str) -> String {
     }
     cx.simulate_bounds("account-menu-anchor", (24., 120.), (28., 28.));
     cx.run_until_parked();
+    cx.assert_anchored(MENU, view::wire::Anchor::TopLeft, [24., 152.]);
     format!("{MENU}/{item}")
 }
 

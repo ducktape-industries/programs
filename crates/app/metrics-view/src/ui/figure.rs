@@ -78,16 +78,13 @@ fn head(
 
 fn puts_on(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Option<AnyElement> {
     let over = Over::PutsOn(view.chart_of_the_open()?);
-    let raised = view.raised.as_ref();
-    let is_open = raised.is_some_and(|raised| raised.over == over);
-    let id = "metrics-puts-on";
-    let raises = cx.listener(move |view: &mut Metrics, press: &ClickEvent, window, cx| {
-        view.raises(over.clone(), id, press, window, cx);
-    });
-    let said = say!(put_on_dashboard);
-    let puts = design::button(id, said, look.ladder, look.theme, raises);
-    let puts = puts.small().drops(is_open);
-    view.may_change().then(|| puts.into_any_element())
+    view.may_change().then(|| {
+        super::over::opener(view, "metrics-puts-on", over, cx, |id, is_open, opens| {
+            let said = say!(put_on_dashboard);
+            let puts = design::button(id, said, look.ladder, look.theme, opens);
+            puts.small().drops(is_open).into_any_element()
+        })
+    })
 }
 
 fn about(view: &Metrics, figure: &Figure, look: Look) -> Div {

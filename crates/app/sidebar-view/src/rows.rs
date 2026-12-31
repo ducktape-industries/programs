@@ -9,7 +9,7 @@ use view::prelude::*;
 use view::wire::Action;
 use view::{Div, Stateful};
 
-use crate::menu::Target;
+use crate::menu::{At, Target};
 use crate::model::{OpenItem, names_an_app};
 use crate::phone::rows_rest;
 use crate::picks::{spot_of, target_of};
@@ -88,7 +88,10 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let (spot, target) = (spot_of(&shown.line), target_of(&shown.line));
-        let row = resources::line(shown, ladder, theme, &raise(&spot, &target, cx))
+        let anchor = shown
+            .measures_gear
+            .then(|| self.anchor(cx).into_any_element());
+        let row = resources::line(shown, ladder, theme, &raise(&spot, &target, cx), anchor)
             .when_some(shown.of.clone(), |row, of| row.aria_description(of));
         let Some(spot) = spot else {
             return row;
@@ -131,7 +134,7 @@ impl Sidebar {
             cx.listener(move |view, _: &MouseMoveEvent, _, cx| view.hand_goes_to(&gone_to, cx));
         let target = Target::Row(shown.picked());
         let menu = cx.listener(move |view, event: &MouseDownEvent, window, cx| {
-            view.open_menu(target.clone(), Some(event.position), window, cx)
+            view.open_menu(target.clone(), At::context(event.position), window, cx)
         });
         let row = resources::item_row(
             shown.id(),
@@ -266,8 +269,16 @@ pub(crate) fn raise(
             }
             (Raised::Menu(point), _) => {
                 if let Some(target) = &target {
-                    let at = (!view.phone.held).then_some(*point);
+                    let at = match view.phone.held {
+                        true => At::Row,
+                        false => At::context(*point),
+                    };
                     view.open_menu(target.clone(), at, window, cx);
+                }
+            }
+            (Raised::Gear, _) => {
+                if let Some(target) = &target {
+                    view.open_menu(target.clone(), At::Button, window, cx);
                 }
             }
             (Raised::Read, _) => {

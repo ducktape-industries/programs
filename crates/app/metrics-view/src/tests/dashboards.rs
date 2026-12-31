@@ -51,6 +51,25 @@ fn speed() -> World {
     }
 }
 
+fn drop_menu(cx: &mut TestAppContext, id: &str) {
+    let (w, h) = cx.viewport();
+    cx.simulate_click_at(id, (w - 20., h - 16.));
+    cx.run_until_parked();
+    assert!(cx.find("metrics-menu").is_none());
+    assert!(cx.find("metrics-sheet").is_none());
+    cx.simulate_bounds("metrics-menu-anchor", (w - 160., h - 44.), (144., 32.));
+    cx.run_until_parked();
+    cx.assert_anchored(
+        "metrics-menu",
+        view::wire::Anchor::BottomRight,
+        [w - 16., h - 48.],
+    );
+    assert_eq!(
+        cx.focused().and_then(|node| node.key()),
+        Some("metrics-menu")
+    );
+}
+
 fn sent(cx: &TestAppContext) -> Vec<Op> {
     cx.host().requests::<Submit<Contract>>()
 }
@@ -231,6 +250,19 @@ fn the_dashboard_metrics_brings_is_called_in_the_readers_language() {
 }
 
 #[test]
+fn dismissing_the_dashboard_choices_gives_the_button_back_the_keys() {
+    let mut cx = opened(speed(), "disk-free");
+    drop_menu(&mut cx, "metrics-puts-on");
+    cx.simulate_dismiss("metrics-menu-over");
+    cx.run_until_parked();
+    assert!(cx.find("metrics-menu").is_none());
+    assert_eq!(
+        cx.focused().and_then(|node| node.key()),
+        Some("metrics-puts-on")
+    );
+}
+
+#[test]
 fn a_chart_is_put_on_from_the_page_of_its_figure() {
     for (route, puts) in [
         ("disk-free", most("disk-free")),
@@ -246,7 +278,7 @@ fn a_chart_is_put_on_from_the_page_of_its_figure() {
         let mut world = speed();
         world.dashboards[0].charts.remove(0);
         let mut cx = opened(world, route);
-        press(&mut cx, "metrics-puts-on");
+        drop_menu(&mut cx, "metrics-puts-on");
         press(&mut cx, "metrics-menu/on-1");
         let put = Op::PutChart {
             dashboard: 1,
@@ -261,7 +293,7 @@ fn a_chart_is_put_on_from_the_page_of_its_figure() {
 #[test]
 fn a_chart_that_stands_there_already_is_shown_and_not_put_on_twice() {
     let mut cx = opened(speed(), "block-time");
-    press(&mut cx, "metrics-puts-on");
+    drop_menu(&mut cx, "metrics-puts-on");
     press(&mut cx, "metrics-menu/on-1");
     assert_eq!(sent(&cx), []);
     assert!(cx.find("metrics-dashboard-title").is_some());
@@ -288,7 +320,8 @@ fn a_chart_is_moved_and_taken_off_by_a_pointer_by_the_keys_and_by_a_finger() {
             cx.simulate_touch(is_touched);
             match is_by_keys {
                 true => cx.simulate_enter("metrics-chart-2-more"),
-                false => cx.simulate_click("metrics-chart-2-more"),
+                false if is_touched => cx.simulate_click("metrics-chart-2-more"),
+                false => drop_menu(&mut cx, "metrics-chart-2-more"),
             }
             cx.run_until_parked();
             let is_a_sheet = cx.find("metrics-sheet").is_some();
@@ -443,7 +476,7 @@ fn a_new_dashboard_opens_once_it_is_made() {
 #[test]
 fn a_dashboard_is_begun_with_the_chart_of_the_page_it_is_made_from() {
     let mut cx = opened(speed(), "disk-free");
-    press(&mut cx, "metrics-puts-on");
+    drop_menu(&mut cx, "metrics-puts-on");
     press(&mut cx, "metrics-menu/another");
     cx.simulate_input("metrics-dashboard-called", "Builds");
     cx.simulate_submit("metrics-dashboard-called");
@@ -458,7 +491,7 @@ fn a_dashboard_is_begun_with_the_chart_of_the_page_it_is_made_from() {
 #[test]
 fn a_dashboard_is_renamed_from_what_it_is_called() {
     let (mut cx, _) = seated(speed());
-    press(&mut cx, "metrics-dashboard-more");
+    drop_menu(&mut cx, "metrics-dashboard-more");
     press(&mut cx, "metrics-menu/renames");
     says(&cx, say!(rename_dashboard));
     cx.simulate_input("metrics-dashboard-called", "Pace");
@@ -484,7 +517,7 @@ fn its_maker_and_an_owner_of_the_network_end_a_dashboard_and_nobody_else_is_offe
         world.dashboards[0].maker = maker;
         world.is_an_owner = is_an_owner;
         let (mut cx, _) = seated(world);
-        press(&mut cx, "metrics-dashboard-more");
+        drop_menu(&mut cx, "metrics-dashboard-more");
         assert_eq!(cx.find("metrics-menu/ends").is_some(), may_end, "{maker:?}");
         if may_end {
             press(&mut cx, "metrics-menu/ends");
@@ -516,7 +549,7 @@ fn whoever_is_not_signed_in_sees_the_charts_and_no_button_that_is_refused() {
     ] {
         assert!(cx.find(button).is_none(), "{button}");
     }
-    press(&mut cx, "metrics-chart-2-more");
+    drop_menu(&mut cx, "metrics-chart-2-more");
     assert!(cx.find("metrics-menu/takes").is_none());
     press(&mut cx, "metrics-menu/opens");
     says(&cx, "What Time by program means.");
@@ -569,7 +602,7 @@ fn a_refused_change_says_why_on_the_page() {
         let why = "no chart 2 on dashboard 1";
         Ok(view::testing::refused("not_found", why))
     });
-    press(&mut cx, "metrics-chart-2-more");
+    drop_menu(&mut cx, "metrics-chart-2-more");
     press(&mut cx, "metrics-menu/takes");
     let is_said = cx
         .texts()

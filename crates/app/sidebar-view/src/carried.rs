@@ -7,7 +7,7 @@ use view::design;
 use view::prelude::*;
 
 use crate::Sidebar;
-use crate::menu::Target;
+use crate::menu::{At, Target};
 use crate::model::Writes;
 use crate::resources::{self, Line};
 use crate::workspace::{Holder, Landing};
@@ -165,7 +165,7 @@ impl design::Carries for Sidebar {
         match self.leaves_kept(&held, &landing) {
             true => {
                 let target = Target::Leaving(held, landing);
-                self.open_menu(target, Some(carried.at), window, cx);
+                self.open_menu(target, At::context(carried.at), window, cx);
             }
             false => self.landed(held, landing, cx),
         }

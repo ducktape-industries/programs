@@ -24,6 +24,29 @@ pub enum MenuAt {
     Beside(Bounds<Pixels>),
 }
 
+/// A menu opened either by a button or as a row's context menu, before and after measurement.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MenuOrigin {
+    Button,
+    Row,
+    Placed(MenuAt),
+}
+
+impl MenuOrigin {
+    pub fn context(point: Point<Pixels>) -> Self {
+        Self::Placed(MenuAt::Point(point))
+    }
+
+    pub fn place(&mut self, bounds: Bounds<Pixels>) -> bool {
+        *self = match self {
+            Self::Button => Self::Placed(MenuAt::Beside(bounds)),
+            Self::Row => Self::context(bounds.bottom_left()),
+            Self::Placed(_) => return false,
+        };
+        true
+    }
+}
+
 impl From<Point<Pixels>> for MenuAt {
     fn from(at: Point<Pixels>) -> Self {
         Self::Point(at)

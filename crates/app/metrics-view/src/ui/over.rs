@@ -1,4 +1,4 @@
-//! What stands over the page: a menu where a pointer opened it, the same as a sheet under a finger or
+//! What stands over the page: a menu beside the button that opened it, the same as a sheet under a finger or
 //! by the keyboard, and the two forms, what a dashboard is called and whether one is to end.
 use metrics_contract::{Dashboard, Op};
 use view::design::{self, Kind};
@@ -8,7 +8,9 @@ use view::{Div, modal_overlay};
 
 use super::Look;
 use super::parts::Press;
-use crate::dashboards::{MENU, Over, Raised, TITLE, moves_earlier, moves_later, opens, stands_on};
+use crate::dashboards::{
+    MENU, Over, Presentation, Raised, TITLE, moves_earlier, moves_later, opens, stands_on,
+};
 use crate::{Metrics, words};
 
 struct Item {
@@ -175,12 +177,45 @@ fn items(view: &Metrics, over: &Over, look: Look, cx: &mut Context<Metrics>) -> 
     }
 }
 
+pub(super) fn opener(
+    view: &Metrics,
+    id: impl Into<String>,
+    over: Over,
+    cx: &mut Context<Metrics>,
+    draw: impl FnOnce(SharedString, bool, Press) -> AnyElement,
+) -> AnyElement {
+    let raised = view.raised.as_ref().filter(|raised| raised.over == over);
+    let from = id.into();
+    let id = SharedString::from(from.clone());
+    let opens = cx.listener(move |view: &mut Metrics, press: &ClickEvent, window, cx| {
+        view.raises(over.clone(), &from, press, window, cx);
+    });
+    let button = draw(id, raised.is_some(), Box::new(opens));
+    let waits = raised.is_some_and(|raised| matches!(raised.at, Presentation::Waiting));
+    div()
+        .relative()
+        .child(button)
+        .when(waits, |slot| {
+            let placed = cx.listener(|view: &mut Metrics, bounds: &Bounds<Pixels>, window, cx| {
+                view.place_menu(*bounds, window, cx);
+            });
+            slot.child(design::lies("metrics-menu-anchor").on_bounds(placed))
+        })
+        .into_any_element()
+}
+
 fn menu(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Option<design::Menu> {
     let Raised {
-        over, at, active, ..
-    } = view.raised.as_ref()?;
+        over,
+        at: Presentation::Beside(button),
+        active,
+        ..
+    } = view.raised.as_ref()?
+    else {
+        return None;
+    };
     let moved = cx.processor(|view: &mut Metrics, to: usize, _, cx| view.moves_in_menu(to, cx));
-    let menu = design::menu(MENU, say!(actions), (*at)?, look.theme);
+    let menu = design::menu(MENU, say!(actions), *button, look.theme);
     let menu = menu.active(*active).on_move(moved);
     let items = items(view, over, look, cx).into_iter();
     let items = items.map(|item| {
@@ -211,9 +246,15 @@ pub(super) fn under_a_menu(
 }
 
 pub(super) fn sheet(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Option<AnyElement> {
-    let Raised { over, at, .. } = view.raised.as_ref()?;
+    let Raised {
+        over,
+        at: Presentation::Sheet,
+        ..
+    } = view.raised.as_ref()?
+    else {
+        return None;
+    };
     let (said, holds) = match over {
-        _ if at.is_some() => return None,
         Over::Names { dashboard, .. } => {
             let title = match dashboard {
                 Some(_) => say!(rename_dashboard),

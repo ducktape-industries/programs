@@ -2071,6 +2071,7 @@ fn open_menu(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.simulate_bounds("agent-menu-anchor", (20., 100.), (80., 32.));
     cx.run_until_parked();
+    cx.assert_anchored("agent-menu", view::wire::Anchor::TopLeft, [20., 136.]);
 }
 
 fn files_take(cx: &TestAppContext) {

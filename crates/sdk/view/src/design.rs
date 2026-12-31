@@ -148,7 +148,9 @@ pub use format::{
 };
 use frame_to_come::CardsFrame;
 pub use further::{FURTHER, Further, show_earlier, show_more};
-pub use grows::{Corner, MenuAt, comes_after, drawn_out, drawn_out_ground, grown_ground, shuts};
+pub use grows::{
+    Corner, MenuAt, MenuOrigin, comes_after, drawn_out, drawn_out_ground, grown_ground, shuts,
+};
 pub use heard::{Results, alerted, announced, read_as, spelled};
 pub use lines::{DRAWS, Ink, bent, spark, sparks_in_turn, trail};
 pub use morphs::said_in_turn;

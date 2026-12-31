@@ -1,7 +1,6 @@
 //! The open page's menu: Find in page, Copy as markdown and whether others see where this person is.
 //! The desktop's opens under its ⋯ once that button says where it is, holds the keys while open and
 //! gives them back, or to the find bar; the phone's is a sheet its title opens, with History and Delete.
-use view::Point;
 use view::prelude::*;
 
 use crate::Pages;
@@ -23,7 +22,7 @@ pub(crate) const SHEET: &str = "pages-more-sheet";
 /// The ⋯ menu while open: where it hangs once its button said, and the item the keys are on.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct PageMenu {
-    pub(crate) at: Option<Point<Pixels>>,
+    pub(crate) at: Option<Bounds<Pixels>>,
     pub(crate) active: usize,
 }
 
@@ -43,7 +42,7 @@ impl Pages {
             return;
         };
         if menu.at.is_none() {
-            menu.at = Some(button.bottom_right());
+            menu.at = Some(button);
             self.focus_off(MENU, window);
             cx.notify();
         }
@@ -183,7 +182,7 @@ mod tests {
         cx.simulate_bounds(ANCHOR, (900., 10.), (32., 32.));
         cx.run_until_parked();
         let items = [FIND_ITEM, COPY_ITEM].map(str::to_owned);
-        assert_eq!(menu(cx), Some(((932., 42.), items.to_vec())));
+        assert_eq!(menu(cx), Some(((900., 46.), items.to_vec())));
         assert_eq!(focused(cx), Some(MENU), "the menu takes the keys");
     }
 

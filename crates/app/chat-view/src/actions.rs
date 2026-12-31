@@ -174,7 +174,7 @@ impl Chat {
             return;
         };
         if menu.at.is_none() {
-            menu.at = Some(button.bottom_left());
+            menu.at = Some(button);
             window.focus(crate::ui::notices::MENU);
             cx.notify();
         }

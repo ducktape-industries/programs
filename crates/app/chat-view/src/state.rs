@@ -588,6 +588,6 @@ pub struct RoomMenu {
 #[derive(Clone, Debug)]
 pub struct NoticesMenu {
     pub(crate) whose: Option<u64>,
-    pub(crate) at: Option<view::Point<Pixels>>,
+    pub(crate) at: Option<Bounds<Pixels>>,
     pub(crate) active: usize,
 }

@@ -74,17 +74,9 @@ fn head(view: &Metrics, open: &Dashboard, look: Look, cx: &mut Context<Metrics>)
         pick,
     );
     let id = "metrics-dashboard-more";
-    let more = view.may_change().then(|| {
-        let is_open = is_raised(view, &Over::Dashboard);
-        more(
-            id,
-            words::dashboard(open),
-            Over::Dashboard,
-            is_open,
-            look,
-            cx,
-        )
-    });
+    let more = view
+        .may_change()
+        .then(|| more(view, id, words::dashboard(open), Over::Dashboard, look, cx));
     div()
         .flex()
         .flex_wrap()
@@ -96,29 +88,21 @@ fn head(view: &Metrics, open: &Dashboard, look: Look, cx: &mut Context<Metrics>)
         .children(more)
 }
 
-fn is_raised(view: &Metrics, over: &Over) -> bool {
-    let raised = view.raised.as_ref();
-    raised.is_some_and(|raised| raised.over == *over)
-}
-
 fn more(
+    view: &Metrics,
     id: impl Into<String>,
     of: &str,
     over: Over,
-    is_open: bool,
     look: Look,
     cx: &mut Context<Metrics>,
 ) -> AnyElement {
-    let id = id.into();
-    let from = id.clone();
-    let opens = cx.listener(move |view: &mut Metrics, press: &ClickEvent, window, cx| {
-        view.raises(over.clone(), &from, press, window, cx);
-    });
     let (ladder, theme) = (look.ladder, look.theme);
     let glyph = design::icon("ellipsis", ladder.icon);
     let named = say!(more_about, of);
-    let button = design::icon_button(SharedString::from(id), glyph, named, ladder, theme, opens);
-    button.drops(is_open).into_any_element()
+    super::over::opener(view, id, over, cx, |id, is_open, opens| {
+        let button = design::icon_button(id, glyph, named, ladder, theme, opens);
+        button.drops(is_open).into_any_element()
+    })
 }
 
 fn in_columns(cells: Vec<AnyElement>, look: Look) -> Div {
@@ -158,8 +142,7 @@ fn cell(view: &Metrics, one: &Charted, look: Look, cx: &mut Context<Metrics>) ->
     let title = titled(view, chart);
     let id = format!("metrics-chart-{number}");
     let over = Over::Chart(*number);
-    let is_open = is_raised(view, &over);
-    let more = more(format!("{id}-more"), &title, over, is_open, look, cx);
+    let more = more(view, format!("{id}-more"), &title, over, look, cx);
     let (ladder, theme) = (look.ladder, look.theme);
     let shown = view.open.laid.charts.get(number);
     let lines = shown.and_then(|shown| shown.for_period(view.past));

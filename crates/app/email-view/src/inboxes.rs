@@ -5,9 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Later;
 use email_contract::{Appeared, COUNTED, Mailbox, MailboxId, Thread, ending};
+use view::Paged;
+pub(crate) use view::design::MenuOrigin as At;
 use view::design::{self, Carries, Carrying, Lands, LetGo, Way};
 use view::prelude::*;
-use view::{Paged, Point};
 
 use crate::pane::Pick;
 use crate::route::{Listed, NEW, Route};
@@ -122,10 +123,9 @@ pub(crate) enum Of {
     From,
 }
 
-/// A menu that is open: at the pointer, or once its control says where it is, under that.
 pub(crate) struct Menu {
     pub(crate) of: Of,
-    pub(crate) at: Option<Point<Pixels>>,
+    pub(crate) at: At,
     pub(crate) active: usize,
 }
 
@@ -443,11 +443,11 @@ impl Email {
     pub(crate) fn opens_menu(
         &mut self,
         of: Of,
-        at: Option<Point<Pixels>>,
+        at: At,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if at.is_some() {
+        if matches!(at, At::Placed(_)) {
             window.focus(MENU);
         }
         self.menu = Some(Menu { of, at, active: 0 });
@@ -460,8 +460,7 @@ impl Email {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(menu) = self.menu.as_mut().filter(|menu| menu.at.is_none()) {
-            menu.at = Some(under.bottom_left());
+        if self.menu.as_mut().is_some_and(|menu| menu.at.place(under)) {
             window.focus(MENU);
             cx.notify();
         }

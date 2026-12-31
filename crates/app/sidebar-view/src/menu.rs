@@ -2,10 +2,11 @@
 //! being written, what Tidy asks or what is asked before a folder is deleted, and what each offer
 //! of a menu does.
 use hierarchy_trait::{Child, Folder, Stands, Step, Which, act, ask};
+pub(crate) use view::design::MenuOrigin as At;
 use view::design::{self, Way};
 use view::methods::{ClipboardWrite, Created, SlotCreate};
 use view::prelude::*;
-use view::{Point, Task, TextField};
+use view::{Task, TextField};
 
 use crate::asking::Ask;
 use crate::carried::Holding;
@@ -123,7 +124,7 @@ impl Over {
 pub(crate) struct Menu {
     pub(crate) target: Target,
     link: Option<String>,
-    pub(crate) at: Option<Point<Pixels>>,
+    pub(crate) at: At,
     pub(crate) active: usize,
 }
 
@@ -285,7 +286,7 @@ impl Sidebar {
     pub(crate) fn open_menu(
         &mut self,
         target: Target,
-        at: Option<Point<Pixels>>,
+        at: At,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -301,7 +302,7 @@ impl Sidebar {
         if self.offers(&menu).is_empty() {
             return;
         }
-        if at.is_some() {
+        if matches!(at, At::Placed(_)) {
             window.focus(MENU);
         }
         self.close_preview(cx);
@@ -318,7 +319,7 @@ impl Sidebar {
     ) {
         let drawn = self.carrying.drawn(&line.to_owned());
         let drawn = drawn.filter(|_| !self.phone.held);
-        let at = drawn.map(|bounds| bounds.bottom_left());
+        let at = drawn.map_or(At::Row, |bounds| At::context(bounds.bottom_left()));
         self.open_menu(target, at, window, cx);
     }
 
@@ -328,15 +329,18 @@ impl Sidebar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(menu) = self.over.menu_mut().filter(|menu| menu.at.is_none()) {
-            menu.at = Some(bounds.bottom_left());
+        let placed = self
+            .over
+            .menu_mut()
+            .is_some_and(|menu| menu.at.place(bounds));
+        if placed {
             window.focus(MENU);
             cx.notify();
         }
     }
 
-    pub(crate) fn menu_waits_at(&self, target: &Target) -> bool {
-        (self.over.menu()).is_some_and(|menu| (menu.target == *target) & menu.at.is_none())
+    pub(crate) fn menu_waits_at(&self, target: &Target, at: At) -> bool {
+        (self.over.menu()).is_some_and(|menu| (menu.target == *target) & (menu.at == at))
     }
 
     pub(crate) fn move_in_menu(&mut self, index: usize, cx: &mut Context<Self>) {

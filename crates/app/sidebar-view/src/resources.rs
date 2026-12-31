@@ -159,6 +159,7 @@ pub(crate) struct Shown {
     pub(crate) wears: Wears,
     pub(crate) stands: Stands,
     pub(crate) is_newly_made: bool,
+    pub(crate) measures_gear: bool,
 }
 
 /// What a line raises: hovered, folded, its menu asked for, or read whole.
@@ -166,6 +167,7 @@ pub(crate) enum Raised {
     Hovered,
     Folded,
     Menu(Point<Pixels>),
+    Gear,
     Read,
 }
 
@@ -205,7 +207,13 @@ pub(crate) fn picked(line: &Line) -> Option<Picked> {
 
 pub(crate) type Raise = Rc<dyn Fn(&Raised, &mut Window, &mut App)>;
 
-pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise) -> Stateful<Div> {
+pub(crate) fn line(
+    shown: &Shown,
+    ladder: &Ladder,
+    theme: &Theme,
+    raise: &Raise,
+    anchor: Option<AnyElement>,
+) -> Stateful<Div> {
     let Shown {
         line,
         wears,
@@ -235,7 +243,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
                 name,
                 *unfolded,
                 mark,
-                Some(gear(&id, name, ladder, theme, raise)),
+                Some(gear(&id, name, ladder, theme, raise, anchor)),
                 depth,
                 active,
                 ladder,
@@ -479,7 +487,14 @@ fn folder(
         .child(buttons.children(gear).child(fold))
 }
 
-fn gear(id: &str, name: &str, ladder: &Ladder, theme: &Theme, raise: &Raise) -> Stateful<Div> {
+fn gear(
+    id: &str,
+    name: &str,
+    ladder: &Ladder,
+    theme: &Theme,
+    raise: &Raise,
+    anchor: Option<AnyElement>,
+) -> Stateful<Div> {
     let ink = match ladder.touch {
         true => theme.muted,
         false => theme.faint,
@@ -492,11 +507,10 @@ fn gear(id: &str, name: &str, ladder: &Ladder, theme: &Theme, raise: &Raise) -> 
         say!(name_options, name),
         ladder,
     )
-    .on_click(
-        move |press: &ClickEvent, window: &mut Window, app: &mut App| {
-            opens(&Raised::Menu(press.position()), window, app)
-        },
-    )
+    .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
+        opens(&Raised::Gear, window, app)
+    })
+    .when_some(anchor, |gear, anchor| gear.relative().child(anchor))
 }
 
 pub(crate) fn ends() -> Div {

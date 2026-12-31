@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 use metrics_contract::{
     Chart, Charted, Contract, Dashboard, DashboardChange, Did, Line, Op, PageRequest, Series, ask,
 };
+use view::Paged;
 use view::methods::{Submit, Submitted};
 use view::prelude::*;
-use view::{Paged, Point};
 
 use crate::read::Times;
 use crate::{Metrics, Route, words};
@@ -91,10 +91,16 @@ impl Over {
     }
 }
 
-/// What stands over the page, with where a pointer opened it and what had the keyboard before.
+pub(crate) enum Presentation {
+    Sheet,
+    Waiting,
+    Beside(Bounds<Pixels>),
+}
+
+/// What stands over the page, how it opens and what had the keyboard before.
 pub(crate) struct Raised {
     pub(crate) over: Over,
-    pub(crate) at: Option<Point<Pixels>>,
+    pub(crate) at: Presentation,
     pub(crate) active: usize,
     from: String,
 }
@@ -326,10 +332,10 @@ impl Metrics {
     ) {
         let is_by_keys = matches!(press, ClickEvent::Keyboard(_));
         let drops = over.is_a_menu() & !is_by_keys & !window.touch();
-        let at = drops.then(|| press.position());
-        if at.is_some() {
-            window.focus(MENU);
-        }
+        let at = match drops {
+            true => Presentation::Waiting,
+            false => Presentation::Sheet,
+        };
         self.raised = Some(Raised {
             over: over.clone(),
             at,
@@ -352,9 +358,25 @@ impl Metrics {
             window.focus(TITLE);
         }
         if let Some(raised) = &mut self.raised {
-            (raised.over, raised.at) = (over, None);
+            (raised.over, raised.at) = (over, Presentation::Sheet);
         }
         cx.notify();
+    }
+
+    pub(crate) fn place_menu(
+        &mut self,
+        button: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(raised) = &mut self.raised else {
+            return;
+        };
+        if matches!(raised.at, Presentation::Waiting) {
+            raised.at = Presentation::Beside(button);
+            window.focus(MENU);
+            cx.notify();
+        }
     }
 
     pub(crate) fn moves_in_menu(&mut self, to: usize, cx: &mut Context<Self>) {

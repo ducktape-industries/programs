@@ -828,6 +828,16 @@ impl TestAppContext {
         };
         detents
     }
+    pub fn assert_anchored(&self, key: &str, corner: wire::Anchor, at: [f32; 2]) {
+        let chain = self.chain(key);
+        let found = chain.iter().rev().find_map(|node| match node {
+            Node::Anchored {
+                anchor, position, ..
+            } => Some((*anchor, *position)),
+            _ => None,
+        });
+        assert_eq!(found, Some((corner, Some(at))), "{key}");
+    }
     pub fn assert_fitted_sheet(&self, key: &str) {
         assert!(self.sheet_detents(key).is_empty(), "{key}");
     }
@@ -1029,6 +1039,15 @@ impl TestAppContext {
     /// it that can hold it.
     pub fn simulate_click(&mut self, name: &str) {
         self.simulate_clicks(name, 1);
+    }
+    pub fn simulate_click_at(&mut self, name: &str, (x, y): (f32, f32)) {
+        let mut click = clicked_by_hand(1, gpui::Modifiers::default());
+        if let gpui::ClickEvent::Mouse(press) = &mut click {
+            let at = gpui::point(gpui::px(x), gpui::px(y));
+            press.down.position = at;
+            press.up.position = at;
+        }
+        self.click_named(name, click);
     }
     pub fn simulate_click_with(&mut self, name: &str, modifiers: gpui::Modifiers) {
         self.click_named(name, clicked_by_hand(1, modifiers));

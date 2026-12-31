@@ -67,7 +67,7 @@ impl MenuOf {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Menu {
     pub of: MenuOf,
-    pub at: Option<view::Point<Pixels>>,
+    pub at: Option<Bounds<Pixels>>,
     pub active: usize,
 }
 
@@ -446,7 +446,7 @@ impl Models {
             return;
         };
         if menu.at.is_none() {
-            menu.at = Some(button.bottom_left());
+            menu.at = Some(button);
             window.focus(MENU);
             cx.notify();
         }

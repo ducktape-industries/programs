@@ -4514,6 +4514,11 @@ fn the_plus_menu_grows_from_its_plus_in_a_slot_narrower_than_the_menu() {
         cx.run_until_parked();
         cx.simulate_bounds("sidebar-menu-anchor", (230., 100.), (24., 24.));
         cx.run_until_parked();
+        let (corner, x) = match here {
+            0 => (view::wire::Anchor::TopRight, 254.),
+            _ => (view::wire::Anchor::TopLeft, 230.),
+        };
+        cx.assert_anchored(crate::MENU, corner, [x, 128.]);
         let motion = cx.interactivity("ground").motion.as_ref();
         let shut = motion.and_then(|motion| motion.enter.as_ref()?.pose.style);
         let inset = &cx.styles()[shut.expect("the ground grows")].inset;

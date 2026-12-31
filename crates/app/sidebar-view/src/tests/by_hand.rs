@@ -19,6 +19,12 @@ pub(super) fn chosen(cx: &mut TestAppContext, offer: &str) {
 fn clicked(cx: &mut TestAppContext, id: &str) {
     cx.simulate_click(id);
     cx.run_until_parked();
+    if id == GEAR {
+        assert!(cx.find(MENU).is_none());
+        cx.simulate_bounds("sidebar-menu-anchor", (140., 60.), (24., 24.));
+        cx.run_until_parked();
+        cx.assert_anchored(MENU, view::wire::Anchor::TopLeft, [140., 88.]);
+    }
 }
 
 pub(super) fn offers(cx: &TestAppContext, offers: &[&str]) -> bool {
@@ -77,6 +83,7 @@ fn a_right_press_and_the_menu_key_open_the_heads_menu_too() {
     let Workspace { mut cx, .. } = three_put_together_and_two_opened_after();
     right_press(&mut cx, HEAD);
     cx.run_until_parked();
+    cx.assert_anchored(MENU, view::wire::Anchor::TopLeft, [40., 40.]);
     assert!(offers(&cx, &["rename", "delete"]), "{:?}", cx.texts());
     cx.simulate_dismiss("sidebar-menu-overlay");
     cx.run_until_parked();
@@ -86,6 +93,7 @@ fn a_right_press_and_the_menu_key_open_the_heads_menu_too() {
     cx.simulate_focus(DESK);
     cx.simulate_key_down(DESK, "menu");
     cx.run_until_parked();
+    cx.assert_anchored(MENU, view::wire::Anchor::TopLeft, [0., 26.]);
     assert!(offers(&cx, &["rename", "delete"]), "{:?}", cx.texts());
 }
 

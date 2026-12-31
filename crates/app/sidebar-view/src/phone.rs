@@ -17,7 +17,7 @@ use view::{Div, FontWeight, Rems, Stateful};
 
 use crate::apps::glyph;
 use crate::glances::ink;
-use crate::menu::{Over, Target};
+use crate::menu::{At, Over, Target};
 use crate::model::{DeskLine, OpenItem};
 use crate::render::{Drawn, desk_gaps, desk_spots, head_shown};
 use crate::resources::{self, Stands, end_mark};
@@ -685,7 +685,7 @@ impl Sidebar {
 
     fn phone_acts(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let opens = cx.listener(|view, _: &ClickEvent, window, cx| {
-            view.open_menu(Target::Folder(None), None, window, cx)
+            view.open_menu(Target::Folder(None), At::Button, window, cx)
         });
         let plus = design::icon("plus", ladder.icon);
         let new = design::icon_button("sidebar-new", plus, words::NEW, ladder, theme, opens)

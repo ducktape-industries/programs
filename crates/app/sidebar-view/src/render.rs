@@ -17,7 +17,7 @@ use view::{
 };
 
 use crate::desk::Shown;
-use crate::menu::{COPY_LINK, Menu, Naming, Offer, Over, Target, Writing};
+use crate::menu::{At, COPY_LINK, Menu, Naming, Offer, Over, Target, Writing};
 use crate::model::{DeskLine, OpenItem};
 use crate::picks::{spot_of, target_of};
 use crate::resources::{self, Line, Picked, Stands, Wears};
@@ -129,7 +129,7 @@ impl Sidebar {
             pick,
         );
         let opens = cx.listener(|view, _: &ClickEvent, window, cx| {
-            view.open_menu(Target::Folder(None), None, window, cx)
+            view.open_menu(Target::Folder(None), At::Button, window, cx)
         });
         let new = design::icon_button(
             "sidebar-new",
@@ -139,7 +139,7 @@ impl Sidebar {
             theme,
             opens,
         );
-        let waits = self.menu_waits_at(&Target::Folder(None));
+        let waits = self.menu_waits_at(&Target::Folder(None), At::Button);
         let new = div()
             .relative()
             .child(new)
@@ -167,10 +167,7 @@ impl Sidebar {
         let placed = cx.listener(|view, bounds: &Bounds<Pixels>, window, cx| {
             view.place_menu(*bounds, window, cx)
         });
-        sensor("sidebar-menu-anchor", div().size_full())
-            .absolute()
-            .inset_0()
-            .on_bounds(placed)
+        design::lies("sidebar-menu-anchor").on_bounds(placed)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -288,7 +285,10 @@ impl Sidebar {
             let (theme, id) = (*theme, &ids[index]);
             match line {
                 DeskLine::Head(head) => {
-                    let head = (head_shown(head, stands), *ladder);
+                    let mut shown = head_shown(head, stands);
+                    shown.measures_gear = target_of(head)
+                        .is_some_and(|target| self.menu_waits_at(&target, At::Button));
+                    let head = (shown, *ladder);
                     drawn.row(id, id, head, cx, move |view, (head, ladder), cx| {
                         let row = view.line_row(head, ladder, &theme, cx);
                         resources::desk_frame(row, head.stands.gap, ladder).motion(design::slides())
@@ -656,6 +656,7 @@ impl Sidebar {
             let address = (line_spots[index].as_ref()).and_then(|spot| self.address_of(spot));
             let shown = resources::Shown {
                 is_newly_made: self.is_newly_made(&line),
+                measures_gear: false,
                 line,
                 address,
                 of,
@@ -788,7 +789,9 @@ impl Sidebar {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Option<design::Menu> {
-        let at = menu.at?;
+        let At::Placed(at) = menu.at else {
+            return None;
+        };
         let moved = cx.processor(|view, index: usize, _, cx| view.move_in_menu(index, cx));
         let popup = design::menu(MENU, menu.target.label(), at, theme)
             .active(menu.active)
@@ -970,6 +973,7 @@ pub(crate) fn head_shown(head: &Line, stands: Stands) -> resources::Shown {
         wears: Wears::default(),
         stands,
         is_newly_made: false,
+        measures_gear: false,
     }
 }
 

@@ -351,7 +351,7 @@ pub(crate) const AGENT_MENU: &str = "agent-menu";
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct AgentMenu {
     pub agent: u64,
-    pub at: Option<view::Point<Pixels>>,
+    pub at: Option<Bounds<Pixels>>,
     pub active: usize,
 }
 
@@ -1332,7 +1332,7 @@ impl Agents {
             return;
         };
         if menu.at.is_none() {
-            menu.at = Some(button.bottom_left());
+            menu.at = Some(button);
             window.focus(AGENT_MENU);
             cx.notify();
         }

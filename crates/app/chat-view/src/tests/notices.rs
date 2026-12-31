@@ -273,6 +273,7 @@ fn the_details_choose_what_the_readers_agents_hear() {
     configure(&mut cx);
     eddys_agents(&cx);
     let view = cx.open::<Chat>();
+    cx.simulate_resize(1000., 600.);
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
@@ -302,22 +303,31 @@ fn the_details_choose_what_the_readers_agents_hear() {
 
     let sent = |cx: &TestAppContext| cx.host().requests::<Submit<messaging_trait::Asked>>();
     let before = sent(&cx).len();
-    cx.simulate_click(&pick("agents-all"));
+    cx.simulate_click_at(&pick("agents-all"), (985., 425.));
     cx.run_until_parked();
     assert!(
         cx.find("chat-notices-menu").is_none(),
         "it waits for its button's place"
     );
-    cx.simulate_bounds("chat-notices-menu-anchor", (700., 400.), (140., 32.));
+    cx.simulate_bounds("chat-notices-menu-anchor", (850., 400.), (140., 32.));
     cx.run_until_parked();
-    assert!(cx.find("chat-notices-menu").is_some());
+    cx.assert_anchored(
+        "chat-notices-menu",
+        view::wire::Anchor::TopRight,
+        [990., 436.],
+    );
     cx.simulate_click("chat-notices-menu/mentions");
     cx.run_until_parked();
     assert!(cx.find("chat-notices-menu").is_none(), "a pick closes it");
-    cx.simulate_click(&pick("agent-11"));
+    cx.simulate_click_at(&pick("agent-11"), (985., 578.));
     cx.run_until_parked();
-    cx.simulate_bounds("chat-notices-menu-anchor", (700., 480.), (140., 32.));
+    cx.simulate_bounds("chat-notices-menu-anchor", (850., 550.), (140., 32.));
     cx.run_until_parked();
+    cx.assert_anchored(
+        "chat-notices-menu",
+        view::wire::Anchor::BottomRight,
+        [990., 546.],
+    );
     cx.simulate_click("chat-notices-menu/all");
     cx.run_until_parked();
     let hear = |accounts, level| messaging_trait::Op::Hear {

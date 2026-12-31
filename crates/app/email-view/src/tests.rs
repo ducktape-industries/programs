@@ -328,6 +328,16 @@ impl Desk {
         self.settles();
     }
 
+    fn drops(&mut self, on: &str) {
+        self.clicks(on);
+        assert!(self.cx.find("email-menu").is_none());
+        self.cx
+            .simulate_bounds("email-menu-anchor", (200., 96.), (24., 24.));
+        self.settles();
+        self.cx
+            .assert_anchored("email-menu", view::wire::Anchor::TopLeft, [200., 124.]);
+    }
+
     fn goes_back(&mut self) {
         self.cx.simulate_back();
         self.cx.run_until_parked();
@@ -668,15 +678,43 @@ fn the_mail_of_every_address_is_one_list_and_each_says_whose_it_is() {
 }
 
 #[test]
+fn an_inbox_context_menu_stays_at_the_right_press_or_the_row_corner() {
+    let mut desk = desk_of(&["support", "billing"]);
+    desk.clicks("email-page-open");
+    let cx = &mut desk.cx;
+    cx.simulate_mouse_down(
+        "mailbox-2",
+        view::MouseDownEvent {
+            button: view::MouseButton::Right,
+            position: view::Point {
+                x: view::px(80.),
+                y: view::px(100.),
+            },
+            ..Default::default()
+        },
+    );
+    cx.run_until_parked();
+    cx.assert_anchored("email-menu", view::wire::Anchor::TopLeft, [80., 100.]);
+    cx.simulate_click("email-menu/pin");
+    cx.run_until_parked();
+    cx.simulate_a11y_action("mailbox-2", view::accesskit::Action::ShowContextMenu, None);
+    cx.run_until_parked();
+    cx.simulate_bounds("email-menu-anchor", (8., 80.), (220., 32.));
+    cx.run_until_parked();
+    cx.assert_anchored("email-menu", view::wire::Anchor::TopLeft, [8., 112.]);
+    assert!(cx.find("email-menu/unpin").is_some());
+}
+
+#[test]
 fn an_inbox_stands_where_its_reader_puts_it_and_a_pinned_one_over_the_others() {
     let mut desk = desk_of(&["support", "billing", "press"]);
     desk.clicks("email-page-open");
     let on = |names: [&str; 3]| names.map(|name| format!("{name}@example.org"));
     assert_eq!(desk.inboxes(), on(["support", "billing", "press"]));
-    desk.clicks("mailbox-3-menu");
+    desk.drops("mailbox-3-menu");
     desk.clicks("email-menu/up");
     assert_eq!(desk.inboxes(), on(["support", "press", "billing"]));
-    desk.clicks("mailbox-2-menu");
+    desk.drops("mailbox-2-menu");
     desk.clicks("email-menu/pin");
     desk.sees("Pinned");
     assert_eq!(desk.inboxes(), on(["billing", "support", "press"]));
@@ -686,7 +724,7 @@ fn an_inbox_stands_where_its_reader_puts_it_and_a_pinned_one_over_the_others() {
         desk.cx.run_until_parked();
     }
     assert_eq!(desk.inboxes(), on(["billing", "press", "support"]));
-    desk.clicks("mailbox-2-menu");
+    desk.drops("mailbox-2-menu");
     desk.clicks("email-menu/unpin");
     assert!(!desk.cx.has_text("Pinned"));
     assert_eq!(desk.inboxes(), on(["billing", "press", "support"]));
@@ -729,12 +767,12 @@ fn inboxes_stand_and_move_on_once_email_is_redeployed_while_it_is_open() {
     let mut desk = desk_of(&["support", "billing", "press"]);
     let on = |names: [&str; 3]| names.map(|name| format!("{name}@example.org"));
     desk.clicks("email-page-open");
-    desk.clicks("mailbox-3-menu");
+    desk.drops("mailbox-3-menu");
     desk.clicks("email-menu/pin");
     desk.is_redeployed();
     desk.clicks("email-page-open");
     assert_eq!(desk.inboxes(), on(["press", "support", "billing"]));
-    desk.clicks("mailbox-2-menu");
+    desk.drops("mailbox-2-menu");
     desk.clicks("email-menu/up");
     assert_eq!(desk.inboxes(), on(["press", "billing", "support"]));
 }
@@ -812,6 +850,8 @@ fn a_new_letter_goes_out_from_another_address_with_the_file_that_was_on_its_way(
     desk.cx
         .simulate_bounds("email-menu-anchor", (24., 120.), (200., 32.));
     desk.cx.run_until_parked();
+    desk.cx
+        .assert_anchored("email-menu", view::wire::Anchor::TopLeft, [24., 156.]);
     desk.clicks("email-menu/2");
     desk.holds_files(vec![pdf()]);
     host.answer_held::<FileRead>();
@@ -1242,12 +1282,12 @@ fn a_name_that_is_open_stays_open_once_its_pin_is_taken_off() {
     desk.goes("");
     desk.clicks("email-page-open");
     desk.clicks("email-fold-1");
-    desk.clicks("name-2-menu");
+    desk.drops("name-2-menu");
     desk.clicks("email-menu/pin");
     desk.clicks("mailbox-2");
     desk.sees("Invoice for December");
     desk.clicks("email-page-open");
-    desk.clicks("mailbox-2-menu");
+    desk.drops("mailbox-2-menu");
     desk.clicks("email-menu/unpin");
     desk.clicks("email-inboxes-close");
     desk.sees("Invoice for December");
