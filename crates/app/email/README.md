@@ -259,7 +259,8 @@ what a screen draws, each link with the place it leads to.
 
 A mailbox's key is made and kept at the role `encryption`, whose guide says all that is behind it (## Inside encryption).
 email is one program that keeps things there (`impl Encryption for Email`, `src/keys.rs`): the thing is of kind `mailbox`,
-its id is the mailbox's number, and its openers are the mailbox's readers.
+its id is the mailbox's number, and its openers are the mailbox's readers. Earlier code kept those keys itself, so an
+update from it brings the programs that fill `encryption` and `mls` along (`Program::SPLIT_OFF`).
 
 - `Open` creates the key with its readers, `SetReaders` says who joined and who left, and `Close` that nobody opens it.
   Each goes in the same op as the change here, and is refused or kept with it.

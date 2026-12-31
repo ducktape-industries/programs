@@ -256,8 +256,10 @@ looks up there the ones it knows by name.
 `Query::Filled` answers each role with its program and which of the two it is: a page that shows roles,
 gives them, or looks up whom a role's op goes to asks that one. What the kernel reads, and so `Env.roles`,
 is the whole table. An update another network sent brings a seat its code takes on in the vote release has
-people asked for. Of an office it tells the account the channel rings, and a person chooses it on the Software
-page.
+people asked for, and an office too where the code comes along with an update that split it off
+(`Program::SPLIT_OFF`), since the program that did the work before was trusted with it. Of any other office, and
+of every role linked networks come by, it tells the account the channel rings, and a person chooses it on the
+Software page.
 `crates/sdk/founding/offices.toml` lists the offices of the programs here, each
 with why, and `crates/sdk/founding/tests/offices.rs` holds the code to it.
 

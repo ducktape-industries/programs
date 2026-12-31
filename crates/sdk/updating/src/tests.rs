@@ -1,6 +1,6 @@
 //! The motion of an update, whoever composes it, and what its note says of new powers.
 use halo_role::{Capability, Grants};
-use programs_role::{Change, Entry};
+use programs_role::Entry;
 
 use super::*;
 
@@ -149,6 +149,28 @@ fn the_note_says_once_what_each_program_split_off() {
         update.motion(),
         None,
         "a name that stays the vote's is handed to nobody"
+    );
+}
+
+#[test]
+fn the_note_says_which_roles_a_program_split_off_takes_on_and_not_those_of_one_that_runs() {
+    let takes_on = |program: &str| {
+        let (name, mut step) = step(program);
+        let Change::Set(entry) = step.change else {
+            unreachable!("a step sets code")
+        };
+        let roles = vec!["keys".to_owned(), "seals".to_owned()];
+        step.change = Change::Publish { entry, roles };
+        (name, step)
+    };
+    let update = Update {
+        programs: BTreeMap::from([takes_on("mail"), takes_on(CHAT)]),
+        split_off: BTreeMap::from([split_off("mail", None)]),
+        ..Update::default()
+    };
+    assert_eq!(
+        update.note(""),
+        "New here: mail. The new model needs this for what it did itself until now.\nmail takes on keys and seals here, which no program does yet."
     );
 }
 

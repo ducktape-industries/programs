@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use abi::ProgramId;
 use crosspond_role::Op as Crosspond;
 use halo_role::Op as Halo;
-use programs_role::{Holder, NOTICE, Op as Programs, Step};
+use programs_role::{Change, Holder, NOTICE, Op as Programs, Step};
 use validators_role::{CoreUpdate, Motion, Open, Part, WebUpdate};
 
 #[cfg(test)]
@@ -108,9 +108,18 @@ impl Update {
         changes.then(|| program.clone()).into_iter().collect()
     }
 
-    /// `says`, with a line for what each program split off, and one for each new thing the update lets a
-    /// program do on the computers it runs on: whoever approves the vote adds those apps and gives that
-    /// power too, and reads of it here.
+    /// The roles nobody fills yet that a program the update adds comes to fill.
+    fn takes_on(&self, program: &ProgramId) -> Option<&[String]> {
+        match &self.programs.get(program)?.change {
+            Change::Publish { roles, .. } if !roles.is_empty() => Some(roles),
+            _ => None,
+        }
+    }
+
+    /// `says`, with a line for what each program split off, one for the roles each of those takes on, and
+    /// one for each new thing the update lets a program do on the computers it runs on: whoever approves
+    /// the vote adds those apps, trusts them with those roles and gives that power too, and reads of it
+    /// here.
     pub fn note(&self, says: &str) -> String {
         let mut added: BTreeMap<&ProgramId, Vec<&str>> = BTreeMap::new();
         for (program, SplitOff { from, .. }) in &self.split_off {
@@ -122,11 +131,18 @@ impl Update {
                 "New here: {programs}. The new {from} needs this for what it did itself until now."
             )
         });
+        let takes_on = self.split_off.keys().filter_map(|program| {
+            let roles = self.takes_on(program)?.join(" and ");
+            Some(format!(
+                "{program} takes on {roles} here, which no program does yet."
+            ))
+        });
         let allows = self.powers.values().filter_map(halo_role::allows).flatten();
         let lines = Some(says.trim().to_owned())
             .into_iter()
             .filter(|says| !says.is_empty())
             .chain(added)
+            .chain(takes_on)
             .chain(allows.map(|allows| format!("{allows}.")));
         lines.collect::<Vec<_>>().join("\n")
     }

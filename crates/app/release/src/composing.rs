@@ -3,6 +3,7 @@
 //! its own, what only a person can choose is held back, and the rest waits with all that needs it.
 use std::collections::{BTreeMap, BTreeSet};
 
+use ::program::crosspond::is_protocol_role;
 use ::program::schema::judge;
 use ::program::{BlobId, Error, ProgramId, QueryCtx, Roles};
 use halo_role::Permitted;
@@ -488,7 +489,8 @@ fn proposes(codes: &Codes<'_>, arrived: &Arrival) -> Result<Alone, Error> {
         return Ok(Alone::StaysOut);
     };
     let may_be_older = may_be_older(arrived, origin);
-    let for_a_person = why_a_person_chooses(codes, what, standing, over)?;
+    let mut for_a_person = why_a_person_chooses(codes, what, standing, over);
+    for_a_person.extend(takes_an_office(codes, what));
     if !for_a_person.is_empty() {
         let why = may_be_older.into_iter().chain(for_a_person);
         return Ok(Alone::IsAPersons(review(why, over)));
@@ -509,7 +511,10 @@ fn proposes(codes: &Codes<'_>, arrived: &Arrival) -> Result<Alone, Error> {
     }))
 }
 
-/// An app that does not run here goes in only with the update that brings it.
+/// An app that does not run here goes in only with the update that brings it. An office it takes on is a
+/// reason to leave it to a person only where linked networks come by that role: the program it was split
+/// off from is trusted with the work already, which says nothing of who may reach it from outside. The
+/// vote's note names each role it comes to fill.
 fn comes_along(
     codes: &Codes<'_>,
     arrived: &Arrival,
@@ -521,7 +526,13 @@ fn comes_along(
     let Some(((change, code), with)) = new_here(codes, what).zip(brought_by) else {
         return Ok(Alone::StaysOut);
     };
-    let for_a_person = why_a_person_chooses(codes, what, standing, code)?;
+    let mut for_a_person = why_a_person_chooses(codes, what, standing, code);
+    if takes_on(codes, what)
+        .iter()
+        .any(|role| is_protocol_role(role))
+    {
+        for_a_person.extend(takes_an_office(codes, what));
+    }
     if !for_a_person.is_empty() {
         return Ok(Alone::IsAPersons(review(for_a_person.into_iter(), code)));
     }
@@ -556,29 +567,33 @@ fn who_brings_it(codes: &Codes<'_>, with: &str) -> Result<ComesWith, Error> {
 }
 
 /// Why nobody is asked to vote a release in unless a person chooses it, whatever comes beside it: it was
-/// undone here, breaks what its callers or its own rows were built against, or takes on an office.
+/// undone here, or breaks what its callers or its own rows were built against.
 fn why_a_person_chooses(
     codes: &Codes<'_>,
     what: &What,
     standing: Option<&UnderName>,
     over: BlobId,
-) -> Result<Vec<judge::Reason>, Error> {
+) -> Vec<judge::Reason> {
     let breaks = match what {
         What::Program { code, .. } => codes.breaks(over, code.blob),
         _ => None,
     };
-    let offices = match takes_seats_alone(codes, what) {
-        true => Vec::new(),
-        false => takes_on(codes, what),
-    };
-    let takes_an_office = (!offices.is_empty()).then(|| {
+    was_undone(what, standing)
+        .into_iter()
+        .chain(breaks)
+        .collect()
+}
+
+/// Why a person chooses code that takes on an office nobody trusted its program with before.
+fn takes_an_office(codes: &Codes<'_>, what: &What) -> Option<judge::Reason> {
+    let offices = takes_on(codes, what);
+    let is_asked_for = offices.is_empty() || takes_seats_alone(codes, what);
+    (!is_asked_for).then(|| {
         judge::Reason::says(format!(
             "It comes to fill {} here, and people would then trust it with more than its own data.",
             offices.join(" and ")
         ))
-    });
-    let why = was_undone(what, standing).into_iter().chain(breaks);
-    Ok(why.chain(takes_an_office).collect())
+    })
 }
 
 /// Which of `among` have changes that fit once every one that does not is left out, whether or not

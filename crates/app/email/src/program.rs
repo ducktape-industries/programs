@@ -45,6 +45,9 @@ impl Program for Email {
             optional: &[],
         }),
     };
+    // It kept the keys of its mailboxes itself, and encryption keeps none without mls.
+    const SPLIT_OFF: &'static [&'static str] =
+        &["ducktape-industries/encryption", "ducktape-industries/mls"];
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Email",
         says: "Receives mail for this network's addresses and passes on what they send.",

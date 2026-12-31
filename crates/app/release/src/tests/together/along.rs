@@ -11,6 +11,11 @@ const SPLITS_STILL: BlobId = BlobId::Sha256([31; 32]);
 const AFTER_CHAT: BlobId = BlobId::Sha256([32; 32]);
 const CALLS_NOBODY: BlobId = BlobId::Sha256([33; 32]);
 const CALLS_NOBODY_EITHER: BlobId = BlobId::Sha256([34; 32]);
+/// Code for search that takes on an office nobody fills here.
+const FINDS_FOR_ALL: BlobId = BlobId::Sha256([35; 32]);
+/// Code for search that takes on a role linked networks come by.
+const FINDS_FOR_LINKS: BlobId = BlobId::Sha256([36; 32]);
+const BY_LINKS: &str = "crosspond/search";
 
 fn holds_the_codes(host: MockHost) -> MockHost {
     let ours = ::program::schema::interface::<Release>();
@@ -22,7 +27,13 @@ fn holds_the_codes(host: MockHost) -> MockHost {
         lands_after: vec![CHAT.to_owned()],
         ..requires::Stated::default()
     };
+    let fills = |role: &str| requires::Stated {
+        fills: vec![role.to_owned()],
+        ..requires::Stated::default()
+    };
     let codes = [
+        (FINDS_FOR_ALL, fills(SEAT)),
+        (FINDS_FOR_LINKS, fills(BY_LINKS)),
         (SPLITS, splits_off.clone()),
         (SPLITS_STILL, splits_off),
         (AFTER_CHAT, lands_after),
@@ -150,6 +161,43 @@ fn an_app_split_off_comes_in_by_the_vote_for_the_code_that_needs_it_and_is_held_
         "Rooms open faster.\nNew here: {SEARCH}. The new {CHAT} needs this for what it did itself until now."
     );
     assert_eq!(note, says);
+}
+
+#[test]
+fn an_app_split_off_comes_in_with_the_office_it_takes_on_and_whoever_votes_reads_which() {
+    let host = holds_the_codes(follows());
+    let release = search(FINDS_FOR_ALL, Params::Changed);
+    assert_eq!(is_told(&host, 1, release), Taken::NotRunning);
+    chat_splits_it_off(&host, 2);
+    hears_they_go_together(&host, "Rooms open faster.");
+    fetched_at(&host, 2, FINDS_FOR_ALL);
+    let (motion, note) = the_one_ask(&host);
+    let mut adds = adds_search(FINDS_FOR_ALL);
+    let Change::Set(entry) = adds.change else {
+        unreachable!("search is added by a Set")
+    };
+    let roles = vec![SEAT.to_owned()];
+    adds.change = Change::Publish { entry, roles };
+    let chats = step(CHAT, SPLITS, LIVE_OLDER, &[SEARCH]);
+    let asked = put_in_and_handed_on(&motion);
+    assert_eq!(asked, (vec![chats, adds], as_chat_is_held()));
+    let says = format!("\n{SEARCH} takes on {SEAT} here, which no program does yet.");
+    assert!(note.ends_with(&says), "{note}");
+}
+
+#[test]
+fn an_app_split_off_that_linked_networks_would_reach_waits_for_a_person() {
+    let host = holds_the_codes(follows());
+    let release = search(FINDS_FOR_LINKS, Params::Changed);
+    assert_eq!(is_told(&host, 1, release), Taken::NotRunning);
+    chat_splits_it_off(&host, 2);
+    hears_they_go_together(&host, "Rooms open faster.");
+    fetched_at(&host, 2, FINDS_FOR_LINKS);
+    assert!(!told_and_not_asked(&host).is_empty());
+    let State::Review { why, .. } = stands(&host, 2) else {
+        panic!("{:?}", stands(&host, 2));
+    };
+    assert!(why.contains(BY_LINKS), "{why}");
 }
 
 #[test]

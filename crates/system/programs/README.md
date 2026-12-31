@@ -1204,8 +1204,8 @@ the traits it asks other programs by (`Program::ASKS`), which a change is held t
 program that fills the role speaks none of the versions it knows, and an empty role takes only a program
 those that run can ask (`docs/roles.md`, "Traits"): the founding file a pack writes gives them,
 and an update or an add gives the ones no other program fills, always by a vote, since a role is the
-network's to give: release has people asked for that vote where the role is a seat, and an office waits for one
-who chooses it. **What an update to a program comes after is its `Program::SPLIT_OFF` and its
+network's to give: release has people asked for that vote where the role is a seat, or an office of an app that
+another's new code split off, and any other office waits for one who chooses it (`docs/roles.md`, "Offices and seats"). **What an update to a program comes after is its `Program::SPLIT_OFF` and its
 `Program::LANDS_AFTER`**, in the same part: the programs that do now what its earlier code did itself, and those whose newer code it
 expects though no interface shows it. release and Software read both there (release README, "An app that was
 split off"), and founding's `catalog` test holds them to programs the catalog offers. A program needs nothing sent by hand after its

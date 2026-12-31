@@ -603,8 +603,9 @@ stateDiagram-v2
   whoever looks for something, and the request is read by everybody who is asked each time.
 - What a person has to choose is told and not asked for, since one press on a vote would put in code that
   can't read the app's rows, or that somebody took out: a release that was taken back here, breaks the
-  live code's interface, takes on an office, or calls a program that runs nowhere here, or that is of
-  another line, while no release that is here brings it, whatever that one waits for. As the validators are
+  live code's interface, takes on an office that the app's running code has not, or calls a program that
+  runs nowhere here, or that is of another line, while no release that is here brings it, whatever that one
+  waits for. As the validators are
   asked for the others it becomes `Review`, which alerts the ring account once for each reason. It stays in
   `waiting` and is judged again with the rest as what ends its reason moves (`HELD_FOR`): the app itself, the
   program it calls, or whoever comes to fill the office. So once its reason is gone it goes into the next vote
@@ -673,7 +674,12 @@ version.
 - The new app goes in by the vote alone, whatever `auto` says, with empty params. The same vote gives its
   name to whoever holds that of the program it was split off from (`updating::SplitOff`), since who may
   change the one could change that work before. It stays in a vote only while that program's new version is
-  in it too, or is one release Sets itself. One that would take on an office is a person's to choose.
+  in it too, or is one release Sets itself.
+- It may take on an office (`docs/roles.md`, "Offices and seats") by that vote. The program it was split off
+  from was trusted with that work until now, and the vote's note names each role it comes to fill
+  (`Update::note`). So Email's update brings the program that keeps its mailboxes' keys. A role linked
+  networks come by (`crosspond/…`) stays a person's to give: that trust says nothing of who may reach the new
+  app from outside, and only the Software page names what a vote opens to them.
 - The new version lands after it. On an `auto` channel it waits as `Review` until the vote has the new app
   scheduled, and then goes in by itself. Where the channel brought no release of the new app, it waits for
   one.
