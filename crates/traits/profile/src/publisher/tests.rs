@@ -85,6 +85,7 @@ fn the_profiles_guide_lists_every_address_somebody_is_sent_to() {
         ours.release(),
         ours.compute_guide(),
         ours.git_guide(),
+        ours.computers_guide(),
     ] {
         let path = address.strip_prefix(UNLESS_NAMED).unwrap();
         assert!(guide.contains(&format!("`{path}`")), "{path}");

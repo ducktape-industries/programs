@@ -44,6 +44,9 @@ questions-trait = { path = "../../traits/questions" }
 question-view = { path = "../../sdk/question-view" }
 # Whose things are tasks, where a folder with some in it is deleted
 tasks-trait = { path = "../../traits/tasks" }
+# Whom the network belongs to and which computers keep it, for the note that one alone does
+ownership-role = { path = "../../roles/ownership" }
+validators-role = { path = "../../roles/validators" }
 # What the agent asked to tidy Desk is doing, and whether an AI account answers it
 working-view = { path = "../../sdk/working-view" }
 
@@ -58,6 +61,8 @@ program = { path = "../../sdk/program" }
 identity = { path = "../../system/identity" }
 identity-role = { path = "../../roles/identity" }
 resource-trait = { path = "../../traits/resource" }
+# Whose guide the note that one computer keeps the network leads to
+profile-trait = { path = "../../traits/profile" }
 # Why no AI account answers the agent that tidies
 harness-provider-trait = { path = "../../traits/harness-provider" }
 # Desk on two devices, over the rig's real files, ownership and identity

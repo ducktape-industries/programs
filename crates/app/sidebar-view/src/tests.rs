@@ -49,6 +49,7 @@ mod made;
 mod names;
 mod network;
 mod new_code;
+mod one_computer;
 mod over;
 mod phone;
 mod previews;
@@ -2192,6 +2193,9 @@ pub(crate) fn shared(cx: &TestAppContext, tree: &Rc<Tree>) {
     cx.host().never::<Asked<Programs>>();
     cx.host().never::<Asked<subscriptions_trait::Asked>>();
     cx.host().never::<Asked<notifications_trait::Asked>>();
+    let nobody_owns = ownership_role::mock::Owns::default();
+    cx.host()
+        .handle::<Asked<ownership_role::Contract>>(move |query| Ok(nobody_owns.answer(&query)));
     cx.host()
         .handle::<Asked<messaging_trait::Asked>>(|query| match query {
             messaging_trait::Query::Heads {
@@ -4080,6 +4084,7 @@ fn a_sidebar_built_with_no_node_reached_shows_the_workspace_it_last_showed() {
     away.host().never::<BlobManifest>();
     away.host().never::<Asked<subscriptions_trait::Asked>>();
     away.host().never::<Asked<notifications_trait::Asked>>();
+    away.host().never::<Asked<ownership_role::Contract>>();
     let session = away.host().stream::<HostSession>();
     away.restore::<Sidebar>(&state).expect("the state restores");
     session.send(signed_in);
@@ -4294,6 +4299,7 @@ fn direct_rooms_that_could_not_be_read_say_so_under_their_head() {
     cx.host().never::<Asked<Programs>>();
     cx.host().never::<Asked<subscriptions_trait::Asked>>();
     cx.host().never::<Asked<notifications_trait::Asked>>();
+    cx.host().never::<Asked<ownership_role::Contract>>();
     let _node = cx.host().stand::<Hierarchy>();
     seated_in_workspace(&mut cx);
     assert!(cx.find("head-direct").is_some());

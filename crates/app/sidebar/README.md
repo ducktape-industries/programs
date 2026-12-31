@@ -34,6 +34,11 @@ What people ask most:
 - *"Where did my page go? It was in Workspace."* The room or the task it was filed under was archived or finished, most
   likely, which takes everything under it out of Workspace. hierarchy's `trails` says what it is under. Search still finds
   the page by its name, and filed elsewhere it is listed again.
+- *"It says this network lives on one computer."* One computer alone keeps everything written here, and if it breaks, all
+  of it is gone. Only the network's owners read this. It leads to what to do, and valset's guide has it for you:
+  `## Be ready to lose the only computer`. It goes once a second computer is a member of the network. A computer that
+  only runs things for its owner keeps no copy, and neither does somebody's app or phone, so those don't end it. Whoever
+  chose one computer on purpose presses Dismiss and isn't told again, on any of their devices.
 - *"How do I search?"* ⌘K on a Mac, the magnifier beside a place's name on a phone. It finds things by name and by what
   they say.
 
@@ -459,6 +464,17 @@ another device placed, grouped or starred meanwhile keeps that. The rows this de
 `open/<hex program>.<hex item>` before are offered at each opening (`Write::Offer`): the account's
 first device shares them, and a device that joins later shows the account's Desk as it stands,
 without what it had piled up itself.
+
+That one computer alone keeps the network stands above everything else in the sidebar (`one_computer.rs`), on a
+network's first evening too, since nothing else in the app says it before that computer breaks. The sidebar asks
+ownership whether the reader is in the group that owns the network, and only then the validators role for its first
+two computers: one member is one that keeps it, and one that has left but still signs is none. A computer this build
+can't read may keep a copy, so nothing is said then. A second member ends it before it says that it has caught up, which
+a node of an older build never says. That the key of the first is saved too nobody here can know: the app offers that
+itself once a second computer has joined. Its Dismiss is one more field of the shared settings,
+`desk/one-computer-heard`, so it holds on every device of the account, also where the second computer leaves again. It
+waits until the account's settings are read, so a new device doesn't show what was dismissed on another. The link leads
+to `docs/computers` of whoever the network gets Ducktape from (profile's guide), and until that is read nothing stands.
 
 What keeps Desk from being the same on the person's devices is said above its rows (`notes.rs`), and
 a Desk in step says nothing (files-sealed's `Shared::abreast`). It asks for another device to be

@@ -55,6 +55,10 @@ impl Publisher {
         self.under("docs/git")
     }
 
+    pub fn computers_guide(&self) -> String {
+        self.under("docs/computers")
+    }
+
     fn under(&self, path: &str) -> String {
         format!("{}/{path}", self.0)
     }

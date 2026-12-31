@@ -76,6 +76,7 @@ the site up first. Under its address these have to answer:
 | `/start.md` | how an agent starts a network and puts a computer in it |
 | `/docs/git` | how a person's computer is set up to clone and push |
 | `/docs/computers.md` | what a computer of a network's does, and how it is looked after |
+| `/docs/computers` | the same page, which the sidebar leads the owners of a network to while one computer alone keeps it |
 | `/docs/troubleshooting.md` | what to do when something does not work |
 
 Send on to `https://ducktape.industries` what you have nothing of your own for: a redirect does, but for
