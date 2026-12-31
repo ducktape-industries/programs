@@ -114,7 +114,6 @@ pub(crate) fn whoever_asks(ctx: &QueryCtx, query: Query) -> Result<Reply, Error>
             Reply::ReadFor(Open::of(&reads))
         }
         Query::DoneBy { .. } => Reply::Sent(Vec::new()),
-        Query::GuestsAnsweredBy => Reply::Number(None),
     })
 }
 

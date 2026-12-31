@@ -3469,11 +3469,6 @@
               89,
               "Refuses",
               "Query__Refuses"
-            ],
-            [
-              92,
-              "GuestsAnsweredBy",
-              "Query__GuestsAnsweredBy"
             ]
           ]
         }
@@ -3650,14 +3645,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Query__GuestsAnsweredBy",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],

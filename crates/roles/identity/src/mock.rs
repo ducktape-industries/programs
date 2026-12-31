@@ -331,7 +331,6 @@ struct Moderated {
     ephemeral: BTreeMap<Vec<u8>, ResourceAddress>,
     departures: BTreeMap<AccountNumber, u64>,
     guards: BTreeMap<AccountNumber, Vec<u8>>,
-    guests_answered_by: Option<AccountNumber>,
 }
 
 impl Moderated {
@@ -358,17 +357,6 @@ impl Moderated {
             by: None,
             at: 0,
         })
-    }
-
-    /// Whether what a guest says is for another agent than this one.
-    fn goes_past(
-        &self,
-        profiles: &BTreeMap<AccountNumber, Profile>,
-        (agent, from): &(AccountNumber, AccountNumber),
-    ) -> bool {
-        let from = profiles.get(from).map(|from| &from.kind);
-        let is_a_guest = matches!(from, Some(Kind::Foreign { .. }));
-        is_a_guest && self.guests_answered_by.is_some_and(|named| named != *agent)
     }
 
     fn departures(&self, account: AccountNumber) -> u64 {
@@ -466,10 +454,8 @@ fn answer(
             found(&everyone(), &asked).expect("a question for some accounts")
         }
         Query::Refuses { pairs, why } => {
-            let holds = |pair: &(AccountNumber, AccountNumber)| match why {
-                Refusal::Blocked => moderated.blocks.contains(pair),
-                Refusal::Unanswered => moderated.goes_past(profiles, pair),
-            };
+            let is_a_block = why == Refusal::Blocked;
+            let holds = |pair| is_a_block && moderated.blocks.contains(pair);
             Reply::Refuses(pairs.iter().map(holds).collect())
         }
         Query::ActsAs {
@@ -482,7 +468,6 @@ fn answer(
         Query::ActsAs { .. } => Reply::MayActFor(Vec::new()),
         Query::DoneBy { .. } => Reply::Sent(Vec::new()),
         Query::Guards { account, .. } => Reply::Guards(moderated.guards(account)),
-        Query::GuestsAnsweredBy => Reply::Number(moderated.guests_answered_by),
         other => {
             return Err(Error::new(
                 program::code::UNSUPPORTED,
@@ -541,8 +526,6 @@ pub trait Profiles {
     fn block(&self, by: AccountNumber, account: AccountNumber);
     fn nature(&self, account: AccountNumber, nature: Nature);
     fn home(&self, link: LinkId, called: &str);
-    /// Guests are answered by `agent` alone.
-    fn answer_guests_by(&self, agent: AccountNumber);
     /// One of its keys goes.
     fn depart(&self, account: AccountNumber);
     fn departures(&self, account: AccountNumber) -> u64;
@@ -582,11 +565,6 @@ impl Profiles for MockChain {
         let held = profiled(self);
         let homes = &mut held.moderated.borrow_mut().homes;
         homes.insert(link, called.to_owned());
-    }
-
-    fn answer_guests_by(&self, agent: AccountNumber) {
-        let held = profiled(self);
-        held.moderated.borrow_mut().guests_answered_by = Some(agent);
     }
 
     fn depart(&self, account: AccountNumber) {

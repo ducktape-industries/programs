@@ -41,7 +41,6 @@ mod gateways;
 mod gather;
 mod gists;
 mod given;
-mod guests;
 mod heard_live;
 mod hearing;
 mod idle_compaction;

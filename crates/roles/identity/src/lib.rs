@@ -335,10 +335,6 @@ pub enum Query {
         pairs: Vec<(AccountNumber, AccountNumber)>,
         why: Refusal,
     } = 89,
-    /// The one agent that hears the people of other networks.
-    #[ask(Reply::Number(Option<AccountNumber>))]
-    #[tool_query(description = "The one agent of this network that people and agents of linked networks are answered by, or null where every agent answers them. Refuses says of any one agent and guest whether it hears them.", example = crate::examples::guests_answered_by)]
-    GuestsAnsweredBy = 92,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -21,7 +21,6 @@ mod founder;
 mod gone;
 mod groups;
 mod guards;
-mod guests;
 mod hostile;
 mod invites;
 mod labels;

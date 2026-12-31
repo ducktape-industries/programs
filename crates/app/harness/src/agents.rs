@@ -1479,10 +1479,7 @@ fn dropped(
     };
     let direct = addressed.filter(|_| heard == Heard::Direct);
     let mut reported = None;
-    let manager = agent.manager;
-    if let Some(said) = direct
-        && answers(ctx, manager, actor)?
-    {
+    if let Some(said) = direct {
         let line = format!(
             "agent {} dropped a direct message from {from} in chat channel {}, message {}, as it doesn't answer them (identity: Refuses):\n{}",
             name_and_number(&agent.name, agent.number),
@@ -1490,6 +1487,7 @@ fn dropped(
             said.seq,
             heard_text::text_read_alone(ctx, &said.blocks)
         );
+        let manager = agent.manager;
         resume::dropped(ctx, manager, agent.number, said, line)?;
         reported = Some(manager);
         text.push_str(&format!(
@@ -1541,29 +1539,19 @@ fn not_delivered(
     said: &Message,
 ) -> Result<(String, Post), Error> {
     let message_id = said.message_id.clone();
-    let detail = match crate::guests::answerer_of(ctx, author)? {
-        Some(answerer) => format!(
-            "{} doesn't take messages from other networks, so it never read this one: {} answers them, in the room our networks share",
-            agent.name,
-            bare_name(ctx, &Principal::Account(answerer))
-        ),
-        None => format!(
-            "{} doesn't take messages from you (identity: Refuses), so it never read this one",
-            name_and_number(&agent.name, agent.number)
-        ),
-    };
     let notice = Notice {
         kind: UNDELIVERED.into(),
         group: format!("undelivered {} {message_id}", agent.number),
         subject: format!("message {} to {}", said.seq, agent.name),
         link: crate::messages::link(ctx, said),
         status: Status::Failed,
-        detail,
+        detail: format!(
+            "{} doesn't take messages from you (identity: Refuses), so it never read this one",
+            name_and_number(&agent.name, agent.number)
+        ),
         concerns: vec![author],
     };
     let at = crate::posted::beside(said);
-    // what a linked network wrote is named under chat, and a colon id is its poster's own namespace
-    let name = format!("undelivered-{}-{message_id}", agent.number);
-    let id = messaging_trait::message_id(&ctx.env().program, &name);
+    let id = format!("undelivered-{}-{message_id}", agent.number);
     Ok((message_id, crate::messages::notice(ctx, &at, id, notice)?))
 }

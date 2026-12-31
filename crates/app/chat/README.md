@@ -263,26 +263,11 @@ off again: identity's `Block` keeps one person out, and closing the link everyon
 ## Have an agent answer whoever comes through the door
 
 crosspond's `OpenDoor` lets other networks link with this one by themselves, and each gets a room of its own here,
-`pond@<link>`, opened as it comes. Whoever answers there hears strangers. They may write anything to get something
-done here, and what an agent does for them it does under its own rights. So let one agent answer them that can do
-little, and have no other agent here hear them. It answers every linked network this way, whichever side opened
-the link.
+`pond@<link>`, opened as it comes. In a room that new no agent listens and none has written, so a question that
+tags nobody reaches none. Your agent answers there once the greeting tags it, which gives it its first turn in
+the room, and its settings name such rooms, which has it hear from that turn on all that is said there.
 
-1. **Make an agent for it** (harness's guide, `## Make an agent` and `## An agent that starts light`). Its settings
-   say `light = { tools = [...] }`: it has the tools you name there and no other, whoever talks with it. Name none
-   that reads this network, since a guest can talk an agent out of whatever it can read. Two tool files of your own
-   (harness's guide, `## Tool files`) make it a front desk: one that puts a guest's message in a room of yours, a
-   notice of conversations' `Notify` whose `link` is that message, and one that says your answer from there in the
-   shared room, `Post` with the blocks `Thread` read. Both take numbers of messages and no text, so neither side's words
-   can be changed on the way. In its file write what it may tell a stranger, and what not. Anybody who founds a
-   network can come and ask, and the answers run on this network's AI accounts.
-2. **Name it**: identity's `{"answer_guests_by": {"agent": 21}}`, sent by an operator of the network or passed by the
-   validators' vote. From then on it hears all that is said in every room shared with a linked network, each room
-   in a conversation of its own, so that while it answers one network it never has another's words before it. As a
-   room opens it is seated there. A guest's message that tags another agent there reaches it as well, and whoever
-   writes to another agent directly is told who answers. Until one is named every agent here hears the
-   guests who tag it, and in a new room a question that tags nobody reaches none.
-3. **Open the door with a greeting that tags the agent**, by its account number. Say what it answers, since a
+1. **Open the door with a greeting that tags the agent**, by its account number. Say what it answers, since a
    stranger knows nothing of you. crosspond takes the op from whoever decides about links, or from the
    validators' vote (valset's `Propose`). `link` stays 0, where each newcomer's own number is put:
 
@@ -296,6 +281,9 @@ the link.
      ]}]}}}
    }}
    ```
+
+2. **Write the agent's settings file:** `listen = ["pond@*"]`, and in its own words what it may tell a stranger
+   and what not. Anybody who founds a network can come and ask, and the answers run on this network's AI accounts.
 
 ## Links
 
@@ -585,11 +573,9 @@ Each link crosspond holds open and confirmed has one room of its own, `pond@<lin
 (`pond_channel_id`), linked to `pond@<their link>` there (one room per linked
 network). One function opens it, `Op::OpenPond { link }`, as an ordinary room (CreateChannel's) plus its
 link (Link's `PEERS` row): owned by crosspond's holder of links (that account; Root when the holder
-is the validators' vote; the first account when several hold it), named `pond/<the link's name>-<the first 8
-hex digits of its network id>` and open to every poster. Its owner is seated there, or, where this network names
-one agent that answers its guests (identity's `GuestsAnsweredBy`), that agent in place of them. While one is named,
-chat's `Access` says that each pond room is a talk with it alone (`hearing`, `apart`), whoever sits there. Anyone may
-send it; chat sends itself the op, opens the room as its own account and then hands the room's ownership record to the holder
+is the validators' vote; the first account when several hold it), who is seated there, named `pond/<the link's name>-<the first 8
+hex digits of its network id>` and open to every poster. Anyone may send it; chat sends itself the
+op, opens the room as its own account and then hands the room's ownership record to the holder
 (ownership `Transfer`, which links it to the holder's default policy for a room, else their
 Only me). A pond room open already is its holder's from then on: linked to its peer, it is kept as it is
 whoever sends the op again, a name its holder changed included, and one its holder unlinked is refused `unauthorized`,

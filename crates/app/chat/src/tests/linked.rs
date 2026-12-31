@@ -10,7 +10,7 @@ use conversations::message::Attachment;
 use conversations::{Address, Block, Mark, MsgRow, Part, Resource, Span};
 use crosspond::{self as role, LinkId, Packet};
 use identity_role::mock::Profiles as _;
-use identity_role::{Category, FOREIGN, Kind, Nature, Profile, Standing};
+use identity_role::{FOREIGN, Kind, Nature, Profile, Standing};
 use messaging_protocol::{Chunk, File, Named, Op as Wire};
 use protocol::{Delivered, Envelope, Protocol as _, Version};
 
@@ -1436,41 +1436,6 @@ fn the_welcome_the_first_write_and_anyone_open_one_pond_room_the_holder_holds() 
         let record = record_of_the_pond_room(&chain);
         assert_eq!(record.owner, ownership::Party::Account(1));
     }
-}
-
-#[test]
-fn a_pond_room_is_heard_apart_by_the_agent_that_answers_guests_from_its_first_word() {
-    const FRONT: AccountNumber = 5;
-    let chain = chain();
-    chain.profile(Profile {
-        number: FRONT,
-        name: "Front".into(),
-        kind: Kind::Program {
-            manager: 1,
-            category: Category::Agent,
-            script: None,
-            standing: Standing::Active,
-        },
-    });
-    chain.answer_guests_by(FRONT);
-    afar(&chain, CHIEF, &pond_post("w1", "hi")).unwrap();
-    let opened = pond_room(&chain);
-    assert_eq!(opened.owner, Principal::Account(1));
-    let ctx = chain.host(crate::PROGRAM).exec(chain.env(crate::PROGRAM));
-    let is_seated = |account| {
-        let seat = (opened.id.clone(), Principal::Account(account));
-        crate::state::MEMBERS.has(&ctx, &seat)
-    };
-    assert_eq!((is_seated(FRONT), is_seated(1)), (true, false));
-    let access = |id: &str| {
-        let access = crate::discussed::access(&ctx, crate::discussed::ROOM, id);
-        access.unwrap().expect("the room is open")
-    };
-    let there = access(&opened.id);
-    assert!(there.apart);
-    assert_eq!(there.hearing.unwrap().owner, Some(FRONT));
-    let general = access("general");
-    assert!(!general.apart && general.hearing.is_none());
 }
 
 #[test]

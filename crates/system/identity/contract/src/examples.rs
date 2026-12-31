@@ -814,7 +814,3 @@ pub(crate) fn keys_gone() -> Query {
         accounts: vec![21, 15],
     }
 }
-
-pub(crate) fn answer_guests_by() -> Op {
-    Op::AnswerGuestsBy { agent: Some(40) }
-}

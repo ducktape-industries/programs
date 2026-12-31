@@ -7,7 +7,6 @@ use crate::entrusted::{ACTS, CARRIED, DONE, DONE_AT, ENTRUSTED, ENTRUSTED_TO};
 use crate::ephemeral::{EPHEMERAL, EPHEMERAL_OF};
 use crate::finding::{AMONG, BY_NAME, LISTED, NAMED, RUN_BY};
 use crate::groups::{COULD_OPEN, LEFT, SHARES};
-use crate::guests::GUESTS_ANSWERED_BY;
 use crate::invites::{NODE_INVITES, UNTIL, UNUSED};
 use crate::let_in::LET_IN;
 use crate::line::LINES_MADE;
@@ -64,7 +63,6 @@ const OWN: &[Table] = &[
     MANAGED.table(),
     STATUSES.table(),
     LOOKS.table(),
-    GUESTS_ANSWERED_BY.table(),
     STAND_INS.table(),
     COUNT.table(),
     NEXT.table(),

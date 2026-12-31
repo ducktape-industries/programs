@@ -204,7 +204,6 @@ fn hands_over(victim: &Victim, thief: &Thief) -> Tried {
         account: agent,
         party,
     };
-    let answer_guests_by = Op::AnswerGuestsBy { agent: Some(agent) };
     let runs = || Change::Script(Some(its_own_program()));
     vec![
         ("SetManager", set_manager),
@@ -216,7 +215,6 @@ fn hands_over(victim: &Victim, thief: &Thief) -> Tried {
         ("AnswerParty", answer_party),
         ("NarrowTo", narrow_to),
         ("SetAccount/answers", changed(agent, hears)),
-        ("AnswerGuestsBy", answer_guests_by),
     ]
 }
 

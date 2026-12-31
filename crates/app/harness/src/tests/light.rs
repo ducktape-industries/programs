@@ -1,9 +1,5 @@
 //! An agent that starts light: what it opens with, where the text it writes is posted and which
 //! message that answers, what becomes of a text nobody could be given, and what it may not call.
-use super::accounts::agent_on;
-use super::buried::{heard, opened};
-use super::handoff::{handed_to, said_in_thread};
-use super::schedule::succeeded;
 use super::*;
 use crate::config::Light;
 
@@ -304,46 +300,6 @@ fn a_text_that_is_given_up_holds_the_next_one_to_no_place() {
     let answer = posted(chain, thread, 10);
     assert!(is_posted_in(&answer, &room), "{}", answer.root_key);
     reads(&answer, "In the garden.");
-}
-
-#[test]
-fn what_a_tool_of_its_says_on_the_way_is_no_answer_and_whoever_asked_waits_for_its_text() {
-    let world = world();
-    let chain = &world.chain;
-    starts_light(&world, &["post"]);
-    let chief = agent_on(&world, "Chief", MODEL, PROVIDER);
-    world.post_owing(ADA, "general", "m1", "the cook is back");
-    let in_the_thread = Place::Thread {
-        channel: "general".into(),
-        root: 1,
-    };
-    let asking = opened(&world, chief, in_the_thread);
-    said_in_thread(&world, &key_of(chief), 1, "m2", &world.asks(LUNCH));
-    let thread = world.threads()[0].id;
-    chain.at(2, 0);
-    learn(chain, Some(WINDOW));
-    chain.at(3, 0);
-    let on_the_way = json!({
-        "at": room_at("general"),
-        "reply_to": 1,
-        "text": "I am asking the cook.",
-        "ends_turn": false,
-    });
-    model_says(
-        chain,
-        json!([tool_use("t1", "post", on_the_way)]),
-        "tool_use",
-    );
-    chain.at(5, 0);
-    let_call_run(chain, "t1");
-    succeeded(chain, thread, "t1");
-    assert_eq!(owed_lines(chain, world.agent).len(), 1);
-    assert!(!heard(chain, asking, "asking the cook"));
-    assert!(handed_to(chain, asking, world.agent), "it waits yet");
-    writes(chain, 7, AT_NOON);
-    posted(chain, thread, 8);
-    assert!(owed_lines(chain, world.agent).is_empty());
-    assert!(heard(chain, asking, AT_NOON));
 }
 
 #[test]

@@ -173,7 +173,6 @@ pub(crate) fn open_foreign_dm(
 pub(crate) fn open_pond(
     ctx: &ExecCtx,
     owner: &Principal,
-    seated: Principal,
     id: &str,
     name: String,
 ) -> Result<(), Error> {
@@ -193,8 +192,8 @@ pub(crate) fn open_pond(
             crate::workspace::made(ctx, id, owner)?;
         }
     }
-    match seated {
-        Principal::Account(_) => seat(ctx, id, seated),
+    match owner {
+        Principal::Account(_) => seat(ctx, id, owner.clone()),
         Principal::Root => Ok(()),
     }
 }

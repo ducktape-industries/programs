@@ -292,9 +292,9 @@ why = "An agent of the person's goes to somebody else, signs by their key or run
 
 [[road]]
 of = "identity"
-names = ["SetOwnership", "AnswerParty", "NarrowTo", "SetAccount/answers", "AnswerGuestsBy"]
+names = ["SetOwnership", "AnswerParty", "NarrowTo", "SetAccount/answers"]
 asked = true
-why = "An agent of the person's, or of the network they run, does what somebody else tells it."
+why = "An agent of the person's does what somebody else tells it."
 
 [[road]]
 of = "identity"

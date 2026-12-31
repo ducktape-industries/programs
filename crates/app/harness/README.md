@@ -1585,16 +1585,11 @@ opened. A conversation anybody else opens for it somewhere makes no place its ow
 gets of an agent is the agent's judgement: the manual tells it to talk and to write down what is reported,
 and to leave anything more until an account of this network that may do it itself asks for it. No program holds an agent to that, since its ops go as its own account whoever it heard, so an
 agent whose rights nobody outside may come near is kept from hearing them (identity's `SetAccount`, `answers`).
-A network keeps all its agents from it at once by naming the one that answers its guests (identity's
-`AnswerGuestsBy`). `Refuses` then says that no other hears them, so an answer of theirs to an agent that wrote to
-them no longer reaches it either. Where a room's program says it is a talk with the named one (a room shared with a
-linked network), a guest's message that would pass the turn to another agent passes it to that one
-(`src/guests.rs`).
 A notice whose `link` names a message the agent may read gives that message's text after its
 own, with its author and place, so an agent told of a post hears what it says.
 A direct message from an author it doesn't hear reaches none of the agent's conversations:
-its canonical conversation gets a notice naming who wrote and where, and, where its manager
-hears that author, the message's text goes to the manager in harness's manager report (`Report`, booked for the next
+its canonical conversation gets a notice naming who wrote and where, and the message's
+text goes to the agent's manager in harness's manager report (`Report`, booked for the next
 block as turn reports are, so a block's dropped messages reach the manager together):
 into the manager's current conversation when harness runs the manager, else as a notice of the
 manager's own (`told_managers.rs`), which opens the conversation the message was dropped from.
@@ -1604,8 +1599,7 @@ post.
 A mention or direct message from an author it doesn't hear is told to that author too: the
 agent posts a failed chat notice (kind `delivery`) concerning its author in the message's thread,
 or beside the message where the place keeps no threads, as a task does, so a tag the agent never
-takes is never silent. A guest is told the name of the agent that answers guests, where there is one.
-A notice the place refuses (a members-only room the agent holds no seat in,
+takes is never silent. A notice the place refuses (a members-only room the agent holds no seat in,
 an id already posted) leaves the drop as it was, and the conversation is told the author could not
 be told, with the refusal.
 With no current thread, the first input opens one. A conversation opened bound to a
@@ -2637,8 +2631,7 @@ An agent whose settings say `light` answers with the text its turn ends on. harn
 call of its own, `answer-<frame>-<height>` for the newest frame the model was asked with and the height the
 words came at (`answer-<frame>` for a reply that was not heard as it was written), so a restart, a refusal
 and the facts kept of a post are as for any other. The transcript keeps the text as the model wrote it.
-Text beside a tool call is no answer, nor what comes before a tool its provider ran. Nor is what a tool of its
-posts on the way, wherever that is said: a message in the same room goes on waiting for the text.
+Text beside a tool call is no answer, nor what comes before a tool its provider ran.
 
 - **What it answers** is settled as the model is asked: the newest message that waits, and those whose
   answer goes to the same place, since everybody there reads the one text. The post closes these

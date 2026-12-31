@@ -121,7 +121,7 @@ impl AsksAccount for QueryCtx {
     }
 }
 
-/// What the identity role says of who blocks whom, and of who answers whom.
+/// What the identity role says of who blocks whom.
 pub trait Moderation {
     fn those_who_block(
         &self,
@@ -136,9 +136,6 @@ pub trait Moderation {
     ) -> Result<BTreeSet<AccountNumber>, Error>;
 
     fn blocks_anyone(&self, by: AccountNumber) -> Result<bool, Error>;
-
-    /// The one agent that people of other networks are answered by, where this network named one.
-    fn guests_answered_by(&self) -> Result<Option<AccountNumber>, Error>;
 }
 
 impl Moderation for QueryCtx {
@@ -167,10 +164,6 @@ impl Moderation for QueryCtx {
         let page = PageRequest::first(1);
         let blocked = self.ask_role(ask::Find { which, page })?;
         Ok(!blocked.accounts.items.is_empty())
-    }
-
-    fn guests_answered_by(&self) -> Result<Option<AccountNumber>, Error> {
-        self.ask_role(ask::GuestsAnsweredBy)
     }
 }
 

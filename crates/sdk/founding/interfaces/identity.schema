@@ -2912,11 +2912,6 @@
               "Op__InviteFor"
             ],
             [
-              73,
-              "AnswerGuestsBy",
-              "Op__AnswerGuestsBy"
-            ],
-            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -3157,21 +3152,6 @@
               [
                 "sealed",
                 "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__AnswerGuestsBy",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "agent",
-                "Option<u64>"
               ]
             ]
           }
@@ -6352,11 +6332,6 @@
               91,
               "UnusedInvite",
               "Query__UnusedInvite"
-            ],
-            [
-              92,
-              "GuestsAnsweredBy",
-              "Query__GuestsAnsweredBy"
             ]
           ]
         }
@@ -7111,14 +7086,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Query__GuestsAnsweredBy",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],
@@ -10170,10 +10137,6 @@
               [
                 "look/",
                 "BlobId"
-              ],
-              [
-                "guests-answered-by",
-                "u64"
               ],
               [
                 "stand-in/",
