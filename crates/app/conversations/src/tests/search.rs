@@ -210,6 +210,12 @@ fn long(words: &str) -> String {
     format!("{words} {}", "-".repeat(30_000))
 }
 
+// As many of one text as a page of a search has fuel to read.
+fn that_fill_a_page(text: &str) -> usize {
+    let mut budget = words::Budget::of_a_page();
+    std::iter::from_fn(|| (!budget.is_spent()).then(|| budget.read(text))).count()
+}
+
 #[test]
 fn a_page_of_a_search_ends_by_what_it_read_and_goes_on_where_it_stood() {
     let mut chat = Talk::with_room(Posting::Anyone);
@@ -221,8 +227,9 @@ fn a_page_of_a_search_ends_by_what_it_read_and_goes_on_where_it_stood() {
         chat.ok(&BO, post("random", &format!("r{n}"), &words, None));
         held.extend([("general", n + 1), ("random", n + 1)]);
     }
-    for n in 0..120 {
-        chat.post(&CY, &format!("long{n}"), &long("no"), None);
+    let long = long("no");
+    for n in 0..that_fill_a_page(&long) {
+        chat.post(&CY, &format!("long{n}"), &long, None);
     }
     held.reverse();
     let mut pages = Vec::new();

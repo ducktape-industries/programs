@@ -7,6 +7,7 @@ pub(crate) use harness_contract::{quoted, unescaped};
 
 use serde_json::{Value, json};
 
+use crate::schema::Interface;
 use crate::state::{CALLS, THREADS};
 use crate::{Body, CallRow};
 
@@ -138,29 +139,25 @@ pub(crate) fn raw_for(
     ctx: &QueryCtx,
     agent: AccountNumber,
     program: String,
+    interface: &Interface,
     payload: Vec<u8>,
 ) -> Result<Vec<u8>, Error> {
     if ctx.same_program(&program, &ctx.env().program)? {
         return answered_here(ctx, agent, &payload);
     }
-    let asked = asked_as(ctx, agent, &program, payload)?;
+    let asked = asked_as(agent, interface, payload);
     crate::readers::read(ctx, agent, &program, |ctx| {
         ctx.query_raw(program.clone(), asked)
     })
 }
 
-pub(crate) fn asked_as(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    program: &str,
-    payload: Vec<u8>,
-) -> Result<Vec<u8>, Error> {
-    let schema = crate::schema::schema_of(ctx, program);
-    let named = schema.is_ok_and(|schema| ::program::schema::reads_for(&schema.schema));
-    Ok(match named {
+/// A query as the program of `interface` takes it for the agent. The interface is the caller's, who
+/// read it to write the query: a program's whole schema is dear to read, and one search asks many.
+pub(crate) fn asked_as(agent: AccountNumber, interface: &Interface, payload: Vec<u8>) -> Vec<u8> {
+    match ::program::schema::reads_for(&interface.schema) {
         true => ::program::reads_for(agent, payload),
         false => payload,
-    })
+    }
 }
 
 pub(crate) fn replied(

@@ -21,7 +21,11 @@ pub(crate) fn query<Q: BorshSerialize, R: BorshDeserialize>(
     query: &Q,
 ) -> Result<R, Error> {
     let answer = read(ctx, agent, program, |ctx| {
-        let asked = crate::reading::asked_as(ctx, agent, program, abi::encode(query))?;
+        let payload = abi::encode(query);
+        let asked = match crate::schema::schema_of(ctx, program) {
+            Ok(interface) => crate::reading::asked_as(agent, &interface, payload),
+            Err(_) => payload,
+        };
         ctx.query_raw(program.to_owned(), asked)
     })?;
     abi::decode(&answer).map_err(::program::kernel::error_from)

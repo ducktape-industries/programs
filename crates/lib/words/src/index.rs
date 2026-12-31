@@ -199,16 +199,18 @@ impl<K: KeyCodec + Ord + Clone, R> Search<'_, K, R> {
         }
         budget.read(text);
         let folded = fold(text);
-        let holds = self.wanted.held_by(&folded, budget);
+        if !self.wanted.held_by(&folded, budget) {
+            return Held::No;
+        }
         let was_told = match &self.walks {
             Walks::Starting(start) if !first.is_empty() => {
                 starts_before(&folded, start, first, budget)
             }
             _ => false,
         };
-        match holds & !was_told {
-            true => Held::Here,
-            false => Held::No,
+        match was_told {
+            true => Held::No,
+            false => Held::Here,
         }
     }
 

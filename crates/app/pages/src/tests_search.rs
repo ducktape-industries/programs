@@ -212,6 +212,12 @@ fn a_common_word_costs_what_the_start_beside_it_holds() {
     }
 }
 
+// As many of one text as a page of a search has fuel to read.
+fn that_fill_a_page(text: &str) -> usize {
+    let mut budget = words::Budget::of_a_page();
+    std::iter::from_fn(|| (!budget.is_spent()).then(|| budget.read(text))).count()
+}
+
 #[test]
 fn a_page_of_a_search_ends_by_what_it_read_and_goes_on_where_it_stood() {
     let long = format!("no {}", "-".repeat(30_000));
@@ -224,7 +230,7 @@ fn a_page_of_a_search_ends_by_what_it_read_and_goes_on_where_it_stood() {
         for page in 1..=25 {
             write(page, &format!("no sa{page:02}"));
         }
-        for page in 26..=145 {
+        for page in (26..).take(that_fill_a_page(&long)) {
             write(page, &long);
         }
         let mut pages: Vec<Vec<PageId>> = Vec::new();

@@ -5,6 +5,7 @@
 //! it read there; and of an entry it shows, each folder above it, looked up by its whole path, what was
 //! asked to tell whether the reader sees it and each page of a folder read, by the entries on it.
 use store::Budget;
+use words::FUEL_OF_A_BYTE_LOOKED_THROUGH;
 
 use crate::folder::Read;
 use crate::grep::Spans;
@@ -25,8 +26,6 @@ const FUEL_OF_A_FILE: u64 = 145_000;
 const FUEL_OF_A_SEARCH: u64 = 1_300;
 const FUEL_OF_A_BYTE_READ: u64 = 60;
 const FUEL_OF_A_BYTE_SEARCHED: u64 = 45;
-// at the prices `words` measured: a text folded, and its lines looked at for the letters of a few texts
-const FUEL_OF_A_BYTE_LOOKED_THROUGH: u64 = 600;
 
 pub(crate) struct Spent(Budget);
 

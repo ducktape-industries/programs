@@ -2229,7 +2229,8 @@ query's stack and the program may ask harness in turn; harness's `Replied` then 
 held reply back off the block path; every query harness asks for an agent names that agent, so the
 program answers what it may read: harness's own reads by a trait, and a query of any program, a tool's
 or a named tool's, in the SDK's `reads_for`
-envelope where the program's schema declares it, else bare), and
+envelope where the program's schema declares it, else bare; that schema is read once a question, by
+whoever writes the query, and handed on, since to read one is dear and a search asks a program six times), and
 `network_call` writes an op from JSON, sends it as the agent and reads what it returns
 back to JSON where the schema names its type (an output, or a query's answer, that does not
 read so answers `unread`, why, with its `len` and `sha256`, never the bytes themselves; a refusal

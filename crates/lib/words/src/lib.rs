@@ -11,15 +11,20 @@ mod unspaced;
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick};
 
-pub use crate::budget::Budget;
+pub use crate::budget::{Budget, FUEL_OF_A_BYTE_LOOKED_THROUGH};
 pub use crate::fit::Fit;
 pub use crate::index::Index;
 use crate::unspaced::{UNSPACED_LETTERS, UNSPACED_MARKS};
 
+// Nearly every text is composed as it comes, and to compose one costs several times what it does to
+// see that it is.
 pub fn fold(text: &str) -> String {
-    text.nfc().collect::<String>().to_lowercase()
+    match is_nfc_quick(text.chars()) {
+        IsNormalized::Yes => text.to_lowercase(),
+        IsNormalized::No | IsNormalized::Maybe => text.nfc().collect::<String>().to_lowercase(),
+    }
 }
 
 pub fn search_terms(text: &str) -> Vec<String> {
@@ -40,6 +45,9 @@ fn listed(table: &[(char, char)], c: char) -> bool {
 }
 
 fn class(c: char) -> Class {
+    if c.is_ascii_alphanumeric() {
+        return Class::Spaced;
+    }
     if store::found::is_between_words(c) {
         return Class::Between;
     }
@@ -179,6 +187,9 @@ impl Wanted {
     }
 
     pub fn held_by(&self, folded: &str, budget: &mut Budget) -> bool {
+        if !self.may_be_in(folded) {
+            return false;
+        }
         budget.cut(folded);
         let held: BTreeSet<&str> = pieces(folded).into_iter().map(|(word, _)| word).collect();
         let whole = self.whole.iter().all(|word| held.contains(word.as_str()));
@@ -215,12 +226,13 @@ impl Sought {
     /// what it answers then is no answer to what it has not found.
     pub fn held_by(&self, read: &str, budget: &mut Budget) -> Vec<Line> {
         let folded = fold(read);
-        let lines: Vec<(&str, &str)> = read.lines().zip(folded.lines()).collect();
         let first = |(text, (terms, wanted)): (usize, &(Vec<String>, Wanted))| {
-            let mut holding = lines.iter().zip(1..);
-            let ((line, _), number) = holding.find(|((_, folded), _)| {
-                !budget.is_spent() && wanted.may_be_in(folded) && wanted.held_by(folded, budget)
-            })?;
+            if !wanted.may_be_in(&folded) {
+                return None;
+            }
+            let mut holding = read.lines().zip(folded.lines()).zip(1..);
+            let ((line, _), number) = holding
+                .find(|((_, folded), _)| !budget.is_spent() && wanted.held_by(folded, budget))?;
             Some(Line {
                 text,
                 number,
@@ -306,6 +318,33 @@ mod tests {
             ("ferry", true),
         ];
         assert_eq!(pieces(&folded), expected);
+    }
+
+    #[test]
+    fn a_text_folds_the_same_whether_its_letters_come_composed_or_in_parts() {
+        let written = [
+            "Café Ångström",
+            "카페 여는 시각",
+            "plain ASCII",
+            "q\u{0307}\u{0323}",
+        ];
+        for text in written {
+            let in_parts: String = text.nfd().collect();
+            let composed: String = text.nfc().collect();
+            assert_eq!(fold(&in_parts), composed.to_lowercase());
+            assert_eq!(fold(&composed), composed.to_lowercase());
+        }
+    }
+
+    #[test]
+    fn a_text_without_the_letters_looked_for_is_not_cut_into_words() {
+        let sought = Sought::of(&["submarine".to_owned()]).unwrap();
+        let budget = &mut Budget::of_a_page();
+        let left = budget.left();
+        assert!(sought.held_by("Our\nopening hours", budget).is_empty());
+        let asked = wanted(&search_terms("submarine")).unwrap();
+        assert!(!asked.held_by(&fold("opening hours"), budget));
+        assert_eq!(budget.left(), left);
     }
 
     #[test]

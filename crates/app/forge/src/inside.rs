@@ -4,7 +4,7 @@
 use ::program::{Error, QueryCtx, invalid};
 use gitcore::{Mode, Objects, Oid};
 use store::found::{FoundBy, FoundLink, Held, Inside, LinksInside, READ_THROUGH};
-use words::{Budget, Sought};
+use words::{Budget, FUEL_OF_A_BYTE_LOOKED_THROUGH, Sought};
 
 use crate::Bounds;
 use crate::links::code_path;
@@ -14,8 +14,6 @@ use crate::state::{ACTIVITY, load_ref, load_repo, repo_hash};
 
 const REPOSITORIES: usize = 50;
 const NAMED_AT_MOST: usize = 3;
-// What looking for several texts in a byte of one costs, at the prices `words` measured.
-const BYTE_LOOKED_THROUGH: u64 = 600;
 
 struct Text {
     path: String,
@@ -109,7 +107,9 @@ impl Look<'_> {
         self.left = texts.left;
         let mut found = Vec::new();
         for Text { path, id, size } in texts.files {
-            let affords = r.store.affords(BYTE_LOOKED_THROUGH.saturating_mul(size));
+            let affords = r
+                .store
+                .affords(FUEL_OF_A_BYTE_LOOKED_THROUGH.saturating_mul(size));
             if !affords {
                 return Ok(false);
             }

@@ -360,7 +360,7 @@ fn asked_in(
     let asked = interface
         .encode_query(&query)
         .map_err(|fault| unfit(ctx, program, interface, Side::Query, &query, fault))?;
-    crate::reading::raw_for(ctx, agent, program.to_owned(), asked)
+    crate::reading::raw_for(ctx, agent, program.to_owned(), interface, asked)
 }
 
 pub(crate) fn asked_as(
@@ -398,7 +398,7 @@ pub(crate) fn asked_of(
     let asked = interface
         .encode_query(&query)
         .map_err(|fault| unfit(ctx, &args.program, &interface, Side::Query, &query, fault))?;
-    crate::reading::asked_as(ctx, agent, &args.program, asked)
+    Ok(crate::reading::asked_as(agent, &interface, asked))
 }
 
 pub(crate) fn replied(ctx: &QueryCtx, asked: &QueryArgs, reply: &[u8]) -> Result<Value, Error> {

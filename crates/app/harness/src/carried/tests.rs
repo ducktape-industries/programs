@@ -362,6 +362,8 @@ fn a_commands_query_is_never_read_from_inside_another_read() {
     let host = MockHost::default();
     let ctx = host.query(beside_the_shed(Origin::Signed(NODE.to_vec())));
     let asked = abi::encode(&crate::Query::CommandReads { read: query_of(1) });
-    let inside = crate::reading::raw_for(&ctx, AGENT, "harness".into(), asked).unwrap_err();
+    let own = ::program::schema::interface::<crate::Harness>();
+    let own = crate::schema::Interface::read(&abi::encode(&own)).unwrap();
+    let inside = crate::reading::raw_for(&ctx, AGENT, "harness".into(), &own, asked).unwrap_err();
     assert_eq!(inside.code, code::INVALID_INPUT);
 }

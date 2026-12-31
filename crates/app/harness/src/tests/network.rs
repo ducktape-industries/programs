@@ -1321,6 +1321,33 @@ fn one_search_finds_a_room_by_its_name_and_a_message_by_its_words() {
 }
 
 #[test]
+fn a_search_reads_what_a_program_takes_once_however_many_texts_it_looks_for() {
+    let rows_read = |texts: Value| {
+        let world = schemed();
+        let chain = &world.chain;
+        called(
+            &world,
+            &[("s1", "network_search", json!({ "texts": texts }))],
+        );
+        let of_chat = (parts_asked(chain).into_iter()).find(|(_, asked, _)| asked == chat::PROGRAM);
+        let (id, _, _) = of_chat.unwrap();
+        let host = chain.host(PROGRAM);
+        let before = host.borrow().work;
+        chain.answer_read(id).unwrap();
+        let after = host.borrow().work;
+        (
+            after.gets - before.gets,
+            after.scans - before.scans,
+            after.blob_reads - before.blob_reads,
+        )
+    };
+    assert_eq!(
+        rows_read(json!(["closed", "locker", "submarine"])),
+        rows_read(json!(["closed"]))
+    );
+}
+
+#[test]
 fn a_program_that_runs_out_over_every_text_is_asked_each_and_one_that_refuses_is_told() {
     let world = schemed();
     let chain = &world.chain;

@@ -4,11 +4,16 @@
 
 const FUEL_OF_A_STEP: u64 = 21_000;
 const FUEL_OF_A_TEXT: u64 = 50_000;
-const FUEL_OF_A_BYTE_READ: u64 = 530;
+// what a text of decomposed letters costs, more than twice what a composed one does
+const FUEL_OF_A_BYTE_READ: u64 = 400;
 const FUEL_OF_A_BYTE_CUT: u64 = 700;
 const FUEL_OF_A_WAITING_TEXT: u64 = 10_000;
 const FUEL_OF_A_WAITING_BYTE: u64 = 40;
 const CUTS_AT_MOST: u64 = 2;
+
+/// What `Sought::held_by` costs for each byte it looks through, beside the lines it cuts: a text
+/// folded, and searched for the letters of a few texts.
+pub const FUEL_OF_A_BYTE_LOOKED_THROUGH: u64 = 420;
 
 /// The fuel a page of a search has left, and whether it has moved on from where it began.
 pub struct Budget(store::Budget);
@@ -74,14 +79,14 @@ mod tests {
 
     #[test]
     fn a_text_dearer_than_what_is_left_is_read_only_where_the_page_began() {
-        let long = "-".repeat(1_000_000);
         let mut budget = Budget::of_a_page();
+        let half_a_page = budget.left() / 2 / FUEL_OF_A_BYTE_READ;
+        let long = "-".repeat(half_a_page as usize);
         budget.read(&long);
         assert!(budget.affords(&long));
         budget.moved();
         assert!(!budget.affords(&long));
         assert!(budget.affords("short"));
-        budget.read(&long);
         budget.read(&long);
         assert!(budget.is_spent());
     }

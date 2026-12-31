@@ -221,6 +221,13 @@ impl Checked {
         format!("step {n} ({sends} {})", self.program)
     }
 
+    fn asked_by(&self, label: &str) -> Result<&Interface, Error> {
+        match &self.sends {
+            Sends::Query(interface) => Ok(interface),
+            _ => Err(invalid(format!("{label}: a read sends queries alone"))),
+        }
+    }
+
     fn streams(&self) -> bool {
         matches!(
             self.sends,
@@ -1209,9 +1216,7 @@ pub(crate) fn answer(
             .map(|body| filled(body, &walk.bound, &walk.absent))
             .transpose()
             .map_err(|why| invalid(format!("{label}: {why}")))?;
-        let Sends::Query(interface) = &walk.tool.steps[index].sends else {
-            return Err(invalid(format!("{label}: a read sends queries alone")));
-        };
+        let interface = walk.tool.steps[index].asked_by(&label)?;
         let payload = asked(interface, &label, body)?;
         answered_here(ctx, &mut walk, index, &label, payload)?;
     }
@@ -1231,8 +1236,9 @@ fn answered_here(
     label: &str,
     payload: Vec<u8>,
 ) -> Result<(), Error> {
-    let program = walk.tool.steps[index].program.clone();
-    let answer = crate::reading::raw_for(ctx, walk.agent, program, payload);
+    let step = &walk.tool.steps[index];
+    let interface = step.asked_by(label)?;
+    let answer = crate::reading::raw_for(ctx, walk.agent, step.program.clone(), interface, payload);
     queried(walk, index, label, answer)
 }
 
@@ -1251,9 +1257,10 @@ fn answered_outside(
     label: String,
     payload: Vec<u8>,
 ) -> Result<Run, Error> {
-    let target = walk.tool.steps[index].program.clone();
-    let query = crate::readers::read(ctx, walk.agent, &target, |ctx| {
-        crate::reading::asked_as(ctx, walk.agent, &target, payload)
+    let step = &walk.tool.steps[index];
+    let (target, interface) = (step.program.clone(), step.asked_by(&label)?);
+    let query = crate::readers::read(ctx, walk.agent, &target, |_| {
+        Ok(crate::reading::asked_as(walk.agent, interface, payload))
     })
     .map_err(|error| walk.tool.refused_at(&label, error))?;
     let then = move |ctx: &ExecCtx, answers: Vec<Result<Vec<u8>, Error>>| {
@@ -1275,9 +1282,7 @@ fn queried(
     answer: Result<Vec<u8>, Error>,
 ) -> Result<(), Error> {
     let step = &walk.tool.steps[index];
-    let Sends::Query(interface) = &step.sends else {
-        return Err(invalid(format!("{label}: a query step alone is answered")));
-    };
+    let interface = step.asked_by(label)?;
     let answer = answer.map_err(|error| walk.tool.refused_at(label, error))?;
     let reply = interface.decode_reply(&answer).map_err(|fault| {
         let why = format!("{label}: the reply does not read: {fault}");
