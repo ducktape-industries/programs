@@ -90,11 +90,39 @@ fn hangul(text: &str) -> bool {
     text.chars().any(|c| ('가'..='힣').contains(&c))
 }
 
+fn uses_workspace_terms(text: &str) {
+    let lower = text.to_ascii_lowercase();
+    for word in lower.split(|c: char| !c.is_ascii_alphabetic()) {
+        assert!(
+            !matches!(
+                word,
+                "network"
+                    | "networks"
+                    | "node"
+                    | "nodes"
+                    | "found"
+                    | "founding"
+                    | "founder"
+                    | "founded"
+            ),
+            "{text}"
+        );
+    }
+    for word in ["네트워크", "노드", "창립자", "설립자"] {
+        assert!(!text.contains(word), "{text}");
+    }
+}
+
 #[test]
 fn each_founding_screen_speaks_the_language_the_founder_reads() {
     for (nth, fake) in foundings().into_iter().enumerate() {
         for text in screen_words(&fake) {
+            uses_workspace_terms(&text);
             assert!(!hangul(&text), "founding {nth} in English says {text:?}");
+        }
+        for (_, said) in &fake.chain.borrow().spoken {
+            let lines = said.lines().filter(|line| !line.starts_with("duck://"));
+            lines.for_each(uses_workspace_terms);
         }
     }
     for (nth, fake) in foundings().into_iter().enumerate() {
@@ -103,6 +131,7 @@ fn each_founding_screen_speaks_the_language_the_founder_reads() {
             ..fake
         };
         for text in screen_words(&fake) {
+            uses_workspace_terms(&text);
             assert!(hangul(&text), "founding {nth} in Korean says {text:?}");
         }
     }

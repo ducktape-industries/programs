@@ -30,8 +30,8 @@ fn opened() -> Opened {
 
 #[test]
 fn a_founding_speaks_the_language_the_node_says_its_founder_reads() {
-    let english = "Making your network";
-    let korean = "네트워크를 만들고 있습니다";
+    let english = "Creating your workspace";
+    let korean = "워크스페이스 만드는 중";
     assert_eq!(opened_for(&["ko-KR", "en-US"]), korean);
     assert_eq!(opened_for(&["ja-JP", "ko-KR"]), korean);
     assert_eq!(opened_for(&["en-US", "ko-KR"]), english);

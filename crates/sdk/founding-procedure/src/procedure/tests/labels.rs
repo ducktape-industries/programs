@@ -14,8 +14,8 @@ const SHOWN: [(&str, &[&str]); 11] = [
         "app/members-view",
         &["Members", "Edit status", "Clear status", "Invite someone…"],
     ),
-    ("app/network-view", &["About this network", "Updates from"]),
-    ("app/node-view", &["Nodes"]),
+    ("app/network-view", &["Members", "Updates from"]),
+    ("app/node-view", &["Add a computer", "Your computers"]),
     ("app/release-view", &["Automatic"]),
     (
         "app/settings-view",

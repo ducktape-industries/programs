@@ -24,12 +24,12 @@
     "{provider} 계정에서 응답이 없습니다: {why}"
   ],
   "add_a_computer": [
-    "**Another computer.** To have another computer do some of the agents' work, add it in Nodes.",
-    "**다른 컴퓨터.** 에이전트가 하는 일을 다른 컴퓨터에 나눠 맡기려면 ‘노드’에서 그 컴퓨터를 추가하세요."
+    "**Another computer.** To let another computer help your agents, open the list below and choose Add a computer.",
+    "**다른 컴퓨터.** 에이전트가 할 일을 다른 컴퓨터에 나눠 맡기려면 아래 목록을 열고 ‘컴퓨터 추가’를 누르세요."
   ],
   "add_intro": [
     "How many people are in {network} right now:",
-    "지금 {network} 네트워크에 있는 사람 수입니다."
+    "지금 {network} 워크스페이스에 있는 사람 수입니다."
   ],
   "add_people_and_computers": [
     "Add people and computers",
@@ -48,8 +48,8 @@
     "에이전트"
   ],
   "agents_have_no_folders_yet": [
-    "Your agents have no folders on this node yet",
-    "에이전트의 폴더가 아직 없습니다"
+    "Your agents don't have folders on this computer yet",
+    "아직 이 컴퓨터에 에이전트별 폴더가 없습니다"
   ],
   "agents_have_no_place_yet": [
     "Your agents have no place to work yet",
@@ -64,20 +64,20 @@
     "기존 계정으로 로그인하면 에이전트가 해당 계정을 사용합니다."
   ],
   "another_number_of_blobs": [
-    "The node put another number of blobs than the pack's one web app.",
-    "팩의 웹 앱은 하나인데 노드가 다른 개수를 올렸습니다."
+    "Ducktape expected one web app but saved a different number of files.",
+    "웹 앱 하나를 설치해야 하는데 저장된 파일 수가 맞지 않습니다."
   ],
   "answer_not_read": [
     "{program}'s answer didn't read: {why}",
     "{program} 프로그램의 응답을 읽을 수 없습니다: {why}"
   ],
   "answer_this_founding_does_not_read": [
-    "The node sent an answer this founding does not read.",
-    "노드의 응답을 이 팩에서 읽을 수 없습니다."
+    "Ducktape couldn't read the reply from the computer during setup.",
+    "설정 중에 컴퓨터에서 보낸 응답을 읽지 못했습니다."
   ],
   "answered_before_the_start": [
-    "The node answered before the founding started.",
-    "네트워크 생성을 시작하기 전에 노드의 응답이 도착했습니다."
+    "The computer replied before setup started.",
+    "설정을 시작하기 전에 컴퓨터에서 응답이 왔습니다."
   ],
   "api_key": [
     "API key",
@@ -116,8 +116,8 @@
     "팀이 쓸 AI 계정을 확인하는 중"
   ],
   "checking_what_the_network_runs": [
-    "Checking what the network runs",
-    "네트워크에서 실행할 프로그램 확인 중"
+    "Checking which apps the workspace runs",
+    "워크스페이스에서 실행하는 앱 확인 중"
   ],
   "checking_what_your_computer_can_do": [
     "Checking what your computer can do",
@@ -144,12 +144,12 @@
     "상태를 지우려면 [내 프로필]({profile})에서 ‘상태 수정’, ‘상태 지우기’를 차례로 누르세요."
   ],
   "computer_not_yours_yet": [
-    "This computer isn't yours on the network yet",
-    "아직 이 컴퓨터가 네트워크에 본인 소유로 등록되지 않았습니다"
+    "The workspace doesn't list you as this computer's owner yet",
+    "워크스페이스에 아직 이 컴퓨터의 소유자로 등록되지 않았습니다"
   ],
   "configure_outgoing_links": [
     "configure outgoing links",
-    "바깥 네트워크와 잇기"
+    "바깥 워크스페이스와 잇기"
   ],
   "connect_an_account": [
     "Connect an AI account",
@@ -160,12 +160,12 @@
     "에이전트는 질문에 답하고 일을 맡아 하는 AI입니다. 에이전트를 쓰려면 아래에서 ‘AI 계정’을 열고 계정을 하나 연결하세요. 이미 쓰고 있는 Claude나 ChatGPT 같은 구독 계정으로 로그인하거나, 목록에 있는 서비스에서 발급받은 API 키를 넣으면 됩니다. 다른 기능은 AI 계정 없이도 모두 쓸 수 있습니다."
   ],
   "creating_the_network": [
-    "Creating the network",
-    "네트워크를 만드는 중"
+    "Creating the workspace",
+    "워크스페이스 만드는 중"
   ],
   "crosspond_answered_another_question": [
-    "crosspond answered another question than its halos",
-    "crosspond에서 요청과 다른 응답을 보냈습니다"
+    "Ducktape didn’t get the list of computers that connect this workspace to others.",
+    "다른 워크스페이스와 연결을 맡을 컴퓨터 목록을 받지 못했습니다."
   ],
   "delete_this_list": [
     "Delete this list",
@@ -185,11 +185,11 @@
   ],
   "end_the_link_with": [
     "End the link with {linked}?",
-    "{linked} 네트워크와의 연결을 끊을까요?"
+    "{linked} 워크스페이스와의 연결을 끊을까요?"
   ],
   "ending_the_link_stops": [
-    "Updates and messages from {linked} stop, and so does the shared channel, for both networks. Phone notifications that came through {linked} then arrive only while Ducktape is open. Nothing in {network} is deleted.",
-    "{linked} 네트워크의 업데이트와 메시지를 더 이상 받지 못하며 양쪽 모두 공유 채널을 사용할 수 없습니다. {linked} 네트워크를 거쳐 받던 휴대폰 알림은 Ducktape 앱이 열려 있을 때만 옵니다. {network} 네트워크의 데이터는 삭제되지 않습니다."
+    "Updates and messages from {linked} stop, and so does the shared channel, for both workspaces. Phone notifications that came through {linked} then arrive only while Ducktape is open. Nothing in {network} is deleted.",
+    "{linked} 워크스페이스의 업데이트와 메시지를 더 이상 받지 못하며 양쪽 모두 공유 채널을 사용할 수 없습니다. {linked} 워크스페이스를 거쳐 받던 휴대폰 알림은 Ducktape 앱이 열려 있을 때만 옵니다. {network} 워크스페이스의 데이터는 삭제되지 않습니다."
   ],
   "files_has_no_home_for": [
     "files has no home for {name}.",
@@ -220,8 +220,8 @@
     "계정에 변경 승인 권한을 부여하는 중"
   ],
   "have_it_work_for_the_network": [
-    "let {program} work for the whole network on this node",
-    "이 노드에서 {program} 실행을 네트워크 전체에 허용"
+    "let {program} run on this computer for everyone in the workspace",
+    "워크스페이스 구성원 모두를 위해 이 컴퓨터에서 {program} 실행 허용"
   ],
   "invite_someone": [
     "Invite someone",
@@ -248,8 +248,8 @@
     "모든 {provider} 계정의 사용 한도에 도달했습니다. {reset}에 초기화됩니다."
   ],
   "link_ends": [
-    "You can end the link whenever you like. Updates and messages from {linked} then stop, and so does the shared channel, for both networks. Phone notifications that came through {linked} then arrive only while Ducktape is open. Nothing in {network} is deleted.",
-    "언제든 연결을 끊을 수 있습니다. 연결을 끊으면 {linked} 네트워크의 업데이트와 메시지를 더 이상 받지 못하며 양쪽 모두 공유 채널을 사용할 수 없습니다. {linked} 네트워크를 거쳐 받던 휴대폰 알림은 Ducktape 앱이 열려 있을 때만 옵니다. {network} 네트워크의 데이터는 삭제되지 않습니다."
+    "You can end the link whenever you like. Updates and messages from {linked} then stop, and so does the shared channel, for both workspaces. Phone notifications that came through {linked} then arrive only while Ducktape is open. Nothing in {network} is deleted.",
+    "언제든 연결을 끊을 수 있습니다. 연결을 끊으면 {linked} 워크스페이스의 업데이트와 메시지를 더 이상 받지 못하며 양쪽 모두 공유 채널을 사용할 수 없습니다. {linked} 워크스페이스를 거쳐 받던 휴대폰 알림은 Ducktape 앱이 열려 있을 때만 옵니다. {network} 워크스페이스의 데이터는 삭제되지 않습니다."
   ],
   "link_is_gone": [
     "No longer connected, so nothing below is working. To connect again, ask chief in #founders. For that you need an AI account and your team of agents.",
@@ -260,8 +260,8 @@
     "연결되어 있습니다."
   ],
   "link_not_made": [
-    "{network} could not connect to {linked}. Open “About this network” and choose “Updates from” to see why, and how to try again.",
-    "{network} 네트워크를 {linked} 네트워크에 연결하지 못했습니다. ‘이 네트워크 보기’에서 ‘업데이트 출처’를 누르면 원인과 다시 연결하는 방법을 확인할 수 있습니다."
+    "{network} could not connect to {linked}. Press the workspace name, then “Updates from” to see why and how to try again.",
+    "{network} 워크스페이스에서 {linked}에 연결하지 못했습니다. 워크스페이스 이름을 누른 뒤 ‘업데이트 출처’를 누르면 이유와 다시 연결하는 방법을 확인할 수 있습니다."
   ],
   "link_not_yet": [
     "Not connected yet.",
@@ -272,8 +272,8 @@
     "{name}에 연결"
   ],
   "linked_about": [
-    "{linked} is the network that makes the apps {network} started with. At first, the link only brings you new versions of those apps. The people in {linked} are not members of {network}, and they can't read your pages, your files or your channels, except the shared channel below if you open it.",
-    "{linked} 네트워크는 {network} 네트워크에서 처음부터 사용하는 앱을 만듭니다. 처음에는 이 연결을 통해 앱 업데이트만 받습니다. 상대 네트워크의 구성원은 이 네트워크의 멤버가 아니므로 페이지, 파일, 채널을 볼 수 없습니다. 아래에서 공유 채널을 열면 그 채널에서만 함께 글을 읽고 쓸 수 있습니다."
+    "{linked} is the workspace that makes the apps {network} started with. At first, the link only brings you new versions of those apps. The people in {linked} are not members of {network}, and they can't read your pages, your files or your channels, except the shared channel below if you open it.",
+    "{linked}에서 {network}에 처음 설치된 앱을 만듭니다. 처음에는 이 연결로 앱 업데이트만 받습니다. 상대방은 내 워크스페이스의 구성원이 아니므로 페이지, 파일, 채널을 볼 수 없습니다. 아래에서 공유 채널을 열면 그 채널에서만 함께 글을 읽고 쓸 수 있습니다."
   ],
   "live_copy_one": [
     "You could copy one of these:",
@@ -285,7 +285,7 @@
   ],
   "live_intro": [
     "A page can show numbers and tables that update by themselves, and it can have buttons. These are the numbers for {network} right now:",
-    "페이지에는 자동으로 갱신되는 수치와 표, 버튼을 넣을 수 있습니다. 현재 {network} 네트워크의 통계를 예로 들어 보겠습니다."
+    "페이지에는 자동으로 갱신되는 수치와 표, 버튼을 넣을 수 있습니다. 현재 {network} 워크스페이스의 통계를 예로 들어 보겠습니다."
   ],
   "live_or_press": [
     "Or ask chief for a page of all open tasks. Press the button, check the message and press Send as you to post it in #founders under your name:",
@@ -296,16 +296,16 @@
     "남은 할 일과 담당자를 모두 보여 주는 페이지를 만들어 줘."
   ],
   "making_each_agent_a_folder": [
-    "Making each agent a folder on this node",
-    "에이전트마다 이 노드에 폴더를 만드는 중"
+    "Creating a folder for each agent on this computer",
+    "이 컴퓨터에 에이전트별 폴더 만드는 중"
   ],
   "making_the_computer_yours": [
-    "Making this computer yours on the network",
-    "이 컴퓨터를 네트워크에 본인 소유로 등록하는 중"
+    "Registering you as the owner of this computer",
+    "이 컴퓨터의 소유자로 등록하는 중"
   ],
   "making_your_network": [
-    "Making your network",
-    "네트워크를 만들고 있습니다"
+    "Creating your workspace",
+    "워크스페이스 만드는 중"
   ],
   "making_your_team": [
     "Making your team",
@@ -320,40 +320,40 @@
     "AI 계정"
   ],
   "name_the_owners": [
-    "name this network's owners",
-    "네트워크 소유자 정하기"
+    "name this workspace's owners",
+    "워크스페이스 소유자 정하기"
   ],
   "network_not_made_yet": [
-    "The network isn't made yet",
-    "네트워크가 아직 만들어지지 않았습니다"
+    "The workspace isn't made yet",
+    "워크스페이스가 아직 만들어지지 않았습니다"
   ],
   "network_not_running_yet": [
-    "The network isn't running yet",
-    "네트워크가 아직 실행되지 않았습니다"
+    "The workspace isn't running yet",
+    "워크스페이스가 아직 실행되지 않았습니다"
   ],
   "network_settings": [
-    "About this network",
-    "이 네트워크 보기"
+    "Open workspace settings",
+    "워크스페이스 설정 열기"
   ],
   "no_account_for_releases": [
-    "identity holds no account for Releases, which installs updates.",
-    "업데이트를 설치하는 Releases의 계정이 없습니다."
+    "There is no account for Releases, the app that installs updates.",
+    "업데이트를 설치하는 앱인 Releases에 계정이 없습니다."
   ],
   "no_account_for_this_key": [
-    "identity founded no account for this device's key",
-    "이 기기의 키로 만들어진 계정이 없습니다"
+    "No account was created for this device's key",
+    "이 기기의 키로 만든 계정이 없습니다"
   ],
   "no_account_in_the_pool": [
-    "The model pool holds no {provider} account.",
-    "이 네트워크에 {provider} 계정이 없습니다."
+    "This workspace has no {provider} account.",
+    "이 워크스페이스에 {provider} 계정이 없습니다."
   ],
   "no_address_in": [
     "{program} gave no link to what was just made there.",
     "{program}에서 새로 만든 항목의 링크를 받지 못했습니다."
   ],
   "no_link_names_the_network": [
-    "No link can be made to a network called {network}.",
-    "이름이 {network}인 네트워크로는 링크를 만들 수 없습니다."
+    "No link can be made to a workspace called {network}.",
+    "이름이 {network}인 워크스페이스로는 링크를 만들 수 없습니다."
   ],
   "no_model_listed_yet": [
     "{provider} lists no model yet.",
@@ -364,24 +364,24 @@
     "아직 없음"
   ],
   "node_answered_something_else": [
-    "The node was asked for {asked} and answered something else: {answer}",
-    "노드에 {asked, particle, 을/를} 요청했지만 다른 응답을 받았습니다: {answer}"
+    "Ducktape asked the computer for {asked} but got a different reply: {answer}",
+    "컴퓨터에 {asked} 요청을 보냈지만 다른 응답이 왔습니다: {answer}"
   ],
   "node_cannot_write": [
-    "This node is yours now, but it cannot write to the network: {why}",
-    "노드 등록을 마쳤지만 네트워크에 쓸 수 없습니다: {why}"
+    "You now own this computer in Ducktape, but it can't save changes to the workspace: {why}",
+    "이 컴퓨터의 소유자로 등록됐지만 아직 워크스페이스에 변경 사항을 저장할 수 없습니다: {why}"
   ],
   "node_could_not": [
-    "The node couldn't do this: {why}",
-    "노드에서 작업을 처리하지 못했습니다: {why}"
+    "The computer couldn't do this: {why}",
+    "컴퓨터에서 이 작업을 할 수 없습니다: {why}"
   ],
   "node_keeps_the_key_sealed": [
-    "The network's node keeps the key sealed.",
-    "키는 네트워크의 노드에 암호화해 보관합니다."
+    "The computer running the workspace keeps the key encrypted.",
+    "워크스페이스를 실행하는 컴퓨터에 키를 암호화해 보관합니다."
   ],
   "nodes": [
-    "Nodes",
-    "노드"
+    "Manage computers",
+    "컴퓨터 관리"
   ],
   "not_one_of_the_ways": [
     "That is not one of the ways listed. Choose one of these.",
@@ -396,24 +396,24 @@
     "#founders 열기"
   ],
   "open_it_from_anywhere": [
-    "open it from anywhere by its network link",
-    "네트워크 링크로 어디서나 열기"
+    "let you open the workspace from anywhere with its link",
+    "어디서든 링크로 워크스페이스 열기 허용"
   ],
   "opening_rooms": [
     "Opening {rooms}",
     "{rooms} 방을 여는 중"
   ],
   "opening_your_network": [
-    "Opening your network",
-    "네트워크를 열고 있습니다"
+    "Opening your workspace",
+    "워크스페이스 여는 중"
   ],
   "opens_from_anywhere": [
-    "You and people you invite can open this network from anywhere by its network link. For that, its name and its computers’ public keys are kept at {servers}, never their addresses.",
-    "나와 내가 초대한 사람은 네트워크 링크로 어디서나 이 네트워크를 열 수 있습니다. 이를 위해 {servers}에 네트워크 이름과 컴퓨터들의 공개 키가 보관됩니다. 컴퓨터의 주소는 보관되지 않습니다."
+    "You and people you invite can open this workspace from anywhere with its link. The workspace name and the public keys of its computers are stored at {servers}, not their addresses.",
+    "본인과 초대받은 사람은 어디서든 링크로 워크스페이스를 열 수 있습니다. 이를 위해 {servers}에 워크스페이스 이름과 컴퓨터의 공개 키를 저장합니다. 컴퓨터 주소는 저장하지 않습니다."
   ],
   "opens_without_agents": [
-    "The network opens without agents. You can connect an AI account and set up a team later.",
-    "에이전트 없이 네트워크를 엽니다. 나중에 AI 계정을 연결하고 팀을 꾸릴 수 있습니다."
+    "Your workspace will open without agents. You can connect an AI account and set up a team later.",
+    "에이전트 없이 워크스페이스를 엽니다. 나중에 AI 계정을 연결하고 팀을 만들 수 있습니다."
   ],
   "page_of_finished_tasks": [
     "\"Make a page that lists the tasks finished this week and who did each one.\"",
@@ -449,11 +449,11 @@
   ],
   "phone_notices_about": [
     "For now, notifications reach your phone only while Ducktape is open. Once you approve a request, they arrive when it is closed too. {linked} passes them on to your phone and can't read what they say.",
-    "지금은 Ducktape 앱을 열어 둔 동안에만 휴대폰 알림을 받습니다. 승인하면 앱을 닫아도 알림이 옵니다. 알림을 전달하는 {linked} 네트워크에서는 내용을 읽을 수 없습니다."
+    "지금은 Ducktape 앱을 열어 둔 동안에만 휴대폰 알림을 받습니다. 승인하면 앱을 닫아도 알림이 옵니다. 알림을 전달하는 {linked} 워크스페이스에서는 내용을 읽을 수 없습니다."
   ],
   "phone_notices_asked": [
     "You approved this. {network} has asked {linked} to pass your notifications on and is waiting for its answer. You don't have to approve it again.",
-    "이미 승인했습니다. {network} 네트워크에서 {linked} 네트워크에 알림 전달을 요청하고 응답을 기다리고 있습니다. 다시 승인할 필요는 없습니다."
+    "이미 승인했습니다. {network} 워크스페이스에서 {linked} 워크스페이스에 알림 전달을 요청하고 응답을 기다리고 있습니다. 다시 승인할 필요는 없습니다."
   ],
   "phone_notices_failed": [
     "Notifications for when Ducktape is closed could not be started. If you have your team of agents, tell chief in #founders what it says below.",
@@ -461,7 +461,7 @@
   ],
   "phone_notices_here": [
     "What starts if you approve: an app called Phone notices, on the computer {network} runs on. It reads each new notification and locks it so that only the phone it is for can read it. It signs what it sends with the computer's own key, not with your account's, so {linked} can tell which computer sent it. A record of which notifications were sent stays on that computer.",
-    "승인하면 {network} 네트워크를 실행하는 컴퓨터에서 Phone notices(휴대폰 알림) 앱이 시작됩니다. 이 앱은 새 알림을 읽고 수신할 휴대폰에서만 읽을 수 있도록 암호화합니다. {linked} 네트워크가 발신 컴퓨터를 확인할 수 있도록 본인 계정의 키가 아닌 컴퓨터의 키로 서명합니다. 전송 기록은 해당 컴퓨터에 남습니다."
+    "승인하면 {network} 워크스페이스를 실행하는 컴퓨터에서 Phone notices(휴대폰 알림) 앱이 시작됩니다. 이 앱은 새 알림을 읽고 수신할 휴대폰에서만 읽을 수 있도록 암호화합니다. {linked} 워크스페이스가 발신 컴퓨터를 확인할 수 있도록 본인 계정의 키가 아닌 컴퓨터의 키로 서명합니다. 전송 기록은 해당 컴퓨터에 남습니다."
   ],
   "phone_notices_if_declined": [
     "If you decline: notifications reach a phone only while Ducktape is open there. Everything else works as before.",
@@ -469,7 +469,7 @@
   ],
   "phone_notices_on": [
     "Notifications reach your phone even when Ducktape is closed. {linked} passes them on to your phone and can't read what they say.",
-    "Ducktape 앱을 닫아도 휴대폰에 알림이 옵니다. 알림을 전달하는 {linked} 네트워크에서는 내용을 읽을 수 없습니다."
+    "Ducktape 앱을 닫아도 휴대폰에 알림이 옵니다. 알림을 전달하는 {linked} 워크스페이스에서는 내용을 읽을 수 없습니다."
   ],
   "phone_notices_on_already": [
     "Notifications reach your phone even when Ducktape is closed.",
@@ -493,19 +493,19 @@
   ],
   "phone_notices_there": [
     "What {linked} does: it passes the locked notifications on to the phones. It picks the service that delivers them and can change to another one later. Neither {linked} nor that service can read what a notification says.",
-    "{linked} 네트워크는 암호화된 알림을 휴대폰으로 전달합니다. 전달에 사용할 서비스는 해당 네트워크에서 선택하며 나중에 바뀔 수 있습니다. {linked} 네트워크와 전달 서비스 모두 알림 내용을 읽을 수 없습니다."
+    "{linked} 워크스페이스는 암호화된 알림을 휴대폰으로 전달합니다. 전달에 사용할 서비스는 해당 워크스페이스에서 선택하며 나중에 바뀔 수 있습니다. {linked} 워크스페이스와 전달 서비스 모두 알림 내용을 읽을 수 없습니다."
   ],
   "phone_notices_wait": [
     "You approved this. Notifications start once {network} and {linked} are connected. You don't have to approve it again.",
-    "이미 승인했습니다. {network} 네트워크가 {linked} 네트워크와 연결되면 알림이 오기 시작합니다. 다시 승인하지 않아도 됩니다."
+    "이미 승인했습니다. {network} 워크스페이스가 {linked} 워크스페이스와 연결되면 알림이 오기 시작합니다. 다시 승인하지 않아도 됩니다."
   ],
   "phone_notices_why_there": [
     "Why {linked}: it publishes the Ducktape app, and only an app's publisher can send notifications to a phone where the app is closed.",
-    "앱을 닫은 휴대폰에는 앱 배포처만 알림을 보낼 수 있습니다. Ducktape 앱의 배포처가 {linked} 네트워크이므로 알림도 이 네트워크를 거쳐 전달됩니다."
+    "앱을 닫은 휴대폰에는 앱 배포처만 알림을 보낼 수 있습니다. Ducktape를 배포하는 {linked}에서 알림을 전달하는 이유입니다."
   ],
   "phone_scans": [
     "On your computer, press your name, then Invite someone…, which is for your own phone too. Point the phone's camera at the QR code, and {network} opens in Ducktape on the phone.",
-    "컴퓨터에서 본인 이름을 누르고 ‘사람 초대…’를 선택하세요. 본인의 휴대폰도 이 방법으로 연결합니다. 휴대폰 카메라로 QR 코드를 스캔하면 Ducktape 앱에서 {network} 네트워크가 열립니다."
+    "컴퓨터에서 본인 이름을 누르고 ‘사람 초대…’를 선택하세요. 본인의 휴대폰도 이 방법으로 연결합니다. 휴대폰 카메라로 QR 코드를 스캔하면 Ducktape 앱에서 {network} 워크스페이스가 열립니다."
   ],
   "phone_shows_a_code": [
     "On the phone, choose Add this phone from another device. Create an account would make you a second one. The phone shows a code.",
@@ -572,8 +572,8 @@
     "이름 옆에 표시할 상태를 변경하는 요청입니다. 직접 승인하기 전에는 변경되지 않습니다."
   ],
   "serve_the_web_app": [
-    "serve the pack's web app",
-    "팩의 웹 앱 올리기"
+    "make the web app available",
+    "웹 앱 열기 허용"
   ],
   "set_up": [
     "Set up {network}",
@@ -597,51 +597,51 @@
   ],
   "shared_channel": [
     "A channel shared with {linked}",
-    "{linked} 네트워크와 함께 쓰는 채널"
+    "{linked} 워크스페이스와 함께 쓰는 채널"
   ],
   "shared_channel_about": [
     "Here you can ask the people who make the apps when something doesn't work. It opens once you approve a request.",
     "문제가 생기면 앱을 만든 사람들에게 직접 질문할 수 있는 채널입니다. 요청을 승인하면 열립니다."
   ],
   "shared_channel_greeting": [
-    "This channel is shared by {network} and {linked}. Everyone in both networks can read it and write here.",
-    "{network} 네트워크와 {linked} 네트워크가 함께 쓰는 채널입니다. 두 네트워크의 모든 사람이 읽고 쓸 수 있습니다."
+    "This channel is shared by {network} and {linked}. Everyone in both workspaces can read it and write here.",
+    "{network} 및 {linked}에서 함께 쓰는 채널입니다. 양쪽 워크스페이스의 모든 구성원이 여기에서 읽고 쓸 수 있습니다."
   ],
   "shared_channel_if_approved": [
-    "If you approve: one channel appears in both networks, and everyone in both can read and post in it. Anyone in {linked} can then also send direct messages to the people and agents in {network}. When an agent answers them, it uses up your AI plan or adds to your API bill.",
-    "승인하면 양쪽 네트워크에 공유 채널이 생깁니다. 두 네트워크의 모든 구성원이 이 채널에서 글을 읽고 쓸 수 있습니다. {linked} 네트워크의 모든 구성원은 {network} 네트워크의 사람과 에이전트에게 다이렉트 메시지도 보낼 수 있습니다. 에이전트가 답하면 AI 구독 한도가 차감되거나 API 사용료가 발생합니다."
+    "If you approve: one channel appears in both workspaces, and everyone in both can read and post in it. Anyone in {linked} can then also send direct messages to the people and agents in {network}. When an agent answers them, it uses up your AI plan or adds to your API bill.",
+    "승인하면 두 워크스페이스의 모든 구성원이 공유 채널에서 글을 읽고 쓸 수 있습니다. {linked}의 구성원은 {network}의 사람과 에이전트에게 다이렉트 메시지도 보낼 수 있습니다. 에이전트가 답하면 AI 구독 한도가 차감되거나 API 사용료가 발생합니다."
   ],
   "shared_channel_if_declined": [
     "If you decline: nobody in {linked} can write to anyone here. You don't need to share a channel to get app updates.",
-    "거절하면 {linked} 네트워크의 구성원이 이 네트워크로 메시지를 보낼 수 없습니다. 채널을 열지 않아도 앱 업데이트는 받을 수 있습니다."
+    "거절하면 {linked} 워크스페이스의 구성원이 이 워크스페이스로 메시지를 보낼 수 없습니다. 채널을 열지 않아도 앱 업데이트는 받을 수 있습니다."
   ],
   "shared_channel_keeps_closed": [
     "What stays closed: people in {linked} can't open your other channels, your pages or your files.",
-    "{linked} 네트워크의 구성원에게는 다른 채널, 페이지, 파일이 공개되지 않습니다."
+    "{linked} 워크스페이스의 구성원에게는 다른 채널, 페이지, 파일이 공개되지 않습니다."
   ],
   "shared_channel_lets_them": [
-    "Everyone in both networks can read and post in this channel. Anyone in {linked} can also send direct messages to the people and agents in {network}. When an agent answers them, it uses up your AI plan or adds to your API bill. Your other channels, your pages and your files stay closed to them.",
-    "두 네트워크의 모든 구성원이 이 채널에서 글을 읽고 쓸 수 있습니다. {linked} 네트워크의 모든 구성원은 {network} 네트워크의 사람과 에이전트에게 다이렉트 메시지도 보낼 수 있습니다. 에이전트가 답하면 AI 구독 한도가 차감되거나 API 사용료가 발생합니다. 다른 채널, 페이지, 파일은 상대 네트워크에 공개되지 않습니다."
+    "Everyone in both workspaces can read and post in this channel. Anyone in {linked} can also send direct messages to the people and agents in {network}. When an agent answers them, it uses up your AI plan or adds to your API bill. Your other channels, your pages and your files stay closed to them.",
+    "두 워크스페이스의 모든 구성원이 이 채널에서 글을 읽고 쓸 수 있습니다. {linked}의 구성원은 {network}의 사람과 에이전트에게 다이렉트 메시지도 보낼 수 있습니다. 에이전트가 답하면 AI 구독 한도가 차감되거나 API 사용료가 발생합니다. 다른 채널, 페이지, 파일은 상대방에게 공개되지 않습니다."
   ],
   "shared_channel_open": [
     "This channel is open. To find it, type {linked} in the search box. Ask there when something doesn't work.",
-    "채널이 열려 있습니다. 검색창에 {linked} 네트워크 이름을 입력해 채널을 찾고 궁금한 점을 물어보세요."
+    "채널이 열려 있습니다. 검색창에 ‘{linked}’를 입력해 채널을 찾고 궁금한 점을 물어보세요."
   ],
   "shared_channel_request": [
     "Share a channel with {linked} and take messages from its people",
-    "{linked} 네트워크와 채널을 공유하고 메시지 받기"
+    "{linked} 워크스페이스와 채널을 공유하고 메시지 받기"
   ],
   "shared_channel_taken_back": [
     "To take it back: if you have your team of agents, write \"Block all messages from {linked}\" to chief in #founders, and approve the request that comes. Nobody in {linked} can then write in the channel or send direct messages here, and updates go on. Without a team, end the link with {linked} on the page “{page}”. That stops messages and updates alike.",
-    "메시지만 차단하려면 #founders 채널에서 chief에게 ‘{linked} 네트워크에서 오는 메시지를 모두 막아 줘’라고 요청하고 승인하세요. {linked} 네트워크의 구성원은 공유 채널에 글을 쓰거나 이 네트워크의 사람과 에이전트에게 다이렉트 메시지를 보낼 수 없게 됩니다. 업데이트는 계속 받습니다. 에이전트 팀이 없으면 ‘{page}’ 페이지에서 상대 네트워크와의 연결을 끊으세요. 이 경우 메시지와 업데이트가 모두 중단됩니다."
+    "메시지만 차단하려면 #founders 채널에서 chief에게 ‘{linked} 워크스페이스에서 오는 메시지를 모두 막아 줘’라고 요청하고 승인하세요. {linked} 워크스페이스의 구성원은 공유 채널에 글을 쓰거나 이 워크스페이스의 사람과 에이전트에게 다이렉트 메시지를 보낼 수 없게 됩니다. 업데이트는 계속 받습니다. 에이전트 팀이 없으면 ‘{page}’ 페이지에서 상대 워크스페이스와의 연결을 끊으세요. 이 경우 메시지와 업데이트가 모두 중단됩니다."
   ],
   "shared_channel_waits": [
     "You approved this. The channel opens once {network} and {linked} are connected. You don't have to approve it again.",
-    "이미 승인했습니다. {network} 네트워크가 {linked} 네트워크와 연결되면 채널이 열립니다. 다시 승인하지 않아도 됩니다."
+    "이미 승인했습니다. {network} 워크스페이스가 {linked} 워크스페이스와 연결되면 채널이 열립니다. 다시 승인하지 않아도 됩니다."
   ],
   "shared_channel_who": [
-    "What {linked} is: the network that makes the apps {network} started with and sends you new versions of them.",
-    "{linked} 네트워크에서 {network} 네트워크의 앱을 만들고 업데이트를 제공합니다."
+    "What {linked} is: the workspace that makes the apps {network} started with and sends you new versions of them.",
+    "{linked}에서 {network}에 처음 설치된 앱을 만들고 업데이트를 제공합니다."
   ],
   "shared_channel_worth_it": [
     "Why you might want it: you can ask the people who make the apps when something doesn't work.",
@@ -672,12 +672,12 @@
     "소프트웨어"
   ],
   "starting_what_the_network_runs_on": [
-    "Starting what the network runs on",
-    "네트워크 운영에 필요한 프로그램을 시작하는 중"
+    "Starting the apps the workspace needs",
+    "워크스페이스에 필요한 앱 시작 중"
   ],
   "status_if_approved": [
     "If you approve: everyone in {network} sees it beside your name.",
-    "승인하면 {network} 네트워크의 모든 구성원에게 내 이름 옆에 상태가 표시됩니다."
+    "승인하면 {network} 워크스페이스의 모든 구성원에게 내 이름 옆에 상태가 표시됩니다."
   ],
   "status_if_declined": [
     "If you decline: nothing changes.",
@@ -736,8 +736,8 @@
     "‘에이전트’를 열어 각 에이전트가 진행 중인 작업을 확인하세요."
   ],
   "team_made_but_not_shown": [
-    "The team was made, but the network does not show it.",
-    "팀을 만들었지만 네트워크에 보이지 않습니다."
+    "Your team is set up but doesn't appear in the workspace.",
+    "팀을 만들었지만 워크스페이스에 보이지 않습니다."
   ],
   "team_not_made": [
     "The team wasn't made: {why}",
@@ -752,12 +752,12 @@
     "#founders 채널에 글이 올라갔습니다. 팀을 만들어 두었다면 chief가 거기서 답합니다."
   ],
   "they_run_commands_here": [
-    "They can run commands on the network's computer and restart the network, for anyone who can write to them. Commands can go online but can't open your files. You can turn this off in Nodes.",
-    "에이전트에게 메시지를 보낼 수 있는 사람이라면 누구나 명령 실행과 네트워크 재시작을 요청할 수 있습니다. 에이전트는 네트워크를 실행하는 컴퓨터에서 명령을 실행하고 네트워크를 재시작할 수 있습니다. 명령을 실행할 때 인터넷에는 접속할 수 있지만 본인의 파일은 열 수 없습니다. 이 권한은 ‘노드’에서 끌 수 있습니다."
+    "Anyone who can message your agents can ask them to run commands on the computer hosting your workspace and restart the workspace. Commands can go online but can't open your files. To stop this, press the workspace name, then the computer count below Members. Under Your computers, choose that computer and turn off “Workspace”.",
+    "에이전트에게 메시지를 보낼 수 있는 사람은 누구나 워크스페이스를 실행하는 컴퓨터에서 명령을 실행하거나 워크스페이스를 다시 시작해 달라고 요청할 수 있습니다. 명령은 인터넷에 접속할 수 있지만 개인 파일을 열 수는 없습니다. 이를 막으려면 워크스페이스 이름을 누른 뒤 ‘멤버’ 아래의 컴퓨터 대수를 누르세요. ‘내 컴퓨터’에서 해당 컴퓨터를 골라 ‘Workspace’를 끄세요."
   ],
   "they_run_no_commands_here": [
-    "They run no commands on the computer your network runs on. On a computer you add later they can, once you allow it in Nodes.",
-    "에이전트가 네트워크를 실행하는 컴퓨터에서는 명령을 실행하지 않습니다. 나중에 추가한 컴퓨터에서는 ‘노드’에서 허용하면 명령을 실행할 수 있습니다."
+    "Your agents can't run commands on the computer hosting your workspace. They can on a computer you add later if you give them permission there.",
+    "에이전트는 워크스페이스를 실행하는 컴퓨터에서 명령을 실행할 수 없습니다. 나중에 추가한 컴퓨터에서는 권한을 주면 실행할 수 있습니다."
   ],
   "this_button_asks": [
     "Or start with a question that is ready. Press the button, check the message and press Send as you to post it in #founders under your name:",
@@ -769,7 +769,7 @@
   ],
   "try_a_small_request": [
     "Try it with a small one. Press the button, then Send as you, then Approve in the window that opens. So far you have only sent yourself a request, to set the status beside your name to \"{status}\". It appears above your channels, with everything else that waits on you. Open it and press Approve there, and everyone in {network} sees that status:",
-    "상태 변경으로 연습해 보세요. 버튼을 누르고 ‘내 이름으로 보내기’를 선택한 뒤 열린 창에서 ‘승인’을 누르세요. 이 단계에서는 상태가 바뀌지 않고 본인에게 요청만 전송됩니다. 채널 목록 위에서 상태 변경 요청을 열고 ‘승인’을 누르면 {network} 네트워크의 모든 구성원에게 내 이름 옆에 ‘{status}’ 상태가 표시됩니다."
+    "상태 변경으로 연습해 보세요. 버튼을 누르고 ‘내 이름으로 보내기’를 선택한 뒤 열린 창에서 ‘승인’을 누르세요. 이 단계에서는 상태가 바뀌지 않고 본인에게 요청만 전송됩니다. 채널 목록 위에서 상태 변경 요청을 열고 ‘승인’을 누르면 {network} 워크스페이스의 모든 구성원에게 내 이름 옆에 ‘{status}’ 상태가 표시됩니다."
   ],
   "try_again": [
     "Try again",
@@ -780,8 +780,8 @@
     "할 일 두 가지 해 보기"
   ],
   "turned_off_in_network_settings": [
-    "{count, plural, one {You can turn that off in “About this network”.} other {You can turn both off in “About this network”.}}",
-    "‘이 네트워크 보기’에서 끌 수 있습니다."
+    "{count, plural, one {To turn this off, press the workspace name.} other {To turn either off, press the workspace name.}}",
+    "끄려면 워크스페이스 이름을 누르세요."
   ],
   "tutorials": [
     "Tutorials",
@@ -800,8 +800,8 @@
     "업데이트"
   ],
   "updates_about": [
-    "While {network} is connected to {linked}, new versions of these apps come from there and install by themselves, so {linked} decides how the apps change. To look at each update first, open “About this network”, choose “Updates from” and turn off Automatic. You then get a request to change this setting. Once you approve it, each new version waits in Software until you approve it too.",
-    "{network} 네트워크가 {linked} 네트워크에 연결돼 있으면 상대 네트워크에서 제공하는 앱 업데이트가 자동으로 설치됩니다. 앱의 변경 사항도 상대 네트워크에서 결정합니다. 업데이트마다 먼저 검토하려면 ‘이 네트워크 보기’의 ‘업데이트 출처’에서 ‘자동’을 끄고 설정 변경 요청을 승인하세요. 이후에는 ‘소프트웨어’에서 직접 승인한 업데이트만 설치됩니다."
+    "While {network} is connected to {linked}, new versions of these apps install automatically. That means {linked} decides how the apps change. To review each update first, open the settings below, choose “Updates from” and turn off Automatic. Approve the request to change that setting. Each new version will then wait in Software for your approval.",
+    "{network} 워크스페이스가 {linked}에 연결돼 있으면 {linked}에서 제공하는 앱 업데이트가 자동으로 설치됩니다. 앱의 변경 사항도 {linked}에서 결정합니다. 먼저 검토하려면 아래 설정에서 ‘업데이트 출처’를 누르고 ‘자동’을 끈 뒤 설정 변경 요청을 승인하세요. 이후에는 ‘소프트웨어’에서 직접 승인한 업데이트만 설치됩니다."
   ],
   "updates_install_by_themselves": [
     "Updates come from {from} and install by themselves.",
@@ -816,12 +816,12 @@
     "‘{about}’ 요청은 승인됐지만 아직 답이 오지 않았습니다."
   ],
   "vote_was_refused": [
-    "“{about}” was approved, but the network refused it: {why}",
-    "‘{about}’ 요청은 승인됐지만 네트워크가 받아들이지 않았습니다: {why}"
+    "“{about}” was approved, but the workspace refused it: {why}",
+    "‘{about}’ 요청은 승인됐지만 워크스페이스가 받아들이지 않았습니다: {why}"
   ],
   "waited_on_nothing": [
-    "The founding waited on nothing it asked for.",
-    "네트워크 생성 중 요청하지 않은 응답을 기다리고 있습니다."
+    "Setup stopped while waiting for a reply that Ducktape didn't request.",
+    "요청하지 않은 응답을 기다리다가 설정이 중단됐습니다."
   ],
   "what_a_request_says": [
     "The request says what will change, why, and how to take it back. Nothing happens until you press Approve. If you don't want it, press Decline.",
@@ -837,11 +837,11 @@
   ],
   "what_takes_longer": [
     "When something takes longer, the agent opens a task for it, so you can follow how it goes. Open the task to see what is being made and how far along it is. You can close Ducktape in the meantime, as long as the computer {network} runs on stays awake.",
-    "시간이 걸리는 작업은 에이전트가 ‘할 일’로 등록합니다. 할 일을 열면 작업 내용과 진행 상황을 볼 수 있습니다. Ducktape 앱은 닫아도 되지만 {network} 네트워크를 실행하는 컴퓨터는 절전 모드로 전환되지 않도록 해 주세요."
+    "시간이 걸리는 작업은 에이전트가 ‘할 일’로 등록합니다. 할 일을 열면 작업 내용과 진행 상황을 볼 수 있습니다. Ducktape 앱은 닫아도 되지만 {network} 워크스페이스를 실행하는 컴퓨터는 절전 모드로 전환되지 않도록 해 주세요."
   ],
   "what_the_network_runs_is_not_known": [
-    "What the network runs isn't known yet",
-    "네트워크에서 실행 중인 프로그램을 아직 확인하지 못했습니다"
+    "Ducktape can't tell which apps the workspace runs yet",
+    "아직 워크스페이스에서 어떤 앱을 실행하는지 확인할 수 없습니다"
   ],
   "what_your_computer_can_do_is_not_known": [
     "What your computer can do isn't known yet",
@@ -849,7 +849,7 @@
   ],
   "where_it_runs": [
     "Keep the computer you chose when you made {network} awake. You can close Ducktape there, but if the computer sleeps or is turned off, {network} stops for everyone, agents included, until it is back.",
-    "{network} 네트워크를 만들 때 선택한 컴퓨터는 절전 모드로 전환되지 않도록 해 주세요. Ducktape 앱은 닫아도 됩니다. 컴퓨터가 절전 모드로 전환되거나 꺼지면 다시 켜질 때까지 아무도 네트워크를 사용할 수 없고 에이전트의 작업도 중단됩니다."
+    "{network} 워크스페이스를 만들 때 선택한 컴퓨터는 계속 켜 두세요. Ducktape 앱은 닫아도 됩니다. 컴퓨터가 절전 모드로 전환되거나 꺼지면 다시 켜질 때까지 아무도 워크스페이스를 사용할 수 없고 에이전트의 작업도 중단됩니다."
   ],
   "where_it_stands": [
     "Where it stands",
@@ -860,8 +860,8 @@
     "에이전트가 쓸 AI를 고르세요"
   ],
   "with_the_account_it_has": [
-    "With the account this network already has",
-    "이 네트워크의 기존 계정 사용"
+    "Use this workspace's existing account",
+    "워크스페이스에 있는 계정 사용"
   ],
   "write_a_welcome": [
     "Write a welcome for new people",
@@ -869,7 +869,7 @@
   ],
   "write_a_welcome_brief": [
     "tech, please write a welcome of three or four sentences for the people {founder} invites next, and post it in #founders. Say what {network} is for and what to do first. If you don't know what it is for, ask {founder} here before you write.",
-    "tech 님, 앞으로 초대받아 올 사람들에게 건넬 환영 글을 서너 문장으로 써서 #founders 채널에 올려 주세요. {network} 네트워크가 무엇을 하는 곳인지, 들어와서 무엇부터 하면 되는지 알려 주세요. 무엇을 하는 곳인지 모르면 쓰기 전에 여기에서 {founder} 님에게 물어보세요."
+    "tech 님, 앞으로 초대받아 올 사람들에게 건넬 환영 글을 서너 문장으로 써서 #founders 채널에 올려 주세요. {network} 워크스페이스가 무엇을 하는 곳인지, 들어와서 무엇부터 하면 되는지 알려 주세요. 무엇을 하는 곳인지 모르면 쓰기 전에 여기에서 {founder} 님에게 물어보세요."
   ],
   "write_a_welcome_now": [
     "Nobody is on this yet. First you need an AI account and your team of agents. Then press Details and choose tech under Who does it.",
@@ -885,7 +885,7 @@
   ],
   "your_link": [
     "Your link with {linked}",
-    "{linked} 네트워크와의 연결"
+    "{linked} 워크스페이스와의 연결"
   ],
   "your_status_now": [
     "The status beside your name now:",

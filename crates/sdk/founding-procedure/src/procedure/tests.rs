@@ -1322,7 +1322,7 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     run(&fake, new()).unwrap();
     let shown = fake.shown.borrow();
     let stages: Vec<_> = shown.iter().map(|step| step.title.as_str()).collect();
-    assert_eq!(stages, ["Making your network", "Making your team"]);
+    assert_eq!(stages, ["Creating your workspace", "Making your team"]);
     assert!(shown.iter().all(|step| step.progress == Progress::Done));
     assert_eq!(titles(&shown[..1]), ["pond", "Ada"]);
     let agents = super::team::names().into_iter().map(str::to_owned);
@@ -1436,7 +1436,7 @@ fn a_pack_that_recommends_a_network_links_with_it_and_lets_its_updates_install_t
         origin,
     } = RECOMMENDED;
     let told = format!(
-        "Updates come from {name} and install by themselves. You can turn that off in “About this network”."
+        "Updates come from {name} and install by themselves. To turn this off, press the workspace name."
     );
     assert_eq!(what_is_on(&fake), ["", told.as_str()]);
     let chain = fake.chain.borrow();
@@ -1639,7 +1639,10 @@ fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_t
     assert!(choices.iter().all(|choice| !choice.chosen));
     let shown = fake.shown.borrow();
     let stages: Vec<_> = shown.iter().map(|step| step.title.as_str()).collect();
-    assert_eq!(stages, ["Making your network", "Opening your network"]);
+    assert_eq!(
+        stages,
+        ["Creating your workspace", "Opening your workspace"]
+    );
     let mut made = super::team::rooms();
     let rooms = made.len();
     made.extend(left_to_begin_with());
@@ -1677,12 +1680,12 @@ fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_t
 fn a_network_founded_without_agents_opens_its_rooms_where_chat_can_seat_its_newcomers() {
     let chat_alone = vec![chat::PROGRAM];
     let with_subscriptions = vec![chat::PROGRAM, super::SUBSCRIPTIONS];
-    let network = "Making your network";
+    let network = "Creating your workspace";
     for (running, stages, rooms) in [
         (chat_alone, vec![network], Vec::new()),
         (
             with_subscriptions,
-            vec![network, "Opening your network"],
+            vec![network, "Opening your workspace"],
             starting_team::rooms().collect(),
         ),
     ] {
@@ -1940,7 +1943,9 @@ fn a_key_its_provider_refuses_once_the_models_are_asked_of_it_is_asked_for_again
     assert_eq!(asked[2].title, asked[1].title);
     assert_eq!(
         asked[2].caption,
-        format!("No anthropic account answers: {why}. The network's node keeps the key sealed.")
+        format!(
+            "No anthropic account answers: {why}. The computer running the workspace keeps the key encrypted."
+        )
     );
 }
 

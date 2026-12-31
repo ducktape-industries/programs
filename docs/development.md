@@ -406,7 +406,9 @@ itself, built from this pack's own contract crates with the onboarding and catal
 The node runs it off chain with no host imports, answering its requests (`abi::founding` in
 core). The app and CLI collect only the network's name and the founder's name (`Named`) and give
 the node one `Name`; no provider or login is known before the network runs. Model accounts are
-the network's own.
+the network's own. From setup through the first pages and greeting, call the network a workspace and
+name the computer and what it can do. The names in the protocol, links and the channels themselves
+stay literal. The procedure's `pack` owns the words of its steps and pages; `starting-team` owns the greeting.
 Once genesis is done and the founder has claimed this computer's node, the procedure puts there what works from
 the start (`procedure/placing.rs`), each with halo's `Place` as the founder: model and egress for everyone, to
 which the founder's vote then sends the network's work (`SendWork`), workspace, crosspond and metrics for the
