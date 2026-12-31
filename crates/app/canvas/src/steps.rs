@@ -109,8 +109,8 @@ impl Steps<'_, '_> {
         }
     }
 
-    fn find(&self, said: &str) -> Result<String, Error> {
-        self.board.seen.find(said, &self.screen)
+    fn find(&mut self, said: &str) -> Result<String, Error> {
+        self.board.find(said, &self.screen)
     }
 
     fn is_new(&self, name: &str) -> Result<(), Error> {

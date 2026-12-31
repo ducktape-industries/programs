@@ -8,6 +8,7 @@ use grida::node::schema::LayoutChildStyle;
 use grida_editor::document::Guide;
 
 use super::*;
+use crate::document::keep_picture;
 use crate::testing::{
     Stands, canvas, container, of_a_newer_grida, pictured, rectangle, solid, text,
 };
@@ -123,12 +124,11 @@ fn what_stands_in_one_node_keeps_its_order_however_much_it_is() {
 
 #[test]
 fn a_picture_is_kept_once_and_only_while_something_shows_it() {
-    let mut written = Document::default();
-    let shown = written.keeps_picture("png", b"shown");
-    let again_shown = written.keeps_picture("png", b"shown");
+    let mut pictures = Pictures::new();
+    let shown = keep_picture(&mut pictures, "png", b"shown");
+    let again_shown = keep_picture(&mut pictures, "png", b"shown");
     assert_eq!(shown, again_shown);
-    let left = written.keeps_picture("png", b"let go of");
-    let pictures = std::mem::take(&mut written.pictures);
+    let left = keep_picture(&mut pictures, "png", b"let go of");
     let boxes = ["a", "b"].map(|id| pictured(id, [0., 0., 9., 9.], shown.clone()));
     let mut written = canvas([("s", boxes.to_vec())]);
     written.pictures = pictures;
@@ -150,7 +150,7 @@ fn a_picture_is_kept_once_and_only_while_something_shows_it() {
     changes.take_in(&changed, &mut editor);
     assert_eq!(changes.draft(), &changed);
     let mut imported = changed.clone();
-    let added = imported.keeps_picture("png", b"shown");
+    let added = keep_picture(&mut imported.pictures, "png", b"shown");
     assert_eq!(&*imported.picture(&added).unwrap().bytes, b"shown");
     assert_eq!(&*imported.picture(&shown).unwrap().bytes, b"other");
     changes.stem("copy".to_owned());

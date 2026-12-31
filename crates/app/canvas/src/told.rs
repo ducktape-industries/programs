@@ -2,7 +2,7 @@
 //! after, and what is wrong with it.
 use std::collections::{BTreeMap, BTreeSet};
 
-use canvas_document::document::Document;
+use canvas_document::document::Edit;
 use grida::node::schema::{Node, NodeTrait};
 
 use crate::edges::{Edges, HAIR};
@@ -280,34 +280,38 @@ fn faults(seen: &Seen, ids: &[String]) -> BTreeMap<String, String> {
 /// Which of `ids` lies over something beside it that neither holds.
 fn overlaps(seen: &Seen, ids: &BTreeSet<&String>) -> BTreeMap<String, String> {
     let mut found = BTreeMap::new();
-    for id in ids.iter().filter(|id| seen.has(id) && seen.is_shown(id)) {
-        let Some(own) = seen.ink(id) else {
-            continue;
-        };
-        let others = seen
-            .beside(id)
-            .iter()
-            .filter(|other| *other != *id && seen.is_shown(other));
-        for other in others {
-            let Some(edges) = seen.ink(other) else {
+    let mut by_place: BTreeMap<Option<&String>, Vec<&String>> = BTreeMap::new();
+    for id in ids.iter().filter(|id| seen.has(id)) {
+        let holds = seen.parent(id).or_else(|| seen.scene(id));
+        by_place.entry(holds).or_default().push(id);
+    }
+    for ids in by_place.into_values() {
+        let beside = ids.first().map_or(&[][..], |id| seen.beside(id));
+        let shown = beside.iter().filter(|id| seen.is_shown(id));
+        let stands: BTreeMap<&String, Edges> =
+            shown.filter_map(|id| Some((id, seen.ink(id)?))).collect();
+        for id in ids {
+            let Some(own) = stands.get(id) else {
                 continue;
             };
-            let is_ground = own.has(edges) || edges.has(own);
-            let Some([wide, high]) = own.over(edges).filter(|_| !is_ground) else {
-                continue;
-            };
-            let (first, then) = match id < &other {
-                true => (*id, other),
-                false => (other, *id),
-            };
-            let says = format!(
-                "{} and {} lie over each other, {} by {}",
-                called(seen, first),
-                called(seen, then),
-                number(wide),
-                number(high)
-            );
-            found.insert(format!("over {first} {then}"), says);
+            for (other, edges) in stands.iter().filter(|(other, _)| **other != id) {
+                let is_ground = own.has(*edges) || edges.has(*own);
+                let Some([wide, high]) = own.over(*edges).filter(|_| !is_ground) else {
+                    continue;
+                };
+                let (first, then) = match id < *other {
+                    true => (id, *other),
+                    false => (*other, id),
+                };
+                let says = format!(
+                    "{} and {} lie over each other, {} by {}",
+                    called(seen, first),
+                    called(seen, then),
+                    number(wide),
+                    number(high)
+                );
+                found.insert(format!("over {first} {then}"), says);
+            }
         }
     }
     found
@@ -324,11 +328,9 @@ fn way([x, y]: [f32; 2]) -> String {
     ways.join(" and ")
 }
 
-/// What a canvas is after what was done to it, `named` being the nodes that was said of. All of it is
-/// read from the two documents, so a taken back edit is told as any other.
-pub fn changed(was: &Document, is: &Document, named: &[String]) -> Told {
-    let (was, is) = (Seen::of(was.clone()), Seen::of(is.clone()));
-    let edit = was.document.edit_to(&is.document);
+/// What a canvas is after `edit` took it from what it was, `named` being the nodes that was said of. All
+/// of it is read from the two documents, so a taken back edit is told as any other.
+pub fn changed(was: &Seen, is: &Seen, edit: &Edit, named: &[String]) -> Told {
     let touched: BTreeSet<&String> = (edit.nodes.keys())
         .chain(named)
         .filter(|id| was.has(id) || is.has(id))
@@ -351,9 +353,8 @@ pub fn changed(was: &Document, is: &Document, named: &[String]) -> Told {
         if is_told_with_parent {
             continue;
         }
-        let (Some(before), Some(now)) = (place(&was, id).filter(|_| !is_new), place(&is, id))
-        else {
-            whole(&is, id, &mut lines);
+        let (Some(before), Some(now)) = (place(was, id).filter(|_| !is_new), place(is, id)) else {
+            whole(is, id, &mut lines);
             continue;
         };
         let by = [now.left - before.left, now.top - before.top];
@@ -361,7 +362,7 @@ pub fn changed(was: &Document, is: &Document, named: &[String]) -> Told {
         let has_grown = size(before) != size(now);
         let tell_whole = named.contains(id) || !(has_moved || has_grown);
         if tell_whole {
-            whole(&is, id, &mut lines);
+            whole(is, id, &mut lines);
             continue;
         }
         if has_moved {
@@ -376,17 +377,17 @@ pub fn changed(was: &Document, is: &Document, named: &[String]) -> Told {
     let mut stands = Vec::new();
     for (root, lines) in lines {
         if is.has(&root) {
-            stands.push(format!("in {}:", called(&is, &root)));
+            stands.push(format!("in {}:", called(is, &root)));
         }
         stands.extend(lines);
     }
     stands.extend(
         moved
             .iter()
-            .map(|(how, ids)| format!("{how}: {}", listed(&is, ids))),
+            .map(|(how, ids)| format!("{how}: {}", listed(is, ids))),
     );
     if !gone.is_empty() {
-        stands.push(format!("gone: {}", listed(&was, &gone)));
+        stands.push(format!("gone: {}", listed(was, &gone)));
     }
     let more = stands.len().saturating_sub(LINES);
     stands.truncate(LINES);
@@ -394,7 +395,7 @@ pub fn changed(was: &Document, is: &Document, named: &[String]) -> Told {
         stands.push(format!("and {more} lines more: look has them"));
     }
     let roots: BTreeSet<String> = (touched.iter())
-        .flat_map(|id| [&was, &is].map(|seen| seen.root(id)))
+        .flat_map(|id| [was, is].map(|seen| seen.root(id)))
         .collect();
     let wrong = |seen: &Seen| {
         let within = roots.iter().filter(|root| seen.has(root));
@@ -403,7 +404,7 @@ pub fn changed(was: &Document, is: &Document, named: &[String]) -> Told {
         wrong.extend(overlaps(seen, &touched));
         wrong
     };
-    let (before, now) = (wrong(&was), wrong(&is));
+    let (before, now) = (wrong(was), wrong(is));
     let faults = now
         .into_iter()
         .filter(|(which, _)| !before.contains_key(which));

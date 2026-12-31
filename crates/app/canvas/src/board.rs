@@ -1,7 +1,6 @@
 //! A canvas opened in Grida's editor to be drawn on: what is done in it is told of the document at
 //! once, and what stands is read from that, so nothing is said of a node that its file does not say.
 use canvas_document::changes::Changes;
-use canvas_document::document::Document;
 use grida::cg::types::ResourceRef;
 use grida::node::schema::{Node, TextSpanNodeRec};
 use grida_editor::document::{Fragment, Id, Mutation, PropPatch};
@@ -68,18 +67,34 @@ fn refused(error: impl std::fmt::Display) -> Error {
 
 impl Board {
     /// One scene of a canvas, `stem` beginning the ids of what is made on it.
-    pub fn open(document: Document, scene: &str, stem: &str) -> Result<Board, Error> {
-        let Some((editor, mut changes)) = Changes::open(&document, scene) else {
+    pub fn open(seen: Seen, scene: &str, stem: &str) -> Result<Board, Error> {
+        let Some((editor, mut changes)) = Changes::open_shut(&seen.document, scene) else {
             return Err(invalid("Grida's editor doesn't read this canvas"));
         };
         changes.stem(stem.to_owned());
         Ok(Board {
             editor,
             changes,
-            seen: Seen::of(document),
+            seen,
             scene: scene.to_owned(),
             made: 0,
         })
+    }
+
+    /// The node someone means, with the frame it stands in opened: what is done to it is done in the
+    /// editor, which has a frame's nodes from then on.
+    pub fn find(&mut self, said: &str, within: &[String]) -> Result<String, Error> {
+        let id = self.seen.find(said, within)?;
+        self.opens(&id)?;
+        Ok(id)
+    }
+
+    fn opens(&mut self, id: &str) -> Result<(), Error> {
+        let frame = self.seen.root(id);
+        match self.changes.opens(&frame, &mut self.editor) {
+            true => Ok(()),
+            false => Err(invalid(format!("Grida's editor doesn't read {frame}"))),
+        }
     }
 
     pub fn new_id(&mut self) -> Id {
@@ -94,8 +109,8 @@ impl Board {
         (self.editor)
             .dispatch(batch, Origin::Agent, Recording::Silent)
             .map_err(refused)?;
-        if let Some(edit) = self.changes.take(&self.editor) {
-            self.seen = self.seen.with(self.changes.draft().clone(), &edit);
+        if let Some(did) = self.changes.takes(&self.editor) {
+            self.seen.does(&did);
         }
         Ok(())
     }
@@ -242,6 +257,7 @@ impl Board {
     }
 
     pub fn lift(&mut self, id: &str, at: [f32; 2]) -> Result<(), Error> {
+        self.opens(id)?;
         let parent = self.seen.parent(id).cloned();
         let own = self.changes.id(id);
         let index = self

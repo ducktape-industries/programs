@@ -303,7 +303,8 @@ async fn lands(
     let line = line(DRAWN, number);
     let program = ctx.env().program.clone();
     loop {
-        let answered = ctx.query_outside(program.clone(), &asked).await?;
+        let answered = ctx.query_outside(program.clone(), &asked).await;
+        let answered = answered.map_err(|error| too_much(path, error))?;
         let Reply::Work(mut work) = answered else {
             return Err(unexpected_reply(&program, "Work", &answered));
         };
@@ -359,6 +360,18 @@ async fn lands(
             Err(refused) => return Err(refused),
         }
     }
+}
+
+/// What is said of a draw that costs more than the network gives one read: whoever drew can't tell from
+/// a run that was stopped that it is the canvas that is too large, nor what to do then.
+fn too_much(canvas: &str, error: Error) -> Error {
+    if error.code != code::TRAP {
+        return error;
+    }
+    invalid(format!(
+        "{canvas} stays as it is: the run that works a draw out was stopped ({}). One that spent its fuel met more than the network lets it read and write at once, on this canvas or on one it copies from: ask for fewer steps, or begin a canvas for the screen alone and draw on that",
+        error.message
+    ))
 }
 
 /// Files lets this program write what its own account may. Whoever asks for a draw has to be let too:

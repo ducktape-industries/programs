@@ -52,7 +52,7 @@ impl Document {
     /// and do not let an edit throw such nodes away.
     fn tree_of(&mut self, bytes: &[u8]) -> Result<Vec<Layer>, Unread> {
         let document = checked(bytes)?;
-        let mut ids = HashSet::new();
+        let mut ids = HashSet::with_capacity(document.nodes().map_or(0, |nodes| nodes.len()));
         let mut children = HashMap::<_, Vec<_>>::new();
         let mut scenes = Vec::new();
         let mut count = 0;

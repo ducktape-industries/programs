@@ -4,13 +4,14 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use grida::cg::types::ResourceRef;
 use grida_editor::document::{Fragment, Id, Mutation, WorkingCopy};
 use grida_editor::editor::{Editor, Recording};
 use grida_editor::history::Origin;
 
-use crate::document::{Document, Edit, Node, Pictures};
+use crate::document::{Did, Document, Edit, Node, Pictures, come, keep_picture};
 use crate::file;
 use crate::read::{self, Read};
 
@@ -32,8 +33,11 @@ pub struct Changes {
     /// What was locked when it was removed here, or put down so: the editor knows no locks, and an
     /// undo brings back what was removed.
     locked: HashSet<String>,
-    /// Every picture the document had, for an undo to show again.
+    /// Every picture the document had, for an undo to show again, and those kept here for what is not
+    /// told yet.
     pictures: Pictures,
+    /// The frames the editor has without what stands in them.
+    shut: BTreeSet<String>,
 }
 
 /// Which node of the document each of the editor's is. The editor counts what is made in it, and
@@ -140,7 +144,39 @@ impl Touched {
 impl Changes {
     /// One scene of `document` in an editor, and what is edited there heard.
     pub fn open(document: &Document, scene: &str) -> Option<(Editor, Changes)> {
-        let Read { scene: read, ids } = read::scene(document, scene)?;
+        Changes::over(document, scene, read::scene(document, scene)?)
+    }
+
+    /// The same, with nothing in any of its frames until `opens` is asked for that one: whoever draws
+    /// on a screen or two of a canvas of hundreds pays for no other.
+    pub fn open_shut(document: &Document, scene: &str) -> Option<(Editor, Changes)> {
+        let (editor, mut changes) = Changes::over(document, scene, read::frames(document, scene)?)?;
+        changes.shut = document.children(scene).iter().cloned().collect();
+        Some((editor, changes))
+    }
+
+    /// Has the editor have what stands in `frame` as well, and says whether it can.
+    pub fn opens(&mut self, frame: &str, editor: &mut Editor) -> bool {
+        if !self.shut.remove(frame) {
+            return true;
+        }
+        let parent = Some(self.names.id(frame));
+        let children = self.draft.children(frame).iter();
+        let fragments = children.filter_map(|child| self.fragment(child));
+        let inserts = fragments
+            .enumerate()
+            .map(|(index, fragment)| Mutation::Insert {
+                parent: parent.clone(),
+                index,
+                fragment: Box::new(fragment),
+            });
+        let inserts = inserts.collect();
+        let done = editor.dispatch(inserts, Origin::Remote, Recording::Silent);
+        done.is_ok()
+    }
+
+    fn over(document: &Document, scene: &str, read: Read) -> Option<(Editor, Changes)> {
+        let Read { scene: read, ids } = read;
         let ids = ids.into_iter().map(|(node, name)| (node, given(&name)));
         let mut editor = Editor::new(WorkingCopy::from_scene(read, ids.collect()));
         let guides = &document.scenes.get(scene)?.guides;
@@ -163,6 +199,7 @@ impl Changes {
             names: Names::default(),
             locked: HashSet::new(),
             pictures: document.pictures.clone(),
+            shut: BTreeSet::new(),
         };
         Some((editor, changes))
     }
@@ -199,46 +236,56 @@ impl Changes {
             .collect()
     }
 
-    /// Keeps a picture for what is painted with it here, and answers what a paint calls it.
+    /// Keeps a picture for what is painted with it here, and answers what a paint calls it. The draft
+    /// has it once what shows it is told, which is how whoever hears of that gets it.
     pub fn keeps_picture(&mut self, ext: &str, bytes: &[u8]) -> ResourceRef {
-        let called = self.draft.keeps_picture(ext, bytes);
-        self.pictures.extend(self.draft.pictures.clone());
-        called
+        keep_picture(&mut self.pictures, ext, bytes)
     }
 
     /// What was edited since the last time.
     pub fn take(&mut self, editor: &Editor) -> Option<Edit> {
+        let was = Arc::clone(&self.draft.tree);
+        let did = self.takes(editor)?;
+        Some(Edit::of(did, [was, Arc::clone(&self.draft.tree)]))
+    }
+
+    /// The same without the whole trees, so that many steps taken one by one cost what they touch and
+    /// not the canvas each time.
+    pub fn takes(&mut self, editor: &Editor) -> Option<Did> {
         let stem = self.names.stem.clone()?;
         let touched = self.touched.take();
         if touched.is_empty() {
             return None;
         }
         let copy = editor.document();
-        let mut after = self.draft.clone();
-        after.pictures.extend(self.pictures.clone());
         let mut links = BTreeMap::new();
-        let mut set = Vec::new();
+        let mut gone = Vec::new();
+        let mut set = BTreeMap::new();
         for id in &touched.nodes {
             let Some(now) = copy.capture(id) else {
                 let name = self.names.known(id);
-                if after.nodes.remove(&name).is_some_and(|node| node.is_locked) {
+                let was = self.draft.nodes.get(&name);
+                if was.is_some_and(|node| node.is_locked) {
                     self.locked.insert(name.clone());
                 }
-                links.insert(name, None);
+                links.insert(name.clone(), None);
+                gone.push((name, None));
                 continue;
             };
             let name = self.names.of(id, &stem, &self.draft);
-            let is_locked = match after.nodes.get(&name) {
+            let is_locked = match self.draft.nodes.get(&name) {
                 Some(node) => node.is_locked,
                 None => self.locked.contains(&name),
             };
             if file::keeps(&now.node) {
-                let node = Node::of(now.node, now.name, is_locked);
-                after.nodes.insert(name.clone(), node);
-                set.push(name);
+                set.insert(name, Node::of(now.node, now.name, is_locked));
             }
         }
-        after.settles(&set);
+        let set = file::settled(set).into_iter();
+        let nodes: BTreeMap<String, Option<Node>> = set
+            .map(|(name, node)| (name, Some(node)))
+            .chain(gone)
+            .collect();
         for parent in &touched.parents {
             let name = match parent {
                 None => self.scene.clone(),
@@ -249,17 +296,72 @@ impl Changes {
             let children = children
                 .iter()
                 .map(|id| self.names.of(id, &stem, &self.draft));
-            let children = children.filter(|child| after.nodes.contains_key(child));
-            links.insert(name, Some(children.collect()));
+            let children = children.filter(|child| match nodes.get(child) {
+                Some(node) => node.is_some(),
+                None => self.draft.nodes.contains_key(child),
+            });
+            let children: Vec<String> = children.collect();
+            links.insert(name, Some(children).filter(|children| !children.is_empty()));
         }
-        after.relink(links);
-        if let Some(scene) = after.scenes.get_mut(&self.scene).filter(|_| touched.scene) {
-            scene.ground = editor.background_color();
-            scene.guides = editor.guides().to_vec();
+        let did = self.did(nodes, links, touched.scene.then_some(editor));
+        self.draft.does(&did);
+        (!did.is_empty()).then_some(did)
+    }
+
+    /// What is another in `nodes`, in the children `links` gives and in the scene `editor` has than in
+    /// the draft.
+    fn did(
+        &self,
+        nodes: BTreeMap<String, Option<Node>>,
+        links: BTreeMap<String, Option<Vec<String>>>,
+        editor: Option<&Editor>,
+    ) -> Did {
+        let draft = &self.draft;
+        let nodes = nodes.into_iter().map(|(name, is)| {
+            let was = draft.nodes.get(&name).cloned();
+            (name, [was, is])
+        });
+        let links = links.into_iter().map(|(parent, is)| {
+            let was = draft.tree.get(&parent).cloned();
+            (parent, [was, is])
+        });
+        let links: BTreeMap<_, _> = links.filter(|(_, [was, is])| was != is).collect();
+        let mut nodes: BTreeMap<_, _> = nodes.filter(|(_, [was, is])| was != is).collect();
+        for [was, is] in links.values() {
+            let [was, is] = [was, is].map(|ids| ids.as_deref().unwrap_or_default());
+            for id in come(was, is).filter(|id| draft.nodes.contains_key(*id)) {
+                let stands = || {
+                    let node = draft.nodes.get(id);
+                    [node.cloned(), node.cloned()]
+                };
+                nodes.entry(id.clone()).or_insert_with(stands);
+            }
         }
-        let edit = self.draft.edit_to(&after);
-        self.draft = after;
-        (!edit.is_empty()).then_some(edit)
+        let scene = draft.scenes.get(&self.scene);
+        let scene = scene.zip(editor).map(|(was, editor)| {
+            let mut is = was.clone();
+            is.ground = editor.background_color();
+            is.guides = editor.guides().to_vec();
+            (self.scene.clone(), [Some(was.clone()), Some(is)])
+        });
+        // Those the draft has already are not the edit's to bring: somebody may have put another under
+        // the name since. One an undo brings back may have been let go of meanwhile.
+        let shown = nodes.values().filter_map(|[_, is]| is.as_ref());
+        let shown = shown.flat_map(|node| file::named(&node.record));
+        let new = shown.filter(|name| !draft.pictures.contains_key(*name));
+        let pictures = new.filter_map(|name| self.pictures.get_key_value(name));
+        let pictures = pictures
+            .map(|(name, picture)| (name.clone(), picture.clone()))
+            .collect();
+        Did {
+            nodes,
+            scenes: scene
+                .filter(|(_, [was, is])| was != is)
+                .into_iter()
+                .collect(),
+            links,
+            pictures,
+        }
     }
 
     /// Brings `editor` to `shown`, the document as others and this editor left it, with all that was
@@ -272,6 +374,8 @@ impl Changes {
         if edit.is_empty() {
             return;
         }
+        // What a frame holds is put in below, as anything the editor doesn't have.
+        self.shut.clear();
         let selected = editor.selection().to_vec();
         // What others changed or put elsewhere is taken out first, wherever it stands, and all that
         // is not there then is put in, so no node is asked to stand in two places on the way.

@@ -2,7 +2,7 @@
 use grida::cg::prelude::{TextDecorationLine, TextDecorationRec};
 
 use super::*;
-use crate::testing::{canvas, rectangle, text};
+use crate::testing::{Stands, canvas, container, pictured, rectangle, text};
 
 #[test]
 fn what_was_drawn_is_in_the_file_as_it_was_told() {
@@ -68,4 +68,136 @@ fn ids_from_other_editors_remain_theirs() {
     assert_ne!(made, "t-1_");
     assert_eq!(names.id(&made), id);
     assert_eq!(names.of(&id, "t", &document), made);
+}
+
+/// Two screens, one with a box in a box.
+fn screens() -> Document {
+    let button = container("button", [4., 4., 40., 20.], |_| {});
+    let label = text("label", [2., 2.], "Total", |_| {});
+    let one = container("one", [0., 0., 100., 100.], |_| {});
+    let other = container("other", [0., 200., 100., 100.], |_| {});
+    let row = rectangle("row", [0., 0., 50., 9.], |_| {});
+    canvas([(
+        "s",
+        vec![one.with([button.with([label])]), other.with([row])],
+    )])
+}
+
+fn moved(id: &str, x: f32) -> Mutation {
+    let set = grida_editor::document::PropPatch {
+        position: Some((x, 0.)),
+        ..Default::default()
+    };
+    let set = Box::new(set);
+    let id = id.to_owned();
+    Mutation::Patch { id, set }
+}
+
+fn put_down(parent: Option<&str>, stands: Stands) -> Mutation {
+    let fragment = Fragment {
+        id: stands.id,
+        name: Some("put down".to_owned()),
+        node: stands.node.record.clone(),
+        children: Vec::new(),
+    };
+    Mutation::Insert {
+        parent: parent.map(str::to_owned),
+        index: 1,
+        fragment: Box::new(fragment),
+    }
+}
+
+/// What a canvas is after `done`, each of it told by itself, with `opened` alone in the editor.
+fn after(opened: &[&str], done: Vec<Mutation>) -> Document {
+    let mut document = screens();
+    let (mut editor, mut changes) = Changes::open_shut(&document, "s").unwrap();
+    changes.stem("t".to_owned());
+    for frame in opened {
+        assert!(changes.opens(frame, &mut editor));
+    }
+    assert!(changes.is_empty(), "nobody edited what was only opened");
+    for mutation in done {
+        let dispatched = editor.dispatch(vec![mutation], Origin::Agent, Recording::Silent);
+        assert!(dispatched.is_ok());
+        document.does(&changes.takes(&editor).unwrap());
+        assert_eq!(&document, changes.draft());
+    }
+    document
+}
+
+#[test]
+fn a_frame_nobody_opened_is_moved_with_all_that_stands_in_it() {
+    let document = screens();
+    let (editor, _) = Changes::open_shut(&document, "s").unwrap();
+    let own = |id: &str| editor.document().children(Some(&id.to_owned())).len();
+    assert_eq!([own("one"), own("other")], [0, 0]);
+    let after = after(&[], vec![moved("one", 7.)]);
+    assert_eq!(after.links(), document.links());
+    assert_eq!(after.frame_area("one").unwrap().at, [7., 0.]);
+    assert_eq!(after.nodes["label"], document.nodes["label"]);
+}
+
+#[test]
+fn what_an_opened_frame_holds_goes_where_it_goes() {
+    let remove = |id: &str| Mutation::Remove { id: id.to_owned() };
+    let gone = after(&["one"], vec![remove("one")]);
+    let left: Vec<&String> = gone.nodes.keys().collect();
+    assert_eq!(left, ["other", "row"]);
+    assert_eq!(gone.children("s"), ["other"]);
+    assert_eq!(gone.links().len(), 3);
+    let into = Mutation::Move {
+        ids: vec!["one".to_owned()],
+        parent: Some("other".to_owned()),
+        index: 0,
+    };
+    let within = after(&["one", "other"], vec![into, moved("button", 1.)]);
+    assert_eq!(within.children("other"), ["one", "row"]);
+    assert_eq!(within.children("one"), ["button"]);
+    assert_eq!(within.children("button"), ["label"]);
+}
+
+#[test]
+fn steps_told_one_by_one_come_to_what_the_whole_edit_is() {
+    let before = screens();
+    let done = || {
+        let paid = text("n1", [1., 1.], "Paid", |_| {});
+        let remove = Mutation::Remove {
+            id: "label".to_owned(),
+        };
+        vec![put_down(Some("button"), paid), moved("button", 9.), remove]
+    };
+    let (mut editor, mut changes) = Changes::open(&before, "s").unwrap();
+    changes.stem("t".to_owned());
+    let dispatched = editor.dispatch(done(), Origin::Agent, Recording::Silent);
+    assert!(dispatched.is_ok());
+    let whole = before.laid(&changes.take(&editor).unwrap());
+    let steps = after(&["one"], done());
+    assert_eq!(steps, whole);
+    assert_eq!(before.laid(&before.edit_to(&steps)), whole);
+}
+
+#[test]
+fn an_edit_brings_the_pictures_new_with_it_and_no_other() {
+    let mut pictures = Pictures::new();
+    let page = keep_picture(&mut pictures, "png", b"page");
+    let mut document = canvas([("s", vec![pictured("a", [0., 0., 9., 9.], page.clone())])]);
+    document.pictures = pictures;
+    let mut theirs = document.clone();
+    let replaced = theirs.pictures.get_mut(file::picture_named(&page)).unwrap();
+    replaced.bytes = Arc::from(&b"replaced"[..]);
+    let (mut editor, mut changes) = Changes::open(&document, "s").unwrap();
+    changes.stem("t".to_owned());
+    let mut done = |changes: &mut Changes, mutation| {
+        let dispatched = editor.dispatch(vec![mutation], Origin::Local, Recording::Silent);
+        assert!(dispatched.is_ok());
+        changes.take(&editor).unwrap()
+    };
+    let edit = done(&mut changes, moved("a", 7.));
+    assert_eq!(theirs.laid(&edit).pictures, theirs.pictures);
+    let drawn = changes.keeps_picture("png", b"drawn");
+    let shows = pictured("n1", [0., 20., 9., 9.], drawn.clone());
+    let edit = done(&mut changes, put_down(None, shows));
+    let laid = theirs.laid(&edit);
+    let bytes = |picture| &*laid.picture(picture).unwrap().bytes;
+    assert_eq!([bytes(&page), bytes(&drawn)], [&b"replaced"[..], b"drawn"]);
 }

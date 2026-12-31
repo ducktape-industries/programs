@@ -1,15 +1,16 @@
 //! What was done to a canvas, laid over what others made of it since. An edit has each node it
 //! touched as it was and as it is, and the tree before and after, so what it changed of them is told
 //! by comparing, and only that goes over what stands.
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
-use std::iter::successors;
+use std::iter::{from_fn, successors};
 use std::sync::Arc;
 
 use super::{Document, Links, Node, Pictures, SCENES, Scene, parents};
 use crate::fields::Change;
 
 /// Something as it was and as it is, none where there is none.
-pub(super) type Became<T> = [Option<T>; 2];
+pub type Became<T> = [Option<T>; 2];
 
 #[derive(Clone, Debug, Default)]
 pub struct Edit {
@@ -20,6 +21,19 @@ pub struct Edit {
     pub(super) tree: [Arc<Links>; 2],
     /// Those that came with it.
     pictures: Pictures,
+}
+
+/// The part of an edit that costs only what it touched to tell and to make: each thing as it was and
+/// as it is, with none of the tree but the children that are others.
+#[derive(Debug, Default)]
+pub struct Did {
+    /// The nodes that are others now, or stand in others.
+    pub nodes: BTreeMap<String, Became<Node>>,
+    pub(crate) scenes: BTreeMap<String, Became<Scene>>,
+    /// The children of each node or scene that has others now, or has them in another order.
+    pub links: BTreeMap<String, Became<Vec<String>>>,
+    /// Those that came with it.
+    pub(crate) pictures: Pictures,
 }
 
 /// Each node's parent and the child before it.
@@ -42,11 +56,46 @@ struct Seating<'t, F> {
     stands: F,
 }
 
+impl Did {
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty() && self.scenes.is_empty() && self.links.is_empty()
+    }
+}
+
 impl Edit {
+    /// What was done, with the whole trees it was done between.
+    pub(crate) fn of(did: Did, tree: [Arc<Links>; 2]) -> Edit {
+        Edit {
+            nodes: did.nodes,
+            scenes: did.scenes,
+            tree,
+            pictures: did.pictures,
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         let [was, is] = &self.tree;
         self.nodes.is_empty() && self.scenes.is_empty() && was == is
     }
+}
+
+/// What either map has, side by side: both are gone through once, and nothing is looked up.
+pub(super) fn beside<'m, T>(
+    was: &'m BTreeMap<String, T>,
+    is: &'m BTreeMap<String, T>,
+) -> impl Iterator<Item = (&'m String, [Option<&'m T>; 2])> {
+    let (mut was, mut is) = (was.iter().peekable(), is.iter().peekable());
+    from_fn(move || {
+        let order = match (was.peek(), is.peek()) {
+            (Some((one, _)), Some((other, _))) => one.cmp(other),
+            (_, None) => Ordering::Less,
+            (None, _) => Ordering::Greater,
+        };
+        let was = if order.is_le() { was.next() } else { None };
+        let is = if order.is_ge() { is.next() } else { None };
+        let (id, _) = was.or(is)?;
+        Some((id, [was, is].map(|one| one.map(|(_, one)| one))))
+    })
 }
 
 /// What is not the same in both, or counted among `also`.
@@ -55,12 +104,16 @@ fn between<T: Clone + PartialEq>(
     is: &BTreeMap<String, T>,
     also: &BTreeSet<&str>,
 ) -> BTreeMap<String, Became<T>> {
-    let gone = was.keys().filter(|id| !is.contains_key(*id));
-    let ids = gone.chain(is.keys());
-    let differs = ids.filter(|id| was.get(*id) != is.get(*id) || also.contains(id.as_str()));
+    let differs = beside(was, is).filter(|(id, [was, is])| was != is || also.contains(id.as_str()));
     differs
-        .map(|id| (id.clone(), [was.get(id).cloned(), is.get(id).cloned()]))
+        .map(|(id, became)| (id.clone(), became.map(Option::<&T>::cloned)))
         .collect()
+}
+
+/// Those that stand in a parent now that did not hold them before.
+pub(crate) fn come<'t>(was: &[String], is: &'t [String]) -> impl Iterator<Item = &'t String> {
+    let was: BTreeSet<&String> = was.iter().collect();
+    is.iter().filter(move |id| !was.contains(id))
 }
 
 /// `edit`'s changes made to what stands. What others took out since stays out.
@@ -90,13 +143,12 @@ impl Document {
     /// What takes this one to `after`.
     pub fn edit_to(&self, after: &Document) -> Edit {
         let mut moved = BTreeSet::new();
-        if self.tree != after.tree {
-            let was = parents(&self.tree);
-            let is = parents(&after.tree).into_iter();
-            moved.extend(
-                is.filter(|(id, parent)| was.get(id) != Some(parent))
-                    .map(|(id, _)| id),
-            );
+        if !Arc::ptr_eq(&self.tree, &after.tree) {
+            let differ = beside(&self.tree, &after.tree).filter(|(_, [was, is])| was != is);
+            let children =
+                differ.map(|(_, both)| both.map(|ids| ids.map_or(&[][..], Vec::as_slice)));
+            let come = children.flat_map(|[was, is]| come(was, is));
+            moved.extend(come.map(String::as_str));
         }
         let pictures = after.pictures.iter();
         let pictures = pictures.filter(|(name, _)| !self.pictures.contains_key(*name));
@@ -134,6 +186,23 @@ impl Document {
         laid.nodes.retain(|id, _| seated.contains_key(id.as_str()));
         laid.tree = Arc::new(tree);
         laid
+    }
+
+    /// Has it be what `did` made of it.
+    pub fn does(&mut self, did: &Did) {
+        fn set<T: Clone>(all: &mut BTreeMap<String, T>, became: &BTreeMap<String, Became<T>>) {
+            for (id, [_, is]) in became {
+                match is {
+                    Some(is) => all.insert(id.clone(), is.clone()),
+                    None => all.remove(id),
+                };
+            }
+        }
+        set(&mut self.nodes, &did.nodes);
+        set(&mut self.scenes, &did.scenes);
+        let links = did.links.iter();
+        self.relink(links.map(|(parent, [_, is])| (parent.clone(), is.clone())));
+        self.pictures.extend(did.pictures.clone());
     }
 
     /// Whether `edit` would change nothing more.

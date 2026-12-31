@@ -65,7 +65,7 @@ fn pages_and_pictures_two_added_at_once_are_all_kept() {
     let before = drawn(&["s"], &[]);
     let with = |page: &'static str| {
         let mut with = drawn(&["s", page], &[]);
-        let picture = with.keeps_picture("png", page.as_bytes());
+        let picture = keep_picture(&mut with.pictures, "png", page.as_bytes());
         (with, picture)
     };
     let ((hers, her_picture), (his, his_picture)) = (with("h"), with("i"));

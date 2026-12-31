@@ -54,37 +54,36 @@ pub fn draw(
             )));
         }
     };
-    let seen = Seen::of(was.clone());
+    let was = Seen::of(was);
     let frames = drawing.frames.iter().flatten().map(String::as_str);
     let mut named = frames.chain(drawing.steps.iter().filter_map(Step::node));
-    let scene = named.find_map(|said| seen.scene(&seen.find(said, &[]).ok()?).cloned());
-    let scene = scene.or_else(|| was.scene_ids().first().cloned());
+    let scene = named.find_map(|said| was.scene(&was.find(said, &[]).ok()?).cloned());
+    let scene = scene.or_else(|| was.document.scene_ids().first().cloned());
     let scene =
         scene.ok_or_else(|| invalid(format!("{} has no scene to draw on", drawing.canvas)))?;
     let mut board = Board::open(was.clone(), &scene, stem)?;
     let named = steps::draw(&mut board, drawing, reads)?;
-    worked(&was, board.seen.document, named)
+    worked(&was, &board.seen, named)
 }
 
 /// What a canvas is once an edit is taken back, by what the edit left for that.
 pub fn take_back(canvas: &str, file: &[u8], back: &[u8]) -> Result<Worked, Error> {
     let back = Back::read(back).map_err(|error| wrong_state(error.to_string()))?;
-    let was = read(canvas, file)?;
-    let restored = back.over(&was).map_err(wrong_state)?;
+    let was = Seen::of(read(canvas, file)?);
+    let restored = back.over(&was.document).map_err(wrong_state)?;
     let is = keep_positions(&was, restored)?;
-    worked(&was, is, Vec::new())
+    worked(&was, &is, Vec::new())
 }
 
-fn keep_positions(was: &Document, restored: Restored) -> Result<Document, Error> {
+fn keep_positions(was: &Seen, restored: Restored) -> Result<Seen, Error> {
     let Restored {
         document,
         mut lifted,
     } = restored;
+    let mut after = Seen::of(document);
     if lifted.is_empty() {
-        return Ok(document);
+        return Ok(after);
     }
-    let before = Seen::of(was.clone());
-    let after = Seen::of(document);
     let origin = |seen: &Seen, id: &str| {
         seen.layout(id)
             .and_then(|laid| laid.origin(id))
@@ -100,12 +99,11 @@ fn keep_positions(was: &Document, restored: Restored) -> Result<Document, Error>
         let scene = after
             .scene(&id)
             .ok_or_else(|| wrong_state(format!("{id} has no scene")))?;
-        let at = origin(&before, &id)?;
+        let at = origin(was, &id)?;
         by_scene.entry(scene.clone()).or_default().push((id, at));
     }
-    let mut document = after.document;
     for (scene, children) in by_scene {
-        let mut board = Board::open(document, &scene, "lift")?;
+        let mut board = Board::open(after, &scene, "lift")?;
         for (id, at) in &children {
             board.lift(id, *at)?;
         }
@@ -118,19 +116,21 @@ fn keep_positions(was: &Document, restored: Restored) -> Result<Document, Error>
                 )));
             }
         }
-        document = board.seen.document;
+        after = board.seen;
     }
-    Ok(document)
+    Ok(after)
 }
 
-fn worked(was: &Document, is: Document, named: Vec<String>) -> Result<Worked, Error> {
+fn worked(was: &Seen, is: &Seen, named: Vec<String>) -> Result<Worked, Error> {
     let unwritten =
         |error: std::io::Error| wrong_state(format!("the canvas stays as it is: {error}"));
-    let told = told::changed(was, &is, &named);
-    let back = Back::of(was, &is).write().map_err(unwritten)?;
-    let file = (*was != is).then(|| is.write().map_err(unwritten));
+    let (before, after) = (&was.document, &is.document);
+    let edit = before.edit_to(after);
+    let told = told::changed(was, is, &edit, &named);
+    let back = Back::of(before, edit).write().map_err(unwritten)?;
+    let file = (before != after).then(|| after.write().map_err(unwritten));
     let file = file.transpose()?;
-    let nodes = named.into_iter().filter(|id| is.nodes.contains_key(id));
+    let nodes = named.into_iter().filter(|id| after.nodes.contains_key(id));
     Ok(Worked {
         file,
         nodes: nodes.collect(),

@@ -5,7 +5,7 @@ use ::program::{
     AccountNumber, Awaiting, BlobId, Ctx, Error, ExecCtx, MockChain, MockHost, Origin, Program,
     QueryCtx, Scheme, code,
 };
-use canvas_document::document::Document;
+use canvas_document::document::{Did, Document};
 use canvas_document::testing::{canvas, container, rectangle, solid};
 use files::paths::Root;
 use grida::cg::stroke_width::StrokeWidth;
@@ -308,28 +308,37 @@ fn the_parent_walk_reaches_the_top_and_ends_even_in_a_loop() {
 #[test]
 fn moving_a_child_alone_forgets_the_layout_of_both_parents() {
     let first = a_screen("one");
-    let other = Step::Frame {
-        name: "other".into(),
+    let screen = |name: &str| Step::Frame {
+        name: name.into(),
         width: 500,
         height: 800,
         dark: None,
     };
-    let file = drawn(None, [first, vec![other]].concat(), "a")
-        .file
-        .unwrap();
+    let screens = vec![screen("other"), screen("apart")];
+    let file = drawn(None, [first, screens].concat(), "a").file.unwrap();
     let before = seen(&file);
     let id = |name| before.find(name, &[]).unwrap();
     let (one, other, card) = (id("one"), id("other"), id("card"));
     let old = before.layout(&one).unwrap();
     let next = before.layout(&other).unwrap();
-    let mut doc = before.document.clone();
-    let mut left = before.children(&one).to_vec();
+    let apart = before.layout(&id("apart")).unwrap();
+    let stood = before.children(&one).to_vec();
+    let mut left = stood.clone();
     left.retain(|child| child != &card);
-    doc.relink([(one.clone(), Some(left)), (other.clone(), Some(vec![card]))]);
-    let edit = before.document.edit_to(&doc);
-    let after = before.with(doc, &edit);
+    let mut did = Did::default();
+    did.links.insert(one.clone(), [Some(stood), Some(left)]);
+    did.links
+        .insert(other.clone(), [None, Some(vec![card.clone()])]);
+    let mut after = before.clone();
+    after.does(&did);
+    assert_eq!(after.parent(&card), Some(&other));
     assert!(!std::rc::Rc::ptr_eq(&old, &after.layout(&one).unwrap()));
     assert!(!std::rc::Rc::ptr_eq(&next, &after.layout(&other).unwrap()));
+    let still = after.layout(&id("apart")).unwrap();
+    assert!(
+        std::rc::Rc::ptr_eq(&apart, &still),
+        "one nothing was done to is laid out once"
+    );
 }
 
 fn words(file: &[u8], node: &str) -> String {
@@ -1186,6 +1195,19 @@ fn a_draw_lands_in_files_and_is_taken_back_from_there() {
     let same = answered(&chain, &Op::Draw(drawing(vec![same]))).unwrap();
     assert_eq!(same.edit, None);
     assert_eq!(kept(&chain), is, "what says the same writes nothing");
+}
+
+#[test]
+fn a_draw_that_costs_more_than_one_read_may_says_what_to_do_instead() {
+    let chain = chain();
+    let draw = Op::Draw(drawing(a_screen("till")));
+    chain.submit(signed(ADA), AGENT, &draw).unwrap();
+    let (asked, _) = chain.reads().pop().unwrap();
+    let stopped = Error::new(code::TRAP, "the run spent its fuel");
+    chain.refuse_read(asked, stopped).unwrap();
+    let refused = answer(&chain, AGENT).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+    assert!(refused.message.contains("ask for fewer"), "{refused:?}");
 }
 
 #[test]

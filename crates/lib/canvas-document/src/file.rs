@@ -17,13 +17,13 @@ use grida::io::io_grida_fbs::{SCHEMA_VERSION, encode_multi};
 use grida::io::io_grida_file::{Format, detect};
 use grida::math2::vector2::Axis;
 use grida::node::scene_graph::SceneGraph;
-use grida::node::schema::{Node as Record, NodeId};
+use grida::node::schema::{Node as Record, NodeId, Scene as GridaScene};
 use grida::runtime::invalidation::lens;
 use serde::Serialize;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
-use crate::document::{Document, Picture, Pictures, SCENES, Scene};
+use crate::document::{Document, Node, Picture, Pictures, SCENES, Scene};
 use crate::read;
 
 const DOCUMENT: &str = "document.grida";
@@ -63,33 +63,15 @@ struct Entry<'m> {
     bytes: usize,
 }
 
-impl Document {
-    /// Has some of its nodes be as a file gives them back: Grida's writer says of a node what
-    /// whoever made it had left to the reader, so the same node would come back as another.
-    pub(crate) fn settles(&mut self, ids: &[String]) {
-        if ids.is_empty() {
-            return;
-        }
-        let scene = self.free_id("settled".to_owned());
-        let nodes = ids
-            .iter()
-            .filter_map(|id| Some((id.clone(), self.nodes.get(id)?.clone())));
-        let mut alone = Document {
-            nodes: nodes.collect(),
-            scenes: BTreeMap::from([(scene.to_owned(), Scene::default())]),
-            ..Document::default()
-        };
-        let stand = alone.nodes.keys().cloned().collect();
-        alone.relink([
-            (SCENES.to_owned(), Some(vec![scene.to_owned()])),
-            (scene.to_owned(), Some(stand)),
-        ]);
-        let canvas = alone.canvas().ok();
-        let read = canvas.and_then(|canvas| Document::read(&canvas, &alone).ok());
-        self.nodes
-            .extend(read.into_iter().flat_map(|read| read.nodes));
-    }
+/// A scene for Grida's writer: its id, what is in it, and the id and the place of each node.
+type Written<'s> = (
+    &'s str,
+    &'s GridaScene,
+    &'s HashMap<NodeId, String>,
+    &'s HashMap<NodeId, String>,
+);
 
+impl Document {
     /// The file that holds it, and none where its own file has more than this knows of.
     pub fn write(&self) -> io::Result<Vec<u8>> {
         if self.unknown > 0 {
@@ -116,7 +98,10 @@ impl Document {
         };
         let mut file = ZipWriter::new(Cursor::new(Vec::new()));
         let undated = SimpleFileOptions::default().last_modified_time(DateTime::default());
-        let packed = undated.compression_method(CompressionMethod::Deflated);
+        // The lightest there is: the usual one takes as long as all else a draw does together, for a
+        // file a quarter smaller.
+        let packed =
+            (undated.compression_method(CompressionMethod::Deflated)).compression_level(Some(1));
         let as_it_is = undated.compression_method(CompressionMethod::Stored);
         file.start_file(MANIFEST, packed)?;
         serde_json::to_writer(&mut file, &manifest)?;
@@ -137,20 +122,24 @@ impl Document {
             Some((id.as_str(), read, places))
         });
         let scenes: Vec<_> = scenes.collect();
-        let written: Vec<_> = (scenes.iter())
+        let scenes: Vec<_> = (scenes.iter())
             .map(|(id, read, places)| (*id, &read.scene, &read.ids, places))
             .collect();
-        self.labelled(encode_multi(&written))
-            .map_err(io::Error::other)
+        self.labelled(&scenes).map_err(io::Error::other)
     }
 
-    /// `canvas` with what Grida's writer leaves out of it. A FlatBuffers table is found by how far
-    /// behind its reader it lies, so what is new stands at the end, and what each node says of
-    /// itself is read from there.
-    fn labelled(&self, mut canvas: Vec<u8>) -> Result<Vec<u8>, Unread> {
+    /// `scenes` as Grida's writer writes them, with what it leaves out. A FlatBuffers table is found
+    /// by how far behind its reader it lies, so what is new stands at the end, and what each node says
+    /// of itself is read from there.
+    fn labelled(&self, scenes: &[Written<'_>]) -> Result<Vec<u8>, Unread> {
+        let mut canvas = encode_multi(scenes);
+        // SAFETY: Grida's writer finished these bytes just now. To check them as those of a file, which
+        // anybody may have written, costs half of what it took to write them.
+        let written = unsafe { fbs::root_as_grida_file_unchecked(&canvas) };
+        let slots = written.document().and_then(|document| document.nodes());
         let mut new = FlatBufferBuilder::new();
         let mut moved = Vec::new();
-        for slot in slots(&canvas)? {
+        for slot in slots.into_iter().flatten() {
             let Some((of, head)) = head(&slot) else {
                 continue;
             };
@@ -210,8 +199,32 @@ impl Document {
     }
 }
 
-/// The nodes of a document, each as its bytes have it, once it is sure that they are a document:
-/// anybody writes the file, and Grida's reader takes it at its word.
+/// Nodes as a file gives them back: Grida's writer says of a node what whoever made it had left to
+/// the reader, so the same node would come back as another.
+pub(crate) fn settled(nodes: BTreeMap<String, Node>) -> BTreeMap<String, Node> {
+    if nodes.is_empty() {
+        return nodes;
+    }
+    let mut alone = Document {
+        nodes,
+        ..Document::default()
+    };
+    let scene = alone.free_id("settled".to_owned());
+    let stand = alone.nodes.keys().cloned().collect();
+    alone.scenes.insert(scene.clone(), Scene::default());
+    alone.relink([
+        (SCENES.to_owned(), Some(vec![scene.clone()])),
+        (scene, Some(stand)),
+    ]);
+    let canvas = alone.canvas().ok();
+    let read = canvas.and_then(|canvas| Document::read(&canvas, &alone).ok());
+    let mut nodes = alone.nodes;
+    nodes.extend(read.into_iter().flat_map(|read| read.nodes));
+    nodes
+}
+
+/// A document as its bytes have it, once it is sure that they are one: anybody writes the file, and
+/// Grida's reader takes it at its word.
 fn checked(canvas: &[u8]) -> Result<fbs::CanvasDocument<'_>, Unread> {
     let sure = VerifierOptions {
         max_tables: usize::MAX,
@@ -219,10 +232,6 @@ fn checked(canvas: &[u8]) -> Result<fbs::CanvasDocument<'_>, Unread> {
     };
     let file = fbs::root_as_grida_file_with_opts(&sure, canvas).map_err(unread)?;
     file.document().ok_or_else(|| unread("it has no document"))
-}
-
-fn slots(canvas: &[u8]) -> Result<Vec<fbs::NodeSlot<'_>>, Unread> {
-    Ok(checked(canvas)?.nodes().into_iter().flatten().collect())
 }
 
 /// A node's own table and what it says of itself, where Grida's reader knows its kind.
@@ -235,10 +244,8 @@ fn head<'c>(slot: &fbs::NodeSlot<'c>) -> Option<(Table<'c>, fbs::SystemNodeTrait
 /// Where in the bytes the kind of the node `id` is said.
 #[cfg(any(test, feature = "testing"))]
 pub(crate) fn kind_of(canvas: &[u8], id: &str) -> Option<usize> {
-    let slots = slots(canvas).ok()?;
-    let is_it =
-        |slot: &&fbs::NodeSlot<'_>| head(slot).is_some_and(|(_, head)| head.id().id() == id);
-    let slot = slots.iter().find(is_it)?;
+    let mut slots = checked(canvas).ok()?.nodes()?.iter();
+    let slot = slots.find(|slot| head(slot).is_some_and(|(_, head)| head.id().id() == id))?;
     Some(field(&slot._tab, fbs::NodeSlot::VT_NODE_TYPE))
 }
 

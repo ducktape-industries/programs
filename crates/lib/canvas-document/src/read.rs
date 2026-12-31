@@ -15,14 +15,23 @@ pub struct Read {
 /// One frame alone.
 pub fn frame(document: &Document, frame: &str) -> Option<Read> {
     let roots = document.nodes.contains_key(frame).then_some(frame)?;
-    Some(Read::of(document, "", None, [roots]))
+    Some(Read::of(document, "", None, [roots], true))
 }
 
 /// All that stands in one of the document's scenes.
 pub fn scene(document: &Document, scene: &str) -> Option<Read> {
+    stands_in(document, scene, true)
+}
+
+/// The frames of a scene without what stands in them.
+pub fn frames(document: &Document, scene: &str) -> Option<Read> {
+    stands_in(document, scene, false)
+}
+
+fn stands_in(document: &Document, scene: &str, is_deep: bool) -> Option<Read> {
     let crate::document::Scene { name, ground, .. } = document.scenes.get(scene)?;
     let roots = document.children(scene).iter().map(String::as_str);
-    Some(Read::of(document, name, *ground, roots))
+    Some(Read::of(document, name, *ground, roots, is_deep))
 }
 
 impl Read {
@@ -33,6 +42,7 @@ impl Read {
         name: &str,
         ground: Option<grida::cg::CGColor>,
         roots: impl IntoIterator<Item = &'d str>,
+        is_deep: bool,
     ) -> Read {
         let mut graph = SceneGraph::new();
         let mut ids = HashMap::new();
@@ -49,6 +59,7 @@ impl Read {
             }
             ids.insert(made, id.to_owned());
             let children = document.children(id).iter().rev();
+            let children = children.filter(|_| is_deep);
             unread.extend(children.map(|child| (child.as_str(), Parent::NodeId(made))));
         }
         let scene = schema::Scene {

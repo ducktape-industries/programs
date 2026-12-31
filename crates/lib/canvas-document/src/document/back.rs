@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use borsh::{BorshDeserialize, BorshSerialize};
 
-use super::laid::{Became, in_order};
+use super::laid::{Became, Edit, beside, in_order};
 use super::{Document, Links, Node, Pictures, SCENES, Scene, parents};
 use crate::fields::{self, Change};
 use crate::file;
@@ -36,8 +36,8 @@ struct Filed {
 }
 
 impl Back {
-    pub fn of(before: &Document, after: &Document) -> Back {
-        let edit = before.edit_to(after);
+    /// What takes back `edit`, which was made on `before`.
+    pub fn of(before: &Document, edit: Edit) -> Back {
         let were = edit.nodes.values().filter_map(|[was, _]| was.as_ref());
         let named: BTreeSet<&str> = were.flat_map(|node| file::named(&node.record)).collect();
         let pictures = before.pictures.iter();
@@ -108,18 +108,20 @@ impl Back {
 
     /// Both trees without the parents that hold the same, and nothing the edit touched.
     fn touched(&self) -> [Links; 2] {
-        let [was, is] = &self.tree;
-        let holds = |parent: &String, children: &Vec<String>| {
-            was.get(parent) != is.get(parent)
-                || children.iter().any(|child| self.nodes.contains_key(child))
+        let holds_touched = |children: &&Vec<String>| {
+            let mut children = children.iter();
+            children.any(|child| self.nodes.contains_key(child))
         };
-        [was, is].map(|tree| {
-            let held = tree
-                .iter()
-                .filter(|(parent, children)| holds(parent, children));
-            held.map(|(parent, children)| (parent.clone(), children.clone()))
-                .collect()
-        })
+        let [was, is] = &self.tree;
+        let mut touched = [Links::new(), Links::new()];
+        for (parent, both) in beside(was, is) {
+            let is_another = both[0] != both[1];
+            for (tree, children) in touched.iter_mut().zip(both) {
+                let children = children.filter(|children| is_another || holds_touched(children));
+                tree.extend(children.map(|children| (parent.clone(), children.clone())));
+            }
+        }
+        touched
     }
 
     /// What the edit put somewhere, and somebody put elsewhere since.

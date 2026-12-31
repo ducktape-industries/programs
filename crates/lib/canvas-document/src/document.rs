@@ -18,7 +18,8 @@ use crate::fields::{Change, Fields};
 use crate::{Area, fields, file};
 
 pub use back::{Back, Restored};
-pub use laid::Edit;
+pub(crate) use laid::come;
+pub use laid::{Did, Edit};
 
 /// Each node's children by id in the order they are drawn, none for one that has none, and the
 /// scenes under `SCENES`.
@@ -196,25 +197,6 @@ impl Document {
         }
     }
 
-    /// Keeps a picture, and answers what a paint calls it.
-    pub fn keeps_picture(&mut self, ext: &str, bytes: &[u8]) -> ResourceRef {
-        let mut name = format!("{:016x}", seahash::hash(bytes));
-        while self
-            .pictures
-            .get(&name)
-            .is_some_and(|kept| &*kept.bytes != bytes)
-        {
-            name.push('_');
-        }
-        let picture = || Picture {
-            ext: ext.to_owned(),
-            bytes: Arc::from(bytes),
-        };
-        let called = file::picture_called(&name);
-        self.pictures.entry(name).or_insert_with(picture);
-        called
-    }
-
     /// The picture of its own that a paint calls `image`.
     pub fn picture(&self, image: &ResourceRef) -> Option<&Picture> {
         self.pictures.get(file::picture_named(image))
@@ -297,13 +279,16 @@ impl Document {
                 size: [size.width, size.height],
             })
         };
-        let (position, sides) = match &self.nodes.get(id)?.record {
-            Record::Container(node) => (&node.position, &node.layout_dimensions),
-            Record::Tray(node) => (&node.position, &node.layout_dimensions),
+        let (position, sides, turned) = match &self.nodes.get(id)?.record {
+            Record::Container(node) => (&node.position, &node.layout_dimensions, node.rotation),
+            Record::Tray(node) => (&node.position, &node.layout_dimensions, node.rotation),
             Record::Rectangle(node) => return stands(&node.transform, &node.size),
             Record::Ellipse(node) => return stands(&node.transform, &node.size),
             _ => return None,
         };
+        if turned != 0. {
+            return None;
+        }
         let at = [position.x()?, position.y()?];
         let size = [sides.layout_target_width?, sides.layout_target_height?];
         Some(Area { at, size })
@@ -314,6 +299,21 @@ impl Document {
         let ratio = width / height;
         (ratio.is_finite() & (ratio > 0.)).then_some(ratio)
     }
+}
+
+/// Puts a picture among `pictures`, and answers what a paint calls it.
+pub fn keep_picture(pictures: &mut Pictures, ext: &str, bytes: &[u8]) -> ResourceRef {
+    let mut name = format!("{:016x}", seahash::hash(bytes));
+    while (pictures.get(&name)).is_some_and(|kept| &*kept.bytes != bytes) {
+        name.push('_');
+    }
+    let picture = || Picture {
+        ext: ext.to_owned(),
+        bytes: Arc::from(bytes),
+    };
+    let called = file::picture_called(&name);
+    pictures.entry(name).or_insert_with(picture);
+    called
 }
 
 /// What each node stands in, a scene in `SCENES`.

@@ -127,8 +127,8 @@ pub enum ButtonKind {
 
 /// How a box or a text looks. A colour is one of the app's by its name (background, surface,
 /// surface_raised, border, border_strong, foreground, muted, faint, primary, primary_foreground,
-/// success, warning, danger, highlight and their _soft), light or dark as the ground under it is, or
-/// #rrggbb. `none` is no colour.
+/// success, warning, danger, agent, which is its blue, and the _soft of these four), light or dark as
+/// the ground under it is, or #rrggbb. `none` is no colour.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Look {
     /// The ground of a box, the letters of a text, the lines of an icon, the inside of a shape.

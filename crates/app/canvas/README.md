@@ -126,6 +126,16 @@ The op looks up the requested path again, not a path given by the answer. It com
 
 A step that can't be done refuses the whole draw, naming the step, and nothing is written.
 
+## What a draw costs
+
+`Work` may spend what the network lets one query spend, and that decides on how large a canvas an agent can draw. Reading the file and writing it go through every node. Nothing between them does, however many steps there are: a step that copied or compared the whole document would cost as much as reading it, once for each step.
+
+- The editor has each screen without what stands in it until a step names something there (`Changes::open_shut`, `Board::find`). A screen that is only moved never needs it.
+- What a step did is told as the nodes and lists of children it touched (`Did`), and made in place in the document and in `Seen`, which lays out again only the screens touched.
+- Where a screen stands and how large it is, its record says, so no other screen is laid out to put a new one beside it.
+
+A network founded now gives a query 2,000 million of fuel. That carries a draw to a canvas of about ten thousand nodes, and `look`, which only reads, to about thirty thousand (measured on duckpond's own canvases, 31 December 2026). Forty steps cost little more than one. A draw past that is refused, with what to do instead.
+
 ## Who may draw
 
 files lets a program write what its own account may, so canvas asks for whoever drew: the nearest path on the way up that is guarded has to let them write, and where none is guarded anyone may. On a network where a program fills the access role, its list for the path has to let them as well. files then judges canvas itself, so a guarded folder needs both on its list. A canvas that a draw begins is canvas's own in files, since its account committed it. In somebody's home, or in a folder that is guarded, the folder's owner has it all the same.

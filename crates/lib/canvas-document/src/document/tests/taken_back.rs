@@ -33,8 +33,8 @@ fn with(document: &Document, sets: impl IntoIterator<Item = Stands>, under: &[&s
     with
 }
 
-fn taken_back(edit: [&Document; 2], now: &Document) -> Document {
-    let kept = Back::of(edit[0], edit[1]).write().unwrap();
+fn taken_back([before, after]: [&Document; 2], now: &Document) -> Document {
+    let kept = Back::of(before, before.edit_to(after)).write().unwrap();
     let restored = Back::read(&kept).unwrap().over(now).unwrap();
     assert!(restored.lifted.is_empty());
     restored.document
@@ -53,7 +53,7 @@ fn an_edit_nobody_went_on_with_leaves_nothing_behind() {
 #[test]
 fn a_picture_the_canvas_let_go_of_since_comes_back_with_what_it_filled() {
     let mut before = canvas([("s", vec![high(100.)])]);
-    let picture = before.keeps_picture("png", b"a picture");
+    let picture = keep_picture(&mut before.pictures, "png", b"a picture");
     let shown = crate::testing::pictured("a", [0., 0., 10., 10.], picture.clone());
     let before = with(&before, [shown], &["a"]);
     let after = with(&before, [], &[]);
@@ -168,7 +168,11 @@ fn an_old_parent_that_is_now_inside_the_child_does_not_make_a_loop() {
         ("s".into(), Some(vec!["b".into(), "c".into()])),
         ("item".into(), Some(vec!["a".into()])),
     ]);
-    assert!(Back::of(&first, &mine).over(&theirs).is_err());
+    assert!(
+        Back::of(&first, first.edit_to(&mine))
+            .over(&theirs)
+            .is_err()
+    );
 }
 
 #[test]

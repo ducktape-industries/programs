@@ -2,10 +2,10 @@
 //! once Grida has laid its frame out. What is told of a canvas is told from here.
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
-use std::ptr;
 use std::rc::Rc;
 
-use canvas_document::document::{Document, Edit, SCENES};
+use canvas_document::Area;
+use canvas_document::document::{Did, Document, SCENES};
 use canvas_document::layout::Layout;
 use canvas_document::read;
 use grida::cg::types::TextAlign;
@@ -15,11 +15,19 @@ use program::{Error, invalid, not_found};
 use crate::edges::Edges;
 use crate::{lines, parts};
 
+#[derive(Clone)]
 pub struct Seen {
     pub document: Document,
     /// What each node stands in.
     up: Rc<HashMap<String, String>>,
-    laid: RefCell<HashMap<String, Option<Rc<Layout>>>>,
+    laid: RefCell<HashMap<String, Option<Rc<Laid>>>>,
+}
+
+/// A frame laid out, and how far the words of its texts go: they are measured once, however many
+/// others each is compared with.
+struct Laid {
+    layout: Rc<Layout>,
+    ink: RefCell<HashMap<String, Option<Edges>>>,
 }
 
 /// The words of a text as they stand.
@@ -40,39 +48,42 @@ impl Seen {
     pub fn of(document: Document) -> Seen {
         let held = document.links().iter();
         let held = held.filter(|(parent, _)| *parent != SCENES);
-        let up = held.flat_map(|(parent, ids)| ids.iter().map(|id| (id.clone(), parent.clone())));
+        let held = held.flat_map(|(parent, ids)| ids.iter().map(|id| (id.clone(), parent.clone())));
+        let mut up = HashMap::with_capacity(document.nodes.len());
+        up.extend(held);
         Seen {
-            up: Rc::new(up.collect()),
+            up: Rc::new(up),
             document,
             laid: RefCell::default(),
         }
     }
 
-    /// The same canvas once `edit` made it `document`: a frame nothing of was changed stands as it
-    /// did.
-    pub fn with(&self, document: Document, edit: &Edit) -> Seen {
-        let is_one_tree = ptr::eq(self.document.links(), document.links());
-        let seen = match is_one_tree {
-            true => Seen {
-                up: Rc::clone(&self.up),
-                document,
-                laid: RefCell::default(),
-            },
-            false => Seen::of(document),
+    /// Has the canvas be what `did` made of it. A frame nothing of was changed stands as it did.
+    pub fn does(&mut self, did: &Did) {
+        let touched = || did.nodes.keys().chain(did.links.keys());
+        let mut changed: BTreeSet<String> = touched().map(|id| self.root(id)).collect();
+        self.document.does(did);
+        let links = did.links.iter().filter(|(parent, _)| *parent != SCENES);
+        let up = match did.links.is_empty() {
+            true => None,
+            false => Some(Rc::make_mut(&mut self.up)),
         };
-        let parents = self.document.links().keys();
-        let parents = parents.chain(seen.document.links().keys());
-        let parents = parents.filter(|id| !is_one_tree && *id != SCENES);
-        let reordered = parents.filter(|id| self.children(id) != seen.children(id));
-        let changed: BTreeSet<String> = (edit.nodes.keys())
-            .chain(reordered)
-            .flat_map(|id| [self.root(id), seen.root(id)])
-            .collect();
-        let laid = self.laid.borrow();
-        let still = laid.iter().filter(|(root, _)| !changed.contains(*root));
-        let still = still.map(|(root, laid)| (root.clone(), laid.clone()));
-        seen.laid.borrow_mut().extend(still);
-        seen
+        if let Some(up) = up {
+            for (parent, [was, _]) in links.clone() {
+                for id in was.iter().flatten() {
+                    if up.get(id) == Some(parent) {
+                        up.remove(id);
+                    }
+                }
+            }
+            for (parent, [_, is]) in links {
+                up.extend(is.iter().flatten().map(|id| (id.clone(), parent.clone())));
+            }
+        }
+        changed.extend(touched().map(|id| self.root(id)));
+        self.laid
+            .get_mut()
+            .retain(|root, _| !changed.contains(root));
     }
 
     pub fn has(&self, id: &str) -> bool {
@@ -141,11 +152,20 @@ impl Seen {
 
     /// The frame a node stands in, laid out.
     pub fn layout(&self, id: &str) -> Option<Rc<Layout>> {
+        Some(Rc::clone(&self.laid(id)?.layout))
+    }
+
+    fn laid(&self, id: &str) -> Option<Rc<Laid>> {
         let root = self.root(id);
         let laid = self.laid.borrow().get(&root).cloned();
         laid.unwrap_or_else(|| {
             let read = read::frame(&self.document, &root);
-            let laid = read.and_then(Layout::of).map(Rc::new);
+            let laid = read.and_then(Layout::of).map(|layout| {
+                Rc::new(Laid {
+                    layout: Rc::new(layout),
+                    ink: RefCell::default(),
+                })
+            });
             self.laid.borrow_mut().insert(root, laid.clone());
             laid
         })
@@ -212,21 +232,43 @@ impl Seen {
             .all(|id| self.node(id).is_some_and(NodeTrait::active))
     }
 
-    /// The box a node takes up on the canvas.
+    /// The box a node takes up on the canvas. What stands on the canvas itself most often says it in
+    /// its record, and no screen is laid out only to be listed, or to have another put beside it.
     pub fn edges(&self, id: &str) -> Option<Edges> {
-        Some(self.layout(id)?.bounds(id)?.into())
+        let stands_by_itself = self.has(id) && self.parent(id).is_none();
+        let area = self.document.frame_area(id).filter(|_| stands_by_itself);
+        match area {
+            Some(Area { at, size }) => Some(Edges {
+                left: at[0],
+                top: at[1],
+                right: at[0] + size[0],
+                bottom: at[1] + size[1],
+            }),
+            None => Some(self.layout(id)?.bounds(id)?.into()),
+        }
     }
 
     /// The same, of a text as far as its words go.
     pub fn ink(&self, id: &str) -> Option<Edges> {
-        let edges = self.edges(id)?;
-        let Some(words) = self.words(id) else {
+        let is_a_text = matches!(self.node(id)?, Node::TextSpan(_) | Node::AttributedText(_));
+        if !is_a_text {
+            return self.edges(id);
+        }
+        let laid = self.laid(id)?;
+        let known = laid.ink.borrow().get(id).copied();
+        known.unwrap_or_else(|| {
+            let ink = self.measured(id, &laid.layout);
+            laid.ink.borrow_mut().insert(id.to_owned(), ink);
+            ink
+        })
+    }
+
+    fn measured(&self, id: &str, layout: &Layout) -> Option<Edges> {
+        let edges: Edges = layout.bounds(id)?.into();
+        let is_turned = layout.origin(id).is_none();
+        let Some(words) = self.words(id).filter(|_| !is_turned) else {
             return Some(edges);
         };
-        let is_turned = self.layout(id)?.origin(id).is_none();
-        if is_turned {
-            return Some(edges);
-        }
         let spare = edges.wide() - words.long;
         let (left, right) = match words.align {
             TextAlign::Left | TextAlign::Justify => (0., spare),
@@ -296,12 +338,13 @@ impl Seen {
     }
 
     pub fn named(&self, name: &str, within: &[String]) -> Vec<String> {
-        let within = match within {
-            [] => self.document.scene_ids(),
-            within => within,
-        };
-        let all = within.iter().flat_map(|id| self.whole(id));
-        all.filter(|id| self.has(id) && self.document.name(id).as_deref() == Some(name))
+        let is_within = |id: &str| within.is_empty() || within.iter().any(|of| self.is_in(id, of));
+        let nodes = self.document.nodes.iter();
+        let named = nodes.filter(|(_, node)| node.name.as_deref() == Some(name));
+        let named = named.map(|(id, _)| id);
+        named
+            .filter(|id| self.has(id) && is_within(id))
+            .cloned()
             .collect()
     }
 
