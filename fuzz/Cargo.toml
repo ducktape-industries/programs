@@ -2,8 +2,8 @@
 # every program's committed interface, gitcore's pack and upload-request
 # readers, and one view-wire frame. Each must answer Err for bytes it can't
 # read, never panic, hang or allocate what the bytes only claim.
-# vendored.toml builds every target on the pinned toolchain and reads each its corpus on every push
-# to main (`tools/fuzz-corpus.sh`), so a target or a seed that goes stale fails there; hunting for new
+# vendored.toml builds every target on the pinned toolchain and reads each its corpus when programs are
+# published (`tools/fuzz-corpus.sh`), so a target or a seed that goes stale fails there; hunting for new
 # inputs is a run of your own:
 # `cargo +nightly fuzz run <target> <dir> fuzz/corpus/<target>` from the tree
 # root: libFuzzer writes what it finds to the first dir, so the seeds stay as

@@ -291,21 +291,23 @@ rots unrun:
 |---|---|---|
 | `lint` | each head of a change, whose word stands for its squash, a push to main, and the merge line where that head has none | rustfmt, the license every crate states (`tools/check-licenses.py`), a name of its own for every binary and example (`tools/check-target-names.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), the same languages in every pack and none named in view or program code (`tools/check-sentences.py`), no program, view or guide that writes itself where people get Ducktape (`tools/check-publisher.py`), what tells whether a crate is made of the same in two checkouts (`tools/made-of-test.py`), no test that names a hosted network's node, the `Cargo.lock` of `examples` and `fuzz` up to date, and clippy over every crate, as its tests build it and as it ships, and over the examples; and one view (`example-view`) compiled for wasm32, with the crates every view stands on |
 | `gates` | the merge line, once on each change's squash | every crate's tests, each test program as soon as it is built, eight at once, until one fails, but for one that passed before with all it looks at as it is now (the rust toolchain's `beside`, core's `ops/README.md`), every program's interface as committed and view-wire's samples among them, one for each variant and method and each read as the commit it stands on wrote it |
-| `vendored` | a push to main, one run at a time, then the newest that waited | the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`) |
-| `reproducible` | a push to main, one run at a time, then the newest that waited | every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`), then every artifact built a second time to the same bytes (`make wasm-reproducible`) |
-| `guide` | a push to main, one run at a time, then the newest that waited | the commands of programs' guide, "Build an app of your own", in an empty folder (`make guide-check`) |
+| `vendored` | a publish to other networks (a `stable` dispatch), one run at a time, then the newest that waited | the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`) |
+| `reproducible` | a publish to other networks (a `stable` dispatch), one run at a time, then the newest that waited | every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`), then every artifact built a second time to the same bytes (`make wasm-reproducible`) |
+| `guide` | a publish to other networks (a `stable` dispatch), one run at a time, then the newest that waited | the commands of programs' guide, "Build an app of your own", in an empty folder (`make guide-check`) |
 | `known-holes` | a new entry in the list of holes in Rust's libraries that Feeds follows (`announced`), and a push to main, one run at a time, then the newest that waited | whether a library locked here has a known hole or was withdrawn, but for what `deny.toml` carries with its reason (tools `known-holes.py`) |
 
 A new check goes in one of them. One that takes seconds is a script `tools/check-<what>.py`, or `tools/<what>-test.py`
 for a tool's own test: `lint` runs each the tree holds beside clippy, and names none, since forge reads the workflow as the
 change and main merge and a branch opened earlier lacks a new script. It is no job of its own: a job asks for a place, and a check of seconds that asks for one waits behind builds of
 twenty minutes. One that builds what another job builds already is a step of that job. A new job's `runs-on` is `["check"]`: all it leaves is pass or fail, so every
-build computer takes it, one with faulty memory included. A job a push to main starts, as those of `vendored`
-and `guide`, asks for `["after-landing"]` in its place: no merge waits for it, while every change in line
-waits for the `merge` machines below, so it goes to the others. `reproducible` alone asks for `["whole-build"]`: it builds
+build computer takes it, one with faulty memory included. A job no merge waits for, as those of `vendored`
+and `guide`, asks for `["after-landing"]` in its place: every change in line waits for the `merge`
+machines below, so it goes to the others. `reproducible` alone asks for `["whole-build"]`: it builds
 everything twice, over four hours of processor time, which not every one of those machines ends within the hour beside other
-builds. Its file says `awaited` only where somebody waits on what
-it makes, as a release: without that it takes a place no such run wants, by night on a full day. `known-holes` keeps
+builds. `vendored`, `guide` and `reproducible` start by a `stable` dispatch, which
+tools `publish-stable.py` sends once it has published: no merge needs their answer and a landing seldom
+changes it, while on every push they held places all day. A dispatch's checks take a free place before
+those of a push, and a red one is told in the room their files' `notify` names. `known-holes` keeps
 `["check"]`: it takes a minute or two, and a hole that is new waits behind no build. `lint` keeps `["check"]` on a push too: it is
 the job a change's heads run, and the build that run keeps is the one the next heads start from. A job whose output ships or is committed asks for
 `["pods"]` instead, and that computer never takes it. A job the merge line runs for minutes asks for
@@ -313,7 +315,7 @@ the job a change's heads run, and the build that run keeps is the one the next h
 slowest job, and compute hands a run to the machine with the most places free, however fast that machine is. So a
 build is such a job only where landings do break what it alone would show. Every other follows a push to main,
 where one run answers for all that landed since the last, and its red is told in the landed change's
-conversation. A network that hosts this repository rules the label `check` on the terms of the compute slots that take its
+conversation, or waits for a publish where no landing needs its answer. A network that hosts this repository rules the label `check` on the terms of the compute slots that take its
 checks (halo `terms`), `merge` on the slots of its fastest machines alone, and `after-landing` on slots that
 carry no `merge`, and `whole-build` on those of them whose machine has the processors to end over four hours of
 processor time within the hour beside its other runs; a job whose label no slot carries waits in compute's queue. The two stay apart because a machine

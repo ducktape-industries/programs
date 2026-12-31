@@ -121,10 +121,11 @@ know of it decides the road it takes.
   head still runs it waits for that, ahead of the lints of changes nobody merges yet. So ask to merge as soon as
   the head is approved. Both are required statuses. That squash is the commit `main` then holds, so a commit of
   `main` has passed the tests. What it has not passed yet is a lint that only the merge breaks and the wasm
-  build of everything but that one view: a push to `main` runs `lint.toml`, `reproducible.toml` (every program and view built and packed as
-  the founding does, with the fast profile), `guide.toml`, `vendored.toml` and `known-holes.toml` (the libraries
-  we lock, which a new entry in the advisory list starts too), one run of each at a time, which
-  goes on to its end even when a newer push lands. Release bytes are built once where they ship, by a deploy's
+  build of everything but that one view: a push to `main` runs `lint.toml` and `known-holes.toml` (the libraries
+  we lock, which a new entry in the advisory list starts too), and a publish to other networks runs
+  `reproducible.toml` (every program and view built and packed as the founding does, with the fast profile, then
+  built again to the same bytes), `guide.toml` and `vendored.toml`. One run of each goes at a time, to its end
+  even when a newer one waits; a red one of those three is told in the room `agent-ops`. Release bytes are built once where they ship, by a deploy's
   `make wasm-program`, which builds the programs it names and no other, and by each release's pack.
   Every job that builds runs cargo as `target-used cargo` and ends with `target-used sweep`, so its cache
   line keeps only the units its build used. Other checks run as compute runs, by whoever lands a change.

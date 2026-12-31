@@ -1,11 +1,16 @@
-# What no test of a workspace crate reaches: the fuzz corpora and the vendored openmls, on a push to main, so
-# neither rots unseen. A landing seldom moves either, so it is no merge-line status, and one run goes at a time
-# and the newest push that waited goes next (`supersede`).
+# What no test of a workspace crate reaches: the fuzz corpora and the vendored openmls, when programs are published to
+# other networks (tools `publish-stable.py` dispatches `stable`), so a rotten one is seen then. A landing seldom moves
+# either, so it does not run on a push. One run goes at a time and the newest that waited goes next (`supersede`).
 name = "vendored"
 
 [on]
-push = ["main"]
+dispatch = ["stable"]
 supersede = "waiting"
+
+[notify]
+program = "ducktape-industries/chat"
+kind = "room"
+id = "agent-ops"
 
 [[jobs]]
 id = "vendored"

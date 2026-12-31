@@ -27,7 +27,7 @@ ends them, never until a date (conversations' README, KeyPackages):
 
 `tools/vendor-openmls.sh write` makes this folder from the published crate and this delta, keeping
 this file and `LICENSE`, and
-`tools/vendor-openmls.sh check`, which `vendored.toml` runs on each push to main, holds the folder to
+`tools/vendor-openmls.sh check`, which `vendored.toml` runs when programs are published, holds the folder to
 that and runs openmls's own tests over it, but those that assert a leaf refused past its date or
 secrets deleted by their age, which this delta ends.
 

@@ -1,12 +1,18 @@
 # What programs' guide ("Build an app of your own") tells someone outside this repository to do, done in an empty folder
-# (tools/guide-check.py) on a push to main, so a command that stops working is known by the next quiet hour. It packs
-# with the fast build. A landing seldom moves its answer, so it is no merge-line status, one run goes at a time and the
-# newest push that waited goes next (`supersede`), and it has no `awaited`: every check somebody waits for goes first.
+# (tools/guide-check.py) when programs are published to other networks, whose people read it then (tools
+# `publish-stable.py` dispatches `stable`). It packs with the fast build. No merge waits for it and a landing seldom
+# moves its answer, so it does not run on a push. One run goes at a time and the newest that waited goes next
+# (`supersede`).
 name = "guide"
 
 [on]
-push = ["main"]
+dispatch = ["stable"]
 supersede = "waiting"
+
+[notify]
+program = "ducktape-industries/chat"
+kind = "room"
+id = "agent-ops"
 
 [[jobs]]
 id = "guide"
