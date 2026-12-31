@@ -33,7 +33,7 @@
     "no_program_acts_for_it": "No program acts for it until it is given one again.",
     "nobody_here_sees_who_read": "The link can be passed on, and nobody here sees who reads it. It opens this alone, until its last day or until somebody closes it.",
     "only_a_vote_can_give_it_back": "The agent manages itself. Only a vote of the validators can hand it back.",
-    "only_keys_like_this_do_from_now_on": "From now on you approve requests, add devices, let somebody or an app onto your computers, hand over what is yours, change a team, share a secret and change an app only with a key that asks for you first: by your face, a fingerprint, a passkey or your recovery words. A device without one has to ask on another device of yours.",
+    "only_keys_like_this_do_from_now_on": "From now on each of these takes a key that asks for you first, by your face, a fingerprint, a passkey or your recovery words: approving, voting, inviting somebody or a computer, adding or removing another device, letting somebody act as you or acting as somebody else, making an agent or changing what runs one, letting somebody or an app onto your computer, handing over what is yours, changing a team, sharing a secret, changing an app, publishing one to other networks and stopping an agent for good. A device without one has to ask on another device of yours.",
     "op_in_program": "{op} in {program}",
     "owners_can_do_this_as_you": "From now on whoever owns this network can do this as you, without asking you each time",
     "pause_it_in_settings": "Its keys work again. You can pause it again in Settings.",

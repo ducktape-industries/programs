@@ -84,12 +84,12 @@
     "{check}로 승인"
   ],
   "approving_takes_your_check": [
-    "Each of these takes your {check}: approving, inviting somebody or a computer, adding a device, letting somebody or an app onto your computer, handing over what is yours, changing a team, sharing a secret, changing an app, publishing one to other networks and stopping an agent for good.",
-    "다음 작업을 할 때마다 {check}로 본인 확인을 합니다: 요청 승인, 사람 또는 컴퓨터 초대, 기기 추가, 컴퓨터 접근 허용(사람 또는 앱), 소유권 이전, 팀 변경, 비밀 정보 공유, 앱 변경, 다른 네트워크에 앱 배포, 에이전트 영구 중지."
+    "Each of these takes your {check}: approving, voting, inviting somebody or a computer, adding or removing another device, letting somebody act as you or acting as somebody else, making an agent or changing what runs one, letting somebody or an app onto your computer, handing over what is yours, changing a team, sharing a secret, changing an app, publishing one to other networks and stopping an agent for good.",
+    "다음 작업을 할 때마다 {check}로 본인 확인을 합니다: 요청 승인, 투표, 사람 또는 컴퓨터 초대, 다른 기기 추가 또는 제거, 다른 사람에게 내 계정 사용 허용, 다른 사람 계정으로 작업, 에이전트 생성, 에이전트를 실행할 앱 변경, 컴퓨터 접근 허용(사람 또는 앱), 소유권 이전, 팀 변경, 비밀 정보 공유, 앱 변경, 다른 네트워크에 앱 배포, 에이전트 영구 중지."
   ],
   "approving_would_take_your_check": [
-    "Each of these would take your {check}: approving, inviting somebody or a computer, adding a device, letting somebody or an app onto your computer, handing over what is yours, changing a team, sharing a secret, changing an app, publishing one to other networks and stopping an agent for good. Nobody could do any of it as you with your device unlocked, or with a copy of its key.",
-    "이 설정을 켜면 다음 작업을 할 때마다 {check}로 본인 확인을 합니다: 요청 승인, 사람 또는 컴퓨터 초대, 기기 추가, 컴퓨터 접근 허용(사람 또는 앱), 소유권 이전, 팀 변경, 비밀 정보 공유, 앱 변경, 다른 네트워크에 앱 배포, 에이전트 영구 중지. 잠금이 풀린 기기나 복사한 키만으로는 다른 사람이 이 작업을 대신할 수 없습니다."
+    "Each of these would take your {check}: approving, voting, inviting somebody or a computer, adding or removing another device, letting somebody act as you or acting as somebody else, making an agent or changing what runs one, letting somebody or an app onto your computer, handing over what is yours, changing a team, sharing a secret, changing an app, publishing one to other networks and stopping an agent for good. Nobody could do any of it as you with your device unlocked, or with a copy of its key.",
+    "이 설정을 켜면 다음 작업을 할 때마다 {check}로 본인 확인을 합니다: 요청 승인, 투표, 사람 또는 컴퓨터 초대, 다른 기기 추가 또는 제거, 다른 사람에게 내 계정 사용 허용, 다른 사람 계정으로 작업, 에이전트 생성, 에이전트를 실행할 앱 변경, 컴퓨터 접근 허용(사람 또는 앱), 소유권 이전, 팀 변경, 비밀 정보 공유, 앱 변경, 다른 네트워크에 앱 배포, 에이전트 영구 중지. 잠금이 풀린 기기나 복사한 키만으로는 다른 사람이 이 작업을 대신할 수 없습니다."
   ],
   "ask_me_about_name": [
     "Ask me again about what {name} asks",

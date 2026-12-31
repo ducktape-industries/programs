@@ -637,6 +637,10 @@ account without a row is judged as before there were guards.
   program refuses by it (`identity_role::by_guard`, before the op does anything) and answers it to the app in its
   warning module, so that the app takes a guard for the signature without a list of its own. identity keeps no list of
   other programs' ops: one of them would wait for identity's code with every op it gets.
+- **A person reads twice what will take the check,** on the Approvals page and on the card that asks them to sign the
+  switch: `approving_takes_your_check` in members-view's words and `only_keys_like_this_do_from_now_on` in
+  identity-warning's. Both name each row of the table under `## Let nobody approve or vote without my face`, so an act
+  that comes to count is added to all three. A test of members-view holds the two sentences to one list.
 - **What signed the frame is judged, and nothing else.** A message a program sends passes, since no key of the account
   signed it: identity's own, as it acts for a person, was signed for by a key judged there. A program whose own choice
   is answered by one of its ops, as connect's `Approve`, therefore counts that op itself.

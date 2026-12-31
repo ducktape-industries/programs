@@ -397,3 +397,42 @@ fn nothing_is_offered_where_the_app_or_the_network_knows_no_guards() {
     assert!(cx.find(GUARD).is_none(), "{:?}", cx.texts());
     assert!(cx.has_text("Auto approvals"), "{:?}", cx.texts());
 }
+
+/// The card that asks for the switch's signature speaks in identity's own words (`identity-warning`), and lists what
+/// takes the check as this page does: an act named by one of them alone is one its person never agreed to.
+#[test]
+fn the_page_and_the_card_it_leads_to_name_the_same_acts() {
+    let packs = [
+        (
+            include_str!("../../pack/en.json"),
+            include_str!("../../../../system/identity/warning/pack/en.json"),
+        ),
+        (
+            include_str!("../../pack/ko.json"),
+            include_str!("../../../../system/identity/warning/pack/ko.json"),
+        ),
+    ];
+    for (page, card) in packs {
+        let card = sentence(card, "only_keys_like_this_do_from_now_on");
+        for key in [
+            "approving_takes_your_check",
+            "approving_would_take_your_check",
+        ] {
+            let said = sentence(page, key);
+            let (_, acts) = said.split_once(": ").expect("what takes the check");
+            let (acts, _) = acts.split_once('.').expect("the end of what takes it");
+            assert!(card.contains(&format!(": {acts}.")), "{acts}\n{card}");
+        }
+    }
+}
+
+/// What a pack says under `key`, in one of its parts or outside them: the sentence itself, or in a translation the one
+/// beside its English.
+fn sentence(pack: &str, key: &str) -> String {
+    let pack: serde_json::Value = serde_json::from_str(pack).expect("a pack");
+    let parts = pack.as_object().expect("a pack's parts");
+    let mut parts = std::iter::once(&pack).chain(parts.values());
+    let said = parts.find_map(|part| part.get(key)).expect(key);
+    let said = said.as_array().and_then(|both| both.last()).unwrap_or(said);
+    said.as_str().expect("a sentence").to_owned()
+}
