@@ -54,7 +54,8 @@ says what a node makes of each answer.
 
 - `Get` gives one framed body, or `Lacks`.
 - `Have { seen, blobs }` asks whether it has these bodies, once it took those it had not. A node lets go
-  of its own copy on this word, so it is said only of a body that outlives the place losing power.
+  of its own copy on this word, so it is said only of a body that outlives the place losing power, and
+  one the place takes is checked against the blob's id before it is written.
 - `Drop { seen, blobs }` deletes the bodies of custodies that are over.
 - `Stopped` says why the place does nothing now.
 

@@ -326,6 +326,25 @@ fn a_body_the_place_refuses_or_no_member_has_is_that_bodys_alone() {
 }
 
 #[test]
+fn a_body_that_comes_with_other_bytes_is_not_kept_nor_said_to_be() {
+    let net = Net::listed();
+    let (duck, pond) = (net.stow(b"duck"), net.stow(b"pond"));
+    let garbled = Blob {
+        kind: "chunk".into(),
+        body: b"dusk".to_vec(),
+    };
+    let own = net.members.borrow_mut().insert(duck.id, garbled).unwrap();
+    let Answer::Each(whys) = net.have(&[duck, pond]) else {
+        panic!("the place works");
+    };
+    assert!(whys[0].is_some() && whys[1].is_none(), "{whys:?}");
+    assert_eq!(net.body(&duck), None);
+    net.members.borrow_mut().insert(duck.id, own);
+    assert_eq!(net.have(&[duck]), each(&[None]), "asked again, it is whole");
+    assert_eq!(net.body(&duck).unwrap(), b"chunk 4\0duck");
+}
+
+#[test]
 fn a_full_place_stops_and_one_without_its_label_takes_gives_and_deletes_nothing() {
     let net = Net::listed();
     let blob = net.stow(b"duck");

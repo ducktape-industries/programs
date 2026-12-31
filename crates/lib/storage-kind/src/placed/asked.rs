@@ -18,6 +18,7 @@ const OVER: &str = "the network keeps this blob no more";
 const STANDS: &str = "the network still keeps this blob";
 const OUTSIDER: &str = "this network answers its own accounts and computers alone, and the asker is none of its computers";
 const UNGIVEN: &str = "no member and no other storage has its body";
+const GARBLED: &str = "its body came to this computer with other bytes";
 
 /// Why each blob is not as asked, for those that are not.
 type WhyNot = BTreeMap<Kept, String>;
@@ -168,6 +169,7 @@ impl<'a, S: Seat> Place<'a, S> {
         Ok(())
     }
 
+    /// A node lets go of a body once this place says it has it, so only the blob's own bytes go in.
     async fn take(&self, wanted: Vec<(Kept, u64)>, why_not: &mut WhyNot) -> Result<(), String> {
         let there = wanted.iter().map(|(blob, _)| async move {
             let name = self.name(blob);
@@ -184,6 +186,9 @@ impl<'a, S: Seat> Place<'a, S> {
             let given = self.gathered(&batch).await;
             let put = batch.iter().zip(given).map(|(blob, given)| async move {
                 let framed = framed(given.map_err(Trouble::Object)?);
+                if !whole(&blob.id, &framed) {
+                    return Err(Trouble::Object(GARBLED.to_owned()));
+                }
                 self.bodies.put(&self.name(blob), framed).await
             });
             let put = program::all(put).await;

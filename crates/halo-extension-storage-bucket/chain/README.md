@@ -51,6 +51,10 @@ somebody emptied all show there.
 - **A new key** goes in as the first one did, and `set` keeps every field you leave out. The address and the bucket may change too, as long as they
   lead to the same contents: a bucket without this one's label is refused, so copy everything first.
 - **Try again** after something was put right at the provider: `{"set": {"node": "<key>", "settings": []}}`.
+- **The computer it ran on is gone**, and the key with it, but what lay in the bucket still does. Do steps 2 to 4 on
+  another computer, with the same address and bucket and a key typed again: `place` finds the label that is there.
+  Then the validators `list` it under the name it had, with the new computer's key. Until they do, no file opens
+  that lies in the bucket alone.
 - **To end it**, bring the contents back first (`copies` 0, or another storage that has them all). Then the
   validators `unlist` it, its owner sends `drop`, and the bucket can be emptied. Emptying it before that loses
   whatever lay there alone.
