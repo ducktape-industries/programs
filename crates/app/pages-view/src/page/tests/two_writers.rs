@@ -588,6 +588,37 @@ fn what_someone_writes_where_i_type_is_no_edit_of_mine_on_a_host_that_takes_it_i
 }
 
 #[test]
+fn a_link_taken_off_a_cell_goes_while_the_caret_stays_put() {
+    let table = Kind::Table {
+        aligns: vec![String::new()],
+    };
+    let net = Net::holding(vec![
+        put(9, None, None, table, ""),
+        put(10, Some(9), None, Kind::Row, ""),
+        put(11, Some(10), None, Kind::Cell, "Message"),
+    ]);
+    let mark = |on| BlockEdit::Mark {
+        block: 11,
+        rev: net.tree().nodes()[&11].rev,
+        start: 0,
+        end: 7,
+        style: Style::Link("https://example.org/sales".into()),
+        on,
+    };
+    net.edits(BO, vec![mark(true)]);
+    let mut ada = Desk::of(&net, ADA);
+    ada.goes_to(&field_id(11));
+    ada.puts_the_caret(11, 3);
+    assert!(ada.cx.find("pages-link-chip").is_some());
+    net.edits(BO, vec![mark(false)]);
+    ada.hears();
+    assert!(ada.cx.find("pages-link-chip").is_none());
+    net.edits(BO, vec![mark(true)]);
+    ada.hears();
+    assert!(ada.cx.find("pages-link-chip").is_some());
+}
+
+#[test]
 fn a_mention_someone_wrote_in_my_block_stays_one_as_i_go_on() {
     let net = Net::of(&["hi "]);
     let mut desks = Desk::both(&net);

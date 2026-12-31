@@ -285,13 +285,13 @@ impl Row {
         lines.find_map(|line| Some((line, line.cells.iter().find(|each| each.id == cell)?)))
     }
 
-    fn cell_says(&self, cell: BlockId) -> Option<Rc<Says>> {
-        let mut lines = self.lines.iter().zip(&self.block.rows);
-        lines.find_map(|(line, words)| {
-            let mut cells = line.cells.iter().zip(words);
-            let (cell, words) = cells.find(|(each, _)| each.id == cell)?;
-            Some(cell.says(words))
-        })
+    fn cell_words(&self, at: page_lines::CellAt) -> Option<(&Cell, &Inline)> {
+        if self.id != at.table {
+            return None;
+        }
+        let cell = self.lines.get(at.line)?.cells.get(at.column)?;
+        let words = self.block.rows.get(at.line)?.get(at.column)?;
+        Some((cell, words))
     }
 
     /// The table's line `cell` is on.
@@ -862,18 +862,15 @@ impl Doc {
 
     /// The table with `cell` on one of its lines.
     fn table_holding(&self, cell: BlockId) -> Option<BlockId> {
-        fn find(rows: &[Row], cell: BlockId) -> Option<&Row> {
-            rows.iter().find_map(|row| match row.holding(cell) {
-                Some(_) => Some(row),
-                None => find(&row.children, cell),
-            })
-        }
-        find(self.rows_around(cell).1, cell).map(|row| row.id)
+        Some(self.laid().place(cell)?.cell?.table)
     }
 
     fn says(&self, block: BlockId) -> Option<Rc<Says>> {
-        match self.table_holding(block) {
-            Some(table) => self.row(table)?.cell_says(block),
+        match self.laid().place(block)?.cell {
+            Some(at) => {
+                let (cell, words) = self.row(at.table)?.cell_words(at)?;
+                Some(cell.says(words))
+            }
             None => self.row(block).map(Row::says),
         }
     }
@@ -1472,6 +1469,22 @@ impl Doc {
         }
         row.block.inline.toggle(mark, range);
         row.hand().draw_marks();
+    }
+
+    pub(crate) fn link_at(&self, at: Place) -> Option<String> {
+        let row = self.row(at.row())?;
+        let (words, chosen) = match at {
+            Place::Block(_) if row.block.kind.has_inline() => (&row.block.inline, row.selection()),
+            Place::Block(_) => return None,
+            Place::Cell(_, id) => {
+                let (cell, words) = row.cell_words(self.laid().place(id)?.cell?)?;
+                (words, hand::selection(&cell.field, cell.asked.as_ref()))
+            }
+        };
+        if !chosen.is_empty() {
+            return None;
+        }
+        words.link_over(&chosen).map(|(_, leads)| leads)
     }
 
     pub(crate) fn words_to_link(

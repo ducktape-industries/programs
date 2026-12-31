@@ -50,6 +50,14 @@ impl Focus {
         self.has_keys & self.words.is_some() & (self.row == Some(row))
     }
 
+    fn place(self) -> Option<Place> {
+        Some(self.cell().unwrap_or(Place::Block(self.row?)))
+    }
+
+    pub(crate) fn at_words(self) -> Option<Place> {
+        self.place().filter(|at| self.is_at_the_words_of(at.row()))
+    }
+
     pub(crate) fn cell(self) -> Option<Place> {
         let (table, cell) = self.row.zip(self.cell)?;
         Some(Place::Cell(table, cell))
@@ -152,11 +160,9 @@ impl Pages {
         }
     }
 
-    /// The keys came into what is drawn of `row`, or left it. The app may tell of the row they came
-    /// to before the one they left, so what is told of any row but the one in hand changes nothing.
-    pub(crate) fn keys_came_to_row(&mut self, row: BlockId, within: bool, cx: &mut Context<Self>) {
+    pub(crate) fn keys_came_to(&mut self, at: Place, within: bool, cx: &mut Context<Self>) {
         let focus = &mut self.open_page.focus;
-        if (focus.row == Some(row)) & (focus.has_keys != within) {
+        if (focus.place() == Some(at)) & (focus.has_keys != within) {
             focus.has_keys = within;
             cx.notify();
         }

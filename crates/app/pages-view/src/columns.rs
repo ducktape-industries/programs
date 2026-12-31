@@ -234,6 +234,7 @@ impl crate::Pages {
             self.open_page.focus.types_in(at, line);
             cx.notify();
         }
+        self.keys_came_to(at, within, cx);
         let is_shown = self.open_page.table_shows.get(&table) == Some(&column);
         if within & !is_pointed & !is_shown {
             self.shows_column(table, column);

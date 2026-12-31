@@ -432,6 +432,30 @@ fn presses(
     )
 }
 
+fn opens_link(
+    at: Place,
+    cx: Cx,
+) -> impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static + use<> {
+    cx.listener(move |view: &mut Pages, event: &MouseUpEvent, _, cx| {
+        let held = event.modifiers;
+        let opens = (event.button == MouseButton::Left) & (held.platform | held.control);
+        if opens & !held.shift {
+            view.clicked(at, cx);
+        }
+    })
+}
+
+fn link_chip(view: &Pages, at: Place, kind: &Kind, cx: Cx, k: &Kit) -> Option<AnyElement> {
+    let (place, leads) = view.open_page.link_under.as_ref()?;
+    if *place != at {
+        return None;
+    }
+    let one = cx.rem_size();
+    let clear = (one * first_line(kind, &k.ladder).0, one * space::XS.0);
+    let chip = super::linking::chip(view, at, leads, cx, k);
+    Some(super::popup_by(Stands::Over, clear, chip))
+}
+
 fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) -> AnyElement {
     let id = row.id;
     let theme = k.theme;
@@ -444,11 +468,6 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         (false, false) => None,
     };
     let pressed = presses(id, cx);
-    let up = cx.listener(move |view: &mut Pages, event: &MouseUpEvent, _, cx| {
-        let held = event.modifiers;
-        let opens = (event.button == MouseButton::Left) & (held.platform | held.control);
-        view.clicked(id, opens & !held.shift, cx)
-    });
     let moved = cx.listener(
         move |view: &mut Pages, event: &MouseMoveEvent, window, cx| {
             view.moved(id, event.pressed_button.is_some(), window, cx)
@@ -473,7 +492,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         _ => 1,
     };
     let came = cx.listener(move |view: &mut Pages, within: &bool, _, cx| {
-        view.keys_came_to_row(id, *within, cx)
+        view.keys_came_to(Place::Block(id), *within, cx)
     });
     let mut line = div()
         .id(named_by_line(row, 0, ""))
@@ -503,12 +522,13 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
                 .aria_label(words::DRAG_TO_CHOOSE)
                 .flex_none()
                 .capture_any_mouse_down(pressed)
-                .capture_any_mouse_up(up)
                 .child(design::icon("grip-vertical", k.ladder.icon_row)),
         )
     } else {
         line.capture_any_mouse_down(pressed)
-            .capture_any_mouse_up(up)
+            .when(kind.has_inline(), |line| {
+                line.capture_any_mouse_up(opens_link(Place::Block(id), cx))
+            })
     };
     if let Some(lead) = lead(view, row, cx, k) {
         line = line.child(lead);
@@ -553,16 +573,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
             menu(view, first, cx, k),
         ));
     }
-    let link = view
-        .open_page
-        .link_under
-        .as_ref()
-        .filter(|(row, _)| *row == id);
-    let is_alone = is_at_words & !has_words & !linking & view.open_page.menu.is_none();
-    if let Some((_, leads)) = link.filter(|_| is_alone) {
-        let chip = super::linking::chip(view, id, leads, cx, k);
-        line = line.child(super::popup_by(Stands::Over, clear, chip));
-    }
+    line = line.children(link_chip(view, Place::Block(id), kind, cx, k));
     let beside = lane_and_the_least_it_keeps(view, row, 0, marks, cx, k);
     let line = band(view, named_by_line(row, 0, "-band"), line, beside, k);
     let line = over_its_box(view, row, 0, line, marks, cx, k);
@@ -1736,7 +1747,9 @@ fn table_line(
                     boxed
                         .on_hover(hovered)
                         .on_focus_within(came)
+                        .capture_any_mouse_up(opens_link(at, cx))
                         .child(cell_field(view, at, &cell.field, named, cx))
+                        .children(link_chip(view, at, &row.block.kind, cx, k))
                 }
             };
             boxed
@@ -1847,11 +1860,6 @@ fn table_line_row(
     let (lane, least) = lane_and_the_least_it_keeps(view, row, line, marks, cx, k);
     let table = Rc::new(table_of(view, row, (depth, least), k));
     let pressed = presses(id, cx);
-    let up = cx.listener(move |view: &mut Pages, event: &MouseUpEvent, _, cx| {
-        let held = event.modifiers;
-        let opens = (event.button == MouseButton::Left) & (held.platform | held.control);
-        view.clicked(id, opens & !held.shift, cx)
-    });
     let moved = cx.listener(
         move |view: &mut Pages, event: &MouseMoveEvent, window, cx| {
             view.moved(id, event.pressed_button.is_some(), window, cx)
@@ -1881,7 +1889,6 @@ fn table_line_row(
             at.bg(theme.accent_soft)
         })
         .capture_any_mouse_down(pressed)
-        .capture_any_mouse_up(up)
         .children(edited.map(|edited| fresh::light(edited, &theme)))
         .children(read_light(row, line, marks, k))
         .child(
@@ -2571,24 +2578,6 @@ mod row_tests {
         }
     }
 
-    fn caret_at(shown: &Pages, at: usize) -> view::wire::TextChange {
-        let row = shown.doc.as_ref().and_then(|doc| doc.row(5));
-        view::wire::TextChange {
-            generation: row.expect("block 5").field.generation(),
-            revision: 1,
-            edit: None,
-            text: "see https://x.y/a".into(),
-            cursor: view::wire::TextRange::caret(at),
-            preedit: None,
-            tokens: Vec::new(),
-            marks: Some(vec![view::wire::TextMark {
-                range: view::wire::TextRange { start: 4, end: 17 },
-                mark: view::wire::Mark::Link("https://x.y/a".into()),
-            }]),
-            by: None,
-        }
-    }
-
     #[test]
     fn a_command_click_opens_the_link_under_the_caret_and_an_arrow_onto_one_opens_nothing() {
         let mut cx = on_a_network();
@@ -2615,19 +2604,15 @@ mod row_tests {
             modifiers: command,
             ..Default::default()
         };
-        cx.simulate_mouse_down("pages-row-5", pressed);
-        cx.update(&pages, |view, window, cx| {
-            let onto = caret_at(view, 8);
-            view.changed(5, &onto, window, cx)
-        });
-        cx.simulate_mouse_up("pages-row-5", up(view::Modifiers::default()));
+        cx.simulate_mouse_down("pages-block-5", pressed);
+        cx.simulate_select("pages-block-5", 8..8);
+        cx.run_until_parked();
+        cx.simulate_mouse_up("pages-block-5", up(view::Modifiers::default()));
         assert!(opened().is_empty());
-        cx.simulate_mouse_up("pages-row-5", up(command));
+        cx.simulate_mouse_up("pages-block-5", up(command));
         assert_eq!(opened(), ["https://x.y/a".to_owned()]);
-        cx.update(&pages, |view, window, cx| {
-            let onto = caret_at(view, 10);
-            view.changed(5, &onto, window, cx)
-        });
+        cx.simulate_select("pages-block-5", 10..10);
+        cx.run_until_parked();
         assert_eq!(opened().len(), 1);
     }
 
@@ -3057,6 +3042,18 @@ mod row_tests {
         );
     }
 
+    fn swiped(cx: &mut TestAppContext, by: f32) {
+        let (x, y) = (view::px(by), view::px(0.));
+        let event = view::ScrollEvent {
+            delta: view::ScrollDelta::Pixels(view::Point { x, y }),
+            touch_phase: view::TouchPhase::Moved,
+            source: view::ScrollSource::Touch,
+            ..Default::default()
+        };
+        cx.simulate_scroll_wheel("pages-table-6-7", event);
+        cx.run_until_parked();
+    }
+
     #[test]
     fn a_table_takes_a_sideways_swipe_only_the_ways_it_still_slides_and_clips_only_then() {
         use view::wire::Pans;
@@ -3071,17 +3068,6 @@ mod row_tests {
                 view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree), 100));
                 cx.notify();
             });
-            cx.run_until_parked();
-        };
-        let swiped = |cx: &mut TestAppContext, by: f32| {
-            let (x, y) = (view::px(by), view::px(0.));
-            let event = view::ScrollEvent {
-                delta: view::ScrollDelta::Pixels(view::Point { x, y }),
-                touch_phase: view::TouchPhase::Moved,
-                source: view::ScrollSource::Touch,
-                ..Default::default()
-            };
-            cx.simulate_scroll_wheel("pages-table-6-7", event);
             cx.run_until_parked();
         };
         let takes = |cx: &TestAppContext, columns: usize| {
@@ -3543,9 +3529,11 @@ mod row_tests {
         assert!(down > line / 2., "{down} clears half of {line}");
         cx.update(&pages, |view, _, cx| {
             view.open_page.menu = None;
-            view.open_page.link_under = Some((5, "https://example.org".into()));
             cx.notify();
         });
+        cx.run_until_parked();
+        cx.simulate_input("pages-block-5", "see https://example.org");
+        cx.simulate_select("pages-block-5", 8..8);
         cx.run_until_parked();
         let (anchor, down) = hung(cx.root(), "pages-link-chip").expect("the chip hangs over it");
         assert_eq!(anchor, view::wire::Anchor::BottomLeft);
@@ -4081,6 +4069,95 @@ mod row_tests {
             block(7, Some(6), pages::Kind::Row, "", Vec::new(), 1),
             block(8, Some(7), cell, in_a_cell, marked("https://x.y/b"), 1),
         ])
+    }
+
+    fn sales(messages: [&str; 2]) -> Tree {
+        let mut blocks = table_blocks(
+            (pages::Kind::Paragraph, None),
+            &[
+                &["Day", "From", "For", "Received", "Original"],
+                &["Monday", "Jo", "Chairs", "$195", "Message"],
+                &["Tuesday", "Bo", "Desk", "$140", "Message"],
+            ],
+        );
+        let cells = blocks.iter_mut().filter(|block| block.text == "Message");
+        for (cell, url) in cells.zip(messages) {
+            cell.marks.push(pages::Marked {
+                start: 0,
+                end: 7,
+                style: pages::Style::Link(url.into()),
+            });
+        }
+        Tree::of(blocks)
+    }
+
+    #[test]
+    fn each_message_opens_and_copies_its_own_link_without_leaving_the_table() {
+        use view::methods::ClipboardWrite;
+        let messages = [
+            "duck://example-0a1b2c3d/@ducktape-industries/chat/sales/3",
+            "duck://example-0a1b2c3d/@ducktape-industries/chat/sales/4",
+        ];
+        for (width, touch) in [(1800., false), (390., true)] {
+            let (mut cx, _pages) = paged(width, touch, |view| {
+                view.doc = Some(Doc::of(page(), Sync::of(1, 0, sales(messages)), 100));
+            });
+            let host = cx.host();
+            host.handle::<ClipboardWrite>(|_| Ok(()));
+            host.never::<view::methods::Submit<pages::Pages>>();
+            if touch {
+                swiped(&mut cx, -1000.);
+                let last = cx.interactivity("pages-table-6-19");
+                assert_eq!(last.pans, Some(view::wire::Pans::Right));
+            }
+            let monday = cell_of(5, 1, 4);
+            let tuesday = cell_of(5, 2, 4);
+            for field in [&monday, &tuesday] {
+                cx.simulate_focus(field);
+                cx.simulate_select(field, 3..3);
+                cx.run_until_parked();
+                let cell = cx.node(&format!("{field}-box"));
+                assert!(hung(cell, "pages-link-chip").is_some());
+                assert!(cx.find("pages-table-add-row").is_some());
+                assert!(cx.find("pages-link-change").is_none());
+                assert!(cx.find("pages-link-unlink").is_none());
+                cx.simulate_press("pages-link-copy");
+                cx.run_until_parked();
+                cx.simulate_press("pages-link-chip");
+                cx.run_until_parked();
+            }
+            assert_eq!(host.requests::<ClipboardWrite>(), messages);
+            assert_eq!(host.visited(LinkPlace::Here), messages);
+            cx.simulate_focus(&tuesday);
+            let release = || view::MouseUpEvent {
+                button: MouseButton::Left,
+                modifiers: view::Modifiers {
+                    control: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            cx.simulate_mouse_up(&monday, release());
+            cx.simulate_mouse_up(&tuesday, release());
+            assert_eq!(
+                host.visited(LinkPlace::Here),
+                [messages[0], messages[1], messages[1]]
+            );
+            cx.simulate_select(&tuesday, 0..7);
+            cx.run_until_parked();
+            assert!(cx.find("pages-link").is_none());
+            cx.simulate_select(&tuesday, 4..4);
+            cx.run_until_parked();
+            assert!(cx.find("pages-link").is_some());
+            cx.simulate_focus(&cell_of(5, 2, 3));
+            cx.run_until_parked();
+            assert!(cx.find("pages-link").is_none());
+            cx.simulate_focus(&tuesday);
+            cx.simulate_input(&tuesday, "Paid");
+            cx.run_until_parked();
+            assert_eq!(cx.field_text(&tuesday).as_deref(), Some("Paid"));
+            assert!(cx.find("pages-link").is_none());
+        }
     }
 
     #[test]

@@ -5,6 +5,7 @@ use view::prelude::*;
 use view::wire::TextRange;
 
 use crate::Pages;
+use crate::find::Place;
 
 pub(crate) const FIELD: &str = "pages-link-address";
 
@@ -35,6 +36,15 @@ pub(crate) fn leads(typed: &str) -> Option<String> {
 }
 
 impl Pages {
+    pub(crate) fn link_at_caret(&self) -> Option<(Place, String)> {
+        let open = &self.open_page;
+        let at = open.focus.at_words()?;
+        if self.only_reads() | open.menu.is_some() | open.linking.is_some() {
+            return None;
+        }
+        Some((at, self.doc.as_ref()?.link_at(at)?))
+    }
+
     pub(crate) fn words_being_linked(&self, row: BlockId) -> Option<TextRange> {
         let open = self.open_page.linking.as_ref()?;
         let doc = self.doc.as_ref().filter(|_| open.row == row)?;
@@ -71,13 +81,8 @@ impl Pages {
         cx: &mut Context<Self>,
     ) {
         self.open_page.linking = None;
-        let linked = self
-            .doc
-            .as_mut()
-            .is_some_and(|doc| doc.link(row, leads.clone()));
+        let linked = self.doc.as_mut().is_some_and(|doc| doc.link(row, leads));
         if linked {
-            self.open_page.link_under = leads.map(|leads| (row, leads));
-            self.settle_labels(cx);
             self.edited(cx);
         }
         self.focus_row(row, window);

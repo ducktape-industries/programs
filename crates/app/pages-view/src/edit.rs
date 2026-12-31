@@ -68,15 +68,6 @@ impl Pages {
             return cx.notify();
         }
         self.typed(id, change);
-        let caret = Some(change.cursor.range()).filter(|chosen| chosen.is_empty());
-        let row = self.doc.as_ref().and_then(|doc| doc.row(id));
-        let worded = row.filter(|row| row.block.kind.has_inline());
-        let link = (worded.zip(caret)).and_then(|(row, caret)| row.block.inline.link_over(&caret));
-        let under = link.map(|(_, leads)| (id, leads));
-        if self.open_page.link_under != under {
-            self.open_page.link_under = under;
-            self.settle_labels(cx);
-        }
         cx.notify();
     }
 
@@ -893,13 +884,8 @@ impl Pages {
 
     /// A press on a link with the key held is the app's to place, a link to another page's too: this one is
     /// what the person reads, and it stays.
-    pub(crate) fn clicked(&mut self, row: u64, opens: bool, cx: &mut Context<Self>) {
-        let under = self
-            .open_page
-            .link_under
-            .clone()
-            .filter(|(at, _)| opens & (*at == row));
-        if let Some((_, url)) = under {
+    pub(crate) fn clicked(&self, place: Place, cx: &mut Context<Self>) {
+        if let Some((_, url)) = self.link_at_caret().filter(|(at, _)| *at == place) {
             cx.host().open_link(&self.leads_to(&url));
         }
     }

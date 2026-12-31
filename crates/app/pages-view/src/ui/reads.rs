@@ -216,7 +216,7 @@ impl Reads {
             acted_on: [
                 open.focus.row(),
                 open.menu.as_ref().map(|menu| menu.row),
-                open.link_under.as_ref().map(|(row, _)| *row),
+                open.link_under.as_ref().map(|(at, _)| at.words()),
                 open.talk.open,
                 open.copied,
                 open.linking.as_ref().map(|linking| linking.row),

@@ -74,6 +74,10 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
   line's own: it stays and closes the menu. A `/` typed there opens the one that searches. A search that
   finds nothing keeps its menu, so one Backspace takes a slip back. The menu goes once its sign is gone or
   a space follows the sign, as in `3 / 4`.
+- **A link in editable words** offers its destination and a copy button when the caret is inside it.
+  `Pages::link_at_caret` reads the current words and selection of the focused field, including a cell
+  on any line of a table. Its chip stands at that field and a Command or Control click there opens
+  the link directly. Only a block with a mark the writer can change offers change and remove.
 - **A table's rows and columns** are added and deleted beside the caret's cell by words, not by keys
   alone (`ui/tables.rs`): under the table for a pointer, where their line is kept free so nothing
   moves as they come and go, and on the bar over the keyboard for a finger, between its undo and the

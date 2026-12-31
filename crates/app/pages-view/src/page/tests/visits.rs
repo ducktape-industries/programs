@@ -5,20 +5,28 @@ use super::*;
 
 const LINES: u64 = 40;
 
-fn paragraph(id: u64) -> pages::PageBlock {
-    pages::PageBlock {
+fn paragraph(id: u64, link: &str) -> pages::PageBlock {
+    let mut block = pages::PageBlock {
         id,
         pos: vec![2, id as u8],
         kind: pages::Kind::Paragraph,
         text: format!("line {id}"),
         ..title()
+    };
+    if id == 20 {
+        block.marks.push(pages::Marked {
+            start: 0,
+            end: 7,
+            style: pages::Style::Link(link.into()),
+        });
     }
+    block
 }
 
-fn long_pages(cx: &TestAppContext) {
+fn long_pages(cx: &TestAppContext, link: String) {
     answer(cx, Rc::new(Cell::new(true)));
     let blocks: Vec<_> = (std::iter::once(title()))
-        .chain((10..10 + LINES).map(paragraph))
+        .chain((10..10 + LINES).map(|id| paragraph(id, &link)))
         .collect();
     (cx.host()).handle::<view::methods::Query<pages::Pages>>(move |query| match query {
         Query::Page { page } => Ok(Reply::Page(Some(made_page(page)))),
@@ -61,16 +69,14 @@ fn stands_at(pages: &Entity<Pages>) -> (usize, f32) {
     })
 }
 
-fn press_a_link_to(cx: &mut TestAppContext, pages: &Entity<Pages>, path: &[&str]) {
-    let link = ducklink::mint("duckpond-725bcad1", pages::PROGRAM, path).expect("a link");
-    cx.update(pages, |view, _, cx| {
-        view.open_page
-            .focus
-            .types_in(crate::find::Place::Block(20), 20);
-        view.open_page.link_under = Some((20, link));
-        cx.notify();
-    });
+fn at_link(cx: &mut TestAppContext) {
+    cx.simulate_focus("pages-block-20");
+    cx.simulate_select("pages-block-20", 3..3);
     cx.run_until_parked();
+}
+
+fn press_link(cx: &mut TestAppContext) {
+    at_link(cx);
     cx.simulate_click("pages-link-chip");
     cx.run_until_parked();
 }
@@ -85,8 +91,12 @@ fn visited(cx: &TestAppContext) -> usize {
 }
 
 fn reading_page_one() -> (TestAppContext, Entity<Pages>) {
+    reading_with_link(link_to(2))
+}
+
+fn reading_with_link(link: String) -> (TestAppContext, Entity<Pages>) {
     let mut cx = TestAppContext::new();
-    long_pages(&cx);
+    long_pages(&cx, link);
     let pages = cx.open::<Pages>();
     cx.host().stream::<HostRoute>().send("1".to_owned());
     cx.run_until_parked();
@@ -108,10 +118,18 @@ fn back_to(cx: &mut TestAppContext, visit: Navigation) {
 #[test]
 fn a_link_to_another_page_pressed_with_the_key_held_is_the_hosts_to_place() {
     let (mut cx, pages) = reading_page_one();
-    cx.update(&pages, |view, _, cx| {
-        view.open_page.link_under = Some((20, link_to(2)));
-        view.clicked(20, true, cx);
-    });
+    at_link(&mut cx);
+    cx.simulate_mouse_up(
+        "pages-block-20",
+        view::MouseUpEvent {
+            button: view::MouseButton::Left,
+            modifiers: view::Modifiers {
+                platform: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    );
     cx.run_until_parked();
     assert_eq!(
         cx.host().visited(view::methods::LinkPlace::Here),
@@ -124,7 +142,7 @@ fn a_link_to_another_page_pressed_with_the_key_held_is_the_hosts_to_place() {
 #[test]
 fn a_link_to_another_page_is_one_visit_and_back_stands_where_it_was_pressed() {
     let (mut cx, pages) = reading_page_one();
-    press_a_link_to(&mut cx, &pages, &["2"]);
+    press_link(&mut cx);
     assert_eq!(shown(&mut cx, &pages), (None, Some(2)));
     assert_eq!(steps(&cx), [visit(1, 1), visit(2, 2)]);
     assert_eq!(stands_at(&pages), (0, 0.));
@@ -136,7 +154,7 @@ fn a_link_to_another_page_is_one_visit_and_back_stands_where_it_was_pressed() {
 #[test]
 fn a_link_to_a_block_opens_its_page_with_that_block_at_the_top() {
     let mut cx = TestAppContext::new();
-    long_pages(&cx);
+    long_pages(&cx, format!("{}/30", link_to(2)));
     let pages = cx.open::<Pages>();
     cx.host().stream::<HostRoute>().send("1/14".to_owned());
     cx.run_until_parked();
@@ -145,7 +163,7 @@ fn a_link_to_a_block_opens_its_page_with_that_block_at_the_top() {
         (5, 0.),
         "from the address the app opened"
     );
-    press_a_link_to(&mut cx, &pages, &["2", "30"]);
+    press_link(&mut cx);
     assert_eq!(shown(&mut cx, &pages), (None, Some(2)));
     assert_eq!(stands_at(&pages), (21, 0.), "from another page");
 }
@@ -155,7 +173,7 @@ fn a_link_to_a_block_brings_up_no_keyboard_under_a_finger() {
     let line_14 = crate::hand::field_id(14);
     for touch in [false, true] {
         let mut cx = TestAppContext::new();
-        long_pages(&cx);
+        long_pages(&cx, link_to(2));
         let pages = cx.open::<Pages>();
         cx.simulate_touch(touch);
         cx.host().stream::<HostRoute>().send("1/14".to_owned());
@@ -178,16 +196,16 @@ fn under_a_finger_a_link_to_a_block_in_sight_stands_it_at_the_top_since_no_caret
 
 #[test]
 fn a_link_to_a_block_of_the_page_shown_is_one_visit_and_back_stands_where_it_was_pressed() {
-    let (mut cx, pages) = reading_page_one();
-    press_a_link_to(&mut cx, &pages, &["1", "40"]);
+    let (mut cx, pages) = reading_with_link(format!("{}/40", link_to(1)));
+    press_link(&mut cx);
     assert_eq!(steps(&cx), [visit(1, 1), visit(1, 2)]);
-    press_a_link_to(&mut cx, &pages, &["1", "40"]);
+    press_link(&mut cx);
     assert_eq!(visited(&cx), 2, "the link that led here leads nowhere new");
     scrolls_to(&mut cx, 25, 0.);
     back_to(&mut cx, visit(1, 1));
     assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
     assert_eq!(stands_at(&pages), (9, 4.));
-    press_a_link_to(&mut cx, &pages, &["1", "40"]);
+    press_link(&mut cx);
     assert_eq!(
         steps(&cx).last(),
         Some(&visit(1, 3)),
@@ -197,8 +215,8 @@ fn a_link_to_a_block_of_the_page_shown_is_one_visit_and_back_stands_where_it_was
 
 #[test]
 fn a_link_to_a_blocks_comments_opens_them_and_back_closes_them() {
-    let (mut cx, pages) = reading_page_one();
-    press_a_link_to(&mut cx, &pages, &["1", "40", "comments"]);
+    let (mut cx, pages) = reading_with_link(format!("{}/40/comments", link_to(1)));
+    press_link(&mut cx);
     let comments = |pages: &Entity<Pages>| pages.read(|view| view.open_page.talk.open);
     assert_eq!(comments(&pages), Some(40));
     assert_eq!(visited(&cx), 2);
@@ -208,10 +226,10 @@ fn a_link_to_a_blocks_comments_opens_them_and_back_closes_them() {
 
 #[test]
 fn back_at_an_open_comment_box_stands_where_it_was_left_and_moves_for_nothing() {
-    let (mut cx, pages) = reading_page_one();
+    let (mut cx, pages) = reading_with_link(format!("{}/40/comments", link_to(1)));
     cx.update(&pages, |view, _, cx| view.open_comments(20, cx));
     cx.run_until_parked();
-    press_a_link_to(&mut cx, &pages, &["1", "40", "comments"]);
+    press_link(&mut cx);
     back_to(&mut cx, visit(1, 1));
     let box_at = pages.read(|view| (view.open_page.talk.open, view.open_page.sight.asks()));
     assert_eq!(box_at, (Some(20), None));
@@ -230,10 +248,10 @@ fn a_page_opened_from_its_own_link_again_is_no_visit() {
 
 #[test]
 fn a_link_that_names_no_page_leaves_the_one_open_and_says_so_until_another_opens() {
-    let (mut cx, pages) = reading_page_one();
+    let (mut cx, pages) = reading_with_link(format!("{}/30", link_to(2)));
     cx.simulate_link_to_nothing("nowhere");
     assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
-    press_a_link_to(&mut cx, &pages, &["2", "30"]);
+    press_link(&mut cx);
     assert!(cx.find(design::OPENS_NOTHING).is_none());
 }
 

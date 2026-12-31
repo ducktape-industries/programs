@@ -433,11 +433,11 @@ impl Pages {
     }
 
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(moved) = self.doc.as_mut().and_then(Doc::take_moved) {
-            self.settle_headings(&moved);
-            self.find_again(&moved);
+        let moved = self.doc.as_mut().and_then(Doc::take_moved);
+        if let Some(moved) = &moved {
+            self.settle_headings(moved);
+            self.find_again(moved);
             self.settle_pictures(cx);
-            self.settle_labels(cx);
         }
         self.settle_uploads(cx);
         self.lay_lines(cx);
@@ -457,6 +457,11 @@ impl Pages {
         self.settle_gist(cx);
         self.settle_offer(cx);
         self.settle_fields(window);
+        let link = self.link_at_caret();
+        if moved.is_some() | (link != self.open_page.link_under) {
+            self.open_page.link_under = link;
+            self.settle_labels(cx);
+        }
         self.settle_here(cx);
         self.settle_opening(cx);
     }

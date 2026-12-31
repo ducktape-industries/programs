@@ -54,7 +54,7 @@ pub(crate) struct OpenPage {
     pub(crate) cell_under: Option<find::Place>,
     pub(crate) comments_drawn_h: Option<f32>,
     pub(crate) sight: sight::Sight,
-    pub(crate) link_under: Option<(BlockId, String)>,
+    pub(crate) link_under: Option<(find::Place, String)>,
     pub(crate) linking: Option<linking::Linking>,
     pub(crate) copied: Option<BlockId>,
     pub(crate) pending: Vec<(BlockId, view::wire::WidgetCommand)>,

@@ -52,6 +52,14 @@ pub(crate) struct Laid {
 pub(crate) struct Place {
     pub(crate) row: usize,
     pub(crate) line: usize,
+    pub(crate) cell: Option<CellAt>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CellAt {
+    pub(crate) table: BlockId,
+    pub(crate) line: usize,
+    pub(crate) column: usize,
 }
 
 pub(crate) fn laid(rows: &[Row]) -> Laid {
@@ -72,6 +80,7 @@ impl Laid {
         let mut place = Place {
             row: at,
             line: self.lines.len(),
+            cell: None,
         };
         if !row.block.kind.is_table() {
             self.lines.push(Line::Block(row.id));
@@ -79,9 +88,9 @@ impl Laid {
         }
         self.tables.push((row.id, 0));
         self.places.push((row.id, place));
-        for line in &row.lines {
+        for (at, line) in row.lines.iter().enumerate() {
             self.lines.push(Line::Table(row.id, line.id));
-            self.hold_line(line, place);
+            self.hold_line(row.id, at, line, place);
             place.line += 1;
         }
         if row.lines.is_empty() {
@@ -97,18 +106,30 @@ impl Laid {
         if row.block.kind.is_table() {
             self.tables.push((row.id, depth));
         }
-        for line in &row.lines {
-            self.hold_line(line, place);
+        for (at, line) in row.lines.iter().enumerate() {
+            self.hold_line(row.id, at, line, place);
         }
         for child in &row.children {
             self.hold(child, place, depth + 1);
         }
     }
 
-    fn hold_line(&mut self, line: &TableLine, place: Place) {
+    fn hold_line(&mut self, table: BlockId, at: usize, line: &TableLine, place: Place) {
         self.places.push((line.id, place));
-        let cells = line.cells.iter().map(|cell| (cell.id, place));
-        self.places.extend(cells);
+        for (column, cell) in line.cells.iter().enumerate() {
+            let here = CellAt {
+                table,
+                line: at,
+                column,
+            };
+            self.places.push((
+                cell.id,
+                Place {
+                    cell: Some(here),
+                    ..place
+                },
+            ));
+        }
     }
 
     pub(crate) fn place(&self, block: BlockId) -> Option<Place> {
