@@ -65,7 +65,7 @@
     "no_agent_by_that_name": "No agent by that name",
     "no_device_of_yours_could": "No device of yours could open the old one, so what only it held is gone.",
     "nothing_here": "Nothing here",
-    "nothing_matches": "Nothing matches",
+    "nothing_matches_text": "Nothing matches “{text}”",
     "nothing_on_desk_yet": "Nothing on Desk yet",
     "nothing_unread": "Nothing unread",
     "nothing_waits_on_you_now": "Nothing waits on you now",

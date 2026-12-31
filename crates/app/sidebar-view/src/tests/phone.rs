@@ -463,7 +463,7 @@ fn the_magnifier_of_every_place_lists_the_apps_finds_one_by_name_and_back_closes
         assert_eq!(finding::rows_in(&cx, "found-names"), ["found-app-compute"]);
         cx.simulate_input("sidebar-find-text", "zebra");
         cx.run_until_parked();
-        assert!(cx.has_text("Nothing matches"), "{:?}", cx.texts());
+        assert!(cx.has_text("Nothing matches “zebra”"), "{:?}", cx.texts());
         cx.simulate_back();
         cx.run_until_parked();
         assert!(cx.find("sidebar-find-text").is_none(), "{:?}", cx.texts());

@@ -27,7 +27,6 @@ const FIND: &str = "sidebar-find-text";
 const FINDS: Words = crate::sentences::find_anything_by_name;
 const NAMES: Words = crate::sentences::names;
 const SEARCHING: Words = crate::sentences::searching;
-const NOTHING: Words = crate::sentences::nothing_matches;
 const MISSED: Words = crate::sentences::some_of_it_could_not;
 const SETTINGS_ICON: &str = "icons/settings.svg";
 
@@ -38,6 +37,8 @@ pub(crate) struct Find {
     text: TextField,
     is_left: bool,
     pages: Vec<HostPage>,
+    local: Vec<(Reverse<Fit>, usize, Row)>,
+    nothing_matched: bool,
     _pages_heard: Option<Task<()>>,
     _hosted: Option<Task<()>>,
 }
@@ -188,12 +189,9 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut sections = Vec::new();
-        let called = self.called(find);
+        let called = self.called(find, theme, ladder, cx);
         if !called.is_empty() {
-            let rows = called
-                .iter()
-                .map(|row| self.found_row(row, theme, ladder, cx));
-            let names = rows_of("found-names", NAMES).children(rows.collect::<Vec<_>>());
+            let names = rows_of("found-names", NAMES).children(called);
             sections.push(names.into_any_element());
         }
         let found = self.finder.found();
@@ -222,22 +220,39 @@ impl Sidebar {
             sections.push(section.into_any_element());
         }
         let is_looking = self.finder.is_looking();
-        let say = |words| says(words, theme, ladder).into_any_element();
-        let last = match (sections.is_empty(), is_looking, found.missed) {
-            (true, true, _) => {
-                let coming = design::coming("found-coming", SEARCHING, ladder, theme);
-                let coming = coming.rows(design::Lead::Icon, placeholder::PAGE);
-                Some(coming.build().into_any_element())
-            }
-            (true, false, false) => Some(say(NOTHING)),
-            (_, false, true) => Some(say(MISSED)),
-            (false, true, _) | (false, false, false) => None,
-        };
-        sections.extend(last);
+        if find.nothing_matched {
+            let text = &found.text;
+            let line = says(say!(nothing_matches_text, text), theme, ladder);
+            sections.push(line.into_any_element());
+        } else if sections.is_empty() & is_looking {
+            let coming = design::coming("found-coming", SEARCHING, ladder, theme);
+            let coming = coming.rows(design::Lead::Icon, placeholder::PAGE);
+            sections.push(coming.build().into_any_element());
+        } else if found.missed & !is_looking {
+            sections.push(says(MISSED, theme, ladder).into_any_element());
+        }
         sections
     }
 
-    fn called(&self, find: &Find) -> Vec<Row> {
+    pub(crate) fn settle_phone_find(&mut self) {
+        let Some(find) = &self.phone.find else {
+            return;
+        };
+        let local = match find.sought().is_empty() {
+            true => Vec::new(),
+            false => self.local_names(find),
+        };
+        let found = self.finder.found();
+        let empty = local.is_empty() & found.rows.is_empty();
+        let answered = !found.text.is_empty() & !found.missed;
+        let stands = !self.finder.is_looking() | find.nothing_matched;
+        if let Some(find) = &mut self.phone.find {
+            find.nothing_matched = empty & answered & stands;
+            find.local = local;
+        }
+    }
+
+    fn local_names(&self, find: &Find) -> Vec<(Reverse<Fit>, usize, Row)> {
         let typed = words::fold(&find.sought());
         let fits = |row: &Row| Fit::of(&typed, &row.title, "");
         let either_name = |(also, row): (&str, Row)| {
@@ -271,10 +286,6 @@ impl Sidebar {
             };
             Some((fits(&row)?, row))
         });
-        let found = (self.finder.found().rows.iter())
-            .filter(|row| row.by_name)
-            .map(|row| self.row_of(row));
-        let found = found.map(|row| (fits(&row).unwrap_or(Fit::Caption), row));
         let mut rows: Vec<(Reverse<Fit>, usize, Row)> = Vec::new();
         let mut stand = |of_one_kind: Vec<(Fit, Row)>| {
             let placed = of_one_kind.into_iter().enumerate();
@@ -284,9 +295,32 @@ impl Sidebar {
         stand(places.collect());
         stand(pages.collect());
         stand(listed.collect());
-        stand(found.collect());
+        rows
+    }
+
+    fn called(
+        &self,
+        find: &Find,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> Vec<Stateful<Div>> {
+        let typed = words::fold(&find.sought());
+        let local = find
+            .local
+            .iter()
+            .map(|(fit, place, row)| (*fit, *place, row));
+        let found = self.finder.found().rows.iter().filter(|row| row.by_name);
+        let remote: Vec<Row> = found.map(|row| self.row_of(row)).collect();
+        let named = remote.iter().enumerate().map(|(place, row)| {
+            let fit = Fit::of(&typed, &row.title, "").unwrap_or(Fit::Caption);
+            (Reverse(fit), place, row)
+        });
+        let mut rows: Vec<_> = local.chain(named).collect();
         rows.sort_by_key(|(fit, place, _)| (*fit, *place));
-        rows.into_iter().map(|(_, _, row)| row).collect()
+        rows.into_iter()
+            .map(|(_, _, row)| self.found_row(row, theme, ladder, cx))
+            .collect()
     }
 
     fn app_found(&self, row: &SlotRow) -> Row {
@@ -410,9 +444,10 @@ fn rows_of(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful
         .py(space::SM)
 }
 
-fn says(words: Words, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+fn says(words: impl IntoElement, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     div()
         .id("found-says")
+        .w_full()
         .flex_none()
         .p(space::BLOCK)
         .text_type(ladder.secondary)

@@ -679,6 +679,7 @@ impl Sidebar {
             text: looked_for.unwrap_or_default(),
         };
         finding::look_for(self, sought, cx);
+        self.settle_phone_find();
     }
 
     fn findable(&self) -> SlotFindable {

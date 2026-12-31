@@ -202,6 +202,7 @@ pub(crate) fn look_for<V: Finds>(view: &mut V, sought: Sought, cx: &mut Context<
     let was = &finder.sought;
     if (&was.chain, was.account) != (&sought.chain, sought.account) {
         finder.said.clear();
+        finder.found = SlotFound::default();
     }
     finder.sought = sought;
     ask(view, cx);

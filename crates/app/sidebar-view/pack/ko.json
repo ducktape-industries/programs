@@ -343,9 +343,9 @@
     "Nothing here",
     "비어 있습니다"
   ],
-  "nothing_matches": [
-    "Nothing matches",
-    "맞는 항목이 없습니다"
+  "nothing_matches_text": [
+    "Nothing matches “{text}”",
+    "“{text}” 검색 결과가 없습니다"
   ],
   "nothing_on_desk_yet": [
     "Nothing on Desk yet",

@@ -186,5 +186,5 @@ fn the_find_page_is_korean_beside_what_programs_say_of_what_they_hold() {
         [""; 0]
     );
     types(&mut cx, "zebra");
-    assert!(cx.has_text("맞는 항목이 없습니다"), "{:?}", cx.texts());
+    assert!(cx.has_text("“zebra” 검색 결과가 없습니다"));
 }

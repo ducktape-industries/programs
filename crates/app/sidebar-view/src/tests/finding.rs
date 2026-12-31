@@ -304,7 +304,7 @@ fn nothing_is_said_to_match_only_once_every_program_that_finds_has_answered() {
     answers(&cx.host(), harbors());
     cx.host().answer_held::<NamedQuery>();
     cx.run_until_parked();
-    assert!(cx.has_text("Nothing matches"), "{:?}", cx.texts());
+    assert!(cx.has_text("Nothing matches “zebra”"), "{:?}", cx.texts());
     cx.host()
         .refuse::<NamedQuery>("wrong_state", "its index is still written");
     types(&mut cx, "zebras");
@@ -313,7 +313,92 @@ fn nothing_is_said_to_match_only_once_every_program_that_finds_has_answered() {
         "{:?}",
         cx.texts()
     );
-    assert!(!cx.has_text("Nothing matches"), "{:?}", cx.texts());
+    assert!(!cx.texts().iter().any(|s| s.starts_with("Nothing matches")));
+}
+
+#[test]
+fn only_the_last_empty_answer_stands_while_the_next_letter_is_read() {
+    let hall = found("guild/notes", "7", "The hall", "", FoundBy::Name);
+    let held = vec![("guild/notes", vec![vec![hall]])];
+    let mut cx = looking_at(held.clone());
+    types(&mut cx, "the harb");
+    let first = "Nothing matches “the harb”";
+    assert!(cx.has_text(first));
+    cx.host().never::<NamedQuery>();
+    types(&mut cx, "the harbo");
+    assert!(cx.has_text(first));
+    assert!(!cx.is_reading("Searching"));
+    assert!(!cx.has_text("Nothing matches “the harbo”"));
+    cx.simulate_locale(&["ko-KR"]);
+    cx.run_until_parked();
+    assert!(cx.has_text("“the harb” 검색 결과가 없습니다"));
+    cx.simulate_locale(&["en-GB"]);
+    cx.run_until_parked();
+    answers(&cx.host(), held.clone());
+    cx.host().answer_held::<NamedQuery>();
+    cx.run_until_parked();
+    assert!(cx.has_text("Nothing matches “the harbo”"));
+    types(&mut cx, "the harbor");
+    cx.host().never::<NamedQuery>();
+    types(&mut cx, "the ha");
+    assert!(cx.has_text("Nothing matches “the harbor”"));
+    answers(&cx.host(), held);
+    cx.host().answer_held::<NamedQuery>();
+    cx.run_until_parked();
+    assert_eq!(rows_in(&cx, "found-names"), [row("guild/notes", "7")]);
+    assert!(cx.find("found-says").is_none());
+}
+
+#[test]
+fn a_long_answer_wraps_and_does_not_follow_a_new_search_or_reader() {
+    let text = "the harbor is quiet tonight ".repeat(5);
+    let line = format!("Nothing matches “{}”", text.trim());
+    let mut cx = looking();
+    cx.simulate_resize(320., 568.);
+    types(&mut cx, &text);
+    assert!(cx.has_text(&line));
+    assert!(!cx.cut().contains(&line));
+    types(&mut cx, "");
+    assert!(!cx.has_text(&line));
+    cx.host().never::<NamedQuery>();
+    types(&mut cx, "zebra");
+    assert!(cx.is_reading("Searching"));
+    answers(&cx.host(), harbors());
+    cx.host().answer_held::<NamedQuery>();
+    cx.run_until_parked();
+    assert!(cx.has_text("Nothing matches “zebra”"));
+    cx.simulate_back();
+    cx.run_until_parked();
+    tap(&mut cx, "sidebar-find");
+    types(&mut cx, "zebras");
+    assert!(cx.has_text("Nothing matches “zebras”"));
+    cx.host().never::<NamedQuery>();
+    types(&mut cx, "zebrasx");
+    let session = cx.host().stream::<HostSession>();
+    session.send(Session {
+        chain_id: CHAIN.into(),
+        account: Some(7),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    assert!(cx.find("found-says").is_none());
+    session.send(Session {
+        chain_id: "another#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    assert!(cx.find("sidebar-find-text").is_none());
+}
+
+#[test]
+fn a_local_hit_is_not_an_empty_answer_even_when_no_program_found_it() {
+    let mut cx = looking();
+    types(&mut cx, "invite");
+    assert_eq!(rows_in(&cx, "found-names"), [row("forge", "invites")]);
+    cx.host().never::<NamedQuery>();
+    types(&mut cx, "invitez");
+    assert!(cx.is_reading("Searching"));
+    assert!(cx.find("found-says").is_none());
 }
 
 #[test]
