@@ -84,3 +84,31 @@ fn the_flow_asks_for_its_rows_again_and_gets_them_in_the_language_read_now() {
     let opened = Piece::Text("이 할 일을 만들었습니다".into());
     assert_eq!(read.items[0].pieces, [opened]);
 }
+
+#[test]
+fn a_check_outside_a_group_reads_in_korean_before_it_has_a_result() {
+    let mut cx = in_a_window("1111");
+    read_in(&mut cx, "ko-KR");
+    details(&mut cx);
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| match query {
+            Query::NewestSteps { .. } => {
+                use forge::CheckState::{Pending, Superseded};
+                let checks = [(2, Pending), (1, Superseded { by: None })];
+                let rows = checks.map(|(seq, state)| {
+                    let mut what = checked(state, "lint");
+                    if let What::Happened { link, .. } = &mut what {
+                        *link = None;
+                    }
+                    step(seq, what, 21, NOW)
+                });
+                Ok(Reply::Steps(page(rows.into())))
+            }
+            query => answer(query, false),
+        });
+    press(&mut cx, "task-record");
+    for word in ["진행 중", "대체됨"] {
+        let said = format!("lint 검사를 실행했습니다: {word}");
+        assert!(cx.texts().iter().any(|text| text.contains(&said)));
+    }
+}

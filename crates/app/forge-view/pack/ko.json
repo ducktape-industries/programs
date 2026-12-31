@@ -291,6 +291,26 @@
     "The changes that involve you show here once it is.",
     "계정이 확인되면 관련 변경이 표시됩니다."
   ],
+  "check_errored": [
+    "errored",
+    "실행 오류"
+  ],
+  "check_failed": [
+    "failed",
+    "실패"
+  ],
+  "check_passed": [
+    "passed",
+    "통과"
+  ],
+  "check_pending": [
+    "pending",
+    "진행 중"
+  ],
+  "check_superseded": [
+    "superseded",
+    "대체됨"
+  ],
   "checks": [
     "Checks",
     "검사"

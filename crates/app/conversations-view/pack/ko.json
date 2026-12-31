@@ -867,6 +867,18 @@
     "Nothing was recorded.",
     "녹음된 내용이 없습니다."
   ],
+  "notice_failed": [
+    "failed",
+    "실패"
+  ],
+  "notice_passed": [
+    "passed",
+    "통과"
+  ],
+  "notice_running": [
+    "running",
+    "진행 중"
+  ],
   "objects": [
     "Objects",
     "사물"

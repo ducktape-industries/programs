@@ -1373,7 +1373,7 @@ fn checks(
                     let row_id = format!("forge-check-{key}-{reporter}-{}", status.context);
                     let state = parts::badge(
                         id(format!("{row_id}-state")),
-                        design::capital(status.state.word()),
+                        design::capital(words::check_state(&status.state)),
                         check_tint(&status.state),
                         ladder,
                         theme,

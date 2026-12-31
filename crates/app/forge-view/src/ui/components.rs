@@ -48,8 +48,9 @@ pub(crate) fn check_mark(
     let moved = forge.checks.row(format!("{commit}/{row}"), now, cx);
     let was = moved.and_then(|moved| moved.from);
     let key = id(format!("{row}-mark"));
+    let label = words::check_state(state);
     if let Some(now) = now {
-        return design::step(key, state.word(), now, was, ladder, theme).into_any_element();
+        return design::step(key, label, now, was, ladder, theme).into_any_element();
     }
     let (glyph, tone) = match state {
         CheckState::Superseded { .. } => ("circle", theme.faint),
@@ -59,7 +60,7 @@ pub(crate) fn check_mark(
         .id(key)
         .flex_none()
         .role(Role::Image)
-        .aria_label(state.word())
+        .aria_label(label)
         .child(design::icon(glyph, ladder.icon_row).text_color(tone))
         .into_any_element()
 }

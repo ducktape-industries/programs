@@ -97,3 +97,32 @@ fn what_files_keeps_of_an_attachment_reads_the_same_to_everyone() {
         assert_eq!(korean, english);
     }
 }
+
+#[test]
+fn a_notice_keeps_its_subject_and_says_its_status_in_the_readers_language() {
+    use conversations::message::Status;
+    use conversations::{Block, Notice};
+    for (status, word) in [
+        (Status::Running, "진행 중"),
+        (Status::Passed, "통과"),
+        (Status::Failed, "실패"),
+    ] {
+        let talk = Talk::new();
+        let notice = Notice {
+            kind: "check".into(),
+            group: "tests".into(),
+            subject: "lint".into(),
+            link: None,
+            status,
+            detail: String::new(),
+            concerns: Vec::new(),
+        };
+        talk.rows.borrow_mut().push(MsgRow {
+            blocks: vec![Block::Notice(notice)],
+            ..row(4, 8, "")
+        });
+        let (mut cx, _, _) = open_on(talk, |_| {});
+        read_in(&mut cx, "ko-KR");
+        assert!(cx.has_text(&format!("lint {word}")), "{:?}", cx.texts());
+    }
+}

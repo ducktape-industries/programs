@@ -120,7 +120,11 @@ fn happened_said(by: &str, happened: &Happened, who: impl Fn(u64) -> String) -> 
             let ended = match check_tone(state) {
                 Tone::Good => say!(passed),
                 Tone::Bad => say!(failed),
-                Tone::Plain => state.as_str(),
+                Tone::Plain => match state.as_str() {
+                    "pending" => say!(check_pending),
+                    "superseded" => say!(check_superseded),
+                    other => other,
+                },
             };
             say!(by_ran_context_ended, by, context, ended)
         }

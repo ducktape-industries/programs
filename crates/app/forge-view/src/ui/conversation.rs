@@ -495,7 +495,7 @@ fn check_row(
         .child(div().flex_1())
         .child(badge(
             id(format!("{row_id}-state")),
-            design::capital(status.state.word()),
+            design::capital(words::check_state(&status.state)),
             ladder,
             foreground,
             background,

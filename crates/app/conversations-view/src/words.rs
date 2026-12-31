@@ -206,6 +206,18 @@ pub(crate) const COPIED_CODE: Words = crate::sentences::code_copied;
 pub(crate) const RESIZE_THREAD: Words = crate::sentences::resize_thread;
 pub(crate) const NOTICE_FOR: Words = crate::sentences::for_;
 
+pub(crate) fn notice_status(
+    status: conversations_contract::message::Status,
+) -> Option<&'static str> {
+    use conversations_contract::message::Status;
+    match status {
+        Status::Note => None,
+        Status::Running => Some(say!(notice_running)),
+        Status::Passed => Some(say!(notice_passed)),
+        Status::Failed => Some(say!(notice_failed)),
+    }
+}
+
 pub(crate) const CHAT: Words = crate::sentences::chat;
 
 // someone answering in a room before they post: who, and what they say they are doing

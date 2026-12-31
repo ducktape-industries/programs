@@ -219,6 +219,14 @@
     "{changes}, {some} merged",
     "{changes}, {some}개 병합됨"
   ],
+  "check_pending": [
+    "pending",
+    "진행 중"
+  ],
+  "check_superseded": [
+    "superseded",
+    "대체됨"
+  ],
   "checks": [
     "{every, plural, one {# check} other {# checks}}",
     "검사 {every}개"

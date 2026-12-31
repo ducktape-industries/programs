@@ -393,10 +393,10 @@ pub(crate) fn notice_under(title: Option<&str>, notice: &Notice, names: &Names) 
 
 fn after_the_subject(notice: &Notice) -> Vec<Span> {
     let mut spans = Vec::new();
-    if notice.status != conversations_contract::message::Status::Note {
+    if let Some(status) = words::notice_status(notice.status) {
         spans.push(Span::plain(" "));
         spans.push(Span {
-            text: notice.status.word().to_owned(),
+            text: status.to_owned(),
             marks: vec![Mark::Bold],
         });
     }

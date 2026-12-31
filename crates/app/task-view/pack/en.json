@@ -53,6 +53,8 @@
     "changes_merged": "{changes}, merged",
     "changes_none_merged_yet": "{changes}, none merged yet",
     "changes_some_merged": "{changes}, {some} merged",
+    "check_pending": "pending",
+    "check_superseded": "superseded",
     "checks": "{every, plural, one {# check} other {# checks}}",
     "checks_failed": "{checks} failed",
     "checks_passed": "{checks} passed",

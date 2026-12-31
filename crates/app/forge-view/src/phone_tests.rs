@@ -1679,6 +1679,55 @@ fn a_change_lists_its_checks_under_its_body() {
     }
 }
 
+#[test]
+fn checks_on_a_change_are_shown_and_read_in_korean_on_both_screens() {
+    use forge::CheckState::*;
+    let states = [
+        (Pending, "진행 중"),
+        (Passed, "통과"),
+        (Failed, "실패"),
+        (Errored, "실행 오류"),
+        (Superseded { by: None }, "대체됨"),
+    ];
+    let desktop = change_screen("default", ChangeTab::Conversation).0;
+    for mut cx in [desktop, change("default")] {
+        let checks = states.clone();
+        cx.host().handle::<Ask>(move |query| {
+            let mut answered = answer(&query, "default");
+            if let Reply::Statuses { page, .. } = &mut answered {
+                page.items = checks
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (state, _))| forge::CommitStatus {
+                        reporter: forge::Principal::Account(1),
+                        context: format!("job-{i}"),
+                        state: state.clone(),
+                        url: None,
+                        height: 1,
+                    })
+                    .collect();
+            }
+            Ok(answered)
+        });
+        cx.host().stand::<forge::Forge>().moved();
+        cx.simulate_locale(&["ko-KR"]);
+        cx.run_until_parked();
+        for (i, (_, word)) in states.iter().enumerate() {
+            let row = format!("forge-check-head-Ada-job-{i}");
+            let badge = cx.node(&format!("{row}-state"));
+            let [wire::Node::Text(text)] = badge.children() else {
+                panic!("expected a badge on {row}");
+            };
+            assert_eq!(text.content, *word);
+            let mark = cx.interactivity(&format!("{row}-mark"));
+            assert_eq!(mark.aria.label.as_deref(), Some(*word));
+            let said = format!("Ada / job-{i}. {word}");
+            let label = &cx.interactivity(&row).aria.label;
+            assert_eq!(label.as_deref(), Some(said.as_str()));
+        }
+    }
+}
+
 fn is_closing(mark: &wire::Node) -> bool {
     let motion = mark.interactivity().and_then(|mark| mark.motion.as_ref());
     motion.is_some_and(|motion| motion.enter.is_some()) || mark.children().iter().any(is_closing)

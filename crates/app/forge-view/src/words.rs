@@ -381,10 +381,20 @@ pub(crate) fn ref_said(label: &str, is_default: bool) -> String {
     }
 }
 
+pub(crate) fn check_state(state: &CheckState) -> &'static str {
+    match state {
+        CheckState::Pending => say!(check_pending),
+        CheckState::Passed => say!(check_passed),
+        CheckState::Failed => say!(check_failed),
+        CheckState::Errored => say!(check_errored),
+        CheckState::Superseded { .. } => say!(check_superseded),
+    }
+}
+
 pub(crate) fn check_said(status: &CommitStatus, reporter: &str, opens: bool) -> String {
     design::heard([
         reported(reporter, &status.context),
-        status.state.word().to_owned(),
+        check_state(&status.state).to_owned(),
         check_caption(status, opens).unwrap_or_default(),
     ])
 }
