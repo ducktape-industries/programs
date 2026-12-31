@@ -155,24 +155,31 @@ impl Changes {
         Some((editor, changes))
     }
 
-    /// Has the editor have what stands in `frame` as well, and says whether it can.
+    /// Has the editor have what stands in `frame` as well, and says whether it can. Each node goes in by
+    /// itself, and what the editor would have painted anew is let go of at once: for every node that is
+    /// touched it looks through all that were touched before.
     pub fn opens(&mut self, frame: &str, editor: &mut Editor) -> bool {
         if !self.shut.remove(frame) {
             return true;
         }
-        let parent = Some(self.names.id(frame));
-        let children = self.draft.children(frame).iter();
-        let fragments = children.filter_map(|child| self.fragment(child));
-        let inserts = fragments
-            .enumerate()
-            .map(|(index, fragment)| Mutation::Insert {
-                parent: parent.clone(),
-                index,
-                fragment: Box::new(fragment),
-            });
-        let inserts = inserts.collect();
-        let done = editor.dispatch(inserts, Origin::Remote, Recording::Silent);
-        done.is_ok()
+        let mut holds = vec![frame];
+        while let Some(parent) = holds.pop() {
+            let children = self.draft.children(parent);
+            let alone = children.iter().filter_map(|child| self.alone(child));
+            for (index, fragment) in alone.enumerate() {
+                let insert = Mutation::Insert {
+                    parent: Some(self.names.id(parent)),
+                    index,
+                    fragment: Box::new(fragment),
+                };
+                if !applies(editor, insert) {
+                    return false;
+                }
+                editor.take_damage();
+            }
+            holds.extend(children.iter().map(String::as_str));
+        }
+        true
     }
 
     fn over(document: &Document, scene: &str, read: Read) -> Option<(Editor, Changes)> {
@@ -442,15 +449,23 @@ impl Changes {
         }
     }
 
-    /// A node of the document and all under it.
-    fn fragment(&self, name: &str) -> Option<Fragment> {
+    /// A node of the document without what stands in it.
+    fn alone(&self, name: &str) -> Option<Fragment> {
         let node = self.draft.nodes.get(name)?;
-        let children = self.draft.children(name).iter();
         Some(Fragment {
             id: self.names.id(name),
             name: node.name.clone(),
             node: node.record.clone(),
+            children: Vec::new(),
+        })
+    }
+
+    /// A node of the document and all under it.
+    fn fragment(&self, name: &str) -> Option<Fragment> {
+        let children = self.draft.children(name).iter();
+        Some(Fragment {
             children: children.filter_map(|child| self.fragment(child)).collect(),
+            ..self.alone(name)?
         })
     }
 

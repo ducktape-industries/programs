@@ -74,12 +74,17 @@ fn ids_from_other_editors_remain_theirs() {
 fn screens() -> Document {
     let button = container("button", [4., 4., 40., 20.], |_| {});
     let label = text("label", [2., 2.], "Total", |_| {});
+    let sum = text("sum", [20., 2.], "4.50", |_| {});
+    let rule = rectangle("rule", [4., 30., 40., 1.], |_| {});
     let one = container("one", [0., 0., 100., 100.], |_| {});
     let other = container("other", [0., 200., 100., 100.], |_| {});
     let row = rectangle("row", [0., 0., 50., 9.], |_| {});
     canvas([(
         "s",
-        vec![one.with([button.with([label])]), other.with([row])],
+        vec![
+            one.with([button.with([label, sum]), rule]),
+            other.with([row]),
+        ],
     )])
 }
 
@@ -138,6 +143,18 @@ fn a_frame_nobody_opened_is_moved_with_all_that_stands_in_it() {
 }
 
 #[test]
+fn an_opened_frame_has_what_stands_in_it_in_its_order() {
+    let document = screens();
+    let (mut editor, mut changes) = Changes::open_shut(&document, "s").unwrap();
+    assert!(changes.opens("one", &mut editor));
+    let own = |id: &str| editor.document().children(Some(&id.to_owned()));
+    for id in ["one", "button"] {
+        assert_eq!(own(id), document.children(id));
+    }
+    assert!(own("other").is_empty(), "nobody opened that one");
+}
+
+#[test]
 fn what_an_opened_frame_holds_goes_where_it_goes() {
     let remove = |id: &str| Mutation::Remove { id: id.to_owned() };
     let gone = after(&["one"], vec![remove("one")]);
@@ -152,8 +169,8 @@ fn what_an_opened_frame_holds_goes_where_it_goes() {
     };
     let within = after(&["one", "other"], vec![into, moved("button", 1.)]);
     assert_eq!(within.children("other"), ["one", "row"]);
-    assert_eq!(within.children("one"), ["button"]);
-    assert_eq!(within.children("button"), ["label"]);
+    assert_eq!(within.children("one"), ["button", "rule"]);
+    assert_eq!(within.children("button"), ["label", "sum"]);
 }
 
 #[test]

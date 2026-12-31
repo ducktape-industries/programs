@@ -131,10 +131,11 @@ A step that can't be done refuses the whole draw, naming the step, and nothing i
 `Work` may spend what the network lets one query spend, and that decides on how large a canvas an agent can draw. Reading the file and writing it go through every node. Nothing between them does, however many steps there are: a step that copied or compared the whole document would cost as much as reading it, once for each step.
 
 - The editor has each screen without what stands in it until a step names something there (`Changes::open_shut`, `Board::find`). A screen that is only moved never needs it.
+- A screen is opened one node at a time, and what the editor would have painted anew is let go of after each (`take_damage`). At every node it is told of, the editor looks through all it was told of since, so a screen of eight thousand nodes put in at once cost fifteen times as much.
 - What a step did is told as the nodes and lists of children it touched (`Did`), and made in place in the document and in `Seen`, which lays out again only the screens touched.
 - Where a screen stands and how large it is, its record says, so no other screen is laid out to put a new one beside it.
 
-A network founded now gives a query 2,000 million of fuel. That carries a draw to a canvas of about ten thousand nodes, and `look`, which only reads, to about thirty thousand (measured on duckpond's own canvases, 31 December 2026). Forty steps cost little more than one. A draw past that is refused, with what to do instead.
+A network founded now gives a query 2,000 million of fuel. That carries a draw to a canvas of about ten thousand nodes, and `look`, which only reads, to about thirty thousand (measured on duckpond's own canvases, 31 December 2026). Forty steps on a screen of some hundred nodes cost little more than one. Each step lays its screen out again, though, so the draws that fit get smaller as a screen grows: on one of two and a half thousand nodes a handful fit. A draw past what fits is refused, with what to do instead.
 
 ## Who may draw
 

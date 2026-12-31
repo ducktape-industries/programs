@@ -20,6 +20,8 @@ pub struct Seen {
     pub document: Document,
     /// What each node stands in.
     up: Rc<HashMap<String, String>>,
+    /// The frame each node asked about stands in.
+    roots: RefCell<HashMap<String, String>>,
     laid: RefCell<HashMap<String, Option<Rc<Laid>>>>,
 }
 
@@ -54,6 +56,7 @@ impl Seen {
         Seen {
             up: Rc::new(up),
             document,
+            roots: RefCell::default(),
             laid: RefCell::default(),
         }
     }
@@ -69,6 +72,7 @@ impl Seen {
             false => Some(Rc::make_mut(&mut self.up)),
         };
         if let Some(up) = up {
+            self.roots.get_mut().clear();
             for (parent, [was, _]) in links.clone() {
                 for id in was.iter().flatten() {
                     if up.get(id) == Some(parent) {
@@ -119,7 +123,13 @@ impl Seen {
     }
 
     pub fn root(&self, id: &str) -> String {
-        self.ancestors(id).last().unwrap_or(id).to_owned()
+        let known = self.roots.borrow().get(id).cloned();
+        known.unwrap_or_else(|| {
+            let root = self.ancestors(id).last().unwrap_or(id).to_owned();
+            let mut roots = self.roots.borrow_mut();
+            roots.insert(id.to_owned(), root.clone());
+            root
+        })
     }
 
     /// A node and all that stands in it, each before what is in it.

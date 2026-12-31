@@ -109,6 +109,8 @@ impl Board {
         (self.editor)
             .dispatch(batch, Origin::Agent, Recording::Silent)
             .map_err(refused)?;
+        // What a view would paint anew. The editor looks through all of it at each node a step touches.
+        self.editor.take_damage();
         if let Some(did) = self.changes.takes(&self.editor) {
             self.seen.does(&did);
         }

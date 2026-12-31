@@ -1,6 +1,8 @@
 //! What is put down on a canvas, in the look of the app itself: the design crate's colours, sizes and
 //! heights, light or dark as the ground is, for a finger or for a pointer as the screen is, and what
 //! was drawn on the one ground in the colours of the other.
+use std::sync::LazyLock;
+
 use design::type_scale::{Set as Letters, Step};
 use design::{height, palette, spacing, weight, width};
 use grida::cg::color::CGColor;
@@ -181,22 +183,16 @@ impl Ground {
                 _ => Err(invalid(format!("{said} is no colour: write it as #rrggbb"))),
             };
         }
-        let named = palette(self.is_dark).named();
+        let named = colors(self.is_dark);
         let color = named.iter().find(|(name, _)| *name == said);
-        let Some((_, [r, g, b, a])) = color else {
+        let Some((_, color)) = color else {
             let names: Vec<&str> = named.iter().map(|(name, _)| *name).collect();
             return Err(invalid(format!(
                 "no colour is called {said}: write #rrggbb, none, or one of {}",
                 names.join(", ")
             )));
         };
-        let part = |part: f32| (part.clamp(0., 1.) * 255.).round() as u8;
-        Ok(Some(CGColor::from_rgba(
-            part(*r),
-            part(*g),
-            part(*b),
-            part(*a),
-        )))
+        Ok(Some(*color))
     }
 
     pub fn paints(self, said: &str) -> Result<Paints, Error> {
@@ -670,6 +666,28 @@ pub fn is_dark(color: CGColor) -> bool {
     0.299 * r + 0.587 * g + 0.114 * b < 128.
 }
 
+/// The app's colours by their names, light and dark. They are turned into Grida's once: a colour is asked
+/// for, or for its name, at every node that is told.
+static COLORS: LazyLock<[Vec<(&str, CGColor)>; 2]> = LazyLock::new(|| {
+    [false, true].map(|is_dark| {
+        let part = |part: f32| (part.clamp(0., 1.) * 255.).round() as u8;
+        let named = palette(is_dark).named().into_iter();
+        let named = named.map(|(name, color)| {
+            let [r, g, b, a] = color.map(part);
+            (name, CGColor::from_rgba(r, g, b, a))
+        });
+        named.collect()
+    })
+});
+
+fn colors(is_dark: bool) -> &'static [(&'static str, CGColor)] {
+    let [light, dark] = &*COLORS;
+    match is_dark {
+        true => dark,
+        false => light,
+    }
+}
+
 /// The colour a node is filled with, where one shows.
 pub fn ground(node: &Node) -> Option<CGColor> {
     let fills = match node {
@@ -692,18 +710,13 @@ pub fn solid(paints: &Paints) -> Option<CGColor> {
 
 /// How a colour is said: by its name where the app has one for it, else by its digits.
 pub fn said(color: CGColor, is_dark: bool, first: &str) -> String {
-    let palette = palette(is_dark).named();
-    let is_it = |(name, value): &(&str, [f32; 4])| {
-        let part = |part: f32| (part.clamp(0., 1.) * 255.).round() as u8;
-        let is_plain = !matches!(*name, "accent" | "link") && !name.starts_with("sidebar");
-        is_plain && value.map(part) == [color.r, color.g, color.b, color.a]
-    };
-    let preferred = palette
-        .iter()
-        .find(|entry| entry.0 == first && is_it(entry));
-    let named = preferred.or_else(|| palette.iter().find(|entry| is_it(entry)));
-    match named {
-        Some((name, _)) => (*name).to_owned(),
+    let is_plain = |name: &str| !matches!(name, "accent" | "link") && !name.starts_with("sidebar");
+    let named = colors(is_dark).iter();
+    let named = named.filter(|(name, value)| *value == color && is_plain(name));
+    let mut names = named.map(|(name, _)| *name);
+    let preferred = names.clone().find(|name| *name == first);
+    match preferred.or_else(|| names.next()) {
+        Some(name) => name.to_owned(),
         None => format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b),
     }
 }
