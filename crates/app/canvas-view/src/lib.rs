@@ -1,18 +1,23 @@
-//! Canvas: the .grida canvases in files, newest created first; Grida's editor as a web page, whose
-//! room sockets this view serves as Grida's room server, each room's document kept whole as one
-//! file in files; and a viewer of the same rooms.
+//! Canvas: the .grida canvases in files, newest created first, one of them drawn as its file has it
+//! (`paper`), and edited with Grida's own editor (`desk`), whose edits `saving` writes to the file.
 
-#[macro_use(say)]
+#[macro_use(as_is, say)]
 extern crate view as _;
 
 mod aloud;
+mod desk;
 mod document;
-mod protocol;
-mod room;
-mod viewer;
+mod drawing;
+mod editor;
+mod paper;
+mod saving;
+mod stage;
+mod store;
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
+use canvas_files::EXTENSION;
 use files_trait::{
     BLOB_KIND, BLOB_SIZE, BlobId, Change, Commit, EntryInfo, Node, PageRequest, Snapshot, Which,
 };
@@ -22,76 +27,45 @@ use view::host::{Ended, Page};
 use view::prelude::*;
 use view::{Div, Paged, Stateful};
 
+use crate::desk::Desk;
 use crate::document::{Document, Frame};
-use crate::protocol::Outbound;
-use crate::room::{Command, Found, Input, Kept, Room, Unread, Unshown, Written};
-use crate::viewer::{Asked, Told, VIEWS};
-
-pub use canvas_files::{EXTENSION, room_at};
-
-pub const ROOMS: &str = "wss://live.grida.co/room/";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Piece {
-    Editor,
-    Viewer,
-}
-
-#[derive(Clone, Debug)]
-struct Peer {
-    piece: Piece,
-    socket: u32,
-    room: String,
-}
-
-/// The document a save put, as the chunks the node took it as: a file of those is that document.
-#[derive(Clone)]
-struct Sent {
-    chunks: Vec<BlobId>,
-    document: Document,
-}
-
-/// What a room has of its file before it reads it again.
-#[derive(Clone, Default)]
-struct Known {
-    found: Option<Found>,
-    sent: Option<Sent>,
-}
-
-#[derive(Default)]
-struct Held {
-    room: Room,
-    sent: Option<Sent>,
-    _read: Option<Task<()>>,
-    _write: Option<Task<()>>,
-}
+use crate::drawing::Drawing;
+use crate::saving::Held;
+use crate::stage::{Area, Stage};
+use crate::store::{Found, Holding, Input, Kept, Store, Unshown};
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Canvas {
+    /// The file of the canvas on the screen, none for the list of them.
     #[serde(default)]
-    room: String,
+    path: String,
     #[serde(skip)]
     visits: view::Visits,
-    #[serde(skip)]
+    /// The frame of it that is looked at, none for the whole canvas.
+    #[serde(default)]
     frame: Option<String>,
-    #[serde(skip)]
-    viewing: bool,
     #[serde(skip)]
     in_place: bool,
     #[serde(skip)]
     shelf: Option<Paged<EntryInfo, Canvas>>,
     #[serde(skip)]
-    page: WebHandle,
+    files: BTreeMap<String, Held>,
     #[serde(skip)]
-    viewer: WebHandle,
+    stage: Stage,
+    /// The ground under the paper, which a gesture on it scrolls.
     #[serde(skip)]
-    look: Theme,
+    scrolled: ScrollHandle,
+    /// Where each frame of the scene on the paper stands.
     #[serde(skip)]
-    rooms: BTreeMap<String, Held>,
+    areas: Vec<(String, Area)>,
+    /// The frames read so far, none for one there is nothing of to draw.
     #[serde(skip)]
-    peers: BTreeMap<u32, Peer>,
+    drawings: BTreeMap<String, Option<Drawing>>,
     #[serde(skip)]
-    last_peer: u32,
+    reading: Option<paper::Reading>,
+    /// What the canvas is edited on, while it is.
+    #[serde(skip)]
+    desk: Option<Desk>,
     #[serde(skip)]
     stand: design::Stand,
     #[serde(skip)]
@@ -109,7 +83,6 @@ impl View for Canvas {
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Host,
-        Capability::Web,
         Capability::Program,
         Capability::Op,
         Capability::Blob,
@@ -118,8 +91,6 @@ impl View for Canvas {
     const OPENS: &'static [&'static str] = &[EXTENSION];
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        self.look = *cx.global::<Theme>();
-        cx.observe_global::<Theme>(Self::look).detach();
         view::Visits::follow_links(
             cx,
             |view| &mut view.visits,
@@ -143,64 +114,25 @@ impl View for Canvas {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
-        match self.room.is_empty() {
+        match self.path.is_empty() {
             true => self.refresh(cx),
-            false => self.read_aloud(),
+            false => self.focus(cx),
         }
     }
 }
 
 impl Render for Canvas {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.room.is_empty() {
+        if self.path.is_empty() {
             return self.shelf(window, cx);
         }
-        let viewer = web(
-            format!("grida-viewer-{}", self.room),
-            viewer::page(&self.room, &file_of(&self.room), window.touch(), &self.look),
-        )
-        .track(&self.viewer)
-        .serves(
-            [VIEWS],
-            cx.listener(|view: &mut Canvas, socket: &PageSocket, _, cx| {
-                view.socket(Piece::Viewer, socket, cx)
-            }),
-        )
-        .size_full();
-        let viewer = div()
-            .id("canvas/viewer")
-            .size_full()
-            .when(window.touch(), |viewer| {
-                viewer.on_scroll_wheel(|_, _, _| {})
-            })
-            .child(viewer);
         if self.in_place {
-            return self.in_place(viewer, cx);
+            return self.in_place(window, cx);
         }
-        let viewing = self.viewing || window.touch();
-        if viewing {
-            return self.viewing(viewer, window, cx);
+        match self.desk.is_some() {
+            true => self.edits(window, cx),
+            false => self.viewing(window, cx),
         }
-        let editor = web(
-            format!("grida-{}", self.room),
-            format!("https://grida.co/canvas?room={}", self.room),
-        )
-        .track(&self.page)
-        .serves(
-            [ROOMS],
-            cx.listener(|view: &mut Canvas, socket: &PageSocket, _, cx| {
-                view.socket(Piece::Editor, socket, cx)
-            }),
-        )
-        .size_full();
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(div().flex_1().min_h_0().child(editor))
-            .children(self.kept(window, cx))
-            .child(self.editing(window, cx))
-            .into_any_element()
     }
 }
 
@@ -232,15 +164,7 @@ fn again(kept: Kept) -> Input {
     }
 }
 
-pub fn room_of(url: &str) -> Option<String> {
-    url.strip_prefix(ROOMS).and_then(room_named)
-}
-
-pub fn viewed_room_of(url: &str) -> Option<String> {
-    url.strip_prefix(VIEWS).and_then(room_named)
-}
-
-pub fn file_and_frame(route: &str) -> (&str, Option<String>) {
+fn file_and_frame(route: &str) -> (&str, Option<String>) {
     let file_end = format!(".{EXTENSION}/");
     match route.find(&file_end) {
         Some(at) => {
@@ -255,37 +179,16 @@ pub fn file_and_frame(route: &str) -> (&str, Option<String>) {
     }
 }
 
-/// The room of the canvas a route names, and the frame of it.
+/// The canvas a route names, and the frame of it. A link to this program gives the file's path
+/// without the slash it begins with.
 fn canvas_at(route: &str) -> Option<(String, Option<String>)> {
     let (path, frame) = file_and_frame(route.trim());
-    Some((room_at(path)?, frame))
+    let is_canvas = path.ends_with(&format!(".{EXTENSION}"));
+    is_canvas.then(|| (format!("/{}", path.trim_start_matches('/')), frame))
 }
 
-fn room_named(tail: &str) -> Option<String> {
-    let room = tail.split(['?', '#']).next()?.trim_end_matches('/');
-    unhex(room).map(|_| room.to_owned())
-}
-
-pub fn path_of(room: &str) -> String {
-    unhex(room).unwrap_or_default()
-}
-
-fn file_of(room: &str) -> String {
-    let path = path_of(room);
+fn file_of(path: &str) -> String {
     path.rsplit('/').next().unwrap_or_default().to_owned()
-}
-
-fn unhex(room: &str) -> Option<String> {
-    let reads_in_pairs = room.is_ascii() && room.len().is_multiple_of(2);
-    if !reads_in_pairs {
-        return None;
-    }
-    let pairs = (0..room.len()).step_by(2);
-    let bytes: Option<Vec<u8>> = pairs
-        .map(|at| u8::from_str_radix(&room[at..at + 2], 16).ok())
-        .collect();
-    let path = String::from_utf8(bytes?).ok()?;
-    (room_at(&path)? == room).then_some(path)
 }
 
 fn canvas_row(entry: &EntryInfo, ladder: &design::Ladder, theme: &Theme) -> Stateful<Div> {
@@ -320,22 +223,26 @@ fn canvas_id(path: &str) -> ElementId {
 
 impl Canvas {
     fn go_to(&mut self, canvas: Option<(String, Option<String>)>, cx: &mut Context<Self>) {
-        let Some((room, frame)) = canvas else {
+        let Some((path, frame)) = canvas else {
             return self.shelve(cx);
         };
-        let elsewhere = room != self.room || !self.viewing;
-        if elsewhere {
-            self.forget_pieces(cx);
+        self.closes_the_desk(cx);
+        if path != self.path {
+            self.leaves_the_file(cx);
         }
-        self.room = room;
+        self.path = path;
         if let Some(shelf) = &mut self.shelf {
             shelf.rest();
         }
         self.frame = frame;
-        self.viewing = true;
         self.focus(cx);
-        cx.notify();
         self.name_place(cx);
+    }
+
+    fn leaves_the_file(&mut self, cx: &mut Context<Self>) {
+        let left = std::mem::take(&mut self.path);
+        self.forgets(&left);
+        self.lay_out(cx);
     }
 
     fn leave(&mut self, cx: &mut Context<Self>) {
@@ -351,11 +258,10 @@ impl Canvas {
     }
 
     fn shelve(&mut self, cx: &mut Context<Self>) {
-        self.stand = self.stand.goes_to(path_of(&self.room), self.stand.at());
-        self.forget_pieces(cx);
-        self.room.clear();
+        self.closes_the_desk(cx);
+        self.stand = self.stand.goes_to(self.path.clone(), self.stand.at());
+        self.leaves_the_file(cx);
         self.frame = None;
-        self.viewing = false;
         self.refresh(cx);
         self.visits.replaces();
         self.name_place(cx);
@@ -372,10 +278,10 @@ impl Canvas {
     }
 
     fn where_it_stands(&self) -> view::Stands {
-        if self.room.is_empty() {
+        let path = &self.path;
+        if path.is_empty() {
             return view::Stands::root();
         }
-        let path = path_of(&self.room);
         let canvas = view::Stands::page(1, path.as_str());
         match &self.frame {
             Some(frame) => canvas.on(format!("{path}/{frame}")),
@@ -490,20 +396,23 @@ impl Canvas {
     }
 
     fn placed(&mut self, framing: view::methods::Framing, cx: &mut Context<Self>) {
-        self.in_place = framing.hears;
+        let was = std::mem::replace(&mut self.in_place, framing.hears);
+        if was != self.in_place {
+            self.goes_to_the_frame(cx);
+        }
         cx.notify();
     }
 
-    fn in_place(&self, viewer: Stateful<Div>, cx: &mut Context<Self>) -> AnyElement {
+    fn in_place(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.global::<Theme>();
-        let document = self.on_screen().and_then(Room::document);
+        let document = self.on_screen().and_then(Store::document);
         let wanted = self.frame.as_deref();
-        let gone = match (document, wanted) {
+        let is_gone = match (document, wanted) {
             (Some(_), Some(id)) => !self.frames().iter().any(|frame| frame.id == id),
             _ => false,
         };
-        if gone {
-            let said = say!(this_frame_is_no_longer, room = file_of(&self.room));
+        if is_gone {
+            let said = say!(this_frame_is_no_longer, file = file_of(&self.path));
             return div()
                 .id("canvas/gone")
                 .w_full()
@@ -512,6 +421,7 @@ impl Canvas {
                 .into_any_element();
         }
         let ratio = (document.zip(wanted)).and_then(|(document, id)| document.frame_ratio(id));
+        let viewer = self.viewer(window, cx);
         let shown = div().absolute().inset_0().child(viewer);
         let placed = div().id("canvas/in-place").role(Role::Group);
         let mut placed = placed.aria_label(self.words.clone()).relative().w_full();
@@ -523,37 +433,67 @@ impl Canvas {
         placed.into_any_element()
     }
 
-    fn forget_pieces(&mut self, cx: &mut Context<Self>) {
-        let peers: Vec<(Piece, u32)> = (self.peers.values())
-            .map(|peer| (peer.piece, peer.socket))
-            .collect();
-        for (piece, socket) in peers {
-            self.closed(piece, socket, cx);
-        }
+    /// The canvas on its paper, or what is said in its place while there is none to draw.
+    fn viewer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let shown = match self.stead(window, cx) {
+            Some(stead) => stead,
+            None => self.paper(cx),
+        };
+        div().id("canvas/viewer").size_full().child(shown)
     }
 
-    fn viewing(
-        &self,
-        viewer: Stateful<Div>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn stead(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let theme = *cx.global::<Theme>();
         let ladder = window.ladder();
-        let page_says_it = self.on_screen().is_some_and(|room| {
-            let is_adrift = matches!(room.kept(), Some(Kept::Adrift { unsaved: false, .. }));
-            room.never_read() | is_adrift
-        });
-        let kept = match page_says_it {
-            true => None,
-            false => self.kept(window, cx),
+        let file = file_of(&self.path);
+        let shown = match self.on_screen().map(Store::holding) {
+            Some(Holding::Canvas) => return None,
+            None | Some(Holding::Unasked) => {
+                let reading = say!(reading_file, file);
+                let shape = design::placeholder::bar(theme.surface_raised).size_full();
+                return Some(
+                    design::placeholder::region("canvas/reading", reading, shape)
+                        .size_full()
+                        .into_any_element(),
+                );
+            }
+            Some(Holding::NoCanvas(Unshown::Unread(why))) => {
+                let said = say!(this_canvas_couldnt_be_read, why);
+                self.refused(said, window, cx).into_any_element()
+            }
+            Some(Holding::NoCanvas(unshown)) => {
+                let (head, why) = match unshown {
+                    Unshown::NoFile => (
+                        say!(file_is_not_in_files, file),
+                        say!(it_was_moved_renamed_or),
+                    ),
+                    Unshown::NoDocument | Unshown::Unread(_) => (
+                        say!(file_holds_no_canvas, file),
+                        say!(its_contents_are_not_canvas),
+                    ),
+                };
+                design::empty_state("canvas/none-here", "pen-tool", head, why, &ladder, &theme)
+                    .into_any_element()
+            }
+        };
+        let middle = div().size_full().flex().items_center().justify_center();
+        Some(middle.child(shown).into_any_element())
+    }
+
+    fn viewing(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let theme = *cx.global::<Theme>();
+        let ladder = window.ladder();
+        let viewer = self.viewer(window, cx);
+        let kept = match self.on_screen().and_then(Store::document) {
+            None => None,
+            Some(_) => self.kept(window, cx),
         };
         let frames = self.frames();
         let at =
             (self.frame.as_ref()).and_then(|id| frames.iter().position(|frame| frame.id == *id));
         let said = match at {
             Some(at) => aloud::place_of(at, frames),
-            None => file_of(&self.room),
+            None => file_of(&self.path),
         };
         let told = design::Said::polite(design::heard([said.clone()]));
         let told = self.told.tells("canvas/frame-told", Some(told), cx);
@@ -592,13 +532,16 @@ impl Canvas {
             cx.notify();
         });
         let edit = (!window.touch()).then(|| {
-            let press = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
-                view.forget_pieces(cx);
-                view.viewing = false;
-                cx.notify();
+            let press = cx.listener(|view: &mut Canvas, _: &ClickEvent, window, cx| {
+                view.opens_the_desk(window, cx);
             });
             let glyph = design::icon("pencil", ladder.icon);
-            design::icon_button("canvas/edit", glyph, say!(edit), &ladder, &theme, press)
+            let edit =
+                design::icon_button("canvas/edit", glyph, say!(edit), &ladder, &theme, press);
+            edit.enabled(
+                self.on_screen()
+                    .is_some_and(|store| store.document().is_some()),
+            )
         });
         let whole = design::icon_button(
             "canvas/whole",
@@ -647,7 +590,7 @@ impl Canvas {
                 }
                 false => design::Nav::back(1, back),
             };
-            let file = file_of(&self.room);
+            let file = file_of(&self.path);
             return design::page("canvas/page", file, nav, &ladder, &theme)
                 .child(viewer)
                 .children(kept)
@@ -666,39 +609,9 @@ impl Canvas {
             .into_any_element()
     }
 
-    fn editing(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let theme = *cx.global::<Theme>();
-        let ladder = window.ladder();
-        let press = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
-            view.forget_pieces(cx);
-            view.viewing = true;
-            cx.notify();
-        });
-        let file = design::quiet(file_of(&self.room), &theme);
-        div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(design::space::XS)
-            .px(design::space::MD)
-            .py(design::space::SM)
-            .border_t_1()
-            .border_color(theme.border)
-            .child(div().flex_1().min_w_0().truncate().child(file))
-            .child(design::button("canvas/done", say!(done), &ladder, &theme, press).small())
-    }
-
     fn kept(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        let said = said(self.on_screen()?.kept()?, &file_of(&self.room));
-        let theme = *cx.global::<Theme>();
-        let ladder = window.ladder();
-        let press = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
-            let room = view.room.clone();
-            let kept = view.on_screen().and_then(Room::kept);
-            let input = kept.map_or(Input::Again, again);
-            view.step(&room, input, cx);
-        });
-        let refused = design::refused("canvas/kept", said, &ladder, &theme, press);
+        let said = said(self.on_screen()?.kept()?, &file_of(&self.path));
+        let refused = self.refused(said, window, cx);
         Some(
             refused
                 .flex_none()
@@ -707,12 +620,20 @@ impl Canvas {
         )
     }
 
-    fn on_screen(&self) -> Option<&Room> {
-        self.rooms.get(&self.room).map(|held| &held.room)
+    /// `said`, with a press that does again what did not go.
+    fn refused(&self, said: String, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let theme = *cx.global::<Theme>();
+        let press = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
+            let path = view.path.clone();
+            let kept = view.on_screen().and_then(Store::kept);
+            let input = kept.map_or(Input::Again, again);
+            view.step(&path, input, cx);
+        });
+        design::refused("canvas/kept", said, &window.ladder(), &theme, press)
     }
 
     fn frames(&self) -> &[Frame] {
-        self.on_screen().map_or(&[], Room::frames)
+        self.on_screen().map_or(&[], Store::frames)
     }
 
     fn step_frame(&mut self, by: isize, cx: &mut Context<Self>) {
@@ -737,276 +658,22 @@ impl Canvas {
     }
 
     fn focus(&mut self, cx: &mut Context<Self>) {
-        let frames = self.frames();
-        let frame =
-            (self.frame.as_ref()).and_then(|id| frames.iter().find(|frame| frame.id == *id));
-        self.tell_viewers(&Told::focus(frame));
+        let path = self.path.clone();
+        self.step(&path, Input::Looked, cx);
+        if self.reading.is_none() {
+            self.lay_out(cx);
+        }
         self.read_aloud();
+        self.goes_to_the_frame(cx);
         cx.notify();
     }
 
-    fn look(&mut self, cx: &mut Context<Self>) {
-        let look = *cx.global::<Theme>();
-        if self.look != look {
-            self.look = look;
-            self.tell_viewers(&Told::look(&look));
-            cx.notify();
-        }
-    }
-
-    fn tell_viewers(&self, told: &Told) {
-        let told = told.text();
-        for peer in self.peers.values() {
-            if peer.piece == Piece::Viewer && peer.room == self.room {
-                self.viewer.send(peer.socket, &told);
-            }
-        }
-    }
-
-    fn socket(&mut self, piece: Piece, socket: &PageSocket, cx: &mut Context<Self>) {
-        match &socket.event {
-            SocketEvent::Opened { url } => self.opened(piece, socket.socket, url, cx),
-            SocketEvent::Text(text) => self.heard(piece, socket.socket, text, cx),
-            SocketEvent::Closed => self.closed(piece, socket.socket, cx),
-        }
-    }
-
-    fn handle(&self, piece: Piece) -> &WebHandle {
-        match piece {
-            Piece::Editor => &self.page,
-            Piece::Viewer => &self.viewer,
-        }
-    }
-
-    fn peer_of(&self, piece: Piece, socket: u32) -> Option<(u32, String)> {
-        (self.peers.iter())
-            .find(|(_, peer)| peer.piece == piece && peer.socket == socket)
-            .map(|(at, peer)| (*at, peer.room.clone()))
-    }
-
-    fn opened(&mut self, piece: Piece, socket: u32, url: &str, cx: &mut Context<Self>) {
-        let named = match piece {
-            Piece::Editor => room_of(url),
-            Piece::Viewer => viewed_room_of(url),
-        };
-        let on_screen = |room: &String| *room == self.room;
-        let Some(room) = named.filter(on_screen) else {
-            self.handle(piece).close(socket);
-            cx.notify();
-            return;
-        };
-        self.handle(piece).accept(socket);
-        if piece == Piece::Viewer {
-            self.viewer.send(socket, Told::look(&self.look).text());
-        }
-        cx.notify();
-        self.last_peer += 1;
-        let at = self.last_peer;
-        let peer = Peer {
-            piece,
-            socket,
-            room: room.clone(),
-        };
-        self.peers.insert(at, peer);
-        let input = match piece {
-            Piece::Editor => Input::Opened(at),
-            Piece::Viewer => Input::Viewed(at),
-        };
-        self.step(&room, input, cx);
-    }
-
-    fn heard(&mut self, piece: Piece, socket: u32, text: &str, cx: &mut Context<Self>) {
-        let Some((at, room)) = self.peer_of(piece, socket) else {
-            self.handle(piece).close(socket);
-            cx.notify();
-            return;
-        };
-        if piece == Piece::Viewer {
-            if let Ok(Asked::Again) = serde_json::from_str(text) {
-                self.step(&room, Input::Again, cx);
-            }
-            return;
-        }
-        match protocol::parse(text) {
-            Ok(message) => self.step(&room, Input::Message(at, message), cx),
-            Err(_) => {
-                let said = Outbound::error("invalid_message", say!(message_did_not_parse));
-                self.send(at, &said, cx);
-            }
-        }
-    }
-
-    fn closed(&mut self, piece: Piece, socket: u32, cx: &mut Context<Self>) {
-        let Some((at, room)) = self.peer_of(piece, socket) else {
-            return;
-        };
-        self.peers.remove(&at);
-        self.step(&room, Input::Closed(at), cx);
-    }
-
-    fn try_again(&mut self, cx: &mut Context<Self>) {
-        let rooms: Vec<String> = self.rooms.keys().cloned().collect();
-        for room in rooms {
-            self.step(&room, Input::Again, cx);
-        }
-    }
-
-    fn step(&mut self, room: &str, input: Input, cx: &mut Context<Self>) {
-        let stepped = &mut self.rooms.entry(room.to_owned()).or_default().room;
-        let file = file_of(room);
-        let shown = |room: &Room| (room.holds(), room.kept().map(|kept| said(kept, &file)));
-        let before = shown(stepped);
-        let commands = stepped.step(input);
-        if shown(stepped) != before {
-            cx.notify();
-        }
-        self.run(room, commands, cx);
-        let is_quiet = (self.rooms.get(room)).is_some_and(|held| held.room.is_quiet());
-        if is_quiet {
-            self.rooms.remove(room);
-        }
-    }
-
-    fn run(&mut self, room: &str, commands: Vec<Command>, cx: &mut Context<Self>) {
-        for command in commands {
-            match command {
-                Command::Send(at, message) => self.send(at, &message, cx),
-                Command::Close(at) => {
-                    if let Some(peer) = self.peers.remove(&at) {
-                        self.handle(peer.piece).close(peer.socket);
-                        cx.notify();
-                    }
-                }
-                Command::Show(at, document) => self.show(at, &document, cx),
-                Command::Refuse(at, unshown) => self.refuse(room, at, unshown, cx),
-                Command::Read => self.read(room, cx),
-                Command::Write {
-                    write,
-                    document,
-                    over,
-                } => self.write(room, write, document, over, cx),
-            }
-        }
-    }
-
-    fn send(&mut self, at: u32, message: &Outbound, cx: &mut Context<Self>) {
-        let Some(peer) = self.peers.get(&at) else {
-            return;
-        };
-        match message.text() {
-            Ok(text) => {
-                self.handle(peer.piece).send(peer.socket, text);
-                cx.notify();
-            }
-            Err(_) => cx.host().log(format!(
-                "Canvas: socket {}: a message did not encode",
-                peer.socket
-            )),
-        }
-    }
-
-    fn show(&mut self, at: u32, document: &Document, cx: &mut Context<Self>) {
-        let Some(socket) = self.peers.get(&at).map(|peer| peer.socket) else {
-            return;
-        };
-        self.viewer.send(socket, Told::show(document).text());
-        let frames = self.frames();
-        let focused =
-            (self.frame.as_ref()).and_then(|id| frames.iter().find(|frame| frame.id == *id));
-        self.viewer.send(socket, Told::focus(focused).text());
+    /// Takes what is shown of the canvas now, others' edits among it.
+    fn shows_anew(&mut self, cx: &mut Context<Self>) {
         self.read_aloud();
-        cx.notify();
-    }
-
-    fn refuse(&mut self, room: &str, at: u32, unshown: Unshown, cx: &mut Context<Self>) {
-        if let Some(peer) = self.peers.get(&at) {
-            let told = Told::refused(&file_of(room), unshown).text();
-            self.viewer.send(peer.socket, told);
-            cx.notify();
-        }
-    }
-
-    fn read(&mut self, room: &str, cx: &mut Context<Self>) {
-        let named = room.to_owned();
-        let asked = named.clone();
-        let path = path_of(room);
-        let task = cx.keep(
-            move |view: &mut Canvas, reading| {
-                let known = view.rooms.get(&asked).map(Held::known);
-                read_room(reading.host(), path.clone(), known.unwrap_or_default())
-            },
-            move |view: &mut Canvas, found, cx| {
-                let read = match found {
-                    Ok(Ok(found)) => Ok(found),
-                    Ok(Err(why)) => Err(Unread::NoDocument(why)),
-                    Err(refusal) => Err(Unread::Failed(design::sentence(&refusal))),
-                };
-                view.step(&named, Input::Read(read), cx);
-            },
-        );
-        if let Some(held) = self.rooms.get_mut(room) {
-            held._read = Some(task);
-        }
-    }
-
-    fn write(
-        &mut self,
-        room: &str,
-        write: u64,
-        document: Document,
-        over: Option<BlobId>,
-        cx: &mut Context<Self>,
-    ) {
-        let named = room.to_owned();
-        let taking = take(cx.host(), path_of(room), document.clone());
-        let task = cx.land(taking, move |view: &mut Canvas, taken, cx| {
-            let why = match taken {
-                Ok(Some((size, chunks))) => {
-                    if let Some(held) = view.rooms.get_mut(&named) {
-                        let chunks = chunks.clone();
-                        held.sent = Some(Sent { chunks, document });
-                    }
-                    return view.save(&named, write, (size, chunks), over, cx);
-                }
-                Ok(None) => say!(node_took_none_of_it).to_owned(),
-                Err(refusal) => design::sentence(&refusal),
-            };
-            let written = Written::Unsent(why);
-            view.step(&named, Input::Written { write, written }, cx);
-        });
-        self.writes(room, task);
-    }
-
-    fn save(
-        &mut self,
-        room: &str,
-        write: u64,
-        content: (u64, Vec<BlobId>),
-        over: Option<BlobId>,
-        cx: &mut Context<Self>,
-    ) {
-        let named = room.to_owned();
-        let saving = save_room(cx.host(), path_of(room), content, over);
-        let task = cx.land(saving, move |view: &mut Canvas, written, cx| {
-            let unsent = |refusal| Written::Unsent(design::sentence(&refusal));
-            let written = written.unwrap_or_else(unsent);
-            view.step(&named, Input::Written { write, written }, cx);
-        });
-        self.writes(room, task);
-    }
-
-    fn writes(&mut self, room: &str, task: Task<()>) {
-        if let Some(held) = self.rooms.get_mut(room) {
-            held._write = Some(task);
-        }
-    }
-}
-
-impl Held {
-    fn known(&self) -> Known {
-        Known {
-            found: self.room.known().cloned(),
-            sent: self.sent.clone(),
+        match self.desk.is_some() {
+            true => self.takes_in(),
+            false => self.lay_out(cx),
         }
     }
 }
@@ -1019,122 +686,6 @@ async fn canvases(host: Host, after: Option<Vec<u8>>) -> Result<Page<EntryInfo>,
     };
     let page = host.query(asked).await?;
     Ok((page.items, page.next))
-}
-
-async fn read_room(host: Host, path: String, known: Known) -> Result<Result<Found, String>, Error> {
-    let stands = file_reads::stands(&host, &path).await?;
-    let object = match stands.map(|entry| entry.node) {
-        None => {
-            return Ok(Ok(Found {
-                object: None,
-                document: Document::default(),
-            }));
-        }
-        Some(Node::File { file, .. }) => file,
-        Some(_) => return Ok(Err(say!(path_is_no_file, path))),
-    };
-    let found = known.found.unwrap_or_default();
-    let is_read = found.object == Some(object);
-    if is_read {
-        return Ok(Ok(found));
-    }
-    let held = file_reads::whole(&host, &object).await?;
-    let chunks = held.blobs();
-    let sent = known.sent.filter(|sent| sent.chunks == chunks);
-    let document = match sent {
-        Some(sent) => sent.document,
-        None => {
-            let file = file_reads::within(&host, &held, 0, held.size).await?;
-            let Ok(document) = Document::read(&file, &found.document) else {
-                return Ok(Err(say!(path_holds_no_canvas_document, path)));
-            };
-            document
-        }
-    };
-    Ok(Ok(Found {
-        object: Some(object),
-        document,
-    }))
-}
-
-async fn take(
-    host: Host,
-    path: String,
-    document: Document,
-) -> Result<Option<(u64, Vec<BlobId>)>, Error> {
-    let bytes = serde_json::to_vec(&document)
-        .map_err(|_| view::host::malformed(say!(path_document_did_not_encode, path)))?;
-    let blobs = (bytes.chunks(BLOB_SIZE as usize))
-        .map(|chunk| NewBlob {
-            kind: BLOB_KIND.into(),
-            body: BlobBody::Bytes(chunk.to_vec()),
-        })
-        .collect();
-    let mut putting = host.subscribe::<OpPut>(PutBlobs { blobs });
-    let chunks = loop {
-        match putting.next().await {
-            Some(Ok(Putting::Held(chunks))) => break chunks,
-            Some(Ok(Putting::Sent(_))) => {}
-            Some(Err(refusal)) => return Err(refusal),
-            None => return Ok(None),
-        }
-    };
-    let chunks = chunks.into_iter().map(BlobId::Sha256).collect();
-    Ok(Some((bytes.len() as u64, chunks)))
-}
-
-fn put(path: String, (size, blobs): (u64, Vec<BlobId>)) -> Change {
-    Change::Put {
-        path,
-        exec: false,
-        meta: BTreeMap::new(),
-        size,
-        blobs,
-    }
-}
-
-async fn commit(
-    host: &Host,
-    base: Option<Snapshot>,
-    message: String,
-    changes: Vec<Change>,
-) -> Written {
-    let commit = files_trait::act::Commit(Commit {
-        base,
-        message,
-        changes,
-    });
-    match host.act(commit).await {
-        Ended::Applied(_) => Written::Landed,
-        Ended::Refused(refusal) if refusal.code == "stale" => Written::Overtaken,
-        Ended::Refused(refusal) => Written::Refused(design::sentence(&refusal)),
-        Ended::Lost => Written::Lost,
-        Ended::Unsent(refusal) => Written::Unsent(design::sentence(&refusal)),
-        Ended::Unknown => Written::Unknown,
-    }
-}
-
-async fn save_room(
-    host: Host,
-    path: String,
-    content: (u64, Vec<BlobId>),
-    over: Option<BlobId>,
-) -> Result<Written, Error> {
-    let stat = files_trait::ask::Stat {
-        path: path.clone(),
-        at: None,
-    };
-    let stood = host.query(stat).await?;
-    let stands = match stood.entry.map(|entry| entry.node) {
-        Some(Node::File { file, .. }) => Some(file),
-        _ => None,
-    };
-    if stands != over {
-        return Ok(Written::Overtaken);
-    }
-    let message = say!(canvas_path, path);
-    let ended = commit(&host, stood.snapshot, message, vec![put(path, content)]).await;
-    Ok(ended)
 }
 
 export_view!(Canvas);

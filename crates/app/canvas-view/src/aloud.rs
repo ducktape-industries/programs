@@ -25,8 +25,8 @@ fn frames_named(file: String, frames: &[Frame]) -> String {
 
 impl Canvas {
     pub fn read_aloud(&mut self) {
-        let file = file_of(&self.room);
-        let Some(document) = self.on_screen().and_then(Room::document) else {
+        let file = file_of(&self.path);
+        let Some(document) = self.on_screen().and_then(Store::document) else {
             self.words = file;
             return;
         };
@@ -51,7 +51,7 @@ impl Canvas {
             let path = entry.path.clone();
             let open = cx.listener(move |view: &mut Self, event: &ClickEvent, window, cx| {
                 view.go_to(crate::canvas_at(&path), cx);
-                let opened = !view.room.is_empty();
+                let opened = !view.path.is_empty();
                 if opened & matches!(event, ClickEvent::Keyboard(_)) {
                     window.focus(DRAWN);
                 }

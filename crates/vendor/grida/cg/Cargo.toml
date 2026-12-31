@@ -1,0 +1,16 @@
+[package]
+name = "cg"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+path = "../upstream/cg/src/lib.rs"
+
+[dependencies]
+math2 = { path = "../math2", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+
+[lints.rust]
+warnings = "allow"

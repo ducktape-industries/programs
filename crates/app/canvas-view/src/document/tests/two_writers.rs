@@ -15,7 +15,7 @@ fn canvas(links: Value, pages: &[&str]) -> Document {
 
 fn laid_over(now: &Document, page: &Document, drawn_on: &Document) -> Document {
     let pushed = drawn_on.diff_to(page);
-    let seen = [drawn_on.drawn()];
+    let seen = drawn_on.drawn();
     let saved = now.applied(&now.laid(&pushed, &seen));
     let again = saved.laid(&pushed, &seen);
     assert!(saved.holds(&again), "sent twice, it changes nothing more");
@@ -132,7 +132,7 @@ fn a_page_takes_out_what_it_was_shown_of_the_others() {
     let before = canvas(json!({"s": ["a"]}), &["s"]);
     let hers = canvas(json!({"s": ["a", "h"]}), &["s"]);
     let pushed = hers.diff_to(&before);
-    let laid = hers.laid(&pushed, &[before.drawn(), hers.drawn()]);
+    let laid = hers.laid(&pushed, &hers.drawn());
     assert_eq!(laid, pushed);
     assert_eq!(hers.applied(&laid), before);
 }

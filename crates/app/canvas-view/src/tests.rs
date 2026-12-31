@@ -1,16 +1,17 @@
-//! The view over a test host: the canvases files lists, and the page's room socket accepted and
-//! joined to the document files hold at the room's path.
+//! The view over a test host: the canvases files lists, one of them drawn from its file, and edited
+//! by hand.
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use files_trait::{BlobId, EntryInfo, Held, Node, PageResponse, Piece, Reply};
 use serde_json::{Value, json};
-use view::methods::{BlobGet, Framing, HostNavigate, Navigation};
+use view::methods::{BlobGet, Framing, HostNavigate, HostRandom, Navigation, OpPut, Putting};
 use view::testing::{StreamSender, TestAppContext};
-use view::wire::{self, Event, WebCommand};
+use view::wire;
 
 use super::*;
 
+mod edits;
 mod saves;
 mod two_writers;
 
@@ -40,10 +41,12 @@ fn nothing_stands() -> Reply {
 fn answered(query: files_trait::Query, at: &str, text: Option<&str>) -> Reply {
     match query {
         files_trait::Query::List { .. } => listing(&[], None),
-        files_trait::Query::Stands { path } => Reply::Stood(files_trait::Stood {
-            snapshot: None,
-            entry: text.filter(|_| path == at).map(|text| stored(path, text)),
-        }),
+        files_trait::Query::Stands { path } | files_trait::Query::Stat { path, .. } => {
+            Reply::Stood(files_trait::Stood {
+                snapshot: None,
+                entry: text.filter(|_| path == at).map(|text| stored(path, text)),
+            })
+        }
         files_trait::Query::Held { file: OBJECT, .. } => {
             let size = text.unwrap().len() as u64;
             Reply::Held(Some(Held {
@@ -60,8 +63,8 @@ fn answered(query: files_trait::Query, at: &str, text: Option<&str>) -> Reply {
     }
 }
 
-fn holds(cx: &mut TestAppContext, room: &str, text: Option<&'static str>) {
-    let at = path_of(room);
+fn holds(cx: &mut TestAppContext, path: &str, text: Option<&'static str>) {
+    let at = path.to_owned();
     cx.host()
         .handle::<Query<files_trait::Asked>>(move |query| Ok(answered(query, &at, text)));
     cx.host().handle::<BlobGet>(move |id| {
@@ -70,15 +73,11 @@ fn holds(cx: &mut TestAppContext, room: &str, text: Option<&'static str>) {
     });
 }
 
-const ROOM: &str = "2f7368617265642f67726964612f6d61696e2e6772696461";
+const MAIN: &str = "/shared/grida/main.grida";
 
-const EDITOR: &str = "grida-2f7368617265642f67726964612f6d61696e2e6772696461";
+const PAPER: &str = "canvas/paper";
 
-const PLAN_ROOM: &str = "2f7368617265642f67726964612f706c616e2e6772696461";
-
-const PLAN_EDITOR: &str = "grida-2f7368617265642f67726964612f706c616e2e6772696461";
-
-const PLAN_VIEWER: &str = "grida-viewer-2f7368617265642f67726964612f706c616e2e6772696461";
+const DESK: &str = "canvas/desk-paper";
 
 const PLAN: &str = "/shared/grida/plan.grida";
 
@@ -104,80 +103,40 @@ fn listing(paths: &[&str], next: Option<Vec<u8>>) -> Reply {
     })
 }
 
-fn handler(cx: &TestAppContext, key: &str) -> u32 {
-    let wire::Node::Web {
-        serves,
-        on_socket: Some(handler),
-        ..
-    } = cx.node(key)
-    else {
-        panic!("no serving web piece: {:?}", cx.root());
-    };
-    let address = match key.starts_with("grida-viewer-") {
-        true => viewer::VIEWS,
-        false => ROOMS,
-    };
-    assert_eq!(serves, &[address.to_owned()]);
-    *handler
-}
-
-fn commands(cx: &TestAppContext, key: &str) -> Vec<WebCommand> {
-    let wire::Node::Web { commands, .. } = cx.node(key) else {
-        panic!("no web piece: {:?}", cx.root());
-    };
-    commands.clone()
-}
-
-fn settle(cx: &mut TestAppContext, event: SocketEvent) -> Vec<WebCommand> {
-    settle_at(cx, EDITOR, event)
-}
-
-fn settle_at(cx: &mut TestAppContext, key: &str, event: SocketEvent) -> Vec<WebCommand> {
-    let handler = handler(cx, key);
-    let mut report = cx.tick(vec![Event::WebSocket {
-        handler,
-        socket: 1,
-        event,
-        at_micros: 0,
-    }]);
-    let mut seen = commands(cx, key);
-    while report.busy || report.requests > 0 {
-        report = cx.tick(Vec::new());
-        if report.rendered {
-            seen.extend(commands(cx, key));
-        }
-    }
-    seen
-}
-
-fn sent(commands: &[WebCommand]) -> Vec<Value> {
-    commands
-        .iter()
-        .filter_map(|command| match command {
-            WebCommand::SocketSend { socket: 1, text } => Some(serde_json::from_str(text).unwrap()),
-            _ => None,
-        })
-        .collect()
-}
-
-fn edit(cx: &mut TestAppContext, routes: &StreamSender<HostRoute>, path: &str) {
-    routes.send(path.to_owned());
-    cx.run_until_parked();
-    cx.simulate_click("canvas/edit");
+/// The paper laid out where a pane has it.
+fn laid_out(cx: &mut TestAppContext) {
+    cx.simulate_bounds("canvas/paper-bounds", (0., 0.), (800., 600.));
     cx.run_until_parked();
 }
 
+/// The canvas at `MAIN` on the screen, whose file is `file`.
 fn opened(file: Option<&'static str>) -> TestAppContext {
     let mut cx = TestAppContext::new();
-    holds(&mut cx, ROOM, file);
+    holds(&mut cx, MAIN, file);
     let routes = cx.host().stream::<HostRoute>();
     cx.open::<Canvas>();
     cx.run_until_parked();
-    edit(&mut cx, &routes, &path_of(ROOM));
-    let url = format!("{ROOMS}{ROOM}?schema=1");
-    let accepted = settle(&mut cx, SocketEvent::Opened { url });
-    assert_eq!(accepted, [WebCommand::SocketAccept(1)]);
+    routes.send(MAIN.to_owned());
+    cx.run_until_parked();
+    if cx.find("canvas/paper-bounds").is_some() {
+        laid_out(&mut cx);
+    }
     cx
+}
+
+fn frames_drawn(cx: &TestAppContext) -> Vec<String> {
+    let tree = format!("{:?}", cx.root());
+    let mut found: Vec<String> = Vec::new();
+    for part in tree.split("canvas/frame:").skip(1) {
+        let id: String = part
+            .chars()
+            .take_while(|one| one.is_alphanumeric())
+            .collect();
+        if !found.contains(&id) {
+            found.push(id);
+        }
+    }
+    found
 }
 
 type Asked = Rc<RefCell<Vec<PageRequest>>>;
@@ -195,7 +154,7 @@ fn shelved(
                 seen.borrow_mut().push(page.clone());
                 answer(&page)
             }
-            other => panic!("unexpected query: {other:?}"),
+            other => Ok(answered(other, "", None)),
         });
     let routes = cx.host().stream::<HostRoute>();
     cx.open::<Canvas>();
@@ -225,7 +184,10 @@ fn with_no_canvas_opened_the_app_lists_the_canvases_files_holds_newest_first() {
     let (cx, asked, _routes) = shelved(two_pages);
     assert_eq!(*asked.borrow(), [FIRST]);
     assert!(cx.find("canvas/heading").is_some());
-    assert!(cx.find(EDITOR).is_none(), "no canvas opens by itself");
+    assert!(
+        cx.find("canvas/viewer").is_none(),
+        "no canvas opens by itself"
+    );
     assert!(shown_before(&cx, PLAN, OLDER), "rows keep files' order");
     assert!(cx.find(&row(OLDEST)).is_none());
 }
@@ -252,13 +214,13 @@ fn a_row_opens_its_canvas_and_the_bar_goes_back_to_the_list() {
     let (mut cx, asked, _routes) = shelved(two_pages);
     cx.simulate_click(&row(PLAN));
     cx.run_until_parked();
-    let over_the_list = Navigation::Visit(path_of(PLAN_ROOM).into_bytes());
+    let over_the_list = Navigation::Visit(PLAN.as_bytes().to_vec());
     assert_eq!(cx.host().requests::<HostNavigate>(), [over_the_list]);
-    assert!(cx.find(PLAN_VIEWER).is_some());
+    assert!(cx.find("canvas/viewer").is_some());
     assert!(cx.find("canvas/heading").is_none());
     cx.simulate_click("canvas/list");
     cx.run_until_parked();
-    assert!(cx.find(PLAN_VIEWER).is_none());
+    assert!(cx.find("canvas/viewer").is_none());
     assert!(cx.find("canvas/heading").is_some());
     assert_eq!(asked.borrow().len(), 2, "the list is asked again");
     assert_eq!(asked.borrow()[1], FIRST);
@@ -368,6 +330,16 @@ fn a_link_that_names_no_canvas_says_so_over_the_list_until_one_is_opened() {
 }
 
 #[test]
+fn a_link_to_a_canvas_gives_its_path_without_the_first_slash() {
+    let at = |route: &str| canvas_at(route);
+    let plan = |frame: Option<&str>| Some((PLAN.to_owned(), frame.map(str::to_owned)));
+    assert_eq!(at("shared/grida/plan.grida"), plan(None));
+    assert_eq!(at("shared/grida/plan.grida/one"), plan(Some("one")));
+    assert_eq!(at(PLAN), plan(None));
+    assert_eq!(at("shared/grida/plan.json"), None);
+}
+
+#[test]
 fn no_canvases_and_a_refused_list_each_say_so() {
     let (cx, _asked, _routes) = shelved(|_| Ok(listing(&[], None)));
     assert!(cx.find("canvas/none").is_some());
@@ -375,11 +347,11 @@ fn no_canvases_and_a_refused_list_each_say_so() {
     assert!(cx.find("canvas/canvases-refused").is_some());
 }
 
-const FRAMED: &str = r#"{"clock":1,"nodes":{"__doc_meta__":{"links":{"s":["f1","f3"],"f1":["t1"]}},"f1":{"type":"container","name":"One","layout_target_width":400,"layout_target_height":200},"t1":{"type":"tspan","text":"Welcome back"},"f3":{"type":"container","name":"Three"}},"scenes":["s"]}"#;
+const FRAMED: &str = r#"{"clock":1,"nodes":{"__doc_meta__":{"links":{"s":["f1","f3"],"f1":["t1"]}},"f1":{"type":"container","name":"One","layout_target_width":400,"layout_target_height":200},"t1":{"type":"tspan","text":"Welcome back"},"f3":{"type":"container","name":"Three","layout_inset_left":500,"layout_target_width":100,"layout_target_height":100}},"scenes":["s"]}"#;
 
 fn in_a_page(route: &str) -> (TestAppContext, StreamSender<FramingGiven>) {
     let mut cx = TestAppContext::new();
-    holds(&mut cx, PLAN_ROOM, Some(FRAMED));
+    holds(&mut cx, PLAN, Some(FRAMED));
     let routes = cx.host().stream::<HostRoute>();
     let framed = cx.host().stream::<FramingGiven>();
     cx.open::<Canvas>();
@@ -391,22 +363,10 @@ fn in_a_page(route: &str) -> (TestAppContext, StreamSender<FramingGiven>) {
         ..Framing::default()
     });
     cx.run_until_parked();
-    let wire::Node::Web {
-        on_socket: Some(handler),
-        ..
-    } = cx.node(PLAN_VIEWER).clone()
-    else {
-        panic!("no viewer: {:?}", cx.root());
-    };
-    let url = format!("{VIEWS}{PLAN_ROOM}");
-    let mut report = cx.tick(vec![Event::WebSocket {
-        handler,
-        socket: 1,
-        event: SocketEvent::Opened { url },
-        at_micros: 0,
-    }]);
-    while report.busy || report.requests > 0 {
-        report = cx.tick(Vec::new());
+    if cx.find("canvas/paper-bounds").is_some() {
+        // As a page draws it, at its frame's own shape.
+        cx.simulate_bounds("canvas/paper-bounds", (0., 0.), (800., 400.));
+        cx.run_until_parked();
     }
     (cx, framed)
 }
@@ -436,7 +396,11 @@ fn a_frame_link_names_its_file_and_the_frame_after_it() {
 #[test]
 fn a_frame_drawn_in_a_page_that_hears_it_shows_that_frame_alone_at_its_shape() {
     let (mut cx, framed) = in_a_page("/shared/grida/plan.grida/f1");
-    assert!(cx.find(PLAN_EDITOR).is_none(), "no editor in a page");
+    assert!(
+        cx.find("canvas/edit").is_none(),
+        "nothing is edited in a page"
+    );
+    assert_eq!(frames_drawn(&cx), ["f1"]);
     assert!(
         cx.find("canvas/previous").is_none(),
         "no frame bar in a page"
@@ -444,7 +408,7 @@ fn a_frame_drawn_in_a_page_that_hears_it_shows_that_frame_alone_at_its_shape() {
     assert_eq!(cx.style("canvas/in-place").aspect_ratio, Some(2.));
     assert!(
         cx.find("canvas/open").is_none(),
-        "live in place, the canvas takes its own presses"
+        "the canvas is live in place"
     );
     framed.send(Framing::default());
     cx.run_until_parked();
@@ -455,162 +419,102 @@ fn a_frame_drawn_in_a_page_that_hears_it_shows_that_frame_alone_at_its_shape() {
 }
 
 #[test]
+fn a_new_version_of_the_canvas_goes_on_with_the_frame_a_page_shows() {
+    let (mut cx, framed) = in_a_page("/shared/grida/plan.grida/f1");
+    let state = cx.snapshot().unwrap();
+    cx.restore::<Canvas>(&state).unwrap();
+    framed.send(Framing {
+        hears: true,
+        ..Framing::default()
+    });
+    cx.run_until_parked();
+    cx.simulate_bounds("canvas/paper-bounds", (0., 0.), (800., 400.));
+    cx.run_until_parked();
+    assert_eq!(frames_drawn(&cx), ["f1"]);
+}
+
+#[test]
 fn a_frame_gone_from_its_canvas_says_so_in_its_place() {
     let (cx, _framed) = in_a_page("/shared/grida/plan.grida/f2");
     assert!(cx.find("canvas/gone").is_some());
     assert!(cx.find("canvas/in-place").is_none());
 }
 
-fn connect(cx: &mut TestAppContext) -> Vec<WebCommand> {
-    let text = r#"{"type":"connect","lastClock":0}"#;
-    settle(cx, SocketEvent::Text(text.into()))
-}
-
 #[test]
-fn a_room_url_names_its_room_by_its_files_path() {
-    let room = room_at("/home/eddy/a b.grida").unwrap();
-    assert_eq!(path_of(&room), "/home/eddy/a b.grida");
-    assert_eq!(room_of(&format!("{ROOMS}{room}?x=1")), Some(room.clone()));
-    assert_eq!(room_of(&format!("{ROOMS}{room}/")), Some(room.clone()));
-    assert_eq!(room_of(&format!("wss://elsewhere/room/{room}")), None);
-    assert_eq!(room_of(ROOMS), None);
-    for unnamed in ["main", "_2f", "2F", "2f", "..%2Fx", "é"] {
-        assert_eq!(room_of(&format!("{ROOMS}{unnamed}")), None, "{unnamed}");
-    }
-}
-
-#[test]
-fn a_canvas_link_the_app_opens_shows_that_canvas() {
-    let (mut cx, _asked, routes) = shelved(|_| Ok(listing(&[], None)));
-    let page = |cx: &TestAppContext, key: &str| match cx.node(key) {
-        wire::Node::Web { url, .. } => url.clone(),
-        other => panic!("no web piece: {other:?}"),
-    };
-    assert!(cx.find(EDITOR).is_none(), "no editor runs with no canvas");
+fn a_canvas_link_the_app_opens_shows_that_canvas_and_only_one_who_may_draw_edits_it() {
+    let mut cx = TestAppContext::new();
+    holds(&mut cx, PLAN, Some(FRAMED));
+    cx.host()
+        .handle::<HostRandom>(|len| Ok(vec![7; len as usize]));
+    let routes = cx.host().stream::<HostRoute>();
+    cx.open::<Canvas>();
+    cx.run_until_parked();
     routes.send(PLAN.to_owned());
     cx.run_until_parked();
-    assert_eq!(
-        page(&cx, PLAN_VIEWER),
-        viewer::page(PLAN_ROOM, "plan.grida", false, &Theme::light())
-    );
-    assert!(
-        cx.find(PLAN_EDITOR).is_none(),
-        "a routed canvas opens in the viewer"
-    );
-    routes.send(OLDER.to_owned());
-    cx.run_until_parked();
-    assert!(
-        cx.find(PLAN_VIEWER).is_none(),
-        "the host opens a piece once by its key, so each room's viewer is its own piece"
-    );
-    routes.send(PLAN.to_owned());
-    cx.run_until_parked();
+    laid_out(&mut cx);
+    assert!(frames_drawn(&cx).contains(&"f1".to_owned()));
+    assert!(cx.find(DESK).is_none(), "a routed canvas is looked at");
     cx.simulate_click("canvas/edit");
     cx.run_until_parked();
-    assert_eq!(
-        page(&cx, PLAN_EDITOR),
-        format!("https://grida.co/canvas?room={PLAN_ROOM}")
-    );
+    assert!(cx.find(DESK).is_some() && cx.find(PAPER).is_none());
     cx.simulate_click("canvas/done");
     cx.run_until_parked();
-    assert!(
-        cx.find(PLAN_EDITOR).is_none(),
-        "Done goes back to the viewer"
-    );
-    assert!(cx.find(PLAN_VIEWER).is_some() & cx.find("canvas/edit").is_some());
-}
-
-#[test]
-fn a_page_joining_a_room_gets_the_document_its_file_holds() {
-    let file = r#"{"clock":3,"nodes":{"a":{"type":"rect"}},"scenes":["s"]}"#;
-    let mut cx = opened(Some(file));
-    let whole = json!({"type": "connect_ok", "clock": 3, "state": {"a": {"type": "rect"}}, "scenes": ["s"]});
-    assert_eq!(sent(&connect(&mut cx)), [whole]);
-}
-
-#[test]
-fn a_page_joining_a_room_with_no_file_gets_an_empty_document() {
-    let mut cx = opened(None);
-    let empty = json!({"type": "connect_ok", "clock": 0, "state": {}, "scenes": []});
-    assert_eq!(sent(&connect(&mut cx)), [empty]);
-}
-
-#[test]
-fn a_file_that_holds_no_document_turns_the_page_away() {
-    let mut cx = opened(Some("not json"));
-    let turned = connect(&mut cx);
-    let said = sent(&turned);
-    assert_eq!(said.len(), 1);
-    assert_eq!(said[0]["type"], "error");
-    assert!(turned.contains(&WebCommand::SocketClose(1)));
-}
-
-#[test]
-fn a_closed_socket_forgets_its_room_and_a_stray_message_closes_its_socket() {
-    let mut cx = opened(None);
-    settle(&mut cx, SocketEvent::Closed);
-    let stray = settle(&mut cx, SocketEvent::Text(r#"{"type":"ping"}"#.into()));
-    assert_eq!(stray, [WebCommand::SocketClose(1)]);
-}
-
-#[test]
-fn a_page_reaches_no_canvas_but_the_one_on_screen() {
-    let mut cx = TestAppContext::new();
-    holds(&mut cx, ROOM, None);
-    let routes = cx.host().stream::<HostRoute>();
-    cx.open::<Canvas>();
+    assert!(cx.find(DESK).is_none() && cx.find(PAPER).is_some());
+    routes.send(OLDER.to_owned());
     cx.run_until_parked();
-    edit(&mut cx, &routes, &path_of(ROOM));
-    let beside = format!("{ROOMS}{PLAN_ROOM}");
-    let refused = settle(&mut cx, SocketEvent::Opened { url: beside });
-    assert_eq!(refused, [WebCommand::SocketClose(1)]);
-    let elsewhere = room_at(OLDER).unwrap();
-    let url = format!("{ROOMS}{elsewhere}");
-    let refused = settle(&mut cx, SocketEvent::Opened { url: url.clone() });
-    assert_eq!(refused, [WebCommand::SocketClose(1)]);
-    edit(&mut cx, &routes, OLDER);
-    let accepted = settle_at(
-        &mut cx,
-        &format!("grida-{elsewhere}"),
-        SocketEvent::Opened { url },
-    );
-    assert_eq!(accepted, [WebCommand::SocketAccept(1)]);
+    assert_eq!(frames_drawn(&cx), Vec::<String>::new(), "another file");
 }
 
 #[test]
-fn a_page_of_the_room_routed_to_never_speaks_for_the_room_before() {
-    let file = r#"{"clock":3,"nodes":{"a":{"type":"rect"}},"scenes":["s"]}"#;
-    let mut cx = TestAppContext::new();
-    holds(&mut cx, ROOM, Some(file));
-    let routes = cx.host().stream::<HostRoute>();
-    cx.open::<Canvas>();
+fn only_the_frames_in_sight_are_drawn() {
+    let far = r#"{"clock":1,"nodes":{"__doc_meta__":{"links":{"s":["f1","f2"]}},"f1":{"type":"container","name":"One","layout_target_width":400,"layout_target_height":200},"f2":{"type":"container","name":"Two","layout_inset_left":90000,"layout_target_width":400,"layout_target_height":200}},"scenes":["s"]}"#;
+    let mut cx = opened(Some(far));
+    assert_eq!(
+        frames_drawn(&cx),
+        ["f1", "f2"],
+        "the whole canvas is in sight"
+    );
+    cx.simulate_click("canvas/next");
     cx.run_until_parked();
-    edit(&mut cx, &routes, &path_of(ROOM));
-    let main = format!("{ROOMS}{ROOM}");
-    let accepted = settle(&mut cx, SocketEvent::Opened { url: main });
-    assert_eq!(accepted, [WebCommand::SocketAccept(1)]);
-    connect(&mut cx);
-    edit(&mut cx, &routes, PLAN);
-    let plan = format!("{ROOMS}{PLAN_ROOM}");
-    let accepted = settle_at(&mut cx, PLAN_EDITOR, SocketEvent::Opened { url: plan });
-    assert_eq!(accepted, [WebCommand::SocketAccept(1)]);
-    let text = r#"{"type":"connect","lastClock":0}"#;
-    let joined = settle_at(&mut cx, PLAN_EDITOR, SocketEvent::Text(text.into()));
-    let empty = json!({"type": "connect_ok", "clock": 0, "state": {}, "scenes": []});
-    assert_eq!(sent(&joined), [empty], "plan's page joins plan, not main");
+    assert_eq!(frames_drawn(&cx), ["f1"]);
+    cx.simulate_click("canvas/next");
+    cx.run_until_parked();
+    assert_eq!(frames_drawn(&cx), ["f2"]);
+}
+
+/// Under a finger a canvas is read as its screens, so the one a press asks for stands by itself,
+/// though a pointer's paper would show the screen under it too.
+#[test]
+fn a_finger_is_shown_a_frame_without_its_neighbours() {
+    let near = r#"{"clock":1,"nodes":{"__doc_meta__":{"links":{"s":["f1","f2"]}},"f1":{"type":"container","name":"One","layout_target_width":400,"layout_target_height":200},"f2":{"type":"container","name":"Two","layout_inset_top":210,"layout_target_width":400,"layout_target_height":200}},"scenes":["s"]}"#;
+    for touch in [false, true] {
+        let mut cx = opened(Some(near));
+        cx.simulate_touch(touch);
+        cx.simulate_click("canvas/whole");
+        cx.run_until_parked();
+        laid_out(&mut cx);
+        assert_eq!(frames_drawn(&cx), ["f1", "f2"], "touch {touch}");
+        cx.simulate_click("canvas/next");
+        cx.run_until_parked();
+        let shown: &[&str] = match touch {
+            true => &["f1"],
+            false => &["f1", "f2"],
+        };
+        assert_eq!(frames_drawn(&cx), shown, "touch {touch}");
+    }
 }
 
 #[test]
 fn a_canvas_is_a_place_of_the_windows_history_and_the_shelf_is_returned_to() {
     use view::methods::HostReturn;
     let mut cx = TestAppContext::new();
-    holds(&mut cx, ROOM, None);
+    holds(&mut cx, MAIN, None);
     let routes = cx.host().stream::<HostRoute>();
     cx.open::<Canvas>();
     cx.run_until_parked();
     let last = |cx: &TestAppContext| cx.host().requests::<HostNavigate>().pop();
-    let canvas = path_of(ROOM).into_bytes();
-    routes.send(path_of(ROOM));
+    let canvas = MAIN.as_bytes().to_vec();
+    routes.send(MAIN.to_owned());
     cx.run_until_parked();
     assert_eq!(last(&cx), Some(Navigation::Visit(canvas.clone())));
     cx.host().stream::<HostReturn>().send(Vec::new());
@@ -622,38 +526,21 @@ fn a_canvas_is_a_place_of_the_windows_history_and_the_shelf_is_returned_to() {
 }
 
 #[test]
-fn a_canvas_link_to_a_file_that_is_not_there_says_so_in_the_look_of_the_app() {
-    let mut cx = TestAppContext::new();
-    cx.host()
-        .handle::<Query<files_trait::Asked>>(move |query| match query {
-            files_trait::Query::List { .. } => Ok(listing(&[], None)),
-            files_trait::Query::Stands { .. } => Ok(nothing_stands()),
-            other => panic!("unexpected query: {other:?}"),
-        });
-    let routes = cx.host().stream::<HostRoute>();
-    cx.open::<Canvas>();
-    cx.run_until_parked();
-    routes.send(PLAN.to_owned());
-    cx.run_until_parked();
-    let url = format!("{VIEWS}{PLAN_ROOM}");
-    let opened = SocketEvent::Opened { url };
-    let told = settle_at(&mut cx, PLAN_VIEWER, opened);
-    assert_eq!(told[0], WebCommand::SocketAccept(1));
-    let why = "It was moved, renamed or removed.";
-    let head = "plan.grida is not in files";
-    let refused = json!({"type": "refused", "head": head, "why": why, "again": false});
-    assert!(sent(&told).contains(&refused), "{told:?}");
-    let look = |theme: &Theme| serde_json::from_str(&viewer::Told::look(theme).text()).unwrap();
-    let light: Value = look(&Theme::light());
-    assert_eq!(sent(&told)[0], light, "a page that joins hears the look");
-    let dark: Value = look(&Theme::dark());
-    cx.tick(vec![Event::Theme {
-        dark: true,
-        colours: Vec::new(),
-        strong: None,
-    }]);
-    let told = commands(&cx, PLAN_VIEWER);
-    assert_eq!(sent(&told), [dark], "a changed look reaches the open page");
+fn a_canvas_link_to_a_file_that_is_not_there_or_no_canvas_says_so() {
+    let cx = opened(None);
+    assert!(
+        cx.has_text("main.grida is not in files"),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(cx.has_text("It was moved, renamed or removed."));
+    assert!(cx.interactivity("canvas/edit").aria.disabled == Some(true));
+    let cx = opened(Some("not json"));
+    assert!(
+        cx.has_text("main.grida holds no canvas"),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 fn plan_read_by(read: impl Fn() -> Result<Reply, Error> + 'static) -> TestAppContext {
@@ -672,12 +559,6 @@ fn plan_read_by(read: impl Fn() -> Result<Reply, Error> + 'static) -> TestAppCon
     cx
 }
 
-fn view_plan(cx: &mut TestAppContext) -> Vec<Value> {
-    let url = format!("{VIEWS}{PLAN_ROOM}");
-    let opened = SocketEvent::Opened { url };
-    sent(&settle_at(cx, PLAN_VIEWER, opened))
-}
-
 #[test]
 fn a_canvas_never_read_says_so_once_in_its_pane_and_a_press_there_reads_it_again() {
     let reads = Rc::new(Cell::new(0));
@@ -686,60 +567,44 @@ fn a_canvas_never_read_says_so_once_in_its_pane_and_a_press_there_reads_it_again
         counted.set(counted.get() + 1);
         Err(view::host::malformed("no node answers".to_owned()))
     });
-    let unread = |told: &[Value]| {
-        let head = json!("plan.grida could not be read");
-        let said = |one: &&Value| one["head"] == head && one["again"] == true;
-        told.iter().filter(said).count()
+    let unread = |cx: &TestAppContext| {
+        let said = |one: &&String| one.contains("no node answers");
+        cx.texts().iter().filter(said).count()
     };
-    assert_eq!(unread(&view_plan(&mut cx)), 1);
+    assert_eq!(unread(&cx), 1, "{:?}", cx.texts());
     let before = reads.get();
-    let asks = SocketEvent::Text(r#"{"type":"again"}"#.into());
-    let told = sent(&settle_at(&mut cx, PLAN_VIEWER, asks));
+    cx.simulate_click("canvas/kept-retry");
+    cx.run_until_parked();
     assert!(reads.get() > before);
-    assert_eq!(unread(&told), 1, "a press that finds no node is answered");
-    assert!(
-        cx.find("canvas/kept-refused").is_none(),
-        "the page says it, so the bar does not"
-    );
+    assert_eq!(unread(&cx), 1, "a press that finds no node is answered");
 }
 
 #[test]
 fn a_canvas_read_before_says_under_it_that_the_next_read_failed() {
-    let fails = Rc::new(Cell::new(false));
-    let failing = fails.clone();
-    let mut cx = plan_read_by(move || match failing.get() {
-        true => Err(view::host::malformed("no node answers".to_owned())),
-        false => Ok(nothing_stands()),
-    });
-    view_plan(&mut cx);
+    let mut cx = opened(Some(FRAMED));
     assert!(cx.find("canvas/kept-refused").is_none());
-    fails.set(true);
+    let fails = |cx: &TestAppContext| {
+        cx.host().handle::<Query<files_trait::Asked>>(|_| {
+            Err(view::host::malformed("no node answers".to_owned()))
+        });
+    };
+    fails(&cx);
     cx.host().stand::<files_trait::Asked>().moved();
     cx.run_until_parked();
-    assert!(
-        cx.find("canvas/kept-refused").is_some(),
-        "it is drawn as it fails"
-    );
-    fails.set(false);
+    assert!(cx.find("canvas/kept-refused").is_some(), "it says so");
+    assert!(cx.find(PAPER).is_some(), "and the canvas stays");
+    holds(&mut cx, MAIN, Some(FRAMED));
     cx.simulate_click("canvas/kept-retry");
     cx.run_until_parked();
     assert!(cx.find("canvas/kept-refused").is_none());
 }
 
 #[test]
-fn under_a_finger_the_viewer_page_draws_the_frames_itself() {
+fn a_finger_only_looks_and_the_title_row_leads_back() {
     let (mut cx, _asked, routes) = shelved(|_| Ok(listing(&[], None)));
     cx.simulate_touch(true);
     routes.send(PLAN.to_owned());
     cx.run_until_parked();
-    let url = match cx.node(PLAN_VIEWER) {
-        wire::Node::Web { url, .. } => url.clone(),
-        other => panic!("no web piece: {other:?}"),
-    };
-    assert_eq!(
-        url,
-        viewer::page(PLAN_ROOM, "plan.grida", true, &Theme::light())
-    );
     assert!(cx.find("canvas/edit").is_none(), "a finger only views");
     let next = cx.interactivity("canvas/next");
     assert_eq!(next.aria.disabled, Some(true), "it holds no frame yet");
@@ -766,27 +631,76 @@ fn under_a_finger_the_viewer_page_draws_the_frames_itself() {
     assert!(cx.has_text("Canvases"), "{:?}", cx.texts());
 }
 
-/// Whether the app leaves a finger dragged across the canvas to the page there: it slides a screen
-/// from anywhere but a node that hears the wheel, and either way from none that `pans` one way.
-fn keeps_a_drag(cx: &TestAppContext) -> bool {
-    let canvas = cx.interactivity("canvas/viewer");
-    canvas.on_scroll_wheel.is_some() && canvas.pans.is_none()
+fn point(x: f32, y: f32) -> view::Point<view::Pixels> {
+    view::Point { x: px(x), y: px(y) }
+}
+
+fn scale_and_place(cx: &TestAppContext) -> String {
+    format!("{:?}", cx.styles())
+}
+
+/// What a gesture that begins on a canvas moves is the canvas and nothing it stands in: the ground
+/// under it takes the gesture as any scroller does, both ways, and has room on every side for it.
+#[test]
+fn a_gesture_on_a_canvas_moves_the_canvas_in_a_pane_and_in_a_page() {
+    let wheel = |by: f32, control| view::ScrollEvent {
+        position: point(200., 100.),
+        delta: view::ScrollDelta::Pixels(point(0., by)),
+        modifiers: view::Modifiers {
+            control,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    for (mut cx, _framed) in [(opened(Some(FRAMED)), None), {
+        let (cx, framed) = in_a_page("/shared/grida/plan.grida/f1");
+        (cx, Some(framed))
+    }] {
+        assert!(cx.interactivity(PAPER).on_pinch.is_some());
+        let ground = cx.style("canvas/ground");
+        let scrolls = Some(wire::gpui::Overflow::Scroll);
+        assert_eq!([ground.overflow.x, ground.overflow.y], [scrolls; 2]);
+        assert_eq!(ground.allow_concurrent_scroll, Some(true));
+        let lies = |cx: &mut TestAppContext, y: f32| {
+            let side = stage::ROOM * 2.;
+            let at = (-stage::ROOM, y - stage::ROOM);
+            cx.simulate_bounds("canvas/ground-bounds", at, (side, side));
+            cx.run_until_parked();
+        };
+        lies(&mut cx, stage::ROOM);
+        lies(&mut cx, 0.);
+        let before = scale_and_place(&cx);
+        cx.simulate_scroll_wheel(PAPER, wheel(-40., false));
+        cx.run_until_parked();
+        assert_eq!(scale_and_place(&cx), before, "it is the ground's to take");
+        lies(&mut cx, -40.);
+        let moved = scale_and_place(&cx);
+        assert_ne!(moved, before);
+        cx.simulate_scroll_wheel(PAPER, wheel(-40., true));
+        cx.run_until_parked();
+        let zoomed = scale_and_place(&cx);
+        assert_ne!(zoomed, moved);
+        lies(&mut cx, -80.);
+        assert_eq!(
+            scale_and_place(&cx),
+            zoomed,
+            "a wheel that zooms moves nothing"
+        );
+    }
 }
 
 #[test]
-fn a_finger_dragged_across_a_canvas_moves_the_drawing_and_no_screen() {
-    let (mut cx, _asked, routes) = shelved(|_| Ok(listing(&[], None)));
-    routes.send(PLAN.to_owned());
-    cx.run_until_parked();
-    assert!(!keeps_a_drag(&cx), "no finger drags where a pointer does");
-    cx.simulate_touch(true);
-    cx.run_until_parked();
-    assert!(keeps_a_drag(&cx), "in a pane");
-    let (mut cx, _framed) = in_a_page("/shared/grida/plan.grida/f1");
-    cx.simulate_touch(true);
-    cx.run_until_parked();
-    assert!(cx.find("canvas/in-place").is_some());
-    assert!(keeps_a_drag(&cx), "in a page");
+fn a_canvas_says_what_it_is_shown_without() {
+    let cx = opened(Some(FRAMED));
+    assert!(cx.find("canvas/left-out").is_none());
+    let mut file: Value = serde_json::from_str(FRAMED).unwrap();
+    file["nodes"]["f1"]["blend_mode"] = json!("multiply");
+    let cx = opened(Some(file.to_string().leak()));
+    assert!(
+        cx.has_text("Shown without: blend modes"),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]

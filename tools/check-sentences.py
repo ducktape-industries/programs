@@ -392,6 +392,8 @@ OTHER_MEANINGS = {
     "app/calendar/src/queries.rs": {"No": "an answer to an invitation"},
     "app/calendar/src/telling.rs": {"No": "an answer to an invitation"},
     "app/canvas-view/src/document.rs": {"id": "a field of the document"},
+    "app/canvas-view/src/drawing/write.rs": {"id": "a field of the document", "ta": "a segment's first tangent"},
+    "app/canvas-view/src/editor/changes.rs": {"id": "a field of the document"},
     "app/chat/src/tool_answer.rs": {"id": "a room's id"},
     "app/conversations/src/description.rs": {"id": "a field"},
     "app/email-view/src/codes.rs": dict.fromkeys(

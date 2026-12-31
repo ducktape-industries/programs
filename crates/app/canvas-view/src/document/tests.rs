@@ -94,20 +94,75 @@ fn a_frame_is_named_by_its_node_or_else_by_its_id() {
 }
 
 #[test]
-fn a_node_reads_as_its_compact_text_whatever_order_and_spacing_the_file_wrote() {
-    let file =
-        r#"{"clock": 1, "nodes": {"a": { "y": 2, "type": "rect", "x": 1.5 }}, "scenes": []}"#;
-    let read = Document::read(file.as_bytes(), &Document::default()).unwrap();
-    assert_eq!(read.nodes["a"].text(), r#"{"type":"rect","x":1.5,"y":2}"#);
+fn a_node_keeps_its_spelling_but_compares_by_value() {
+    let file = br#"{"clock":1,"nodes":{"a":{ "y": 2, "type": "rect", "x": 1.5 }},"scenes":[]}"#;
+    let read = Document::read(file, &Document::default()).unwrap();
     let same =
         diff(json!({"nodes": {"a": {"op": "put", "node": {"x": 1.5, "y": 2, "type": "rect"}}}}));
     assert!(read.holds(&same));
-    assert!(read.diff_to(&read.applied(&same)).is_empty());
-    let written = serde_json::to_string(&read).unwrap();
+    let applied = read.applied(&same);
+    assert!(read.shows(&applied));
+    assert!(read.diff_to(&applied).is_empty());
+    assert_eq!(serde_json::to_vec(&read).unwrap().as_slice(), file);
+}
+
+#[test]
+fn editing_one_text_leaves_every_other_number_in_the_file_alone() {
+    let file = br#"{"clock":1,"nodes":{"a":{ "x":193.39999999999998 },"b":{"y":462.79999999999995},"c":{"text":"one","x":193.39999999999998,"y":462.79999999999995}},"scenes":[]}"#;
+    let read = Document::read(file, &Document::default()).unwrap();
+    let mut draft = read.clone();
+    let mut fields = draft.nodes["c"].fields();
+    assert_eq!(fields["x"], json!(193.39999999999998));
+    assert_eq!(fields["y"], json!(462.79999999999995));
+    fields.insert("text".to_owned(), json!("two"));
+    draft
+        .nodes
+        .insert("c".to_owned(), Node::of(&Value::Object(fields)).unwrap());
+    let edit = read.diff_to(&draft);
     assert_eq!(
-        written,
-        r#"{"clock":1,"nodes":{"a":{"type":"rect","x":1.5,"y":2}},"scenes":[]}"#
+        edit,
+        diff(json!({"nodes":{"c":{"op":"patch","fields":{"text":{"op":"put","value":"two"}}}}}))
     );
+    let saved = read.applied(&edit);
+    let expected = std::str::from_utf8(file).unwrap().replace("one", "two");
+    assert_eq!(serde_json::to_string(&saved).unwrap(), expected);
+    let reopened = Document::read(expected.as_bytes(), &saved).unwrap();
+    assert!(reopened.diff_to(&draft).is_empty());
+}
+
+#[test]
+fn a_patch_keeps_the_other_fields_as_the_writer_left_them() {
+    let file = br#"{"clock":3,"scenes":[],"nodes":{
+        "a":{"unknown":{ "z": [1.2300, "\u0061"], "a": false }, "x":1}
+    }}"#;
+    let read = Document::read(file, &Document::default()).unwrap();
+    let moved = document(
+        json!({"a":{"x":2,"unknown":{"a":false,"z":[1.23,"a"]}}}),
+        &[],
+    );
+    let change = read.diff_to(&moved);
+    let only_x = diff(json!({"nodes":{"a":{"op":"patch","fields":{"x":{"op":"put","value":2}}}}}));
+    assert_eq!(change, only_x);
+    let saved = read.applied(&change);
+    assert!(saved.shows(&moved));
+    assert!(saved.holds(&change));
+    assert!(!read.holds(&change));
+    assert!(saved.diff_to(&moved).is_empty());
+    let written = serde_json::to_string(&saved).unwrap();
+    assert!(written.contains(r#"{ "z": [1.2300, "\u0061"], "a": false }"#));
+}
+
+#[test]
+fn a_reordered_file_does_not_change_a_nested_field_but_a_reordered_list_does() {
+    let file = br#"{"clock":1,"scenes":[],"nodes":{"a":{"fills":[{"y":1,"x":0},2]}}}"#;
+    let read = Document::read(file, &Document::default()).unwrap();
+    let same = document(json!({"a":{"fills":[{"x":0,"y":1},2]}}), &[]);
+    let moved = document(json!({"a":{"fills":[2,{"x":0,"y":1}]}}), &[]);
+    assert!(read.shows(&same));
+    assert!(read.diff_to(&same).is_empty());
+    assert!(!read.shows(&moved));
+    let change = read.diff_to(&moved);
+    assert!(read.applied(&change).shows(&moved));
 }
 
 #[test]
@@ -145,26 +200,6 @@ fn a_file_read_over_the_document_known_shares_the_nodes_nobody_changed() {
             .collect();
         assert_eq!(anew, ["n0"], "of {others} others");
     }
-}
-
-#[test]
-fn the_grida_file_carries_the_meta_fields_the_nodes_and_the_scene_order() {
-    let nodes = json!({
-        "__doc_meta__": {"type": "__doc_meta__", "id": "__doc_meta__", "links": {"s": ["f"]}, "images": {"i": 1}},
-        "f": {"type": "container", "name": "Home"}
-    });
-    let file = serde_json::to_value(document(nodes, &["s"]).grida1()).unwrap();
-    let expected = json!({
-        "version": GRIDA_SCHEMA,
-        "document": {
-            "links": {"s": ["f"]},
-            "images": {"i": 1},
-            "bitmaps": {},
-            "nodes": {"f": {"type": "container", "name": "Home"}},
-            "scenes_ref": ["s"]
-        }
-    });
-    assert_eq!(file, expected);
 }
 
 #[test]

@@ -1,7 +1,63 @@
 {
+  "actions": [
+    "Actions",
+    "할 수 있는 일"
+  ],
+  "add_a_stop": [
+    "Add a colour to the gradient",
+    "그라데이션에 색 추가"
+  ],
+  "add_to": [
+    "Add: {what}",
+    "{what} 추가"
+  ],
+  "align": [
+    "Align",
+    "정렬"
+  ],
+  "align_bottom": [
+    "Bottom",
+    "아래"
+  ],
+  "align_center": [
+    "Center",
+    "가운데"
+  ],
+  "align_justify": [
+    "Justify",
+    "양쪽"
+  ],
+  "align_left": [
+    "Left",
+    "왼쪽"
+  ],
+  "align_middle": [
+    "Middle",
+    "가운데"
+  ],
+  "align_right": [
+    "Right",
+    "오른쪽"
+  ],
+  "align_top": [
+    "Top",
+    "위"
+  ],
   "at_of_frames_name": [
     "{at} of {frames} · {name}",
     "{at}/{frames} · {name}"
+  ],
+  "background": [
+    "Background",
+    "배경"
+  ],
+  "blur_radius": [
+    "Radius",
+    "반경"
+  ],
+  "bring_to_front": [
+    "Bring to front",
+    "맨 앞으로"
   ],
   "canvas": [
     "Canvas",
@@ -19,6 +75,18 @@
     "canvases",
     "캔버스"
   ],
+  "cap_butt": [
+    "Butt",
+    "끊기"
+  ],
+  "cap_round": [
+    "Round",
+    "둥글게"
+  ],
+  "cap_square": [
+    "Square",
+    "네모나게"
+  ],
   "changes_not_saved_file_gone": [
     "Your changes aren't saved. {file} was moved, renamed or removed. Trying again saves the whole canvas there.",
     "변경 사항이 저장되지 않았습니다. {file} 파일이 이동했거나 이름이 바뀌었거나 삭제됐습니다. 다시 시도하면 그 자리에 캔버스 전체를 저장합니다."
@@ -27,9 +95,41 @@
     "Your changes aren't saved. {file} holds something that is no canvas.",
     "변경 사항이 저장되지 않았습니다. {file} 파일이 캔버스 형식이 아닙니다."
   ],
+  "choose_a_colour": [
+    "Choose a colour",
+    "색 고르기"
+  ],
+  "clip": [
+    "Clip content",
+    "넘치는 내용 자르기"
+  ],
+  "colour": [
+    "Colour",
+    "색"
+  ],
+  "copy": [
+    "Copy",
+    "복사"
+  ],
+  "copy_id": [
+    "Copy the ID",
+    "ID 복사"
+  ],
+  "copy_name": [
+    "Copy the name",
+    "이름 복사"
+  ],
+  "corner": [
+    "Corner radius",
+    "모서리 반경"
+  ],
   "count_frames": [
     "{count} frames",
     "프레임 {count}개"
+  ],
+  "delete": [
+    "Delete",
+    "삭제"
   ],
   "done": [
     "Done",
@@ -39,9 +139,9 @@
     "Edit",
     "수정"
   ],
-  "file_could_not_be_read": [
-    "{file} could not be read",
-    "{file} 파일을 읽을 수 없습니다"
+  "effects": [
+    "Effects",
+    "효과"
   ],
   "file_holds_no_canvas": [
     "{file} holds no canvas",
@@ -63,21 +163,133 @@
     "{file} was moved, renamed or removed.",
     "{file} 파일이 이동했거나 이름이 바뀌었거나 삭제됐습니다."
   ],
+  "fills": [
+    "Fills",
+    "채우기"
+  ],
+  "flatten": [
+    "Flatten",
+    "패스로 합치기"
+  ],
+  "group": [
+    "Group",
+    "그룹으로 묶기"
+  ],
+  "height_letter": [
+    "H",
+    "H"
+  ],
+  "hide": [
+    "Hide",
+    "숨기기"
+  ],
+  "how_full_and_light": [
+    "Saturation and brightness",
+    "채도와 밝기"
+  ],
+  "hue": [
+    "Hue",
+    "색상"
+  ],
   "it_was_moved_renamed_or": [
     "It was moved, renamed or removed.",
     "이동했거나 이름이 바뀌었거나 삭제됐습니다."
+  ],
+  "italic": [
+    "Italic",
+    "기울임"
   ],
   "its_contents_are_not_canvas": [
     "Its contents are not a canvas document.",
     "내용이 캔버스 문서가 아닙니다."
   ],
-  "message_did_not_parse": [
-    "The message did not parse.",
-    "메시지를 해석할 수 없었습니다."
+  "join_bevel": [
+    "Bevel",
+    "깎기"
+  ],
+  "join_miter": [
+    "Miter",
+    "뾰족하게"
+  ],
+  "join_round": [
+    "Round",
+    "둥글게"
+  ],
+  "kind": [
+    "Kind",
+    "종류"
+  ],
+  "layer": [
+    "Layer",
+    "레이어"
+  ],
+  "layer_blur": [
+    "Layer blur",
+    "레이어 흐림"
+  ],
+  "layers": [
+    "Layers",
+    "레이어"
+  ],
+  "layers_in": [
+    "Layers in {name}",
+    "{name} 안의 레이어"
+  ],
+  "left_out_backdrops": [
+    "background blur",
+    "배경 흐림"
+  ],
+  "left_out_blends": [
+    "blend modes",
+    "혼합 모드"
+  ],
+  "left_out_combined": [
+    "combined shapes",
+    "합친 도형"
+  ],
+  "left_out_glass": [
+    "glass",
+    "유리 효과"
+  ],
+  "left_out_masks": [
+    "masks",
+    "마스크"
+  ],
+  "left_out_noise": [
+    "noise",
+    "노이즈"
+  ],
+  "left_out_pictures": [
+    "how some pictures are turned, tiled or toned",
+    "일부 사진의 회전, 타일, 색 보정"
+  ],
+  "left_out_shadows": [
+    "some shadows",
+    "일부 그림자"
+  ],
+  "left_out_smooth": [
+    "smooth corners",
+    "매끈한 모서리"
+  ],
+  "left_out_unread": [
+    "parts that can't be read",
+    "읽지 못한 부분"
+  ],
+  "letter_spacing": [
+    "Letter spacing",
+    "자간"
+  ],
+  "line_height": [
+    "Line height",
+    "줄 높이"
   ],
   "n1_frame": [
     "1 frame",
     "프레임 1개"
+  ],
+  "name": [
+    "Name",
+    "이름"
   ],
   "next_frame": [
     "Next frame",
@@ -91,41 +303,281 @@
     "The node took none of it.",
     "노드가 하나도 받지 않았습니다."
   ],
+  "opacity": [
+    "Opacity",
+    "불투명도"
+  ],
+  "paint_diamond": [
+    "Diamond",
+    "마름모"
+  ],
+  "paint_linear": [
+    "Linear",
+    "선형"
+  ],
+  "paint_radial": [
+    "Radial",
+    "방사형"
+  ],
+  "paint_solid": [
+    "Solid",
+    "단색"
+  ],
+  "paint_sweep": [
+    "Sweep",
+    "각도형"
+  ],
+  "paste": [
+    "Paste",
+    "붙여넣기"
+  ],
   "path_document_did_not_encode": [
     "{path}: the document did not encode",
     "{path}: 문서를 변환할 수 없었습니다"
   ],
-  "path_holds_no_canvas_document": [
-    "{path} holds no canvas document",
-    "{path}에 캔버스 문서가 없습니다"
+  "picture": [
+    "Picture",
+    "그림"
   ],
-  "path_is_no_file": [
-    "{path} is no file",
-    "{path, particle, 은/는} 파일이 아닙니다"
+  "points": [
+    "Points",
+    "꼭짓점"
   ],
   "previous_frame": [
     "Previous frame",
     "이전 프레임"
   ],
+  "properties": [
+    "Properties",
+    "속성"
+  ],
+  "put_in_a_frame": [
+    "Put in a frame",
+    "프레임에 넣기"
+  ],
   "reading_canvases_in_files": [
     "Reading the canvases in files",
     "files의 캔버스를 불러오는 중"
+  ],
+  "reading_file": [
+    "Reading {file}",
+    "{file} 읽는 중"
+  ],
+  "redo": [
+    "Redo",
+    "다시 실행"
+  ],
+  "remove": [
+    "Remove",
+    "빼기"
+  ],
+  "rotation": [
+    "Rotation",
+    "회전"
+  ],
+  "scene": [
+    "Scene",
+    "장면"
+  ],
+  "send_to_back": [
+    "Send to back",
+    "맨 뒤로"
+  ],
+  "shadow_blur": [
+    "Blur",
+    "흐림"
+  ],
+  "shadow_drop": [
+    "Drop",
+    "바깥"
+  ],
+  "shadow_inner": [
+    "Inner",
+    "안쪽"
+  ],
+  "shadow_spread": [
+    "Spread",
+    "퍼짐"
+  ],
+  "shadows": [
+    "Shadows",
+    "그림자"
+  ],
+  "shape_gradient": [
+    "Shape the gradient on the canvas",
+    "캔버스에서 그라데이션 조절"
+  ],
+  "show": [
+    "Show",
+    "보이기"
+  ],
+  "shown_without": [
+    "Shown without: {what}",
+    "빠진 것: {what}"
+  ],
+  "size": [
+    "Size",
+    "크기"
+  ],
+  "stop_place": [
+    "Place",
+    "위치"
+  ],
+  "stroke": [
+    "Stroke",
+    "선"
+  ],
+  "stroke_cap": [
+    "Ends",
+    "선 끝"
+  ],
+  "stroke_center": [
+    "Center",
+    "가운데"
+  ],
+  "stroke_dash": [
+    "Dash",
+    "점선 길이"
+  ],
+  "stroke_inside": [
+    "Inside",
+    "안쪽"
+  ],
+  "stroke_join": [
+    "Corners",
+    "꺾임"
+  ],
+  "stroke_miter": [
+    "Miter limit",
+    "마이터 한계"
+  ],
+  "stroke_outside": [
+    "Outside",
+    "바깥쪽"
+  ],
+  "stroke_weight": [
+    "Width",
+    "두께"
+  ],
+  "strokes": [
+    "Strokes",
+    "선 색"
+  ],
+  "text": [
+    "Text",
+    "텍스트"
   ],
   "this_canvas_couldnt_be_read": [
     "This canvas couldn't be read. {why}",
     "캔버스를 읽을 수 없었습니다. {why}"
   ],
   "this_frame_is_no_longer": [
-    "This frame is no longer in {room}",
-    "이 프레임은 이제 {room}에 없습니다"
+    "This frame is no longer in {file}",
+    "이 프레임은 이제 {file}에 없습니다"
+  ],
+  "tool_arrow": [
+    "Arrow",
+    "화살표"
+  ],
+  "tool_cursor": [
+    "Select",
+    "선택"
+  ],
+  "tool_ellipse": [
+    "Ellipse",
+    "타원"
+  ],
+  "tool_frame": [
+    "Frame",
+    "프레임"
+  ],
+  "tool_hand": [
+    "Hand",
+    "손"
+  ],
+  "tool_line": [
+    "Line",
+    "선"
+  ],
+  "tool_pen": [
+    "Pen",
+    "펜"
+  ],
+  "tool_pencil": [
+    "Pencil",
+    "연필"
+  ],
+  "tool_polygon": [
+    "Polygon",
+    "다각형"
+  ],
+  "tool_rectangle": [
+    "Rectangle",
+    "사각형"
+  ],
+  "tool_tray": [
+    "Tray",
+    "트레이"
+  ],
+  "tools": [
+    "Tools",
+    "도구"
+  ],
+  "transform": [
+    "Position and size",
+    "위치와 크기"
+  ],
+  "undo": [
+    "Undo",
+    "실행 취소"
+  ],
+  "ungroup": [
+    "Ungroup",
+    "그룹 풀기"
+  ],
+  "vertical": [
+    "Vertical",
+    "세로 정렬"
+  ],
+  "visible": [
+    "Visible",
+    "보임"
+  ],
+  "weight": [
+    "Weight",
+    "굵기"
+  ],
+  "weight_bold": [
+    "Bold",
+    "굵게"
+  ],
+  "weight_light": [
+    "Light",
+    "가늘게"
+  ],
+  "weight_medium": [
+    "Medium",
+    "중간"
+  ],
+  "weight_regular": [
+    "Regular",
+    "보통"
+  ],
+  "weight_thin": [
+    "Thin",
+    "아주 가늘게"
   ],
   "what_it_is": [
-    "A shared Grida canvas, each room's document kept as a file in files.",
-    "함께 그리는 Grida 캔버스. 방마다 문서를 파일로 저장합니다."
+    "The Grida canvases kept in files: looked at, shown in pages and messages, and edited together.",
+    "파일에 있는 Grida 캔버스를 보고, 문서와 메시지에 넣고, 함께 고칩니다."
   ],
   "whole_canvas": [
     "The whole canvas",
     "캔버스 전체"
+  ],
+  "width_letter": [
+    "W",
+    "W"
   ],
   "your_changes_arent_saved_why": [
     "Your changes aren't saved. {why}",
@@ -134,5 +586,9 @@
   "your_changes_may_not_be": [
     "Your changes may not be saved: no answer came back.",
     "답이 오지 않아 변경 사항이 저장되지 않았을 수 있습니다."
+  ],
+  "zoom_to_selection": [
+    "Zoom to selection",
+    "선택한 것 크게 보기"
   ]
 }

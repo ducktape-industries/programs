@@ -1,0 +1,342 @@
+//! The desk a canvas is edited on: its paper with Grida's editor under the hand, the layers at one
+//! side, what the chosen of them have at the other, the tools over it. What was edited goes to the
+//! file's store as soon as the hand is done with it, and what others saved comes in from there.
+mod colour;
+mod hands;
+mod layers;
+mod properties;
+mod tools;
+
+use view::methods::{ClipboardRead, ClipboardWrite, HostRandom};
+
+use super::*;
+use crate::drawing::Typed;
+use crate::editor::{Asks, Editing};
+use crate::paper::{put_at, shown_at, shown_without};
+
+const PAPER: &str = "canvas/desk-paper";
+const WORDS: &str = "canvas/words";
+const MENU: &str = "canvas/menu";
+
+/// How many bytes tell the nodes made here from every other editor's.
+const STEM: u32 = 6;
+
+pub struct Desk {
+    editing: Editing,
+    /// Which of the store's documents was last taken in.
+    turn: u64,
+    layers: layers::Layers,
+    fields: properties::Fields,
+    popup: Option<Popup>,
+    /// The item the arrows are on in the menu that is open.
+    lit: usize,
+    /// Whether a button is down on the paper.
+    is_pressed: bool,
+    is_typing: bool,
+    _stemmed: Task<()>,
+}
+
+/// What stands over the desk.
+enum Popup {
+    /// The choices of a fact.
+    Choices(properties::Choices),
+    Colour(colour::Picker),
+}
+
+impl Canvas {
+    pub fn opens_the_desk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(store) = self.files.get(&self.path).map(|held| &held.store) else {
+            return;
+        };
+        let Some(document) = store.document() else {
+            return;
+        };
+        let frames = store.frames();
+        let wanted = self.frame.as_ref();
+        let wanted = wanted.and_then(|id| frames.iter().find(|frame| frame.id == *id));
+        let scene = wanted.or(frames.first()).map(|frame| &frame.scene);
+        let Some(scene) = scene.or(document.scenes.first()) else {
+            return;
+        };
+        let here: std::collections::BTreeSet<&String> =
+            self.areas.iter().map(|(id, _)| id).collect();
+        let mut drawn = std::mem::take(&mut self.drawings);
+        drawn.retain(|id, _| here.contains(id));
+        let pictures = self.reading.as_ref().map(|reading| &reading.pictures);
+        let pictures = pictures.cloned().unwrap_or_default();
+        let Some(editing) = Editing::open(document, scene, drawn, pictures) else {
+            return self.lay_out(cx);
+        };
+        let random = cx.host().ask::<HostRandom>(STEM);
+        let stemmed = cx.land(random, |view: &mut Canvas, drawn, cx| match drawn {
+            Ok(drawn) => {
+                if let Some(desk) = &mut view.desk {
+                    let stem = drawn.iter().map(|byte| format!("{byte:02x}"));
+                    desk.editing.stem(stem.collect());
+                }
+                view.saves(cx);
+            }
+            Err(refusal) => {
+                cx.log_refused("a name for what is drawn here", &refusal);
+                view.closes_the_desk(cx);
+            }
+        });
+        self.desk = Some(Desk {
+            editing,
+            turn: store.turn(),
+            layers: layers::Layers::default(),
+            fields: properties::Fields::default(),
+            popup: None,
+            lit: 0,
+            is_pressed: false,
+            is_typing: false,
+            _stemmed: stemmed,
+        });
+        window.focus(PAPER);
+        cx.notify();
+    }
+
+    /// Leaves the desk with all that was edited on it given to the store.
+    pub fn closes_the_desk(&mut self, cx: &mut Context<Self>) {
+        let Some(desk) = &mut self.desk else {
+            return;
+        };
+        desk.takes_typed();
+        desk.editing.lets_go(&self.stage);
+        self.saves(cx);
+        self.desk = None;
+        self.lay_out(cx);
+        cx.notify();
+    }
+
+    /// Gives the store what was edited since the last time, once the hand is done with it.
+    fn saves(&mut self, cx: &mut Context<Self>) {
+        let edited = self.desk.as_mut().and_then(|desk| desk.editing.edited());
+        if let Some((diff, seen)) = edited {
+            let path = self.path.clone();
+            self.step(&path, Input::Edited(diff, seen), cx);
+        }
+    }
+
+    /// Takes in what others saved, once the hand is done with its own.
+    pub fn takes_in(&mut self) {
+        let Some(store) = self.files.get(&self.path).map(|held| &held.store) else {
+            return;
+        };
+        let (Some(desk), Some(document)) = (&mut self.desk, store.document()) else {
+            return;
+        };
+        if desk.turn != store.turn() && desk.editing.take_in(document) {
+            desk.turn = store.turn();
+        }
+    }
+
+    /// Does `act` on the desk, then carries out what it asks for and saves what it edited.
+    fn acts<R>(
+        &mut self,
+        cx: &mut Context<Self>,
+        act: impl FnOnce(&mut Desk, &mut Stage) -> R,
+    ) -> Option<R> {
+        let desk = self.desk.as_mut()?;
+        let done = act(desk, &mut self.stage);
+        for asks in desk.editing.asks() {
+            self.asks(asks, cx);
+        }
+        self.saves(cx);
+        self.takes_in();
+        cx.notify();
+        Some(done)
+    }
+
+    fn asks(&self, asks: Asks, cx: &mut Context<Self>) {
+        let asked = match asks {
+            Asks::Copy(words) => {
+                let copied = cx.host().ask::<ClipboardWrite>(words);
+                cx.land(copied, |_: &mut Canvas, copied, cx| {
+                    if let Err(refusal) = copied {
+                        cx.log_refused("a copy to the clipboard", &refusal);
+                    }
+                })
+            }
+            Asks::Paste => {
+                let read = cx.host().ask::<ClipboardRead>(());
+                cx.land(read, |view: &mut Canvas, read, cx| match read {
+                    Ok(held) => {
+                        view.acts(cx, |desk, stage| desk.editing.paste(&held.text, stage));
+                    }
+                    Err(refusal) => cx.log_refused("the clipboard", &refusal),
+                })
+            }
+        };
+        asked.detach();
+    }
+
+    pub fn edits(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let theme = *cx.global::<Theme>();
+        let ladder = window.ladder();
+        let kept = self.kept(window, cx);
+        let head = self.desk_head(&ladder, cx);
+        let is_alone = self.desk.as_ref().is_some_and(|desk| desk.editing.is_alone);
+        let has_sides = !ladder.narrow && !is_alone;
+        let layers = has_sides.then(|| self.layers(&ladder, cx));
+        let properties = has_sides.then(|| self.properties(&ladder, cx));
+        let tools = (!is_alone).then(|| self.tools(&ladder, cx));
+        let popup = self.popup(&ladder, cx);
+        let paper = self.desk_paper(window, cx);
+        let middle = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .children(paper)
+            .children(tools);
+        let body = div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .children(layers)
+            .child(middle)
+            .children(properties);
+        let page = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(theme.background)
+            .child(head)
+            .child(body)
+            .children(kept);
+        let shuts = cx.listener(|view: &mut Canvas, _: &(), window, cx| {
+            view.shuts_the_popup(window, cx);
+        });
+        view::modal_overlay("canvas/desk", say!(actions), page, popup)
+            .on_dismiss(shuts)
+            .into_any_element()
+    }
+
+    fn desk_head(&self, ladder: &design::Ladder, cx: &mut Context<Self>) -> Div {
+        let theme = *cx.global::<Theme>();
+        let name = div().flex_1().min_w_0();
+        let name = name.child(design::quiet(file_of(&self.path), &theme).truncate());
+        let done = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
+            view.closes_the_desk(cx);
+        });
+        let done = design::button("canvas/done", say!(done), ladder, &theme, done);
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .px(design::space::MD)
+            .py(design::space::XS)
+            .border_b_1()
+            .border_color(theme.border)
+            .child(name)
+            .child(done)
+    }
+
+    /// The menu or the colour that is open over the desk.
+    fn popup(&mut self, ladder: &design::Ladder, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let theme = *cx.global::<Theme>();
+        let desk = self.desk.as_ref()?;
+        match &desk.popup {
+            Some(Popup::Choices(choices)) => Some(
+                choices
+                    .drawn(desk.lit, ladder, &theme, cx)
+                    .into_any_element(),
+            ),
+            Some(Popup::Colour(picker)) => Some(picker.drawn(&theme, cx)),
+            None => {
+                let (menu, at) = desk.editing.menu.as_ref()?;
+                let at = self.stage.in_window(*at);
+                Some(tools::menu(menu, at, desk.lit, ladder, &theme, cx).into_any_element())
+            }
+        }
+    }
+
+    fn opens_popup(
+        &mut self,
+        popup: Popup,
+        lit: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(desk) = &mut self.desk {
+            desk.takes_typed();
+            desk.popup = Some(popup);
+            desk.lit = lit;
+            window.focus(MENU);
+            cx.notify();
+        }
+    }
+
+    fn shuts_the_popup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.acts(cx, |desk, _| {
+            desk.editing.menu = None;
+            if matches!(desk.popup.take(), Some(Popup::Colour(_))) {
+                desk.editing.keeps_tried();
+            }
+        });
+        window.focus(PAPER);
+    }
+
+    /// The frames in sight with what is drawn over them, and the text being typed where it stands.
+    fn desk_paper(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let theme = *cx.global::<Theme>();
+        let scale = self.stage.scale();
+        let Some(desk) = &mut self.desk else {
+            return Vec::new();
+        };
+        let typed = desk.editing.words.as_ref();
+        let typed = typed.map(|words| (words.id.clone(), words.field.clone()));
+        let mut shown = Vec::new();
+        let mut drawings = Vec::new();
+        let mut words = None;
+        let scene = desk.editing.scene();
+        for root in scene.roots_seen(&self.stage) {
+            let Some(drawing) = scene.drawing(&root) else {
+                continue;
+            };
+            let at = drawing.area().and_then(|area| self.stage.seen(area));
+            let Some(at) = at else {
+                continue;
+            };
+            let typed = typed.as_ref().filter(|(id, _)| drawing.holds(id));
+            if let Some((id, field)) = typed {
+                let typed = Typed {
+                    words: &field.text(),
+                    field: Textarea::new(WORDS, field, say!(text)).into_any_element(),
+                };
+                let over = drawing.lettered(id, scale, typed);
+                words = over.map(|over| put_at(at, over));
+            }
+            let hides = typed.map(|(id, _)| id.clone());
+            shown.push(put_at(at, shown_at(&root, &drawing, scale, hides)));
+            drawings.push(drawing);
+        }
+        let unread = desk.editing.has_unread().then_some(None);
+        let drawings = drawings.iter().map(Some).chain(unread);
+        let left_out = shown_without(drawings, &theme);
+        let background = desk.editing.editor.background_color();
+        let cursor = hands::pointer(desk.editing.cursor());
+        let has_any = !desk.editing.editor.selection().is_empty();
+        let chrome = desk.editing.chrome(&self.stage, &theme);
+        let paper = self.under_the_hand(PAPER, shown, cx);
+        let paper = paper
+            .when_some(background, |paper, colour| {
+                paper.bg(crate::drawing::color(colour))
+            })
+            .children(chrome)
+            .children(left_out)
+            .cursor(cursor);
+        let paper = hands::heard(paper, has_any, cx).into_any_element();
+        let words = words.map(|words| hands::typed(words, cx));
+        if let Some(desk) = &mut self.desk {
+            let is_typing = desk.editing.words.is_some();
+            let was_typing = std::mem::replace(&mut desk.is_typing, is_typing);
+            if is_typing && !was_typing {
+                window.focus(WORDS);
+            }
+        }
+        [Some(paper), words].into_iter().flatten().collect()
+    }
+}

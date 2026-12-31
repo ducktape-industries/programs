@@ -14,13 +14,21 @@ view = { path = "../../sdk/view" }
 files-trait = { path = "../../traits/files" }
 file-reads = { path = "../../lib/file-reads" }
 canvas-files = { path = "../../lib/canvas-files" }
+grida = { path = "../../vendor/grida/model" }
+grida_editor = { path = "../../vendor/grida/editor" }
 futures.workspace = true
+gpui.workspace = true
+skia-safe = { path = "../../vendor/grida/skia" }
 serde.workspace = true
-serde_json = { workspace = true, features = ["raw_value"] }
+serde_json = { workspace = true, features = ["raw_value", "float_roundtrip"] }
 base64.workspace = true
+png = "0.18"
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
 
 [package.metadata.ducktape]
 ships = true
+
+[dev-dependencies]
+view = { path = "../../sdk/view", features = ["laid"] }
