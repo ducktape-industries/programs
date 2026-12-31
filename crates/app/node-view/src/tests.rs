@@ -327,6 +327,15 @@ fn click(cx: &mut TestAppContext, id: &str) {
     cx.run_until_parked();
 }
 
+fn title_off_back(cx: &TestAppContext) -> f32 {
+    let laid = view::testing::laid::laid(cx.root(), cx.styles(), 390.);
+    let middle = |key: &str| {
+        let place = laid.place(key).unwrap();
+        (place.top + place.bottom) / 2.
+    };
+    (middle("nodes-picked-heading") - middle("nodes-picked-back")).abs()
+}
+
 fn point_at(cx: &mut TestAppContext, nodes: &Entity<Nodes>, height: u64) {
     cx.update(nodes, |view, _, cx| {
         tell(&view.history, cx, |history, cx| history.pick(height, cx))
@@ -466,6 +475,30 @@ fn a_key_no_computer_has_is_said_so_once() {
         let said = say!(no_computer_has_this_key);
         let times = cx.texts().iter().filter(|text| *text == said).count();
         assert_eq!(times, 1, "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn on_a_phone_a_computer_that_is_gone_or_unread_keeps_no_second_line() {
+    for is_refused in [false, true] {
+        let (mut cx, _) = ready();
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 844.);
+        if is_refused {
+            cx.host()
+                .refuse::<Query<halo_contract::Contract>>("unavailable", "no");
+        }
+        let routes = cx.host().stream::<view::methods::HostRoute>();
+        routes.send(format!("node/{}", abi::hex(&[0x77, 0x77])));
+        cx.run_until_parked();
+        let drawn = match is_refused {
+            true => "nodes-other-unread-refused",
+            false => "nodes-gone",
+        };
+        assert!(cx.find(drawn).is_some(), "{:?}", cx.texts());
+        assert!(cx.find("nodes-picked-caption").is_none());
+        let off = title_off_back(&cx);
+        assert!(off < 2., "{off}");
     }
 }
 

@@ -908,6 +908,18 @@ fn kept_on_adding_a_computer_nodes_comes_back_on_its_list_and_says_no_other_plac
 }
 
 #[test]
+fn on_a_phone_the_title_of_adding_a_computer_stands_level_with_back() {
+    let (mut cx, _) = opens(&THIS, Vec::new());
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    click(&mut cx, "nodes-add-computer");
+    assert!(cx.find("nodes-picked-caption").is_none());
+    let off = title_off_back(&cx);
+    assert!(off < 2., "{off}");
+}
+
+#[test]
 fn the_line_is_made_once_copied_whole_and_shown_with_its_secret_cut() {
     let (mut cx, _) = opens(&THIS, Vec::new());
     click(&mut cx, "nodes-add-computer");

@@ -316,6 +316,9 @@ fn on_a_phone_back_leads_from_there_to_the_network_and_from_the_network_to_the_l
     press(&mut cx, "nodes-network");
     press(&mut cx, "nodes-network-meet");
     assert!(cx.find("nodes-meet").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("nodes-picked-caption").is_none());
+    let off = title_off_back(&cx);
+    assert!(off < 2., "{off}");
     cx.simulate_back();
     cx.run_until_parked();
     assert!(cx.find("nodes-network-pane").is_some(), "{:?}", cx.texts());

@@ -52,7 +52,7 @@ pub(crate) fn render(
             };
             let nav = over_the_list(view, pages.depth(), row, cx);
             design::page(id, title(view, &pick), nav, ladder, &theme)
-                .caption(subtitle(view, &pick))
+                .when_some(subtitle(view, &pick), design::Page::caption)
                 .children(said)
                 .child(scroller("nodes-pane").child(pane(view, &pick, ladder, &theme, cx)))
                 .into_any_element()
@@ -266,10 +266,10 @@ fn title(view: &Nodes, pick: &Pick) -> String {
     }
 }
 
-fn subtitle(view: &Nodes, pick: &Pick) -> String {
+fn subtitle(view: &Nodes, pick: &Pick) -> Option<String> {
     match pick {
-        Pick::Network => say!(network).to_owned(),
-        Pick::Adding | Pick::Meet | Pick::Running(_) => String::new(),
+        Pick::Network => Some(say!(network).to_owned()),
+        Pick::Adding | Pick::Meet | Pick::Running(_) => None,
         Pick::Computer(key) => {
             let read = view.owned();
             let own = read.and_then(|read| Some((read, read.own(key)?)));
@@ -280,19 +280,26 @@ fn subtitle(view: &Nodes, pick: &Pick) -> String {
                 Some(_) => say!(asks_to_be_yours),
                 None => say!(your_computer),
             };
-            format!("{whose} · {}", design::fingerprint(&own))
+            Some(format!("{whose} · {}", design::fingerprint(&own)))
         }
         Pick::Member(key) => role_of(view, key),
     }
 }
 
-fn role_of(view: &Nodes, key: &[u8]) -> String {
+fn role_of(view: &Nodes, key: &[u8]) -> Option<String> {
     let node = view.node_of(key);
     let is_this = node.is_some_and(|node| view.tip().is_this(&node));
-    match view.member(key) {
+    let role = match view.member(key) {
         _ if is_this => say!(this_node_in_text).to_owned(),
         Some(node) if node.validator => say!(validator).to_owned(),
         Some(_) => say!(resident).to_owned(),
-        None => view.whose(&view.keys_of(key).unwrap_or_default()),
-    }
+        None => {
+            let Some(keys) = view.keys_of(key) else {
+                let refused = view.seen(key).and_then(Loadable::failed);
+                return refused.is_none().then(String::new);
+            };
+            return (!keys.is_empty()).then(|| view.whose(&keys));
+        }
+    };
+    Some(role)
 }
