@@ -50,8 +50,6 @@ sentences = { path = "../../sdk/sentences" }
 identity = { path = "../../system/identity" }
 # `examples/settings-live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }
-# the screen export writes the fixtures as JSON
-serde_json.workspace = true
 
 [package.metadata.ducktape]
 ships = true

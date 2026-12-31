@@ -411,12 +411,8 @@ fn thread_width_follows_the_drag_and_available_viewport_without_a_fixed_maximum(
     };
     assert_eq!(width(&cx), 330.);
     cx.simulate_drag("chat-thread-resize", -600., 0.);
-    if let Some(out) = view::testing::screens("CHAT_SCREEN_EXPORT", "chat/fixtures") {
-        std::fs::write(
-            out.join("thread-wide.json"),
-            serde_json::to_vec(&cx.whole_frame()).unwrap(),
-        )
-        .unwrap();
+    if let Some(mut shots) = view::testing::Shots::of("chat/thread-wide") {
+        shots.keep("thread-wide", &mut cx);
     }
     assert_eq!(width(&cx), 930.);
     view.read(|chat| assert_eq!(chat.layout.thread, 930.));

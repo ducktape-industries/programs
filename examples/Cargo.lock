@@ -1282,6 +1282,7 @@ version = "0.1.0"
 dependencies = [
  "borsh",
  "program",
+ "store",
 ]
 
 [[package]]
@@ -1304,6 +1305,8 @@ dependencies = [
 name = "tally-view"
 version = "0.1.0"
 dependencies = [
+ "identity-role",
+ "sentences",
  "serde",
  "tally-contract",
  "view",

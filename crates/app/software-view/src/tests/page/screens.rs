@@ -130,13 +130,7 @@ const SCREENS: [Screen; 21] = [
 
 #[test]
 fn export_software_screens() {
-    export_screens(
-        "SOFTWARE_SCREEN_EXPORT",
-        "software-screens",
-        &SCREENS,
-        shown,
-        |frame| serde_json::to_vec(frame).unwrap(),
-    );
+    export_screens("software-screens", &SCREENS, shown);
 }
 
 #[test]

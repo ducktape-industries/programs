@@ -5375,7 +5375,6 @@ dependencies = [
  "seal",
  "sentences",
  "serde",
- "serde_json",
  "shareable-view",
  "view",
  "words",
@@ -7523,7 +7522,6 @@ dependencies = [
  "scheduler-role",
  "sentences",
  "serde",
- "serde_json",
  "store",
  "view",
  "view-gpui",
@@ -9631,7 +9629,6 @@ dependencies = [
  "sealed-words",
  "sentences",
  "serde",
- "serde_json",
  "view",
 ]
 
@@ -9725,7 +9722,6 @@ dependencies = [
  "schedule-view",
  "sentences",
  "serde",
- "serde_json",
  "setting-view",
  "software-trait",
  "validators-role",
@@ -9946,7 +9942,6 @@ version = "0.1.0"
 dependencies = [
  "sentences",
  "serde",
- "serde_json",
  "view",
 ]
 
@@ -13790,7 +13785,6 @@ dependencies = [
  "rig",
  "sentences",
  "serde",
- "serde_json",
  "store",
  "trust-view",
  "validators-role",
@@ -14121,7 +14115,6 @@ dependencies = [
  "questions-trait",
  "sentences",
  "serde",
- "serde_json",
  "sketch",
  "sketch-contract",
  "view",
@@ -14237,7 +14230,6 @@ dependencies = [
  "schedule-view",
  "sentences",
  "serde",
- "serde_json",
  "updating",
  "validators-role",
  "view",

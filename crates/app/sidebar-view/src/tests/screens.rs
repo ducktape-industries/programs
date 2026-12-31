@@ -337,13 +337,7 @@ const SCREENS: [Screen; 10] = [
 
 #[test]
 fn export_the_phones_places() {
-    export_screens(
-        "SIDEBAR_SCREEN_EXPORT",
-        "sidebar-phone",
-        &SCREENS,
-        open,
-        |frame| serde_json::to_vec(frame).unwrap(),
-    );
+    export_screens("sidebar-phone", &SCREENS, open);
 }
 
 fn column(state: &str) -> TestAppContext {
@@ -381,13 +375,7 @@ const COLUMNS: [Screen; 4] = [
 
 #[test]
 fn export_the_columns_resources() {
-    export_screens(
-        "SIDEBAR_COLUMN_SCREEN_EXPORT",
-        "sidebar-column",
-        &COLUMNS,
-        column,
-        |frame| serde_json::to_vec(frame).unwrap(),
-    );
+    export_screens("sidebar-column", &COLUMNS, column);
 }
 
 const fn told(name: &'static str, state: &'static str, width: u32, touch: bool) -> Screen {
@@ -411,13 +399,7 @@ const TIDIED: [Screen; 6] = [
 
 #[test]
 fn export_tidys_line() {
-    export_screens(
-        "SIDEBAR_TIDY_SCREEN_EXPORT",
-        "sidebar-tidy",
-        &TIDIED,
-        tidy_line::drawn,
-        |frame| serde_json::to_vec(frame).unwrap(),
-    );
+    export_screens("sidebar-tidy", &TIDIED, tidy_line::drawn);
 }
 
 const fn over_desk(name: &'static str, state: &'static str, width: u32, touch: bool) -> Screen {
@@ -436,11 +418,5 @@ const WAITING: [Screen; 4] = [
 
 #[test]
 fn export_what_waits() {
-    export_screens(
-        "SIDEBAR_WAITS_SCREEN_EXPORT",
-        "sidebar-waits",
-        &WAITING,
-        waits::drawn,
-        |frame| serde_json::to_vec(frame).unwrap(),
-    );
+    export_screens("sidebar-waits", &WAITING, waits::drawn);
 }

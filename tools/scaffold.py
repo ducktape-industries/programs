@@ -37,7 +37,7 @@ def main(args):
             fmt(ROOT, name)
             print(f"""crates/app/{name}, and its line in {' and '.join(str(seat.relative_to(ROOT)) for seat in SEATS)}; the workspace, the Makefile and founding find it by its folder.
 Next:
-  1. write what it does over the count it keeps; `make dev P={name}` builds and tests it
+  1. write what it keeps and does in place of the things it counts; `make dev P={name}` builds and tests it
   2. `make new-view NAME={name}-view` for its screen
   3. offer it, or say why it is offered nowhere, in crates/sdk/founding/catalog.toml
   4. `INTERFACES_WRITE=1 cargo test -p founding --test schema` writes its interface, which its change commits""")
@@ -49,7 +49,7 @@ Next:
             for_speed(name)
             fmt(ROOT, name)
             print(f"""crates/app/{name}, which ships riding {program} ([package.metadata.ducktape] in its Cargo.toml), and its line in Cargo.toml, which builds it for speed.
-Next: draw what {program} answers, then `make dev P={program} V={name}` tests both, builds them and gates the view""")
+Next: read crates/sdk/view/DESIGN.md and draw what {program} answers, then `make dev P={program} V={name}` tests both, builds them and gates the view, and `tools/screens.py {name}` draws its screens to look at""")
         case _:
             sys.exit(__doc__)
 

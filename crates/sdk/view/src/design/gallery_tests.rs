@@ -447,13 +447,7 @@ fn export_kit_gallery() {
         cx.open::<Gallery>();
         cx
     };
-    export_screens(
-        "KIT_GALLERY_EXPORT",
-        "kit-gallery",
-        &SCREENS,
-        open,
-        |frame| serde_json::to_vec(frame).unwrap(),
-    );
+    export_screens("kit-gallery", &SCREENS, open);
 }
 
 #[test]

@@ -31,11 +31,5 @@ const SCREENS: [Screen; 4] = [
 
 #[test]
 fn export_voice_screens() {
-    export_screens(
-        "VOICE_SCREEN_EXPORT",
-        "voice-screens",
-        &SCREENS,
-        open,
-        |frame| serde_json::to_vec(frame).unwrap(),
-    );
+    export_screens("voice-screens", &SCREENS, open);
 }

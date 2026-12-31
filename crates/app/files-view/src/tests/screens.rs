@@ -1,5 +1,5 @@
 //! The node-less screen export for the design canvas: the desktop's and the phone's pages over
-//! the seeded network with the guide, each light and dark (`FILES_SCREEN_EXPORT=<dir>`).
+//! the seeded network with the guide, each light and dark (`SHOTS=<dir>`).
 use view::testing::{Screen, export_screens};
 
 use super::*;
@@ -114,11 +114,5 @@ fn open(state: &str) -> TestAppContext {
 
 #[test]
 fn export_files_screens() {
-    export_screens(
-        "FILES_SCREEN_EXPORT",
-        "files-screens",
-        &SCREENS,
-        open,
-        |frame| serde_json::to_vec(frame).unwrap(),
-    );
+    export_screens("files-screens", &SCREENS, open);
 }

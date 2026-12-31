@@ -84,7 +84,9 @@ cargo's first build fetches it once more with core's, some 160 MB. A copy is mad
 that release's commits.
 
 `yourteam/tally` is the id it will run under and `tally` its crate. Put your own words in both places
-here and below. `mine` then holds a program that counts and its view, whole and working:
+here and below. `mine` then holds an app that keeps a list of things and counts them, whole and working, with every screen
+such an app has: the list, a page for one thing, a form, and what stands there while it is read, where nothing is yet and where
+something was refused, on a computer and on a phone:
 
 | | |
 |---|---|
@@ -92,10 +94,17 @@ here and below. `mine` then holds a program that counts and its view, whole and 
 | `mine/tally/src/lib.rs` | the rules: which rows it keeps, what each op checks and writes, what each query answers |
 | `mine/tally/src/tests.rs` | its tests |
 | `mine/tally/README.md` | its guide, which the code carries |
-| `mine/tally-view/src/lib.rs` | what a person sees and presses |
+| `mine/tally-view/src/ui/` | what a person sees, a file for each screen: `list.rs`, `thing.rs`, `form.rs` |
+| `mine/tally-view/src/lib.rs`, `mine/tally-view/src/act.rs` | what is read and which page is open; what a press sends |
+| `mine/tally-view/pack/` | its words, `en.json` and a file for each other language |
+| `mine/tally-view/src/tests/screens.rs` | every screen by name, to be drawn as pictures |
 | `mine/tally/program`, `mine/tally/describe`, `mine/tally/examples` | what turns those into the code that ships, a line each |
 
 ### Write it
+
+**For its screens, read `programs/crates/sdk/view/DESIGN.md` before you write a line.** It is two pages: what the person has to
+meet first, which few parts an app is made of, what goes wrong, and how you look at your screens before anybody else does.
+Whoever asked for the app won't mention how it should look, and will judge it by that.
 
 Change the example into yours a step at a time, with the tests passing in between. How each part is written is in this
 guide from `# Writing a program` on, a heading for each part, such as `## 2. Op, Query, Reply` and `## 5. Sender, origin,
@@ -112,6 +121,20 @@ What people get wrong who know other systems:
 - **A refusal undoes all of it.** Check first, then write, and end the refusal with what to do instead.
 - **Say in the words what it does and what it can't.** The next agent here knows your app from its description, its examples and
   its guide alone. Write those as you write the op, and have the guide say what the app is for.
+
+### Look at its screens
+
+You can't tell from the code how a screen looks. This draws every one of them, on a computer and on a phone, light and dark, onto
+a few sheets in a folder of the network's files:
+
+```sh
+../programs/tools/screens.py tally-view /shared/screens
+```
+
+Look at each with `image_view`, mend what you see by the design guide's questions, and draw them again. Then name the folder in
+the change, so that whoever reviews it sees the same. The program that draws comes from the newest release of whoever your
+network's people get their Ducktape from, for Linux and for a Mac with Apple silicon. In a compute run, which has no `ducktape`
+to ask who that is, name their site in `PUBLISHER`, leave the folder out and copy the sheets it names to `$OUT`.
 
 ### Test and pack it
 
@@ -160,110 +183,110 @@ everyone here unless your code says otherwise, and hand them a share in it (`## 
 ### The next version
 
 An update meets rows, screens and other programs that were there before it, so it is checked against the code that runs.
-This one lets an account take back what it added. It adds an op at the end of `Op`, its rule, its test and the words
-that tell of it:
+This one lets a miscount be taken back. It adds an op at the end of `Op`, its rule, its test and the words that tell of
+it:
 
 ```diff run
 --- a/tally/README.md
 +++ b/tally/README.md
-@@ -5,6 +5,8 @@
+@@ -5,7 +5,8 @@ name, a note and a count, and stands in a list that everybody here reads and cha
 
- - `Add { by }` adds to the count as the account that signs, and returns the new total. An add that
-   would overflow is refused `invalid_input` and changes nothing.
-+- `Take { by }` takes back what the signing account added, and returns the new total. More than it
-+  added is refused `invalid_input` and changes nothing.
- - `Total` answers the count; `Added { account }` answers what one account has added.
-
--A query answers any reader. Nothing takes an add back.
-+A query answers any reader.
+ - `Add { name, note }` adds a thing, its count at 0, and returns its id. A name has at most 80
+   characters and a note 500; an empty or a longer one is refused `invalid_input`.
+-- `Count { id, by }` adds to its count and returns the new one. Nothing takes a count back.
++- `Count { id, by }` adds to its count and returns the new one. `Take { id, by }` takes back what was
++  counted by mistake; more than there is is refused `invalid_input` and changes nothing.
+ - `Change { id, name, note }` changes what it is called and its note, and `Remove { id }` takes it away
+   with its count, for good. Either is refused `not_found` for a thing that is not there.
+ - `Things { page }` lists them, the first added first, and `Thing { id }` answers one.
 --- a/tally/contract/src/examples.rs
 +++ b/tally/contract/src/examples.rs
-@@ -5,6 +5,10 @@
-     Op::Add { by: 1 }
+@@ -24,6 +24,10 @@ pub(crate) fn remove() -> Op {
+     Op::Remove { id: 1 }
  }
 
 +pub(crate) fn take() -> Op {
-+    Op::Take { by: 1 }
++    Op::Take { id: 1, by: 1 }
 +}
 +
- pub(crate) fn total() -> Query {
-     Query::Total
- }
+ pub(crate) fn things() -> Query {
+     Query::Things {
+         page: PageRequest::first(20),
 --- a/tally/contract/src/lib.rs
 +++ b/tally/contract/src/lib.rs
-@@ -24,6 +24,13 @@
-         example = examples::add
+@@ -57,6 +57,13 @@ pub enum Op {
+         example = examples::remove
      )]
-     Add { by: u64 },
+     Remove { id: u64 },
 +    #[tool_op(
 +        ends = at_once,
-+        description = "Take back what your own account added. Refused past what it added. Returns the new total.",
++        description = "Take back from the count of one thing what was counted by mistake. Refused past its count. Returns its new count.",
 +        returns = u64,
 +        example = examples::take
 +    )]
-+    Take { by: u64 },
++    Take { id: u64, by: u64 },
  }
 
  #[derive(
 --- a/tally/src/lib.rs
 +++ b/tally/src/lib.rs
-@@ -30,6 +30,7 @@
-         let account = ctx.sender_account()?;
-         match op {
-             Op::Add { by } => add(ctx, account, by),
-+            Op::Take { by } => take(ctx, account, by),
+@@ -39,6 +39,7 @@ impl Program for Tally {
+             Op::Count { id, by } => count(ctx, id, by),
+             Op::Change { id, name, note } => change(ctx, id, &name, &note),
+             Op::Remove { id } => remove(ctx, id),
++            Op::Take { id, by } => take(ctx, id, by),
          }
      }
 
-@@ -58,3 +59,15 @@
-     ctx.set_return_data(program::abi::encode(&total));
+@@ -93,6 +94,16 @@ fn remove(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
      Ok(())
  }
-+
-+fn take(ctx: &ExecCtx, account: AccountNumber, by: u64) -> Result<(), Error> {
-+    let added = ADDED.get(ctx, &account)?.unwrap_or(0);
-+    let left = added
-+        .checked_sub(by)
-+        .ok_or_else(|| invalid(format!("your account added {added}, less than {by}")))?;
-+    let total = TOTAL.get(ctx)?.unwrap_or(0) - by;
-+    TOTAL.put(ctx, &total);
-+    ADDED.put(ctx, &account, &left);
-+    ctx.set_return_data(program::abi::encode(&total));
+
++fn take(ctx: &ExecCtx, id: u64, by: u64) -> Result<(), Error> {
++    let mut thing = held(ctx, id)?;
++    let counted = thing.count;
++    let less = || invalid(format!("{counted} are counted, less than {by}"));
++    thing.count = counted.checked_sub(by).ok_or_else(less)?;
++    THINGS.put(ctx, &id, &thing);
++    ctx.set_return_data(program::abi::encode(&thing.count));
 +    Ok(())
 +}
++
+ fn held(ctx: &QueryCtx, id: u64) -> Result<Thing, Error> {
+     let gone = || {
+         not_found(format!(
 --- a/tally/src/tests.rs
 +++ b/tally/src/tests.rs
-@@ -48,6 +48,18 @@
-     assert_eq!(asked(&chain, Query::Added { account: BO }), Reply::Added(0));
+@@ -97,6 +97,17 @@ fn what_cannot_be_kept_is_refused_and_changes_nothing() {
+     assert_eq!(thing(&chain, 1).unwrap().count, u64::MAX);
  }
 
 +#[test]
-+fn an_account_takes_back_what_it_added_and_no_more() {
++fn a_miscount_is_taken_back_and_no_more_than_is_counted() {
 +    let chain = chain();
-+    add(&chain, ADA, 5).unwrap();
-+    add(&chain, BO, 3).unwrap();
-+    let take = |by| chain.submit(Origin::Signed(key_of(BO)), PROGRAM, &Op::Take { by });
-+    assert_eq!(take(4).unwrap_err().code, code::INVALID_INPUT);
-+    assert_eq!(asked(&chain, Query::Total), Reply::Total(8));
-+    assert_eq!(take(2).unwrap(), program::abi::encode(&6u64));
-+    assert_eq!(asked(&chain, Query::Added { account: BO }), Reply::Added(1));
++    add(&chain, ADA, "Coffee").unwrap();
++    count(&chain, ADA, 1, 5).unwrap();
++    let take = |by| submit(&chain, BO, Op::Take { id: 1, by });
++    assert_eq!(take(6).unwrap_err().code, code::INVALID_INPUT);
++    assert_eq!(take(2).unwrap(), program::abi::encode(&3u64));
++    assert_eq!(thing(&chain, 1).unwrap().count, 3);
 +}
 +
  #[test]
  fn a_key_that_holds_no_account_adds_nothing() {
      let chain = chain();
-@@ -68,5 +80,5 @@
-
+@@ -123,5 +134,5 @@ fn bytes_that_are_no_op_of_tally_are_refused() {
  #[test]
  fn op_variants_only_append() {
--    assert_eq!(describe::variants::<Op>(), ["Add"]);
-+    assert_eq!(describe::variants::<Op>(), ["Add", "Take"]);
+     let ops = describe::variants::<Op>();
+-    assert_eq!(ops, ["Add", "Count", "Change", "Remove"]);
++    assert_eq!(ops, ["Add", "Count", "Change", "Remove", "Take"]);
  }
 ```
 
 ```sh run
 cargo test --locked --workspace
-git commit --quiet --all --message "tally: an account takes back what it added"
+git commit --quiet --all --message "tally: a miscount is taken back"
 REPO=mine ../programs/tools/pack.sh --view tally-view tally ../tally-2.wasm
 cargo run --locked --quiet --manifest-path ../programs/Cargo.toml --package pack --bin schema-diff -- ../tally-1.wasm ../tally-2.wasm
 ```
@@ -291,7 +314,7 @@ your code before it signs, says on a card of its own what is signed, and asks fo
 somebody with a copy of the everyday key sends the op past the app, and without the answer the app signs with that very key and
 the person's press is refused.
 
-Here an add of more than 100 takes it:
+Here a count of more than 100 at once takes it:
 
 ```diff run
 --- a/Cargo.toml
@@ -306,7 +329,7 @@ Here an add of more than 100 takes it:
  edition = "2024"
 --- a/tally/Cargo.toml
 +++ b/tally/Cargo.toml
-@@ -6,6 +6,7 @@
+@@ -6,6 +6,7 @@ license.workspace = true
  publish = false
 
  [dependencies]
@@ -316,28 +339,26 @@ Here an add of more than 100 takes it:
  tally-contract = { workspace = true }
 --- a/tally/README.md
 +++ b/tally/README.md
-@@ -4,7 +4,8 @@
- its ops, two queries, two tables and the view that rides it (`tally-view`).
-
- - `Add { by }` adds to the count as the account that signs, and returns the new total. An add that
--  would overflow is refused `invalid_input` and changes nothing.
-+  would overflow is refused `invalid_input` and changes nothing. More than 100 takes the person's
-+  face, fingerprint or passkey, where their account asks for it.
- - `Take { by }` takes back what the signing account added, and returns the new total. More than it
-   added is refused `invalid_input` and changes nothing.
- - `Total` answers the count; `Added { account }` answers what one account has added.
+@@ -6,7 +6,9 @@ name, a note and a count, and stands in a list that everybody here reads and cha
+ - `Add { name, note }` adds a thing, its count at 0, and returns its id. A name has at most 80
+   characters and a note 500; an empty or a longer one is refused `invalid_input`.
+ - `Count { id, by }` adds to its count and returns the new one. `Take { id, by }` takes back what was
+-  counted by mistake; more than there is is refused `invalid_input` and changes nothing.
++  counted by mistake; more than there is is refused `invalid_input` and changes nothing. A count of
++  more than 100 at once takes the person's face, fingerprint or passkey, where their account asks for
++  it.
+ - `Change { id, name, note }` changes what it is called and its note, and `Remove { id }` takes it away
+   with its count, for good. Either is refused `not_found` for a thing that is not there.
+ - `Things { page }` lists them, the first added first, and `Thing { id }` answers one.
 --- a/tally/contract/src/lib.rs
 +++ b/tally/contract/src/lib.rs
-@@ -33,6 +33,14 @@
-     Take { by: u64 },
+@@ -66,6 +66,11 @@ pub enum Op {
+     Take { id: u64, by: u64 },
  }
 
 +/// Which ops an account that has a guard does only signed by it.
 +pub fn counts(op: &Op) -> bool {
-+    match op {
-+        Op::Add { by } => *by > 100,
-+        Op::Take { .. } => false,
-+    }
++    matches!(op, Op::Count { by, .. } if *by > 100)
 +}
 +
  #[derive(
@@ -345,7 +366,7 @@ Here an add of more than 100 takes it:
      Debug,
 --- a/tally/src/lib.rs
 +++ b/tally/src/lib.rs
-@@ -28,6 +28,9 @@
+@@ -34,6 +34,9 @@ impl Program for Tally {
 
      fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
          let account = ctx.sender_account()?;
@@ -353,33 +374,35 @@ Here an add of more than 100 takes it:
 +            identity_role::by_guard(ctx)?;
 +        }
          match op {
-             Op::Add { by } => add(ctx, account, by),
-             Op::Take { by } => take(ctx, account, by),
+             Op::Add { name, note } => add(ctx, account, &name, &note),
+             Op::Count { id, by } => count(ctx, id, by),
 --- a/tally/src/tests.rs
 +++ b/tally/src/tests.rs
-@@ -61,6 +61,22 @@
+@@ -108,6 +108,24 @@ fn a_miscount_is_taken_back_and_no_more_than_is_counted() {
+     assert_eq!(thing(&chain, 1).unwrap().count, 3);
  }
 
- #[test]
++#[test]
 +fn more_than_a_hundred_takes_the_guard_of_an_account_that_has_one() {
 +    let chain = chain();
-+    add(&chain, ADA, 101).unwrap();
++    add(&chain, ADA, "Coffee").unwrap();
++    count(&chain, ADA, 1, 101).unwrap();
 +    let face = vec![70; 32];
 +    chain.hold(face.clone(), ADA);
 +    identity_role::mock::answer_identity(&chain);
 +    identity_role::mock::guard(chain.identity_answers().unwrap(), ADA, &face);
-+    assert_eq!(add(&chain, ADA, 101).unwrap_err().code, code::UNAUTHORIZED);
-+    add(&chain, ADA, 100).unwrap();
++    let refused = count(&chain, ADA, 1, 101).unwrap_err();
++    assert_eq!(refused.code, code::UNAUTHORIZED);
++    count(&chain, ADA, 1, 100).unwrap();
 +    let by_her_face = Origin::Signed(face);
 +    chain
-+        .submit(by_her_face, PROGRAM, &Op::Add { by: 101 })
++        .submit(by_her_face, PROGRAM, &Op::Count { id: 1, by: 101 })
 +        .unwrap();
 +}
 +
-+#[test]
+ #[test]
  fn a_key_that_holds_no_account_adds_nothing() {
      let chain = chain();
-     let refused = chain
 --- /dev/null
 +++ b/tally/warning/Cargo.toml
 @@ -0,0 +1,14 @@
@@ -400,8 +423,8 @@ Here an add of more than 100 takes it:
 --- /dev/null
 +++ b/tally/warning/src/lib.rs
 @@ -0,0 +1,10 @@
-+//! What the app reads out of tally's code before it signs an op: whether the op counts, and what it
-+//! takes away for good, which none does.
++//! What the app reads out of tally's code before it signs an op: whether the op counts. None is held
++//! back by a warning; the view itself asks before it removes a thing.
 +use describe::Description;
 +use tally_contract::Op;
 +
@@ -423,7 +446,7 @@ The first command writes the new crate into `Cargo.lock`, and packing finds `tal
 before.
 
 - **It holds for whoever turned it on,** which each person does for themselves at `duck://example-0a1b2c3d/identity/approvals`.
-  Everybody else adds as before, and no app can ask it of them.
+  Everybody else counts as before, and no app can ask it of them.
 - **An op takes it or doesn't.** There is one step, and `counts` sees the op alone, since the app asks it before anything is sent. A
   limit over what stands in your rows, such as so much a day, is a rule of your program beside it.
 - **What takes something back never counts,** so that a person can stop a thing from whatever device is at hand.
@@ -481,9 +504,9 @@ agent. Where the connection breaks off and nothing says that the question arrive
 ```diff run
 --- a/tally-view/Cargo.toml
 +++ b/tally-view/Cargo.toml
-@@ -13,6 +13,14 @@ rides = "tally"
+@@ -13,6 +13,11 @@ rides = "tally"
  crate-type = ["cdylib"]
-
+ 
  [dependencies]
 +agents-trait = { workspace = true }
 +conversation = { workspace = true }
@@ -493,27 +516,74 @@ agent. Where the connection breaks off and nothing says that the question arrive
  serde = { workspace = true }
  tally-contract = { workspace = true }
  view = { workspace = true }
-+
-+[dev-dependencies]
+@@ -21,4 +26,5 @@ view = { workspace = true }
+ sentences = { workspace = true }
+ 
+ [dev-dependencies]
 +borsh = { workspace = true }
+ identity-role = { workspace = true }
+--- a/tally-view/pack/en.json
++++ b/tally-view/pack/en.json
+@@ -4,11 +4,13 @@
+     "add": "Add",
+     "add_a_thing": "Add a thing",
+     "added_by": "Added by {name}",
++    "ask_how_it_compares": "Ask {name} how it compares",
+     "cancel": "Cancel",
+     "change": "Change",
+     "change_a_thing": "Change a thing",
+     "count_one": "Count one",
+     "counted": "Counted",
++    "how_does_it_compare": "How does thing {id} in {app} compare with the others there? Say it in one short sentence.",
+     "it_was_removed": "It was removed, or the link is wrong.",
+     "name": "Name",
+     "name_for_example": "Cups of coffee",
+@@ -25,6 +27,7 @@
+   },
+   "no_network_may_word": {
+     "keep": "Keep",
++    "not_asked": "{name} wasn’t asked: {why}",
+     "not_counted": "{name} wasn’t counted: {why}",
+     "not_kept": "{name} wasn’t saved: {why}",
+     "not_removed": "{name} wasn’t removed: {why}",
+--- a/tally-view/pack/ko.json
++++ b/tally-view/pack/ko.json
+@@ -4,15 +4,18 @@
+   "add_a_thing": ["Add a thing", "항목 추가"],
+   "added_by": ["Added by {name}", "{name} 님이 추가"],
+   "app_name": ["Tally", "집계"],
++  "ask_how_it_compares": ["Ask {name} how it compares", "{name}에게 비교 부탁하기"],
+   "cancel": ["Cancel", "취소"],
+   "change": ["Change", "수정"],
+   "change_a_thing": ["Change a thing", "항목 수정"],
+   "count_one": ["Count one", "하나 세기"],
+   "counted": ["Counted", "지금까지"],
++  "how_does_it_compare": ["How does thing {id} in {app} compare with the others there? Say it in one short sentence.", "{app}에 있는 {id}번 항목은 다른 항목과 비교하면 어떤가요? 짧게 한 문장으로 알려 주세요."],
+   "it_was_removed": ["It was removed, or the link is wrong.", "삭제되었거나 링크가 잘못되었습니다."],
+   "keep": ["Keep", "그대로 두기"],
+   "name": ["Name", "이름"],
+   "name_for_example": ["Cups of coffee", "커피 잔 수"],
++  "not_asked": ["{name} wasn’t asked: {why}", "{name}에게 묻지 못했습니다. {why}"],
+   "not_counted": ["{name} wasn’t counted: {why}", "{name}: 세지 못했습니다. {why}"],
+   "not_kept": ["{name} wasn’t saved: {why}", "{name}: 저장하지 못했습니다. {why}"],
+   "not_removed": ["{name} wasn’t removed: {why}", "{name}: 삭제하지 못했습니다. {why}"],
 --- /dev/null
 +++ b/tally-view/src/asking.rs
-@@ -0,0 +1,92 @@
-+//! One press that asks an agent how much of the total is its reader's, with the answer under it. The
-+//! question stands in a conversation of the two that this app keeps nothing of.
+@@ -0,0 +1,111 @@
++//! One press that asks an agent how the open thing compares with the others, with the answer under it.
++//! The question stands in a conversation of the two that this app keeps nothing of.
 +use agents_trait::ask::Askable;
 +use agents_trait::{AskableAgent, PageRequest, Whom};
 +use conversation::frame::Given;
-+use messaging_trait::Address;
 +use question_view::{Asked, Asking, Opened, Talk};
 +use serde::{Deserialize, Serialize};
 +use view::Div;
-+use view::design::{self, Ladder};
++use view::design::{self, Kind, Ladder, space};
 +use view::prelude::*;
 +
-+use crate::Counter;
++use crate::Tally;
 +
-+/// The question last asked, and whom the next one goes to.
++/// The question last asked about the open thing, and whom the next one goes to.
 +#[derive(Default, Serialize, Deserialize)]
 +pub(crate) struct Question {
 +    asking: Asking,
@@ -522,19 +592,34 @@ agent. Where the connection breaks off and nothing says that the question arrive
 +    agents: Reread<Vec<AskableAgent>>,
 +}
 +
-+fn asking(view: &mut Counter) -> Option<&mut Asking> {
++impl Question {
++    /// Another thing is opened, and the answer about the one before is not drawn under it.
++    pub(crate) fn is_left(&mut self) {
++        (self.asking, self.asked_at) = (Asking::Idle, None);
++    }
++
++    fn whom(&self) -> Option<&AskableAgent> {
++        self.agents.ready()?.first()
++    }
++}
++
++fn asking(view: &mut Tally) -> Option<&mut Asking> {
 +    Some(&mut view.question.asking)
 +}
 +
-+fn landed(view: &mut Counter, _: &str, asked: Asked, cx: &mut Context<Counter>) {
++fn landed(view: &mut Tally, _: &str, asked: Asked, cx: &mut Context<Tally>) {
 +    match asked {
 +        Asked::Opened(opened) => view.question.asked_at = Some(opened),
-+        Asked::Refused(why) => view.failed = Some(why),
++        Asked::Refused(why) => {
++            let name = view.question.whom().map(|agent| agent.name.clone());
++            let (name, why) = (name.unwrap_or_default(), design::clause(&why));
++            view.refused = Some(say!(not_asked, name, why));
++        }
 +        Asked::InDoubt => question_view::look(view, asking, landed, cx),
 +    }
 +}
 +
-+impl Counter {
++impl Tally {
 +    /// Finds an agent that answers `account`, and a question that was on its way when the app closed.
 +    pub(crate) fn finds_whom_to_ask(&mut self, account: u64, cx: &mut Context<Self>) {
 +        question_view::look(self, asking, landed, cx);
@@ -554,30 +639,34 @@ agent. Where the connection breaks off and nothing says that the question arrive
 +
 +    /// Puts the question. One that nobody knows to have arrived goes again as it was, which asks no
 +    /// second time where it did.
-+    fn ask(&mut self, agent: u64, cx: &mut Context<Self>) {
-+        self.failed = None;
++    fn ask(&mut self, agent: u64, thing: u64, cx: &mut Context<Self>) {
++        self.refused = None;
 +        if self.question.asking.question().is_some() {
 +            return question_view::again(self, asking, Talk::Aside, landed, cx);
 +        }
-+        let app = &self.talks.runs_as;
-+        let words =
-+            format!("How much of the total in {app} did I add? Say it in one short sentence.");
++        // by its number, since a tag that somebody wrote into its name would call whoever it names
++        let (id, app) = (thing.to_string(), &self.talks.runs_as);
++        let words = say!(how_does_it_compare, id, app);
 +        question_view::ask(self, asking, (agent, Talk::Aside), words, landed, cx);
 +    }
 +
 +    /// The press, and under it what the agent last asked says. None where there is nobody to ask.
 +    pub(crate) fn question(
 +        &self,
++        thing: u64,
 +        ladder: &Ladder,
 +        theme: &Theme,
 +        cx: &mut Context<Self>,
 +    ) -> Option<Div> {
 +        self.talks.put_by.program()?;
-+        let AskableAgent { agent, name } = self.question.agents.ready()?.first()?.clone();
-+        let ask = cx.listener(move |view: &mut Self, _: &ClickEvent, _, cx| view.ask(agent, cx));
-+        let press = format!("Ask {name} how much is mine");
-+        let press = design::button("ask", press, ladder, theme, ask);
-+        let press = press.busy(self.question.asking.sending());
++        let AskableAgent { agent, name } = self.question.whom()?.clone();
++        let ask = cx.listener(move |view: &mut Self, _: &ClickEvent, _, cx| {
++            view.ask(agent, thing, cx);
++        });
++        let press = say!(ask_how_it_compares, name);
++        let press = design::button("thing-ask", press, ladder, theme, ask)
++            .kind(Kind::Outline)
++            .busy(self.question.asking.sending());
 +        let given = Given {
 +            story: true,
 +            writes_to: Some(name),
@@ -585,41 +674,54 @@ agent. Where the connection breaks off and nothing says that the question arrive
 +        };
 +        let asked_at = self.question.asked_at.clone();
 +        let answer =
-+            asked_at.and_then(|asked| (self.talks).frame("answer", &Address::of(asked.at), &given));
-+        let answer = answer.map(|answer| answer.fits().max_h(design::rem(320.)));
-+        let question = div().flex().flex_col().gap(design::space::MD);
++            asked_at.and_then(|asked| (self.talks).frame("thing-answer", asked.at, &given));
++        let question = div().flex().flex_col().gap(space::MD);
++        // under a finger a button is as wide as the page, as the ones above it are
++        let question = question.when(!ladder.touch, |question| question.items_start());
 +        Some(question.child(press).children(answer))
 +    }
 +}
 --- a/tally-view/src/lib.rs
 +++ b/tally-view/src/lib.rs
-@@ -1,12 +1,22 @@
- //! tally-view: the total tally keeps, followed while the view is open, and a button that adds one.
- //! It links tally-contract, never tally itself.
+@@ -1,10 +1,12 @@
+ //! tally-view: the things people here keep count of, the page of each, and the form that adds or
+-//! changes one. What stands where is in `ui`, what a person does in `act`. It links tally-contract,
+-//! never tally itself.
++//! changes one. What stands where is in `ui`, what a person does in `act`, and what an agent is asked
++//! in `asking`. It links tally-contract, never tally itself.
+ #[macro_use(say)]
+ extern crate view as _;
+ 
+ mod act;
 +mod asking;
 +mod talks;
-+
- use serde::{Deserialize, Serialize};
- use tally_contract::{Contract as Tally, Op};
- use view::prelude::*;
-
-+use crate::asking::Question;
-+use crate::talks::Talks;
-+
- #[derive(Default, Serialize, Deserialize)]
- pub struct Counter {
-     total: Reread<u64>,
+ #[cfg(test)]
+ mod tests;
+ mod ui;
+@@ -16,6 +18,8 @@ use view::prelude::*;
+ use view::{Paged, Stands, Visits};
+ 
+ use act::Form;
++use asking::Question;
++use talks::Talks;
+ 
+ const PAGE: u64 = 50;
+ 
+@@ -65,6 +69,10 @@ pub struct Tally {
+     route: Route,
+     /// What is typed, over whichever page is open.
+     form: Option<Form>,
 +    question: Question,
 +    whose: view::Whose,
 +    #[serde(skip)]
 +    talks: Talks,
      #[serde(skip)]
-     failed: Option<String>,
+     visits: Visits,
      #[serde(skip)]
-@@ -21,10 +31,39 @@ impl View for Counter {
-
-     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-         self.read(cx);
+@@ -106,12 +114,41 @@ impl View for Tally {
+         );
+         self.things = Some(Self::every_thing(cx));
+         self.read_open(cx);
 +        cx.follow_seat(
 +            self,
 +            messaging_trait::NAME,
@@ -639,8 +741,10 @@ agent. Where the connection breaks off and nothing says that the question arrive
 +        .detach();
      }
  }
-
- impl Counter {
+ 
+ export_view!(Tally);
+ 
+ impl Tally {
 +    fn opened_by(&mut self, session: Session, cx: &mut Context<Self>) {
 +        if self.whose.changes(&session) {
 +            self.question = Question::default();
@@ -653,27 +757,25 @@ agent. Where the connection breaks off and nothing says that the question arrive
 +        cx.notify();
 +    }
 +
-     fn read(&mut self, cx: &mut Context<Self>) {
-         cx.reread(
-             self,
-@@ -87,7 +126,8 @@ impl Render for Counter {
-                 self.failed
-                     .clone()
-                     .map(|why| div().text_color(theme.danger).child(why)),
--            );
-+            )
-+            .children(self.question(ladder, &theme, cx));
-         design::page("tally", Self::NAME, design::Nav::Child, ladder, &theme).child(body)
-     }
- }
+     fn every_thing(cx: &mut Context<Self>) -> Paged<Thing, Tally> {
+         Paged::new(
+             |reading, after| {
+@@ -140,6 +177,7 @@ impl Tally {
+         }
+         if route != self.route {
+             self.open = Reread::default();
++            self.question.is_left();
+             self.refused = None;
+             self.route = route;
+         }
 --- /dev/null
 +++ b/tally-view/src/talks.rs
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,26 @@
 +//! A conversation drawn on this screen, by whatever program keeps the network's conversations.
 +use conversation::frame::{Given, encode};
-+use messaging_trait::Address;
++use messaging_trait::{Address, Resource};
 +use view::prelude::*;
-+use view::{Embed, Seat};
++use view::{Embed, Seat, design};
 +
 +#[derive(Default)]
 +pub(crate) struct Talks {
@@ -686,37 +788,41 @@ agent. Where the connection breaks off and nothing says that the question arrive
 +}
 +
 +impl Talks {
-+    /// None until it is known who keeps them, and where nobody does.
-+    pub(crate) fn frame(&self, id: &'static str, at: &Address, given: &Given) -> Option<Embed> {
-+        let link = view::talk::link_to(&self.chain, self.kept_by.program()?, at, None)?;
++    /// As tall as what is said, up to a height at which it scrolls by itself. None until it is known who
++    /// keeps the conversations, and where nobody does.
++    pub(crate) fn frame(&self, id: &'static str, at: Resource, given: &Given) -> Option<Embed> {
++        let at = Address::of(at);
++        let link = view::talk::link_to(&self.chain, self.kept_by.program()?, &at, None)?;
 +        let frame = embed(id, link).body().given(encode(given));
-+        Some(frame.w_full())
++        Some(frame.w_full().fits().max_h(design::rem(320.)))
 +    }
 +}
 --- a/tally-view/src/tests.rs
 +++ b/tally-view/src/tests.rs
-@@ -1,7 +1,12 @@
--use view::testing::TestAppContext;
+@@ -1,12 +1,17 @@
+ //! The view against a fake host: what a person presses, what goes out, and what is drawn of it.
+ mod screens;
+ 
 +use agents_trait::{AskableAgent, PageRows};
 +use questions_trait::{Op as Put, Opened, Resource, Talk};
-+use view::testing::{TestAppContext, applied};
+ use tally_contract::{Contract, NAME_AT_MOST, Op, PageResponse, Query as Asks, Reply};
+ use view::methods::HostRoute;
+ use view::testing::{TestAppContext, applied};
 +use view::wire::Node;
-
+ 
  use super::*;
-
+ 
 +type Questions = questions_trait::Asked;
 +
- fn seated(total: u64) -> TestAppContext {
-     let mut cx = TestAppContext::new();
-     cx.host().handle::<Query<Tally>>(move |query| match query {
-@@ -55,3 +60,49 @@ fn a_refused_read_offers_a_retry_that_reads_again() {
+ const HANEUL: u64 = 7;
+ 
+ fn a_thing(id: u64, name: &str, note: &str, count: u64) -> Thing {
+@@ -68,6 +73,42 @@ fn moves(cx: &mut TestAppContext, things: Vec<Thing>) {
      cx.run_until_parked();
-     assert!(cx.has_text("Total: 7"), "{:?}", cx.texts());
  }
-+
-+#[test]
-+fn a_press_asks_an_agent_aside_goes_again_as_it_was_and_draws_the_answer() {
-+    let mut cx = seated(4);
+ 
++/// An agent that answers whoever looks. `is_lost` has nothing say whether the first question arrived.
++fn answered_by_ada(cx: &mut TestAppContext, is_lost: bool) {
 +    let host = cx.host();
 +    host.fills(messaging_trait::NAME, Some("acme/rooms"));
 +    host.fills(questions_trait::NAME, Some("acme/talks"));
@@ -727,7 +833,7 @@ agent. Where the connection breaks off and nothing says that the question arrive
 +    });
 +    host.handle::<Query<messaging_trait::Asked>>(|_| Ok(messaging_trait::Reply::Message(None)));
 +    host.handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
-+    let is_lost = std::cell::Cell::new(true);
++    let is_lost = std::cell::Cell::new(is_lost);
 +    host.handle::<Submit<Questions>>(move |_| {
 +        if is_lost.replace(false) {
 +            let (frame, until) = ([0; 32], 1);
@@ -737,15 +843,34 @@ agent. Where the connection breaks off and nothing says that the question arrive
 +        Ok(applied(borsh::to_vec(&Opened { at }).unwrap()))
 +    });
 +    host.stream::<HostSession>().send(Session {
-+        account: Some(7),
++        account: Some(HANEUL),
 +        chain_id: "example#0a1b2c3d".into(),
 +        ..Session::default()
 +    });
 +    cx.run_until_parked();
-+    for _ in 0..2 {
-+        cx.simulate_click("ask");
-+        cx.run_until_parked();
++}
++
++fn frame(cx: &TestAppContext, id: &str) -> String {
++    match cx.node(id) {
++        Node::Embed { link, .. } => link.clone(),
++        other => panic!("{id} is a conversation's frame: {other:?}"),
 +    }
++}
++
+ fn sent(cx: &TestAppContext) -> Vec<Op> {
+     cx.host().requests::<Submit<Contract>>()
+ }
+@@ -181,6 +222,28 @@ fn an_open_thing_that_was_not_read_is_read_again() {
+     assert!(cx.has_text("Finished, not started."), "{:?}", cx.texts());
+ }
+ 
++#[test]
++fn a_press_asks_an_agent_aside_goes_again_as_it_was_and_draws_the_answer() {
++    let mut cx = holding(things());
++    answered_by_ada(&mut cx, true);
++    press(&mut cx, "thing-2");
++    press(&mut cx, "thing-ask");
++    press(&mut cx, "thing-ask");
 +    let asked = cx.host().requests::<Submit<Questions>>();
 +    let [Put::Ask { agent, talk, .. }, again] = &asked[..] else {
 +        panic!("the second press sends what the first one lost: {asked:?}");
@@ -754,11 +879,47 @@ agent. Where the connection breaks off and nothing says that the question arrive
 +    assert_eq!(again, &asked[0]);
 +    let ids = cx.host().requests::<HostRandom>().len();
 +    assert_eq!(ids, 1, "it goes again under its own id");
-+    let Node::Embed { link, .. } = cx.node("answer") else {
-+        panic!("the answer is a conversation's frame");
-+    };
-+    assert!(link.ends_with("/talks/talk/12"), "{link}");
++    let answer = frame(&cx, "thing-answer");
++    assert!(answer.ends_with("/talks/talk/12"), "{answer}");
++    press(&mut cx, "thing-3");
++    assert!(cx.find("thing-ask").is_some());
++    assert!(cx.find("thing-answer").is_none(), "it was about thing 2");
 +}
++
+ #[test]
+ fn it_speaks_the_language_of_whoever_opens_it() {
+     let mut cx = TestAppContext::new();
+--- a/tally-view/src/tests/screens.rs
++++ b/tally-view/src/tests/screens.rs
+@@ -14,6 +14,7 @@ fn screens() {
+         "add",
+         "remove",
+         "refused-act",
++        "asked",
+         "empty",
+         "reading",
+         "refused",
+@@ -56,6 +57,10 @@ fn open(state: &str) -> TestAppContext {
+             match of_one {
+                 "thing" => {}
+                 "remove" => press(&mut cx, "thing-remove"),
++                "asked" => {
++                    answered_by_ada(&mut cx, false);
++                    press(&mut cx, "thing-ask");
++                }
+                 "refused-act" => {
+                     cx.host()
+                         .refuse::<Submit<Contract>>("unavailable", "the node is away");
+--- a/tally-view/src/ui/thing.rs
++++ b/tally-view/src/ui/thing.rs
+@@ -70,6 +70,7 @@ fn drawn(view: &Tally, thing: &Thing, look: Look, cx: &mut Context<Tally>) -> An
+             true => sure_to_remove(view, thing, look, cx),
+             false => acts(view, thing, look, cx),
+         })
++        .children(view.question(thing.id, ladder, theme, cx))
+         .into_any_element()
+ }
+ 
 ```
 
 The frame is given what quickchat gives its own: `story` has the agent at work, or what stopped it, stand where its answer
@@ -768,70 +929,67 @@ there are several, let them choose.
 ```sh run
 cargo test --workspace
 git add --all
-git commit --quiet --message "tally: a press asks an agent how much is mine"
+git commit --quiet --message "tally: a press asks an agent how a thing compares"
 ```
 
 ## An agent at a thing the app keeps
 
 Your program answers the trait `resource`: who reads and writes at a thing, who hears it, and what it is called. It keeps no
-message and registers nothing. The view draws the conversation at the thing's address. Here there is one thing, the count.
-An app with many of a kind, such as orders, reads the row by `id` and so has a conversation for each. It answers none where
-there is no such row, and where the id is written another way than its links write it: `07` beside `7` would be a second
-conversation about one order.
+message and registers nothing. The view draws the conversation at the thing's address. Here each thing that is counted has
+one, since the program reads the row by `id`. It answers none where there is no such row, and where the id is written another
+way than its links write it: `07` beside `7` would be a second conversation about one thing.
 
 ```diff run
---- a/tally-view/src/lib.rs
-+++ b/tally-view/src/lib.rs
-@@ -127,7 +127,8 @@ impl Render for Counter {
-                     .clone()
-                     .map(|why| div().text_color(theme.danger).child(why)),
-             )
--            .children(self.question(ladder, &theme, cx));
-+            .children(self.question(ladder, &theme, cx))
-+            .children(self.talk_about_the_count());
-         design::page("tally", Self::NAME, design::Nav::Child, ladder, &theme).child(body)
-     }
- }
 --- a/tally-view/src/talks.rs
 +++ b/tally-view/src/talks.rs
-@@ -1,9 +1,12 @@
+@@ -1,6 +1,7 @@
  //! A conversation drawn on this screen, by whatever program keeps the network's conversations.
  use conversation::frame::{Given, encode};
--use messaging_trait::Address;
-+use messaging_trait::{Address, Resource};
-+use tally_contract::{COUNT, THE_COUNT};
+ use messaging_trait::{Address, Resource};
++use tally_contract::THING;
  use view::prelude::*;
- use view::{Embed, Seat};
-
-+use crate::Counter;
-+
- #[derive(Default)]
- pub(crate) struct Talks {
-     pub(crate) kept_by: Seat,
-@@ -22,3 +25,12 @@ impl Talks {
-         Some(frame.w_full())
+ use view::{Embed, Seat, design};
+ 
+@@ -23,4 +24,10 @@ impl Talks {
+         let frame = embed(id, link).body().given(encode(given));
+         Some(frame.w_full().fits().max_h(design::rem(320.)))
      }
- }
 +
-+impl Counter {
-+    /// What everyone and the agent say about the count, over the rest of the screen.
-+    pub(crate) fn talk_about_the_count(&self) -> Option<Embed> {
-+        let count = Resource::new(&self.talks.runs_as, COUNT, THE_COUNT);
-+        let talk = (self.talks).frame("talk", &Address::of(count), &Given::default())?;
-+        Some(talk.flex_1().min_h_0())
++    /// What everyone and the agent say about one thing.
++    pub(crate) fn about(&self, thing: u64) -> Option<Embed> {
++        let at = Resource::new(&self.runs_as, THING, &thing.to_string());
++        self.frame("thing-talk", at, &Given::default())
 +    }
-+}
+ }
 --- a/tally-view/src/tests.rs
 +++ b/tally-view/src/tests.rs
-@@ -105,4 +105,8 @@ fn a_press_asks_an_agent_aside_goes_again_as_it_was_and_draws_the_answer() {
-         panic!("the answer is a conversation's frame");
-     };
-     assert!(link.ends_with("/talks/talk/12"), "{link}");
-+    let Node::Embed { link, .. } = cx.node("talk") else {
-+        panic!("what is said about the count is a conversation's frame");
-+    };
-+    assert!(link.ends_with("/count/total"), "{link}");
+@@ -41,6 +41,7 @@ fn answers(cx: &TestAppContext, things: Vec<Thing>) {
+                 next: None,
+             }),
+             Asks::Thing { id } => Reply::Thing(things.iter().find(|thing| thing.id == id).cloned()),
++            Asks::Agent => Reply::Agent(None),
+         })
+     });
  }
+@@ -239,6 +240,8 @@ fn a_press_asks_an_agent_aside_goes_again_as_it_was_and_draws_the_answer() {
+     assert_eq!(ids, 1, "it goes again under its own id");
+     let answer = frame(&cx, "thing-answer");
+     assert!(answer.ends_with("/talks/talk/12"), "{answer}");
++    let talk = frame(&cx, "thing-talk");
++    assert!(talk.ends_with("/thing/2"), "{talk}");
+     press(&mut cx, "thing-3");
+     assert!(cx.find("thing-ask").is_some());
+     assert!(cx.find("thing-answer").is_none(), "it was about thing 2");
+--- a/tally-view/src/ui/thing.rs
++++ b/tally-view/src/ui/thing.rs
+@@ -71,6 +71,7 @@ fn drawn(view: &Tally, thing: &Thing, look: Look, cx: &mut Context<Tally>) -> An
+             false => acts(view, thing, look, cx),
+         })
+         .children(view.question(thing.id, ladder, theme, cx))
++        .children(view.talks.about(thing.id))
+         .into_any_element()
+ }
+ 
 --- a/tally/Cargo.toml
 +++ b/tally/Cargo.toml
 @@ -8,6 +8,7 @@ publish = false
@@ -841,46 +999,38 @@ conversation about one order.
 +resource-trait = { workspace = true }
  store = { workspace = true }
  tally-contract = { workspace = true }
-
+ 
 --- a/tally/README.md
 +++ b/tally/README.md
-@@ -1,13 +1,18 @@
- # tally
-
- One count anyone adds to, kept in total and for each account. It is the smallest whole program:
--its ops, two queries, two tables and the view that rides it (`tally-view`).
-+its ops, three queries, three tables and the view that rides it (`tally-view`).
-
- - `Add { by }` adds to the count as the account that signs, and returns the new total. An add that
-   would overflow is refused `invalid_input` and changes nothing. More than 100 takes the person's
-   face, fingerprint or passkey, where their account asks for it.
- - `Take { by }` takes back what the signing account added, and returns the new total. More than it
-   added is refused `invalid_input` and changes nothing.
--- `Total` answers the count; `Added { account }` answers what one account has added.
-+- `SetAgent { agent }` says which agent hears what people write about the count, or none.
-+- `Total` answers the count; `Added { account }` answers what one account has added; `Agent` answers
-+  the agent that hears.
+@@ -11,6 +11,11 @@ name, a note and a count, and stands in a list that everybody here reads and cha
+   it.
+ - `Change { id, name, note }` changes what it is called and its note, and `Remove { id }` takes it away
+   with its count, for good. Either is refused `not_found` for a thing that is not there.
+-- `Things { page }` lists them, the first added first, and `Thing { id }` answers one.
++- `SetAgent { agent }` says which agent hears what people write about the things, or none.
++- `Things { page }` lists them, the first added first, `Thing { id }` answers one, and `Agent` the agent
++  that hears.
+ 
+ Any account here does all of it. What is written can be read by everyone on the network.
 +
-+What people write about the count stands at the resource `count` `total` of this program (`talked.rs`).
-+The agent hears all of it with no tag, in a conversation it keeps for the count alone.
-
- A query answers any reader.
++What people write about a thing stands at the resource `thing` `<id>` of this program (`talked.rs`). The
++agent hears all of it with no tag, in a conversation it keeps for that thing alone.
 --- a/tally/contract/src/examples.rs
 +++ b/tally/contract/src/examples.rs
-@@ -9,6 +9,10 @@ pub(crate) fn take() -> Op {
-     Op::Take { by: 1 }
+@@ -28,6 +28,10 @@ pub(crate) fn take() -> Op {
+     Op::Take { id: 1, by: 1 }
  }
-
+ 
 +pub(crate) fn set_agent() -> Op {
 +    Op::SetAgent { agent: Some(7) }
 +}
 +
- pub(crate) fn total() -> Query {
-     Query::Total
- }
-@@ -16,3 +20,7 @@ pub(crate) fn total() -> Query {
- pub(crate) fn added() -> Query {
-     Query::Added { account: 1 }
+ pub(crate) fn things() -> Query {
+     Query::Things {
+         page: PageRequest::first(20),
+@@ -37,3 +41,7 @@ pub(crate) fn things() -> Query {
+ pub(crate) fn thing() -> Query {
+     Query::Thing { id: 1 }
  }
 +
 +pub(crate) fn agent() -> Query {
@@ -888,81 +1038,74 @@ conversation about one order.
 +}
 --- a/tally/contract/src/lib.rs
 +++ b/tally/contract/src/lib.rs
-@@ -27,13 +27,23 @@ pub enum Op {
+@@ -64,8 +64,17 @@ pub enum Op {
          example = examples::take
      )]
-     Take { by: u64 },
+     Take { id: u64, by: u64 },
 +    #[tool_op(
 +        ends = at_once,
-+        description = "Say which agent hears what people write about the count, or null for none. Any account may.",
++        description = "Say which agent hears what people write about the things, or null for none. Any account may.",
 +        example = examples::set_agent
 +    )]
 +    SetAgent { agent: Option<AccountNumber> },
  }
-
-+/// What people talk about here, as every other program names it: the count, of which there is one.
-+pub const COUNT: &str = "count";
-+pub const THE_COUNT: &str = "total";
+ 
++/// What people talk about here, as every other program names it: a thing, by its id.
++pub const THING: &str = "thing";
 +
  /// Which ops an account that has a guard does only signed by it.
  pub fn counts(op: &Op) -> bool {
-     match op {
-         Op::Add { by } => *by > 100,
--        Op::Take { .. } => false,
-+        Op::Take { .. } | Op::SetAgent { .. } => false,
-     }
- }
-
-@@ -57,12 +67,16 @@ pub enum Query {
-     #[ask(Reply::Added(u64))]
-     #[tool_query(description = "What one account has added in all.", example = examples::added)]
-     Added { account: AccountNumber },
+     matches!(op, Op::Count { by, .. } if *by > 100)
+@@ -91,12 +100,16 @@ pub enum Query {
+     #[ask(Reply::Thing(Option<Thing>))]
+     #[tool_query(description = "One thing by its id, or null where there is none.", example = examples::thing)]
+     Thing { id: u64 },
 +    #[ask(Reply::Agent(Option<AccountNumber>))]
-+    #[tool_query(description = "The agent that hears what people write about the count.", example = examples::agent)]
++    #[tool_query(description = "The agent that hears what people write about the things.", example = examples::agent)]
 +    Agent,
  }
-
+ 
  #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
  pub enum Reply {
-     Total(u64),
-     Added(u64),
+     Things(PageResponse<Thing>),
+     Thing(Option<Thing>),
 +    Agent(Option<AccountNumber>),
  }
-
+ 
  pub struct Contract;
 --- a/tally/src/lib.rs
 +++ b/tally/src/lib.rs
 @@ -1,5 +1,6 @@
- //! tally: one count anyone adds to, kept per account and in total. Its view, tally-view, reads and
- //! writes it through tally-contract.
+ //! tally: the things people here keep count of, each with a name, a note and a count. Its view,
+ //! tally-view, reads and writes them through tally-contract.
 +mod talked;
  #[cfg(test)]
  mod tests;
-
-@@ -11,6 +12,7 @@ pub use tally_contract::*;
-
- const TOTAL: Item<u64> = Item::new("total");
- const ADDED: Map<AccountNumber, u64> = Map::new("added/");
+ 
+@@ -12,6 +13,7 @@ pub use tally_contract::*;
+ const THINGS: Map<u64, Thing> = Map::new("thing/");
+ /// The id given last, so that none is given twice.
+ const LAST: Item<u64> = Item::new("last");
 +const AGENT: Item<AccountNumber> = Item::new("agent");
-
+ 
  pub struct Tally;
-
-@@ -20,7 +22,10 @@ impl Program for Tally {
+ 
+@@ -21,7 +23,10 @@ impl Program for Tally {
      type Query = Query;
      type Reply = Reply;
      const ENDS: &'static str = Op::ENDS;
--    const TABLES: &'static [Table] = &[TOTAL.table(), ADDED.table()];
-+    const TABLES: &'static [Table] = &[TOTAL.table(), ADDED.table(), AGENT.table()];
+-    const TABLES: &'static [Table] = &[THINGS.table(), LAST.table()];
++    const TABLES: &'static [Table] = &[THINGS.table(), LAST.table(), AGENT.table()];
 +    const IMPLEMENTS: Option<program::implements::Implements> =
 +        Some(program::implements!(Tally: resource_trait));
 +    const ASKS: program::implements::Traits = program::asks!();
      const ANSWERS: Option<program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
-
+ 
      fn calls() -> Option<Calls> {
-@@ -39,6 +44,13 @@ impl Program for Tally {
-         match op {
-             Op::Add { by } => add(ctx, account, by),
-             Op::Take { by } => take(ctx, account, by),
+@@ -43,6 +48,13 @@ impl Program for Tally {
+             Op::Change { id, name, note } => change(ctx, id, &name, &note),
+             Op::Remove { id } => remove(ctx, id),
+             Op::Take { id, by } => take(ctx, id, by),
 +            Op::SetAgent { agent } => {
 +                match agent {
 +                    Some(agent) => AGENT.put(ctx, &agent),
@@ -972,34 +1115,42 @@ conversation about one order.
 +            }
          }
      }
-
-@@ -46,6 +58,7 @@ impl Program for Tally {
-         Ok(match query {
-             Query::Total => Reply::Total(TOTAL.get(ctx)?.unwrap_or(0)),
-             Query::Added { account } => Reply::Added(ADDED.get(ctx, &account)?.unwrap_or(0)),
+ 
+@@ -52,6 +64,7 @@ impl Program for Tally {
+                 Reply::Things(THINGS.range(ctx, &page)?.map(|(_, thing)| thing))
+             }
+             Query::Thing { id } => Reply::Thing(THINGS.get(ctx, &id)?),
 +            Query::Agent => Reply::Agent(AGENT.get(ctx)?),
          })
      }
  }
 --- /dev/null
 +++ b/tally/src/talked.rs
-@@ -0,0 +1,49 @@
-+//! What people and the agent say about the count: anyone reads it and writes there, and the agent hears
-+//! it whole, in a conversation it keeps for the count alone.
+@@ -0,0 +1,54 @@
++//! What people and the agent say about a thing: anyone reads it and writes there, and the agent hears
++//! it whole, in a conversation it keeps for that thing alone.
 +use program::{Error, QueryCtx};
 +use resource_trait::{
 +    Access, Address, Described, Hearing, Label, Level, Resource, Resources, What,
 +};
 +
-+use crate::{AGENT, COUNT, THE_COUNT, Tally};
++use crate::{AGENT, THING, THINGS, Tally, Thing};
 +
-+pub(crate) fn the_count(ctx: &QueryCtx) -> Resource {
-+    Resource::new(ctx.env().program.as_str(), COUNT, THE_COUNT)
++pub(crate) fn at(ctx: &QueryCtx, thing: u64) -> Resource {
++    Resource::new(ctx.env().program.as_str(), THING, &thing.to_string())
++}
++
++/// The thing `id` names, written as its links write it and no other way.
++fn named(ctx: &QueryCtx, id: &str) -> Result<Option<Thing>, Error> {
++    match id.parse::<u64>() {
++        Ok(number) if number.to_string() == id => THINGS.get(ctx, &number),
++        _ => Ok(None),
++    }
 +}
 +
 +impl Resources for Tally {
 +    fn access(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
-+        if (kind, id) != (COUNT, THE_COUNT) {
++        if kind != THING || named(ctx, id)?.is_none() {
 +            return Ok(None);
 +        }
 +        let hears = |agent| Hearing {
@@ -1015,19 +1166,16 @@ conversation about one order.
 +    }
 +
 +    fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {
-+        let the_count = the_count(ctx);
-+        let is_the_count = match what {
-+            What::Object { kind, id, part } => {
-+                part.is_empty() && (kind, id) == (the_count.kind.clone(), the_count.id.clone())
-+            }
-+            What::Link { tail } => tail.is_empty(),
-+            What::Item { .. } => false,
++        let id = match what {
++            What::Object { kind, id, part } if kind == THING && part.is_empty() => id,
++            What::Link { tail } => tail.join("/"),
++            _ => return Ok(None),
 +        };
-+        Ok(is_the_count.then(|| Described {
-+            at: Address::of(the_count),
++        Ok(named(ctx, &id)?.map(|thing| Described {
++            at: Address::of(at(ctx, thing.id)),
 +            seq: None,
 +            label: Some(Label {
-+                title: "The tally".to_owned(),
++                title: thing.name,
 +                path: Vec::new(),
 +            }),
 +        }))
@@ -1037,50 +1185,55 @@ conversation about one order.
 +++ b/tally/src/tests.rs
 @@ -1,9 +1,10 @@
  use program::{Error, MockChain, Origin, code};
-
--use crate::{Op, PROGRAM, Query, Reply, Tally};
-+use crate::{COUNT, Op, PROGRAM, Query, Reply, THE_COUNT, Tally};
-
+ 
+-use crate::{NAME_AT_MOST, Op, PROGRAM, PageRequest, Query, Reply, Tally, Thing};
++use crate::{NAME_AT_MOST, Op, PROGRAM, PageRequest, Query, Reply, THING, Tally, Thing};
+ 
  const ADA: u64 = 1;
  const BO: u64 = 2;
 +const AGENT: u64 = 9;
-
+ 
  fn key_of(account: u64) -> Vec<u8> {
      vec![account as u8; 32]
-@@ -96,5 +97,35 @@ fn bytes_that_are_no_op_of_tally_are_refused() {
-
+@@ -152,5 +153,40 @@ fn bytes_that_are_no_op_of_tally_are_refused() {
  #[test]
  fn op_variants_only_append() {
--    assert_eq!(describe::variants::<Op>(), ["Add", "Take"]);
-+    assert_eq!(describe::variants::<Op>(), ["Add", "Take", "SetAgent"]);
+     let ops = describe::variants::<Op>();
+-    assert_eq!(ops, ["Add", "Count", "Change", "Remove", "Take"]);
++    assert_eq!(
++        ops,
++        ["Add", "Count", "Change", "Remove", "Take", "SetAgent"]
++    );
 +}
 +
 +fn has_the_agent(chain: &MockChain) {
 +    let agent = Some(AGENT);
-+    let set = Op::SetAgent { agent };
-+    chain
-+        .submit(Origin::Signed(key_of(ADA)), PROGRAM, &set)
-+        .unwrap();
-+    assert_eq!(asked(chain, Query::Agent), Reply::Agent(agent));
++    submit(chain, ADA, Op::SetAgent { agent }).unwrap();
++    let asked: Reply = chain.query(PROGRAM, &Query::Agent).unwrap();
++    assert_eq!(asked, Reply::Agent(agent));
++}
++
++fn asked_as_a_thing(chain: &MockChain, asked: resource_trait::Query) -> resource_trait::Reply {
++    let asked = program::within::Sealed::of::<resource_trait::Op>(&asked);
++    chain.query(PROGRAM, &asked).unwrap()
 +}
 +
 +#[test]
-+fn whoever_keeps_conversations_is_told_who_hears_what_is_said_about_the_count() {
++fn whoever_keeps_conversations_is_told_who_hears_what_is_said_about_a_thing() {
 +    let chain = chain();
++    add(&chain, ADA, "Coffee").unwrap();
 +    let access = |id: &str| {
-+        let (kind, id) = (COUNT.to_owned(), id.to_owned());
-+        let asked = resource_trait::Query::Access { kind, id };
-+        let asked = program::within::Sealed::of::<resource_trait::Op>(&asked);
-+        let answer: resource_trait::Reply = chain.query(PROGRAM, &asked).unwrap();
-+        let resource_trait::Reply::Access(access) = answer else {
-+            panic!("asked for the access");
-+        };
-+        access
++        let (kind, id) = (THING.to_owned(), id.to_owned());
++        match asked_as_a_thing(&chain, resource_trait::Query::Access { kind, id }) {
++            resource_trait::Reply::Access(access) => access,
++            other => panic!("asked for the access: {other:?}"),
++        }
 +    };
-+    assert_eq!(access("another"), None);
-+    assert_eq!(access(THE_COUNT).unwrap().hearing, None);
++    assert_eq!(access("2"), None);
++    assert_eq!(access("01"), None);
++    assert_eq!(access("1").unwrap().hearing, None);
 +    has_the_agent(&chain);
-+    let access = access(THE_COUNT).unwrap();
++    let access = access("1").unwrap();
 +    assert_eq!(access.hearing.unwrap().owner, Some(AGENT));
 +    assert!(access.apart);
  }
@@ -1097,7 +1250,7 @@ conversation about one order.
 ```sh run
 cargo test --workspace
 git add --all
-git commit --quiet --message "tally: people and an agent talk about the count"
+git commit --quiet --message "tally: people and an agent talk about each thing"
 ```
 
 ## An agent asked by the app itself
@@ -1109,7 +1262,7 @@ stands, so it goes out by `try_post`, and `reply` takes a refusal.
 --- a/tally/Cargo.toml
 +++ b/tally/Cargo.toml
 @@ -7,6 +7,7 @@ publish = false
-
+ 
  [dependencies]
  identity-role = { workspace = true }
 +messaging-trait = { workspace = true }
@@ -1117,92 +1270,111 @@ stands, so it goes out by `try_post`, and `reply` takes a refusal.
  resource-trait = { workspace = true }
  store = { workspace = true }
 @@ -14,4 +15,5 @@ tally-contract = { workspace = true }
-
+ 
  [dev-dependencies]
  describe = { workspace = true }
 +other-messaging = { workspace = true }
  parts = { workspace = true }
 --- a/tally/README.md
 +++ b/tally/README.md
-@@ -13,6 +13,7 @@ its ops, three queries, three tables and the view that rides it (`tally-view`).
-   the agent that hears.
-
- What people write about the count stands at the resource `count` `total` of this program (`talked.rs`).
--The agent hears all of it with no tag, in a conversation it keeps for the count alone.
-+The agent hears all of it with no tag, in a conversation it keeps for the count alone. An add of more
-+than 1,000 is put to it there, and it says whether that looks like a slip.
-
- A query answers any reader.
+@@ -18,4 +18,5 @@ name, a note and a count, and stands in a list that everybody here reads and cha
+ Any account here does all of it. What is written can be read by everyone on the network.
+ 
+ What people write about a thing stands at the resource `thing` `<id>` of this program (`talked.rs`). The
+-agent hears all of it with no tag, in a conversation it keeps for that thing alone.
++agent hears all of it with no tag, in a conversation it keeps for that thing alone. A count
++of more than 1,000 at once is put to it there, and it says whether that looks like a slip.
 --- a/tally/src/lib.rs
 +++ b/tally/src/lib.rs
-@@ -6,7 +6,7 @@ mod tests;
-
+@@ -6,7 +6,9 @@ mod tests;
+ 
  use program::schema::{Calls, Table};
  use program::tools::Tools;
--use program::{AccountNumber, Error, ExecCtx, Program, QueryCtx, invalid};
-+use program::{AccountNumber, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
+-use program::{AccountNumber, Error, ExecCtx, Program, QueryCtx, invalid, not_found};
++use program::{
++    AccountNumber, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid, not_found,
++};
  use store::{Item, Map};
  pub use tally_contract::*;
-
-@@ -54,6 +54,11 @@ impl Program for Tally {
+ 
+@@ -44,7 +46,7 @@ impl Program for Tally {
+         }
+         match op {
+             Op::Add { name, note } => add(ctx, account, &name, &note),
+-            Op::Count { id, by } => count(ctx, id, by),
++            Op::Count { id, by } => count(ctx, account, id, by),
+             Op::Change { id, name, note } => change(ctx, id, &name, &note),
+             Op::Remove { id } => remove(ctx, id),
+             Op::Take { id, by } => take(ctx, id, by),
+@@ -58,6 +60,11 @@ impl Program for Tally {
          }
      }
-
-+    /// An add stands, whatever became of the post that tells the agent of it.
+ 
++    /// A count stands, whatever became of the post that tells the agent of it.
 +    fn reply(_: &ExecCtx, _: &MessageId, _: &Outcome) -> Result<(), Error> {
 +        Ok(())
 +    }
 +
      fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
          Ok(match query {
-             Query::Total => Reply::Total(TOTAL.get(ctx)?.unwrap_or(0)),
-@@ -78,7 +83,10 @@ fn add(ctx: &ExecCtx, account: AccountNumber, by: u64) -> Result<(), Error> {
-     TOTAL.put(ctx, &total);
-     ADDED.put(ctx, &account, &added);
-     ctx.set_return_data(program::abi::encode(&total));
+             Query::Things { page } => {
+@@ -84,7 +91,7 @@ fn add(ctx: &ExecCtx, by: AccountNumber, name: &str, note: &str) -> Result<(), E
+     Ok(())
+ }
+ 
+-fn count(ctx: &ExecCtx, id: u64, by: u64) -> Result<(), Error> {
++fn count(ctx: &ExecCtx, account: AccountNumber, id: u64, by: u64) -> Result<(), Error> {
+     let mut thing = held(ctx, id)?;
+     thing.count = thing.count.checked_add(by).ok_or_else(|| {
+         invalid(format!(
+@@ -94,7 +101,10 @@ fn count(ctx: &ExecCtx, id: u64, by: u64) -> Result<(), Error> {
+     })?;
+     THINGS.put(ctx, &id, &thing);
+     ctx.set_return_data(program::abi::encode(&thing.count));
 -    Ok(())
 +    match by > talked::MANY {
-+        true => talked::has_it_looked_at(ctx, account, by, total),
++        true => talked::has_it_looked_at(ctx, account, &thing, by),
 +        false => Ok(()),
 +    }
  }
-
- fn take(ctx: &ExecCtx, account: AccountNumber, by: u64) -> Result<(), Error> {
+ 
+ fn change(ctx: &ExecCtx, id: u64, name: &str, note: &str) -> Result<(), Error> {
 --- a/tally/src/talked.rs
 +++ b/tally/src/talked.rs
-@@ -1,12 +1,41 @@
- //! What people and the agent say about the count: anyone reads it and writes there, and the agent hears
- //! it whole, in a conversation it keeps for the count alone.
+@@ -1,12 +1,42 @@
+ //! What people and the agent say about a thing: anyone reads it and writes there, and the agent hears
+ //! it whole, in a conversation it keeps for that thing alone.
 -use program::{Error, QueryCtx};
 +use messaging_trait::{Post, Said, message_id};
 +use program::{AccountNumber, Error, ExecCtx, QueryCtx};
  use resource_trait::{
      Access, Address, Described, Hearing, Label, Level, Resource, Resources, What,
  };
-
- use crate::{AGENT, COUNT, THE_COUNT, Tally};
-
-+/// More than anyone adds at once, but by a slip.
+ 
+ use crate::{AGENT, THING, THINGS, Tally, Thing};
+ 
++/// More than anyone counts at once, but by a slip.
 +pub(crate) const MANY: u64 = 1_000;
 +
-+/// Has the agent look at a large add, in this program's own words, where the count is talked about.
++/// Has the agent look at a large count, in this program's own words, where the thing is talked about.
 +pub(crate) fn has_it_looked_at(
 +    ctx: &ExecCtx,
 +    account: AccountNumber,
++    thing: &Thing,
 +    by: u64,
-+    total: u64,
 +) -> Result<(), Error> {
 +    let Some(agent) = AGENT.get(ctx)? else {
 +        return Ok(());
 +    };
++    let (id, count) = (thing.id, thing.count);
 +    let words = format!(
-+        "<@{agent}> Account {account} just added {by}, and the total is {total}. Does that look like a \
-+         slip? Say so here in one sentence. If it is one, whoever added it takes it back with `Take`."
++        "<@{agent}> Account {account} just counted {by} more, which makes {count}. Does that look like a \
++         slip? Say so here in one sentence. If it is one, anyone takes it back with `Take`."
 +    );
-+    let added = format!("added-{}-{account}-{total}", ctx.env().height);
++    let counted = format!("counted-{}-{id}-{count}", ctx.env().height);
 +    let post = Post {
-+        at: Address::of(the_count(ctx)),
-+        message_id: message_id(&ctx.env().program, &added),
++        at: Address::of(at(ctx, id)),
++        message_id: message_id(&ctx.env().program, &counted),
 +        said: Said::typed(&words),
 +        author: None,
 +    };
@@ -1210,37 +1382,38 @@ stands, so it goes out by `try_post`, and `reply` takes a refusal.
 +    Ok(())
 +}
 +
- pub(crate) fn the_count(ctx: &QueryCtx) -> Resource {
-     Resource::new(ctx.env().program.as_str(), COUNT, THE_COUNT)
+ pub(crate) fn at(ctx: &QueryCtx, thing: u64) -> Resource {
+     Resource::new(ctx.env().program.as_str(), THING, &thing.to_string())
  }
 --- a/tally/src/tests.rs
 +++ b/tally/src/tests.rs
-@@ -129,3 +129,26 @@ fn whoever_keeps_conversations_is_told_who_hears_what_is_said_about_the_count()
+@@ -190,3 +190,27 @@ fn whoever_keeps_conversations_is_told_who_hears_what_is_said_about_a_thing() {
      assert_eq!(access.hearing.unwrap().owner, Some(AGENT));
      assert!(access.apart);
  }
 +
 +#[test]
-+fn an_add_of_very_many_is_put_to_the_agent_and_stands_whatever_comes_of_it() {
++fn a_count_of_very_many_is_put_to_the_agent_and_stands_whatever_comes_of_it() {
 +    let mut chain = chain();
 +    let rooms = program::MockHost::role(messaging_trait::NAME);
 +    chain.seat::<other_messaging::Board>(rooms.clone());
 +    chain.register(PROGRAM, 40);
-+    add(&chain, BO, 1_001).unwrap();
++    add(&chain, ADA, "Coffee").unwrap();
++    count(&chain, BO, 1, 1_001).unwrap();
 +    has_the_agent(&chain);
-+    add(&chain, BO, 1_000).unwrap();
++    count(&chain, BO, 1, 1_000).unwrap();
 +    assert_eq!(other_messaging::posts(&chain, rooms.as_str()), []);
-+    add(&chain, BO, 1_001).unwrap();
++    count(&chain, BO, 1, 1_001).unwrap();
 +    let posts = other_messaging::posts(&chain, rooms.as_str());
 +    let [post] = &posts[..] else {
-+        panic!("one add of very many is told once: {posts:?}");
++        panic!("one count of very many is told once: {posts:?}");
 +    };
-+    assert_eq!(post.at.resource.id, THE_COUNT);
++    assert_eq!(post.at.resource.id, "1");
 +    let messaging_trait::Said::Blocks(blocks) = &post.said else {
 +        panic!("it is said in words");
 +    };
 +    assert!(messaging_trait::mentioned(blocks).eq([AGENT]));
-+    assert_eq!(asked(&chain, Query::Total), Reply::Total(3_002));
++    assert_eq!(thing(&chain, 1).unwrap().count, 3_002);
 +}
 ```
 
@@ -1251,7 +1424,7 @@ Words that are not your own go in as a plain paragraph of their own (`Said::Bloc
 ```sh run
 cargo test --workspace
 git add --all
-git commit --quiet --message "tally: an agent looks at an add of very many"
+git commit --quiet --message "tally: an agent looks at a count of very many"
 REPO=mine ../programs/tools/pack.sh --view tally-view tally ../tally-4.wasm
 ```
 
@@ -3161,8 +3334,9 @@ that reaches the host or a signing library (`make view-wasm-check` names
 them for the crates a view may link).
 
 `make new-view NAME=poll-view` scaffolds the screen over the program's contract
-(`Query<poll_contract::Contract>`), a copy of `examples/tally-view`: replace its total and button with
-what your `Query` answers and your `Op` does. Its Cargo.toml says it ships and rides poll
+(`Query<poll_contract::Contract>`), a copy of `examples/tally-view`: put what your
+`Query` answers and your `Op` does in place of the things it counts, by the design guide
+(`crates/sdk/view/DESIGN.md`). Its Cargo.toml says it ships and rides poll
 (`[package.metadata.ducktape]`: `ships = true`, `rides = "poll"`): that is how
 `make wasm-views` finds it and a founding packs it into poll. Several views may ride one program, each
 whole; a program packs one, which its own Cargo.toml then names (`view = "poll-view"`), and

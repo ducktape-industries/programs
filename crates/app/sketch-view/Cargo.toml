@@ -27,7 +27,6 @@ sentences = { path = "../../sdk/sentences" }
 [dev-dependencies]
 identity-role = { path = "../../roles/identity" }
 sketch = { path = "../sketch" }
-serde_json.workspace = true
 
 [package.metadata.ducktape]
 ships = true

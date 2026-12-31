@@ -203,32 +203,18 @@ fn a_rooms_text_an_older_view_left_outlives_the_pane_it_was_opened_in_once() {
 
 #[test]
 fn channel_metadata_frames() {
-    let Some(out) = ::view::testing::screens("CHAT_SCREEN_EXPORT", "chat/channel-meta") else {
+    let Some(mut shots) = ::view::testing::Shots::of("chat/channel-meta") else {
         return;
     };
-    let mut manifest = Vec::new();
     for touch in [false, true] {
-        let (cx, _view, _) = details(touch, 7);
+        let (mut cx, _view, _) = details(touch, 7);
         let name = if touch {
             "channel-meta-phone"
         } else {
             "channel-meta-desktop"
         };
-        std::fs::write(
-            out.join(format!("{name}.json")),
-            serde_json::to_vec(&cx.whole_frame()).unwrap(),
-        )
-        .unwrap();
-        let (width, height) = cx.viewport();
-        manifest.push(serde_json::json!({
-            "name": name,
-            "width": width as u32,
-            "height": height as u32,
-            "touch": touch,
-        }));
+        shots.keep(name, &mut cx);
     }
-    let listed = serde_json::to_vec_pretty(&manifest).unwrap();
-    std::fs::write(out.join("channel-meta-manifest.json"), listed).unwrap();
 }
 
 #[test]

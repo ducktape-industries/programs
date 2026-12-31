@@ -749,22 +749,11 @@ fn opened_with(prepare: impl FnOnce(&mut TestAppContext)) -> (TestAppContext, En
 
 #[test]
 fn export_chat_screens() {
-    let Some(out) = ::view::testing::screens("CHAT_SCREEN_EXPORT", "chat/fixtures") else {
+    let Some(mut shots) = ::view::testing::Shots::of("chat/room") else {
         return;
     };
-    let (cx, _view) = opened();
-    std::fs::write(
-        out.join("room-light.json"),
-        serde_json::to_vec(&cx.whole_frame()).unwrap(),
-    )
-    .unwrap();
-    let (width, height) = cx.viewport();
-    let listed = serde_json::json!([{ "name": "room-light", "width": width as u32, "height": height as u32, "theme": "light" }]);
-    std::fs::write(
-        out.join("room-light-manifest.json"),
-        serde_json::to_vec_pretty(&listed).unwrap(),
-    )
-    .unwrap();
+    let (mut cx, _view) = opened();
+    shots.keep("room-light", &mut cx);
 }
 
 impl crate::room_list::RoomList<'_> {

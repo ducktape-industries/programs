@@ -305,13 +305,7 @@ const SCREENS: [Screen; 8] = [
 
 #[test]
 fn export_node_screens() {
-    export_screens(
-        "NODE_SCREEN_EXPORT",
-        "node-screens",
-        &SCREENS,
-        open,
-        |frame| serde_json::to_vec(frame).unwrap(),
-    );
+    export_screens("node-screens", &SCREENS, open);
 }
 
 #[test]

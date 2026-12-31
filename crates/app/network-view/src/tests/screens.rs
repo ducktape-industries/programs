@@ -134,13 +134,7 @@ const SCREENS: [Screen; 18] = [
 
 #[test]
 fn export_operations_screens() {
-    export_screens(
-        "OPERATIONS_SCREEN_EXPORT",
-        "operations-screens",
-        &SCREENS,
-        shown,
-        |frame| serde_json::to_vec(frame).unwrap(),
-    );
+    export_screens("operations-screens", &SCREENS, shown);
 }
 
 #[test]

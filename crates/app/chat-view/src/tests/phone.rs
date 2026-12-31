@@ -850,8 +850,6 @@ fn the_channels_owner_on_record_decides_not_the_owner_the_row_names() {
 
 // On the phone too, a typed table and heading draw as the shared ones.
 
-// `CHAT_SCREEN_EXPORT=1` writes the same room as the phone draws it.
-
 fn scrolls(cx: &TestAppContext, key: &str) -> bool {
     format!("{:?}", cx.style(key).overflow.y) == "Some(Scroll)"
 }

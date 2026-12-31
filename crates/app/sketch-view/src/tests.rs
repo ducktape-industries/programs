@@ -1110,11 +1110,5 @@ fn screens_of_the_board_as_drawn_today() {
             });
         }
     }
-    export_screens(
-        "SKETCH_SCREEN_EXPORT",
-        "sketch/screens",
-        &screens,
-        shown,
-        |frame| serde_json::to_vec(frame).unwrap(),
-    );
+    export_screens("sketch/screens", &screens, shown);
 }

@@ -5,6 +5,7 @@ const ITS_ANSWER: &str = "payload-step-2-1-back";
 #[test]
 fn selected_payload_is_plain_readable_exact_and_dismissible_on_both_layouts() {
     let raw = "{\"text\":\"first\\nsecond <script>\",\"nested\":{\"ok\":true},\"empty\":[]}";
+    let mut shots = view::testing::Shots::of("payload-screens");
     for touch in [false, true] {
         let mut net = Net::default();
         net.frames
@@ -64,18 +65,14 @@ fn selected_payload_is_plain_readable_exact_and_dismissible_on_both_layouts() {
         cx.run_until_parked();
         cx.simulate_click("thread-7");
         cx.run_until_parked();
-        if let Some(out) = view::testing::screens("HARNESS_PAYLOAD_EXPORT", "payload-screens") {
+        if let Some(shots) = &mut shots {
             cx.simulate_resize(
                 if touch { 402. } else { 1280. },
                 if touch { 874. } else { 900. },
             );
             cx.run_until_parked();
             presses(&mut cx, &["step-2-1-press", ITS_ANSWER]);
-            std::fs::write(
-                out.join(if touch { "phone.json" } else { "desktop.json" }),
-                serde_json::to_vec(&cx.whole_frame()).unwrap(),
-            )
-            .unwrap();
+            shots.keep(if touch { "phone" } else { "desktop" }, &mut cx);
         }
     }
 }
@@ -110,25 +107,17 @@ fn a_long_payload_keeps_its_full_text_on_both_layouts() {
             cx.style("step-2-1").size.width,
             view::Styled::style(&mut view::div().w_full()).size.width
         );
-        let out = view::testing::screens("HARNESS_PAYLOAD_EXPORT", "payload-screens");
         let name = if touch { "phone" } else { "desktop" };
-        if let Some(out) = &out {
-            std::fs::write(
-                out.join(format!("{name}-long-rows.json")),
-                serde_json::to_vec(&cx.whole_frame()).unwrap(),
-            )
-            .unwrap();
+        let mut shots = view::testing::Shots::of(&format!("payload-screens-long-{name}"));
+        if let Some(shots) = &mut shots {
+            shots.keep("rows", &mut cx);
         }
         cx.simulate_click(ITS_ANSWER);
         cx.run_until_parked();
         assert!(cx.has_text(&long));
         assert!(cx.has_text("line one\nline two"));
-        if let Some(out) = &out {
-            std::fs::write(
-                out.join(format!("{name}-long-detail.json")),
-                serde_json::to_vec(&cx.whole_frame()).unwrap(),
-            )
-            .unwrap();
+        if let Some(shots) = &mut shots {
+            shots.keep("detail", &mut cx);
         }
         cx.simulate_click("payload-raw-step-2-1-back");
         cx.run_until_parked();

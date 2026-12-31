@@ -51,8 +51,6 @@ delivery = { workspace = true }
 ed25519-dalek = { workspace = true }
 # the rows laid out as the app lays them
 view = { path = "../../sdk/view", features = ["laid"] }
-# the screens written out for a person's eye
-serde_json.workspace = true
 
 [package.metadata.ducktape]
 ships = true

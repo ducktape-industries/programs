@@ -358,10 +358,9 @@ fn the_details_choose_what_the_readers_agents_hear() {
 
 #[test]
 fn export_details_screens() {
-    let Some(out) = ::view::testing::screens("CHAT_SCREEN_EXPORT", "chat/fixtures") else {
+    let Some(mut shots) = ::view::testing::Shots::of("chat/details") else {
         return;
     };
-    let mut manifest = Vec::new();
     for (touch, (width, height)) in [(false, (1000, 900)), (true, (390, 1400))] {
         let mut cx = TestAppContext::new();
         configure(&mut cx);
@@ -400,15 +399,9 @@ fn export_details_screens() {
                     cx.run_until_parked();
                 }
             }
-            let name = format!("details-{device}-{state}");
-            let frame = serde_json::to_vec(&cx.whole_frame()).unwrap();
-            std::fs::write(out.join(format!("{name}.json")), frame).unwrap();
-            let size = serde_json::json!({ "name": name, "width": width, "height": height });
-            manifest.push(size);
+            shots.keep(&format!("details-{device}-{state}"), &mut cx);
         }
     }
-    let listed = serde_json::to_vec_pretty(&manifest).unwrap();
-    std::fs::write(out.join("details-manifest.json"), listed).unwrap();
 }
 
 #[test]

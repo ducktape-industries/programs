@@ -3635,39 +3635,21 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
     ]
 }
 
-/// `HARNESS_SCREEN_EXPORT=1` writes each screen's frame for the app's node-less renderer
-/// (`ducktape-app --render-tree <json>`), light and dark, and a manifest of their sizes.
 #[test]
 fn export_harness_screens() {
-    let Some(out) = ::view::testing::screens("HARNESS_SCREEN_EXPORT", "harness-screens") else {
+    let Some(mut shots) = ::view::testing::Shots::of("harness-screens") else {
         return;
     };
-    let mut manifest = Vec::new();
     for (screen, mut cx, (width, height)) in screens() {
+        cx.simulate_resize(width as f32, height as f32);
         for dark in [false, true] {
             if dark {
                 cx.set_global(view::Theme::dark());
             }
             let theme = if dark { "dark" } else { "light" };
-            let name = format!("{screen}-{theme}");
-            std::fs::write(
-                out.join(format!("{name}.json")),
-                serde_json::to_vec(&cx.whole_frame()).unwrap(),
-            )
-            .unwrap();
-            manifest.push(serde_json::json!({
-                "name": name,
-                "theme": theme,
-                "width": width,
-                "height": height,
-            }));
+            shots.keep(&format!("{screen}-{theme}"), &mut cx);
         }
     }
-    std::fs::write(
-        out.join("manifest.json"),
-        serde_json::to_vec_pretty(&manifest).unwrap(),
-    )
-    .unwrap();
 }
 
 // an agent with no list on its key answers anyone, and a new agent's form starts there: it sets no

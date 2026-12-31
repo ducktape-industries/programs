@@ -160,11 +160,5 @@ const SCREENS: [Screen; 10] = [
 
 #[test]
 fn the_design_canvas_shows_the_list_under_the_bell_and_on_a_phone() {
-    export_screens(
-        "NOTICES_SCREEN_EXPORT",
-        "notices",
-        &SCREENS,
-        drawn,
-        |frame| serde_json::to_vec(frame).unwrap(),
-    );
+    export_screens("notices", &SCREENS, drawn);
 }

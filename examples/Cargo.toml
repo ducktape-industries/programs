@@ -22,6 +22,7 @@ view = { path = "../crates/sdk/view" }
 question-view = { path = "../crates/sdk/question-view" }
 conversation = { path = "../crates/lib/conversation" }
 parts = { path = "../crates/sdk/parts" }
+sentences = { path = "../crates/sdk/sentences" }
 other-messaging = { path = "../crates/lib/other-messaging" }
 tally = { path = "tally" }
 tally-contract = { path = "tally/contract" }

@@ -873,8 +873,7 @@ impl TestAppContext {
         chain_to(self.root(), key).unwrap_or_else(|| panic!("no node {key:?} in {:?}", self.keys()))
     }
     /// The tree the host shows and the styles it names, as the one frame a
-    /// host takes on a fresh mount. A screen export writes it as JSON,
-    /// which `ducktape-app --render-tree` draws.
+    /// host takes on a fresh mount.
     pub fn whole_frame(&self) -> Frame {
         let mut root = self.root().clone();
         let mut styles = wire::Interner::default();
@@ -1718,6 +1717,9 @@ impl TestAppContext {
         if self.driver.is_some() {
             self.run(vec![Event::Pointer { touch }]);
         }
+    }
+    pub(super) fn draws_for_a_finger(&self) -> bool {
+        self.touch
     }
     /// The host draws the pane no more, or draws it again; said before a view is opened, the pane it
     /// opens in is one the host does not draw. The view is told as the app tells it: hidden, ahead of

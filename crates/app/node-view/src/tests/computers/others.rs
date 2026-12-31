@@ -312,11 +312,5 @@ const SCREENS: [Screen; 10] = [
 
 #[test]
 fn export_the_screens_of_computers() {
-    export_screens(
-        "COMPUTER_SCREEN_EXPORT",
-        "computer-screens",
-        &SCREENS,
-        open,
-        |frame| serde_json::to_vec(frame).unwrap(),
-    );
+    export_screens("computer-screens", &SCREENS, open);
 }

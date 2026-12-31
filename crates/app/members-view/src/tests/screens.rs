@@ -81,11 +81,5 @@ const SCREENS: [Screen; 8] = [
 
 #[test]
 fn export_members_screens() {
-    export_screens(
-        "MEMBERS_SCREEN_EXPORT",
-        "members-screens",
-        &SCREENS,
-        open,
-        |frame| serde_json::to_vec(frame).unwrap(),
-    );
+    export_screens("members-screens", &SCREENS, open);
 }

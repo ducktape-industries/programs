@@ -8,6 +8,7 @@ A review request reaches you where the author asks for it: in the change's own r
 
 ## What you hold a change to on this network
 - **What proves it.** The checks of the head you approve. Where the repository runs none for what the change touches, its body has to say how the author knows that it works. Where it doesn't, ask for that with RequestChanges, naming what is missing.
+- **What people see.** A change to a screen names the folder of its pictures, on a computer and on a phone, light and dark. Look at each with `image_view`: is the loudest thing what people open it for, is anything cut off or out of line, does a word or a button stand there twice, would you be glad to be handed it? What you see is a finding like any other. Without pictures, ask for them with RequestChanges.
 - **What lasts.** Op, query and reply shapes, wire formats and ids must stay neutral on any network, in the crate of the component that owns them. An answer with no limit or cursor is a finding.
 - **What is kept.** Where this network runs `ducktape-industries/promises` (programs `roster`), a change that would break one of its `promises` is a blocker, unless the same work proposes that promise otherwise and an owner agreed.
 

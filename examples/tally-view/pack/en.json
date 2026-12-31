@@ -1,0 +1,38 @@
+{
+  "a_network_may_word": {
+    "a_thing": "Thing",
+    "add": "Add",
+    "add_a_thing": "Add a thing",
+    "added_by": "Added by {name}",
+    "cancel": "Cancel",
+    "change": "Change",
+    "change_a_thing": "Change a thing",
+    "count_one": "Count one",
+    "counted": "Counted",
+    "it_was_removed": "It was removed, or the link is wrong.",
+    "name": "Name",
+    "name_for_example": "Cups of coffee",
+    "note": "Note",
+    "nothing_is_counted_yet": "Nothing is counted yet",
+    "nothing_is_here": "Nothing is here",
+    "reading": "Reading",
+    "save": "Save",
+    "things_did_not_read": "The list didn’t load: {why}",
+    "this_did_not_read": "This didn’t load: {why}",
+    "too_long": "At most {most} characters",
+    "what_can_be_counted": "Add what you want to keep count of, like cups of coffee or books read.",
+    "what_the_note_is_for": "What counts, and what doesn’t."
+  },
+  "no_network_may_word": {
+    "keep": "Keep",
+    "not_counted": "{name} wasn’t counted: {why}",
+    "not_kept": "{name} wasn’t saved: {why}",
+    "not_removed": "{name} wasn’t removed: {why}",
+    "remove": "Remove",
+    "remove_it_and_its_count": "Remove “{name}” and its count? It can’t be brought back."
+  },
+  "the_manifest_says": {
+    "app_name": "Tally",
+    "what_it_is": "The things people here keep count of, and how many of each there are."
+  }
+}

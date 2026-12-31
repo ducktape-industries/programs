@@ -1014,18 +1014,14 @@ fn an_ago_moves_with_the_chains_time() {
     assert_eq!(ago(&cx).as_deref(), Some("1m"));
 }
 
-// `CHAT_SCREEN_EXPORT=1` writes the board widget's frames for the app's
-// node-less renderer: the desktop's side pane and the phone's details page,
-// light and dark, listed in `board-manifest.json`.
 #[test]
 fn export_board_widget_screens() {
-    let Some(out) = ::view::testing::screens("CHAT_SCREEN_EXPORT", "chat/fixtures") else {
+    let Some(mut shots) = ::view::testing::Shots::of("chat/board") else {
         return;
     };
-    let mut manifest = Vec::new();
     for dark in [false, true] {
         let theme = if dark { "dark" } else { "light" };
-        for (touch, (width, height)) in [(false, (1280, 800)), (true, (390, 844))] {
+        for touch in [false, true] {
             let (mut cx, _) = board(touch, &["widget.side"]);
             cx.simulate_theme(dark);
             let open = match touch {
@@ -1035,15 +1031,9 @@ fn export_board_widget_screens() {
             cx.simulate_click(open);
             cx.run_until_parked();
             let device = if touch { "phone" } else { "desktop" };
-            let name = format!("board-{device}-{theme}");
-            let frame = serde_json::to_vec(&cx.whole_frame()).unwrap();
-            std::fs::write(out.join(format!("{name}.json")), frame).unwrap();
-            let size = json!({ "name": name, "width": width, "height": height, "theme": theme });
-            manifest.push(size);
+            shots.keep(&format!("board-{device}-{theme}"), &mut cx);
         }
     }
-    let listed = serde_json::to_vec_pretty(&manifest).unwrap();
-    std::fs::write(out.join("board-manifest.json"), listed).unwrap();
 }
 
 const JOB: &str = "/shared/widgets/job.toml";
@@ -1146,14 +1136,11 @@ fn room_fills_queries_and_templates() {
     assert_eq!(widget::fill("#{room}", &json!({}), &scope), "#j-088");
 }
 
-// `CHAT_SCREEN_EXPORT=1` writes the job pane's frames: the desktop's side
-// pane and the phone's details page, listed in `pane-manifest.json`.
 #[test]
 fn export_job_pane_screens() {
-    let Some(out) = ::view::testing::screens("CHAT_SCREEN_EXPORT", "chat/fixtures") else {
+    let Some(mut shots) = ::view::testing::Shots::of("chat/pane") else {
         return;
     };
-    let mut manifest = Vec::new();
     for (touch, (width, height)) in [(false, (1280, 800)), (true, (390, 1400))] {
         let held = held(&[(JOB, JOBBED), (NOTES, SUMMARY)]);
         let rooms = rooms(&[("widget.side", JOB)]);
@@ -1175,12 +1162,8 @@ fn export_job_pane_screens() {
         cx.simulate_click(open);
         cx.run_until_parked();
         let name = format!("pane-{}-light", if touch { "phone" } else { "desktop" });
-        let frame = serde_json::to_vec(&cx.whole_frame()).unwrap();
-        std::fs::write(out.join(format!("{name}.json")), frame).unwrap();
-        manifest.push(json!({ "name": name, "width": width, "height": height, "theme": "light" }));
+        shots.keep(&name, &mut cx);
     }
-    let listed = serde_json::to_vec_pretty(&manifest).unwrap();
-    std::fs::write(out.join("pane-manifest.json"), listed).unwrap();
 }
 
 #[test]

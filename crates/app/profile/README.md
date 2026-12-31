@@ -79,7 +79,7 @@ the site up first. Under its address these have to answer:
 |---|---|
 | `/download` | where a newcomer gets the app, shown to whoever makes an invite for a person or a device |
 | `/join` | the script an invite's line runs on the computer it adds, with the invite as its argument: `curl -fsSL <site>/join \| sh -s -- '<invite>'`. Start from the one at `https://ducktape.industries/join`, which takes `halo` from the address in its `FROM` |
-| `/ducktape/release.json` | the newest release, by platform (`linux-x86_64`, `linux-aarch64`, `macos-aarch64`): under `git` the `git-remote-duck` people clone with, under `commands` and `ducktape-sealed` what an agent keeps a secret with, each with its `url` and `sha256`. `ducktape-sealed-<platform>` stands beside it too |
+| `/ducktape/release.json` | the newest release, by platform (`linux-x86_64`, `linux-aarch64`, `macos-aarch64`): under `git` the `git-remote-duck` people clone with, under `commands` and `ducktape-sealed` what an agent keeps a secret with, under `screens` what draws the screens of an app somebody builds as pictures, each with its `url` and `sha256`. `ducktape-sealed-<platform>` stands beside it too |
 | `/start.html#compute` | how a computer is added that runs builds and checks |
 | `/start.md` | how an agent starts a network and puts a computer in it |
 | `/docs/git` | how a person's computer is set up to clone and push |

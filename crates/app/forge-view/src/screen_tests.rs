@@ -1,5 +1,5 @@
 //! The node-less screen export for the design canvas: each desktop and phone screen of the plan,
-//! light and dark, for the app's renderer (`FORGE_SCREEN_EXPORT=<dir>`).
+//! light and dark, for the app's renderer (`SHOTS=<dir>`).
 use super::{booted, change_screen, opened, refusal};
 use crate::Forge;
 use crate::api::Ask;
@@ -9,13 +9,9 @@ use view::testing::{Screen, TestAppContext, export_screens};
 
 #[test]
 fn export_forge_screens() {
-    export_screens(
-        "FORGE_SCREEN_EXPORT",
-        "forge-screens",
-        &SCREENS,
-        |state| screen(state.strip_prefix("phone-").unwrap_or(state)),
-        |frame| serde_json::to_vec(frame).unwrap(),
-    );
+    export_screens("forge-screens", &SCREENS, |state| {
+        screen(state.strip_prefix("phone-").unwrap_or(state))
+    });
 }
 
 const fn desktop(name: &'static str, state: &'static str) -> Screen {

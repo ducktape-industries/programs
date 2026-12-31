@@ -69,8 +69,6 @@ scheduler = { path = "../../system/scheduler" }
 profile-trait = { path = "../../traits/profile" }
 # `examples/files-live.rs` and the tests: the real `files` program on the fake node
 rig = { path = "../../sdk/rig" }
-# a screen's frame written for the app's node-less renderer
-serde_json.workspace = true
 # another reader's device in the tests
 mls-member = { path = "../../lib/mls-member" }
 

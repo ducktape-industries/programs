@@ -708,7 +708,7 @@ pub use answers::TestAnswers;
 pub(crate) use beside::assert_widths_stand_in_rows;
 pub(crate) use called::assert_controls_show_their_names;
 pub use context::{TestAppContext, TickReport, VIEWPORT};
-pub use screens::{Screen, export_screens, screens};
+pub use screens::{Screen, Shots, export_screens, export_states};
 pub(crate) use seen::assert_words_seen;
 pub(crate) use sensed::assert_sensors_have_a_height;
 pub(crate) use twice::assert_one_more_in_a_title_row;

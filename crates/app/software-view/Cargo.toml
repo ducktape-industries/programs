@@ -57,8 +57,6 @@ identity-role = { path = "../../roles/identity" }
 release = { path = "../release" }
 # the interfaces and calls a fake host answers as code sections
 borsh.workspace = true
-# the frames a screen export writes
-serde_json.workspace = true
 
 [package.metadata.ducktape]
 ships = true

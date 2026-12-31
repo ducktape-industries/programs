@@ -45,7 +45,6 @@ approvals-trait = { path = "../../traits/approvals" }
 valset = { path = "../../system/valset" }
 halo = { path = "../../system/halo" }
 programs = { path = "../../system/programs" }
-serde_json.workspace = true
 
 [package.metadata.ducktape]
 ships = true

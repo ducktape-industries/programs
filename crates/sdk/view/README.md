@@ -10,6 +10,9 @@ bound field, a write, a refusal shown, a restore), with a comment on every
 piece and its tests under it. It is built and tested with the workspace and
 ships in no network. This page is what that file leans on.
 
+How a screen is laid out, which of all these parts a first version takes and
+what goes wrong is `DESIGN.md` beside this page, and it comes before this one.
+
 ## Depending on it
 
 A view crate outside this repository, with this repository checked out
@@ -3178,22 +3181,18 @@ microphone, remote or artifact piece from a view that does not declare `web`,
 panics with
 `methods::refusal::UNDECLARED_CAPABILITY`, the code the app refuses them
 with. A node method may name any program, in a test as in the app.
-Screen export: a test that writes each screen's whole frame (its tree and
-the styles it names, `TestAppContext::whole_frame`) as JSON, with a
-manifest beside them (`*manifest.json`: each frame's `name`, `width`,
-`height` and `theme`; `cx.viewport()` is the pane's size). It asks
-`testing::screens(var, folder)` where to write: `$SHOTS/<folder>` where
-`SHOTS` is set, one folder for every view's export; else the view's own
-`*_SCREEN_EXPORT` (`FORGE_SCREEN_EXPORT`,
-`crates/app/forge-view/src/screen_tests.rs`; `CHAT_SCREEN_EXPORT`,
-`crates/app/chat-view/src/tests/mod.rs`), an absolute path or `target/<folder>`;
-else the test does nothing. The app draws a frame with `dev/screens/png.sh`
-(headless, no display).
-`testing::export_screens(var, folder, &[Screen], open, json)` is the whole
-export for a view whose screens are states: each `Screen` names a state,
-its size and its ladder, `open` makes the state, and every screen is written
-light and dark with the manifest. Asked to write nowhere it still opens each
-screen, so a state that no longer opens fails its test.
+Screen export: `testing::export_states(folder, &["list", "empty"], open)` opens
+each state the view names, `open` making it, on a computer and on a phone,
+light and dark, and keeps every frame as the app would get it. Where `SHOTS` is
+set they land in `$SHOTS/<folder>` with a `manifest.json` that says how large
+each is; else they are only opened, so a state that no longer opens fails its
+test. A screen of another size, or one a test comes to by pressing, is named as
+a `testing::Screen` for `testing::export_screens`, or kept by
+`testing::Shots::of(folder)`, which one test asks for once: each begins that
+folder's manifest anew. `tools/screens.py VIEW_CRATE` runs the view's tests
+with `screens` in their name and draws what they keep with the app's own
+renderer, on any computer and with no display (`DESIGN.md`, "Look at it before
+anybody else does").
 Scenario replay (feature `scenario`): `testing::Replay::new(&cx, &scenario,
 seat)` plays one of view-wire's scenarios (`view_wire::scenario`, the files
 under `crates/sdk/view-wire/scenarios/`) for one of its seats. The fake host

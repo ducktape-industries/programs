@@ -5,21 +5,58 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::schema::Return;
 use program::tools::Described;
 use program::{AccountNumber, Interface};
+pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/tally";
+
+/// The longest name and the longest note, in characters.
+pub const NAME_AT_MOST: usize = 80;
+pub const NOTE_AT_MOST: usize = 500;
+
+/// Something people here keep count of.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Thing {
+    pub id: u64,
+    pub name: String,
+    pub note: String,
+    pub count: u64,
+    /// Who put it here.
+    pub by: AccountNumber,
+}
 
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Described,
 )]
-#[tool_about("One count anyone adds to, kept per account and in total.")]
+#[tool_about(
+    "The things people here keep count of. Any account adds one, counts, and changes or removes any."
+)]
 pub enum Op {
     #[tool_op(
         ends = at_once,
-        description = "Add to the count as your own account. Any account may. Returns the new total.",
+        description = "Add a thing to keep count of, with a name and, where it helps, a note. Its count starts at 0. Returns its id.",
         returns = u64,
         example = examples::add
     )]
-    Add { by: u64 },
+    Add { name: String, note: String },
+    #[tool_op(
+        ends = at_once,
+        description = "Add to the count of one thing. Returns its new count.",
+        returns = u64,
+        example = examples::count
+    )]
+    Count { id: u64, by: u64 },
+    #[tool_op(
+        ends = at_once,
+        description = "Change what a thing is called and its note, both at once. Its count stays.",
+        example = examples::change
+    )]
+    Change { id: u64, name: String, note: String },
+    #[tool_op(
+        ends = at_once,
+        description = "Remove a thing and its count for good.",
+        example = examples::remove
+    )]
+    Remove { id: u64 },
 }
 
 #[derive(
@@ -33,21 +70,21 @@ pub enum Op {
     ::program::Ask,
     program::Described,
 )]
-#[tool_about("The total, and what each account has added.")]
+#[tool_about("The things people here keep count of, and how many of each there are.")]
 #[ask(Contract)]
 pub enum Query {
-    #[ask(Reply::Total(u64))]
-    #[tool_query(description = "The total of every Add.", example = examples::total)]
-    Total,
-    #[ask(Reply::Added(u64))]
-    #[tool_query(description = "What one account has added in all.", example = examples::added)]
-    Added { account: AccountNumber },
+    #[ask(Reply::Things(PageResponse<Thing>))]
+    #[tool_query(description = "Every thing with its count, a page at a time, the first added first.", example = examples::things)]
+    Things { page: PageRequest },
+    #[ask(Reply::Thing(Option<Thing>))]
+    #[tool_query(description = "One thing by its id, or null where there is none.", example = examples::thing)]
+    Thing { id: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Reply {
-    Total(u64),
-    Added(u64),
+    Things(PageResponse<Thing>),
+    Thing(Option<Thing>),
 }
 
 pub struct Contract;

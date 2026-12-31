@@ -120,11 +120,5 @@ const SCREENS: [Screen; 15] = [
 
 #[test]
 fn export_compute_screens() {
-    export_screens(
-        "COMPUTE_SCREEN_EXPORT",
-        "compute-screens",
-        &SCREENS,
-        open,
-        |frame| serde_json::to_vec(frame).unwrap(),
-    );
+    export_screens("compute-screens", &SCREENS, open);
 }

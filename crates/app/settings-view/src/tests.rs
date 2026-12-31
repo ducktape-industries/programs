@@ -467,32 +467,21 @@ fn a_refusal_retries_and_a_snapshot_restores() {
 }
 #[test]
 fn export_settings_screens() {
-    let Some(out) = ::view::testing::screens("SETTINGS_SCREEN_EXPORT", "settings/fixtures") else {
+    let Some(mut shots) = ::view::testing::Shots::of("settings") else {
         return;
     };
-    let mut manifest = Vec::new();
     for (i, state) in ["loading", "refused", "empty", "ready", "unregistered"]
         .into_iter()
         .enumerate()
     {
         for dark in [false, true] {
-            let cx = fixture(state, dark);
+            let mut cx = fixture(state, dark);
+            cx.simulate_resize(820., 1100.);
             let theme = if dark { "dark" } else { "light" };
             let name = format!("{:02}-{state}-{theme}", i + 1);
-            std::fs::write(
-                out.join(format!("{name}.json")),
-                serde_json::to_vec(&cx.whole_frame()).unwrap(),
-            )
-            .unwrap();
-            let (width, height) = (820, 1100);
-            manifest.push(serde_json::json!({"name":name,"theme":theme,"width":width,"height":height,"how":"TestAppContext + FakeHost"}));
+            shots.keep(&name, &mut cx);
         }
     }
-    std::fs::write(
-        out.join("manifest.json"),
-        serde_json::to_vec_pretty(&manifest).unwrap(),
-    )
-    .unwrap();
 }
 
 #[test]

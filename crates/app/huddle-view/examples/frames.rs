@@ -1,7 +1,5 @@
-//! Writes the frames the view draws as fixtures for the app's
-//! `--render-tree` (app `dev/screens`): `frames <dir>` leaves
-//! `<dir>/manifest.json` and one `<name>.json` per screen. The app's real
-//! renderer then draws them with no node behind it: the view runs here on
+//! Keeps the frames the view draws under `$SHOTS/huddle` (`view::testing::Shots`),
+//! which `ducktape-screens` draws with no node behind them: the view runs here on
 //! the tests' fake host over the real `huddle` program, driven to each
 //! screen the way a person would get to it. The screens are the door's:
 //! Start a call and Copy link in the room, the knocks at the door, and the
@@ -16,7 +14,7 @@ use view::methods::{
     HostFloat, HostRandom, HostRoute, HostSession, MicrophoneDevices, Placement, Query as Ask,
     Session, Submit,
 };
-use view::testing::{Standings, StreamSender, TestAppContext};
+use view::testing::{Shots, Standings, StreamSender, TestAppContext};
 
 use huddle_view::Huddle;
 
@@ -282,24 +280,11 @@ fn screens() -> Vec<Screen> {
 }
 
 fn main() {
-    let dir = std::path::PathBuf::from(std::env::args().nth(1).expect("usage: frames <dir>"));
-    std::fs::create_dir_all(&dir).expect("the fixtures directory");
-    let mut manifest = Vec::new();
+    let mut shots = Shots::of("huddle").expect("SHOTS names a folder");
     for screen in screens() {
         let mut line = line(screen.touch, screen.dark);
         (screen.drive)(&mut line);
         line.cx.run_until_parked();
-        let frame = serde_json::to_vec(&line.cx.whole_frame()).expect("a frame as JSON");
-        std::fs::write(dir.join(format!("{}.json", screen.name)), frame).expect("the frame's file");
-        let (width, height) = if screen.touch { PHONE } else { DESK };
-        manifest.push(serde_json::json!({
-            "name": screen.name,
-            "width": width as u32,
-            "height": height as u32,
-            "theme": if screen.dark { "dark" } else { "light" },
-        }));
-        eprintln!("{}", screen.name);
+        shots.keep(screen.name, &mut line.cx);
     }
-    let manifest = serde_json::to_vec_pretty(&manifest).expect("the manifest as JSON");
-    std::fs::write(dir.join("manifest.json"), manifest).expect("the manifest's file");
 }
