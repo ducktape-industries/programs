@@ -464,25 +464,31 @@ fn says(chief: u64, words: &str) -> harness_contract::Op {
 /// page of things to set up, where the founding left one, and `builds` whether the team has a computer
 /// to build an app on.
 pub fn first_words(founder: u64, list: Option<String>, builds: bool) -> String {
+    let list = match list {
+        Some(link) => format!(
+            "I also left you a short list of things worth setting up. Start with whichever you like, \
+             whenever you have time:\n\n{link}\n\n"
+        ),
+        None => String::new(),
+    };
     let ideas = [
-        Some(say!(make_a_page)),
-        builds.then(|| say!(make_an_app)),
-        Some(say!(make_a_channel)),
+        Some("a shared page for notes or a plan"),
+        builds.then_some("a small app of your own, built right here"),
+        Some("a channel for a friend you invite, so we work on something together"),
     ];
     let ideas = ideas.into_iter().flatten().enumerate();
     let ideas = ideas.map(|(nth, idea)| format!("{}. {idea}", nth + 1));
-    let ideas: Vec<String> = ideas.collect();
-    let list = list.map(|list| format!("{}\n\n{list}", say!(first_words_list)));
-    let said = [
-        Some(say!(first_words_begin, founder = format!("<@{founder}>"))),
-        Some(say!(first_words_team).to_owned()),
-        list,
-        Some(say!(first_words_what_first).to_owned()),
-        Some(ideas.join("\n")),
-        Some(say!(first_words_end).to_owned()),
-    ];
-    let said: Vec<String> = said.into_iter().flatten().collect();
-    said.join("\n\n")
+    let ideas = ideas.collect::<Vec<_>>().join("\n");
+    format!(
+        "Hi <@{founder}>, I'm chief, the one you talk to here. Write what you want to make in this \
+         channel, even if it's just an idea, or ask me anything. I answer in the thread of your message.\n\n\
+         tech builds what you ask for and tells you there how it goes. reviewer gives each change a \
+         second look before it goes live. You can mention any of us in any channel.\n\n\
+         {list}What would you like to make first? For example:\n\n{ideas}\n\n\
+         If nothing comes to mind, just tell me two things: what do you do, and what do you use for it \
+         now, like a spreadsheet, Notion or a group chat? I'll say what's worth making first, and help \
+         you bring over what you already have."
+    )
 }
 
 design::sentences!();

@@ -292,20 +292,15 @@ fn chief_says_its_first_words_before_it_manages_itself() {
 }
 
 #[test]
-fn chief_first_speaks_in_the_language_its_founder_reads_and_in_english_otherwise() {
-    let english = says(&[], None, true);
+fn chief_opens_with_the_same_script_in_every_language() {
+    let english = says(&[], Some(LIST), true);
     assert!(english.starts_with("Hi <@4>, I'm chief"), "{english}");
-    assert_eq!(says(&["ja", "en"], None, true), english);
-    let korean = says(&["ko-KR", "en"], None, true);
-    assert!(
-        korean.starts_with("안녕하세요, <@4>님. chief입니다."),
-        "{korean}"
-    );
     assert!(
         english.contains("what do you do, and what do you use"),
         "{english}"
     );
-    assert_eq!(korean.lines().count(), english.lines().count());
+    assert_eq!(says(&["ja", "en"], Some(LIST), true), english);
+    assert_eq!(says(&["ko-KR", "en"], Some(LIST), true), english);
 }
 
 #[test]

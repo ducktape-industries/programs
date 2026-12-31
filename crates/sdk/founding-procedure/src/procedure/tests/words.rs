@@ -1,5 +1,5 @@
-//! Whatever way a founding goes, each word its founder reads is in their language: Korean for who
-//! reads Korean, English for everyone else. What came from elsewhere stands under a sentence of theirs.
+//! Founding screens speak the founder's language. The message posted in the first room is a single
+//! prepared script, independent of the screens.
 
 use super::*;
 use crate::procedure::team;
@@ -68,7 +68,7 @@ fn a_name(text: &str) -> bool {
         || team::rooms().iter().any(|room| room == text)
 }
 
-fn every_word(fake: &Fake) -> Vec<String> {
+fn screen_words(fake: &Fake) -> Vec<String> {
     let stopped = run(fake, new()).err();
     let mut words: Vec<String> = stopped.into_iter().collect();
     for step in fake.showings.borrow_mut().drain(..).flatten() {
@@ -82,11 +82,6 @@ fn every_word(fake: &Fake) -> Vec<String> {
             words.extend(rows.flat_map(|row| [row.title, row.caption]));
         }
     }
-    for (_, text) in fake.chain.borrow_mut().spoken.drain(..) {
-        let is_a_link = |line: &&str| line.starts_with("duck://");
-        let lines = text.lines().filter(|line| !is_a_link(line));
-        words.extend(lines.map(str::to_owned));
-    }
     words.retain(|text| !text.is_empty() && !a_name(text));
     words
 }
@@ -96,9 +91,9 @@ fn hangul(text: &str) -> bool {
 }
 
 #[test]
-fn every_word_is_in_the_language_the_founder_reads() {
+fn each_founding_screen_speaks_the_language_the_founder_reads() {
     for (nth, fake) in foundings().into_iter().enumerate() {
-        for text in every_word(&fake) {
+        for text in screen_words(&fake) {
             assert!(!hangul(&text), "founding {nth} in English says {text:?}");
         }
     }
@@ -107,7 +102,7 @@ fn every_word_is_in_the_language_the_founder_reads() {
             language: "ko",
             ..fake
         };
-        for text in every_word(&fake) {
+        for text in screen_words(&fake) {
             assert!(hangul(&text), "founding {nth} in Korean says {text:?}");
         }
     }

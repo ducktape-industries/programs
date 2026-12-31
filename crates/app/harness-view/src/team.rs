@@ -1,7 +1,6 @@
 //! Setting up the team a new network starts with, on one whose harness runs no agent: what its
-//! members answer with, picked as any agent's is, then starting-team's plan as one `op.bulk` the
-//! reader confirms once, chief's first message in it in the language the reader reads. What the plan
-//! rests on is read while the page stands, so the press waits for nothing but its files on their way.
+//! members answer with, then starting-team's plan and chief's prepared message in one `op.bulk`.
+//! The page reads what the plan rests on, so the press waits only for the files to go up.
 use std::rc::Rc;
 
 use harness_contract::Thinking;

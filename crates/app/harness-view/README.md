@@ -348,7 +348,7 @@ elsewhere meanwhile keeps that change.
 While harness runs no agent, the list offers "Set up the team":
 chief, tech and reviewer with the founding's own faces, files and rooms, each room it opens filed in
 the Workspace, sent as one bulk (`crates/sdk/starting-team`), with chief's first message in the first
-of them, a prepared text in the language of whoever pressed (`starting_team::first_words`, harness's
+of them, a prepared text in English (`starting_team::first_words`, harness's
 `SpeakFor`). It is offered where a model account is ready; else the
 page leads to AI accounts. What the bulk rests on (`starting_team::Ground`: which programs run, which of the
 rooms stand) is read as the page opens and kept, and the button takes a press once it is there: a press

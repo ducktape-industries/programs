@@ -6,7 +6,6 @@ use halo_contract::Contract as Halo;
 use identity_contract::Contract as Accounts;
 use ownership_contract::Contract as Ownership;
 use view::methods::{LinkPlace, OpBulk};
-use view::sentence::Speech;
 
 const CHIEF: u64 = 40;
 
@@ -67,7 +66,7 @@ fn spoken(cx: &TestAppContext) -> Vec<(u64, String)> {
         .collect()
 }
 
-fn made(cx: &TestAppContext, language: &str) {
+fn made(cx: &TestAppContext) {
     let created: Vec<String> = cx
         .host()
         .requests::<Submit<Accounts>>()
@@ -97,7 +96,7 @@ fn made(cx: &TestAppContext, language: &str) {
     let on_computers = cx.host().requests::<Submit<Halo>>();
     assert!(on_computers.is_empty(), "each member asks for itself");
     assert!(put(cx).contains("claude-listed"));
-    let words = Speech::brought(language).saying(|| starting_team::first_words(EDDY, None, false));
+    let words = starting_team::first_words(EDDY, None, false);
     assert_eq!(spoken(cx), [(CHIEF, words)]);
     assert!(cx.find("team-set-up").is_none(), "back at the list");
 }
@@ -116,7 +115,7 @@ fn an_empty_network_sets_up_the_team_as_one_bulk_in_which_chief_speaks() {
     );
     cx.simulate_click("team-set-up");
     cx.run_until_parked();
-    made(&cx, "en");
+    made(&cx);
 }
 
 #[test]
@@ -129,7 +128,7 @@ fn the_press_sends_what_the_page_has_read_and_reads_nothing_first() {
     cx.host().never::<Query<chat_contract::Contract>>();
     cx.simulate_click("team-set-up");
     cx.run_until_parked();
-    made(&cx, "en");
+    made(&cx);
 }
 
 #[test]
@@ -163,19 +162,21 @@ fn what_could_not_be_read_for_the_team_is_said_and_read_again_at_a_press() {
     assert!(cx.find("team-problem").is_none(), "{:?}", cx.texts());
     cx.simulate_click("team-set-up");
     cx.run_until_parked();
-    made(&cx, "en");
+    made(&cx);
 }
 
 #[test]
-fn chief_is_told_in_the_language_of_whoever_presses() {
+fn the_korean_team_page_posts_chiefs_opening_in_english() {
     let (mut cx, _) = seated(without_agents(), EDDY);
     takes(&cx);
     cx.simulate_locale(&["ko-KR", "en-US"]);
-    for press in ["agents-empty-team", "team-set-up"] {
-        cx.simulate_click(press);
-        cx.run_until_parked();
-    }
-    made(&cx, "ko");
+    cx.simulate_click("agents-empty-team");
+    cx.run_until_parked();
+    assert!(cx.has_text("팀 꾸리기"), "{:?}", cx.texts());
+    cx.simulate_click("team-set-up");
+    cx.run_until_parked();
+    made(&cx);
+    assert!(spoken(&cx)[0].1.starts_with("Hi <@"));
 }
 
 #[test]
@@ -205,7 +206,7 @@ fn a_phone_sets_up_the_team_from_the_same_buttons() {
     assert!(cx.has_text("Set up the team"), "{:?}", cx.texts());
     cx.simulate_click("team-set-up");
     cx.run_until_parked();
-    made(&cx, "en");
+    made(&cx);
 }
 
 #[test]
@@ -221,7 +222,7 @@ fn the_work_look_also_offers_the_team_on_a_phone() {
         cx.simulate_click(press);
         cx.run_until_parked();
     }
-    made(&cx, "en");
+    made(&cx);
 }
 
 fn answered_by_two() -> Net {

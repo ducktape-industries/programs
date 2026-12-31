@@ -469,20 +469,20 @@ frames they sign themselves, so all of it is theirs to delete: a shared page, fi
 left to set up; a folder of tutorials, each a page or a task that works on that network; and, where the pack recommends
 a network, a request for each thing over that link that needs their yes. A line of the list is ticked by a
 query its page asks of the program that knows (`first_day/pages.rs`), so no agent and no program keeps the
-list, and one more line is one more such query. The first message carries the list's link. The words are
-the crate's `pack/`, in every language the founding speaks. They hold the names and rooms of
+list, and one more line is one more such query. The first message carries the list's link. The list and tutorials get
+their words from the crate's `pack/`, in every language the founding speaks. They hold the names and rooms of
 `onboarding.toml` and the labels of the buttons they send a founder to, which tests compare with the views' own
 packs. A network whose founding began on a pack without one of
 the programs this asks (`first_day::TAKES`) opens without it; one without push or the Software page loses the
 line that names it alone. Deleting the list or the tutorials is final:
 the founding makes them once, and nothing else makes them.
-Everything it says is in the language its founder reads. The node hands over the languages the founder's
+The founding screens speak the language the founder reads. The node hands over the languages the founder's
 device named (`Answer::OpenedFor`), and the whole procedure runs in the first of them its pack brings
 (`wasm.rs`, `drive.rs`), so a sentence is `say!(..)` and none of them chooses. No network is there to put
 lines yet, so it speaks what `pack/` brings and English otherwise. A refusal or an error that came
 from a program, the node, a provider or a crate the procedure links keeps its own words, under a sentence of
 the procedure's that says what could not be done. model words its ways in the same language
-(`WaysIn`), and chief's first message is worded in it.
+(`WaysIn`). Chief's prepared message is always in English. Chief replies in the language the person uses.
 `procedure/tests/words.rs` walks every way a founding goes in each language.
 The first room is the one each person who comes later is seated in: the procedure names it to chat
 (`SetNewcomersRoom`) in the bulk that opens the rooms, unless one is named already, whichever way

@@ -35,6 +35,18 @@ fn chiefs_first_message_stands_in_founders_with_the_list_before_chief_manages_it
 }
 
 #[test]
+fn a_korean_founding_posts_the_same_english_message_in_founders() {
+    let english = Fake::default();
+    let korean = Fake {
+        language: "ko",
+        ..Fake::default()
+    };
+    run(&english, new()).unwrap();
+    run(&korean, new()).unwrap();
+    assert_eq!(first_message(&korean), first_message(&english));
+}
+
+#[test]
 fn a_founding_taken_up_again_leaves_no_second_message() {
     for action in [Action::Continue, Action::Retry] {
         let fake = Fake::default();
