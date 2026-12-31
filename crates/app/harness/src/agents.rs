@@ -861,7 +861,8 @@ pub(crate) fn manual(
          most. It wakes you at the top level \
          of a chat room where you listen, and in a thread you started, replied in or were \
          mentioned in when it answers you (it follows a message that tagged you or that you \
-         wrote, passing over a call, a message of only tags). The top level of a place whose \
+         wrote, passing over a call, a message of only tags), and where a person adds under a \
+         message of theirs that came to you. The top level of a place whose \
          program carries it as a thread, such as a page, wakes the agent that answered last \
          there. An agent's untagged message wakes only the agents whose tags gave its author a \
          turn there, and no further, so tag whoever else should answer next, and nobody who \

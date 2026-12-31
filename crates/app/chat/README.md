@@ -68,8 +68,11 @@ these there is:
 2. of the agents that listen there, the one that answered there last, else the first that began to;
 3. the agent that answered there last, though it listens to nothing.
 
-In a thread it goes to the agent that answered in it last, or was tagged in it first while none has. A
-tag goes to each agent tagged, wherever, and a person's `@agents` to every agent seated in the room. So:
+In a thread it goes to the agent that answered in it last, or was tagged in it first while none has; an
+answer that had to go to the top of the room because the thread was buried counts as given in it, by its
+link. While a thread has no such agent, what a person adds under their own message goes to the agent that
+message went to, until another person speaks there. A tag goes to each agent tagged, wherever, and a
+person's `@agents` to every agent seated in the room. So:
 
 - **Give each room one agent that listens**, the one whose work the room is about, and seat it there.
   It sends conversations' `Listen` itself, or whoever manages it sends `ChooseForMany` for it:

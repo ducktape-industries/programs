@@ -25,6 +25,9 @@ use crate::{Body, HarnessNotice, Op};
 
 pub const LAST_ANSWERED: Map<(String, Option<u64>), (AccountNumber, u64)> =
     Map::new("last-answered/");
+/// By the place and number of a person's message at a room's top level: the agent it went to and that
+/// person, until the message's thread has a last answerer or another person speaks there.
+pub const WENT_TO: Map<(String, u64), (AccountNumber, AccountNumber)> = Map::new("went-to/");
 pub type Taking = (String, Option<u64>, AccountNumber, AccountNumber);
 pub const HANDERS: Set<Taking> = Set::new("handers/");
 pub type Handing = (AccountNumber, String, Option<u64>, AccountNumber);
@@ -146,6 +149,7 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
         let is_an_answer = !says_no_answer_comes(&row);
         let names = crate::light::names(ctx, agent, &posted.message_id)?;
         carried = buried_threads(ctx, agent, &row);
+        answers_above(ctx, agent, &row, &carried)?;
         let answered_in = answered_in(ctx, agent, &row, &carried)?;
         for AnsweredIn { at, of, .. } in &answered_in {
             let its_part = part_of(at);
@@ -223,6 +227,9 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
     }
     if said.by_person {
         let_go(ctx, &part, &turn)?;
+    }
+    if let (true, Some(person)) = (said.by_person, account) {
+        keep_whom_it_went_to(ctx, &row, person, said.in_room, &turn)?;
     }
     let takers = takers(ctx, turn, &carried, &answers)?;
     let not_taken = match by_agent {
@@ -408,6 +415,55 @@ fn spoke_last(
     Ok(())
 }
 
+/// An agent's post at the top level answers a buried thread that it links where the thread was its to
+/// answer: it owes there, was handed a turn there, or the message over it went to it. Any other link
+/// only cites.
+fn answers_above(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    row: &Message,
+    linked: &[Address],
+) -> Result<(), Error> {
+    for at in linked {
+        let part @ (root_key, discussion) = &part_of(at);
+        let handed = (root_key.clone(), *discussion, agent);
+        let went_to = match discussion {
+            Some(root) => WENT_TO.get(ctx, &(root_key.clone(), *root))?,
+            None => None,
+        };
+        let is_its_to_answer = went_to.is_some_and(|(to, _)| to == agent)
+            || !HANDERS.scan(ctx, HANDERS.prefix_of(&handed))?.is_empty()
+            || !crate::owed::still_waiting(ctx, agent, part, &[])?.is_empty();
+        if is_its_to_answer {
+            hold(ctx, part, row.seq, agent)?;
+        }
+    }
+    Ok(())
+}
+
+fn keep_whom_it_went_to(
+    ctx: &ExecCtx,
+    row: &Message,
+    person: AccountNumber,
+    in_room: bool,
+    turn: &Turn,
+) -> Result<(), Error> {
+    match (row.thread(), turn) {
+        (None, &Turn::One(agent)) if in_room => {
+            WENT_TO.put(ctx, &(row.root_key(), row.seq), &(agent, person));
+        }
+        (Some(root), _) => {
+            let over_it = (row.root_key(), root);
+            let went_to = WENT_TO.get(ctx, &over_it)?;
+            if went_to.is_some_and(|(_, its_author)| its_author != person) {
+                WENT_TO.remove(ctx, &over_it);
+            }
+        }
+        (None, _) => {}
+    }
+    Ok(())
+}
+
 /// Where what is said beside `row` belongs: its thread, or the whole place where none are kept.
 pub(crate) fn beside(row: &Message) -> Address {
     let discussion = discussion(row, row.takes_threads());
@@ -423,6 +479,9 @@ fn discussion(row: &Message, threads: bool) -> Option<u64> {
 }
 
 fn hold(ctx: &ExecCtx, part: &Part, seq: u64, agent: AccountNumber) -> Result<(), Error> {
+    if let (root_key, Some(root)) = part {
+        WENT_TO.remove(ctx, &(root_key.clone(), *root));
+    }
     let newest = (LAST_ANSWERED.get(ctx, part)?).is_none_or(|(_, held)| held < seq);
     if newest {
         LAST_ANSWERED.put(ctx, part, &(agent, seq));
@@ -560,6 +619,15 @@ impl crate::turn::Place for Gathered<'_> {
     fn last_responder(&self) -> Result<Option<AccountNumber>, Error> {
         let part = (self.row.root_key(), self.row.thread());
         Ok(LAST_ANSWERED.get(self.ctx, &part)?.map(|(agent, _)| agent))
+    }
+
+    fn heard_its_author(&self) -> Result<Option<AccountNumber>, Error> {
+        let Some(root) = self.row.thread() else {
+            return Ok(None);
+        };
+        let went_to = WENT_TO.get(self.ctx, &(self.row.root_key(), root))?;
+        let author = self.row.author.account();
+        Ok(went_to.and_then(|(agent, its_author)| (author == Some(its_author)).then_some(agent)))
     }
 
     fn reached(&self) -> Result<Vec<AccountNumber>, Error> {

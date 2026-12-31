@@ -5,7 +5,7 @@ use super::external::{keeper, opened_outside};
 use super::handoff::{handed_to, said_in_thread};
 use super::*;
 
-fn owes(world: &World, agent: AccountNumber) -> Vec<String> {
+pub(super) fn owes(world: &World, agent: AccountNumber) -> Vec<String> {
     let asked = Query::Owed {
         agent,
         page: PageRequest::every(),
@@ -18,7 +18,7 @@ fn owes(world: &World, agent: AccountNumber) -> Vec<String> {
         .collect()
 }
 
-fn outside(world: &World) -> (AccountNumber, u64) {
+pub(super) fn outside(world: &World) -> (AccountNumber, u64) {
     let agent = keeper(world);
     keyed(&world.chain, agent);
     (agent, opened_outside(world, &key_of(agent), agent))

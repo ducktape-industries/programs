@@ -576,6 +576,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::owed::RECORD_COUNT.table(),
     crate::answering::ANSWERS.table(),
     crate::posted::LAST_ANSWERED.table(),
+    crate::posted::WENT_TO.table(),
     crate::posted::THE_ONE_HANDER_KEPT_BEFORE.table(),
     crate::posted::HANDERS.table(),
     crate::posted::HANDED_BY.table(),

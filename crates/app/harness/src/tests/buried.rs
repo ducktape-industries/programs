@@ -201,6 +201,105 @@ fn a_persons_word_opens_a_buried_thread_again() {
     succeeded(&world.chain, thread, "p1");
 }
 
+fn listens_in_general(world: &World, agent: AccountNumber) {
+    let listen = ::conversations::Op::Listen {
+        resource: chat::room("general"),
+        listening: true,
+    };
+    let chain = &world.chain;
+    chain
+        .submit(signed(&key_of(agent)), ::conversations::PROGRAM, &listen)
+        .unwrap();
+}
+
+/// ADA asks at the top level tagging nobody, and the agent listening there answers above the buried
+/// thread.
+fn answered_above_what_nobody_was_tagged_in() -> (World, u64) {
+    let world = linked();
+    let chain = &world.chain;
+    listens_in_general(&world, world.agent);
+    world.post_owing(ADA, "general", "m1", "is the build red?");
+    let thread = world.threads()[0].id;
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    let owed = owed_lines(chain, world.agent);
+    starts(&world, NEWER_POSTS);
+    let text = format!("no, green {}", link_to_the_thread(chain));
+    turn(&world, 3, &[("p1", "post", answer_above(&text, &owed))]);
+    succeeded(chain, thread, "p1");
+    (world, thread)
+}
+
+#[test]
+fn a_reply_under_a_message_answered_above_reaches_the_agent_that_answered() {
+    let (world, thread) = answered_above_what_nobody_was_tagged_in();
+    in_thread(&world, BO, "m2", "since when?");
+    assert!(heard(&world.chain, thread, "since when?"));
+    in_thread(&world, ADA, "m3", "and the tests?");
+    assert!(heard(&world.chain, thread, "and the tests?"));
+}
+
+#[test]
+fn what_a_person_adds_under_their_own_message_reaches_the_agent_before_it_answers() {
+    let world = linked();
+    let chain = &world.chain;
+    listens_in_general(&world, world.agent);
+    world.post_owing(ADA, "general", "m1", "is the build red?");
+    let thread = world.threads()[0].id;
+    in_thread(&world, ADA, "m2", "the one of last night");
+    assert!(heard(chain, thread, "the one of last night"));
+}
+
+#[test]
+fn a_thread_another_person_speaks_in_is_between_people() {
+    let world = linked();
+    let chain = &world.chain;
+    listens_in_general(&world, world.agent);
+    world.post_owing(ADA, "general", "m1", "anyone for lunch?");
+    let thread = world.threads()[0].id;
+    in_thread(&world, BO, "m2", "kimchi stew");
+    in_thread(&world, ADA, "m3", "noon then");
+    assert!(!heard(chain, thread, "kimchi stew"));
+    assert!(!heard(chain, thread, "noon then"));
+}
+
+#[test]
+fn a_link_to_a_thread_the_agent_had_no_turn_in_only_cites_it() {
+    let world = linked();
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", "keep an eye on the builds", Some(WINDOW));
+    let owed = owed_lines(chain, world.agent);
+    world.post_owing(ADA, "general", "m2", "the build is red");
+    starts(&world, NEWER_POSTS);
+    let text = format!("seen {}", link_to_thread(chain, 2));
+    turn(&world, 3, &[("p1", "post", answer_above(&text, &owed))]);
+    succeeded(chain, thread, "p1");
+    in_thread_of(&world, 2, BO, "m3", "who broke it?");
+    assert!(!heard(chain, thread, "who broke it?"));
+}
+
+#[test]
+fn a_link_takes_no_thread_from_the_agent_tagged_in_it() {
+    let world = linked();
+    let chain = &world.chain;
+    listens_in_general(&world, world.agent);
+    world.post_owing(ADA, "general", "m1", "is the build red?");
+    let thread = world.threads()[0].id;
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    let (other, _) = super::outside::outside(&world);
+    let ask = format!("<@{other}> you look");
+    in_thread(&world, ADA, "m2", &ask);
+    answered_by(chain, world.agent);
+    starts(&world, NEWER_POSTS);
+    let text = format!("unrelated, see {}", link_to_the_thread(chain));
+    turn(&world, 3, &[("p1", "post", answer_above(&text, &[]))]);
+    succeeded(chain, thread, "p1");
+    in_thread(&world, ADA, "m3", "and the tests?");
+    assert!(!heard(chain, thread, "and the tests?"));
+    assert!(super::outside::owes(&world, other).contains(&"m3".to_owned()));
+}
+
 #[test]
 fn another_agents_word_does_not() {
     let world = linked();

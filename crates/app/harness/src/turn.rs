@@ -52,8 +52,12 @@ pub(crate) trait Place {
     /// Who hears every top-level post there: the owner hearing it whole, then each listener in
     /// the order it chose to.
     fn listening(&self) -> Result<Vec<AccountNumber>, Error>;
-    /// The agent that last answered the message's part: wrote there, or took a person's tag there.
+    /// The agent that last answered the message's part: wrote there, took a person's tag there, or
+    /// answered above it, buried, what it had the turn in.
     fn last_responder(&self) -> Result<Option<AccountNumber>, Error>;
+    /// The agent the message this thread hangs under went to, where this message's author wrote that
+    /// one too, the thread has no last answerer and no other person has spoken in it.
+    fn heard_its_author(&self) -> Result<Option<AccountNumber>, Error>;
     /// Everyone the message reaches by itself, the agents it calls and tags among them.
     fn reached(&self) -> Result<Vec<AccountNumber>, Error>;
     fn answering(&self) -> Result<Answering, Error>;
@@ -124,7 +128,11 @@ pub(crate) fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
             return Ok(Turn::One(last));
         }
     } else {
-        let the_one_it_answers_first = last.into_iter().chain(answering.at_its_part).collect();
+        let the_one_it_answers_first = last
+            .into_iter()
+            .chain(answering.at_its_part)
+            .chain(place.heard_its_author()?)
+            .collect();
         if let Some(answerer) = first_answering(said, place, the_one_it_answers_first)? {
             return Ok(Turn::One(answerer));
         }

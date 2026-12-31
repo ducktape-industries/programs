@@ -385,7 +385,7 @@ fn a_thread_reply_reaches_an_agent_that_answered_or_was_tagged_in_the_thread() {
     else {
         panic!("chat answers the root")
     };
-    let reply = |id: &str, text: &str| {
+    let reply = |key: &[u8], id: &str, text: &str| {
         let op = ::conversations::Op::Post {
             at: ::conversations::Address::in_thread(chat::room("general"), Some(root.seq)),
             message_id: id.into(),
@@ -393,7 +393,7 @@ fn a_thread_reply_reaches_an_agent_that_answered_or_was_tagged_in_the_thread() {
             in_timeline: false,
         };
         chain
-            .submit(signed(ADA), ::conversations::PROGRAM, &op)
+            .submit(signed(key), ::conversations::PROGRAM, &op)
             .unwrap();
     };
     let told = |text: &str| {
@@ -403,19 +403,22 @@ fn a_thread_reply_reaches_an_agent_that_answered_or_was_tagged_in_the_thread() {
             .find(|body| body.text().contains(text))
     };
     block(chain, 6);
-    reply("r1", "an aside");
-    assert!(called(chain).is_empty(), "an untagged reply starts no turn");
+    reply(BO, "r1", "an aside");
+    assert!(
+        called(chain).is_empty(),
+        "another person's untagged reply starts no turn"
+    );
     assert_eq!(
         told("an aside"),
         None,
         "a listener outside the thread hears nothing"
     );
-    reply("r2", &format!("<@{}> your view?", world.agent));
+    reply(ADA, "r2", &format!("<@{}> your view?", world.agent));
     assert_eq!(called(chain).len(), 1, "a mention starts one");
     block(chain, 7);
     model_says(chain, says("Mine."), "end_turn");
     block(chain, 8);
-    reply("r3", "thanks");
+    reply(ADA, "r3", "thanks");
     assert_eq!(
         called(chain).len(),
         1,

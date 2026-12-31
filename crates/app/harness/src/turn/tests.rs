@@ -19,6 +19,7 @@ struct Fake {
     who: BTreeMap<AccountNumber, Who>,
     listening: Vec<AccountNumber>,
     last: Option<AccountNumber>,
+    heard_its_author: Option<AccountNumber>,
     reached: Vec<AccountNumber>,
     answering: Vec<AccountNumber>,
     answering_around: Vec<AccountNumber>,
@@ -62,6 +63,11 @@ impl Fake {
         self
     }
 
+    fn heard_its_author(mut self, agent: AccountNumber) -> Fake {
+        self.heard_its_author = Some(agent);
+        self
+    }
+
     fn reaching(mut self, accounts: &[AccountNumber]) -> Fake {
         self.reached = accounts.to_vec();
         self
@@ -89,6 +95,10 @@ impl Place for Fake {
 
     fn last_responder(&self) -> Result<Option<AccountNumber>, Error> {
         Ok(self.last)
+    }
+
+    fn heard_its_author(&self) -> Result<Option<AccountNumber>, Error> {
+        Ok(self.heard_its_author)
     }
 
     fn reached(&self) -> Result<Vec<AccountNumber>, Error> {
@@ -345,6 +355,20 @@ fn a_persons_untagged_reply_passes_to_the_threads_last_responder_not_the_listene
     assert_eq!(turn(reply(PERSON), &place), Turn::One(TECH));
     let unanswered = Fake::new().listens(CHIEF);
     assert_eq!(turn(reply(PERSON), &unanswered), Turn::Nobody);
+}
+
+#[test]
+fn what_a_person_adds_under_their_own_message_goes_to_the_agent_it_went_to() {
+    let went_to = || Fake::new().listens(CHIEF).heard_its_author(CHIEF);
+    assert_eq!(turn(reply(PERSON), &went_to()), Turn::One(CHIEF));
+    let answered = went_to().answered_last(TECH);
+    assert_eq!(turn(reply(PERSON), &answered), Turn::One(TECH));
+    let bound = went_to().answers(TECH);
+    assert_eq!(turn(reply(PERSON), &bound), Turn::One(TECH));
+    let around = went_to().answers_around(TECH).hears_whole(GRACE);
+    assert_eq!(turn(reply(PERSON), &around), Turn::One(CHIEF));
+    let turned_off = went_to().hears(CHIEF, Hears::Off);
+    assert_eq!(turn(reply(PERSON), &turned_off), Turn::Nobody);
 }
 
 #[test]

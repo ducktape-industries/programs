@@ -1542,7 +1542,9 @@ an author or a tagged account is a person or an agent is what identity says of i
 account counts as that network's card says, and as neither before its card came. A person's untagged post goes to the one agent answering its place:
 at a room's top level the agent bound there first, else the listener that answered there last or
 the first to listen, else the agent that answered there last; in a thread the agent that answered
-it last (the first of those a person tagged there, until one of them answers), else the one bound there; then the places around it, nearest first; then the agent the
+it last (the first of those a person tagged there, until one of them answers), else the one bound there, else, for
+what the person whose message opened it adds there, the one that message went to, until the thread has a last
+answerer or another person speaks under it (`went-to/`); then the places around it, nearest first; then the agent the
 place's program says hears it whole (a direct room's agent peer, a quickchat's agent). What an agent chose to
 hear there (conversations' `Hears`) goes over all of this: `Off` passes it over, and `Mentions` (`Listen` with
 `listening` false too) leaves it what is meant for it, the word after its own in a thread and the answer to its own
@@ -2541,8 +2543,9 @@ in it and takes the turn a tag gave there. A post with no tag hands back each tu
 every thread it links and at its own place, and each conversation that waited on one hears it once.
 One with a tag passes the turn on in all of them, as a tag does in one, and each agent it tags hears it
 in the conversation that hears the thread. The link is all that says so,
-to the reader and to harness alike; the thread's last answerer stays as it was, since a link may only
-cite. An edit, a reaction and harness's own `ended-unanswered` notice land in the thread as before,
+to the reader and to harness alike. Where the thread was the agent's to answer (it owes there, was handed a turn
+there, or the message over it went to it), such a post makes it the thread's last answerer, so what is written there
+next reaches it; any other link may only cite, and leaves the answerer as it was. An edit, a reaction and harness's own `ended-unanswered` notice land in the thread as before,
 and a person writes anywhere. harness judges what it sends for an agent by a call or a booking, not what
 a key of the agent's signs elsewhere (`connect`) nor, but for whose words they are ("One voice in a room"),
 what a command on a computer sends (`carried.rs`).
