@@ -292,6 +292,14 @@ pub(crate) fn unguard(ctx: &ExecCtx, path: String) -> Result<(), Error> {
     Ok(())
 }
 
+/// Whose a path is, to a reader: nobody's where a sealed folder keeps it from them.
+pub(crate) fn owner_shown(ctx: &QueryCtx, path: &str) -> Result<Option<Party>, Error> {
+    match crate::sight::hidden(ctx, path)? {
+        true => Ok(None),
+        false => owner(ctx, path),
+    }
+}
+
 pub(crate) fn owner(ctx: &QueryCtx, path: &str) -> Result<Option<Party>, Error> {
     let path = named(path)?;
     Ok(resource(ctx, &path)?.owner)

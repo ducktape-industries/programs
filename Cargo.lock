@@ -1885,6 +1885,7 @@ dependencies = [
  "grida_editor",
  "halo",
  "identity",
+ "identity-role",
  "model-wire",
  "ownership",
  "ownership-role",

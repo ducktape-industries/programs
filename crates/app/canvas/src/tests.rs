@@ -1320,11 +1320,16 @@ fn the_same_draw_can_only_be_taken_back_once_even_with_two_answers_out() {
 }
 
 fn put(chain: &MockChain, path: &str, bytes: Vec<u8>) {
+    let commit = putting(chain, path, bytes);
+    chain.submit(signed(ADA), files::PROGRAM, &commit).unwrap();
+}
+
+fn putting(chain: &MockChain, path: &str, bytes: Vec<u8>) -> files::Op {
     let content = files::Content::Chunks {
         size: bytes.len() as u64,
         chunks: vec![chain.put_blob(files::CHUNK, bytes).unwrap()],
     };
-    let commit = files::Op::Commit {
+    files::Op::Commit {
         base: None,
         message: String::new(),
         changes: vec![files::Change::Put {
@@ -1333,8 +1338,7 @@ fn put(chain: &MockChain, path: &str, bytes: Vec<u8>) {
             meta: Default::default(),
             content,
         }],
-    };
-    chain.submit(signed(ADA), files::PROGRAM, &commit).unwrap();
+    }
 }
 
 #[test]
@@ -1476,6 +1480,48 @@ fn whoever_drew_last_hears_what_is_said_of_a_canvas_and_before_them_its_folders_
     let guest = hears(&chain, elsewhere).unwrap().unwrap();
     assert_ne!(ada, guest);
     assert_eq!(edits_of(&chain, elsewhere).items[0].by, guest);
+}
+
+#[test]
+fn before_anybody_drew_there_the_agent_that_made_a_canvas_hears_what_is_said_of_it() {
+    let chain = chain();
+    let by_ada = |op: &identity::Op| (chain.submit(signed(ADA), identity::PROGRAM, op)).unwrap();
+    let made = by_ada(&identity::Op::CreateAgent {
+        name: "Duet".into(),
+    });
+    let duet: AccountNumber = abi::decode(&made).unwrap();
+    by_ada(&identity::Op::SetScript {
+        account: duet,
+        script: Some(identity::Script {
+            calls: AGENT.into(),
+            config: String::new(),
+        }),
+    });
+    put(&chain, KIT, till());
+    let elsewhere = "/shared/walk/till.grida";
+    for path in [TILL, elsewhere] {
+        let made = putting(&chain, path, till());
+        (chain.submit_acting(AGENT, duet, files::PROGRAM, &made)).unwrap();
+        assert_eq!(hears(&chain, path), Some(Some(duet)));
+    }
+    let guard = files::Op::Guard {
+        path: "/shared/design".into(),
+    };
+    chain.submit(signed(ADA), files::PROGRAM, &guard).unwrap();
+    assert_eq!(hears(&chain, TILL), Some(Some(duet)));
+    let ada = hears(&chain, KIT).unwrap();
+    assert!(ada.is_some_and(|ada| ada != duet), "a person made that one");
+    let drawing = Drawing {
+        canvas: elsewhere.into(),
+        ..drawing(vec![the_undo()])
+    };
+    answered_to(&chain, GUEST, &Op::Draw(drawing)).unwrap();
+    let drew = edits_of(&chain, elsewhere).items[0].by;
+    assert_eq!(hears(&chain, elsewhere), Some(Some(drew)));
+    by_ada(&identity::Op::RevokeMany {
+        accounts: vec![duet],
+    });
+    assert_eq!(hears(&chain, TILL), Some(ada), "nobody answers as Duet");
 }
 
 #[test]

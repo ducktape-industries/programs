@@ -1,8 +1,10 @@
 //! The talk about a canvas, about one thing drawn on it and about an area of it: everyone reads it and
-//! posts there, and whoever last had something drawn on the canvas hears what is said.
+//! posts there, and whoever last had something drawn on the canvas hears what is said, or before that the
+//! agent that made it.
 use ::program::{AccountNumber, Error, QueryCtx};
 use canvas_files::EXTENSION;
-use files_trait::{item, stood, way_up};
+use files_trait::{item, maker, stood, way_up};
+use identity_role::{Nature, known};
 use ownership_role::{Of, Party};
 use resource_trait::{
     Access, Address as Place, Described, Hearing, Label, Level, Part, Posting, Readers, Resource,
@@ -20,11 +22,27 @@ fn stands(ctx: &QueryCtx, kind: &str, id: &str) -> Result<bool, Error> {
     Ok(is_canvas && stood(ctx, id, None)?.entry.is_some())
 }
 
-/// Who answers for a canvas: whoever drew on it last, else whoever its nearest folder is kept to.
+/// The agent that made a canvas. A person or a program that put one there is not who to ask for a change
+/// of it.
+fn agent_that_made(ctx: &QueryCtx, canvas: &str) -> Result<Option<AccountNumber>, Error> {
+    let Some(maker) = maker(ctx, canvas)? else {
+        return Ok(None);
+    };
+    let is_agent = known(ctx, maker)?.is_some_and(|maker| {
+        !maker.revoked() && matches!(maker.nature(), Some(Nature::Agent { .. }))
+    });
+    Ok(is_agent.then_some(maker))
+}
+
+/// Who answers for a canvas: whoever drew on it last, else the agent that made it, else whoever its
+/// nearest folder is kept to.
 fn answers_for(ctx: &QueryCtx, canvas: &str) -> Result<Option<AccountNumber>, Error> {
     let newest = edits(ctx, canvas, &store::PageRequest::first(1))?;
     if let Some(edit) = newest.items.first() {
         return Ok(Some(edit.by));
+    }
+    if let Some(agent) = agent_that_made(ctx, canvas)? {
+        return Ok(Some(agent));
     }
     let program = files_trait::seated(ctx).unwrap_or_default();
     for path in way_up(canvas) {

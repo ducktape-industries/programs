@@ -13,7 +13,7 @@ use crate::paths::segments;
 use crate::program::Files;
 use crate::sealed::WRAP;
 use crate::state::{GUARDED, HEAD};
-use crate::{AccountNumber, Change, Content, EntryInfo, FILE, Op, Query, guards, queries};
+use crate::{AccountNumber, Change, Content, EntryInfo, FILE, Op, Party, Query, guards, queries};
 
 impl Resources for Files {
     fn access(_: &QueryCtx, _: &str, _: &str) -> Result<Option<Access>, Error> {
@@ -223,5 +223,12 @@ impl files_trait::Files for Files {
             .into_iter()
             .next()
             .flatten())
+    }
+
+    fn maker(ctx: &QueryCtx, path: &str) -> Result<Option<AccountNumber>, Error> {
+        Ok(match guards::owner_shown(ctx, path)? {
+            Some(Party::Account(account)) => Some(account),
+            Some(Party::Program(_)) | None => None,
+        })
     }
 }

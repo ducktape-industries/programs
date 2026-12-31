@@ -323,10 +323,7 @@ impl Program for Files {
                 Ok(Reply::Paths(crate::guards::beneath(ctx, &path, &page)?))
             }
             Query::Homes { accounts } => Ok(Reply::Homes(crate::homes::homes(ctx, accounts)?)),
-            Query::Owner { path } => Ok(Reply::Owner(match crate::sight::hidden(ctx, &path)? {
-                true => None,
-                false => crate::guards::owner(ctx, &path)?,
-            })),
+            Query::Owner { path } => crate::guards::owner_shown(ctx, &path).map(Reply::Owner),
             Query::GrepAny {
                 patterns,
                 fold,

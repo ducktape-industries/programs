@@ -132,6 +132,31 @@ fn a_commit_by_the_files_trait_keeps_a_path_to_its_owner_by_the_key_the_trait_na
     assert_eq!(write(&chain, BO, "/docs/b"), Err(code::UNAUTHORIZED.into()));
 }
 
+#[test]
+fn the_files_trait_names_the_account_that_made_a_path() {
+    let chain = chain();
+    write(&chain, ADA, "/docs/a").unwrap();
+    write(&chain, BO, "/docs/b").unwrap();
+    write(&chain, BO, "/docs/a").unwrap();
+    guard(&chain, ADA, "/docs").unwrap();
+    assert_eq!(maker(&chain, "/docs/a"), Some(1), "whoever wrote it after");
+    assert_eq!(
+        maker(&chain, "/docs/b"),
+        Some(2),
+        "whoever keeps its folder"
+    );
+    assert_eq!(maker(&chain, "/docs/c"), None);
+}
+
+fn maker(chain: &MockChain, path: &str) -> Option<AccountNumber> {
+    let asked = files_trait::Query::Maker { path: path.into() };
+    let asked = ::program::within::Sealed::of::<files_trait::Op>(&asked);
+    match chain.query(PROGRAM, &asked).unwrap() {
+        files_trait::Reply::Maker(maker) => maker,
+        other => panic!("{other:?}"),
+    }
+}
+
 fn guarded(chain: &MockChain, path: &str) -> Option<String> {
     let asked = Query::Guarded { path: path.into() };
     let Reply::Guarded(nearest) = chain.query(PROGRAM, &asked).unwrap() else {

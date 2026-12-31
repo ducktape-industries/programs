@@ -102,7 +102,7 @@ People take hold of a thing on a canvas, or draw round an area, and write there 
 
 The conversation opens beside the paper only where both fit; on a phone or in a narrow pane it opens below. What somebody just drew and the button to take it back use the bar that already names the frame or file. A new row would resize the paper and move the drawing under the hand. On a phone, where the frame buttons would leave only a few letters, a draw takes their place until closed or taken back. At the largest letters the actions slide on their own row. Longer words and refusals wrap and scroll in the bar.
 
-An untagged word reaches whoever drew on the canvas last, and where nobody did, whoever its folder is kept to. There are no threads: an answer stands under what it answers.
+An untagged word reaches whoever drew on the canvas last. Where nobody did, it reaches the agent that made the file, and where a person or a program made it, whoever its folder is kept to. There are no threads: an answer stands under what it answers.
 
 ## Links
 

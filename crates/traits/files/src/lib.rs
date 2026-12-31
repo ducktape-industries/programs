@@ -244,6 +244,10 @@ pub enum Query {
         at: Option<Snapshot>,
         len: u64,
     } = 10,
+    /// The account that made what stands at a path, so that somebody who knows it can be asked about
+    /// it. None where no account did, where nothing stands, or where the tree keeps no such record.
+    #[ask(Reply::Maker(Option<AccountNumber>))]
+    Maker { path: String } = 11,
 }
 
 /// What an op leaves at a path, past any link it writes through.
@@ -329,6 +333,7 @@ pub enum Reply {
     Leaves(Vec<Left>) = 6,
     ReadsContents(bool) = 7,
     Home(Option<String>) = 8,
+    Maker(Option<AccountNumber>) = 9,
 }
 
 pub trait Files {
@@ -372,6 +377,11 @@ pub trait Files {
     fn reads_contents(ctx: &QueryCtx, query: &[u8]) -> Result<bool, Error>;
 
     fn home(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<String>, Error>;
+
+    /// None, as by default, where no record says who made a path.
+    fn maker(_: &QueryCtx, _: &str) -> Result<Option<AccountNumber>, Error> {
+        Ok(None)
+    }
 }
 
 pub fn take<F: Files>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -401,6 +411,7 @@ pub fn answer<F: Files>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Query::Begins { path, at, len } => {
             F::read(ctx, &path, at, 0, len.min(PART)).map(Reply::Contents)
         }
+        Query::Maker { path } => F::maker(ctx, &path).map(Reply::Maker),
     }
 }
 
@@ -577,6 +588,19 @@ pub fn home(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<String>, Er
     match ask::<Op>(ctx, &Query::Home { account })? {
         Reply::Home(home) => Ok(home),
         other => Err(unread(ctx, "Home", &other)),
+    }
+}
+
+/// Who made what stands at a path. A files program from before the question names nobody.
+pub fn maker(ctx: &QueryCtx, path: &str) -> Result<Option<AccountNumber>, Error> {
+    let asked = Query::Maker {
+        path: path.to_owned(),
+    };
+    match ask::<Op>(ctx, &asked) {
+        Ok(Reply::Maker(maker)) => Ok(maker),
+        Ok(other) => Err(unread(ctx, "Maker", &other)),
+        Err(refused) if refused.code == code::UNSUPPORTED => Ok(None),
+        Err(refused) => Err(refused),
     }
 }
 

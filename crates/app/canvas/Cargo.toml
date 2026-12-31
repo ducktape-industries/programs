@@ -17,6 +17,7 @@ ducklink = { workspace = true }
 files-trait = { path = "../../traits/files" }
 grida = { path = "../../vendor/grida/model" }
 grida_editor = { path = "../../vendor/grida/editor" }
+identity-role = { path = "../../roles/identity" }
 model-wire = { path = "../../lib/model-wire" }
 ownership-role = { path = "../../roles/ownership" }
 program = { path = "../../sdk/program" }
