@@ -304,6 +304,8 @@ fn nobody_else_sends_a_passed_op_on_tells_of_a_vote_or_ends_one() {
             after: Some(vec![1]),
         },
         Op::TellAskers { vote: vec![1] },
+        Op::TellEnded { after: None },
+        Op::EndedTold { height: 1 },
     ] {
         let forged = chain.submit(Origin::Signed(key(1)), crate::PROGRAM, &op);
         assert_eq!(forged.unwrap_err().code, code::UNAUTHORIZED);

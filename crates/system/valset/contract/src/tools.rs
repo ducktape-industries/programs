@@ -13,7 +13,7 @@ pub const ENDS: &str = "\
     TellPassed at_once\nTakenOut at_once\n\
     CastEntrusted at_once\nCastRefused at_once\n\
     EpochOpened at_once\nAskFrom later\nTellAskers at_once\nPropose later\n\
-    TellEnded at_once\n";
+    TellEnded at_once\nEndedTold at_once\n";
 
 pub struct Ops;
 
@@ -135,6 +135,11 @@ impl Described for Ops {
                 "TellEnded",
                 "valset's own, refused from anyone else: tells the next people of the network that it is over, by whom (Vote's motion end), or takes that back where it goes on after all, and books the ones after them; after is where the last ones ended, null for the first.",
                 Op::TellEnded { after: None },
+            ),
+            told(
+                "EndedTold",
+                "valset's own, refused from anyone else: keeps that everyone had the time to hear that the network is over (told, in what Settings answers of the end), where the end said in block height still stands.",
+                Op::EndedTold { height: 41 },
             ),
             of_role::<validators_role::Op>("TakenOut"),
             told(

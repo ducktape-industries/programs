@@ -769,6 +769,10 @@
               [
                 "height",
                 "u64"
+              ],
+              [
+                "told",
+                "Later<bool>"
               ]
             ]
           }
@@ -2478,6 +2482,11 @@
               "Op__TellEnded"
             ],
             [
+              28,
+              "EndedTold",
+              "Op__EndedTold"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -2643,6 +2652,21 @@
           "fields": {
             "unnamed_fields": [
               "Motion"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__EndedTold",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ]
             ]
           }
         }

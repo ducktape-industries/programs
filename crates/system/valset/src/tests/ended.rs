@@ -1,17 +1,33 @@
 // That the network is over, as its people are told and as anybody reads it.
+use abi::open::Later;
 use notifications_trait::{Report, Strength};
 use notifier_trait::Actor;
+use scheduler_role::When;
 
-use super::notices::{its_own, managed, reported, seated, told, words};
+use super::notices::{FEED, its_own, managed, reported, seated, told, words};
 use super::*;
 use crate::Ended;
 
 const COMPUTER: AccountNumber = 11;
+const AGENT: AccountNumber = 12;
 
 fn network() -> MockHost {
     let store = found(&[1], 8).unwrap();
     let computer = managed(COMPUTER, ADA);
     store.identity(roster(&[(1, COMPUTER)], vec![computer]));
+    store
+}
+
+/// Ada alone, with an agent of hers.
+fn network_of_one_person(who_manages_its_computer: AccountNumber) -> MockHost {
+    let store = found(&[1], 8).unwrap();
+    let agents = vec![
+        managed(COMPUTER, who_manages_its_computer),
+        managed(AGENT, ADA),
+    ];
+    let mut roster = roster(&[(1, COMPUTER)], agents);
+    roster.profiles.remove(&BOB);
+    store.identity(roster);
     store
 }
 
@@ -33,6 +49,26 @@ fn tells(store: &MockHost) -> Vec<Report> {
     reported(store)
 }
 
+/// When the last run of the telling has the end be told, and the block of that end.
+fn is_told_at(store: &MockHost) -> (When, u64) {
+    store
+        .attempt(|| crate::ended::tell(&store.exec(its_own()), None))
+        .unwrap();
+    let mut booked = store.take_emissions();
+    booked.retain(|message| message.target != FEED);
+    let [booked] = &booked[..] else {
+        panic!("{booked:?}")
+    };
+    let booked = abi::decode(&booked.payload).unwrap();
+    let scheduler_role::Op::Book { when, payload, .. } = booked else {
+        panic!("{booked:?}")
+    };
+    match abi::decode(&payload).unwrap() {
+        Op::EndedTold { height } => (when, height),
+        other => panic!("{other:?}"),
+    }
+}
+
 fn over(store: &MockHost) -> Option<Ended> {
     let settings = whole::runs_by(&whole::now(store), None);
     settings.ended.0.map(|ended| ended.read().unwrap())
@@ -49,6 +85,7 @@ fn everybody_but_who_ended_the_network_is_told_that_it_is_over_and_by_whom() {
             by: Some(ADA),
             at: time,
             height,
+            told: Later(false),
         };
         assert_eq!(over(&store), Some(ended));
 
@@ -85,4 +122,35 @@ fn a_network_that_goes_on_after_all_takes_back_what_it_told() {
     assert_eq!(objects(&back), objects(&first));
     assert!(back.iter().all(|report| told(report).is_empty()));
     assert_eq!(words(&store, &first[0]), None);
+}
+
+#[test]
+fn the_end_is_told_once_whoever_it_was_told_to_had_the_time_to_hear_it() {
+    let Env { time, height, .. } = env(Origin::Root);
+    let store = network();
+    says(&store, 20, ADA, true);
+    let (when, of) = is_told_at(&store);
+    assert_eq!((when, of), (When::Time(time + 90_000), height));
+    assert_eq!(over(&store).unwrap().told, Later(false));
+    let is_told = |of: u64| {
+        store
+            .attempt(|| crate::ended::told(&store.exec(its_own()), of))
+            .unwrap();
+        over(&store).map(|ended| ended.told.0)
+    };
+    assert_eq!(is_told(of - 1), Some(false), "an end taken back before it");
+    assert_eq!(is_told(of), Some(true));
+    says(&store, 20, ADA, false);
+    assert_eq!(is_told(of), None, "it goes on after all");
+
+    let alone = network_of_one_person(ADA);
+    says(&alone, 20, ADA, true);
+    assert_eq!(is_told_at(&alone).0, When::Height(height + 1));
+    let hears_it_of_her_agent = network_of_one_person(AGENT);
+    says(&hears_it_of_her_agent, 1, COMPUTER, true);
+    assert_eq!(over(&hears_it_of_her_agent).unwrap().by, Some(AGENT));
+    assert_eq!(
+        is_told_at(&hears_it_of_her_agent).0,
+        When::Time(time + 90_000)
+    );
 }

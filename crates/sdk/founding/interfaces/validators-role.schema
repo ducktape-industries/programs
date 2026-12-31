@@ -267,6 +267,10 @@
               [
                 "height",
                 "u64"
+              ],
+              [
+                "told",
+                "Later<bool>"
               ]
             ]
           }

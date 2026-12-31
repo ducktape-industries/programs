@@ -44,6 +44,9 @@ pub struct Ended {
     /// In Unix milliseconds.
     pub at: u64,
     pub height: u64,
+    /// The last notice of it was made, and the usual time for one to reach a phone has passed since. It is no proof
+    /// that a phone rang.
+    pub told: Later<bool>,
 }
 
 /// The limits a vote has coming, `None` for none at all, and the block they begin at.

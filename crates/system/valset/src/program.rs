@@ -282,6 +282,7 @@ impl Awaiting for Valset {
             Op::TellPassed { vote } if from_itself => crate::passed::tell(&ctx, &vote),
             Op::TellAskers { vote } if from_itself => crate::askers::tell(&ctx, &vote),
             Op::TellEnded { after } if from_itself => crate::ended::tell(&ctx, after),
+            Op::EndedTold { height } if from_itself => crate::ended::told(&ctx, height),
             op => execute(&ctx, op),
         }
     }

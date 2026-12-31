@@ -190,6 +190,7 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         | Op::TellPassed { .. }
         | Op::TellAskers { .. }
         | Op::TellEnded { .. }
+        | Op::EndedTold { .. }
         | Op::CastEntrusted { .. }
         | Op::CastRefused { .. }
         | Op::Begun

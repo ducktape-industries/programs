@@ -1,10 +1,11 @@
 //! That the network is over: who said so and when, and the notice of it to every person of the network
 //! (README, "When a network is over").
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, wrong_state};
+use abi::open::Later;
 use identity_role::{CallsAccount as _, Sort, Which, ask, known};
 use notifications_trait::{Relation, Report, Strength};
 use notifier_trait::{Actor, Object, Reason, Words};
-use scheduler_role::run_apart;
+use scheduler_role::{When, run_apart, run_apart_at};
 use store::{Item, PageRequest};
 
 use crate::voters::Seat;
@@ -17,6 +18,10 @@ pub(crate) const ENDED: &str = "ended";
 pub(crate) const OVER: Item<Ended> = Item::new("ended");
 
 const TOLD_IN_ONE_BLOCK: u64 = 50;
+
+/// From the last notice until everybody had the time to hear theirs. push gives a person a minute to see one on another
+/// device of theirs before it wakes their phone (`push_contract::WAIT_MS`).
+const HEARD_IN_MS: u64 = 90_000;
 
 pub(crate) fn ended(ctx: &QueryCtx) -> Result<Option<Ended>, Error> {
     OVER.get(ctx)
@@ -39,6 +44,7 @@ pub(crate) fn says(ctx: &ExecCtx, ends: bool, by: Option<AccountNumber>) -> Resu
                 by: person(ctx, by)?,
                 at: ctx.env().time,
                 height: ctx.env().height,
+                told: Later(ctx.env().role(abi::role::SCHEDULER).is_err()),
             };
             OVER.put(ctx, &ended);
         }
@@ -59,15 +65,39 @@ fn person(ctx: &QueryCtx, by: Option<AccountNumber>) -> Result<Option<AccountNum
 
 /// In runs of their own, so that nothing refused there costs the vote.
 fn tell_apart(ctx: &ExecCtx, after: Option<Vec<u8>>) {
-    if notifications_trait::seated(ctx).is_some() {
-        let itself = ctx.env().program.clone();
-        run_apart(ctx, itself, abi::encode(&Op::TellEnded { after }));
+    let itself = ctx.env().program.clone();
+    run_apart(ctx, itself, abi::encode(&Op::TellEnded { after }));
+}
+
+fn book_told(ctx: &ExecCtx, ended: &Ended, somebody_hears: bool) {
+    let env = ctx.env();
+    let when = match somebody_hears {
+        true => When::Time(env.time.saturating_add(HEARD_IN_MS)),
+        false => When::Height(env.height.saturating_add(1)),
+    };
+    let height = ended.height;
+    let op = abi::encode(&Op::EndedTold { height });
+    run_apart_at(ctx, when, env.program.clone(), op);
+}
+
+/// An end taken back meanwhile, and one said anew after it, keep their own word.
+pub(crate) fn told(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
+    if let Some(ended) = OVER.get(ctx)?.filter(|ended| ended.height == height) {
+        OVER.put(
+            ctx,
+            &Ended {
+                told: Later(true),
+                ..ended
+            },
+        );
     }
+    Ok(())
 }
 
 /// Each run says how it stands as it runs, so what was taken back meanwhile is told to nobody after it.
 pub(crate) fn tell(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<(), Error> {
     let ended = OVER.get(ctx)?;
+    let is_the_first_run = after.is_none();
     let people = ctx.ask_role(ask::Find {
         which: Which::Of(Sort::Person),
         page: PageRequest::resume(after, TOLD_IN_ONE_BLOCK),
@@ -93,9 +123,15 @@ pub(crate) fn tell(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<(), Error> {
             relations: relations.into_iter().collect(),
         });
     }
+    let nobody_here_hears = reports.iter().all(|report| report.relations.is_empty());
     notifications_trait::try_report(ctx, reports);
-    if people.accounts.next.is_some() {
-        tell_apart(ctx, people.accounts.next);
+    match (people.accounts.next, ended) {
+        (Some(next), _) => tell_apart(ctx, Some(next)),
+        (None, Some(ended)) => {
+            let nobody_hears = is_the_first_run && nobody_here_hears;
+            book_told(ctx, &ended, !nobody_hears);
+        }
+        (None, None) => {}
     }
     Ok(())
 }

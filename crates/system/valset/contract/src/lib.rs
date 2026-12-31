@@ -140,6 +140,10 @@ pub enum Op {
     TellEnded {
         after: Option<Vec<u8>>,
     } = 27,
+    /// valset's own: keeps that the end said in block `height` is told.
+    EndedTold {
+        height: u64,
+    } = 28,
 }
 
 /// The bytes a preparation may hold that a vote has coming, and the block they begin at.
@@ -508,7 +512,8 @@ fn op_variants_only_append() {
             "AskFrom",
             "TellAskers",
             "Propose",
-            "TellEnded"
+            "TellEnded",
+            "EndedTold"
         ]
     );
 }

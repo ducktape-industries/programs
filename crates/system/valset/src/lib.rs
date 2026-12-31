@@ -121,6 +121,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::TellPassed { .. } => ("Tell what was left out".into(), vec![]),
         Op::TellAskers { .. } => ("Tell who asked how it ended".into(), vec![]),
         Op::TellEnded { .. } => ("Tell everyone whether the network is over".into(), vec![]),
+        Op::EndedTold { .. } => (
+            "Keep that everyone was told the network is over".into(),
+            vec![],
+        ),
         Op::Begun => ("Tell that newer rules began".into(), vec![]),
         Op::EpochOpened => ("Carry out what waited for this epoch".into(), vec![]),
         Op::ReplaceAsked { motion, .. } => voted("Take back the requests it replaces", motion),
