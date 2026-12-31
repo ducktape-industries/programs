@@ -112,7 +112,7 @@ An account for the other person is another matter: identity's `## Invites`.
 
 ## Be ready to lose the only computer
 
-Most new networks are kept by one computer, the one validator `computers` names. All that was ever written here lies on the computers it names and nowhere else, since somebody else's app or phone shows the network without keeping it. While that one computer is off nobody can write, and once its disk is dead or it is stolen the network is gone. The app's sidebar tells each owner of the network so, until a second computer is a member or they dismiss it. Two things together bring it back, and both are made while it still runs:
+Most new networks are kept by one computer, the one validator `computers` names. All that was ever written here lies on the computers it names and nowhere else, since somebody else's app or phone shows the network without keeping it. While that one computer is off nobody can write, and once its disk is dead or it is stolen the network is gone. Two things together bring it back, and both are made while it still runs:
 
 1. **A second computer that keeps a full copy.** Let one in as above, one that is mostly on, and leave it a resident: that takes no vote. A computer that came by the app's own line (identity's guide, `## Add a computer`) runs things for its owner and keeps no copy; `computers` tells which do.
 2. **A copy of the first computer's key**, kept in private and away from it. It is the file `identity.key` in the node's folder. Where the network was founded in the app, the app there offers to save it once a second computer has joined; else its owner copies the file. Nobody can make that key again, and whoever has it can write the network's blocks, so it goes into no message and no file here.

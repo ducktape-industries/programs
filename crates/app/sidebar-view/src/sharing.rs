@@ -7,7 +7,7 @@ use files_sealed::settings::{self, Edits, Field, Kind, Seat, Shared, Sharing, Va
 use view::prelude::*;
 
 use crate::model::{FOLLOWS_SHARED, NOTICED, OPEN, OpenItem, Writes, hex, open_key};
-use crate::{choices, one_computer, tidy};
+use crate::{choices, tidy};
 
 const PROGRAM: &str = "sidebar";
 pub(crate) const ROW: &str = "desk/row/";
@@ -29,7 +29,6 @@ pub(super) fn fields() -> Vec<Field> {
         settings::children(GROUP, Kind::Text).joins_with(ROW),
         settings::children(FOLDED, Kind::Text).joins_with(ROW),
         settings::field(TAKEN_IN, Kind::Number),
-        one_computer::field(),
     ];
     let of_the_app = [choices::field()];
     (rows.into_iter())

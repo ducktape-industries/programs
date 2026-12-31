@@ -31,7 +31,6 @@ mod notices;
 mod notifier;
 mod now;
 mod offered;
-mod one_computer;
 mod phone;
 mod picks;
 mod read;
@@ -187,8 +186,6 @@ pub struct Sidebar {
     attended: Attended,
     #[serde(skip)]
     notes_in_sight: bool,
-    #[serde(skip)]
-    one_computer: one_computer::OneComputer,
     #[serde(skip)]
     picked: Option<Spot>,
     #[serde(skip)]
@@ -482,7 +479,6 @@ impl Sidebar {
         self.follow_glances(cx);
         self.begin_desk(cx);
         self.follow_notices(cx);
-        self.follow_one_computer(cx);
         self.follow_waits(cx);
         self.read_tidy(cx);
         self.follow_tidiers(cx);
@@ -511,7 +507,6 @@ impl Sidebar {
             self.glances = Glances::default();
             self.labels = Labels::default();
             self.waits = waits::Waits::default();
-            self.one_computer = one_computer::OneComputer::default();
         }
         if self.reader.whom() != next.whom() {
             self.ask_of_things_anew();

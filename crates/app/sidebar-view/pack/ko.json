@@ -167,10 +167,6 @@
     "Dismiss this note about Desk",
     "데스크 안내 닫기"
   ],
-  "dismiss_this_note_about_one": [
-    "Dismiss this note about the one computer",
-    "컴퓨터가 한 대뿐이라는 안내 닫기"
-  ],
   "done": [
     "Done",
     "완료"
@@ -226,14 +222,6 @@
   "how_should_it_be_tidied": [
     "How should it be tidied?",
     "어떻게 정리할까요?"
-  ],
-  "how_to_keep_a_second_copy": [
-    "How to keep a second copy",
-    "사본을 하나 더 보관하는 방법"
-  ],
-  "if_it_breaks_everything_written": [
-    "If it breaks, everything written here is gone.",
-    "그 컴퓨터가 고장 나면 여기에 쓴 내용이 모두 사라집니다."
   ],
   "if_there_is_one_open": [
     "If there is one, open Ducktape on it once, and this Desk catches up. If not, this one goes on by itself the next time Ducktape starts here.",
@@ -570,10 +558,6 @@
   "this_desk_may_be_behind": [
     "This Desk may be behind your other devices",
     "데스크가 최신 상태가 아닐 수 있습니다"
-  ],
-  "this_network_lives_on_one": [
-    "This network lives on one computer",
-    "이 네트워크는 컴퓨터 한 대에만 있습니다"
   ],
   "tidied_by_agent": [
     "Tidied by {agent}",

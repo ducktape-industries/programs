@@ -1,8 +1,7 @@
-//! What stands above everything else in the sidebar: that one computer alone keeps the network, for its
-//! owners, and what Desk says of itself, that it started again and what keeps it from being the same on
-//! the person's devices. Each goes once it is over, and the first two as soon as the person puts them
-//! away. A note names other devices only where the account has some. It comes in while no pointer is
-//! over the sidebar and nothing is open there, since it pushes what stands under it down.
+//! What Desk says of itself above its rows: that it started again, until the person puts that away,
+//! and what keeps it from being the same on their devices, while something does. A note names other
+//! devices only where the account has some. It comes in while no pointer is over the sidebar and
+//! nothing is open there, since it pushes what stands under it down.
 use files_sealed::settings::{Abreast, Refusal, Shared};
 use view::design::{self, Ladder, space};
 use view::prelude::*;
@@ -22,7 +21,6 @@ const STARTED_AGAIN: Note = Note {
         does: crate::sentences::dismiss_this_note_about_desk,
         run: Shared::heard_started_again,
     }),
-    guide: None,
 };
 const COMING: Note = Note {
     id: "desk-coming",
@@ -30,7 +28,6 @@ const COMING: Note = Note {
     more: None,
     why: None,
     act: None,
-    guide: None,
 };
 const SYNCING: Note = Note {
     id: "desk-coming",
@@ -38,7 +35,6 @@ const SYNCING: Note = Note {
     more: None,
     why: None,
     act: None,
-    guide: None,
 };
 const ELSEWHERE: Note = Note {
     id: "desk-elsewhere",
@@ -46,7 +42,6 @@ const ELSEWHERE: Note = Note {
     more: Some(crate::sentences::open_ducktape_on_one_of),
     why: None,
     act: None,
-    guide: None,
 };
 const WAITS_FOR_THEM: Note = Note {
     id: "desk-elsewhere",
@@ -54,7 +49,6 @@ const WAITS_FOR_THEM: Note = Note {
     more: Some(crate::sentences::open_ducktape_on_one_of_them),
     why: None,
     act: None,
-    guide: None,
 };
 const WAITS_FOR_A_COPY: Note = Note {
     id: "desk-copied",
@@ -62,7 +56,6 @@ const WAITS_FOR_A_COPY: Note = Note {
     more: Some(crate::sentences::if_there_is_one_open),
     why: None,
     act: None,
-    guide: None,
 };
 const STAYS_HERE: Note = Note {
     id: "desk-stays-here",
@@ -70,7 +63,6 @@ const STAYS_HERE: Note = Note {
     more: Some(crate::sentences::files_on_this_network_is),
     why: None,
     act: None,
-    guide: None,
 };
 const TRY_AGAIN: Act = Act {
     id: "desk-refused-again",
@@ -92,8 +84,6 @@ pub(crate) struct Note {
     more: Option<Words>,
     why: Option<String>,
     act: Option<Act>,
-    /// Where a web page says what to do about it.
-    guide: Option<String>,
 }
 
 impl Note {
@@ -105,23 +95,6 @@ impl Note {
             more: refusal.is_kept.then_some(KEPT),
             why: Some(design::sentence(&refusal.why)),
             act: Some(TRY_AGAIN),
-            guide: None,
-        }
-    }
-
-    fn of_one_computer(guide: String) -> Self {
-        Self {
-            id: "one-computer",
-            says: crate::sentences::this_network_lives_on_one,
-            more: Some(crate::sentences::if_it_breaks_everything_written),
-            why: None,
-            act: Some(Act {
-                id: "one-computer-heard",
-                says: design::DISMISS,
-                does: crate::sentences::dismiss_this_note_about_one,
-                run: Sidebar::heard_of_one_computer,
-            }),
-            guide: Some(guide),
         }
     }
 
@@ -153,21 +126,6 @@ impl Note {
     fn turns(&self) -> bool {
         self.id == COMING.id
     }
-
-    /// What it says takes the whole line where a guide and a press share the one under it.
-    fn beside(&self, says: Div) -> Div {
-        match self.guide {
-            Some(_) => says.w_full(),
-            None => design::beside(says),
-        }
-    }
-
-    fn guide(&self, ladder: &Ladder, theme: &Theme, tone: Hsla) -> Option<Stateful<Div>> {
-        let guide = self.guide.as_ref()?;
-        let says = crate::sentences::how_to_keep_a_second_copy;
-        let link = design::link("one-computer-guide", says, guide, ladder, theme);
-        Some(link.flex_auto().whitespace_normal().text_color(tone))
-    }
 }
 
 impl Sidebar {
@@ -188,10 +146,8 @@ impl Sidebar {
             (Abreast::WaitsForACopy, _) => Some(WAITS_FOR_A_COPY),
             (Abreast::Refused, _) => self.shared.refusal().map(Note::refused),
         };
-        let one_computer = self.guide_to_a_second_copy().map(Note::of_one_computer);
         let is_this_readers = self.desk_ready();
-        let notes = one_computer.into_iter().chain(started_again).chain(behind);
-        notes.filter(move |_| is_this_readers)
+        (started_again.into_iter().chain(behind)).filter(move |_| is_this_readers)
     }
 
     pub(crate) fn settle_notes(&mut self) {
@@ -225,27 +181,20 @@ impl Sidebar {
         let turning = note
             .turns()
             .then(|| design::spinner_toned("desk-coming-turns", note.says, theme.sidebar_muted));
-        let words = note
-            .beside(div())
+        let words = design::beside(div())
             .flex()
             .flex_col()
             .text_type(design::text::SECONDARY)
             .text_color(theme.sidebar_muted)
             .child(div().text_color(theme.sidebar_foreground).child(note.says))
             .children(note.more());
-        let guide = note.guide(ladder, theme, theme.sidebar_foreground);
-        let guide = guide.map(widely);
         let block = design::wraps(note.block(), ladder)
             .when(ladder.narrow, |block| block.justify_end())
-            .when(guide.is_some(), |block| {
-                block.flex_wrap().gap_y(space::XS).justify_end()
-            })
             .items_start()
             .px(space::SM)
             .py(space::XS)
             .children(turning)
-            .child(words)
-            .children(guide);
+            .child(words);
         let Some(act) = note.act else {
             return block;
         };
@@ -272,8 +221,7 @@ impl Sidebar {
         let turning = note
             .turns()
             .then(|| design::spinner("desk-coming-turns", note.says, theme));
-        let words = note
-            .beside(div())
+        let words = design::beside(div())
             .text_type(ladder.secondary)
             .child(note.says)
             .children(
@@ -288,8 +236,7 @@ impl Sidebar {
             .px(space::BLOCK)
             .py(space::SM)
             .children(turning)
-            .child(words)
-            .children(note.guide(ladder, theme, theme.foreground));
+            .child(words);
         let Some(act) = note.act else {
             return block;
         };
