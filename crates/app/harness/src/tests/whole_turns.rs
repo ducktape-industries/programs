@@ -541,12 +541,16 @@ fn what_is_said_at_a_place_it_bound_to_a_conversation_of_its_own_goes_on_with_th
 fn a_talk_it_no_longer_remembers_is_told_what_was_said_there() {
     let world = brought(&[]);
     let chain = &world.chain;
+    let rule = "Use the local time.";
+    super::rules::set_rules(&world, rule);
     mentions(&world, "m1", "when is lunch?");
-    answers(chain, "At noon.");
+    assert_eq!(answers(chain, "At noon.").told().matches(rule).count(), 1);
     posted(chain, the_thread(&world));
     in_thread(&world, "m2", 1, "and dinner?");
     let gone = turn(chain);
+    assert!(!gone.told().contains(rule));
     let again = begins_again_with_no_session(chain, &gone);
+    assert_eq!(again.told().matches(rule).count(), 1, "{}", again.told());
     for told in [
         "You spoke here before and no longer remember it.",
         "when is lunch?",
@@ -559,6 +563,22 @@ fn a_talk_it_no_longer_remembers_is_told_what_was_said_there() {
         !again.told().contains("In the thread of message"),
         "it has one place"
     );
+}
+
+#[test]
+fn a_rule_that_is_already_in_the_news_is_not_repeated_as_a_talk_begins_again() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    answers(chain, "At noon.");
+    posted(chain, the_thread(&world));
+    let rule = "Use the local time.";
+    super::rules::set_rules(&world, rule);
+    in_thread(&world, "m2", 1, "and dinner?");
+    let gone = turn(chain);
+    assert_eq!(gone.told().matches(rule).count(), 1);
+    let again = begins_again_with_no_session(chain, &gone);
+    assert_eq!(again.told().matches(rule).count(), 1, "{}", again.told());
 }
 
 /// The computer finds that the turn's session is gone, and the turn is asked again.

@@ -16,6 +16,10 @@ borsh = { workspace = true }
 # identity says which accounts involved are agents: every step wakes them, and none is sent to a person
 identity-role = { path = "../../roles/identity" }
 programs-role = { path = "../../roles/programs" }
+# the network's owners write what every task asks of whoever does it
+ownership-role = { path = "../../roles/ownership" }
+# two who write those words at once keep what each changed
+both-edits = { path = "../../lib/both-edits" }
 # what each linked address's own program announces there, and task's own status at its address
 subscriber-trait = { path = "../../traits/subscriber" }
 figures-trait = { path = "../../traits/figures" }

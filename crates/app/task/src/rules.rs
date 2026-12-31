@@ -277,6 +277,7 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
     if let Some(size) = opening.size {
         crate::sizes::opened(ctx, id, size, at);
     }
+    crate::kept_to::opened(ctx, id, made.place);
     file(ctx, task.status, id)?;
     NEWEST.insert(ctx, &newest_first(id));
     for account in opening.owner.into_iter().chain(opening.requester) {

@@ -795,3 +795,32 @@ fn whoever_opened_a_task_ends_it_with_its_folder_and_what_others_opened_goes_on(
         assert_eq!(taken_away(&host, ORTHORY, tail), None);
     }
 }
+
+#[test]
+fn no_other_account_or_child_task_learns_where_a_personal_task_was_opened() {
+    use resource_trait::Resources;
+    let host = host_that_links();
+    let under = |parent: &str, by| Op::OpenUnder {
+        title: "Check the hours".into(),
+        owner: Some(by),
+        requester: Some(by),
+        now: String::new(),
+        links: Vec::new(),
+        brief: String::new(),
+        parent: parent.into(),
+    };
+    let message = crate::tests::MESSAGE.strip_prefix("duck://net-725bcad1/");
+    send(&host, ORTHORY, under(message.unwrap(), ORTHORY)).unwrap();
+    told(&host, 1).unwrap();
+    let place = |by, id| {
+        let env = that_links(MockHost::env(PROGRAM).signed(key(by), None));
+        Task::keeps_to(&host.query(env), "task", id).unwrap()
+    };
+    assert_eq!(
+        place(ORTHORY, "1"),
+        [resource_trait::Resource::new(CHAT, "room", "general")]
+    );
+    assert!(place(TECH, "1").is_empty());
+    send(&host, TECH, under(KEPT_TASK, TECH)).unwrap();
+    assert!(place(TECH, "2").is_empty());
+}

@@ -133,7 +133,6 @@ pub(crate) fn tools(pin: &Pin, whole: Option<Known>) -> Option<Vec<String>> {
     named.or_else(|| whole.map(|_| Vec::new()))
 }
 
-/// Before a turn is told the network's rules: a talk that is not known is told all of them again.
 pub(crate) fn told_afresh(ctx: &ExecCtx, thread: &ThreadRow, agent: &Agent) -> Result<(), Error> {
     let kept = MODEL_KEPT.get(ctx, &thread.id)?.map(|kept| kept.provider);
     let provider = kept.or_else(|| crate::agents::provider(ctx, &agent.path));
@@ -147,6 +146,8 @@ pub(crate) fn told_afresh(ctx: &ExecCtx, thread: &ThreadRow, agent: &Agent) -> R
         };
     if is_unknown {
         crate::network_context::forget(ctx, thread.id);
+        let through = TOLD.get(ctx, &thread.id)?.unwrap_or(thread.seen);
+        crate::room_rules::forget_through(ctx, thread.id, through)?;
     }
     Ok(())
 }

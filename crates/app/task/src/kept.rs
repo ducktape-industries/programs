@@ -62,7 +62,8 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Linking { .. }
         | Query::FinishedBetween { .. }
         | Query::Search { .. }
-        | Query::Counts => return Ok(()),
+        | Query::Counts
+        | Query::Rules => return Ok(()),
         Query::LinkPreviews(_)
         | Query::LinkStandings(_)
         | Query::LinkSizes(_)
@@ -212,6 +213,7 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::OpenUnder { .. }
         | Op::OpenSized { .. }
         | Op::SetThreads { .. }
+        | Op::SetRules { .. }
         | Op::Kept { .. }
         | Op::Announced(_)
         | Op::CarryOn => return Ok(()),

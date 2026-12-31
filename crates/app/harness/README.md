@@ -119,6 +119,8 @@ is read again. So what has to last goes where its reader looks:
 | who the agent is, what it is for, how it works | the body of its settings file |
 | what it would have to find out again: who does what, how a thing here really behaves, what was decided and by whom | a file in its home folder, which its settings file names and it reads as a piece of work starts |
 | what every agent has to keep to | "Rules every agent is told", below |
+| what holds for work opened in a room | the room's `rules`, for a room everyone reads |
+| what one task asks | its brief, ahead of the room's rules and what every task asks (task's guide) |
 | where a piece of work stands | the task it is done in |
 
 - **A rule says what it is for, so that it also decides the case nobody thought of.** "No sales figures in
@@ -1626,8 +1628,9 @@ itself. What harness itself tells a conversation is kept as `Body::Harness { not
 facts of each kind of `HarnessNotice`: how work one of its ops started ended (`WorkEnded`), what an
 agent waited for as the waits went (`WaitsGone`, and `WaitOver` and `WakeOver` in frames from
 before), a booked
-run's answer or refusal (`Ran`), a work conversation closed (`WorkClosed`), a room's rules
-(`Rules`), the network's context whole or what changed (`Context`, `ContextChanged`), the system
+run's answer or refusal (`Ran`), a work conversation closed (`WorkClosed`), a place's rules
+(`Rules`, which also carries those of another place that hold here too), the network's context whole
+or what changed (`Context`, `ContextChanged`), the system
 prompt changed or read as sent again (`SystemChanged`, `SystemRestored`), the tools changed
 (`ToolsChanged`, which the model gets as the tools and no words), a renewal (`Renewed`),
 a model change asked (`ModelChange`), what a streamed tool call said or how its end was lost
@@ -2691,12 +2694,26 @@ address: it waits on the message, with the agent named.
 
 ## A room's rules and the network's context
 
-The rules of a place
-(`rules` in what its `resource` says of who writes there: the text, or the files path of a file that
-holds it; a chat room's `rules` meta) reach a conversation as
-one input ahead of the first message it hears from the room, and again once they or the
-file change, or once the conversation is summarized; a message the agent's choice for
-the place drops brings none. The network's context (`SetContext { root }`, sent by
+When a conversation hears its first message from a place it gets the rules of that place ahead of
+it. A message it does not hear brings none. A conversation also gets the rules of the places it is
+bound to as a turn begins, even with no message. That is how an agent given a task gets its rules
+before it starts. A rule is something to read, not a message to answer. Changing it wakes nobody.
+
+Each place answers `resource`'s `access` with `rules`, the text or the path of a file in files.
+`keeps_to` says whose rules hold there too, as a task names the room it was opened in. An older
+program has no such answer. Harness asks each place for its own rules, skips one that does not
+answer and takes rules from another place only if everyone reads it. Harness puts a sentence over
+those words that says where they hold, and that they win over that place's own where the two differ.
+A conversation told rules that are no longer lent, because the place is gone, sealed or no longer
+read by everyone, is told none.
+
+A conversation hears a change or removal the next time it would get the rules, never the same
+words again unless the file changed, the conversation was summarized or a provider lost its
+session. A file that does not read is said so once, and its words follow once it reads. A path
+naming no file is itself the rule text. `src/room_rules.rs` keeps what each conversation heard
+by the place the rules came from.
+
+The network's context (`SetContext { root }`, sent by
 the validators' vote or an account holding harness's name, `programs_role::Query::Names`) is the files folder whose
 `context.toml` lists `[[section]]`s, each a `name` with a `file` (its text) or a `folder` (an
 entry per agent, `<account>.md`; an agent whose identity standing isn't active, suspended or

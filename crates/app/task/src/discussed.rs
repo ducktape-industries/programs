@@ -9,7 +9,7 @@ pub(crate) use task_contract::{TASK, linked as link, resource};
 use identity_role::{Kind, Reference, Standing, ask};
 use messaging_trait::{Address, Block, News, Notice, Post, Said, Status};
 use resource_trait::{
-    Access, Described, Hearing, Label, Level, Posting, Readers, To, What as Asked,
+    Access, Described, Hearing, Label, Level, Posting, Readers, Resource, To, What as Asked,
 };
 
 use crate::state::{PARTICIPANTS, STEPS, TASKS, THREADS};
@@ -292,8 +292,15 @@ pub(crate) fn access(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Acce
         apart: false,
         threads: THREADS.get(ctx)?.unwrap_or(false),
         tells_around: false,
-        rules: None,
+        rules: Some(crate::kept_to::asked(ctx)?),
     }))
+}
+
+pub(crate) fn keeps_to(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Vec<Resource>, Error> {
+    match task_of(kind, id) {
+        Some(task) => crate::kept_to::keeps_to(ctx, task),
+        None => Ok(Vec::new()),
+    }
 }
 
 pub(crate) fn admits(

@@ -1,8 +1,5 @@
-//! What other programs of the network ask task by a trait: of its tasks, who reads and posts on
-//! each, what each is called, how an account takes one away and which take in what is said
-//! elsewhere; to hear of what happened at an address it subscribed to, what it tells people reads
-//! as, whether a task is one account's alone, which may then keep it for itself, and which ops are their
-//! sender's own words.
+//! Task's answers to other programs about its resources, their rules, readers, notices and links,
+//! and what it hears through subscriptions.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 use abi::open::Open;
 use ahead_trait::Ahead;
@@ -60,6 +57,10 @@ impl Resources for Task {
         who: Vec<Principal>,
     ) -> Result<Vec<Principal>, Error> {
         crate::discussed::admits(ctx, kind, id, to, who)
+    }
+
+    fn keeps_to(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Vec<Resource>, Error> {
+        crate::discussed::keeps_to(ctx, kind, id)
     }
 
     fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, Error> {

@@ -7,7 +7,8 @@ use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
 use messaging_trait::Resource;
 use resource_trait::What;
 
-use crate::said::{Message, message};
+use crate::kept_to::place_of;
+use crate::said::Message;
 use crate::state::TASKS;
 use crate::{PageRequest, TaskId};
 
@@ -16,6 +17,7 @@ pub(crate) struct Made {
     pub asked_by: Option<(String, Message)>,
     pub under: Option<String>,
     pub by: Option<AccountNumber>,
+    pub place: Option<Resource>,
 }
 
 pub(crate) fn made_under_nothing(ctx: &ExecCtx) -> Result<Made, Error> {
@@ -26,9 +28,18 @@ pub(crate) fn made_under_nothing(ctx: &ExecCtx) -> Result<Made, Error> {
 }
 
 pub(crate) fn made_in(ctx: &QueryCtx, parent: String) -> Result<Made, Error> {
-    let asked_by = messaging_trait::this_chain(ctx)
-        .and_then(|chain| ducklink::on_chain(&chain.authority(), &parent))
-        .and_then(|link| message(ctx, &link).map(|message| (link, message)));
+    let link = messaging_trait::this_chain(ctx)
+        .and_then(|chain| ducklink::on_chain(&chain.authority(), &parent));
+    let named = link
+        .as_deref()
+        .and_then(|link| crate::heard::named_at(ctx, link).ok().flatten());
+    let resource = named.as_ref().map(|(at, _)| &at.resource);
+    let place = link
+        .as_deref()
+        .and_then(|link| place_of(ctx, link, resource).ok().flatten());
+    let asked_by = link
+        .zip(named)
+        .and_then(|(link, (at, seq))| seq.map(|seq| (link, Message { at, seq })));
     let under = match &asked_by {
         Some((_, message)) => filed_as(ctx, &message.at.resource)?,
         None => Some(parent),
@@ -37,6 +48,7 @@ pub(crate) fn made_in(ctx: &QueryCtx, parent: String) -> Result<Made, Error> {
         asked_by,
         under,
         by: None,
+        place,
     })
 }
 
@@ -46,8 +58,12 @@ fn filed_as(ctx: &QueryCtx, resource: &Resource) -> Result<Option<String>, Error
         id: resource.id.clone(),
         part: Vec::new(),
     };
-    let program = resource.program.as_str().into();
-    let described = resource_trait::describe(ctx, &program, what)?.flatten();
+    let described = if ctx.same_program(&resource.program, &ctx.env().program)? {
+        crate::discussed::describe(ctx, what)?
+    } else {
+        let program = resource.program.as_str().into();
+        resource_trait::describe(ctx, &program, what)?.flatten()
+    };
     let label = described.and_then(|described| described.label);
     let path_told = label.map(|label| label.path);
     let its_path_or_its_program_alone = path_told.unwrap_or_default();

@@ -425,6 +425,13 @@ pub(crate) fn set_size() -> Op {
     }
 }
 
+pub(crate) fn set_rules() -> Op {
+    Op::SetRules {
+        rules: Some("Before you begin, write in the task how you understood it and what you do first, in a sentence or two. Customers read the results, so prices are checked against the list in Billing before anything is called done.".into()),
+        over: "Before you begin, write in the task how you understood it and what you do first, in a sentence or two.".into(),
+    }
+}
+
 pub(crate) fn kept() -> Op {
     Op::Kept { rest: "39".into() }
 }

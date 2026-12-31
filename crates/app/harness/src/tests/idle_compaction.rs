@@ -49,7 +49,10 @@ fn compacted(chain: &MockChain, thread: u64) -> bool {
 fn an_idle_conversation_with_a_large_context_compacts_just_before_its_cache_expires() {
     let world = schemed();
     let chain = &world.chain;
-    let thread = resting_with(&world, 150_000);
+    let place = super::conversations::in_room("general");
+    let thread = super::conversations::bind(&world, ADA, place).unwrap();
+    assert_eq!(resting_with(&world, 150_000), thread);
+    super::rules::set_rules(&world, "Write in French.");
     let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
     let asked_at = asked * BLOCK_MS;
     assert!(asked_at >= 55 * MINUTE, "not before 55 minutes: {asked_at}");

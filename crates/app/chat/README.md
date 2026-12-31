@@ -87,7 +87,7 @@ without losing what somebody else wrote meanwhile, and a direct room has none. T
 | key | value | what it does |
 |---|---|---|
 | `description` | what the room is for | stands in the room's details |
-| `rules` | how to talk there: style, language, what belongs, as text or as the path of a file | everyone sees that the room has them, and harness hands them to an agent ahead of the first message it hears there, and again when they change. Nothing enforces them |
+| `rules` | how to talk there: style, language, what belongs, as text or as the path of a file | an agent gets them before the first message it hears here. If everyone reads the room, tasks opened here get them too. A change reaches the agent when it next works in the room or on the task. Nothing enforces them |
 | `filters` | tags with commas between, `node,app,mobile` | a button a tag over the messages, each showing the posts that carry it |
 | `widget.header`, `widget.pinned`, `widget.side` | the path of a widget's file, which is TOML: `## Keep something in sight beside a room` | draws it under the room's title, over its messages or beside them |
 | `listed` | `involved` | the room is listed only for whoever sits in it, and each poster and each account a message names is seated. For a program that makes a room for every one of its things |

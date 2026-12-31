@@ -9,10 +9,11 @@ use files_trait::{Found, Newest, Snapshot, file_at, read_here, read_newest};
 use identity_role::AccountNumber;
 use store::Map;
 
-use crate::Op;
 use crate::agents::{Agent, harnessed_agent};
+use crate::room_rules::Bound;
 use crate::state::LOOKING;
 use crate::threads::lasting;
+use crate::{Op, ThreadRow};
 
 pub(crate) const COPIES: Map<String, Copy> = Map::new("file-copy/");
 
@@ -81,7 +82,11 @@ pub(crate) fn unread(
     paths: impl IntoIterator<Item = String>,
 ) -> Result<Vec<Unread>, Error> {
     let mut unread = Vec::new();
+    let mut seen = BTreeSet::new();
     for path in paths {
+        if !seen.insert(path.clone()) {
+            continue;
+        }
         let Ok(Some(Found { file, .. })) = file_at(ctx, &path, None) else {
             continue;
         };
@@ -192,21 +197,25 @@ pub(crate) async fn before(ctx: &Ctx, op: &Op) -> Result<(), Error> {
     ready(ctx, settings(ctx, agent)?).await
 }
 
-// what a conversation reads before it plans its next request that harness has no copy of: its
-// agent's settings, which it keeps read, and as a turn begins the network's context. The files the
-// request itself is made of are asked for as it is made (`prepared`)
 pub(crate) fn before_asking(
     ctx: &ExecCtx,
+    thread: &ThreadRow,
     agent: &Agent,
     new_turn: bool,
-) -> Result<Vec<Unread>, Error> {
+) -> Result<(Vec<Unread>, Bound), Error> {
     let settings = unread(ctx, [agent.path.clone()])?;
     if !settings.is_empty() {
-        return Ok(settings);
+        return Ok((settings, Bound::default()));
     }
     crate::settings::keep(ctx, &agent.path)?;
-    match new_turn {
-        true => unread(ctx, crate::network_context::untold(ctx, agent)?),
-        false => Ok(Vec::new()),
+    if !new_turn {
+        return Ok((Vec::new(), Bound::default()));
     }
+    let mut told = crate::network_context::untold(ctx, agent)?;
+    let bound = match thread.last_input > thread.seen {
+        true => crate::room_rules::where_bound(ctx, thread)?,
+        false => Bound::default(),
+    };
+    told.extend(bound.files());
+    Ok((unread(ctx, told)?, bound))
 }

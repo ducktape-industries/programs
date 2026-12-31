@@ -882,8 +882,8 @@ pub(crate) fn manual(
          invoice as well. If you weren't told why, mend what was wrong and ask why in the same \
          answer. Make the sentence clearer that should have covered it instead of adding one: with a \
          line for each mistake, all of them weigh less. The rules of a place that has some (a chat \
-         room's rules meta) reach you ahead of the first message you hear from it, and again when \
-         they change; follow them there.\n\
+         room's rules meta) reach you before its first message or as you start work bound there, \
+         and again when they change; follow them where they hold.\n\
          - Programs: network_schema lists the programs that run, a program's ops and queries, \
          and one of them with an example to edit; network_query asks a program a query and \
          network_call sends it an op as account {number}. Before a kind of work you have not done \

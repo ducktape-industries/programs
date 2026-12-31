@@ -49,12 +49,10 @@ impl Unheard {
         })
     }
 
-    // the settings of the agents that may hear it, and the rules of the room a post is told under,
-    // which the hearing itself refuses where it can't be asked
     fn files(&self, ctx: &QueryCtx) -> Result<Vec<String>, Error> {
         let mut files = copies::settings(ctx, self.hearers(ctx)?)?;
         if let Unheard::Post(post) = self {
-            files.extend(crate::room_rules::file(ctx, post.room()).ok().flatten());
+            files.extend(crate::room_rules::files(ctx, post.room()).unwrap_or_default());
         }
         Ok(files)
     }

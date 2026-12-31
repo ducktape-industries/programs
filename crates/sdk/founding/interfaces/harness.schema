@@ -21826,6 +21826,11 @@
               1,
               "File",
               "Told__File"
+            ],
+            [
+              2,
+              "Unread",
+              "Told__Unread"
             ]
           ]
         }
@@ -21876,6 +21881,21 @@
           "fields": {
             "unnamed_fields": [
               "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Told__Unread",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ]
             ]
           }
         }
@@ -22834,6 +22854,11 @@
             [
               2092683174897486331,
               "resource/query/Removals",
+              "()"
+            ],
+            [
+              6404891380773655261,
+              "resource/query/KeepsTo",
               "()"
             ],
             [

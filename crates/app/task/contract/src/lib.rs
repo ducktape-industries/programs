@@ -173,6 +173,13 @@ pub struct Sizing {
     pub at: Stamp,
 }
 
+/// The words every task asks its agent to follow, and whether they are the defaults.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Rules {
+    pub text: String,
+    pub own: bool,
+}
+
 /// The stages a task goes through, and the one under way: counted from 0, past the last once all are behind it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Stages {
@@ -417,6 +424,8 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Say how much is left to work out in a task, small, middle or large as open_sized has it. An agent that works on it goes on with the model its settings name for that size from its next answer, with all that was said. So say it as you start on a task that has none, and again as what is left becomes another kind of work: once the design is settled, once its change is approved and only landing it and telling people are left. A conversation somebody chose a model for keeps that one. sizes keeps what was said first beside it. No step; unchanged writes nothing. Any account.", example = crate::examples::set_size)]
     SetSize { task: TaskId, size: Size },
+    #[tool_op(ends = at_once, description = "Write what every task asks of whoever does it, which an agent is told as it starts on one and again as it changes (guide: What every task asks). It begins with a word in the task before the work, in task's own words until you write others. rules is the text; empty asks nothing, and null goes back to task's own words. Each agent pays for it at every answer in every task, so it stays short and says what each line is for. over is the text you wrote it over, as rules answered it: what somebody else changed since stands beside yours. What only one task asks goes in its brief, which task says wins over these words and over the room's, and what the tasks of one room ask goes in that room's rules. No step; unchanged writes nothing. A member of the network's owners group or the validators' vote.", example = crate::examples::set_rules)]
+    SetRules { rules: Option<String>, over: String },
 }
 
 #[derive(
@@ -623,6 +632,11 @@ pub enum Query {
         tasks: Vec<TaskId>,
         page: PageRequest,
     },
+    #[ask(Reply::Rules(Open<Rules>))]
+    #[tool_query(
+        description = "What every task asks of whoever does it: the text, and whether it is task's own (own) or this network's owners wrote it. Its text is what set_rules takes as over. The rules of the room a task was opened in hold in it as well, and its brief goes before both."
+    )]
+    Rules,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -665,6 +679,7 @@ pub enum Reply {
     LinksListed(::store::things::Listed),
     LinkSizes(::store::sizes::Sizes),
     Sizes(PageResponse<(TaskId, Open<Sizing>)>),
+    Rules(Open<Rules>),
 }
 
 #[test]
@@ -710,6 +725,7 @@ fn op_variants_only_append() {
             "Clear",
             "OpenSized",
             "SetSize",
+            "SetRules",
         ]
     );
 }
@@ -768,6 +784,7 @@ fn query_and_reply_variants_only_append() {
             "Unfinished",
             "LinkSizes",
             "Sizes",
+            "Rules",
         ]
     );
     assert_eq!(
@@ -812,6 +829,7 @@ fn query_and_reply_variants_only_append() {
             "LinksListed",
             "LinkSizes",
             "Sizes",
+            "Rules",
         ]
     );
 }

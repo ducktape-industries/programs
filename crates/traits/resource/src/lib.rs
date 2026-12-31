@@ -67,6 +67,9 @@ pub enum Query {
         tails: Vec<Vec<String>>,
         by: AccountNumber,
     } = 5,
+    /// Resources whose rules hold here too: theirs win over this one's own, and none over another of them.
+    #[ask(Reply::KeepsTo(Vec<Resource>))]
+    KeepsTo { kind: String, id: String } = 6,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -79,6 +82,7 @@ pub enum Reply {
     Links(PageRows<Open<Linking>>) = 3,
     TakenIn(Vec<(Address, Resource)>) = 4,
     Removals(Vec<Option<Removal>>) = 5,
+    KeepsTo(Vec<Resource>) = 6,
 }
 
 /// How an account takes a thing away.
@@ -150,6 +154,10 @@ pub trait Resources {
         Ok(Vec::new())
     }
 
+    fn keeps_to(_ctx: &QueryCtx, _kind: &str, _id: &str) -> Result<Vec<Resource>, Error> {
+        Ok(Vec::new())
+    }
+
     /// Whoever fills the ownership role recorded another owner for the thing the program keeps at
     /// `key`. The key says nothing that the role doesn't answer already, so a program that keeps
     /// something by the owner reads it there again, whoever told it. Nothing to do by default.
@@ -205,6 +213,7 @@ pub fn answer<R: Resources>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error
             let removals = tails.iter().map(|tail| R::removal(ctx, tail, by));
             Reply::Removals(removals.collect::<Result<_, _>>()?)
         }
+        Query::KeepsTo { kind, id } => Reply::KeepsTo(R::keeps_to(ctx, &kind, &id)?),
     })
 }
 
@@ -309,6 +318,18 @@ pub fn removals(
         None => Ok(vec![None; named]),
         Some(Reply::Removals(removals)) if removals.len() == named => Ok(removals),
         Some(reply) => Err(other("Removals", &reply)),
+    }
+}
+
+pub fn keeps_to(ctx: &QueryCtx, of: &Resource) -> Result<Vec<Resource>, Error> {
+    let query = Query::KeepsTo {
+        kind: of.kind.clone(),
+        id: of.id.clone(),
+    };
+    match asked_of::<Op>(ctx, of.program.clone(), &query)? {
+        None => Ok(Vec::new()),
+        Some(Reply::KeepsTo(others)) => Ok(others),
+        Some(reply) => Err(other("KeepsTo", &reply)),
     }
 }
 

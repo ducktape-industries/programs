@@ -209,6 +209,7 @@ impl Program for Task {
                 crate::kept::link_size(ctx, path)
             })?),
             Query::Sizes { tasks, page } => Reply::Sizes(crate::sizes::sizes(ctx, &tasks, &page)?),
+            Query::Rules => Reply::Rules(Open::from(crate::kept_to::rules(ctx)?)),
         };
         crate::kept::reply_shown(ctx, reply)
     }
@@ -293,6 +294,7 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::WriteBrief { task, brief, over } => write_brief(ctx, task, brief, over),
         Op::SetLinkKind { task, link, kind } => set_link_kind(ctx, task, link, kind),
         Op::SetThreads { on } => set_threads(ctx, on),
+        Op::SetRules { rules, over } => crate::kept_to::set_rules(ctx, rules.as_deref(), &over),
         Op::Hand { task, .. } => Err(wrong_state(format!(
             "a task says who does it and not in which of their conversations: whoever runs the agent binds the conversation to task {task} first (harness bind), then assign sets its owner, who goes on with it there"
         ))),

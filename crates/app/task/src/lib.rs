@@ -13,6 +13,7 @@ mod heard;
 mod kept;
 mod kept_for_others;
 mod kept_open;
+mod kept_to;
 mod nows;
 mod panels;
 mod program;
@@ -87,6 +88,16 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::SetThreads { on: false } => (
             "Turn threads off in task conversations".to_owned(),
+            Vec::new(),
+        ),
+        Op::SetRules {
+            rules: Some(rules), ..
+        } => (
+            "Write what every task asks of whoever does it".to_owned(),
+            vec![field("rules", Value::text(rules.clone()))],
+        ),
+        Op::SetRules { rules: None, .. } => (
+            "Go back to what task itself asks of whoever does one".to_owned(),
             Vec::new(),
         ),
         Op::Hand {

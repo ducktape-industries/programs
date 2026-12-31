@@ -1414,7 +1414,7 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
         .get(ctx, &(id, thread.last_input))?
         .is_some_and(|frame| frame.body.heard_input() || matches!(frame.body, Body::Notice { .. }));
     let new_turn = idle && new_input && crate::gather::no_call_runs(ctx, &thread)?;
-    let mut unread = copies::before_asking(ctx, &agent, new_turn)?;
+    let (mut unread, bound) = copies::before_asking(ctx, &thread, &agent, new_turn)?;
     unread.retain(|one| !tried.files.contains(one));
     if !unread.is_empty() {
         let taking = pictures::looking(ctx, id)?;
@@ -1425,6 +1425,7 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
         crate::public_activity::clear_tools(ctx, id)?;
         whole_turns::told_afresh(ctx, &thread, &agent)?;
         crate::network_context::tell(ctx, &mut thread, &agent)?;
+        bound.tell(ctx, &mut thread)?;
     }
     let summary_before = thread.summary;
     let planned = plan(ctx, &mut thread, &agent, tried)?;
@@ -1954,7 +1955,7 @@ pub(crate) fn goes_on_from(
     through: u64,
     tokens: u64,
 ) -> Result<(), Error> {
-    crate::room_rules::forget(ctx, thread.id)?;
+    crate::room_rules::forget_through(ctx, thread.id, through)?;
     crate::network_context::forget(ctx, thread.id);
     thread.summary = Some(thread.frames);
     thread.context = Context::Measured(tokens);

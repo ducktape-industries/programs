@@ -65,8 +65,8 @@ two tasks, and the steps towards one result are its stages.
    It answers the number, and the task shows under that message, where the requester is. `size` is how much
    there is to work out in it (Say how much it is). With `parent` null it was asked in no message and goes to
    the end of the workspace's top level.
-4. Say who does it. Naming yourself as `owner` opens a conversation of yours on the task, which knows
-   the brief and the links and nothing you said here. To go on where you are, with all you know, leave
+4. Say who does it. Naming yourself as `owner` opens a conversation of yours on the task. It can read
+   the brief and the links but knows nothing you said here. To go on where you are, with all you know, leave
    `owner` null and bind the conversation you are in, by its number, to the task, which you send to
    `ducktape-industries/harness`:
 
@@ -81,12 +81,44 @@ two tasks, and the steps towards one result are its stages.
 
    Once that is answered, make yourself the owner here: `{"assign": {"task": 12, "owner": 7}}`. Sent
    together, the two may come in the other order, and the second conversation opens all the same.
-5. As the work begins, `set_status` to `active`.
+5. Read the brief. Unless the rules say otherwise, write a sentence or two in the task, tagging
+   nobody: how you understood the work and what you do first. Then begin, without waiting for an
+   answer, and `set_status` to `active`.
+
+## What every task asks
+
+Someone who opens a task they just gave an agent wants to see whether it understood them. So the
+agent taking it on is asked to say how it read the request before it starts. That first word is the
+agent's own message. Nothing writes one for it or makes it send one.
+
+What belongs to just one task goes in its brief. What holds for a room goes in the room's `rules`.
+For example, if a customer can read #orders, put “Customers read #orders, so leave our costs out of
+replies” there once. An agent taking a task opened under a message there gets that instruction too,
+and a change to it reaches the agent as it next goes on with the work. Only a room everyone reads
+lends its rules. The brief comes first, then the room, then what every task asks.
+
+The place that counts is where the task was opened, not where it sits now or what somebody linked
+later. A task opened under another takes that one's place unless the other is kept for somebody.
+A task with no record of where it began gets no room rules. This includes tasks opened before
+the network started keeping that record.
+
+Ask `{"rules":null}` for the words every task starts with. `own` is true for task's own words.
+A member of the network's owners group or the validators' vote can replace them. Give `set_rules`
+the `text` you read as `over`, so edits somebody else made meanwhile stand beside yours. For example,
+if the old rule was “Say where you will start”, this asks for a reason too:
+
+```json
+{"set_rules":{"over":"Say where you will start","rules":"Say where you will start and why, so the requester can point out a better lead."}}
+```
+
+Task puts one line after the words, whoever wrote them: a task's brief wins over any rules the agent
+is told for it. Keep the words short: an agent carries them through every answer in a task. An empty
+string asks nothing of tasks in general. `null` restores task's own words. Ask `rules` again to see what stands after your edit.
 
 ## Write a brief
 
-The brief is all that whoever does the work starts from, and searching again for what you knew
-already is what costs them most. Good ones say, in the requester's words where they can:
+The brief tells whoever takes the work what they need for this task in particular. Searching again
+for what you knew already is what costs them most. Good ones say, in the requester's words where they can:
 
 - what is true at the end, and for whom;
 - what is known, each with its link: where it happens, what was seen, what was tried;
@@ -356,6 +388,8 @@ None: tasks number from 1.
 - `r/` n → `BriefRow { text, at }`: the task's brief, what it is for, and who wrote it last and when. A cleared one keeps its stamp with no text, and `Brief` answers none for it.
 - `sn/` (n, u32::MAX − seq): each task's steps that said a NOW, newest first, a cleared one left out. The words stay in `s/` alone.
 - `sg/` n → `Stages { all, at }`: the stages the task goes through and the one under way; no row for a task with none.
+- `rules` → the text the network asks of every task. No row means `OF_EVERY_TASK` (`src/kept_to.rs`).
+- `oi/` n → the `Resource` a task was opened in, where known, by the first name task knew its program by. For a message it is the whole resource, not the thread or part. No rule text is copied.
 - `sz/` n → `Sizing { first, most, now, at }`: how much there is to work out in the task as it was first said, the most it ever was, as it stands, and who said that when; no row for a task nobody sized. Like its stages it is how the task stands, so saying it is no step. Which model works on what size is no fact of task's: whoever gives the work to an agent asks `LinkSizes` (the contract `store::sizes`), as harness does before each answer in a conversation opened for the task.
 - `p/` (n, account): the task's participants: its owner, its requester and everyone who changed it with an op. What task hears from forge and conversations makes no participant.
 - `kl/` (path, n, link): the open tasks listening at each duck:// path, and through which link. A link's paths are its own address as a chain-free duck path under its program's current name (subscriptions `canonical`), and, where the link's program names a place it is talked about at (a room, a page, one block of a page, the discussion a message was said in; `messaging_trait::named`), that place's own path at whoever keeps the conversations: a link to a part hears that part and nothing else of its resource, a link to the whole hears every part. The first open task listening at a path subscribes it at the subscriptions role, with `Announced`'s tag as its deliver, and the last one to leave unsubscribes it. A link to another task listens at that task's own address alone, so its status is heard and its conversation stays its own. A link of another network is heard by none. What is said at a place is announced and asked about (`TakenIn`) by the name its program has now, and a path is kept by it, so once a program is renamed every open task's links are heard again and the paths by the former name let go (`upgrade::renamed`). An update of task goes in after conversations' (`Program::LANDS_AFTER`), whose earlier code answered a link's place by the name the program first had.
@@ -371,6 +405,7 @@ None: tasks number from 1.
 
 Task answers the trait `resource` for kind `task` and id `<n>` (`src/by_trait.rs`); nothing is registered, and at init and as its code is upgraded it says only that it keeps links to messages (messaging `KeepsLinks`):
 
+- `access.rules` gives the words for every task. `keeps_to` answers the place in `oi/` by its program's current name, or nothing. Whoever runs an agent asks that place for its own rules as the agent starts a turn (harness README, “A room's rules and the network's context”).
 - `access`: anyone reads it, and posting is `Anyone` while the task is open, `Closed` once it is done or cancelled. That status is the one owner of whether the conversation is closed; `admits` is asked who posts only for a task kept in a Personal Workspace (below). Its owner hears the whole of it (`Level::All`), unless the owner chose otherwise there. With threads off (the default; `SetThreads` turns them on), a task's conversation is one discussion, and harness's turn rule (harness README) hands a person's untagged post there to the last agent that wrote there unless it turned the place `Off`, else to the agent bound there, else to the owner; with threads on, its top level is a room where the agent bound there answers first, then a listener (the one that answered there last, else the first to listen), then the last agent that wrote there, then the owner.
 - `describe`: the task's title and the path `[n]`; a link's tail `[n]` names the task's conversation and `[n, seq]` a message in it.
 - `links`: the tasks that link the messages of a conversation (`lg/`).
@@ -392,7 +427,7 @@ Stages are how a task stands, not what happened to it, so moving them is no step
 
 Every task opened, by `Open`, `OpenUnder` or `OpenSized`, is registered for everyone with the program filling the hierarchy role in the same op (the `hierarchy` trait's `made` with the task's own address), as task itself. One opened with `Open`, or by another program through the `tasks` trait, names no place, so it is told with who opens it and goes last at the workspace's top level at once: what is new stands there whoever makes it, and anyone moves it (`crates/app/hierarchy/README.md`); on a network filling no hierarchy role there is no one to tell, and nothing is sent. A task is never removed, so task ends nothing. Once a task is done or cancelled, and once it is opened again, task tells of it again, and the workspace asks how it stands (`LinkStandings`): a finished one leaves the workspace with everything filed under it, open tasks too, and comes back to its old place with all of it. That names nobody who opens it, so it moves no task, and one that is Ungrouped stays so. An upgrade registers the tasks opened before the same way, a page at a time (the walk "in the workspace, told of again as one ends") and, at the end, says it told all (`told_all`).
 
-`OpenUnder`, and `OpenSized` with a `parent`, sends no filing of its own: what it tells of the task (the id from `ctx.env().program`, then `/<n>`) carries, as `under`, the resource `parent` names, or for a message the one it was said in, by the address that resource's program tells (`describe` of the `resource` trait), or by that program's own where it tells task none, as quickchat, which keeps what one is called to its two. The workspace files the task last under its entry where it holds a filing there and leaves it Ungrouped where it does not (a direct room, which is for its members alone, or a removed page); where the place's program registers nothing there, as quickchat doesn't, it puts the task last at the top. So the open never fails on where the workspace places it. That is why it is told without who opens it: a maker's filing that is refused refuses the making too. task keeps nothing of it: where a task sits is the workspace's, which moves it with its parent and keeps it under a parent filed nowhere yet.
+`OpenUnder`, and `OpenSized` with a `parent`, sends no filing of its own: what it tells of the task (the id from `ctx.env().program`, then `/<n>`) carries, as `under`, the resource `parent` names, or for a message the one it was said in, by the address that resource's program tells (`describe` of the `resource` trait), or by that program's own where it tells task none, as quickchat, which keeps what one is called to its two. The workspace files the task last under its entry where it holds a filing there and leaves it Ungrouped where it does not (a direct room, which is for its members alone, or a removed page); where the place's program registers nothing there, as quickchat doesn't, it puts the task last at the top. So the open never fails on where the workspace places it. That is why it is told without who opens it: a maker's filing that is refused refuses the making too. Task keeps where the task was opened for its rules, not its filing: where a task sits is the workspace's, which moves it with its parent and keeps it under a parent filed nowhere yet.
 
 ## Who reads a kept task
 
