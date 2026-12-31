@@ -190,7 +190,7 @@ impl List {
     pub(crate) fn count_in(&self, word: Word) -> Option<u64> {
         let count = self.count_of(word)?;
         let apart = match word {
-            Word::Waiting => self.yours.rows().len() as u64,
+            Word::Waiting => self.yours.tasks() as u64,
             _ => 0,
         };
         Some(count.saturating_sub(apart))

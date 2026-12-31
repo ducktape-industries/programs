@@ -1,6 +1,10 @@
 //! What a task waits on, in words a person reads: someone's answer, another task, a place, or nothing,
 //! which reads as stopped. Those waiting on the reader's own answer lead the list, and the one told
 //! shows the pictures it was asked with.
+use std::collections::HashSet;
+
+use conversation::document;
+use messaging_trait::message::Block;
 use view::labels::Labels;
 use view::prelude::*;
 use working_view::asks::{Ask, Asked, AskedHand, Pressed};
@@ -139,7 +143,7 @@ pub(crate) struct Shown {
     pub(crate) pictures: Reread<Vec<Pictured>>,
 }
 
-/// The tasks waiting on the reader's own answer, as the head of the list asks for it.
+/// What tasks wait on the reader for, as the head of the list asks for it.
 #[derive(Default)]
 pub(crate) struct Yours {
     read: Reread<Vec<Question>>,
@@ -171,6 +175,12 @@ impl Yours {
     pub(crate) fn has(&self, task: u32) -> bool {
         self.rows().any(|row| row.id == task)
     }
+
+    /// How many tasks they are of: one that waits for two things of the reader's stands in no other list twice.
+    pub(crate) fn tasks(&self) -> usize {
+        let tasks: HashSet<u32> = self.rows().map(|row| row.id).collect();
+        tasks.len()
+    }
 }
 
 pub(crate) const ASKED: Asked<List> = Asked {
@@ -188,10 +198,11 @@ impl List {
         let Some(account) = self.around.account else {
             return;
         };
+        let chain = self.around.chain.clone().unwrap_or_default();
         cx.reread(
             self,
             |list| &mut list.yours.read,
-            move |_, reading| read_yours(reading.host(), account),
+            move |_, reading| read_yours(reading.host(), chain, account),
             Self::read_yours,
         );
     }
@@ -202,7 +213,20 @@ impl List {
         asked.is_some_and(|(chain, wait)| is_within_the_task(&wait.link, chain, row.id))
     }
 
-    fn ask_of(&self, row: &Row) -> Ask {
+    /// What a card says of it: the question's own words, since NOW moves on while the question stands.
+    fn lines_of(&self, question: &Question) -> (String, String) {
+        let row = &question.row;
+        let words = question.says.iter();
+        let words = words.filter(|block| !matches!(block, Block::Attachment(_)));
+        let names = self.faces.names();
+        let words = words.map(|block| document::one_line(std::slice::from_ref(block), names));
+        ::task_contract::question_lines(words, &row.title)
+            .unwrap_or_else(|| (row.title.clone(), on_one_line(&self.faces, &row.now)))
+    }
+
+    fn ask_of(&self, question: &Question) -> Ask {
+        let row = &question.row;
+        let (title, said) = self.lines_of(question);
         let link = row.wait.as_ref().map(|wait| wait.link.as_str());
         let link = link.unwrap_or_default();
         let place = match self.asks_within_itself(row) {
@@ -210,9 +234,9 @@ impl List {
             false => Place::of(link, &self.labels, &self.around.kinds),
         };
         Ask {
-            id: row.id.to_string(),
-            title: row.title.clone(),
-            said: on_one_line(&self.faces, &row.now),
+            id: format!("{}/{link}", row.id),
+            title,
+            said,
             icon: place.icon,
             place: place.said(),
             opens: (self.around.chain.as_deref()).and_then(|chain| crate::task_link(chain, row.id)),
@@ -221,7 +245,8 @@ impl List {
     }
 
     pub(crate) fn settle_yours(&mut self, cx: &mut Context<Self>) {
-        let asks = self.yours.rows().map(|row| self.ask_of(row));
+        let asks = self.yours.questions().iter();
+        let asks = asks.map(|question| self.ask_of(question));
         self.yours.asks = asks.collect();
         if let Some(questions) = self.yours.read.ready() {
             self.yours.answering.keep_those_of(questions);

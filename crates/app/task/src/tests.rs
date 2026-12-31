@@ -19,6 +19,7 @@ mod cleared;
 mod ends;
 mod kept_open;
 mod kept_to;
+mod one_question;
 mod recommended;
 mod sized;
 mod story;
@@ -184,17 +185,42 @@ pub(crate) fn described(program: &str, asked: &[u8]) -> Result<Vec<u8>, Error> {
 pub(crate) fn talks_answer(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
     use messaging_trait::{Query, Reply};
     if let Some(asked) = Called::opened::<messaging_trait::Op, Query>(asked) {
-        let Query::Message { message_id, .. } = asked else {
-            panic!("task reads a message by its id: {asked:?}");
+        let reply = match asked {
+            Query::Message { message_id, .. } => Reply::Message(notice_once_sent(&message_id)),
+            Query::Messages {
+                at,
+                around: Some(seq),
+                ..
+            } => Reply::Messages(PageResponse {
+                height: 77,
+                items: question_said(at, seq).into_iter().collect(),
+                next: None,
+            }),
+            asked => panic!("task reads a message by its id or its place: {asked:?}"),
         };
-        let message = notice_once_sent(&message_id);
-        return Ok(abi::encode(&Reply::Message(message)));
+        return Ok(abi::encode(&reply));
     }
     if let Ok(conversations::Query::LinkEnds(ask)) = abi::decode(asked) {
         let by_an_act = ending(ask, Some(WaitEnd::AnAct));
         return Ok(abi::encode(&conversations::Reply::LinkEnds(by_an_act)));
     }
     described(TALKS, asked)
+}
+
+/// The words of the questions these tests ask in a task's conversation; what stands elsewhere is not read here.
+fn question_said(at: Address, seq: u64) -> Option<messaging_trait::Message> {
+    let lines: &[&str] = match (at.resource.kind.as_str(), seq) {
+        (TASK, 4) => &["Shall I go ahead as drawn?", "The drawing is up."],
+        (TASK, 5) => &["Shall I go ahead as drawn, and share it?"],
+        _ => return None,
+    };
+    let said = lines.iter().copied().map(messaging_trait::Block::paragraph);
+    Some(messaging_trait::Message {
+        at,
+        seq,
+        blocks: said.collect(),
+        ..messaging_trait::Message::by(::program::Principal::Account(TECH))
+    })
 }
 
 fn ending(ask: LinkEnds, end: Option<WaitEnd>) -> store::ends::Endings {

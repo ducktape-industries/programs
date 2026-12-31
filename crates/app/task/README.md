@@ -247,9 +247,10 @@ you decide, and write into the brief. A good question is whole where it stands, 
 followed: what each choice gives them, which one you would take and why. Then one press answers it.
 
 1. Post the question in the task's conversation, tagging them, since a tag is what rings their phone.
-   The task's `newest_steps` name the message's number, here 4.
-2. Set NOW to the bare question, in one sentence: their list of tasks shows it, over the answers they can
-   press. The choices and your reasons stand in the message alone.
+   Its first line is the question itself: their list says the message's own words, over the answers they
+   can press. The task's `newest_steps` name the message's number, here 4.
+2. Set NOW to what the task waits for and what comes after. It moves on with the work, so the question
+   doesn't stand in it.
 3. Wait on that message, for them:
    `{"await": {"task": 12, "link": "duck://example-0a1b2c3d/@ducktape-industries/task/12/4", "awaited": 3}}`
 4. Say what you would have them answer:
@@ -272,6 +273,21 @@ in the task's conversation is the answer, and it reaches you. They may also clea
 ask you to (`clear`). That is no yes: go on with what can be undone, leave the rest, and don't ask it again. Several things to go ahead with at once are
 `parts` they tick; the answer then lists each, and you do what has ✓ alone. Go on meanwhile with what
 does not hang on it.
+
+**A task asks a person one thing at a time.** Of two questions they answer one and never see that the
+other is open, and two that come of one piece of work almost always make one decision. So `await` and
+`await_also` refuse a second question to somebody who has one open, and `await_instead` puts one in its place:
+
+1. Read the open question again. If they answered it meanwhile, ask only what is left.
+2. Post one message that puts both as one decision: what they would have in the end, what a yes gives and a
+   no leaves, thought through anew and not one question pasted under the other. Say that it takes the
+   first one's place.
+3. `{"await_instead": {"task": 12, "link": "duck://example-0a1b2c3d/@ducktape-industries/task/12/9", "awaited": 3, "instead_of": ["duck://example-0a1b2c3d/@ducktape-industries/task/12/4"]}}`
+   takes the first off their list and puts this one on it in the same act. The task's other waits stay.
+4. `recommend` its answer, with one of `parts` for each thing they may take or leave.
+
+What waits for something they do elsewhere, a review or a request to sign, can't be put into a message, so
+it may stand beside a question, and their list has both. Two different people can be asked at once.
 
 A question already asked in a chat thread can be waited on and recommended the same way, by that
 message's link. What they next write in that thread answers it, and so does what they next write in the
@@ -460,7 +476,7 @@ assignment. This writes no task step. Attribution ignores reports of unchanged r
 task makes three panels for a phone's home screen (`panels.rs`, `Panels { account, rows }`, asked by the notifications
 role alone, which hands them to the account). `agents` is the tasks agents have from it, what is at work first: each
 agent's first task before a second of any, with how many more of its tasks stand the same, and what is done last. `own`
-is what it has to do itself: what waits on its answer first, with who asks and since when, then its other open tasks,
+is what it has to do itself: each thing a task waits on it for first, with who asks and since when, then its other open tasks,
 under how many there are, then its own that wait on someone or something else, which that count leaves out, and what it
 finished last, where there is room. Where an answer is recommended that one press can give (`Answer`), the row carries
 that press; an answer in parts or one nobody can take back is given on the card. Each question carries the press that
@@ -468,9 +484,12 @@ clears it as well (`clears`, a `Clear`). `finished` (`finished.rs`) is what was 
 bar an hour, and is not there on a day nothing was.
 
 `Asks { account, rows }` is what waits on the account's answer and nothing else (attribution's "What waits on you"), the
-newest question first: the task's title, the NOW that asks it whole, who asks and since when, the task itself as its
+newest first: the words of the message that asks (`question_lines`: its first line, and under it the rest, or the task's
+title where that was all), who asks and since when, the task itself as its
 link (at the very message, where the question stands in the task's own conversation), the press an answer
-recommended has and the one that clears it. The sidebar follows it. It is the tasks `AwaitedBy` lists; one whose wait was
+recommended has and the one that clears it. The words are never NOW, which moves on while the question stands; only what
+is asked in no message the account may read, such as a review, says the task's title and NOW. The sidebar follows it. It is
+the tasks `AwaitedBy` lists, a row for each thing they wait on the account for, which `LinkGlances` counts too; what was
 answered or cleared has left it. The role asks both of task by the `notifier` trait, as of every
 program that reports to it, and task says that it is one as its code is upgraded, before it reports anything.
 
@@ -484,6 +503,8 @@ Task hears through the subscriptions role (`crates/app/subscriptions`): each pro
 Recording costs no turn; whom it wakes is decided from the two flags the announcer sets, never from its kind words. A wait (`Await`) ends when an activity settles at the waited link or below it, whoever caused it (a merge the merge line lands names the owner who asked for it, yet the owner's conversation learns of it only so), or when the awaited account acts there. What settles below the link and is over itself (`closed`), as one check of a waited commit is, may be only a part of what is waited for, which the link's own program alone knows: task asks it there and then, by the link_ends contract, goes on waiting while it answers `Comes`, and tells the agent what the whole came to once it answers `Came`. A ref that moved or a file that changed below is not over, and ends the wait. A wait on a message of the task's own conversation, or on the task's own link, is a question asked inside it: it names whose answer it is, stands apart from the task's links, and ends as that account posts anywhere in the conversation, since those keep no threads and a person writes in the field under it. A question a message anywhere else asks ends by that too, since the list of what waits on them opens the task: its words stand there, and so may their answer. A wait at a page, a change or a request names something to be done there, which words in the task do not do, and a hold ends only where it was asked for. A related address never ends a wait, so a check on a change's head does not end a wait on its merge, and forge settles nothing by a review or by a change leaving its merge line, so a wait on a change that names no one lasts until the change is merged or closed, while one that names the reviewer ends at that reviewer's review. So a wait stands only where one of those is still to come, which the linked address's own program alone knows: as a wait is written, task asks the program of each path the link is heard at for what ends a wait there (the link_ends contract, `store::ends`, asked by its name at the tags that program's live code gives it). A settling activity still to come there takes the wait, and an account's act alone takes one that names the account. Anything else would leave the task waiting for good and is refused saying why: it came already, with what it was, so whoever asked learns it at once; nobody is named where only an act ends a wait; the program announces nothing at that address (a check by another program's number, a branch by a path forge does not use); or its code has no LinkEnds query, so it does not say. An activity that asks reaches the owner, through its address or a related one, when the owner did not cause it. A wait that ends on a task whose owner is a person, or that has none, is over at once and tells no one: `Unawaited`, and the task active once no other wait of it stands. Either way an agent owner is given the turn by the step's notice, whose words tag it and say what came and which waits are left; the ended wait records `Unawaited`, and the task turns active once no other wait of it stands. Where the owner is an agent that is not at work (paused or revoked), the wait stays, marked `Unwoken`, with an `Untold { refusal }` step for the person who reads the task. A post nothing waits on gives no one the turn through task, since harness alone decides whom a post gives its turn; one that ends a wait is told as any other end is, because the post's turn goes to whichever conversation of the owner's hears that place, which need not be the one working on the task. The post is still answered by the conversation it gave its turn. `AwaitedBy` lists the tasks that ask an account something, one it answered or cleared among them no more from that act on, and `Waits` answers the waits of the tasks given; the awaited account is told nothing of its own, since only an explicit tag notifies a person.
 
 A wait that names a person either asks them something or only holds the task until they speak. `Await` asks them: the task stands on their list until they answer, and the op says so in its answer, with what to send instead. `Hold` keeps the task still until they speak, for one who said to hold on: it ends as such a wait does, and stands on nobody's list. `Clear` takes a question off its account's list without an answer. The wait ends there and then; an agent owner that did not send it itself is told by the step's notice that this is no yes, that it goes on with what can be undone and leaves the rest undone, and that it does not ask again. That last holds without its goodwill: `Await` and `AwaitAlso` naming that account at that link are refused from then on. A new question is a message of its own, which its account can read as one, so nothing they cleared comes back by itself.
+
+A task has one question open for a person at a time (`waits.rs`, `asks_one_thing`); an agent, which has no list to read them on, may be waited on at several messages. A question is a wait for an account at a message, in the task's own conversation or anywhere else; one at a change, a request or a page asks for an act and is none. `Await` and `AwaitAlso` refuse a second one before they write anything, `Await` too, though it takes the place of every wait: whoever sends it may not have read the question it would drop. `AwaitInstead` names in `instead_of` each question it takes the place of, is refused `stale` where one of them is not open any more, and leaves every other wait. Two that a build before this rule let in stand until one question names both.
 
 ## How a task is announced
 

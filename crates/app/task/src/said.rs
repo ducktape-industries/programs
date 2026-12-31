@@ -1,13 +1,15 @@
 //! The messages a task's links name, kept by the conversation and the thread each was said in, so it
 //! shows the tasks that link its messages though none there writes theirs. They are asked for while
-//! a conversation is being read, so what answers it asks whoever keeps the conversation nothing.
-use ::program::{Error, ExecCtx, QueryCtx};
+//! a conversation is being read, so what answers it asks whoever keeps the conversation nothing. And the
+//! words of the one a task asks somebody something in.
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use abi::open::Open;
+use messaging_trait::Block;
 use resource_trait::{Address, Between, Linking};
 
 use crate::heard::{named_at, own_address};
 use crate::state::{KEEPERS, LINKING, LINKS, MESSAGES_LINKED, NAMES};
-use crate::{PageRequest, PageResponse, PageRows, TaskId};
+use crate::{PageRequest, PageResponse, PageRows, TASK, TaskId};
 
 pub(crate) type Place = (String, u64);
 
@@ -20,6 +22,50 @@ pub(crate) struct Message {
 pub(crate) fn message(ctx: &QueryCtx, link: &str) -> Option<Message> {
     let (at, seq) = named_at(ctx, link).ok()??;
     Some(Message { at, seq: seq? })
+}
+
+/// What a message a task waits at says, a line for each block, as the account it asks reads it: nothing where it
+/// can't be read, and nothing of another task's conversation, whose own readers task alone knows.
+pub(crate) fn words(ctx: &QueryCtx, id: TaskId, link: &str, reader: AccountNumber) -> Vec<String> {
+    let Some(Message { at, seq }) = asked_in(ctx, id, link) else {
+        return Vec::new();
+    };
+    let resource = &at.resource;
+    if resource.kind == TASK
+        && resource.id != id.to_string()
+        && ctx
+            .same_program(&resource.program, &ctx.env().program)
+            .unwrap_or(true)
+    {
+        return Vec::new();
+    }
+    let reader = ctx.reads_for().is_none().then_some(reader);
+    let one = PageRequest::first(1);
+    let Ok(read) = messaging_trait::messages(ctx, at, Some(seq), reader, one) else {
+        return Vec::new();
+    };
+    let said = read.items.into_iter();
+    let said = said.filter(|message| message.seq == seq && !message.deleted);
+    let blocks: Vec<Block> = said.flat_map(|message| message.blocks).collect();
+    let named = messaging_trait::naming_mentions(ctx, &blocks).unwrap_or(blocks);
+    let spoken = named
+        .iter()
+        .filter(|block| !matches!(block, Block::Attachment(_)));
+    let line = |block: &Block| messaging_trait::plain_text(std::slice::from_ref(block));
+    spoken.map(line).collect()
+}
+
+pub(crate) fn asked_in(ctx: &QueryCtx, id: TaskId, link: &str) -> Option<Message> {
+    let own = crate::discussed::resource(id);
+    let parsed = ducklink::Link::parse(link).ok()?;
+    if ctx.same_program(&parsed.program, &ctx.env().program).ok()? {
+        let named = crate::discussed::link(&parsed.tail).filter(|named| named.id == own.id)?;
+        return Some(Message {
+            at: Address::of(own),
+            seq: named.seq?,
+        });
+    }
+    message(ctx, link)
 }
 
 impl Message {

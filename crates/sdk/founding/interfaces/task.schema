@@ -1708,6 +1708,11 @@
               "Op__SetRules"
             ],
             [
+              39,
+              "AwaitInstead",
+              "Op__AwaitInstead"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1814,6 +1819,33 @@
               [
                 "awaited",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AwaitInstead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "link",
+                "String"
+              ],
+              [
+                "awaited",
+                "u64"
+              ],
+              [
+                "instead_of",
+                "Vec<String>"
               ]
             ]
           }
@@ -7091,6 +7123,10 @@
               [
                 "OpenSized",
                 "u32"
+              ],
+              [
+                "AwaitInstead",
+                "Option<String>"
               ]
             ]
           }

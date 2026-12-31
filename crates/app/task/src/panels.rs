@@ -4,7 +4,7 @@
 //! a page of each and no more. And the questions that wait on its answer alone, whole, for a reader that
 //! follows those all day.
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx};
 use abi::open::{Later, Open};
@@ -156,7 +156,7 @@ pub(crate) fn asks(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<PanelRow>, Error
     Ok(rows)
 }
 
-/// Of the tasks that await an account, each with the newest question it asks, the newest question first.
+/// What the tasks that await an account wait on it for, the newest first.
 fn asked(
     ctx: &QueryCtx,
     account: AccountNumber,
@@ -164,11 +164,11 @@ fn asked(
 ) -> Result<Vec<(TaskRow, WaitRow)>, Error> {
     let mut asked = Vec::new();
     for (_, id) in awaited {
-        let waits = crate::waits::all(ctx, id)?.into_iter();
-        let newest = waits
-            .filter(|wait| wait.asks() == Some(account))
-            .max_by_key(|wait| wait.at.height);
-        asked.extend(shown(ctx, id, account)?.zip(newest));
+        let Some(task) = shown(ctx, id, account)? else {
+            continue;
+        };
+        let waits = crate::waits::asking(ctx, id, account)?.into_iter();
+        asked.extend(waits.map(|wait| (task.clone(), wait)));
     }
     asked.sort_by_key(|(_, wait)| Reverse(wait.at.height));
     Ok(asked)
@@ -189,12 +189,18 @@ fn asking(
         leaves_it: Unanswered::Cleared,
         op: abi::encode(&clear),
     };
+    let row = row(ctx, task, PanelMark::Due);
+    let words = crate::said::words(ctx, task.id, &wait.link, account);
+    let lines = crate::question_lines(words, &task.title);
+    let (text, line) = lines.unwrap_or((row.text, row.line.0));
     Ok(PanelRow {
         who: Some(wait.at.by),
+        text,
+        line: Later(line),
         at: Later(Some(wait.at.time)),
         press: Later(press(ctx, task.id, wait)?),
         clears: Later(Some(clears)),
-        ..row(ctx, task, PanelMark::Due)
+        ..row
     })
 }
 
@@ -207,31 +213,31 @@ fn asked_at(wait: &WaitRow) -> Option<String> {
 fn own(ctx: &QueryCtx, of: PanelsFor) -> Result<Panel, Error> {
     let awaited = AWAITED.range_of(ctx, &of.account, &FIRST)?;
     let asked = asked(ctx, of.account, awaited.items)?;
-    let asks: BTreeMap<TaskId, WaitRow> = (asked.iter())
-        .map(|(task, wait)| (task.id, wait.clone()))
-        .collect();
-    let mut due: Vec<TaskRow> = asked.into_iter().map(|(task, _)| task).collect();
-    let (open, more_open) = on(ctx, of.account, OWN)?;
-    let more = more_open || awaited.next.is_some();
-    add_new(&mut due, open);
-    let count = counted(due.len(), more);
-    let mut tasks = due;
-    let dues = tasks.len();
-    add_new(&mut tasks, on(ctx, of.account, HELD)?.0);
-    let helds = tasks.len();
-    add_new(&mut tasks, on(ctx, of.account, DONE)?.0);
-    let mut rows = Vec::new();
-    for (place, task) in tasks.iter().take(of.rows.into()).enumerate() {
-        let mark = match place {
-            place if place < dues => PanelMark::Due,
-            place if place < helds => PanelMark::Waits,
-            _ => PanelMark::Done,
-        };
-        rows.push(Open::from(match asks.get(&task.id) {
-            Some(wait) => asking(ctx, task, (wait, of.account))?,
-            None => row(ctx, task, mark),
-        }));
+    let asking_it: BTreeSet<TaskId> = asked.iter().map(|(task, _)| task.id).collect();
+    let mut others = Vec::new();
+    let mut due = asked.len();
+    let mut more = awaited.next.is_some();
+    let shelves = [
+        (OWN, PanelMark::Due),
+        (HELD, PanelMark::Waits),
+        (DONE, PanelMark::Done),
+    ];
+    for (shelf, mark) in shelves {
+        let (mut tasks, goes_on) = on(ctx, of.account, shelf)?;
+        tasks.retain(|task| !asking_it.contains(&task.id));
+        if shelf == OWN {
+            due += tasks.len();
+            more |= goes_on;
+        }
+        others.extend(tasks.into_iter().map(|task| (task, mark)));
     }
+    let count = counted(due, more);
+    let asked = asked.iter();
+    let asked = asked.map(|(task, wait)| asking(ctx, task, (wait, of.account)));
+    let others = others.iter().map(|(task, mark)| Ok(row(ctx, task, *mark)));
+    let rows = asked.chain(others).take(of.rows.into());
+    let rows = rows.map(|row| row.map(Open::from));
+    let rows = rows.collect::<Result<Vec<_>, Error>>()?;
     let (title, titles) = PanelTongue::each(&PACK, || say!(my_tasks));
     Ok(Panel {
         name: "own".into(),
@@ -268,14 +274,6 @@ fn press(ctx: &QueryCtx, task: TaskId, wait: &WaitRow) -> Result<Option<PanelPre
             takes: Vec::new(),
         }),
     }))
-}
-
-fn add_new(tasks: &mut Vec<TaskRow>, more: Vec<TaskRow>) {
-    for task in more {
-        if tasks.iter().all(|had| had.id != task.id) {
-            tasks.push(task);
-        }
-    }
 }
 
 fn on(ctx: &QueryCtx, account: AccountNumber, shelf: u8) -> Result<(Vec<TaskRow>, bool), Error> {

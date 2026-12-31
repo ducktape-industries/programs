@@ -21,6 +21,7 @@ fn ops_that_make(what: &What) -> &'static [&'static str] {
             "link",
             "await",
             "await_also",
+            "await_instead",
             "recommend",
             "open",
             "open_under",
@@ -36,7 +37,7 @@ fn ops_that_make(what: &What) -> &'static [&'static str] {
             "open_sized",
         ],
         What::Kind { .. } => &["set_link_kind"],
-        What::Awaits { .. } => &["await", "await_also", "recommend"],
+        What::Awaits { .. } => &["await", "await_also", "await_instead", "recommend"],
         What::Unawaited(_) => &["set_status", "unlink", "await", "answer"],
         What::Happened { .. } => &[],
     }

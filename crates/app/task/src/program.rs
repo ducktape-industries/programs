@@ -10,9 +10,9 @@ use crate::brief::{brief, set_brief, write_brief};
 use crate::discussed::{access, label, may_post, set_threads};
 use crate::heard::{announced, subscribe};
 use crate::rules::{
-    Opening, assign, await_on, candidates, counts, finished, finished_between, involved,
-    kinded_links, kinded_links_of, link, link_stamps, newest_in_status, newest_steps, note,
-    numbered, open, participants, participants_of, retitle, river, set_link_kind, set_now,
+    Opening, assign, await_instead, await_on, candidates, counts, finished, finished_between,
+    involved, kinded_links, kinded_links_of, link, link_stamps, newest_in_status, newest_steps,
+    note, numbered, open, participants, participants_of, retitle, river, set_link_kind, set_now,
     set_status, steps, task, unfinished, unlink, wait,
 };
 use crate::stages::{reach_named_stage, reach_stage, set_stages, way, write_stages};
@@ -309,6 +309,12 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             link,
             awaited,
         } => await_on(ctx, task, link, awaited, Joins::Beside),
+        Op::AwaitInstead {
+            task,
+            link,
+            awaited,
+            instead_of,
+        } => await_instead(ctx, task, link, awaited, instead_of),
         Op::Hold { task, link, until } => wait(ctx, task, link, Some(until), Joins::Holding),
         Op::Clear {
             task,

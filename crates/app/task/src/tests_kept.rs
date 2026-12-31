@@ -651,6 +651,13 @@ fn a_glance_counts_what_waits_on_whoever_reads_it_and_not_what_is_kept_from_them
             .unwrap();
         assert_eq!(glance(&host, TECH).as_deref(), says, "task {task}");
     }
+    let beside = Op::AwaitAlso {
+        task: 2,
+        link: "duck://net-725bcad1/@ducktape-industries/task/3".into(),
+        awaited: Some(TECH),
+    };
+    send(&host, ORTHORY, beside).unwrap();
+    assert_eq!(glance(&host, TECH).as_deref(), Some("3 wait on you"));
     assert_eq!(glance(&host, ORTHORY), None, "nothing waits on its owner");
 }
 

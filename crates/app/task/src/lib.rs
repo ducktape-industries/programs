@@ -150,6 +150,17 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Make task {task} wait on one more link"),
             vec![field("link", Value::text(link.clone()))],
         ),
+        Op::AwaitInstead {
+            task,
+            link,
+            awaited,
+            ..
+        } => (
+            format!(
+                "Make task {task} ask account {awaited} this in place of what it asks them now"
+            ),
+            vec![field("link", Value::text(link.clone()))],
+        ),
         Op::Hold { task, link, until } => (
             format!("Keep task {task} still until account {until} speaks"),
             vec![field("link", Value::text(link.clone()))],

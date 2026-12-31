@@ -50,12 +50,27 @@ fn waits() -> Vec<(u32, ::task::Wait)> {
     ]
 }
 
+/// What names the card, or the line, of one thing a task waits on the reader for.
+fn named(task: u32, link: &str) -> String {
+    format!("{task}/{link}")
+}
+
 pub(super) fn hosting(answered: Arc<AtomicBool>) -> TestAppContext {
     asking(&[ASKS_EDDY], answered)
 }
 
 fn asking(asks: &'static [u32], answered: Arc<AtomicBool>) -> TestAppContext {
-    asking_by(asks, answered, waits)
+    let asked = move || {
+        let mut held = waits();
+        for (task, wait) in &mut held {
+            let is_theirs = *task == ALSO_EDDY && wait.link == OTHER_TASK;
+            if is_theirs && asks.contains(task) {
+                wait.awaited = Some(EDDY);
+            }
+        }
+        held
+    };
+    asking_by(asks, answered, asked)
 }
 
 fn asking_by(
@@ -203,11 +218,43 @@ fn a_card_tells_its_own_and_pressed_again_answers_it() {
     let cx = asking(&[ASKS_EDDY, ALSO_EDDY], Arc::default());
     let mut cx = sees(cx, Some(EDDY), true);
     has(&cx, &["2 things wait on you", "In a conversation,"]);
-    press(&mut cx, "asks-card-1638");
+    let card = format!("asks-card-{}", named(ALSO_EDDY, OTHER_TASK));
+    press(&mut cx, &card);
     has(&cx, &["On another task,", "5 hours ago"]);
     assert!(cx.host().visited(LinkPlace::Beside).is_empty());
-    press(&mut cx, "asks-card-1638");
+    press(&mut cx, &card);
     assert_eq!(cx.host().visited(LinkPlace::Beside), [OTHER_TASK]);
+}
+
+#[test]
+fn a_question_says_its_own_words_and_what_waits_for_an_act_beside_it_has_a_card_of_its_own() {
+    let asked_in = "duck://example-0a1b2c3d/@ducktape-industries/task/1720/7";
+    let waits = move || {
+        let wait = |link: &str, awaited, hours: u64| ::task::Wait {
+            link: link.into(),
+            awaited: Some(awaited),
+            state: WaitState::Waiting,
+            at: at(21, NOW - hours * HOUR),
+        };
+        vec![
+            (ASKS_EDDY, wait(asked_in, EDDY, 2)),
+            (ASKS_EDDY, wait(CHANGE, KEVIN, 3)),
+            (ASKS_EDDY, wait(OTHER_TASK, EDDY, 4)),
+        ]
+    };
+    for touch in [false, true] {
+        let cx = asking_by(&[ASKS_EDDY], Arc::default(), waits);
+        let mut cx = sees(cx, Some(EDDY), touch);
+        has(&cx, &["2 things wait on you", "4 waiting"]);
+        reads_in_order(&cx, &[ASKED_FOR, "Payment words", "In this task,"]);
+        // The words it turned from stay in the tree to be rolled off, so what is told is read by its name.
+        let told = |cx: &TestAppContext| cx.interactivity("asks-told").aria.label.clone();
+        assert_eq!(told(&cx).as_deref(), Some(ASKED_FOR));
+        let card = format!("asks-card-{}", named(ASKS_EDDY, OTHER_TASK));
+        press(&mut cx, &card);
+        reads_in_order(&cx, &["Payment words", "On another task,"]);
+        assert_eq!(told(&cx).as_deref(), Some("Payment words"));
+    }
 }
 
 fn most_lines_told(cx: &TestAppContext) -> usize {
@@ -261,10 +308,12 @@ fn all_that_waits_on_the_reader_is_laid_out_a_line_each_and_stays_so() {
     let mut restored = host();
     restored.restore::<Tasks>(&snapshot).unwrap();
     seat(&mut restored, Some(EDDY), false);
-    for line in ["asks-1720", "asks-1638"] {
+    let lines = [named(ASKS_EDDY, ROOM), named(ALSO_EDDY, OTHER_TASK)];
+    let lines = lines.map(|named| format!("asks-{named}"));
+    for line in &lines {
         assert!(restored.find(line).is_some(), "{line}");
     }
-    press(&mut restored, "asks-1638");
+    press(&mut restored, &lines[1]);
     assert_eq!(restored.host().visited(LinkPlace::Beside), [OTHER_TASK]);
     press(&mut restored, "asks-lay");
     assert!(restored.find("asks-cards").is_some());

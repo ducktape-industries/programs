@@ -103,7 +103,7 @@ fn an_answer_is_told_until_the_one_asked_answers_and_not_of_the_next_question_th
 fn each_wait_keeps_its_own_answer_and_one_made_for_another_account_drops_it() {
     let (host, id) = asking(MESSAGE);
     recommend(&host, TECH, (id, MESSAGE), Some(answer("Yes"))).unwrap();
-    await_also(&host, id, OWN_MESSAGE, Some(ORTHORY));
+    await_also(&host, id, OWN_MESSAGE, Some(18));
     recommend(&host, TECH, (id, OWN_MESSAGE), Some(answer("No"))).unwrap();
     let both = [(MESSAGE, "Yes"), (OWN_MESSAGE, "No")];
     let both = both.map(|(link, words)| (link.to_owned(), words.to_owned()));
@@ -255,13 +255,14 @@ fn only_the_open_question_of_the_one_who_answers_is_answered_and_in_the_words_th
     recommend(&host, TECH, (id, OWN_MESSAGE), Some(answer("Yes"))).unwrap();
     assert_eq!(give(ORTHORY, OWN_MESSAGE, "No"), code::STALE);
     assert_eq!(give(REVIEWER, OWN_MESSAGE, "Yes"), code::WRONG_STATE);
-    await_also(&host, id, MESSAGE, Some(ORTHORY));
-    recommend(&host, TECH, (id, MESSAGE), Some(answer("Yes"))).unwrap();
-    assert_eq!(give(ORTHORY, MESSAGE, "Yes"), code::INVALID_INPUT);
     host.take_emitted();
     announce(&host, posted(resource(id), Some(5), ORTHORY)).unwrap();
     assert_eq!(give(ORTHORY, OWN_MESSAGE, "Yes"), code::WRONG_STATE);
     assert!(posts(&host).is_empty());
+    let (host, id) = asking(MESSAGE);
+    recommend(&host, TECH, (id, MESSAGE), Some(answer("Yes"))).unwrap();
+    let elsewhere = send(&host, ORTHORY, answers(id, MESSAGE, answer("Yes"), &[]));
+    assert_eq!(elsewhere.unwrap_err().code, code::INVALID_INPUT);
 }
 
 #[test]
@@ -303,10 +304,9 @@ pub(super) fn waiting_on(host: &MockHost, account: u64) -> Vec<notifier_trait::P
 #[test]
 fn what_waits_on_an_account_is_each_question_whole_and_only_until_it_answered() {
     let (host, id) = asking(OWN_MESSAGE);
-    let now = "The drawing is up. Shall I go ahead with it as drawn?";
     let says = Op::SetNow {
         task: id,
-        now: now.into(),
+        now: "Drawing the phone's screen meanwhile".into(),
     };
     send(&host, TECH, says).unwrap();
     recommend(&host, TECH, (id, OWN_MESSAGE), Some(answer("Yes"))).unwrap();
@@ -315,8 +315,9 @@ fn what_waits_on_an_account_is_each_question_whole_and_only_until_it_answered() 
     let [asked] = waiting.as_slice() else {
         panic!("a task of its own asks it nothing: {waiting:?}");
     };
-    assert_eq!((asked.who, asked.line.0.as_str()), (Some(TECH), now));
-    assert_eq!(asked.text, task(&host, id).title);
+    assert_eq!(asked.who, Some(TECH));
+    assert_eq!(asked.text, "Shall I go ahead as drawn?");
+    assert_eq!(asked.line.0, "The drawing is up.", "and not NOW");
     let link = "@ducktape-industries/task/1104/4";
     assert_eq!(asked.link.as_deref(), Some(link), "where it is answered");
     let press = asked.press.0.as_ref().unwrap();

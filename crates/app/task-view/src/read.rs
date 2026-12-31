@@ -147,10 +147,12 @@ async fn with_waits(
     Ok(tasks.into_iter().map(whole).collect())
 }
 
-/// A task that waits on the reader's own answer, and the answer recommended to them.
+/// One thing a task waits on the reader for: its row with that wait, what the message that asks says, empty where
+/// it is asked in none or can't be read, and the answer recommended to them.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Question {
     pub(crate) row: Row,
+    pub(crate) says: Vec<Block>,
     pub(crate) recommended: Option<Recommended>,
 }
 
@@ -171,18 +173,39 @@ async fn every_answer(host: &Host, tasks: Vec<u32>) -> Result<Answers, Error> {
     Ok(told.collect())
 }
 
-pub(crate) async fn read_yours(host: Host, account: u64) -> Result<Vec<Question>, Error> {
+pub(crate) async fn read_yours(
+    host: Host,
+    chain: String,
+    account: u64,
+) -> Result<Vec<Question>, Error> {
     let every = host.query_all(|page| ::task_contract::ask::AwaitedBy { account, page });
-    let mut yours = with_waits(&host, every.await?, Some(account)).await?;
-    yours.sort_by_key(|row| Reverse(row.id));
-    let tasks = yours.iter().map(|row| row.id).collect();
-    let mut answers = every_answer(&host, tasks).await?;
-    let question = |row: Row| {
-        let wait = row.wait.as_ref();
-        let recommended = wait.and_then(|wait| answers.remove(&(row.id, wait.link.clone())));
-        Question { row, recommended }
-    };
-    Ok(yours.into_iter().map(question).collect())
+    let tasks = every.await?;
+    let ids = tasks.iter().map(|task| task.id).collect();
+    let read = futures::future::try_join(every_wait(&host, &tasks), every_answer(&host, ids));
+    let (mut waits, mut answers) = read.await?;
+    waits.retain(|(_, wait)| wait.asks(Some(account)) && !wait.unwoken);
+    waits.sort_by_key(|(task, _)| Reverse(*task));
+    let tasks: HashMap<_, _> = tasks.into_iter().map(|task| (task.id, task)).collect();
+    let asked = waits.into_iter().filter_map(|(id, wait)| {
+        let recommended = answers.remove(&(id, wait.link.clone()));
+        let task = tasks.get(&id)?.clone();
+        Some((task, wait, recommended))
+    });
+    let (host, chain) = (&host, chain.as_str());
+    let questions = asked.map(|(task, wait, recommended)| async move {
+        Question {
+            says: says_at(host, chain, &wait.link).await,
+            row: row(task, Some(wait)),
+            recommended,
+        }
+    });
+    Ok(futures::future::join_all(questions).await)
+}
+
+async fn says_at(host: &Host, chain: &str, link: &str) -> Vec<Block> {
+    let said = message_at(host, chain, link).await.ok().flatten();
+    said.filter(|message| !message.deleted)
+        .map_or_else(Vec::new, |message| message.blocks)
 }
 
 /// A picture a question came with.

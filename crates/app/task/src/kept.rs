@@ -199,6 +199,7 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::Hand { task, .. }
         | Op::Await { task, .. }
         | Op::AwaitAlso { task, .. }
+        | Op::AwaitInstead { task, .. }
         | Op::Recommend { task, .. }
         | Op::Answer { task, .. }
         | Op::KeepOpen { task, .. }

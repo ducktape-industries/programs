@@ -94,6 +94,15 @@ pub(crate) fn await_also() -> Op {
     }
 }
 
+pub(crate) fn await_instead() -> Op {
+    Op::AwaitInstead {
+        task: 42,
+        link: "duck://example-0a1b2c3d/@ducktape-industries/task/42/9".into(),
+        awaited: 3,
+        instead_of: vec!["duck://example-0a1b2c3d/@ducktape-industries/task/42/4".into()],
+    }
+}
+
 pub(crate) fn recommend() -> Op {
     let part = |name: &str, can_be_undone| AnswerPart {
         name: name.into(),

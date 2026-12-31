@@ -135,13 +135,7 @@ fn one_press_answers_where_it_was_asked_in_the_words_on_the_button() {
         let mut cx = sees(plain(YES), touch);
         reads_in_order(
             &cx,
-            &[
-                "Payment words",
-                "Shall they go in?",
-                "Answer",
-                "2 hours ago",
-                YES,
-            ],
+            &[ASKED_FOR, "Payment words", "Answer", "2 hours ago", YES],
         );
         press(&mut cx, "asks-recommended");
         let room = messaging_trait::Resource::new("ducktape-industries/chat", "room", "room-1");

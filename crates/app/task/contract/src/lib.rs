@@ -148,6 +148,23 @@ pub struct TaskRow {
     pub steps: u32,
 }
 
+/// What a list says of a question: the first of its words, and under them the rest, or its task's title where
+/// that was all. None where nothing it says can be read.
+pub fn question_lines(
+    words: impl IntoIterator<Item = String>,
+    title: &str,
+) -> Option<(String, String)> {
+    let mut words = words.into_iter().filter(|line| !line.trim().is_empty());
+    let first = words.next()?;
+    let rest = words.collect::<Vec<_>>().join(" ");
+    let under = if rest.is_empty() {
+        title.to_owned()
+    } else {
+        rest
+    };
+    Some((first, under))
+}
+
 /// What has to be over before a task is finished, and who said so when.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct KeptOpen {
@@ -333,7 +350,7 @@ pub enum Op {
     } = 19,
     #[tool_op(ends = at_once, description = "Only the program filling the hierarchy role sends it: a task went into a Personal Workspace, or came out of one.", example = crate::examples::kept)]
     Kept { rest: String } = 21,
-    #[tool_op(ends = at_once, description = "Make a task wait on a link, in place of all it waited on (await_also adds one), linking it first. The task becomes waiting; as the wait ends its owner is told, an agent in its conversation on the task, and once nothing is left to wait for the task is active again by itself. So send it, set NOW and end your turn. A wait ends when what one waits for at that link came, whoever brought it: a change merged or closed, a check or a run over, a task done or cancelled, a request in approvals settled, a branch or a file moved. awaited, when given, is the account whose own act there ends it too: a reply, a review, which ends no wait that does not name the reviewer. To ask a person something, wait on the message that asks, with them as awaited (guide: Ask a person to decide): it stands on their list of what waits on them until they answer, there or in the task's own conversation, or clear it. Where they only told you to hold on, nothing is asked of them, so send hold instead. Refused for a finished task, another network's address, and a wait nothing would end, saying which: it came already (go on from what the refusal says came), only somebody's act ends one there and awaited names nobody, nothing is announced at that address (guide: Wait for something, for the links), or awaited cleared that very question before, and a new one goes in a message of its own. Moving the task out of waiting, or unlinking the link, drops the wait. Where the owner is an agent that is not at work, the wait stays, marked unwoken, for a person to see. A step. Answers, where awaited is a person, that they are asked now, else null. Any account.", returns = Option<String>, example = crate::examples::await_on)]
+    #[tool_op(ends = at_once, description = "Make a task wait on a link, in place of all it waited on (await_also adds one), linking it first. The task becomes waiting; as the wait ends its owner is told, an agent in its conversation on the task, and once nothing is left to wait for the task is active again by itself. So send it, set NOW and end your turn. A wait ends when what one waits for at that link came, whoever brought it: a change merged or closed, a check or a run over, a task done or cancelled, a request in approvals settled, a branch or a file moved. awaited, when given, is the account whose own act there ends it too: a reply, a review, which ends no wait that does not name the reviewer. To ask a person something, wait on the message that asks, with them as awaited (guide: Ask a person to decide): it stands on their list of what waits on them until they answer, there or in the task's own conversation, or clear it. Where they only told you to hold on, nothing is asked of them, so send hold instead. Refused for a finished task, another network's address, and a wait nothing would end, saying which: it came already (go on from what the refusal says came), only somebody's act ends one there and awaited names nobody, nothing is announced at that address (guide: Wait for something, for the links), awaited cleared that very question before, and a new one goes in a message of its own, or the task asks awaited something in another message already: it asks a person one thing at a time, so put both into one (await_instead). Moving the task out of waiting, or unlinking the link, drops the wait. Where the owner is an agent that is not at work, the wait stays, marked unwoken, for a person to see. A step. Answers, where awaited is a person, that they are asked now, else null. Any account.", returns = Option<String>, example = crate::examples::await_on)]
     Await {
         task: TaskId,
         link: String,
@@ -376,7 +393,7 @@ pub enum Op {
         at: u32,
         name: Option<String>,
     },
-    #[tool_op(ends = at_once, description = "Make a task wait on one more link beside those it waits on, as await does: each wait ends by itself, its owner told each time what is left, and the task is active again once the last is over. On a link it waits on already, this takes that wait's place. The first is the one a list of tasks shows. Answers as await does. Any account.", returns = Option<String>, example = crate::examples::await_also)]
+    #[tool_op(ends = at_once, description = "Make a task wait on one more link beside those it waits on, as await does: each wait ends by itself, its owner told each time what is left, and the task is active again once the last is over. On a link it waits on already, this takes that wait's place. The first is the one a list of tasks shows. Refused where await is, for a second question to the same person too (await_instead). Answers as await does. Any account.", returns = Option<String>, example = crate::examples::await_also)]
     AwaitAlso {
         task: TaskId,
         link: String,
@@ -426,6 +443,13 @@ pub enum Op {
     SetSize { task: TaskId, size: Size },
     #[tool_op(ends = at_once, description = "Write what every task asks of whoever does it, which an agent is told as it starts on one and again as it changes (guide: What every task asks). It begins with a word in the task before the work, in task's own words until you write others. rules is the text; empty asks nothing, and null goes back to task's own words. Each agent pays for it at every answer in every task, so it stays short and says what each line is for. over is the text you wrote it over, as rules answered it: what somebody else changed since stands beside yours. What only one task asks goes in its brief, which task says wins over these words and over the room's, and what the tasks of one room ask goes in that room's rules. No step; unchanged writes nothing. A member of the network's owners group or the validators' vote.", example = crate::examples::set_rules)]
     SetRules { rules: Option<String>, over: String },
+    #[tool_op(ends = at_once, description = "Ask a person one question in place of the one a task has open for them, when you need something more from them before they answered. A task asks a person one thing at a time, and await and await_also refuse a second question. So read the open one again, post one message that puts both as a single decision, thought through anew and not one pasted under the other, and send this at once: link is that message, awaited the person, instead_of the link of every question it takes the place of, as waits answers them. They leave the person's list in the same act as this one goes on it, and every other wait stays. Then recommend its answer, with a part for each thing they may take or leave. Refused unless link names a message the task does not already wait on and instead_of names at least one open question. Refused stale where one named in instead_of is not open any more: they answered or cleared it, so read what they said and ask only what is left; and refused where await is. A step. Answers as await does. Any account.", returns = Option<String>, example = crate::examples::await_instead)]
+    AwaitInstead {
+        task: TaskId,
+        link: String,
+        awaited: AccountNumber,
+        instead_of: Vec<String>,
+    },
 }
 
 #[derive(
@@ -530,7 +554,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
-    #[tool_query(description = "The tasks that ask an account something it has yet to give, an answer or a review, by number, a page at a time: what is waiting for them. A task only kept still until they speak is not among them (holds).", example = crate::examples::awaited_by)]
+    #[tool_query(description = "The tasks that ask an account something it has yet to give, an answer or a review, by number, a page at a time: what is waiting for them, each task once (waits says what). A task only kept still until they speak is not among them (holds).", example = crate::examples::awaited_by)]
     AwaitedBy {
         account: AccountNumber,
         page: PageRequest,
@@ -575,7 +599,7 @@ pub enum Query {
     #[tool_query(description = "Every NOW the task a link [n] names ever had, newest first, a page at a time, each with who wrote it, when and its step's number: its story in plain words. Nothing for a task that does not exist.", example = crate::examples::link_said)]
     LinkSaid(::store::said::LinkSaid),
     #[ask(Reply::LinkGlances(::store::glance::Glances))]
-    #[tool_query(description = "For a list that shows a few words beside each program: with an empty path, how many tasks wait on the reader; null for every other path and when none does. awaited_by lists them.", example = crate::examples::link_glances)]
+    #[tool_query(description = "For a list that shows a few words beside each program: with an empty path, how many things tasks wait on the reader for; null for every other path and when none does. awaited_by lists the tasks.", example = crate::examples::link_glances)]
     LinkGlances(::store::glance::LinkGlances),
     #[ask(Reply::FinishedAt(PageResponse<(TaskId, Status, u64)>))]
     #[tool_query(description = "Every task that was done or cancelled at or after from and before until, in milliseconds, whoever's: its number, which of the two, and when, the last first, a page at a time. numbered reads them.", example = crate::examples::finished_between)]
@@ -600,7 +624,7 @@ pub enum Query {
     #[tool_query(description = "For a search over every program: the tasks whose number and title hold every word of a text, the last maybe only begun, each as its link, its number and title, and its status; then those whose NOW holds it, each as what NOW says from the word found on. search answers the tasks themselves. A page may hold few or none and still have next.", example = crate::examples::links_found)]
     LinksFound(::store::found::LinksFound),
     #[ask(Reply::Asks(Vec<Open<notifier_trait::PanelRow>>))]
-    #[tool_query(description = "For the notifications role alone, which hands it to the account it is for: the questions tasks wait on the account to answer, the newest first, with who asks, the answer one press gives and the press that clears it. awaited_by lists the same tasks for anyone.", example = crate::examples::asks)]
+    #[tool_query(description = "For the notifications role alone, which hands it to the account it is for: what tasks wait on the account for, the newest first: the words of the question itself, or the title and NOW of a task that waits for something else of theirs, with who asks, the answer one press gives and the press that clears it. awaited_by lists the same tasks for anyone.", example = crate::examples::asks)]
     Asks(notifier_trait::PanelsFor),
     #[ask(Reply::KeptOpen(PageResponse<(TaskId, Open<KeptOpen>)>))]
     #[tool_query(description = "What keeps the tasks given from being finished, in their order, a page of tasks at a time: the link that has to be over first, and who said so when. A task somebody may finish now is left out.", example = crate::examples::kept_open)]
@@ -726,6 +750,7 @@ fn op_variants_only_append() {
             "OpenSized",
             "SetSize",
             "SetRules",
+            "AwaitInstead",
         ]
     );
 }
