@@ -151,8 +151,9 @@ change several times a day, and one press is for one of the two:
 - an update from outside that a running own app needs cannot be undone under it, as for any other app.
 
 **Whoever holds the name changes it alone** (`alone.rs`), as programs lets them: the press sends the change as the
-reader, and it lands `NOTICE` blocks on, until when it can be taken back. Whoever does not hold it gets the same
-presses, and each of them asks for approval. So does the holder where the update carries more than the code (something
+reader, and it lands `NOTICE` blocks on, until when it can be taken back. Where the version needs what an update
+still on its way brings, the change names that app (`Step::after`) and programs lands it behind that one. Whoever
+does not hold it gets the same presses, and each of them asks for approval. So does the holder where the update carries more than the code (something
 the code newly does on a node), where the app is one that programs lets only the vote change, and for taking off
 an app that fills a role or hears of every op, which programs lets no account do.
 

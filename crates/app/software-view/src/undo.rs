@@ -158,7 +158,7 @@ async fn relies_on_the_newer(
     let calls = codes.section(caller, CALLS_SECTION).await;
     let calls = judge::calls(calls, say!(code_that_runs)).unwrap_or_default();
     calls.iter().any(|call| {
-        let callee = judge::callee(&call.callee, |role| pack.filled_by(role, set));
+        let callee = pack.callee(&call.callee, set);
         let calls_it = callee.is_ok_and(|callee| callee == versions.app);
         if !calls_it {
             return false;

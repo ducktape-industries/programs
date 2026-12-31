@@ -179,6 +179,10 @@
     "code before",
     "이전 코드"
   ],
+  "code_could_not_be_checked": [
+    "Its code could not be checked.",
+    "코드를 확인할 수 없습니다."
+  ],
   "code_it_replaces": [
     "the code it replaces",
     "바뀌기 전 코드"
@@ -383,6 +387,10 @@
     "It calls {id}, which this network runs as {here}. It waits until both names are the same.",
     "{id, particle, 을/를} 호출하지만 이 네트워크에서는 {here, particle, 으로/로} 실행 중입니다. 두 이름이 일치할 때까지 대기합니다."
   ],
+  "it_cannot_read_all_that": [
+    "It cannot read all that the version running here wrote.",
+    "현재 버전이 저장한 내용 가운데 새 버전이 읽지 못하는 것이 있습니다."
+  ],
   "it_changed_how_title_keeps": [
     "it changed how {title} keeps its records, and the version before it cannot read them",
     "{title, particle, 이/가} 기록을 저장하는 방식이 달라져 이전 버전에서는 기록을 읽을 수 없습니다"
@@ -454,6 +462,14 @@
   "it_took_on_roles": [
     "{count, plural, one {it took on the {roles} role, which the version before it does not fill} other {it took on the {roles} roles, which the version before it does not fill}}",
     "이전 버전에서 지원하지 않는 {roles} 역할을 새로 맡았습니다"
+  ],
+  "it_was_made_for_another": [
+    "It was made for another {title} than the one that runs here.",
+    "이 네트워크에서 실행 중인 것과 다른 {title}에 맞춰 만들어졌습니다."
+  ],
+  "it_was_made_for_older": [
+    "It was made for an older {title} than the one that runs here, so it waits for a newer version of its own.",
+    "이 네트워크에서 실행 중인 {title}보다 이전 버전에 맞춰 만들어져 있어, 이 앱의 새 버전이 필요합니다."
   ],
   "it_was_not_added": [
     "It was not added.",
@@ -549,7 +565,7 @@
   ],
   "made_by": [
     "Made by",
-    "만든 이"
+    "변경한 사람"
   ],
   "made_here": [
     "Made here",
@@ -646,6 +662,10 @@
   "new_versions": [
     "New versions",
     "새 버전"
+  ],
+  "newer_title_that_comes_too": [
+    "The newer {title} that comes too goes in first.",
+    "함께 온 {title}의 새 버전이 먼저 적용되어야 합니다."
   ],
   "newer_version_shows_up_here": [
     "A newer version shows up here once there is one. Until then you can ask to try this one again.",
@@ -823,6 +843,10 @@
     "{program} goes on filling the {role} role.",
     "{program, particle, 이/가} 계속 {role} 역할을 맡습니다."
   ],
+  "program_that_fills_role_has": [
+    "A program that fills the role {role} has to run here first.",
+    "{role} 역할을 맡는 앱을 먼저 추가해야 합니다."
+  ],
   "reading": [
     "Reading",
     "불러오는 중"
@@ -853,11 +877,11 @@
   ],
   "removed": [
     "Removed",
-    "제거합니다"
+    "삭제합니다"
   ],
   "removing": [
     "Removing",
-    "제거 중"
+    "삭제 중"
   ],
   "renamed_to_to": [
     "Renamed to {to}",
@@ -1187,9 +1211,17 @@
     "{title} could not be checked: {why}",
     "{title, particle, 을/를} 확인할 수 없었습니다: {why}"
   ],
+  "title_does_now_what_version": [
+    "{title} does now what the version that runs here still does itself, so it has to run here first.",
+    "현재 버전이 직접 하던 일을 새 버전부터는 {title, particle, 이/가} 맡으므로, {title, particle, 을/를} 먼저 추가해야 합니다."
+  ],
   "title_has_to_be_updated": [
     "{title} has to be updated first.",
     "{title, particle, 을/를} 먼저 업데이트해야 합니다."
+  ],
+  "title_has_to_run_here": [
+    "{title} has to run here first.",
+    "{title, particle, 을/를} 먼저 추가해야 합니다."
   ],
   "title_is_added_only_when": [
     "{title} is added only when a network is founded: a new name has to name its owner.",

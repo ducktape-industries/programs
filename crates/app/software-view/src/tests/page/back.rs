@@ -78,7 +78,7 @@ fn a_change_that_brings_no_code_offered_here_says_what_it_does_and_who_made_it()
             ..Network::default()
         });
         press(&mut cx, "app-files");
-        reads(&cx, &["Changing", "Removed around 3:41 PM", "Made by"]);
+        reads(&cx, &["Removing", "Removed around 3:41 PM", "Made by"]);
         cx
     };
     let mut cx = removed(7);

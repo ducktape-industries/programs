@@ -167,9 +167,7 @@ fn new_version(on: On, chosen: &Chosen, may_alone: bool, cx: &mut Context<Softwa
         .children(comes_from(on, app));
     let beside = Some(leaves(on, cx));
     if let Some(why) = on.view.unfit(app) {
-        return new
-            .child(update::stays_behind(on, app, why, cx))
-            .children(beside);
+        return new.child(update::stays_behind(on, app, why, beside, cx));
     }
     let checked = detail::checked(on, app);
     let asks = checked.and_then(|checked| pack.asks_with(checked));

@@ -277,6 +277,7 @@ fn a_change_to_come_that_brings_no_code_is_told_and_taken_back_too() {
         at,
         by: Some(5),
         does: "Goes".into(),
+        leaves: true,
     }];
     pack.makers = [(5, "Mina".to_owned())].into();
     let coming = Coming {
@@ -284,6 +285,7 @@ fn a_change_to_come_that_brings_no_code_is_told_and_taken_back_too() {
         at,
         by: Some(5),
         does: Some("Goes"),
+        leaves: true,
     };
     assert_eq!(pack.coming("identity"), Some(coming));
     assert_eq!(pack.made_by(coming), "Mina");

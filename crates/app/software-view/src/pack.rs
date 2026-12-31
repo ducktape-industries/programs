@@ -8,7 +8,7 @@ use abi::version::Version;
 use computers_view::Row;
 use futures::future::{join_all, try_join_all};
 use program::schema::judge::{self, NoWayBack, Reason, Unmet};
-use program::schema::{CALLS_SECTION, SECTION};
+use program::schema::{CALLS_SECTION, Callee, SECTION};
 use program::{answers, asks, requires, since};
 use programs_role::{Came, Change, Course, Op, PageRequest, Step, Which};
 use schedule_view::{InForce, Offered, Reader, Whose};
@@ -68,6 +68,8 @@ pub struct Otherwise {
     pub at: u64,
     pub by: Option<u64>,
     pub does: String,
+    #[serde(default)]
+    pub leaves: bool,
 }
 
 /// A change to come, as whoever would take it back names it. `does` is said where it brings no code.
@@ -77,6 +79,7 @@ pub struct Coming<'a> {
     pub at: u64,
     pub by: Option<u64>,
     pub does: Option<&'a str>,
+    pub leaves: bool,
 }
 
 /// An open vote, by the codes it would put under names here, the names it would take off and the changes
@@ -576,12 +579,14 @@ impl Pack {
             at: landing.at,
             by: landing.by,
             does: None,
+            leaves: false,
         });
         let otherwise = self.otherwise.iter().map(|other| Coming {
             app: &other.app,
             at: other.at,
             by: other.by,
             does: Some(&other.does),
+            leaves: other.leaves,
         });
         landing.chain(otherwise)
     }
@@ -928,6 +933,17 @@ impl Pack {
         updated.or_else(|| self.code(id))
     }
 
+    /// Whom new code calls here, once `set` is in.
+    pub(crate) fn callee(&self, callee: &Callee, set: &Set) -> Result<String, Reason> {
+        match callee {
+            Callee::Program(name) => Ok(name.clone()),
+            Callee::Role(role) => {
+                let fills = self.filled_by(role, set);
+                fills.ok_or_else(|| Reason::says(say!(program_that_fills_role_has, role)))
+            }
+        }
+    }
+
     /// The name an app of the pack runs under here.
     fn as_named_here<'a>(&'a self, id: &'a str) -> &'a str {
         let otherwise = self.runs_otherwise_named(id);
@@ -974,7 +990,13 @@ impl Pack {
             (Unmet::Absent, false) => Some(say!(nothing_offers_it_here_yet)),
             (_, false) => Some(say!(no_update_of_it_has)),
         };
-        let reason = unmet.reason(self.title(callee));
+        let title = self.title(callee);
+        let reason = match unmet {
+            Unmet::Absent => Reason::says(say!(title_has_to_run_here, title)),
+            Unmet::Older(shows) => Reason::shown(say!(title_has_to_be_updated, title), shows),
+            Unmet::Newer(shows) => Reason::shown(say!(it_was_made_for_older, title), shows),
+            Unmet::Unlike(shows) => Reason::shown(say!(it_was_made_for_another, title), shows),
+        };
         match then {
             Some(then) => and_then(reason, then),
             None => reason,
@@ -983,7 +1005,8 @@ impl Pack {
 
     /// Why an app waits for `split_off`, which its new code leaves to do what it did itself.
     fn why_it_waits_for(&self, split_off: &str, unfit: &Unfit) -> Reason {
-        let reason = Reason::split_off(self.title(split_off));
+        let title = self.title(split_off);
+        let reason = Reason::says(say!(title_does_now_what_version, title));
         match unfit.contains_key(split_off) {
             true => and_then(reason, say!(it_does_not_fit_here)),
             false => and_then(reason, say!(nothing_offers_it_here_yet)),
@@ -993,7 +1016,8 @@ impl Pack {
     /// Why an app waits for the newer code offered for `other`, whether or not that fits here: beside
     /// the code `other` runs it would fail.
     fn why_it_lands_after(&self, other: &str, unfit: &Unfit) -> Reason {
-        let reason = Reason::lands_after(self.title(other));
+        let title = self.title(other);
+        let reason = Reason::says(say!(newer_title_that_comes_too, title));
         match unfit.contains_key(other) {
             true => and_then(reason, say!(it_does_not_fit_here)),
             false => reason,
@@ -1037,6 +1061,10 @@ impl Pack {
         let roles = self.roles.iter().cloned().collect();
         schedule_view::whose(host, reader, &roles, true, &app.id, publishes).await
     }
+}
+
+fn unchecked(why: String) -> Reason {
+    Reason::shown(say!(code_could_not_be_checked), why)
 }
 
 fn and_then(mut reason: Reason, then: &str) -> Reason {
@@ -1256,7 +1284,7 @@ impl<'a> Judge<'a> {
         let screens_too = !self.leaves_screens_for_later;
         let calls = self.codes.calls(app, screens_too).await.unwrap_or_default();
         for call in &calls {
-            let Ok(callee) = judge::callee(&call.callee, |role| pack.filled_by(role, set)) else {
+            let Ok(callee) = pack.callee(&call.callee, set) else {
                 continue;
             };
             let Some(runs) = pack.runs.get(&callee) else {
@@ -1499,7 +1527,7 @@ async fn judged(
             }
             Ok(_) => {}
             Err(why) => {
-                says(None, Reason::unchecked(why));
+                says(None, unchecked(why));
                 continue;
             }
         }
@@ -1512,14 +1540,19 @@ async fn judged(
         } else if let Some(replaced) = replaced {
             let was = codes.section(replaced, SECTION).await;
             let is = codes.section(&app.code, SECTION).await;
-            if let Some(why) = judge::breaks(was, is, say!(new_code)) {
-                says(None, why);
+            match judge::breaking(was, is, say!(new_code)) {
+                Ok(breaking) if breaking.is_empty() => {}
+                Ok(breaking) => {
+                    let why = say!(it_cannot_read_all_that);
+                    says(None, Reason::shown(why, breaking.join("; ")));
+                }
+                Err(why) => says(None, unchecked(why)),
             }
         }
         let calls = match codes.calls(app, screens_too && goes_back.is_none()).await {
             Ok(calls) => calls,
             Err(why) => {
-                says(None, Reason::unchecked(why));
+                says(None, unchecked(why));
                 continue;
             }
         };
@@ -1527,7 +1560,7 @@ async fn judged(
         let needs = match judge::needs(stated, say!(new_code)) {
             Ok(needs) => needs,
             Err(why) => {
-                says(None, Reason::unchecked(why));
+                says(None, unchecked(why));
                 continue;
             }
         };
@@ -1550,7 +1583,7 @@ async fn judged(
         let lacks_one = by_id.into_iter().any(absent);
         for call in &calls {
             let stops = judge::stops(&call.callee, call.by_its_view, needs.as_ref(), lacks_one);
-            let callee = judge::callee(&call.callee, |role| pack.filled_by(role, set));
+            let callee = pack.callee(&call.callee, set);
             let beside = callee.as_ref().ok();
             let beside = beside.and_then(|callee| pack.code_beside(callee, set));
             let named = callee.as_ref().ok();
@@ -1671,6 +1704,7 @@ pub async fn read(
             at: course.height,
             by: course.by,
             does: does(&course.change),
+            leaves: taken_off(&course.change).is_some(),
         })
     });
     let otherwise = otherwise.collect();

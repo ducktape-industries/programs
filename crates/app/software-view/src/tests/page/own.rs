@@ -507,15 +507,20 @@ fn one_press_for_everything_new_leaves_out_what_was_made_here() {
     assert!(sent_alone(&cx).is_empty());
 }
 
-#[test]
-fn an_app_made_here_waits_for_an_update_from_outside_and_never_brings_it() {
-    let mut cx = network(Network {
+/// The shop, where the file put next calls what only a newer Chat answers.
+fn whose_stock_calls_chat() -> Network {
+    Network {
         otherwise: |cx| {
             cx.host()
                 .ends::<OpPut>(|_| Ok(Putting::Held(vec![[CALLS_CHAT; 32]])));
         },
         ..shop()
-    });
+    }
+}
+
+#[test]
+fn an_app_made_here_waits_for_an_update_from_outside_and_never_brings_it() {
+    let mut cx = network(whose_stock_calls_chat());
     chooses_stock(&mut cx);
     reads(
         &cx,
@@ -529,6 +534,31 @@ fn an_app_made_here_waits_for_an_update_from_outside_and_never_brings_it() {
     assert!(sent_alone(&cx).is_empty());
     press(&mut cx, "apps-leave-file");
     reads(&cx, &["Update from a file…"]);
+}
+
+#[test]
+fn why_a_version_waits_is_said_in_the_readers_language() {
+    let mut cx = network(whose_stock_calls_chat());
+    cx.simulate_locale(&["ko"]);
+    chooses_stock(&mut cx);
+    assert!(says(&cx, "먼저 업데이트해야 합니다."), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_app_made_here_goes_in_behind_an_update_from_outside_on_its_way_with_nobody_asked() {
+    let mut cx = network(Network {
+        waiting: vec![to_come(to(CHAT, NEW_CHAT, 8).change, None)],
+        ..whose_stock_calls_chat()
+    });
+    chooses_stock(&mut cx);
+    assert!(!cx.has_text("Ask to update"), "{:?}", cx.texts());
+    press(&mut cx, "apps-update-checked");
+    let behind_chat = Step {
+        after: vec![CHAT.to_owned()],
+        ..over_stock(CALLS_CHAT)
+    };
+    assert_eq!(sent_alone(&cx), [alone(behind_chat)]);
+    assert!(asked(&cx).is_empty());
 }
 
 #[test]

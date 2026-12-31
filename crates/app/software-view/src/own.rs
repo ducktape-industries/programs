@@ -56,7 +56,6 @@ impl Checked {
     pub fn is_only(&self, app: &str) -> bool {
         let brings_more = [
             self.apps.iter().any(|other| other != app),
-            self.after.values().any(|firsts| !firsts.is_empty()),
             self.allows.values().any(|row| row.vote().is_some()),
             !self.every_link.of(app).is_empty(),
         ];

@@ -85,7 +85,12 @@ pub fn state(on: On, app: &str) -> (&'static str, Tone) {
         return (say!(does_not_fit), Tone::Danger);
     }
     if shelf.changes_otherwise(app) {
-        return (say!(changing), Tone::Warning);
+        let leaves = shelf.pack.coming(app).is_some_and(|coming| coming.leaves);
+        let says = match leaves {
+            true => say!(removing),
+            false => say!(changing),
+        };
+        return (says, Tone::Warning);
     }
     if shelf.pack.did_not_change(app).is_some() {
         return match shelf.runs(app) {

@@ -273,27 +273,26 @@ pub fn interface(read: Read, whose: &str) -> Result<BorshSchemaContainer, String
         .map_err(|_| format!("{whose}'s {SECTION} section is no interface"))
 }
 
-pub fn breaks(live: Read, new: Read, new_whose: &str) -> Option<Reason> {
-    let compared = interface(live, "the live code").and_then(|was| {
-        let is = interface(new, new_whose)?;
-        diff::differences(&was, &is)
-            .map_err(|why| format!("the two interfaces could not be compared: {why}"))
-    });
-    let found = match compared {
-        Ok(found) => found,
-        Err(why) => return Some(Reason::unchecked(why)),
-    };
-    let breaking: Vec<String> = found
+/// What the live code wrote that the new one cannot read, or why that could not be told.
+pub fn breaking(live: Read, new: Read, new_whose: &str) -> Result<Vec<String>, String> {
+    let was = interface(live, "the live code")?;
+    let is = interface(new, new_whose)?;
+    let found = diff::differences(&was, &is)
+        .map_err(|why| format!("the two interfaces could not be compared: {why}"))?;
+    let breaking = found
         .iter()
-        .filter(|difference| difference.change == diff::Change::Breaking)
-        .map(ToString::to_string)
-        .collect();
-    match breaking.is_empty() {
-        true => None,
-        false => Some(Reason::shown(
+        .filter(|difference| difference.change == diff::Change::Breaking);
+    Ok(breaking.map(ToString::to_string).collect())
+}
+
+pub fn breaks(live: Read, new: Read, new_whose: &str) -> Option<Reason> {
+    match breaking(live, new, new_whose) {
+        Ok(breaking) if breaking.is_empty() => None,
+        Ok(breaking) => Some(Reason::shown(
             "It cannot read all that the version running here wrote.",
             breaking.join("; "),
         )),
+        Err(why) => Some(Reason::unchecked(why)),
     }
 }
 

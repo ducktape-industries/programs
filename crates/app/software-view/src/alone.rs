@@ -45,7 +45,7 @@ fn only_change(update: &Update) -> Option<&Step> {
         };
     let mut steps = update.programs.values();
     match (steps.next(), steps.next()) {
-        (Some(step), None) if is_all && step.after.is_empty() => Some(step),
+        (Some(step), None) if is_all => Some(step),
         _ => None,
     }
 }

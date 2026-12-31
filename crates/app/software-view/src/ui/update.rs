@@ -191,7 +191,13 @@ pub fn allows(on: On, asks: &BTreeMap<String, Row>) -> Div {
         .children(each)
 }
 
-pub fn stays_behind(on: On, app: &str, why: &[Reason], cx: &mut Context<Software>) -> Div {
+pub fn stays_behind(
+    on: On,
+    app: &str,
+    why: &[Reason],
+    beside: Option<Div>,
+    cx: &mut Context<Software>,
+) -> Div {
     let asked = Asked::App(app.to_owned());
     let again = cx.listener(move |view: &mut Software, _: &ClickEvent, _, cx| {
         view.check(asked.clone(), cx);
@@ -210,6 +216,8 @@ pub fn stays_behind(on: On, app: &str, why: &[Reason], cx: &mut Context<Software
         let id = ("apps-to-the-core", say!(open_core).to_owned());
         verb(on, id, Kind::Outline, Busy::AskingForTheCore, pressed)
     });
+    let presses = div().flex().flex_wrap().gap(design::space::SM);
+    let presses = presses.children(to_the_core).child(again).children(beside);
     let why = why.iter().map(|why| why.says.clone());
     let stays = match on.shelf.pack.goes_back(app) {
         true => say!(version_before_cannot_come_back),
@@ -218,8 +226,7 @@ pub fn stays_behind(on: On, app: &str, why: &[Reason], cx: &mut Context<Software
     group()
         .child(design::alerted(danger(stays, on).id("apps-does-not-fit")))
         .children(why.map(|why| design::quiet(why, on.theme)))
-        .children(to_the_core)
-        .child(again)
+        .child(presses)
 }
 
 fn later_words(on: On, checked: &Checked) -> Vec<String> {
@@ -410,7 +417,7 @@ pub fn groups(on: On, app: &str, cx: &mut Context<Software>) -> Vec<Div> {
         return Vec::new();
     }
     if let Some(why) = on.view.unfit(app) {
-        return vec![stays_behind(on, app, why, cx)];
+        return vec![stays_behind(on, app, why, None, cx)];
     }
     let checked = checked(on, app);
     let other = pack.other_vote(app);
