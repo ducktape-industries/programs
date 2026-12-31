@@ -21,7 +21,9 @@ whole display on a press where the system had no picker.
 
 A name here is a promise to people we will not meet. Their views ask by it on networks that run
 none of our programs, and every app installed so far has to be told apart by whether it knows it. So
-nothing enters because one of our screens needs it. Whoever adds a method, a node, a field, an event
+nothing enters because one of our screens needs it. Nor does a feature add a name: where it seems to
+need one, one of Ducktape's owners first decides that the SDK lacks it
+([AGENTS.md](../../../AGENTS.md), "A feature uses the SDK, it does not edit it"). Whoever adds a method, a node, a field, an event
 or a command answers five questions in the change, and its reviewer asks them again:
 
 1. **Would a view on a network that runs none of our programs need it?** Name such a view and what
@@ -29,7 +31,7 @@ or a command answers five questions in the change, and its reviewer asks them ag
    badly, they are shaped to a screen of ours; shape them again.
 2. **Is it only the app that can do it?** The app holds the device, its windows, the person's keys
    and their yes, and the connection to a node. What a view can do with what is here already belongs
-   in the view, or in the SDK where many views do it (`Host::fresh_id` is made of `host.random`). And
+   in the view, or in the SDK once an owner has decided so (`Host::fresh_id` is made of `host.random`). And
    the app does it without knowing a program, its items or its words: a thing that works only because
    the app knows a program belongs to that program's own ops, queries and view.
 3. **Is it the only way to do this here?** Where something here does nearly the same, that one grows

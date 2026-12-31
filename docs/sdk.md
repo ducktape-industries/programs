@@ -1,8 +1,9 @@
 # What the SDK and views already provide
 
 Read this before writing a piece of drawing or parsing in a view: if it is here, link the crate
-and call it, and if a view already has something a second one needs, move it into the SDK rather
-than writing it twice.
+and call it. What isn't here is written in the view's own crate, and a piece a second view needs
+waits for one of Ducktape's owners to decide that it belongs in the SDK ([AGENTS.md](../AGENTS.md),
+"A feature uses the SDK, it does not edit it").
 
 ## Documents, code and tables: `crates/sdk/markdown`
 

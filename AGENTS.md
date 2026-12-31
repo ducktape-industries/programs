@@ -14,6 +14,21 @@ inside a wasm, and no language or runtime that is experimental or has no stable 
 network people use, not even as a trial: such engines cover their language only partly and nobody
 has verified them, and people rely on what we put up.
 
+## A feature uses the SDK, it does not edit it
+
+Whoever builds outside this repository builds against the SDK and cannot add a line to it, and what we
+build here has to go up the same way. So a feature of a program or a view changes nothing in the SDK,
+whether in its own change or in one made for it: what it needs is written in its own crates, and where
+those cannot carry it, or a second view needs the same piece, it waits until one of Ducktape's owners
+has decided whether the SDK lacks something or the feature asks for too much. A fault of the SDK
+itself is mended in the SDK, as a change of its own.
+
+The SDK is every library written to serve more than one program (`crates/sdk/view`, `view-wire`,
+`program`, `design` and the shared parts `docs/sdk.md` lists, among them) and every crate those are
+built on, role and trait crates included. Not part of it, wherever they lie: a program's own contract
+and libraries, and the lines a program's change owes to a record, such as the founding's catalog and
+interface records.
+
 ## No Invented Restrictions (an invented limit is an invented cap)
 
 - An operation is refused only for a reason the user asked for or that
@@ -90,8 +105,7 @@ know of it decides the road it takes.
   a worked value to check against. A type or a path of ours in their place says nothing to whoever writes that client.
 - An order of steps, a wait or a judgment that only a view's code knows is a part of the act that its
   program still lacks. The program takes it where the network has to know it. Else the guide says it and
-  a library in `crates/sdk` does it for the view and for a command alike, as `crates/sdk/files-sealed`
-  does.
+  a library the program keeps in its own crates does it for the view and for a command alike.
 - A command needs no app and looks for none, and a view needs no command.
 - The reviewer refuses a change that adds an act with a view as its only way in, one that makes an op of
   what only a person and one computer need to know, and one whose guide could not be followed by another
