@@ -425,6 +425,52 @@ fn a_moment_unfolds_to_the_steps_that_led_to_it_and_leads_to_them_and_back() {
 }
 
 #[test]
+fn a_coding_agents_steps_read_alike_on_progress_and_record() {
+    for phone in [true, false] {
+        let mut said = Vec::new();
+        for (id, name, input) in [
+            ("a", "execute", r#"{"hidden":true,"title":"Run a command"}"#),
+            ("b", "execute", r#"{"title":"List the files"}"#),
+            ("c", "execute", r#"{"title":"Check the folder"}"#),
+            ("d", "search", r#"{"title":"Find the sheds"}"#),
+        ] {
+            said.push(Said::ServerToolUse {
+                id: id.into(),
+                name: name.into(),
+                input: input.into(),
+            });
+            let done = serde_json::json!({
+                "type": "step_result",
+                "tool_use_id": id,
+                "status": "completed",
+            });
+            said.push(Said::ServerToolResult(done.to_string()));
+        }
+        let mut ask = at(8, 30, post(1, "How many sheds are there?"));
+        ask.time -= 43_000;
+        let steps = at(8, 30, turn(2, said, Stop::EndTurn));
+        let next = at(8, 40, calls(3, "execute"));
+        let mut net = super::coding_agent::run_by_a_program(told(vec![ask, steps, next]));
+        works(&mut net, INVOICES);
+        net.stages = is_under_way;
+        net.said = lines(&[(8, 30, "Counted the sheds."), (8, 45, "Checked twice.")]);
+        let (mut cx, _) = opened(net, phone);
+        presses(&mut cx, &["moment-line-1-press"]);
+        let kinds = ["43 s, 4 steps", "running a command, 3 times", "searching"];
+        tells(&cx, PAGE, &kinds);
+        tells_none(&cx, PAGE, &["execute", "List the files", "Find the sheds"]);
+        presses(&mut cx, &["moment-line-1-steps"]);
+        let hidden = ["running a command", "What it held is hidden"];
+        tells(&cx, "step-2-0", &hidden);
+        tells_none(&cx, RECORD, &["execute", "Run a command"]);
+        tells(&cx, "step-2-1", &["running a command", "List the files"]);
+        tells(&cx, "step-2-3", &["searching", "Find the sheds"]);
+        presses(&mut cx, &["record-show-all"]);
+        tells(&cx, "step-3-0", &["execute"]);
+    }
+}
+
+#[test]
 fn the_record_of_a_stretch_goes_on_to_all_of_it() {
     let (mut cx, _) = opened(under_way(), true);
     presses(

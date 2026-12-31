@@ -2287,6 +2287,10 @@
     "searching",
     "검색 중"
   ],
+  "step_switches_mode": [
+    "changing how it works",
+    "작업 방식 변경 중"
+  ],
   "step_thinks": [
     "thinking something through",
     "생각 중"

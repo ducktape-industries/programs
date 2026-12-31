@@ -111,7 +111,7 @@ pub(crate) struct State {
     unfolded: BTreeSet<String>,
     /// Whether a moment's words go on past the two lines they stand in shut, once they were laid.
     goes_on: BTreeMap<String, bool>,
-    kinds: BTreeMap<(u64, u64), Kinds>,
+    kinds: BTreeMap<(u64, u64, u64), Kinds>,
     turns: Turns,
     pub spoke: design::Moves<u64, String>,
     /// The time its days are counted from.
@@ -452,7 +452,7 @@ impl State {
     }
 
     pub(crate) fn kinds(&self, leg: &Leg) -> Option<&Kinds> {
-        self.kinds.get(&(leg.conversation, leg.after))
+        self.kinds.get(&leg.span())
     }
 
     fn follow(&mut self, follows: Follows, cx: &mut Context<Self>) {
@@ -740,15 +740,15 @@ impl State {
 
     fn read_kinds(&mut self, cx: &mut Context<Self>) {
         for leg in self.unfolded_legs() {
-            let (conversation, after) = (leg.conversation, leg.after);
-            let kinds = self.kinds.entry((conversation, after));
-            let kinds = kinds.or_insert_with(|| Kinds::after(after));
+            let span = leg.span();
+            let kinds = self.kinds.entry(span);
+            let kinds = kinds.or_insert_with(|| Kinds::after(leg.after));
             let Some(frames) = kinds.missing(leg.to) else {
                 continue;
             };
-            let read = gists(cx.host(), conversation, frames);
+            let read = gists(cx.host(), leg.conversation, frames);
             kinds.read(cx.land(read, move |record, read, cx| {
-                if let Some(kinds) = record.kinds.get_mut(&(conversation, after)) {
+                if let Some(kinds) = record.kinds.get_mut(&span) {
                     kinds.land(frames.1, read);
                 }
                 record.read_kinds(cx);

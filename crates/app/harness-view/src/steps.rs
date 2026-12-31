@@ -19,6 +19,14 @@ pub(crate) struct Leg {
     pub steps: u64,
     pub after: u64,
     pub to: u64,
+    /// The moment's time, or BY_NOW while the last frame moves on.
+    until: u64,
+}
+
+impl Leg {
+    pub(crate) fn span(&self) -> (u64, u64, u64) {
+        (self.conversation, self.after, self.until)
+    }
 }
 
 /// None while harness has yet to note the conversation.
@@ -84,12 +92,13 @@ impl Steps {
     }
 
     pub(crate) fn leg(&self, conversation: u64, from: u64, to: u64) -> Option<Leg> {
-        let (from, to) = (self.at(from)?, self.at(to)?);
+        let (first, last) = (self.at(from)?, self.at(to)?);
         Some(Leg {
             conversation,
-            steps: to.steps.saturating_sub(from.steps),
-            after: from.frame,
-            to: to.frame,
+            steps: last.steps.saturating_sub(first.steps),
+            after: first.frame,
+            to: last.frame,
+            until: to,
         })
     }
 }
@@ -145,9 +154,18 @@ impl Kinds {
     }
 
     fn count(&mut self, gist: &Gist) {
-        for told in gist.told.iter().filter_map(Open::read) {
-            let (doing, kind) = match told {
-                GistTold::Called { doing, kind, .. } => (doing, kind),
+        let mut told = gist.told.iter().filter_map(Open::read).peekable();
+        while let Some(step) = told.next() {
+            let (doing, kind) = match step {
+                GistTold::Called { part, doing, kind } => {
+                    let words = match told.peek() {
+                        Some(GistTold::CameBack { call, .. }) if call == &part.call => {
+                            crate::entries::step_words(&doing)
+                        }
+                        _ => None,
+                    };
+                    (words.map(str::to_owned).unwrap_or(doing), kind)
+                }
                 GistTold::Posted { .. } => {
                     (say!(posting_message).to_owned(), Some(ToolKind::Writes))
                 }
@@ -216,12 +234,14 @@ mod tests {
             steps: 12,
             after: 12,
             to: 50,
+            until: 200,
         };
         assert_eq!(steps.leg(7, 100, 200), Some(leg));
         let rest = Leg {
             steps: 14,
             after: 50,
             to: 90,
+            until: BY_NOW,
             ..leg
         };
         assert_eq!(steps.leg(7, 200, BY_NOW), Some(rest));
@@ -270,15 +290,15 @@ mod tests {
         assert_eq!(kinds.missing(5), Some((4, 5)));
         kinds.land(
             5,
-            Ok(vec![called(4, "reading a file"), called(5, "building")]),
+            Ok(vec![called(4, "reading a file"), called(5, "execute")]),
         );
         assert_eq!(kinds.missing(5), None);
         assert_eq!(kinds.missing(6), Some((6, 6)));
-        kinds.land(6, Ok(vec![called(6, "building")]));
+        kinds.land(6, Ok(vec![called(6, "execute")]));
         let did: Vec<(String, u64)> = (kinds.did().into_iter())
             .map(|did| (did.doing, did.times))
             .collect();
-        let expected = [("building".to_owned(), 2), ("reading a file".to_owned(), 1)];
+        let expected = [("execute".to_owned(), 2), ("reading a file".to_owned(), 1)];
         assert_eq!(did, expected);
     }
 }

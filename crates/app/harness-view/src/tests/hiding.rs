@@ -120,7 +120,14 @@ fn a_step_that_was_hidden_reads_as_its_kind_and_says_where_what_it_held_is() {
 #[test]
 fn a_step_that_is_hidden_reads_as_its_kind_while_its_turn_goes_on() {
     let forms = Partial {
-        said: vec![its_step()],
+        said: vec![
+            its_step(),
+            Said::ServerToolUse {
+                id: "s2".into(),
+                name: "switch_mode".into(),
+                input: r#"{"title":"Start planning"}"#.into(),
+            },
+        ],
         forming: Forming::Nothing,
         ..streaming()
     };
@@ -132,4 +139,5 @@ fn a_step_that_is_hidden_reads_as_its_kind_while_its_turn_goes_on() {
     opens_the_conversation(&mut cx);
     let words = "opening something on the web";
     assert!(cx.has_text(words), "{:?}", cx.texts());
+    assert!(cx.has_text("changing how it works"), "{:?}", cx.texts());
 }

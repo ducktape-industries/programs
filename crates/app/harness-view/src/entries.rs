@@ -122,11 +122,8 @@ fn call(tool: &str, part: GistPart, took: String, told: &[GistTold]) -> Call {
     }
 }
 
-/// What a step an agent took by itself does, by its kind, where what it held stays on that agent's
-/// computer.
-pub(crate) fn hidden_step(kind: &str, took: &str) -> Option<&'static str> {
-    let own = serde_json::from_str::<OwnStep>(took).ok()?;
-    own.hidden.then(|| match kind {
+pub(crate) fn step_words(kind: &str) -> Option<&'static str> {
+    Some(match kind {
         "read" => say!(step_reads),
         "edit" => say!(step_changes),
         "delete" => say!(step_deletes),
@@ -135,12 +132,20 @@ pub(crate) fn hidden_step(kind: &str, took: &str) -> Option<&'static str> {
         "execute" => say!(step_runs_a_command),
         "think" => say!(step_thinks),
         "fetch" => say!(step_opens_a_page),
-        _ => say!(step_of_another_kind),
+        "switch_mode" | "switch mode" => say!(step_switches_mode),
+        "other" => say!(step_of_another_kind),
+        _ => return None,
     })
 }
 
+pub(crate) fn described_step(kind: &str, took: &str) -> Option<(&'static str, bool)> {
+    let own = serde_json::from_str::<OwnStep>(took).ok()?;
+    let words = step_words(kind).unwrap_or_else(|| say!(step_of_another_kind));
+    Some((words, own.hidden))
+}
+
 fn own_step(id: &str, name: &str, took: &str, told: &[GistTold]) -> Vec<Entry> {
-    let Some(does) = hidden_step(name, took) else {
+    let Some((does, is_hidden)) = described_step(name, took) else {
         return calls(id, name, took, told);
     };
     let part = GistPart {
@@ -149,7 +154,7 @@ fn own_step(id: &str, name: &str, took: &str, told: &[GistTold]) -> Vec<Entry> {
     };
     vec![Entry::Called(Call {
         doing: does.to_owned(),
-        is_hidden: true,
+        is_hidden,
         ..call(name, part, took.to_owned(), told)
     })]
 }

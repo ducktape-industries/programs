@@ -547,6 +547,14 @@ fn gist(frame: &Frame) -> abi::open::Open<harness::Gist> {
         Body::Turn { said, stop, .. } => (said.iter())
             .flat_map(|said| match said {
                 Said::ToolUse { id, name, input } => made(id, name, input),
+                Said::ServerToolUse { id, name, input } => {
+                    let mut calls = made(id, name, input);
+                    calls.push(GistTold::CameBack {
+                        call: id.clone(),
+                        links: Vec::new(),
+                    });
+                    calls
+                }
                 _ => Vec::new(),
             })
             .chain((*stop == Stop::EndTurn).then(|| GistTold::Ended {

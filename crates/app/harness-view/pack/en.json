@@ -547,6 +547,7 @@
     "step_reads": "reading something",
     "step_runs_a_command": "running a command",
     "step_searches": "searching",
+    "step_switches_mode": "changing how it works",
     "step_thinks": "thinking something through",
     "steps": "{count, plural, one {# step} other {# steps}}",
     "still_being_read_through": "Still being read through",

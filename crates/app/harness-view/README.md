@@ -106,7 +106,9 @@ what was before that, the newest first. The line is the one its program keeps of
 `link_progress`), with whose words they are where those are not its agent's. Where no program keeps one,
 the answer stands there once there is one, and until then the kinds of step taken so far. Nothing on
 this page is summed up by a model: every word on it was said by somebody, or is harness's own word for a
-kind of step.
+kind of step. For a step an agent took by itself, `Gists` tells the call and its return together in
+one frame, unlike a network tool call. Progress groups those steps by the same translated names as
+Record (`src/entries.rs`), without asking for their inputs.
 
 How it stands is `record::How`. It works while harness says it is at work (`AtWork`), and what it does
 then is its turn's to say (`TurnsNow`), or that it waits for an AI account where none answers it. "Stopped" is said in red only of what stays
@@ -125,7 +127,9 @@ call of a tool, a refused one and each of a gather's among them, and an agent's 
 and its bookings, are none. A moment no step led to unfolds only where its words go on past the two lines
 it stands in, which they are laid once to learn (`record::State::goes_on`); one that fits is whole, and
 its links are pressed there. Every count of the steps is harness's (`StepsAt`, `src/steps.rs`): this library
-takes one from another and never counts, so no two numbers of a page disagree.
+takes one from another and never counts, so no two numbers of a page disagree. It keeps the kinds by
+conversation, starting frame and end time (`Leg::span`): two moments can start at the same frame and
+end apart. Only the steps so far (`BY_NOW`) grow as more frames come.
 
 A conversation harness has yet to note answers `WhenNoted::NotYet`, for as long as its walk after an
 upgrade takes to reach it. The page then says that its moments are still to come, on Progress and under
@@ -141,8 +145,9 @@ was not read before. What was made is left out then, since what stands is of now
 each call with what came back folded into it, which `CallEnd` finds however long after it stands. A call
 unfolds in its place to what was sent and what came back by their fields, a read's kept result is asked
 for only then, and a press on either opens it whole. A thought its provider gives no words of draws no
-row. A step whose agent hides what it held (model-wire's `OwnStep`) says its kind in this library's
-words, and, unfolded, that the rest stays on that agent's computer. The rows can be picked down to what
+row. A step an agent took by itself (model-wire's `OwnStep`) says its kind in the reader's language,
+even while the answer forms. Its title stands below it unless hidden, in which case unfolding the step
+explains that the rest stays on that agent's computer. The rows can be picked down to what
 was asked and answered, which leaves out what the agent says to itself between its calls, or to what
 failed (`Moments` again, which names each refused call with why), or, where several agents are at the
 work, to another's record. A stretch of steps that Progress leads to is a visit of its own, so Back

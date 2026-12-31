@@ -13,7 +13,7 @@ use super::before::{day, said_by};
 use super::call::Made;
 use super::{Look, payload_beside, said_in, to_come};
 use crate::Agents;
-use crate::entries::{Entry, Voice, hidden_step, named};
+use crate::entries::{Entry, Voice, described_step, named};
 use crate::moments::is_to_come;
 use crate::page::Pick;
 use crate::talk::{Row, Talk};
@@ -625,8 +625,8 @@ fn written(partial: &Partial, wearer: Option<Wearer>, name: &str, look: &Look) -
         ),
         Said::ToolUse { name, .. } => Some(step(named(name))),
         Said::ServerToolUse { name, input, .. } => {
-            let hidden = hidden_step(name, input).map(str::to_owned);
-            Some(step(hidden.unwrap_or_else(|| named(name))))
+            let own = described_step(name, input).map(|(words, _)| words.to_owned());
+            Some(step(own.unwrap_or_else(|| named(name))))
         }
         Said::RedactedThinking(_) | Said::ServerToolResult(_) => None,
     });
