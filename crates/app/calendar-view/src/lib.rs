@@ -53,8 +53,8 @@ pub(crate) enum Route {
     /// An event, and which of its times: its rule and number. Without one, the time that is on or
     /// comes next.
     Event(EventId, Option<(u32, u32)>),
-    /// The form that makes an event with this in it, by its address.
-    New(String),
+    /// The form that makes an event, with this in it by its address.
+    New(Option<String>),
 }
 
 impl Route {
@@ -91,26 +91,18 @@ impl Route {
     }
 }
 
-/// The page a path opens.
+/// The page a path opens, each of its steps as the app read it out of a link.
 pub(crate) fn route_of(path: &str) -> Option<Route> {
-    let steps = ducklink::tail(path).ok()?;
-    if steps.is_empty() {
+    if path.is_empty() {
         return Some(Route::Now);
     }
+    let steps: Vec<String> = path.split('/').map(str::to_owned).collect();
     Some(match Address::read(&steps)? {
         Address::Event(event) => Route::Event(event, None),
         Address::Time { event, time } => Route::at(event, time),
         Address::Day(day) => Route::Day(days::At::read(&day)?.day),
         Address::New(thing) => Route::New(thing),
     })
-}
-
-/// A path as a link writes it, whose steps may be paths themselves.
-fn spelled(tail: &[String]) -> String {
-    let steps: Vec<&str> = tail.iter().map(String::as_str).collect();
-    let whole = ducklink::path("calendar", &steps).unwrap_or_default();
-    let place = whole.split_once('/').map(|(_, tail)| tail);
-    place.unwrap_or_default().to_owned()
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -191,6 +183,9 @@ pub struct Calendar {
     alone: bool,
     #[serde(skip)]
     card: card::InItsCard,
+    /// The form a link asked for, with the thing it is about, until it opens.
+    #[serde(skip)]
+    asked: Option<Option<String>>,
 }
 
 impl View for Calendar {
@@ -352,7 +347,10 @@ impl Calendar {
                 self.looks_at(day, cx);
             }
             Route::Event(..) => self.read_open(cx),
-            Route::New(thing) => self.begins_about(&thing, cx),
+            Route::New(thing) => {
+                self.asked = Some(thing);
+                self.begins_asked(cx);
+            }
         }
     }
 
@@ -363,7 +361,7 @@ impl Calendar {
     }
 
     fn where_it_stands(&self) -> view::Stands {
-        let place = |route: &Route| spelled(&route.tail()).into_bytes();
+        let place = |route: &Route| route.tail().join("/").into_bytes();
         match self.route.depth() {
             0 => view::Stands::root().on(place(&Route::Day(self.day()))),
             depth => view::Stands::page(depth, place(&self.route)),

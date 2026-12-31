@@ -522,3 +522,46 @@ fn a_busy_month_cell_opens_the_whole_day() {
     says(&cx, "Friday 5 February");
     says(&cx, "Order 6");
 }
+
+const ABOUT_A_TASK: &str = "new/@ducktape-industries/task/3186";
+const HOLDS_THE_TASK: &str =
+    "calendar-form-holds-duck://example-0a1b2c3d/@ducktape-industries/task/3186";
+
+#[test]
+fn a_link_heard_before_the_clock_is_read_opens_its_form_once_it_is() {
+    let mut cx = handled(Net::of(Vec::new()));
+    cx.simulate_resize(1440., 900.);
+    cx.open::<Calendar>();
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(MINA),
+        chain_id: "example#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    cx.host().stream::<HostRoute>().send(ABOUT_A_TASK.into());
+    cx.run_until_parked();
+    says_no(&cx, say!(which_clock));
+    // the places with the reader's clock are asked for as the first head says what time it is
+    cx.host().stream::<ChainHeads>().send(Head {
+        time: NOW,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    assert!(cx.find(HOLDS_THE_TASK).is_some(), "{:?}", cx.texts());
+
+    let cx = opened(Net::of(Vec::new()), "new");
+    assert!(cx.find("calendar-form-title").is_some(), "{:?}", cx.texts());
+    assert!(cx.find(HOLDS_THE_TASK).is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_links_form_comes_after_the_reader_says_their_clock() {
+    let net = Net {
+        zones: vec!["Europe/London", "Africa/Abidjan"],
+        ..Net::of(Vec::new())
+    };
+    let mut cx = opened(net, ABOUT_A_TASK);
+    says(&cx, say!(which_clock));
+    press(&mut cx, "calendar-goes-by-Africa/Abidjan");
+    says_no(&cx, say!(which_clock));
+    assert!(cx.find(HOLDS_THE_TASK).is_some(), "{:?}", cx.texts());
+}

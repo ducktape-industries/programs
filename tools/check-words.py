@@ -9,6 +9,7 @@
 import re
 import sys
 from pathlib import Path
+from urllib.parse import quote, unquote
 
 ROOT = Path(__file__).resolve().parent.parent
 SAID = re.compile(r'(?:\btool_about\(\s*|\bdescription\s*=\s*|\bDESCRIPTION: &\'static str\s*=\s*)"((?:\\.|[^"\\])*)"', re.S)
@@ -22,7 +23,6 @@ OURS = (
 )
 ANY_REPOSITORY = re.compile(r"(?<!/)\bsrc/[\w.-]+|(?<!/)\bREADME\b|\bAGENTS\.md\b"), "points into this repository"
 LINK = re.compile(r"duck://[^\s`\"'()|,;]+")
-OPENS = re.compile(r"duck://[a-z0-9-]+(?:/@?(?:[A-Za-z0-9._~-]|%[0-9A-F]{2})+)*")
 NAMED = re.compile(r"(?<![#\n])(?<!^)#{2,3} (?=[A-Z0-9])")
 SDK = "duck://duckpond-725bcad1/forge/"
 HEADING = re.compile(r"^#{2,3} (.+?)\s*$", re.M)
@@ -44,8 +44,8 @@ def main():
                 for found in mark.finditer(text):
                     wrong.append(f"{path.relative_to(ROOT)}:{line + text.count(chr(10), 0, found.start())}: {found[0]!r} {why}")
             for link in LINK.finditer(text):
-                if link[0] != SDK and not re.search(r"[<…{*]|\.\.\.", link[0]) and not OPENS.fullmatch(link[0].rstrip(".:*")):
-                    wrong.append(f"{path.relative_to(ROOT)}:{line + text.count(chr(10), 0, link.start())}: {link[0]} opens nothing: only letters, digits and - . _ ~ stand plain in a part, all else is %XX")
+                if link[0] != SDK and not re.search(r"[<…{*]|\.\.\.", link[0]) and not opens(link[0].rstrip(".:*")):
+                    wrong.append(f"{path.relative_to(ROOT)}:{line + text.count(chr(10), 0, link.start())}: {link[0]} opens nothing: only letters, digits and - . _ ~ stand plain in a part, and the @ before the link's own program; all else is %XX, and a / parts it")
             for named in NAMED.finditer(text):
                 rest = " ".join(text[named.end() : named.end() + 200].split())
                 if not any(rest.startswith(heading) for heading in headings):
@@ -54,6 +54,12 @@ def main():
             wrong.append(f"{guide.relative_to(ROOT)}: no `## Links`, though a view shows this program")
     print("\n".join(wrong) or f"check-words: what {len(guides)} programs tell an agent holds on any network")
     return bool(wrong)
+
+
+# As ducklink reads a link (core): each part spelled the one way it writes it, and none holding a slash.
+def opens(link):
+    _, _, path = link.removeprefix("duck://").partition("/")
+    return not path or all(part and "/" not in unquote(part) and quote(unquote(part), safe="") == part for part in path.removeprefix("@").split("/"))
 
 
 # The guide down to what is for its code's own readers, then each description its crates declare.

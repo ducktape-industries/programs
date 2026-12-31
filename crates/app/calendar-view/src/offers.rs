@@ -176,6 +176,8 @@ impl Calendar {
     }
 
     pub(crate) fn closes_over(&mut self, cx: &mut Context<Self>) {
+        // whoever puts the question of their clock away wants no form after it
+        self.asked = None;
         match self.over {
             Some(Over::Move(_)) => self.leaves_the_move(cx),
             Some(Over::Address) => self.leaves_the_address(cx),

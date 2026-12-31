@@ -8,7 +8,7 @@ use recurring::Zone;
 use crate::shown::Seen;
 use crate::state::{self, ABOUT, ABOUT_IT, DONE_BY, DUE};
 use crate::times::{Occasion, Timed, day, moment, of_moment};
-use crate::{Address, EventId, NEW, links, rules, telling};
+use crate::{Address, EventId, links, rules, telling};
 
 /// The events a thing is in one way or another, from a last date on or up to it.
 fn events(
@@ -108,7 +108,7 @@ fn of(ctx: &QueryCtx, seen: &mut Seen, thing: &str) -> Result<Days, Error> {
     Ok(Days {
         days,
         more,
-        begin: address(ctx, &Address::New(thing.to_owned()).path()),
+        begin: address(ctx, &Address::New(Some(thing.to_owned())).path()),
     })
 }
 
@@ -126,7 +126,7 @@ pub(crate) fn answer(
             None => Days {
                 days: Vec::new(),
                 more: false,
-                begin: address(ctx, &[NEW.to_owned()]),
+                begin: address(ctx, &Address::New(None).path()),
             },
         };
         Ok(Open::from(on))

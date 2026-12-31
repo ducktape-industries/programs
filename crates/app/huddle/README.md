@@ -68,8 +68,9 @@ when the last person leaves, so it is better opened by whoever hosts it, in the 
 - `duck://example-0a1b2c3d/@ducktape-industries/huddle/place/ops` leads into the call on in that room, or, where none
   is, starts it with one press; `…/place/ops/176` is the same for a thread there. Send it with the invitation to a
   call later on: nobody is rung, and whoever presses first opens it.
-- `duck://example-0a1b2c3d/@ducktape-industries/huddle/at/@garage/orders/order/482` does the same for any other thing,
-  by the program that keeps it, its kind and its id.
+- `duck://example-0a1b2c3d/@ducktape-industries/huddle/at/%40garage/orders/order/482` does the same for any other
+  thing, by the program that keeps it, its kind and its id. Only a link's own program is written with a plain `@`:
+  here the program follows as `%40garage/orders`, and a link that has it otherwise opens nothing.
 
 # Inside huddle
 

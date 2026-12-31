@@ -64,6 +64,7 @@ impl Calendar {
     fn knows_the_clocks(&mut self, cx: &mut Context<Self>) {
         self.read_days(cx);
         self.read_open(cx);
+        self.begins_asked(cx);
         cx.notify();
     }
 
@@ -95,6 +96,7 @@ impl Calendar {
         self.keeps(|kept| kept.zone = Some(zone), cx);
         self.read_days(cx);
         self.read_open(cx);
+        self.begins_asked(cx);
         cx.notify();
     }
 }

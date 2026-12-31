@@ -6,7 +6,7 @@ mod model;
 
 pub use abi::AccountNumber;
 use abi::open::Open;
-pub use address::{Address, EVENT, NEW, TIME, WORDS, announced, id_of, of_id};
+pub use address::{Address, EVENT, TIME, WORDS, announced, id_of, of_id};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use encryption_role::Sealed;
 pub use model::*;

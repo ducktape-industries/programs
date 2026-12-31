@@ -649,14 +649,23 @@ impl Calendar {
         next_hour(self.day(), self.today, self.minute)
     }
 
-    /// The form for a new event about something that was opened with a link.
-    pub(crate) fn begins_about(&mut self, thing: &str, cx: &mut Context<Self>) {
+    /// Opens the form a link asked for, about the thing the link holds. A link is heard before the
+    /// reader's clock is read, so this is asked again as each thing the form goes by comes: what the
+    /// device keeps, the places with its clock, and the place the reader says.
+    pub(crate) fn begins_asked(&mut self, cx: &mut Context<Self>) {
+        if self.kept.is_none() | !self.clocks.is_known() {
+            return;
+        }
+        let Some(thing) = self.asked.clone() else {
+            return;
+        };
         self.makes(None, cx);
-        let link = self.link_of(thing);
+        let link = thing.and_then(|thing| self.link_of(&thing));
         if let Some(form) = &mut self.form {
             form.with = link;
+            self.asked = None;
+            self.asks_of_links(cx);
         }
-        self.asks_of_links(cx);
     }
 
     /// Opens the form over an event that stands, from one of its times on.

@@ -5,7 +5,7 @@ use crate::{EventId, Time};
 /// The kind of the resource a time of an event is.
 pub const TIME: &str = "time";
 pub const DAY: &str = "day";
-pub const NEW: &str = "new";
+const NEW: &str = "new";
 
 /// The kind of the thing whose key opens a private event, and the name of its words in it.
 pub const EVENT: &str = "event";
@@ -20,17 +20,17 @@ pub enum Address {
     },
     /// `2027-02-04`.
     Day(String),
-    /// The form that makes an event, with a thing in it, by the thing's own address.
-    New(String),
+    /// The form that makes an event, with a thing in it by the thing's own address, whose steps follow.
+    New(Option<String>),
 }
 
 impl Address {
     pub fn read(path: &[String]) -> Option<Address> {
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
         match path.as_slice() {
+            [NEW, thing @ ..] => Some(Address::New((!thing.is_empty()).then(|| thing.join("/")))),
             [event] => Some(Address::Event(event.parse().ok()?)),
             [DAY, day] => Some(Address::Day((*day).to_owned())),
-            [NEW, thing] => Some(Address::New((*thing).to_owned())),
             [event, rule, n] => Some(Address::Time {
                 event: event.parse().ok()?,
                 time: Time {
@@ -56,7 +56,11 @@ impl Address {
                 vec![event.to_string(), time.rule.to_string(), time.n.to_string()]
             }
             Address::Day(day) => vec![DAY.to_owned(), day.clone()],
-            Address::New(thing) => vec![NEW.to_owned(), thing.clone()],
+            Address::New(thing) => {
+                let steps = thing.iter().flat_map(|thing| thing.split('/'));
+                let steps = std::iter::once(NEW).chain(steps);
+                steps.map(str::to_owned).collect()
+            }
         }
     }
 }
@@ -101,9 +105,13 @@ fn a_path_and_an_id_read_back_as_what_they_were_written_from() {
         Address::Event(7),
         Address::Time { event: 7, time },
         Address::Day("2027-02-04".to_owned()),
-        Address::New("@ducktape-industries/task/3186".to_owned()),
+        Address::New(Some("@ducktape-industries/task/3186".to_owned())),
+        Address::New(None),
     ] {
-        assert_eq!(Address::read(&address.path()), Some(address));
+        let path = address.path();
+        let holds_a_slash = |step: &String| step.contains('/');
+        assert!(!path.iter().any(holds_a_slash), "no link has {path:?}");
+        assert_eq!(Address::read(&path), Some(address));
     }
     for path in [&["seven"][..], &["7", "1"], &["7", "1", "12", "1"], &[]] {
         let path: Vec<String> = path.iter().map(|part| (*part).to_owned()).collect();

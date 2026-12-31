@@ -170,8 +170,8 @@ would end a wait on an event that repeats without an end, so a task refuses that
 - `duck://example-0a1b2c3d/@ducktape-industries/calendar/7/1/12` opens one time of it, with what was said there. Send
   this one when you mean that Thursday.
 - `duck://example-0a1b2c3d/@ducktape-industries/calendar/day/2027-02-04` opens that day.
-- `duck://example-0a1b2c3d/@ducktape-industries/calendar/new/@ducktape-industries%2Ftask%2F3186` opens the form that
-  makes an event, with that task in it.
+- `duck://example-0a1b2c3d/@ducktape-industries/calendar/new/%40ducktape-industries/task/3186` opens the form that
+  makes an event, with that task in it. `…/calendar/new` opens it empty.
 
 # Inside calendar
 

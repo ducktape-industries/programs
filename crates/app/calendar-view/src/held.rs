@@ -288,6 +288,7 @@ impl Calendar {
             view.kept.get_or_insert(kept.unwrap_or_default());
             view.read_days(cx);
             view.read_open(cx);
+            view.begins_asked(cx);
             cx.notify();
         })
         .detach();

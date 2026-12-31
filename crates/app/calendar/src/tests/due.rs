@@ -7,7 +7,7 @@ impl World {
     }
 
     /// What the screens of these things show beside each.
-    fn days_of(&self, things: &[String]) -> Vec<Vec<calendar_trait::Day>> {
+    fn on(&self, things: &[String]) -> Vec<calendar_trait::Days> {
         let on = calendar_trait::Query::On {
             things: things.to_vec(),
             reader: None,
@@ -15,8 +15,12 @@ impl World {
         let bytes = ::program::within::Sealed::of::<calendar_trait::Op>(&on).bytes();
         let said = self.chain.query_bytes(PROGRAM, &bytes).unwrap();
         let calendar_trait::Reply::On(on) = abi::decode(&said).unwrap();
-        let on = on.iter().map(|on| on.read().unwrap().days);
-        on.map(|days| days.iter().filter_map(Open::read).collect())
+        on.iter().map(|on| on.read().unwrap()).collect()
+    }
+
+    fn days_of(&self, things: &[String]) -> Vec<Vec<calendar_trait::Day>> {
+        let on = self.on(things).into_iter();
+        on.map(|on| on.days.iter().filter_map(Open::read).collect())
             .collect()
     }
 
@@ -80,6 +84,23 @@ fn a_thing_of_another_network_is_linked_and_never_taken_for_the_one_here() {
         ..due("Menus", "2027-02-05")
     });
     assert!(world.days_of(&[link_to(7)])[0].is_empty());
+}
+
+/// The screen of a thing opens the form at this address, and a link holds no step with a slash in it.
+#[test]
+fn a_things_screen_opens_the_form_with_that_thing_in_it() {
+    let world = world();
+    world.job(7, "Print the menus", None);
+    let begin = world.on(&[link_to(7)]).remove(0).begin;
+    let (program, path) = ducklink::parts(&begin).expect("an address");
+    assert_eq!(program, PROGRAM);
+    let about_it = crate::Address::New(Some(format!("@{SHOP}/7")));
+    assert_eq!(crate::Address::read(&path), Some(about_it));
+
+    let begin = world.on(&[link_across(7)]).remove(0).begin;
+    let (_, path) = ducklink::parts(&begin).expect("an address");
+    let empty = crate::Address::New(None);
+    assert_eq!(crate::Address::read(&path), Some(empty));
 }
 
 #[test]
