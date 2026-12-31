@@ -68,6 +68,7 @@ It holds `name`, `on`, one `[[jobs]]` for each job, and `notify`, a conversation
 | `inputs` | what else to place, at `$WORK/<path>`: a file of files, `{ path = "menu.csv", files = "/home/ada/menu.csv" }`, or a commit of another repository, `{ path = "theme", forge = { repo = "bakery-theme", rev = "main" } }` |
 | `outputs`, `keep` | where the files it leaves in `$OUT` go (`## Build something whenever code lands`) |
 | `runners` | accounts that run it themselves, in place of a computer (`## Run a check yourself`) |
+| `with` | what else the program that runs it is told, in that program's own words: `{ reads = { these = ["ducktape-industries/release"] } }` tells compute that the steps read more of the network than a check does by itself. It counts on a push to a protected branch, in the merge line, and on a dispatch, a trigger or an announcement at a commit such a branch holds. On a change it is left out: whoever pushes writes the file, and nobody has read it yet |
 
 On a change, in the merge line and on a push, git in the checkout knows the branch it is compared with as `origin/main`, back to where the two part. `git diff --name-only $(git merge-base origin/main HEAD)` therefore names what is new.
 
@@ -429,6 +430,7 @@ holds:
 | `cache` | the line of build state it starts from, and whether a pass writes it |
 | `ahead` | whether someone waits on it: a merge line, whoever is to merge the change it checks, whoever asked for its run by a dispatch or a trigger, whoever is to hear what an announcement means here, or, for a push, those its file says do (`awaited`). It goes before any other push's check, which nothing waits on; a rerun is its run's again |
 | `first` | whether a merge line waits on it, and with it every change behind: a squash's check, or one at a change's head whose word its squash waits for, from the change's approval on. It goes before the other checks that are `ahead` |
+| `with` | what its file has the runner told beside all this, a JSON object of words forge-ci doesn't know, empty where the file says none or no protected branch holds it |
 
 An offer, like each row forge-ci answers, stands in an `Open`, so it can gain a field at its end and
 a runner built before still takes it.
@@ -439,7 +441,7 @@ read.
 
 **A program** runs a check whose job names no account: whichever fills the network's `runner` role.
 forge-ci makes one job of the offer (`jobs.rs`: the steps as one script, the outputs handed to
-forge-ci to hold), asks for it with the trait's `Run` and waits. What the runner says on the way comes
+forge-ci to hold, the words of `with` beside its own, none of which they may replace), asks for it with the trait's `Run` and waits. What the runner says on the way comes
 as `Told { check, event }`: that it accepted the run and where it is
 (`@ducktape-industries/compute/run/1`), which is the check's `at`; its first word from a computer,
 which makes the check `Running`; and its end, which ends the check. A runner that refuses the run, or

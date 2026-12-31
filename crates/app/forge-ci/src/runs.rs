@@ -539,6 +539,11 @@ fn stored(
         (Some(parsed), None) => Some(cached(ctx, started, file, parsed)?),
         _ => None,
     };
+    let nobody_pushes_it_unread = cache.as_ref().is_some_and(|cache| cache.writes);
+    let with = parsed
+        .filter(|_| nobody_pushes_it_unread)
+        .map(|parsed| parsed.told_beside())
+        .unwrap_or_default();
     let notify = parsed.and_then(|parsed| parsed.notify.clone());
     let takes_its_line_whole =
         parsed.is_some_and(|parsed| parsed.started_run == StartedRun::IsReplaced);
@@ -567,6 +572,7 @@ fn stored(
         jobs,
         awaited: Later(parsed.is_some_and(|parsed| parsed.awaited)),
         approved: Later(false),
+        with: Later(with),
     };
     RUNS.put(ctx, &run.id, &run);
     RUNS_OF_EVENT.insert(ctx, &(run.repo.clone(), abi::encode(&run.event), run.id));

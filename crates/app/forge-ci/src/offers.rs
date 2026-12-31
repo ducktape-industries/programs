@@ -78,7 +78,7 @@ pub(crate) async fn hand(ctx: &Ctx, id: u64) -> Result<(), Error> {
     });
     CHECKS.put(ctx, &id, &check);
     let run = Run {
-        job: jobs::job(&offer).written(),
+        job: jobs::written(&offer)?,
         labels: offer.runs_on,
         keep: offer.keep,
         deliver,
@@ -171,6 +171,7 @@ pub(crate) fn offer_of(
         },
         ahead: run.awaited.0 || !matches!(run.event, Event::Push { .. }),
         first: Later(lines::a_merge_waits(ctx, run)?),
+        with: Later(run.told_beside(&job.id).to_owned()),
     })
 }
 

@@ -64,7 +64,7 @@ It can't ask for cores or memory: it has what its computer lets this network use
 
 A command runs other people's code, such as a build's libraries, and can send on whatever it reads. So on a network that only its members read, a run answers to the network for what its command reads. A network begins with its repositories alone, since a build fetches the git dependencies it names, and one that ran compute before this could be said goes on with everything. `may_read` answers what holds now.
 
-Whoever holds compute's name changes it with `allow_reads`, or the validators' vote where nobody does. Without an account it holds for everybody's runs. With one it is what that account's runs may read as well, and each of those says so itself in `reads`: a check that forge-ci asks for never does, so nobody gets more by writing it into a workflow. Say your release job reads which versions are out:
+Whoever holds compute's name changes it with `allow_reads`, or the validators' vote where nobody does. Without an account it holds for everybody's runs. With one it is what that account's runs may read as well, and each of those says so itself in `reads`. A check says it in its workflow file, under the job's `with`, which forge-ci passes on only where a protected branch holds that file: nobody gets more by writing it on a branch. Say your release job reads which versions are out:
 
 ```json
 {"allow_reads": {"account": 41, "reads": {"these": ["ducktape-industries/release"]}}}

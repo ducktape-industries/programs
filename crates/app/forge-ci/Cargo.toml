@@ -16,6 +16,8 @@ borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 serde = { workspace = true }
+# what a job's run is told beside what forge-ci says of it
+serde_json = { workspace = true }
 store = { path = "../../sdk/store" }
 # a workflow file
 toml = { workspace = true }
@@ -46,7 +48,6 @@ sentences = { path = "../../sdk/sentences" }
 [dev-dependencies]
 other-messaging = { path = "../../lib/other-messaging" }
 programs-role = { path = "../../roles/programs" }
-serde_json = { workspace = true }
 forge = { path = "../forge" }
 gitcore = { workspace = true }
 access = { path = "../../system/access" }

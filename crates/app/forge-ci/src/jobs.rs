@@ -1,13 +1,50 @@
 //! A check as a job of the `runner` trait: the command its steps make, on the inputs they need, with
 //! what they leave handed over for forge-ci to hold.
+use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
+use ::program::{Error, invalid};
+use abi::open::Later;
 use forge_ci_contract::runner::{self, CheckOffer, From};
 use runner_trait::{Cache, File, Forge, Id, Input, Job, Keep, Outputs, Source, Target, Turn};
+use serde_json::{Map, Value};
 
-use abi::open::Later;
+pub(crate) fn written(offer: &CheckOffer) -> Result<Vec<u8>, Error> {
+    let job = job(offer).written();
+    let Later(with) = &offer.with;
+    if with.is_empty() {
+        return Ok(job);
+    }
+    let read = |text: &[u8]| -> Result<Map<String, Value>, Error> {
+        serde_json::from_slice(text).map_err(|fault| invalid(fault.to_string()))
+    };
+    let mut words = read(with.as_bytes())?;
+    words.extend(read(&job)?);
+    Ok(Value::Object(words).to_string().into_bytes())
+}
 
-pub(crate) fn job(offer: &CheckOffer) -> Job {
+/// The words of a run's job, which forge-ci alone says.
+pub(crate) fn said_already() -> BTreeSet<String> {
+    let whole = Job {
+        label: Some(String::new()),
+        toolchain: Some(String::new()),
+        command: Vec::new(),
+        env: Default::default(),
+        workdir: Some(String::new()),
+        inputs: Vec::new(),
+        keep: Keep::default(),
+        cache: Some(Cache {
+            line: String::new(),
+            writes: false,
+        }),
+        ahead: Some(false),
+        turn: Some(Turn::Usual),
+    };
+    let words: Map<String, Value> = serde_json::from_slice(&whole.written()).unwrap_or_default();
+    words.into_iter().map(|(word, _)| word).collect()
+}
+
+fn job(offer: &CheckOffer) -> Job {
     let Later(first) = offer.first;
     let workflow = offer.workflow.trim_end_matches(".toml");
     let label = format!(

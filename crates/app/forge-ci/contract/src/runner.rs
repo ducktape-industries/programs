@@ -25,6 +25,9 @@ pub struct CheckOffer {
     pub cache: Cache,
     pub ahead: bool,
     pub first: Later<bool>,
+    /// What its file has the runner told beside all this, a JSON object of words forge-ci doesn't know;
+    /// empty where it says nothing.
+    pub with: Later<String>,
 }
 
 /// What is placed at `path` of the work tree before the steps run.

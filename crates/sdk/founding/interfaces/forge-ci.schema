@@ -351,6 +351,10 @@
               [
                 "first",
                 "Later<bool>"
+              ],
+              [
+                "with",
+                "Later<String>"
               ]
             ]
           }
@@ -1015,6 +1019,26 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Later<String>",
+      {
+        "tuple": {
+          "elements": [
+            "String"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Vec<(String, String)>>",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<(String, String)>"
+          ]
         }
       }
     ],
@@ -3083,6 +3107,10 @@
               [
                 "approved",
                 "Later<bool>"
+              ],
+              [
+                "with",
+                "Later<Vec<(String, String)>>"
               ]
             ]
           }

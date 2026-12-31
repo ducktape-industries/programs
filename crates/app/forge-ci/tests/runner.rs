@@ -84,6 +84,7 @@ fn a_job_that_names_no_account_is_offered_whole_to_the_program_ci_names() {
         },
         ahead: false,
         first: Later(false),
+        with: Later(String::new()),
     };
     assert_eq!(world.offer("build"), expected);
     assert_eq!(world.offer("lint").outputs, Keep::Files);
@@ -130,6 +131,60 @@ fn a_check_is_run_as_one_script_of_its_steps_whose_outputs_ci_holds() {
         "cache": {"line": format!("{REPO}/ci/build refs/heads/main"), "writes": true},
     });
     assert_eq!(job, expected);
+}
+
+fn told_of_the_build(world: &World) -> serde_json::Value {
+    let build = world.offer("build");
+    let runs = world.handed();
+    let run = runs.iter().find(|run| run.keep == build.keep);
+    serde_json::from_slice(&run.expect("the build's run").job).unwrap()
+}
+
+fn with_words(file: &str, words: &str) -> String {
+    file.replace(
+        "steps = [\"make\"]",
+        &format!("steps = [\"make\"]\nwith = {words}"),
+    )
+}
+
+#[test]
+fn a_file_a_protected_branch_holds_tells_the_runner_what_forge_ci_has_no_word_for() {
+    let mut world = World::new();
+    let plain = told_of_the_build(&{
+        let mut world = World::new();
+        world.main_with(NIGHTLY_ON_MACHINE);
+        world
+    });
+    world.main_with(&with_words(
+        NIGHTLY_ON_MACHINE,
+        "{ reads = { these = [\"bakery/orders\"] } }",
+    ));
+
+    let mut told = told_of_the_build(&world);
+    let reads = told.as_object_mut().unwrap().remove("reads");
+    assert_eq!(reads, Some(serde_json::json!({"these": ["bakery/orders"]})));
+    let but_the_commit = |told: &serde_json::Value| {
+        let mut told = told.clone();
+        told["inputs"] = serde_json::Value::Null;
+        told
+    };
+    assert_eq!(but_the_commit(&told), but_the_commit(&plain));
+}
+
+#[test]
+fn what_a_change_writes_there_is_told_nobody_until_it_is_merged() {
+    let mut world = World::new();
+    let on_change = NIGHTLY_ON_MACHINE.replace("push = [\"main\"]", "change = [\"opened\"]");
+    let base = world.commit(&[], &[]);
+    let wanting = with_words(&on_change, "{ reads = \"everything\" }");
+    let topic = world.commit(&[base], &[("ci.toml", &wanting)]);
+    world.push(None, base, "main");
+    world.push(None, topic, "topic");
+
+    world.open("topic");
+
+    assert_eq!(world.offer("build").with, Later(String::new()));
+    assert_eq!(told_of_the_build(&world).get("reads"), None);
 }
 
 #[test]

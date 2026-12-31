@@ -7,6 +7,8 @@ use forge_ci_contract::runner::Keep;
 use serde::Deserialize;
 use subscriber_trait::{lineage, spelled};
 
+use crate::jobs;
+
 pub(crate) use forge_ci_contract::WORKFLOWS;
 
 pub(crate) fn is_a_workflow(file: &str) -> bool {
@@ -79,6 +81,8 @@ struct JobFile {
     runners: Option<Vec<u64>>,
     outputs: Option<String>,
     keep: Option<String>,
+    #[serde(default)]
+    with: toml::Table,
 }
 
 #[derive(Deserialize)]
@@ -113,6 +117,7 @@ pub(crate) struct Planned {
     pub(crate) needs: Vec<String>,
     pub(crate) runners: Vec<u64>,
     pub(crate) outputs: Keep,
+    pub(crate) with: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -269,6 +274,17 @@ fn planned(job: JobFile) -> Result<Planned, String> {
             ));
         }
     };
+    let said_already = jobs::said_already();
+    if let Some(word) = job.with.keys().find(|word| said_already.contains(*word)) {
+        return Err(format!(
+            "job {:?}: with takes what this file has no key of its own for, and forge-ci says {word:?} of every run itself",
+            job.id
+        ));
+    }
+    let with = (!job.with.is_empty())
+        .then(|| serde_json::to_string(&job.with))
+        .transpose()
+        .map_err(|fault| format!("job {:?}: with does not read as JSON: {fault}", job.id))?;
     let mut runs_on = job.runs_on;
     runs_on.retain(|label| label != LABEL_OF_THE_OLD_RUNNER);
     Ok(Planned {
@@ -281,6 +297,7 @@ fn planned(job: JobFile) -> Result<Planned, String> {
         needs: job.needs,
         runners: job.runners.unwrap_or_default(),
         outputs,
+        with,
     })
 }
 
@@ -341,6 +358,11 @@ impl Workflow {
             Event::Merge { .. } => false,
             Event::Announced { address } => self.announced.contains(address),
         }
+    }
+
+    pub(crate) fn told_beside(&self) -> Vec<(String, String)> {
+        let of_a_job = |job: &Planned| Some((job.id.clone(), job.with.clone()?));
+        self.jobs.iter().filter_map(of_a_job).collect()
     }
 
     pub(crate) fn only(self, wanted: &[String]) -> Workflow {
@@ -404,6 +426,34 @@ steps = ["true"]
         assert!(refused(&both).contains("this job keeps them in files"));
         let unknown = TWO_JOBS.replace("keep = \"files\"", "keep = \"disk\"");
         assert!(refused(&unknown).contains("not \"disk\""));
+    }
+
+    #[test]
+    fn a_job_says_with_only_what_forge_ci_says_nothing_of() {
+        let saying = |words: &str| {
+            TWO_JOBS.replace(
+                "outputs = \"program\"",
+                &format!("outputs = \"program\"\nwith = {words}"),
+            )
+        };
+        let parsed = parse(&saying("{ reads = \"nothing\" }")).expect("parses");
+        let told = [("pack".to_owned(), r#"{"reads":"nothing"}"#.to_owned())];
+        assert_eq!(parsed.told_beside(), told);
+        for word in [
+            "label",
+            "toolchain",
+            "command",
+            "env",
+            "workdir",
+            "inputs",
+            "keep",
+            "cache",
+            "ahead",
+            "turn",
+        ] {
+            let why = refused(&saying(&format!("{{ {word} = \"first\" }}")));
+            assert!(why.contains(&format!("forge-ci says {word:?}")), "{why}");
+        }
     }
 
     #[test]

@@ -68,7 +68,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
 /// One workflow file run for one event, read when it started, but for the commits of its inputs
 /// where it waited: those as its turn came. Once started itself, one that `goes_on` keeps its line
 /// beside a newer run. `awaited`: its file says someone waits on what a push of it makes. `approved`: the
-/// change at whose head it runs was approved meanwhile, so its merge waits for what this says.
+/// change at whose head it runs was approved meanwhile, so its merge waits for what this says. `with`: what
+/// its file has the runner told beside the rest, by job, of a run whose file a protected branch holds.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct RunRow {
     pub(crate) id: u64,
@@ -87,6 +88,7 @@ pub(crate) struct RunRow {
     pub(crate) jobs: Vec<Job>,
     pub(crate) awaited: Later<bool>,
     pub(crate) approved: Later<bool>,
+    pub(crate) with: Later<Vec<(String, String)>>,
 }
 
 /// A workflow file of a repository's default branch that listens, by the repository and its name.
@@ -209,6 +211,12 @@ impl RunRow {
             .iter()
             .find(|job| job.id == id)
             .ok_or_else(|| corrupt("runs/", &self.id.to_be_bytes(), "a check's job is missing"))
+    }
+
+    pub(crate) fn told_beside(&self, job: &str) -> &str {
+        let Later(with) = &self.with;
+        let of_the_job = with.iter().find(|(id, _)| id == job);
+        of_the_job.map_or("", |(_, words)| words)
     }
 
     pub(crate) fn context(&self, check: &CheckRow) -> String {
