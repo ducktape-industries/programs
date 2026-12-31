@@ -7,6 +7,7 @@ use crate::room_list::DmChoice;
 use crate::ui::Sides;
 use crate::words;
 use crate::{ChannelCreate, Chat, DmPick};
+use view::accounts::Found;
 use view::design::Ladder;
 
 pub(crate) const DM_PICK_FIELD: &str = "chat-dm-pick-search";
@@ -213,7 +214,6 @@ pub(crate) fn invites(
 }
 
 pub(crate) const OFFERS_TALLEST: f32 = 160.;
-const PEOPLE_READ: f32 = 640.;
 
 fn name_field(
     create: &ChannelCreate,
@@ -318,6 +318,7 @@ pub fn dm_pick(
                 .child(field)
                 .child(as_tall_as(
                     pick,
+                    &chat.people,
                     choices_list(chat, listed.as_deref(), at, cx, theme, ladder),
                 ))
                 .child(div().flex().justify_end().child(design::button(
@@ -346,11 +347,16 @@ pub(crate) fn first_of(chat: &Chat, pick: &DmPick, choices: &[DmChoice], cx: &Ap
     crate::heard::matched(chat, DM_PICK_FIELD, said, cx).into_any_element()
 }
 
-/// The sheet bounds it, as it bounds the list itself.
-fn as_tall_as(pick: &DmPick, listed: AnyElement) -> AnyElement {
+fn as_tall_as(pick: &DmPick, people: &Found, listed: AnyElement) -> AnyElement {
+    let first_read = people.is_loading() && people.before().is_none();
+    let needs_page = first_read || pick.needs_page;
+    let (rows, more) = if needs_page {
+        (pick.most.max(Found::PER_PAGE as usize), design::FURTHER.0)
+    } else {
+        (pick.most, 0.)
+    };
     let row = design::size::CONTROL.0 + design::space::XXS.0;
-    let more = if pick.went_on { design::FURTHER.0 } else { 0. };
-    let tall = view::Rems(row * pick.most as f32 + more);
+    let tall = view::Rems(row * rows as f32 + more);
     let list = div().flex_1().min_w(px(0.)).min_h(px(0.));
     div()
         .flex_1()
@@ -366,15 +372,11 @@ fn people_coming(theme: &Theme, ladder: &Ladder) -> AnyElement {
     let reading = design::coming("chat-dm-pick-loading", words::LOADING_PEOPLE, ladder, theme);
     let reading = reading.names(design::Lead::Face, design::placeholder::PAGE);
     div()
+        .id("chat-dm-pick-reading")
         .flex_1()
         .min_h(px(0.))
         .overflow_hidden()
-        .child(
-            div()
-                .id("chat-dm-pick-reading")
-                .h(px(PEOPLE_READ))
-                .child(reading.inset().build()),
-        )
+        .child(reading.inset().build())
         .into_any_element()
 }
 

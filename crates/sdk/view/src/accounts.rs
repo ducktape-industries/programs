@@ -518,6 +518,8 @@ pub struct Found {
 }
 
 impl Found {
+    pub const PER_PAGE: u64 = ::store::LISTED;
+
     pub fn who_answer() -> Found {
         Found {
             spoken_to: true,
@@ -617,7 +619,7 @@ impl Found {
     }
 
     pub fn reads_further(&self) -> bool {
-        !self.asking && self.more && self.held >= ::store::LISTED * self.pages
+        !self.asking && self.more && self.held >= Self::PER_PAGE * self.pages
     }
 
     pub fn further(&self) -> crate::design::Further<'_> {
@@ -642,7 +644,7 @@ fn ask_found<V: View>(
             starts: held.starts.clone().unwrap_or_default(),
             programs: !held.spoken_to,
         },
-        page: ::store::PageRequest::first(::store::LISTED * held.pages),
+        page: ::store::PageRequest::first(Found::PER_PAGE * held.pages),
     };
     let standing = cx.watch(question, move |view, answer, cx| {
         found(view).asking = false;

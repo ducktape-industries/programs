@@ -124,7 +124,7 @@ fn on_desktops(cx: &mut TestAppContext, view: &Entity<Chat>, on: bool) {
     cx.run_until_parked();
 }
 
-fn in_general_at_full_width() -> (TestAppContext, Entity<Chat>) {
+pub(super) fn in_general_at_full_width() -> (TestAppContext, Entity<Chat>) {
     let (mut cx, view) = in_general();
     on_desktops(&mut cx, &view, true);
     cx.simulate_bounds("chat-room-header-place", (0., 0.), (1000., 56.));

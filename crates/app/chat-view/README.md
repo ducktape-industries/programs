@@ -84,7 +84,10 @@ which is English whoever reads.
   joined while a notice for them in it shows as new (`host.notice_counts`), then their
   direct rooms. Archived rooms leave both lists. New message looks up people and agents by name
   (`Named` without programs). The same rule applies when the reader types an account number
-  (`Chat::choices_of`, `rooms_trait::direct::offers`). Channel invitations still search all accounts.
+  (`Chat::choices_of`, `rooms_trait::direct::offers`). On the desktop the sheet makes room for a page
+  of names (`Found::PER_PAGE`) and Show more from the first draw. A full page keeps that space even
+  when one name is the reader’s own. A shorter, complete list fits its rows. Once names have appeared,
+  finding fewer never shrinks the sheet. Channel invitations still search all accounts.
   Browse channels (`ui/browse.rs`,
   `joining.rs`) lists every channel open to every poster that is not archived, found by name, with
   how many joined it (`MemberCounts`, on a line each row keeps before the count is read) and Join, or

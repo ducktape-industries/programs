@@ -139,19 +139,71 @@ fn direct_messages_offers_new_message_with_no_room_under_it() {
 }
 
 #[test]
-fn new_message_is_as_tall_while_it_reads_the_people_as_a_screenful_of_them() {
-    let (mut cx, view) = opened();
-    home(&mut cx, &view);
-    cx.host().never::<Ask<Identity>>();
-    cx.simulate_click("chat-sidebar-new-dm");
-    cx.run_until_parked();
-    let reading = cx.style("chat-dm-pick-reading");
-    assert_eq!(reading.size.height, Some(px(640.).into()));
-    knowing(&cx, roster());
-    cx.host().answer_held::<Ask<Identity>>();
-    cx.run_until_parked();
-    assert!(cx.find("chat-dm-pick-reading").is_none());
-    assert!(cx.find("chat-dm-pick-10").is_some(), "{:?}", cx.texts());
+fn new_message_keeps_room_for_the_first_page_and_show_more() {
+    for (button, first) in [("chat-rooms-board-new-dm", 7), ("chat-sidebar-new-dm", 8)] {
+        let (mut cx, _view) = if button == "chat-rooms-board-new-dm" {
+            let (mut cx, view) = super::rooms_board::in_general_at_full_width();
+            cx.simulate_click("chat-room-name");
+            cx.run_until_parked();
+            (cx, view)
+        } else {
+            let (mut cx, view) = opened();
+            home(&mut cx, &view);
+            (cx, view)
+        };
+        cx.host().never::<Ask<Identity>>();
+        cx.simulate_click(button);
+        cx.run_until_parked();
+        let height = |cx: &TestAppContext| cx.style("chat-dm-pick-room").size.height;
+        let opening = height(&cx);
+        assert!(cx.find("chat-dm-pick-reading").is_some());
+        let slot = design::size::CONTROL.0 + design::space::XXS.0;
+        let page = view::Rems(20. * slot + design::FURTHER.0);
+        assert_eq!(opening, Some(page.into()));
+        if first == 8 {
+            cx.simulate_input("chat-dm-pick-search", "Per");
+            cx.run_until_parked();
+            assert_eq!(height(&cx), opening);
+        }
+        let people: Vec<_> = (first..first + 22)
+            .map(|n| account(person(n, &format!("Person {n:02}"))))
+            .collect();
+        cx.host().handle::<Ask<Identity>>(move |query| {
+            let identity::Query::Find { page, .. } = &query else {
+                return known(&people, query);
+            };
+            let limit = page.limit() as usize;
+            let mut reply = known(&people, query)?;
+            if let identity::Reply::Listed(found) = &mut reply {
+                let accounts = &mut found.accounts;
+                accounts.next = (accounts.items.len() > limit).then(|| vec![1]);
+                accounts.items.truncate(limit);
+            }
+            Ok(reply)
+        });
+        cx.host().answer_held::<Ask<Identity>>();
+        cx.run_until_parked();
+        assert!(cx.find("chat-dm-pick-reading").is_none());
+        assert!(cx.find("chat-dm-pick-7").is_none());
+        assert!(cx.find("chat-dm-pick-26").is_some());
+        assert_eq!(cx.find("chat-dm-pick-27").is_some(), first == 8);
+        assert!(cx.find("chat-people-more").is_some());
+        assert_eq!(
+            height(&cx),
+            opening,
+            "{button}: the first names move nothing"
+        );
+        cx.simulate_click("chat-people-more");
+        cx.run_until_parked();
+        assert!(cx.find("chat-dm-pick-28").is_some());
+        assert!(cx.find("chat-people-more").is_none());
+        let taller = height(&cx);
+        assert!(view::testing::drawn_px(taller) > view::testing::drawn_px(opening));
+        cx.simulate_input("chat-dm-pick-search", "Person 10");
+        cx.run_until_parked();
+        assert!(cx.find("chat-dm-pick-28").is_none());
+        assert_eq!(height(&cx), taller);
+    }
 }
 
 /// What a letter typed finds is said some pictures later: until then the last answer stays, be it

@@ -222,14 +222,17 @@ impl Chat {
             |chat| &mut chat.accounts,
         );
         let mine = self.my_account();
-        let found = self.people.faces().iter();
-        let listed = found.filter(|face| Some(face.number) != mine).count();
-        let goes_on = self.people.goes_on();
+        let found = self.people.faces();
+        let listed = found
+            .iter()
+            .filter(|face| Some(face.number) != mine)
+            .count();
+        let full = found.len() >= Found::PER_PAGE as usize || self.people.goes_on();
         let Some(pick) = &mut self.dm_pick else {
             return;
         };
         pick.most = pick.most.max(listed);
-        pick.went_on |= goes_on;
+        pick.needs_page |= full;
         let is_out = self.people.is_out(&text);
         let entered = (pick.entered).take_if(|entered| !is_out | (*entered != text));
         if entered == Some(text) {
