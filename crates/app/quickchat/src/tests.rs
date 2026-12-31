@@ -420,12 +420,22 @@ fn an_agent_that_asks_another_tags_it_once_and_the_title_keeps_its_own_words() {
     assert_eq!(first, own_tag);
 
     let wordless = vec![conversations::Block::Divider];
-    let (_, first) = ask_as(TECH, "ask-21-3", wordless.clone());
-    assert_eq!(first[0], conversations::Block::Paragraph(vec![tag]));
+    let (empty, first) = ask_as(TECH, "ask-21-3", wordless.clone());
+    let tag_alone = conversations::Block::Paragraph(vec![tag]);
+    assert_eq!(first[0], tag_alone);
     assert_eq!(first[1..], wordless);
+    wrote(&host, empty, TECH, post(first, false));
+    assert_eq!(row(&host, empty).title, None);
 
     let (_, first) = ask_as(EDDY, "ask-18-1", vec![said(question)]);
     assert_eq!(first, [said(question)]);
+
+    let from_a_person = go_on(&host, EDDY, SCOUT);
+    wrote(&host, from_a_person, EDDY, post(vec![tag_alone], false));
+    assert_eq!(
+        row(&host, from_a_person).title.unwrap().text,
+        format!("<@{SCOUT}>")
+    );
 }
 
 #[test]
@@ -663,6 +673,139 @@ fn going_on_opens_one_empty_quickchat_and_the_first_words_name_it() {
         ("Is the build slow?", Titler::Question)
     );
     assert!(send(&host, ORTHORY, Op::GoOn { agent: EDDY }).is_err());
+}
+
+fn wrote(host: &MockHost, quickchat: QuickchatId, author: u64, did: written_trait::Did) {
+    let sent = Env {
+        origin: Origin::Program(conversations::PROGRAM.into()),
+        ..env()
+    };
+    let op = written_trait::Op::Written(written_trait::Written {
+        resource: the_quickchat(quickchat),
+        seq: 1,
+        message_id: "question".into(),
+        author: Principal::Account(author),
+        did: did.into(),
+    });
+    written_trait::take::<Quickchat>(&host.exec(sent), op).unwrap();
+}
+
+fn post(blocks: Vec<messaging_trait::Block>, notice: bool) -> written_trait::Did {
+    written_trait::Did::Posted {
+        thread: None,
+        blocks: blocks.into(),
+        notice,
+        mentions: vec![],
+    }
+}
+
+#[test]
+fn the_first_post_can_be_a_file_and_only_the_openers_question_names_the_talk() {
+    let host = two_people_and_two_agents();
+    let id = go_on(&host, EDDY, TECH);
+    let reply = post(vec![said("What would you like me to read?")], false);
+    wrote(&host, id, TECH, reply);
+    wrote(&host, id, EDDY, post(vec![said("Opened")], true));
+    wrote(
+        &host,
+        id,
+        EDDY,
+        post(vec![messaging_trait::Block::Divider], false),
+    );
+    let edit = written_trait::Did::Edited {
+        blocks: vec![said("Edited")].into(),
+    };
+    wrote(&host, id, EDDY, edit);
+    assert_eq!(row(&host, id).title, None);
+    let file = messaging_trait::Attachment {
+        path: "/shared/spring/menus.pdf".into(),
+        snapshot: [4; 32],
+        name: "menus.pdf".into(),
+        size: 1200,
+        content_type: "application/pdf".into(),
+    };
+    let question = post(vec![messaging_trait::Block::Attachment(file)], false);
+    wrote(&host, id, EDDY, question);
+    let more = post(vec![said("What did these cost?")], false);
+    wrote(&host, id, EDDY, more.clone());
+    assert_eq!(
+        row(&host, id).title,
+        Some(Title {
+            text: "menus.pdf".into(),
+            by: Titler::Question
+        })
+    );
+    retitle(&host, TECH, id, "Menu costs").unwrap();
+    wrote(&host, id, EDDY, more.clone());
+    assert_eq!(label(&host, id).title, "Menu costs");
+    retitle(&host, EDDY, id, "Spring opening").unwrap();
+    wrote(&host, id, EDDY, more);
+    assert_eq!(label(&host, id).title, "Spring opening");
+    assert!(retitle(&host, TECH, id, "Menus").is_err());
+}
+
+#[test]
+fn a_post_in_the_conversation_titles_a_new_quickchat_and_one_opened_before_the_upgrade() {
+    use identity_role::mock::Profiles as _;
+    let mut chain = ::program::MockChain::default();
+    identity_role::mock::answer_identity(&chain);
+    let host = chain.seat::<Quickchat>(PROGRAM);
+    chain.seat::<conversations::Conversations>(conversations::PROGRAM);
+    chain.register(PROGRAM, 900);
+    chain.register(conversations::PROGRAM, 901);
+    for profile in profiles() {
+        chain.profile(profile);
+    }
+    let key = b"opener".to_vec();
+    chain.hold(key.clone(), EDDY);
+    let signed = || Origin::Signed(key.clone());
+    let begin = || {
+        let opened = chain
+            .submit(signed(), PROGRAM, &Op::GoOn { agent: TECH })
+            .unwrap();
+        abi::decode::<QuickchatId>(&opened).unwrap()
+    };
+    let ask_in = |id, message_id: &str| {
+        let post = conversations::Op::PostText {
+            at: conversations::Address::of(the_quickchat(id)),
+            message_id: message_id.into(),
+            text: "  The spring menus  \nHow much did we pay?".into(),
+        };
+        chain
+            .submit(signed(), conversations::PROGRAM, &post)
+            .unwrap();
+        let title = row(&host, id).title.unwrap();
+        assert_eq!(
+            (title.text.as_str(), title.by),
+            ("The spring menus", Titler::Question)
+        );
+    };
+    let old = begin();
+    let untitled = row(&host, old);
+    retitle(&host, EDDY, old, "Named").unwrap();
+    let cache_without_hearing = conversations::Op::Retell {
+        kind: QUICKCHAT.into(),
+        id: old.to_string(),
+    };
+    chain
+        .submit(
+            Origin::Program(PROGRAM.into()),
+            conversations::PROGRAM,
+            &cache_without_hearing,
+        )
+        .unwrap();
+    let ctx = host.exec(chain.env(PROGRAM));
+    crate::state::QUICKCHATS.put(&ctx, &old, &untitled);
+    moves::founded(&ctx, &crate::upgrade::MOVES[..1]);
+    chain.submit(signed(), PROGRAM, &Op::CarryOn).unwrap();
+    assert_eq!(row(&host, old), untitled);
+    ask_in(old, "first-after-upgrade");
+    chain
+        .submit(signed(), PROGRAM, &Op::Renew { quickchat: old })
+        .unwrap();
+    let fresh = begin();
+    assert_ne!(fresh, old);
+    ask_in(fresh, "first-after-renew");
 }
 
 #[test]

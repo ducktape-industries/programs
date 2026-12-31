@@ -21,6 +21,7 @@ program = { path = "../../sdk/program" }
 # moves asks it for each page of an upgrade's walk
 scheduler-role = { path = "../../roles/scheduler" }
 store = { path = "../../sdk/store" }
+written-trait = { path = "../../traits/written" }
 
 [dev-dependencies]
 # `conformance::things`: what a list says of it, read as a sidebar reads it

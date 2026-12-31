@@ -2266,6 +2266,21 @@
               6404891380773655261,
               "resource/query/KeepsTo",
               "()"
+            ],
+            [
+              1356770399532549856,
+              "written",
+              "()"
+            ],
+            [
+              7960872725664440721,
+              "written/op/Written",
+              "()"
+            ],
+            [
+              7614408039666367986,
+              "written/query/Hears",
+              "()"
             ]
           ]
         }
@@ -2448,6 +2463,10 @@
             "named_fields": [
               [
                 "quickchats going with each agent",
+                "()"
+              ],
+              [
+                "untitled quickchats heard for their first words",
                 "()"
               ]
             ]

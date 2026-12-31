@@ -11866,6 +11866,7 @@ dependencies = [
  "resource-trait",
  "scheduler-role",
  "store",
+ "written-trait",
 ]
 
 [[package]]

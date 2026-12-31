@@ -25,8 +25,12 @@ impl Program for Quickchat {
         roles: &[messaging_trait::NAME],
         halo: None,
     };
-    const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Quickchat: ahead_trait, questions_trait, resource_trait));
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
+        Quickchat: ahead_trait,
+        questions_trait,
+        resource_trait,
+        written_trait
+    ));
     const ASKS: ::program::implements::Traits = ::program::asks!();
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     const WALKS: &'static [&'static str] =
@@ -48,7 +52,7 @@ impl Program for Quickchat {
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.ctx();
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from)?;
-        moves::land(ctx, &[], &Op::CarryOn, crate::upgrade::carry_on)
+        crate::upgrade::upgraded(ctx)
     }
 
     fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {

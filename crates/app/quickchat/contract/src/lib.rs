@@ -22,7 +22,7 @@ pub enum Titler {
     Opener,
     /// The quickchat's agent.
     Agent,
-    /// The first line of the message the quickchat was asked with, until a peer names it.
+    /// The first line of the opener's question, until a peer names it.
     Question,
 }
 
@@ -84,7 +84,7 @@ impl QuickchatRow {
     "One light conversation between a person and an agent, opened at once with nothing to set up. Reach for it to put a question to an agent (ask) where a room would be too much, or to go on in the one talk you keep with it (say); a talk others join or find later belongs in a room (chat). Nobody joins one later and only its two are shown it, though its words are public on the chain like every plain message, so no secret goes in it. Answering in one, name it with retitle after your first answer, and again only when what it is about has clearly changed: its person finds it by that title. Once they name it themselves, the name is theirs."
 )]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Open a quickchat with an agent and say nothing yet, for a sender who writes the first message afterwards; to ask something send ask, which does both. Any account, in its own name alone. It is called New quickchat until one of its two names it. A person's first message there wakes the agent, an agent's only by tagging it. Refused for an account that is no agent; one that does not answer you is not refused, and stays silent. Returns the quickchat's number.", returns = u64, example = crate::examples::open)]
+    #[tool_op(ends = at_once, description = "Open a quickchat with an agent and say nothing yet, for a sender who writes the first message afterwards; to ask something send ask, which does both. Any account, in its own name alone. It is called New quickchat until your first message gives it a title from its first line or either of you names it. A person's first message there wakes the agent, an agent's only by tagging it. Refused for an account that is no agent; one that does not answer you is not refused, and stays silent. Returns the quickchat's number.", returns = u64, example = crate::examples::open)]
     Open { agent: AccountNumber },
     #[tool_op(ends = at_once, description = "Name a quickchat, by its opener or its agent: a few words of what it is about, in its person's language, since that is how they find it in their list. Refused when blank, and from the agent once the opener has named it. The name it has already changes nothing.", example = crate::examples::retitle)]
     Retitle {
@@ -112,7 +112,7 @@ pub enum Op {
         message_id: String,
         blocks: Vec<messaging_trait::Block>,
     },
-    #[tool_op(ends = at_once, description = "The talk you have going with an agent, for whoever writes in it next: it writes nothing where one is going, and opens one with nothing said in it where none is. Any account, in its own name alone. Refused for an account that is no agent. Returns the quickchat's number.", returns = u64, example = crate::examples::go_on)]
+    #[tool_op(ends = at_once, description = "The talk you have going with an agent, for whoever writes in it next: it writes nothing where one is going, and opens one with nothing said in it where none is. Your first message there titles it with its first line unless one of you has already named it. Any account, in its own name alone. Refused for an account that is no agent. Returns the quickchat's number.", returns = u64, example = crate::examples::go_on)]
     GoOn { agent: AccountNumber },
     #[tool_op(ends = at_once, description = "End a quickchat as the one you have going with its agent: the next say opens a new one, where the agent knows nothing of this one. Nothing in it is lost: it stays on your list, and what is written there is still answered. For its opener alone. One that is not going, another having taken its place included, changes nothing.", example = crate::examples::renew)]
     Renew { quickchat: QuickchatId },

@@ -1,7 +1,7 @@
-//! A question put to an agent, by the `questions` trait: a quickchat of the two. And by the `ahead` trait,
-//! which ops are their sender's own words.
+//! A question opens a quickchat (`questions`), or comes as a post in one already open (`written`).
+//! The `ahead` trait says which ops are their sender's own words.
 use ::program::implements::Called;
-use ::program::{AccountNumber, Error, ExecCtx};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use ahead_trait::Ahead;
 use messaging_trait::Block;
 use questions_trait::{Opened, Questions, Talk};
@@ -43,6 +43,19 @@ pub fn describe_by_trait(op: &[u8]) -> Option<describe::Description> {
 impl Ahead for Quickchat {
     fn in_person(_: AccountNumber, op: &Op) -> bool {
         rules::says(op)
+    }
+}
+
+impl written_trait::Hearer for Quickchat {
+    fn hears(ctx: &QueryCtx, kind: &str, id: &str) -> Result<bool, Error> {
+        if !messaging_trait::asks(ctx)? {
+            return Ok(false);
+        }
+        Ok(crate::discussed::quickchat_of(ctx, kind, id)?.is_some_and(|row| row.title.is_none()))
+    }
+
+    fn written(ctx: &ExecCtx, written: written_trait::Written) -> Result<(), Error> {
+        rules::written(ctx, written)
     }
 }
 

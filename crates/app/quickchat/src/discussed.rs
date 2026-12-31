@@ -12,7 +12,11 @@ use crate::state::QUICKCHATS;
 use crate::{QuickchatId, QuickchatRow};
 use identity_role::ReadingAccount as _;
 
-fn quickchat_of(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<QuickchatRow>, Error> {
+pub(crate) fn quickchat_of(
+    ctx: &QueryCtx,
+    kind: &str,
+    id: &str,
+) -> Result<Option<QuickchatRow>, Error> {
     let names_a_quickchat = kind == QUICKCHAT;
     if !names_a_quickchat {
         return Ok(None);

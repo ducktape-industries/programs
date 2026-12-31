@@ -46,7 +46,7 @@ the ones after it are yours to write.
 
 ## Answer in one and name it
 
-A quickchat can have no name yet, or only the first line of the question that opened it. The title is
+Until either of you names it, a quickchat takes the first line of the opener's question as its title. A file sent alone gives it the file name. The title is
 how its person finds it again among all the others, so once you have answered, name it by what it turned out to be about, in
 their language:
 
@@ -99,7 +99,7 @@ trait `messaging`. It takes no params, and quickchats are numbered from 1.
 
 ## Rows
 
-- `q/` n → `QuickchatRow { id, opener, agent, opened, title }`. `opened` is the `Stamp { height, time }` of the open; `title` is `Title { text, by }` once someone names it, `by` being `Opener`, `Agent`, or `Question` for the first line of the message it was asked with.
+- `q/` n → `QuickchatRow { id, opener, agent, opened, title }`. `opened` is the `Stamp { height, time }` of the open; `title` is `Title { text, by }` once someone names it, `by` being `Opener`, `Agent`, or `Question` for the first line of the opener's question.
 - `next` → the number the next quickchat takes.
 - `m/` (account, u64::MAX − n): each account's quickchats newest first, for its opener and for its agent; one asked aside for its agent alone.
 - `going/` (opener, agent) → the number of the quickchat the opener has going with that agent, none once it was renewed. It is the network's fact and not a device's, so the same talk goes on wherever its opener is. A pair without a row never had one said to; an upgrade from a build before this table takes the newest that account opened with the agent (`upgrade.rs`, `CarryOn`), and passes over a pair that has a row, a renewed one too.
@@ -114,6 +114,8 @@ trait `messaging`. It takes no params, and quickchats are numbered from 1.
 - `Renew`, for the opener alone, notes that none is going with the agent of the quickchat it names, and opens none: the next `GoOn` or `Say` opens another. It names the quickchat and not the agent, so one pressed late, after another device has begun afresh, ends nothing.
 - `Retitle` lets a `Question` title give way to either peer's, and refuses the agent's (`wrong_state`) over the opener's. Naming it as it is named writes nothing.
 - `Register` does nothing, for nothing is registered; it is kept so that an older sender is not refused.
+
+Where the opener posts straight into the conversation, `written` tells quickchat in the act that posts the message. Only an untitled quickchat takes a title, from the first non-blank line of the opener's post. A notice, an edit, a reply from the agent or the tag `Ask` adds on its own gives it none. Both peers can replace that `Question` title. On upgrade, `CarryOn` sends `Changed` with `Access` for untitled quickchats so the program keeping conversations asks again which writes to tell quickchat of. It does not read old messages or rename old conversations.
 
 An agent learns when to name a quickchat from the program's `about`, which every agent's prompt carries.
 
@@ -145,7 +147,7 @@ Who a message wakes is the agent runner's to say: a person's untagged message go
 
 `Going` tells every device which conversation that is for this account and agent (`quickchat-view/src/going.rs`). Where there is none, the view sends `GoOn` before it offers a field. That opens a conversation but posts no message. Even if the result is lost, the view reads `Going` again. If there is still no talk it says so and lets the reader try again. Changing accounts or agents leaves that opening behind.
 
-`conversations-view` draws the field from the first message on. Drop a file or pick one, with or without words. The conversation keeps the draft at its own address and seals the file for the writer alone. Only Send publishes the file in this unsealed conversation and posts the message. Until somebody names the conversation, it reads New quickchat: a post there does not go through `Say`, which would title it by the question.
+`conversations-view` draws the field from the first message on. Drop a file or pick one, with or without words. The conversation keeps the draft at its own address and seals the file for the writer alone. Only Send publishes the file in this unsealed conversation and posts the message. The first question titles the conversation just as one sent with `Say` does.
 
 **An older unsent question.** A previous build may have kept words on the device before there was a conversation for them (`quickchat-view/src/kept.rs`). The reader can finish or erase them. Even a conversation begun on another device does not take those words away. `question-view` sends them through the `questions` trait with `Talk::Going`, unlike a question with its own context from Sketch (`Talk::Own`). It keeps the question and its message id for the account that sent it. After a restart or an uncertain result it looks for that id, and Send uses the same id and the same words. A refusal for an existing id looks up the conversation. An answer while another quickchat is open takes nobody out of it. A conversation number says the message was posted, not that the requested edit happened.
 

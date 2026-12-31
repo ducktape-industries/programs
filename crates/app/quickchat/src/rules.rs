@@ -5,11 +5,12 @@
 //! the opener renews it; naming it is its two peers', the opener's final.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state};
 
-use crate::discussed::{resource, shown};
+use crate::discussed::{quickchat_of, resource, shown};
 use identity_role::{Nature, ReadingAccount as _, known};
 use messaging_trait::{Block, Mark, News, Post, Said, Span};
 use resource_trait::Address;
 use store::labels::{self, Labels, LinkPreviews};
+use written_trait::{Did, Written};
 
 use crate::state::{GOING, MINE, NEXT, QUICKCHATS};
 use crate::{
@@ -142,13 +143,48 @@ pub(crate) fn say(
     may_be_said(ctx)?;
     let title = Title::of_a_question(&blocks);
     let mut row = go_on(ctx, agent, title.clone())?;
+    name_from_question(ctx, &mut row, title);
+    say_in(ctx, (row.id, agent), message_id, blocks)?;
+    Ok(row.id)
+}
+
+fn name_from_question(ctx: &ExecCtx, row: &mut QuickchatRow, title: Option<Title>) {
     let takes_a_title = row.title.is_none() && title.is_some();
     if takes_a_title {
         row.title = title;
-        QUICKCHATS.put(ctx, &row.id, &row);
+        QUICKCHATS.put(ctx, &row.id, row);
     }
-    say_in(ctx, (row.id, agent), message_id, blocks)?;
-    Ok(row.id)
+}
+
+pub(crate) fn written(ctx: &ExecCtx, written: Written) -> Result<(), Error> {
+    let at = &written.resource;
+    let Some(mut row) = quickchat_of(ctx, &at.kind, &at.id)? else {
+        return Ok(());
+    };
+    if written.author != Principal::Account(row.opener) {
+        return Ok(());
+    }
+    let Some(Did::Posted {
+        blocks,
+        notice: false,
+        ..
+    }) = written.did.read()
+    else {
+        return Ok(());
+    };
+    let Some(blocks) = blocks.read() else {
+        return Ok(());
+    };
+    let Some(title) = Title::of_a_question(&blocks) else {
+        return Ok(());
+    };
+    let just_the_wake_tag = title.text == agent_tag(row.agent)
+        && messaging_trait::mentioned(&blocks).any(|account| account == row.agent)
+        && nature(ctx, row.opener)? != Some(Nature::Person);
+    if !just_the_wake_tag {
+        name_from_question(ctx, &mut row, Some(title));
+    }
+    Ok(())
 }
 
 /// The quickchat the sender has going with `agent`, opened under this title where none is.
@@ -217,9 +253,13 @@ fn nature(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<Nature>, Erro
     Ok(known(ctx, account)?.and_then(|known| known.nature()))
 }
 
+fn agent_tag(agent: AccountNumber) -> String {
+    format!("<@{agent}>")
+}
+
 fn tagging(agent: AccountNumber, mut blocks: Vec<Block>) -> Vec<Block> {
     let tag = Span {
-        text: format!("<@{agent}>"),
+        text: agent_tag(agent),
         marks: vec![Mark::Mention(Principal::Account(agent))],
     };
     match blocks.first_mut() {
