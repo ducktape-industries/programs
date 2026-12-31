@@ -2029,6 +2029,9 @@ whether a network may word it, and a file beside it each other language, today `
 the English it was translated from and its line. A letter of another script in `en.json` stops the build, since every
 language is translated from it. What the view's manifest shows stands in a third part, `the_manifest_says` (below).
 
+For Korean, use the words Korean speakers would use with a colleague so the line reads naturally: a familiar
+English word is fine, but a whole sentence left in English is a translation gap.
+
 ```json
 {
   "a_network_may_word": { "left_the_room": "{who} left {rooms, plural, one {# room} other {# rooms}}" },
