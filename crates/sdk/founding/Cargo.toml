@@ -58,7 +58,6 @@ acp-adapter-gemini-cli = { path = "../../app/acp-adapter-gemini-cli" }
 acp-adapter-opencode = { path = "../../app/acp-adapter-opencode" }
 activity = { path = "../../app/activity" }
 approvals = { path = "../../app/approvals" }
-arena = { path = "../../app/arena" }
 attribution = { path = "../../app/attribution" }
 awaits = { path = "../../system/awaits" }
 blobs = { path = "../../system/blobs" }

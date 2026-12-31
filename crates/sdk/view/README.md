@@ -2116,8 +2116,8 @@ warning. Where a name is held rather than said, as in a constant or a shortcut, 
   up by region or language in `currencies.tsv`. `tools/check-sentences.py` looks for a tag alone in a string, even a
   pattern, for the names in the speech packs in strings and identifiers, and for words in other letters, even under
   `as_is!`. It skips tests. `PACK_API` names the methods and fields that read the original of a sentence or a manifest
-  name. `OTHER_MEANINGS` lists exceptions by file: `"KO"` is a knockout in arena, a mail from outside has its code
-  under a word of its own language, and this crate says English for what has no pack.
+  name. `OTHER_MEANINGS` lists exceptions by file: `"MO"` means Monday in iCalendar, a mail from outside has
+  its code under a word of its own language, and this crate says English for what has no pack.
   Under the views three crates know a script or a language, and rightly: the Hangul
   faces of `design` follow the letters drawn, the particles of `crates/lib/language` are grammar, and EUC-KR in
   `crates/lib/table-files` is how old files are written.

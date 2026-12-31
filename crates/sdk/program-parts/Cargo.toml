@@ -24,7 +24,6 @@ acp-adapter-gemini-cli = { path = "../../app/acp-adapter-gemini-cli", optional =
 acp-adapter-opencode = { path = "../../app/acp-adapter-opencode", optional = true }
 activity = { path = "../../app/activity", optional = true }
 approvals = { path = "../../app/approvals", optional = true }
-arena = { path = "../../app/arena", optional = true }
 attribution = { path = "../../app/attribution", optional = true }
 awaits = { path = "../../system/awaits", optional = true }
 blobs = { path = "../../system/blobs", optional = true }

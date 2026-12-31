@@ -161,7 +161,7 @@ for left, path in (
     ('fn drawn() -> Vec<Name> { sentences::this_language.in_each().collect() }', CALLS),
     ('const IDS: [&str; 3] = ["ko-come", "end_ms", "SHA-256"];', CALLS),
     ('const TAG: &str = "ko";', "app/call-view/src/tests/names.rs"),
-    ('const WON: &str = "KO";', "app/arena-view/src/screen.rs"),
+    ('const ORIGINAL: &str = "en";', "sdk/view/src/sentence.rs"),
     ('const CODES: [&str; 1] = ["認証"];', "app/email-view/src/codes.rs"),
     ('const TAG: &str = "ko";', "app/call/src/lib.rs"),
 ):

@@ -232,11 +232,6 @@ title = "Live rooms"
 summary = "runs live games and shared places on one of your computers"
 
 [[programs]]
-id = "ducktape-industries/arena"
-title = "Pulse Arena"
-summary = "a quick multiplayer game for a break: ships that dodge and shoot, first to ten points"
-
-[[programs]]
 id = "ducktape-industries/task"
 title = "Tasks"
 summary = "who does what, how far along it is and what it waits for"

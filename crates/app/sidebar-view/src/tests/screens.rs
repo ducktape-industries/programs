@@ -11,7 +11,7 @@ use view::methods::{HostRoute, HostSession, Session};
 use view::testing::{Screen, export_screens};
 
 /// Each app: its program, its name, its icon and tint, and the group it is in, if any.
-const APPS: [(&str, &str, &str, view::Tint, &str); 24] = [
+const APPS: &[(&str, &str, &str, view::Tint, &str)] = &[
     (
         "approvals",
         "Approvals",
@@ -128,13 +128,6 @@ const APPS: [(&str, &str, &str, view::Tint, &str); 24] = [
         "Outside agents",
         "icons/bot.svg",
         view::Tint::Teal,
-        "More",
-    ),
-    (
-        "arena",
-        "Pulse Arena",
-        "icons/crosshair.svg",
-        view::Tint::Lime,
         "More",
     ),
     (

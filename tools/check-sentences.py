@@ -380,7 +380,6 @@ def languages(crate):
 
 
 OTHER_MEANINGS = {
-    "app/arena-view/src/screen.rs": {"KO": "a knockout"},
     "app/calendar-view/src/words.rs": dict.fromkeys(("MO", "TH", "FR", "SA", "SU"), "a weekday in iCalendar"),
     "app/canvas-view/src/document.rs": {"id": "a field of the document"},
     "app/email-view/src/codes.rs": dict.fromkeys(

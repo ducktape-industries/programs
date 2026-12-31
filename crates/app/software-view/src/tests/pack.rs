@@ -348,17 +348,17 @@ fn an_app_goes_back_with_what_needs_it_and_with_what_was_added_for_it_alone() {
     };
     pack.offered.extend([
         offered("sessions", &["sessions"]),
-        needs_sessions("x/town"),
-        needs_sessions("x/arena"),
+        needs_sessions("x/chess"),
+        needs_sessions("x/racing"),
     ]);
     let sessions = landing("sessions", HEIGHT + 1, None);
-    let town = landing("x/town", HEIGHT + 60, None);
-    let arena = landing("x/arena", HEIGHT + 90, None);
-    pack.landing = vec![sessions.clone(), town.clone()];
-    assert_eq!(taken_back(&pack, "x/town"), ["sessions", "x/town"]);
-    assert_eq!(taken_back(&pack, "sessions"), ["sessions", "x/town"]);
-    pack.landing = vec![sessions, town, arena];
-    assert_eq!(taken_back(&pack, "x/arena"), ["x/arena"]);
+    let chess = landing("x/chess", HEIGHT + 60, None);
+    let racing = landing("x/racing", HEIGHT + 90, None);
+    pack.landing = vec![sessions.clone(), chess.clone()];
+    assert_eq!(taken_back(&pack, "x/chess"), ["sessions", "x/chess"]);
+    assert_eq!(taken_back(&pack, "sessions"), ["sessions", "x/chess"]);
+    pack.landing = vec![sessions, chess, racing];
+    assert_eq!(taken_back(&pack, "x/racing"), ["x/racing"]);
 }
 
 #[test]

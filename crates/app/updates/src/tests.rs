@@ -261,7 +261,7 @@ fn an_app_that_is_not_here_is_found_by_the_words_people_ask_for_it_with() {
         ("inbox", "email"),
         ("meeting recording", "transcripts"),
         ("transcription", "transcripts"),
-        ("multiplayer game", "arena"),
+        ("shared places", "sessions"),
         ("voice call", "speech"),
         ("whiteboard", "sketch"),
     ];

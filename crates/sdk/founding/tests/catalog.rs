@@ -13,14 +13,13 @@ fn programs() -> Vec<toml::Value> {
 const MOVED_OUT_THOUGH_NETWORKS_RUN_IT: &str = "ducktape-industries/rank";
 
 #[test]
-fn a_new_network_starts_with_every_offer_except_pulse_arena() {
+fn a_new_network_starts_with_every_offer() {
     let catalog = programs();
     let founding: toml::Table = founding::FOUNDING.parse().unwrap();
     for (list, key, view) in [("programs", "id", false), ("blobs", "name", true)] {
         let expected: Vec<_> = catalog
             .iter()
             .filter(|entry| entry.get("view").is_some() == view)
-            .filter(|entry| entry["id"].as_str() != Some("ducktape-industries/arena"))
             .map(|entry| (&entry["id"], &entry["code"]))
             .collect();
         let installed: Vec<_> = founding[list]

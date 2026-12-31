@@ -879,55 +879,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "33ca55ee147b1926dbea904f50fe4902494e97bc742205abbbf10c709e43815f"
 
 [[package]]
-name = "arena"
-version = "0.1.0"
-dependencies = [
- "abi",
- "arena-contract",
- "describe",
- "program",
- "sessions-trait",
-]
-
-[[package]]
-name = "arena-contract"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "program",
-]
-
-[[package]]
-name = "arena-describe"
-version = "0.1.0"
-dependencies = [
- "arena",
- "describe",
-]
-
-[[package]]
-name = "arena-program"
-version = "0.1.0"
-dependencies = [
- "arena",
- "program",
-]
-
-[[package]]
-name = "arena-view"
-version = "0.1.0"
-dependencies = [
- "abi",
- "arena",
- "arena-contract",
- "identity-role",
- "sentences",
- "serde",
- "view",
-]
-
-[[package]]
 name = "argon2"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5689,7 +5640,6 @@ dependencies = [
  "acp-adapter-opencode",
  "activity",
  "approvals",
- "arena",
  "attribution",
  "awaits",
  "awaits-role",
@@ -11293,7 +11243,6 @@ dependencies = [
  "acp-adapter-opencode",
  "activity",
  "approvals",
- "arena",
  "attribution",
  "awaits",
  "blobs",
