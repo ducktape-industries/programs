@@ -2007,7 +2007,10 @@ fn a_link_learns_that_a_named_halo_lost_its_placement_and_that_an_unnamed_one_wr
     });
 }
 
-fn a_network_that_never_answers_holds_up_no_other_link(links_between: usize) {
+fn a_network_that_never_answers_holds_up_no_other_link(
+    links_between: usize,
+    rounds_between: usize,
+) {
     Clocked::default().start(move |context| async move {
         let mut rig = Rig::linked(&context).await;
         rig.found(&context, "beyond", 3).await;
@@ -2020,7 +2023,7 @@ fn a_network_that_never_answers_holds_up_no_other_link(links_between: usize) {
         let beyond = rig.sides[2].key.clone();
         rig.silent.insert(beyond);
         rig.sides[HERE].post(slow, "to one that never answers");
-        rig.rounds(2).await;
+        rig.rounds(rounds_between).await;
         rig.sides[HERE].post(LINK, "to one that does");
         rig.rounds(4).await;
         assert_eq!(rig.sides[THERE].posts(), ["to one that does"]);
@@ -2029,12 +2032,17 @@ fn a_network_that_never_answers_holds_up_no_other_link(links_between: usize) {
 
 #[test]
 fn a_network_that_never_answers_holds_up_its_own_link_alone() {
-    a_network_that_never_answers_holds_up_no_other_link(0);
+    a_network_that_never_answers_holds_up_no_other_link(0, 2);
 }
 
 #[test]
 fn a_network_that_never_answers_holds_up_no_link_that_shares_its_follow() {
-    a_network_that_never_answers_holds_up_no_other_link(63);
+    a_network_that_never_answers_holds_up_no_other_link(63, 2);
+}
+
+#[test]
+fn a_network_that_never_answers_holds_up_no_link_of_its_share_written_to_in_that_block() {
+    a_network_that_never_answers_holds_up_no_other_link(63, 0);
 }
 
 #[test]
