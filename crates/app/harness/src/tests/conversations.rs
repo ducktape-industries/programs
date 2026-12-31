@@ -583,16 +583,17 @@ fn even_an_agent_without_tools_is_told_how_to_answer_about_personal_records() {
             "open or unsealed members-only rooms",
             "app shows a direct room with an agent to just the two in it",
             "its words are unencrypted on the computers that run the network",
-            "keep what it says of each of them out of replies, new shared copies and tool calls",
+            "keep what the list says of each of them out of replies, new shared copies and tool calls",
             "give the count and any draft without names",
-            "a clinic's patients by name",
-            "never a reason to refuse it or to leave out a name or a number it needs",
-            "a phone number is corrected on the page where it stands",
-            "an offer names whom it is for",
-            "a plan says who comes, who does what and who works when",
             "folder the sender approved on their own computer",
             "exact filter to see them in the original",
             "keep the next file on that computer instead of uploading it",
+            "people who gave one person their details for that person's work",
+            "such as clients, patients, pupils or tenants",
+            "invites or plans something with, such as a family's guests, are no such list",
+            "A change they ask for is made where the thing stands, in such a list too",
+            "what they ask you to write has its names and numbers",
+            "who comes, who does what and who works when in a plan",
         ] {
             assert!(told.contains(words), "light={light}, missing: {words}");
         }

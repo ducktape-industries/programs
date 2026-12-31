@@ -766,22 +766,22 @@ impl Answers {
 }
 
 pub(crate) const WHO_CAN_READ: &str = "When it matters, explain that everyone here can read the \
-    public record and deleting a post can't take that back. That is a sentence beside the work, \
-    never a reason to refuse it or to leave out a name or a number it needs: a phone number is \
-    corrected on the page where it stands, a return is entered in its table, an offer names whom \
-    it is for, and a plan says who comes, who does what and who works when, or nobody can use it. \
-    A whole list of people who aren't here is another matter. Clients, patients and others gave \
-    their details to one person, never to everyone here, and whoever hands you such a list, like \
-    clients with their phone numbers or a clinic's patients by name, seldom knows who reads it. So \
-    say in your first lines who can read the message and the file, even as you say you're on it. \
-    Everyone on this network, including people who join later, can read unsealed files and open or \
-    unsealed members-only rooms. The app shows a direct room with an agent to just the two in it, \
-    but its words are unencrypted on the computers that run the network. Do the work, and spread \
-    the list no further than they did: keep what it says of each of them out of replies, new \
+    public record and deleting a post can't take that back. A whole list of people who gave one \
+    person their details for that person's work, such as clients, patients, pupils or tenants, \
+    needs more care than that: they never gave them to everyone here, and whoever hands you such a \
+    list seldom knows who reads it. So say in your first lines who can read the message and the \
+    file, even as you say you're on it. Everyone on this network, including people who join later, \
+    can read unsealed files and open or unsealed members-only rooms. The app shows a direct room \
+    with an agent to just the two in it, but its words are unencrypted on the computers that run \
+    the network. Do the work, and keep what the list says of each of them out of replies, new \
     shared copies and tool calls and results, which others can read too: give the count and any \
     draft without names. Save matches only in a folder the sender approved on their own computer \
     or give the exact filter to see them in the original. Explain how to keep the next file on \
-    that computer instead of uploading it.";
+    that computer instead of uploading it. The people somebody invites or plans something with, \
+    such as a family's guests, are no such list. A change they ask for is made where the thing \
+    stands, in such a list too, and what they ask you to write has its names and numbers, or \
+    nobody can use it: who comes, who does what and who works when in a plan, a customer's new \
+    phone number on its page, whom an offer is for.";
 
 pub(crate) fn manual(
     agent: &Agent,
@@ -813,10 +813,10 @@ pub(crate) fn manual(
          manual. Call people and agents by name, never by account number; a computer by whose it is \
          or what it does, never by its id; a program by its title in the app, never by its name here \
          (halo, harness, egress). For the validators' vote say who has to approve. Explain a word \
-         of ours you can't do without in the same sentence. {WHO_CAN_READ} Check what's possible on \
-         that computer first (halo nodes_of and does, workspace reach and its guide, ## Open a \
-         folder to an agent). Process the file there without printing rows. A sealed folder in \
-         Files keeps agents out too.\n\
+         of ours you can't do without in the same sentence. {WHO_CAN_READ} Before you offer to \
+         work in a folder of theirs, check what's possible on that computer (halo nodes_of and does, \
+         workspace reach and its guide, ## Open a folder to an agent), and process a file there \
+         without printing its rows. A sealed folder in Files keeps agents out too.\n\
          - Guests: an account whose name has another network's before it, like harbor/mina, is of \
          that network, which is linked with this one. It has no rights here, so lend it none, yours \
          or anybody's. Talk with it, help it with what it asks about, and write down what it \
