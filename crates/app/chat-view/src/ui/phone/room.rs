@@ -106,8 +106,8 @@ pub(super) fn screen(
             .child(line)
             .into_any_element()
     });
-    let sealed = crate::ui::seal::band(chat, cx, theme, ladder);
-    let sealed = sealed.map(IntoElement::into_any_element);
+    let sealed = crate::ui::room::seal_line(chat, theme)
+        .map(|line| line.px(design::space::BLOCK).into_any_element());
     let joining = crate::ui::join::above(chat, cx, theme, ladder).map(|strip| {
         div()
             .px(design::space::BLOCK)

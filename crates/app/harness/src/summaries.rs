@@ -1,7 +1,6 @@
-//! Summary streams retain only their terminal answer, which comes whole where the words are encrypted. A
-//! summary the model refuses leaves what it would have covered out of the context (`unsummarized`), or
-//! passes over an idle compaction; one no answer came for lets the turn behind it go on uncompacted, else
-//! is asked again as a turn is.
+//! Summary streams retain only their terminal answer. A summary the model refuses leaves what it
+//! would have covered out of the context (`unsummarized`), or passes over an idle compaction; one no
+//! answer came for lets the turn behind it go on uncompacted, else is asked again as a turn is.
 use ::program::{Error, ExecCtx, QueryCtx};
 use abi::role::halo::http;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -63,7 +62,14 @@ pub(crate) fn streamed(ctx: &ExecCtx, thread: u64, event: &Event) -> Result<(), 
     stream.next_seq = event.seq + 1;
     if let Some(data) = model_wire::event_data(&event.data) {
         stream.flow = match stream.flow {
-            SummaryFlow::Open => goes_on(&data),
+            SummaryFlow::Open => match serde_json::from_str::<model_wire::SummaryEvent>(&data) {
+                Ok(model_wire::SummaryEvent::Summary(summary)) => answer(200, &summary),
+                Ok(model_wire::SummaryEvent::Failed(failure)) => answer(400, &failure),
+                Ok(model_wire::SummaryEvent::Unknown) => SummaryFlow::Open,
+                Err(error) => SummaryFlow::Broken(format!(
+                    "the summary event is not the harness wire: {error}"
+                )),
+            },
             SummaryFlow::Answer(_) => SummaryFlow::Broken(
                 "the summary stream carried data after its terminal answer".into(),
             ),
@@ -72,17 +78,6 @@ pub(crate) fn streamed(ctx: &ExecCtx, thread: u64, event: &Event) -> Result<(), 
     }
     STREAMS.put(ctx, &thread, &stream);
     Ok(())
-}
-
-fn goes_on(data: &str) -> SummaryFlow {
-    match serde_json::from_str::<model_wire::SummaryEvent>(data) {
-        Ok(model_wire::SummaryEvent::Summary(summary)) => answer(200, &summary),
-        Ok(model_wire::SummaryEvent::Failed(failure)) => answer(400, &failure),
-        Ok(model_wire::SummaryEvent::Unknown) => SummaryFlow::Open,
-        Err(error) => SummaryFlow::Broken(format!(
-            "the summary event is not the harness wire: {error}"
-        )),
-    }
 }
 
 fn answer(status: u16, body: &impl serde::Serialize) -> SummaryFlow {
@@ -97,30 +92,30 @@ fn answer(status: u16, body: &impl serde::Serialize) -> SummaryFlow {
 }
 
 pub(crate) fn read(ctx: &ExecCtx, thread: u64, response: &http::Response) -> wire::Summarized {
-    if came_as_a_stream(response) {
-        return match STREAMS.get(ctx, &thread) {
-            Ok(stream) => ended(stream.map_or(SummaryFlow::Open, |stream| stream.flow)),
-            Err(error) => {
-                wire::Summarized::Failed(format!("the summary stream could not be read: {error}"))
-            }
-        };
+    if !came_as_a_stream(response) {
+        return wire::summarized(response);
     }
-    match model_wire::event_data(&response.body) {
-        Some(data) => ended(goes_on(&data)),
-        None => wire::summarized(response),
-    }
-}
-
-fn ended(flow: SummaryFlow) -> wire::Summarized {
-    match flow {
-        SummaryFlow::Answer(answer) => wire::summarized(&http::Response {
-            status: answer.status,
-            headers: answer.headers,
-            body: answer.body,
-        }),
-        SummaryFlow::Broken(text) => wire::Summarized::Failed(text),
-        SummaryFlow::Open => {
+    match STREAMS.get(ctx, &thread) {
+        Ok(Some(SummaryStream {
+            flow: SummaryFlow::Answer(answer),
+            ..
+        })) => {
+            let answer = http::Response {
+                status: answer.status,
+                headers: answer.headers,
+                body: answer.body,
+            };
+            wire::summarized(&answer)
+        }
+        Ok(Some(SummaryStream {
+            flow: SummaryFlow::Broken(text),
+            ..
+        })) => wire::Summarized::Failed(text),
+        Ok(_) => {
             wire::Summarized::Failed("the summary stream ended without a completed summary".into())
+        }
+        Err(error) => {
+            wire::Summarized::Failed(format!("the summary stream could not be read: {error}"))
         }
     }
 }

@@ -329,8 +329,7 @@ fn named_after(file: &str) -> String {
 
 impl Conversation {
     pub(crate) fn reactable(&self) -> Option<Custom> {
-        let held = self.room.as_ref().map(|room| self.seal_held(&room.id));
-        let sealed = held == Some(crate::seals::Seal::Sealed);
+        let sealed = self.room.as_ref().is_some_and(|room| self.sealed(&room.id));
         (!sealed).then(|| self.custom.clone())
     }
 

@@ -11,7 +11,6 @@ mod discussed;
 mod finding;
 mod gate;
 mod hearing;
-mod keyed;
 mod linked;
 mod newcomers;
 mod old_seats;

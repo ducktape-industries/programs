@@ -48,8 +48,7 @@ fn everyone_hears_a_reply_in_a_room_everyone_reads_at_the_node_that_writes_it_un
     chain.at(3, 0);
     let (request, _) = open_request(chain);
     assert_eq!(heard_by(&request), Hears::Everyone);
-    let host = chain.host(PROGRAM);
-    let delivery = crate::turns::delivered(&host.query(chain.env(PROGRAM)), thread);
+    let delivery = crate::turns::delivered(thread);
     let asked =
         Sealed::of::<harness_provider_trait::Op>(&harness_provider_trait::Query::Feed { delivery });
     let by_harness = Origin::Program(PROGRAM.into());

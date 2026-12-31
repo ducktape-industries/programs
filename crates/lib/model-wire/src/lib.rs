@@ -8,7 +8,6 @@ pub mod pace;
 pub mod picture;
 pub mod playing;
 pub mod time;
-pub mod words;
 
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -46,18 +45,6 @@ pub struct Request {
     pub cache_key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compaction_instruction: Option<String>,
-    /// Set where the words of the request stand encrypted, and those of its answer are to.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sealed: Option<Sealing>,
-}
-
-/// How a request goes whose words stand encrypted. What the tools `open` names are called with is left as
-/// the model wrote it, since whoever asked has to read it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Sealing {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub open: Vec<String>,
 }
 
 /// A turn sealed to a gateway's key, opened: the turn, and the one-time key its answer is sealed to.
@@ -257,8 +244,7 @@ impl From<Shown> for UserBlock {
 }
 
 // an assistant's block; `sealed` and `citations` hold what the provider issued and takes back
-// verbatim, its words in the clear among it, which nothing on harness's side reads but the use a
-// server tool's result answers; `Image` is a drawn image as the provider sent
+// verbatim, which nothing on harness's side reads; `Image` is a drawn image as the provider sent
 // it, `Kept` that image as the files chunk blobs the model node put, which is how the node says it,
 // and `Undrawn` a drawing that came to nothing, `message` why in the provider's code and words
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

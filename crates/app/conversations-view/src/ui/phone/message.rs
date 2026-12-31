@@ -600,12 +600,9 @@ fn body(
         line.child(words).into_any_element()
     };
     let edited = message.edited.then(|| quiet(words::EDITED.to_owned()));
-    let in_the_open =
-        (message.in_the_open).then(|| quiet(words::EVERYONE_CAN_READ_THIS.to_owned()));
     let marks = (fold.into_iter())
         .chain(under)
         .chain(edited)
-        .chain(in_the_open)
         .map(|mark| (Part::Mark, mark));
     let said = said.into_iter().chain(marks);
     match message.unconfirmed() {

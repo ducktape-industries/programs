@@ -57,7 +57,6 @@ mod seals;
 mod search;
 mod seeded;
 mod seen;
-mod talks;
 mod two_writers;
 mod widgets;
 

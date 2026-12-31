@@ -8,7 +8,7 @@ use view::prelude::*;
 
 use crate::heard;
 use crate::listing::{Listing, OverTheFirst, Stands, day_opened, row_of};
-use crate::message::{Begins, ChatMessage};
+use crate::message::ChatMessage;
 use crate::shortcuts::{COPIES, DELETE, EDIT, TAKES_MORE, takes_to};
 use crate::state::{Cursor, Spot};
 use crate::tagged::Filter;
@@ -640,13 +640,12 @@ fn marks(
 ) -> Vec<AnyElement> {
     let (id, took) = (message.id.as_str(), message.took);
     let mark = |took, part, mark| message::taken(took, (id, part), (Rems(0.), Rems(0.)), mark);
-    let begins = message.begins;
-    let begins = begins.map(|begins| begins_marker(id, begins, edge, theme).into_any_element());
+    let again = (message.starts_again).then(|| again_marker(id, edge, theme).into_any_element());
     let unread = unread.then(|| unread_marker(edge, theme).into_any_element());
     let day = day.map(|day| mark(took.day, "day", day));
-    let begins = begins.map(|begins| mark(took.begins, "begins", begins));
+    let again = again.map(|again| mark(took.again, "again", again));
     let unread = unread.map(|unread| mark(took.unread, "unread", unread));
-    day.into_iter().chain(begins).chain(unread).collect()
+    day.into_iter().chain(again).chain(unread).collect()
 }
 
 fn marked(row: AnyElement, marks: Vec<AnyElement>) -> AnyElement {
@@ -711,17 +710,17 @@ fn day_marker(id: &str, day: String, edge: Rems, theme: &Theme) -> impl IntoElem
         .child(rule())
 }
 
-fn begins_marker(id: &str, begins: Begins, edge: Rems, theme: &Theme) -> impl IntoElement {
+fn again_marker(id: &str, edge: Rems, theme: &Theme) -> impl IntoElement {
     let rule = || div().h(px(1.)).flex_1().bg(theme.border);
     let line = div()
         .flex()
         .items_center()
         .gap(design::space::SM)
         .child(rule())
-        .child(begins.title())
+        .child(words::STARTED_AGAIN)
         .child(rule());
     div()
-        .id(format!("chat-{}-{id}", begins.key()))
+        .id(format!("chat-again-{id}"))
         .flex()
         .flex_col()
         .px(edge)
@@ -730,7 +729,7 @@ fn begins_marker(id: &str, begins: Begins, edge: Rems, theme: &Theme) -> impl In
         .text_color(theme.muted)
         .text_center()
         .child(line)
-        .child(begins.caption())
+        .child(words::STARTED_AGAIN_CAPTION)
 }
 
 fn unread_marker(edge: Rems, theme: &Theme) -> impl IntoElement {

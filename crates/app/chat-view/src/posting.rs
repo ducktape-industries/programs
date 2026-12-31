@@ -1,9 +1,8 @@
 //! A post the framed conversation hands chat to seal (`conversation::frame::PostAsk`): the DM it opens
 //! first, and the seal or person it posts through, as chat's room facts route it. What goes out in the
 //! clear is the frame's own to send.
-use chat_sealed::{Awaits, Ended, Through, Unsent, talk};
+use chat_sealed::{Awaits, Ended, Through, Unsent};
 use conversations_sealed::Post;
-use encryption_role::device::Keys;
 use view::Host;
 use view::methods::refusal;
 use view::prelude::*;
@@ -41,15 +40,9 @@ impl Route {
 
 impl Chat {
     pub(crate) fn dm_to_open(&self, channel: &str) -> Option<chat_contract::Op> {
-        match self.info(channel) {
-            Some(_) => None,
-            None => self.op_to_open(channel),
+        if self.info(channel).is_some() {
+            return None;
         }
-    }
-
-    /// What opens a direct room. Of one that stands it changes nothing, but has chat make the key that
-    /// what is said there with an agent goes under, where nobody did yet.
-    pub(crate) fn op_to_open(&self, channel: &str) -> Option<chat_contract::Op> {
         let names = self.names();
         let peer = crate::names::direct_peer_of(names, self.my_account()?, channel)?;
         let name = names
@@ -122,7 +115,6 @@ fn why(unsent: Unsent) -> String {
     match unsent {
         Unsent::LinkClosed { network } => words::link_closed(&network),
         Unsent::KeysRefused { network, why } => words::keys_refused(&network, &why),
-        Unsent::TakesNoThreads => words::TALK_NO_THREADS.to_owned(),
         Unsent::StillPending => words::SEAL_PENDING.to_owned(),
         Unsent::Entering(refused) => match refused.code == refusal::UNKNOWN_REQUEST {
             true => words::CANT_SEAL_YET.to_owned(),
@@ -155,14 +147,7 @@ async fn send(
     let Some(sealed) = &route.sealed else {
         return plain(route, &post);
     };
-    let sent = match chat_sealed::send(host, sealed, post, enter).await {
-        chat_sealed::Sent::Unsealed(post) => {
-            let (keys, at) = (Keys(host.clone()), (&*sealed.channel, sealed.me));
-            talk::send::<InApp, _>(host, &keys, at, post).await
-        }
-        sent => sent,
-    };
-    match sent {
+    match chat_sealed::send(host, sealed, post, enter).await {
         chat_sealed::Sent::Landed => Sent::Landed,
         chat_sealed::Sent::Held(awaits) => Sent::Held(awaits),
         chat_sealed::Sent::Unsent(unsent) => Sent::Refused(why(unsent)),

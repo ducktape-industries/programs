@@ -355,7 +355,6 @@ fn details_head(
         (!dm & chat.may_add_members()).then(|| member_adder(chat, details, cx, theme, ladder));
     let head = match dm {
         true => head
-            .children(super::seal::readers(chat, cx, theme, ladder))
             .children(notices)
             .child(over_members.child(section(words::PEOPLE, theme))),
         false => head

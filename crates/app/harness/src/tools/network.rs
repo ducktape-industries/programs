@@ -1,5 +1,5 @@
 //! Tools over the network's people: accounts as the identity role knows them.
-use ::program::{AccountNumber, Error, QueryCtx};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use abi::open::Open;
 use identity_role::{
     self as role, Category, Kind, Known, Reference, Standing, Which, name_and_number,
@@ -9,8 +9,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use store::PageRequest;
 
-use super::{LISTED, Look, Seat, cursor_schema, next, object, page, unexpected};
-use crate::schema::Keeps;
+use super::{LISTED, Run, Seat, Tool, cursor_schema, next, object, page, unexpected};
 
 type Called = BTreeMap<AccountNumber, String>;
 
@@ -78,7 +77,7 @@ fn accounts(ctx: &QueryCtx, agent: AccountNumber, found: &[Known]) -> Result<Vec
     Ok(found.iter().map(said).collect())
 }
 
-fn ask(ctx: &QueryCtx, agent: AccountNumber, query: role::Query) -> Result<role::Reply, Error> {
+fn ask(ctx: &ExecCtx, agent: AccountNumber, query: role::Query) -> Result<role::Reply, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     crate::readers::query(ctx, agent, &identity, &query)
 }
@@ -92,7 +91,7 @@ pub(crate) struct AccountsArgs {
 
 pub(crate) struct Accounts;
 
-impl Look for Accounts {
+impl Tool for Accounts {
     const NAME: &'static str = "network_accounts";
     const DOING: &'static str = "looking up accounts";
     const ICON: &'static str = "users";
@@ -110,8 +109,7 @@ impl Look for Accounts {
         )
     }
 
-    fn look(ctx: &dyn Keeps, seat: &Seat, args: AccountsArgs) -> Result<Value, Error> {
-        let ctx = ctx.query_ctx();
+    fn run(ctx: &ExecCtx, seat: &Seat, args: AccountsArgs) -> Result<Run, Error> {
         let which = match args.name {
             Some(starts) => Which::Named {
                 starts,
@@ -129,10 +127,10 @@ impl Look for Accounts {
             other => return Err(unexpected("identity", "Listed", &other)),
         };
         let known: Vec<Known> = found.items.iter().filter_map(Open::read).collect();
-        Ok(json!({
+        Ok(Run::Done(json!({
             "accounts": accounts(ctx, seat.agent, &known)?,
             "next": next(&found.next),
-        }))
+        })))
     }
 }
 
@@ -143,7 +141,7 @@ pub(crate) struct AccountArgs {
 
 pub(crate) struct Account;
 
-impl Look for Account {
+impl Tool for Account {
     const NAME: &'static str = "network_account";
     const DOING: &'static str = "looking up accounts";
     const ICON: &'static str = "users";
@@ -154,8 +152,7 @@ impl Look for Account {
         object(json!({ "number": { "type": "integer" } }), &["number"])
     }
 
-    fn look(ctx: &dyn Keeps, seat: &Seat, args: AccountArgs) -> Result<Value, Error> {
-        let ctx = ctx.query_ctx();
+    fn run(ctx: &ExecCtx, seat: &Seat, args: AccountArgs) -> Result<Run, Error> {
         let are = vec![Reference::Account(args.number)];
         let found = match ask(ctx, seat.agent, role::Query::Who { are })? {
             role::Reply::Known(found) => found.into_iter().flatten(),
@@ -163,6 +160,6 @@ impl Look for Account {
         };
         let known: Vec<Known> = found.filter_map(|known| known.read()).collect();
         let account = accounts(ctx, seat.agent, &known)?.pop();
-        Ok(json!({ "account": account }))
+        Ok(Run::Done(json!({ "account": account })))
     }
 }

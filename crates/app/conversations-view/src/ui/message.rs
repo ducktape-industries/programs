@@ -937,7 +937,6 @@ fn said(
     let things = proposal.into_iter().chain(link_cards).chain(linking);
     let marks = (fold.into_iter())
         .chain(edited_mark(message, theme))
-        .chain(open_mark(message, theme))
         .chain(under);
     (over.map(|told| (Part::Over, told)))
         .chain(blocks)
@@ -1334,19 +1333,13 @@ fn code_panel(
 }
 
 fn edited_mark(message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
-    message.edited.then(|| caption(words::EDITED, theme))
-}
-
-fn open_mark(message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
-    (message.in_the_open).then(|| caption(words::EVERYONE_CAN_READ_THIS, theme))
-}
-
-fn caption(said: view::Words, theme: &Theme) -> AnyElement {
-    div()
-        .text_size(design::text::CAPTION)
-        .text_color(theme.muted)
-        .child(said)
-        .into_any_element()
+    message.edited.then(|| {
+        div()
+            .text_size(design::text::CAPTION)
+            .text_color(theme.muted)
+            .child(words::EDITED)
+            .into_any_element()
+    })
 }
 
 fn shown_from_its_thread(message: &ChatMessage, pane: Pane) -> bool {

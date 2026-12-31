@@ -145,14 +145,6 @@ impl Harness {
                 program,
                 part,
             } => crate::reading::searched(ctx, thread, &call, &program, part),
-            Query::LookUp {
-                thread,
-                call,
-                input,
-                step,
-            } => Ok(abi::encode(&crate::talks::found(
-                ctx, thread, &call, &input, step,
-            )?)),
             query => Ok(abi::encode(&Self::reply_to(ctx, sight, query)?)),
         }
     }
@@ -346,10 +338,6 @@ impl Harness {
             Query::WaitsOnProvider { conversations } => Ok(Reply::WaitsOnProvider(
                 crate::provider_waits::waits(ctx, &conversations)?,
             )),
-            Query::SealedTalk { agent, resource } => {
-                let talk = crate::talks::read(ctx, sight, agent, resource)?;
-                Ok(Reply::SealedTalk(talk.as_ref().map(abi::open::Open::of)))
-            }
             Query::AskedWith {
                 thread,
                 seq,
@@ -583,10 +571,9 @@ impl Harness {
             | Query::Replied { .. }
             | Query::Look { .. }
             | Query::CommandReads { .. }
-            | Query::Searched { .. }
-            | Query::LookUp { .. } => Err(Error::new(
+            | Query::Searched { .. } => Err(Error::new(
                 ::program::code::UNSUPPORTED,
-                "harness answers Tool, Replied, Look, CommandReads, Searched and LookUp with bytes of their own, not with a Reply",
+                "harness answers Tool, Replied, Look, CommandReads and Searched with bytes of their own, not with a Reply",
             )),
         }
     }
@@ -671,7 +658,6 @@ impl Awaiting for Harness {
                 thread,
             } => book(&ctx, Due::For(time), target, payload, thread).await,
             Op::NoteToSelf { text } => crate::bookings::noted(&ctx, &text),
-            Op::ClearNotes { resource } => crate::talks::clear_notes(&ctx, resource),
             Op::Unbook { entry } => unbook(&ctx, entry).await,
             Op::RunBooked => run_booked(&ctx).await,
             Op::Resume { thread } => resume::resume(ctx, thread).await,

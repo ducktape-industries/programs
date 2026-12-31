@@ -410,7 +410,6 @@ impl<'a> Origins<'a> {
             | HarnessNotice::WakeOver { .. }
             | HarnessNotice::WaitsGone { .. }
             | HarnessNotice::WrittenDown { .. }
-            | HarnessNotice::Notes { .. }
             | HarnessNotice::LeftOut { .. } => Ok(work.ever.clone()),
             HarnessNotice::WorkClosed { .. }
             | HarnessNotice::Handed { .. }

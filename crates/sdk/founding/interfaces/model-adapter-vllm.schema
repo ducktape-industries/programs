@@ -125,16 +125,6 @@
               "()"
             ],
             [
-              7195239438385018425,
-              "harness-provider/op/RequestOwn",
-              "()"
-            ],
-            [
-              1474696668350000987,
-              "harness-provider/op/LookUpOwn",
-              "()"
-            ],
-            [
               3061867874078730847,
               "harness-provider/query/Through",
               "()"
@@ -172,16 +162,6 @@
             [
               3795275341154517992,
               "harness-provider/query/Providers",
-              "()"
-            ],
-            [
-              1921217898192143707,
-              "harness-provider/query/AnsweredAt",
-              "()"
-            ],
-            [
-              1923193649496442302,
-              "harness-provider/query/OwnAnsweredOn",
               "()"
             ]
           ]

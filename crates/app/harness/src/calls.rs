@@ -8,8 +8,6 @@ use ::program::{
 };
 use abi::role::reads;
 use files_trait::Snapshot;
-use harness_provider_trait::LookedUp;
-use sealed_words::is_sealed;
 use serde_json::Value;
 
 use crate::agents::{running, thread};
@@ -20,7 +18,6 @@ use crate::owed::Answering;
 use crate::own_runs;
 use crate::public_activity::Does;
 use crate::state::{AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, SHOWN, THREADS};
-use crate::talks;
 use crate::threads::{note_call, open_calls};
 use crate::tools::left::Leaves;
 use crate::tools::sign::Sent;
@@ -70,7 +67,7 @@ fn call_id_fits(call: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
-pub(crate) fn no_tool(named: &str) -> String {
+fn no_tool(named: &str) -> String {
     format!(
         "there is no tool named {named}: what a program does is an op, sent with network_call, or a query, asked with network_query, and network_schema lists each program's"
     )
@@ -107,15 +104,14 @@ fn fits(
         return Err(format!("call {call} was made before"));
     }
     let resolved = resolved?;
-    let is_read_sealed = talks::is_talk(ctx, thread.id) & resolved.looks();
-    if is_read_sealed {
-        return Ok(());
-    }
     let input: Value = serde_json::from_str(input).map_err(|_| invalid_json(input))?;
-    resolved.check(&input)
+    match &resolved {
+        Resolved::Native(entry) => (entry.check)(&input),
+        Resolved::File(file) => file.check(&input),
+    }
 }
 
-pub(crate) fn invalid_json(input: &str) -> String {
+fn invalid_json(input: &str) -> String {
     serde_json::json!({ "INVALID_JSON": input }).to_string()
 }
 
@@ -406,22 +402,13 @@ pub(crate) fn questions(ctx: &QueryCtx, thread: u64, frames: &[Frame]) -> Result
             continue;
         };
         if let Some(input) = in_its_turn(ctx, thread, call)? {
-            let asked = match is_sealed(&input) {
-                true => input,
-                false => model_wire::on_a_line(&input),
-            };
-            found.insert(call.clone(), asked);
+            found.insert(call.clone(), model_wire::on_a_line(&input));
         }
     }
     Ok(found)
 }
 
-/// What `call` was asked with, as its turn holds it: its row lets go of that once it ran.
-pub(crate) fn in_its_turn(
-    ctx: &QueryCtx,
-    thread: u64,
-    call: &str,
-) -> Result<Option<String>, Error> {
+fn in_its_turn(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Option<String>, Error> {
     let Some((turn, _)) = CALL_POSITIONS.get(ctx, &(thread, call.to_owned()))? else {
         return Ok(None);
     };
@@ -753,10 +740,9 @@ pub(crate) async fn run_booked_call(
         return Ok(());
     }
     let index = live_index(ctx, id, &call)?;
-    let settled = match (is_read(ctx, id, &call)?, talks::is_talk(ctx, id)) {
-        (true, true) => run_look_up(ctx, id, index, &call).await?,
-        (true, false) => run_read(ctx, id, index, call).await?,
-        (false, _) => run_now(ctx, id, index, &call).await?,
+    let settled = match is_read(ctx, id, &call)? {
+        true => run_read(ctx, id, index, call).await?,
+        false => run_now(ctx, id, index, &call).await?,
     };
     went_on(ctx, id, settled).await
 }
@@ -836,25 +822,16 @@ async fn run_now(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, 
     finished(ctx, id, index, call, Done::Said(said)).await
 }
 
-/// Whether the call is read off the path of a block, as every one that only reads is in a talk.
 fn is_read(ctx: &ExecCtx, id: u64, call: &str) -> Result<bool, Error> {
     let Some(row) = CALLS.get(ctx, &(id, call.to_owned()))? else {
         return Ok(false);
     };
     let agent = thread(ctx, id)?.agent;
-    let tool = tools::resolve(ctx, agent, &row.tool).ok().flatten();
-    Ok(tool.is_some_and(|tool| match talks::is_talk(ctx, id) {
-        true => tool.looks(),
-        false => tool.reads(),
-    }))
-}
-
-async fn run_look_up(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, Error> {
-    let found = talks::look_up(ctx, id, call).await;
-    recorded(ctx, id, index, call, found, |found| {
-        held_look_up(ctx, id, call, found)
+    Ok(match tools::resolve(ctx, agent, &row.tool) {
+        Ok(Some(tools::Resolved::Native(entry))) => matches!(entry.act, tools::Act::Read(_)),
+        Ok(Some(tools::Resolved::File(file))) => file.reads(),
+        Ok(None) | Err(_) => false,
     })
-    .await
 }
 
 pub(crate) async fn run_read(
@@ -868,11 +845,7 @@ pub(crate) async fn run_read(
         Ok(reply) => tool_read(ctx, id, &call, reply, &mut tickets).await,
         Err(error) => Err(error),
     };
-    let read = answered.and_then(|bytes| {
-        abi::decode::<reads::Read>(&bytes).map_err(::program::kernel::error_from)
-    });
-    let held = |read| held_read(ctx, id, &call, &read);
-    let settled = recorded(ctx, id, index, &call, read, held).await;
+    let settled = recorded(ctx, id, index, &call, answered).await;
     for ticket in tickets {
         ctx.blob_release_lines(::program::kernel::read_line(ticket));
     }
@@ -951,13 +924,12 @@ async fn asked_of_reads(
     reading.await
 }
 
-async fn recorded<Found>(
+async fn recorded(
     ctx: &Ctx,
     id: u64,
     index: u64,
     call: &str,
-    answered: Result<Found, Error>,
-    held: impl FnOnce(Found) -> Done,
+    answered: Result<Vec<u8>, Error>,
 ) -> Result<Settled, Error> {
     if is_voided(ctx, id, call)? {
         return released_as_it_ends(ctx, id, call);
@@ -965,7 +937,10 @@ async fn recorded<Found>(
     if crate::gather::cancelled(ctx, id, call)? {
         return cancelled_child(ctx, id, index, call).await;
     }
-    let read = match answered {
+    let decoded = answered.and_then(|bytes| {
+        abi::decode::<reads::Read>(&bytes).map_err(::program::kernel::error_from)
+    });
+    let read = match decoded {
         Ok(read) => unready(ctx, id)?.map_or(Ok(read), Err),
         Err(error) => Err(refusal(&error)),
     };
@@ -975,7 +950,7 @@ async fn recorded<Found>(
         return Ok(Settled::default());
     }
     let done = match read {
-        Ok(read) => held(read),
+        Ok(read) => held_read(ctx, id, call, &read),
         Err(why) => Done::Said(SaidOf::failed(why)),
     };
     finished(ctx, id, index, call, done).await
@@ -993,32 +968,6 @@ fn released_as_it_ends(ctx: &ExecCtx, id: u64, call: &str) -> Result<Settled, Er
     }
 }
 
-fn failed(text: String) -> Done {
-    Done::Said(SaidOf::failed(text))
-}
-
-fn not_held(error: &Error) -> Done {
-    failed(format!(
-        "holding the read's result failed: {}",
-        refusal(error)
-    ))
-}
-
-/// What was looked up in a talk, encrypted, or that it failed, whose reason is encrypted too.
-fn held_look_up(ctx: &ExecCtx, id: u64, call: &str, looked_up: LookedUp) -> Done {
-    let LookedUp { found, failed, at } = looked_up;
-    if failed {
-        return self::failed(found);
-    }
-    let len = found.len() as u64;
-    let line = tools::held_for(id, call);
-    let body = found.into_bytes();
-    match ctx.blob_put_on(HashKind::Sha256, crate::PART, body, line) {
-        Ok(blob) => Done::Read { blob, len, at },
-        Err(error) => not_held(&error),
-    }
-}
-
 fn held_read(ctx: &ExecCtx, id: u64, call: &str, read: &reads::Read) -> Done {
     let blob = read.entry.id;
     let line = tools::held_for(id, call);
@@ -1031,7 +980,10 @@ fn held_read(ctx: &ExecCtx, id: u64, call: &str, read: &reads::Read) -> Done {
             len: header.len,
             at: read.at,
         },
-        (Some(Err(error)), _) => not_held(&error),
+        (Some(Err(error)), _) => Done::Said(SaidOf::failed(format!(
+            "holding the read's result failed: {}",
+            refusal(&error)
+        ))),
         _ => Done::Said(SaidOf::failed(format!(
             "the read's result, blob {}, is not held",
             abi::hex(blob.digest())
@@ -1230,8 +1182,7 @@ async fn performed(
     };
     let mut next = match tool {
         Resolved::Native(entry) => match entry.act {
-            tools::Act::Run(run) | tools::Act::Steps(run, _) => run(ctx, &seat, input),
-            tools::Act::Look(look) => look(ctx, &seat, input).map(Run::Done),
+            tools::Act::Run(run) => run(ctx, &seat, input),
             tools::Act::Read(_) => Err(wrong_state(format!(
                 "{} reads off the block path, through $reads",
                 entry.name
@@ -1298,7 +1249,7 @@ async fn performed(
                 let answer = match model_program::of(ctx, &request.provider) {
                     Ok(program) => {
                         let_go::asks(ctx, &waiter, &program);
-                        model_program::asked(ctx, owner.agent, program, request, None).await
+                        model_program::asked(ctx, owner.agent, program, request).await
                     }
                     Err(error) => Err(error),
                 };

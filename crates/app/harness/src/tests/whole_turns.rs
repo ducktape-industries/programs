@@ -99,7 +99,7 @@ fn settings(provider: &str, tools: &[&str]) -> String {
 }
 
 /// Scout answers Ada alone, on her computer, with the tools named here.
-pub(super) fn brought(tools: &[&str]) -> World {
+fn brought(tools: &[&str]) -> World {
     brought_to(world(), tools)
 }
 
@@ -163,7 +163,7 @@ fn next_block(chain: &MockChain) {
     chain.at(height + 1, 0);
 }
 
-pub(super) fn turns_open(chain: &MockChain) -> Vec<u64> {
+fn turns_open(chain: &MockChain) -> Vec<u64> {
     pictures_looked(chain);
     let ctx = chain.host(acp::PROGRAM).query(chain.env(acp::PROGRAM));
     let open = acp::TURNS.all(&ctx).unwrap().into_iter();

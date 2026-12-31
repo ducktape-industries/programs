@@ -1,10 +1,10 @@
 //! What encryption answers another program's code on this device, about things of that program alone, as the
-//! app says which one asks: a text encrypted or decrypted, a key that was brought, when the next key is here,
-//! and whether an earlier one ever is. No key of a thing leaves this code, but one that a program brought itself.
+//! app says which one asks: a text encrypted or decrypted, a key that was brought, and when the next key is
+//! here. No key of a thing leaves this code, but one that a program brought itself.
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use encryption_client::{Opener, comes, waits};
+use encryption_client::{Opener, waits};
 use encryption_role::{Ask, Resource, Until};
 use futures::StreamExt;
 use view::prelude::*;
@@ -43,10 +43,6 @@ impl Answers for OpensThings {
                 let thing = Resource::new(&asked.from, &kind, &id);
                 Ok(encode(&waits(&opener, &thing, until).await?))
             }
-            Ask::Comes { kind, id, version } => {
-                let thing = Resource::new(&asked.from, &kind, &id);
-                Ok(encode(&comes(&opener, &thing, version).await?))
-            }
             Ask::Encrypt { .. } | Ask::Decrypt { .. } | Ask::Bring { .. } | Ask::Brought { .. } => {
                 opener.answer(&asked.from, ask).await
             }
@@ -59,9 +55,7 @@ impl OpensThings {
         let is_anybodys = match ask {
             Ask::Encrypt { .. } => true,
             Ask::Wait { until, .. } => matches!(until, Until::Next { .. }),
-            Ask::Decrypt { .. } | Ask::Bring { .. } | Ask::Brought { .. } | Ask::Comes { .. } => {
-                false
-            }
+            Ask::Decrypt { .. } | Ask::Bring { .. } | Ask::Brought { .. } => false,
         };
         let mut sessions = self.host.subscribe::<HostSession>(());
         while let Some(session) = sessions.next().await {

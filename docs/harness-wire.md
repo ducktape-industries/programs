@@ -117,28 +117,6 @@ same, read so:
   What the context holds is told beside it, `{"context": {"tokens": 83000, "window": 200000}}`, as the agent itself says
   it. An `over` without it says that nobody knows, and harness shows none then; it works none out of the sum.
 
-## A request whose words are encrypted
-
-`Request.sealed` (model-wire `Sealing`, `words.rs`) says that the words of a request stand encrypted and those of
-its answer are to. Whoever answers is told the words by another way (model: the lane `talk`, for an
-`Op::RequestOwn`). A service that does not know the field refuses the request by its name, as any other, so no
-encrypted text is taken for words.
-
-- Encrypted text stands as tokens (`crates/lib/sealed-words`) wherever a message says something someone wrote or
-  read, what a tool was called with and answered among it. A token names its text and carries a salted hash of
-  it, so whoever is told the text without the key knows that it is this one.
-- What a provider issued to take back as it made it (`citations`, each block's `sealed`, a summary's) stands
-  encrypted whole, since an adapter puts there an item of the provider's with its words in it. A result of a
-  provider's own tool that answers a use is `{"tool_use_id", "sealed"}`, so whoever pairs the two needs no key.
-  Whoever answers gives the provider each such part as it made it, or leaves out one it was not told.
-- What opens the files a message attaches stands encrypted beside its words (`sealed_words::File`): each file's
-  name, type, size, chunks and key. Whoever answers reads the files and puts each in the request where its
-  message has it, as the provider takes it, or a line that says why it is not shown.
-- `open` names the tools whose calls keep what they are called with in the clear, since the asker has to read it.
-- The answer lands whole, as one `reply` or `failed`: pieces would tell the length of each thing said. The kind of
-  each block, names, ids, why it stopped and the counts stay as they are. Of a failure the class does, and none of
-  the provider's words.
-
 ## Accounts
 
 `Request.target` names the account a service answers as: `pinned {service, account}` that

@@ -61,7 +61,6 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::PostMlsFiles { .. }
         | Op::KeepFile { .. }
         | Op::DropFile { .. }
-        | Op::PostSealed { .. }
         | Op::Rejoin { .. }
         | Op::PrepareLive { .. }
         | Op::Register { .. }

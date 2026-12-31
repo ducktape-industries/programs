@@ -1,7 +1,6 @@
 //! What harness itself tells a conversation, kept as the facts of each kind: work a call started
 //! ended, a wait or run over, a work conversation closed, a room's rules, the network's context, the
-//! system prompt, the tools, handed text, a tag no one took, work taken back, room for more work,
-//! the notes of an encrypted conversation.
+//! system prompt, the tools, handed text, a tag no one took, work taken back, room for more work.
 use crate::{ContextPiece, ModelKept, Place, Spot, UnderWay};
 use ::program::Principal;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -119,8 +118,6 @@ pub enum HarnessNotice {
     /// What this conversation wrote for a place where another one of its agent's talks was not posted: that
     /// one has the words, and says them there.
     HandedOn { to: Option<u64>, place: Place },
-    /// The notes of an encrypted conversation as they stand now, or none where the person cleared them.
-    Notes { text: Option<String> },
 }
 
 /// A tool as a model is offered it, its schema as JSON text.
@@ -217,7 +214,6 @@ impl HarnessNotice {
             HarnessNotice::OnlyPosted => "only-posted",
             HarnessNotice::SaidByAnother { .. } => "said-by-another",
             HarnessNotice::HandedOn { .. } => "handed-on",
-            HarnessNotice::Notes { .. } => "notes",
         }
     }
 

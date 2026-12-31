@@ -24,7 +24,7 @@ mod secrets;
 pub use devices::{HasKey, Listed, devices, left_to, opened_by};
 #[cfg(feature = "view")]
 pub use in_view::{InApp, keeps_up};
-pub use pass::{KeptBy, Stands, enter, is_handed_on, kept_by};
+pub use pass::{KeptBy, Stands, enter, kept_by};
 
 /// What a client brings: its questions and its store (`Device`), and the ops of mls.
 pub trait Client: Device {
@@ -94,7 +94,7 @@ pub async fn is_anothers<H: Holder>(
 
 /// Answers what `asker`'s code on this device asks, which is told by the app and not by the asker: the
 /// program in the role [`OPENS_FOR`] and no other. A wait is answered as it stands now: who answers it
-/// goes on with [`has`] where that is [`Answer::Waiting`], and with [`is_handed_on`] for [`Ask::Comes`].
+/// goes on with [`has`] where that is [`Answer::Waiting`].
 pub async fn answer<H: Holder>(
     host: &H::Host,
     slot: &Slot<H>,
@@ -111,7 +111,7 @@ pub async fn answer<H: Holder>(
         )));
     }
     let kept = secrets::kept(host, me).await?;
-    let (Ask::Open { version, .. } | Ask::Wait { version } | Ask::Comes { version }) = asked;
+    let (Ask::Open { version, .. } | Ask::Wait { version }) = asked;
     let Some(secret) = kept.secret(*version) else {
         return Ok(Answer::Waiting);
     };

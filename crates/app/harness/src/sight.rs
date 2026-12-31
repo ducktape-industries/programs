@@ -3,8 +3,7 @@
 //! (`private_work.rs`): everyone else is told that it went on, when and with which tools, and one
 //! line stands where its words are. The chain holds them unsealed, so this hides them from a screen
 //! and keeps no secret. An agent reads a line in place of what a model refused for good too, since its
-//! own would refuse it as well. The words of an encrypted conversation (`talks`) stand encrypted on the
-//! chain, and nobody who reads here has a key to them, so one name stands in their place for all.
+//! own would refuse it as well.
 use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 
@@ -19,7 +18,6 @@ use crate::post_input::{self, Destination, PostInput};
 use crate::private_work::{self, HANDOFF_FROM, Places};
 use crate::refusals::{KEPT_FROM_AGENTS, REFUSED, left_out};
 use crate::state::{BOOKINGS, TOPICS};
-use crate::talks;
 use crate::threads::lasting;
 use crate::tools;
 use crate::{
@@ -63,11 +61,6 @@ impl<'a> Sight<'a> {
         self.reads.get_or_init(asked)
     }
 
-    /// The account it is read for, where that is one.
-    pub(crate) fn reader(&self) -> Option<AccountNumber> {
-        self.reads().account()
-    }
-
     /// Whether a model reads it, which would refuse its own agent over what another one refused.
     fn is_an_agent(&self) -> Result<bool, Error> {
         if let Some(known) = self.is_an_agent.get() {
@@ -80,7 +73,7 @@ impl<'a> Sight<'a> {
         Ok(*self.is_an_agent.get_or_init(|| is_one))
     }
 
-    pub(crate) fn may_read(&self, at: &Resource) -> bool {
+    fn may_read(&self, at: &Resource) -> bool {
         if *self.reads() == Reading::Chain {
             return true;
         }
@@ -102,7 +95,6 @@ impl<'a> Sight<'a> {
             thread,
             sees_all: OnceCell::new(),
             sees_unnoted: OnceCell::new(),
-            is_talk: OnceCell::new(),
         }
     }
 
@@ -144,7 +136,6 @@ pub(crate) struct Seen<'a> {
     thread: u64,
     sees_all: OnceCell<bool>,
     sees_unnoted: OnceCell<bool>,
-    is_talk: OnceCell<bool>,
 }
 
 impl Seen<'_> {
@@ -157,11 +148,6 @@ impl Seen<'_> {
             let one = lasting(self.sight.ctx, self.thread);
             one.is_ok_and(|one| one.is_some_and(|one| one.agent == reader))
         })
-    }
-
-    fn is_talk(&self) -> bool {
-        let asked = || talks::is_talk(self.sight.ctx, self.thread);
-        *self.is_talk.get_or_init(asked)
     }
 
     pub(crate) fn sees(&self, at: &Resource) -> bool {
@@ -239,10 +225,7 @@ impl Seen<'_> {
         calls_of(&held).all(|(tool, input)| self.sees_forming(tool, &input.to_string()))
     }
 
-    pub(crate) fn frame(&self, mut frame: Frame) -> Result<Frame, Error> {
-        if self.is_talk() {
-            talks::hide_body(&mut frame.body);
-        }
+    pub(crate) fn frame(&self, frame: Frame) -> Result<Frame, Error> {
         if self.sees_all() {
             return self.without_what_was_refused(frame);
         }
@@ -262,10 +245,7 @@ impl Seen<'_> {
         })
     }
 
-    pub(crate) fn held(&self, mut body: Body) -> Result<Body, Error> {
-        if self.is_talk() {
-            talks::hide_body(&mut body);
-        }
+    pub(crate) fn held(&self, body: Body) -> Result<Body, Error> {
         if self.sees_all() {
             return Ok(body);
         }
@@ -467,9 +447,6 @@ impl Seen<'_> {
     }
 
     pub(crate) fn call(&self, mut row: CallRow) -> Result<CallRow, Error> {
-        if self.is_talk() {
-            talks::hide_input(&mut row.input);
-        }
         if self.sees_all() {
             return Ok(row);
         }

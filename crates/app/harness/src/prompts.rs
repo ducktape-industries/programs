@@ -160,7 +160,7 @@ async fn repass(
             &lanes,
             true,
         );
-        let close = crate::wire::close(&model_wire::Target::Unpinned, None);
+        let close = crate::wire::close(&model_wire::Target::Unpinned);
         let mut parts = Vec::new();
         for (index, text) in [header, message, close].into_iter().enumerate() {
             let held = [line, &(index as u64).to_be_bytes()].concat();
@@ -176,7 +176,7 @@ async fn repass(
         };
         let answerable = crate::turns::answerable(ctx, &provider, Some(agent.number));
         let answer = match answerable.and_then(|()| model_program::of(ctx, &provider)) {
-            Ok(program) => model_program::asked(ctx, agent.number, program, request, None).await,
+            Ok(program) => model_program::asked(ctx, agent.number, program, request).await,
             Err(error) => Err(error),
         };
         ctx.blob_release_lines(line.to_vec());

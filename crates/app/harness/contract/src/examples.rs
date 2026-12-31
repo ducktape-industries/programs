@@ -510,36 +510,6 @@ pub(crate) fn waits_on_provider() -> Query {
     }
 }
 
-fn encrypted_room() -> resource_trait::Resource {
-    resource_trait::Resource {
-        program: "ducktape-industries/chat".into(),
-        kind: "room".into(),
-        id: "dm-1-144".into(),
-    }
-}
-
-pub(crate) fn clear_notes() -> Op {
-    Op::ClearNotes {
-        resource: encrypted_room(),
-    }
-}
-
-pub(crate) fn sealed_talk() -> Query {
-    Query::SealedTalk {
-        agent: 144,
-        resource: encrypted_room(),
-    }
-}
-
-pub(crate) fn look_up() -> Query {
-    Query::LookUp {
-        thread: 11,
-        call: "toolu_01Ab".into(),
-        input: r#"{"path":"/shared/clinics.md"}"#.into(),
-        step: harness_provider_trait::LookupStep::Begins,
-    }
-}
-
 pub(crate) fn drafts() -> Query {
     Query::Drafts {
         held: vec![crate::DraftHeld {

@@ -54,9 +54,11 @@ pub struct DraftTelling {
 
 pub(crate) fn over(message: &ChatMessage, day: Option<&str>, is_first_unread: bool) -> Vec<String> {
     let day = day.map(str::to_owned);
-    let begins = message.begins.map(|begins| begins.title().to_owned());
+    let again = message
+        .starts_again
+        .then(|| words::STARTED_AGAIN.to_owned());
     let new = is_first_unread.then(|| words::NEW_MESSAGES.to_owned());
-    day.into_iter().chain(begins).chain(new).collect()
+    day.into_iter().chain(again).chain(new).collect()
 }
 
 pub(crate) fn line(
@@ -85,7 +87,6 @@ fn after(chat: &Conversation, pane: Pane, message: &ChatMessage) -> Vec<String> 
     [
         message.time.map(design::clock),
         message.edited.then(|| words::EDITED.to_owned()),
-        (message.in_the_open).then(|| words::EVERYONE_CAN_READ_THIS.to_owned()),
         how_it_goes(chat, message),
         chat.is_saved(message.seq).then(|| words::SAVED.to_owned()),
         replies(chat, pane, message),
@@ -100,7 +101,7 @@ fn how_it_goes(chat: &Conversation, message: &ChatMessage) -> Option<String> {
     if message.is_written() {
         return Some(words::WRITING.to_owned());
     }
-    if let Some(lock) = crate::ui::proof::told(chat, message) {
+    if let Some(lock) = crate::ui::proof::lock(chat, message) {
         return Some(lock.said.to_owned());
     }
     let post = pending_delivery(chat, message)?;

@@ -7,19 +7,11 @@ use super::*;
 const PLAN: &[u8] = b"Dig three steps from the well";
 
 /// What the network holds of files, each a chunk of one.
-pub(super) fn chunks(chain: &MockChain) -> Vec<(BlobId, Vec<u8>)> {
+fn chunks(chain: &MockChain) -> Vec<(BlobId, Vec<u8>)> {
     let host = chain.host(conversations::PROGRAM).borrow();
     let chunks = host.blobs.iter();
     let chunks = chunks.filter(|(_, blob)| blob.kind == files_contract::CHUNK);
     chunks.map(|(id, blob)| (*id, blob.body.clone())).collect()
-}
-
-/// Whether `secret` stands anywhere in what the network has of conversations.
-pub(super) fn shows(chain: &MockChain, secret: &[u8]) -> bool {
-    let host = chain.host(conversations::PROGRAM).borrow();
-    let blobs = host.blobs.values().map(|blob| &blob.body);
-    let mut kept = host.state.values().chain(blobs);
-    kept.any(|bytes| bytes.windows(secret.len()).any(|seen| seen == secret))
 }
 
 fn talking() -> (Rc<MockChain>, Computer, Computer) {
@@ -75,9 +67,13 @@ fn the_network_reads_neither_a_file_nor_what_it_is_called() {
     assert_eq!(line.said, Said::Words(String::new()));
     assert_eq!(line.files[0].name, "the treasure.md");
 
+    let host = chain.host(conversations::PROGRAM).borrow();
+    let blobs = host.blobs.values().map(|blob| &blob.body);
+    let kept: Vec<&Vec<u8>> = host.state.values().chain(blobs).collect();
     let secrets: [&[u8]; 3] = [PLAN, b"the treasure", line.files[0].content_type.as_bytes()];
     for secret in secrets {
-        assert!(!shows(&chain, secret), "{}", secret.escape_ascii());
+        let shows = |bytes: &&Vec<u8>| bytes.windows(secret.len()).any(|seen| seen == secret);
+        assert!(!kept.iter().any(shows), "{}", secret.escape_ascii());
     }
 }
 

@@ -359,7 +359,7 @@ fn body(
         true => full::inset(div(), chat, pane),
         false => div().px(space::BLOCK),
     };
-    let field = match chat.write_gate_to(&target) {
+    let field = match chat.write_gate() {
         Some(gate) => {
             let notice = super::room::write_gate(&gate, pane, cx, theme, ladder);
             super::room::over_what_is_written(chat, &target, notice, cx, theme, ladder)

@@ -235,10 +235,7 @@ program is ever handed a secret, and mls learns nothing of what a copy is of.
 
 No row moves as a device gets a version, so `Ask::Wait { version }` says it: the answer, `Ready`, comes once this device has
 that version, at once where it has. It goes by `device.wait`, which holds nothing back meanwhile, and the asker lets go of one
-it no longer needs. A person who lost every device has a key that leads to none from before, so an asker that has to go on
-without what it waits for sends `Ask::Comes { version }` in its place: the answer is `Ready` as before, or `Gone` once no
-row of `versions` leads from the newest version down to that one. A device that has it still, on again, hands it on, so ask
-anew the next time. The code reads the device's secrets again each time the notifier or the page kept something
+it no longer needs. The code reads the device's secrets again each time the notifier or the page kept something
 (`store.changes`), and does no pass of its own.
 
 The app hands the ask over and says which program it is from (`device.ask`, view-wire's README). mls asks `programs` who fills

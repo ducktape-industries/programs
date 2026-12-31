@@ -60,7 +60,7 @@ pub use joining::{
 pub use known::{Known, KnownPage, Reference, Refusal, Which};
 use program::{Feature, Interface};
 pub use program::{Ownership, Party};
-pub use reading::{Asker, Reading, ReadingAccount, ReadsFor, account_of, asker, is_run_by};
+pub use reading::{Asker, Reading, ReadingAccount, ReadsFor, account_of, asker};
 pub use store::{PageRequest, PageResponse, PageRows};
 
 #[derive(

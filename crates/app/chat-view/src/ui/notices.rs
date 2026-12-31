@@ -46,12 +46,11 @@ pub(crate) fn choices(
 }
 
 /// Whether all that stands over the rest of a room's details is known, or will not be, since the
-/// rest would move down as it came: the offer to seal the room, who reads what is encrypted with an
-/// agent, what the reader hears, and their agents, what each hears and what each is called.
+/// rest would move down as it came: the offer to seal the room, what the reader hears, and their
+/// agents, what each hears and what each is called.
 pub(crate) fn stand_still(chat: &Chat, dm: bool) -> bool {
     let details = chat.details.as_ref();
-    let is_offer_coming = details.is_some_and(|details| details.sealable.is_loading());
-    if is_offer_coming | !chat.is_talk_read() {
+    if details.is_some_and(|details| details.sealable.is_loading()) {
         return false;
     }
     if !chat.holds_account() {

@@ -2,10 +2,10 @@
 //! of its own, which the notifier brings to its other readers (`notifier.rs`).
 use email_contract::MailboxId;
 use email_sealed::Stands;
-use encryption_role::Waits;
 use view::prelude::*;
 
 use crate::member::{InApp, Slot};
+use crate::waits::Waits;
 
 pub(crate) struct Keys {
     mailbox: MailboxId,
@@ -50,9 +50,9 @@ impl Keys {
         self.unread = None;
         match read {
             Ok(stands) => {
-                let (thing, lacked) = (email_sealed::thing(self.mailbox), &stands.waits_for);
+                let (mailbox, lacked) = (self.mailbox, &stands.waits_for);
                 self.waits
-                    .wait(&thing, lacked, |keys| &mut keys.waits, Self::follow, cx);
+                    .wait(mailbox, lacked, |keys| &mut keys.waits, Self::follow, cx);
                 self.stands = Some(stands);
             }
             Err(refusal) => {

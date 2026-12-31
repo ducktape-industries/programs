@@ -229,7 +229,7 @@ impl Conversation {
     pub(crate) fn settle_quoted(&mut self, cx: &mut Context<Self>) {
         let chain = &self.session.chain_id;
         let stored = &self.stored;
-        let unsealed = self.unsealed(&self.room_id());
+        let unsealed = self.room_unsealed();
         let composing = self.composing();
         let composed = (composing.iter())
             .filter(|_| unsealed)

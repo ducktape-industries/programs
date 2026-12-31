@@ -1,7 +1,6 @@
 //! Who hears a conversation's reply as its model writes it, and where: at the feed model says its call
 //! in, which harness hands on as it is. It is heard by whom the work it is of is told to
-//! (`private_work.rs`): everyone, or those who read each private place that work is for. A talk's
-//! (`talks`) is said encrypted.
+//! (`private_work.rs`): everyone, or those who read each private place that work is for.
 use std::collections::BTreeSet;
 
 use ::program::{AccountNumber, Error, QueryCtx, code};
@@ -43,7 +42,7 @@ pub(crate) fn feeds(
 
 /// Where the reply of a conversation that writes one is said.
 pub(crate) fn said_at(ctx: &QueryCtx, conversation: u64) -> Result<Option<LiveFeed>, Error> {
-    let delivered = crate::turns::delivered(ctx, conversation);
+    let delivered = crate::turns::delivered(conversation);
     let feed = match crate::model_program::feed(ctx, conversation, delivered) {
         Err(refused) if refused.code == code::UNSUPPORTED => None,
         said => said?,

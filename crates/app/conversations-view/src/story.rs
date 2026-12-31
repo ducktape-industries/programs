@@ -361,7 +361,8 @@ impl Conversation {
         let working: BTreeMap<u64, u64> = (self.told_here().iter())
             .map(|work| (work.conversation, work.agent))
             .collect();
-        let writing: BTreeMap<u64, String> = (self.writing())
+        let writing: BTreeMap<u64, String> = (self.room.iter())
+            .flat_map(|room| room.writing())
             .map(|(conversation, message)| (conversation, message.to_owned()))
             .collect();
         let telling = &mut room_of(self).telling;

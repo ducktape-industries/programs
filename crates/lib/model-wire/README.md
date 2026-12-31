@@ -52,12 +52,10 @@ How the vocabulary grows, and what each side does with a word it was not built f
   them (model-adapter `tools::as_they_stand`);
   an assistant message holds `Block`s and the
   `Lane` that wrote it: provider, model, and the egress service and account that answered.
-- `Sealing`: set on a `Request` whose words stand encrypted (docs/harness-wire.md, A request whose words are encrypted).
 - `Model`: the provider, the context window, and the picture limits where the provider states them.
 - `Block`: text (with the provider's citations), reasoning (with its seal), redacted reasoning, a
   tool use, a server-tool use and result, and a summary. `sealed` and `citations` hold what a
-  provider issued and takes back verbatim, its words in the clear among it; nothing on harness's
-  side reads them but which use a server tool's result answers.
+  provider issued and takes back verbatim; nothing on harness's side reads them.
 - `Event`: a block opens at its place in the reply (`block`), grows by text (`delta`: its text, its
   reasoning or its input's JSON, never empty) and ends (`end`); then `reply` (the authority on the turn) or
   `failed`. A signature or other seal never streams: it arrives in the reply. `over` ends an answer whose events

@@ -1,8 +1,7 @@
 //! One call answered: harness's ask read from its parts, fitted to who reads it now, written by the
 //! program that calls its provider, sent as the account model named, and its answer read back by that
-//! program, a streamed one's events sent as they come, and those of one whose words are encrypted once it
-//! ended; a call limited, refused or never sent goes back to model to hand on. A key just added is shown
-//! to its provider by the one ask that costs nothing.
+//! program, a streamed one's events sent as they come; a call limited, refused or never sent goes back
+//! to model to hand on. A key just added is shown to its provider by the one ask that costs nothing.
 use abi::role::halo::http::{Head, Opened, Response};
 use abi::{BLOCK_BYTES, Blob, BlobId};
 use contract::{Ask, Evidence, Limit, Report, UsageWindow, Use, usage};
@@ -13,7 +12,6 @@ use model_adapter_trait::{
 use model_wire::budget::ACCOUNT;
 use model_wire::forming::Forming;
 use model_wire::pace::{self, Pace};
-use model_wire::words::of_whole;
 use model_wire::{
     Class, Event, Failure, LISTED, MODELS, Request, SUMMARY, SummaryEvent, TURN, Target,
     summary_sse,
@@ -22,7 +20,6 @@ use program::{Ctx, Error, capacity, invalid};
 
 use crate::accounts::{self, Account, Auth};
 use crate::adapting::{self, Adapter};
-use crate::files;
 use crate::hosted;
 use crate::kept::kept;
 use crate::reply::Replying;
@@ -31,7 +28,6 @@ use crate::sending::{self, Sent, sent};
 const EVENT_STREAM: &str = "text/event-stream";
 const JSON: &str = "application/json";
 const READ: u16 = 200;
-const MALFORMED: u16 = 400;
 const UNANSWERED: u16 = 502;
 const UNAUTHORIZED: u16 = 401;
 const LIMITED: u16 = 429;
@@ -117,16 +113,6 @@ fn response(
     }
 }
 
-/// An answer that is neither a turn nor a summary: of a request whose words are encrypted how it failed,
-/// without what was said of that, which may repeat them.
-fn told(replying: &Replying, status: u16, headers: Vec<(String, String)>, body: Json) -> Response {
-    let body = match replying.words {
-        Some(_) => json(&of_whole(&body)),
-        None => body,
-    };
-    response(status, headers, JSON, body)
-}
-
 async fn parts(ctx: &Ctx, ask: &Ask) -> Result<Vec<u8>, String> {
     let read = hosted::blobs(ctx, ask.body.clone()).await;
     let read = read.map_err(|error| error.message.to_string())?;
@@ -184,32 +170,23 @@ pub(crate) async fn answer(
     ask: &Ask,
     replying: &mut Replying,
 ) -> Result<(), Error> {
-    let failed =
-        |replying: &Replying, failure: Json| told(replying, MALFORMED, Vec::new(), failure);
+    let failed = |failure: Json| response(400, Vec::new(), JSON, failure);
     let body = match parts(ctx, ask).await {
         Ok(body) => body,
         Err(why) => {
-            let response = failed(replying, json(&Failure::new(Class::Wire, why)));
-            return replying.respond(ctx, response).await;
+            let failure = json(&Failure::new(Class::Wire, why));
+            return replying.respond(ctx, failed(failure)).await;
         }
     };
     let mut asking = match Asking::of(&ask.head, &body) {
         Ok(asking) => asking,
-        Err(failure) => {
-            let response = failed(replying, json(&failure));
-            return replying.respond(ctx, response).await;
-        }
+        Err(failure) => return replying.respond(ctx, failed(json(&failure))).await,
     };
-    if let Some(words) = &mut replying.words {
-        let attached = words.put_into(&mut asking.request);
-        files::shown(ctx, &mut asking.request, attached).await;
-    }
     if asking.ask == Asked::Turn {
         replying.forms(Forming::of(&ask.head.headers));
     }
     if let Err(failure) = crate::named::shown(ctx, &mut asking.request).await {
-        let response = failed(replying, json(&failure));
-        return replying.respond(ctx, response).await;
+        return replying.respond(ctx, failed(json(&failure))).await;
     }
     asking.request.target = Target::Pinned {
         service: ask.provider.clone(),
@@ -233,15 +210,12 @@ pub(crate) async fn answer(
     };
     let call = match written(&adapter, &asking, &account).await? {
         Written::Call(call) => call,
-        Written::Known(known) => {
-            let (status, body) = said(known, READ);
-            let response = told(replying, status, Vec::new(), body);
+        Written::Known(told) => {
+            let (status, body) = said(told, READ);
+            let response = response(status, Vec::new(), JSON, body);
             return replying.respond(ctx, response).await;
         }
-        Written::Failed(failure) => {
-            let response = failed(replying, failure);
-            return replying.respond(ctx, response).await;
-        }
+        Written::Failed(failure) => return replying.respond(ctx, failed(failure)).await,
     };
     let now_ms = ctx.env().time;
     if asking.holds_a_conversation() {
@@ -437,12 +411,12 @@ impl Answering<'_> {
             headers,
             stream,
         } = opened;
-        let relays = replying.words.is_none();
         let relayed = headers
             .iter()
             .filter(|(name, _)| {
-                let mut unrelayed = UNRELAYED.iter();
-                relays & !unrelayed.any(|unrelayed| name.eq_ignore_ascii_case(unrelayed))
+                !UNRELAYED
+                    .iter()
+                    .any(|unrelayed| name.eq_ignore_ascii_case(unrelayed))
             })
             .cloned()
             .chain([(ACCOUNT.to_owned(), self.account.name.clone())])
@@ -454,20 +428,21 @@ impl Answering<'_> {
             };
         }
         let body = ctx.http_rest(stream).await?;
-        let read = self.read((status, headers), body).await?;
-        if let Told::Refused(why) = read {
+        let told = self.read((status, headers), body).await?;
+        if let Told::Refused(why) = told {
             let refusal = refusal(self.account, status, why);
             return hosted::land(ctx, &replying.report(refusal)).await.map(drop);
         }
-        if let (LIMITED, Told::Failed(failure)) = (status, &read) {
+        if let (LIMITED, Told::Failed(failure)) = (status, &told) {
             let failure = read_json("Failure", failure)?;
             if let Some(limited) = limited(&mut replying.evidence, failure) {
                 return hosted::land(ctx, &replying.report(limited)).await.map(drop);
             }
         }
-        let (status, body) = said(read, status);
-        let response = told(replying, status, relayed, body);
-        replying.respond(ctx, response).await
+        let (status, body) = said(told, status);
+        replying
+            .respond(ctx, response(status, relayed, JSON, body))
+            .await
     }
 
     async fn read(&self, head: (u16, Vec<(String, String)>), body: Vec<u8>) -> Result<Told, Error> {
@@ -520,10 +495,7 @@ impl Answering<'_> {
                 if first.is_none() {
                     first = Some(came_after(ctx, stream).await);
                 }
-                let event = match replying.words {
-                    Some(_) => event,
-                    None => kept(ctx, event).await,
-                };
+                let event = kept(ctx, event).await;
                 ended = event.ends();
                 if matches!(event, Event::Reply(_)) {
                     replying.evidence.outcome = Use::Completed;
@@ -562,10 +534,6 @@ impl Answering<'_> {
         if matches!(summary, SummaryEvent::Summary(_)) {
             replying.evidence.outcome = Use::Completed;
         }
-        let summary = match &mut replying.words {
-            Some(words) => words.summary(summary),
-            None => summary,
-        };
         let said = match self.asking.events {
             true => {
                 let lines = summary_sse(&summary).map_err(|error| invalid(error.to_string()))?;

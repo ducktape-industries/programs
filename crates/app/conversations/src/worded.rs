@@ -90,11 +90,8 @@ fn made(ctx: &QueryCtx, change: &Change) -> Result<Option<Made>, Error> {
 }
 
 pub(crate) fn sealed(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<Sealed>, Error> {
-    let at = (row.root_key.clone(), row.seq);
-    if let Some(noted) = crate::agent_words::noted(ctx, &at)? {
-        return Ok(Some(noted));
-    }
-    Ok(MLS_BODIES.get(ctx, &at)?.map(|message| Sealed {
+    let message = MLS_BODIES.get(ctx, &(row.root_key.clone(), row.seq))?;
+    Ok(message.map(|message| Sealed {
         form: SealedPost::FORM.to_owned(),
         message,
     }))

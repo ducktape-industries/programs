@@ -7,9 +7,9 @@ use abi::open::Later;
 use chat_sealed::{Awaits, Shown};
 use conversation::frame::{
     self, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, Accessory, AccessoryAct,
-    FilesHere, Given, HEARD_KEY, HeardKey, LANDED, Landed, NamedRoom, NamedRooms, POST, Piece,
-    PostAsk, Posted, ROOMS, ROOMS_OFFERED, RoomsAsk, SEALED_OPEN, SealedOpen, SealedOpened, Slot,
-    THREAD_FOLLOWED, THREAD_OPEN, ThreadFollowed, ThreadOpen, ThreadOpened,
+    FilesHere, Given, LANDED, Landed, NamedRoom, NamedRooms, POST, Piece, PostAsk, Posted, ROOMS,
+    ROOMS_OFFERED, RoomsAsk, SEALED_OPEN, SealedOpen, SealedOpened, Slot, THREAD_FOLLOWED,
+    THREAD_OPEN, ThreadFollowed, ThreadOpen, ThreadOpened,
 };
 use messaging_trait::Address;
 use view::methods::{FrameAnswer, FrameAnswering};
@@ -97,7 +97,7 @@ pub(crate) fn place_of(at: &Address) -> String {
     chat_contract::place(&place)
 }
 
-pub(crate) fn opened(shown: Vec<Shown>) -> SealedOpened {
+fn opened(shown: Vec<Shown>) -> SealedOpened {
     let mut files = Vec::new();
     let rows = shown.into_iter().map(|(seq, said)| {
         let blocks = said.map(|said| {
@@ -112,7 +112,7 @@ pub(crate) fn opened(shown: Vec<Shown>) -> SealedOpened {
     }
 }
 
-pub(crate) fn unopened(seqs: &[u64]) -> SealedOpened {
+fn unopened(seqs: &[u64]) -> SealedOpened {
     opened(seqs.iter().map(|seq| (*seq, None)).collect())
 }
 
@@ -224,7 +224,6 @@ impl Chat {
             followed_beside: (room.filter(|room| root.is_none() && room.thread_followed))
                 .and_then(|_| self.thread_beside(cx)),
             topics: None,
-            seals: self.next_post(id),
         }
     }
 
@@ -370,10 +369,6 @@ impl Chat {
                 self.open_asked(ask, place_of(&open.at), open.seqs, cx);
                 None
             }),
-            HEARD_KEY => frame::decode::<HeardKey>(body).map(|heard| {
-                self.key_asked(ask, heard, cx);
-                None
-            }),
             ROOMS => {
                 frame::decode::<RoomsAsk>(body).map(|_| Some(frame::encode(&self.named_rooms())))
             }
@@ -497,23 +492,13 @@ impl Chat {
         if !waiting.is_empty() {
             self.frames.posts.insert(id.to_owned(), waiting);
         }
-        self.refuse(stopped, &words::STOPPED, cx);
-    }
-
-    fn refuse(&mut self, held: Vec<Waits>, why: &str, cx: &mut Context<Self>) {
-        let refused = frame::encode(&Posted::Refused(why.to_owned()));
-        for Waits { asks, post, .. } in held {
-            self.forget_waiting(&post.message_id, cx);
+        let refused = frame::encode(&Posted::Refused(words::STOPPED.to_owned()));
+        for Waits { asks, .. } in stopped {
+            self.forget_waiting(message, cx);
             for ask in asks {
                 answer(cx.host(), ask, refused.clone(), cx);
             }
         }
-    }
-
-    pub(crate) fn refuse_waiting(&mut self, id: &str, why: &str, cx: &mut Context<Self>) {
-        let held = self.frames.posts.remove(id).unwrap_or_default();
-        self.refuse(held, why, cx);
-        self.deliveries_moved(cx);
     }
 
     fn deliveries_asked(
@@ -542,18 +527,9 @@ impl Chat {
         None
     }
 
-    pub(crate) fn open_asked(
-        &mut self,
-        ask: u64,
-        id: String,
-        seqs: Vec<u64>,
-        cx: &mut Context<Self>,
-    ) {
+    fn open_asked(&mut self, ask: u64, id: String, seqs: Vec<u64>, cx: &mut Context<Self>) {
         let Some(seal) = self.seals.rooms.get(&id).cloned() else {
-            return match self.opens_by_its_key(&id) {
-                true => self.open_talk(ask, id, seqs, cx),
-                false => self.open_kept(ask, id, seqs, cx),
-            };
+            return self.open_kept(ask, id, seqs, cx);
         };
         let host = cx.host();
         let (asked, whose) = (seqs.clone(), self.whose.clone());
@@ -579,13 +555,7 @@ impl Chat {
     }
 
     // A page this device opened before needs its keys alone, so it does not wait for the seal's read.
-    pub(crate) fn open_kept(
-        &mut self,
-        ask: u64,
-        id: String,
-        seqs: Vec<u64>,
-        cx: &mut Context<Self>,
-    ) {
+    fn open_kept(&mut self, ask: u64, id: String, seqs: Vec<u64>, cx: &mut Context<Self>) {
         let Some(me) = self.my_account() else {
             return self.open_once_sealed(ask, id, seqs, cx);
         };
@@ -645,7 +615,7 @@ impl Chat {
         self.deliveries_moved(cx);
     }
 
-    pub(crate) fn seal_reads(&self, id: &str) -> u64 {
+    fn seal_reads(&self, id: &str) -> u64 {
         self.seals.read.get(id).copied().unwrap_or(0)
     }
 
@@ -666,7 +636,7 @@ impl Chat {
         }
         let rooms: Vec<String> = self.frames.posts.keys().cloned().collect();
         for room in rooms {
-            self.await_what_holds(room, cx);
+            self.await_seal(room, cx);
         }
     }
 
@@ -741,14 +711,13 @@ impl Chat {
             self.keep_waiting(waits.post.clone(), cx);
         }
         let channel = place_of(&waits.post.at);
-        let waits_for_a_seal = !matches!(waits.awaits, Awaits::Key { .. });
         let read_since = self.seal_reads(&channel) != read_at;
-        if waits_for_a_seal & read_since & self.my_account().is_some() {
+        if read_since & self.my_account().is_some() {
             return self.send_post(waits.asks, waits.post, false, cx);
         }
         let posts = self.frames.posts.entry(channel.clone()).or_default();
         posts.push(waits);
-        self.await_what_holds(channel, cx);
+        self.await_seal(channel, cx);
         self.deliveries_moved(cx);
     }
 }

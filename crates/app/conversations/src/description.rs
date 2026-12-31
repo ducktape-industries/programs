@@ -269,15 +269,6 @@ pub fn describe(op: &Op) -> Description {
             "Let go of a file kept for a sealed post",
             vec![field("name", Value::text(kept_as))],
         ),
-        Op::PostSealed {
-            resource, files, ..
-        } => {
-            let files = field("files", Value::text(files.len().to_string()));
-            (
-                "Encrypted post to an agent",
-                vec![resource_field(resource), files],
-            )
-        }
         Op::Rejoin { resource } => ("Rejoin a sealed group", vec![resource_field(resource)]),
         Op::PrepareLive { resource } => ("Open typing", vec![resource_field(resource)]),
         Op::Register { .. } => ("Make resources discussable", vec![]),

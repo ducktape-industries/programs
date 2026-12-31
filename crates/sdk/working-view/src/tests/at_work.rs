@@ -147,7 +147,6 @@ fn answered_by(provider: &str) -> Provider {
         reads: Later(None),
         accounts: Later(None),
         standstill: Later(standstill),
-        answers_own: Later(false),
     }
 }
 

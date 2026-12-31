@@ -6,16 +6,13 @@ use borsh_json::Interface;
 use files_trait::Node;
 use harness_contract::post_input::{At, POST, message_id};
 use identity_role::AccountNumber;
-use messaging_trait::{
-    Address, AnswerSealed, Attachment, Block, Citation, Message, Op, Said, parse_message,
-};
+use messaging_trait::{Address, Attachment, Block, Citation, Message, Op, Said, parse_message};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::files::{resolved, snapshot, stat};
 use super::turn_end::ENDS_TURN;
 use super::{Run, Seat, Tool, Undo, Write, object};
-use crate::place_names::now_named;
 use crate::schema::schema_of;
 
 #[derive(Deserialize)]
@@ -252,20 +249,6 @@ fn unpost(ctx: &ExecCtx, seat: &Seat) -> Result<Undo, Error> {
     })
 }
 
-/// Posts the text a turn of an encrypted talk ended on as it was encrypted.
-fn answered_encrypted(ctx: &ExecCtx, seat: &Seat, args: PostArgs) -> Result<Run, Error> {
-    let message_id = message_id(seat.thread, seat.call);
-    if standing(ctx, seat, &message_id)?.is_some() {
-        return Ok(Run::Done(json!({ "ok": true })));
-    }
-    let said = Op::AnswerSealed(AnswerSealed {
-        resource: now_named(ctx, &args.at.resource)?,
-        message_id,
-        words: args.text,
-    });
-    Ok(Run::Write(vec![sent(ctx, &said)?]))
-}
-
 /// A post for a later time, as the program it goes to words it: whoever lists the booked run reads it so.
 pub(super) fn booked(
     ctx: &QueryCtx,
@@ -388,11 +371,6 @@ impl Tool for Post {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: PostArgs) -> Result<Run, Error> {
-        let answers_a_talk =
-            crate::light::is_answer(seat.call) && crate::talks::is_talk(ctx, seat.thread);
-        if answers_a_talk {
-            return answered_encrypted(ctx, seat, args);
-        }
         let writes = placing(ctx, seat, placed(ctx, seat, args)?)?;
         match writes.is_empty() {
             true => Ok(Run::Done(json!({ "ok": true }))),

@@ -29,17 +29,12 @@ pub(super) fn talking() -> Talk {
 /// General is a room each conversation of the agent's may post in.
 fn talking_where_each_may_post() -> Talk {
     let world = schemed_and_linked();
-    opens_general(&world, &md(&scout()));
-    talks_in(world)
-}
-
-/// Lets each conversation of the agent post in general, beside what else its settings say.
-pub(super) fn opens_general(world: &World, settings: &str) {
     let posting = crate::config::PromptConfig {
         also_posts_in: vec!["general".into()],
-        ..crate::config::PromptConfig::parse(settings.as_bytes()).unwrap()
+        ..crate::config::PromptConfig::parse(md(&scout()).as_bytes()).unwrap()
     };
     commit(&world.chain, ADA, CONFIG, &posting.write());
+    talks_in(world)
 }
 
 fn talks_in(mut world: World) -> Talk {
@@ -84,8 +79,7 @@ pub(super) fn tries(
 ) {
     let chain = &world.chain;
     chain.at(at, 0);
-    let host = chain.host(PROGRAM);
-    let its_own = crate::turns::delivered(&host.query(chain.env(PROGRAM)), conversation);
+    let its_own = crate::turns::delivered(conversation);
     let asked = called(chain)
         .into_iter()
         .find(|asked| asked.delivery == its_own)

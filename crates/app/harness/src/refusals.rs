@@ -17,7 +17,7 @@ use crate::owed::Waiting;
 use crate::own_runs::{self, OwnRun};
 use crate::state::{ACTIVITY_ORIGINS, FRAMES};
 use crate::turns::{append, give_up, unseal, withheld};
-use crate::{Body, Frame, HarnessNotice, HeardInput, Place, Said, Stop, ThreadRow, Via, wire};
+use crate::{Body, Frame, HeardInput, Place, Said, Stop, ThreadRow, Via, wire};
 
 pub(crate) const REFUSED_ONCE: Set<u64> = Set::new("refused-once/");
 pub(crate) const STOP_DETAILS: Map<u64, String> = Map::new("stop-details/");
@@ -118,7 +118,7 @@ pub(crate) fn refused(
 
 fn asks_again(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
     append(ctx, thread, Body::Notice { text: text.clone() })?;
-    crate::usage::model_retried(ctx, thread, &crate::talks::without_sealed(&text))
+    crate::usage::model_retried(ctx, thread, &text)
 }
 
 /// Whether an input the model refused is asked again. What is heard meanwhile waits: asked along with it, it
@@ -233,10 +233,7 @@ fn ended_by_the_model(body: &Body) -> bool {
 
 fn may_be_refused(body: &Body) -> bool {
     match body {
-        Body::Harness { notice } => {
-            let is_its_notes = matches!(notice, HarnessNotice::Notes { .. });
-            !(is_its_notes || crate::resting::tells_what_it_runs_on(notice))
-        }
+        Body::Harness { notice } => !crate::resting::tells_what_it_runs_on(notice),
         Body::Receipt { .. } | Body::Notice { .. } | Body::Compaction { .. } => false,
         #[allow(deprecated)]
         Body::Post { .. }

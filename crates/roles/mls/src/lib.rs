@@ -65,9 +65,6 @@ pub enum Ask {
     /// Answer once this device has that version. Asked by `device.wait`, since another device of the
     /// account may have to be on first; for a version that never comes, it is the asker who lets go.
     Wait { version: u32 } = 1,
-    /// Answer as `Wait` does, or [`Answer::Gone`] once the account's devices went on without that
-    /// version. Asked by `device.wait` too.
-    Comes { version: u32 } = 2,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -81,10 +78,6 @@ pub enum Answer {
     Broken = 2,
     /// This device has the version that was waited for.
     Ready = 3,
-    /// The account's devices went on without that version: nothing that one of them handed on leads the
-    /// newest to it, as where one started without the others. It comes only if a device that has it still
-    /// is on again.
-    Gone = 4,
 }
 
 /// A secret of an account as one device sealed it.
@@ -196,10 +189,10 @@ fn what_the_role_is_asked_keeps_its_tags() {
 
 #[test]
 fn what_goes_between_two_programs_code_only_appends() {
-    assert_eq!(describe::variants::<Ask>(), ["Open", "Wait", "Comes"]);
+    assert_eq!(describe::variants::<Ask>(), ["Open", "Wait"]);
     assert_eq!(
         describe::variants::<Answer>(),
-        ["Plain", "Waiting", "Broken", "Ready", "Gone"]
+        ["Plain", "Waiting", "Broken", "Ready"]
     );
 }
 

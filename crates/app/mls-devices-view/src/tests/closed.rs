@@ -62,7 +62,7 @@ impl Closed {
         }
     }
 
-    pub(super) fn opens_the_page(&self) -> Screen {
+    fn opens_the_page(&self) -> Screen {
         let mut page = Screen::kept_by(&self.net, self.key.clone(), self.member.clone());
         page.cx.host().share_store(&self.notifier.host());
         page.opens(Some(self.net.me()));
@@ -120,7 +120,7 @@ fn a_new_phone_gets_the_key_where_the_page_was_never_opened() {
     );
 }
 
-pub(super) fn takes_off(net: &Network, by: &Closed, lost: &Closed) {
+fn takes_off(net: &Network, by: &Closed, lost: &Closed) {
     net.sign_with(&by.key);
     let gone = OfIdentity::RemoveKey {
         account: net.me(),

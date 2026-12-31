@@ -27,7 +27,6 @@ hierarchy-trait = { path = "../../traits/hierarchy" }
 ducklink = { workspace = true }
 conversations-contract = { path = "../conversations/contract" }
 files-trait = { path = "../../traits/files" }
-encryption-role = { path = "../../roles/encryption" }
 describe = { path = "../../sdk/describe" }
 # what the chat_* tools answer
 tool-answers = { path = "../../lib/tool-answers" }

@@ -59,10 +59,17 @@ pub(crate) fn answer(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Vec<u8>,
         return Ok(escaped(&value.to_string()).into_bytes());
     }
     let input = input_of(&row, call)?;
-    let tool = tools::resolve(ctx, seat.agent, &row.tool).map_err(invalid)?;
-    let tool = tool.filter(tools::Resolved::reads);
-    let tool = tool.ok_or_else(|| invalid(format!("{} is not a read tool", row.tool)))?;
-    let value = tool.looked_up(ctx, &seat, input)?;
+    let unread = || invalid(format!("{} is not a read tool", row.tool));
+    let value = match tools::resolve(ctx, seat.agent, &row.tool).map_err(invalid)? {
+        Some(tools::Resolved::Native(entry)) => match entry.act {
+            tools::Act::Read(read) => read(ctx, &seat, input)?,
+            tools::Act::Run(_) => return Err(unread()),
+        },
+        Some(tools::Resolved::File(file)) if file.reads() => {
+            tools::file::answer(ctx, &seat, *file, input)?
+        }
+        Some(tools::Resolved::File(_)) | None => return Err(unread()),
+    };
     Ok(escaped(&value.to_string()).into_bytes())
 }
 
@@ -185,9 +192,6 @@ fn answered_here(ctx: &QueryCtx, agent: AccountNumber, payload: &[u8]) -> Result
         )),
         crate::Query::Searched { .. } => Err(invalid(
             "a search's answer is read by the call that made it, not from inside another tool call",
-        )),
-        crate::Query::LookUp { .. } => Err(invalid(
-            "an encrypted conversation's look-up is read for the computer that answers its agent, not from inside another read",
         )),
         crate::Query::CommandReads { .. } => Err(invalid(
             "a command's query is read for the node it runs on, not from inside another read",

@@ -41,10 +41,6 @@ impl Encryption for ContentKeys {
         email_sealed::decrypted(&self.0, &self.keys(), &chain, &thing, sealed).await
     }
 
-    async fn comes(&self, thing: Resource, version: u32) -> Result<bool, Error> {
-        self.keys().comes(&thing, version).await
-    }
-
     async fn called(&self, thing: &Resource) -> Option<String> {
         let address = self.address_of(thing).await?;
         Some(say!(mail_in_address, address))

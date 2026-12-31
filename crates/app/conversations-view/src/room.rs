@@ -1706,8 +1706,7 @@ impl Conversation {
     }
 
     pub(crate) fn takes_thread_replies(&self) -> bool {
-        let room = self.room.as_ref();
-        let Some(room) = room.filter(|room| !self.seals_to_an_agent(&room.id)) else {
+        let Some(room) = &self.room else {
             return false;
         };
         match &*room.switches {
@@ -1740,7 +1739,7 @@ impl Conversation {
             |_, _| {},
         );
         self.follow_seal(&id, cx);
-        self.follow_starts(&id, cx);
+        self.follow_restarts(&id, cx);
         if reads_saved {
             self.read_saved(cx);
         }

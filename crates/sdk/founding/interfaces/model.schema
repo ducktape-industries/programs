@@ -454,50 +454,6 @@
       }
     ],
     [
-      "Asks",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Model",
-              "Asks__Model"
-            ],
-            [
-              1,
-              "LooksUp",
-              "Asks__LooksUp"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Asks__LooksUp",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Lookup"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Asks__Model",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<BlobId>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Assignment",
       {
         "struct": {
@@ -526,29 +482,6 @@
               [
                 "asked",
                 "Later<Option<u64>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "At",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "node",
-                "Vec<u8>"
-              ],
-              [
-                "turn",
-                "u64"
-              ],
-              [
-                "since",
-                "u64"
               ]
             ]
           }
@@ -1864,25 +1797,6 @@
               [
                 "named",
                 "Option<Named>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Lookup",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "asks",
-                "Vec<u8>"
-              ],
-              [
-                "input",
-                "String"
               ]
             ]
           }
@@ -3860,19 +3774,6 @@
       }
     ],
     [
-      "Open<OwnRound>",
-      {
-        "sequence": {
-          "elements": "u8",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Open<Panel>",
       {
         "sequence": {
@@ -4014,26 +3915,6 @@
               1,
               "Some",
               "(u64, Reading)"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<At>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "At"
             ]
           ]
         }
@@ -4500,26 +4381,6 @@
       }
     ],
     [
-      "Option<Telling>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Telling"
-            ]
-          ]
-        }
-      }
-    ],
-    [
       "Option<Vec<u64>>",
       {
         "enum": {
@@ -4661,60 +4522,6 @@
               [
                 "label",
                 "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Own",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "person",
-                "u64"
-              ],
-              [
-                "agent",
-                "u64"
-              ],
-              [
-                "of",
-                "Resource"
-              ],
-              [
-                "item",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "OwnRound",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "call",
-                "u64"
-              ],
-              [
-                "own",
-                "Own"
-              ],
-              [
-                "asks",
-                "Asks"
-              ],
-              [
-                "at",
-                "Option<At>"
               ]
             ]
           }
@@ -5067,25 +4874,6 @@
               [
                 "items",
                 "Vec<Open<CallUnderWay>>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageRows<Open<OwnRound>>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "items",
-                "Vec<Open<OwnRound>>"
               ],
               [
                 "next",
@@ -6590,16 +6378,6 @@
               39,
               "UnderWay",
               "Query__UnderWay"
-            ],
-            [
-              40,
-              "OwnRounds",
-              "Query__OwnRounds"
-            ],
-            [
-              41,
-              "MayTell",
-              "Query__MayTell"
             ]
           ]
         }
@@ -6865,33 +6643,6 @@
       }
     ],
     [
-      "Query__MayTell",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "call",
-                "u64"
-              ],
-              [
-                "turn",
-                "u64"
-              ],
-              [
-                "node",
-                "Vec<u8>"
-              ],
-              [
-                "key",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Node",
       {
         "struct": {
@@ -6927,25 +6678,6 @@
               [
                 "provider",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__OwnRounds",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "person",
-                "u64"
-              ],
-              [
-                "page",
-                "PageRequest"
               ]
             ]
           }
@@ -7576,16 +7308,6 @@
               39,
               "UnderWay",
               "Reply__UnderWay"
-            ],
-            [
-              40,
-              "OwnRounds",
-              "Reply__OwnRounds"
-            ],
-            [
-              41,
-              "MayTell",
-              "Reply__MayTell"
             ]
           ]
         }
@@ -7772,18 +7494,6 @@
       }
     ],
     [
-      "Reply__MayTell",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<Telling>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Node",
       {
         "struct": {
@@ -7814,18 +7524,6 @@
           "fields": {
             "unnamed_fields": [
               "Vec<String>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__OwnRounds",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageRows<Open<OwnRound>>"
             ]
           }
         }
@@ -8262,29 +7960,6 @@
               [
                 "gone",
                 "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Resource",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "program",
-                "String"
-              ],
-              [
-                "kind",
-                "String"
-              ],
-              [
-                "id",
-                "String"
               ]
             ]
           }
@@ -9163,14 +8838,6 @@
                 "Reached"
               ],
               [
-                "own/",
-                "u64"
-              ],
-              [
-                "own-of/",
-                "()"
-              ],
-              [
                 "queue/request/",
                 "Stored"
               ],
@@ -9240,29 +8907,6 @@
       }
     ],
     [
-      "Telling",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "scheme",
-                "Scheme"
-              ],
-              [
-                "call",
-                "Call"
-              ],
-              [
-                "attempt",
-                "Attempt"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "TraitsByName",
       {
         "enum": {
@@ -9291,16 +8935,6 @@
             [
               6837959447464870815,
               "harness-provider/op/Returned",
-              "()"
-            ],
-            [
-              7195239438385018425,
-              "harness-provider/op/RequestOwn",
-              "()"
-            ],
-            [
-              1474696668350000987,
-              "harness-provider/op/LookUpOwn",
               "()"
             ],
             [
@@ -9341,16 +8975,6 @@
             [
               3795275341154517992,
               "harness-provider/query/Providers",
-              "()"
-            ],
-            [
-              1921217898192143707,
-              "harness-provider/query/AnsweredAt",
-              "()"
-            ],
-            [
-              1923193649496442302,
-              "harness-provider/query/OwnAnsweredOn",
               "()"
             ],
             [
@@ -9895,19 +9519,6 @@
       {
         "sequence": {
           "elements": "Open<CallUnderWay>",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Open<OwnRound>>",
-      {
-        "sequence": {
-          "elements": "Open<OwnRound>",
           "length_range": {
             "end": 4294967295,
             "start": 0

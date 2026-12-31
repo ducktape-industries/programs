@@ -379,10 +379,10 @@ fn a_link_stands_alone_until_its_page_is_shown() {
 }
 
 #[test]
-fn a_link_under_other_words_or_sealed_shows_no_page() {
+fn a_link_under_other_words_or_in_a_sealed_room_shows_no_page() {
     let titled = linking("the post", vec![Mark::Link(LINK.into())]);
     let coded = linking(LINK, vec![Mark::Link(LINK.into()), Mark::Code]);
-    let sealed = linking(conversations::SEALED, Vec::new());
+    let sealed = linking(LINK, vec![Mark::Link(LINK.into())]);
     sealed.sealing.borrow_mut().push(at().resource);
     for talk in [titled, coded, sealed] {
         talk.web_pages.borrow_mut().push(LinkedPage {
@@ -393,14 +393,6 @@ fn a_link_under_other_words_or_sealed_shows_no_page() {
         let (cx, _view, _) = open_on(talk, |_| {});
         assert!(!cx.has_text(TITLE));
     }
-}
-
-#[test]
-fn a_link_written_in_the_open_shows_its_page_in_a_sealed_room() {
-    let talk = showing(a_page_says());
-    talk.sealing.borrow_mut().push(at().resource);
-    let (cx, _view, _) = open_on(talk, |_| {});
-    assert!(cx.has_text(TITLE));
 }
 
 #[test]

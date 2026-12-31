@@ -29,11 +29,10 @@ the `Gist`s of its work with. It asks the program that fills the role `agents`, 
   place is named no more. The words come from the computer that asks the model, past the chain (`lane.follow`),
   and settle nothing: what a post heard became is for whoever runs the agents to say (`Now`'s
   fates, by the `Heard::feed` it was heard at). So a
-  feed named no more is left, and one that finishes is over, while what was heard stands, since
-  the reply may land still. One that broke, or whose computer can't be reached now (`Heard::away`; `reach_moved` says
-  that it went or is back), is opened again at the next block for as long as it is named. A feed says the same bytes from the first to whoever opens it, so where the app opens
+  feed named no more is left, and one that finishes or breaks is over, while what was heard stands, since
+  the reply may land still. A feed says the same bytes from the first to whoever opens it, so where the app opens
   one again, only what is new is added. A host without `lane.follow` hears none, so a view shows what the chain
-  holds beside it. Such a view declares `Lane` and `Chain`.
+  holds beside it. Such a view declares `Lane`.
 - `AtWork` (`src/at_work.rs`): an entity that knows who works now and on what, network-wide, from
   `At` as one question that stands. `busy` is each agent once with all it works on, none where
   nothing says it, as on a network that runs no agents. Agents and their works stand in the order they

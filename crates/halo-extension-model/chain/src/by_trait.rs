@@ -6,13 +6,12 @@
 use std::future::Future;
 
 use ::program::abi::open::Later;
-use ::program::abi::role::halo::http::{Head, Method};
 use ::program::{AccountNumber, Ctx, Error, ProgramId, QueryCtx, invalid, wrong_state};
 use abi::role::halo::MAX_PAGE;
 use halo_queue::Delivery;
 use harness_provider_trait::{
-    Accounts, Answering, BackBy, Capability, Feed, HarnessProvider, Lookup, Own, Provider, Request,
-    Returned, Standstill, Turns, Waits,
+    Accounts, Answering, BackBy, Capability, Feed, HarnessProvider, Provider, Request, Returned,
+    Standstill, Turns, Waits,
 };
 use notifier_trait::{Change, Drawn, Notifier, Panel, PanelsFor};
 use pending_trait::Pending;
@@ -20,8 +19,8 @@ use placed_trait::Placed;
 
 use crate::feed::LiveFeed;
 use crate::{
-    ACCOUNTS, Ask, Kind, LimitReached, Model, Op, OutOfUse, OwnAsk, Purpose, State, Whose,
-    adapters, asked_of, cleared, destinations, own, requested, steered, supports, withdrawn,
+    ACCOUNTS, Kind, LimitReached, Model, Op, OutOfUse, Purpose, State, Whose, adapters, cleared,
+    destinations, requested, steered, supports, withdrawn,
 };
 
 fn goes_on_with_no_call() -> Error {
@@ -46,40 +45,6 @@ impl HarnessProvider for Model {
 
     fn returned(_: &Ctx, _: Returned) -> impl Future<Output = Result<(), Error>> + 'static {
         std::future::ready(Err(goes_on_with_no_call()))
-    }
-
-    fn request_own(
-        ctx: &Ctx,
-        request: Request,
-        own: Own,
-    ) -> impl Future<Output = Result<(), Error>> + 'static {
-        let ctx = ctx.clone();
-        async move {
-            let own = own::ask(&ctx, own, None, &request.delivery)?;
-            asked_with(&ctx, request, Some(own)).await
-        }
-    }
-
-    fn look_up_own(
-        ctx: &Ctx,
-        provider: String,
-        lookup: Lookup,
-        own: Own,
-        delivery: Delivery,
-    ) -> impl Future<Output = Result<(), Error>> + 'static {
-        let ctx = ctx.clone();
-        async move {
-            let own = own::ask(&ctx, own, Some(lookup), &delivery)?;
-            let request = Request {
-                provider,
-                talk: None,
-                needs: None,
-                head: looked_up(),
-                body: Vec::new(),
-                delivery,
-            };
-            asked_with(&ctx, request, Some(own)).await
-        }
     }
 
     fn answering(
@@ -120,26 +85,6 @@ impl HarnessProvider for Model {
         Ok(heard.map(|LiveFeed { lane, node, ask }| Feed { lane, node, ask }))
     }
 
-    fn answered_at(
-        ctx: &QueryCtx,
-        asker: ProgramId,
-        delivery: Delivery,
-    ) -> Result<Option<Vec<u8>>, Error> {
-        own::answered_at(ctx, &asker, &delivery)
-    }
-
-    fn own_answered_on(
-        ctx: &QueryCtx,
-        provider: String,
-        person: AccountNumber,
-        agent: AccountNumber,
-    ) -> Result<Vec<Vec<u8>>, Error> {
-        match adapters::word_of(ctx, provider)? {
-            Ok(provider) => Whose::own(ctx, &provider, (person, agent))?.taken_on(ctx, &provider),
-            Err(_) => Ok(Vec::new()),
-        }
-    }
-
     fn turns(_: &QueryCtx, _: String, _: AccountNumber, _: String) -> Result<Turns, Error> {
         Ok(Turns::Replies)
     }
@@ -175,7 +120,6 @@ impl HarnessProvider for Model {
             reads: Later(None),
             accounts: Later(Some(Accounts { held, ready })),
             standstill: Later(standstill.map(standstill_told)),
-            answers_own: Later(true),
             word,
         }))
     }
@@ -308,20 +252,7 @@ impl Placed for Model {
     }
 }
 
-/// A look-up asks no provider, so what stands where a request names what it asks says only that.
-fn looked_up() -> Head {
-    Head {
-        method: Method::Get,
-        target: "/look-up".to_owned(),
-        headers: Vec::new(),
-    }
-}
-
 async fn asked(ctx: &Ctx, request: Request) -> Result<(), Error> {
-    asked_with(ctx, request, None).await
-}
-
-async fn asked_with(ctx: &Ctx, request: Request, own: Option<OwnAsk>) -> Result<(), Error> {
     let Request {
         provider,
         needs,
@@ -331,11 +262,7 @@ async fn asked_with(ctx: &Ctx, request: Request, own: Option<OwnAsk>) -> Result<
         ..
     } = request;
     let provider = adapters::word_of(ctx, provider)?.map_err(wrong_state)?;
-    let ask = Ask {
-        own: Later(own),
-        ..asked_of(provider, head, body)
-    };
-    requested(ctx, ask, needs, delivery).await
+    requested(ctx, provider, needs, head, body, delivery).await
 }
 
 fn answered_whole(op: &[u8]) -> Option<Request> {

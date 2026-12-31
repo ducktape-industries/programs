@@ -18,7 +18,6 @@ mod foreign;
 mod gate;
 mod hearing;
 mod joined;
-mod keyed;
 mod labels;
 mod linked;
 mod message_labels;

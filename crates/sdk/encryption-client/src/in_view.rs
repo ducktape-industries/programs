@@ -69,27 +69,7 @@ impl Client for Host {
 }
 
 pub async fn waits(opener: &Opener<Host>, thing: &Resource, until: Until) -> Result<u32, Error> {
-    let came = comes_or_not(opener, thing, until, |version| Ask::Wait { version });
-    came.await?.ok_or_else(untold)
-}
-
-/// Whether a text under `version` opens on this device, once that is settled ([`encryption_role::Ask`]).
-pub async fn comes(opener: &Opener<Host>, thing: &Resource, version: u32) -> Result<bool, Error> {
-    let until = Until::Opens { version };
-    let came = comes_or_not(opener, thing, until, |version| Ask::Comes { version });
-    Ok(came.await?.is_some())
-}
-
-/// The version that did what is waited for. None where this device goes without: only what asks for the
-/// account's own keys by [`Ask::Comes`] is told so.
-async fn comes_or_not(
-    opener: &Opener<Host>,
-    thing: &Resource,
-    until: Until,
-    asks: fn(u32) -> Ask,
-) -> Result<Option<u32>, Error> {
     let host = opener.client();
-    let goes_without = matches!(asks(0), Ask::Comes { .. });
     let moves = async |from: &Usable| {
         let changed = async || {
             let now = opener.came(thing, until).await?;
@@ -101,49 +81,36 @@ async fn comes_or_not(
     let mut now = Usable::Later;
     loop {
         now = match &now {
-            Usable::Now(version) => return Ok(Some(*version)),
-            Usable::Broken if goes_without => return Ok(None),
-            Usable::Later | Usable::Broken => moves(&now).await?,
+            Usable::Now(version) => return Ok(*version),
+            Usable::Later => moves(&now).await?,
             Usable::With(lacked) => {
-                let key = pin!(one_comes(host, lacked, asks));
+                let key = pin!(has_one_of(host, lacked));
                 let moved = pin!(moves(&now));
                 match select(key, moved).await {
                     Either::Right((moved, _)) => moved?,
-                    Either::Left((is_here, _)) => match is_here? {
-                        true => opener.came(thing, until).await?,
-                        false => return Ok(None),
-                    },
+                    Either::Left((here, _)) => {
+                        here?;
+                        opener.came(thing, until).await?
+                    }
                 }
             }
         };
     }
 }
 
-/// Whether one of these versions of the account's own key is here, once it is or none of them comes.
-async fn one_comes(
-    host: &Host,
-    versions: &BTreeSet<u32>,
-    asks: fn(u32) -> Ask,
-) -> Result<bool, Error> {
-    let wait = |version: &u32| Box::pin(host.ask::<WaitDevice>(asked(&asks(*version))));
-    let mut waits: Vec<_> = versions.iter().map(wait).collect();
-    while !waits.is_empty() {
-        let (told, _, others) = select_all(waits).await;
-        match read(&told?)? {
-            Answer::Ready => return Ok(true),
-            Answer::Gone => waits = others,
-            Answer::Waiting | Answer::Broken | Answer::Plain(_) => return Err(untold()),
-        }
-    }
-    Ok(false)
-}
-
 pub async fn has_one_of(host: &Host, versions: &BTreeSet<u32>) -> Result<(), Error> {
     if versions.is_empty() {
         return std::future::pending().await;
     }
-    let is_here = one_comes(host, versions, |version| Ask::Wait { version }).await?;
-    is_here.then_some(()).ok_or_else(untold)
+    let waits = versions.iter().map(|version| {
+        let ask = asked(&Ask::Wait { version: *version });
+        Box::pin(host.ask::<WaitDevice>(ask))
+    });
+    let (here, _, _) = select_all(waits).await;
+    match read(&here?)? {
+        Answer::Ready => Ok(()),
+        Answer::Waiting | Answer::Broken | Answer::Plain(_) => Err(untold()),
+    }
 }
 
 /// Where the app keeps the newest keys for the notices that come while it is closed.

@@ -14,7 +14,7 @@ mod tests;
 pub use ::program::{AccountNumber, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 #[cfg(feature = "view")]
-pub use in_view::{Answering, Waits, comes, decrypt, encrypt};
+pub use in_view::{Answering, decrypt, encrypt};
 pub use named::{Named, in_thing};
 pub use noted::Noted;
 pub use resource_trait::Resource;
@@ -150,15 +150,6 @@ pub enum Ask {
         id: String,
         name: String,
     } = 4,
-    /// Answered with a `bool` once it is settled whether a text under this version opens on this device:
-    /// true as it does, and false where the account's devices went on without its key, as one that was
-    /// started without the others has none from before. It opens later only if a device that has it still
-    /// is on again. It is sent by `device.wait`.
-    Comes {
-        kind: String,
-        id: String,
-        version: u32,
-    } = 5,
 }
 
 #[derive(

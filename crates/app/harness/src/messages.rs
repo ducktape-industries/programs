@@ -3,8 +3,7 @@
 //! now and comes back as harness's rows spell it (place_names.rs).
 use ::program::{AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, wrong_state};
 use messaging_trait::{
-    Address, AgentWords, Block, Hears, Message, Notice, PageRequest, PageResponse, Post, Resource,
-    Said, Which,
+    Address, Block, Hears, Message, Notice, PageRequest, PageResponse, Post, Resource, Said, Which,
 };
 use resource_trait::{Access, Described, To, What};
 
@@ -90,20 +89,6 @@ pub(crate) fn hearers(
     which: Which,
 ) -> Result<Vec<(AccountNumber, Hears)>, Error> {
     messaging_trait::hearers(ctx, now_named(ctx, resource)?, which)
-}
-
-/// What was said after a seq in the encrypted conversation of one person and one agent, as one of the two
-/// reads it; none for any other conversation.
-pub(crate) fn agent_words(
-    ctx: &QueryCtx,
-    reader: AccountNumber,
-    resource: &Resource,
-    page: (u64, u32),
-) -> Result<Option<AgentWords>, Error> {
-    let resource = now_named(ctx, resource)?;
-    crate::readers::read(ctx, reader, &keeper(ctx)?, |ctx| {
-        messaging_trait::agent_words(ctx, resource, page, Some(reader))
-    })
 }
 
 /// None outside where its program was built with no answer to this, inside where it has none such.

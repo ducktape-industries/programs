@@ -1,12 +1,10 @@
 //! Whether a place is sealed, as conversations last answered: nothing written in a place leaves the
 //! device before it answers, a refused read never takes back an answer in hand, and a place that was
 //! open to all is read again once it is left, for each thing about to leave the device. Where no node's
-//! answer came the place is read again at the next block, and a post waits for that. Where its embedder
-//! says that the next post seals an open place, or that it does not know yet, what leaves goes by that
-//! (`seal`) while what stands there is still open (`seal_held`).
+//! answer came the place is read again at the next block, and a post waits for that.
 use std::collections::{BTreeMap, BTreeSet};
 
-use conversations_contract::frame::{FilesHere, NextPost, SealsHere};
+use conversations_contract::frame::FilesHere;
 use view::prelude::*;
 
 use crate::Conversation;
@@ -32,54 +30,16 @@ pub(crate) struct Followed {
 #[derive(Default)]
 pub(crate) struct Seals {
     known: BTreeMap<String, Seal>,
-    told: BTreeMap<String, NextPost>,
     /// the newest read of each place that is still out, but for the open place's, which ends with its room
     out: BTreeMap<String, u64>,
     asked: u64,
     picked: Vec<(Target, Vec<Incoming>)>,
 }
 
-impl Seals {
-    fn held(&self, resource: &str) -> Seal {
-        self.known.get(resource).copied().unwrap_or(Seal::Unknown)
-    }
-
-    fn of_the_next(&self, resource: &str) -> Seal {
-        match (self.held(resource), self.told.get(resource)) {
-            (Seal::Open, Some(NextPost::Unread)) => Seal::Unknown,
-            (Seal::Open, Some(NextPost::ToAnAgent)) => Seal::Sealed,
-            (held, _) => held,
-        }
-    }
-}
-
 impl Conversation {
-    /// How what is written in `place` leaves.
     pub(crate) fn seal(&self, place: &str) -> Seal {
-        self.seals.of_the_next(&crate::place::resource(place).key())
-    }
-
-    /// Whether what stands in `place` is sealed, however the next post leaves.
-    pub(crate) fn seal_held(&self, place: &str) -> Seal {
-        self.seals.held(&crate::place::resource(place).key())
-    }
-
-    pub(crate) fn seals_to_an_agent(&self, place: &str) -> bool {
-        let told = self.seals.told.get(&crate::place::resource(place).key());
-        told == Some(&NextPost::ToAnAgent)
-    }
-
-    /// Takes the embedder's word on a place's next post: what waited there for it goes on.
-    pub(crate) fn seal_told(&mut self, seals: Option<SealsHere>, cx: &mut Context<Self>) {
-        let Some(SealsHere { place, next }) = seals else {
-            return;
-        };
-        let resource = place.key();
-        let left = self.seals.of_the_next(&resource);
-        self.seals.told.insert(resource.clone(), next);
-        if self.seals.of_the_next(&resource) != left {
-            self.seal_read(&resource, false, cx);
-        }
+        let resource = crate::place::resource(place).key();
+        (self.seals.known.get(&resource).copied()).unwrap_or(Seal::Unknown)
     }
 
     pub(crate) fn sealed(&self, place: &str) -> bool {
@@ -91,7 +51,7 @@ impl Conversation {
     }
 
     pub(crate) fn room_unsealed(&self) -> bool {
-        (self.room.as_ref()).is_some_and(|room| self.seal_held(&room.id) == Seal::Open)
+        (self.room.as_ref()).is_some_and(|room| self.unsealed(&room.id))
     }
 
     /// Whether it is still being read that the open conversation is sealed: until then nothing asks
@@ -99,7 +59,7 @@ impl Conversation {
     pub(crate) fn room_seal_is_coming(&self) -> bool {
         self.room.as_ref().is_some_and(|room| {
             let resource = crate::place::resource(&room.id).key();
-            self.seals.held(&resource) == Seal::Unknown && self.seal_is_out(&resource)
+            self.seal(&room.id) == Seal::Unknown && self.seal_is_out(&resource)
         })
     }
 

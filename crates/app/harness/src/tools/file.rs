@@ -970,7 +970,7 @@ impl Loaded {
     pub(crate) fn only(mut self, names: &[String]) -> Loaded {
         self.tools.retain(|tool| names.contains(&tool.name));
         let is_there = |name: &str| {
-            let is_native = super::find(name).is_some() || crate::talks::is_its_own(name);
+            let is_native = super::find(name).is_some();
             is_native || self.tools.iter().any(|tool| tool.name == name)
         };
         let (of_a_tool, of_a_program): (Vec<String>, Vec<String>) =

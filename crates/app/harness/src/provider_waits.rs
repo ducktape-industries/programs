@@ -9,8 +9,7 @@ use abi::open::Open;
 use pending_trait::Delivery;
 
 use crate::state::{PARTIALS, PICKS, RETRIES, THREADS};
-use crate::turns::deliveries;
-use crate::{Asking, ProviderWait, ThreadRow, metadata_as, model_program};
+use crate::{Asking, ProviderWait, ThreadRow, deliveries, metadata_as, model_program, streamed_as};
 
 pub(crate) fn waits(
     ctx: &QueryCtx,
@@ -66,15 +65,12 @@ fn with_no_account(ctx: &QueryCtx, conversations: Vec<u64>) -> Result<BTreeSet<u
     let Some(model) = model else {
         return Ok(waiting);
     };
-    let asked = conversations
-        .iter()
-        .copied()
-        .flat_map(|one| whatever_it_asks(ctx, one));
+    let asked = conversations.iter().copied().flat_map(whatever_it_asks);
     let asked = asked.collect();
     let held = model_program::waiting(ctx, &model, asked)?.into_iter();
     let held: Vec<Delivery> = held.map(|waits| waits.delivery).collect();
     for conversation in conversations {
-        let may_wait = whatever_it_asks(ctx, conversation).any(|one| held.contains(&one));
+        let may_wait = whatever_it_asks(conversation).any(|one| held.contains(&one));
         let asked_now = match may_wait {
             true => asks_now(ctx, conversation)?,
             false => None,
@@ -86,8 +82,8 @@ fn with_no_account(ctx: &QueryCtx, conversations: Vec<u64>) -> Result<BTreeSet<u
     Ok(waiting)
 }
 
-fn whatever_it_asks(ctx: &QueryCtx, conversation: u64) -> impl Iterator<Item = Delivery> {
-    let answers = deliveries(ctx, conversation).into_iter();
+fn whatever_it_asks(conversation: u64) -> impl Iterator<Item = Delivery> {
+    let answers = deliveries(conversation).into_iter();
     answers.chain([metadata_as(conversation)])
 }
 
@@ -96,7 +92,9 @@ fn asks_now(ctx: &QueryCtx, conversation: u64) -> Result<Option<Delivery>, Error
     Ok(row.and_then(|row| match row.asking {
         Asking::Idle | Asking::Running => None,
         Asking::Learning => Some(metadata_as(conversation)),
-        Asking::Asked { .. } => Some(crate::turns::delivered(ctx, conversation)),
-        Asking::Compacting { .. } => Some(crate::turns::summary_delivered(ctx, conversation)),
+        Asking::Asked { .. } => Some(crate::turns::delivered(conversation)),
+        Asking::Compacting { .. } => Some(Delivery::Events {
+            deliver: streamed_as(conversation),
+        }),
     }))
 }

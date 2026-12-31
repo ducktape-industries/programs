@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use store::found::{self, FoundBy, FoundLink, is_between_words};
 
 use super::interface::reply_of;
-use super::{Act, Entry, Run, Seat, Step, Steps, Tool, entry, object};
+use super::{Run, Seat, Tool, object};
 use crate::calls::refusal;
 use crate::network_list::Finder;
 use crate::schema::schema_of;
@@ -175,10 +175,6 @@ impl Finds {
     }
 }
 
-fn args_of(input: Value) -> Result<SearchArgs, Error> {
-    serde_json::from_value(input).map_err(|error| invalid(error.to_string()))
-}
-
 /// What `part` of a search finds in `program`, as the agent whose call it is.
 pub(crate) fn read(
     ctx: &QueryCtx,
@@ -187,7 +183,9 @@ pub(crate) fn read(
     program: &str,
     part: SearchPart,
 ) -> Result<Value, Error> {
-    let (texts, _) = looked_for(&args_of(input)?.texts);
+    let args: SearchArgs =
+        serde_json::from_value(input).map_err(|error| invalid(error.to_string()))?;
+    let (texts, _) = looked_for(&args.texts);
     let interface = schema_of(ctx, program)?;
     let ask = |query: &Value| reply_of(ctx, seat.agent, &interface, program, query);
     let unread = || invalid(format!("{program}'s answer does not read as links"));
@@ -219,22 +217,18 @@ pub(crate) fn read(
     serde_json::to_value(finds).map_err(|error| invalid(error.to_string()))
 }
 
-#[derive(Serialize, Deserialize)]
 struct Unanswered {
     program: String,
     text: Option<usize>,
     why: String,
 }
 
-/// What one read of a search asks: a program, and which of the texts how.
-type Asks = (String, SearchPart);
-
-/// A search as it goes: the reads it waits for, what each program has found, and who could not say. A
-/// network that knows no name links go by has its finds told by their address alone.
-#[derive(Serialize, Deserialize)]
+/// A search as it goes: what each program has found, and who could not say. A network that knows no
+/// name links go by has its finds told by their address alone.
 struct Going {
-    #[serde(skip)]
-    asks: Vec<Asks>,
+    harness: ProgramId,
+    thread: u64,
+    call: String,
     network: Option<String>,
     texts: Vec<String>,
     left_out: Vec<String>,
@@ -243,99 +237,46 @@ struct Going {
 }
 
 impl Going {
-    fn begins(ctx: &QueryCtx, args: &SearchArgs) -> Result<Going, Error> {
-        let (texts, left_out) = looked_for(&args.texts);
-        if texts.is_empty() {
-            return Err(invalid(
-                "a search looks for words: give texts, one or two words each",
-            ));
-        }
-        let asks = crate::network_list::finders(ctx)?.into_iter().flat_map(
-            |Finder {
-                 program,
-                 reads_through,
-             }| {
-                let inside = reads_through.then(|| (program.clone(), SearchPart::Inside));
-                [(program, SearchPart::Found)].into_iter().chain(inside)
-            },
-        );
-        let asks: Vec<Asks> = asks.collect();
-        if asks.is_empty() {
-            return Err(Error::new(
-                code::UNSUPPORTED,
-                "no program that runs here finds what it keeps by a text",
-            ));
-        }
-        Ok(Going {
-            asks,
-            network: crosspond_trait::this_chain(ctx).map(|chain| chain.authority()),
-            texts,
-            left_out,
-            found: BTreeMap::new(),
-            unanswered: Vec::new(),
-        })
-    }
-
-    /// With what the reads it waits for answered. It waits for none once all is looked through.
-    fn with(mut self, answers: Vec<Result<Vec<u8>, Error>>) -> Going {
-        let mut one_by_one = Vec::new();
-        for ((program, part), answer) in std::mem::take(&mut self.asks).into_iter().zip(answers) {
-            match answer.and_then(|bytes| finds_in(&bytes)) {
-                Ok(finds) => self.found.entry(program).or_default().join(finds),
-                Err(error) if self.is_too_much_at_once(part, &error) => {
-                    let places = (0u32..).take(self.texts.len());
-                    let each = places.map(|text| (program.clone(), SearchPart::Text(text)));
-                    one_by_one.extend(each);
-                }
-                Err(error) => self.unanswered.push(Unanswered {
-                    program,
-                    text: match part {
-                        SearchPart::Text(text) => Some(text as usize),
-                        _ => None,
-                    },
-                    why: refusal(&error),
-                }),
-            }
-        }
-        self.asks = one_by_one;
-        self
-    }
-
-    fn run(self, harness: ProgramId, thread: u64, call: String) -> Run {
-        if self.asks.is_empty() {
-            return Run::Done(self.told());
-        }
-        let asks = self.asks.iter().map(|(program, part)| {
+    fn reading(mut self, asks: Vec<(String, SearchPart)>) -> Run {
+        let asked = asks.iter().map(|(program, part)| {
             let query = Query::Searched {
-                thread,
-                call: call.clone(),
+                thread: self.thread,
+                call: self.call.clone(),
                 program: program.clone(),
                 part: *part,
             };
-            (harness.clone(), abi::encode(&query))
+            (self.harness.clone(), abi::encode(&query))
         });
+        let asked = asked.collect();
+        let then = move |_: &ExecCtx, answers: Vec<Result<Vec<u8>, Error>>| {
+            let mut one_by_one = Vec::new();
+            for ((program, part), answer) in asks.into_iter().zip(answers) {
+                match answer.and_then(|bytes| finds_in(&bytes)) {
+                    Ok(finds) => self.found.entry(program).or_default().join(finds),
+                    Err(error) if self.is_too_much_at_once(part, &error) => {
+                        let places = (0u32..).take(self.texts.len());
+                        let each = places.map(|text| (program.clone(), SearchPart::Text(text)));
+                        one_by_one.extend(each);
+                    }
+                    Err(error) => self.unanswered.push(Unanswered {
+                        program,
+                        text: match part {
+                            SearchPart::Text(text) => Some(text as usize),
+                            _ => None,
+                        },
+                        why: refusal(&error),
+                    }),
+                }
+            }
+            Ok(match one_by_one.is_empty() {
+                true => Run::Done(self.told()),
+                false => self.reading(one_by_one),
+            })
+        };
         Run::Outside {
-            asks: asks.collect(),
-            then: Box::new(move |_, answers| Ok(self.with(answers).run(harness, thread, call))),
+            asks: asked,
+            then: Box::new(then),
         }
-    }
-
-    fn step(self) -> Result<Step, Error> {
-        if self.asks.is_empty() {
-            return Ok(Step::Done(self.told()));
-        }
-        let state = serde_json::to_string(&self).map_err(|error| invalid(error.to_string()))?;
-        Ok(Step::Reads {
-            reads: self.asks.iter().map(abi::encode).collect(),
-            so_far: abi::encode(&(&self.asks, state)),
-        })
-    }
-
-    fn so_far(kept: &[u8]) -> Result<Going, Error> {
-        let kept = abi::decode::<(Vec<Asks>, String)>(kept);
-        let (asks, state) = kept.map_err(::program::kernel::error_from)?;
-        let going = serde_json::from_str(&state).map_err(|error| invalid(error.to_string()))?;
-        Ok(Going { asks, ..going })
     }
 
     fn is_too_much_at_once(&self, part: SearchPart, error: &Error) -> bool {
@@ -456,24 +397,6 @@ fn finds_in(bytes: &[u8]) -> Result<Finds, Error> {
 
 pub(crate) struct Search;
 
-/// A talk's search is asked by the computer that looks up for it, which goes on from step to step.
-pub(crate) const ENTRY: Entry = Entry {
-    act: Act::Steps(
-        super::run::<Search>,
-        Steps {
-            begins: |ctx, _, input| Going::begins(ctx, &args_of(input)?)?.step(),
-            reads: |ctx, seat, input, asked| {
-                let asked = abi::decode::<Asks>(asked);
-                let (program, part) = asked.map_err(::program::kernel::error_from)?;
-                let finds = read(ctx, seat, input, &program, part)?;
-                Ok(finds.to_string().into_bytes())
-            },
-            goes_on: |so_far, read| Going::so_far(so_far)?.with(read).step(),
-        },
-    ),
-    ..entry::<Search>()
-};
-
 impl Tool for Search {
     const NAME: &'static str = "network_search";
     const DOING: &'static str = "searching the network";
@@ -497,9 +420,39 @@ impl Tool for Search {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: SearchArgs) -> Result<Run, Error> {
-        let going = Going::begins(ctx, &args)?;
-        let harness = ctx.env().program.clone();
-        Ok(going.run(harness, seat.thread, seat.call.to_owned()))
+        let (texts, left_out) = looked_for(&args.texts);
+        if texts.is_empty() {
+            return Err(invalid(
+                "a search looks for words: give texts, one or two words each",
+            ));
+        }
+        let asks = crate::network_list::finders(ctx)?.into_iter().flat_map(
+            |Finder {
+                 program,
+                 reads_through,
+             }| {
+                let inside = reads_through.then(|| (program.clone(), SearchPart::Inside));
+                [(program, SearchPart::Found)].into_iter().chain(inside)
+            },
+        );
+        let asks: Vec<(String, SearchPart)> = asks.collect();
+        if asks.is_empty() {
+            return Err(Error::new(
+                code::UNSUPPORTED,
+                "no program that runs here finds what it keeps by a text",
+            ));
+        }
+        let going = Going {
+            harness: ctx.env().program.clone(),
+            thread: seat.thread,
+            call: seat.call.to_owned(),
+            network: crosspond_trait::this_chain(ctx).map(|chain| chain.authority()),
+            texts,
+            left_out,
+            found: BTreeMap::new(),
+            unanswered: Vec::new(),
+        };
+        Ok(going.reading(asks))
     }
 }
 
@@ -558,7 +511,9 @@ mod tests {
 
     fn going(texts: &[&str]) -> Going {
         Going {
-            asks: Vec::new(),
+            harness: "harness".into(),
+            thread: 1,
+            call: "c".to_owned(),
             network: Some("quay-1".to_owned()),
             texts: texts.iter().map(|text| (*text).to_owned()).collect(),
             left_out: Vec::new(),

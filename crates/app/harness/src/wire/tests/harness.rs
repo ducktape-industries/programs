@@ -187,7 +187,7 @@ fn request(header: &Header, groups: Vec<(Role, Vec<Frame>)>, beside: &Beside) ->
     for (at, (role, frames)) in groups.into_iter().enumerate() {
         text.push_str(&message(role, &frames, beside, &Lanes::new(), at == 0));
     }
-    text.push_str(&close(&model_wire::Target::Unpinned, None));
+    text.push_str(&close(&model_wire::Target::Unpinned));
     text
 }
 

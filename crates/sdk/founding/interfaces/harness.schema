@@ -4396,11 +4396,6 @@
               25,
               "HandedOn",
               "HarnessNotice__HandedOn"
-            ],
-            [
-              26,
-              "Notes",
-              "HarnessNotice__Notes"
             ]
           ]
         }
@@ -4588,21 +4583,6 @@
               [
                 "seq",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "HarnessNotice__Notes",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "text",
-                "Option<String>"
               ]
             ]
           }
@@ -6189,70 +6169,6 @@
       }
     ],
     [
-      "LookupStep",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Begins",
-              "LookupStep__Begins"
-            ],
-            [
-              1,
-              "Reads",
-              "LookupStep__Reads"
-            ],
-            [
-              2,
-              "GoesOn",
-              "LookupStep__GoesOn"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "LookupStep__Begins",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "LookupStep__GoesOn",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "so_far",
-                "Vec<u8>"
-              ],
-              [
-                "read",
-                "Vec<Result<Vec<u8>, Error>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "LookupStep__Reads",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<u8>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Malformed",
       {
         "enum": {
@@ -6950,85 +6866,6 @@
       }
     ],
     [
-      "NotAnswered",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Failed",
-              "NotAnswered__Failed"
-            ],
-            [
-              1,
-              "Refused",
-              "NotAnswered__Refused"
-            ],
-            [
-              2,
-              "Paused",
-              "NotAnswered__Paused"
-            ],
-            [
-              3,
-              "Unheard",
-              "NotAnswered__Unheard"
-            ],
-            [
-              4,
-              "Silent",
-              "NotAnswered__Silent"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "NotAnswered__Failed",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "String"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "NotAnswered__Paused",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "NotAnswered__Refused",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "NotAnswered__Silent",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "NotAnswered__Unheard",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "NotTaken",
       {
         "struct": {
@@ -7193,25 +7030,6 @@
               [
                 "id",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Offered",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "tools",
-                "Vec<String>"
-              ],
-              [
-                "open",
-                "Vec<String>"
               ]
             ]
           }
@@ -7508,11 +7326,6 @@
               115,
               "LeaveUnsaid",
               "Op__LeaveUnsaid"
-            ],
-            [
-              116,
-              "ClearNotes",
-              "Op__ClearNotes"
             ],
             [
               255,
@@ -7813,21 +7626,6 @@
               [
                 "agent",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__ClearNotes",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "resource",
-                "Resource"
               ]
             ]
           }
@@ -8767,19 +8565,6 @@
       }
     ],
     [
-      "Open<SealedTalk>",
-      {
-        "sequence": {
-          "elements": "u8",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Open<Serving>",
       {
         "sequence": {
@@ -9527,26 +9312,6 @@
       }
     ],
     [
-      "Option<NotAnswered>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "NotAnswered"
-            ]
-          ]
-        }
-      }
-    ],
-    [
       "Option<NotTaken>",
       {
         "enum": {
@@ -9641,26 +9406,6 @@
               1,
               "Some",
               "Open<KeptAtWork>"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<Open<SealedTalk>>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Open<SealedTalk>"
             ]
           ]
         }
@@ -14103,16 +13848,6 @@
               144,
               "ToolTotals",
               "Query__ToolTotals"
-            ],
-            [
-              145,
-              "SealedTalk",
-              "Query__SealedTalk"
-            ],
-            [
-              146,
-              "LookUp",
-              "Query__LookUp"
             ]
           ]
         }
@@ -15010,33 +14745,6 @@
       }
     ],
     [
-      "Query__LookUp",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "thread",
-                "u64"
-              ],
-              [
-                "call",
-                "String"
-              ],
-              [
-                "input",
-                "String"
-              ],
-              [
-                "step",
-                "LookupStep"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Marks",
       {
         "struct": {
@@ -15406,25 +15114,6 @@
               [
                 "thread",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__SealedTalk",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "agent",
-                "u64"
-              ],
-              [
-                "resource",
-                "Resource"
               ]
             ]
           }
@@ -17153,11 +16842,6 @@
               124,
               "ToolTotals",
               "Reply__ToolTotals"
-            ],
-            [
-              125,
-              "SealedTalk",
-              "Reply__SealedTalk"
             ]
           ]
         }
@@ -17920,18 +17604,6 @@
       }
     ],
     [
-      "Reply__SealedTalk",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<Open<SealedTalk>>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Serving",
       {
         "struct": {
@@ -18639,26 +18311,6 @@
       }
     ],
     [
-      "Result<Vec<u8>, Error>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              1,
-              "Ok",
-              "Vec<u8>"
-            ],
-            [
-              0,
-              "Err",
-              "Error"
-            ]
-          ]
-        }
-      }
-    ],
-    [
       "Result<Vec<u8>, Refusal>",
       {
         "enum": {
@@ -19174,37 +18826,6 @@
               [
                 "body",
                 "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "SealedTalk",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "agent",
-                "u64"
-              ],
-              [
-                "provider",
-                "String"
-              ],
-              [
-                "computers",
-                "Vec<Vec<u8>>"
-              ],
-              [
-                "notes",
-                "Option<String>"
-              ],
-              [
-                "stopped",
-                "Option<NotAnswered>"
               ]
             ]
           }
@@ -20988,14 +20609,6 @@
                 "()"
               ],
               [
-                "talk/",
-                "Talk"
-              ],
-              [
-                "talk-tools/",
-                "Offered"
-              ],
-              [
                 "unbooked-report/",
                 "()"
               ],
@@ -21752,41 +21365,6 @@
               [
                 "heard_first_at",
                 "Vec<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Talk",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "person",
-                "u64"
-              ],
-              [
-                "notes",
-                "Option<String>"
-              ],
-              [
-                "untold",
-                "bool"
-              ],
-              [
-                "is_here",
-                "bool"
-              ],
-              [
-                "has_news",
-                "bool"
-              ],
-              [
-                "silent",
-                "bool"
               ]
             ]
           }
@@ -22979,16 +22557,6 @@
               "()"
             ],
             [
-              1705117743613713621,
-              "agents/op/AskAgain",
-              "()"
-            ],
-            [
-              8113836533261345565,
-              "agents/op/ClearNotes",
-              "()"
-            ],
-            [
               7558630632361799277,
               "agents/query/Askable",
               "()"
@@ -23006,11 +22574,6 @@
             [
               2991099490811482776,
               "agents/query/Told",
-              "()"
-            ],
-            [
-              4805523970981849315,
-              "agents/query/SealedTalk",
               "()"
             ],
             [
@@ -25405,19 +24968,6 @@
       }
     ],
     [
-      "Vec<Result<Vec<u8>, Error>>",
-      {
-        "sequence": {
-          "elements": "Result<Vec<u8>, Error>",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<Routed>",
       {
         "sequence": {
@@ -25760,19 +25310,6 @@
       {
         "sequence": {
           "elements": "Vec<String>",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Vec<u8>>",
-      {
-        "sequence": {
-          "elements": "Vec<u8>",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -45,14 +45,10 @@ fn some(mut wakes: impl Iterator<Item = Result<Wake, Error>>) -> Result<bool, Er
 
 pub(crate) async fn rest(ctx: &Ctx, id: u64) -> Result<(), Error> {
     crate::conversations::retire(ctx, id)?;
-    let is_talk = crate::talks::is_talk(ctx, id);
-    if !is_talk {
-        crate::idle_compaction::arm(ctx, id).await?;
-    }
+    crate::idle_compaction::arm(ctx, id).await?;
     let Some(row) = THREADS.get(ctx, &id)? else {
         return Ok(());
     };
-    crate::talks::rested(ctx, &row)?;
     crate::public_activity::settled(ctx, &row)?;
     crate::owed::rested(ctx, id).await?;
     let worth_hearing =

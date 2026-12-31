@@ -64,7 +64,7 @@ fn runs(chat: &Conversation, pane: Pane, messages: &[ChatMessage]) -> Vec<Range<
                 && next.thread == first.thread
                 && !next.opens_day
                 && unread != Some(next.seq)
-                && next.begins.is_none()
+                && !next.starts_again
                 && !stands_between(hosted, above.time, next.time)
         };
         let joined = (at + 1..messages.len()).take_while(joins).count();

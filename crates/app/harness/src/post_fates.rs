@@ -27,8 +27,7 @@ pub(crate) fn fate(ctx: &QueryCtx, post: &PostHeard) -> Result<PostFate, Error> 
         Some(CallState::Done { failed: false, .. }) => PostFate::Withdrawn,
         Some(CallState::Done { failed: true, .. }) => PostFate::Failed,
         None if crate::light::is_answer(call) => {
-            let stands = crate::unsettled::stand(ctx, conversation, call)?;
-            match stands || crate::talks::is_answering(ctx, conversation)? {
+            match crate::unsettled::stand(ctx, conversation, call)? {
                 true => PostFate::Forms,
                 false => PostFate::BrokeOff,
             }

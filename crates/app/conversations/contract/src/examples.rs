@@ -296,23 +296,6 @@ pub(crate) fn post_mls_files() -> Op {
     }
 }
 
-pub(crate) fn post_sealed() -> Op {
-    Op::PostSealed {
-        resource: sealed_room(),
-        message_id: "sealed-3".into(),
-        words: "[[sealed:21/sealed-3:AAAA:AAAA]]".into(),
-        files: Vec::new(),
-    }
-}
-
-pub(crate) fn agent_words() -> Query {
-    Query::AgentWords {
-        resource: sealed_room(),
-        after: 0,
-        limit: 20,
-    }
-}
-
 pub(crate) fn keep_file() -> Op {
     Op::KeepFile {
         kept_as: "sealed-2".into(),

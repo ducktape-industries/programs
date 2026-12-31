@@ -5,19 +5,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Later;
-use conversations_contract::frame::{
-    HEARD_KEY, HeardKey, POST, PostAsk, Posted, SEALED_OPEN, SealedOpen, SealedOpened,
-};
+use conversations_contract::frame::{POST, PostAsk, Posted, SEALED_OPEN, SealedOpen, SealedOpened};
 use conversations_contract::{
-    Address, Block, KeptFile, MsgRow, Op, Principal, Resource, Restart, SealedFile, Unsealed,
+    Block, KeptFile, MsgRow, Op, Principal, Resource, Restart, SealedFile, Unsealed,
 };
-use view::as_is;
 use view::methods::{FrameAsk, FrameAsking};
 use view::prelude::*;
-use working_view::{Begun, Key};
 
 use crate::compose::Sent;
-use crate::message::Starts;
 use crate::words;
 use crate::{Conversation, Folded, Pane};
 use view::stamped::Stamped;
@@ -102,22 +97,8 @@ impl Locks {
 const PAGE: u32 = 200;
 
 const UNREAD: Words = crate::sentences::start_of_this_conversation_anew;
-const NO_KEY: &str =
-    as_is!("whoever shows the conversation opened no key of the reply being written");
 
-async fn starts(host: Host, resource: Resource) -> Result<Starts, Error> {
-    let with_an_agent = conversations_contract::ask::AgentWords {
-        resource: resource.clone(),
-        after: u64::MAX,
-        limit: 1,
-    };
-    let talk = host.query(with_an_agent).await?;
-    if let Some(talk) = talk.and_then(|talk| talk.read()) {
-        return Ok(Starts {
-            sealed: Some(talk.since),
-            again: Vec::new(),
-        });
-    }
+async fn restarts(host: Host, resource: Resource) -> Result<Vec<u64>, Error> {
     let mut started: Vec<Restart> = Vec::new();
     loop {
         let asked = conversations_contract::ask::Restarts {
@@ -132,11 +113,7 @@ async fn starts(host: Host, resource: Resource) -> Result<Starts, Error> {
             started.push(begun.ok_or_else(|| view::host::malformed(UNREAD.to_owned()))?);
         }
         if !more {
-            let again = started.into_iter().map(|begun| begun.newest).collect();
-            return Ok(Starts {
-                sealed: None,
-                again,
-            });
+            return Ok(started.into_iter().map(|begun| begun.newest).collect());
         }
     }
 }
@@ -174,52 +151,30 @@ pub(crate) async fn post_by_embedder(host: &Host, op: Op, files: Vec<KeptFile>) 
     }
 }
 
-/// The key of an encrypted reply being written `at` a place, opened by the embedder that has the place's.
-pub(crate) fn key_of(
-    host: &Host,
-    at: Address,
-    begun: &Begun,
-) -> impl Future<Output = Result<Key, Error>> + 'static {
-    let ask = HeardKey {
-        at,
-        begun: conversations_contract::frame::encode(begun),
-    };
-    let asking = FrameAsking {
-        kind: HEARD_KEY.to_owned(),
-        body: conversations_contract::frame::encode(&ask),
-    };
-    let asked = host.ask::<FrameAsk>(asking);
-    async move {
-        let key = conversations_contract::frame::decode::<Option<Key>>(&asked.await?);
-        key.flatten()
-            .ok_or_else(|| view::host::malformed(NO_KEY.to_owned()))
-    }
-}
-
 impl Conversation {
-    pub(crate) fn follow_starts(&mut self, place: &str, cx: &mut Context<Self>) {
+    pub(crate) fn follow_restarts(&mut self, place: &str, cx: &mut Context<Self>) {
         let is_sealed = self.sealed(place);
         let Some(room) = &mut self.room else { return };
-        let rests = !is_sealed | room.starts_followed.is_some();
+        let rests = !is_sealed | room.restarts_followed.is_some();
         if rests {
             return;
         }
         let resource = crate::place::resource(place);
         let id = room.id.clone();
-        room.starts_followed = Some(cx.keep(
-            move |_, reading| starts(reading.host(), resource.clone()),
+        room.restarts_followed = Some(cx.keep(
+            move |_, reading| restarts(reading.host(), resource.clone()),
             move |chat, read, cx| {
-                let starts = match read {
-                    Ok(starts) => starts,
+                let restarts = match read {
+                    Ok(restarts) => restarts,
                     Err(refusal) => {
-                        return cx.log_refused("where the conversation was sealed", &refusal);
+                        return cx.log_refused("where the conversation started again", &refusal);
                     }
                 };
                 let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
                     return;
                 };
-                if room.starts != starts {
-                    room.starts = starts;
+                if room.restarts != restarts {
+                    room.restarts = restarts;
                     cx.notify();
                 }
             },

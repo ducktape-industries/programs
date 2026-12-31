@@ -7,16 +7,13 @@ const LUNCH: &str = "When is lunch?";
 const AT_NOON: &str = "At noon.";
 
 pub(super) fn starts_light(world: &World, tools: &[&str]) {
-    commit(&world.chain, ADA, CONFIG, &settings(tools));
-}
-
-pub(super) fn settings(tools: &[&str]) -> String {
     let tools = tools.iter().map(|tool| (*tool).to_owned()).collect();
     let pin = Pin {
         light: Some(Light { tools }),
         ..pin_of(PROVIDER)
     };
-    one_conversation(&scout(), pin)
+    let settings = one_conversation(&scout(), pin);
+    commit(&world.chain, ADA, CONFIG, &settings);
 }
 
 fn light() -> World {

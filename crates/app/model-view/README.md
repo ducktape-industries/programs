@@ -165,28 +165,7 @@ saved state nor its store: closing the pane loses it, and the rest of the form s
 
 An answer is heard as it forms on model's `live-model-feed` lane, and views of other programs draw it. This
 view is model's word on which of its lanes they may follow (`SHARED_LANES`), so it names that one and
-neither of the others. The page follows none itself, and the notifier follows `talk` (below).
-
-## What it tells for the person's agents
-
-What a person says to an agent in their own conversation nobody on the network reads (model's guide, Words that stay the person's). While
-the app is open, this view's notifier (`notifier.rs`) keeps `OwnRounds` standing and does each round's part on this device
-(`talks.rs`): it opens what the round asks, brings it to the computer that answers, and encrypts what comes back for that computer to
-land. It has no key itself. The program the words were said in opens and encrypts them, asked on the device
-(`encryption_role::{decrypt, encrypt, comes}`), and that program says that it may (chat-view's `lets`).
-
-- Nothing goes by time. A round is taken up as the chain names its attempt, and a step that no node answered is done again once
-  one does, so a connection that broke off costs neither the round nor an answer that is there already.
-- A computer that can't be reached is waited for (`host::is_away`): a person's own may be off for days, and no other answers in its
-  place. At each block it is asked for the attempt's feed, which is a few bytes, and it is told the words once it is there. The
-  conversation says meanwhile which computer it waits for (conversations-view).
-- Where this device lacks a key that another one of the person's hands on, it waits for that key and tells nothing: the other can
-  tell the round meanwhile. What was said under a key their devices went on without (they made a new one with none that had it) is
-  left out, and the agent reads that it could not be decrypted.
-- A step that never can be done ends the round (`Talk::Broke`), so that the person reads that the answer failed and can ask again.
-- Every open app does the same round. The computer answers whichever is first and says the answer to all of them, so that any of them
-  may have it landed.
-- What it opened of a conversation stays in memory until its next round, which asks most of it again. Nothing of it is written down.
+neither of the two above. It follows none itself.
 
 ## The sign-in email
 
@@ -223,7 +202,6 @@ that moves none of them draws nothing, and a call that begins or ends draws one 
 - `at_work.rs`: which accounts answer calls now, and for whom.
 - `form.rs`: the one form open (add, rename or remove), each write sent and where its end is said.
 - `login.rs`: the ask for a login's name.
-- `notifier.rs`, `talks.rs`: the rounds of the person's own talks with agents, told while the app is open.
 - `linked.rs`: what a link to Models names, and the form it opens.
 - `words.rs`: every word a row says but those of its limits, from one `AccountStatus`, and the values it is sorted by.
 - `unseen.rs`: what is told to a person who does not see the page.

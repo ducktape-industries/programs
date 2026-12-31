@@ -243,7 +243,7 @@ pub(super) fn gate_strip(
         Gate::Closed => (NoticeKind::Warning, None),
         Gate::Sealed => (NoticeKind::Quiet, Some("lock")),
         Gate::Nobody(Nobody::Locked | Nobody::KeyFailed(_)) => (NoticeKind::Quiet, Some("lock")),
-        Gate::Nobody(_) | Gate::Opening | Gate::NoThreads => (NoticeKind::Quiet, None),
+        Gate::Nobody(_) | Gate::Opening => (NoticeKind::Quiet, None),
     };
     let account = gate.way(cx).map(|said| {
         let open = cx.listener(|_, _: &ClickEvent, _window, cx| {

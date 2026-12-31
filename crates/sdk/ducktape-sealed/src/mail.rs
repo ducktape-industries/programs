@@ -7,17 +7,21 @@ use email_contract::{
     Envelope, File, Letter, Mail, MailId, Mailbox, MailboxId, Name, Op, PROGRAM, PageRequest,
     Sealed, Standing, Thread, ThreadId, Way, ask, ending,
 };
-use email_sealed::{Answered, Held, Keys, Mailboxes, Opens, Unread, people, says_nothing, thing};
+use email_sealed::{
+    Answered, Asks, Held, Keys, Mailboxes, Opens, Unread, people, says_nothing, thing,
+};
 use encryption_client::Usable;
+use encryption_role::Ask;
+use error::Error;
 use mail::reading::Read;
 use mls_view::{Device as _, Entry, Store as _, entry, ready};
 
+use crate::cli::key::advice;
 use crate::hand::{ByHand, InMail};
 use crate::net::{Landed, Net};
 use crate::person::Person;
 use crate::rooms::named_by;
 use crate::stop::Stop;
-use crate::things::AsksFor;
 
 /// Which threads of an address, under an ending those of every address that has it: the newest `limit`
 /// of its inbox or of its archive.
@@ -70,14 +74,37 @@ pub struct Address {
     opens: Opens,
 }
 
+impl<N: Net> Asks for &Person<N> {
+    async fn ask(&self, ask: Ask) -> Result<Vec<u8>, Error> {
+        if matches!(ask, Ask::Wait { .. }) {
+            self.looks_after_its_keys().await?;
+        }
+        self.encryption.answer(PROGRAM, ask).await
+    }
+}
+
 impl<N: Net> Person<N> {
-    fn keys(&self) -> Keys<AsksFor<'_, N>> {
-        self.keys_of(PROGRAM)
+    fn keys(&self) -> Keys<&Self> {
+        Keys(self)
     }
 
     pub(crate) async fn has_encryption(&self) -> Result<bool, Stop> {
         let encryption = self.mail.filling(encryption_role::ROLE).await?;
         Ok(encryption.is_some())
+    }
+
+    async fn does_what_it_owes(&self) -> Result<(), Error> {
+        for why in self.encryption.pay(self.account).await? {
+            self.hand.log(&format!("a key is still owed: {why}"));
+        }
+        Ok(())
+    }
+
+    async fn looks_after_its_keys(&self) -> Result<(), Error> {
+        for why in self.encryption.newest().await?.unsaid {
+            self.hand.log(&format!("a key does not open here: {why}"));
+        }
+        self.does_what_it_owes().await
     }
 
     async fn enters_its_mail(&self, comes: Comes) -> Result<(), Stop> {
@@ -86,7 +113,11 @@ impl<N: Net> Person<N> {
             self.says_who_lets_it_in(ended);
             return Ok(());
         }
-        self.enters_for_its_things().await
+        let stands = self.enters_for_its_key().await?;
+        if let Some(advice) = advice(stands) {
+            self.hand.log(advice);
+        }
+        Ok(self.does_what_it_owes().await?)
     }
 
     pub(crate) async fn enters_its_older_mail(&self, presses: bool) -> Result<Ended, Stop> {

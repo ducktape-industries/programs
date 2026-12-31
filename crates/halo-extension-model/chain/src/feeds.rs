@@ -11,7 +11,7 @@ fn hears(call: &Call) -> Result<Hears, Error> {
     Ok(Forming::of(&ask_of(call)?.head.headers).hears)
 }
 
-pub(super) fn turn_of(ctx: &QueryCtx, call: u64) -> Result<Option<u64>, Error> {
+fn turn_of(ctx: &QueryCtx, call: u64) -> Result<Option<u64>, Error> {
     let assigned = ASSIGNMENTS.get(ctx, &call)?.and_then(AttemptState::active);
     Ok(assigned.map(|assignment| assignment.attempt.turn))
 }
@@ -48,8 +48,7 @@ pub(super) fn live_feed(
     feeds.find_map(Result::transpose).transpose()
 }
 
-/// The account `key` acts as, and that key's scheme.
-pub(super) fn acting(ctx: &QueryCtx, key: Vec<u8>) -> Result<Option<(u64, Scheme)>, Error> {
+fn acting(ctx: &QueryCtx, key: Vec<u8>) -> Result<Option<(u64, Scheme)>, Error> {
     use identity_role::{Query as Asked, Reply as Said};
     let env = ctx.env();
     let identity = env.role(abi::role::IDENTITY)?;

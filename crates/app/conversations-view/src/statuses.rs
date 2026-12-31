@@ -8,9 +8,9 @@ use identity_role::{AccountNumber, Known, Reference};
 use view::prelude::*;
 use view::{Div, Standing, Stateful};
 
-use crate::Conversation;
 use crate::message::ChatMessage;
 use crate::state::Pane;
+use crate::{Conversation, Room};
 
 #[derive(Default)]
 pub(crate) struct Statuses {
@@ -41,7 +41,8 @@ impl Statuses {
 impl Conversation {
     pub(crate) fn follow_statuses(&mut self, cx: &mut Context<Self>) {
         let held = self.room.as_ref().map(|room| room.held());
-        let being_written = self.unlisted().map(|one| &one.row);
+        let being_written = self.room.iter().flat_map(Room::unlisted);
+        let being_written = being_written.map(|one| &one.row);
         let writers: BTreeSet<AccountNumber> = (held.iter())
             .flat_map(|held| held.rows())
             .chain(being_written)

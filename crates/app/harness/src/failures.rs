@@ -7,7 +7,6 @@ use identity_role::AccountNumber;
 use store::{PageRequest, PageResponse};
 
 use crate::state::{COMPACTION_GAVE_UP, FINAL_ERRORS, FRAMES, MODEL_FAILURES, RETRY_SINCE};
-use crate::talks::without_sealed;
 use crate::turns::append;
 use crate::{Asking, Body, FinalError, ThreadRow};
 
@@ -58,7 +57,7 @@ fn recorded(ctx: &ExecCtx, thread: &ThreadRow, text: String, next: Next) -> Resu
     if first.is_some() {
         RETRY_SINCE.remove(ctx, &thread.id);
     }
-    crate::usage::model_failed(ctx, thread, &without_sealed(&text))?;
+    crate::usage::model_failed(ctx, thread, &text)?;
     put(ctx, thread, text, first, 1, next)
 }
 
@@ -87,7 +86,7 @@ pub(crate) fn retrying(
     if thread.closed {
         return Ok(());
     }
-    crate::usage::model_retried(ctx, thread, &without_sealed(&text))?;
+    crate::usage::model_retried(ctx, thread, &text)?;
     let first = match RETRY_SINCE.get(ctx, &thread.id)? {
         Some(first) => first,
         None => {
@@ -108,7 +107,7 @@ pub(crate) fn retrying(
 /// One more failure of a conversation that is listed: the list says why it fails now, since what it said
 /// before may be mended.
 pub(crate) fn still_failing(ctx: &ExecCtx, thread: &ThreadRow, text: String) -> Result<(), Error> {
-    crate::usage::model_retried(ctx, thread, &without_sealed(&text))?;
+    crate::usage::model_retried(ctx, thread, &text)?;
     let key = (thread.agent, thread.id);
     let Some(told) = FINAL_ERRORS.get(ctx, &key)? else {
         return Ok(());
@@ -160,10 +159,7 @@ fn put(
     };
     let line = format!(
         "thread {} ({}, agent {}): {}; inspect FinalErrors; {then}",
-        thread.id,
-        thread.title,
-        thread.agent,
-        without_sealed(&error.text)
+        thread.id, thread.title, thread.agent, error.text
     );
     crate::resume::queue_failure_report(ctx, thread, line)?;
     Ok(())
@@ -203,31 +199,15 @@ fn is_settled(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {
     if nothing_to_answer {
         return Ok(true);
     }
-    came_since_its_last_input(ctx, thread, |body| {
-        let was_answered = matches!(body, Body::Turn { .. });
-        was_answered || crate::refusals::is_given_up(body)
-    })
-}
-
-/// Whether the model refused its last input for good.
-pub(crate) fn is_refused(ctx: &QueryCtx, thread: &ThreadRow) -> Result<bool, Error> {
-    if thread.last_stop.is_some() {
-        return Ok(false);
-    }
-    came_since_its_last_input(ctx, thread, crate::refusals::is_given_up)
-}
-
-fn came_since_its_last_input(
-    ctx: &QueryCtx,
-    thread: &ThreadRow,
-    is_such: impl Fn(&Body) -> bool,
-) -> Result<bool, Error> {
     let since = Range::new(
         FRAMES.key(&(thread.id, thread.last_input)),
         FRAMES.prefix_of(&thread.id).end,
     );
     for read in FRAMES.walk(ctx, since)?.frames() {
-        if is_such(&read?.body) {
+        let body = read?.body;
+        let was_answered = matches!(body, Body::Turn { .. });
+        let is_over = was_answered || crate::refusals::is_given_up(&body);
+        if is_over {
             return Ok(true);
         }
     }
@@ -274,22 +254,10 @@ pub(crate) fn of_agent(
 ) -> Result<PageResponse<FinalError>, Error> {
     Ok(FINAL_ERRORS
         .range_of(ctx, &agent, page)?
-        .map(|(_, error)| told(error)))
-}
-
-/// An error as harness answers it to whoever asks, who holds no key to what a talk's holds sealed.
-pub(crate) fn told(error: FinalError) -> FinalError {
-    FinalError {
-        text: without_sealed(&error.text),
-        ..error
-    }
+        .map(|(_, error)| error))
 }
 
 pub(crate) fn of_thread(ctx: &QueryCtx, id: u64) -> Result<Option<FinalError>, Error> {
-    Ok(kept(ctx, id)?.map(told))
-}
-
-pub(crate) fn kept(ctx: &QueryCtx, id: u64) -> Result<Option<FinalError>, Error> {
     let Some(one) = crate::threads::lasting(ctx, id)? else {
         return Ok(None);
     };
@@ -297,5 +265,5 @@ pub(crate) fn kept(ctx: &QueryCtx, id: u64) -> Result<Option<FinalError>, Error>
 }
 
 pub(crate) fn every(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<FinalError>, Error> {
-    Ok(FINAL_ERRORS.range(ctx, page)?.map(|(_, error)| told(error)))
+    Ok(FINAL_ERRORS.range(ctx, page)?.map(|(_, error)| error))
 }

@@ -4,8 +4,7 @@ use std::collections::BTreeMap;
 
 use abi::open::Later;
 use conversations::frame::{
-    FilesHere, Given, NextPost, POST, PostAsk, Posted, SEALED_OPEN, SealedOpen, SealedOpened,
-    SealsHere,
+    FilesHere, Given, POST, PostAsk, Posted, SEALED_OPEN, SealedOpen, SealedOpened,
 };
 use conversations::message::Attachment;
 use conversations::{Block, KeptFile, Op, SealedFile};
@@ -92,20 +91,10 @@ fn seals(cx: &TestAppContext) {
     let _ = host.stream::<OpPut>();
 }
 
-fn told_of_the_next(cx: &mut TestAppContext, files: FilesHere, next: NextPost) {
-    cx.host()
-        .stream::<FramingGiven>()
-        .send(embedded(files, Some(next)));
-    cx.run_until_parked();
-}
-
-fn embedded(files: FilesHere, next: Option<NextPost>) -> Framing {
-    let place = at().resource;
+fn embedded_taking(files: FilesHere) -> Framing {
     let given = Given {
         seal: 1,
         files,
-        posts: next.is_some(),
-        seals: next.map(|next| SealsHere { place, next }),
         ..Given::default()
     };
     Framing {
@@ -127,7 +116,7 @@ fn on(
         seals(cx);
         prepare(cx);
         let framing = cx.host().stream::<FramingGiven>();
-        framing.hold(embedded(files, None));
+        framing.hold(embedded_taking(files));
     });
     if touch {
         on_a_phone(&mut cx);
@@ -320,33 +309,6 @@ fn a_message_that_starts_a_conversation_of_sealed_ones_alone_has_its_file_sealed
     let mut room = on(false, talk, FilesHere::Sent, |_| {});
     room.picks_a_file();
     assert_eq!(room.cx.host().requests::<OpPut>(), is_put_sealed());
-}
-
-#[test]
-fn a_file_for_the_post_that_seals_an_open_conversation_to_an_agent_goes_up_sealed() {
-    for touch in [false, true] {
-        let mut room = on(touch, Talk::new(), FilesHere::Sent, |_| {});
-        told_of_the_next(&mut room.cx, FilesHere::Sent, NextPost::Unread);
-        let target = room.target();
-        let picked = Picked {
-            file: 3,
-            name: "will.pdf".into(),
-            size: 4,
-        };
-        room.cx.update(&room.view, |chat, _, cx| {
-            chat.attach(&target, vec![picked], cx)
-        });
-        room.cx.run_until_parked();
-        let puts = room.cx.host().requests::<OpPut>();
-        assert!(puts.is_empty(), "how the post goes is not known yet");
-
-        told_of_the_next(&mut room.cx, FilesHere::Sent, NextPost::ToAnAgent);
-        assert_eq!(room.cx.host().requests::<OpPut>(), is_put_sealed());
-        room.file_is_up();
-        room.sends();
-        assert_eq!(room.handed.borrow()[0].files.0[0].file, put());
-        assert!(!room.is_posted_open());
-    }
 }
 
 #[test]

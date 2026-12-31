@@ -4,7 +4,7 @@ use crate::{KeptFile, SealedFile};
 use abi::open::Later;
 use borsh::io::{Read, Result, Write};
 use borsh::{BorshDeserialize, BorshSerialize};
-use messaging_trait::{Address, Block, Resource};
+use messaging_trait::{Address, Block};
 
 pub fn decode<T: BorshDeserialize>(body: &[u8]) -> Option<T> {
     T::deserialize(&mut &body[..]).ok()
@@ -33,8 +33,6 @@ pub const THREAD_FOLLOWED: &str = "conversations.thread.followed";
 pub const ROWS: &str = "conversations.rows";
 
 pub const SEALED_OPEN: &str = "conversations.sealed.open";
-
-pub const HEARD_KEY: &str = "conversations.heard.key";
 
 pub const POST: &str = "conversations.post";
 
@@ -99,26 +97,6 @@ pub struct Given {
     /// gives it a frame as tall as its words, which stands at least as tall as the field once its first
     /// messages are read, and until then holds nothing but what the app draws of a view that loads.
     pub floats_on: Option<Ground>,
-    pub seals: Option<SealsHere>,
-}
-
-/// What only the embedder knows of how the next post leaves `place`: the place's program says no more
-/// than whether it is sealed already.
-#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
-pub struct SealsHere {
-    pub place: Resource,
-    pub next: NextPost,
-}
-
-#[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NextPost {
-    /// not known yet, so nothing leaves an open place until it is
-    Unread,
-    /// as the place's program says
-    AsItStands,
-    /// encrypted for its reader and an agent, though the place may stand open still: its files go up
-    /// encrypted too, and no reply goes into a thread
-    ToAnAgent,
 }
 
 /// What an earlier embedder drew beside and over the field of a conversation that floats.
@@ -219,7 +197,6 @@ impl BorshDeserialize for Given {
         let files = FilesHere::deserialize(&mut rest).unwrap_or_default();
         let floats = Option::<RoomLeft>::deserialize(&mut rest).unwrap_or_default();
         let floats_on = Option::<Ground>::deserialize(&mut rest).unwrap_or_default();
-        let seals = Option::<SealsHere>::deserialize(&mut rest).ok().flatten();
         Ok(Given {
             entry,
             rows,
@@ -250,7 +227,6 @@ impl BorshDeserialize for Given {
             files,
             floats,
             floats_on,
-            seals,
         })
     }
 }
@@ -388,14 +364,6 @@ pub struct SealedOpened {
     pub rows: Vec<(u64, Option<Vec<Block>>)>,
     /// What opens the files the rows attach, each found by its [`SealedFile::id`].
     pub files: Later<Vec<SealedFile>>,
-}
-
-/// An encrypted reply being written in `at`: `begun`, how its feed begins, holds its key under the place's.
-/// The answer is the key, or none where nobody here opens it (an `Option<[u8; 32]>`).
-#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
-pub struct HeardKey {
-    pub at: Address,
-    pub begun: Vec<u8>,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
@@ -680,7 +648,6 @@ mod tests {
             files: FilesHere::Untold,
             floats: None,
             floats_on: None,
-            seals: None,
         };
         let handed = Given {
             root_row: vec![1, 2, 3],
@@ -701,16 +668,12 @@ mod tests {
                 right: 0,
                 between: 36,
             }),
-            seals: Some(SealsHere {
-                place: Resource::new("chat", "room", "general"),
-                next: NextPost::ToAnAgent,
-            }),
             ..now.clone()
         };
         assert_eq!(decode::<Given>(&encode(&handed)), Some(handed));
         let mut previous = encode(&now);
-        for _seals_then_floats_on_then_floats_then_files_then_writes_to_then_topics_then_followed_beside_then_in_a_card in
-            0..8
+        for _floats_on_then_floats_then_files_then_writes_to_then_topics_then_followed_beside_then_in_a_card in
+            0..7
         {
             previous.pop();
             assert_eq!(decode::<Given>(&previous), Some(now.clone()));
@@ -813,10 +776,6 @@ mod tests {
             files: FilesHere::Sent,
             floats: Some(RoomLeft::default()),
             floats_on: Some(Ground::default()),
-            seals: Some(SealsHere {
-                place: Resource::new("chat", "room", "general"),
-                next: NextPost::Unread,
-            }),
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }
@@ -829,11 +788,6 @@ mod tests {
             seqs: vec![3, 4],
         };
         assert_eq!(decode::<SealedOpen>(&encode(&open)), Some(open));
-        let heard = HeardKey {
-            at: at.clone(),
-            begun: vec![1, 2],
-        };
-        assert_eq!(decode::<HeardKey>(&encode(&heard)), Some(heard));
         let rooms = RoomsAsk { at: at.clone() };
         assert_eq!(decode::<RoomsAsk>(&encode(&rooms)), Some(rooms));
         let named = NamedRooms {

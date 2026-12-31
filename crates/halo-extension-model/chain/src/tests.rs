@@ -25,7 +25,6 @@ mod feeds;
 mod lapses;
 mod letting_in;
 mod opener;
-mod own;
 mod panels;
 mod registration;
 mod standstill;
@@ -45,7 +44,6 @@ enum Fake {
     Call(Op),
     Raw(Vec<u8>),
     As(AccountNumber, Op),
-    RawAs(AccountNumber, Vec<u8>),
 }
 
 type Answers = Vec<Result<Vec<u8>, Error>>;
@@ -71,7 +69,6 @@ impl Awaiting for Caller {
             Fake::Call(op) => ctx.call_raw(PROGRAM, abi::encode(&op)).await,
             Fake::Raw(op) => ctx.call_raw(PROGRAM, op).await,
             Fake::As(agent, op) => ctx.call_raw_as(agent, PROGRAM, abi::encode(&op)).await,
-            Fake::RawAs(agent, op) => ctx.call_raw_as(agent, PROGRAM, op).await,
         };
         let mut answers = ANSWERS.get(&ctx)?.unwrap_or_default();
         answers.push(answer);
@@ -1960,8 +1957,6 @@ fn query_and_reply_variants_only_append() {
         "Adapters",
         "AdapterOf",
         "UnderWay",
-        "OwnRounds",
-        "MayTell",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);

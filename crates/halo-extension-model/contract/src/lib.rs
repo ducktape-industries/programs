@@ -16,13 +16,12 @@ pub mod on_chain;
 pub mod sign_in;
 mod standstill;
 mod status;
-pub mod talk;
 mod under_way;
 pub mod usage;
 
 use ::program::ProgramId;
 use abi::BlobId;
-use abi::open::{Later, Open};
+use abi::open::Open;
 use abi::role::halo::Capability as Grant;
 pub use abi::role::halo::http::{Head, Response};
 pub use adapters::{Adapter, AdapterOf, Chosen, Needs, WayIn};
@@ -40,12 +39,11 @@ pub use under_way::CallUnderWay;
 pub const PROGRAM: &str = "ducktape-industries/model";
 
 /// The halo lanes model opens for its placed code, each at class client.
-pub fn lanes(program: &str) -> [String; 4] {
+pub fn lanes(program: &str) -> [String; 3] {
     [
         login::lane(program),
         sign_in::lane(program),
         feed::lane(program),
-        talk::lane(program),
     ]
 }
 
@@ -122,16 +120,6 @@ pub struct Ask {
     pub provider: String,
     pub head: Head,
     pub body: Vec<BlobId>,
-    /// None for a request that says its words in the clear, which its node answers as it is given it.
-    pub own: Later<Option<OwnAsk>>,
-}
-
-/// A request whose words are encrypted. Its node answers it once an app of the person's told them to it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct OwnAsk {
-    pub own: harness_provider_trait::Own,
-    /// What it looks up. None: it asks a model, as any other does.
-    pub looks_up: Option<harness_provider_trait::Lookup>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -326,7 +314,7 @@ pub enum Op {
         to: [u8; 32],
         named: on_chain::Named,
     },
-    #[tool_op(ends = at_once, description = "Sent by itself: opens model's own halo lanes where halo does not list them yet, each at class client: `<model>/sign-in`, where a computer makes an account of what its holder sealed to it; `<model>/login`, where it tells whoever added an account which login it is; `<model>/live-model-feed`, over which an answer is heard as it forms; and `<model>/talk`, where a person's app tells a computer the words of a request that stands encrypted. model opens them as a network founds, adds or upgrades it, and a computer that starts running model where halo lacks one. Any account, or a node an account claimed, may.", example = crate::examples::open_lanes)]
+    #[tool_op(ends = at_once, description = "Sent by itself: opens model's own halo lanes where halo does not list them yet, each at class client: `<model>/sign-in`, where a computer makes an account of what its holder sealed to it; `<model>/login`, where it tells whoever added an account which login it is; and `<model>/live-model-feed`, over which an answer is heard as it forms. model opens them as a network founds, adds or upgrades it, and a computer that starts running model where halo lacks one. Any account, or a node an account claimed, may.", example = crate::examples::open_lanes)]
     OpenLanes,
     #[tool_op(ends = later, description = "Add an account to a computer model runs on, naming its provider, a word Adapters lists: as Add does, or as Register does where label is given, which refuses a name that is taken. base is one of the addresses Adapters has for that provider. Where it has none, as for a model server on a computer of your own, base is that server's address as the account's computer calls it, and that computer's owner alone sends this, as for any address inside that computer. An account that needs nothing has the kind none and an empty sealed, so this op is the whole of it (the guide's ### A model on a computer of your own); any other is sealed as Add says. Its end is the computer's word: ready, or failed and why; Status says how it stands.", example = crate::examples::join)]
     Join {
@@ -558,20 +546,6 @@ pub enum Query {
     #[ask(Reply::UnderWay(PageRows<Open<crate::CallUnderWay>>))]
     #[tool_query(description = "The answers that are open right now, account by account and each one's oldest first: which account each is asked of, and the account it is for (asker), an agent most often. It says which accounts are at work and for whom; an account that is ready and not here has nothing to do. A list of models or a login's name is read by a call too, and is no answer. Calls that wait for an account are Queued's. Empty while no call is under way. A page at a time.", example = crate::asks::under_way)]
     UnderWay { page: PageRequest },
-    #[ask(Reply::OwnRounds(PageRows<Open<crate::talk::OwnRound>>))]
-    #[tool_query(description = "The requests of a person's agents that wait for an app of that person's to tell a computer their words, since those stand encrypted: which agent asks (own.agent), what the words were said in (own.of), and at, the computer that answers, null while every account that may is at its limit. An app of the person's that is open does the rest by itself. So one that stays here with a computer named waits for the person to open their app. A page at a time.", example = crate::asks::own_rounds)]
-    OwnRounds {
-        person: abi::AccountNumber,
-        page: PageRequest,
-    },
-    #[ask(Reply::MayTell(Option<crate::talk::Telling>))]
-    #[tool_query(description = "Whether the account a key acts as may tell one attempt's words to one node: the key's scheme, by which the node checks its signature, with the call and the attempt, or null, also once the call ended or went to another node. What a node asks before it takes a request's words.", example = crate::asks::may_tell)]
-    MayTell {
-        call: u64,
-        turn: u64,
-        node: Vec<u8>,
-        key: Vec<u8>,
-    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -612,8 +586,6 @@ pub enum Reply {
     Adapters(PageResponse<Open<Adapter>>),
     AdapterOf(AdapterOf),
     UnderWay(PageRows<Open<CallUnderWay>>),
-    OwnRounds(PageRows<Open<talk::OwnRound>>),
-    MayTell(Option<talk::Telling>),
 }
 
 pub struct Contract;

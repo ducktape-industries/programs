@@ -56,7 +56,7 @@ impl<C: Client> Opener<C> {
             .await?;
         let plain = match answered {
             Answer::Plain(plain) => plain,
-            Answer::Waiting | Answer::Ready | Answer::Gone => {
+            Answer::Waiting | Answer::Ready => {
                 return Ok(Err(Unopened::Lacks(BTreeSet::from([copy.under]))));
             }
             Answer::Broken => return Ok(Err(Unopened::Broken)),

@@ -4,13 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use email_contract::{Envelope, MailId, MailboxId, Thread};
 use email_sealed::{Opens, Secrets, Unopened};
-use encryption_role::Waits;
 use view::Paged;
 use view::prelude::*;
 
 use crate::read::{self, Row};
 use crate::route::Listed;
-use crate::waits::lacked;
+use crate::waits::{Waits, lacked};
 
 /// How many threads are read for what is looked for before its reader is asked whether to go on.
 const FAR: usize = 300;
@@ -106,9 +105,8 @@ impl Inbox {
             let mails = self.rows_of(home);
             let lacked = lacked(mails.map(|row| (&row.thread.newest.sealed, &row.contents)));
             let again = |inbox: &mut Self, cx: &mut Context<Self>| inbox.threads.reread(cx);
-            let thing = email_sealed::thing(home);
             self.waits
-                .wait(&thing, &lacked, |inbox| &mut inbox.waits, again, cx);
+                .wait(home, &lacked, |inbox| &mut inbox.waits, again, cx);
         }
     }
 

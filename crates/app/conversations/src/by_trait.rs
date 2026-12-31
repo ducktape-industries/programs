@@ -10,8 +10,8 @@ use ::program::{
 use abi::open::Open;
 use ahead_trait::Ahead;
 use messaging_trait::{
-    AgentWords, AnswerSealed, Brought, Head, Hears, Level, Message, Messaging, News, Place, Places,
-    Post, ReadTo, Said, Speaker, Which, Within,
+    Brought, Head, Hears, Level, Message, Messaging, News, Place, Places, Post, ReadTo, Said,
+    Speaker, Which, Within,
 };
 use notifier_trait::{Change, Drawn};
 use resource_trait::{Described, Label, Resources, What};
@@ -300,7 +300,7 @@ fn place(
         label,
         threads: crate::discussion::uses_threads(ctx, resource_key)?,
         closed: access.is_some_and(|access| access.posting == crate::Posting::Closed),
-        sealed: crate::sealed::keeps_words_sealed(ctx, resource_key),
+        sealed: crate::sealed::is_sealed(ctx, resource_key),
     }))
 }
 
@@ -643,30 +643,6 @@ impl Messaging for Conversations {
         match read(ctx, None, Query::Attached { path, snapshot })? {
             Reply::Attached(file) => Ok(file),
             other => Err(unasked("Attached", &other)),
-        }
-    }
-
-    fn answer_sealed(ctx: &ExecCtx, said: AnswerSealed) -> Result<(), Error> {
-        let mut resource = said.resource.clone();
-        resource.check()?;
-        Names::stored(ctx).resource(&mut resource)?;
-        crate::agent_words::answer(ctx, &ctx.sender()?, &resource.key(), said)
-    }
-
-    fn agent_words(
-        ctx: &QueryCtx,
-        resource: Resource,
-        (after, limit): (u64, u32),
-        reader: Option<AccountNumber>,
-    ) -> Result<Option<AgentWords>, Error> {
-        let asked = Query::AgentWords {
-            resource,
-            after,
-            limit,
-        };
-        match read(ctx, reader, asked)? {
-            Reply::AgentWords(said) => Ok(said.and_then(|said| said.read())),
-            other => Err(unasked("AgentWords", &other)),
         }
     }
 }

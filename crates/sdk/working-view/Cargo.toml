@@ -18,8 +18,6 @@ harness-provider-trait = { path = "../../traits/harness-provider" }
 # where work is asked for, and the message that asked
 messaging-trait = { path = "../../traits/messaging" }
 resource-trait = { path = "../../traits/resource" }
-# the feed of a reply that is encrypted
-sealed-words = { path = "../../lib/sealed-words" }
 # which program keeps the talk, the documents, the files, the code and the tasks a link leads to
 files-trait = { path = "../../traits/files" }
 forge-trait = { path = "../../traits/forge" }
@@ -38,8 +36,6 @@ ducklink = { workspace = true }
 sentences = { path = "../sentences" }
 
 [dev-dependencies]
-# the key a feed holds, encrypted
-encryption-role = { path = "../../roles/encryption" }
 # the words of a reply as its feed says them
 model-wire = { path = "../../lib/model-wire" }
 # the fake node's forge, whose own labels a wait on a change reads as

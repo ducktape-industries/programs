@@ -156,7 +156,6 @@ fn known_of(net: &Net, provider: &str) -> Option<Open<harness_provider_trait::Pr
         reads: Later::default(),
         accounts: Later(Some(harness_provider_trait::Accounts { held, ready })),
         standstill: Later((ready == 0).then_some(nobody_answers)),
-        answers_own: Later(true),
     }))
 }
 
@@ -3789,7 +3788,6 @@ fn takes_turns(net: &Net, asker: Option<u64>) -> Open<harness_provider_trait::Pr
         reads: Later::default(),
         accounts: Later(None),
         standstill: Later(None),
-        answers_own: Later(false),
     })
 }
 

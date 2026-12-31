@@ -78,11 +78,8 @@ fn every_tool_that_reads_files_or_accounts_refuses_an_agent_kept_from_them() {
     for (name, input) in asked {
         let entry = tools::find(name).unwrap_or_else(|| panic!("{name} is a tool"));
         let answered: Result<Value, Error> = match entry.act {
-            Act::Look(look) => look(&host.query(harness()), &seat, input),
             Act::Read(read) => read(&host.query(harness()), &seat, input),
-            Act::Run(run) | Act::Steps(run, _) => {
-                run(&host.exec(harness()), &seat, input).map(|_| Value::Null)
-            }
+            Act::Run(run) => run(&host.exec(harness()), &seat, input).map(|_| Value::Null),
         };
         let refused = answered.err().map(|error| error.code);
         assert_eq!(refused.as_deref(), Some(code::UNAUTHORIZED), "{name}");

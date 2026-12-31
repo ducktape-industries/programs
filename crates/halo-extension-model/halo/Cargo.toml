@@ -17,27 +17,18 @@ blob = { workspace = true }
 borsh = { workspace = true }
 contract = { package = "halo-extension-model-contract", path = "../contract" }
 delivery = { workspace = true }
-encryption-role = { path = "../../roles/encryption" }
 # how whom this computer answers is followed
 followed-trait = { path = "../../traits/followed" }
 halo-role = { path = "../../roles/halo" }
 halo-queue = { path = "../../lib/halo-queue" }
-harness-provider-trait = { path = "../../traits/harness-provider" }
-# how many bytes a file is, in the words of whoever tells of one
-heard-text = { path = "../../lib/heard-text" }
 identity-role = { path = "../../roles/identity" }
 model = { path = "../chain" }
 # what the program that calls a provider is asked, here on the node
 model-adapter-trait = { path = "../../traits/model-adapter" }
 model-wire = { path = "../../lib/model-wire" }
-picture-fit = { path = "../../lib/picture-fit" }
 program = { path = "../../sdk/program" }
-# the files an encrypted message attaches, which its words alone open
-seal = { path = "../../lib/seal" }
-sealed-words = { path = "../../lib/sealed-words" }
 serde = { workspace = true }
 serde_json = { workspace = true }
-sha2 = { workspace = true }
 
 [dev-dependencies]
 halo = { path = "../../system/halo" }

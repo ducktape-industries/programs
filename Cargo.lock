@@ -1919,7 +1919,6 @@ dependencies = [
  "describe",
  "design",
  "ducklink",
- "encryption-role",
  "files",
  "files-trait",
  "hierarchy-trait",
@@ -2000,13 +1999,10 @@ dependencies = [
 name = "chat-sealed"
 version = "0.1.0"
 dependencies = [
- "abi",
- "agents-trait",
  "borsh",
  "chat-contract",
  "conversations-contract",
  "conversations-sealed",
- "encryption-role",
  "error",
  "futures",
  "identity-contract",
@@ -2014,8 +2010,6 @@ dependencies = [
  "mls-keys",
  "mls-view",
  "seal",
- "sealed-words",
- "serde_json",
 ]
 
 [[package]]
@@ -2023,7 +2017,6 @@ name = "chat-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "agents-trait",
  "borsh",
  "borsh-json",
  "calls-trait",
@@ -2036,16 +2029,12 @@ dependencies = [
  "crosspond",
  "crosspond-trait",
  "ducklink",
- "encryption-role",
  "fence-view",
  "file-reads",
  "files",
  "files-sealed",
  "files-trait",
  "forge",
- "futures",
- "halo-role",
- "harness-provider-trait",
  "hierarchy-trait",
  "huddle",
  "identity",
@@ -2061,7 +2050,6 @@ dependencies = [
  "resource-trait",
  "rig",
  "scheduler",
- "sealed-words",
  "sentences",
  "serde",
  "serde_json",
@@ -2984,7 +2972,6 @@ dependencies = [
  "describe",
  "design",
  "ducklink",
- "encryption-role",
  "files",
  "files-trait",
  "heard-text",
@@ -3005,7 +2992,6 @@ dependencies = [
  "resource-trait",
  "scheduler",
  "scheduler-role",
- "sealed-words",
  "serde_json",
  "store",
  "subscriptions-trait",
@@ -3070,7 +3056,6 @@ dependencies = [
  "crosspond-contract",
  "crosspond-rig",
  "devices-sealed",
- "encryption-role",
  "error",
  "futures",
  "identity",
@@ -3079,13 +3064,11 @@ dependencies = [
  "mls-check",
  "mls-keys",
  "mls-member",
- "mls-role",
  "mls-view",
  "ownership",
  "program",
  "protocol",
  "scheduler",
- "sealed-words",
  "store",
  "valset",
  "view",
@@ -3110,7 +3093,6 @@ dependencies = [
  "conversations-sealed",
  "ducklink",
  "emojis",
- "encryption-role",
  "fence-view",
  "file-reads",
  "files",
@@ -3128,7 +3110,6 @@ dependencies = [
  "markdown",
  "mention-view",
  "messaging-trait",
- "mls-role",
  "model-wire",
  "notifications-trait",
  "ownership",
@@ -3144,7 +3125,6 @@ dependencies = [
  "scene-view",
  "scheduler",
  "seal",
- "sealed-words",
  "sentences",
  "serde",
  "serde_json",
@@ -4074,7 +4054,6 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
- "agents-trait",
  "awaits",
  "blob",
  "borsh",
@@ -4115,7 +4094,6 @@ dependencies = [
  "keyscheme",
  "keystore",
  "mail",
- "messaging-trait",
  "mls",
  "mls-client",
  "mls-contract",
@@ -4129,7 +4107,6 @@ dependencies = [
  "program",
  "programs-role",
  "scheduler",
- "sealed-words",
  "secrets",
  "secrets-contract",
  "secrets-sealed",
@@ -6270,14 +6247,12 @@ dependencies = [
  "base64 0.22.1",
  "borsh",
  "delivery",
- "encryption-role",
  "halo-queue",
  "harness-provider-trait",
  "model-adapter-trait",
  "notifier-trait",
  "program",
  "seal",
- "sealed-words",
  "sha2 0.10.9",
  "store",
 ]
@@ -6291,14 +6266,11 @@ dependencies = [
  "blob",
  "borsh",
  "delivery",
- "encryption-role",
  "followed-trait",
  "halo",
  "halo-extension-model-contract",
  "halo-queue",
  "halo-role",
- "harness-provider-trait",
- "heard-text",
  "identity-role",
  "model",
  "model-adapter-anthropic",
@@ -6307,13 +6279,9 @@ dependencies = [
  "model-adapter-openai",
  "model-adapter-trait",
  "model-wire",
- "picture-fit",
  "program",
- "seal",
- "sealed-words",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "store",
 ]
 
@@ -6571,7 +6539,6 @@ dependencies = [
  "ducklink",
  "egress",
  "egress-trait",
- "encryption-role",
  "figures-trait",
  "files",
  "files-trait",
@@ -6607,7 +6574,6 @@ dependencies = [
  "ownership",
  "ownership-role",
  "pending-trait",
- "picture-fit",
  "program",
  "programs",
  "programs-role",
@@ -6618,7 +6584,6 @@ dependencies = [
  "runner-trait",
  "scheduler",
  "scheduler-role",
- "sealed-words",
  "sentence",
  "sentences",
  "serde",
@@ -6651,7 +6616,6 @@ dependencies = [
  "chat",
  "describe",
  "ducklink",
- "harness-provider-trait",
  "identity-role",
  "model-wire",
  "notifier-trait",
@@ -6696,7 +6660,6 @@ dependencies = [
  "pending-trait",
  "program",
  "records",
- "resource-trait",
 ]
 
 [[package]]
@@ -8967,7 +8930,6 @@ dependencies = [
  "describe",
  "design",
  "ducklink",
- "encryption-role",
  "figures-trait",
  "halo",
  "halo-extension-model-contract",
@@ -8995,7 +8957,6 @@ dependencies = [
  "programs",
  "scheduler",
  "scheduler-role",
- "sealed-words",
  "sentences",
  "store",
 ]
@@ -9240,10 +9201,8 @@ dependencies = [
  "abi",
  "borsh",
  "computers-view",
- "delivery",
  "ducklink",
  "ed25519-dalek",
- "encryption-role",
  "futures",
  "halo-extension-model-contract",
  "halo-role",
@@ -9254,7 +9213,6 @@ dependencies = [
  "program",
  "programs-role",
  "seal",
- "sealed-words",
  "sentences",
  "serde",
  "serde_json",
@@ -10678,15 +10636,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e57fef6bc5981e38c2ce2d63bfa546861309f875b8a75f092d1d54ae2d64f266"
 dependencies = [
  "siphasher",
-]
-
-[[package]]
-name = "picture-fit"
-version = "0.1.0"
-dependencies = [
- "heard-text",
- "image",
- "model-wire",
 ]
 
 [[package]]
@@ -12857,19 +12806,6 @@ dependencies = [
  "mls-keys",
  "mls-member",
  "notifier-trait",
- "thing-keys",
-]
-
-[[package]]
-name = "sealed-words"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "borsh",
- "encryption-role",
- "program",
- "seal",
- "sha2 0.10.9",
  "thing-keys",
 ]
 
@@ -16864,7 +16800,6 @@ dependencies = [
  "abi",
  "agents-trait",
  "ducklink",
- "encryption-role",
  "files-trait",
  "forge",
  "forge-trait",
@@ -16878,7 +16813,6 @@ dependencies = [
  "programs-role",
  "resource-trait",
  "rooms-trait",
- "sealed-words",
  "sentences",
  "serde",
  "store",

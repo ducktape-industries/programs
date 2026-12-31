@@ -6,7 +6,6 @@
 extern crate view as _;
 
 mod actions;
-mod answers;
 mod channel_meta;
 mod channels_spoken;
 mod choices;
@@ -50,7 +49,6 @@ mod session;
 mod settings;
 mod settle;
 mod state;
-mod talk;
 mod threads_open;
 mod titles;
 mod ui;
@@ -88,8 +86,6 @@ impl View for Chat {
         Capability::Blob,
         Capability::Key,
         Capability::Text,
-        // the keys of the rooms with agents, which another program's code keeps on this device
-        Capability::Device,
         // what was refused goes by itself once it was read
         Capability::Clock,
     ];
@@ -156,7 +152,6 @@ impl Render for Chat {
 }
 
 export_view!(Chat);
-view::export_answers!(encryption_role::Answering<answers::RoomKeys>);
 
 #[cfg(test)]
 mod tests;

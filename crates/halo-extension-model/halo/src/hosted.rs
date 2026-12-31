@@ -6,7 +6,7 @@ use abi::role::halo::{
     Placement, QUERY, QUERY_AT, QUERY_HERE, QueryAsk, QueryAt, QueryHere, SECRETS, SecretAsk,
     StreamId,
 };
-use abi::{Blob, BlobId};
+use abi::{BLOCK_BYTES, Blob, BlobId};
 use borsh::{BorshDeserialize, BorshSerialize};
 use contract::Op;
 use program::{Ctx, Error, decoded, invalid};
@@ -103,34 +103,8 @@ pub(crate) async fn random(ctx: &Ctx, len: u8) -> Result<Vec<u8>, Error> {
     read("Vec<u8>", &answer)
 }
 
-/// Bytes nobody else can know, as many as a key has.
-pub(crate) async fn drawn(ctx: &Ctx) -> Result<[u8; 32], Error> {
-    let drawn = random(ctx, 32).await?;
-    drawn
-        .try_into()
-        .map_err(|_| invalid("this computer drew fewer bytes than it was asked for"))
-}
-
-/// This computer's signature over `message`, which `verify` checks by `program::view_sign::statement`.
-pub(crate) async fn signed(ctx: &Ctx, purpose: &str, message: Vec<u8>) -> Result<Vec<u8>, Error> {
-    let ask = SecretAsk::Sign {
-        purpose: purpose.to_owned(),
-        message,
-    };
-    let answer = ctx.call_raw(SECRETS, abi::encode(&ask)).await?;
-    read("Vec<u8>", &answer)
-}
-
 pub(crate) async fn lane(ctx: &Ctx, ask: &LaneAsk) -> Result<Vec<u8>, Error> {
     ctx.call_raw(LANE, abi::encode(ask)).await
-}
-
-pub(crate) async fn queried(ctx: &Ctx, program: &str, query: Vec<u8>) -> Result<Vec<u8>, Error> {
-    let asked = QueryAsk {
-        program: program.to_owned(),
-        query,
-    };
-    ctx.call_raw(QUERY, abi::encode(&asked)).await
 }
 
 pub(crate) async fn asked<Q: BorshSerialize, R: BorshDeserialize>(
@@ -138,7 +112,11 @@ pub(crate) async fn asked<Q: BorshSerialize, R: BorshDeserialize>(
     program: &str,
     query: &Q,
 ) -> Result<R, Error> {
-    let answer = queried(ctx, program, abi::encode(query)).await?;
+    let asked = QueryAsk {
+        program: program.to_owned(),
+        query: abi::encode(query),
+    };
+    let answer = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
     abi::decode(&answer).map_err(program::kernel::error_from)
 }
 
@@ -161,8 +139,7 @@ pub(crate) async fn asked_from<Q: BorshSerialize, R: BorshDeserialize>(
     abi::decode(&answer).map_err(program::kernel::error_from)
 }
 
-/// What the far end of `stream` said, at most `most` bytes.
-pub(crate) async fn lane_read(ctx: &Ctx, stream: StreamId, most: usize) -> Result<Vec<u8>, Error> {
+pub(crate) async fn lane_read(ctx: &Ctx, stream: StreamId) -> Result<Vec<u8>, Error> {
     let mut whole = Vec::new();
     loop {
         let bytes = lane(ctx, &LaneAsk::Read { stream }).await?;
@@ -170,10 +147,9 @@ pub(crate) async fn lane_read(ctx: &Ctx, stream: StreamId, most: usize) -> Resul
             return Ok(whole);
         }
         whole.extend(bytes);
-        if whole.len() > most {
-            return Err(invalid(format!(
-                "an ask on this lane has at most {most} bytes"
-            )));
+        if whole.len() > BLOCK_BYTES {
+            let past = format!("a lane ask past {BLOCK_BYTES} bytes is past a block's");
+            return Err(invalid(past));
         }
     }
 }

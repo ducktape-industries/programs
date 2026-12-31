@@ -350,7 +350,7 @@ fn standing(ctx: &QueryCtx, session: Session) -> Result<SessionRow, Error> {
     let row = &session.row;
     Ok(SessionRow {
         bound: crate::conversations::is_bound(ctx, row)?,
-        error: (FINAL_ERRORS.get(ctx, &(row.agent, row.id))?).map(crate::failures::told),
+        error: FINAL_ERRORS.get(ctx, &(row.agent, row.id))?,
         session,
     })
 }

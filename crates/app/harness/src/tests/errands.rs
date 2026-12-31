@@ -33,7 +33,7 @@ fn to_say(world: &World, conversation: u64) -> Vec<(u64, String)> {
         .collect()
 }
 
-pub(super) fn the_words(world: &World, conversation: u64) -> (u64, String) {
+fn the_words(world: &World, conversation: u64) -> (u64, String) {
     let words = to_say(world, conversation);
     let [words] = &words[..] else {
         panic!("conversation {conversation} is to say one thing: {words:?}")
@@ -45,8 +45,7 @@ pub(super) fn the_words(world: &World, conversation: u64) -> (u64, String) {
 fn ends(world: &World, conversation: u64, at: u64) {
     let chain = &world.chain;
     chain.at(at, 0);
-    let host = chain.host(PROGRAM);
-    let its_own = crate::turns::delivered(&host.query(chain.env(PROGRAM)), conversation);
+    let its_own = crate::turns::delivered(conversation);
     let asked = called(chain)
         .into_iter()
         .find(|asked| asked.delivery == its_own)

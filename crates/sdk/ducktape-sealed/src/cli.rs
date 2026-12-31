@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use agents_trait::NotAnswered;
 use chrono::DateTime;
 use clap::{Args, Parser, Subcommand};
 use error::Error;
@@ -179,21 +178,6 @@ enum Verb {
     Encrypt {
         #[arg(help = "the room, by its id")]
         room: String,
-    },
-    #[command(about = "print what an agent keeps of your encrypted conversation with it")]
-    Notes {
-        #[arg(help = CONVERSATION)]
-        conversation: String,
-        #[arg(long, help = "clear it for good")]
-        clear: bool,
-    },
-    #[command(
-        about = "ask the agent of an encrypted conversation again, where it failed to answer the \
-                 last message"
-    )]
-    AskAgain {
-        #[arg(help = CONVERSATION)]
-        conversation: String,
     },
     #[command(about = "list what is in an encrypted folder: the size of each file and its path")]
     List {
@@ -619,30 +603,6 @@ fn tell_readers(folder: &str, stands: &Stands) {
     eprintln!("ducktape-sealed: {waits}: `ducktape-sealed readers {folder}` settles it");
 }
 
-fn tell_stopped(why: &NotAnswered, conversation: &str) {
-    let conversation = typed(conversation);
-    let said = match why {
-        NotAnswered::Failed(why) => format!(
-            "the agent did not answer: {}. `ducktape-sealed ask-again {conversation}` asks it again",
-            shown(why, &[])
-        ),
-        NotAnswered::Refused => "the agent's model refused the last message, so no answer is \
-                                 coming: the next one is answered as usual"
-            .to_owned(),
-        NotAnswered::Paused => {
-            "the agent takes no messages now: it is paused, or nobody runs it any more".to_owned()
-        }
-        NotAnswered::Unheard => {
-            "the agent does not answer you: whoever manages it says whom it answers".to_owned()
-        }
-        NotAnswered::Silent => {
-            "the agent read the last message and wrote no answer: write again if you need one"
-                .to_owned()
-        }
-    };
-    eprintln!("ducktape-sealed: {said}");
-}
-
 impl Verb {
     async fn done<N: Net>(self, person: &Person<N>) -> Result<(), Stop> {
         match self {
@@ -669,11 +629,8 @@ impl Verb {
                     before,
                     thread,
                 };
-                let heard = person.read(&conversation, &asked).await?;
-                if let Some(why) = &heard.stopped {
-                    tell_stopped(why, &conversation);
-                }
-                print(heard.lines.iter().map(line).collect::<String>().as_bytes())
+                let lines = person.read(&conversation, &asked).await?;
+                print(lines.iter().map(line).collect::<String>().as_bytes())
             }
             Verb::Post {
                 conversation,
@@ -699,19 +656,6 @@ impl Verb {
                 print_or_write(&bytes, to)
             }
             Verb::Encrypt { room } => person.encrypt(&room).await,
-            Verb::Notes {
-                conversation,
-                clear: true,
-            } => person.clears_notes(&conversation).await,
-            Verb::Notes {
-                conversation,
-                clear: false,
-            } => {
-                let notes = person.notes(&conversation).await?;
-                let notes = notes.map(|notes| shown(&notes, &['\n', '\t']) + "\n");
-                print(notes.unwrap_or_default().as_bytes())
-            }
-            Verb::AskAgain { conversation } => person.asks_again(&conversation).await,
             Verb::List { path } => {
                 let (entries, stands) = person.list(&path).await?;
                 tell_readers(&path, &stands);

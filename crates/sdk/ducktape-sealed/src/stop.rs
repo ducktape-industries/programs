@@ -28,7 +28,6 @@ pub enum Stop {
     EncryptsItself,
     EncryptedAlready(String),
     NotAllPeople(String),
-    NoAgentIn(String),
     NothingToSay,
     /// New recovery words were made, and nobody has seen them.
     WordsUnshown(Error),
@@ -154,8 +153,7 @@ impl fmt::Display for Stop {
                  nothing was sent"
             ),
             Stop::EncryptsItself => f.write_str(
-                "a conversation of two encrypts itself with its first message, one with an agent \
-                 wherever that answers what is encrypted",
+                "a conversation between two people encrypts itself with its first message",
             ),
             Stop::EncryptedAlready(room) => write!(f, "{room} is encrypted already"),
             Stop::NotAllPeople(room) => write!(
@@ -163,9 +161,6 @@ impl fmt::Display for Stop {
                 "{room} cannot be encrypted from here: only a members-only room can be, by someone \
                  seated in it, while everyone seated is a person"
             ),
-            Stop::NoAgentIn(named) => {
-                write!(f, "{named} is no encrypted conversation with an agent")
-            }
             Stop::NothingToSay => f.write_str("there is nothing to send"),
             Stop::WordsUnshown(error) => write!(
                 f,
@@ -368,20 +363,12 @@ fn waits(awaits: &Awaits, f: &mut fmt::Formatter<'_>) -> fmt::Result {
             "nothing was sent: {} has not told the other person's key yet; send it again in a while",
             afar.network
         ),
-        Awaits::Key { .. } => f.write_str(
-            "nothing was sent: the conversation has no key yet, and this computer cannot make it \
-             while it has not your account's encryption key; `ducktape-sealed key` says how it gets \
-             that",
-        ),
     }
 }
 
 fn unsaid(unsent: &Unsent, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     f.write_str("nothing was sent: ")?;
     match unsent {
-        Unsent::TakesNoThreads => {
-            f.write_str("an encrypted conversation with an agent has no threads")
-        }
         Unsent::LinkClosed { network } => write!(f, "the link to {network} is closed"),
         Unsent::KeysRefused { network, why } => write!(f, "{network} gave no key: {why}"),
         Unsent::StillPending => {
@@ -428,7 +415,7 @@ pub fn shut_by(key: &Usable) -> Option<&'static str> {
             "another device of yours has your encryption key: open the app there, or run \
              `ducktape-sealed key list` there",
         ),
-        Usable::Later | Usable::Broken => Some(
+        Usable::Later => Some(
             "nobody who opens it has handed you its key yet: the next app of theirs that runs does",
         ),
     }

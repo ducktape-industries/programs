@@ -697,9 +697,9 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) seal_followed: Option<crate::seals::Followed>,
     #[serde(skip)]
-    pub(crate) starts: crate::message::Starts,
+    pub(crate) restarts: Vec<u64>,
     #[serde(skip)]
-    pub(crate) starts_followed: Option<view::Task<()>>,
+    pub(crate) restarts_followed: Option<view::Task<()>>,
     pub(crate) messages: Loadable<Stamped<Vec<MsgRow>>>,
     /// Its rows, or why they cannot be read, were on the screen already.
     #[serde(skip)]

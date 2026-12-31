@@ -471,7 +471,6 @@ impl<'a> Toolbox<'a> {
             }
             _ => return Ok(Vec::new()),
         };
-        let why = crate::talks::without_sealed(&why);
         let made = CALLS.get(self.ctx, &(self.thread, call.clone()))?;
         let made = match (&self.seen, made) {
             (Some(seen), Some(made)) => Some(seen.call(made)?),

@@ -78,10 +78,6 @@ for the screen.
        async fn decrypt(&self, thing: Resource, sealed: Sealed) -> Result<Vec<u8>, Error> {
            self.keys.decrypt(&thing, sealed).await
        }
-
-       async fn comes(&self, thing: Resource, version: u32) -> Result<bool, Error> {
-           self.keys.comes(&thing, version).await
-       }
    }
 
    view::export_answers!(encryption_role::Answering<Books>);
@@ -96,19 +92,11 @@ for the screen.
    among them, have made one after `version`, `None` where the text had none. Then encrypt again and send. Whoever wrote it
    notices nothing. Where `decrypt` says `NoKey`, that text's version is not on this device: show that the text is encrypted,
    hold `keys.wait_to_open(&book, text.version)`, one for each version that is missing, and read again as each ends, since a
-   key can come with no row changing. An older one can be missing while the newest is here. A view has
-   `encryption_role::Waits` hold them.
-
-   Such a wait may never end: somebody who lost every device makes a new key, and nothing leads from that one to what was
-   encrypted before. Whoever has to go on without a text then asks `keys.comes(&book, text.version)`: it is true as the text
-   opens here, and false once this account's devices went on without the key. A device that has it still, turned on again,
-   brings it back, so ask anew the next time.
+   key can come with no row changing. An older one can be missing while the newest is here.
 5. **Say what others may have.** Another program's screen gets a text of yours by `encryption_role::decrypt(&host, thing,
-   sealed)`, and only once its reader pressed Open on a card that says who asks and what for. Where that answers `NoKey`,
-   `encryption_role::comes(&host, thing, version)` is `keys.comes`, asked of your code. `called` words what for: "an
-   entry in Accounts 2027". A program that is to have it without a card, because it has no screen, you name in `lets`, which
-   may ask the network which program that is. That gives it every text of the things you say yes to, so name it for as few
-   as can be.
+   sealed)`, and only once its reader pressed Open on a card that says who asks and what for. `called` words what for: "an
+   entry in Accounts 2027". A program that is to have it without a card, because it has no screen, you name in `lets`. That
+   gives it every text of the things you say yes to, so name it for as few as can be.
 6. **Say it in a notice**, where people are to hear of a text while their app is closed. The device that writes the text
    encrypts the notice's words too, `thing_keys::Words { by, text }`, by the name `thing_keys::notice_of(item)`, and your program
    keeps them and hands them on: `encryption_role::chain::noted(ctx, &named, words)?` is what your `Notifier` answers as

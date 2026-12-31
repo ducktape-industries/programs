@@ -108,19 +108,6 @@ pub(crate) fn acts_for_its_owner(
     Ok(!identity::under(ctx, &answered, account)?.is_empty())
 }
 
-/// Whether `node` is a computer of `person`'s, which `agent` acts for.
-pub(crate) fn is_their_own(
-    ctx: &QueryCtx,
-    node: &[u8],
-    person: AccountNumber,
-    agent: AccountNumber,
-) -> Result<bool, Error> {
-    match halo_queue::claimed_owner(ctx, node)? == Some(person) {
-        true => acts_for_its_owner(ctx, node, Vec::new(), agent),
-        false => Ok(false),
-    }
-}
-
 /// What makes the slot on `node` one the network chose, whose answers anyone its terms take may have.
 pub(crate) fn chosen_by_the_network(ctx: &QueryCtx, node: &[u8]) -> Result<String, Error> {
     Ok(format!(

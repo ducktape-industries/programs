@@ -77,12 +77,6 @@ pub fn unanswered(failed: &Error) -> bool {
     later || unheard(failed)
 }
 
-/// Whether a lane was refused (`lane.follow`) because the computer it goes to can't be reached now: it is
-/// off, or its halo starts. The same may be taken there later.
-pub fn is_away(refused: &Error) -> bool {
-    refused.code == ::error::code::WRONG_STATE
-}
-
 pub fn stands(refused: &Error) -> bool {
     matches!(
         refused.code.as_str(),

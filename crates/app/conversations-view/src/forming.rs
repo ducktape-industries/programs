@@ -9,12 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use abi::open::Open;
 use agents_trait::{Draft, Followed, LiveFeed, LivePost, Now, PostFate, PostHeld};
 use conversations_contract::message::code_left_open;
-use conversations_contract::{Address, Block, MsgRow, Principal, Span, parse_message};
-use futures::FutureExt;
-use view::accounts::Holder;
+use conversations_contract::{Block, MsgRow, Principal, Span, parse_message};
 use view::prelude::*;
 use view::stamped::Stamped;
-use working_view::{Begun, Doing, Heard, Hears, Opening};
+use working_view::{Doing, Heard, Hears};
 
 use crate::message::Unlisted;
 use crate::room::room_of;
@@ -200,19 +198,14 @@ impl Answers {
             self.forming.len() - 1
         });
         let one = &self.forming[at];
-        let held = one.row.text.as_str();
-        let (kept, more) = match post.text.strip_prefix(held) {
-            Some(more) => (held.len(), more),
-            None if held.starts_with(post.text) => (held.len(), ""),
-            None => (0, post.text),
-        };
+        let more = post.text.get(one.row.text.len()..).unwrap_or_default();
         let is_heard_anew = one.heard.as_ref() != Some(feed);
         let is_news = one.is_written() && (is_heard_anew || !more.is_empty());
         if !is_news {
             return Took::default();
         }
         let took = Took {
-            grew: !is_new && kept > 0 && !more.is_empty(),
+            grew: !is_new && !more.is_empty(),
             drew: is_new || !more.is_empty(),
             asks: is_heard_anew,
         };
@@ -220,9 +213,8 @@ impl Answers {
         if is_heard_anew {
             one.heard = Some(feed.clone());
         }
-        one.may_give_way = post.may_give_way;
         if !more.is_empty() {
-            one.says(kept, more);
+            one.says(one.row.text.len(), more);
         }
         let given = take_rows(&mut self.forming);
         self.gone.extend(given.into_iter().map(|given| PostHeard {
@@ -253,8 +245,61 @@ impl Took {
 }
 
 impl Room {
-    /// Takes in what the chain told, and says what that changed. A message told encrypted has no words
-    /// to give: the pane that reads it opens it.
+    fn has_listed(&self, one: &Forming) -> bool {
+        let thread = one.row.thread.map(|root| self.threads.get(root));
+        let listed = match &thread {
+            Some(thread) => thread.as_ref().map(|thread| &thread.replies),
+            None => Some(&self.messages),
+        };
+        let rows = listed.and_then(|rows| rows.ready());
+        let mut rows = rows.into_iter().flat_map(|rows| rows.iter());
+        match one.is_written() {
+            true => rows.any(|row| row.message_id == one.row.message_id),
+            false => rows.next_back().is_some_and(|row| row.seq >= one.row.seq),
+        }
+    }
+
+    /// The answers held that no pane lists as messages yet.
+    pub(crate) fn unlisted(&self) -> impl Iterator<Item = &Forming> {
+        let forming = self.answers.forming.iter();
+        forming.filter(|one| !self.has_listed(one))
+    }
+
+    /// Each conversation writing an answer to the timeline, and that message's id.
+    pub(crate) fn writing(&self) -> impl Iterator<Item = (u64, &str)> {
+        let here = self.unlisted().filter(|one| one.row.thread.is_none());
+        here.filter(|one| one.says_something())
+            .map(|one| (one.conversation, one.row.message_id.as_str()))
+    }
+
+    /// The conversations whose words here are no message yet and will be one, however far their reply
+    /// was heard.
+    fn writing_to_the_end(&self) -> impl Iterator<Item = u64> {
+        let will_be_one = |one: &&Forming| one.is_written() && !one.may_give_way;
+        let written = self.unlisted().filter(will_be_one);
+        written
+            .filter(|one| one.says_something())
+            .map(|one| one.conversation)
+    }
+
+    /// Lets go of every answer the room lists, once it is heard no more.
+    fn let_go_listed(&mut self, heard: &Heard) {
+        let is_heard = |feed: Option<&LiveFeed>| {
+            feed.is_some_and(|feed| heard.feed(feed.conversation) == Some(feed))
+        };
+        let gone = &mut self.answers.gone;
+        gone.retain(|gone| is_heard(gone.feed.as_ref()));
+        let listed: BTreeSet<String> = (self.answers.forming.iter())
+            .filter(|one| !is_heard(one.heard.as_ref()) && self.has_listed(one))
+            .map(|one| one.row.message_id.clone())
+            .collect();
+        if !listed.is_empty() {
+            let forming = &mut self.answers.forming;
+            forming.retain(|one| !listed.contains(&one.row.message_id));
+        }
+    }
+
+    /// Takes in what the chain told, and says what that changed.
     fn take_told(&mut self) -> Took {
         let here = crate::place::address(&self.id);
         let Answers {
@@ -303,8 +348,7 @@ impl Room {
             took.drew = true;
             took.grew |= !is_new;
         }
-        let posted = told.posted.iter().filter(|row| !row.is_sealed());
-        for row in posted {
+        for row in &told.posted {
             let mut held = forming.iter();
             let at = held.position(|one| one.row.message_id == row.message_id && one.row != *row);
             if let Some(at) = at {
@@ -349,105 +393,12 @@ impl Hears for Conversation {
     fn went_silent(&mut self, cx: &mut Context<Self>) {
         self.tell_heard(cx);
     }
-
-    fn reach_moved(&mut self, cx: &mut Context<Self>) {
-        self.tell_heard(cx);
-    }
-
-    fn opens(&mut self, begun: &Begun, cx: &mut Context<Self>) -> Option<(Address, Opening)> {
-        let room = self.room.as_ref().map(|room| room.id.clone());
-        let room = room.filter(|room| self.seals_to_an_agent(room))?;
-        let at = crate::place::address(&room);
-        let key = crate::sealed::key_of(&cx.host(), at.clone(), begun);
-        Some((at, key.boxed_local()))
-    }
 }
 
 impl Conversation {
-    /// Whether a pane lists the message this answer became. An encrypted one is listed once it is open
-    /// here, and the words that formed stand until then.
-    fn has_listed(&self, room: &Room, one: &Forming) -> bool {
-        let thread = one.row.thread.map(|root| room.threads.get(root));
-        let listed = match &thread {
-            Some(thread) => thread.as_ref().map(|thread| &thread.replies),
-            None => Some(&room.messages),
-        };
-        let rows = listed.and_then(|rows| rows.ready());
-        let rows = rows.into_iter().flat_map(|rows| rows.iter());
-        let mut rows = rows.filter(|row| !self.opening(row));
-        match one.is_written() {
-            true => rows.any(|row| row.message_id == one.row.message_id),
-            false => rows.next_back().is_some_and(|row| row.seq >= one.row.seq),
-        }
-    }
-
-    /// The answers held that no pane lists as messages yet.
-    pub(crate) fn unlisted(&self) -> impl Iterator<Item = &Forming> {
-        self.room.iter().flat_map(|room| {
-            let forming = room.answers.forming.iter();
-            forming.filter(|one| !self.has_listed(room, one))
-        })
-    }
-
-    /// Each conversation writing an answer to the timeline, and that message's id.
-    pub(crate) fn writing(&self) -> impl Iterator<Item = (u64, &str)> {
-        let here = self.unlisted().filter(|one| one.row.thread.is_none());
-        here.filter(|one| one.says_something())
-            .map(|one| (one.conversation, one.row.message_id.as_str()))
-    }
-
-    /// The conversations whose words here are no message yet and will be one, however far their reply
-    /// was heard.
-    fn writing_to_the_end(&self) -> impl Iterator<Item = u64> {
-        let will_be_one = |one: &&Forming| one.is_written() && !one.may_give_way;
-        let written = self.unlisted().filter(will_be_one);
-        written
-            .filter(|one| one.says_something())
-            .map(|one| one.conversation)
-    }
-
-    /// Lets go of every answer the room lists, once it is heard no more.
-    fn let_go_listed(&mut self) {
-        let is_heard = |feed: Option<&LiveFeed>| {
-            feed.is_some_and(|feed| self.heard.feed(feed.conversation) == Some(feed))
-        };
-        let Some(room) = &self.room else { return };
-        let listed: BTreeSet<String> = (room.answers.forming.iter())
-            .filter(|one| !is_heard(one.heard.as_ref()) && self.has_listed(room, one))
-            .map(|one| one.row.message_id.clone())
-            .collect();
-        let gone = (room.answers.gone.iter()).filter(|gone| is_heard(gone.feed.as_ref()));
-        let gone = gone.cloned().collect();
-        let answers = &mut room_of(self).answers;
-        answers.gone = gone;
-        if !listed.is_empty() {
-            let forming = &mut answers.forming;
-            forming.retain(|one| !listed.contains(&one.row.message_id));
-        }
-    }
-
-    /// The agents that wait for a computer that is away, and its name once that is read. Only an app of the
-    /// person's brings it their encrypted words, so while this one can't, nobody answers them. Whose words
-    /// stand on chain is answered whether or not this device reaches who answers.
-    fn waiting_for_a_computer(&self) -> impl Iterator<Item = (u64, Doing)> {
-        let room = self.room.as_ref();
-        let brings = room.is_some_and(|room| self.seals_to_an_agent(&room.id));
-        let away = self.heard.away().filter(move |_| brings);
-        away.map(|(conversation, feed)| {
-            let names = self.accounts.names();
-            let computer = match names.holder(&feed.node) {
-                Holder::Account(account) => names.name(&Principal::Account(account)),
-                Holder::Coming | Holder::Nobody => None,
-            };
-            let computer = computer.map(str::to_owned);
-            (conversation, Doing::Reaching { computer })
-        })
-    }
-
-    pub(crate) fn tell_heard(&self, cx: &mut Context<Self>) {
+    fn tell_heard(&self, cx: &mut Context<Self>) {
         let mut heard = self.heard.being_said();
-        heard.extend(self.waiting_for_a_computer());
-        let written = self.writing_to_the_end();
+        let written = self.room.iter().flat_map(Room::writing_to_the_end);
         heard.extend(written.map(|conversation| (conversation, Doing::Writing)));
         self.work().update(cx, |work, cx| work.hears(heard, cx));
     }
@@ -522,7 +473,9 @@ impl Conversation {
             self,
             |chat| &mut room_of(chat).answers.told,
             |chat, reading| {
-                chat.let_go_listed();
+                if let Some(room) = &mut chat.room {
+                    room.let_go_listed(&chat.heard);
+                }
                 let room = room_of(chat);
                 let held = room.answers.forming.iter().filter(|one| one.is_written());
                 let held = held.cloned().collect();
@@ -540,24 +493,20 @@ impl Conversation {
     }
 
     fn hold_forming_open(&mut self) {
-        let written: Vec<(Pane, String)> = (self.unlisted())
-            .filter(|one| one.is_written())
-            .map(|one| {
-                let pane = one.row.thread.map_or(Pane::Timeline, Pane::Thread);
-                (pane, one.row.message_id.clone())
-            })
-            .collect();
-        for (pane, id) in written {
-            self.folds.stays_as_written(pane, &id);
+        let written = (self.room.as_ref().into_iter())
+            .flat_map(Room::unlisted)
+            .filter(|one| one.is_written());
+        for one in written {
+            let pane = one.row.thread.map_or(Pane::Timeline, Pane::Thread);
+            self.folds.stays_as_written(pane, &one.row.message_id);
         }
     }
 
     pub(crate) fn forming(&self, pane: Pane) -> Vec<&Forming> {
-        let is_there = (self.room.as_ref()).is_some_and(|room| self.at_newest(room, pane));
-        if !is_there {
+        let Some(room) = self.room.as_ref().filter(|room| self.at_newest(room, pane)) else {
             return Vec::new();
-        }
-        (self.unlisted())
+        };
+        (room.unlisted())
             .filter(|one| one.row.thread == pane.root())
             .filter(|one| one.says_something())
             .collect()
@@ -570,7 +519,7 @@ impl Conversation {
             let mut answers = room.answers.forming.iter();
             answers.any(|one| {
                 let is_here = one.is_by(conversation) && one.row.thread == pane.root();
-                is_here && one.heard.as_ref() == heard && self.has_listed(room, one)
+                is_here && one.heard.as_ref() == heard && room.has_listed(one)
             })
         })
     }

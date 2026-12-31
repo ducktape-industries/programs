@@ -9,7 +9,7 @@ const SAID: &str = "the offer is 40";
 const HASH_OF_THE_BYTES: &str =
     "bfca652f 5e96a3de 2157627a 800b350e 7798ded3 67fb74a7 eb52ef0a a35d9cfb";
 
-pub(super) fn sealed(seq: u64, author: u64) -> MsgRow {
+fn sealed(seq: u64, author: u64) -> MsgRow {
     row(seq, author, conversations::SEALED)
 }
 
@@ -51,7 +51,7 @@ fn saying(rows: Vec<(u64, Option<Vec<conversations::Block>>)>) -> SealedOpened {
     }
 }
 
-pub(super) fn words_of(seq: u64) -> String {
+fn words_of(seq: u64) -> String {
     format!("words {seq}")
 }
 
@@ -72,7 +72,7 @@ pub(super) fn opens(cx: &mut TestAppContext) {
         });
 }
 
-pub(super) fn answers_held(cx: &mut TestAppContext) {
+fn answers_held(cx: &mut TestAppContext) {
     opens(cx);
     cx.host().answer_held::<FrameAsk>();
     cx.run_until_parked();
@@ -118,7 +118,7 @@ fn lands_sealed(cx: &mut TestAppContext, talk: &Talk, row: MsgRow) {
     moved(cx);
 }
 
-pub(super) fn never_says_sealed(cx: &TestAppContext) {
+fn never_says_sealed(cx: &TestAppContext) {
     let texts = cx.texts();
     assert!(!cx.has_text(conversations::SEALED), "{texts:?}");
 }
@@ -239,7 +239,7 @@ pub(super) fn own_sent_by(
 }
 
 #[test]
-fn a_post_wears_an_open_lock_on_its_way_and_a_closed_one_once_held_which_stays_as_others_follow() {
+fn a_post_wears_an_open_lock_on_its_way_and_a_closed_one_once_held_until_another_follows() {
     let (mut cx, view, talk) = on_a(false, sealed_talk(), opens);
     cx.host().never::<FrameAsk>();
     let id = own_sent(&mut cx, &view);
@@ -264,8 +264,7 @@ fn a_post_wears_an_open_lock_on_its_way_and_a_closed_one_once_held_which_stays_a
     lands_sealed(&mut cx, &talk, sealed(4, 8));
     assert!(cx.has_text(&words_of(4)), "{:?}", cx.texts());
     assert!(!cx.has_text(&words::SENT_ENCRYPTED));
-    assert!(cx.find(&lock).is_some());
-    assert!(cx.find("chat-message-m4-lock").is_some());
+    assert!(cx.find(&lock).is_none());
 }
 
 #[test]
@@ -429,7 +428,7 @@ fn any_sealed_messages_menu_shows_its_encrypted_message() {
 }
 
 #[test]
-fn the_lock_by_any_message_shows_its_encrypted_message() {
+fn the_lock_by_the_readers_newest_message_shows_its_encrypted_message() {
     for touch in [false, true] {
         let talk = sealed_talk();
         talk.rows.borrow_mut().push(sealed(3, 7));
@@ -438,81 +437,6 @@ fn the_lock_by_any_message_shows_its_encrypted_message() {
         cx.simulate_click("chat-message-m3-lock");
         cx.run_until_parked();
         shows_the_encrypted_message(&mut cx, words::YOU_WROTE.said(), &words_of(3));
-        let talk = sealed_talk();
-        holds(&talk, Some(vec![0xab; 100]));
-        let (mut cx, _, _) = on_a(touch, talk, opens);
-        cx.simulate_click("chat-message-m2-lock");
-        cx.run_until_parked();
-        shows_the_encrypted_message(&mut cx, &words::wrote("ada"), &words_of(2));
-    }
-}
-
-/// Account 7's talk with the agent 8, whose message each is one part encrypted as `bytes`.
-fn holds_for_an_agent(cx: &TestAppContext, talk: &Talk, bytes: &[u8]) {
-    let of_a_part = |seq: u64| {
-        let text = sealed_words::Text::new(&format!("8/m{seq}"), [0; 32], b"words");
-        let part = sealed_words::Part::blank(sealed_words::Holds::Words, &text, true);
-        let kept = |bytes: &[u8]| encryption_role::Sealed {
-            version: 1,
-            bytes: bytes.to_vec(),
-        };
-        let part = sealed_words::Part {
-            sealed: Some(kept(bytes)),
-            notice: Some(Some(kept(b"the notice"))),
-            ..part.expect("a salted text is a part")
-        };
-        conversations::AgentWord {
-            seq,
-            message_id: format!("m{seq}"),
-            author: conversations::Principal::Account(7),
-            words: conversations::Kept::Sealed(part.token()),
-        }
-    };
-    *talk.agent_words.borrow_mut() = [1, 2].map(of_a_part).to_vec();
-    cx.host()
-        .handle::<Ask<encryption_role::Contract>>(|asked| match asked {
-            encryption_role::Query::Openers { thing, .. } if thing == at().resource => {
-                let opener = encryption_role::Opener {
-                    account: 7,
-                    state: encryption_role::CopyState::Opens,
-                };
-                Ok(encryption_role::Reply::Openers(Some(
-                    encryption_role::PageRows {
-                        items: vec![opener],
-                        next: None,
-                    },
-                )))
-            }
-            asked => panic!("{asked:?}"),
-        });
-    cx.host()
-        .handle::<Ask<mls_role::Contract>>(|asked| match asked {
-            mls_role::Query::Keys { accounts } if accounts == [7] => {
-                let key = mls_role::AccountKey {
-                    version: 1,
-                    scheme: "x".to_owned(),
-                    public: vec![7; 32],
-                };
-                Ok(mls_role::Reply::Keys(vec![Some(key)]))
-            }
-            asked => panic!("{asked:?}"),
-        });
-}
-
-#[test]
-fn the_card_of_a_message_with_an_agent_shows_its_bytes_and_the_persons_key_alone() {
-    for (touch, of) in [(false, 1), (false, 2), (true, 1), (true, 2)] {
-        let talk = sealed_talk();
-        talk.sealed_since.set(Some(0));
-        let (mut cx, _, talk) = on_a(touch, talk, opens);
-        holds_for_an_agent(&cx, &talk, &[0xab; 100]);
-        cx.simulate_click(&format!("chat-message-m{of}-lock"));
-        cx.run_until_parked();
-        let texts = cx.texts();
-        assert!(cx.has_text("100 bytes"), "{texts:?}");
-        assert!(cx.has_text(HASH_OF_THE_BYTES), "{texts:?}");
-        assert!(cx.has_text("0707 0707 0707 … 0707"), "{texts:?}");
-        assert!(cx.find("chat-proof-key-1").is_none(), "{texts:?}");
     }
 }
 

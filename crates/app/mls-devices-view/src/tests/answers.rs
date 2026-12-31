@@ -5,7 +5,7 @@ use seal::account::{At, RANDOM, seal};
 use view::methods::decode;
 use view::testing::TestAnswers;
 
-use super::closed::{Closed, signed_in, takes_off, two_devices};
+use super::closed::{Closed, signed_in, two_devices};
 use super::*;
 use crate::answers::OpensWhatIsSealed;
 
@@ -99,12 +99,7 @@ fn a_letter_opens_on_each_device_for_the_program_that_encrypts() {
 fn no_other_program_has_anything_opened() {
     let net = network();
     let laptop = Closed::started(&net, net.key_of(net.me()));
-    let asks_of_one = [
-        a_letter(&net),
-        Ask::Wait { version: 1 },
-        Ask::Comes { version: 1 },
-    ];
-    for asked in asks_of_one {
+    for asked in [a_letter(&net), Ask::Wait { version: 1 }] {
         for from in ["ducktape-industries/chat", PROGRAM] {
             let refused = asks(&mut answers(&laptop), &net, from, &asked).unwrap_err();
             assert_eq!(refused.code, "unauthorized");
@@ -124,68 +119,22 @@ fn a_device_that_has_not_got_the_key_says_that_another_has_to_be_on() {
 
 #[test]
 fn a_wait_ends_as_this_devices_notifier_keeps_the_key_another_brought() {
-    for waits in [Ask::Wait { version: 1 }, Ask::Comes { version: 1 }] {
-        let net = network();
-        let mut laptop = Closed::started(&net, net.key_of(net.me()));
-        let mut phone = Closed::started(&net, net.another_key(net.me()));
-        let mut answers = answers(&phone);
-        let ask = hears(&mut answers, &net, ENCRYPTION, &waits);
-        laptop.runs();
-        let kept = answers.host().stream::<StoreChanges>();
-        kept.send("another value".to_owned());
-        answers.run_until_parked();
-        assert_eq!(said(&answers, ask), None);
-
-        phone.runs();
-        kept.send("this account's secrets".to_owned());
-        answers.run_until_parked();
-        assert_eq!(said(&answers, ask), Some(Ok(Answer::Ready)));
-        let at_once = asks(&mut answers, &net, ENCRYPTION, &waits);
-        assert_eq!(at_once, Ok(Answer::Ready));
-    }
-}
-
-#[test]
-fn a_key_from_before_a_device_was_taken_off_comes_to_a_new_one() {
     let net = network();
-    let (mut laptop, phone) = two_devices(&net);
-    net.sign_with(&phone.key);
-    let tablet = net.another_key(net.me());
-    takes_off(&net, &laptop, &phone);
+    let mut laptop = Closed::started(&net, net.key_of(net.me()));
+    let mut phone = Closed::started(&net, net.another_key(net.me()));
+    let mut answers = answers(&phone);
+    let waits = Ask::Wait { version: 1 };
+    let ask = hears(&mut answers, &net, ENCRYPTION, &waits);
     laptop.runs();
-    assert_eq!(newest(&net).version, 2);
-    let mut tablet = Closed::started(&net, tablet);
-    let mut answers = answers(&tablet);
-    let first = Ask::Comes { version: 1 };
-    let ask = hears(&mut answers, &net, ENCRYPTION, &first);
+    let kept = answers.host().stream::<StoreChanges>();
+    kept.send("another value".to_owned());
+    answers.run_until_parked();
     assert_eq!(said(&answers, ask), None);
 
-    laptop.runs();
-    tablet.runs();
-    let kept = answers.host().stream::<StoreChanges>();
+    phone.runs();
     kept.send("this account's secrets".to_owned());
     answers.run_until_parked();
     assert_eq!(said(&answers, ask), Some(Ok(Answer::Ready)));
-}
-
-#[test]
-fn a_key_is_gone_once_the_account_goes_on_without_the_device_that_has_it() {
-    let net = network();
-    let _laptop = Closed::started(&net, net.key_of(net.me()));
-    let phone = Closed::started(&net, net.another_key(net.me()));
-    let mut answers = answers(&phone);
-    let first = Ask::Comes { version: 1 };
-    let ask = hears(&mut answers, &net, ENCRYPTION, &first);
-    assert_eq!(said(&answers, ask), None);
-
-    let mut page = phone.opens_the_page();
-    page.presses(PRESS);
-    page.presses(GOES_ON);
-    answers.run_until_parked();
-    assert_eq!(said(&answers, ask), Some(Ok(Answer::Gone)));
-    let its_own = Ask::Comes {
-        version: newest(&net).version,
-    };
-    let its_own = asks(&mut answers, &net, ENCRYPTION, &its_own);
-    assert_eq!(its_own, Ok(Answer::Ready));
+    let at_once = asks(&mut answers, &net, ENCRYPTION, &waits);
+    assert_eq!(at_once, Ok(Answer::Ready));
 }

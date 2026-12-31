@@ -57,7 +57,7 @@ pub(super) fn band(
     };
     let target = written(chat, pane, post);
     let edits = matches!(target, Target::Edit { .. });
-    if let Some(gate) = chat.write_gate_to(&target) {
+    if let Some(gate) = chat.write_gate() {
         let notice = parts::gate_strip(&gate, cx, theme, ladder);
         let notice =
             crate::ui::room::over_what_is_written(chat, &target, notice, cx, theme, ladder);

@@ -15,12 +15,6 @@ pub enum Awaits {
     ThisDevice,
     TheirDevice,
     TheirNetwork(Afar),
-    /// The key of the room with an agent, that its person's devices make: the first one, or the one
-    /// that follows `after`. `is_made` where chat had one made, which it does as the room opens.
-    Key {
-        after: Option<u32>,
-        is_made: bool,
-    },
 }
 
 impl Awaits {
@@ -41,8 +35,6 @@ pub enum Unsent {
         network: String,
         why: String,
     },
-    /// A room with an agent is one talk, without threads.
-    TakesNoThreads,
     /// The room was sealed and no read shows it yet.
     StillPending,
     /// This device could not enter its account, or not reach the other network.

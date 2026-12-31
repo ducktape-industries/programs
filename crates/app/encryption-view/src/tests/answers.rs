@@ -1,8 +1,5 @@
 //! What the code of encryption answers other programs' code on a device of the sitting account.
-use std::collections::BTreeSet;
-
-use encryption_client::Usable;
-use encryption_client::testing::{Device, KEEPER, Own, a_moved_key_is_heard_of, owns};
+use encryption_client::testing::{Device, KEEPER, Own, owns};
 use encryption_role::{Ask, NO_KEY, NOT_ALLOWED, Sealed, Until};
 use program::abi;
 use view::methods::{HostRandom, WaitDevice};
@@ -169,70 +166,6 @@ fn a_wait_for_a_version_from_before_ends_as_another_reader_brings_it() {
     Device::of(&net, jun).pays();
     answers.part.run_until_parked();
     assert_eq!(version(answers.part.answer(before)), 1);
-}
-
-fn comes(version: u32) -> Ask {
-    Ask::Comes {
-        kind: "box".to_owned(),
-        id: "3".to_owned(),
-        version,
-    }
-}
-
-fn is_coming(answered: Option<Result<Vec<u8>, Error>>) -> bool {
-    let answered = answered.expect("it is settled");
-    abi::decode(&answered.expect("and answered")).expect("with a yes or a no")
-}
-
-#[test]
-fn whether_an_earlier_key_comes_is_settled_as_it_does_or_as_the_account_goes_on_without_it() {
-    for goes_on_without in [false, true] {
-        let net = network();
-        makes(&net, "3", &[net.me()]);
-        Device::of(&net, net.me()).pays();
-        let mut answers = Answers::started(&net);
-        answers.device.has(1, false);
-        let asked = answers.part.ask(KEEPER, &comes(1));
-        answers.is_of(Some(net.me()));
-        assert_eq!(answers.part.answer(asked), None);
-        match goes_on_without {
-            true => answers.device.goes_on_without(1),
-            false => answers.device.has(1, true),
-        }
-        answers.part.host().answer_held::<WaitDevice>();
-        answers.part.run_until_parked();
-        assert_eq!(is_coming(answers.part.answer(asked)), !goes_on_without);
-    }
-}
-
-#[test]
-fn a_text_under_several_keys_of_the_account_is_gone_only_once_none_of_them_comes() {
-    let net = network();
-    let (me, mina) = (net.me(), net.person("Mina Park"));
-    owns(&net, Own::Makes(mina));
-    makes(&net, "3", &[me, mina]);
-    let laptop = Device::of(&net, me);
-    laptop.pays();
-    owns(&net, Own::Makes(me));
-    a_moved_key_is_heard_of(&net);
-    changes(&net, "3", &[], &[mina]);
-    laptop.pays();
-    let mut answers = Answers::started(&net);
-    answers.device.has(1, false);
-    answers.device.has(2, false);
-    let opens = Until::Opens { version: 1 };
-    let either = Usable::With(BTreeSet::from([1, 2]));
-    assert_eq!(answers.device.came(&the("3"), opens), Ok(either));
-    let asked = answers.part.ask(KEEPER, &comes(1));
-    answers.is_of(Some(me));
-    answers.device.goes_on_without(1);
-    answers.part.host().answer_held::<WaitDevice>();
-    answers.part.run_until_parked();
-    assert_eq!(answers.part.answer(asked), None);
-    answers.device.has(2, true);
-    answers.part.host().answer_held::<WaitDevice>();
-    answers.part.run_until_parked();
-    assert!(is_coming(answers.part.answer(asked)));
 }
 
 #[test]

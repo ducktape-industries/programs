@@ -93,13 +93,8 @@ pub trait Encryption {
         sealed: Sealed,
     ) -> impl Future<Output = Result<Vec<u8>, Error>>;
 
-    /// What [`Keys::comes`] answers of the thing's own key.
-    fn comes(&self, thing: Resource, version: u32) -> impl Future<Output = Result<bool, Error>>;
-
-    /// Whether the program `who` has the thing's texts without the person being asked each time. Refused
-    /// where that could not be read: the ask is, too, and no card asks the person instead.
-    fn lets(&self, _who: &str, _thing: &Resource) -> impl Future<Output = Result<bool, Error>> {
-        async { Ok(false) }
+    fn lets(&self, _who: &str, _thing: &Resource) -> bool {
+        false
     }
 
     fn called(&self, _thing: &Resource) -> impl Future<Output = Option<String>> {
@@ -116,8 +111,6 @@ pub enum Call {
     Encrypt { thing: Resource, plain: Vec<u8> } = 0,
     /// Answered with the text.
     Decrypt { thing: Resource, sealed: Sealed } = 1,
-    /// Answered as [`Ask::Comes`] is, and sent by `device.wait` too.
-    Comes { thing: Resource, version: u32 } = 2,
 }
 
 /// Whoever brings an ask to the code of the program at the role `encryption`, and its answer back.
@@ -168,12 +161,6 @@ impl<A: Asks> Keys<A> {
     pub async fn wait_to_open(&self, thing: &Resource, version: u32) -> Result<(), Error> {
         self.wait(thing, Until::Opens { version }).await?;
         Ok(())
-    }
-
-    /// Whether a text under this version opens on this device, once that is settled ([`Ask::Comes`]).
-    pub async fn comes(&self, named: &Resource, version: u32) -> Result<bool, Error> {
-        let Resource { kind, id, .. } = Named::of(named).thing;
-        self.answered(Ask::Comes { kind, id, version }).await
     }
 
     pub async fn bring(&self, thing: &Resource, name: &str, key: [u8; 32]) -> Result<(), Error> {
