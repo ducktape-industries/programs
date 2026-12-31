@@ -6,6 +6,7 @@ use view::methods::{
     ProgramDescribe, Value,
 };
 use view::testing::TestAppContext;
+use view::testing::laid::{Place, laid};
 
 use super::guarded::guarding;
 use super::passed_on::{NEEDS_CHIEF, PASS_ON};
@@ -195,6 +196,30 @@ fn a_long_list_of_short_ops_folds_without_dropping_any_group() {
     press(&mut cx, DECLINE);
     assert!(shows(&cx, DETAILS) && !shows(&cx, APPROVE));
     assert!(!shows(&cx, SIGNATURE) && !shows(&cx, "approval-review"));
+}
+
+fn stands(cx: &TestAppContext, key: &str) -> Place {
+    let laid = laid(cx.node("approval"), cx.styles(), 700.);
+    laid.place(key)
+        .unwrap_or_else(|| panic!("{key}: {:?}", cx.texts()))
+}
+
+#[test]
+fn details_stands_beside_the_answers_and_the_signature_without_moving_the_card() {
+    let mut cx = titled(&tidy(long_ops()), 3);
+    let card = stands(&cx, "approval");
+    let (details, approve) = (stands(&cx, DETAILS), stands(&cx, APPROVE));
+    assert!(
+        (details.top - approve.top).abs() < 1.,
+        "{details:?} {approve:?}"
+    );
+    assert!(details.left > approve.right, "{details:?} {approve:?}");
+    press(&mut cx, APPROVE);
+    let (after, signature) = (stands(&cx, DETAILS), stands(&cx, SIGNATURE));
+    assert!(signature.width() >= 256., "{signature:?}");
+    assert!(after.left >= signature.right, "{after:?} {signature:?}");
+    assert_eq!(after.top, details.top);
+    assert_eq!(stands(&cx, "approval").height(), card.height());
 }
 
 #[test]

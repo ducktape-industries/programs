@@ -14,7 +14,7 @@ const STEPS: usize = 12;
 const LINE_AT: f32 = 70.;
 const LIFT: f32 = 30.;
 const START: f32 = 16.;
-const NARROWEST_CARD: f32 = 256.;
+pub(crate) const NARROWEST_CARD: f32 = 256.;
 
 const LINE_MS: u32 = 300;
 const PEN_DOWN_MS: f32 = 260.;

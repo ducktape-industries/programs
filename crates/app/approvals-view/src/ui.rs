@@ -241,6 +241,15 @@ fn under_its_title(
                 .kind(design::Kind::Quiet)
                 .folds(card.unfolds_details)
                 .into_any_element();
+            // A signature has no width of its own: it takes what Details leaves of the row.
+            let answer = answer.map(|answer| match signed.is_some() && !ladder.touch {
+                true => div()
+                    .flex_1()
+                    .min_w(px(signature::NARROWEST_CARD))
+                    .child(answer)
+                    .into_any_element(),
+                false => answer,
+            });
             let row = answer.into_iter().chain([button]).collect();
             // Stretched, Details would centre itself in the room kept for the signature.
             let controls = verb_row(row, ladder)
