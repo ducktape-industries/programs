@@ -22,7 +22,9 @@ role's tags end at 127, and a program that fills one starts its own at 128. What
 may leave out, the role names in its `Interface::OPTIONAL` as features, each whole or not at all. A
 program without one says so in its `Program::LEAVES_OUT`, and has nothing at the tags of that feature.
 The role's crate is held too: it is named after its role with `-role` behind it, says `BY_ROLE`, and its
-features name only what the role asks, each request in one feature at most.
+features name only what the role asks, each request in one feature at most. A program in `access`, `halo`,
+`identity`, `ownership`, `programs` or `validators` implements the trait `followed` as well, since what
+computers keep is read through these roles.
 A role's `run` passes over the rules of a feature that the program leaves out. The suite of `halo` needs
 three of them for every rule, since it sets its network up by them: `joining`, `owners` and `permitting`.
 

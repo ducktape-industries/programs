@@ -29,7 +29,7 @@ impl Program for Ownership {
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Ownership: confirming_trait, deeds_trait));
+        Some(::program::implements!(Ownership: confirming_trait, deeds_trait, followed_trait));
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()

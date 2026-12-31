@@ -155,6 +155,10 @@ never an `Op`): it records each new key's owner and the policy its owner's defau
 delete only where the key's policy admits the actor. That comes after the run returns, so a program asks about a row it
 has just made in a later run of its own.
 
+Where the `access` program lists who reads a program, a policy says whom the list lets in, so what a computer is
+answered there is read through this role too. A program that fills it implements the trait `followed`, or no computer
+could keep such an answer.
+
 A program sends `Record` for keys of its own. Each item that is `of` somebody names the owner of a row the program
 writes with no claim (a plain `set`), since who writes those is not the owner's default to say, and says who else writes
 it: with `Owner` their `Only me`, with `Listed` or `Anyone` a policy of theirs that says so. A row recorded already

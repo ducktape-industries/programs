@@ -12,6 +12,8 @@ ownership-role = { path = "../../roles/ownership" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
+# who reads what is part of each answer that code on a computer follows
+followed-trait = { path = "../../traits/followed" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 # moves asks it for each page of an upgrade's walk

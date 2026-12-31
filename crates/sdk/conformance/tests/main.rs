@@ -2,6 +2,7 @@
 
 mod answers;
 mod crosspond_tags;
+mod followed;
 mod installed;
 mod kernel_entries;
 mod moved_from_abi;

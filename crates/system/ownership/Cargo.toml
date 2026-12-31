@@ -19,6 +19,8 @@ deeds-trait = { path = "../../traits/deeds" }
 design = { path = "../../sdk/design" }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
+# whom a policy lets in is part of each answer that code on a computer follows, where `access` lists who reads
+followed-trait = { path = "../../traits/followed" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 # moves asks it for each page of an upgrade's walk

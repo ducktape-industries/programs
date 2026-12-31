@@ -12,7 +12,8 @@ all: the SDK writes down each key and each range that a question reads while the
 
 What an answer is read from in another program comes with it, since that one is asked by `followed` too. Where that
 program doesn't implement it, or the answer rests on something that no row says (which node answers, a blob that isn't
-there, a whole program's rows), `from` says so in words and the question can't be followed.
+there, a whole program's rows), `from` says so in words and the question can't be followed. A program that fills a role
+which answers pass through can't leave it out for that reason (`docs/roles.md`, "Rows read as they are stored").
 
 An answer that changes by the clock alone moves no row. Have it say until when it holds. One that turns at a height
 known ahead, as a booked change of code does, is written by its program in that very block, so that a row moves with it.

@@ -14,6 +14,9 @@ pub struct Access;
 
 impl Program for Access {
     const NAME: &'static str = PROGRAM;
+    const ASKS: ::program::implements::Traits = ::program::asks!();
+    const IMPLEMENTS: Option<::program::implements::Implements> =
+        Some(::program::implements!(Access: followed_trait));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

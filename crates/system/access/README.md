@@ -58,7 +58,9 @@ and `Move`, `Writers`, `Readable` and `JudgeOwn`. The rest is this program's own
 halves of `SetList` as callers built before it send them.
 
 A program that fills the role answers all of it. Every node asks `Readable` before it answers a read, and answers none
-where it hears nothing, so one that keeps no list of readers says that everyone reads everything.
+where it hears nothing, so one that keeps no list of readers says that everyone reads everything. What a key may read
+is also part of what `programs` answers to it, and code on a computer keeps such answers by the rows they were read
+from. So a program in this role implements the trait `followed`: without it no computer on the network can keep any.
 
 Before every op it executes, the kernel asks the target program what the op needs (`Program::access`: a
 `Need::write(key)` or `Need::delete(key)` per key) and, with any need, asks this program

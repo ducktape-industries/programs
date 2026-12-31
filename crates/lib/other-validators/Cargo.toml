@@ -11,6 +11,7 @@ approvals-trait = { path = "../../traits/approvals" }
 awaits-role = { path = "../../roles/awaits" }
 borsh = { workspace = true }
 ducklink = { workspace = true }
+followed-trait = { path = "../../traits/followed" }
 identity-role = { path = "../../roles/identity" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }

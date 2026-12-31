@@ -17,6 +17,9 @@ pub struct Deeds;
 impl Program for Deeds {
     const NAME: &'static str = "deeds";
     const FILLS: &'static [&'static str] = &[abi::role::OWNERSHIP];
+    const ASKS: program::implements::Traits = program::asks!();
+    const IMPLEMENTS: Option<program::implements::Implements> =
+        Some(program::implements!(Deeds: followed_trait));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

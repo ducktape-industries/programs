@@ -9,6 +9,7 @@ publish = false
 abi = { workspace = true }
 awaits-role = { path = "../../roles/awaits" }
 borsh = { workspace = true }
+followed-trait = { path = "../../traits/followed" }
 identity-role = { path = "../../roles/identity" }
 program = { path = "../../sdk/program" }
 programs-role = { path = "../../roles/programs" }

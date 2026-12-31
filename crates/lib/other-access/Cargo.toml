@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 abi = { workspace = true }
 access-role = { path = "../../roles/access" }
+followed-trait = { path = "../../traits/followed" }
 identity-role = { path = "../../roles/identity" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }

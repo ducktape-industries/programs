@@ -31,6 +31,9 @@ fn node(ctx: &QueryCtx) -> Result<Vec<u8>, Error> {
 impl Program for Council {
     const NAME: &'static str = "council";
     const FILLS: &'static [&'static str] = &[abi::role::VALIDATORS];
+    const ASKS: program::implements::Traits = program::asks!();
+    const IMPLEMENTS: Option<program::implements::Implements> =
+        Some(program::implements!(Council: followed_trait));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

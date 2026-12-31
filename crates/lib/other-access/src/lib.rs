@@ -16,6 +16,9 @@ pub struct Gate;
 impl Program for Gate {
     const NAME: &'static str = "gate";
     const FILLS: &'static [&'static str] = &[abi::role::ACCESS];
+    const ASKS: program::implements::Traits = program::asks!();
+    const IMPLEMENTS: Option<program::implements::Implements> =
+        Some(program::implements!(Gate: followed_trait));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

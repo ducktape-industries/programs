@@ -1,17 +1,30 @@
 //! Whether a program answers what a role is asked (`crates/roles`): each op and query of the role at its
 //! own tag, read as it is written, and each query answered by the reply the role says. A feature of the
 //! role is there whole, or the program says that it leaves it out. What answers a role calls it not: an
-//! update would then wait for what it brings itself.
+//! update would then wait for what it brings itself. Where computers keep what is read through the role, the
+//! program says its rows (`crates/traits/followed`).
 use std::collections::{BTreeMap, BTreeSet};
 
+use abi::role;
 use borsh::BorshSchema;
 use borsh::schema::{BorshSchemaContainer, Definition};
 use program::answers::{Routes, read, routes};
 use program::schema::{Callee, diff, roots};
-use program::{Feature, Interface, LeftOut, Program, features};
+use program::{Feature, Interface, LeftOut, Program, features, followed};
 
 /// The last tag a role asks or answers at: a program's own ops, queries and replies come after it.
 const LAST: i64 = 127;
+
+/// The roles whose answers code on a computer keeps, or that such an answer is read through. What fills one says
+/// of each answer which rows it was read from, or no computer can keep any answer that passes through it.
+const KEPT_ON_COMPUTERS: [&str; 6] = [
+    role::ACCESS,
+    role::HALO,
+    role::IDENTITY,
+    role::OWNERSHIP,
+    role::PROGRAMS,
+    role::VALIDATORS,
+];
 
 /// Holds the program `P` to the role `R`: `answers::<notifications_role::Contract, Notices>()`.
 #[track_caller]
@@ -73,6 +86,18 @@ where
         told.push(format!(
             "{}: the program links this crate for what it answers and says that it calls it: name the role in the ROLE of its own contract, or in FILLS",
             R::NAME
+        ));
+    }
+    let says_its_rows = P::IMPLEMENTS.is_some_and(|implements| {
+        let mut traits = implements.traits.iter();
+        traits.any(|(name, _)| *name == followed::NAME)
+    });
+    let is_kept = R::ROLE.is_some_and(|role| KEPT_ON_COMPUTERS.contains(&role));
+    if is_kept && !says_its_rows {
+        told.push(format!(
+            "{}: computers keep answers read through this role, so what fills it implements the trait {}",
+            R::NAME,
+            followed::NAME
         ));
     }
     let left_out = P::LEAVES_OUT.iter();

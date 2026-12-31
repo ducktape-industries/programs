@@ -19,6 +19,9 @@ pub struct Register;
 impl Program for Register {
     const NAME: &'static str = "register";
     const FILLS: &'static [&'static str] = &[abi::role::PROGRAMS];
+    const ASKS: program::implements::Traits = program::asks!();
+    const IMPLEMENTS: Option<program::implements::Implements> =
+        Some(program::implements!(Register: followed_trait));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

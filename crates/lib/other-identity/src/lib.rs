@@ -19,6 +19,9 @@ pub struct Roll;
 impl Program for Roll {
     const NAME: &'static str = "roll";
     const FILLS: &'static [&'static str] = &[abi::role::IDENTITY];
+    const ASKS: program::implements::Traits = program::asks!();
+    const IMPLEMENTS: Option<program::implements::Implements> =
+        Some(program::implements!(Roll: followed_trait));
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

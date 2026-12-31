@@ -881,6 +881,14 @@ change by a question it follows (`crates/traits/followed/README.md`), whatever
 rows the answer lies in, so a program that fills a role keeps what it knows in
 rows of its own.
 
+Such an answer is read through more than the program that is asked: the roster
+leaves out what the access role keeps from the key that asks, which goes by
+identity and ownership. So whatever fills `access`, `halo`, `identity`,
+`ownership`, `programs` or `validators` implements the trait `followed`. One
+that doesn't leaves every computer of its network without the answers read
+through it, and what runs there breaks off as it starts. `conformance::answers`
+holds each program in one of these roles to it.
+
 What a computer has to know before any program's code runs on it can't come of a
 question that code asks. So these rows are read as they are stored, and they are part of
 the role, like its queries: a program that fills the role keeps them at these keys in
