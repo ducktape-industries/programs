@@ -242,10 +242,7 @@ fn a_proposed_time_waits_on_whoever_asked_others_and_moves_the_meeting_at_their_
     });
     assert_eq!(event, 1);
     let path = proposed(&["2027-02-04T0900", "Asia", "Taipei"]);
-    assert_eq!(
-        world.called(&path),
-        "Tasting → Thu 4 Feb, 09:00–10:30 (Asia/Taipei)"
-    );
+    assert_eq!(world.called(&path), "Tasting → Thu 4 Feb");
     let on = On::Accounts(vec![world.mina]);
     assert_eq!(world.stage(&path), Stage::Waiting { on });
     assert!(world.offered(&path, world.jun).is_empty());
@@ -259,6 +256,40 @@ fn a_proposed_time_waits_on_whoever_asked_others_and_moves_the_meeting_at_their_
     );
     assert!(world.stage(&path).is_over());
     assert!(world.offered(&path, world.mina).is_empty());
+}
+
+#[test]
+fn a_proposal_is_called_by_the_hour_too_where_the_day_stays_on_its_own_clock() {
+    let world = world();
+    world.makes(Make {
+        people: vec![world.mina, world.jun],
+        ..meeting("Tasting", "2027-02-03 01:00", "2027-02-03 02:30")
+    });
+    let called = |tail: &[&str]| world.called(&proposed(tail));
+    assert_eq!(
+        called(&["2027-02-03T1700", "Asia", "Seoul"]),
+        "Tasting → Wed 3 Feb, 17:00 (Asia/Seoul)"
+    );
+    assert_eq!(
+        called(&["2027-02-02T1800", "Europe", "London"]),
+        "Tasting → Tue 2 Feb, 18:00 (Europe/London)"
+    );
+    assert_eq!(
+        called(&["2027-02-03T1700", "Europe", "London"]),
+        "Tasting → Wed 3 Feb"
+    );
+}
+
+#[test]
+fn a_proposal_for_one_time_of_many_is_called_by_the_day_it_leaves_and_the_day_it_goes_to() {
+    let world = world();
+    world.makes(Make {
+        repeats: Some("FREQ=WEEKLY"),
+        people: vec![world.mina, world.jun],
+        ..meeting("Weekly", "2027-02-04 15:00", "2027-02-04 16:00")
+    });
+    let path = proposed(&["2027-02-05T1500", "Asia", "Seoul"]);
+    assert_eq!(world.called(&path), "Weekly · Thu 4 Feb → Fri 5 Feb");
 }
 
 #[test]
@@ -296,7 +327,7 @@ fn whole_days_are_proposed_by_their_first_day() {
         ..meeting("Fair", "2027-02-03", "2027-02-05")
     });
     let path = proposed(&["2027-02-10"]);
-    assert_eq!(world.called(&path), "Fair → Wed 10 Feb – Fri 12 Feb");
+    assert_eq!(world.called(&path), "Fair → Wed 10 Feb");
     world.does(MINA, world.offered(&path, world.mina)[0].clone());
     let shown = world.whole(event, None).shown;
     assert_eq!(

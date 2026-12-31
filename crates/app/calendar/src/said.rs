@@ -35,6 +35,18 @@ pub(crate) fn called(event: &Timed, one: Option<&Occasion>) -> String {
     }
 }
 
+/// Where a time is proposed to go: to which day, and to which hour where it stays on its day. How long it
+/// takes there is for whoever knows the reader's clock.
+pub(crate) fn goes(one: &Occasion, goes: &Occasion) -> String {
+    let zone = goes.zone.as_deref().map(Zone::named);
+    match (goes.span.starts, zone) {
+        (Clock::At(at), Some(Ok(zone))) if zone.clock(one.span.from).date() == at.date() => {
+            format!("{}, {} ({})", date(at.date()), clock(at), zone.name())
+        }
+        _ => day_of(goes),
+    }
+}
+
 fn between(starts: Clock, ends: Clock) -> String {
     match (starts, ends) {
         (Clock::At(starts), Clock::At(ends)) if starts == ends => {

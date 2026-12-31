@@ -202,7 +202,7 @@ pub enum Query {
     #[tool_query(description = "The lists with dates that other programs keep, by their addresses, and which of them stand on everyone's calendar (show), the first 200 of each program.", example = crate::examples::lists)]
     Lists { page: PageRequest } = 7,
     #[ask(Reply::LinkPreviews(Labels))]
-    #[tool_query(description = "What a link into calendar is called: an event by its title, a time of it with when it is, a proposed time with where it would go, a day by its date.", example = crate::examples::link_previews)]
+    #[tool_query(description = "What a link into calendar is called: an event by its title, a time of it with when it is, a proposed time with the day it would go to, and the hour where the day stays, a day by its date.", example = crate::examples::link_previews)]
     LinkPreviews(store::labels::LinkPreviews) = 8,
     #[ask(Reply::LinkActions(Vec<LinkAction>))]
     #[tool_query(description = "What reader may answer from a link to an event or a time of it: Yes, Maybe and No, for one who is in it and hasn't answered. From a link that proposes another time, .../to/2027-02-04T1500/Asia/Seoul: Move it, for whoever asked others to it.", example = crate::examples::link_actions)]

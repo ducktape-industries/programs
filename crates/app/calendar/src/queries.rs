@@ -110,7 +110,7 @@ fn preview(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
     Ok(led.map(|led| {
         let name = said::called(&led.event, Some(&led.one).filter(|_| led.is_to_a_time));
         match &led.goes {
-            Some(goes) => format!("{name} → {}", said::when(goes)),
+            Some(goes) => format!("{name} → {}", said::goes(&led.one, goes)),
             None => name,
         }
     }))
