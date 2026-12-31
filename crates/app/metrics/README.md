@@ -219,7 +219,8 @@ For every program, by the names in its code:
 | `rows-added`, `rows-written`, `rows-deleted` | each table | rows that were not there before, all that were written, and those taken out |
 | `block-time`, `state-time` | each program | its time in blocks, and the part of it spent on its rows |
 | `stored`, `rows` | each program | the bytes its rows take, and how many there are |
-| `queries`, `queries-cut-off`, `query-time` | each program | queries answered, those that used up all they may, and how long one takes |
+| `queries`, `queries-cut-off` | each program | queries answered, whoever asked, and those that used up all they may |
+| `query-time` | each program | how long one takes that a person or a computer asked. What a program asks, for an agent or for work of its own, is left out, since no screen waits for it and it may take a second by design: `query-work` has what it costs |
 | `queries-by-name`, `query-work` | each query | how many were answered, whoever asked, and how much work one takes: in fuel, which a busy computer doesn't change as it does the time |
 | `memory` | each program | the most one run held |
 | `placed-runs`, `placed-runs-refused` | each program | runs of its own code on member computers, and those that ended refused |

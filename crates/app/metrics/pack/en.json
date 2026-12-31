@@ -72,7 +72,7 @@
     "queries_cut_off_means": "Queries that used up all the work one may take, and got no answer.",
     "queries_means": "How many queries of people, agents and computers a program answered.",
     "query_time": "Time for one question",
-    "query_time_means": "How long a program takes to answer one query.",
+    "query_time_means": "How long a program takes to answer one query of a person or a computer. Those a program asks, for an agent too, are left out, since no screen waits for them.",
     "query_work": "Work for one question",
     "query_work_means": "How much work one answer to each query takes, counted in steps, so a busy computer doesn't change it.",
     "round_trip": "Round trip to the network",

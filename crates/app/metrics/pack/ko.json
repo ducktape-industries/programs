@@ -288,8 +288,8 @@
     "조회당 소요 시간"
   ],
   "query_time_means": [
-    "How long a program takes to answer one query.",
-    "프로그램이 조회 한 건에 응답하는 데 걸리는 시간입니다."
+    "How long a program takes to answer one query of a person or a computer. Those a program asks, for an agent too, are left out, since no screen waits for them.",
+    "사람이나 컴퓨터가 요청한 조회 한 건에 프로그램이 응답하는 데 걸리는 시간입니다. 프로그램이 보낸 조회는 에이전트를 대신한 것이라도 뺍니다. 그 답을 기다리는 화면이 없기 때문입니다."
   ],
   "query_work": [
     "Work for one question",

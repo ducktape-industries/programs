@@ -135,6 +135,33 @@ fn a_query_is_told_of_by_its_name_whoever_asked_it() {
 }
 
 #[test]
+fn how_long_a_query_takes_leaves_out_what_programs_ask() {
+    let mut health = health();
+    let asked = |by: &str, queries: u64, us: u64, bucket: u16| {
+        json!({
+            "by": by, "program": "acme/orders", "name": "orders", "queries": queries,
+            "ran_out": 0, "us": us, "fuel": us, "spread": [[bucket, queries]],
+        })
+    };
+    let of_a_program = asked("program", 40, 36_000_000, 157);
+    health["queries"] = json!([asked("account", 4, 80, 34), of_a_program]);
+    let Tallied { counts, spreads } = tallied(&health).unwrap();
+    let of = |part, of| total(&counts.told, part, of);
+    assert_eq!(of(None, Counted::QueryTime), Some((80, Some(4))));
+    assert_eq!(spread(&spreads, Counted::QueryTime, None), [(34, 4)]);
+    assert_eq!(of(None, Counted::Queries), Some((44, None)));
+    assert_eq!(
+        of(Some("orders"), Counted::QueryWork),
+        Some((36_000_080, Some(44))),
+        "what it costs the computer is told, whoever asked"
+    );
+    health["queries"] = json!([of_a_program]);
+    let Tallied { counts, spreads } = tallied(&health).unwrap();
+    assert_eq!(total(&counts.told, None, Counted::QueryTime), None);
+    assert_eq!(spread(&spreads, Counted::QueryTime, None), []);
+}
+
+#[test]
 fn what_a_node_does_not_count_is_not_told() {
     let told = read(&health());
     let nothing = [

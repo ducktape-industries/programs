@@ -113,6 +113,9 @@ struct Table {
 
 #[derive(Deserialize)]
 struct Answered {
+    /// The kind of who asked.
+    #[serde(default)]
+    by: String,
     program: Option<String>,
     #[serde(default)]
     name: Option<String>,
@@ -123,6 +126,15 @@ struct Answered {
     fuel: Option<u64>,
     #[serde(default)]
     spread: Vec<(u16, u64)>,
+}
+
+impl Answered {
+    /// What a program asks apart from the blocks, for an agent or for a long piece of work of its own, keeps no
+    /// screen from being drawn, and each may take a second by design. Among the others it would hide how
+    /// long people wait.
+    fn is_a_programs(&self) -> bool {
+        self.by == "program"
+    }
 }
 
 #[derive(Deserialize)]
@@ -296,20 +308,25 @@ fn kept(stored: Stored) -> Told {
     of(stored.program, None, counts)
 }
 
-/// How much a program took to answer queries, of all kinds or of one, whoever asked them.
+/// How much a program took to answer queries, of all kinds or of one, whoever asked them, and how long those
+/// took that no program asked.
 #[derive(Default)]
 struct Took {
     queries: u64,
     ran_out: u64,
-    us: u64,
     fuel: Option<u64>,
+    timed: u64,
+    us: u64,
 }
 
 impl Took {
     fn and(&mut self, more: &Answered) {
         self.queries += more.queries;
         self.ran_out += more.ran_out;
-        self.us += more.us;
+        if !more.is_a_programs() {
+            self.timed += more.queries;
+            self.us += more.us;
+        }
         self.fuel = match more.fuel {
             Some(fuel) => Some(self.fuel.unwrap_or_default() + fuel),
             None => self.fuel,
@@ -317,11 +334,14 @@ impl Took {
     }
 
     fn of_all_kinds(&self) -> Vec<Count> {
-        vec![
+        let mut counts = vec![
             count(Counted::Queries, self.queries),
             count(Counted::QueriesCut, self.ran_out),
-            mean(Counted::QueryTime, self.us, self.queries),
-        ]
+        ];
+        if self.timed > 0 {
+            counts.push(mean(Counted::QueryTime, self.us, self.timed));
+        }
+        counts
     }
 
     fn of_one_kind(&self) -> Vec<Count> {
@@ -336,7 +356,7 @@ impl Took {
 
 fn answering(answered: &[Answered]) -> Vec<Spreads> {
     let mut programs: BTreeMap<&String, Buckets> = BTreeMap::new();
-    for kind in answered {
+    for kind in answered.iter().filter(|kind| !kind.is_a_programs()) {
         let Some(program) = &kind.program else {
             continue;
         };

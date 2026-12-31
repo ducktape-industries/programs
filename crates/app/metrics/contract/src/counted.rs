@@ -85,7 +85,7 @@ counted! {
     17 RowsDeleted "rows-deleted" Count Growing Node AnyOnes "Each table of a program: rows taken out."
     18 Queries "queries" Count Growing Node Everyones "Queries a program answered to people, agents and computers."
     19 QueriesCut "queries-cut-off" Count Growing Node Everyones "Queries of a program that used up all they may."
-    20 QueryTime "query-time" Microseconds Spread Node Everyones "How long a program takes to answer one."
+    20 QueryTime "query-time" Microseconds Spread Node Everyones "How long a program takes to answer one that no program asked."
     21 Memory "memory" Bytes Standing Node AnyOnes "The most memory one run of a program held since the node that tells it started."
     22 PlacedRuns "placed-runs" Count Growing Halo Everyones "Runs of a program's own code on the member computers it is placed on."
     23 PlacedRefused "placed-runs-refused" Count Growing Halo Everyones "Of those runs, the ones that ended refused."
