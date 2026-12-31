@@ -2,6 +2,7 @@
 //! not fill the screen already, and it holds the way to the details. Under the title it says the task's NOW,
 //! which nothing else of the opened task says.
 use view::prelude::Role;
+use view::testing::laid::laid_within;
 
 use super::*;
 
@@ -85,6 +86,7 @@ fn what_the_task_says_now_is_pressed_as_the_markdown_it_is_written_in() {
                 query => answer(query, false),
             });
         route(&mut cx, "1111");
+        press(&mut cx, "task-summary");
         lacks(&cx, &["**Merged**", CHANGE]);
         cx.simulate_rich_click("task-now-words-0", 0);
         cx.run_until_parked();
@@ -109,4 +111,103 @@ fn on_a_phone_which_the_task_fills_already_the_title_takes_no_press() {
     assert!(holds(cx.node("task-page-title"), "task-details-open"));
     assert_eq!(cx.interactivity("task-title").role, Some(Role::Heading));
     assert!(cx.find("task-page-open").is_none());
+}
+
+#[test]
+fn a_long_head_opens_in_place_and_stays_open_through_a_new_now_and_details() {
+    let title = "One short link opens a network, for members, new phones and newcomers";
+    let now = "The server that finds networks gets its new file today at 10:40. Until then I try \
+               its two new jobs, remembering networks and letting a new phone in, with the \
+               settings they will really run with. After that the short links work.";
+    let open = |cx: &TestAppContext| cx.interactivity("task-summary").aria.expanded;
+    for (size, touch) in [(PHONE, true), ((390., 340.), true), ((500., 280.), false)] {
+        let mut cx = alone(size, touch);
+        route(&mut cx, "1188");
+        cx.host()
+            .handle::<Asked<::task::Task>>(move |query| match query {
+                Query::Task { task: 1111 } => {
+                    let task = row(1111, title, Status::Active, now, 90 * DAY);
+                    Ok(Reply::Task(Some(task)))
+                }
+                query => answer(query, false),
+            });
+        route(&mut cx, "1111");
+        let seat = talk_seat(&cx, false);
+        assert_eq!(open(&cx), Some(false));
+        for words in [title, now, "tech", "committing code"] {
+            assert!(cx.cut().iter().any(|text| text == words), "{words}");
+        }
+        press(&mut cx, "task-summary");
+        assert_eq!(open(&cx), Some(true));
+        assert_eq!(talk_seat(&cx, false), seat);
+        has(&cx, &[title, now]);
+        assert!(!cx.cut().iter().any(|text| text == title || text == now));
+        cx.host()
+            .handle::<Asked<::task::Task>>(|query| answer(query, false));
+        parts::a_block_moved_it(&mut cx);
+        has(&cx, &[SAID_NOW]);
+        lacks(&cx, &[now]);
+        details(&mut cx);
+        assert_eq!(talk_seat(&cx, true), seat);
+        press(&mut cx, "task-details-back");
+        assert_eq!(open(&cx), Some(true));
+        press(&mut cx, "task-summary");
+        assert_eq!(open(&cx), Some(false));
+        assert_eq!(talk_seat(&cx, false), seat);
+        press(&mut cx, "task-summary");
+        route(&mut cx, "1188");
+        assert_eq!(open(&cx), Some(false));
+        assert!(cx.find("task-now").is_none());
+    }
+}
+
+#[test]
+fn unfolding_a_page_of_text_scrolls_that_text_and_leaves_the_field_in_the_window() {
+    let mut cx = alone(PHONE, true);
+    route(&mut cx, "1188");
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| match query {
+            Query::Task { task: 1111 } => {
+                let now = "A new phone can join with one short link.\n\n".repeat(80);
+                let task = row(1111, TITLE, Status::Active, &now, 90 * DAY);
+                Ok(Reply::Task(Some(task)))
+            }
+            query => answer(query, false),
+        });
+    route(&mut cx, "1111");
+    press(&mut cx, "task-summary");
+    for size in [PHONE, (390., 340.), (390., 160.)] {
+        cx.simulate_resize(size.0, size.1);
+        cx.run_until_parked();
+        let laid = laid_within(cx.node("task-page"), cx.styles(), size);
+        let place = |id| laid.place(id).unwrap();
+        let body = place("task-summary-body");
+        let talk = place("task-talk-frame");
+        assert!(place("task-summary").bottom <= body.top);
+        assert!(place("task-now").height() > body.height(), "{body:?}");
+        assert!(body.height() > 0.);
+        assert!(body.bottom <= talk.top);
+        assert!(talk.height() >= size.1 * 0.5, "{talk:?}");
+        if size.1 >= 340. {
+            assert!(talk.bottom <= size.1, "{talk:?}");
+        }
+    }
+}
+
+#[test]
+fn the_touch_title_and_details_follow_the_list_in_and_out_of_the_window() {
+    let mut cx = alone(PHONE, true);
+    for header in ["task-head", "task-summary-body"] {
+        cx.simulate_resize(1600., 900.);
+        cx.run_until_parked();
+        assert!(cx.find("tasks-list").is_some());
+        assert!(holds(cx.node(header), "task-details-open"));
+        assert!(holds(cx.node(header), "task-page-open"));
+        cx.simulate_resize(PHONE.0, PHONE.1);
+        cx.run_until_parked();
+        assert!(holds(cx.node("task-page-title"), "task-details-open"));
+        assert!(!holds(cx.node(header), "task-details-open"));
+        assert!(cx.find("task-page-open").is_none());
+        press(&mut cx, "task-summary");
+    }
 }

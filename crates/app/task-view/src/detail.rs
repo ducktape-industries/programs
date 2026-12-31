@@ -8,7 +8,9 @@ use view::{Div, FontWeight, Stateful};
 use crate::measures::OpenedLook;
 use crate::panes::{Details, Panes};
 use crate::ui::READING;
-use crate::{Head, Tasks, facts, flow, turns, went};
+use crate::{Head, Tasks, Word, facts, flow, steer, turns, went, words};
+
+const SUMMARY: &str = "task-summary";
 
 const FLOW_KEEPS: f32 = 0.5;
 const FLOW_KEEPS_IN_LARGE_LETTERS: f32 = 0.75;
@@ -46,11 +48,16 @@ fn title(
         .min_w_0()
         .text_type(look.sizes.title)
         .font_weight(FontWeight::SEMIBOLD);
+    let folded = !view.open.unfolded.contains(SUMMARY);
+    let text = match folded {
+        true => div().truncate().child(says.replace(['\r', '\n'], " ")),
+        false => div().child(says.to_owned()),
+    };
     if is_a_phones {
-        return title.child(says.to_owned());
+        return title.child(text);
     }
     let apart = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.open_apart(cx));
-    let said = div().id("task-page-open").child(says.to_owned());
+    let said = div().id("task-page-open").min_w_0().child(text);
     let said = design::pressed_row(said, &look.ladder)
         .when_some(view.link_of(id), |said, address| said.resource(address))
         .role(Role::Button)
@@ -91,6 +98,15 @@ fn now(view: &Tasks, task: &Head, look: &OpenedLook, cx: &App) -> Option<Statefu
     if task.now.trim().is_empty() {
         return None;
     }
+    if !view.open.unfolded.contains(SUMMARY) {
+        let preview = words::on_one_line(view.faces(), &task.now);
+        let line = div()
+            .id("task-now")
+            .text_type(look.sizes.said)
+            .truncate()
+            .child(preview);
+        return Some(line);
+    }
     let since = view.open.said_now();
     let since = since.map(|line| went::set_at(line, look, cx));
     Some(
@@ -120,23 +136,108 @@ fn titled(
     }
 }
 
-fn head(
+fn toggle(open: bool, more: usize, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {
+    let ladder = &look.ladder;
+    let toggle = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| {
+        view.toggle_card(SUMMARY, cx);
+    });
+    let count = (more > 0).then(|| format!("+{more}"));
+    let mark = div()
+        .id(SUMMARY)
+        .flex_none()
+        .min_h(ladder.hit)
+        .min_w(ladder.hit)
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(space::XS)
+        .text_type(look.sizes.line)
+        .text_color(look.theme.muted)
+        .children(count)
+        .child(design::fold_mark(open, ladder.icon_row));
+    design::pressed(mark, ladder)
+        .role(Role::Button)
+        .aria_label(say!(the_task))
+        .aria_expanded(open)
+        .focusable()
+        .on_click(toggle)
+}
+
+fn says(
     view: &Tasks,
     task: &Head,
     is_a_phones: bool,
     look: &OpenedLook,
     cx: &mut Context<Tasks>,
-) -> Stateful<Div> {
+) -> Div {
     let named = (task.id, task.title.as_str());
-    let says = div()
+    div()
+        .min_w_0()
         .flex()
         .flex_col()
         .gap(space::XS)
         .child(titled(view, named, is_a_phones, look, cx))
-        .children(now(view, task, look, cx));
-    framed(is_a_phones, look)
-        .child(says)
-        .child(turns::section(look, cx))
+        .children(now(view, task, look, cx))
+}
+
+fn refusal(view: &Tasks, task: &Head, look: &OpenedLook, cx: &App) -> Option<Stateful<Div>> {
+    let over = matches!(task.status, Word::Done | Word::Cancelled);
+    let here = over && view.details_stand(cx) == Details::Folded;
+    steer::refused(view, task.id, look).filter(|_| here)
+}
+
+fn phone_row(view: &Tasks, look: &OpenedLook, cx: &App) -> bool {
+    look.ladder.touch && !view.draws_the_list(cx)
+}
+
+fn head(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {
+    let is_a_phones = phone_row(view, look, cx);
+    let Some(task) = view.open.head() else {
+        return head_to_come(view, is_a_phones, look, cx);
+    };
+    let turns = turns::Turns::of(view, task);
+    let lead = turns.leading(view, task, look, cx);
+    let row = div().flex().items_start().gap(space::XS);
+    let head = framed(is_a_phones, look).flex_none();
+    if view.open.unfolded.contains(SUMMARY) {
+        let row = row
+            .child(lead.flex_1().min_w_0())
+            .child(toggle(true, 0, look, cx));
+        return head.child(row);
+    }
+    let row = row
+        .child(says(view, task, is_a_phones, look, cx).flex_1())
+        .child(toggle(false, turns.more(), look, cx));
+    let refused = refusal(view, task, look, cx).map(|line| line.truncate());
+    head.child(row).child(lead).children(refused)
+}
+
+fn body(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {
+    let is_a_phones = phone_row(view, look, cx);
+    let rest = view.open.head().map(|task| {
+        let turns = turns::Turns::of(view, task);
+        div()
+            .flex()
+            .flex_col()
+            .gap(space::LG)
+            .px(look.sizes.side)
+            .py(space::SM)
+            .children(refusal(view, task, look, cx))
+            .child(says(view, task, is_a_phones, look, cx))
+            .child(turns.remaining(view, task, look, cx))
+    });
+    let body = div()
+        .id("task-summary-body")
+        .border_b_1()
+        .border_color(look.theme.border)
+        .children(rest);
+    match look.ladder.narrow {
+        true => body.flex_none(),
+        false => body
+            .flex_initial()
+            .min_h(look.ladder.hit)
+            .overflow_y_scroll(),
+    }
 }
 
 fn head_to_come(
@@ -161,45 +262,43 @@ fn framed(is_a_phones: bool, look: &OpenedLook) -> Stateful<Div> {
         .id("task-head")
         .flex()
         .flex_col()
-        .gap(space::LG)
+        .gap(space::SM)
         .px(look.sizes.side)
         .pt(if is_a_phones { space::XXS } else { space::MD })
-        .pb(space::MD)
+        .pb(space::SM)
         .border_b_1()
         .border_color(look.theme.border)
 }
 
-fn column(
-    view: &Tasks,
-    task: Option<&Head>,
-    is_a_phones: bool,
-    look: &OpenedLook,
-    cx: &mut Context<Tasks>,
-) -> AnyElement {
-    let head = match task {
-        Some(task) => head(view, task, is_a_phones, look, cx),
-        None => head_to_come(view, is_a_phones, look, cx),
-    };
+fn column(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> AnyElement {
+    let drawing = *look;
+    let head = cx.part("task-summary-part", move |view, _, cx| {
+        head(view, &drawing, cx)
+    });
+    let open = view.open.head().is_some() && view.open.unfolded.contains(SUMMARY);
+    let body = open.then(|| {
+        cx.part("task-summary-rest", move |view, _, cx| {
+            body(view, &drawing, cx)
+        })
+    });
     let keeps = match look.ladder.narrow {
         true => FLOW_KEEPS_IN_LARGE_LETTERS,
         false => FLOW_KEEPS,
     };
     let flow = flow::frame(view, keeps, look, cx);
-    let column = div().flex_1().min_h_0().flex().flex_col();
-    match look.ladder.narrow {
-        true => column
-            .id("task-whole")
-            .role(Role::Group)
-            .aria_label(say!(the_task))
-            .overflow_y_scroll()
-            .child(head.flex_none())
-            .child(flow)
-            .into_any_element(),
-        false => column
-            .child(head.flex_initial().min_h_0().overflow_y_scroll())
-            .child(flow)
-            .into_any_element(),
-    }
+    div()
+        .id("task-whole")
+        .role(Role::Group)
+        .aria_label(say!(the_task))
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .overflow_y_scroll()
+        .child(head)
+        .children(body)
+        .child(flow)
+        .into_any_element()
 }
 
 fn details_beside(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
@@ -240,12 +339,7 @@ pub(crate) fn details_in_place(
     .into_any_element()
 }
 
-fn on_a_phone(
-    view: &Tasks,
-    task: Option<&Head>,
-    look: &OpenedLook,
-    cx: &mut Context<Tasks>,
-) -> AnyElement {
+fn on_a_phone(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> AnyElement {
     let OpenedLook { ladder, theme, .. } = look;
     let back = cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
         view.step_back(window, cx);
@@ -273,13 +367,12 @@ fn on_a_phone(
         .flex_col()
         .bg(theme.background)
         .child(row)
-        .child(column(view, task, true, look, cx))
+        .child(column(view, look, cx))
         .into_any_element()
 }
 
 fn in_a_window(
     view: &Tasks,
-    task: Option<&Head>,
     beside: bool,
     details: Details,
     look: &OpenedLook,
@@ -302,7 +395,7 @@ fn in_a_window(
         .h_full()
         .flex()
         .flex_col()
-        .child(column(view, task, false, look, cx));
+        .child(column(view, look, cx));
     let shown = match details {
         Details::Folded | Details::InPlace => div().flex().child(column.flex_1().min_w_0()),
         Details::Docked => {
@@ -342,8 +435,7 @@ pub(crate) fn task_page(
     cx: &mut Context<Tasks>,
 ) -> AnyElement {
     let OpenedLook { ladder, theme, .. } = look;
-    let task = view.open.head().cloned();
-    let is_here = task.is_some() || view.open.is_being_read();
+    let is_here = view.open.head().is_some() || view.open.is_being_read();
     if !is_here {
         let back = cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
             view.step_back(window, cx);
@@ -359,9 +451,8 @@ pub(crate) fn task_page(
         let page = design::page("task-page", say!(task), nav, ladder, theme);
         return page.child(gone(view, id, look, cx)).into_any_element();
     }
-    let is_a_phones = ladder.touch && !beside;
-    match is_a_phones {
-        true => on_a_phone(view, task.as_deref(), look, cx),
-        false => in_a_window(view, task.as_deref(), beside, details, look, cx),
+    match phone_row(view, look, cx) {
+        true => on_a_phone(view, look, cx),
+        false => in_a_window(view, beside, details, look, cx),
     }
 }

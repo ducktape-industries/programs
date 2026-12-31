@@ -48,10 +48,13 @@ fn said_of_the_way(cx: &TestAppContext) -> Option<String> {
 fn a_task_shows_the_stage_it_is_at_and_all_of_them_behind_it_once_done() {
     let mut cx = staged(Status::Active, 1);
     open_task(&mut cx);
+    assert!(cx.find("task-stages").is_none());
+    press(&mut cx, "task-summary");
     has(&cx, &["📖 읽기", "초안"]);
     assert_eq!(said_of_the_way(&cx).as_deref(), Some("Stage 2 of 2: 초안"));
     let mut cx = staged(Status::Done, 2);
     open_task(&mut cx);
+    press(&mut cx, "task-summary");
     assert_eq!(said_of_the_way(&cx).as_deref(), Some("All 2 stages done"));
 }
 
@@ -72,6 +75,7 @@ fn an_app_from_before_the_cards_is_asked_for_none_and_not_said_to_be_old() {
     cx.host()
         .refuse::<WatchHostCards>(refusal::UNKNOWN_REQUEST, "no such request");
     open_task(&mut cx);
+    press(&mut cx, "task-summary");
     assert!(cx.find("task-stages").is_some());
     details(&mut cx);
     assert!(cx.find("task-card").is_none());

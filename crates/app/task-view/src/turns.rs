@@ -3,12 +3,11 @@
 //! it, the agents who helped before and how far along it is.
 use view::design::{Kind, Rim, Stirs, rem, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Memo, Rems, Stateful};
+use view::{Div, FontWeight, Rems, Stateful};
 use working_view::AtWork;
 
 use crate::hands::{self, AtIt};
 use crate::measures::OpenedLook;
-use crate::panes::Details;
 use crate::waits::{NOTHING_SAID, held, untold};
 use crate::{Head, Tasks, Wait, Word, stages, steer, words};
 
@@ -177,13 +176,14 @@ fn owners(view: &Tasks, task: &Head, does: Option<String>) -> Turn {
 }
 
 /// Everyone whose turn it is: those shown with what they do, and the others at it.
-struct Turns {
+pub(crate) struct Turns {
+    lead: Turn,
     shown: Vec<Turn>,
     others: Vec<Turn>,
 }
 
 impl Turns {
-    fn of(view: &Tasks, task: &Head) -> Self {
+    pub(crate) fn of(view: &Tasks, task: &Head) -> Self {
         let is_over = matches!(task.status, Word::Done | Word::Cancelled);
         let mut at_work = match is_over {
             true => Vec::new(),
@@ -202,44 +202,73 @@ impl Turns {
             .collect();
         let others = shown.split_off(shown.len().min(WITH_WORDS_BESIDE_THE_OWNER));
         let leads = matches!(owner.stands, Stands::Yours | Stands::AtWork);
-        let at = if leads { 0 } else { shown.len() };
-        shown.insert(at, owner);
-        Self { shown, others }
+        let owner_leads = leads || shown.is_empty();
+        let lead = if owner_leads {
+            owner
+        } else {
+            shown.push(owner);
+            shown.remove(0)
+        };
+        Self {
+            lead,
+            shown,
+            others,
+        }
     }
 
     fn has(&self, account: u64) -> bool {
-        (self.shown.iter().chain(&self.others)).any(|turn| turn.who == Some(account))
+        std::iter::once(&self.lead)
+            .chain(&self.shown)
+            .chain(&self.others)
+            .any(|turn| turn.who == Some(account))
     }
-}
 
-/// Whose turn it is, drawn again without the rest of the task as who is at it moves.
-pub(crate) fn section(look: &OpenedLook, cx: &mut Context<Tasks>) -> Memo {
-    let look = *look;
-    cx.part("task-turns", move |view, _, cx| {
-        let task = view.open.head().cloned();
-        let turns = task.map(|task| turns(view, &task, &look, cx));
-        div().id("task-turns").children(turns)
-    })
-}
+    pub(crate) fn leading(
+        &self,
+        view: &Tasks,
+        task: &Head,
+        look: &OpenedLook,
+        cx: &mut Context<Tasks>,
+    ) -> Stateful<Div> {
+        let lead = cell(view, &self.lead, look, cx, true);
+        let next = next(view, task, look, cx);
+        div()
+            .id("task-turns")
+            .flex()
+            .items_center()
+            .gap(space::SM)
+            .when(look.ladder.narrow, |row| row.flex_wrap())
+            .child(lead)
+            .children(next)
+    }
 
-fn turns(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
-    let turns = Turns::of(view, task);
-    let stages = (!task.stages.is_empty()).then(|| stages::way(task, look));
-    let shown = cells(view, &turns.shown, look, cx);
-    div()
-        .flex()
-        .flex_col()
-        .gap(space::LG)
-        .child(shown)
-        .children(next(view, task, look, cx))
-        .children(others(view, &turns, look, cx))
-        .children(helped(view, task, &turns, look))
-        .children(stages)
+    pub(crate) fn remaining(
+        &self,
+        view: &Tasks,
+        task: &Head,
+        look: &OpenedLook,
+        cx: &mut Context<Tasks>,
+    ) -> Div {
+        let stages = (!task.stages.is_empty()).then(|| stages::way(task, look));
+        let shown = (!self.shown.is_empty()).then(|| cells(view, &self.shown, look, cx));
+        div()
+            .flex()
+            .flex_col()
+            .gap(space::LG)
+            .children(shown)
+            .children(others(view, self, look, cx))
+            .children(helped(view, task, self, look))
+            .children(stages)
+    }
+
+    pub(crate) fn more(&self) -> usize {
+        self.shown.len() + self.others.len()
+    }
 }
 
 fn cells(view: &Tasks, turns: &[Turn], look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
     let cells: Vec<_> = (turns.iter())
-        .map(|turn| cell(view, turn, look, cx))
+        .map(|turn| cell(view, turn, look, cx, false))
         .collect();
     div()
         .flex()
@@ -271,7 +300,13 @@ fn face(view: &Tasks, turn: &Turn, look: &OpenedLook) -> Stateful<Div> {
     design::rimmed("turn-face", worn, sizes.face, stands.rim(), theme).flex_none()
 }
 
-fn cell(view: &Tasks, turn: &Turn, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {
+fn cell(
+    view: &Tasks,
+    turn: &Turn,
+    look: &OpenedLook,
+    cx: &mut Context<Tasks>,
+    leads: bool,
+) -> Stateful<Div> {
     let OpenedLook {
         sizes,
         ladder,
@@ -285,13 +320,19 @@ fn cell(view: &Tasks, turn: &Turn, look: &OpenedLook, cx: &mut Context<Tasks>) -
     let is_over = matches!(turn.stands, Stands::Done | Stands::Cancelled);
     let ended = view.open.head().and_then(|task| task.finished);
     let ended = ended.filter(|_| is_over);
+    let compact = leads && !ladder.narrow;
+    let line = div().min_w_0().child(turn.said.replace(['\r', '\n'], " "));
+    let line = match compact {
+        true => line.truncate(),
+        false => line.line_clamp(3),
+    };
     let said = div()
         .flex()
-        .flex_wrap()
+        .when(!compact, |row| row.flex_wrap())
         .gap_x(space::XS)
         .text_type(sizes.line)
         .text_color(turn.stands.ink(theme))
-        .child(div().min_w_0().line_clamp(3).child(turn.said.clone()))
+        .child(line)
         .children(ended.map(|ended| design::aged("ago", ended, words::long_ago)));
     let words = div()
         .flex_1()
@@ -304,7 +345,7 @@ fn cell(view: &Tasks, turn: &Turn, look: &OpenedLook, cx: &mut Context<Tasks>) -
                 .truncate()
                 .text_type(sizes.name)
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(name),
+                .child(name.replace(['\r', '\n'], " ")),
         )
         .child(said);
     let cell = div()
@@ -312,7 +353,7 @@ fn cell(view: &Tasks, turn: &Turn, look: &OpenedLook, cx: &mut Context<Tasks>) -
         .flex_1()
         .flex_basis(CELL)
         .min_w_0()
-        .max_w(CELL_AT_MOST)
+        .when(!leads, |cell| cell.max_w(CELL_AT_MOST))
         .flex()
         .items_start()
         .gap(APART)
@@ -417,10 +458,7 @@ fn next(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -
     let may_open_again = is_over && view.account().is_some();
     if may_open_again {
         let again = steer::reopen(view, task.id, look, cx);
-        let is_said_here = view.details_stand(cx) == Details::Folded;
-        let refused = steer::refused(view, task.id, look).filter(|_| is_said_here);
-        let again = div().flex().child(again);
-        return Some(div().flex().flex_col().child(again).children(refused));
+        return Some(div().flex_none().flex().child(again));
     }
     let is_elsewhere = |wait: &&Wait| view.is_mine(wait) && !view.is_in_the_flow(task.id, wait);
     let elsewhere = task.waits.iter().find(is_elsewhere).filter(|_| !is_over)?;
@@ -430,7 +468,7 @@ fn next(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -
     let answer = design::button("task-answer", say!(answer), ladder, theme, open)
         .kind(Kind::Primary)
         .leads_to(Some(elsewhere.link.clone()));
-    Some(div().flex().child(answer))
+    Some(div().flex_none().flex().child(answer))
 }
 
 impl Tasks {

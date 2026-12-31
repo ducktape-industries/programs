@@ -146,14 +146,17 @@ fn heard(cx: &TestAppContext, account: u64) -> Option<String> {
 fn everyone_at_a_task_stands_at_its_head_with_what_they_do_its_owner_first() {
     for touch in [false, true] {
         let here = ::task::resource(TASK);
-        let cx = opened(
+        let mut cx = opened(
             Stands {
                 works: vec![(66, here.clone()), (21, here)],
                 ..Stands::default()
             },
             touch,
         );
-        reads_in_order(&cx, &["Payment words", "tech", "reading files", "grace"]);
+        reads_in_order(&cx, &["Payment words", "tech", "reading files"]);
+        assert_eq!(heard(&cx, 66), None);
+        press(&mut cx, "task-summary");
+        reads_in_order(&cx, &["tech", "reading files", "grace"]);
         assert_eq!(heard(&cx, 21).as_deref(), Some("tech. reading files"));
         assert_eq!(heard(&cx, 66).as_deref(), Some("grace. reading files"));
         assert!(cx.find("task-others-at-work").is_none());
@@ -171,6 +174,8 @@ fn an_owner_waiting_on_a_review_stands_after_the_reviewer_at_it() {
         },
         false,
     );
+    has(&cx, &["reviewer", "Reviewing programs #1490"]);
+    press(&mut cx, "task-summary");
     reads_in_order(
         &cx,
         &[
@@ -197,7 +202,8 @@ fn whoever_is_where_a_wait_is_answered_counts_only_where_it_may_be_them_it_waits
             false,
         )
     };
-    let anyones = at_the_other(None);
+    let mut anyones = at_the_other(None);
+    press(&mut anyones, "task-summary");
     has(
         &anyones,
         &["grace", "Working on another task", "Waits for grace"],
@@ -217,6 +223,9 @@ fn past_two_beside_the_owner_the_others_at_work_are_one_line_that_opens_onto_eac
         },
         true,
     );
+    has(&cx, &["tech", "+5"]);
+    lacks(&cx, &["one", "two", "3 more at work"]);
+    press(&mut cx, "task-summary");
     has(&cx, &["tech", "one", "two", "3 more at work"]);
     lacks(&cx, &["three", "four", "five"]);
     press(&mut cx, "task-others-at-work");
@@ -235,6 +244,8 @@ fn agents_who_wrote_in_it_or_reviewed_for_it_and_are_not_at_it_helped_earlier() 
         },
         false,
     );
+    assert!(cx.find("task-helped").is_none());
+    press(&mut cx, "task-summary");
     has(&cx, &["chiikawa helped earlier"]);
     rows_asked(&mut cx, 1, None);
     has(&cx, &["chiikawa and reviewer helped earlier"]);
@@ -301,6 +312,9 @@ fn a_question_asked_in_the_task_is_answered_in_the_field_under_its_flow() {
     };
     let mut cx = opened(both, true);
     seat_as(&mut cx, 18);
+    assert!(cx.find("task-answer").is_some());
+    press(&mut cx, "task-summary");
+    assert!(!holds(cx.node("task-summary-body"), "task-answer"));
     press(&mut cx, "task-answer");
     assert_eq!(cx.host().visited(LinkPlace::Beside), [OTHER_TASK]);
 }

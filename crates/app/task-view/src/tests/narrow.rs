@@ -33,9 +33,15 @@ fn a_task_scrolls_whole_in_large_letters_and_leaves_its_flow_room() {
     let mut cx = routed(false, "1111");
     let least = |cx: &TestAppContext| drawn_px(cx.style("task-talk-frame").min_size.height);
     at(&mut cx, PHONE);
-    assert!(cx.find("task-whole").is_none());
+    assert_eq!(cx.interactivity("task-whole").role, Some(Role::Group));
+    let seat = talk_seat(&cx, false);
     assert_eq!(least(&cx), Some(TALL * 0.5));
     at(&mut cx, PHONE - 1.);
     assert_eq!(cx.interactivity("task-whole").role, Some(Role::Group));
     assert_eq!(least(&cx), Some(TALL * 0.75));
+    assert_eq!(talk_seat(&cx, false), seat);
+    assert_eq!(cx.interactivity("task-summary").aria.expanded, Some(false));
+    press(&mut cx, "task-summary");
+    assert!(cx.find("task-summary-body").is_some());
+    assert_eq!(talk_seat(&cx, false), seat);
 }

@@ -48,6 +48,7 @@ serde.workspace = true
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+view = { path = "../../sdk/view", features = ["laid"] }
 task = { path = "../task" }
 outside-trait = { path = "../../traits/outside" }
 forge = { path = "../forge" }
