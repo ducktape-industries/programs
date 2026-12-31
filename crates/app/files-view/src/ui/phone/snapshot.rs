@@ -3,7 +3,7 @@
 //! kit's look; nearest Expo screen
 //! `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`. Reads the snapshot
 //! on screen; writes Back.
-use files_contract::{BlobId, DiffKind, SnapshotRow};
+use files_contract::{BlobId, SnapshotRow};
 use view::FontWeight;
 use view::design::{date, grouped};
 
@@ -71,30 +71,15 @@ fn changed(view: &Files, row: &SnapshotRow, snapshot: &Snapshot, cx: Cx, k: &Kit
     if let Some(note) = words::changes_note(row, &snapshot.changes) {
         return quiet("files-changes-note", note, k);
     }
-    let (shown, goes_on) = view.changes_of(snapshot);
-    let (list, made) = view.changes_list((shown, goes_on), cx);
-    let lines = view::keyed(shown, |entry| format!("files/change:{}", entry.path));
-    let lines = lines.enumerate().map(|(at, (id, entry))| {
-        let kind = words::diff_kind(entry.kind);
-        let path = design::one_line(data(entry.path.clone(), k), &k.ladder)
+    crate::ui::history::change_rows(view, snapshot, cx, k, |id, path, kind, opens| {
+        let path = design::one_line(data(path.to_owned(), k), &k.ladder)
             .when(!k.ladder.narrow, Styled::text_ellipsis_middle);
         let caption = design::row_caption(kind, &k.ladder, &k.theme);
-        let row = design::row(id, &k.ladder, &k.theme)
+        design::row(id, &k.ladder, &k.theme)
             .min_h(k.ladder.row_tall)
-            .aria_label(design::heard([kind.to_owned(), entry.path.clone()]))
-            .when(made.is_lit(at), |row| row.bg(k.theme.surface))
-            .child(design::row_words(path).child(caption));
-        let opens = entry.kind != DiffKind::Removed;
-        let row = row.when(opens, |row| {
-            design::pressed(row.child(design::chevron(&k.ladder, &k.theme)), &k.ladder)
-        });
-        made.option(at, row, false)
-    });
-    let lines: Vec<_> = lines.collect();
-    div()
-        .flex()
-        .flex_col()
-        .child(list.flex().flex_col().children(lines))
-        .children(goes_on.then(|| crate::ui::history::more_changes(cx, k)))
-        .into_any_element()
+            .child(design::row_words(path).child(caption))
+            .when(opens, |row| {
+                design::pressed(row.child(design::chevron(&k.ladder, &k.theme)), &k.ladder)
+            })
+    })
 }

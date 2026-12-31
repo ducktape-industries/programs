@@ -37,6 +37,81 @@ fn page(cx: &TestAppContext) -> &'static str {
 }
 
 #[test]
+fn an_earlier_record_says_what_will_open_before_the_price_list_is_pressed() {
+    let net = unwritten();
+    let path = "/shared/Office/December.csv";
+    let save =
+        |message, bytes: &[u8]| commit(&net, net.me(), message, vec![put(&net, path, bytes)]);
+    save("Prices", b"Chair,85\nStool,60");
+    let old = save("Foam price went up", b"Chair,85\nStool,65");
+    save("Write December.csv", b"Chair,90\nStool,65");
+    let visit = format!("/snapshot/{}", abi::hex(old.digest()));
+    let row = "files/change:/shared/Office/December.csv";
+    for (touch, history) in [(false, "files/tab/history"), (true, "files/place/history")] {
+        for direct in [false, true] {
+            let mut cx = if touch {
+                phone(&net)
+            } else {
+                desktop_at(&net, 1440.)
+            };
+            if direct {
+                returned(&mut cx, visit.as_bytes());
+            } else {
+                press(&mut cx, history);
+                press(&mut cx, "files/snapshot/2");
+            }
+            assert!(cx.has_text("Foam price went up"));
+            let texts = cx.texts();
+            let at = |words: &str| texts.iter().position(|text| text == words).unwrap();
+            assert!(at(say!(added_and_changed_items_open)) < at(path));
+            let spoken = cx.interactivity(row).aria.label.as_deref().unwrap();
+            assert!(spoken.contains(path));
+            assert!(spoken.contains(say!(changed_in_text)));
+            assert!(spoken.contains(say!(opens_current_contents)));
+            press(&mut cx, row);
+            assert!(shows(&cx, "Chair,90"), "{:?}", cx.texts());
+            assert!(!shows(&cx, "Chair,85"));
+        }
+    }
+}
+
+#[test]
+fn a_record_without_links_does_not_offer_to_open_current_contents() {
+    for (touch, history) in [(false, "files/tab/history"), (true, "files/place/history")] {
+        let net = seeded();
+        let gone = Change::Remove {
+            path: "/home/dev/notes.txt".into(),
+        };
+        let removed = commit(&net, net.me(), "Drop notes", vec![gone]);
+        let mut cx = opened_as(&net, net.session(), touch);
+        let visit = format!("/snapshot/{}", abi::hex(removed.digest()));
+        returned(&mut cx, visit.as_bytes());
+        let row = "files/change:/home/dev/notes.txt";
+        assert!(!cx.has_text(say!(added_and_changed_items_open)));
+        let spoken = cx.interactivity(row).aria.label.as_deref().unwrap();
+        assert!(spoken.contains(say!(removed_in_text)));
+        assert!(!spoken.contains(say!(opens_current_contents)));
+        press(&mut cx, row);
+        assert!(cx.find("files-snapshot").is_some());
+
+        let mut cx = opened_as(&net, net.session(), touch);
+        let chain = net.clone();
+        cx.host()
+            .handle::<view::methods::Query<files::Files>>(move |query| match query {
+                files::Query::Diff { .. } => Ok(files::Reply::Diff(Vec::new())),
+                query => chain.query(files::PROGRAM, &query),
+            });
+        press(&mut cx, history);
+        press(&mut cx, "files/snapshot/1");
+        assert!(cx.has_text(say!(first_snapshot_everything_in_it)));
+        assert!(!cx.has_text(say!(added_and_changed_items_open)));
+        returned(&mut cx, visit.as_bytes());
+        assert!(cx.has_text(say!(it_changed_nothing)));
+        assert!(!cx.has_text(say!(added_and_changed_items_open)));
+    }
+}
+
+#[test]
 fn back_and_forward_lead_to_every_page_a_press_opened() {
     for touch in [false, true] {
         let net = seeded();

@@ -164,6 +164,10 @@ in a file's own text takes the list along where one stands (`land_followed`) and
 does. A file opened from a snapshot, or in a window the app opens again by its route, is opened by its
 path, as a link opens it, and stands alone.
 
+History records who changed which paths and when. A snapshot lists those changes, not copies of
+what was there. The list says before the first row that added and changed paths open their current
+contents. Each such row says it aloud too. Removed paths have no action.
+
 ## A folder stands still as a file opens beside it
 
 In a pane wide enough for two columns each is the page its path has alone (`folder::folder`,

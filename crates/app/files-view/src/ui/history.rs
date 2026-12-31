@@ -3,7 +3,7 @@
 //! is listed beside the snapshot open, its rows marked. Reads the
 //! history, the authors' names and the snapshot on screen; writes the
 //! route.
-use files_contract::{BlobId, DiffKind, SnapshotRow};
+use files_contract::{BlobId, SnapshotRow};
 use view::design::{Further, date, grouped};
 use view::{Div, Stateful};
 
@@ -89,10 +89,6 @@ fn snapshots(
         .child(list.flex().flex_col().children(rows))
         .children(older)
         .into_any_element()
-}
-
-pub(super) fn more_changes(cx: Cx, k: &Kit) -> AnyElement {
-    super::folder::more("files-more-changes", Files::more_changes, cx, k)
 }
 
 pub(super) fn newer(history: &Paged<SnapshotRow, Files>, cx: Cx, k: &Kit) -> Option<Div> {
@@ -225,34 +221,60 @@ fn changes(view: &Files, row: &SnapshotRow, snapshot: &Snapshot, cx: Cx, k: &Kit
             .py(space::MD)
             .into_any_element();
     }
-    let (shown, goes_on) = view.changes_of(snapshot);
-    let (list, made) = view.changes_list((shown, goes_on), cx);
-    let lines = view::keyed(shown, |entry| format!("files/change:{}", entry.path));
-    let lines = lines.enumerate().map(|(at, (id, entry))| {
-        let kind = words::diff_kind(entry.kind);
-        let row = design::table_row(id, &k.ladder, &k.theme)
+    change_rows(view, snapshot, cx, k, |id, path, kind, opens| {
+        design::table_row(id, &k.ladder, &k.theme)
             .px(space::BLOCK)
-            .aria_label(design::heard([kind.to_owned(), entry.path.clone()]))
-            .when(made.is_lit(at), |row| row.bg(k.theme.surface))
             .child(
                 design::cell(design::Column::Fixed(design::widths::LABEL), kind)
                     .text_color(k.theme.muted),
             )
             .child(
-                design::cell(design::Column::Share(1.), data(entry.path.clone()))
+                design::cell(design::Column::Share(1.), data(path.to_owned()))
                     .text_ellipsis_middle(),
-            );
-        let opens = entry.kind != DiffKind::Removed;
-        let row = row.when(opens, |row| {
-            pointed_row(menu::carries(row, &entry.path, view), k)
-        });
+            )
+            .when(opens, |row| pointed_row(menu::carries(row, path, view), k))
+    })
+}
+
+pub(super) fn change_rows(
+    view: &Files,
+    snapshot: &Snapshot,
+    cx: Cx,
+    k: &Kit,
+    draw: impl Fn(ElementId, &str, &'static str, bool) -> Stateful<Div>,
+) -> AnyElement {
+    let (shown, goes_on) = view.changes_of(snapshot);
+    let (list, made) = view.changes_list((shown, goes_on), cx);
+    let lines = view::keyed(shown, |entry| format!("files/change:{}", entry.path));
+    let mut has_links = false;
+    let lines = lines.enumerate().map(|(at, (id, entry))| {
+        let kind = words::diff_kind(entry.kind);
+        let opens = crate::keys::opens_current(entry.kind);
+        has_links |= opens;
+        let action = opens.then(|| say!(opens_current_contents).to_owned());
+        let said = [kind.to_owned(), entry.path.clone()]
+            .into_iter()
+            .chain(action);
+        let row = draw(id, &entry.path, kind, opens)
+            .aria_label(design::heard(said))
+            .when(made.is_lit(at), |row| row.bg(k.theme.surface));
         made.option(at, row, false)
     });
     let lines: Vec<_> = lines.collect();
+    let note = has_links.then(|| {
+        div()
+            .px(space::BLOCK)
+            .pb(space::SM)
+            .text_type(k.ladder.secondary)
+            .text_color(k.theme.muted)
+            .child(say!(added_and_changed_items_open))
+    });
+    let more = goes_on.then(|| folder::more("files-more-changes", Files::more_changes, cx, k));
     div()
         .flex()
         .flex_col()
+        .children(note)
         .child(list.flex().flex_col().children(lines))
-        .children(goes_on.then(|| more_changes(cx, k)))
+        .children(more)
         .into_any_element()
 }

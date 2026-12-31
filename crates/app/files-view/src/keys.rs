@@ -13,6 +13,10 @@ pub(crate) const ENTRIES: &str = "files-entries";
 const SNAPSHOTS: &str = "files-snapshots";
 const CHANGES: &str = "files-changes";
 
+pub(crate) fn opens_current(kind: DiffKind) -> bool {
+    kind != DiffKind::Removed
+}
+
 pub(crate) const SHORTCUTS: &[Shortcut] = &[GO_UP];
 const GO_UP: Shortcut =
     Shortcut::new("folder/up", crate::sentences::go_up_folder, &["backspace"]).while_not_typing();
@@ -166,7 +170,7 @@ impl Files {
     ) -> (Stateful<Div>, Rows) {
         let held = changes.iter().map(|change| {
             let row = Presses::of(change.path.clone());
-            if change.kind == DiffKind::Removed {
+            if !opens_current(change.kind) {
                 return row.idle();
             }
             let path = change.path.clone();

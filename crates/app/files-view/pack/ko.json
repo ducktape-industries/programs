@@ -7,6 +7,10 @@
     "Add them",
     "추가"
   ],
+  "added_and_changed_items_open": [
+    "Added and changed items open as they are now, not as they were then.",
+    "추가하거나 바꾼 항목을 누르면 당시 내용이 아니라 현재 내용이 보입니다."
+  ],
   "added_in_text": [
     "added",
     "추가"
@@ -480,12 +484,16 @@
     "{name} 열기"
   ],
   "open_snapshot_to_see_what": [
-    "Open a snapshot to see what it changed.",
-    "스냅샷을 열면 바뀐 내용이 보입니다."
+    "Choose a record to see who changed which files and folders, and when.",
+    "기록을 선택하면 누가 언제 어떤 파일이나 폴더를 바꿨는지 볼 수 있습니다."
   ],
   "opened_name": [
     "Opened {name}",
     "{name, particle, 을/를} 열었습니다"
+  ],
+  "opens_current_contents": [
+    "Opens current contents, not a saved copy",
+    "당시 내용이 아닌 현재 내용 열기"
   ],
   "page": [
     "Page",
