@@ -531,15 +531,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     };
     let editor = pieces.share.of(editor);
     let around = Around::default();
-    let within = text_and_files(
-        key,
-        editor,
-        pieces.strip,
-        chips,
-        around,
-        pieces.share,
-        &ladder,
-    );
+    let within = text_and_files(key, editor, pieces.strip, chips, around, pieces.share);
     let field = div()
         .flex()
         .items_end()
@@ -674,21 +666,8 @@ pub(crate) struct Around {
     pub(crate) beside: Rems,
 }
 
-impl Around {
-    fn clears_each_close_and_its_press(
-        self,
-        files: Stateful<Div>,
-        ladder: &Ladder,
-    ) -> Stateful<Div> {
-        let hangs_out = CLOSE_OUT + design::hit_reach(CLOSE, ladder);
-        let clears = |clear: Rems| Rems(clear.0.max(hangs_out.0));
-        let over = clears(self.over);
-        files
-            .mt(self.over - over)
-            .pt(over)
-            .pl(self.beside)
-            .pr(clears(self.beside))
-    }
+fn close_reach(ladder: &Ladder) -> Rems {
+    CLOSE_OUT + design::hit_reach(CLOSE, ladder)
 }
 
 pub(crate) fn text_and_files(
@@ -698,9 +677,8 @@ pub(crate) fn text_and_files(
     files: Option<Stateful<Div>>,
     around: Around,
     share: Share,
-    ladder: &Ladder,
 ) -> Div {
-    let files = files.map(|files| around.clears_each_close_and_its_press(files, ladder));
+    let files = files.map(|files| files.flex_none().pt(around.over).px(around.beside));
     let text = div()
         .id(ElementId::Name(format!("{key}/text").into()))
         .flex()
@@ -711,7 +689,7 @@ pub(crate) fn text_and_files(
     div()
         .flex()
         .flex_col()
-        .children(files.map(|files| files.flex_none()))
+        .children(files)
         .child(share.of(text))
 }
 
@@ -776,9 +754,14 @@ pub(crate) fn chips<V: 'static>(
     let theme = *cx.global::<Theme>();
     let editor_id = super::draft::editor_id(key);
     let presses = presses(editable, &editor_id, handle, cx);
+    let count = files.len();
     let chips = files.into_iter().map(|file| {
         if let Some(chip) = drawn.remove(&file.id) {
-            return div().flex_none().child(chip).into_any_element();
+            return div()
+                .flex_none()
+                .max_w_full()
+                .child(chip)
+                .into_any_element();
         }
         let tag = format!("remove:{}", file.id);
         let chip = Chip {
@@ -805,14 +788,31 @@ pub(crate) fn chips<V: 'static>(
         }
         .into_any_element()
     });
+    let total = div()
+        .text_type(ladder.secondary)
+        .text_color(theme.muted)
+        .child(say!(count_of_files, count));
+    let files = div()
+        .id(format!("{key}/files"))
+        .flex_none()
+        .max_h(PHOTO + close_reach(ladder) + design::space::MD)
+        .overflow_y_scroll()
+        .pr(design::bar_room(ladder.touch))
+        .flex()
+        .flex_wrap()
+        .content_start()
+        .items_start()
+        .gap(design::space::MD)
+        .children(chips);
     Some(
         div()
-            .id(ElementId::Name(format!("{key}/files").into()))
+            .id(format!("{key}/attachments"))
+            .w_full()
             .flex()
-            .items_start()
-            .gap(design::space::MD)
-            .overflow_x_scroll()
-            .children(chips),
+            .flex_col()
+            .gap(design::space::XS)
+            .child(total)
+            .child(files),
     )
 }
 
@@ -896,16 +896,26 @@ impl Chip<'_> {
             div()
                 .id(self.part("status"))
                 .w(NAMED)
-                .pl(design::space::LG)
+                .max_w_full()
                 .text_type(self.ladder.secondary)
                 .text_color(self.theme.danger)
                 .child(why)
         });
-        let framed = div().relative().child(picture).child(self.takes_out());
+        let reach = close_reach(self.ladder);
+        let framed = div()
+            .relative()
+            .flex_none()
+            .mt(reach)
+            .mr(reach)
+            .child(picture)
+            .child(self.takes_out());
         div()
             .id(ElementId::Name(self.id.clone().into()))
             .flex()
+            .flex_wrap()
+            .items_start()
             .flex_none()
+            .max_w_full()
             .child(framed)
             .children(why)
     }
@@ -961,7 +971,6 @@ impl Chip<'_> {
             .flex_col()
             .child(
                 div()
-                    .truncate()
                     .text_type(self.ladder.secondary)
                     .child(file.name.clone()),
             )

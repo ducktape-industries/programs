@@ -299,6 +299,10 @@
     "{count, plural, one {# more at work} other {# more at work}}",
     "{count}명 더 작업 중"
   ],
+  "count_of_files": [
+    "{count, plural, one {# file} other {# files}}",
+    "파일 {count}개"
+  ],
   "count_of_messages": [
     "{count, plural, one {# message} other {# messages}}",
     "메시지 {count}개"

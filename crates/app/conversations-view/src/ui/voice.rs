@@ -388,8 +388,12 @@ fn chip(
             )
             .children(again)
     });
-    let row = div().flex().items_center().child(plate).child(remove);
-    let row = row.when(narrow, |row| row.flex_wrap());
+    let row = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .child(plate)
+        .child(remove);
     div()
         .id(ElementId::Name(id.into()))
         .flex()

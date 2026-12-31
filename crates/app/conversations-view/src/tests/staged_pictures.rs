@@ -361,7 +361,9 @@ fn long(length: Option<impl Into<Length>>) -> f32 {
 }
 
 fn clear_over_the_files(cx: &TestAppContext, target: &Target, picture: &str) -> f32 {
-    let files = cx.style(&format!("{}/files", target.key()));
+    let files = cx.style(&format!("{}/attachments", target.key()));
+    let frame = holding(cx.root(), &format!("{picture}/picture")).expect("the picture's frame");
+    let frame = &cx.styles()[frame.style().expect("the frame's style")];
     let press = format!("{picture}/remove");
     let close = holding(cx.root(), &press).expect("the close its press lies on");
     let close = &cx.styles()[close.style().expect("the close's style")];
@@ -369,15 +371,15 @@ fn clear_over_the_files(cx: &TestAppContext, target: &Target, picture: &str) -> 
     let edge = long(close.border_widths.top);
     let over = -(long(close.inset.top) + edge + long(press.inset.top));
     let beside = -(long(close.inset.right) + edge + long(press.inset.right));
-    let (room_over, room_beside) = (long(files.padding.top), long(files.padding.right));
+    let (room_over, room_beside) = (long(frame.margin.top), long(frame.margin.right));
     assert!(over >= 8., "the close is put out over the corner: {over}");
     assert!(room_over >= over, "{over} hang into {room_over} over");
     assert!(room_beside >= beside, "{beside} hang into {room_beside}");
-    room_over + long(files.margin.top)
+    long(files.padding.top)
 }
 
 #[test]
-fn the_row_of_staged_files_cuts_neither_a_pictures_close_nor_its_press_and_moves_no_picture() {
+fn every_staged_picture_clears_its_own_close_and_press_even_on_the_next_line() {
     let full_width = |route: String| drawn(true, route, Talk::new(), reads_the_device);
     let threaded = |touch: bool| {
         let (mut cx, view) = on_a_whole_page(touch);

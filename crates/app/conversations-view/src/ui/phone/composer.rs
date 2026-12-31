@@ -535,9 +535,7 @@ fn field_row(
         let within = field_box(draft, key, label, border, theme)
             .flex_1()
             .min_w_0()
-            .child(text_and_files(
-                key, field, strip, chips, around, share, ladder,
-            ));
+            .child(text_and_files(key, field, strip, chips, around, share));
         return div()
             .flex()
             .items_end()
@@ -569,9 +567,7 @@ fn field_row(
         )
         .child(send);
     let card = field_box(draft, key, label, border, theme)
-        .child(text_and_files(
-            key, field, strip, chips, around, share, ladder,
-        ))
+        .child(text_and_files(key, field, strip, chips, around, share))
         .child(actions);
     div()
         .px(design::space::LG)

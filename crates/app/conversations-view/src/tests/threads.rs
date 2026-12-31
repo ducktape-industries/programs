@@ -344,10 +344,11 @@ pub(super) fn text_and_files_scroll_in(share: Share, cx: &TestAppContext, key: &
         "the field and the strip a voice is said into: the files stand over them"
     );
     let files = cx.style(&format!("{key}/files"));
+    assert!(files.max_size.height.is_some());
     assert_eq!(
-        format!("{:?}", files.overflow.x),
+        format!("{:?}", files.overflow.y),
         "Some(Scroll)",
-        "the files stand in one row however many there are"
+        "the files scroll within their own height however many there are"
     );
     let shrinks = children
         .iter()

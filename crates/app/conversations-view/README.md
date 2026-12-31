@@ -796,9 +796,8 @@ and desktop. It needs no connection and no finished upload: the modal draws the 
 for its bytes to be up, and come on in the open modal as they are (`attach::gallery::landed`). Open in Files is
 not offered, since files holds nothing of a draft. A picture restored from a kept draft has no copy on the
 device, and opens once its locked copy is read back. The press changes nothing in the draft and raises no keyboard on a phone; the
-× over the picture's corner takes it out of the draft and opens nothing. The row of files keeps room
-over it and at its end for each × and its press, since a row that scrolls cuts what hangs out of it
-(`composer::Around`): a field says only what it leaves clear around its files.
+× over the picture's corner takes it out of the draft and opens nothing. Each picture keeps room above and to the right for its own × and its press, so
+it stays clear of the next card and of the edge of the scroller even when the pictures wrap.
 
 A video the host plays is treated as a picture is: it joins its message's gallery beside the pictures, drawn as its paused first picture, and a press on that tile or on a lone video's screen opens it in the same modal, where it plays and a press pauses or resumes it. Only pictures zoom. Stepping off the video or closing the modal stops it, and one video plays at a time, so the card under the modal stays still. A lone video's Play button still plays it in its card. A phone hands a video to its device viewer, from its tile, its card or its page of the modal, where it stands as its first picture. Which file plays as a video is `attach::plays_video`, the one rule the gallery's grouping (`markup`), its tiles and the card all read; where a video plays (`Place`) is part of the one `watching` state.
 
@@ -1355,17 +1354,20 @@ and neither does a phone's pane while an edit stands where the new message was.
 
 A field's text stands at most three tenths of the viewport height the host tells the view
 (`threads_open::Share`), and under a thread open below its message no more than an even part of the
-thread's box. The files staged stand over the
-text in one row that scrolls sideways, and the text is a column that stands at most that share and
-scrolls inside it, so the messages above stay in sight however many files a draft holds: in a room,
-a thread below its message or alone, a frame, an edit and on a phone. The field and the files each
+thread's box. Over the text, `composer::chips` counts the same unsent files it draws,
+including those still going up and those that failed. The count stays above the cards; the spoken
+notice of a finished upload counts only files ready to send. Cards wrap in order and scroll vertically
+under a wheel or finger within the height of a picture, its close and a gap. Names wrap above the
+size, progress or reason for failure. The text scrolls in its own column within its share, so the
+messages above stay in sight however many files a draft holds: in a room, a thread below its message
+or alone, a frame, an edit and on a phone. The field and the files each
 keep their own height and are never squeezed (`composer::text_and_files`), so the text never runs
 under a staged file. What was refused of a draft stands over its field in the composer's own column
 (`composer::under_what_was_refused`), on a phone too: the messages make way for it, and none lies
 under it.
 
 A room's composer stands under its list, in a place of its own (`ui/room.rs`), so whatever makes it
-taller, a line more, a file or a voice staged, moves the messages in the same drawing. A wheel over it
+taller, a line more, a file or a voice staged, moves the messages in the same drawing. A wheel over it that neither the files nor the text can take
 moves the list, which it names with `scrolls`, and a thread alone names its replies the same way. The rows run on
 behind what stands clear over the field (`OVER_THE_FIELD`), and the list keeps as much free at its foot,
 so its last row comes to rest over the field and not behind it.

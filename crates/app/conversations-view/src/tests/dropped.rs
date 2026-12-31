@@ -2,13 +2,16 @@
 //! below its message or one framed alone, under a pointer and on a phone, over what keeps the
 //! pointer in it too.
 use super::attachments::on_a_phone;
+use super::floating::{STANDS, over_a_screen};
 use super::full_width::{at_a_desk, at_work, drawn, page_wide};
 use super::staged_pictures::{chips, reads_the_device, stages, under};
 use super::voices::Kept;
 use super::*;
 use conversations::Posting;
-use view::methods::Picked;
+use view::methods::{OpPut, Picked, Putting};
+use view::testing::laid::laid;
 use view::wire::Node;
+use view::wire::gpui::Overflow;
 
 pub(super) fn with_a_reply() -> Talk {
     let talk = Talk::new();
@@ -216,4 +219,110 @@ fn on_a_phone_an_edit_in_the_place_of_the_new_message_takes_no_files() {
     cx.run_until_parked();
     assert!(!takes(&cx, pane(true)));
     assert!(!lights(&cx, pane(true)));
+}
+
+#[test]
+fn four_files_can_be_counted_read_and_removed_inside_the_field_before_sending() {
+    for touch in [false, true] {
+        for (floats, thread) in [(true, None), (false, None), (false, Some(2))] {
+            let (mut cx, view) = on_a_page(with_a_reply(), touch);
+            if floats {
+                super::full_width::framed(&mut cx, &over_a_screen(STANDS));
+            }
+            let over = match thread {
+                Some(_) => {
+                    cx.simulate_click("chat-message-m2-replies");
+                    cx.run_until_parked();
+                    "chat-thread-below-2"
+                }
+                None => pane(touch),
+            };
+            let target = under(&view, thread);
+            let names = [
+                "spring-menu.zip",
+                "december-receipts.zip",
+                "deliveries.ics",
+                "regulars.vcf",
+            ];
+            let picked = names.into_iter().zip(3..).map(|(name, file)| Picked {
+                name: name.into(),
+                file,
+                size: 279,
+            });
+            cx.simulate_file_drop(over, picked.collect());
+            cx.run_until_parked();
+            let cards = chips(&view, &target);
+            assert_eq!(cards.len(), 4);
+            let shelf = format!("{}/attachments", target.key());
+            let files = format!("{}/files", target.key());
+            let overflow = &cx.style(&files).overflow;
+            assert_eq!(overflow.y, Some(Overflow::Scroll));
+            assert_ne!(overflow.x, Some(Overflow::Scroll));
+            let puts = cx.host().stream::<OpPut>();
+            puts.send(Putting::Sent(20));
+            cx.run_until_parked();
+            assert!(cx.has_text("4 files"));
+            assert!(cx.find(&format!("{}/progress", cards[0])).is_some());
+            puts.send(Putting::Held(vec![[9; 32]]));
+            cx.run_until_parked();
+            let layout = laid(cx.node(&shelf), cx.styles(), 216.);
+            let list = layout.place(&files).unwrap();
+            let words = layout.said();
+            let count = words.iter().find(|line| line.says == "4 files").unwrap();
+            assert!(count.drawn.bottom <= list.top);
+            assert!(words.iter().any(|line| line.says == "279 bytes"));
+            let mut top = list.top;
+            for (card, name) in cards.iter().zip(names) {
+                let row = layout.place(card).unwrap();
+                assert!(row.top >= top && row.right <= list.right);
+                top = row.bottom;
+                let remove = format!("{card}/remove");
+                let close = layout.place(&remove).unwrap();
+                assert!(close.right <= list.right && close.width() > 0.);
+                let label = format!("Remove {name}");
+                assert_eq!(
+                    cx.interactivity(&remove).aria.label.as_deref(),
+                    Some(label.as_str())
+                );
+                assert!(words.iter().any(|line| line.says == name));
+            }
+            assert!(top > list.bottom);
+            for (at, total) in [(2, "3 files"), (0, "2 files"), (3, "1 file")] {
+                cx.simulate_click(&format!("{}/remove", cards[at]));
+                cx.run_until_parked();
+                assert!(cx.has_text(total));
+                assert!(cx.find(&cards[at]).is_none());
+            }
+            cx.simulate_click(&format!("{}/remove", cards[1]));
+            cx.run_until_parked();
+            assert!(cx.find(&shelf).is_none());
+        }
+    }
+}
+
+#[test]
+fn a_long_file_name_wraps_above_its_status_beside_its_remove_button() {
+    let (mut cx, view) = on_a_page(Talk::new(), true);
+    let name = format!("{}-final.zip", "spring-menu-".repeat(7));
+    let picked = Picked {
+        file: 4,
+        name: name.clone(),
+        size: 50,
+    };
+    cx.simulate_file_drop(pane(true), vec![picked]);
+    cx.run_until_parked();
+    let draft = under(&view, None);
+    let card = &chips(&view, &draft)[0];
+    let shelf = format!("{}/attachments", draft.key());
+    let layout = laid(cx.node(&shelf), cx.styles(), 180.);
+    let line = layout
+        .said()
+        .into_iter()
+        .find(|line| line.says == name)
+        .unwrap();
+    let status = layout.place(&format!("{card}/status")).unwrap();
+    let remove = layout.place(&format!("{card}/remove")).unwrap();
+    assert!(line.drawn.height() > view::testing::laid::LETTER);
+    assert!(line.drawn.bottom <= status.top);
+    assert!(line.drawn.right <= remove.left && remove.right <= 180.);
 }

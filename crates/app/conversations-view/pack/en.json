@@ -71,6 +71,7 @@
     "count_lines": "{count} lines",
     "count_messages_not_sent_why": "{count} messages not sent: {why}",
     "count_more_at_work": "{count, plural, one {# more at work} other {# more at work}}",
+    "count_of_files": "{count, plural, one {# file} other {# files}}",
     "count_of_messages": "{count, plural, one {# message} other {# messages}}",
     "count_of_replies": "{count, plural, one {# reply} other {# replies}}",
     "count_of_sessions": "{count, plural, one {# session} other {# sessions}}",

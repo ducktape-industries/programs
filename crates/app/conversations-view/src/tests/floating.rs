@@ -34,7 +34,7 @@ const HANGS: Ground = Ground {
     between: 36,
 };
 
-fn over_a_screen(ground: Ground) -> Given {
+pub(super) fn over_a_screen(ground: Ground) -> Given {
     Given {
         floats_on: Some(ground),
         writes_to: Some("ada".into()),

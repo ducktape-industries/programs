@@ -63,7 +63,6 @@ pub(super) fn soft(
         parts.files,
         files_stand,
         parts.share,
-        ladder,
     );
     if parts.stacked {
         let share = parts.tick.map(|tick| {
