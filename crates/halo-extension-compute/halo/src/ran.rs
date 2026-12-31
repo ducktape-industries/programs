@@ -54,22 +54,38 @@ impl Said {
     }
 
     async fn ended(self, ctx: &Ctx, kept: halo::KeptFiles, keep: &str) -> Result<(), Error> {
-        if !self.heard(ctx)? {
-            return Ok(());
-        }
         let id = self.id;
-        let kept = match finish(kept, keep, self.pickup) {
+        let mut kept = match finish(kept, keep, self.pickup) {
             Finish::Requeue => {
+                if !self.heard(ctx)? {
+                    return Ok(());
+                }
                 let why = "compute found the run after a reload but its source fetch failed before the command ran";
                 return requeue(ctx, id, why.into()).await;
             }
             Finish::Keep(kept) => kept,
         };
-        let events = self.seq;
-        match land(ctx, &Op::KeptFiles { id, events, kept }).await {
-            Ok(_) => Ok(()),
-            Err(error) => self.refused(ctx, error.message).await,
+        let mut parts = in_parts(std::mem::take(&mut kept.files));
+        kept.files = parts.pop().unwrap_or_default();
+        let (assigned, events) = (self.assigned, self.seq);
+        let part = |files| Op::KeptPart {
+            id,
+            assigned,
+            files,
+        };
+        let last = Op::KeptFiles { id, events, kept };
+        for op in parts.into_iter().map(part).chain([last]) {
+            if !self.heard(ctx)? {
+                return Ok(());
+            }
+            if let Err(error) = land(ctx, &op).await {
+                if !self.heard(ctx)? {
+                    return Ok(());
+                }
+                return self.refused(ctx, error.message).await;
+            }
         }
+        Ok(())
     }
 
     async fn refused(mut self, ctx: &Ctx, why: String) -> Result<(), Error> {
@@ -139,6 +155,30 @@ pub(crate) fn finish(mut kept: halo::KeptFiles, keep: &str, pickup: Pickup) -> F
         files: files.collect(),
         outputs: outputs.collect(),
     })
+}
+
+const LOOKUPS_A_PART: usize = 200;
+
+/// What a run left, in parts of so many files that a block which takes one in has time for what
+/// others sent. Compute and files look up each path and each chunk, so a file counts for both.
+pub(crate) fn in_parts(files: Vec<KeptFile>) -> Vec<Vec<KeptFile>> {
+    let mut parts = Vec::new();
+    let mut part = Vec::new();
+    let mut lookups = 0;
+    for file in files {
+        let its_lookups = 1 + file.chunks.len();
+        let is_full = !part.is_empty() && lookups + its_lookups > LOOKUPS_A_PART;
+        if is_full {
+            parts.push(std::mem::take(&mut part));
+            lookups = 0;
+        }
+        lookups += its_lookups;
+        part.push(file);
+    }
+    if !part.is_empty() {
+        parts.push(part);
+    }
+    parts
 }
 
 pub fn put_here(kept: &halo::KeptFiles) -> Vec<program::BlobId> {

@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use ::program::{
-    AccountNumber, Blob, BlobId, Error, ExecCtx, HashKind, Ownership, Principal, QueryCtx, corrupt,
-    invalid, not_found,
+    AccountNumber, Blob, BlobId, Error, ExecCtx, HashKind, Ownership, Principal, QueryCtx, code,
+    corrupt, invalid, not_found,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 
@@ -61,11 +61,15 @@ pub(crate) fn hold_chunks(ctx: &ExecCtx, chunks: &[BlobId], prefix: &[u8]) -> Re
         ctx.blob_unread(CHUNK);
     }
     for id in chunks {
-        let mut line = prefix.to_vec();
-        line.extend_from_slice(&abi::encode(id));
-        ctx.blob_hold_on(*id, line)?;
+        hold_chunk(ctx, *id, prefix)?;
     }
     Ok(())
+}
+
+fn hold_chunk(ctx: &ExecCtx, id: BlobId, prefix: &[u8]) -> Result<(), Error> {
+    let mut line = prefix.to_vec();
+    line.extend_from_slice(&abi::encode(&id));
+    ctx.blob_hold_on(id, line)
 }
 
 pub(crate) fn put_file(ctx: &ExecCtx, body: Vec<u8>, lines: &[u8]) -> Result<BlobId, Error> {
@@ -217,7 +221,7 @@ pub(crate) fn chunk_count(size: u64) -> u64 {
     size.div_ceil(CHUNK_SIZE)
 }
 
-pub(crate) fn check_chunks(ctx: &QueryCtx, size: u64, chunks: &[BlobId]) -> Result<(), Error> {
+pub(crate) fn stage_chunks(ctx: &ExecCtx, size: u64, chunks: &[BlobId]) -> Result<(), Error> {
     let expected = chunk_count(size);
     if chunks.len() as u64 != expected {
         return Err(invalid(format!(
@@ -225,8 +229,15 @@ pub(crate) fn check_chunks(ctx: &QueryCtx, size: u64, chunks: &[BlobId]) -> Resu
             chunks.len()
         )));
     }
+    if !chunks.is_empty() {
+        ctx.blob_unread(CHUNK);
+    }
     for (index, id) in chunks.iter().enumerate() {
         digest(id)?;
+        hold_chunk(ctx, *id, COMMIT_CHUNKS).map_err(|refused| match refused.code.as_str() {
+            code::NOT_FOUND => ctx.env().unheld("chunk", *id),
+            _ => refused,
+        })?;
         let Some(header) = ctx.blob_stat(*id) else {
             return Err(ctx.env().unheld("chunk", *id));
         };

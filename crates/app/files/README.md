@@ -380,6 +380,10 @@ harness allows every agent's write through harness. A commit by an account at th
 `/home`, `/shared` and each `/home/<name>`, is refused; the chain's own writes are never checked. Either only
 controls writing: every member holds every file.
 
+A commit asks no more of the guards for many files than for a few (`src/guards.rs`): it looks up each folder above
+its paths once, rewrites the guard that decides them once, and finds out which of its paths have a guard below them in
+one read of the table for each stretch between two guards.
+
 `Tool(SetList)`, which `files_set_list` sends and `files_write` with `write` runs beside its commit, sets both in
 one act (`src/tool_answer/lists.rs`): it guards the path, has ownership keep the list as a policy of the path's owner's
 (`LetWrite`), and where the access role is filled sends its program the same list whole (`SetList`), the owner named
@@ -403,7 +407,8 @@ subtree again on the lines where it lands. Each file also attaches its content c
 `n` and the length-prefixed segments, four zero bytes (an empty segment, which paths forbid), then the encoded
 blob id. Repeated chunks share a line.
 
-Planned puts stage temporary `c`-prefixed chunk holds before any path is released. Once the commit has
+A commit takes a temporary `c`-prefixed hold on each chunk before it looks at its kind and length, and before any path
+is released: only a chunk nobody holds yet is asked for at the blobs program, and once. Once the commit has
 installed its final path holds, it releases temporary custody in the same atomic execution. No content payload
 is copied or rehashed. files says that no block of its reads a chunk (`blob_unread`), so where the network
 lists a storage (the blobs program) chunks move there, validators let go of theirs and a query still reads
@@ -479,7 +484,8 @@ folder's stand together: a search under a folder goes from each to the next one 
 folder holds and how many words fit, never by how many entries elsewhere bear the same name. It answers those
 equally near in the order of their paths, as the folder lists them. `within-a-word/` holds, for each word some
 name has, what is left of it from each letter after the first on, so `shot` leads to `screenshot`: written
-once a word and not once a file, when the first name comes to hold it, and gone with the last.
+once a word and not once a file, when the first name comes to hold it, and gone with the last. A word's go together, so
+the first of them says whether they are there.
 
 A word of more than 40 letters, or one where letters and digits take turns more than three times, is an id or
 a hash: nobody types the middle of one, so it is found by how it begins alone. A search walks the words that
@@ -640,7 +646,7 @@ Every op that writes a file (`Commit`, `SealedCommit`, `PublishPersonal`) runs t
 refuses the whole as `capacity` where a `Put` is over `SetFileLimit`'s number, a sealed file by the size it is stored
 at. A changed `exec` and a sealed folder's rewrap put the same chunks at the same path, which is no new file; the same
 chunks at another path are. A program that keeps files through files meets the refusal too: a compute run whose log
-or out holds a larger file ends saying they were not kept.
+or out holds a larger file ends saying they were not kept, or only in part.
 
 ## Letting go
 

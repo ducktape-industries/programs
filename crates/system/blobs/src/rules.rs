@@ -20,7 +20,7 @@ use store::{Indexed, Map};
 use validators_role::validators;
 
 use crate::storages::OFFERS;
-use crate::{Released, taken};
+use crate::{Released, holders, taken};
 
 pub(crate) const RELEASE_PAGE: u64 = 1024;
 
@@ -44,6 +44,8 @@ const OWN: &[Table] = &[
     table_at::<()>(CLAIMS),
     table_at::<Holding>(HELD),
     CLAIMS_INDEXED.table(),
+    holders::TABLE,
+    holders::WHOLE.table(),
     table_at::<Storage>(STORAGES),
     table_at::<Standing>(STANDINGS),
     table_at::<u32>(COPIES),
@@ -72,7 +74,7 @@ pub(crate) fn claim_key(putter: AccountNumber, blob: &BlobId, n: u64) -> Vec<u8>
     [CLAIMS, &putter.to_be_bytes(), &index_key(blob, n)].concat()
 }
 
-fn held_prefix(blob: &BlobId) -> Vec<u8> {
+pub(crate) fn held_prefix(blob: &BlobId) -> Vec<u8> {
     [HELD, &index_prefix(blob)].concat()
 }
 
@@ -102,7 +104,7 @@ pub(crate) fn put(ctx: &ExecCtx, blobs: Vec<Entry>) -> Result<(), Error> {
         custody,
     };
     ctx.put(bundle_key(n), &bundle);
-    note_held(ctx, n, &bundle);
+    note_held(ctx, n, &bundle)?;
     ctx.put(NEXT, &(n + 1));
     ctx.set_return_data(abi::encode(&n));
     let ending = match bundle.held() {
@@ -171,16 +173,16 @@ pub(crate) fn receipt(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
         Custody::Receipted(keys)
     };
     ctx.put(bundle_key(n), &bundle);
-    note_held(ctx, n, &bundle);
+    note_held(ctx, n, &bundle)?;
     match reached {
         true => Unhindered(ctx).end(&n, WorkEnd::done(format!("bundle {n} is held"))),
         false => Ok(()),
     }
 }
 
-fn note_held(ctx: &ExecCtx, n: u64, bundle: &Bundle) {
+fn note_held(ctx: &ExecCtx, n: u64, bundle: &Bundle) -> Result<(), Error> {
     let Custody::Held { since } = bundle.custody else {
-        return;
+        return Ok(());
     };
     for entry in &bundle.blobs {
         let claimed = ctx.get(index_key(&entry.id, n)).is_some();
@@ -192,8 +194,10 @@ fn note_held(ctx: &ExecCtx, n: u64, bundle: &Bundle) {
                 since,
             };
             ctx.put(held_key(&entry.id, n), &holding);
+            holders::note(ctx, &entry.id, holding)?;
         }
     }
+    Ok(())
 }
 
 pub(crate) fn numbered(key: &[u8], prefix: &[u8]) -> Option<u64> {
@@ -247,10 +251,9 @@ pub(crate) fn release(ctx: &ExecCtx, from: u64, to: u64, kind: String) -> Result
         };
         for entry in put.blobs.iter().filter(|entry| entry.kind == kind) {
             spent += 1;
-            let key = index_key(&entry.id, n);
-            let claimed = ctx.get(&key).is_some();
+            let claimed = ctx.get(index_key(&entry.id, n)).is_some();
+            let_go(ctx, sender, &entry.id, n)?;
             if claimed {
-                ctx.delete(key);
                 ctx.blob_release(entry.id);
                 released += 1;
             }
@@ -280,9 +283,19 @@ pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
                 ctx.set(claim_key(put.putter, &entry.id, n), Vec::new());
             }
         }
-        note_held(ctx, n, &put);
-        Ok(())
+        note_held(ctx, n, &put)
     })
+}
+
+pub(crate) fn let_go(
+    ctx: &ExecCtx,
+    putter: AccountNumber,
+    blob: &BlobId,
+    n: u64,
+) -> Result<(), Error> {
+    ctx.delete(index_key(blob, n));
+    ctx.delete(claim_key(putter, blob, n));
+    holders::end(ctx, blob, n)
 }
 
 pub(crate) fn unname(
@@ -292,10 +305,6 @@ pub(crate) fn unname(
     ended: impl Fn(&Entry) -> bool,
 ) -> Result<(), Error> {
     let named = put.blobs.len();
-    for entry in put.blobs.iter().filter(|entry| ended(entry)) {
-        ctx.delete(claim_key(put.putter, &entry.id, n));
-        ctx.delete(held_key(&entry.id, n));
-    }
     put.blobs.retain(|entry| !ended(entry));
     let unchanged = put.blobs.len() == named;
     if unchanged {
@@ -319,6 +328,9 @@ pub(crate) fn unname(
 pub(crate) fn held(ctx: &QueryCtx, blob: BlobId) -> Result<Option<Holding>, Error> {
     if taken::is_asked_about(ctx, &blob)? {
         return Ok(None);
+    }
+    if holders::WHOLE.whole(ctx)? {
+        return holders::oldest(ctx, &blob);
     }
     let oldest = Range::prefix(held_prefix(&blob)).limit(1);
     if let Some(entry) = ctx.scan(oldest).first() {

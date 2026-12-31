@@ -49,13 +49,24 @@ fn is_an_id(word: &str) -> bool {
         | (turns > TURNS_BETWEEN_LETTERS_AND_DIGITS_AT_MOST)
 }
 
-fn middles(word: &str) -> Vec<(String, String)> {
-    if is_an_id(word) {
-        return Vec::new();
+fn middles(word: &str) -> impl Iterator<Item = (String, String)> {
+    let typed = match is_an_id(word) {
+        true => "",
+        false => word,
+    };
+    (typed.char_indices().skip(1)).map(move |(at, _)| (word[at..].to_owned(), word.to_owned()))
+}
+
+/// A word's middles are written and let go together, so the first says whether they are there.
+fn keep_middles(ctx: &ExecCtx, word: &str) -> u64 {
+    let first = middles(word).next();
+    let is_kept = first.is_none_or(|first| WITHIN_A_WORD.has(ctx, &first));
+    if is_kept {
+        return 0;
     }
-    (word.char_indices().skip(1))
-        .map(|(at, _)| (word[at..].to_owned(), word.to_owned()))
-        .collect()
+    let middles: Vec<_> = middles(word).collect();
+    WITHIN_A_WORD.insert_all(ctx, &middles);
+    middles.len() as u64
 }
 
 fn is_in_use(ctx: &QueryCtx, word: &str) -> bool {
@@ -70,11 +81,7 @@ fn by_path((word, depth, _, path): (String, u32, u64, String)) -> (String, u32, 
 pub(crate) fn keep(ctx: &ExecCtx, path: &str, created: u64) -> Result<u64, Error> {
     let mut written = 0;
     for word in words_of(name_of(path)) {
-        if !is_in_use(ctx, &word) {
-            let middles = middles(&word);
-            WITHIN_A_WORD.insert_all(ctx, &middles);
-            written += middles.len() as u64;
-        }
+        written += keep_middles(ctx, &word);
         let row = (word, depth(path), newest_first(created), path.to_owned());
         if !NAMED.has(ctx, &row) {
             NAMED.insert(ctx, &row);

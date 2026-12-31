@@ -275,6 +275,25 @@
       }
     ],
     [
+      "Holders",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "oldest",
+                "Holding"
+              ],
+              [
+                "may_have_others",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Holding",
       {
         "struct": {
@@ -1545,6 +1564,14 @@
                 "Reached"
               ],
               [
+                "holder/",
+                "Holders"
+              ],
+              [
+                "holders-noted",
+                "Reached"
+              ],
+              [
                 "s/",
                 "Storage"
               ],
@@ -1770,6 +1797,10 @@
               ],
               [
                 "walk of bundles by putter let go",
+                "()"
+              ],
+              [
+                "oldest holding by blob",
                 "()"
               ]
             ]

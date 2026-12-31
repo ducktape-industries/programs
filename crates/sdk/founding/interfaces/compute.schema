@@ -1378,6 +1378,11 @@
               "Op__AllowReads"
             ],
             [
+              27,
+              "KeptPart",
+              "Op__KeptPart"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1583,6 +1588,29 @@
               [
                 "kept",
                 "KeptFiles"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__KeptPart",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "assigned",
+                "u64"
+              ],
+              [
+                "files",
+                "Vec<KeptFile>"
               ]
             ]
           }
@@ -1838,6 +1866,26 @@
               1,
               "Some",
               "(u64, End)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<BlobId>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "BlobId"
             ]
           ]
         }
@@ -2474,6 +2522,25 @@
               [
                 "next",
                 "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PartsIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "last",
+                "Option<BlobId>"
+              ],
+              [
+                "refused",
+                "Option<String>"
               ]
             ]
           }
@@ -3629,6 +3696,10 @@
               [
                 "said_ended/",
                 "(Outcome, String)"
+              ],
+              [
+                "parts_in/",
+                "PartsIn"
               ],
               [
                 "stopping/",

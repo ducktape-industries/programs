@@ -2,6 +2,7 @@
 //! validators' receipts marks it held, and the putter ends that custody with Taken once a program
 //! holds a blob, or with Release over a range. It lists the storages that keep the bodies no block
 //! reads.
+mod holders;
 mod program;
 mod rules;
 mod storages;

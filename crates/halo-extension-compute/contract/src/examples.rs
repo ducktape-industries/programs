@@ -54,19 +54,30 @@ pub(crate) fn events() -> Op {
     }])
 }
 
-pub(crate) fn kept_files() -> Op {
-    let script = KeptFile {
+fn script() -> KeptFile {
+    KeptFile {
         path: "/shared/shop/tests/out/run.sh".into(),
         size: 0,
         chunks: Vec::new(),
         exec: true,
-    };
+    }
+}
+
+pub(crate) fn kept_part() -> Op {
+    Op::KeptPart {
+        id: RUN,
+        assigned: 1200,
+        files: vec![script()],
+    }
+}
+
+pub(crate) fn kept_files() -> Op {
     let kept = KeptFiles {
         outcome: Outcome::Passed,
         exit_code: Some(0),
         line: "exit code 0".into(),
         tail: String::new(),
-        files: vec![script],
+        files: vec![script()],
         outputs: Vec::new(),
     };
     Op::KeptFiles {

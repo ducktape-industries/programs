@@ -5,6 +5,7 @@ use ::program::{
     Awaiting, Ctx, Error, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
+use files_trait::Change;
 use serde_json::{Value, json};
 use store::Item;
 
@@ -14,6 +15,7 @@ use crate::*;
 
 mod announced;
 mod by_trait;
+mod in_parts;
 mod inputs;
 mod longest_wait;
 mod offered;
@@ -822,7 +824,7 @@ fn each_kept_file_is_put_executable_as_the_run_left_it() {
         file("/shared/x/out/run.sh", true),
         file("/shared/x/log", false),
     ];
-    let modes: Vec<(String, bool)> = puts(&kept)
+    let modes: Vec<(String, bool)> = crate::parts::puts(&kept)
         .into_iter()
         .map(|change| {
             let Change::Put { path, exec, .. } = change else {

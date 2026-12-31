@@ -19,6 +19,7 @@ attribution: changes by account let go
 attribution: programs that told somebody aloud
 blobs: claims by putter and blob
 blobs: walk of bundles by putter let go
+blobs: oldest holding by blob
 chat: rooms in the workspace, told of again as one ends
 chat: rooms not archived
 chat: rooms by every part of their name

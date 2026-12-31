@@ -550,6 +550,50 @@ fn a_file_or_link_put_over_a_guarded_folder_answers_to_every_guard_beneath_it() 
 }
 
 #[test]
+fn a_guard_made_in_a_commit_goes_with_the_folder_that_commit_then_puts_something_over() {
+    let chain = chain();
+    let folder = "/chat/room/7/set";
+    let inner = format!("{folder}/a");
+    let chunk = chain.put_blob(CHUNK, ADA.to_vec()).unwrap();
+    let put = Change::Put {
+        path: inner.clone(),
+        exec: false,
+        meta: BTreeMap::new(),
+        content: Content::Chunks {
+            size: ADA.len() as u64,
+            chunks: vec![chunk],
+        },
+    };
+    let over = Change::Symlink {
+        path: folder.into(),
+        target: "/shared".into(),
+    };
+    commit(&chain, ADA, vec![put, over]).unwrap();
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let guarded: Vec<String> = (GUARDED.all(&ctx).unwrap().into_iter())
+        .map(|(path, _)| path)
+        .collect();
+    assert_eq!(guarded, [folder]);
+}
+
+#[test]
+fn a_commit_rewrites_the_guard_over_its_paths_once_however_many_they_are() {
+    let chain = chain();
+    write(&chain, ADA, "/docs/a").unwrap();
+    guard(&chain, ADA, "/docs").unwrap();
+    let link = |n: usize| Change::Symlink {
+        path: format!("/docs/deep/{n}"),
+        target: "/docs/a".into(),
+    };
+    let refused = commit(&chain, BO, (0..20).map(link).collect());
+    assert_eq!(refused, Err(code::UNAUTHORIZED.to_string()));
+    commit(&chain, ADA, (0..20).map(link).collect()).unwrap();
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let row = GUARDED.get(&ctx, &"/docs".to_owned()).unwrap();
+    assert_eq!(row.map(|row| row.rev), Some(1));
+}
+
+#[test]
 fn a_move_that_carries_guards_goes_in_a_commit_of_its_own() {
     let chain = chain();
     write(&chain, ADA, "/docs/a").unwrap();

@@ -18,11 +18,19 @@ pub(super) fn put_as(host: &MockHost, account: u64, blobs: Vec<Entry>) -> u64 {
 }
 
 pub(super) fn recorded_before_the_index(host: &MockHost) {
-    let noted: Vec<Vec<u8>> = [PUTTERS, CLAIMS, HELD, b"claims-indexed", b"moves/"]
-        .into_iter()
-        .flat_map(|table| host.query(at(6)).scan(Range::prefix(table)))
-        .map(|row| row.key)
-        .collect();
+    let noted: Vec<Vec<u8>> = [
+        PUTTERS,
+        CLAIMS,
+        HELD,
+        b"claims-indexed",
+        crate::holders::HOLDERS,
+        b"holders-noted",
+        b"moves/",
+    ]
+    .into_iter()
+    .flat_map(|table| host.query(at(6)).scan(Range::prefix(table)))
+    .map(|row| row.key)
+    .collect();
     host.attempt(|| {
         for row in &noted {
             host.exec(at(6)).delete(row.clone());
@@ -167,7 +175,7 @@ fn a_blob_others_name_in_bundles_never_held_is_answered_by_one_row() {
     let (host, shared, own) = held_beside_a_crowd();
     host.borrow_mut().work = Work::default();
     assert_eq!(held(&host, shared.id).map(|held| held.bundle), Some(own));
-    assert_eq!(host.borrow().work.scanned, 1);
+    assert_eq!(host.borrow().work.scans, 0);
     let nobodys = entry("pack", &0u64.to_be_bytes());
     host.borrow_mut().work = Work::default();
     assert_eq!(held(&host, nobodys.id), None);
@@ -206,4 +214,71 @@ fn a_blob_two_bundles_hold_stays_held_as_one_lets_it_go() {
     assert_eq!(held(&host, pack.id).map(|held| held.bundle), Some(first));
     assert_eq!(release(&host, at(10), 0, u64::MAX, "pack"), 1);
     assert_eq!(held(&host, pack.id).map(|held| held.bundle), Some(second));
+}
+
+#[test]
+fn a_builds_chunks_take_no_scans_before_or_after_the_upload() {
+    let host = host(&[1]);
+    let chunks: Vec<_> = (0u64..819)
+        .map(|n| entry("chunk", &n.to_be_bytes()))
+        .collect();
+    host.borrow_mut().work = Work::default();
+    for chunk in &chunks {
+        assert_eq!(held(&host, chunk.id), None);
+    }
+    assert_eq!(host.borrow().work.scans, 0);
+    let n = put(&host, chunks.clone()).unwrap();
+    receipt(&host, 1, n).unwrap();
+    host.borrow_mut().work = Work::default();
+    for chunk in &chunks {
+        assert_eq!(held(&host, chunk.id).unwrap().bundle, n);
+    }
+    assert_eq!(host.borrow().work.scans, 0);
+}
+
+#[test]
+fn the_first_bundle_is_oldest_even_if_it_is_receipted_last() {
+    let host = host(&[1]);
+    let shared = entry("pack", b"shared");
+    let first = put(&host, vec![shared.clone(), shared.clone()]).unwrap();
+    let second = put(&host, vec![shared.clone()]).unwrap();
+    receipt(&host, 1, second).unwrap();
+    receipt(&host, 1, first).unwrap();
+    let last = put(&host, vec![shared.clone()]).unwrap();
+    assert_eq!(held(&host, shared.id).unwrap().bundle, first);
+    for n in [second, first] {
+        assert_eq!(release(&host, at(10), n, n + 1, "pack"), 1);
+    }
+    assert_eq!(held(&host, shared.id).unwrap().bundle, last);
+    assert_eq!(release(&host, at(10), last, last + 1, "pack"), 1);
+    assert_eq!(held(&host, shared.id), None);
+}
+
+#[test]
+fn uploads_and_releases_during_the_walk_are_in_the_answer_before_and_after_it() {
+    let host = host(&[1]);
+    let chunks: Vec<_> = (0u64..150)
+        .map(|n| entry("chunk", &n.to_be_bytes()))
+        .collect();
+    let old = put(&host, chunks.clone()).unwrap();
+    receipt(&host, 1, old).unwrap();
+    let ctx = host.exec(at(8));
+    moves::begin_again(&ctx, crate::upgrade::MOVES, "oldest holding by blob");
+    blobs_own_run(&host).unwrap();
+    assert!(!crate::holders::WHOLE.whole(&ctx).unwrap());
+    let new = put(&host, chunks[..75].to_vec()).unwrap();
+    for chunk in &chunks {
+        assert_eq!(held(&host, chunk.id).unwrap().bundle, old);
+    }
+    assert_eq!(release(&host, at(10), old, old + 1, "chunk"), 150);
+    blobs_own_run(&host).unwrap();
+    assert!(crate::holders::WHOLE.whole(&ctx).unwrap());
+    host.borrow_mut().work = Work::default();
+    for (i, chunk) in chunks.iter().enumerate() {
+        assert_eq!(
+            held(&host, chunk.id).map(|h| h.bundle),
+            (i < 75).then_some(new)
+        );
+    }
+    assert_eq!(host.borrow().work.scans, 0);
 }

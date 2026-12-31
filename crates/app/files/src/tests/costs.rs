@@ -185,6 +185,27 @@ fn a_commit_reads_each_folder_above_its_paths_once_however_many_they_are() {
     assert_eq!(blobs_read_to_commit(&host, one_more), folders);
 }
 
+/// The scans of a commit that makes so many files, and of one that then puts others over them.
+fn scans_to_commit(files: usize) -> Vec<u64> {
+    let host = host();
+    let commits = ["first", "second"].map(|text| {
+        let put = |n: usize| {
+            let path = format!("/shared/runs/9/out/part {}/result of case{n}.txt", n % 20);
+            put(&host, &path, &format!("{text} {n}"))
+        };
+        let changes = (0..files).map(put).collect();
+        host.borrow_mut().work = Default::default();
+        commit(&host, ada(), head(&host), changes).unwrap();
+        host.borrow().work.scans
+    });
+    commits.to_vec()
+}
+
+#[test]
+fn a_commit_of_many_files_scans_no_more_than_one_of_a_few() {
+    assert_eq!(scans_to_commit(400), scans_to_commit(100));
+}
+
 #[test]
 fn the_newest_changes_of_paths_read_nothing_of_what_their_commits_changed() {
     let host = host();

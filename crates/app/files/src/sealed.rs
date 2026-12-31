@@ -15,7 +15,7 @@ use ownership_role::{Of, Owned, PolicyId, Writers};
 use crate::commit::ReadBy;
 use crate::now::Tree;
 use crate::objects::Folders;
-use crate::paths::{change_path, join, segments};
+use crate::paths::{Nearest, change_path, join, segments, with_rows_below};
 use crate::state::{BESIDE, CHAIN, GUARDED, HEAD, PERSONAL, SEALED, TOUCHED};
 use crate::{Change, Layout, Node, SealedFolder, SealedState, SealedTo};
 
@@ -160,16 +160,13 @@ pub(crate) fn was_sealed(ctx: &QueryCtx, path: &[String]) -> Result<bool, Error>
     Ok(by_id && sealed_at_or_above(ctx, path)?.is_none())
 }
 
-fn sealed_beneath(ctx: &QueryCtx, segments: &[String]) -> Result<bool, Error> {
-    let path = join(segments);
-    for mut beneath in [SEALED.key(&()), PERSONAL.key(&())] {
-        beneath.extend_from_slice(path.as_bytes());
-        beneath.push(b'/');
-        if !ctx.scan(Range::prefix(beneath).limit(1)).is_empty() {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+fn above_a_sealed_one<'a>(
+    ctx: &QueryCtx,
+    paths: impl Iterator<Item = &'a str> + Clone,
+) -> BTreeSet<String> {
+    let tables = [SEALED.prefix(), PERSONAL.prefix()];
+    let above = |table| with_rows_below(ctx, table, paths.clone());
+    tables.into_iter().flat_map(above).collect()
 }
 
 fn sealed_of(ctx: &QueryCtx, path: &str) -> Result<(String, SealedFolder), Error> {
@@ -189,7 +186,8 @@ fn empty_guarded(ctx: &QueryCtx, path: &str) -> Result<Vec<String>, Error> {
             "{folder} keeps no guard of its own: guard it first, so its write policy decides who writes it sealed"
         )));
     }
-    let overlaps = sealed_at_or_above(ctx, &segments)?.is_some() || sealed_beneath(ctx, &segments)?;
+    let overlaps = sealed_at_or_above(ctx, &segments)?.is_some()
+        || !above_a_sealed_one(ctx, std::iter::once(folder.as_str())).is_empty();
     if overlaps {
         return Err(wrong_state(format!(
             "{folder} is in a sealed folder or holds one: one group decides a path"
@@ -469,10 +467,14 @@ fn mls_writer(ctx: &ExecCtx, folder: &str, sealed: &SealedFolder, epoch: u64) ->
 }
 
 pub(crate) fn plain(ctx: &QueryCtx, changes: &[Change]) -> Result<(), Error> {
-    for path in changes.iter().flat_map(Change::paths) {
-        let segments = change_path(path)?;
-        let within = sealed_at_or_above(ctx, &segments)?.is_some();
-        if within || sealed_beneath(ctx, &segments)? {
+    let paths = changes.iter().flat_map(Change::paths);
+    let above = above_a_sealed_one(ctx, paths.clone());
+    let mut sealed = Nearest::default();
+    for path in paths {
+        let sealed_over =
+            sealed.at_or_above(&change_path(path)?, |path| Ok(at(ctx, path)?.is_some()))?;
+        let overlaps = sealed_over.is_some() || above.contains(path);
+        if overlaps {
             return Err(wrong_state(format!(
                 "{path} is a sealed folder, in one or above one: only SealedCommit writes below a sealed folder, and nothing writes over one"
             )));

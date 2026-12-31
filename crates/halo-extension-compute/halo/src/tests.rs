@@ -463,6 +463,8 @@ fn computer() -> halo_role::Computer {
 struct Node {
     waits: Vec<halo::Waited>,
     ends_at_wait: Option<usize>,
+    /// The run is over on chain once so many ops of its landed.
+    ends_at_land: Option<usize>,
     refuses: Option<&'static str>,
     held: Rc<Cell<bool>>,
     waited: usize,
@@ -471,6 +473,8 @@ struct Node {
     assigned: Call,
     said: Vec<Op>,
     taken: Vec<BlobId>,
+    /// How many ops had landed as it ended its custody.
+    landed_as_taken: Option<usize>,
     handed: Option<Call>,
     runs_on: bool,
     disk_free: Option<u64>,
@@ -492,6 +496,7 @@ impl Node {
         Node {
             waits,
             ends_at_wait: None,
+            ends_at_land: None,
             refuses: None,
             held: Rc::new(Cell::new(true)),
             waited: 0,
@@ -500,6 +505,7 @@ impl Node {
             assigned: call(),
             said: Vec::new(),
             taken: Vec::new(),
+            landed_as_taken: None,
             handed: None,
             runs_on: false,
             disk_free: None,
@@ -597,6 +603,9 @@ impl Node {
                 let (to, op): (String, Vec<u8>) = abi::decode(&call.payload).unwrap();
                 assert_eq!(to, compute::PROGRAM);
                 self.landed.push(abi::decode(&op).unwrap());
+                if self.ends_at_land == Some(self.landed.len()) {
+                    self.held.set(false);
+                }
                 match self.refuses {
                     Some(why) => Err(Error::new(code::INVALID_INPUT, why)),
                     None => Ok(Vec::new()),
@@ -616,6 +625,7 @@ impl Node {
                     panic!("a run ends its custody of what it put");
                 };
                 self.taken.extend(blobs);
+                self.landed_as_taken = Some(self.landed.len());
                 Ok(Vec::new())
             }
             other => panic!("compute asked {other}"),
@@ -712,15 +722,94 @@ fn kept() -> halo::Waited {
         chunks: vec![BlobId::Sha256([5; 32])],
         exec: false,
     };
+    kept_with(vec![log])
+}
+
+fn kept_with(files: Vec<halo::KeptFile>) -> halo::Waited {
     halo::Waited::KeptFiles(halo::KeptFiles {
         outcome: RunOutcome::Passed,
         exit_code: Some(0),
         line: "exit code 0".into(),
         tail: String::new(),
-        files: vec![log],
+        files,
         outputs: Vec::new(),
         unpacked: Vec::new(),
     })
+}
+
+fn of_chunks(sizes: impl IntoIterator<Item = usize>) -> Vec<halo::KeptFile> {
+    let file = |(n, chunks): (usize, usize)| halo::KeptFile {
+        path: format!("out/{n}"),
+        size: n as u64,
+        chunks: vec![BlobId::Sha256([n as u8; 32]); chunks],
+        exec: false,
+    };
+    sizes.into_iter().enumerate().map(file).collect()
+}
+
+/// The sizes of what each op that landed kept, which tell the files of `of_chunks` apart.
+fn sent(node: &Node) -> Vec<Vec<u64>> {
+    let files = |op: &Op| match op {
+        Op::KeptPart {
+            id: 4,
+            assigned: 9,
+            files,
+        } => files.iter().map(|file| file.size).collect(),
+        Op::KeptFiles { id: 4, kept, .. } => kept.files.iter().map(|file| file.size).collect(),
+        other => panic!("{other:?}"),
+    };
+    node.landed.iter().map(files).collect()
+}
+
+#[test]
+fn a_run_that_left_many_files_sends_them_in_parts_and_the_last_with_its_end() {
+    let mut node = Node::running(vec![kept_with(of_chunks([1; 250]))]);
+    node.adopts().unwrap();
+    let parts = sent(&node);
+    let lengths: Vec<usize> = parts.iter().map(Vec::len).collect();
+    assert_eq!(lengths, [100, 100, 50]);
+    assert_eq!(parts.concat(), Vec::from_iter(0..250));
+    assert!(matches!(node.landed.last(), Some(Op::KeptFiles { .. })));
+    assert_eq!(
+        node.landed_as_taken,
+        Some(3),
+        "its blobs are its own till then"
+    );
+    assert_eq!(node.said, []);
+
+    let mut few = Node::running(vec![kept_with(of_chunks([1; 100]))]);
+    few.adopts().unwrap();
+    assert!(matches!(&few.landed[..], [Op::KeptFiles { .. }]));
+}
+
+#[test]
+fn a_file_of_more_chunks_than_a_part_has_room_for_goes_in_a_part_of_its_own() {
+    let mut node = Node::running(vec![kept_with(of_chunks([1, 500, 1, 0]))]);
+    node.adopts().unwrap();
+    assert_eq!(sent(&node), [vec![0], vec![1], vec![2, 3]]);
+}
+
+#[test]
+fn a_run_cancelled_between_two_parts_sends_no_more_and_its_custody_ends() {
+    let mut node = Node::running(vec![kept_with(of_chunks([1; 250]))]);
+    node.ends_at_land = Some(1);
+    node.adopts().unwrap();
+    assert_eq!(node.landed.len(), 1);
+    assert_eq!(node.landed_as_taken, Some(1));
+    assert_eq!(node.said, []);
+}
+
+#[test]
+fn a_run_whose_part_compute_refuses_sends_no_more_and_ends_saying_why() {
+    let mut node = Node::running(vec![kept_with(of_chunks([1; 250]))]);
+    node.refuses = Some("no such run");
+    node.adopts().unwrap();
+    assert_eq!(node.landed.len(), 1);
+    assert!(matches!(
+        &node.said[..],
+        [Op::Events(_), Op::End { id: 4, .. }]
+    ));
+    assert_eq!(node.landed_as_taken, Some(1));
 }
 
 #[test]

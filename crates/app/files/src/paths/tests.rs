@@ -2,6 +2,7 @@ use ::program::{MockHost, Program as _};
 use programs_role::mock::Renamer;
 
 use super::*;
+use store::Map;
 
 fn founded() -> Roots {
     Roots::new(vec![
@@ -142,4 +143,28 @@ fn a_root_whose_keeper_was_renamed_is_kept_by_its_id_now() {
         roots.keeper(&at("/srv/site")),
         Some(Keeper::Program("o/forge"))
     );
+}
+
+#[test]
+fn the_paths_with_a_row_below_them_are_found_in_one_read_for_each_stretch_between_two_rows() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env("files"));
+    let rows: Map<String, u64> = Map::new("rows/");
+    for path in ["/a-b/c", "/a/b", "/a/b/c", "/n"] {
+        rows.put(&ctx, &path.to_owned(), &1);
+    }
+    let found = |paths: &[&str]| {
+        host.borrow_mut().work = Default::default();
+        let found = with_rows_below(&ctx, rows.prefix(), paths.iter().copied());
+        (Vec::from_iter(found), host.borrow().work.scans)
+    };
+    let asked = [
+        "/z", "/a", "/a/b", "/a/c", "/a-b", "/a-b/c", "/n", "/none/1", "/none/2",
+    ];
+    let (met, scans) = found(&asked);
+    assert_eq!(met, ["/a", "/a-b", "/a/b"]);
+    assert!(scans <= 5, "{scans}");
+    let many: Vec<String> = (0..500).map(|n| format!("/m/{n}")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    assert_eq!(found(&many), (Vec::new(), 1));
 }

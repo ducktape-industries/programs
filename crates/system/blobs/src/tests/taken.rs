@@ -203,3 +203,22 @@ fn a_network_that_runs_nothing_later_ends_a_long_list_as_it_lands() {
     assert_eq!(taken(&host, env, ids(&blobs)), LONG as u64);
     assert_eq!(bundle(&host, n), None);
 }
+
+#[test]
+fn a_long_list_goes_on_while_the_oldest_holdings_are_being_indexed() {
+    let host = host(&[1]);
+    let many = kept_by_files(&host, 180);
+    let n = put(&host, many.clone()).unwrap();
+    receipt(&host, 1, n).unwrap();
+    let ctx = host.exec(at(8));
+    moves::begin_again(&ctx, crate::upgrade::MOVES, "oldest holding by blob");
+    taken(&host, at(10), ids(&many[..LONG]));
+    assert!(has_run_again(&host));
+    assert!(!crate::holders::WHOLE.whole(&ctx).unwrap());
+    assert_eq!(named(&host, n), many.len() - 2 * CLAIMS_A_RUN);
+    while has_run_again(&host) {}
+    assert!(crate::holders::WHOLE.whole(&ctx).unwrap());
+    for (i, blob) in many.iter().enumerate() {
+        assert_eq!(held(&host, blob.id).is_some(), i >= LONG);
+    }
+}

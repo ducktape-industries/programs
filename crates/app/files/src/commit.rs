@@ -12,8 +12,7 @@ use ::program::{
 use crate::lines::LetGo;
 use crate::now::{Outcome, Tree};
 use crate::objects::{
-    COMMIT_CHUNKS, FileObj, Folders, SnapshotObj, check_chunks, digest, hold_chunks, put_file,
-    put_snapshot,
+    COMMIT_CHUNKS, FileObj, Folders, SnapshotObj, digest, put_file, put_snapshot, stage_chunks,
 };
 use crate::paths::{Roots, change_path, join};
 use crate::state::{
@@ -125,7 +124,6 @@ pub(crate) fn commit(
         } = step
         {
             crate::file_limit::admit(ctx, limit, &edit, segments, *size, chunks)?;
-            hold_chunks(ctx, chunks, COMMIT_CHUNKS)?;
         }
     }
     let told: Vec<Told> = (steps.iter())
@@ -153,6 +151,7 @@ pub(crate) fn commit(
         named.extend(step.paths().into_iter().map(<[String]>::to_vec));
         left_to_open.extend(step.leaves_to_open().map(<[String]>::to_vec));
     }
+    let mut guards = crate::guards::Guards::over(ctx, &named);
     let mut applying = Applying {
         ctx,
         by,
@@ -163,7 +162,7 @@ pub(crate) fn commit(
         entries: Vec::new(),
     };
     for step in steps {
-        guard(ctx, by, alone, &roots, &step)?;
+        guard(&mut guards, ctx, by, alone, &roots, &step)?;
         applying.apply(step)?;
     }
     let Applying {
@@ -203,7 +202,7 @@ pub(crate) fn commit(
     Ok(id)
 }
 
-fn plan(ctx: &QueryCtx, changes: Vec<Change>) -> Result<Vec<Step>, Error> {
+fn plan(ctx: &ExecCtx, changes: Vec<Change>) -> Result<Vec<Step>, Error> {
     let mut seen = BTreeSet::new();
     let mut touch = |segments: &Vec<String>| {
         let fresh = seen.insert(segments.clone());
@@ -228,7 +227,7 @@ fn plan(ctx: &QueryCtx, changes: Vec<Change>) -> Result<Vec<Step>, Error> {
                 touch(&segments)?;
                 check_meta(&meta)?;
                 let Content::Chunks { size, chunks } = content;
-                check_chunks(ctx, size, &chunks)?;
+                stage_chunks(ctx, size, &chunks)?;
                 Step::Put {
                     segments,
                     exec,
@@ -363,6 +362,7 @@ fn entry(segments: &[String], kind: DiffKind) -> DiffEntry {
 }
 
 fn guard(
+    guards: &mut crate::guards::Guards,
     ctx: &ExecCtx,
     by: Option<AccountNumber>,
     alone: bool,
@@ -371,26 +371,26 @@ fn guard(
 ) -> Result<(), Error> {
     match step {
         Step::Put { segments, meta, .. } => {
-            crate::guards::replace(ctx, segments)?;
+            guards.replace(ctx, segments)?;
             if let Some(by) = by {
                 let taken_out_by = crate::guards::taken_out_by(meta);
-                crate::guards::claim_carried(ctx, roots, by, segments, taken_out_by)?;
+                guards.claim_carried(ctx, roots, by, segments, taken_out_by)?;
             }
         }
         Step::Symlink { segments, .. } => {
-            crate::guards::replace(ctx, segments)?;
+            guards.replace(ctx, segments)?;
             if let Some(by) = by {
-                crate::guards::claim_carried(ctx, roots, by, segments, None)?;
+                guards.claim_carried(ctx, roots, by, segments, None)?;
             }
         }
         Step::Mkdir(segments) => {
-            crate::guards::touch(ctx, segments)?;
+            guards.touch(ctx, segments)?;
             if let Some(by) = by {
-                crate::guards::claim_carried(ctx, roots, by, segments, None)?;
+                guards.claim_carried(ctx, roots, by, segments, None)?;
             }
         }
-        Step::Remove(segments) => crate::guards::remove(ctx, segments)?,
-        Step::Rename { from, to } => crate::guards::rename(ctx, from, to, alone)?,
+        Step::Remove(segments) => guards.remove(ctx, segments)?,
+        Step::Rename { from, to } => guards.rename(ctx, from, to, alone)?,
     }
     Ok(())
 }

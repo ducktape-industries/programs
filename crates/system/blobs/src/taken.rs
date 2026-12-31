@@ -8,11 +8,11 @@ use ::program::schema::Table;
 use ::program::{Error, ExecCtx, QueryCtx, Range};
 use abi::stowed::HeldAs;
 use abi::{AccountNumber, BlobId};
-use blob::contract::{Bundle, NEXT, index_key};
+use blob::contract::{Bundle, NEXT};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map};
 
-use crate::rules::{CLAIMS_INDEXED, bundle, claim_key, claim_prefix, held_key, numbered, unname};
+use crate::rules::{CLAIMS_INDEXED, bundle, claim_key, claim_prefix, let_go, numbered, unname};
 use crate::upgrade::CARRY_ON;
 
 /// A blob costs a run for each bundle of its putter's that names it, so a run counts those claims and not
@@ -183,13 +183,7 @@ impl Run {
                     room.insert(Cut { put, blobs })
                 }),
             };
-            for key in [
-                index_key(&blob, n),
-                held_key(&blob, n),
-                claim_key(putter, &blob, n),
-            ] {
-                ctx.delete(key);
-            }
+            let_go(ctx, putter, &blob, n)?;
             if let Some(cut) = cut {
                 cut.blobs.insert(blob);
             }

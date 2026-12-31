@@ -7,6 +7,7 @@ mod inputs;
 mod may_read;
 mod migrate;
 mod outputs;
+mod parts;
 #[cfg(test)]
 mod tests;
 mod upgrade;
@@ -25,9 +26,9 @@ use ::program::{
 use abi::role::halo::{Capability, MAX_PAGE, Opened, Placement};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
-use files_trait::{Change, Commit};
 use halo_queue::{Given, claimed_owner};
 use identity_role::{self as identity, AccountNumber, AsksAccount as _};
+pub use parts::{PARTS_IN, PartsIn};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -92,6 +93,7 @@ const OWN: &[Table] = &[
     migrate::RUN_OF.table(),
     migrate::UNCLAIMED.table(),
     SAID_ENDED.table(),
+    PARTS_IN.table(),
     migrate::STOPPING.table(),
     STOPS.table(),
     DISKS.table(),
@@ -289,6 +291,11 @@ async fn executed(ctx: &Ctx, op: Op) -> Result<(), Error> {
             }
             halo_queue::events_saying(ctx, events, expiring, last_word).await
         }
+        Op::KeptPart {
+            id,
+            assigned,
+            files,
+        } => parts::keep(ctx, id, assigned, files).await,
         Op::KeptFiles { id, events, kept } => keep(ctx, id, events, kept, expiring).await,
         Op::End { id, events, end } => {
             halo_queue::end_saying(ctx, id, events, end, last_word).await
@@ -1050,10 +1057,11 @@ async fn given_back(ctx: &Ctx, node: &Vec<u8>, limit: u64) -> Result<LostRuns, E
     })
 }
 
-fn requeued(ctx: &QueryCtx, id: u64, node: &str, why: &str) -> Vec<u8> {
+fn requeued(ctx: &ExecCtx, id: u64, node: &str, why: &str) -> Vec<u8> {
     let run = called(ctx, id);
+    let left = parts::left_in(ctx, id);
     let note = Note {
-        line: format!("{run} was lost by node {node} ({why}) and is queued again"),
+        line: format!("{run} was lost by node {node} ({why}) and is queued again{left}"),
         requeued: Some(Requeued {
             run: id,
             node: node.to_owned(),
@@ -1143,48 +1151,13 @@ pub fn within(keep: &str, path: &str) -> bool {
     }
 }
 
-async fn committed(
-    ctx: &Ctx,
-    id: u64,
-    run: &Run,
-    kept: &KeptFiles,
-) -> Result<Option<BlobId>, Error> {
-    if kept.files.is_empty() {
-        return Ok(None);
-    }
-    let outside = (kept.files.iter()).find(|file| !within(&run.keep, &file.path));
-    if let Some(file) = outside {
-        return Err(unauthorized(format!(
-            "{} is outside {}, the folder run {id} keeps to",
-            file.path, run.keep
-        )));
-    }
-    let commit = Commit {
-        base: files_trait::resolved(ctx, None)?,
-        message: format!("compute run {id}: {}", kept.line),
-        changes: puts(&kept.files),
-    };
-    let made = files_trait::commit(ctx, commit).await?;
-    Ok(Some(made.id()))
-}
-
-fn puts(files_kept: &[KeptFile]) -> Vec<Change> {
-    let put = |file: &KeptFile| Change::Put {
-        path: file.path.clone(),
-        exec: file.exec,
-        meta: Default::default(),
-        size: file.size,
-        blobs: file.chunks.clone(),
-    };
-    files_kept.iter().map(put).collect()
-}
-
 pub fn ended(
     id: u64,
     node: &[u8],
     keep: &str,
     kept: &KeptFiles,
     held_by_that_folder: &[Output],
+    before: Option<&PartsIn>,
     committed: Result<Option<BlobId>, Error>,
 ) -> Ended {
     let (at, line, outcome) = match committed {
@@ -1197,13 +1170,18 @@ pub fn ended(
         }
         Err(error) => {
             let log = format!("{}/log", keep.trim_end_matches('/'));
-            let its_out = kept.files.iter().any(|file| file.path != log);
+            let its_out = before.is_some() || kept.files.iter().any(|file| file.path != log);
             let its_blobs = !held_by_that_folder.is_empty();
+            let has_some = before.is_some_and(|before| before.last.is_some());
             let lost = match its_out {
                 true => "log and out were",
                 false => "log was",
             };
-            let and_blobs = match its_blobs {
+            let not_kept = match has_some {
+                true => "kept only in part",
+                false => "not kept",
+            };
+            let and_blobs = match its_blobs && !has_some {
                 true => "; the blobs it put go too, held only while that folder stands",
                 false => "",
             };
@@ -1213,7 +1191,7 @@ pub fn ended(
             };
             let why = error.message;
             let how = &kept.line;
-            let line = format!("{how}; its {lost} not kept in {keep}: {why}{and_blobs}");
+            let line = format!("{how}; its {lost} {not_kept} in {keep}: {why}{and_blobs}");
             (None, line, outcome)
         }
     };
@@ -1245,6 +1223,16 @@ fn ended_line(id: u64, node: Option<&[u8]>, how: &str) -> String {
     }
 }
 
+/// The open run a node sends the files of, which is its own.
+pub(crate) fn handed_here(ctx: &ExecCtx, id: u64) -> Result<Call, Error> {
+    let call =
+        halo_queue::call_of(ctx, id)?.ok_or_else(|| not_found(format!("no open run {id}")))?;
+    if call.node != ctx.env().signer()? {
+        return Err(unauthorized(format!("run {id} is another node's")));
+    }
+    Ok(call)
+}
+
 async fn keep(
     ctx: &Ctx,
     id: u64,
@@ -1252,13 +1240,18 @@ async fn keep(
     kept: KeptFiles,
     expire: impl Fn(u64) -> Op,
 ) -> Result<(), Error> {
-    let row =
-        halo_queue::call_of(ctx, id)?.ok_or_else(|| not_found(format!("no open run {id}")))?;
-    if row.node != ctx.env().signer()? {
-        return Err(unauthorized(format!("run {id} is another node's")));
-    }
+    let row = handed_here(ctx, id)?;
     let run = run_of(&row.ask)?;
-    let committed = committed(ctx, id, &run, &kept).await;
+    let before = PARTS_IN.get(ctx, &id)?;
+    let last = before.as_ref().and_then(|parts| parts.last);
+    let refused = before.as_ref().and_then(|before| before.refused.clone());
+    let committed = match refused {
+        Some(why) => Err(wrong_state(why)),
+        None => parts::committed(ctx, id, &run, last, &kept.files, &kept.line).await,
+    };
+    if before.is_some() {
+        PARTS_IN.remove(ctx, &id);
+    }
     let asker_holds =
         Body::read(&run.body).is_ok_and(|body| body.job.keep.outputs == Some(Outputs::Handed));
     let held_by_its_folder: &[Output] = match asker_holds {
@@ -1271,6 +1264,7 @@ async fn keep(
         &run.keep,
         &kept,
         held_by_its_folder,
+        before.as_ref(),
         committed,
     );
     outputs::let_go_of_removed(ctx)?;
@@ -1327,29 +1321,26 @@ fn cancelled_word(ctx: &ExecCtx, id: u64, answer: &mut Result<Vec<u8>, Error>) -
 fn closes(
     ctx: &ExecCtx,
     asked: Option<Asking>,
-    ended: Ended,
+    mut ended: Ended,
     answer: &mut Result<Vec<u8>, Error>,
 ) -> Option<Vec<u8>> {
     let id = ended.run;
     let untold = asked.as_ref().is_some_and(|asked| asked.untold);
     let said = SAID_ENDED.get(ctx, &id).ok()?;
     SAID_ENDED.remove(ctx, &id);
-    let (outcome, line) = said
-        .filter(|_| answer.is_ok())
-        .unwrap_or_else(|| (ended.outcome, ended.line.clone()));
+    if let Some((outcome, line)) = said.filter(|_| answer.is_ok()) {
+        ended.outcome = outcome;
+        ended.line = line;
+    }
+    ended.line.push_str(parts::left_in(ctx, id));
     let says_nothing = *answer == Ok(stream::end());
     if untold & says_nothing {
-        let line = line.clone();
-        *answer = Ok(told_whole(&Ended {
-            outcome,
-            line,
-            ..ended.clone()
-        }));
+        *answer = Ok(told_whole(&ended));
     }
     let account = asked.as_ref().map(|asked| asked.run.account);
-    announce_end(ctx, id, account, outcome, line);
+    announce_end(ctx, id, account, ended.outcome, ended.line.clone());
     // a run ends all the same where what it used can't be read
-    let _ = asked.map(|asked| used::ended(ctx, id, &asked, outcome));
+    let _ = asked.map(|asked| used::ended(ctx, id, &asked, ended.outcome));
     used::is_over(ctx, id);
     answer.is_err().then(|| Told::Ended(ended).event())
 }
@@ -1527,6 +1518,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Events(events) => (
             format!("Send {} events of runs", events.len()),
             vec![field("events", Value::count(events.len() as u64))],
+        ),
+        Op::KeptPart { id, files, .. } => run(
+            format!("Keep {} of the files run {id} left", files.len()),
+            *id,
         ),
         Op::KeptFiles { id, .. } => run(format!("Keep how run {id} ended"), *id),
         Op::End { id, .. } => run(format!("End run {id}'s stream"), *id),
