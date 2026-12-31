@@ -16,7 +16,7 @@ use super::lines::{self, Laid, Shown};
 use super::parts::{self, Row};
 use crate::Forge;
 use crate::id;
-use crate::select::{path_of, summary_of, totals};
+use crate::select::{counted, path_of, summary_of, totals};
 use crate::ui::commits;
 use crate::ui::components::copied;
 use crate::words::{self, path_text, ref_label};
@@ -206,7 +206,11 @@ fn file_rows(
     let (added, deleted) = totals(&page.items);
     let said = match page.next.is_none() {
         true => parts::delta(&format!("{total} · "), added, deleted, theme).into_any_element(),
-        false => div().child(total.to_string()).into_any_element(),
+        false => {
+            let more = || format!("{}+", page.items.len());
+            let said = counted(page, total).map_or_else(more, |total| total.to_string());
+            div().child(said).into_any_element()
+        }
     };
     let head = design::section_head(id("forge-commit-files-head"), say!(files), ladder, theme);
     let rows = (page.items.iter())

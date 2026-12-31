@@ -1,15 +1,21 @@
 //! Structured hunks are built from git::diff's edit ranges, never parsed
 //! from patch text, and paged a slice of lines at a time.
+use crate::changed_files::ChangedFiles;
+use crate::objects::BUDGET;
 use crate::ops::cap;
 use crate::reads::{Reading, entry_kind};
 use crate::*;
 use ::program::Error;
-use ::program::invalid;
+use ::program::{invalid, stale};
+use borsh::{BorshDeserialize, BorshSerialize};
 use gitcore::{Mode, Oid, diff};
+use std::ops::ControlFlow;
 use store::Listing;
 
-const PAST_THE_END: &str = "cursor past the end of this listing";
-const MALFORMED_CURSOR: &str = "a diff cursor is a file offset, then a line within it";
+const MALFORMED_CURSOR: &str = "this cursor goes on past the last line of its file";
+
+// What the page that opens a listing leaves of its budget to count the files after it.
+const LEFT_TO_COUNT: u64 = BUDGET / 3 * 2;
 
 pub fn query(
     r: &Reading<'_>,
@@ -19,15 +25,23 @@ pub fn query(
     path: Option<&[u8]>,
     paging: &Listing,
 ) -> Result<Reply, Error> {
-    let changes = changes(r, base, head, path)?;
-    let lines_are_the_unit = path.is_some();
-    let page = page(r, &changes, lines_are_the_unit, paging)?;
+    let at = GoesOn::at(paging)?;
+    let (total_files, page) = match path {
+        Some(path) => {
+            let change = changed_file(r, base, head, path)?;
+            page(Files::of(r, change.into_iter().map(Ok), at), true, paging)?
+        }
+        None => {
+            let changes = changed_files(r, base, head, &at.from)?;
+            page(Files::of(r, changes, at), false, paging)?
+        }
+    };
     let (base, head) = endpoints(r, base, head)?;
     Ok(Reply::Diff {
         height,
         base,
         head,
-        total_files: changes.len() as u64,
+        total_files,
         page,
     })
 }
@@ -39,60 +53,173 @@ pub fn stat(
     head: &str,
     paging: &Listing,
 ) -> Result<Reply, Error> {
-    let changes = changes(r, base, head, None)?;
-    let page = stats(r, &changes, paging)?;
+    let at = GoesOn::at(paging)?;
+    let changes = changed_files(r, base, head, &at.from)?;
+    let (total_files, page) = stats(Files::of(r, changes, at), paging)?;
     let (base, head) = endpoints(r, base, head)?;
     Ok(Reply::DiffStat {
         height,
         base,
         head,
-        total_files: changes.len() as u64,
+        total_files,
         page,
     })
 }
 
-// The page ends at its limit, or before the first file the question's budget does not cover.
-fn stats(
-    r: &Reading<'_>,
-    changes: &[diff::Change],
-    paging: &Listing,
-) -> Result<PageResponse<FileStat>, Error> {
-    let start = paging.offset()?;
-    if start > changes.len() {
-        return Err(invalid(PAST_THE_END));
-    }
-    let mut stats = Vec::new();
-    for change in changes.iter().skip(start).take(cap(paging.limit())) {
-        let page_has_files = !stats.is_empty();
-        let counted = file_of_a_page(r, change, page_has_files);
-        let page_spent = page_has_files && r.store.is_spent();
-        if page_spent {
-            break;
-        }
-        stats.push(file_stat(counted?));
-    }
-    let end = start + stats.len();
-    let next = (end < changes.len()).then(|| resume_at(end, 0));
-    Ok(paging.page(stats, next))
+fn trees(r: &Reading<'_>, base: &Option<String>, head: &str) -> Result<(Option<Oid>, Oid), Error> {
+    let old = base.as_ref().map(|s| r.tree_id(s)).transpose()?;
+    Ok((old, r.tree_id(head)?))
 }
 
-fn changes(
+fn changed_file(
     r: &Reading<'_>,
     base: &Option<String>,
     head: &str,
-    path: Option<&[u8]>,
-) -> Result<Vec<diff::Change>, Error> {
-    if let Some(path) = path {
-        crate::changes::check_path(path, false)?;
+    path: &[u8],
+) -> Result<Option<diff::Change>, Error> {
+    crate::changes::check_path(path, false)?;
+    let (old, new) = trees(r, base, head)?;
+    r.result(diff::file_diff(&r.store, old.as_ref(), Some(&new), path))
+}
+
+fn changed_files<'a>(
+    r: &'a Reading<'_>,
+    base: &Option<String>,
+    head: &str,
+    from: &[u8],
+) -> Result<ChangedFiles<'a>, Error> {
+    let (old, new) = trees(r, base, head)?;
+    Ok(ChangedFiles::between(r.listing_changes(), old, new, from))
+}
+
+/// A cursor: the path a page goes on from and the line in that file, how many files came before it, and
+/// how many there are in all, 0 where the first page could not count them.
+#[derive(Default, BorshSerialize, BorshDeserialize)]
+struct GoesOn {
+    from: Vec<u8>,
+    line: u64,
+    files_before: u64,
+    total_files: u64,
+}
+
+impl GoesOn {
+    fn at(paging: &Listing) -> Result<GoesOn, Error> {
+        let Some(after) = paging.after() else {
+            return Ok(GoesOn::default());
+        };
+        abi::decode(after).map_err(|_| {
+            stale("a diff no longer goes on from this cursor: leave it out to start over")
+        })
     }
-    let old = base.as_ref().map(|s| r.tree_id(s)).transpose()?;
-    let new = r.tree_id(head)?;
-    let Some(path) = path else {
-        let trees = r.store.listing_changes();
-        return r.result(diff::tree_diff(&trees, old.as_ref(), Some(&new)));
+
+    fn opens_the_listing(&self) -> bool {
+        self.from.is_empty()
+    }
+}
+
+// The files of one page, read as it has room for them. Its first file, and the folders on the way to it,
+// cannot wait for a later page.
+struct Files<'a, I> {
+    r: Reading<'a>,
+    changes: I,
+    at: GoesOn,
+    last: Option<Vec<u8>>,
+}
+
+enum Ends {
+    AtTheLastFile,
+    Before(Vec<u8>),
+    // The question's budget does not reach the next file.
+    After(Vec<u8>),
+    Within(Vec<u8>, usize),
+}
+
+impl<'a, I: Iterator<Item = Result<diff::Change, Error>>> Files<'a, I> {
+    fn of(r: &'a Reading<'_>, changes: I, at: GoesOn) -> Files<'a, I> {
+        Files {
+            r: r.without_a_page(),
+            changes,
+            at,
+            last: None,
+        }
+    }
+
+    fn next(&mut self, page_is_full: bool) -> Result<ControlFlow<Ends, FileDiff>, Error> {
+        let change = self.changes.next();
+        if let Some(last) = self.last.take_if(|_| self.r.store.is_spent()) {
+            return Ok(ControlFlow::Break(Ends::After(last)));
+        }
+        let Some(change) = change.transpose()? else {
+            return Ok(ControlFlow::Break(Ends::AtTheLastFile));
+        };
+        let page_has_files = self.last.is_some();
+        let left_is_for_the_count =
+            self.at.opens_the_listing() && self.r.store.fuel_left() < LEFT_TO_COUNT;
+        let stop_before_this_file = page_has_files && (page_is_full || left_is_for_the_count);
+        if stop_before_this_file {
+            return Ok(ControlFlow::Break(Ends::Before(change.path)));
+        }
+        let file = file(&self.r, &change);
+        let page_spent = page_has_files && self.r.store.is_spent();
+        if page_spent {
+            return Ok(ControlFlow::Break(Ends::Before(change.path)));
+        }
+        if !page_has_files {
+            self.r.store.a_page_follows();
+        }
+        self.last = Some(change.path);
+        file.map(ControlFlow::Continue)
+    }
+
+    fn page<T>(
+        self,
+        items: Vec<T>,
+        ends: Ends,
+        paging: &Listing,
+    ) -> Result<(u64, PageResponse<T>), Error> {
+        let through = self.at.files_before + items.len() as u64;
+        let (from, line, files_before, found) = match ends {
+            Ends::AtTheLastFile => return Ok((through, paging.page(items, None))),
+            Ends::Before(path) => (path, 0, through, Some(through + 1)),
+            Ends::After(path) => ([&path[..], b"\0"].concat(), 0, through, None),
+            Ends::Within(path, line) => (path, line as u64, through - 1, Some(through)),
+        };
+        let total_files = match (self.at.opens_the_listing(), found) {
+            (true, Some(found)) => self.counted_on(found)?,
+            (true, None) => 0,
+            (false, _) => self.at.total_files,
+        };
+        let next = abi::encode(&GoesOn {
+            from,
+            line,
+            files_before,
+            total_files,
+        });
+        Ok((total_files, paging.page(items, Some(next))))
+    }
+
+    fn counted_on(mut self, found: u64) -> Result<u64, Error> {
+        self.r.store.the_page_is_read();
+        let counted = (self.changes).try_fold(found, |files, change| change.map(|_| files + 1));
+        match self.r.store.is_spent() {
+            true => Ok(0),
+            false => counted,
+        }
+    }
+}
+
+fn stats<I: Iterator<Item = Result<diff::Change, Error>>>(
+    mut files: Files<'_, I>,
+    paging: &Listing,
+) -> Result<(u64, PageResponse<FileStat>), Error> {
+    let mut stats = Vec::new();
+    let ends = loop {
+        match files.next(stats.len() >= cap(paging.limit()))? {
+            ControlFlow::Continue(file) => stats.push(file_stat(file)),
+            ControlFlow::Break(ends) => break ends,
+        }
     };
-    let change = r.result(diff::file_diff(&r.store, old.as_ref(), Some(&new), path))?;
-    Ok(change.into_iter().collect())
+    files.page(stats, ends, paging)
 }
 
 fn endpoints(
@@ -108,11 +235,8 @@ fn endpoints(
 }
 
 fn file_stat(file: FileDiff) -> FileStat {
-    let path = file.new_path.as_ref().or(file.old_path.as_ref());
     FileStat {
-        path: path.map_or_else(String::new, |path| {
-            String::from_utf8_lossy(path).into_owned()
-        }),
+        path: String::from_utf8_lossy(&path_of(&file)).into_owned(),
         status: file.status,
         old_kind: file.old_kind,
         new_kind: file.new_kind,
@@ -124,59 +248,23 @@ fn file_stat(file: FileDiff) -> FileStat {
     }
 }
 
-fn position(paging: &Listing) -> Result<(usize, usize), Error> {
-    let Some(after) = paging.after() else {
-        return Ok((0, 0));
-    };
-    let offset = |bytes: &[u8]| {
-        <[u8; 8]>::try_from(bytes)
-            .map(|bytes| u64::from_be_bytes(bytes) as usize)
-            .map_err(|_| invalid(MALFORMED_CURSOR))
-    };
-    match after.len() {
-        8 => Ok((offset(after)?, 0)),
-        16 => Ok((offset(&after[..8])?, offset(&after[8..])?)),
-        _ => Err(invalid(MALFORMED_CURSOR)),
-    }
-}
-
-fn resume_at(file: usize, line: usize) -> Vec<u8> {
-    let mut at = (file as u64).to_be_bytes().to_vec();
-    if line > 0 {
-        at.extend((line as u64).to_be_bytes());
-    }
-    at
-}
-
-fn page(
-    r: &Reading<'_>,
-    changes: &[diff::Change],
+fn page<I: Iterator<Item = Result<diff::Change, Error>>>(
+    mut files: Files<'_, I>,
     lines_are_the_unit: bool,
     paging: &Listing,
-) -> Result<PageResponse<FileDiff>, Error> {
-    let (first_file, first_line) = position(paging)?;
-    if first_file > changes.len() {
-        return Err(invalid(PAST_THE_END));
-    }
+) -> Result<(u64, PageResponse<FileDiff>), Error> {
     let unit_limit = paging.limit();
-    let byte_budget = r.bounds.blob_bytes;
+    let byte_budget = files.r.bounds.blob_bytes;
     let mut units = 0u64;
     let mut bytes = 0u64;
     let mut items: Vec<FileDiff> = Vec::new();
-    let mut from = first_line;
-    for (index, change) in changes.iter().enumerate().skip(first_file) {
-        let page_has_files = !items.is_empty();
+    let mut from = cap(files.at.line);
+    let ends = loop {
         let page_is_full = units >= unit_limit || bytes >= byte_budget;
-        let stop_before_this_file = page_has_files && page_is_full;
-        if stop_before_this_file {
-            return Ok(paging.page(items, Some(resume_at(index, 0))));
-        }
-        let diffed = file_of_a_page(r, change, page_has_files);
-        let page_spent = page_has_files && r.store.is_spent();
-        if page_spent {
-            return Ok(paging.page(items, Some(resume_at(index, 0))));
-        }
-        let mut diffed = diffed?;
+        let mut diffed = match files.next(page_is_full)? {
+            ControlFlow::Continue(diffed) => diffed,
+            ControlFlow::Break(ends) => break ends,
+        };
         let hunks = std::mem::take(&mut diffed.hunks);
         let line_count: usize = hunks.iter().map(|h| h.lines.len()).sum();
         let cursor_inside_file = from == 0 || from < line_count;
@@ -193,12 +281,12 @@ fn page(
             from,
             line_room,
             byte_budget.saturating_sub(bytes),
-            !page_has_files,
+            items.is_empty(),
         );
         let lines_left_over = window.end < line_count;
         let no_line_fits = window.end == from && lines_left_over;
         if no_line_fits {
-            return Ok(paging.page(items, Some(resume_at(index, from))));
+            break Ends::Before(path_of(&diffed));
         }
         diffed.hunks = window.hunks;
         units += if lines_are_the_unit {
@@ -207,13 +295,19 @@ fn page(
             1
         };
         bytes += window.bytes;
+        let path = lines_left_over.then(|| path_of(&diffed));
         items.push(diffed);
-        if lines_left_over {
-            return Ok(paging.page(items, Some(resume_at(index, window.end))));
+        if let Some(path) = path {
+            break Ends::Within(path, window.end);
         }
         from = 0;
-    }
-    Ok(paging.page(items, None))
+    };
+    files.page(items, ends, paging)
+}
+
+fn path_of(file: &FileDiff) -> Vec<u8> {
+    let path = file.new_path.as_ref().or(file.old_path.as_ref());
+    path.cloned().unwrap_or_default()
 }
 
 struct Window {
@@ -287,20 +381,6 @@ fn new_lines(lines: &[DiffLine]) -> u64 {
 }
 
 type Side = Option<(Mode, Oid)>;
-
-// A page's first file, like the list of files before it, cannot wait for a later page.
-fn file_of_a_page(
-    r: &Reading<'_>,
-    change: &diff::Change,
-    page_has_files: bool,
-) -> Result<FileDiff, Error> {
-    if page_has_files {
-        return file(r, change);
-    }
-    let first = file(&r.without_a_page(), change);
-    r.store.a_page_follows();
-    first
-}
 
 fn file(r: &Reading<'_>, c: &diff::Change) -> Result<FileDiff, Error> {
     let (old, new, status) = sides(&c.kind);

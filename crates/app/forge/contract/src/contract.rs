@@ -520,7 +520,7 @@ pub enum Query {
     },
     /// None base means the empty tree, for a root commit's diff.
     #[ask(Reply::Diff { height: u64, base: Option<String>, head: String, total_files: u64, page: PageResponse<FileDiff> })]
-    #[tool_query(description = "What changed from base (null: the empty tree) to head, per file with hunks, or one file when path is given. A change's diff has as its base the one Compare answers of its source into its target, and as its head its source head; a merged one's goes from its target_head to the commit it merged as. A page holds limit files (with a path, limit lines of that file) at most Bounds.blob_bytes of line bytes and no more than one question reads; a file cut short goes on in the next page, its header repeated.", example = crate::examples::diff)]
+    #[tool_query(description = "What changed from base (null: the empty tree) to head, per file with hunks, or one file when path is given. A change's diff has as its base the one Compare answers of its source into its target, and as its head its source head; a merged one's goes from its target_head to the commit it merged as. A page holds limit files (with a path, limit lines of that file) at most Bounds.blob_bytes of line bytes and no more than one question reads; a file cut short goes on in the next page, its header repeated. Files come in the order of their paths, however many there are; total_files says how many, or 0 beside files where they are too many to count in one question: then the page whose next is null says it.", example = crate::examples::diff)]
     Diff {
         repo: String,
         base: Option<String>,
@@ -567,7 +567,7 @@ pub enum Query {
     },
     // what `Diff` answers less the hunks: each file's paths as text, kinds, sizes and line counts
     #[ask(Reply::DiffStat { height: u64, base: Option<String>, head: String, total_files: u64, page: PageResponse<FileStat> })]
-    #[tool_query(description = "What Diff answers less the hunks, each changed file once and limit files a page, or as many as one question reads: each file's path as text, status, kinds, sizes and line counts.", example = crate::examples::diff_stat)]
+    #[tool_query(description = "What Diff answers less the hunks, each changed file once and limit files a page, or as many as one question reads: each file's path as text, status, kinds, sizes and line counts. total_files is as Diff has it.", example = crate::examples::diff_stat)]
     DiffStat {
         repo: String,
         base: Option<String>,

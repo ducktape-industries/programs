@@ -2,6 +2,8 @@
 //! limits: a repository of thousands of commits and hundreds of refs is pushed for the first time,
 //! listed, cloned and compared, held loose and as an earlier build left it; large files are diffed; and
 //! one commit brings as many files as it may.
+use std::cell::RefCell;
+
 use crate::common;
 
 use abi::kernel::validators::Limits;
@@ -538,14 +540,16 @@ fn holding(store: &MemoryObjects, heads: &[(Oid, &str)]) -> MemorySandbox {
     sandbox
 }
 
-// Every file `head` changes against `base` is listed, once each, whatever the pages.
+// Every file `head` changes against `base` is listed, once each, whatever the pages. Answers how many
+// files each page of the diff says there are.
 #[track_caller]
 fn opens_on_its_files(
     sandbox: &MemorySandbox,
     pieces: Pieces,
     (base, head): (Option<Oid>, Oid),
     folders: usize,
-) {
+) -> Vec<u64> {
+    let (in_a_diff, in_a_stat) = (RefCell::new(Vec::new()), RefCell::new(Vec::new()));
     let every: Vec<String> = (0..folders).map(|n| format!("d{n:04}/file")).collect();
     let base = base.map(|base| base.to_hex());
     let diff = |page| Query::Diff {
@@ -556,7 +560,12 @@ fn opens_on_its_files(
         page,
     };
     let (files, _) = paged(sandbox, pieces, diff, |reply| match reply {
-        Reply::Diff { page, .. } => page,
+        Reply::Diff {
+            page, total_files, ..
+        } => {
+            in_a_diff.borrow_mut().push(total_files);
+            page
+        }
         other => panic!("{other:?}"),
     });
     let paths: Vec<String> = files
@@ -571,15 +580,32 @@ fn opens_on_its_files(
         page,
     };
     let (files, _) = paged(sandbox, pieces, stat, |reply| match reply {
-        Reply::DiffStat { page, .. } => page,
+        Reply::DiffStat {
+            page, total_files, ..
+        } => {
+            in_a_stat.borrow_mut().push(total_files);
+            page
+        }
         other => panic!("{other:?}"),
     });
     let paths: Vec<String> = files.into_iter().map(|file| file.path).collect();
     assert_eq!(paths, every);
+    let totals = in_a_diff.into_inner();
+    assert_eq!(in_a_stat.into_inner(), totals);
+    totals
 }
 
-// The list of files has no page. Counted as full pieces, the trees read for it leave no room for a
-// first file at the smaller number, and are past what a question holds at the larger.
+#[track_caller]
+fn every_page_counts(totals: &[u64], files: usize) {
+    assert!(totals.len() > 1);
+    assert!(
+        totals.iter().all(|total| *total == files as u64),
+        "{totals:?}"
+    );
+}
+
+// Counted as full pieces, the trees read to count the files are past what a question holds at the
+// larger number.
 #[test]
 fn a_first_commit_of_many_folders_opens_on_every_file_it_brought() {
     for folders in [726, 900] {
@@ -587,13 +613,58 @@ fn a_first_commit_of_many_folders_opens_on_every_file_it_brought() {
         let file = |n: usize| vec![("file", n.to_string())];
         let head = commit_of_folders(&mut store, &[], folders, file);
         let sandbox = holding(&store, &[(head, "main")]);
-        opens_on_its_files(&sandbox, Pieces::ByBytes, (None, head), folders);
+        let totals = opens_on_its_files(&sandbox, Pieces::ByBytes, (None, head), folders);
+        every_page_counts(&totals, folders);
     }
 }
 
-// A node that charges full pieces has charged them for the list by the time the page is read.
+// Each folder is two reads, a side each: past `tree_walk` together.
 #[test]
-fn a_page_after_a_long_list_ends_within_a_run_where_each_piece_is_charged_as_a_full_one() {
+fn a_change_to_more_folders_than_one_page_reads_is_listed_to_its_last_file() {
+    const FOLDERS: usize = 1_200;
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let base = commit_of_folders(&mut store, &[], FOLDERS, |n| vec![("file", n.to_string())]);
+    let head = commit_of_folders(&mut store, &[base], FOLDERS, |n| {
+        vec![("file", format!("changed {n}"))]
+    });
+    let sandbox = holding(&store, &[(head, "main")]);
+    let totals = opens_on_its_files(&sandbox, Pieces::ByBytes, (Some(base), head), FOLDERS);
+    every_page_counts(&totals, FOLDERS);
+}
+
+// Each folder holds names enough that reading them all is more than one question does.
+#[test]
+fn a_change_too_large_to_count_is_listed_to_its_last_file_and_counted_there() {
+    const FOLDERS: usize = 700;
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let same = blob(&mut store, b"the same\n");
+    let names: Vec<String> = (0..40)
+        .map(|n| format!("kept as it was, under a name that takes its time to read {n:02}"))
+        .collect();
+    let mut side = |parents: &[Oid], said: &str| {
+        let below: Vec<(String, Oid)> = (0..FOLDERS)
+            .map(|n| {
+                let changed = blob(&mut store, format!("{said} {n}").as_bytes());
+                let kept = names.iter().map(|name| (name.as_str(), same));
+                let files: Vec<(&str, Oid)> = kept.chain([("file", changed)]).collect();
+                (format!("d{n:04}"), tree(&mut store, &files))
+            })
+            .collect();
+        let root = folders(&mut store, &below);
+        commit(&mut store, root, parents, 1, said)
+    };
+    let base = side(&[], "before");
+    let head = side(&[base], "after");
+    let sandbox = holding(&store, &[(head, "main")]);
+    let totals = opens_on_its_files(&sandbox, Pieces::ByBytes, (Some(base), head), FOLDERS);
+    let (last, before) = totals.split_last().unwrap();
+    assert_eq!(*last, FOLDERS as u64);
+    assert!(before.iter().all(|total| *total == 0), "{totals:?}");
+}
+
+// A node that charges full pieces has charged them for the count by the time the page is answered.
+#[test]
+fn a_page_with_a_long_count_ends_within_a_run_where_each_piece_is_charged_as_a_full_one() {
     const FOLDERS: usize = 345;
     let mut store = MemoryObjects::new(Hash::Sha1);
     let base = commit_of_folders(&mut store, &[], FOLDERS, |n| vec![("file", n.to_string())]);
@@ -601,7 +672,8 @@ fn a_page_after_a_long_list_ends_within_a_run_where_each_piece_is_charged_as_a_f
         vec![("file", format!("changed {n}"))]
     });
     let sandbox = holding(&store, &[(head, "main")]);
-    opens_on_its_files(&sandbox, Pieces::Full, (Some(base), head), FOLDERS);
+    let totals = opens_on_its_files(&sandbox, Pieces::Full, (Some(base), head), FOLDERS);
+    every_page_counts(&totals, FOLDERS);
 }
 
 #[test]

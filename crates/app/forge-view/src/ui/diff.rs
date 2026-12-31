@@ -512,10 +512,7 @@ pub(crate) fn render(
         Ok(reply) => reply,
         Err(state) => return state,
     };
-    let Reply::Diff {
-        page, total_files, ..
-    } = reply
-    else {
+    let Reply::Diff { page, .. } = reply else {
         return div().into_any_element();
     };
     let Some(shared) = forge.shared(query) else {
@@ -533,7 +530,7 @@ pub(crate) fn render(
             id(format!("{element_id}-empty")),
             glyph,
             say!(no_changes),
-            if *total_files == 0 {
+            if page.items.is_empty() {
                 say!(these_endpoints_hold_same_tree)
             } else {
                 say!(no_file_here_matches_what)

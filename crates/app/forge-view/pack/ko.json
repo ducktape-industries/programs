@@ -663,6 +663,10 @@
     "Files",
     "파일"
   ],
+  "files_and_more": [
+    "{read}+ files",
+    "파일 {read}개 이상"
+  ],
   "files_count": [
     "{total_files, plural, one {# file} other {# files}}",
     "파일 {total_files}개"
@@ -1842,10 +1846,6 @@
   "title_at_of_total": [
     "{title} · {at} of {total}",
     "{title} · {total}개 중 {at}번째"
-  ],
-  "title_total_files": [
-    "{title} · {total, plural, one {# file} other {# files}}",
-    "{title} · 파일 {total}개"
   ],
   "to_create_repositories_push_open": [
     "To create repositories, push, open changes or review, create an account. You can read every repository without one.",

@@ -20,7 +20,7 @@ use crate::Stage;
 use crate::ci;
 use crate::id;
 use crate::markdown;
-use crate::select::{Answered, ChangeEvent, Standings};
+use crate::select::{Answered, ChangeEvent, Standings, counted};
 use crate::state::{ChangeTab, Scope, Sheet, change_key, verdict_label};
 use crate::ui::answers::with_its_answers;
 use crate::ui::components::{Count, check_mark, line_comment, uncompared};
@@ -889,7 +889,7 @@ fn files_head(
         .font_family(design::fonts::FAMILY_MONO)
         .text_type(ladder.secondary)
         .text_color(theme.muted)
-        .child(say!(files_count, total_files = total));
+        .child(words::files(counted(page, total), page.items.len()));
     design::wraps(div().flex().gap(design::space::SM), ladder)
         .items_center()
         .px(design::space::BLOCK)

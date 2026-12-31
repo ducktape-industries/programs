@@ -85,6 +85,7 @@ struct Left {
     fuel: u64,
     spared: u64,
     last: Option<(BlobId, u64)>,
+    a_page_follows: bool,
     refused: bool,
     may_overdraw: bool,
 }
@@ -178,6 +179,7 @@ impl<'a> ObjectStore<'a> {
             fuel: BUDGET,
             spared: 0,
             last: None,
+            a_page_follows: false,
             refused: false,
             may_overdraw: false,
         };
@@ -195,6 +197,7 @@ impl<'a> ObjectStore<'a> {
             fuel: MOST_A_RUN_OF_A_PUSH_SPENDS,
             spared: 0,
             last: None,
+            a_page_follows: false,
             refused: false,
             may_overdraw: true,
         };
@@ -302,21 +305,37 @@ impl<'a> ObjectStore<'a> {
         Ok(listed)
     }
 
-    // From here a later page can take up what is left. A node that charges full pieces has charged them
-    // for the reads before too, so they count as full now, where the budget holds them so.
+    // From here a later page can take up what is left, so every piece counts as a full one. A node that
+    // charges full pieces has charged them for the reads before too, so they count as full now, where the
+    // budget holds them so.
     pub(crate) fn a_page_follows(&self) {
         if let Some(budget) = &self.left {
             let left = budget.get();
             budget.set(Left {
                 fuel: left.fuel.checked_sub(left.spared).unwrap_or(left.fuel),
                 spared: 0,
+                a_page_follows: true,
                 ..left
             });
         }
     }
 
-    // What `without_a_page` gives, for a listing of what changed between two trees, which makes a path
-    // of each entry it reads.
+    // From here the question reads what no later page takes up and it can answer without: that goes as
+    // far as its fuel does, whatever the page read.
+    pub(crate) fn the_page_is_read(&self) {
+        if let Some(budget) = &self.left {
+            budget.set(Left {
+                objects: u64::MAX,
+                bytes: u64::MAX,
+                a_page_follows: false,
+                refused: false,
+                ..budget.get()
+            });
+        }
+    }
+
+    // What `without_a_page` gives, for a listing of what changed between two trees, which names each
+    // entry it reads in the order of the paths.
     pub(crate) fn listing_changes(&self) -> Self {
         Self {
             byte: CHANGES_BYTE,
@@ -545,7 +564,7 @@ impl<'a> ObjectStore<'a> {
             let from = first + u64::from(again);
             let pieces = last + 1 - from;
             let full = pieces.checked_mul(PIECE_BYTES)?;
-            let bytes = match self.by_bytes {
+            let bytes = match self.by_bytes && !left.a_page_follows {
                 true => full.min(blob_len.saturating_sub(from * PIECE_BYTES)),
                 false => full,
             };

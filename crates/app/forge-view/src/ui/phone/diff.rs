@@ -15,7 +15,7 @@ use view::prelude::*;
 use super::lines::{self, Notes, Shown};
 use super::parts;
 use crate::id;
-use crate::select::path_of;
+use crate::select::{counted, path_of};
 use crate::state::{Scope, change_key};
 use crate::ui::components::uncompared;
 use crate::words::{self, path_text};
@@ -37,42 +37,41 @@ pub(super) fn render(
         None => format!("#{n}"),
     };
     let key = change_key(&forge.repo_name(), n);
-    let page =
-        match &path {
-            None => design::page("forge-page-file", say!(all_files), nav, ladder, theme)
-                .caption(say!(title_total_files, title, total)),
-            Some(path) => {
-                let at = files
-                    .iter()
-                    .position(|file| path_of(file).as_ref() == Some(path));
-                let caption = match at {
-                    Some(at) => say!(title_at_of_total, title, at = at + 1, total),
-                    None => title,
-                };
-                let name = path_text(path);
-                let name = name.rsplit('/').next().unwrap_or_default().to_owned();
-                design::page("forge-page-file", name, nav, ladder, theme)
-                    .caption(caption)
-                    .trailing(walk(
-                        "forge-file-previous",
-                        ("chevron-left", say!(previous_file)),
-                        at.and_then(|at| at.checked_sub(1)),
-                        files,
-                        cx,
-                        ladder,
-                        theme,
-                    ))
-                    .trailing(walk(
-                        "forge-file-next",
-                        ("chevron-right", say!(next_file)),
-                        at.map(|at| at + 1),
-                        files,
-                        cx,
-                        ladder,
-                        theme,
-                    ))
-            }
-        };
+    let page = match &path {
+        None => design::page("forge-page-file", say!(all_files), nav, ladder, theme)
+            .caption(format!("{title} · {}", words::files(total, files.len()))),
+        Some(path) => {
+            let at = files
+                .iter()
+                .position(|file| path_of(file).as_ref() == Some(path));
+            let caption = match at.zip(total) {
+                Some((at, total)) => say!(title_at_of_total, title, at = at + 1, total),
+                None => title,
+            };
+            let name = path_text(path);
+            let name = name.rsplit('/').next().unwrap_or_default().to_owned();
+            design::page("forge-page-file", name, nav, ladder, theme)
+                .caption(caption)
+                .trailing(walk(
+                    "forge-file-previous",
+                    ("chevron-left", say!(previous_file)),
+                    at.and_then(|at| at.checked_sub(1)),
+                    files,
+                    cx,
+                    ladder,
+                    theme,
+                ))
+                .trailing(walk(
+                    "forge-file-next",
+                    ("chevron-right", say!(next_file)),
+                    at.map(|at| at + 1),
+                    files,
+                    cx,
+                    ladder,
+                    theme,
+                ))
+        }
+    };
     let mut under = parts::notices(forge, cx, ladder, theme);
     let scope = Scope::Change(key.clone());
     under.extend(parts::pending(forge, &scope, cx, ladder, theme));
@@ -87,12 +86,12 @@ pub(super) fn render(
     .into_any_element()
 }
 
-fn diff_files(forge: &Forge) -> (&[FileDiff], u64) {
+fn diff_files(forge: &Forge) -> (&[FileDiff], Option<u64>) {
     match forge.diff_query().and_then(|query| forge.ready(&query)) {
         Some(Reply::Diff {
             page, total_files, ..
-        }) => (&page.items, *total_files),
-        _ => (&[], 0),
+        }) => (&page.items, counted(page, *total_files)),
+        _ => (&[], Some(0)),
     }
 }
 

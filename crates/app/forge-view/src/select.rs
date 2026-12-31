@@ -89,6 +89,13 @@ pub(crate) fn revision_name(revision: &Revision) -> Vec<u8> {
     }
 }
 
+/// How many files a diff changes, once forge has counted them: 0 beside files says that it has not
+/// yet, and the diff's last page then does.
+pub(crate) fn counted(page: &PageResponse<FileDiff>, total_files: u64) -> Option<u64> {
+    let is_counted = total_files > 0 || page.items.is_empty();
+    is_counted.then_some(total_files)
+}
+
 /// The lines `files` add and remove, all told.
 pub(crate) fn totals<'a>(files: impl IntoIterator<Item = &'a FileDiff>) -> (u64, u64) {
     files.into_iter().fold((0, 0), |(added, deleted), file| {
@@ -1141,7 +1148,9 @@ impl Forge {
             }
             ChangeTab::Commits => self.compare().map(|comparison| comparison.ahead),
             ChangeTab::Files => match self.ready(&self.diff_query()?)? {
-                Reply::Diff { total_files, .. } => Some(*total_files),
+                Reply::Diff {
+                    page, total_files, ..
+                } => counted(page, *total_files),
                 _ => None,
             },
         }

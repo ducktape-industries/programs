@@ -29,6 +29,14 @@ impl Reading<'_> {
             bounds: self.bounds,
         }
     }
+    // The same question for a walk of what changed between two trees (`ObjectStore::listing_changes`).
+    pub(crate) fn listing_changes(&self) -> Reading<'_> {
+        Reading {
+            store: self.store.listing_changes(),
+            hash: self.hash,
+            bounds: self.bounds,
+        }
+    }
     pub fn result<T>(&self, r: gitcore::Result<T>) -> Result<T, Error> {
         r.map_err(refusal_of)
     }

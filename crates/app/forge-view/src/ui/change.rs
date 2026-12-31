@@ -9,7 +9,7 @@ use view::prelude::*;
 use view::{Anchor, AnchoredPositionMode, Div, FontWeight, Point, Stateful, UntilRead};
 
 use crate::Forge;
-use crate::select::{Stage, path_of, revision_name};
+use crate::select::{Stage, counted, path_of, revision_name};
 use crate::state::{ChangeTab, Scope, change_key, is_narrow, verdict_label};
 use crate::turned::Turned;
 use crate::ui::changes::state_chip;
@@ -456,7 +456,7 @@ fn file_tree(
         .h(px(36.))
         .child(
             div()
-                .child(say!(files_count, total_files = *total_files))
+                .child(words::files(counted(page, *total_files), page.items.len()))
                 .id(id("forge-files-title"))
                 .min_w(px(0.))
                 .truncate()

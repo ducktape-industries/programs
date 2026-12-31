@@ -318,6 +318,14 @@ pub(crate) fn comments(count: u64) -> String {
     say!(comments, count)
 }
 
+/// How many files a diff changes, or that they are more than the `read` ones where forge has not counted them.
+pub(crate) fn files(counted: Option<u64>, read: usize) -> String {
+    match counted {
+        Some(total_files) => say!(files_count, total_files),
+        None => say!(files_and_more, read),
+    }
+}
+
 pub(crate) fn change_state(state: ChangeState) -> &'static str {
     match state {
         ChangeState::Open => say!(open_in_text),

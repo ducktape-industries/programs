@@ -682,6 +682,34 @@ fn a_diff_of_several_pages_shows_its_first_while_the_rest_is_read() {
 }
 
 #[test]
+fn a_diff_of_more_files_than_forge_counts_says_so_until_its_last_page_is_read() {
+    let uncounted = |query: &Query| {
+        let mut answered = answer_in_pages(query);
+        if let Reply::Diff {
+            page, total_files, ..
+        } = &mut answered
+            && page.next.is_some()
+        {
+            *total_files = 0;
+        }
+        answered
+    };
+    let (mut cx, _view) = change_screen("wide", ChangeTab::Conversation);
+    cx.host().handle_or_hold::<Ask>(move |query| {
+        let is_answered = !asks_the_rest(&query);
+        is_answered.then(|| Ok(uncounted(&query)))
+    });
+    cx.simulate_click("forge-change-tab-files");
+    cx.run_until_parked();
+    assert!(cx.has_text("128+ files"), "{:?}", cx.texts());
+
+    cx.host().handle::<Ask>(move |query| Ok(uncounted(&query)));
+    cx.host().answer_held::<Ask>();
+    cx.run_until_parked();
+    assert!(cx.has_text("264 files"), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_write_between_two_pages_of_a_diff_reads_it_over_behind_what_is_shown() {
     let (mut cx, _view) = change_screen("wide", ChangeTab::Conversation);
     let crossed = Rc::new(Cell::new(false));

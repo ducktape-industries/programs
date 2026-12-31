@@ -325,7 +325,9 @@ continuation, and are then read from their first page:
   accepted-write count. Empty blocks leave them good.
 - A `Log` asked by a ref: once the ref names another commit, its history is
   another one. `Tree`, `Lines`, `Diff`, `DiffStat` and `Folder` name what they
-  read by its id, and what a commit holds never changes.
+  read by its id, and what a commit holds never changes. A `Diff` or `DiffStat` is
+  sent back only where forge was updated between two pages and its cursors are of
+  another form since.
 
 `Changes` counts matching records before applying the page size. Its cursor
 resumes after the last returned change number: closed changes stop matching an
@@ -500,6 +502,15 @@ whole-file counts and the hunks that follow; a hunk cut in two answers each piec
 with the line ranges of its own lines. `join_diff_pages` folds a page into the
 files before it, joining the file and the hunk a cut split, so the pages read in
 order rebuild the whole diff. `DiffStat` pages whole files.
+
+Files stand in the byte order of their paths, and a change of any size is listed: a page
+walks the two trees from the path its cursor names and stops at the first file it has no room
+for (`src/changed_files.rs`), so it costs what it lists. `total_files` is another question,
+answered by a walk to the last file. The first page makes it with what it left of its budget, about
+two thirds, and its cursor carries the number on. Where that is not enough `total_files`
+is 0 beside files, on each page but the last, which has counted them. So 0 means that nothing
+differs only where the page is empty. The last page can be empty after others that were not:
+the one before it could not look whether a file was left.
 
 `Compare` reports ancestry facts only: `UpToDate`, `FastForward`, `Diverged`
 or `Unrelated`, with the merge base (the deterministic lowest-OID choice among
@@ -1398,11 +1409,12 @@ and so does a block below protocol version `BytesDecoded`. The default is 2,000,
 (`Limits::default` in core's `crates/kernel/abi`), so a run is sure of fewer than 1,000 objects.
 Forge counts a piece as a full one wherever the question can go on from a cursor: its page then ends
 in time on any node. What no later page can take up it counts by the bytes
-(`ObjectStore::without_a_page`): the list of files a diff changes, the first file of its page, and
-the merge of a folder both sides changed. Counted as full, a commit that touches 750 folders would be
-refused though a run holds it many times over. The rest of a diff's page counts those reads as full
-again (`ObjectStore::a_page_follows`), since a node may have charged them so, unless they alone are
-past the budget as full ones. Three rules keep forge inside it:
+(`ObjectStore::without_a_page`): the folders on the way to the first file of a diff's page, that file,
+the count of the files after its first page (`ObjectStore::the_page_is_read`), and the merge of a folder
+both sides changed. Counted as full, a merge over 750 folders would be
+refused though a run holds it many times over. The rest of a diff's page counts what its first file took
+as full again (`ObjectStore::a_page_follows`), since a node may have charged it so, unless that alone is
+past the budget as full pieces. Three rules keep forge inside it:
 
 - What a commit or a tag names is a row. `LINKS` holds a commit's tree, parents and committer time,
   or the object a tag names, by oid. `ObjectWriter::flush` writes it with the object, and `ObjectStore::link` reads it. Every walk of
@@ -1467,7 +1479,8 @@ ancestor of another (here, in a review's cover and in a squash's base) is walked
 the later one, breadth first, whatever dates the commits carry; the bound counts that
 side. Beside each commit read there, one of the other's history is read, and the
 answer is no once all that is left to walk lies in both. `tree_walk` bounds
-object reads in tree/blob/diff queries and in a `Folder` at one commit; a log has a derived read
+object reads in tree/blob queries, in a page of a diff (not in its count of the files after it, which
+ends where the question's fuel does) and in a `Folder` at one commit; a log has a derived read
 budget (`3 * log_walk + 2`), and so have a compare and a `Folder` with `into`, which walk two
 histories (`2 * log_walk + tree_walk`), and `Compares`, which walks many at once (twice that).
 `diff_bytes` bounds aggregate object bytes read, including metadata; existing

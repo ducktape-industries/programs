@@ -177,9 +177,19 @@ fn extend(into: &mut Reply, more: Reply) {
             absorb(page, more)
         }
         (Reply::Tree { page, .. }, Reply::Tree { page: more, .. }) => absorb(page, more),
-        (Reply::Diff { page, .. }, Reply::Diff { page: more, .. }) => {
+        (
+            Reply::Diff {
+                page, total_files, ..
+            },
+            Reply::Diff {
+                page: more,
+                total_files: counted,
+                ..
+            },
+        ) => {
             forge_contract::join_diff_pages(&mut page.items, more.items);
             page.next = more.next;
+            *total_files = counted;
         }
         (Reply::Change { reviews, .. }, Reply::Change { reviews: more, .. }) => {
             absorb(reviews, more)

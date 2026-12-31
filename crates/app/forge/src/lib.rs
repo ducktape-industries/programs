@@ -14,7 +14,7 @@
 //! - `state.rs`: reading and writing the tables
 //! - `ops.rs`: the repository ops; `changes.rs` the change ops
 //! - `queries.rs`, `reads.rs`, `diffs.rs`, `change_queries.rs`: the answers
-//!   to its repository, object and change questions
+//!   to its repository, object and change questions; `changed_files.rs`: the files a diff lists
 //! - `merging.rs`: the op that merges a change where it stands, or what stands in its way
 //! - `approval.rs`: whether a change is approved, announced as it moves
 //! - `ci.rs`: what the program in the role `ci` is told; `ends.rs`: when an op's work is over
@@ -37,6 +37,7 @@ mod by_trait;
 mod change_heads;
 mod change_lists;
 mod change_queries;
+mod changed_files;
 mod changes;
 mod checks;
 mod ci;
