@@ -442,6 +442,7 @@ impl Pages {
         self.settle_side(cx);
         self.settle_menu(cx);
         self.settle_access(cx);
+        self.settle_jump(cx);
         self.settle_outside(cx);
         self.settle_gist(cx);
         self.settle_offer(cx);

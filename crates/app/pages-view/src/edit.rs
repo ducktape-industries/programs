@@ -1129,7 +1129,7 @@ impl Pages {
                 self.reveal_block(block, cx);
                 self.show_comments(block);
             }
-            Target::Message(page, block, seq) => self.open_message(page, block, seq, cx),
+            Target::Message(_, block, seq) => self.open_message(block, seq, cx),
             Target::Version(_, n) => {
                 self.side = Side::History;
                 self.open_history(cx);

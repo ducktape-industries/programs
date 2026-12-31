@@ -1486,6 +1486,19 @@ fn a_landing_its_route_named_is_told_once_and_a_route_dropping_it_leaves_the_vie
 }
 
 #[test]
+fn a_close_listener_is_told_the_landing_its_route_named() {
+    let mut told_to = None;
+    let (mut cx, _view, _) = opened_with(|cx| told_to = Some(told(cx)));
+    let told = told_to.expect("the frame's tell is answered");
+    close_only(&mut cx, FrameLayout::Fit);
+    let landing = conversations::link::path(&at(), Some(2)).join("/");
+    cx.host().stream::<HostRoute>().send(landing);
+    cx.run_until_parked();
+    let landed: Vec<Landed> = told.borrow().iter().filter_map(landed_told).collect();
+    assert_eq!(landed, [Landed { at: at(), seq: 2 }]);
+}
+
+#[test]
 fn a_link_to_a_message_in_a_thread_asks_for_it_as_a_landing_and_tells_the_landing_only_then() {
     let (newest_root, root, reply) = (3, 2, 5);
     for (named, seq) in [(reply, Some(reply)), (root, None)] {

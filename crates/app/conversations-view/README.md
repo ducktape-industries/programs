@@ -251,10 +251,11 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   thread whose newest reply shows and is the reader's own stands no dot, nor beside the one the
   embedder shows next to this room while its reader follows it there (`Given { followed_beside }`).
   The embedder supplies the entry line. The app's notification centre keeps read positions.
-- `Given { close_only: true, .. }`: the embedder listens only for `CLOSE` (a notice with an
-  empty body). The conversation puts a close button just right of its main composer, not the
-  list or a reply. The embedder dismisses the frame and restores focus. As without a listener,
-  the conversation handles sends and threads itself and reports reads only to the host.
+- `Given { close_only: true, .. }`: the embedder takes no asks, and listens only for `CLOSE` (a
+  notice with an empty body) and `LANDED`. The conversation puts a close button just right of its
+  main composer, not the list or a reply. The embedder dismisses the frame and restores focus. As
+  without a listener, the conversation handles sends and threads itself and reports reads only to
+  the host.
 - `Given { compose: true, .. }`: the embedder framed the conversation to be written in. On a
   pointer screen its main composer takes the keyboard once, when it is first drawn; a touch
   screen keeps its keyboard down. An embedder that opens the frame to be read leaves it false.

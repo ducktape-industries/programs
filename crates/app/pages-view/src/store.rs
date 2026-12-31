@@ -15,6 +15,15 @@ use crate::words;
 
 pub(crate) use view::pictures::Picture;
 
+pub(crate) async fn block_stands(host: Host, at: Address) -> Result<bool, Error> {
+    let called = pages_contract::ask::PartLabel {
+        kind: at.resource.kind,
+        id: at.resource.id,
+        anchor: at.anchor,
+    };
+    Ok(host.query(called).await?.is_some())
+}
+
 pub(crate) async fn open(
     host: Host,
     page: PageId,

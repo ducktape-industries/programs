@@ -386,7 +386,7 @@ impl Conversation {
     }
 
     pub(crate) fn tell_landing(&mut self, cx: &mut Context<Self>) {
-        let hears = self.reads.hears;
+        let hears = self.reads.hears || self.closable;
         let untold = (self.route_landing.as_mut()).filter(|landing| landing.shown && !landing.told);
         let Some(landing) = untold.filter(|_| hears) else {
             return;

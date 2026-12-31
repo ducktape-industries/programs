@@ -47,11 +47,13 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
     let compose = view.open_page.talk.opened_to_write;
     let bubble = if hears {
         let notice = cx.listener(move |view: &mut Pages, event: &view::FrameAsked, _, cx| {
-            let closes = event.ask.is_none()
-                && event.kind == frame::CLOSE
-                && view.open_page.talk.open == Some(block);
-            if closes {
-                view.close_comments(cx);
+            let is_told_here = event.ask.is_none() && view.open_page.talk.open == Some(block);
+            if !is_told_here {
+                return;
+            }
+            match event.kind == frame::CLOSE {
+                true => view.close_comments(cx),
+                false => view.told_it_landed(Some(block), event, cx),
             }
         });
         let stopped = cx.listener(move |view: &mut Pages, _: &view::FrameStopped, _, cx| {
@@ -124,7 +126,7 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
             .body()
             .given(frame::encode(&given))
             .shares_layer()
-            .when(view.open_page.talk.destination().is_some(), |frame| {
+            .when(view.open_page.talk.destination(None).is_some(), |frame| {
                 frame.on_ask(
                     cx.listener(|view: &mut Pages, asked, _, cx| view.discussion_asked(asked, cx)),
                 )

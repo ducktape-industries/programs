@@ -19,6 +19,7 @@ use crate::doc::Row;
 use crate::find::Place;
 use crate::focus::Focus;
 use crate::page_lines::{self, Beside, Line, drawn_at};
+use crate::store;
 
 /// How many messages around a block's comment are looked through for the one that tells of it.
 const TOLD_BESIDE: u64 = 5;
@@ -30,6 +31,7 @@ pub(crate) struct Commenters {
     pub(crate) by: Vec<u64>,
 }
 
+/// Where a link that names a message leads, until its reader is there.
 #[derive(Default)]
 enum Jump {
     #[default]
@@ -37,7 +39,25 @@ enum Jump {
     Resolving {
         _read: Task<()>,
     },
-    To(u64),
+    /// To a comment on a block that stands, and that the page, heard through `through`, does not hold yet.
+    Unheard {
+        block: BlockId,
+        seq: u64,
+        through: u64,
+    },
+    /// To a message of the block's conversation, in its box, or of the page's, in Discussion.
+    To {
+        block: Option<BlockId>,
+        seq: u64,
+    },
+}
+
+/// What is known of a comment whose block is not among the page's.
+enum Found {
+    /// Its block stands, and the page has not heard of it yet.
+    Unheard,
+    /// Its block is gone, and this message of the page's own conversation tells of it.
+    Told(Option<u64>),
 }
 
 #[derive(Default)]
@@ -61,9 +81,9 @@ impl Talk {
         self.jump = Jump::Idle;
     }
 
-    pub(crate) fn destination(&self) -> Option<u64> {
+    pub(crate) fn destination(&self, of: Option<BlockId>) -> Option<u64> {
         match self.jump {
-            Jump::To(seq) => Some(seq),
+            Jump::To { block, seq } if block == of => Some(seq),
             _ => None,
         }
     }
@@ -149,6 +169,14 @@ async fn told_of(host: Host, at: Address, seq: u64) -> Result<Option<u64>, Error
     let around = host.query(around).await?.items;
     let told = around.iter().find(|said| tells_of(said, &at, seq));
     Ok(told.map(|said| said.seq))
+}
+
+async fn look_for(host: Host, at: Address, seq: u64, is_heard: bool) -> Result<Found, Error> {
+    let stands = !is_heard && store::block_stands(host.clone(), at.clone()).await?;
+    match stands {
+        true => Ok(Found::Unheard),
+        false => told_of(host, at, seq).await.map(Found::Told),
+    }
 }
 
 async fn commenters(host: Host, page: PageId, block: BlockId) -> Result<Vec<u64>, Error> {
@@ -284,7 +312,6 @@ impl Pages {
 
     pub(crate) fn open_message(
         &mut self,
-        page: PageId,
         block: Option<BlockId>,
         seq: u64,
         cx: &mut Context<Self>,
@@ -292,27 +319,66 @@ impl Pages {
         let Some(block) = block else {
             return self.show_message(seq);
         };
-        let at = pages_contract::discussed::block_address(page, block);
-        let task = cx.land(told_of(cx.host(), at, seq), |view, result, cx| {
-            view.open_page.talk.cancel_jump();
-            match result {
-                Ok(Some(seq)) => view.show_message(seq),
-                Ok(None) => view.note = Some(say!(this_comment_is_not_in).into()),
+        let Some(doc) = &self.doc else { return };
+        if doc.holds(block) {
+            return self.show_comment(block, seq, cx);
+        }
+        let through = doc.sync.seq;
+        let at = pages_contract::discussed::block_address(doc.page.id, block);
+        let found = look_for(cx.host(), at, seq, self.is_in_page(block));
+        let read = cx.land(found, move |view, found, cx| {
+            let talk = &mut view.open_page.talk;
+            talk.cancel_jump();
+            match found {
+                Ok(Found::Unheard) => {
+                    talk.jump = Jump::Unheard {
+                        block,
+                        seq,
+                        through,
+                    }
+                }
+                Ok(Found::Told(Some(seq))) => view.show_message(seq),
+                Ok(Found::Told(None)) => view.note = Some(say!(this_comment_is_not_in).into()),
                 Err(refusal) => view.note = Some(design::sentence(&refusal)),
             }
             cx.notify();
         });
-        self.open_page.talk.jump = Jump::Resolving { _read: task };
+        self.open_page.talk.jump = Jump::Resolving { _read: read };
+    }
+
+    pub(crate) fn settle_jump(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = &self.doc else { return };
+        let (block, seq) = match self.open_page.talk.jump {
+            Jump::Unheard {
+                block,
+                seq,
+                through,
+            } if doc.sync.seq > through => (block, seq),
+            Jump::To {
+                block: Some(block),
+                seq,
+            } if !doc.holds(block) => (block, seq),
+            _ => return,
+        };
+        self.open_page.talk.open.take_if(|open| *open == block);
+        self.open_message(Some(block), seq, cx);
+        cx.notify();
     }
 
     fn show_message(&mut self, seq: u64) {
         self.side = crate::Side::Discussion;
         self.open_page.talk.asks_for_words = false;
-        self.open_page.talk.jump = Jump::To(seq);
+        self.open_page.talk.jump = Jump::To { block: None, seq };
+    }
+
+    fn show_comment(&mut self, block: BlockId, seq: u64, cx: &mut Context<Self>) {
+        self.reveal_block(block, cx);
+        self.show_comments(block);
+        let block = Some(block);
+        self.open_page.talk.jump = Jump::To { block, seq };
     }
 
     pub(crate) fn discussion_asked(&mut self, asked: &view::FrameAsked, cx: &mut Context<Self>) {
-        use conversation::frame::{self, LANDED, Landed};
         use view::methods::{FrameAnswer, FrameAnswering};
 
         if let Some(ask) = asked.ask {
@@ -324,15 +390,27 @@ impl Pages {
             .detach();
             return;
         }
-        if asked.kind != LANDED {
+        self.told_it_landed(None, asked, cx);
+    }
+
+    pub(crate) fn told_it_landed(
+        &mut self,
+        block: Option<BlockId>,
+        told: &view::FrameAsked,
+        cx: &mut Context<Self>,
+    ) {
+        use conversation::frame::{self, LANDED, Landed};
+
+        if told.kind != LANDED {
             return;
         }
-        let Some(landed) = frame::decode::<Landed>(&asked.body) else {
+        let Some(landed) = frame::decode::<Landed>(&told.body) else {
             return;
         };
         let Some(doc) = &self.doc else { return };
-        let here = Address::of(pages_contract::discussed::resource(doc.page.id));
-        let taken = landed.at == here && self.open_page.talk.destination() == Some(landed.seq);
+        let here = pages_contract::discussed::block_address(doc.page.id, block.unwrap_or(TITLE));
+        let is_named = self.open_page.talk.destination(block) == Some(landed.seq);
+        let taken = landed.at == here && is_named;
         if taken {
             self.open_page.talk.cancel_jump();
             cx.notify();
@@ -342,11 +420,7 @@ impl Pages {
     pub(crate) fn embedded_conversation_link(&self, block: Option<BlockId>) -> Option<String> {
         let page = self.doc.as_ref()?.page.id;
         let at = pages_contract::discussed::block_address(page, block.unwrap_or(TITLE));
-        let seq = match block {
-            None => self.open_page.talk.destination(),
-            Some(_) => None,
-        };
-        self.conversation_link(&at, seq)
+        self.conversation_link(&at, self.open_page.talk.destination(block))
     }
 
     pub(crate) fn conversation_link(&self, at: &Address, seq: Option<u64>) -> Option<String> {
@@ -369,6 +443,7 @@ impl Pages {
     }
 
     pub(crate) fn show_comments(&mut self, block: BlockId) {
+        self.open_page.talk.cancel_jump();
         self.open_page.talk.stopped = false;
         self.open_page.talk.open = Some(block);
         self.open_page.talk.opened_to_write = false;
@@ -395,6 +470,10 @@ impl Pages {
 
     pub(crate) fn close_comments(&mut self, cx: &mut Context<Self>) {
         if let Some(block) = self.open_page.talk.open.take() {
+            let was_led_there = self.open_page.talk.destination(Some(block)).is_some();
+            if was_led_there {
+                self.open_page.talk.cancel_jump();
+            }
             self.keyboard_goes_to(block, cx);
         }
         self.open_page.sight.rests();
@@ -414,7 +493,10 @@ impl Pages {
         self.open_comments(block, cx);
     }
 
-    pub(crate) fn reveal_block(&mut self, block: BlockId, cx: &Context<Self>) {
+    pub(crate) fn reveal_block(&mut self, block: BlockId, cx: &mut Context<Self>) {
+        if cx.touch() {
+            self.show_side(crate::Side::None, cx);
+        }
         self.scroll_to_block(block);
         self.keyboard_goes_to(block, cx);
         if cx.touch() {

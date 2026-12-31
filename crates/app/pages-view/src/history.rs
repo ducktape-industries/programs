@@ -565,10 +565,6 @@ impl Pages {
         if let Some(link) = self.in_a_card.then(link).flatten() {
             return cx.host().open_link(&link);
         }
-        let lies_over_the_page = cx.touch();
-        if lies_over_the_page {
-            self.show_side(Side::None, cx);
-        }
         self.reveal_block(block, cx);
         cx.notify();
     }

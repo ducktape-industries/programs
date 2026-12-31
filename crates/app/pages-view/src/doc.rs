@@ -851,6 +851,10 @@ impl Doc {
         self.rows_around(block).1
     }
 
+    pub(crate) fn holds(&self, block: BlockId) -> bool {
+        page_lines::beside(self.around(block), block).is_some()
+    }
+
     /// The line `block` is drawn on.
     pub(crate) fn line_of(&self, block: BlockId) -> Option<Line> {
         self.laid().line_of(block)

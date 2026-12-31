@@ -144,6 +144,7 @@ fn a_page_nobody_wrote_about_asks_for_a_word_and_opens_discussion_to_write_in() 
         let mut open = opened(touch, "We meet weekly", Access::OPEN, Gist::default());
         assert!(open.cx.has_text(INVITES), "{:?}", open.cx.texts());
         assert_eq!(open.called(BUTTON), "Discussion");
+        assert!(!open.cx.has_text("0"), "{:?}", open.cx.texts());
         open.presses(LINE);
         assert_eq!(open.side(), Side::Discussion);
         assert!(open.opened_to_write());

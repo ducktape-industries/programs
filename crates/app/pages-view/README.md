@@ -201,14 +201,27 @@ that is refused or gone says so at once.
 
 ## Opening a comment
 
-A conversation link naming a message opens Discussion at that message. For a block comment,
-including one opened from a notification, the view asks whichever program keeps the conversations for
-the activity in the page's conversation that tells of it: among the messages around the comment's
-number there (the `messaging` trait's `Messages`), the notice that links it. A page and its parts share a sequence
-space and the notice is told in the comment's own act, so it stands right after it, but the two are distinct messages. Both links target
-the activity's sequence in Discussion.
-This path needs no live block. The quotation in Discussion still opens the block and its
-comment box through the block's comments link, which names no message.
+A conversation link that names a message leads to where that message was said, one a notification
+opens included. A message of the page's own conversation opens Discussion at it. A comment on a block
+brings the page to the block, out of the folds around it, and opens the box there at that comment; on
+a touch screen the sheet that lies over the page goes, as it does for any link to a block.
+A link to a block's comments alone, as the quotation in Discussion has it, opens the box there too, at
+no comment.
+
+Only where the block is gone does Discussion tell of the comment: the view asks whichever program
+keeps the conversations for the activity in the page's conversation that links it, among the messages
+around the comment's number there (the `messaging` trait's `Messages`). A page and its parts share a
+sequence space and the notice is told in the comment's own act, so it stands right after it, but the
+two are distinct messages, and Discussion opens at the activity's. A block the page does not hold is
+not taken for gone by that: the page may not have heard of it yet, so the view asks pages whether it
+stands (`PartLabel`) and, where it does, looks again as the page hears on (`settle_jump`). It looks
+again too where the block goes before its box stands at the comment.
+
+The link of the box, or of Discussion, names the message until the conversation tells that it stands
+there (`LANDED`), and the conversation's address alone from then on. So the same link pressed again
+leads there again, and a box that is closed and opened by hand opens as any other does. Back to a
+visit a comment's link began puts the box and Discussion back as they were left and leads to no
+comment: a return names the page alone (`return_to`).
 
 A comment box the reader opens at its block (the lane's control, the toolbar or the shortcut)
 asks its conversation for the keyboard (`conversation::frame::Given { compose }`), so the
