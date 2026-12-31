@@ -4,7 +4,7 @@
 //! whose turns are whole (whole_turns.rs), and an agent whose settings say `tools` has those alone too.
 //! A text a person wrote behind before anybody could read a word of it is held back once, so that
 //! whoever writes twice reads one answer; one that somebody may be reading is finished and posted. The
-//! text of a whole turn that answers no message goes where its talk is held.
+//! text of a whole turn woken by work goes where that work began.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use messaging_trait::Address;
@@ -19,7 +19,9 @@ use crate::post_input::posting;
 use crate::state::{CALLS, FRAMES, POST_ORIGINS};
 use crate::threads::lasting;
 use crate::unsettled::{Between, Stretch};
-use crate::{Body, CallState, HeardInput, Place, Said, Stop, ThreadRow, Via, wire};
+use crate::{
+    Body, CallState, HarnessNotice, HeardInput, Place, Said, Stop, ThreadRow, Via, Waiter, wire,
+};
 
 /// What a light agent's conversation was last asked with: its newest frame then, the tools the agent
 /// may call, and the messages its text answers.
@@ -105,6 +107,13 @@ pub(crate) fn asked(ctx: &ExecCtx, thread: &ThreadRow, asks: Asks) -> Result<(),
             tools: tools.unwrap_or_default(),
             answers: answers(ctx, thread)?,
         };
+        if crate::whole_turns::asks(ctx, thread.id) {
+            let key = thread.id;
+            match origin(ctx, thread, &ask)? {
+                Some(place) => ANSWERING_AT.put(ctx, &key, &place),
+                None => ANSWERING_AT.remove(ctx, &key),
+            }
+        }
         ASKED.put(ctx, &thread.id, &ask);
     } else if let Some(tools) = tools {
         NAMED.put(ctx, &thread.id, &tools);
@@ -113,6 +122,7 @@ pub(crate) fn asked(ctx: &ExecCtx, thread: &ThreadRow, asks: Asks) -> Result<(),
 }
 
 pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {
+    ANSWERING_AT.remove(ctx, &thread);
     ASKED.remove(ctx, &thread);
     NAMED.remove(ctx, &thread);
     WRITES_AGAIN.remove(ctx, &thread);
@@ -211,7 +221,7 @@ impl Destination {
     }
 
     /// Where the text of a turn goes that answers no message, as one that work of the agent's own woke
-    /// when it was over: where the talk is held, since whoever asked for that work reads there. It goes
+    /// when it was over: back to where it started the work. It goes
     /// nowhere where a post of the turn itself was said there, or the turn is the rest of one that had
     /// answered before it broke off, nor for an agent asked reply by reply, whose post it is to say so.
     fn unasked(
@@ -225,7 +235,10 @@ impl Destination {
         if crate::whole_turns::had_answered(ctx, thread.id)? {
             return Ok(None);
         }
-        let Some(place) = crate::conversations::binding(ctx, thread)? else {
+        let origin = ANSWERING_AT.get(ctx, &thread.id)?;
+        let Some(place) =
+            origin.or_else(|| crate::channels::opened_bound(&thread.place, &thread.title))
+        else {
             return Ok(None);
         };
         for said in said {
@@ -276,14 +289,106 @@ fn was_refused(ctx: &QueryCtx, thread: u64, call: &str) -> Result<bool, Error> {
 // other in its own discussion, where an agent that handed the turn over has it back
 fn goes_in(ctx: &QueryCtx, record: &Record) -> Result<Option<u64>, Error> {
     let between_two = record.in_room && direct::peers(&record.channel).is_some();
-    let in_a_talk = match record.envelope.author.account() {
+    reply_in(
+        ctx,
+        between_two,
+        record.envelope.author.account(),
+        record.discussion,
+    )
+}
+
+fn reply_in(
+    ctx: &QueryCtx,
+    between_two: bool,
+    author: Option<AccountNumber>,
+    discussion: Option<u64>,
+) -> Result<Option<u64>, Error> {
+    let in_a_talk = match author {
         Some(author) if between_two => crate::posted::is_person(ctx, author)?,
         _ => false,
     };
     Ok(match in_a_talk {
         true => None,
-        false => record.discussion,
+        false => discussion,
     })
+}
+
+pub(crate) const ANSWERING_AT: Map<u64, Place> = Map::new("whole-turns-answering-at/");
+pub(crate) const CALLED_AT: Map<(u64, u64), Place> = Map::new("whole-turns-called-at/");
+pub(crate) const BOOKED_AT: Map<u64, Place> = Map::new("whole-turns-booked-at/");
+
+pub(crate) fn booked(ctx: &ExecCtx, thread: u64, entry: u64) -> Result<(), Error> {
+    if let Some(place) = ANSWERING_AT.get(ctx, &thread)? {
+        BOOKED_AT.put(ctx, &entry, &place);
+    }
+    Ok(())
+}
+
+pub(crate) fn called(ctx: &ExecCtx, thread: u64, turn: u64) -> Result<(), Error> {
+    if let Some(place) = ANSWERING_AT.get(ctx, &thread)? {
+        CALLED_AT.put(ctx, &(thread, turn), &place);
+    }
+    Ok(())
+}
+
+fn origin(ctx: &QueryCtx, thread: &ThreadRow, ask: &LightAsk) -> Result<Option<Place>, Error> {
+    if let Some((_, record)) = ask.still_waiting(ctx)?.first() {
+        let to = Destination::of(ctx, record)?;
+        return Ok(Some(Place::of(to.at, to.thread)));
+    }
+    let told = crate::whole_turns::TOLD.get(ctx, &thread.id)?.unwrap_or(0);
+    let mut back = FRAMES.back_from(thread.id, ask.upto);
+    while let Some(frame) = back.next(ctx)? {
+        if frame.seq <= told {
+            break;
+        }
+        let call = match &frame.body {
+            Body::Heard { items } => {
+                for item in items.iter().rev() {
+                    let Some(place) = crate::whole_turns::discussion(item) else {
+                        continue;
+                    };
+                    let direct = direct::peers(&place.room()).is_some();
+                    let root = reply_in(ctx, direct, item.envelope.author.account(), place.root())?;
+                    return Ok(Some(Place::of(place.address(), root)));
+                }
+                continue;
+            }
+            Body::Harness { notice } => match notice {
+                HarnessNotice::Call { call, .. } => {
+                    let made = crate::private_work::MADE_IN.get(ctx, &(thread.id, call.clone()))?;
+                    (made.unwrap_or(thread.id), call.as_str())
+                }
+                HarnessNotice::Ran { entry, .. } => {
+                    return BOOKED_AT.get(ctx, entry);
+                }
+                HarnessNotice::WorkEnded { of, .. } => match &of.waiter {
+                    Waiter::Call { thread, call, .. } => (*thread, call.as_str()),
+                    Waiter::Run { entry } => return BOOKED_AT.get(ctx, entry),
+                },
+                _ => continue,
+            },
+            Body::Turn { .. } => break,
+            body => match body.ends() {
+                Some(call) if is_answer(call) => {
+                    return ANSWERING_AT.get(ctx, &thread.id);
+                }
+                Some(call) => (thread.id, call),
+                None => continue,
+            },
+        };
+        let (owner, call) = call;
+        let position = crate::state::CALL_POSITIONS.get(ctx, &(owner, call.to_owned()))?;
+        let place = match position {
+            Some((turn, _)) => CALLED_AT.get(ctx, &(owner, turn))?,
+            None => None,
+        };
+        return match place {
+            Some(place) => Ok(Some(place)),
+            None => crate::speaks::opened_for(ctx, owner),
+        };
+    }
+    Ok(crate::channels::opened_bound(&thread.place, &thread.title))
 }
 
 fn heard_last<'w>(

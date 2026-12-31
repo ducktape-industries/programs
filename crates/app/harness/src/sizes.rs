@@ -34,7 +34,11 @@ fn laid(front: ModelKept, of: &ForSize) -> ModelKept {
     }
 }
 
-fn given(ctx: &QueryCtx, place: &str, path: &str) -> Result<Option<(Size, ModelKept)>, Error> {
+pub(crate) fn given(
+    ctx: &QueryCtx,
+    place: &str,
+    path: &str,
+) -> Result<Option<(Size, ModelKept)>, Error> {
     let sizes = crate::agents::sizes(ctx, path);
     if sizes.is_empty() {
         return Ok(None);

@@ -166,6 +166,7 @@ harness: openings made before they named who keeps the rooms let go
 harness: models chosen before work had sizes
 harness: network context told apart joins the system prompt
 harness: readings of the network context told apart let go
+harness: whole turns share the ordinary conversation
 hierarchy: folders and entries in one order
 hierarchy: arrivals let go
 hierarchy: kept folders by owner

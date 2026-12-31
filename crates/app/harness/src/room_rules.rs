@@ -151,9 +151,16 @@ impl Bound {
     }
 }
 
-pub(crate) fn where_bound(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Bound, Error> {
+pub(crate) fn where_bound(ctx: &ExecCtx, thread: &ThreadRow, again: bool) -> Result<Bound, Error> {
     let first = crate::conversations::binding(ctx, thread)?;
-    let also = crate::conversations::also(ctx, thread.id)?;
+    let mut also = crate::conversations::also(ctx, thread.id)?;
+    if again {
+        let through = crate::whole_turns::TOLD
+            .get(ctx, &thread.id)?
+            .unwrap_or(thread.seen);
+        forget_through(ctx, thread.id, through)?;
+        also.extend(crate::whole_turns::heard_at(ctx, thread.id)?);
+    }
     let mut rooms = std::collections::BTreeSet::new();
     let mut bound = Vec::new();
     for room in first.iter().chain(&also).map(Place::room) {

@@ -21620,6 +21620,18 @@
                 "LightAsk"
               ],
               [
+                "whole-turns-answering-at/",
+                "Place"
+              ],
+              [
+                "whole-turns-called-at/",
+                "Place"
+              ],
+              [
+                "whole-turns-booked-at/",
+                "Place"
+              ],
+              [
                 "named-tools/",
                 "Vec<String>"
               ],
@@ -21634,6 +21646,10 @@
               [
                 "whole-turns-told/",
                 "u64"
+              ],
+              [
+                "canonical-talks/",
+                "Talk"
               ],
               [
                 "whole-turns-had/",
@@ -22244,6 +22260,25 @@
               [
                 "heard_first_at",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Talk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "began_with",
+                "Option<u64>"
+              ],
+              [
+                "heard_at",
+                "Vec<Place>"
               ]
             ]
           }
@@ -27271,6 +27306,10 @@
               ],
               [
                 "readings of the network context told apart let go",
+                "()"
+              ],
+              [
+                "whole turns share the ordinary conversation",
                 "()"
               ]
             ]

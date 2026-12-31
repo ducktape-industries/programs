@@ -1427,7 +1427,6 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
     if new_turn {
         crate::public_activity::begin(ctx, &thread)?;
         crate::public_activity::clear_tools(ctx, id)?;
-        whole_turns::told_afresh(ctx, &thread, &agent)?;
         bound.tell(ctx, &mut thread)?;
     }
     let summary_before = thread.summary;
@@ -2533,10 +2532,14 @@ fn record(
     let names = asked.iter().map(|(_, _, tool, _)| tool.as_str());
     let answers: Vec<_> = names.clone().map(|tool| by_tool.answer(tool)).collect();
     let after = turn_end::after(names.clone().zip(&inputs), &mut |tool| by_tool.answer(tool));
-    let asks_again_for_its_calls = !whole_turns::asks(ctx, thread.id);
-    let says_it_ends = asks_again_for_its_calls && turn_end::says_it_ends(names.zip(&inputs));
-    let answers_carry_on = asks_again_for_its_calls && after == After::AskedAtOnce;
+    let whole = whole_turns::asks(ctx, thread.id);
+    let says_it_ends = !whole && turn_end::says_it_ends(names.zip(&inputs));
+    let answers_carry_on = !whole && after == After::AskedAtOnce;
     let turn_frame = thread.frames;
+    let made_calls = !asked.is_empty() && whole;
+    if made_calls {
+        crate::light::called(ctx, thread.id, turn_frame)?;
+    }
     let more_came = thread.last_input > upto;
     let mut recorded = Recorded::Settled;
     let made = asked.into_iter().zip(answers);

@@ -143,6 +143,11 @@ fn answering_place(ctx: &QueryCtx, row: &ThreadRow, at: Place) -> Result<Option<
             Some(_) => here,
         }));
     }
+    let writes_its_answer_there = post_place(ctx, row)?
+        .is_some_and(|(place, call)| place == at && crate::light::is_answer(&call));
+    if writes_its_answer_there {
+        return Ok(Some(at));
+    }
     Ok(crate::state::ACTIVITY_ORIGINS
         .get(ctx, &row.id)?
         .filter(|origin| origin.room() == at.room()))

@@ -131,6 +131,9 @@ pub(crate) async fn book(
     if let Due::For(time) = due {
         BOOKED_FOR.put(ctx, &entry, &time);
     }
+    if let Some(id) = thread {
+        crate::light::booked(ctx, id, entry)?;
+    }
     let booking = Booking {
         entry,
         agent,
@@ -180,6 +183,7 @@ pub(crate) async fn unbook(ctx: &Ctx, entry: u64) -> Result<(), Error> {
     no_more_ahead(ctx, &booking)?;
     BOOKED_FOR.remove(ctx, &entry);
     BOOKINGS.remove(ctx, &entry);
+    crate::light::BOOKED_AT.remove(ctx, &entry);
     BOOKED.remove(ctx, &(booking.agent, entry));
     Ok(())
 }

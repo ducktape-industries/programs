@@ -71,7 +71,7 @@ pub(crate) fn conversation(ctx: &ExecCtx, agent: &Agent, place: &str) -> Result<
             CURRENT.put(ctx, &agent.number, &row.id);
             Ok(row)
         }
-        None => open(ctx, agent, place.to_owned(), &Opening::Fresh),
+        None => open(ctx, agent, place.to_owned(), &Opening::Continue),
     }
 }
 
@@ -149,21 +149,13 @@ pub(crate) fn hearer(
     }
 }
 
-/// The conversation that talks at a place: a word said there reaches it. An agent that opens one for each
-/// thread has none where no thread of its own is.
 pub(crate) fn talking_at(
     ctx: &QueryCtx,
     agent: AccountNumber,
     at: &Address,
 ) -> Result<Option<ThreadRow>, Error> {
     let places = crate::agents::places_of(&crate::timelines::of(at), at.thread())?;
-    if let Some((row, _, _)) = heard_at(ctx, agent, &places)? {
-        return Ok(Some(row));
-    }
-    match crate::whole_turns::keeps_threads_apart(ctx, agent)? {
-        true => Ok(None),
-        false => current(ctx, agent),
-    }
+    hearer(ctx, agent, &places)
 }
 
 pub(crate) fn carrying_at(
@@ -274,6 +266,7 @@ pub(crate) fn bound_at(
 }
 
 pub(crate) enum Opening {
+    Continue,
     Fresh,
     Fork { from: u64 },
     Bound(Place),
@@ -289,7 +282,7 @@ pub(crate) fn open(
     let id = COUNT.get(ctx)?.unwrap_or(0) + 1;
     crate::state::INHERITED_THROUGH.put(ctx, &id, &0);
     let title = match opening {
-        Opening::Fresh => format!("conversation {id}"),
+        Opening::Continue | Opening::Fresh => format!("conversation {id}"),
         Opening::Fork { from } => format!("conversation {id}, forked from conversation {from}"),
         Opening::Bound(bound) => crate::channels::bound_title(id, bound),
         Opening::External => format!("conversation {id}, kept outside harness by its agent"),
@@ -329,8 +322,11 @@ pub(crate) fn open(
     }
     crate::sessions::opened(ctx, agent.number, id)?;
     let predecessor = match opening {
-        Opening::Fresh | Opening::Fork { .. } => {
+        Opening::Continue | Opening::Fresh | Opening::Fork { .. } => {
             let replaced = CURRENT.get(ctx, &agent.number)?;
+            if let Some(previous) = replaced {
+                crate::whole_turns::succeeded(ctx, agent, id, previous, opening)?;
+            }
             CURRENT.put(ctx, &agent.number, &id);
             replaced
         }
@@ -404,6 +400,79 @@ pub(crate) fn retire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         THREADS.put(ctx, &id, &row);
     }
     Ok(())
+}
+
+/// Older versions opened a binding at the first message of every whole-turn discussion.
+pub(crate) fn shared_talks_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let since = crate::cut_off::SINCE.get(ctx)?.unwrap_or(ctx.env().height);
+    let open = crate::state::OPEN_BY_AGENT
+        .pairs()
+        .batch(ctx, after.as_deref(), limit)?;
+    for ((number, newest), _) in open.rows {
+        let id = u64::MAX - newest;
+        let row = thread(ctx, id)?;
+        if row.opened >= since {
+            continue;
+        }
+        let Some(place) = binding(ctx, &row)? else {
+            continue;
+        };
+        let separate = WORK.has(ctx, &id)
+            || crate::external::is_external(ctx, id)
+            || crate::given::carries_work(ctx, id)?
+            || !also(ctx, id)?.is_empty()
+            || !opened_at_message(ctx, &row, &place)?;
+        if separate {
+            continue;
+        }
+        let Some(agent) = crate::agents::harnessed_agent(ctx, number)? else {
+            continue;
+        };
+        let shared = (crate::whole_turns::asks(ctx, id) || crate::whole_turns::does(ctx, &agent)?)
+            && !is_a_talk_with(ctx, number, &place.resource())?;
+        if !shared {
+            continue;
+        }
+        unbound(ctx, &row, &place)?;
+        crate::answering::say(ctx, number, &place, false)?;
+        let places = crate::agents::places_of(&place.room(), place.root())?;
+        let to = match bound_at(ctx, number, &places)? {
+            Some((row, _)) => row,
+            None => conversation(ctx, &agent, "")?,
+        };
+        THREADS.put(ctx, &to.id, &to);
+        took_over(ctx, id, to.id)?;
+        crate::speaks::passed_on(ctx, &to, &place.thread_address(place.root()));
+        retire(ctx, id)?;
+    }
+    Ok(open.next)
+}
+
+fn opened_at_message(ctx: &QueryCtx, row: &ThreadRow, place: &Place) -> Result<bool, Error> {
+    for seq in 1..=row.frames {
+        let Some(frame) = FRAMES.get(ctx, &(row.id, seq))? else {
+            break;
+        };
+        if frame.height != row.opened {
+            break;
+        }
+        match &frame.body {
+            Body::Harness {
+                notice: crate::HarnessNotice::Rules { .. },
+            } => continue,
+            Body::Heard { items } if items.iter().any(|item| item.envelope.seq.is_some()) => {
+                let mut at = Vec::new();
+                crate::whole_turns::places_of(&frame.body, &mut at);
+                return Ok(at.contains(place));
+            }
+            _ => break,
+        }
+    }
+    Ok(false)
 }
 
 pub(crate) fn claim(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
@@ -773,7 +842,6 @@ pub(crate) fn rebound(ctx: &ExecCtx, old: &ThreadRow, place: Place) -> Result<Th
         BOUND.put(ctx, &at, &binding);
         PLACES.put(ctx, &at, &row.id);
     }
-    crate::owed::moved(ctx, old.id, row.id)?;
     if let Some(opener) = WORK.get(ctx, &old.id)? {
         WORK.remove(ctx, &old.id);
         WORK.put(ctx, &row.id, &opener);
@@ -792,7 +860,6 @@ pub(crate) fn renewed(ctx: &ExecCtx, old: &ThreadRow) -> Result<ThreadRow, Error
     let agent = agent_named(ctx, old.agent)?;
     let row = open(ctx, &agent, old.place.clone(), &Opening::Fresh)?;
     THREADS.put(ctx, &row.id, &row);
-    crate::owed::moved(ctx, old.id, row.id)?;
     Ok(row)
 }
 

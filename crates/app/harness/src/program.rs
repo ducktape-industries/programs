@@ -679,7 +679,7 @@ impl Awaiting for Harness {
                 source,
             } => crate::prices::set(&ctx, provider, model, from, price, source),
             Op::LetGo { of } => crate::let_go::let_go(&ctx, of).await,
-            Op::Renew { thread } => crate::agents::renew(&ctx, thread),
+            Op::Renew { thread } => crate::agents::renew(&ctx, thread).await,
             Op::PickUp { since } => crate::cut_off::pick_up(&ctx, since).await,
             Op::LetGoClosed => crate::leaving::let_go_closed(&ctx).await,
             Op::HearKept { height, place } => {

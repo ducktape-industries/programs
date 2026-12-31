@@ -320,6 +320,10 @@ pub(crate) const MOVES: &[Move] = &[
         },
     )
     .out_of(crate::retired::OF_THE_CONTEXT_TOLD_APART),
+    Move::new(
+        "whole turns share the ordinary conversation",
+        |ctx, after| crate::conversations::shared_talks_page(ctx, after, 16),
+    ),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

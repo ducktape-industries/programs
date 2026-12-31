@@ -33,10 +33,15 @@ fn writes(chain: &MockChain, at: u64, text: &str) {
 }
 
 pub(super) fn last_answer(chain: &MockChain) -> String {
+    answer_in(chain, None)
+}
+
+fn answer_in(chain: &MockChain, thread: Option<u64>) -> String {
     let host = chain.host(&harness());
     let exec = host.exec(::program::MockHost::env(harness()));
     let calls = crate::state::CALLS.all(&exec).unwrap().into_iter();
     let answers = calls
+        .filter(|((id, _), _)| thread.is_none_or(|in_one| *id == in_one))
         .map(|((_, call), _)| call)
         .filter(|call| crate::light::is_answer(call));
     let upto = |call: &String| call.rsplit('-').next().unwrap().parse::<u64>().unwrap();
@@ -45,7 +50,7 @@ pub(super) fn last_answer(chain: &MockChain) -> String {
 
 // what it wrote last, once the post harness made of it ran
 pub(super) fn posted(chain: &MockChain, thread: u64, at: u64) -> ::conversations::MsgRow {
-    let call = last_answer(chain);
+    let call = answer_in(chain, Some(thread));
     chain.at(at, chain.env(PROGRAM).time);
     let_call_run(chain, &call);
     let asked = ::conversations::Query::MessageById {

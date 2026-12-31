@@ -127,8 +127,6 @@ fn for_another_at(
     Ok(one_voice.then(|| buried.into_iter().next().unwrap_or(at)))
 }
 
-/// Whether what is said at a place reaches this conversation of its agent, or the one that took over
-/// from it. Of an agent that keeps each thread apart, one that talks with people begins a thread itself.
 pub(crate) fn talks_at(
     ctx: &QueryCtx,
     agent: AccountNumber,
@@ -136,8 +134,7 @@ pub(crate) fn talks_at(
     at: &Address,
 ) -> Result<bool, Error> {
     let Some(talks) = conversations::talking_at(ctx, agent, at)? else {
-        let begins_one = crate::whole_turns::keeps_threads_apart(ctx, agent)?;
-        return Ok(begins_one && speaks::is_for_people(ctx, writer)?);
+        return Ok(false);
     };
     speaks::is_the_writers(ctx, writer, &talks)
 }

@@ -453,7 +453,7 @@ fn a_talk_keeps_the_system_prompt_it_began_with_and_is_told_what_changed() {
     mentions(&world, "m1", "when is lunch?");
     let first = answers(chain, "At noon.");
     let began_with = first.asked["system"].to_string();
-    assert!(began_with.contains("The text you end your turn on is posted there."));
+    assert!(began_with.contains("answers the newest that waits"));
     assert!(!began_with.contains("Answer there: post at"));
     posted(chain, the_thread(&world));
 
@@ -471,7 +471,7 @@ fn a_talk_keeps_the_system_prompt_it_began_with_and_is_told_what_changed() {
 }
 
 #[test]
-fn each_thread_and_each_direct_room_is_a_talk_of_its_own() {
+fn threads_and_direct_rooms_are_heard_in_the_same_talk() {
     let world = brought(&[]);
     let chain = &world.chain;
     mentions(&world, "m1", "when is lunch?");
@@ -479,7 +479,7 @@ fn each_thread_and_each_direct_room_is_a_talk_of_its_own() {
     posted(chain, the_thread(&world));
     mentions(&world, "m2", "where is Bo?");
     let bo = answers(chain, "In the garden.");
-    assert_eq!(world.threads().len(), 2);
+    assert_eq!(posted(chain, the_thread(&world)).thread, Some(3));
     let open = chat::Op::CreateDmChannel {
         counterpart: world.agent,
         name: "scout".into(),
@@ -489,23 +489,230 @@ fn each_thread_and_each_direct_room_is_a_talk_of_its_own() {
     world.post_owing(ADA, &room, "d1", "are you there?");
     next_block(chain);
     let direct = turn(chain);
-    assert_eq!(world.threads().len(), 3);
+    assert_eq!(world.threads().len(), 1);
     let mut talks = vec![lunch.talk(), bo.talk(), direct.talk()];
     talks.sort();
     talks.dedup();
-    assert_eq!(talks.len(), 3, "{talks:?}");
+    assert_eq!(talks.len(), 1, "{talks:?}");
     assert!(!direct.told().contains("where is Bo?"));
+}
+
+#[test]
+fn comments_on_three_paragraphs_then_the_page_reach_one_talk_and_each_answer_goes_back() {
+    use super::buried::{block, said, sheet, with_a_sheet};
+    let world = brought_to(with_a_sheet(), &[]);
+    let chain = &world.chain;
+    let mut talks = Vec::new();
+    for (id, at, request, answer) in [
+        (
+            "m1",
+            block("lead"),
+            "can we link the freely updated to extending doc",
+            "Linked.",
+        ),
+        (
+            "m2",
+            block("mission"),
+            "lets create our missions page (seaparte in blog)",
+            "Created.",
+        ),
+        ("m3", block("body"), "make better", "I edited it."),
+        (
+            "m4",
+            ::conversations::Address::of(sheet()),
+            "need u to preserve my tone",
+            "I kept your wording.",
+        ),
+    ] {
+        said(&world, ADA, at.clone(), id, &world.asks(request));
+        let sent = answers(chain, answer);
+        assert!(sent.told().contains(request), "{}", sent.told());
+        assert!(!sent.told().contains("no longer remember"));
+        talks.push(sent.talk());
+        let reply = posted(chain, the_thread(&world));
+        assert_eq!(reply.root_key, at.root_key());
+        assert_eq!(reply.thread, None);
+        assert_eq!(reply.blocks, ::conversations::parse_message(answer));
+    }
+    talks.dedup();
+    assert_eq!(talks.len(), 1);
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn a_second_thread_writing_while_an_answer_goes_out_is_heard_next_and_answered_there() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    let lunch = turn(chain);
+    begins(chain, &lunch);
+    says(chain, &lunch, 1, text("At noon."));
+    next_block(chain);
+    mentions(&world, "m2", "where is Bo?");
+    assert_eq!(turns_open(chain), [lunch.id]);
+    ends(chain, &lunch);
+    assert_eq!(posted(chain, the_thread(&world)).thread, Some(1));
+    let bo = answers(chain, "In the garden.");
+    assert_eq!(lunch.talk(), bo.talk());
+    assert!(bo.told().contains("where is Bo?"));
+    assert_eq!(posted(chain, the_thread(&world)).thread, Some(2));
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn a_session_lost_between_threads_is_told_the_record_at_both() {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    answers(chain, "At noon.");
+    posted(chain, the_thread(&world));
+    mentions(&world, "m2", "where is Bo?");
+    answers(chain, "In the garden.");
+    posted(chain, the_thread(&world));
+    in_thread(&world, "m3", 1, "and dinner?");
+    let again = begins_again_with_no_session(chain, &turn(chain));
+    for word in [
+        "You spoke here before",
+        "At noon.",
+        "In the garden.",
+        "and dinner?",
+    ] {
+        assert_eq!(again.told().matches(word).count(), 1, "{}", again.told());
+    }
+}
+
+fn with_one_conversation() -> World {
+    let world = brought(&[]);
+    let chain = &world.chain;
+    let config = Config {
+        single_conversation: true,
+        model: acp::ITS_OWN_CHOICE.into(),
+        ..scout()
+    };
+    let pin = Pin {
+        tools: Some(Vec::new()),
+        ..pin_of(acp::PROGRAM)
+    };
+    commit(chain, ADA, CONFIG, &one_conversation(&config, pin));
+    world
+}
+
+#[test]
+fn renewing_the_single_conversation_stops_its_turn_and_gives_the_question_to_its_heir() {
+    let world = with_one_conversation();
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    let first = turn(chain);
+    begins(chain, &first);
+    let original = the_thread(&world);
+    let heir = super::conversations::renew_of(&world, original).unwrap();
+    assert!(!goes_on(chain, &first));
+    assert_eq!(
+        super::conversations::renew_of(&world, original).unwrap(),
+        heir
+    );
+    let next = answers(chain, "At noon.");
+    assert_ne!(first.talk(), next.talk());
+    assert_eq!(
+        next.told().matches("when is lunch?").count(),
+        1,
+        "{}",
+        next.told()
+    );
+    assert_eq!(posted(chain, heir).thread, Some(1));
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn renewing_the_single_conversation_starts_fresh_and_reopening_it_keeps_that_talk() {
+    let world = with_one_conversation();
+    let chain = &world.chain;
+    mentions(&world, "m1", "when is lunch?");
+    let lunch = answers(chain, "At noon.");
+    let first = the_thread(&world);
+    posted(chain, first);
+    assert_eq!(
+        bind(&world, ADA, super::conversations::in_room(ROOM)).unwrap(),
+        first
+    );
+    let renewed = super::conversations::renewed(chain, ADA, &Op::Renew { thread: first }).unwrap();
+    let noticed = answers(chain, "Starting afresh.");
+    assert!(
+        noticed.told().contains("harness renewed"),
+        "{}",
+        noticed.told()
+    );
+    mentions(&world, "m2", "where is Bo?");
+    let bo = answers(chain, "In the garden.");
+    assert_ne!(lunch.talk(), bo.talk());
+    posted(chain, renewed);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread: renewed })
+        .unwrap();
+    mentions(&world, "m3", "and now?");
+    assert_eq!(turn(chain).talk(), bo.talk());
+}
+
+#[test]
+fn an_old_discussion_moves_with_its_record_but_a_place_opened_for_work_stays() {
+    use super::buried::{block, said, with_a_sheet};
+    let world = brought_to(with_a_sheet(), &[]);
+    let chain = &world.chain;
+    let own = bind(&world, ADA, Place::of(block("budget"), None)).unwrap();
+    next_block(chain);
+    let at = block("body");
+    let former = bind(&world, ADA, Place::of(at.clone(), None)).unwrap();
+    said(&world, ADA, at.clone(), "m1", &world.asks("make better"));
+    let old = answers(chain, "I edited it.");
+    posted(chain, former);
+    mentions(&world, "m2", "when is lunch?");
+    let common = answers(chain, "At noon.");
+    let current = world
+        .threads()
+        .into_iter()
+        .find(|row| row.id != own && row.id != former)
+        .unwrap();
+    posted(chain, current.id);
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    crate::cut_off::SINCE.put(&ctx, &chain.env(PROGRAM).height);
+    let mut after = None;
+    loop {
+        after = crate::conversations::shared_talks_page(&ctx, after, 1).unwrap();
+        if after.is_none() {
+            break;
+        }
+    }
+    assert!(!crate::agents::thread(&ctx, own).unwrap().closed);
+    assert!(crate::agents::thread(&ctx, former).unwrap().closed);
+    said(
+        &world,
+        ADA,
+        at.clone(),
+        "m3",
+        &world.asks("preserve my tone"),
+    );
+    let new = answers(chain, "I kept your wording.");
+    assert_eq!(new.talk(), common.talk());
+    assert_ne!(new.talk(), old.talk());
+    for word in ["make better", "I edited it.", "preserve my tone"] {
+        assert_eq!(new.told().matches(word).count(), 1, "{}", new.told());
+    }
+    assert!(!new.told().contains("no longer remember"));
+    assert_eq!(posted(chain, current.id).root_key, at.root_key());
 }
 
 #[test]
 fn what_is_said_at_a_place_it_bound_to_a_conversation_of_its_own_goes_on_with_that_talk() {
     let world = brought(&[]);
     let chain = &world.chain;
+    bind(&world, ADA, super::conversations::in_room(ROOM)).unwrap();
     mentions(&world, "m1", "dig the beds");
     let first = answers(chain, "The beds are dug.");
     let thread = the_thread(&world);
     posted(chain, thread);
     world.post_owing(ADA, ROOM, "m2", "How the beds are looked over.");
+    answers(chain, "Looked over.");
+    posted(chain, thread);
     let asked = ::conversations::Query::MessageById {
         message_id: "m2".into(),
     };
@@ -606,6 +813,7 @@ fn begins_again_with_no_session(chain: &MockChain, gone: &Turn) -> Turn {
 fn a_talk_of_several_places_it_no_longer_remembers_is_told_what_was_said_at_each() {
     let world = brought(&[]);
     let chain = &world.chain;
+    bind(&world, ADA, super::conversations::in_room(ROOM)).unwrap();
     mentions(&world, "m1", "dig the beds");
     answers(chain, "The beds are dug.");
     let thread = the_thread(&world);
@@ -847,7 +1055,7 @@ fn a_result_a_turn_broke_off_on_is_told_again_once_it_is_asked_on() {
 }
 
 #[test]
-fn the_words_of_a_turn_that_answers_no_message_are_posted_where_its_talk_is_held() {
+fn a_later_result_is_posted_where_the_call_was_asked_for() {
     let world = brought(&[A_LIST]);
     let chain = &world.chain;
     ends_with_a_call_under_way(&world);
@@ -857,7 +1065,7 @@ fn the_words_of_a_turn_that_answers_no_message_are_posted_where_its_talk_is_held
     ends(chain, &second);
     let told = posted(chain, the_thread(&world));
     assert_eq!(told.author, Principal::Account(world.agent));
-    assert_eq!(told.thread, Some(1), "where its talk is held");
+    assert_eq!(told.thread, Some(1), "where the call was asked for");
     assert_eq!(told.blocks, ::conversations::parse_message("Scout does."));
     next_block(chain);
     assert!(turns_open(chain).is_empty(), "its own words wake nobody");
@@ -2055,11 +2263,45 @@ fn a_turn_ended_in_vain_is_asked_anew_of_the_provider_named_meanwhile() {
 }
 
 #[test]
+fn a_refused_conversation_uses_the_adapter_now_named_unless_the_choice_was_by_hand() {
+    let mut world = world();
+    world
+        .chain
+        .seat::<acp_adapter_claude_code::AcpAdapterClaudeCode>(CLAUDE_CODE);
+    ALSO_RUNS.set(&[CLAUDE_CODE]);
+    let world = brought_to(world, &[]);
+    let chain = &world.chain;
+    approves_as(chain, "claude", "/home/ada/bin/claude-agent-acp");
+    mentions(&world, "m1", "when is lunch?");
+    next_block(chain);
+    let thread = the_thread(&world);
+    let held = || {
+        super::routes::served(chain, ServingOf::Conversation(thread))
+            .unwrap()
+            .held
+    };
+    assert!(held().unwrap().contains("more than one coding agent"));
+    commit(chain, ADA, CONFIG, &settings(CLAUDE_CODE, &[]));
+    assert_eq!(held(), None);
+    mentions(&world, "m2", "what about now?");
+    assert_eq!(answers(chain, "At noon.").handed_to, CLAUDE_CODE);
+    posted(chain, thread);
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    assert!(!crate::state::FINAL_ERRORS.has(&ctx, &(world.agent, thread)));
+    let explicit = super::model_change::kept(chain, thread).unwrap();
+    assert_eq!(explicit.provider, CLAUDE_CODE);
+    assert_eq!(changed(&world, explicit.clone(), false), Ok(explicit));
+    commit(chain, ADA, CONFIG, &settings(acp::PROGRAM, &[]));
+    mentions(&world, "m3", "and dinner?");
+    assert_eq!(answers(chain, "At six.").handed_to, CLAUDE_CODE);
+}
+
+#[test]
 fn a_thread_goes_on_where_a_second_coding_agent_keeps_new_ones_from_beginning() {
     let world = brought(&[]);
     let chain = &world.chain;
     mentions(&world, "m1", "when is lunch?");
-    answers(chain, "At noon.");
+    let lunch = answers(chain, "At noon.");
     let first = the_thread(&world);
     posted(chain, first);
     approves_as(chain, "digger", "/home/ada/.local/bin/digger");
@@ -2071,19 +2313,18 @@ fn a_thread_goes_on_where_a_second_coding_agent_keeps_new_ones_from_beginning() 
     in_thread(&world, "m2", 1, "and dinner?");
     answers(chain, "At six.");
     assert!(notices(chain, first).is_empty());
+    posted(chain, first);
     mentions(&world, "m3", "where is Bo?");
+    assert_eq!(answers(chain, "In the garden.").talk(), lunch.talk());
+    posted(chain, first);
+    let new =
+        super::conversations::renewed(chain, ADA, &Op::NewThread { agent: world.agent }).unwrap();
+    mentions(&world, "m4", "and now?");
     next_block(chain);
     assert!(turns_open(chain).is_empty());
-    let threads = world.threads().into_iter().map(|thread| thread.id);
-    let [new]: [u64; 1] = (threads.filter(|thread| *thread != first))
-        .collect::<Vec<_>>()
-        .try_into()
-        .unwrap();
     let [why]: [String; 1] = notices(chain, new).try_into().unwrap();
     assert!(why.contains("more than one coding agent"), "{why}");
     assert_eq!(held(ServingOf::Conversation(new)), Some(Some(anew)));
-    let close = Op::Close { thread: first };
-    chain.submit(signed(ADA), PROGRAM, &close).unwrap();
     assert_eq!(held(ServingOf::Conversation(first)), None, "it is over");
 }
 

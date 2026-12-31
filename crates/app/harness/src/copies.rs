@@ -212,7 +212,10 @@ pub(crate) fn before_asking(
         return Ok((Vec::new(), Bound::default()));
     }
     let bound = match thread.last_input > thread.seen {
-        true => crate::room_rules::where_bound(ctx, thread)?,
+        true => {
+            let again = crate::whole_turns::unknown(ctx, thread, agent)?;
+            crate::room_rules::where_bound(ctx, thread, again)?
+        }
         false => Bound::default(),
     };
     Ok((unread(ctx, bound.files())?, bound))

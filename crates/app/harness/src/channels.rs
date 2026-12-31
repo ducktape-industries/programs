@@ -6,7 +6,7 @@ pub(crate) use harness_contract::{BoundConversation, ThreadPlace};
 use messaging_trait::Address;
 use store::{Item, KeyCodec as _, PageRequest, PageResponse, PageRows, Set};
 
-use crate::state::{ALSO, MODEL_KEPT, THREADS};
+use crate::state::{ALSO, THREADS};
 use crate::threads::lasting;
 
 use crate::{Asking, Place, ThreadRow};
@@ -158,7 +158,7 @@ fn standing(ctx: &QueryCtx, row: ThreadRow) -> Result<BoundConversation, Error> 
         asking,
         opened: row.opened,
         last_time: row.last_time,
-        kept: MODEL_KEPT.get(ctx, &conversation)?,
+        kept: crate::kept::next(ctx, conversation)?,
         waiting: crate::under_way::waited(ctx, conversation)?,
     })
 }

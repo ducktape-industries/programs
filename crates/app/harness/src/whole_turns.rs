@@ -1,10 +1,10 @@
 //! An agent whose provider's program does its turns whole (`Turns::Whole`): an agent of
-//! somebody else's making, which keeps its conversation itself. Each thread and each direct room is a
-//! talk of its own. It is told only what is new there, and once; its calls of this network's tools
-//! run while it goes on, and each result is handed to it at once; the text its turn ends on is posted
-//! as its answer. It has the tools its settings name and no other, and some ops it never sends.
-use ::program::{AccountNumber, Ctx, Error, ExecCtx, Principal, QueryCtx, Range};
+//! somebody else's making, which keeps one talk per harness conversation. It is told only what
+//! is new, and once. Its calls run while it goes on, each result handed to it at once. The text
+//! its turn ends on is posted as its answer. It has the tools its settings name and no other.
+use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, Range};
 use abi::role::halo::Capability;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use harness_provider_trait::{Returned, Turns, Waits};
 use identity_role::CallsAccount as _;
 use messaging_trait::{Address, Message, PageRequest, Resource};
@@ -12,13 +12,14 @@ use store::{Map, Set};
 
 use crate::agents::{Agent, name_of, running, thread};
 use crate::config::{Pin, ToolContinuation};
+use crate::conversations::Opening;
 use crate::model_program;
-use crate::state::{FRAMES, LIVE, MODEL_ASKS, MODEL_KEPT, PASSES, THREADS};
+use crate::state::{FRAMES, LIVE, MODEL_ASKS, PASSES, THREADS};
 use crate::threads::Lasting;
 use crate::tools::Answer;
 use crate::tools::turn_end::ByTool;
 use crate::unsettled::Between;
-use crate::{Body, Event, Frame, Op, Place, Said, Stop, ThreadRow, wire};
+use crate::{Body, Event, Frame, HeardInput, HeardWhy, Op, Place, Said, Stop, ThreadRow, wire};
 
 /// The newest frame a conversation's talk was told, while its agent's turns are whole.
 pub(crate) const TOLD: Map<u64, u64> = Map::new("whole-turns-told/");
@@ -58,19 +59,59 @@ pub(crate) fn name(
     }
 }
 
-/// A talk is named by its place, since another conversation takes the place when this one closes, and
-/// the talk goes on.
+/// The canonical talk's name across reopenings and the last page of places it heard, newest first.
+#[derive(Clone, Default, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Talk {
+    began_with: Option<u64>,
+    heard_at: Vec<Place>,
+}
+
+pub(crate) const TALKS: Map<u64, Talk> = Map::new("canonical-talks/");
+
+pub(crate) fn succeeded(
+    ctx: &ExecCtx,
+    agent: &Agent,
+    id: u64,
+    previous: u64,
+    opening: &Opening,
+) -> Result<(), Error> {
+    let mut talk = match TALKS.get(ctx, &previous)? {
+        Some(talk) => talk,
+        None if matches!(opening, Opening::Continue) => return Ok(()),
+        None if does(ctx, agent)? => Talk::default(),
+        None => return Ok(()),
+    };
+    match opening {
+        Opening::Continue => {}
+        Opening::Fresh | Opening::Fork { .. } => {
+            talk.began_with = Some(id);
+            if matches!(opening, Opening::Fresh) {
+                talk.heard_at.clear();
+            }
+        }
+        Opening::Bound(_) | Opening::External => return Ok(()),
+    }
+    TALKS.put(ctx, &id, &talk);
+    Ok(())
+}
+
 pub(crate) fn talk(ctx: &QueryCtx, thread: &ThreadRow) -> Result<String, Error> {
-    Ok(talk_at(crate::conversations::binding(ctx, thread)?))
+    talk_at(ctx, thread.id, &thread.place, &thread.title)
 }
 
-/// `talk`, of what no step of the conversation moves.
 pub(crate) fn talk_of(ctx: &QueryCtx, one: &Lasting) -> Result<String, Error> {
-    Ok(talk_at(crate::conversations::binding_of(ctx, one)?))
+    talk_at(ctx, one.id, &one.place, &one.title)
 }
 
-fn talk_at(bound: Option<Place>) -> String {
-    bound.map_or_else(|| EVERYWHERE.to_owned(), |place| place.key())
+fn talk_at(ctx: &QueryCtx, id: u64, place: &str, title: &str) -> Result<String, Error> {
+    if let Some(bound) = crate::channels::opened_bound(place, title) {
+        return Ok(bound.key());
+    }
+    let began = TALKS.get(ctx, &id)?.and_then(|talk| talk.began_with);
+    Ok(match began {
+        Some(first) => format!("{EVERYWHERE}/{first}"),
+        None => EVERYWHERE.to_owned(),
+    })
 }
 
 pub(crate) fn of_provider(ctx: &QueryCtx, provider: &str, agent: u64) -> Result<bool, Error> {
@@ -82,14 +123,6 @@ pub(crate) fn of_provider(ctx: &QueryCtx, provider: &str, agent: u64) -> Result<
 pub(crate) fn does(ctx: &QueryCtx, agent: &Agent) -> Result<bool, Error> {
     match crate::agents::provider(ctx, &agent.path) {
         Some(provider) => of_provider(ctx, &provider, agent.number),
-        None => Ok(false),
-    }
-}
-
-/// Whether an agent has a conversation for each thread it talks in, and none for a room as a whole.
-pub(crate) fn keeps_threads_apart(ctx: &QueryCtx, agent: AccountNumber) -> Result<bool, Error> {
-    match running(ctx, agent)? {
-        Some(agent) => does(ctx, &agent),
         None => Ok(false),
     }
 }
@@ -133,22 +166,21 @@ pub(crate) fn tools(pin: &Pin, whole: Option<Known>) -> Option<Vec<String>> {
     named.or_else(|| whole.map(|_| Vec::new()))
 }
 
-pub(crate) fn told_afresh(ctx: &ExecCtx, thread: &ThreadRow, agent: &Agent) -> Result<(), Error> {
-    let kept = MODEL_KEPT.get(ctx, &thread.id)?.map(|kept| kept.provider);
+pub(crate) fn unknown(ctx: &QueryCtx, thread: &ThreadRow, agent: &Agent) -> Result<bool, Error> {
+    let kept = crate::kept::next(ctx, thread.id)?.map(|kept| kept.provider);
     let provider = kept.or_else(|| crate::agents::provider(ctx, &agent.path));
     let Some(provider) = provider else {
-        return Ok(());
+        return Ok(false);
     };
     let turns = model_program::turns(ctx, &provider, agent.number, talk(ctx, thread)?)?;
-    let is_unknown = turns
+    Ok(turns
         == Turns::Whole {
             knows_the_talk: false,
-        };
-    if is_unknown {
-        let through = TOLD.get(ctx, &thread.id)?.unwrap_or(thread.seen);
-        crate::room_rules::forget_through(ctx, thread.id, through)?;
-    }
-    Ok(())
+        })
+}
+
+pub(crate) fn heard_at(ctx: &QueryCtx, thread: u64) -> Result<Vec<Place>, Error> {
+    Ok(TALKS.get(ctx, &thread)?.unwrap_or_default().heard_at)
 }
 
 /// Whether a closed conversation is at a turn of a talk that another has by now. The agent keeps one
@@ -159,8 +191,10 @@ pub(crate) fn lost_its_talk(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     if !is_at_its_last_turn {
         return Ok(false);
     }
-    let heir = crate::conversations::heir(ctx, id)?;
-    Ok(heir.is_some_and(|heir| heir.place == row.place))
+    let Some(heir) = crate::conversations::heir(ctx, id)? else {
+        return Ok(false);
+    };
+    Ok(talk(ctx, &heir)? == talk(ctx, &row)?)
 }
 
 pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {
@@ -275,10 +309,7 @@ fn untold(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Vec<Frame>, Error> {
 /// What the talk was not told yet, before it all that was said at its places where it is not known.
 pub(crate) fn news(ctx: &ExecCtx, thread: &ThreadRow, known: Known) -> Result<Vec<Frame>, Error> {
     let mut news = untold(ctx, thread)?;
-    let record = match known.0 {
-        true => None,
-        false => record(ctx, thread, &news)?,
-    };
+    let record = record(ctx, thread, &news, known)?;
     if let Some(text) = record {
         let author = Principal::Account(thread.agent);
         let first = Frame {
@@ -337,29 +368,86 @@ const RECORD: &str = "Said here before, as this network keeps it, oldest first:"
 const FORGOTTEN: &str = "You spoke here before and no longer remember it. Open your answer by saying so in one short sentence, in the language spoken here. What was said is below, as this network keeps it, oldest first:";
 const OLDER: &str = "(What was said earlier still is left out here.)";
 
-/// What was said at each place of the conversation. Each may take an equal share of the bytes the ones
-/// read before it left, and the first place, where the talk began, is read last and may take the rest.
-fn record(ctx: &QueryCtx, thread: &ThreadRow, news: &[Frame]) -> Result<Option<String>, Error> {
-    let first = crate::conversations::binding(ctx, thread)?;
-    let also = crate::conversations::also(ctx, thread.id)?;
-    let places: Vec<Place> = first.into_iter().chain(also).collect();
+pub(crate) fn discussion(item: &HeardInput) -> Option<Place> {
+    let heard = &item.envelope;
+    let at = heard.place.post.clone()?;
+    let asks = heard.why.asks() || matches!(heard.why, HeardWhy::ToSay { .. });
+    if !asks {
+        return None;
+    }
+    let root = heard.thread.or(heard.seq.filter(|_| heard.threads));
+    Some(Place::of(at, root))
+}
+
+pub(crate) fn places_of(body: &Body, places: &mut Vec<Place>) {
+    let Body::Heard { items } = body else { return };
+    for mut place in items.iter().rev().filter_map(discussion) {
+        if rooms_trait::direct::peers(&place.room()).is_some() {
+            place = Place::of(place.address(), None);
+        }
+        if !places.contains(&place) {
+            places.push(place);
+        }
+    }
+}
+
+fn record(
+    ctx: &QueryCtx,
+    thread: &ThreadRow,
+    news: &[Frame],
+    known: Known,
+) -> Result<Option<String>, Error> {
+    let bound = crate::channels::opened_bound(&thread.place, &thread.title);
+    let mut places = Vec::new();
+    let lost;
+    if let Some(first) = bound {
+        if known.0 {
+            return Ok(None);
+        }
+        places.push(first);
+        places.extend(crate::conversations::also(ctx, thread.id)?);
+        lost = true;
+    } else {
+        let talk = TALKS.get(ctx, &thread.id)?.unwrap_or_default();
+        for frame in news.iter().rev() {
+            places_of(&frame.body, &mut places);
+        }
+        if known.0 {
+            lost = false;
+            places.retain(|place| !talk.heard_at.contains(place));
+        } else {
+            lost = !talk.heard_at.is_empty()
+                && (talk.began_with != Some(thread.id)
+                    || TOLD.get(ctx, &thread.id)?.unwrap_or(0)
+                        > crate::state::INHERITED_THROUGH
+                            .get(ctx, &thread.id)?
+                            .unwrap_or(0));
+            for place in talk.heard_at {
+                if !places.contains(&place) {
+                    places.push(place);
+                }
+            }
+        }
+    }
     let myself = Principal::Account(thread.agent);
     let mut left = RECORD_BYTES;
     let mut spoke = false;
     let mut last_first = Vec::new();
     for (before, place) in places.iter().enumerate().rev() {
-        let read = Reading {
+        let share = left / (before + 1);
+        let mut read = Reading {
             ctx,
             agent: thread.agent,
             left_out: heard_seqs(news, &place.resource()),
-            most: left / (before + 1),
+            remaining: share,
         };
         let mut newest_first = Vec::new();
         let is_whole = read.place(place, &mut newest_first)?;
-        if newest_first.is_empty() {
+        let empty = newest_first.is_empty() && is_whole;
+        if empty {
             continue;
         }
-        left = left.saturating_sub(bytes(&newest_first));
+        left -= share - read.remaining;
         spoke |= newest_first.iter().any(|said| said.by == myself);
         let names_it = (places.len() > 1).then(|| format!("In {}:", place.words()));
         let older = (!is_whole).then(|| OLDER.to_owned());
@@ -370,7 +458,7 @@ fn record(ctx: &QueryCtx, thread: &ThreadRow, news: &[Frame]) -> Result<Option<S
     if last_first.is_empty() {
         return Ok(None);
     }
-    let head = match spoke {
+    let head = match lost && spoke {
         true => FORGOTTEN,
         false => RECORD,
     };
@@ -384,20 +472,16 @@ struct Line {
     line: String,
 }
 
-fn bytes(lines: &[Line]) -> usize {
-    lines.iter().map(|said| said.line.len()).sum()
-}
-
 struct Reading<'a> {
     ctx: &'a QueryCtx,
     agent: u64,
     left_out: Vec<u64>,
-    most: usize,
+    remaining: usize,
 }
 
 impl Reading<'_> {
     /// Whether all of it was taken.
-    fn place(&self, place: &Place, into: &mut Vec<Line>) -> Result<bool, Error> {
+    fn place(&mut self, place: &Place, into: &mut Vec<Line>) -> Result<bool, Error> {
         let at = place.address();
         let Some(root) = place.root() else {
             return self.timeline(&at, into, true);
@@ -405,14 +489,12 @@ impl Reading<'_> {
         let replies = crate::timelines::thread_at(at.clone(), Some(root));
         let is_whole = self.timeline(&replies, into, false)?;
         let opened = crate::messages::said_at(self.ctx, self.agent, &at.resource, root);
-        if let Some(opened) = opened {
-            self.take(&opened, into);
-        }
-        Ok(is_whole)
+        let took_root = opened.is_none_or(|message| self.take(&message, into));
+        Ok(took_root && is_whole)
     }
 
     fn timeline(
-        &self,
+        &mut self,
         at: &Address,
         into: &mut Vec<Line>,
         with_threads: bool,
@@ -424,10 +506,11 @@ impl Reading<'_> {
                 let answered = with_threads && message.replies > 0;
                 if answered {
                     let replies = crate::timelines::thread_at(at.clone(), Some(message.seq));
-                    self.timeline(&replies, into, false)?;
+                    if !self.timeline(&replies, into, false)? {
+                        return Ok(false);
+                    }
                 }
-                self.take(message, into);
-                if bytes(into) > self.most {
+                if !self.take(message, into) {
                     return Ok(false);
                 }
             }
@@ -441,42 +524,33 @@ impl Reading<'_> {
         }
     }
 
-    fn take(&self, said: &Message, into: &mut Vec<Line>) {
+    fn take(&mut self, said: &Message, into: &mut Vec<Line>) -> bool {
         let is_told_apart = self.left_out.contains(&said.seq);
         let text = heard_text::text_read_alone(self.ctx, &said.blocks);
         let says_nothing = said.deleted || text.trim().is_empty();
-        if is_told_apart || says_nothing {
-            return;
+        let omitted = is_told_apart || says_nothing;
+        if omitted {
+            return true;
         }
         let name = name_of(self.ctx, &said.author);
         let at = crate::clock::utc(said.time);
+        let line = format!("{name}, seq={} time={at}:\n{text}", said.seq);
+        let fits = line.len() <= self.remaining;
+        let line = match fits {
+            true => line,
+            false if self.remaining > '…'.len_utf8() => {
+                let end = line.floor_char_boundary(self.remaining - '…'.len_utf8());
+                format!("{}…", &line[..end])
+            }
+            false => return false,
+        };
+        self.remaining -= line.len();
         into.push(Line {
             by: said.author.clone(),
-            line: format!("{name}, seq={} time={at}:\n{text}", said.seq),
+            line,
         });
+        fits
     }
-}
-
-/// The conversation of the thread or the direct room a message stands in, opened with the first
-/// words said to the agent there; a message at the top level of a room opens its own thread's.
-pub(crate) fn apart(
-    ctx: &ExecCtx,
-    agent: &Agent,
-    said: &Message,
-    actor: &Principal,
-) -> Result<Option<(ThreadRow, String, bool)>, Error> {
-    if !does(ctx, agent)? {
-        return Ok(None);
-    }
-    let room = crate::timelines::room(said);
-    let between_two = rooms_trait::direct::peers(&room).is_some();
-    let root = match between_two {
-        true => None,
-        false => said
-            .thread()
-            .or_else(|| said.takes_threads().then_some(said.seq)),
-    };
-    crate::conversations::given_at(ctx, agent, Place::at(&room, root)?, actor)
 }
 
 /// Has the turn go on without a call that is not back soon: one it asked that of (`detach`), and each
@@ -613,6 +687,23 @@ pub(crate) fn over(ctx: &ExecCtx, id: u64, index: u64) -> Result<(), Error> {
 pub(crate) fn told(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     if !asks(ctx, thread.id) {
         return Ok(());
+    }
+    if crate::channels::opened_bound(&thread.place, &thread.title).is_none() {
+        let mut talk = TALKS.get(ctx, &thread.id)?.unwrap_or_default();
+        let after = TOLD.get(ctx, &thread.id)?.unwrap_or(0);
+        let mut heard = Vec::new();
+        let mut back = FRAMES.back_from(thread.id, thread.frames);
+        while let Some(frame) = back.next(ctx)? {
+            if frame.seq <= after {
+                break;
+            }
+            places_of(&frame.body, &mut heard);
+        }
+        talk.heard_at.retain(|place| !heard.contains(place));
+        heard.append(&mut talk.heard_at);
+        heard.truncate(RECORD_PAGE as usize);
+        talk.heard_at = heard;
+        TALKS.put(ctx, &thread.id, &talk);
     }
     TOLD.put(ctx, &thread.id, &thread.frames);
     thread.tail_from = thread.frames + 1;

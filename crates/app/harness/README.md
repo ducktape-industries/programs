@@ -89,7 +89,8 @@ Its settings file is read again before each turn, so write the file and it holds
 the tools of its provider, the rooms it listens in. `Agent` names the file (`path`).
 
 `model`, `max_tokens`, `thinking`, `compact_at` and `provider` are different: a conversation keeps
-the ones it started with, so an edit reaches only those opened after it. To change one that is
+the ones it started with. A coding agent takes an edit to its coding settings on the next turn too,
+unless somebody chose the model of that conversation by hand. To change one that is
 open, without losing what was said in it, send `ChangeModel` for it as well: `expected` is what
 `ConversationModels` says it keeps now, `destination` the whole of what it should keep, and it
 holds from its next answer (`ModelChange` says how that went). Where the file has `sizes`, one that is open
@@ -205,7 +206,7 @@ each is about.
 | have another head go on with a room or a thread this one has | `Hand` it what was said, then `Bind` it there from the one that has the place, or as the agent's manager; the one that gave it keeps everything else |
 | go on in the head you are in with a task that is yours to do | `Bind` it to the task, then task's `Assign` (task's guide, `## Take on a piece of work`) |
 | tell another head of your own something | `Hand` |
-| start over with nothing remembered | `NewThread`, or `Renew` for one bound to a place |
+| start over | `NewThread`, or `Renew` for an agent that keeps a single conversation. `Renew` of a bound conversation lets a coding agent resume that place's talk |
 | try something else from where the talk stands now | `ForkThread`: it starts holding everything said so far and takes the talk's place, which closes and stays readable; the two never go on side by side |
 | end one | `Close`; for all those nothing has happened in for a while, `CloseQuiet`. One opened for a task ends with it, and one opened for a room that took the task on beside it goes on |
 | say who else may do these | `ClaimConversations`, and right after it, in the same request, ownership's `LetWrite` with the key `ClaimKey` answers |
@@ -412,9 +413,9 @@ manager narrows that with the change `answers` of identity's `SetAccount`: to on
   What kind of work is left is said where the work is, for a task with task's `OpenSized` and `SetSize`
   ("The model for the kind of work"). Any other key or size makes the file malformed.
 
-A conversation keeps the `model`, `max_tokens`, `thinking`, `compact_at` and `provider` the first
-read of its agent's file gave it for the size of its work, so an edit to those reaches only conversations opened after it, one whose
-work is said to be another size since, and, with `ChangeModel`, one that is open.
+A conversation normally keeps the `model`, `max_tokens`, `thinking`, `compact_at` and `provider` it opened with.
+`ChangeModel` and a change in the size of its work can move it. An agent that keeps its own talk, such as a coding
+agent, takes edits to these settings for its next turn too, unless `ChangeModel` chose for this conversation.
 Harness reads every other key from the file at the head when it uses it.
 
 ## Tool files
@@ -1092,13 +1093,10 @@ and the names of the ones withdrawn since it last told (`src/kept_tools.rs`), be
 since a model takes a change after one: a turn that goes on from a server tool's use carries none, and
 the next input does. The call after the next summary sends both as they read then, and a tool change told
 before it goes no more. How a model is told is its provider's adapter's to say: in place where it takes that, else as
-one changed list. Where the settings name `tools`, those are all it is offered. A conversation keeps the `model`, `max_tokens`, `thinking`,
-`compact_at` and `provider` of the first configuration harness could read
-for it (read as it opened, or, for one open since before harness kept them, at its next
-turn), so an edit to those reaches only
-conversations opened after it (new harness code forgets, as it lands, each model window a service
-reported none for, so each is asked once more), and `ForkThread` moves a conversation
-onto the current front, as the fork is a new conversation; `Query::ThreadCard { thread
+one changed list. Where the settings name `tools`, those are all it is offered. The model settings a conversation
+opened with stand as described under `single_conversation` and `sizes` above. `ForkThread` takes the current
+settings, since the fork is a new conversation. A new version of harness forgets model windows a
+service reported none for, so each is asked once more. `Query::ThreadCard { thread
 }` answers `Card` as that conversation runs it, and `Query::ConversationModels { agent,
 page }` what each of an agent's conversations keeps with its model's window.
 
@@ -1140,10 +1138,11 @@ kept model. A new explicit request tries the change again. Requesting a change r
 allowance without replaying tool calls. It does not change other conversations or
 agent defaults. Switching back is another model change, not rollback of external work.
 
-Where the turns are whole, who does them keeps the conversation, so a change between two of its models applies at once,
-with nothing asked first. `compact` is refused, since harness has nothing of it to summarize, and so is a change
-to a provider that keeps a conversation elsewhere, either way: renew the conversation, and the new one starts on the
-settings of the file.
+Where both providers do whole turns, the agent keeps the talk itself. `ChangeModel` takes effect at once;
+`compact` is refused, since harness has nothing of it to summarize. Without a choice by hand, `kept::next` reads
+the settings for the size of the work now, or the file's own where none is given, both for queries and when the
+next turn begins. An outstanding call still belongs to the provider that took it. To switch between a provider
+that keeps the talk and one that takes replies, start a new conversation.
 
 ## The model for the kind of work
 
@@ -1243,9 +1242,8 @@ configuration may name any model its provider takes. An agent that writes a sett
 model the list leaves out reads so in the write's answer, and one that sends such a `ChangeModel`, or
 asks someone to sign it, is refused before it goes out, with the list; so is an identity `SetAccount` or `MakeAgent`
 whose `script` names harness with a file that does not read as settings, or that names no provider (`foreseen`). The write's answer also
-says what the file has `thinking` and `server_tools` at, since words in the prompt switch neither on, that a
-conversation open already keeps its model until `ChangeModel` moves it, or, where the file has `sizes`, its work is
-said to be another size, and what of the file does nothing as it
+says what the file has `thinking` and `server_tools` at, since words in the prompt switch neither on, how an open
+conversation takes a change of model, and what of the file does nothing as it
 stands (`written.rs`): a file `opens_with` names that isn't there, a room in `listen` that isn't there or that the
 agent chose otherwise about, and, since the prompt may hold a rule on any room, which rooms the agent hears
 (conversations' `Listening`, asked as the file is written and kept nowhere) with the call that has it hear another. No provider's API says what a model costs, so
@@ -1366,8 +1364,8 @@ if accounts do. A program that does its agents' turns itself has none, so a scre
 agent what is false: it goes by `held`, whatever takes the turns, and speaks of a missing account only where
 `lacks_an_account` says so, by the program that keeps the accounts (`Standstill`). An agent and its conversations are
 asked about apart, since they may differ either way: a coding agent goes on in a talk that it began before its person
-approved a second one, and a conversation keeps the provider it began with where the agent's settings name another by
-now. It moves as accounts and approvals do and never with a turn, so it is no part of `AgentNow`.
+approved a second one, and a conversation whose model was chosen by hand keeps that choice even after a change of
+settings. It moves as accounts and approvals do and never with a turn, so it is no part of `AgentNow`.
 The setup `Agent`, `Card`, `Setups`, `AgentCard` and `ThreadCard` answer names the snapshot its
 configuration file has stood unchanged since (the files trait's `Stands`), the base a save of
 it names, so a commit elsewhere in files moves none of them. Why a call found none it may use is model's `Standstill`,
@@ -1662,8 +1660,8 @@ keeps that tie.
 `Hand { from, to, text }`, sent as the agent from one of its open conversations (`from`), gives
 text to another conversation of the same agent (`to`), or to the heir of one that closed. It
 hears it as `Handed`, naming `from` and the place `from` was opened bound to, and wakes with it
-through a `Resume` harness sends itself, as `OpenWork` and `Renew` wake the conversation they
-give input, so the sender's own call never runs the other conversation's turn; a conversation
+through a `Resume` harness sends itself. As with `OpenWork` and `Renew`, the sender's own call never
+runs the other conversation's turn; a conversation
 that is asking holds it until its turn settles. It is refused for another agent's conversation, for
 `from` itself, for empty text, for a closed one with no heir, and for one kept outside harness
 (`OpenExternal`). A place still admits only the conversation bound there: `Hand` addresses a
@@ -1802,10 +1800,6 @@ one that was opened for something other than a room and is not bound to that who
 a second voice there (`speaks::taking_refused`); `OpenWork` on a thread, with a brief for whoever writes
 there next, is a split it makes on purpose. The agent's manager binds what he likes.
 
-An agent whose turns are whole ("An agent whose turns are whole") keeps each thread a talk of its own, and
-none that talks for a room as a whole. A conversation of its that was opened for a room, or for nothing,
-begins a thread there itself; one opened for something else hands its words to the current one.
-
 ## What a bound conversation does
 
 A conversation bound to a place posts, reacts and listens there alone:
@@ -1828,8 +1822,9 @@ place's: any of its conversations submits it, whichever is bound to the change's
 that keeps a single conversation (below), and opens its heir at the same place in one op (a current conversation's heir becomes current) (the agent, its manager, or whom its claimed conversations row's policy lists, as
 for `Close`, since the heir starts a model turn): the heir takes over its work under way and
 unanswered messages and starts its turn with a post naming the one it renews. A whole turn the old one
-is at ("An agent whose turns are whole") is withdrawn, since the heir goes on with the same talk, and the heir
-answers what it had not. A conversation that is neither is refused and stays as it is, so a renew never leaves its
+is at ("An agent whose turns are whole") is withdrawn, and the heir
+answers what it had not. When the single conversation of a coding agent starts afresh, the heir hears the
+unanswered messages themselves after that notice. A conversation that is neither is refused and stays as it is, so a renew never leaves its
 place without a conversation. One closed already answers the heir that took its place, so two who
 renew one conversation are answered the same heir; with no heir it is refused.
 An agent whose front matter says `single_conversation = true` (default false) keeps one
@@ -2172,7 +2167,8 @@ is read only for the answer `PostedWork` and `Drafts` show, never to find its pl
 A conversation with a permanent binding publishes activity within that binding, and every
 conversation, bound or not, also publishes it at the exact input place that starts its turn,
 where its answer goes: a direct room, a place its bound resource covers or a page's block as
-much as any other. Input with no place cannot establish this origin, and
+much as any other. Where harness posts a conversation's text, the words being written show where
+they will be posted, also in a thread under a top-level message that asked. Input with no place cannot establish this origin, and
 consuming input from a different place clears the active origin rather than moving its work. Incidental reactions
 and tool destinations never grant visibility in another room. Lifecycle continuations
 retain only the origin active when consumed; a held wake cannot revive an origin that
@@ -2316,10 +2312,17 @@ network, and what differs is in `src/whole_turns.rs`. Whether an agent is such a
 provider says (`Turns::Whole`, by the `harness-provider` trait); no setting and no product's name does, so nobody turns it off by
 editing a file.
 
-- **A talk is a place.** Each thread and each direct room has a conversation of its own, whatever `single_conversation`
-  says, and its requests carry the place's name (`cache_key`), since a renewed conversation goes on with the same talk.
-  What is said at a place the agent bound to that conversation as well (`Bind`), as `forge_change_open` does with the
-  change it opened, belongs to the same talk, and is answered where it was said.
+- **One talk per conversation.** As for any agent, the current conversation hears messages in rooms, direct rooms,
+  threads and comments unless another conversation has the place. `single_conversation` applies as usual. The name
+  the provider gets (`cache_key`) is `everywhere` for the original shared talk and the opening place for a bound
+  one. Opening that place again, including by `Renew`, resumes its talk. Closing the shared conversation lets the
+  next message resume its talk. `NewThread`, `ForkThread` and `Renew` of the single conversation instead start a
+  distinct session (`everywhere/<first conversation>`). A fork can carry network records, not the provider's memory.
+- **Moving old discussions.** `conversations::shared_talks_page` walks the open conversations once. It recognises
+  the old automatic binding by the first message in the opening block, after any room rules, at exactly the place
+  opened. A manual opening in that very block with the same first message left the same record. It leaves work,
+  talks a program keeps separate and bindings with additional places alone. A turn in progress may finish; its
+  heir gets the work under way and what still needs an answer.
 - **It is told what is new, and once** (`whole-turns-told/`): what was said to it and results that came late. The
   tools go whole each time. harness summarizes nothing of it.
 - **A talk keeps the system prompt it began with.** That goes whole with each turn, word for word the same, and what
@@ -2327,10 +2330,12 @@ editing a file.
   agents add a changed prompt to the one they have, so that every edit and every program that is Set would stand in the
   talk once more in full. A change alone starts no turn. A talk that is not known begins with the prompt as it is now,
   and so does the next conversation at the place of one that closed.
-- **A talk it does not know** (`knows_the_talk` false: a first word, or a session that is gone) is told a room's
-  rules again and what was said at each of its places, which are named where it has several. It is read from the
-  network, newest first until 120,000 bytes in all, which the places share. Where it had spoken there, it is told to
-  open its answer by saying that it no longer remembers.
+- **What was said before.** The shared talk gets the network record of a discussion the first time it hears from
+  there. A direct room counts as one discussion, a thread as one, and a comment under a paragraph without threads
+  belongs to that paragraph. `canonical-talks/` keeps the talk's name and the last 50 places heard. If a session
+  is gone (`knows_the_talk` false), harness tells the agent the room rules and records again, sharing 120,000 bytes
+  among the places. A bound talk gets its opening place and the others bound to it. When the agent has lost a talk
+  it spoke in, it is told to say so in its first line.
 - **Its calls run while it goes on.** A `tool_use` runs as its block ends, as any agent's. The result is handed to the
   turn (`Returned`). Once the turn says that its agent took it (the wire's `had`), it is in the transcript and told no
   more (`whole-turns-had/`). Every other one is told with what comes next, a post's too: a turn may end between the
@@ -2374,10 +2379,10 @@ editing a file.
   words, such as a command the agent left running, and takes nothing away from them. Words a step follows were a note
   on the work and no answer: they are not posted, and stay drafted until others take their place ("A light agent's
   text").
-- **The text of a turn that answers no message** goes where its conversation is held (`src/light.rs`). Such a turn runs
-  because something is over that the agent waited for: a call still under way as its last turn ended, a run it booked.
-  Whoever asked for that reads there. The text is dropped only where a post of the turn itself was said there, or at
-  the top level in the stead of a thread that is buried.
+- **The text of a turn that answers no message** goes where the work began (`src/light.rs`). Harness notes the
+  place as it asks, and keeps it with the turn that made a call or the entry that booked a run. A result can then
+  return to that thread even after somebody asked something elsewhere. A mention in the text of a document names
+  where to post, even without a message number. A post the turn made there itself takes the place of its final text.
 - **What its context holds, and how much fits,** is what the agent last said (the wire's `Over.context`,
   `whole-turns-fits/`). A turn's usage sums every model call the turn took, so it measures nothing here: where the agent
   says nothing of its context, none is shown.

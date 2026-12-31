@@ -14,7 +14,7 @@ use crate::model_program::{
 };
 use crate::providers::Reach;
 use crate::resume::header;
-use crate::state::{ANSWERED, MODEL_KEPT, PACES, PICKS, PREFERRED, Pick, ROUTES, THREADS};
+use crate::state::{ANSWERED, PACES, PICKS, PREFERRED, Pick, ROUTES, THREADS};
 use crate::{Answerer, Route, Routed, ThreadRow};
 
 pub(crate) fn route(ctx: &QueryCtx, thread: u64) -> Result<Option<Route>, Error> {
@@ -193,7 +193,7 @@ pub(crate) fn failed(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
 /// Why the provider that a thread's next call goes to would refuse it, where it says that it would. While
 /// its model is being changed nobody is asked: which of the two the call goes to is decided as it is made.
 pub(crate) fn refused(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Option<String>, Error> {
-    let kept = MODEL_KEPT.get(ctx, &thread.id)?;
+    let kept = crate::kept::next(ctx, thread.id)?;
     let is_changing = crate::model_change::active(ctx, thread.id)?;
     let Some(kept) = kept.filter(|_| !is_changing) else {
         return Ok(None);

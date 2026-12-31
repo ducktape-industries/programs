@@ -12,8 +12,9 @@ settings name that program as the provider. `adapters` lists those this network 
 It differs in four ways from an agent that harness runs on a model's key, so say them before somebody counts on it:
 
 - It works where its computer is on. While that is off or asleep, what people write waits and is answered later.
-- What it remembers of a talk is kept on that computer, by the agent. Each thread and each direct room is a talk of its
-  own.
+- What it remembers of a talk is kept on that computer, by the agent. The agent follows the same conversation rules
+  as every other agent here. You can ask under one paragraph and follow up under another. A task it was given or a
+  place somebody opened a separate conversation for has its own talk.
 - It has the tools of this network its settings file names, and none where the file names none. Some ops are never sent
   for it, whatever the file says: those of a program that runs commands on computers, and those that change what an
   agent is told or whom it answers.
@@ -203,7 +204,7 @@ What went wrong stands in the agent's conversation in harness, in words. Most of
 | the file is not the one approved, or was not known yet | the agent updated itself, or nobody approved its file yet. Its person has a request for that file in approvals, and it answers by itself soon after they approve. Where they turned it down, step 7 asks them anew |
 | it was handed to somebody who has not said that they want it | they say so with identity's `set_manager`, naming themselves, and then step 7 is theirs |
 | it answers anyone | step 6 |
-| somebody approved more than one coding agent | name the adapter of the right one as the `provider` in the settings file |
+| somebody approved more than one coding agent | name the right adapter as `provider` in the settings file. It applies to the next turn of open coding conversations too, unless somebody chose a model for one by hand |
 | no program that takes turns runs under that name | the `provider` in the settings file is misspelled, or its adapter isn't on this network: step 1 |
 | the adapter is off | it says who ends that. The message waits, and is answered by itself then |
 | it has to be signed in | `set_up` with the same folder answers `sign_in`, the line that signs it in alone, and the person pastes it. It answers by itself soon after, and its talks are kept |
@@ -329,7 +330,7 @@ adapter goes on, as identity says something else of the agent of one, and as a c
 placed or taken off, on any computer. The first to say so has it (`Take`).
 
 That first one is where the agent stays (`homes/`), written as it takes the turn and not as the turn begins: an agent
-asked in several rooms at once would otherwise have its talks on two computers before the first of them began. While a
+given several tasks at once would otherwise have its talks on two computers before the first of them began. While a
 command that fits stands approved on that computer by whoever manages the agent, and acp is placed there, no other is
 given a new talk. Whether it is on doesn't count, and neither does whether it can run acp just now, as where a new acp
 wants a newer core than it has: a computer that comes back is where the agent's files are. Once no such command is left
@@ -415,8 +416,9 @@ begins by (`commands::stands`), as long as the approval it was read under stands
 
 ## Talks and sessions
 
-The name of a talk comes with each request (`cache_key`): the thread or the direct room, never harness's number for the
-conversation, which changes when one is renewed. `sessions/` holds the session the agent opened for it, and the computer
+Harness names the talk in each request (`cache_key`). It gives one name to the agent's shared conversation across
+rooms and threads and another to each separate conversation. A place opened again under the same name resumes its
+talk. Starting afresh gets another name. `sessions/` holds the session the agent opened for it, and the computer
 and command that keep it. It counts for nothing once that command is approved no more by the person who manages the
 agent, its computer runs acp no more, or the settings name another product: the talk then begins anew.
 

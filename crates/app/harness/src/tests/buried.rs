@@ -13,7 +13,7 @@ pub(super) fn linked() -> World {
     world
 }
 
-fn said(world: &World, key: &[u8], at: ::conversations::Address, id: &str, text: &str) {
+pub(super) fn said(world: &World, key: &[u8], at: ::conversations::Address, id: &str, text: &str) {
     let op = ::conversations::Op::Post {
         at,
         message_id: id.into(),
@@ -562,7 +562,7 @@ impl ::program::Program for Sheets {
     }
 }
 
-fn sheet() -> ::conversations::Resource {
+pub(super) fn sheet() -> ::conversations::Resource {
     ::conversations::Resource::new(SHEETS, "sheet", "1")
 }
 
@@ -582,7 +582,7 @@ fn starts_on_the_sheet(world: &World, posts: u64) {
     }
 }
 
-fn with_a_sheet() -> World {
+pub(super) fn with_a_sheet() -> World {
     let mut world = linked();
     world.chain.seat::<Sheets>(SHEETS);
     let register = abi::kernel::identity::Ask::RegisterProgram {

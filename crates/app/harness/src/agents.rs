@@ -29,7 +29,7 @@ use crate::resume;
 use crate::state::{LAST, PLACES, THREADS};
 use crate::turns::say;
 use crate::{
-    AgentSetup, Body, Config, Configured, Envelope, HeardInput, HeardWhy, ListedSetup, Named, Op,
+    AgentSetup, Body, Config, Configured, Envelope, HeardInput, HeardWhy, ListedSetup, Named,
     Place, Spot, ThreadRow, Via,
 };
 
@@ -469,8 +469,8 @@ async fn shut_each(ctx: &Ctx, ids: Vec<u64>) -> Result<(), Error> {
     ended.into_iter().collect()
 }
 
-/// A conversation closed already. A reply it is being given stops there, unless a call of that very reply
-/// closed it: whoever writes it is about to end it, and says only then what it used.
+/// What to stop and whom to wake after closing a conversation. A reply that closed its own work
+/// can still say what it used. A renewal replaces the whole turn, even with a different talk.
 struct Shut {
     id: u64,
     stops_its_reply: bool,
@@ -518,7 +518,7 @@ fn shut_down(ctx: &ExecCtx, id: u64) -> Result<Option<Shut>, Error> {
     }))
 }
 
-pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+pub(crate) async fn renew(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let mut old = thread(ctx, id)?;
     if old.closed {
         let Some(heir) = crate::conversations::heir(ctx, id)? else {
@@ -532,39 +532,48 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     if !crate::gate::sent_by_agent(ctx, old.agent) {
         crate::gate::stewarded(ctx, old.agent, Some(old.manager), Act::Run)?;
     }
-    let one = match running(ctx, old.agent)? {
-        Some(agent) => keeps_one(ctx, &agent.path),
-        None => false,
-    };
-    let mut heir = match binding(ctx, &old)? {
-        Some(place) => crate::conversations::rebound(ctx, &old, place)?,
-        None if one => crate::conversations::renewed(ctx, &old)?,
-        None => {
+    let one = running(ctx, old.agent)?.filter(|agent| keeps_one(ctx, &agent.path));
+    let (mut heir, starts_fresh) = match (binding(ctx, &old)?, one) {
+        (Some(place), _) => (crate::conversations::rebound(ctx, &old, place)?, false),
+        (None, Some(agent)) => {
+            let heir = crate::conversations::renewed(ctx, &old)?;
+            let fresh = crate::whole_turns::unknown(ctx, &heir, &agent)?;
+            (heir, fresh)
+        }
+        (None, None) => {
             return Err(wrong_state(format!(
                 "conversation {id} is bound to no place, so there is none to open its heir at. new_thread {{ agent: {agent} }} starts its agent afresh with nothing remembered; change_model gives this one another model and retry asks its model again, both with all that was said in it",
                 agent = old.agent
             )));
         }
     };
-    old.closed = true;
-    crate::sessions::closed(ctx, &old)?;
-    crate::extensions::settled(ctx, old.id)?;
-    crate::routes::released(ctx, old.id);
-    crate::covers::released(ctx, old.id)?;
-    if old.asking == crate::Asking::Idle {
-        crate::turns::let_go(ctx, &mut old)?;
-    }
-    THREADS.put(ctx, &id, &old);
     let notice = crate::HarnessNotice::Renewed {
         from: id,
         height: ctx.env().height,
     };
     say(ctx, &mut heir, Body::Harness { notice })?;
-    THREADS.put(ctx, &heir.id, &heir);
-    for thread in [id, heir.id] {
-        let next = Op::Resume { thread };
-        ctx.emit(&ctx.env().program, &next, ::program::Reply::None);
+    if starts_fresh {
+        crate::owed::retold(ctx, id, &mut heir)?;
+    } else {
+        crate::owed::moved(ctx, id, heir.id)?;
     }
+    THREADS.put(ctx, &heir.id, &heir);
+    old.closed = true;
+    crate::sessions::closed(ctx, &old)?;
+    crate::extensions::settled(ctx, old.id)?;
+    crate::routes::released(ctx, old.id);
+    crate::covers::released(ctx, old.id)?;
+    let is_asking = old.asking != crate::Asking::Idle;
+    if !is_asking {
+        crate::turns::let_go(ctx, &mut old)?;
+    }
+    THREADS.put(ctx, &id, &old);
+    let shut = Shut {
+        id,
+        stops_its_reply: is_asking && crate::whole_turns::asks(ctx, id),
+        told: Some(heir.id),
+    };
+    shut.wound_down(ctx).await?;
     ctx.set_return_data(abi::encode(&heir.id));
     Ok(())
 }
@@ -693,7 +702,7 @@ impl Answers {
             Answers::InWholeTurns => {
                 "The text you end your turn on is posted for you, as it stands: where the newest \
                  message that waits was said, or, when none waits and you were woken because something \
-                 you started is over, where this conversation is held. Write your answer there, and \
+                 you started is over, back where that work began. Write your answer there, and \
                  post it with no tool. What you write before a step or a call reaches nobody. An answer of yours that turned out \
                  wrong is put right by another."
             }
@@ -1390,10 +1399,7 @@ fn take(
         None => None,
     };
     let bound = match (asked.or(at_its_place), said) {
-        (None, Some(said)) => match crate::conversations::kept_apart(ctx, agent, said, actor)? {
-            None => crate::whole_turns::apart(ctx, agent, said, actor)?,
-            its_talk => its_talk,
-        },
+        (None, Some(said)) => crate::conversations::kept_apart(ctx, agent, said, actor)?,
         (bound, _) => bound,
     };
     let owes = match said {

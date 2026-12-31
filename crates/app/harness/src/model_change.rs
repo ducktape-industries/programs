@@ -58,6 +58,10 @@ pub(crate) fn request(
             "resolve the unfinished provider-hosted continuation before changing model",
         ));
     }
+    let current = crate::kept::next(ctx, id)?;
+    if let Some(model) = &current {
+        MODEL_KEPT.put(ctx, &id, model);
+    }
     crate::sizes::chosen(ctx, id);
     let under_way = read(ctx, id)?.filter(|change| under_way(&change.state));
     if let Some(change) = under_way {
@@ -72,7 +76,6 @@ pub(crate) fn request(
             ))),
         };
     }
-    let current = MODEL_KEPT.get(ctx, &id)?;
     let changes_nothing = current.as_ref() == Some(&destination) && !compact;
     if changes_nothing {
         return Ok(());

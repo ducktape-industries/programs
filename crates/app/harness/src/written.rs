@@ -116,11 +116,11 @@ fn starts_on(thinking: Option<Thinking>, used: &[ServerTool], names_sizes: bool)
             "An agent run from this file starts each new conversation on it, with what sizes has for the size its work is said to be. One open already moves as that is said to be another size, and stays on a model that harness's ChangeModel chose for it"
         }
         false => {
-            "An agent run from this file starts each new conversation on it. One open already keeps its model until harness's ChangeModel moves it"
+            "An agent run from this file starts each new conversation on it. One open already normally keeps its model until harness's ChangeModel moves it"
         }
     };
     format!(
-        "{models}. Of the keys above the closing +++, thinking (how hard it thinks before it answers: {}, where its model takes a level) is {thinking}, and server_tools (the web: {}) is {used}; the words below switch neither on",
+        "{models}. Coding agents take edits to their coding provider and model on the next turn unless ChangeModel chose for that conversation. Of the keys above the closing +++, thinking (how hard it thinks before it answers: {}, where its model takes a level) is {thinking}, and server_tools (the web: {}) is {used}; the words below switch neither on",
         levels.join(", "),
         tools.join(", ")
     )

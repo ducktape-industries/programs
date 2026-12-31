@@ -1086,31 +1086,54 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
     end(ctx, &gone, Settlement::Withdrawn)?;
     for (conversation, items) in reached {
         let mut row = thread(ctx, conversation)?;
-        let told = items
-            .iter()
-            .map(|(id, record)| HeardInput {
-                envelope: record.envelope.clone(),
-                via: Via::Owed {
-                    owed: *id,
-                    wait: None,
-                    closed: record.closed.clone(),
-                },
-            })
-            .collect();
-        say(ctx, &mut row, Body::Heard { items: told })?;
+        tell(ctx, &mut row, items)?;
         THREADS.put(ctx, &conversation, &row);
         crate::resume::heard(ctx, conversation)?;
-        for (id, mut record) in items {
-            let_go(ctx, id, &record);
-            record.held_by = Some(conversation);
-            record.closed = None;
-            record.asked = false;
-            keep(ctx, id, &record);
-        }
         let resume = Op::Resume {
             thread: conversation,
         };
         ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
+    }
+    Ok(())
+}
+
+/// A fresh talk needs the unanswered words themselves, not just the duty to answer them.
+pub(crate) fn retold(ctx: &ExecCtx, from: u64, heir: &mut ThreadRow) -> Result<(), Error> {
+    let mut items = Vec::new();
+    let mut gone = Vec::new();
+    for (id, record) in held_by(ctx, from)? {
+        if is_gone(ctx, &record)? {
+            gone.push((id, record));
+        } else {
+            items.push((id, record));
+        }
+    }
+    end(ctx, &gone, Settlement::Withdrawn)?;
+    if items.is_empty() {
+        return Ok(());
+    }
+    tell(ctx, heir, items)
+}
+
+fn tell(ctx: &ExecCtx, row: &mut ThreadRow, items: Vec<(u64, Record)>) -> Result<(), Error> {
+    let told = items
+        .iter()
+        .map(|(id, record)| HeardInput {
+            envelope: record.envelope.clone(),
+            via: Via::Owed {
+                owed: *id,
+                wait: None,
+                closed: record.closed.clone(),
+            },
+        })
+        .collect();
+    say(ctx, row, Body::Heard { items: told })?;
+    for (id, mut record) in items {
+        let_go(ctx, id, &record);
+        record.held_by = Some(row.id);
+        record.closed = None;
+        record.asked = false;
+        keep(ctx, id, &record);
     }
     Ok(())
 }

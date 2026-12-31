@@ -12,8 +12,8 @@ use store::{PageRequest, PageResponse, PageRows, Set};
 
 use crate::sight::Sight;
 use crate::state::{
-    ASKED_IN, BY_AGENT, FINAL_ERRORS, HEARING, LOOKING, MODEL_KEPT, OPEN_BY_AGENT, OPENED, RETRIES,
-    Retry, TALLIES, THREADS, newest_first,
+    ASKED_IN, BY_AGENT, FINAL_ERRORS, HEARING, LOOKING, OPEN_BY_AGENT, OPENED, RETRIES, Retry,
+    TALLIES, THREADS, newest_first,
 };
 use crate::threads::{ASKING, Lasting, MOVED, asking_kept, lasting};
 
@@ -369,7 +369,7 @@ fn gone(id: u64) -> Error {
 
 fn session(ctx: &QueryCtx, sight: &Sight, row: ThreadRow) -> Result<Session, Error> {
     let id = row.id;
-    let kept = MODEL_KEPT.get(ctx, &id)?;
+    let kept = crate::kept::next(ctx, id)?;
     let window = match &kept {
         Some(kept) => crate::kept::window(ctx, id, &kept.provider, &kept.model)?,
         None => Window::Unasked,

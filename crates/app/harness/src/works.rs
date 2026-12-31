@@ -15,7 +15,7 @@ use store::{PageRequest, PageResponse, PageRows};
 
 use crate::conversations::{binding_of, is_current};
 use crate::sight::Sight;
-use crate::state::{ASKED_IN, MODEL_KEPT, THREADS};
+use crate::state::{ASKED_IN, THREADS};
 use crate::threads::{Lasting, lasting};
 use crate::{
     Context, Draft, DraftHeld, Mark, Place, PostTurn, SessionStatus, TurnNow, WaitFor, channels,
@@ -83,7 +83,7 @@ impl Works<'_> {
             is_inbox: is_current(ctx, one)?,
             topic: self.sight.topic(one.id)?,
             asked: asked.transpose()?,
-            model: MODEL_KEPT.get(ctx, &one.id)?.map(|kept| kept.model),
+            model: crate::kept::next(ctx, one.id)?.map(|kept| kept.model),
             ..Work::of(one.agent, one.id)
         })
     }
