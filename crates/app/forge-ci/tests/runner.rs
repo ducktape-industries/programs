@@ -441,6 +441,56 @@ fn a_change_into_a_branch_no_run_writes_the_cache_of_reads_the_heads() {
     assert!(!offer.cache.writes);
 }
 
+fn branch_whose_cache_a_change_into_stable_reads(on: &str, required: bool) -> String {
+    let mut world = World::new();
+    let workflow = NIGHTLY_ON_MACHINE.replace("push = [\"main\"]", on);
+    let base = world.commit(&[], &[]);
+    let topic = world.commit(&[base], &[("ci.toml", &workflow)]);
+    world.push(None, base, "main");
+    world.push(None, base, "stable");
+    world.push(None, topic, "topic");
+    let protected = forge::Op::Protect {
+        repo: REPO.into(),
+        branch: b"refs/heads/stable".to_vec(),
+        protected: true,
+    };
+    world.forge(&protected).unwrap();
+    if required {
+        world.require("ci.toml#build");
+    }
+
+    world.open_into("topic", "stable");
+
+    let Cache { line, writes } = world.offer("build").cache;
+    assert!(!writes);
+    let line = line.strip_prefix(&format!("{REPO}/ci/build refs/heads/"));
+    line.expect("a line of the job").to_owned()
+}
+
+#[test]
+fn a_change_reads_its_targets_cache_only_where_its_file_runs_on_what_lands_there() {
+    let on_changes = "change = [\"opened\"]";
+    assert_eq!(
+        branch_whose_cache_a_change_into_stable_reads(on_changes, false),
+        "main"
+    );
+    assert_eq!(
+        branch_whose_cache_a_change_into_stable_reads(on_changes, true),
+        "stable"
+    );
+
+    let stands = "change = [\"opened\"]\npush = [\"main\"]\nstands = true";
+    assert_eq!(
+        branch_whose_cache_a_change_into_stable_reads(stands, true),
+        "main"
+    );
+    let stands_and_pushes = "change = [\"opened\"]\npush = [\"main\", \"stable\"]\nstands = true";
+    assert_eq!(
+        branch_whose_cache_a_change_into_stable_reads(stands_and_pushes, true),
+        "stable"
+    );
+}
+
 #[test]
 fn a_forge_input_places_a_repositorys_commit_read_as_the_run_starts() {
     let mut world = World::new();

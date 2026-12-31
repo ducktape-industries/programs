@@ -535,9 +535,9 @@ fn stored(
     jobs: Vec<Job>,
     error: Option<String>,
 ) -> Result<RunRow, Error> {
-    let cache = match error {
-        Some(_) => None,
-        None => Some(cached(ctx, started)?),
+    let cache = match (parsed, &error) {
+        (Some(parsed), None) => Some(cached(ctx, started, file, parsed)?),
+        _ => None,
     };
     let notify = parsed.and_then(|parsed| parsed.notify.clone());
     let takes_its_line_whole =
@@ -574,7 +574,12 @@ fn stored(
     Ok(run)
 }
 
-fn cached(ctx: &QueryCtx, started: &Started) -> Result<Cached, Error> {
+fn cached(
+    ctx: &QueryCtx,
+    started: &Started,
+    file: &str,
+    parsed: &Workflow,
+) -> Result<Cached, Error> {
     let protected = forge::protected(ctx, &started.repo)?;
     let target = started
         .target
@@ -582,7 +587,14 @@ fn cached(ctx: &QueryCtx, started: &Started) -> Result<Cached, Error> {
         .map(|target| format!("refs/heads/{}", target.branch).into_bytes());
     let (branch, is_the_branchs_own) = match &started.event {
         Event::Merge { .. } => (target, true),
-        Event::Opened { .. } | Event::Updated { .. } => (target, false),
+        Event::Opened { .. } | Event::Updated { .. } => {
+            let runs_on_squashes = !parsed.stands && wanted(ctx, &started.repo)?.contains_key(file);
+            let builds_what_lands = |branch: &Vec<u8>| {
+                let reference = branch.clone();
+                runs_on_squashes || parsed.starts_on(&Event::Push { reference })
+            };
+            (target.filter(builds_what_lands), false)
+        }
         Event::Push { reference } => (Some(reference.clone()), true),
         Event::Dispatch { .. } | Event::Trigger | Event::Announced { .. } => {
             let holds =
