@@ -584,6 +584,9 @@ impl ParentElement for Page {
     }
 }
 
+// Keep two shares for the page below (its content and, where it has one, an editor).
+const TITLE_SHARE: f32 = 1. / 3.;
+
 impl IntoElement for Page {
     type Element = Stateful<Div>;
     fn into_element(self) -> Self::Element {
@@ -661,7 +664,7 @@ impl IntoElement for Page {
                     back: self.own_back,
                     rises: false,
                 };
-                title_row(page_part_key(&id, "title"), row, &ladder, &theme)
+                let header = title_row(page_part_key(&id, "title"), row, &ladder, &theme)
                     .when(ladder.narrow, Styled::flex_wrap)
                     .border_b_1()
                     .border_color(match root {
@@ -676,8 +679,21 @@ impl IntoElement for Page {
                         words,
                         &ladder,
                     ))
-                    .children(self.trailing)
-                    .into_any_element()
+                    .children(self.trailing);
+                // The marked row keeps its full height, including any controls the host adds.
+                // Limit only how much of it we show, not how much room its words can take.
+                match ladder.narrow {
+                    true => div()
+                        .id(page_part_key(&id, "title-scroll"))
+                        .flex_none()
+                        .flex()
+                        .flex_col()
+                        .max_h(relative(TITLE_SHARE))
+                        .overflow_y_scroll()
+                        .child(header)
+                        .into_any_element(),
+                    false => header.into_any_element(),
+                }
             }
             false => PageHeader {
                 id: id.clone(),
@@ -1017,6 +1033,42 @@ mod tests {
         let bytes = serde_json::to_string(&pages).unwrap();
         assert_eq!(serde_json::from_str::<Pages<&str>>(&bytes).unwrap(), pages);
         assert!(serde_json::from_str::<Pages<&str>>(r#"{"stack":[]}"#).is_err());
+    }
+
+    #[test]
+    fn a_wrapped_phone_title_scrolls_instead_of_pushing_the_body_out() {
+        let theme = Theme::dark();
+        let ladder = Ladder {
+            narrow: true,
+            ..super::super::TOUCH
+        };
+        let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
+            let action = |id: &'static str| div().id(id).flex_none().size(ladder.hit);
+            page(
+                "room",
+                "#notes",
+                Nav::back(1, |_, _, _| {}),
+                &ladder,
+                &theme,
+            )
+            .caption("3 members · Open")
+            .trailing(action("call"))
+            .trailing(action("info"))
+            .child(div().id("body").flex_1().min_h_0())
+        });
+        // 390 × 763 pt between the safe edges at 53 pt.
+        let laid = crate::testing::laid::laid_within(&node, &styles, (125., 245.));
+        let body = laid.place("body").unwrap();
+        assert!(body.height() >= 163., "{body:?}");
+        let top = laid.place("room-title-scroll").unwrap();
+        let row = laid.place("room-title").unwrap();
+        assert_eq!(top.bottom, body.top);
+        assert!(row.bottom > top.bottom);
+        assert!(laid.place("room-back").unwrap().bottom <= top.bottom);
+        assert!(laid.place("info").unwrap().bottom <= row.bottom);
+        let scroll = &node.children()[0];
+        let style = &styles[scroll.style().unwrap()];
+        assert_eq!(style.overflow.y, Some(gpui::Overflow::Scroll));
     }
 
     #[test]
