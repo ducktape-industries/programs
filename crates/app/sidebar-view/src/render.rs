@@ -293,7 +293,7 @@ impl Sidebar {
                     });
                 }
                 DeskLine::Row { key, row, depth } => {
-                    let folder = self.nearest_folder(&row.program, &row.item);
+                    let folder = self.desktop_folder(&row.program, &row.item);
                     let shown = DeskRow {
                         key: (*key).clone(),
                         item: (*row).clone(),

@@ -97,11 +97,15 @@ fn short_names_are_whole_together_and_neither_long_name_squeezes_its_neighbour()
 }
 
 #[test]
-fn consecutive_tasks_keep_their_folders_closer_than_the_previous_title() {
+fn only_the_pairs_that_wrap_take_two_lines_in_a_mixed_desk() {
     let first = "⏳ T-1234 · A network decides how wide it is open to other networks";
     let second = "📝 T-2345 · Every request says who needs to answer and why";
     let tree = Rc::new(Tree::default());
-    tree.put(Parent::Top, folder(1, "engineering"));
+    tree.put(Parent::Top, folder(3, "security"));
+    tree.put(Parent::Top, folder(4, "engineering"));
+    tree.put(Parent::Folder(3), filed("chat/daily"));
+    tree.put(Parent::Folder(4), filed("chat/help"));
+    tree.put(Parent::Top, folder(1, "mobile"));
     tree.put(Parent::Top, folder(2, "release"));
     tree.put(Parent::Folder(1), filed("task/1234"));
     tree.put(Parent::Folder(2), filed("task/2345"));
@@ -110,7 +114,12 @@ fn consecutive_tasks_keep_their_folders_closer_than_the_previous_title() {
     workspace_host(&cx, &tree);
     let rail = cx.host().stream::<WatchSlotRail>();
     let openings = seated(&mut cx);
-    rail.send(wearing(&[("task", "icons/list-checks.svg")]));
+    rail.send(wearing(&[
+        ("chat", "icons/messages-square.svg"),
+        ("task", "icons/list-checks.svg"),
+    ]));
+    openings.send(opened(0, "chat", "daily", ROOM));
+    openings.send(opened(0, "chat", "help", "#help"));
     openings.send(opened(0, "task", "1234", first));
     openings.send(opened(0, "task", "2345", second));
     cx.run_until_parked();
@@ -127,12 +136,28 @@ fn consecutive_tasks_keep_their_folders_closer_than_the_previous_title() {
         let list = column(&mut cx, width);
         cx.simulate_hover(&id, false);
         let spoken = cx.interactivity(&id).aria.description.as_deref().unwrap();
-        assert!(spoken.contains("engineering"));
+        assert!(spoken.contains("mobile"));
+        let daily = open_key("chat", "daily");
+        let help = open_key("chat", "help");
+        let a = list.place(&format!("row-{daily}")).unwrap();
+        let b = list.place(&format!("row-{help}")).unwrap();
+        let c = list.place(&id).unwrap();
+        let height = if width == COLUMN { 38. } else { 26. };
+        assert_eq!(a.height(), height);
+        assert_eq!(b.top - a.top, height);
+        assert_eq!(b.height(), 26.);
+        assert_eq!(c.top - b.top, 26.);
+        together(&name(&list, "engineering"), &name(&list, "#help"));
+        for room in [daily, help] {
+            for part in ["row", "star", "remove"] {
+                let id = format!("{part}-{room}");
+                assert_eq!(before.place(&id).unwrap(), list.place(&id).unwrap());
+            }
+        }
         let title = name(&list, first).within;
         let next = name(&list, "release").within;
         assert!(next.top - title.bottom >= 8.);
-        for (number, folder, words) in [("1234", "engineering", first), ("2345", "release", second)]
-        {
+        for (number, folder, words) in [("1234", "mobile", first), ("2345", "release", second)] {
             let key = open_key("task", number);
             for part in ["row", "star", "remove"] {
                 let id = format!("{part}-{key}");
@@ -153,7 +178,7 @@ fn consecutive_tasks_keep_their_folders_closer_than_the_previous_title() {
 }
 
 #[test]
-fn a_folder_read_after_the_row_stands_moves_no_target() {
+fn a_new_folder_line_waits_for_the_hand_to_leave_then_takes_only_its_own_space() {
     for (width, scale) in [(COLUMN, 1.), (365., 1.), (COLUMN, 1.4)] {
         let tree = Rc::new(Tree::default());
         let place_name = "Every meeting of the winter release team";
@@ -175,12 +200,17 @@ fn a_folder_read_after_the_row_stands_moves_no_target() {
         openings.send(opened(0, "chat", "notes", LONG));
         openings.send(opened(0, "chat", "general", "#general"));
         let before = column(&mut cx, width);
+        cx.simulate_hover("sidebar", true);
+        cx.run_until_parked();
         let place = format!("place-{}", open_key("chat", "notes"));
         assert!(before.place(&place).is_none());
         assert!(name(&before, LONG).within.top < name(&before, "#general").within.top);
 
         answers_as(&cx, &tree);
         cx.host().answer_held::<Asked<Hierarchy>>();
+        let held = column(&mut cx, width);
+        assert!(held.place(&place).is_none());
+        cx.simulate_hover("sidebar", false);
         let after = column(&mut cx, width);
         assert!(after.place(&place).unwrap().bottom <= name(&after, LONG).within.top);
         if scale > 1. {
@@ -194,11 +224,24 @@ fn a_folder_read_after_the_row_stands_moves_no_target() {
             for part in ["row", "star", "remove"] {
                 let id = format!("{part}-{key}");
                 let stood = before.place(&id).unwrap();
-                assert_eq!(after.place(&id).unwrap(), stood, "{id}");
+                assert_eq!(held.place(&id).unwrap(), stood, "{id}");
             }
         }
         let modes = "sidebar-modes-drawn";
-        assert_eq!(before.place(modes).unwrap(), after.place(modes).unwrap());
+        assert_eq!(before.place(modes).unwrap(), held.place(modes).unwrap());
+        let first = format!("row-{}", open_key("chat", "notes"));
+        let next = format!("row-{}", open_key("chat", "general"));
+        let old = before.place(&first).unwrap();
+        let new = after.place(&first).unwrap();
+        let other = after.place(&next).unwrap();
+        assert_eq!(new.top, old.top);
+        assert_eq!(other.height(), before.place(&next).unwrap().height());
+        assert_eq!(other.top, new.bottom);
+        if scale == 1. {
+            assert_eq!(old.height(), 26.);
+            assert_eq!(new.height(), 38.);
+            assert_eq!(other.height(), 26.);
+        }
     }
 }
 
@@ -232,7 +275,7 @@ fn a_group_indents_both_names_not_the_buttons_even_as_the_type_grows() {
             let gear = list.place("desk-group-Release-gear").unwrap();
             let star = list.place(&format!("star-{key}")).unwrap();
             assert_eq!(gear.left, star.left);
-            assert_eq!(group.height(), 36.);
+            assert_eq!(group.height(), 24.);
             assert_eq!(item.height(), 38.);
             assert_eq!(title.within.width(), COLUMN - 116.);
         }

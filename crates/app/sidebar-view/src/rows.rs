@@ -152,14 +152,8 @@ impl Sidebar {
         .on_hover(hover)
         .when(!shown.hand_is_at, |row| row.on_mouse_move(hand))
         .on_mouse_down(MouseButton::Right, menu);
-        let opens = design::beside(div())
-            .id(SharedString::from(format!("open-{key}")))
-            .min_h(resources::DESK_NAMES)
-            .when(ladder.narrow, |row| row.flex_basis(view::relative(1.)))
-            .flex()
-            .items_center();
         let opens = resources::face(
-            opens,
+            resources::desk_open(key, stands.gap, ladder),
             key,
             &shown.drawn.icon,
             resources::Name::Desk {

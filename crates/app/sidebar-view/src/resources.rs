@@ -640,7 +640,6 @@ pub(crate) const DESK_GAP: Rems = design::space::XXS;
 pub(crate) const DESK_SEPARATION: Rems = design::space::HAIR;
 const FOLDER_LINE: Rems = design::rem(14.);
 const TITLE_LINE: Rems = design::rem(16.);
-pub(crate) const DESK_NAMES: Rems = Rems(FOLDER_LINE.0 + TITLE_LINE.0);
 const ENTRY_INSET: Rems = design::space::XXS;
 
 pub(crate) fn desk_actions(ladder: &Ladder) -> Rems {
@@ -653,20 +652,29 @@ pub(crate) fn desk_actions(ladder: &Ladder) -> Rems {
 }
 
 pub(crate) fn desk_entry(ladder: &Ladder) -> Rems {
-    let entry = DESK_NAMES + ENTRY_INSET * 2.;
     match ladder.narrow {
-        true => entry + design::space::XS + ladder.hit,
-        false => entry,
+        true => TITLE_LINE + ENTRY_INSET * 2. + design::space::XS + ladder.hit,
+        false => ladder.row,
     }
 }
 
+fn group_break(gap: bool) -> Rems {
+    if gap { design::space::HAIR } else { Rems(0.) }
+}
+
 pub(crate) fn desk_frame(row: Stateful<Div>, gap: bool, ladder: &Ladder) -> Stateful<Div> {
-    let height = desk_entry(ladder);
-    let above = if gap { design::space::HAIR } else { Rems(0.) };
-    row.mt(above)
-        .min_h(Rems(height.0 - above.0))
-        .pt(Rems(ENTRY_INSET.0 - above.0))
+    let above = group_break(gap);
+    row.mt(above).min_h(Rems(desk_entry(ladder).0 - above.0))
+}
+
+pub(crate) fn desk_open(key: &str, gap: bool, ladder: &Ladder) -> Stateful<Div> {
+    design::beside(div())
+        .id(SharedString::from(format!("open-{key}")))
+        .pt(Rems(ENTRY_INSET.0 - group_break(gap).0))
         .pb(ENTRY_INSET)
+        .when(ladder.narrow, |row| row.flex_basis(relative(1.)))
+        .flex()
+        .items_center()
 }
 
 fn desk_name(
@@ -681,7 +689,7 @@ fn desk_name(
         .min_h(TITLE_LINE)
         .text_type(ladder.body.on_line(TITLE_LINE));
     let Some(folder) = folder else {
-        return named.flex_1().my(Rems(FOLDER_LINE.0 / 2.));
+        return named.flex_1();
     };
     let words = |words: String| {
         design::sidebar_title(words, false, ladder, theme)

@@ -175,7 +175,7 @@ mod tests {
             if let Some(count) = room {
                 let list = view::testing::laid::laid(cx.node("desk-reading"), cx.styles(), 300.);
                 let height = list.place("desk-reading").unwrap().height();
-                let entry = crate::resources::desk_entry(&design::POINTER);
+                let entry = design::POINTER.row;
                 let one = f32::from(entry.to_pixels(cx.rem_size()));
                 assert_eq!(height, (count as f32 * one).round());
                 let row = &cx.node("desk-reading").children()[0].children()[0];

@@ -694,14 +694,14 @@ rest and a slide tells the view nothing. With no rows it is not drawn, save
 for its head and Tidy's line while a tidy that ended is not heard or can be taken back, and save while
 rows are on their way to it by themselves (`coming.rs`, `desk_is_coming`): then shapes stand under its
 head, one for each entry last shown on this device (`shape/stood`), or as many as it may take where
-none was kept. On a computer each shape, item and group head has the same minimum height:
-14 design pixels for a folder, 16 for its title and 8 between pairs. A group break takes part
-of that space. In large type in a narrow column the buttons stand below the names on the right.
-A title or group name can take more lines than a shape holds. Even a title that runs on has a
-folder line's room, half above and half below until the folder comes, so reading the folder
-moves neither the buttons nor Workspace. The count is kept once Desk holds all it will
-(`desk_is_all_there`), and never before the session names an
-account: a Desk nobody was asked about yet is not an empty one.
+none was kept. On a computer a shape, a group head and a one-line entry take one row (26 design pixels).
+Only the names have padding, so only a pair that wraps grows to 38: 14 for its folder, 16 for its
+title and 4 above and below. A group break takes part of that space. In large type in a narrow
+column the buttons stand below the names on the right, and titles and group names can run on.
+The count is kept once Desk holds all it will (`desk_is_all_there`), and never before the session
+names an account: a Desk nobody was asked about yet is not an empty one. On a computer that Desk
+draws its folders from the same record, updated only while the sidebar is left alone. A newly read
+folder that needs another line then moves no button under the pointer.
 Beside that number stands the folder each row named, ready to show from the first frame. Nothing
 under Now is drawn before the store has told the sidebar's shape, so all the store keeps is asked for at once,
 never one value after another (`read_store` in `lib.rs`). New code that takes over a running sidebar, as at
