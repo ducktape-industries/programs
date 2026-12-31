@@ -58,7 +58,12 @@ pub(super) fn sheet(
         }
     };
     let close = cx.listener(|view: &mut Policies, _: &(), _, cx| view.close_sheet(cx));
-    let sheet = design::changing_sheet(SHEET, label, ladder, theme);
+    let sheet = match &open.sheet {
+        Sheet::Actions(_) | Sheet::Remove(_) => design::sheet(SHEET, label, ladder, theme),
+        Sheet::Edit(_) | Sheet::Move(_) | Sheet::Default(_) => {
+            design::changing_sheet(SHEET, label, ladder, theme)
+        }
+    };
     Some(sheet.on_dismiss(close).child(body).into_any_element())
 }
 

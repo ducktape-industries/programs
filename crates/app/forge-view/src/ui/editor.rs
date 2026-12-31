@@ -1082,7 +1082,7 @@ pub(crate) fn commit_sheet(
         Destination::Browsed => quiet(say!(commit_becomes_new_head_of, browsed), theme),
     };
     Some(
-        design::changing_sheet("forge-commit", say!(commit_changes), ladder, theme)
+        design::sheet("forge-commit", say!(commit_changes), ladder, theme)
             .on_dismiss(dismiss)
             .child(design::sheet_title(
                 id("forge-commit-head"),

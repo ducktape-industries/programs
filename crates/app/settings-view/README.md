@@ -48,5 +48,5 @@ meanwhile stands. Each is a change of identity's `SetAccount`: whom an agent ans
 named for one that answers anyone `NarrowedTo` them, `Whole` where Only me or Anyone was picked anew, a picture by
 itself. A name, the reader's own or an agent's, saved as it was opened sends nothing.
 
-The sheets use `design::changing_sheet`: a list of people, an answer to a save or an action that
-leaves with a picture can change the contents, but not the height of the docked sheet.
+The agent's actions and short forms fit their contents. Who it answers uses `design::changing_sheet`
+so the choices stay in place when the list of people appears or goes away.

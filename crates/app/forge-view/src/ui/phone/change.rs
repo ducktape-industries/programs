@@ -1223,7 +1223,7 @@ pub(super) fn actions_sheet(
         true => close_for_good(forge, cx, ladder, theme),
         false => actions(forge, cx, ladder, theme),
     };
-    design::changing_sheet(
+    design::sheet(
         id("forge-change-actions-sheet"),
         say!(actions),
         ladder,

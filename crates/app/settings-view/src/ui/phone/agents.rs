@@ -193,7 +193,12 @@ pub(super) fn sheet(
             add_key(view, cx, ladder, theme),
         ),
     };
-    let sheet = design::changing_sheet(id, label, ladder, theme);
+    let sheet = match open {
+        Sheet::Answers(_) => design::changing_sheet(id, label, ladder, theme),
+        Sheet::Actions(_) | Sheet::Rename(_) | Sheet::CreateAgent | Sheet::AddKey => {
+            design::sheet(id, label, ladder, theme)
+        }
+    };
     Some(sheet.on_dismiss(close).child(body).into_any_element())
 }
 

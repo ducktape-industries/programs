@@ -280,18 +280,24 @@ impl Held {
             theme,
         };
         let read = shown.standing.ready().is_some();
-        let (title, body) = match &shown.open {
+        let key = format!("{id}/sheet");
+        let (sheet, body) = match &shown.open {
             Open::Nothing => return None,
-            Open::Relink if read => (relink_title(&shown.item), drawn.relinking()),
-            Open::Transfer(transfer) if read => {
-                (transfer_title(&shown.item), drawn.transferring(transfer))
-            }
-            Open::About | Open::Relink | Open::Transfer(_) => {
-                (about_title(&shown.item), drawn.about())
-            }
+            Open::Relink if read => (
+                design::changing_sheet(key, relink_title(&shown.item), ladder, theme),
+                drawn.relinking(),
+            ),
+            Open::Transfer(transfer) if read => (
+                design::sheet(key, transfer_title(&shown.item), ladder, theme),
+                drawn.transferring(transfer),
+            ),
+            Open::About | Open::Relink | Open::Transfer(_) => (
+                design::changing_sheet(key, about_title(&shown.item), ladder, theme),
+                drawn.about(),
+            ),
         };
         let close = editing.clone();
-        let sheet = design::changing_sheet(format!("{id}/sheet"), title, ladder, theme)
+        let sheet = sheet
             .on_dismiss(move |_: &(), _, cx| close.update(cx, Editing::close))
             .child(body);
         Some(sheet.into_any_element())

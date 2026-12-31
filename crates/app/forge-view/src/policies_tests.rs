@@ -459,7 +459,11 @@ fn a_repository_handed_over_while_its_owners_sheet_is_open_says_whose_it_is() {
             cx.run_until_parked();
         }
         assert!(cx.find(&format!("{opens}/head")).is_some());
-        cx.assert_steady_sheet("forge-repo-policy/sheet");
+        if opens == "forge-repo-policy/transfer" {
+            cx.assert_fitted_sheet("forge-repo-policy/sheet");
+        } else {
+            cx.assert_steady_sheet("forge-repo-policy/sheet");
+        }
         let tals = a_policy(6, 4, "Tal's own", Writers::Owner);
         owned(&cx, vec![(custody(), 4, tals.clone())], vec![tals]);
         cx.host().stand::<Contract>().moved();

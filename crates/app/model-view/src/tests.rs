@@ -396,6 +396,7 @@ fn a_call_an_account_answers_draws_nothing_until_a_word_of_its_row_changes() {
 fn a_rename_from_the_row_is_sent_as_models_label_for_that_registration() {
     let (mut cx, sent) = seated(vec![held("claude-18-1", None, State::Ready)]);
     act(&mut cx, ROW, "rename");
+    cx.assert_fitted_sheet("account-form");
     cx.simulate_input("account-rename-name", "Eddy's Max");
     tap(&mut cx, "account-rename-save");
     let account = model::Registered {
@@ -544,8 +545,9 @@ fn an_account_is_removed_only_once_its_removal_is_confirmed() {
     cx.simulate_touch(true);
     cx.run_until_parked();
     tap(&mut cx, &format!("account-more-{ROW}"));
-    cx.assert_steady_sheet("account-sheet");
+    cx.assert_fitted_sheet("account-sheet");
     tap(&mut cx, "account-sheet-remove");
+    cx.assert_fitted_sheet("account-form");
     assert!(sent.borrow().is_empty());
     assert!(cx.has_text("Remove claude-18-1?"), "{:?}", cx.texts());
     tap(&mut cx, "account-remove-confirm");

@@ -314,7 +314,7 @@ pub(super) fn new_repository(
             theme,
         ))
         .child(body);
-    design::changing_sheet(
+    design::sheet(
         id("forge-new-repo-sheet"),
         say!(new_repository),
         ladder,

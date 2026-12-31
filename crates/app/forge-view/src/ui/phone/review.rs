@@ -50,7 +50,7 @@ pub(super) fn render(
         .child(overall(review, ladder, theme))
         .child(verdicts(review, cx, ladder, theme))
         .child(actions(forge, review, cx, ladder, theme));
-    design::changing_sheet(
+    design::sheet(
         id("forge-finish-sheet"),
         say!(finish_your_review),
         ladder,

@@ -816,7 +816,7 @@ fn a_running_program_opens_its_sheet_and_the_sheet_its_page() {
     let mut cx = on_phone();
     click(&mut cx, "explorer-tab-programs");
     click(&mut cx, "explorer-program-chat");
-    cx.assert_steady_sheet("explorer-program-sheet");
+    cx.assert_fitted_sheet("explorer-program-sheet");
     shows(&cx, "capabilities, code, scheduled");
     shows(&cx, "to chat");
     click(&mut cx, "explorer-program-about");
@@ -1166,9 +1166,9 @@ fn the_add_form_asks_what_it_adds_and_lands_its_schedule() {
         cx.find("explorer-form-params").is_some(),
         "a program's params"
     );
-    cx.assert_steady_sheet("explorer-form-sheet");
+    cx.assert_fitted_sheet("explorer-form-sheet");
     click(&mut cx, "explorer-form-view");
-    cx.assert_steady_sheet("explorer-form-sheet");
+    cx.assert_fitted_sheet("explorer-form-sheet");
     shows(&cx, "A view has none.");
     assert!(
         matches!(
@@ -1179,7 +1179,7 @@ fn the_add_form_asks_what_it_adds_and_lands_its_schedule() {
     );
     click(&mut cx, "explorer-form-program");
     click(&mut cx, "explorer-form-submit");
-    cx.assert_steady_sheet("explorer-form-sheet");
+    cx.assert_fitted_sheet("explorer-form-sheet");
     assert_eq!(
         wrong(&cx, &["explorer-form-name"]),
         [("explorer-form-name", "Name the program.".to_owned())]

@@ -73,7 +73,7 @@ fn on_a_phone_who_may_write_is_chosen_in_a_sheet_that_keeps_its_height() {
     let mut cx = opened();
     on_a_phone(&mut cx);
     click(&mut cx, "policies/2");
-    cx.assert_steady_sheet("policies/sheet");
+    cx.assert_fitted_sheet("policies/sheet");
     click(&mut cx, "policies/2/edit");
     for choice in ["anyone", "specific", "owner"] {
         click(&mut cx, &format!("policies/edit/write/{choice}"));
@@ -245,7 +245,7 @@ fn remove_says_how_many_items_keep_the_policy_and_retires_it() {
     let mut cx = opened();
     click(&mut cx, "policies/2");
     click(&mut cx, "policies/2/remove");
-    cx.assert_steady_sheet("policies/sheet");
+    cx.assert_fitted_sheet("policies/sheet");
     assert!(cx.has_text("On it now: 3 items."), "{:?}", cx.texts());
     click(&mut cx, "policies/remove/submit");
     assert_eq!(sent(&cx), [Op::Retire { policy: 2 }]);

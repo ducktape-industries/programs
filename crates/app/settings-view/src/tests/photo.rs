@@ -126,7 +126,7 @@ fn a_picked_picture_is_cut_and_saved_as_the_avatar_with_the_bio_kept() {
     picks(&mut cx, png(600, 400), "settings/photo/change");
     assert!(cx.find("settings/photo").is_some(), "the crop sheet opens");
     assert_eq!(cx.host().requests::<FileRelease>(), [vec![3]]);
-    cx.assert_steady_sheet("settings/photo");
+    cx.assert_fitted_sheet("settings/photo");
     let zoom = cx.interactivity("settings/photo/zoom");
     assert_eq!(zoom.role, Some(view::Role::Slider));
     assert_eq!(zoom.aria.value.as_deref(), Some("100%"));
@@ -258,7 +258,7 @@ fn on_a_phone_an_agents_sheet_changes_and_removes_its_picture() {
     );
     assert!(cx.has_text("Change photo…"));
     assert!(cx.has_text("Remove photo"));
-    cx.assert_steady_sheet("settings/agents/12/sheet");
+    cx.assert_fitted_sheet("settings/agents/12/sheet");
     let set = changes(12, Change::Avatar(None));
     sets(&cx, set);
     cx.simulate_click("settings/agents/12/photo/remove");
@@ -266,7 +266,7 @@ fn on_a_phone_an_agents_sheet_changes_and_removes_its_picture() {
     assert_eq!(cx.host().requests::<Submit<Identity>>().len(), 1);
     cards(&mut cx, None, scouting(None, active()));
     assert!(cx.find("settings/agents/12/photo/remove").is_none());
-    cx.assert_steady_sheet("settings/agents/12/sheet");
+    cx.assert_fitted_sheet("settings/agents/12/sheet");
     picks(&mut cx, png(300, 300), "settings/agents/12/photo/change");
     assert!(
         cx.find("settings/photo").is_some(),

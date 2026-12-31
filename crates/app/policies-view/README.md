@@ -22,5 +22,5 @@ the sheet added and never the name it read. The sheet holds only what the reader
 drawn from the policy as it stands. A save holds its sheet until it is answered, and the sheet waits over the first page
 where the reader left it. What is typed goes with another account or network (`view::Whose`).
 
-Under a finger the form rests at one height and scrolls inside: one as tall as what it holds hangs from the foot of the
-screen, and its choices would drop from under the finger as the list of people goes.
+The actions and the question before removal fit their contents. Choosing people or policies keeps the sheet at
+one height so the choices stay under the finger as the list changes.

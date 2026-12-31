@@ -36,7 +36,7 @@ pub(super) fn sheet(view: &Explorer, cx: Cx, (ladder, theme): Look<'_>) -> Optio
         .child(buttons(view, &form, cx, look));
     let title = form.title();
     Some(
-        design::changing_sheet("explorer-form-sheet", title.clone(), ladder, theme)
+        design::sheet("explorer-form-sheet", title.clone(), ladder, theme)
             .on_dismiss(dismiss)
             .child(
                 div()

@@ -199,7 +199,7 @@ pub(super) fn about_sheet(
             theme,
         ))
         .child(about(forge, cx, ladder, theme));
-    design::changing_sheet(id("forge-about-sheet"), say!(about), ladder, theme)
+    design::sheet(id("forge-about-sheet"), say!(about), ladder, theme)
         .on_dismiss(close)
         .child(body)
         .into_any_element()

@@ -206,7 +206,13 @@ fn form_sheet(
         .py(space::SM)
         .children(body)
         .children(problem);
-    design::changing_sheet("tables-form", label.clone(), ladder, theme)
+    let sheet = match form {
+        Form::Name(..) => design::sheet("tables-form", label.clone(), ladder, theme),
+        Form::Filter(_) | Form::Column(_) => {
+            design::changing_sheet("tables-form", label.clone(), ladder, theme)
+        }
+    };
+    sheet
         .on_dismiss(closes)
         .child(design::sheet_title(
             "tables-form-head",
@@ -626,7 +632,7 @@ fn asks(view: &Tables, look: Look, cx: &Context<Tables>) -> AnyElement {
     )
     .kind(design::Kind::Primary);
     let title = say!(show_rows_where);
-    design::changing_sheet("tables-asks", title, ladder, theme)
+    design::sheet("tables-asks", title, ladder, theme)
         .on_dismiss(closes)
         .child(design::sheet_title(
             "tables-asks-head",

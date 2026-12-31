@@ -49,7 +49,7 @@ fn a_name_not_changed_is_not_sent_and_an_empty_one_says_so() {
     cx.simulate_input(FIELD, "");
     cx.simulate_click("settings/name/save");
     assert!(cx.has_text("Enter an account name."), "{:?}", cx.texts());
-    cx.assert_steady_sheet("settings/name");
+    cx.assert_fitted_sheet("settings/name");
     cx.simulate_click("settings/name/cancel");
     assert!(holds_the_keys(&cx, CHANGE), "{:?}", cx.focused());
     cx.simulate_click(CHANGE);

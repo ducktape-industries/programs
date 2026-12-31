@@ -276,7 +276,7 @@ fn a_rename_that_lands_goes_back_to_the_agents_actions() {
     let mut cx = agents();
     cx.simulate_click("settings/agents/12");
     cx.simulate_click("settings/agents/12/rename/open");
-    cx.assert_steady_sheet("settings/agents/12/sheet");
+    cx.assert_fitted_sheet("settings/agents/12/sheet");
     let Some(wire::Node::Field { value, .. }) = cx.find("settings/agents/12/name") else {
         panic!("the rename field: {:?}", cx.texts())
     };
@@ -437,7 +437,7 @@ fn a_created_agent_closes_its_sheet() {
     cx.simulate_click("settings/agents/create/open");
     cx.simulate_click("settings/agents/create/submit");
     assert!(cx.has_text("Enter an agent name."));
-    cx.assert_steady_sheet("settings/agents/create/sheet");
+    cx.assert_fitted_sheet("settings/agents/create/sheet");
     cx.host()
         .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.simulate_input("settings/agents/create/name", "Bot");
@@ -469,7 +469,7 @@ fn an_added_key_closes_its_sheet() {
     cx.simulate_input("settings/agents/key/request", "zz");
     cx.simulate_click("settings/agents/key/submit");
     assert!(cx.has_text("That isn’t a key request for one of your agents."));
-    cx.assert_steady_sheet("settings/agents/key/sheet");
+    cx.assert_fitted_sheet("settings/agents/key/sheet");
     let add = identity::Op::AddKey {
         scheme: abi::Scheme::Ed25519,
         label: Some("sandbox".into()),
@@ -626,7 +626,7 @@ fn a_refused_choice_has_its_own_line() {
 fn the_agent_sheet_keeps_its_height_when_choosing_whom_it_answers() {
     let mut cx = agents();
     cx.simulate_click("settings/agents/12");
-    cx.assert_steady_sheet("settings/agents/12/sheet");
+    cx.assert_fitted_sheet("settings/agents/12/sheet");
     cx.simulate_click("settings/agents/12/answers/open");
     cx.assert_steady_sheet("settings/agents/12/sheet");
     cx.simulate_click("settings/agents/12/answers/specific");

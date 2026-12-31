@@ -172,7 +172,7 @@ fn a_refused_repository_list_says_why_and_retries() {
 fn new_repository_opens_a_sheet_that_refuses_a_bad_name_then_creates() {
     let mut cx = phone("default");
     press(&mut cx, "forge-new-repo");
-    cx.assert_steady_sheet("forge-new-repo-sheet");
+    cx.assert_fitted_sheet("forge-new-repo-sheet");
     assert!(
         cx.find("forge-new-repo-head").is_some(),
         "the sheet's head is drawn over its form"
@@ -180,7 +180,7 @@ fn new_repository_opens_a_sheet_that_refuses_a_bad_name_then_creates() {
     assert!(cx.back_handler().is_some(), "Back closes the sheet");
     press(&mut cx, "forge-new-repo-create");
     assert!(cx.has_text("Give the repository a name."));
-    cx.assert_steady_sheet("forge-new-repo-sheet");
+    cx.assert_fitted_sheet("forge-new-repo-sheet");
     cx.simulate_input("forge-new-repo-name", "garden.git");
     cx.run_until_parked();
     assert!(
@@ -240,7 +240,7 @@ fn a_readme_and_a_change_draw_their_fences_as_their_pictures() {
 fn about_opens_as_a_sheet_and_back_closes_it_first() {
     let mut cx = repository("default");
     press(&mut cx, "forge-dock-about");
-    cx.assert_steady_sheet("forge-about-sheet");
+    cx.assert_fitted_sheet("forge-about-sheet");
     assert!(cx.has_text("Default head"));
     cx.simulate_back();
     cx.run_until_parked();
@@ -445,6 +445,16 @@ fn a_changes_link_copied_from_its_actions_is_answered_on_their_button() {
 }
 
 #[test]
+fn a_merged_changes_actions_fit_the_one_copy_link_row() {
+    let mut cx = change("merged");
+    press(&mut cx, "forge-change-actions");
+    assert!(cx.find("forge-change-copy-link").is_some());
+    assert!(cx.find("forge-change-edit").is_none());
+    assert!(cx.find("forge-change-close").is_none());
+    cx.assert_fitted_sheet("forge-change-actions-sheet");
+}
+
+#[test]
 fn actions_offer_edit_close_and_copy_link_and_close_asks_again() {
     use view::wire::gpui::TouchPhase::{Ended, Moved, Started};
     let mut cx = change("default");
@@ -456,10 +466,10 @@ fn actions_offer_edit_close_and_copy_link_and_close_asks_again() {
     );
     assert!(cx.find("forge-change-edit").is_some());
     assert!(cx.find("forge-change-copy-link").is_some());
-    cx.assert_steady_sheet("forge-change-actions-sheet");
+    cx.assert_fitted_sheet("forge-change-actions-sheet");
     press(&mut cx, "forge-change-close");
     assert!(cx.has_text("Closing is final: a closed change cannot be reopened."));
-    cx.assert_steady_sheet("forge-change-actions-sheet");
+    cx.assert_fitted_sheet("forge-change-actions-sheet");
     assert!(submitted(&cx).is_empty(), "the first press only asks");
     let steps = [(Started, 0.), (Moved, 120.), (Ended, 0.)];
     let glides = [(Moved, 300.), (Ended, 0.)];
@@ -550,7 +560,7 @@ fn finish_review_opens_the_sheet_and_submit_sends_one_review() {
     press(&mut cx, "forge-start-review");
     press(&mut cx, "forge-change-tab-conversation");
     press(&mut cx, "forge-finish-review");
-    cx.assert_steady_sheet("forge-finish-sheet");
+    cx.assert_fitted_sheet("forge-finish-sheet");
     assert!(cx.has_text("Finish your review"));
     assert!(
         cx.texts()

@@ -39,6 +39,7 @@ fn a_phone_asks_for_rows_in_a_sheet_and_adds_one_from_its_foot() {
     let net = Net::started();
     let mut cx = on_a_phone(&net, "1");
     press(&mut cx, "table-asks");
+    cx.assert_fitted_sheet("tables-asks");
     says(&cx, say!(show_rows_where));
     press(&mut cx, "tables-asks-done");
     assert!(cx.find("tables-asks").is_none());
@@ -47,6 +48,21 @@ fn a_phone_asks_for_rows_in_a_sheet_and_adds_one_from_its_foot() {
     is_at(&cx, "1/row/5");
     assert_eq!(net.table(1).rows, 5);
     says_no(&cx, say!(row_is_gone));
+}
+
+#[test]
+fn the_filter_holds_still_as_the_choices_disappear() {
+    let net = Net::started();
+    let mut cx = on_a_phone(&net, "1");
+    press(&mut cx, "table-asks");
+    press(&mut cx, "table-add-filter");
+    cx.assert_fitted_sheet("tables-menu");
+    picks(&mut cx, "Stage");
+    assert!(cx.find("tables-value-Quiet").is_some());
+    cx.assert_steady_sheet("tables-form");
+    press(&mut cx, "tables-test-Empty");
+    assert!(cx.find("tables-value-Quiet").is_none());
+    cx.assert_steady_sheet("tables-form");
 }
 
 #[test]
@@ -95,6 +111,7 @@ fn a_phone_opens_what_is_done_with_a_table_from_its_name_and_draws_no_second_mor
         "the phone draws a `···` itself"
     );
     press(&mut cx, "tables-page-open");
+    cx.assert_fitted_sheet("tables-menu");
     assert!(cx.find("tables-menu-lines").is_some(), "{:?}", cx.texts());
     for line in [say!(rename_table), say!(history), say!(take_table_off)] {
         says(&cx, line);
@@ -119,6 +136,7 @@ fn the_tab_of_the_view_that_is_open_opens_what_is_done_with_that_view() {
         says(&cx, say!(rename_view));
         says_no(&cx, say!(take_table_off));
         picks(&mut cx, say!(rename_view));
+        cx.assert_fitted_sheet("tables-form");
         types(&mut cx, "tables-form-field", "Come often");
         assert_eq!(sent(&cx), []);
         cx.simulate_back();
