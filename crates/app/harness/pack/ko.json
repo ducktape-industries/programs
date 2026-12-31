@@ -124,11 +124,11 @@
     "에이전트의 도구"
   ],
   "unanswered": [
-    "Conversations no model answers",
-    "모델이 답하지 않는 대화"
+    "Asks in a row no model answered",
+    "모델이 연달아 답하지 못한 횟수"
   ],
   "unanswered_means": [
-    "An agent's conversations whose last ask of a model brought no answer, each with how many asks in a row went so. Whoever wrote there waits for nothing until this is mended.",
-    "모델이 마지막 요청에 응답하지 못한 대화와 대화별 연속 실패 횟수입니다. 문제가 해결될 때까지 해당 대화에서 답변을 받을 수 없습니다."
+    "Of each conversation whose last ask of a model brought no answer, how many asks in a row went so. Whoever wrote there waits for nothing until this is mended.",
+    "모델이 마지막 요청에 답하지 못한 대화마다, 연달아 실패한 횟수입니다. 문제가 해결될 때까지 해당 대화에서 답변을 받을 수 없습니다."
   ]
 }
