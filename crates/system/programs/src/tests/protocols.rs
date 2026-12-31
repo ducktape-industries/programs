@@ -9,7 +9,7 @@ use super::*;
 use crate::rules::SCHEDULE;
 
 const ROLE: &str = "crosspond/release";
-const FIRST: Version = [1; 32];
+pub(super) const FIRST: Version = [1; 32];
 const SECOND: Version = [2; 32];
 const THIRD: Version = [3; 32];
 

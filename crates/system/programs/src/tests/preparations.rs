@@ -63,7 +63,7 @@ fn asked(store: &MockHost, read: asked::Read) -> asked::Reply {
     abi::decode(&bytes).unwrap()
 }
 
-fn signers(store: &MockHost, codes: &[BlobId]) -> Vec<Option<Vec<u8>>> {
+pub(super) fn signers(store: &MockHost, codes: &[BlobId]) -> Vec<Option<Vec<u8>>> {
     let asked::Reply::Prepared(told) = asked(store, asked::Read::Prepared(codes.to_vec())) else {
         panic!()
     };

@@ -2,15 +2,17 @@
 //! block, which come behind those, and which land as one.
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, wrong_state};
+use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, schema, wrong_state};
 use abi::version::Version;
+use borsh::BorshDeserialize;
+use borsh::schema::BorshSchemaContainer;
 use store::{Map, Set};
 
 use crate::laid::Codes;
 use crate::rules::{
     ASKED, At, Fault, SCHEDULE, Schedule, code_brought, states, taken_in, tells, version_at,
 };
-use crate::{Change, Why, Written};
+use crate::{Change, Section, Why, Written};
 
 pub(crate) const NEEDS: Map<At, BTreeMap<ProgramId, bool>> = Map::new("needs/");
 // The block in which it was last said what a change needs, since that is what was judged against
@@ -68,6 +70,25 @@ fn given(change: &Change) -> &[String] {
 
 fn is_for(program: &str, at: &At, change: &Change) -> bool {
     at.1 == program || change.lands() == Some(program)
+}
+
+/// The change that brought the code that runs here, which the kernel took in for the code before, and whether
+/// that one has it land one new code a block.
+#[derive(Clone, Copy)]
+pub(crate) struct CameIn<'a> {
+    pub(crate) at: &'a At,
+    pub(crate) one_a_block: bool,
+}
+
+/// Whether a code of this program has the kernel land one new code a block. One that does keeps what the
+/// kernel has wait beside that code (`TAKEN_UP`), and one that has all land that is due keeps none of it.
+/// One that can't be read is taken for the second, since then all that may have landed is asked for again.
+pub(crate) fn lands_one_a_block(codes: &Codes, program: &str, code: BlobId) -> Result<bool, Error> {
+    let Section::Read(says) = codes.section(program, code, schema::SECTION)? else {
+        return Ok(false);
+    };
+    let schema = BorshSchemaContainer::try_from_slice(&says);
+    Ok(schema.is_ok_and(|schema| schema::keeps(&schema, TAKEN_UP.table().name)))
 }
 
 /// Whether changes that need each other land as one under the rules of a version.
@@ -336,12 +357,23 @@ impl<'a> Order<'a> {
         self.turns[one] == self.turns[other]
     }
 
+    pub(crate) fn turn_of(&self, at: &At) -> Option<usize> {
+        self.needs.place(at).map(|one| self.turns[one])
+    }
+
+    /// Takes the change at `at`, with those that take its turn with it, out of `behind`.
+    pub(crate) fn its_turn(&self, at: &At, behind: &mut Schedule) -> Schedule {
+        let its = self.turn_of(at);
+        behind
+            .extract_if(.., |at, _| self.turn_of(at) == its)
+            .collect()
+    }
+
     fn turns_of(&self, next: &Schedule) -> BTreeSet<BTreeSet<At>> {
         let mut turns: BTreeMap<usize, BTreeSet<At>> = BTreeMap::new();
         for at in next.keys() {
-            let turn = self.needs.place(at).map(|one| self.turns[one]);
             turns
-                .entry(turn.unwrap_or_default())
+                .entry(self.turn_of(at).unwrap_or_default())
                 .or_default()
                 .insert(at.clone());
         }
@@ -394,10 +426,13 @@ impl<'a> Order<'a> {
     /// Where none does, the fewest come together that stand so. What stands not even with all the
     /// others lacks what the kernel has wait, and comes behind it. What brings no code comes with the
     /// last code, since a program may be taken off for what the others bring.
+    /// The turn of `came` came in, whatever is judged of it: where it is new it is the one that comes, with
+    /// the fewest it stands together with.
     /// `cannot_stand` names those of some changes that no roster may hold.
     pub(crate) fn later(
         &self,
         next: &Schedule,
+        came: Option<&At>,
         cannot_stand: impl Fn(&Schedule) -> Result<BTreeSet<At>, Error>,
     ) -> Result<Vec<At>, Error> {
         if !self.needs.one_a_block {
@@ -413,8 +448,13 @@ impl<'a> Order<'a> {
         if nothing_to_choose {
             return Ok(Vec::new());
         }
+        let came = came.and_then(|came| codes.iter().copied().find(|turn| turn.contains(came)));
+        let will_do = |comes: &[&BTreeSet<At>]| match came {
+            Some(came) => comes.contains(&came),
+            None => !comes.is_empty(),
+        };
         let mut comes = Vec::new();
-        for turn in &codes {
+        for turn in codes.iter().filter(|turn| will_do(&[**turn])) {
             comes = standing(next, vec![*turn], &cannot_stand)?;
             if !comes.is_empty() {
                 break;
@@ -426,14 +466,17 @@ impl<'a> Order<'a> {
                 let mut without = comes.clone();
                 without.retain(|other| other != turn);
                 let left = standing(next, without, &cannot_stand)?;
-                if !left.is_empty() {
+                if will_do(&left) {
                     comes = left;
                 }
             }
         }
+        let all_come = comes.is_empty() && !some_wait;
+        if let Some(came) = came.filter(|_| !all_come && !will_do(&comes)) {
+            comes = vec![came];
+        }
         let is_last = codes.iter().all(|turn| comes.contains(turn));
-        let nothing_to_wait_for = comes.is_empty() && !some_wait;
-        if is_last || nothing_to_wait_for {
+        if is_last || all_come {
             return Ok(Vec::new());
         }
         let later = new.iter().filter(|turn| !comes.contains(turn));

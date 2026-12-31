@@ -15,7 +15,7 @@ use super::since::upgrading;
 use super::{View, authority, entry, founded_with_blobs, module, publish, readable, schedule};
 use crate::{Change, Op, Programs, Step};
 
-const DUE: u64 = 10;
+pub(super) const DUE: u64 = 10;
 const IDS: [&str; 3] = ["acme/a", "acme/b", "acme/c"];
 
 fn come_due_together() -> (MockHost, BlobId) {
@@ -98,9 +98,9 @@ fn what_brings_no_code_lands_with_the_last_that_does() {
     }
 }
 
-const OLD: [u8; 32] = [1; 32];
-const NEW: [u8; 32] = [2; 32];
-const FILLER: &str = "acme/bells";
+pub(super) const OLD: [u8; 32] = [1; 32];
+pub(super) const NEW: [u8; 32] = [2; 32];
+pub(super) const FILLER: &str = "acme/bells";
 const ASKERS: [&str; 2] = ["acme/asker", "acme/later"];
 
 /// A program that is to speak a trait, and two that are to ask it by that.
@@ -160,12 +160,16 @@ fn what_lacks_a_code_the_kernel_has_wait_comes_behind_it() {
 const CHIMES: &str = "chimes";
 const CHIMES_FILLER: &str = "acme/chimes";
 
-fn speaks((store, blobs): &(MockHost, MockHost), role: &str, version: [u8; 32]) -> Change {
+pub(super) fn speaks(
+    (store, blobs): &(MockHost, MockHost),
+    role: &str,
+    version: [u8; 32],
+) -> Change {
     let code = speaking_in(store, blobs, role, &[version]);
     publish(&format!("acme/{role}"), code, &[role])
 }
 
-fn asks(
+pub(super) fn asks(
     (store, blobs): &(MockHost, MockHost),
     name: &str,
     role: &str,
@@ -174,7 +178,7 @@ fn asks(
     Change::Set(entry(name, asking(store, blobs, role, &[version])))
 }
 
-fn coming(
+pub(super) fn coming(
     (store, _): &(MockHost, MockHost),
     running: Vec<Change>,
     changes: Vec<Change>,

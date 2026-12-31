@@ -50,7 +50,7 @@ impl Program for Programs {
     }
 
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
-        upgraded(upgrade.may_wait())
+        upgraded(upgrade.may_wait(), upgrade.from)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {

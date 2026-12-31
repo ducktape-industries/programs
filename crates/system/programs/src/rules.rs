@@ -21,7 +21,7 @@ use store::{Item, KeyCodec, LISTED, Map, PageRequest, PageResponse, Renamed, Set
 
 use crate::keys::{self, as_handed, settled};
 use crate::laid::Codes;
-use crate::turns::{self, NEEDS, NeedsOf, Order};
+use crate::turns::{self, CameIn, NEEDS, NeedsOf, Order};
 use crate::{
     Asked, Before, Built, Carried, Change, ChangeEnded, Entry, Filled, Founding, Genesis, Holder,
     Landed, NOTICE, Needs, Op, Pending, Preparation, Provenance, Running, Scheduled, Sectioned,
@@ -63,6 +63,9 @@ pub(crate) const BRINGS: Map<(Vec<u8>, At), u64> = Map::new("w/");
 pub(crate) const WAITING: Set<(u64, At)> = Set::new("q/");
 pub(crate) const WAITING_KEPT: Item<bool> = Item::new("waiting_kept");
 pub(crate) const TURN: Item<bool> = Item::new("turn");
+/// Whether the code before the one that runs here has one new code land a block. It stands from the block
+/// that took in this one until the kernel has told what landed there.
+pub(crate) const CAME_IN: Item<bool> = Item::new("came-in");
 // Which validators' node keys signed that they prepared a code, by the code's borsh; `forget` drops
 // them once no change that waits brings it.
 pub(crate) const PREPARED: Set<(Vec<u8>, Vec<u8>)> = Set::new("d/");
@@ -1846,8 +1849,12 @@ fn landings_can_go_on(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
+pub(crate) fn upgraded(ctx: &ExecCtx, from: BlobId) -> Result<(), Error> {
     landings_can_go_on(ctx)?;
+    let one_a_block = turns::lands_one_a_block(&Codes::of(ctx), &ctx.env().program, from)?;
+    if tells(ctx, ctx.env().height) {
+        CAME_IN.put(ctx, &one_a_block);
+    }
     keys::upgraded(ctx)?;
     held::landed(ctx, &Roster::default(), &stored(ctx)?)?;
     for (at, change) in SCHEDULE.all(ctx)? {
@@ -1959,8 +1966,10 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
         return Ok(());
     }
     FOLDED.put(ctx, &height);
+    let came_in = CAME_IN.get(ctx)?;
     if told.is_some() {
         TURN.remove(ctx);
+        CAME_IN.remove(ctx);
     }
     let scheduled: Schedule = SCHEDULE.all(ctx)?.into_iter().collect();
     let mut changes = scheduled.clone();
@@ -1973,15 +1982,19 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
     let over = made_over(before.clone(), &scheduled);
     let needs = NeedsOf::at(ctx, &codes, &scheduled, height)?;
     let order = Order::of(&before.roles, &needs);
-    let (next, mut waits) = in_this_block(&codes, &before, &order, &over, (height, taken))?;
+    let came_in = brought_this(ctx, came_in, &scheduled, height);
+    let blocks = (height, taken);
+    let (next, mut waits) = in_this_block(&codes, &before, &order, &over, blocks, came_in)?;
+    let landed_for_certain =
+        |at: &At| came_in.is_none_or(|came_in| order.turn_of(at) == order.turn_of(came_in.at));
     let mut lands = Schedule::new();
     let mut ends: BTreeMap<At, Why> = BTreeMap::new();
     for (at, change) in &next {
         match fate(&before, told, at.0 <= taken, &at.1, change)? {
-            Fate::Lands => {
+            Fate::Lands if landed_for_certain(at) => {
                 lands.insert(at.clone(), change.clone());
             }
-            Fate::Waits => {
+            Fate::Lands | Fate::Waits => {
                 waits.insert(at.clone(), change.clone());
             }
             Fate::Ends(why) => {
@@ -2000,6 +2013,7 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
         let more_may_fall = !ends.is_empty() && fallen.is_empty();
         if more_may_fall {
             fallen = faults(&codes, before.clone(), &left, &over)?;
+            fallen.retain(|fault| came_in.is_none() || !landing.contains_key(&fault.at));
         }
         for Fault { at, why, .. } in &fallen {
             for changes in [&mut lands, &mut waits, &mut to_come] {
@@ -2008,7 +2022,7 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
             let why = ::program::kernel::refusal_from(why.clone());
             ends.insert(at.clone(), Why::Refused(why));
         }
-        let unready = match waits.is_empty() || !fallen.is_empty() {
+        let unready = match waits.is_empty() || !fallen.is_empty() || came_in.is_some() {
             true => Vec::new(),
             false => faults(&codes, before.clone(), &landing, &over)?,
         };
@@ -2072,7 +2086,8 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
         let needs = NeedsOf::at(ctx, &codes, &waits, height)?;
         Order::of(&after.roles, &needs).in_turn(height, height).0
     };
-    if still_next.keys().any(|at| !next.contains_key(at)) {
+    let asked_for_again = came_in.is_some() && next.keys().any(|at| waits.contains_key(at));
+    if asked_for_again || still_next.keys().any(|at| !next.contains_key(at)) {
         TURN.put(ctx, &true);
     }
     forget(ctx, gone)
@@ -3016,20 +3031,43 @@ struct Turn<'a> {
     order: Order<'a>,
 }
 
-// The changes that the kernel takes in at a height, over what runs, and those that come behind.
+/// The change that brought the code that runs here, where the kernel has not told yet what landed with it.
+fn brought_this<'a>(
+    ctx: &QueryCtx,
+    came_in: Option<bool>,
+    waiting: &'a Schedule,
+    height: u64,
+) -> Option<CameIn<'a>> {
+    let one_a_block = came_in?;
+    let mut due = waiting.iter().filter(|(at, _)| at.0 <= height);
+    let (at, _) =
+        due.find(|(at, change)| at.1 == ctx.env().program && code_brought(change).is_some())?;
+    Some(CameIn { at, one_a_block })
+}
+
+// The changes that the kernel takes in at a height, over what runs, and those that come behind. Where one
+// of them brought the code that runs here, the code before asked for them: that one came in, whatever the
+// rules here say of it, and beside it are those that these rules would have asked for with it.
 fn in_this_block(
     codes: &Codes,
     before: &Roster,
     order: &Order<'_>,
     over: &MadeOver,
     (height, taken): (u64, u64),
+    came_in: Option<CameIn<'_>>,
 ) -> Result<(Schedule, Schedule), Error> {
     let (mut next, mut behind) = order.in_turn(height, taken);
+    if let Some(came_in) = came_in {
+        next.extend(order.its_turn(came_in.at, &mut behind));
+        if !came_in.one_a_block {
+            return Ok((next, behind));
+        }
+    }
     let cannot_stand = |changes: &Schedule| {
         let faults = faults(codes, before.clone(), changes, over)?;
         Ok(faults.into_iter().map(|fault| fault.at).collect())
     };
-    for at in order.later(&next, cannot_stand)? {
+    for at in order.later(&next, came_in.map(|came_in| came_in.at), cannot_stand)? {
         behind.extend(next.remove_entry(&at));
     }
     Ok((next, behind))
@@ -3061,7 +3099,9 @@ fn turn<T>(
     let over = made_over(runs.clone(), &waiting);
     let needs = NeedsOf::at(ctx, &codes, &waiting, height)?;
     let order = Order::of(&runs.roles, &needs);
-    let (mut next, _) = in_this_block(&codes, runs, &order, &over, (height, taken))?;
+    let blocks = (height, taken);
+    let came_in = brought_this(ctx, CAME_IN.get(ctx)?, &waiting, height);
+    let (mut next, _) = in_this_block(&codes, runs, &order, &over, blocks, came_in)?;
     next.extend(earlier);
     Ok(Some(read(Turn {
         before,

@@ -922,6 +922,25 @@ question it would write down as landed what the kernel had not come to yet, and 
 that program's next one neither. So `upgraded` asks both before anything else and refuses to come in where
 one is not answered: what else is due goes on landing by the code that ran.
 
+Once it is in, its own change is over: the kernel took it in by the rules of the code before, and what the new
+rules say of it comes too late. So the first the kernel tells after that (`came-in` stands until then) is
+written down as the landing of that change with those that take its turn, though the new rules would have put
+another first or have it wait for a program that is still to come. Judged like the rest it would wait for that
+program, which may itself be waiting for this one, and nothing would land again.
+
+What else the kernel took in beside it the new code can only work out by its own rules. `in_this_block` does,
+as for any block, but knows that this change came: beside it are the fewest it stands together with, those the
+kernel had wait, the one whose turn was new where this change had waited itself, and what brings no code where
+no other code was left. A code from before a block landed one new code, as a network founded in December 2026
+may run, had the kernel take in all whose turn it was. `upgraded` reads in the code before which of the two it
+is (`lands_one_a_block`): the first keeps the table `taken-up/`. One it can't read counts as the second, which
+asks for no less than what landed.
+
+That is no word of the kernel's, so none of them is written down as landed. They stay scheduled, as what the
+kernel has wait (`taken-up/`), and the next block asks for them again. A roster that named the older code of
+one that runs already would have the kernel put that code back. This one names the new code of each: the
+kernel passes over what it has, takes in what it hasn't, and its next word says so.
+
 # Writing a program
 
 One walk from `make new-program` to a program founded on a local network. The

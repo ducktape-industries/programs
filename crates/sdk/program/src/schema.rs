@@ -416,6 +416,13 @@ pub fn walks(schema: &dyn Types) -> Option<Vec<String>> {
     (!keeps_a_place).then(Vec::new)
 }
 
+/// Whether the program says that it keeps a table of this name. One that doesn't say which it keeps
+/// says so of none.
+pub fn keeps(schema: &dyn Types, name: &str) -> bool {
+    let tables = roots(schema).and_then(|of| returned(schema, of.tables?));
+    tables.is_some_and(|tables| tables.iter().any(|(table, _)| *table == name))
+}
+
 /// The tags the query named `name` and the reply of that name open with, none where the interface
 /// lacks either.
 pub fn tags(schema: &dyn Types, name: &str) -> Option<(u8, u8)> {
