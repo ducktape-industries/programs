@@ -1,10 +1,12 @@
 //! How far each agent reaches on a node, set by the node's owner and counted while that account owns
-//! it; an open call keeps the reach it was claimed with, and ends once its agent's reach is less.
-use std::path::Path;
+//! it; an open call keeps the reach it was claimed with, and ends once its agent's reach is less. No agent
+//! reaches what halo says the owner gave workspace there nothing of, so such a reach is refused as it is set.
+use std::path::{Path, PathBuf};
 
 use ::program::kernel::error_from;
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, unauthorized, wrong_state};
-use abi::role::halo::MAX_PAGE;
+use abi::role::halo::{Capability, MAX_PAGE, Opened as Folder};
+use halo_queue::{First, Given, given};
 use identity_role::{AccountNumber, AsksAccount as _};
 use store::Map;
 
@@ -16,6 +18,28 @@ pub(crate) const BEFORE: Map<(Vec<u8>, AccountNumber), Reach> = Map::new("reache
 
 fn nothing_opened() -> Reach {
     Reach::Confined { opened: Vec::new() }
+}
+
+/// What of a computer a command that reaches so is shown.
+fn opened_by(reach: &Reach) -> Given {
+    match reach {
+        Reach::Unconfined => given::powers(&[Capability::Shell]),
+        Reach::Confined { opened } | Reach::Full { opened, .. } => folders(opened),
+    }
+}
+
+fn folders(opened: &[Opened]) -> Given {
+    let folder = |Opened { path, writable }: &Opened| {
+        let plain: PathBuf = Path::new(path).components().collect();
+        Folder {
+            path: plain.to_string_lossy().into_owned(),
+            writable: *writable,
+        }
+    };
+    Given {
+        folders: opened.iter().map(folder).collect(),
+        ..Given::default()
+    }
 }
 
 pub fn reach_of(ctx: &QueryCtx, node: Vec<u8>, agent: AccountNumber) -> Result<Reach, Error> {
@@ -154,7 +178,8 @@ pub(crate) async fn change(
     changed: Changed,
 ) -> Result<(), Error> {
     let left_with_less = changed.closes_alone().then_some(agent);
-    let owner = owned_by_the_sender(ctx, &node, left_with_less)?;
+    let first = halo_queue::given_first(ctx, &node, &folders(&changed.open))?;
+    let owner = owned_by_the_sender(ctx, &node, left_with_less, first)?;
     let stood = reach_of(ctx, node.clone(), agent)?;
     let now = changed.on(agent, stood.clone())?;
     match now == stood {
@@ -182,13 +207,14 @@ fn left_running(ctx: &Ctx, node: &[u8], agent: AccountNumber) -> Result<String, 
     })
 }
 
-/// The node's owner, who sent this. What gives an agent more they send in person: their app names it on
-/// a card before their key signs, and nobody read one for an op somebody else had sent as them. Whoever
-/// agreed ahead to all that somebody asks read of it on that switch's own card.
+/// The node's owner, who sent this and gave workspace `first` there already. What gives an agent more they send
+/// in person: their app names it on a card before their key signs, and nobody read one for an op somebody else
+/// had sent as them. Whoever agreed ahead to all that somebody asks read of it on that switch's own card.
 fn owned_by_the_sender(
     ctx: &Ctx,
     node: &[u8],
     left_with_less: Option<AccountNumber>,
+    first: Option<First>,
 ) -> Result<AccountNumber, Error> {
     let owner = halo_queue::owner_of(ctx, node)?;
     let sender = ctx.sender_account()?;
@@ -200,13 +226,16 @@ fn owned_by_the_sender(
         return Err(unauthorized(format!(
             "node {} is account {owner}'s, and only its owner sets how far an agent reaches on it, not account {sender}. {left}{}",
             abi::hex(node),
-            ctx.ask_account_to_sign(owner, "this op")?
+            ctx.ask_account_to_sign(owner, &halo_queue::this_op_after(first.as_ref()))?
         )));
     }
     if left_with_less.is_none() {
         identity_role::in_person_or_agreed(ctx)?;
     }
-    Ok(owner)
+    match first {
+        Some(first) => Err(first.is_missing(ctx, node)),
+        None => Ok(owner),
+    }
 }
 
 pub(crate) async fn set(
@@ -218,7 +247,9 @@ pub(crate) async fn set(
     let is_left_nothing = reach
         .as_ref()
         .is_none_or(|reach| *reach == nothing_opened());
-    let owner = owned_by_the_sender(ctx, &node, is_left_nothing.then_some(agent))?;
+    let opens = reach.as_ref().map(opened_by).unwrap_or_default();
+    let first = halo_queue::given_first(ctx, &node, &opens)?;
+    let owner = owned_by_the_sender(ctx, &node, is_left_nothing.then_some(agent), first)?;
     keep(ctx, node, owner, agent, reach).await
 }
 

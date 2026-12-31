@@ -16,7 +16,9 @@ mod announced;
 mod by_trait;
 mod inputs;
 mod longest_wait;
+mod offered;
 mod outputs;
+mod reads;
 mod used;
 
 const NODE: [u8; 32] = [7; 32];
@@ -2154,8 +2156,9 @@ fn an_end_that_comes_before_its_events_says_ended_after_them() {
 
 fn serves(chain: &MockChain, key: &[u8], node: &[u8]) {
     registered(chain, "valset");
-    halo::mock::needs(chain, PROGRAM, &[]);
-    halo::mock::serves(chain, key, node, PROGRAM, &[]);
+    let does = [halo::Capability::Process];
+    halo::mock::needs(chain, PROGRAM, &does);
+    halo::mock::serves(chain, key, node, PROGRAM, &does);
 }
 
 struct HoldsEveryBlobAsCode;
@@ -2204,7 +2207,7 @@ fn a_run_is_a_programs_call_and_a_keys_own_frame_is_refused() {
 
 fn carried_on_from_the_first_move(chain: &MockChain) {
     (chain.host(PROGRAM).borrow_mut().state).retain(|key, _| !key.starts_with(b"moves/"));
-    let pages_until_the_end = 10;
+    let pages_until_the_end = 12;
     for _ in 0..pages_until_the_end {
         let anyone = Origin::Signed(OTHER_KEY.to_vec());
         chain.submit(anyone, PROGRAM, &Op::CarryOn).unwrap();

@@ -80,7 +80,7 @@ pub fn place() -> Op {
     Op::Place {
         node: node_key(),
         program: "ducktape-industries/workspace".into(),
-        does: vec![Capability::Shell, Capability::Workdir],
+        does: vec![Capability::Workdir, Capability::Confined],
         callers: Callers::Named(vec![17, 21]),
     }
 }
@@ -140,10 +140,10 @@ pub fn permit() -> Op {
     Op::Permit {
         program: "ducktape-industries/workspace".into(),
         add: Grants {
-            grants: vec![Capability::Shell, Capability::Submit],
+            grants: vec![Capability::Workdir, Capability::Submit],
             targets: vec!["blobs".into()],
         },
-        optional: vec![Capability::Screen],
+        optional: vec![Capability::Confined, Capability::Upload],
     }
 }
 

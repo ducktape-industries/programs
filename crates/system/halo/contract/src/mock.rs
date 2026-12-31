@@ -5,7 +5,9 @@ use abi::carrier::{Act, Runs, halo};
 use abi::open::{Later, Open};
 use program::{MockChain, Origin};
 
-use crate::{Callers, Capability, Grants, Op, PROGRAM, PlacementId, Query, Reply, Terms, given};
+use crate::{
+    Callers, Capability, Given, Grants, Op, PROGRAM, PlacementId, Query, Reply, Terms, given,
+};
 
 /// Who sends an op of the validators' vote. Its account is the test's to register.
 pub fn the_vote() -> Origin {
@@ -97,6 +99,17 @@ pub fn places(
         program: program.into(),
         does: does.to_vec(),
         callers,
+    };
+    sent(chain, Origin::Signed(key.to_vec()), &place);
+}
+
+/// The computer's owner, by their key, gives `program` this there beside what it has, and lets nobody new in.
+pub fn gives(chain: &MockChain, key: &[u8], node: &[u8], program: &str, gives: &Given) {
+    let place = Op::PlaceWithin {
+        node: node.to_vec(),
+        program: program.into(),
+        gives: Open::of(gives),
+        callers: Callers::Named(Vec::new()),
     };
     sent(chain, Origin::Signed(key.to_vec()), &place);
 }

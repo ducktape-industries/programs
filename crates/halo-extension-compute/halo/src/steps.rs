@@ -1,10 +1,11 @@
 //! A run's workload as the Steps its halo runs: its files and blobs placed, each forge input fetched by
 //! its own step through a git line no other step sees, what earlier runs kept (`times`, `sources`) given
-//! to its build line, the requester's command, then that kept again.
+//! to its build line, the requester's command, then that kept again. Beside each step stands what it reads
+//! of the network: the command what the run may, a fetch the repositories, and compute's own nothing.
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-use abi::role::halo::{Content, Keep, KeptAs, Line, LineUse, Place, Step, Steps};
+use abi::role::halo::{Content, Keep, KeptAs, Line, LineUse, Place, Reads, Step, Steps};
 use compute::workload::{Input, WORK, Workload};
 use compute::{Cache, Forge, Id, Offer, Source};
 
@@ -61,14 +62,16 @@ git -C "$at" -c advice.detachedHead=false checkout --quiet "$commit"
 rm unfetched/source
 "#;
 
-/// `forge` is the program that keeps this network's repositories, where one does.
+/// `forge` is the program that keeps this network's repositories, where one does, and `reads` what the
+/// command reads. Answers as many reads as there are steps.
 pub fn steps(
     name: String,
     run: &Workload,
     requester: u64,
     offer: &Offer,
     forge: Option<&str>,
-) -> Result<Steps, String> {
+    reads: Reads,
+) -> Result<(Steps, Vec<Reads>), String> {
     let (line, writes) = match &run.cache {
         Some(Cache { line, writes }) => (format!("{requester} {line}"), *writes),
         None => (requester.to_string(), true),
@@ -99,10 +102,12 @@ pub fn steps(
                         asked.repo
                     ));
                 }
-                let kept_at = forge.and_then(|forge| ducklink::path(forge, &[]));
+                let forge = forge.ok_or("no program here keeps repositories")?;
+                let kept_at = ducklink::path(forge, &[]);
                 let kept_at = kept_at.ok_or("no program here keeps repositories")?;
                 let url = format!("duck://{NETWORK}/{kept_at}/{}", asked.repo);
-                steps.push(fetch(&input.at, &url, asked));
+                let repositories = Reads::These(vec![forge.to_owned()]);
+                steps.push((fetch(&input.at, &url, asked), repositories));
                 fetched.push(input.at.clone());
             }
         }
@@ -135,29 +140,32 @@ pub fn steps(
         ..shell(script, SOURCES, Vec::new(), vec![build, kept_sources])
     };
     let given = shell(times::GIVE_BACK, TIMES, fetched.clone(), vec![build]);
-    steps.push(given);
+    steps.push((given, Reads::Nothing));
     if has_forge_inputs {
-        steps.push(by_its_toolchain(sources::START));
+        steps.push((by_its_toolchain(sources::START), Reads::Nothing));
     }
     let mut env = run.env.clone();
     for (name, folder) in [("OUT", OUT), ("WORK", WORK), ("CACHE", CACHE)] {
         env.push((name.into(), format!("${{TREE}}/{folder}")));
     }
-    steps.push(Step {
+    let command = Step {
         argv: run.command.clone(),
         env,
         workdir: Some(run.workdir.clone().unwrap_or_else(|| WORK.into())),
         toolchain: run.toolchain.clone(),
         lines: vec![build],
         lend: vec![LENT.into()],
-    });
+    };
+    steps.push((command, reads));
     if writes {
-        steps.push(shell(times::KEEP, TIMES, fetched, vec![build]));
+        let kept = shell(times::KEEP, TIMES, fetched, vec![build]);
+        steps.push((kept, Reads::Nothing));
     }
     if has_forge_inputs {
-        steps.push(by_its_toolchain(sources::KEEP));
+        steps.push((by_its_toolchain(sources::KEEP), Reads::Nothing));
     }
-    Ok(Steps {
+    let (steps, reads) = steps.into_iter().unzip();
+    let steps = Steps {
         name,
         read: offer.read.clone(),
         toolchains: offer.toolchains.clone(),
@@ -166,7 +174,8 @@ pub fn steps(
         places,
         steps,
         keep,
-    })
+    };
+    Ok((steps, reads))
 }
 
 pub fn kept_at(keep: &str, path: &str) -> String {

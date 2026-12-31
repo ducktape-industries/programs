@@ -42,6 +42,14 @@ pub(crate) fn longest_waits() -> Query {
     Query::LongestWaits
 }
 
+pub(crate) fn may_read() -> Query {
+    Query::MayRead { page: page() }
+}
+
+pub(crate) fn run_reads() -> Query {
+    Query::RunReads { id: 7 }
+}
+
 pub(crate) fn how_many_wait() -> Query {
     Query::HowManyWait
 }

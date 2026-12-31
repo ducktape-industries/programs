@@ -194,7 +194,10 @@ struct Fake {
     refuses: Option<&'static str>,
     vote_refused: Option<&'static str>,
     no_account: Option<&'static str>,
+    /// Its core knows the power to keep a command to its folder, and its kernel can't.
     unconfined: bool,
+    /// From before that power had a name.
+    has_an_older_core: bool,
     alone_votes: bool,
     declines: Option<&'static str>,
     asked: RefCell<Vec<Input>>,
@@ -465,7 +468,10 @@ impl Fake {
                 })),
                 halo::Query::Grants { program } => {
                     let grants = match program.as_str() {
-                        WORKSPACE => vec![halo::Capability::Shell],
+                        WORKSPACE => match self.halo {
+                            Knows::Place => vec![halo::Capability::Workdir],
+                            Knows::EachYes | Knows::OneYesForAll => vec![halo::Capability::Shell],
+                        },
                         _ => Vec::new(),
                     };
                     halo::Reply::Grants(Some(halo::Grants {
@@ -481,10 +487,15 @@ impl Fake {
                 halo::Query::Machine { key } => {
                     assert_eq!(key, HALO);
                     assert!(chain.claimed, "it tells once an account claimed it");
-                    let able = match self.unconfined {
-                        true => vec![halo::Capability::Http],
-                        false => vec![halo::Capability::Http, halo::Capability::Shell],
-                    };
+                    let mut able = vec![
+                        halo::Capability::Http,
+                        halo::Capability::Shell,
+                        halo::Capability::Workdir,
+                    ];
+                    if !self.has_an_older_core {
+                        able.push(halo::Capability::Upload);
+                        able.extend((!self.unconfined).then_some(halo::Capability::Confined));
+                    }
                     halo::Reply::Machine(chain.described.then_some(able))
                 }
                 halo::Query::Hosting { .. } if chain.lists_itself_late => {

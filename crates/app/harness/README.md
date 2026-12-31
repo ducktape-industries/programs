@@ -660,7 +660,7 @@ placement's terms take it (the terms, whose labels the program's placers or the 
 every label it wants, a `reserved` placement takes only calls that want some, and terms that name
 callers only theirs; one that works for its owner, as on a computer a person added, takes the calls of
 their agents and of whom they lent it to, and only those that name the node, which the refusal of one
-that names none lists) and whose machine grants it a shell. That
+that names none lists) and whose machine lets it run commands. That
 node's workspace placement runs it on that computer as far as the node's owner lets the agent
 reach (workspace `Reach`): by default confined to the agent's own folder under the placement's,
 which it writes, and the computer's system folders, which it reads, plus each path the owner opens
@@ -2388,8 +2388,8 @@ editing a file.
 **What harness never sends for it.** An agent reads what strangers write, and this one works where nobody here looks. So
 beside its `tools`, which its file could be made to lengthen, some ops are refused wherever they stand (a tool, a tool
 file, a gather, a booked run, a stream): those of a program that starts something on a computer, which halo's grants
-tell (`process`, `shell`, `screen`, `input`, `command`), so a program added later is held too; those of identity; and
-those of harness but the ones of its own waiting (`Book`, `BookAt`, `Unbook`, `NoteToSelf`, `Answered`, and `Bind` of a
+tell (`process`, `confined`, `shell`, `screen`, `input`, `command`), so a program added later is held too; those of
+identity; and those of harness but the ones of its own waiting (`Book`, `BookAt`, `Unbook`, `NoteToSelf`, `Answered`, and `Bind` of a
 conversation of its own, so that the review of a change it opened reaches the talk that wrote it). It can still ask
 another agent for any of it, who answers whom its own manager says.
 

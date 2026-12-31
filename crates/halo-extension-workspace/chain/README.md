@@ -1,6 +1,6 @@
 # workspace
 
-workspace is an agent's hands on a real computer: it runs a command there, and reads and writes files. Each call goes to one computer and is answered by it, and what a call made stays on that computer, a file as much as a command that still runs. A network starts with no computer taking calls. One takes yours when three things hold: workspace works there and answers you (halo's `does`), the computer lends it a `shell`, and the files you ask for lie within what its owner opened to you.
+workspace is an agent's hands on a real computer: it runs a command there, and reads and writes files. Each call goes to one computer and is answered by it, and what a call made stays on that computer, a file as much as a command that still runs. A network starts with no computer taking calls. One takes yours when three things hold: workspace works there and answers you (halo's `does`), its owner lets it run commands there (`confined`, or `shell`), and the files you ask for lie within what they opened to you.
 
 ## Do one thing on a computer
 
@@ -54,7 +54,7 @@ The others are the same file with another `tool`, and an input for each word of 
 - **Long output to a file.** An answer carries 30,000 bytes of each output and every later turn of yours carries it again. `make > build.log 2>&1; tail -20 build.log` says what you need, and `grep` finds the rest. What is longer is kept for you: the answer names the file under `.answers/` in your folder, and those are yours to remove.
 - **Nothing left running by accident.** What a command started with `&` goes on after its call, for weeks if nobody ends it. On Linux `ducktape left` lists what your earlier commands left, and `ducktape end <pid>` ends one.
 - **A result somebody should have goes to the network**, since only you see your folder: a file goes into files. files' guide has the script that brings one here and puts one there, whatever its size (`## Take a file to a computer and back`).
-- **Builds and test runs go to compute.** It picks a computer with room, keeps the log where others read it and needs no shell.
+- **Builds and test runs go to compute.** It picks a computer with room and keeps the log where others read it.
 
 ## Reach the network from a command
 
@@ -67,7 +67,7 @@ ducktape blob put chunk ./plan.png
 ducktape logs 200
 ```
 
-`call` takes a program and an op as `network_call` does, `query` as `network_query` does, and `blob put` puts a file of that computer on the network without it passing through you. `logs` prints that computer's own log. `ducktape` alone lists every word it has. A command kept in the background sends no op, nor does one you booked for later. An op that another program answers later, such as a request to the web, tells the command `under_way`, and you hear its end, not the command.
+`call` takes a program and an op as `network_call` does, `query` as `network_query` does, and `blob put` puts a file of that computer on the network without it passing through you. `logs` prints that computer's own log, where its owner gave workspace `shell` there: other programs' words stand in it. `ducktape` alone lists every word it has. A command kept in the background sends no op, nor does one you booked for later. An op that another program answers later, such as a request to the web, tells the command `under_way`, and you hear its end, not the command.
 
 ## Let agents work on a computer
 
@@ -87,11 +87,13 @@ An agent that needs a folder of the person's asks for that folder, with what for
 
 Before she signs as the computer's owner, she sees the agent, the computer and the full path under Allow read only. `change_reach` lists only the permissions being added, set or removed, with a line per path or TCP port. `reach` replaces the whole set, so it also shows what the agent can do apart from those paths and ports. So nobody opens one as her with identity's `act_for`, whatever she entrusted; it closes one. Where she agreed ahead to whatever you ask (identity's guide, `## Have nobody ask me`), your request in approvals opens it at once. `writable` false is enough to read. The same op with the path in `close` takes it back once the work is done, and offering that yourself is why the next yes comes easily. `reaches` lists what an owner opened on a computer and to whom.
 
+What lies in the computer's system folders, such as `/usr`, its commands read already. Beyond that an agent is opened what halo says workspace itself was given there, and nothing past it. A new folder is therefore two ops: halo's `place_within` with that folder under `folders`, then this one. Send the second alone and its refusal writes the first out with all it needs. Put both, in that order, in one request, and she reads both and presses once. The same goes for `unconfined`, which takes `shell` among what workspace was given: ask for that only where no folder would do, since every agent she ever makes `unconfined` there then runs as she does.
+
 | `reach` | what the agent's commands see |
 |---|---|
 | `confined`, with nothing opened: the default | write their own folder alone, read the computer's system folders and each path in `opened`, and use the computer's network |
 | `full` | the same folder and paths with no other program of the computer in sight, and of the network only their node and the TCP ports in `connect`. A computer that can't confine so refuses the call |
-| `unconfined` | whatever the user that ducktape runs as reaches, which on a person's own computer is all their files |
+| `unconfined`, where workspace was given `shell` | whatever the user that ducktape runs as reaches, which on a person's own computer is all their files, and there what every other program keeps, keys among it |
 
 ## When something has to be clicked
 
@@ -108,7 +110,7 @@ No computer shows an agent its screen or takes a click or a key from one, and no
 
 ## When a call is refused or stays silent
 
-A refusal names what was missing and which op its owner signs to mend it. Read that before anything else: it knows whether the computer lacks the shell, answers other accounts or was not named.
+A refusal names what was missing and which op its owner signs to mend it. Read that before anything else: it knows whether workspace may run no commands there, answers other accounts or was not named.
 
 A call has no deadline. One to a computer that is off, asleep or lost waits until it is back, so say so to whoever waits on you and end it with harness's `let_go`, or give `wait` in blocks when you call. halo's `## When a computer is in trouble` finds out which it is. A call ends by itself, refused, when the computer stops running workspace or its owner takes back a folder it uses.
 
@@ -120,7 +122,7 @@ A call names the labels it wants (`Want { labels }`, none for any computer), the
 
 - halo places workspace on it;
 - the placement's halo terms carry every label wanted and take the agent's account;
-- the placement holds the grant `shell`, which every tool needs.
+- its owner gave workspace `confined` or `shell` there: every tool needs one of them, and one is enough. `shell` opens more only to an agent whose reach is `unconfined`.
 
 A call no placed node would take is refused at once, naming the labels, the account and the grant, and for a named computer whose it is and the `place_within` of halo its owner signs to let that account in, with what the tool needs. One that a single node takes is that node's at once. Where several take it, the first to claim it runs it, so one that is off takes none. A node judges a call by its slot's terms once more as it comes to start it, and refuses one they no longer take: an agent an owner took off a sleeping computer runs nothing there once it wakes. A label is any text a placement's terms carry; `host=<name>` is the custom for one computer. A slot starts out taking only calls that name the node's own label, `node=<key>`, until the vote sends it others too, and a call that names the node has named it: its want carries that label without the caller writing it.
 

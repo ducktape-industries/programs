@@ -18,6 +18,7 @@ use crate::steps::{self, GIT_LINE, LENT, output_at};
 use crate::{ComputeHalo, RESTARTED};
 
 mod placed;
+mod reads;
 mod sources;
 mod times;
 mod used;
@@ -182,6 +183,11 @@ fn offer() -> Offer {
     }
 }
 
+fn steps_of(run: &Workload, forge: Option<&str>) -> Result<halo::Steps, String> {
+    let nothing = halo::Reads::Nothing;
+    steps::steps("1-1".into(), run, 7, &offer(), forge, nothing).map(|(steps, _)| steps)
+}
+
 fn read(body: serde_json::Value) -> Result<Workload, String> {
     let body = Job::read(body.to_string().as_bytes())?;
     Workload::read(body)
@@ -204,7 +210,12 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_what_was_kept_and_its_command(
         "keep": {"outputs": "blobs"},
     });
     let run = read(body).unwrap();
-    let steps = steps::steps("9-1".into(), &run, 7, &offer(), Some(FORGE)).unwrap();
+    let all = halo::Reads::Everything;
+    let (steps, reads) =
+        steps::steps("9-1".into(), &run, 7, &offer(), Some(FORGE), all.clone()).unwrap();
+    let repositories = halo::Reads::These(vec![FORGE.into()]);
+    let own = halo::Reads::Nothing;
+    assert_eq!(reads, [repositories, own.clone(), own.clone(), all, own]);
     let lines: Vec<(&str, &str)> = (steps.lines.iter())
         .map(|line| (line.name.as_str(), line.at.as_str()))
         .collect();
@@ -294,7 +305,9 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_what_was_kept_and_its_command(
 #[test]
 fn a_run_with_no_cache_writes_its_requesters_own_line_and_one_with_no_forge_input_sees_no_other() {
     let run = read(json!({"command": ["true"]})).unwrap();
-    let steps = steps::steps("1-1".into(), &run, 12, &offer(), Some(FORGE)).unwrap();
+    let none = halo::Reads::Nothing;
+    let (steps, reads) = steps::steps("1-1".into(), &run, 12, &offer(), Some(FORGE), none).unwrap();
+    assert_eq!(reads.len(), steps.steps.len());
     let names: Vec<&str> = steps.lines.iter().map(|line| line.name.as_str()).collect();
     assert_eq!(names, ["12"]);
     let [given, main, kept] = &steps.steps[..] else {
@@ -334,13 +347,13 @@ fn no_text_of_a_body_reaches_git_as_an_option() {
     assert!(input(json!({"repo": "core", "commit": "0123"})).is_err());
     assert!(input(json!({"repo": "core", "commit": COMMIT.to_uppercase()})).is_err());
     let spaced = input(json!({"repo": "a b", "commit": COMMIT})).unwrap();
-    let refused = steps::steps("1-1".into(), &spaced, 7, &offer(), Some(FORGE)).unwrap_err();
+    let refused = steps_of(&spaced, Some(FORGE)).unwrap_err();
     assert!(refused.contains("no repository name"), "{refused}");
     let above = input(json!({"repo": "../core", "commit": COMMIT})).unwrap();
-    let refused = steps::steps("1-1".into(), &above, 7, &offer(), Some(FORGE)).unwrap_err();
+    let refused = steps_of(&above, Some(FORGE)).unwrap_err();
     assert!(refused.contains("no repository name"), "{refused}");
     let core = input(json!({"repo": "core", "commit": COMMIT})).unwrap();
-    let refused = steps::steps("1-1".into(), &core, 7, &offer(), None).unwrap_err();
+    let refused = steps_of(&core, None).unwrap_err();
     assert!(
         refused.contains("no program here keeps repositories"),
         "{refused}"
@@ -398,7 +411,7 @@ const ASSIGNED: Set<(Vec<u8>, u64)> = Set::new("queue/assigned/");
 fn call() -> Call {
     let run = compute::Run {
         account: 7,
-        body: Vec::new(),
+        body: br#"{"command":["true"]}"#.to_vec(),
         want: compute::Want::default(),
         every: 1_000,
         keep: "/shared/x".into(),
@@ -417,6 +430,24 @@ fn call() -> Call {
 
 fn stop() -> Vec<u8> {
     compute::STOPS.key(&(NODE.to_vec(), 4u64, 9u64))
+}
+
+/// The tag of `StepsThatRead`.
+const THAT_READ: u8 = 35;
+
+fn computer() -> halo_role::Computer {
+    halo_role::Computer {
+        key: NODE.to_vec(),
+        owner: Some(7),
+        since: 1,
+        beside: None,
+        runs: None,
+        lent: Open::of(&halo_role::Lent {
+            share: Open::of(&halo_role::Share::default()),
+            most: None,
+            anyone: abi::open::Later(false),
+        }),
+    }
 }
 
 struct Node {
@@ -438,6 +469,11 @@ struct Node {
     /// What compute answers later of this computer, and the block it is asked at.
     then: Option<compute::ComputerUse>,
     asked_at: Option<u64>,
+    /// What compute answers that the run reads, of one that never began here.
+    reads: Option<Result<Option<halo::Reads>, Error>>,
+    /// Whether this halo holds a step to what it reads.
+    knows_reads: bool,
+    began: Vec<ProcessAsk>,
 }
 
 impl Node {
@@ -459,6 +495,9 @@ impl Node {
             row: None,
             then: None,
             asked_at: None,
+            reads: None,
+            knows_reads: true,
+            began: Vec::new(),
         }
     }
 
@@ -470,12 +509,17 @@ impl Node {
     }
 
     fn processed(&mut self, ask: ProcessAsk) -> Vec<u8> {
+        let started = halo::Started {
+            id: 1,
+            pid: 0,
+            log: None,
+        };
         match ask {
-            ProcessAsk::Held { .. } => abi::encode(&Some(halo::Started {
-                id: 1,
-                pid: 0,
-                log: None,
-            })),
+            ProcessAsk::Held { .. } => abi::encode(&Some(started).filter(|_| self.reads.is_none())),
+            begun @ (ProcessAsk::Steps(_) | ProcessAsk::StepsThatRead { .. }) => {
+                self.began.push(begun);
+                abi::encode(&started)
+            }
             ProcessAsk::NextFiles { .. } => {
                 self.waited += 1;
                 if self.ends_at_wait == Some(self.waited) {
@@ -511,20 +555,25 @@ impl Node {
             }))),
             halo::PROCESS_TAKES => {
                 let used = abi::encode(&ProcessAsk::Used)[0];
-                let takes: Vec<u8> = self.in_use.iter().map(|_| used).collect();
+                let used = self.in_use.iter().map(|_| used);
+                let takes: Vec<u8> = used.chain(self.knows_reads.then_some(THAT_READ)).collect();
                 Ok(abi::encode(&takes))
             }
             halo::QUERY => {
                 let ask: halo::QueryAsk = abi::decode(&call.payload).unwrap();
                 assert_eq!(ask.program, MockHost::role(abi::role::HALO));
                 Ok(abi::encode(&halo_role::Reply::Computers {
-                    computers: Vec::new(),
+                    computers: self.reads.iter().map(|_| Open::of(&computer())).collect(),
                     next: None,
                 }))
             }
             halo::QUERY_AT => {
                 let ask: halo::QueryAt = abi::decode(&call.payload).unwrap();
                 self.asked_at = Some(ask.height);
+                if ask.query == abi::encode(&compute::Query::RunReads { id: 4 }) {
+                    let reads = self.reads.clone().unwrap();
+                    return reads.map(|reads| abi::encode(&compute::Reply::RunReads(reads)));
+                }
                 let items = self.then.iter().map(Open::of).collect();
                 Ok(abi::encode(&compute::Reply::Uses(compute::PageResponse {
                     height: ask.height,

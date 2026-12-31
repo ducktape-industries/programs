@@ -19,6 +19,8 @@ pub enum Of {
     Chain,
     /// What a program's code may do on a computer it is placed on.
     Computer,
+    /// What that code asks the halo there.
+    Ask,
     /// A way round these, which no list in the code names.
     Around,
 }

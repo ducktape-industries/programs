@@ -4,6 +4,7 @@
 mod by_trait;
 mod figures;
 mod inputs;
+mod may_read;
 mod migrate;
 mod outputs;
 #[cfg(test)]
@@ -21,15 +22,16 @@ use ::program::{
     Awaiting, BlobId, Ctx, Error, ExecCtx, MessageId, Program, ProgramId, QueryCtx, invalid,
     not_found, unauthorized, wrong_state,
 };
-use abi::role::halo::{Capability, MAX_PAGE, Placement};
+use abi::role::halo::{Capability, MAX_PAGE, Opened, Placement};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
 use files_trait::{Change, Commit};
-use halo_queue::claimed_owner;
+use halo_queue::{Given, claimed_owner};
 use identity_role::{self as identity, AccountNumber, AsksAccount as _};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::future::Future;
+use std::path::{Path, PathBuf};
 use store::{Indexed, Item, Map, Set, ends};
 use subscriptions_trait::{Announced, Went};
 pub use used::{Going, Pace, USES, Use};
@@ -100,6 +102,8 @@ const OWN: &[Table] = &[
     outputs::LOOKED_AT.table(),
     waiting::JOINED.table(),
     waiting::BY_TIME.table(),
+    may_read::EVERYONES.table(),
+    may_read::ACCOUNTS.table(),
 ];
 
 impl Program for Compute {
@@ -184,6 +188,8 @@ impl Program for Compute {
             }
             Query::HowManyWait => Ok(Reply::HowManyWait(halo_queue::how_many_wait(ctx)?)),
             Query::LongestWaits => Ok(Reply::LongestWaits(waiting::longest_waits(ctx)?)),
+            Query::MayRead { page } => Ok(Reply::MayRead(may_read::answered(ctx, &page)?)),
+            Query::RunReads { id } => Ok(Reply::RunReads(run_reads(ctx, id)?)),
             Query::Disks { page } => {
                 let page = page.bounded(u64::from(MAX_PAGE));
                 Ok(Reply::Disks(DISKS.range(ctx, &page)?.map(|(_, disk)| disk)))
@@ -204,6 +210,7 @@ impl Program for Compute {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
+        may_read::EVERYONES.put(ctx, &None);
         Ok(())
     }
 
@@ -301,6 +308,7 @@ async fn executed(ctx: &Ctx, op: Op) -> Result<(), Error> {
             say_how_many(ctx, KEPT_FOR_FIRST, &node, kept)?;
             fill(ctx, &node).await
         }
+        Op::AllowReads { account, reads } => may_read::allow(ctx, account, reads),
         Op::Fill { node } => fill(ctx, &node).await,
         Op::Stopped { id, assigned } => {
             let node = ctx.env().signer()?;
@@ -325,10 +333,16 @@ async fn asked(
             run.keep
         )));
     }
-    let read = inputs::read(ctx, Job::read(&run.body).map_err(invalid)?)?;
+    let body = Body::read(&run.body).map_err(invalid)?;
+    let read = inputs::read(ctx, body.job)?;
     Workload::read(read.clone()).map_err(invalid)?;
-    run.body = read.written();
+    may_read::of_a_run(ctx, run.account, body.reads.clone())?;
     let inputs = read.blobs();
+    run.body = Body {
+        job: read.clone(),
+        reads: body.reads,
+    }
+    .written();
     let unheld = match read.toolchain {
         Some(named) if !held_by_an_offer(ctx, &named)? => Some(named),
         _ => None,
@@ -388,6 +402,18 @@ async fn freed(ctx: &Ctx, held: Vec<(u64, Vec<u8>)>) -> Result<(), Error> {
     Ok(())
 }
 
+/// What the command of an open run reads, judged by what is allowed now.
+fn run_reads(ctx: &QueryCtx, id: u64) -> Result<Option<Reads>, Error> {
+    let ask = match state(ctx, id)? {
+        Some(State::Queued(queued)) => queued.ask,
+        Some(State::Handed { call, .. }) => call.ask,
+        None => return Ok(None),
+    };
+    let run = run_of(&ask)?;
+    let body = Body::read(&run.body).map_err(invalid)?;
+    may_read::of_a_run(ctx, run.account, body.reads).map(Some)
+}
+
 fn runs_named(op: &Op) -> Vec<u64> {
     match op {
         Op::Cancel { id }
@@ -433,12 +459,17 @@ fn asker(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
 
 async fn offered(ctx: &Ctx, node: Vec<u8>, offer: Option<Offer>) -> Result<(), Error> {
     let owner = halo_queue::owner_of(ctx, &node)?;
+    let reads = offer.as_ref().map(read_by_runs).unwrap_or_default();
+    let first = halo_queue::given_first(ctx, &node, &reads)?;
     if ctx.sender_account()? != owner {
         return Err(unauthorized(format!(
             "only node {}'s owner, account {owner}, offers its runs. {}",
             abi::hex(&node),
-            ctx.ask_account_to_sign(owner, "this op")?
+            ctx.ask_account_to_sign(owner, &halo_queue::this_op_after(first.as_ref()))?
         )));
+    }
+    if let Some(first) = first {
+        return Err(first.is_missing(ctx, &node));
     }
     migrate::OFFERED.remove(ctx, &node);
     match offer {
@@ -446,6 +477,22 @@ async fn offered(ctx: &Ctx, node: Vec<u8>, offer: Option<Offer>) -> Result<(), E
         None => WITHDRAWN.put(ctx, &node, &ctx.env().height),
     }
     keep_offer(ctx, &node, offer.map(|offer| OwnersOffer { owner, offer }))
+}
+
+/// The folders of its computer a run finds by `offer`.
+fn read_by_runs(offer: &Offer) -> Given {
+    let toolchains = offer.toolchains.iter().map(|(_, lies_in)| lies_in);
+    let folders = offer.read.iter().chain(toolchains).map(|path| {
+        let plain: PathBuf = Path::new(path).components().collect();
+        Opened {
+            path: plain.to_string_lossy().into_owned(),
+            writable: false,
+        }
+    });
+    Given {
+        folders: folders.collect(),
+        ..Given::default()
+    }
 }
 
 fn keep_offer(ctx: &ExecCtx, node: &Vec<u8>, made: Option<OwnersOffer>) -> Result<(), Error> {
@@ -621,7 +668,7 @@ impl Kept {
         let mut once = Vec::new();
         if self.keeps_it_out {
             let program = &ctx.env().program;
-            let nothing = halo_queue::Given::default();
+            let nothing = Given::default();
             let place = halo_queue::letting_in(ctx, node, program, &nothing, account)?;
             once.push(format!(
                 "its owner lets account {account} in with halo's op {place}"
@@ -1213,7 +1260,7 @@ async fn keep(
     let run = run_of(&row.ask)?;
     let committed = committed(ctx, id, &run, &kept).await;
     let asker_holds =
-        Job::read(&run.body).is_ok_and(|job| job.keep.outputs == Some(Outputs::Handed));
+        Body::read(&run.body).is_ok_and(|body| body.job.keep.outputs == Some(Outputs::Handed));
     let held_by_its_folder: &[Output] = match asker_holds {
         true => &[],
         false => kept.outputs.as_slice(),
@@ -1509,6 +1556,17 @@ pub fn describe(op: &Op) -> describe::Description {
             ),
             vec![field("places", Value::count(u64::from(*places)))],
         ),
+        Op::AllowReads { account, reads } => {
+            let whose = match account {
+                Some(account) => format!("the runs of account {account}"),
+                None => "every run".to_owned(),
+            };
+            let title = match reads {
+                Some(reads) => format!("Let {whose} read {} here", contract::reads::said(reads)),
+                None => format!("Take back what was said that {whose} may read here"),
+            };
+            (title, Vec::new())
+        }
         Op::Fill { node } => (
             format!(
                 "Hand node {} the queued runs it has room for",

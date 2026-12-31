@@ -2,9 +2,10 @@
 //! name it says it under, and an event of a build that knows more reads as what this one knows.
 use abi::BlobId;
 
+use crate::reads::{beyond, both};
 use crate::{
-    Alive, Cache, Ended, File, Forge, Id, Input, Job, Keep, Logged, Note, Outcome, Outputs, Source,
-    Target, Told, Turn, stream, toolchain_of, turn_of,
+    Alive, Body, Cache, Ended, File, Forge, Id, Input, Job, Keep, Logged, Note, Outcome, Outputs,
+    Reads, Source, Target, Told, Turn, stream, toolchain_of, turn_of,
 };
 
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -193,4 +194,55 @@ fn a_body_says_its_turn_once_and_ahead_is_the_earlier_word_for_it() {
     let both = br#"{"command":["make"],"ahead":true,"turn":"first"}"#;
     let refused = Job::read(both).unwrap_err();
     assert!(refused.ends_with("say turn alone"), "{refused}");
+}
+
+#[test]
+fn what_a_body_reads_stands_beside_the_job_and_is_no_word_of_it() {
+    let forge = || Reads::These(vec!["acme/forge".into()]);
+    let said = [
+        (r#","reads":"nothing""#, Some(Reads::Nothing)),
+        (r#","reads":{"these":["acme/forge"]}"#, Some(forge())),
+        (r#","reads":"everything""#, Some(Reads::Everything)),
+        (r#","reads":null"#, None),
+        ("", None),
+    ];
+    for (word, reads) in said {
+        let body = format!(r#"{{"command":["make"],"label":"shop"{word}}}"#);
+        let read = Body::read(body.as_bytes()).unwrap();
+        assert_eq!(read.reads, reads);
+        assert_eq!(read.job.label.as_deref(), Some("shop"));
+        assert_eq!(Body::read(&read.written()), Ok(read));
+    }
+    let bare = Job {
+        command: vec!["make".into()],
+        ..Job::default()
+    };
+    let says_nothing_of_it = Body {
+        job: bare.clone(),
+        reads: None,
+    };
+    assert_eq!(says_nothing_of_it.written(), bare.written());
+    for wrong in [
+        r#"{"command":["make"],"reads":"all"}"#,
+        r#"{"command":["make"],"reads":["acme/forge"]}"#,
+        r#"{"command":["make"],"toolchian":"rust","reads":"nothing"}"#,
+        r#"{"command":["make"],"reeds":"nothing"}"#,
+    ] {
+        assert!(Body::read(wrong.as_bytes()).is_err(), "{wrong}");
+    }
+}
+
+#[test]
+fn what_is_read_beyond_what_is_allowed_is_named() {
+    let these = |names: &[&str]| Reads::These(names.iter().map(|name| name.to_string()).collect());
+    let shop = these(&["acme/forge", "acme/shop"]);
+    let forge = these(&["acme/forge"]);
+    assert_eq!(beyond(&forge, &shop), None);
+    assert_eq!(beyond(&shop, &forge), Some(these(&["acme/shop"])));
+    assert_eq!(beyond(&shop, &Reads::Nothing), Some(shop.clone()));
+    assert_eq!(beyond(&shop, &Reads::Everything), None);
+    assert_eq!(beyond(&Reads::Everything, &shop), Some(Reads::Everything));
+    assert_eq!(both(forge.clone(), these(&["acme/shop"])), shop);
+    assert_eq!(both(Reads::Nothing, forge.clone()), forge);
+    assert_eq!(both(forge, Reads::Everything), Reads::Everything);
 }

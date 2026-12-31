@@ -55,9 +55,9 @@ impl Program for Workspace {
         programs: &[],
         roles: &[::program::abi::role::SCHEDULER],
         halo: Some(Halo {
-            grants: &[Capability::Workdir, Capability::Submit, Capability::Shell],
+            grants: &[Capability::Workdir, Capability::Submit],
             targets: &["blobs"],
-            optional: &[Capability::Upload],
+            optional: &[Capability::Confined, Capability::Shell, Capability::Upload],
         }),
     };
 
@@ -413,7 +413,7 @@ fn unopened(
             )));
         }
     }
-    let beside = halo_queue::given::powers(&[NEEDS]);
+    let beside = halo_queue::given::powers(what_it_lacks_to_run(ctx, node)?);
     let place = halo_queue::letting_in(ctx, node, PROGRAM, &beside, calling.agent)?;
     let asked = ctx.ask_account_to_sign(owner, &format!("halo's op {place}"))?;
     Ok(wrong_state(format!("{nowhere}. {asked}")))
@@ -440,7 +440,7 @@ fn nowhere(named: Option<&[u8]>, want: &Want, calling: &Calling) -> String {
         "{who} {PROGRAM} with halo terms that carry [{}] and take account {}, on a machine that grants {}, so this call has nowhere to run",
         want.labels.join(", "),
         calling.agent,
-        NEEDS.as_str()
+        either_of_them()
     )
 }
 
@@ -525,11 +525,29 @@ fn runner_of(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<ProgramId>, 
     Ok(script.map(|script| script.calls))
 }
 
-/// The grant every tool needs.
-const NEEDS: Capability = Capability::Shell;
+/// By either of these a slot runs commands: kept to one folder of their own and what their agent's reach opens,
+/// or as the computer's owner.
+const RUNS: [Capability; 2] = [Capability::Confined, Capability::Shell];
 
 pub fn grants(slot: &Placement) -> bool {
-    slot.grants.contains(&NEEDS)
+    RUNS.iter().any(|power| slot.grants.contains(power))
+}
+
+fn either_of_them() -> String {
+    let named: Vec<String> = (RUNS.iter())
+        .map(|power| power.as_str().to_owned())
+        .collect();
+    named.join(" or ")
+}
+
+/// Nothing where workspace isn't on `node` yet: halo names what putting it there takes.
+fn what_it_lacks_to_run(ctx: &QueryCtx, node: &[u8]) -> Result<&'static [Capability], Error> {
+    let there = halo_queue::given_there(ctx, node, PROGRAM)?;
+    let runs_none = there.is_some_and(|given| !RUNS.iter().any(|power| given.has(*power)));
+    Ok(match runs_none {
+        true => &[Capability::Confined],
+        false => &[],
+    })
 }
 
 fn takes(ctx: &QueryCtx, slot: &Placement, want: &Want, calling: &Calling) -> Result<bool, Error> {
@@ -588,7 +606,7 @@ pub fn not_taken(node: &[u8], id: u64, want: &Want, calling: &Calling) -> String
         abi::hex(node),
         want.labels.join(", "),
         calling.agent,
-        NEEDS.as_str()
+        either_of_them()
     )
 }
 

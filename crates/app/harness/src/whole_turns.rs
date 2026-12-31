@@ -693,6 +693,7 @@ fn starts_something(power: &Capability) -> bool {
     matches!(
         power,
         Capability::Process
+            | Capability::Confined
             | Capability::Shell
             | Capability::Screen
             | Capability::Input

@@ -27,6 +27,7 @@ a press on its way to the page can answer it: that road is open, under `around`.
 | `identity` | an op a page has the person's key sign, of who they are and who acts for them | identity's `Op` |
 | `chain` | what a program's code asks its network | core's `abi::HostOp` |
 | `computer` | what its code may do on a computer | `halo_role::Capability` |
+| `ask` | what that code asks the halo there | core's `abi::asks::ASKS`, without which a halo answers nothing |
 | `around` | a way round these | nothing: somebody found it |
 
 **What a program in a role may do.** Some roads are answered to the program in one role alone: identity takes a
@@ -34,9 +35,7 @@ computer's account from halo and a foreign one from crosspond, core takes a blob
 that came later from awaits. They stand as closed, since no other program gets through, and `why` names the role. The
 program that fills it does there what the role is for, and it is the network that says which one that is.
 
-**What the list doesn't know.** How much of a device or a network a program uses up is on no list. Neither is what
-code on a computer asks its halo: core keeps those asks as names no other repository can read, so one it gains comes in
-with nobody told, until core has a list of its own. Ops of other programs than identity stand under `op.submit` as one
+**What the list doesn't know.** How much of a device or a network a program uses up is on no list. Ops of other programs than identity stand under `op.submit` as one
 road. A name that is here already and gains a field fails nothing, so what the field opens is its reviewer's to ask.
 And a road nobody thought of, which no list in the code names, comes in by hand under `around`.
 
@@ -56,10 +55,13 @@ tests of whoever stands on that road hold the list to what became of it:
   A version that wants to write to the network as the computer, to one more program so, or to connect to other
   computers gets none of it before the computer's owner agrees (`in_its_name.rs` there), and no program has what its
   neighbours on the computer were given (`given.rs`).
+- a computer: core tries there what a program asks beyond its row, such as another program's secrets, the node's own
+  key, a folder reached by a link and a server nobody named (`crates/halo-node/src/placed`, the tests of `opening`,
+  `given`, `run`, `approved` and `attached`).
 
 Every road said to be `asked`, and every op whose parts end differently (`Pause/stops`, `Pause/resumes`), has an
 attempt. **The others were read in the code and not tried**, the closed ones too: `why` says what was read. The
-app and the halo have no hostile program of their own yet.
+app has no hostile program of its own yet.
 
 ## Closing a road
 

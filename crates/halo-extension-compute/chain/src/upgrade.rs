@@ -3,8 +3,9 @@
 use ::program::{Ctx, Error, ExecCtx};
 use moves::Move;
 
+use crate::may_read::EVERYONES;
 use crate::migrate::{OFFERED, Stage};
-use crate::{OFFERING, OFFERING_NOTED, Op, ROOM_OF, TAKES_SINCE};
+use crate::{OFFERING, OFFERING_NOTED, Op, ROOM_OF, Reads, TAKES_SINCE};
 
 const PAGE: u32 = abi::role::halo::MAX_PAGE;
 
@@ -14,6 +15,17 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(None)
     })
     .into(&[TAKES_SINCE.table()])
+    .part_of_landing(),
+    Move::new(
+        "what the runs of a network that ran before read",
+        |ctx, _| {
+            if EVERYONES.get(ctx)?.is_none() {
+                EVERYONES.put(ctx, &Some(Reads::Everything));
+            }
+            Ok(None)
+        },
+    )
+    .into(&[EVERYONES.table()])
     .part_of_landing(),
     Move::new("offers and runs", |ctx, after| {
         let from = moves::cursor(after)?;

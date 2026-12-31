@@ -8,9 +8,12 @@ mod steps;
 mod times;
 mod used;
 
-use abi::role::halo::{Event, Heads, LAND, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT};
+use abi::role::halo::{
+    Event, Heads, LAND, PLACEMENT, PROCESS, PROCESS_TAKES, Placement, ProcessAsk, QUERY_AT,
+    QueryAt, SUBMIT,
+};
 use borsh::BorshDeserialize;
-use compute::{Call, End, Offer, Op};
+use compute::{Call, End, Offer, Op, Query, Reply};
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 use std::pin::Pin;
 
@@ -73,6 +76,24 @@ pub(crate) async fn taken(ctx: &Ctx, blobs: Vec<program::BlobId>) -> Result<(), 
 
 pub(crate) async fn process<T: BorshDeserialize>(ctx: &Ctx, ask: &ProcessAsk) -> Result<T, Error> {
     let answer = ctx.call_raw(PROCESS, abi::encode(ask)).await?;
+    abi::decode(&answer).map_err(program::kernel::error_from)
+}
+
+/// Whether this computer's halo knows an ask of that kind.
+pub(crate) async fn takes(ctx: &Ctx, ask: &ProcessAsk) -> Result<bool, Error> {
+    let takes = ctx.call_raw(PROCESS_TAKES, Vec::new()).await?;
+    let takes: Vec<u8> = abi::decode(&takes).map_err(program::kernel::error_from)?;
+    Ok(takes.contains(&abi::encode(ask)[0]))
+}
+
+/// What compute answers at a block no lower than that height.
+pub(crate) async fn answered(ctx: &Ctx, height: u64, query: &Query) -> Result<Reply, Error> {
+    let ask = QueryAt {
+        height,
+        program: ctx.env().program.clone(),
+        query: abi::encode(query),
+    };
+    let answer = ctx.call_raw(QUERY_AT, abi::encode(&ask)).await?;
     abi::decode(&answer).map_err(program::kernel::error_from)
 }
 

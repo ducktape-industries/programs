@@ -131,6 +131,10 @@
     "Environment",
     "환경"
   ],
+  "everything": [
+    "Everything",
+    "모두"
+  ],
   "failed": [
     "Failed",
     "실패"
@@ -338,6 +342,10 @@
   "reads": [
     "Reads",
     "읽는 곳"
+  ],
+  "reads_of_the_network": [
+    "Reads on the network",
+    "네트워크에서 읽는 것"
   ],
   "reserved": [
     "Reserved",

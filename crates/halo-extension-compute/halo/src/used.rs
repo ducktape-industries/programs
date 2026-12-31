@@ -3,14 +3,12 @@
 //! this computer is all that carries that on: each write of it is waited on from there, and the word that
 //! is due is said only where nothing was since. A row that lists no run ends it.
 use abi::open::{Later, Open};
-use abi::role::halo::{
-    self, FollowAsk, HALO_COUNTED, HaloCounted, PROCESS_TAKES, ProcessAsk, QUERY_AT, QueryAt,
-};
+use abi::role::halo::{self, FollowAsk, HALO_COUNTED, HaloCounted, ProcessAsk};
 use compute::{ComputerUse, InUse, Op, PageRequest, Query, Reply, RunInUse, TOLD_EVERY, USES};
 use program::kernel::error_from;
 use program::{Ctx, Error, code, unexpected_reply};
 
-use crate::{process, ran, submit};
+use crate::{answered, process, ran, submit, takes};
 
 const FOLLOWED: u32 = 4;
 
@@ -60,30 +58,20 @@ pub(crate) async fn goes_on(ctx: &Ctx, node: Vec<u8>) -> Result<(), Error> {
 
 /// The last word of this computer by the block at that height, once the network is there.
 async fn said_by(ctx: &Ctx, height: u64, node: Vec<u8>) -> Result<Option<ComputerUse>, Error> {
-    let program = ctx.env().program.clone();
     let page = PageRequest {
         after: None,
         limit: Some(1),
     };
     let node = Some(node);
-    let ask = QueryAt {
-        height,
-        program: program.clone(),
-        query: abi::encode(&Query::Uses { node, page }),
-    };
-    let answer = ctx.call_raw(QUERY_AT, abi::encode(&ask)).await?;
-    match abi::decode(&answer).map_err(error_from)? {
+    match answered(ctx, height, &Query::Uses { node, page }).await? {
         Reply::Uses(uses) => Ok(uses.items.first().and_then(Open::read)),
-        other => Err(unexpected_reply(&program, "Uses", &other)),
+        other => Err(unexpected_reply(&ctx.env().program, "Uses", &other)),
     }
 }
 
 /// Says what is in use, and answers whether this halo counts that.
 async fn says(ctx: &Ctx, node: &Vec<u8>) -> Result<bool, Error> {
-    let takes = ctx.call_raw(PROCESS_TAKES, Vec::new()).await?;
-    let takes: Vec<u8> = abi::decode(&takes).map_err(error_from)?;
-    let asks = abi::encode(&ProcessAsk::Used);
-    if !takes.contains(&asks[0]) {
+    if !takes(ctx, &ProcessAsk::Used).await? {
         return Ok(false);
     }
     let last = USES.row_of(ctx, &ctx.env().program, node)?;

@@ -21,8 +21,9 @@ pub async fn placing(
     let mut placing = Placing::default();
     let there = does(port, node).await?;
     for program in missing.iter().copied() {
+        let powers = powers(port, node, program).await?;
         let there = there.iter().find(|does| does.program == program);
-        match there.and_then(|does| unsaid(does, powers(program))) {
+        match there.and_then(|does| unsaid(does, &powers)) {
             Some(Unsaid { by_name: true, .. }) if started_before => {
                 placing.kept_off.push(program);
                 continue;

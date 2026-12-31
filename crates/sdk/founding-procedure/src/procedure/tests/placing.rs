@@ -89,6 +89,31 @@ fn each_is_let_in_to_all_it_needs_there_and_to_nothing_its_code_does_not_name() 
 }
 
 #[test]
+fn an_agents_commands_are_kept_to_their_folder_wherever_the_computer_can_name_that() {
+    let lets_in = |fake: Fake| {
+        run(&fake, new()).unwrap();
+        let chain = fake.chain.borrow();
+        chain.let_in.get(WORKSPACE).cloned()
+    };
+    let by = |power| Some(vec![halo::Capability::Workdir, power]);
+    assert_eq!(lets_in(Fake::default()), by(halo::Capability::Confined));
+    let older = Fake {
+        has_an_older_core: true,
+        ..Fake::default()
+    };
+    assert_eq!(lets_in(older), by(halo::Capability::Shell));
+    let cannot = Fake {
+        unconfined: true,
+        ..Fake::default()
+    };
+    assert_eq!(
+        lets_in(cannot),
+        None,
+        "nobody was asked for a shell in its place"
+    );
+}
+
+#[test]
 fn what_its_founder_took_off_stays_off_as_the_founding_goes_on() {
     for program in ["crosspond", EGRESS, METRICS, MODEL, WORKSPACE] {
         let fake = Fake::default();

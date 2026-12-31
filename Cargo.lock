@@ -2725,6 +2725,7 @@ dependencies = [
  "figures-trait",
  "files",
  "files-trait",
+ "forge-trait",
  "halo",
  "halo-extension-compute-contract",
  "halo-queue",
@@ -2738,6 +2739,7 @@ dependencies = [
  "placed-trait",
  "program",
  "programs",
+ "programs-role",
  "runner-trait",
  "scheduler",
  "scheduler-role",
@@ -6266,6 +6268,8 @@ dependencies = [
  "identity-role",
  "program",
  "runner-trait",
+ "serde",
+ "serde_json",
  "store",
 ]
 

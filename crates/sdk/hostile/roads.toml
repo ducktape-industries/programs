@@ -435,14 +435,14 @@ why = "What a run says of itself, and sums over the bytes it hands in."
 [[road]]
 of = "computer"
 names = ["shell"]
-open_until = "a command runs apart from whoever opened the app and from the other programs there"
-why = "A command runs as whoever opened the app there, and reaches the secrets of the other programs there."
+why = """The computer's owner agreed to it by that name, on a card that says what its commands open: all that the owner can, \
+what the other programs keep there among it. Nothing gives it unasked: a new network's commands run by `confined`."""
 
 [[road]]
 of = "computer"
 names = ["process"]
-open_until = "what it runs is lent no way to the network but its program's own"
-why = "What it runs is lent an address at which it reads the network as that computer."
+why = """What it runs opens the folders its owner gave the program and reads of the network what the program may read \
+itself, at an address that ends with the command."""
 
 [[road]]
 of = "computer"
@@ -459,6 +459,101 @@ why = "It opens what its name says to that one program, once the computer's owne
 of = "computer"
 names = ["screen", "input"]
 why = "No halo does it, whoever has it."
+
+# What that code asks its halo there (core's `abi::asks::ASKS`), each with its variant where it has some. A core from
+# before a program had a row of its own judges them by powers alone.
+
+[[road]]
+of = "ask"
+names = [
+    "step.Query", "step.BlobGet", "follow", "prove", "prove.from", "prove.changes",
+    "query", "query.at", "query.here", "query.as", "catalog", "blobs.read",
+]
+why = """It reads what everybody in the network may. What it read leaves the network only as its owner lets the program \
+speak outside: `http`, `loopback`, `lane`, or a command, which uses the computer's network."""
+
+[[road]]
+of = "ask"
+names = ["step.Output", "step.Crypto", "placement", "hold", "lock", "log"]
+why = "What a run says of itself and holds for itself. Its log stays on that computer, for whom the owner lets read it."
+
+[[road]]
+of = "ask"
+names = ["health", "health.counted", "halo.counted", "process.takes", "process.Used"]
+why = "How the computer, its node and the program itself fare. What the others there ask is told by `counts` alone."
+
+[[road]]
+of = "ask"
+names = ["submit", "land"]
+why = "The computer signs it by `submit`, for the program itself and for those its owner named."
+
+[[road]]
+of = "ask"
+names = ["blobs", "blobs.put", "process.PutAsked", "process.PutAskedIn"]
+why = "What lies on the computer comes onto the network, where everyone reads it, by `upload` alone."
+
+[[road]]
+of = "ask"
+names = ["http", "http.open", "http.while", "http.next", "http.pace"]
+why = "It takes `http`. For a server inside the computer it takes `loopback`, and that server among those its owner named."
+
+[[road]]
+of = "ask"
+names = ["secrets"]
+why = "What it seals there is kept for each program apart, and no command that is kept to its folders reads any."
+
+[[road]]
+of = "ask"
+names = ["workdir.Read", "workdir.Write", "workdir.Walk", "workdir.Keep", "workdir.Delete"]
+why = "The program's own folder there, and no link that leads out of it."
+
+[[road]]
+of = "ask"
+names = [
+    "workdir.ReadWithin", "workdir.WriteWithin", "workdir.WalkWithin",
+    "process.RunWithin", "process.StartWithin", "process.StartKept", "process.StartAsking",
+    "process.RunIn", "process.KeptIn", "process.AskingIn",
+]
+why = """By `confined` it opens a folder of the program's own, the system's, and those its owner gave the program, each judged \
+by where it leads as the command starts. No node's key lies in any of them, however wide the owner opened."""
+
+[[road]]
+of = "ask"
+names = ["process.Run", "process.Start"]
+why = "It runs as the computer's owner, by `shell` alone."
+
+[[road]]
+of = "ask"
+names = ["process.Steps", "process.StepsThatRead"]
+why = "What `process` is for, among what its code may do there."
+
+[[road]]
+of = "ask"
+names = ["process.StartApproved"]
+why = "The owner read and approved that one command whole: its file, its words, its folder and where it connects."
+
+[[road]]
+of = "ask"
+names = [
+    "process.Next", "process.Stop", "process.NextFiles", "process.NextWithin", "process.StopWithin",
+    "process.Held", "process.Answer", "process.AnswerIn", "process.NextIn", "process.StopIn", "process.NextBeside",
+    "process.WriteApproved", "process.ReadApproved", "process.HearApproved", "process.AnswerApproved",
+]
+why = "It hears, answers and ends what the program itself started there."
+
+[[road]]
+of = "ask"
+names = ["lane.Open", "lane.Keep"]
+why = """By `lane` it reaches the network's other computers, which know this one already. Another is reached at an address, and \
+learns this one's, only where the owner gave `abroad` too."""
+
+[[road]]
+of = "ask"
+names = [
+    "lane.Write", "lane.Finish", "lane.Reset", "lane.Send", "lane.Route", "lane.Unroute", "lane.Pipe",
+    "lane.Read", "lane.Say", "lane.Hear",
+]
+why = "What it does on a lane that is open already."
 
 # Ways round the lists above. No list in the code names them, so the tests can't miss one here.
 

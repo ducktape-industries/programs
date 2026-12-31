@@ -1,6 +1,7 @@
 //! One queue of requests a program's halo placements answer: a program's call parks on a ticket, named to a placed node or queued
 //! until one claims it or its program assigns it, and ends by that node's answer or end, its placement going, a withdrawal or the wait
 //! its caller named. A program that streams here answers every `reply` Ok: an event its caller refuses is passed over and undoes nothing.
+mod first;
 mod holds;
 mod state;
 #[cfg(test)]
@@ -16,8 +17,8 @@ use abi::role::halo::{Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, S
 use awaits_role::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use halo_role::{
-    Callers, Given, Terms, Working, claimed_owner, given, letting_in, node_label, offering,
-    placing, signed_by_an_account_or_node,
+    Callers, Given, Terms, Working, claimed_owner, given, given_there, letting_in, node_label,
+    offering, placing, signed_by_an_account_or_node,
 };
 use scheduler_role::EntryId;
 use scheduler_role::Schedule as _;
@@ -28,6 +29,7 @@ use state::{
     STREAMS, Stored, Stream, WAIT, Waiting,
 };
 
+pub use first::{First, given_first, this_op_after};
 pub use holds::hold;
 pub use state::TABLES;
 

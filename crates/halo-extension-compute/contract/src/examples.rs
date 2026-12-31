@@ -3,8 +3,8 @@
 use abi::open::{Later, Open};
 
 use crate::{
-    Alive, End, Event, InUse, Job, KeptFile, KeptFiles, Offer, Op, Outcome, RunInUse, Told, Want,
-    stream,
+    Alive, End, Event, InUse, Job, KeptFile, KeptFiles, Offer, Op, Outcome, Reads, RunInUse, Told,
+    Want, stream,
 };
 
 const NODE: [u8; 32] = [0xab; 32];
@@ -106,6 +106,13 @@ pub(crate) fn keep_for_first() -> Op {
     Op::KeepForFirst {
         node: NODE.to_vec(),
         places: 1,
+    }
+}
+
+pub(crate) fn allow_reads() -> Op {
+    Op::AllowReads {
+        account: Some(41),
+        reads: Some(Reads::These(vec!["ducktape-industries/release".into()])),
     }
 }
 

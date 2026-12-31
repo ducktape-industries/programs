@@ -547,8 +547,11 @@ fn a_founding_lets_each_program_it_founds_ask_for_what_its_own_code_states() {
     );
     assert_eq!(
         granted.optional,
-        [("bells/bell".to_owned(), vec![Capability::Http])],
-        "beside what it needs no program may ask for a shell, the screen, the pointer or the servers inside a computer"
+        [(
+            "bells/bell".to_owned(),
+            vec![Capability::Http, Capability::Shell]
+        )],
+        "beside what it needs no program may ask for the screen, the pointer or the servers inside a computer"
     );
     let refused = pack::granted(granted, &stated, founds).unwrap_err();
     assert!(refused.to_string().contains("name grants"), "{refused}");

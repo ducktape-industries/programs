@@ -63,6 +63,17 @@
       }
     ],
     [
+      "(u64, Reads)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Reads"
+          ]
+        }
+      }
+    ],
+    [
       "Asked",
       {
         "enum": {
@@ -1140,6 +1151,25 @@
       }
     ],
     [
+      "MayRead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "everyone",
+                "Reads"
+              ],
+              [
+                "accounts",
+                "PageResponse<(u64, Reads)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "MoveReached",
       {
         "enum": {
@@ -1343,11 +1373,35 @@
               "Op__KeepForFirst"
             ],
             [
+              26,
+              "AllowReads",
+              "Op__AllowReads"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__AllowReads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Option<u64>"
+              ],
+              [
+                "reads",
+                "Option<Reads>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1890,6 +1944,26 @@
       }
     ],
     [
+      "Option<Reads>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Reads"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<State>",
       {
         "enum": {
@@ -2269,6 +2343,29 @@
       }
     ],
     [
+      "PageResponse<(u64, Reads)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(u64, Reads)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Call>",
       {
         "struct": {
@@ -2463,6 +2560,16 @@
               18,
               "LongestWaits",
               "Query__LongestWaits"
+            ],
+            [
+              19,
+              "MayRead",
+              "Query__MayRead"
+            ],
+            [
+              20,
+              "RunReads",
+              "Query__RunReads"
             ]
           ]
         }
@@ -2595,6 +2702,21 @@
       }
     ],
     [
+      "Query__MayRead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Offer",
       {
         "struct": {
@@ -2641,6 +2763,21 @@
     ],
     [
       "Query__Run",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__RunReads",
       {
         "struct": {
           "fields": {
@@ -2760,6 +2897,59 @@
       }
     ],
     [
+      "Reads",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Nothing",
+              "Reads__Nothing"
+            ],
+            [
+              1,
+              "These",
+              "Reads__These"
+            ],
+            [
+              2,
+              "Everything",
+              "Reads__Everything"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reads__Everything",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reads__Nothing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reads__These",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -2839,6 +3029,16 @@
               18,
               "LongestWaits",
               "Reply__LongestWaits"
+            ],
+            [
+              19,
+              "MayRead",
+              "Reply__MayRead"
+            ],
+            [
+              20,
+              "RunReads",
+              "Reply__RunReads"
             ]
           ]
         }
@@ -2953,6 +3153,18 @@
       }
     ],
     [
+      "Reply__MayRead",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "MayRead"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Offer",
       {
         "struct": {
@@ -2995,6 +3207,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<State>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__RunReads",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Reads>"
             ]
           }
         }
@@ -3447,6 +3671,14 @@
                 "()"
               ],
               [
+                "reads_of_everyone",
+                "Option<Reads>"
+              ],
+              [
+                "reads_of/",
+                "Reads"
+              ],
+              [
                 "queue/request/",
                 "Stored"
               ],
@@ -3686,6 +3918,19 @@
       {
         "sequence": {
           "elements": "(Vec<u8>, Offer)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, Reads)>",
+      {
+        "sequence": {
+          "elements": "(u64, Reads)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -4045,6 +4290,10 @@
             "named_fields": [
               [
                 "the block from which no offer is needed",
+                "()"
+              ],
+              [
+                "what the runs of a network that ran before read",
                 "()"
               ],
               [

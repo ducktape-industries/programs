@@ -1,16 +1,18 @@
 //! One run compute handed this computer, started here as Steps or, left by an earlier load, found by its
 //! name: waited on, each phase a `note`, what it kept landed under its keep folder, its custody ended;
 //! stopped, keeping nothing, as compute's row asks once its call ended; then what is in use is said.
-use abi::role::halo::{self, FollowAsk, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited};
+use abi::role::halo::{
+    self, FollowAsk, Phase, ProcessAsk, Reads, RunOutcome, Started, Stopped, Waited,
+};
 use compute::workload::Workload;
 use compute::{
-    Call, End, Event, Job, KeptFile, KeptFiles, Note, Offer, Op, Outcome, Output, Refused, Run,
-    Told, stream,
+    Body, Call, End, Event, KeptFile, KeptFiles, Note, Offer, Op, Outcome, Output, Query, Refused,
+    Reply, Run, Told, stream,
 };
 use halo_queue::Come;
-use program::{Ctx, Error};
+use program::{Ctx, Error, unexpected_reply};
 
-use crate::{RESTARTED, cut, land, process, requeue, steps, submit, taken, used};
+use crate::{RESTARTED, answered, cut, land, process, requeue, steps, submit, taken, takes, used};
 
 struct Said {
     id: u64,
@@ -186,7 +188,7 @@ async fn resumed(ctx: &Ctx, row: Call, command: u64, seq: u64) -> Result<(), Err
 }
 
 async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<(), Error> {
-    let said = Said::of(&row, 0);
+    let mut said = Said::of(&row, 0);
     if !said.heard(ctx)? {
         return Ok(());
     }
@@ -201,23 +203,52 @@ async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<(), Error> {
             return said.refused(ctx, why).await;
         }
     };
-    let read = Job::read(&run.body).and_then(Workload::read);
+    let reads = match may_read(ctx, &row).await {
+        Ok(Some(reads)) => reads,
+        Ok(None) => return Ok(()),
+        Err(error) => return said.refused(ctx, error.message).await,
+    };
+    let read = Body::read(&run.body).and_then(|body| Workload::read(body.job));
     let env = ctx.env();
     let forge = env.role(forge_trait::NAME).ok().map(String::as_str);
-    let asked = read.and_then(|read| steps::steps(named(&row), &read, run.account, &offer, forge));
-    let asked = match asked {
+    let is_held_to_less = reads != Reads::Everything;
+    let asked =
+        read.and_then(|read| steps::steps(named(&row), &read, run.account, &offer, forge, reads));
+    let (steps, reads) = match asked {
         Ok(asked) => asked,
         Err(why) => return said.refused(ctx, why).await,
     };
-    let ask = ProcessAsk::Steps(asked);
+    let ask = ProcessAsk::StepsThatRead { steps, reads };
+    let knows_reads = takes(ctx, &ask).await?;
     if !said.heard(ctx)? {
         return Ok(());
     }
+    if !knows_reads && is_held_to_less {
+        let note = Note {
+            line: format!("{}: {READS_ALL}", compute::named(said.id, &run)),
+            ..Note::default()
+        };
+        said.sent(ctx, &Told::Note(note)).await?;
+    }
+    let ask = match ask {
+        ProcessAsk::StepsThatRead { steps, .. } if !knows_reads => ProcessAsk::Steps(steps),
+        ask => ask,
+    };
     let started: Started = match process(ctx, &ask).await {
         Ok(started) => started,
         Err(error) => return said.refused(ctx, error.message).await,
     };
     waited(ctx, said, started.id, &run).await
+}
+
+const READS_ALL: &str = "this computer's core is from before a command was held to what it may read of the network, so what runs here can read all of it";
+
+/// What the run's command may read as it starts, none once the run is over.
+async fn may_read(ctx: &Ctx, row: &Call) -> Result<Option<Reads>, Error> {
+    match answered(ctx, row.assigned, &Query::RunReads { id: row.id }).await? {
+        Reply::RunReads(reads) => Ok(reads),
+        other => Err(unexpected_reply(&ctx.env().program, "RunReads", &other)),
+    }
 }
 
 async fn stopped(ctx: &Ctx, command: u64) -> Result<(), Error> {

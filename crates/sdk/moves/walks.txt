@@ -32,6 +32,7 @@ chat: a copy of a linked file for each message
 chat: seats under the id of another network let go
 chat: people who sit in each room
 compute: the block from which no offer is needed
+compute: what the runs of a network that ran before read
 compute: offers and runs
 compute: cancelled runs that waited for their node
 compute: checks run in words nobody hears ended

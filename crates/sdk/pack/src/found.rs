@@ -251,13 +251,11 @@ pub fn granted(
 
 // What a new network lets no program ask for beside what the program needs: a vote of its people adds
 // one where they want it. What a computer's owner alone gives is among them, since it reaches only what
-// they place themselves and a founding places its programs by the vote.
+// they place themselves and a founding places its programs by the vote. The shell is not: whoever asks for
+// one asks the owner of each computer by its name, and gets it on that one alone.
 fn waits_for_a_vote(power: &Capability) -> bool {
-    let acts_as_its_user = matches!(
-        power,
-        Capability::Shell | Capability::Screen | Capability::Input
-    );
-    acts_as_its_user || power.is_its_owners_alone()
+    let shows_or_acts_on_a_screen = matches!(power, Capability::Screen | Capability::Input);
+    shows_or_acts_on_a_screen || power.is_its_owners_alone()
 }
 
 fn grant(

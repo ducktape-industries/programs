@@ -8,8 +8,7 @@ use std::process::Command;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::{FORGE, offer, read};
-use crate::steps;
+use super::{FORGE, read, steps_of};
 
 pub(super) const BUILD: &str =
     r#""$CARGO" build --offline --workspace --message-format=json > "$OUT/built""#;
@@ -117,7 +116,7 @@ impl Machine {
         let path = std::env::var("PATH").unwrap();
         let path = format!("{}:{path}", self.programs().display());
         let read = read(body).unwrap();
-        let run = steps::steps("1-1".into(), &read, 7, &offer(), Some(FORGE)).unwrap();
+        let run = steps_of(&read, Some(FORGE)).unwrap();
         for step in &run.steps {
             let env = step.env.iter().map(|(name, value)| {
                 let value = match value.starts_with("duck://") {

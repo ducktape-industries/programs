@@ -67,6 +67,15 @@ fn whatever_code_can_do_on_a_computer_is_on_the_list() {
 }
 
 #[test]
+fn whatever_code_can_ask_its_computer_is_on_the_list() {
+    let asks = abi::asks::ASKS.iter().map(|line| match line.variant {
+        Some((_, variant)) => format!("{}.{variant}", line.ask),
+        None => line.ask.to_owned(),
+    });
+    holds(Of::Ask, asks);
+}
+
+#[test]
 fn a_road_stands_on_the_list_once() {
     let every = [
         Of::Page,
@@ -74,6 +83,7 @@ fn a_road_stands_on_the_list_once() {
         Of::Identity,
         Of::Chain,
         Of::Computer,
+        Of::Ask,
         Of::Around,
     ];
     for of in every {

@@ -210,19 +210,22 @@ pub struct What {
     pub command: Vec<String>,
     pub inputs: Vec<String>,
     pub env: Vec<String>,
+    /// What its command reads of the network, where the run says so itself.
+    pub reads: Option<compute_contract::reads::Stated>,
     pub kept: Option<String>,
     pub unread: Option<String>,
 }
 
 pub fn what_of(run: compute_contract::Run) -> What {
     let kept = Some(run.keep);
-    match compute_contract::Job::read(&run.body) {
-        Ok(job) => What {
+    match compute_contract::Body::read(&run.body) {
+        Ok(compute_contract::Body { job, reads }) => What {
             label: job.label,
             toolchain: job.toolchain,
             command: job.command,
             inputs: job.inputs.into_iter().map(|input| input.path).collect(),
             env: job.env.into_keys().collect(),
+            reads: reads.map(Into::into),
             kept,
             unread: None,
         },

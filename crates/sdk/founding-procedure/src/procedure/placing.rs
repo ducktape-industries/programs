@@ -6,14 +6,14 @@
 use halo_contract::{self as halo, Callers, Capability};
 
 use super::call::{self, Batch};
-use super::folder::WORKSPACE;
+use super::folder::{self, WORKSPACE};
 use super::network::{self, HALO, Vote};
 use super::{EGRESS, METRICS, MODEL, older};
 use crate::port::{Port, Refused};
 
 pub const FROM_THE_START: [(&str, &[Capability]); 4] = [
     (MODEL, &[Capability::Http, Capability::Secrets]),
-    (WORKSPACE, &[Capability::Workdir, Capability::Shell]),
+    (WORKSPACE, &[Capability::Workdir, Capability::Confined]),
     (EGRESS, &[Capability::Http]),
     (METRICS, &[Capability::Counts]),
 ];
@@ -45,12 +45,12 @@ impl Placing {
         votes.collect()
     }
 
-    fn place(&mut self, node: &[u8], program: &'static str) {
+    fn place(&mut self, node: &[u8], program: &'static str, does: Vec<Capability>) {
         let for_the_network = FOR_THE_NETWORK.contains(&program);
         self.by_the_founder.push(halo::Op::Place {
             node: node.to_vec(),
             program: program.to_owned(),
-            does: powers(program).to_vec(),
+            does,
             callers: match for_the_network {
                 true => Callers::Everyone,
                 false => Callers::Named(Vec::new()),
@@ -67,10 +67,24 @@ impl Placing {
     }
 }
 
-pub fn powers(program: &str) -> &'static [Capability] {
+/// The powers named for `program`, as the node's computer knows them.
+pub async fn powers(
+    port: &impl Port,
+    node: &[u8],
+    program: &str,
+) -> Result<Vec<Capability>, Refused> {
     let mut named = FROM_THE_START.into_iter();
     let named = named.find(|(app, _)| *app == program);
-    named.map(|(_, powers)| powers).unwrap_or_default()
+    let mut powers = named.map_or_else(Vec::new, |(_, powers)| powers.to_vec());
+    let confined = powers
+        .iter_mut()
+        .find(|power| **power == Capability::Confined);
+    if let Some(confined) = confined
+        && let Some(by) = folder::runs_by(port, node).await?
+    {
+        *confined = by;
+    }
+    Ok(powers)
 }
 
 pub async fn placing(
@@ -91,7 +105,7 @@ pub async fn placing(
     for program in missing {
         match started_before {
             true => placing.kept_off.push(program),
-            false => placing.place(node, program),
+            false => placing.place(node, program, powers(port, node, program).await?),
         }
     }
     Ok(placing)

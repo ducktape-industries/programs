@@ -1,4 +1,5 @@
 //! One run: what it uses or used, what of its computer it could, who asked for it and what it is.
+use compute_contract::reads::Stated;
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -92,6 +93,14 @@ fn asked(
     facts.push(super::fact(say!(command), command, ladder, theme));
     facts.push(mono(say!(inputs), &what.inputs));
     facts.push(mono(say!(environment), &what.env));
+    facts.extend(what.reads.as_ref().map(|reads| {
+        let reads = match reads {
+            Stated::Nothing => say!(none).to_owned(),
+            Stated::These(programs) => listed(programs, say!(none)),
+            Stated::Everything => say!(everything).to_owned(),
+        };
+        fact(say!(reads_of_the_network), reads)
+    }));
     facts
 }
 

@@ -11,6 +11,7 @@ use ::identity;
 use crate::*;
 
 mod by_trait;
+mod given;
 mod guards;
 mod owners;
 mod reach;

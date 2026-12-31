@@ -57,7 +57,7 @@ powers = ["process", "submit", "upload"]
 targets = ["blobs"]
 
 ["ducktape-industries/workspace"]
-powers = ["shell", "submit", "upload", "workdir"]
+powers = ["confined", "shell", "submit", "upload", "workdir"]
 targets = ["blobs"]
 
 [crosspond]
