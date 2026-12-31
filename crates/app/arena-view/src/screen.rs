@@ -382,25 +382,42 @@ impl Pulse {
                         .child(design::quiet(say!(twin_two_parallel_shots), t))
                         .child(design::quiet(say!(warp_double_dash_clear_nearby), t))
                         .child(say!(lose_powers_on_death_or)),
-                )
-                .child(design::announced(title));
-            let choices = div().flex().flex_wrap().justify_center().gap(space::SM);
-            let mut choices = choices.children(to_account);
+                );
+            let mut court = div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(space::SM)
+                .min_h(text::BODY.line_h() + space::SM + ladder.control)
+                .child(design::announced(title))
+                .children(to_account);
             if let Some(label) = action {
                 let go = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| v.participate(w, cx));
-                choices = choices.child(design::button("play", label, ladder, t, go));
+                court = court.child(design::button("play", label, ladder, t, go).wraps());
             }
+            let scroll = div()
+                .id("lobby")
+                .w_full()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .overflow_y_scroll()
+                .child(div().flex_1())
+                .child(lobby.child(court))
+                .child(div().flex_1());
             let practice = design::button("practice", say!(play_solo), ladder, t, solo);
             stage = stage.bg(t.surface).child(
                 div()
-                    .id("lobby")
+                    .id("lobby-panel")
                     .size_full()
                     .flex()
                     .flex_col()
-                    .overflow_y_scroll()
-                    .child(div().flex_1())
-                    .child(lobby.child(choices.child(practice)))
-                    .child(div().flex_1()),
+                    .items_center()
+                    .gap(space::LG)
+                    .pb(space::LG)
+                    .child(scroll)
+                    .child(practice.wraps()),
             );
         }
         body = body.child(stage).children(self.told(cx));

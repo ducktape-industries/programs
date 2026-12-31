@@ -153,6 +153,67 @@ fn a_new_stay_forgets_controls_sent_before_it_and_takes_the_key_again() {
     assert_eq!(cx.host().requests::<SessionSendInput>().len(), 2);
 }
 
+fn assert_solo_at_foot(cx: &TestAppContext) {
+    let [scroll, solo] = cx.node("lobby-panel").children() else {
+        panic!("the lobby scrolls above Play solo");
+    };
+    assert!(std::ptr::eq(scroll, cx.node("lobby")));
+    assert!(std::ptr::eq(solo, cx.node("practice")));
+    let panel = cx.style("lobby-panel");
+    let mut column = div().flex().flex_col().items_center();
+    assert_eq!(panel.flex_direction, column.style().flex_direction);
+    assert_eq!(panel.align_items, column.style().align_items);
+    let mut above = div().id("above").flex_1().overflow_y_scroll();
+    assert_eq!(cx.style("lobby").flex_grow, above.style().flex_grow);
+    assert_eq!(cx.style("lobby").overflow.y, above.style().overflow.y);
+}
+
+fn checking_court(phone: bool, language: &str) -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    let _ = cx.host().stand::<Arena>();
+    cx.host().never::<Query<Arena>>();
+    cx.simulate_locale(&[language]);
+    cx.open::<Pulse>();
+    cx.simulate_touch(phone);
+    let (width, height) = if phone { (390., 844.) } else { (1200., 800.) };
+    cx.simulate_resize(width, height);
+    sit(&mut cx, 23, "near");
+    assert!(cx.find("spinner").is_some());
+    assert!(cx.find("play").is_none());
+    assert_solo_at_foot(&cx);
+    cx
+}
+
+#[test]
+fn the_court_answer_does_not_move_play_solo() {
+    for phone in [true, false] {
+        for language in ["en", "ko"] {
+            for court in [Court::Closed, Court::Ready] {
+                let mut cx = checking_court(phone, language);
+                answers(&mut cx, court, None);
+                cx.host().answer_held::<Query<Arena>>();
+                cx.run_until_parked();
+                assert!(cx.find("play").is_some());
+                assert_solo_at_foot(&cx);
+            }
+        }
+    }
+}
+
+#[test]
+fn practice_starts_before_the_court_answers_and_stays_local() {
+    let mut cx = checking_court(true, "en");
+    cx.simulate_click("Play solo");
+    cx.run_until_parked();
+    assert!(cx.find("leave").is_some());
+    answers(&mut cx, Court::Closed, None);
+    cx.host().answer_held::<Query<Arena>>();
+    cx.run_until_parked();
+    assert!(cx.find("leave").is_some());
+    assert!(cx.host().requests::<Submit<Arena>>().is_empty());
+    assert!(cx.host().requests::<SessionWatch>().is_empty());
+}
+
 #[test]
 fn practice_runs_in_the_view_with_no_court_and_no_seat() {
     let mut cx = TestAppContext::new();
@@ -318,6 +379,7 @@ fn a_failed_court_says_why_and_try_again_opens_it_once_more() {
         let shown = cx.texts();
         let says = |line: &str| shown.iter().any(|text| text == line);
         assert!(says("The court could not open"));
+        assert_solo_at_foot(&cx);
         assert!(says("This network no longer holds the game's code"));
         assert!(!says("Waiting for a computer to host the court"));
         cx.simulate_click("Try again");
@@ -419,6 +481,7 @@ fn the_page_says_offline_only_once_it_is_told_so() {
     cx.host().stream::<HostSession>().send(Session::default());
     cx.run_until_parked();
     assert!(says(&cx, "Offline"), "{:?}", cx.texts());
+    assert_solo_at_foot(&cx);
 }
 
 #[test]
@@ -604,7 +667,7 @@ fn a_pilot_without_an_account_is_told_why_and_led_to_one_where_one_can_be() {
         cx.run_until_parked();
         assert!(says(&cx, said), "{:?}", cx.texts());
         assert_eq!(cx.find("arena-account").is_some(), leads, "{said}");
-        assert!(cx.find("practice").is_some(), "{said}");
+        assert_solo_at_foot(&cx);
         assert!(cx.find("play").is_none(), "{said}");
     }
 }
