@@ -110,6 +110,9 @@ fn an_agent_of_a_linked_network_is_told_as_one() {
         };
         let said = owned::words(cx.node(line));
         assert!(said.contains("Agent"), "touch {touch}: {said}");
+        assert!(!said.contains("device"));
+        assert!(cx.find("members-manager").is_none());
+        assert!(cx.find("members-standing").is_none());
     }
 }
 

@@ -20,7 +20,9 @@ while the next one chosen is: each is a `cx.until_read`. A page has what it open
 its account, agents and policies are read or refused; what the account signed lately comes after. Where no page stood,
 and on a phone, an account opens at once with the name and the picture its row or a name
 already told, and the rest as it is read. Who it is stands in one place on the page from that
-first drawing on, so the face does not fly there anew once the rest is read. An account that is
+first drawing on, so the face does not fly there anew once the rest is read. On a phone an
+agent's standing comes first beside its picture. The manager link and device count can wrap
+below it without moving it, whichever arrives first. An account that is
 coming, was refused or is nobody's is drawn as each of those (`Stand` in `member.rs`), and
 "Choose a member" stands only where nobody is chosen and somebody is listed. No count is said
 before it is read, and the title of a page whose name is still read is a bar

@@ -1,5 +1,6 @@
 //! What a page says from the press that opens it until it is read, and what stands there meanwhile.
 use super::*;
+use view::testing::laid::{Place, laid_within};
 
 const TREES: [bool; 2] = [false, true];
 
@@ -70,6 +71,80 @@ fn the_face_on_a_phone_stands_in_one_place_from_its_first_drawing_on() {
     answers(&mut cx);
     assert!(cx.has_text("scout's bio"), "{:?}", cx.texts());
     assert_eq!(way_to(cx.root(), "member-9-face"), Some(first));
+}
+
+const MANAGER: &str = "dana-finance-and-billing-operations-for-the-northern-region";
+
+fn profile_answers(cx: &TestAppContext, whole: bool, named: bool) {
+    let mut accounts = everyone();
+    let manager = accounts.iter_mut().find(|row| row.number == 7).unwrap();
+    manager.card.name = MANAGER.into();
+    let known = knows(accounts);
+    cx.host().handle_or_hold::<Query<Identity>>(move |query| {
+        let held = (!whole && is_whole_account(&query)) || (!named && asks_who(&query, 7));
+        (!held).then(|| known(query))
+    });
+}
+
+fn standing(cx: &TestAppContext, width: f32, word: &str) -> Place {
+    let page = laid_within(cx.node("members-detail"), cx.styles(), (width, 844.));
+    let badge = page.place("members-standing").unwrap();
+    let line = page.place("members-account-line").unwrap();
+    assert_eq!(owned::words(cx.node("members-standing")), word);
+    assert!(badge.bottom <= line.top, "{badge:?} over {line:?}");
+    for name in page.said().iter().filter(|text| text.says == MANAGER) {
+        assert!(name.drawn.right <= line.right, "{name:?} in {line:?}");
+    }
+    badge
+}
+
+#[test]
+fn the_standing_on_a_phone_stays_put_as_the_manager_and_devices_arrive_in_either_order() {
+    let profiles = [
+        ("9", "Active", "1 device", 390., None),
+        ("10", "Suspended", "0 devices", 320., Some(24.)),
+    ];
+    for (route, word, devices, width, rem) in profiles {
+        for manager_first in [false, true] {
+            let mut cx = TestAppContext::new();
+            respond(&mut cx);
+            cx.host().handle::<ProgramDescribe>(|_| Ok(None));
+            profile_answers(&cx, false, false);
+            cx.open::<Members>();
+            phone::on_a_phone(&mut cx);
+            cx.simulate_resize(width, 844.);
+            if let Some(rem) = rem {
+                cx.simulate_rem_size(rem);
+            }
+            cx.host().stream::<HostSession>().send(Session {
+                account: Some(7),
+                chain_id: "testnet#0a1b2c3d".into(),
+                ..Session::default()
+            });
+            cx.run_until_parked();
+            goes(&mut cx, route);
+            let first = standing(&cx, width, word);
+            assert!(cx.is_reading("Reading the account"));
+            let line = "members-account-line";
+            assert!(!owned::words(cx.node(line)).contains("device"));
+            for (whole, named) in [(!manager_first, manager_first), (true, true)] {
+                profile_answers(&cx, whole, named);
+                cx.host().answer_held::<Query<Identity>>();
+                cx.run_until_parked();
+                assert_eq!(standing(&cx, width, word), first);
+                let words = owned::words(cx.node(line));
+                assert_eq!(words.contains(MANAGER), named);
+                assert_eq!(words.contains(devices), whole);
+                assert_eq!(style(&cx, line).opacity, (!named).then_some(0.));
+            }
+            cx.simulate_click("members-manager");
+            cx.run_until_parked();
+            assert_eq!(owned::words(cx.node("members-member-heading")), MANAGER);
+            cx.simulate_back();
+            cx.run_until_parked();
+            assert_eq!(standing(&cx, width, word), first);
+        }
+    }
 }
 
 fn way_to(node: &view::wire::Node, name: &str) -> Option<Vec<String>> {

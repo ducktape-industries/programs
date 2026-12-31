@@ -160,6 +160,11 @@ fn head(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
+    let standing = standing_badge("members-standing", face, ladder, theme);
+    let mut badges = crate::trust::badges(view, face, ladder, theme);
+    if let Some(seat) = whole.and_then(|row| row.seat) {
+        badges.push(seat_badge(seat, ladder, theme));
+    }
     design::wraps(div(), ladder)
         .flex()
         .gap(space::LG)
@@ -174,8 +179,11 @@ fn head(
                 .flex()
                 .flex_col()
                 .gap(space::XXS)
+                .children(standing.map(|badge| div().flex().child(badge)))
                 .child(account_line(view, (face, whole), cx, ladder, theme))
-                .child(badges(view, (face, whole), ladder, theme)),
+                .when(!badges.is_empty(), |column| {
+                    column.child(div().flex().flex_wrap().gap(space::XS).children(badges))
+                }),
         )
 }
 
@@ -211,23 +219,6 @@ fn account_line(
         }
         None => line.child(format!("{what}{devices}")),
     }
-}
-
-fn badges(
-    view: &Members,
-    (face, whole): (&Known, Option<&Row>),
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Div {
-    let standing = standing_badge("members-standing", face, ladder, theme);
-    let seat = whole.and_then(|row| row.seat);
-    div()
-        .flex()
-        .flex_wrap()
-        .gap(space::XS)
-        .children(standing)
-        .children(crate::trust::badges(view, face, ladder, theme))
-        .children(seat.map(|seat| seat_badge(seat, ladder, theme)))
 }
 
 fn bio(row: &Row, ladder: &Ladder) -> Option<Stateful<Div>> {
@@ -480,12 +471,13 @@ fn inline_link(
     div()
         .relative()
         .flex_none()
-        .h(line)
+        .max_w_full()
+        .min_h(line)
         .font_family(design::fonts::FAMILY_MONO)
         .text_type(ladder.body)
         .text_color(theme.foreground)
         .text_decoration_1()
-        .whitespace_nowrap()
+        .whitespace_normal()
         .child(label)
         .child(
             design::hit(id, Rems(0.), line, px(0.), ladder)
