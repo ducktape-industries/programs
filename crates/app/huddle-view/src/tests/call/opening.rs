@@ -312,17 +312,25 @@ fn everyone_keeps_their_place_as_they_are_heard_and_as_the_network_drops() {
 }
 
 #[test]
-fn your_thumbnail_stands_on_black_only_once_your_picture_is_drawn() {
-    for touch in [false, true] {
-        let (mut line, ..) = in_adas_call(touch);
+fn your_thumbnail_is_told_from_the_picture_under_it_before_and_after_yours_is_drawn() {
+    for is_phone in [false, true] {
+        let (mut line, ..) = in_adas_call(is_phone);
+        let _placement = (!is_phone).then(|| {
+            sized(&mut line, (320., 200.));
+            floats(&mut line)
+        });
         let is_black = |line: &Line| {
             let black = view::StyleRefinement::default().bg(crate::look::black());
             line.cx.style("huddle-tile-you").background == black.background
         };
+        let edge = |line: &Line| line.cx.style("huddle-tile-you").border_color;
         assert!(!is_black(&line), "nothing is drawn yet");
+        let grey_on_the_grey_of_hers = Some(view::Theme::light().border_strong);
+        assert_eq!(edge(&line), grey_on_the_grey_of_hers);
         let (camera, ..) = super::super::camera_piece(&line.cx).expect("your camera");
         line.tell(&camera, super::super::live("Front Camera"));
         assert!(is_black(&line));
+        assert_ne!(edge(&line), grey_on_the_grey_of_hers, "over a picture");
     }
 }
 

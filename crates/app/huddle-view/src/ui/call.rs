@@ -58,16 +58,19 @@ pub(super) fn ringing(view: &Huddle) -> Option<Stateful<Div>> {
 
 /// Your thumbnail over what fills the stage: your tile a `share` of the
 /// window wide, top right.
-pub(super) fn thumbnail(view: &Huddle, you: Stateful<Div>, share: f32) -> Stateful<Div> {
+pub(super) fn thumbnail(
+    view: &Huddle,
+    you: Stateful<Div>,
+    share: f32,
+    theme: &Theme,
+) -> Stateful<Div> {
     let aside = sharing::sets_you_aside(view);
     you.absolute()
         .top(design::space::SM)
         .right(design::space::SM)
         .w(relative(if aside { 0. } else { share }))
         .aspect_ratio(16. / 9.)
-        .when(!aside, |you| {
-            (you.occlude().border_1()).border_color(hsla(0., 0., 1., 0.25))
-        })
+        .when(!aside, |you| look::thumbnail(view, you, theme))
 }
 
 /// Invite in the room's bar: the people to ring, in a menu over it.

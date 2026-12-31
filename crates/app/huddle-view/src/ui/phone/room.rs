@@ -297,13 +297,13 @@ fn stage(
     if let Some(shared) = sharing::shown(view, true, cx) {
         return stage
             .child(shared.flex_1().min_h(least.unwrap_or_default()))
-            .child(thumbnail(view, tile(view, false, cx, ladder, theme)))
+            .child(thumbnail(view, tile(view, false, cx, ladder, theme), theme))
             .child(over_the_foot(lines));
     }
     if sharing::yours_shown(view) {
         return stage
             .child(sharing::yours(view, true, cx))
-            .child(thumbnail(view, tile(view, false, cx, ladder, theme)))
+            .child(thumbnail(view, tile(view, false, cx, ladder, theme), theme))
             .child(over_the_foot(lines));
     }
     let Some(main) = others.first().copied() else {
@@ -320,7 +320,7 @@ fn stage(
                 .min_h(least.unwrap_or_default())
                 .child(people::chip(view, main, ladder)),
         )
-        .child(thumbnail(view, tile(view, false, cx, ladder, theme)))
+        .child(thumbnail(view, tile(view, false, cx, ladder, theme), theme))
         .children((others.len() > 1).then(|| {
             let open = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| {
                 view.open_menu(Which::Here, people::MORE, cx)
@@ -334,16 +334,14 @@ fn stage(
 }
 
 /// Your tile over whoever fills the stage: a third of the window wide.
-fn thumbnail(view: &Huddle, you: Stateful<Div>) -> Stateful<Div> {
+fn thumbnail(view: &Huddle, you: Stateful<Div>, theme: &Theme) -> Stateful<Div> {
     let aside = sharing::sets_you_aside(view);
     you.absolute()
         .top(design::space::LG)
         .right(design::space::LG)
         .w(relative(if aside { 0. } else { 1. / 3. }))
         .aspect_ratio(9. / 16.)
-        .when(!aside, |you| {
-            (you.occlude().border_1()).border_color(hsla(0., 0., 1., 0.25))
-        })
+        .when(!aside, |you| look::thumbnail(view, you, theme))
 }
 
 fn glass_line(id: &'static str, ladder: &Ladder) -> Stateful<Div> {

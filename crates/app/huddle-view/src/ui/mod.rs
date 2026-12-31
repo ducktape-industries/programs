@@ -1216,6 +1216,7 @@ fn stage(view: &Huddle, compact: bool, cx: &mut Context<Huddle>, theme: &Theme) 
                 view,
                 tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
                 1. / 3.,
+                theme,
             )),
             (None, _) if sharing::yours_shown(view) => stage
                 .child(sharing::yours(view, false, cx))
@@ -1223,6 +1224,7 @@ fn stage(view: &Huddle, compact: bool, cx: &mut Context<Huddle>, theme: &Theme) 
                     view,
                     tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
                     1. / 3.,
+                    theme,
                 )),
             (None, None) => stage.child(tile(view, Shown::Alone, COMPACT_FACE, cx, theme)),
             (None, Some(main)) => stage
@@ -1231,6 +1233,7 @@ fn stage(view: &Huddle, compact: bool, cx: &mut Context<Huddle>, theme: &Theme) 
                     view,
                     tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
                     1. / 3.,
+                    theme,
                 ))
                 .children((others.len() > 1).then(|| {
                     more(view, others.len() - 1, cx)
@@ -1254,6 +1257,7 @@ fn stage(view: &Huddle, compact: bool, cx: &mut Context<Huddle>, theme: &Theme) 
                 view,
                 tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
                 1. / 5.,
+                theme,
             ))
             .children(said);
     }
@@ -1264,6 +1268,7 @@ fn stage(view: &Huddle, compact: bool, cx: &mut Context<Huddle>, theme: &Theme) 
                 view,
                 tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
                 1. / 5.,
+                theme,
             ))
             .children(said);
     }

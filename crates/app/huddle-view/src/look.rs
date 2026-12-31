@@ -84,12 +84,25 @@ pub(crate) fn black() -> Hsla {
     hsla(0., 0., 0., 1.)
 }
 
+fn is_picture_seen(view: &Huddle) -> bool {
+    view.camera_placed() && !view.camera_opening()
+}
+
 pub(crate) fn picture_ground(view: &Huddle, theme: &Theme) -> Hsla {
-    let is_seen = view.camera_placed() && !view.camera_opening();
-    match is_seen {
+    match is_picture_seen(view) {
         true => black(),
         false => theme.surface_raised,
     }
+}
+
+/// Your thumbnail lies over another person's picture. With no picture in either, both are one grey,
+/// and only its edge tells them apart.
+pub(crate) fn thumbnail(view: &Huddle, you: Stateful<Div>, theme: &Theme) -> Stateful<Div> {
+    let edge = match is_picture_seen(view) {
+        true => white().opacity(0.25),
+        false => theme.border_strong,
+    };
+    you.occlude().border_1().border_color(edge)
 }
 
 /// The muted mark on the glass: the dark theme's danger, legible on black
