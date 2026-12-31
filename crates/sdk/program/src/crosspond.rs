@@ -123,6 +123,7 @@ impl Env {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+    use crate::awaiting::{Awaiting, Ctx, Step, start};
     use crate::{MockHost, Need, QueryCtx, access, execute};
 
     mod before {
@@ -226,6 +227,24 @@ mod tests {
         }
     }
 
+    impl Awaiting for Door {
+        async fn execute(ctx: Ctx, op: u64) -> Result<(), Error> {
+            ctx.put("op", &op);
+            Ok(())
+        }
+    }
+
+    fn at_once(ctx: ExecCtx, payload: &[u8]) -> Result<(), Error> {
+        execute::<Door>(&ctx, payload)
+    }
+
+    fn awaiting(ctx: ExecCtx, payload: &[u8]) -> Result<(), Error> {
+        match start::<Door>(ctx, payload) {
+            Step::Done(done) => done,
+            Step::Parked(_) => panic!("the door waits for nothing"),
+        }
+    }
+
     const FOREIGN_SENDER: AccountNumber = abi::FOREIGN | 4;
 
     fn env(origin: &str, sender: AccountNumber) -> Env {
@@ -264,25 +283,27 @@ mod tests {
 
     #[test]
     fn only_crosspond_running_a_foreign_account_reaches_the_entry() {
-        let bytes = abi::encode(&7u64);
-        let host = MockHost::default();
-        let delivered = env("crosspond", FOREIGN_SENDER);
-        execute::<Door>(&host.exec(delivered.clone()), &bytes).unwrap();
-        let entry: Option<(AccountNumber, Vec<u8>)> =
-            host.query(delivered.clone()).record("entry").unwrap();
-        assert_eq!(entry, Some((FOREIGN_SENDER, bytes.clone())));
-        let op: Option<u64> = host.query(delivered).record("op").unwrap();
-        assert_eq!(op, None);
-
-        for (origin, sender) in [("crosspond", 4), ("chat", FOREIGN_SENDER)] {
+        for run in [at_once, awaiting] {
+            let bytes = abi::encode(&7u64);
             let host = MockHost::default();
-            let local = env(origin, sender);
-            execute::<Door>(&host.exec(local.clone()), &bytes).unwrap();
-            let op: Option<u64> = host.query(local.clone()).record("op").unwrap();
-            assert_eq!(op, Some(7), "{origin} for {sender}");
+            let delivered = env("crosspond", FOREIGN_SENDER);
+            run(host.exec(delivered.clone()), &bytes).unwrap();
             let entry: Option<(AccountNumber, Vec<u8>)> =
-                host.query(local).record("entry").unwrap();
-            assert_eq!(entry, None);
+                host.query(delivered.clone()).record("entry").unwrap();
+            assert_eq!(entry, Some((FOREIGN_SENDER, bytes.clone())));
+            let op: Option<u64> = host.query(delivered).record("op").unwrap();
+            assert_eq!(op, None);
+
+            for (origin, sender) in [("crosspond", 4), ("chat", FOREIGN_SENDER)] {
+                let host = MockHost::default();
+                let local = env(origin, sender);
+                run(host.exec(local.clone()), &bytes).unwrap();
+                let op: Option<u64> = host.query(local.clone()).record("op").unwrap();
+                assert_eq!(op, Some(7), "{origin} for {sender}");
+                let entry: Option<(AccountNumber, Vec<u8>)> =
+                    host.query(local).record("entry").unwrap();
+                assert_eq!(entry, None);
+            }
         }
     }
 

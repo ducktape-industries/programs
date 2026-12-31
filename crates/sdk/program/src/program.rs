@@ -263,14 +263,26 @@ pub fn slug(id: &str) -> String {
     id.replace('/', "-")
 }
 
-pub fn execute<M: Program>(ctx: &ExecCtx, payload: &[u8]) -> Result<(), Error> {
+/// What a frame may hold besides an op of the program: the answer to a message it sent, or what another
+/// network sent to a protocol role it fills. None is an op, which `execute` and `awaiting::start` each
+/// run their own way.
+pub(crate) fn replied_or_delivered<M: Program>(
+    ctx: &ExecCtx,
+    payload: &[u8],
+) -> Option<Result<(), Error>> {
     let env = ctx.env();
     if let Cause::Reply { id, outcome } = &env.cause {
-        return M::reply(ctx, id, outcome);
+        return Some(M::reply(ctx, id, outcome));
     }
-    if let (Some(entry), Some(from)) = (M::CROSSPOND, env.delivery()) {
-        return (entry.run)(ctx, from, payload);
+    let (entry, from) = M::CROSSPOND.zip(env.delivery())?;
+    Some((entry.run)(ctx, from, payload))
+}
+
+pub fn execute<M: Program>(ctx: &ExecCtx, payload: &[u8]) -> Result<(), Error> {
+    if let Some(done) = replied_or_delivered::<M>(ctx, payload) {
+        return done;
     }
+    let env = ctx.env();
     if let Some(called) = Called::read(payload) {
         return crate::awaiting::at_once::<M>(ctx, &called);
     }

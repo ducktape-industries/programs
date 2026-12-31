@@ -18,8 +18,9 @@ use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::ctx::Frame;
 use crate::implements::Called;
+use crate::program::replied_or_delivered;
 use crate::{
-    AccountNumber, Cause, Env, Error, ExecCtx, Program, ProgramId, Ticket, features, wrong_state,
+    AccountNumber, Env, Error, ExecCtx, Program, ProgramId, Ticket, features, wrong_state,
 };
 
 pub type Answer = Result<Vec<u8>, Error>;
@@ -245,10 +246,10 @@ enum Asked<O> {
 }
 
 pub fn start<A: Awaiting>(exec: ExecCtx, payload: &[u8]) -> Step {
-    let env = exec.env();
-    if let Cause::Reply { id, outcome } = &env.cause {
-        return Step::Done(A::reply(&exec, id, outcome));
+    if let Some(done) = replied_or_delivered::<A>(&exec, payload) {
+        return Step::Done(done);
     }
+    let env = exec.env();
     let asked = match Called::read(payload) {
         Some(called) => Asked::ByTrait(called),
         None => match features::op::<A>(&env.program, payload) {
