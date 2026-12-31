@@ -56,15 +56,15 @@ impl Detailed {
         &mut self,
         agent: Option<u64>,
         reader: Option<u64>,
+        listed: bool,
         cx: &mut Context<Self>,
     ) {
         let asked = agent.map(|agent| (agent, reader));
         if self.followed == asked {
             return;
         }
-        let was = self.followed.map(|(agent, _)| agent);
         self.followed = asked;
-        if was != agent && !self.data.is_idle() {
+        if !self.data.is_idle() {
             self.data = Reread::default();
             cx.notify();
         }
@@ -82,19 +82,28 @@ impl Detailed {
                 ..Shown::default()
             },
         };
-        self.read(cx);
+        self.read_with(listed, cx);
     }
 
     pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
+        let listed = self
+            .data
+            .ready()
+            .is_some_and(|detail| detail.setup.is_some());
+        self.read_with(listed, cx);
+    }
+
+    fn read_with(&mut self, listed: bool, cx: &mut Context<Self>) {
         if self.followed.is_none() {
             return;
         }
-        cx.reread_then(
+        cx.reread(
             self,
             |detail| &mut detail.data,
-            |detail, reading| read::detail(reading.host(), detail.rooms.clone(), detail.shown),
+            |detail, reading| {
+                read::detail(reading.host(), detail.rooms.clone(), detail.shown, listed)
+            },
             Self::read,
-            |_, _| {},
         );
     }
 

@@ -1,64 +1,73 @@
-//! The Invites page, as both designs draw it: making an invite, with until when the one made works,
-//! its code to scan and its link to copy, the other invites nobody used, and the way to add a computer.
+//! The invitation card, and the reader’s outstanding invitations at the head of the roster.
 use identity_contract::UnusedInvite;
 use view::design::{Ladder, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Paged, Stateful};
+use view::{Div, FontWeight, Stateful};
 
 use super::lines::{day, head, row};
-use crate::invites::{COPY, DeviceInviting, InvitePart, Lasts, MadeInvite, Next};
-use crate::{Members, words};
+use crate::invites::{COPY, DeviceInviting, InvitePart, Lasts, MadeInvite, Next, Presentation};
+use crate::roster::Invitation;
+use crate::{Members, Page, words};
 
-pub(crate) fn pane(
+pub(crate) fn card(
     view: &Members,
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
-) -> AnyElement {
-    let is_on_no_account = view.me.is_none() & !view.chain.is_empty();
-    if is_on_no_account {
-        let why = say!(no_account_to_invite_with);
-        let why = said("invites/no-account", why, ladder, theme);
-        return inset(ladder).child(why).into_any_element();
+) -> Option<AnyElement> {
+    if *view.pages.top() != Page::Invites {
+        return None;
     }
-    let page = column("invites")
-        .gap_0()
-        .child(inset(ladder).child(device_invite(view, cx, theme, ladder)));
-    if view.me.is_none() {
-        return page.into_any_element();
-    }
-    let Some(unused) = unused_invites(view, cx, theme, ladder) else {
-        return page.into_any_element();
-    };
-    page.child(unused)
-        .child(add_computer(cx, theme, ladder))
-        .into_any_element()
+    let dismiss = cx.listener(|v: &mut Members, _: &(), _, cx| v.close(cx));
+    Some(
+        design::sheet("invites/card", label(view), ladder, theme)
+            .on_dismiss(dismiss)
+            .child(body(view, cx, ladder, theme))
+            .into_any_element(),
+    )
 }
 
-/// The way to Nodes, which makes the line of a computer with no app on it.
-fn add_computer(
+fn label(view: &Members) -> String {
+    match words::network(&view.chain) {
+        Some(network) => say!(invite_someone_to, network),
+        None => say!(invite_person_or_device).to_owned(),
+    }
+}
+
+pub(crate) fn body(
+    view: &Members,
     cx: &mut Context<Members>,
-    theme: &Theme,
     ladder: &Ladder,
-) -> impl IntoElement + use<> {
-    let opens = cx.listener(|view: &mut Members, _: &ClickEvent, _, cx| view.add_computer(cx));
-    let (title, about) = (say!(add_computer_for_agents), say!(copy_command_in_nodes));
-    let words = design::row_words(design::row_title(title, ladder, theme))
-        .child(design::row_caption(about, ladder, theme));
-    let row = row("invites/computer/add".to_owned(), ladder, theme)
-        .mt(space::LG)
-        .role(Role::Link)
-        .aria_label(title)
-        .aria_description(about)
-        .focusable()
-        .on_click(opens)
-        .child(words)
-        .child(design::chevron(ladder, theme));
-    design::pressed(row, ladder)
+    theme: &Theme,
+) -> impl IntoElement {
+    let title = design::heading("invites/title", label(view), 2, theme).text_type(ladder.title);
+    let heading = if cx.in_card() {
+        title.into_any_element()
+    } else {
+        let close = cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| v.close(cx));
+        let x = design::icon("x", ladder.icon_row);
+        let close = design::icon_button("invites/close", x, say!(close), ladder, theme, close);
+        design::section_bar(design::beside(title), close).into_any_element()
+    };
+    let body = match view.me.is_none() & !view.chain.is_empty() {
+        true => said(
+            "invites/no-account",
+            say!(no_account_to_invite_with),
+            ladder,
+            theme,
+        ),
+        false => device_invite(view, cx, theme, ladder),
+    };
+    column("invites")
+        .px(space::BLOCK)
+        .pb(space::BLOCK)
+        .text_color(theme.foreground)
+        .text_type(ladder.body)
+        .child(heading)
+        .child(body)
 }
 
-const DEVICE_INVITE_CODE: f32 = 336.;
-const DEVICE_INVITE_WORDS: view::Rems = design::rem(260.);
+const DEVICE_INVITE_CODE: f32 = 232.;
 
 fn side(most: f32, cx: &App) -> f32 {
     let margins = f32::from(space::BLOCK.to_pixels(cx.rem_size())) * 2.;
@@ -84,14 +93,17 @@ fn just_made<'a>(device: &'a DeviceInviting, cx: &App) -> Option<(&'a MadeInvite
     Some((made, stands))
 }
 
-/// Whether the code of the invite just made is on the page.
-fn shows_a_code(device: &DeviceInviting, cx: &App) -> bool {
-    just_made(device, cx).is_some_and(|(_, stands)| stands == Stands::Open)
+fn reading(device: &DeviceInviting, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
+    (!device.anyone_reads()).then(|| {
+        said(
+            "invites/device/reading",
+            say!(new_members_can_read),
+            ladder,
+            theme,
+        )
+    })
 }
 
-/// Whom an invite is for, how long the next one works, and the press that makes it. The press leads
-/// the page until an invite stands there to be sent. Each stands under the one before: the press's
-/// words change as it is pressed, and beside the choices that would move them.
 fn invite_maker(
     view: &Members,
     cx: &mut Context<Members>,
@@ -110,27 +122,20 @@ fn invite_maker(
         .flex()
         .flex_col()
         .gap(space::HAIR)
-        .child(title(
-            "invites/device/title",
-            say!(invite_person_or_device),
-            ladder,
-            theme,
-        ))
-        .child(said("invites/device/about", &about, ladder, theme));
-    let lasts = invites_last(view, cx, theme, ladder);
+        .child(
+            said("invites/device/about", &about, ladder, theme)
+                .text_type(ladder.body)
+                .text_color(theme.foreground),
+        )
+        .children(reading(&view.device, ladder, theme));
+    let lasts = invites_last(view, cx, theme, ladder).justify_between();
     let make = make_button(view, cx, theme, ladder);
-    let (lasts, make) = match ladder.touch {
-        true => (lasts.justify_between(), make.into_any_element()),
-        false => (lasts, div().flex().child(make).into_any_element()),
-    };
     div()
         .id("invites/device/make")
         .flex()
         .flex_col()
         .gap(space::LG)
         .py(space::MD)
-        .border_b_1()
-        .border_color(theme.border)
         .child(words)
         .child(lasts)
         .child(make)
@@ -144,10 +149,7 @@ fn make_button(
 ) -> impl IntoElement + use<> {
     let device = &view.device;
     let make = cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| v.make_device_invite(cx));
-    let (label, kind) = match shows_a_code(device, cx) {
-        true => (say!(make_another_invite), design::Kind::Quiet),
-        false => (say!(make_invite), design::Kind::Primary),
-    };
+    let label = say!(make_invite);
     let preparing = matches!(device.next, Next::Preparing { .. });
     let ready = matches!(device.next, Next::Ready { .. });
     let shown = match device.makes() {
@@ -155,7 +157,7 @@ fn make_button(
         false => label,
     };
     design::button("invites/device/button", shown, ladder, theme, make)
-        .kind(kind)
+        .kind(design::Kind::Primary)
         .turns([label, say!(making)])
         .busy(device.makes() || preparing)
         .enabled((ready && device.out.is_none() && !view.meeting.is_reading()) || device.makes())
@@ -193,8 +195,6 @@ fn invites_last(view: &Members, cx: &mut Context<Members>, theme: &Theme, ladder
         .child(choice)
 }
 
-/// Invites' device invite: whom one is for, for how long and the press that makes it, the one made with its copy and
-/// its withdraw, and what brings in somebody who is elsewhere where no server does yet.
 fn device_invite(
     view: &Members,
     cx: &mut Context<Members>,
@@ -203,6 +203,58 @@ fn device_invite(
 ) -> Stateful<Div> {
     let device = &view.device;
     let network = words::network(&view.chain);
+    let problem = device
+        .refused(InvitePart::Made)
+        .map(|said| refusal_line("device", said, theme).my(space::SM));
+    if let Some((made, stands)) = just_made(device, cx) {
+        let nearby = made.nearby.then(|| meeting_view::ui::nearby(network));
+        let content = match stands {
+            Stands::Used => used_invite(ladder, theme),
+            Stands::Late => late_invite(ladder, theme),
+            Stands::Open => made_invite(device, (made, nearby), cx, ladder, theme),
+        };
+        let again = cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| v.another_invite(cx));
+        let again = design::button(
+            "invites/device/another",
+            say!(invite_someone_else),
+            ladder,
+            theme,
+            again,
+        )
+        .kind(design::Kind::Quiet)
+        .enabled(device.out.is_none());
+        let other = match stands {
+            Stands::Open => {
+                let key = made.invite.key.clone();
+                let going = device.withdraws(&key);
+                let withdraw = cx.listener(move |v: &mut Members, _: &ClickEvent, _, cx| {
+                    v.withdraw_device_invite(key.clone(), cx)
+                });
+                withdraw_button("invites/device/withdraw", going, ladder, theme, withdraw)
+                    .flush()
+                    .enabled(device.out.is_none() | going)
+                    .into_any_element()
+            }
+            Stands::Late | Stands::Used => {
+                let done = cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| v.close(cx));
+                design::button("invites/device/done", say!(done), ladder, theme, done)
+                    .kind(design::Kind::Primary)
+                    .into_any_element()
+            }
+        };
+        let actions = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(space::XS)
+            .child(other)
+            .child(again);
+        return column("invites/device")
+            .child(content)
+            .children(problem)
+            .child(actions);
+    }
     let names = view.computers.mint(&view.chain, &[halo_role::link::MEET]);
     let elsewhere = meeting_view::ui::elsewhere(&view.meeting, (network, names), ladder, theme, cx)
         .map(|elsewhere| elsewhere.py(space::XL));
@@ -227,46 +279,11 @@ fn device_invite(
         }
         _ => None,
     };
-    let problem = (device.refused(InvitePart::Made))
-        .filter(|_| !unsupported)
-        .map(|said| refusal_line("device", said, theme).my(space::SM));
-    let made = just_made(device, cx).map(|(made, stands)| {
-        let is_said_above = view.meeting.names_no_server();
-        let nearby = (made.nearby & !is_said_above).then(|| meeting_view::ui::nearby(network));
-        match stands {
-            Stands::Used => used_invite(ladder, theme),
-            Stands::Late => late_invite(ladder, theme),
-            Stands::Open => made_invite(device, (made, nearby), cx, ladder, theme),
-        }
-    });
     column("invites/device")
-        .gap_0()
         .child(row)
         .children(problem)
         .children(failed)
-        .children(made)
         .children(elsewhere)
-}
-
-/// The other invites nobody used. Nothing stands under them before they are read, or they would push it down.
-fn unused_invites(
-    view: &Members,
-    cx: &mut Context<Members>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let device = &view.device;
-    let standing = device.standing.as_ref()?;
-    if let Some(refusal) = standing.failed() {
-        let said = design::sentence(refusal);
-        let retry =
-            cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| v.device_invites_again(cx));
-        let id = "invites/unused";
-        let refused = design::refused(id, said, ladder, theme, retry).px_0();
-        return Some(inset(ladder).child(refused).into_any_element());
-    }
-    let is_read = !standing.is_loading();
-    is_read.then(|| standing_invites(standing, device, cx, theme, ladder))
 }
 
 /// Whether an invite that works until then lets nobody in any more, by the chain's time.
@@ -285,27 +302,30 @@ fn made_invite(
     theme: &Theme,
 ) -> Stateful<Div> {
     let copy = cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| v.copy_device_invite(cx));
-    let key = made.invite.key.clone();
-    let withdraw = cx.listener(move |v: &mut Members, _: &ClickEvent, _, cx| {
-        v.withdraw_device_invite(key.clone(), cx)
-    });
     let is_going = device.withdraws(&made.invite.key);
-    let label = match made.code.is_some() {
-        true => say!(copy_invite_link),
-        false => say!(copy_invite),
+    let (label, preview) = match &made.presentation {
+        Presentation::Link { preview, .. } => (say!(copy_invite_link), *preview),
+        Presentation::Text => (say!(copy_invite), None),
     };
     let copy = design::button(COPY, label, ladder, theme, copy)
         .kind(design::Kind::Primary)
         .result(say!(copied), device.answers.of(COPY, cx))
         .enabled(!is_going);
+    let preview = preview.map(|address| {
+        div()
+            .id("invites/device/link")
+            .font_family(design::fonts::FAMILY_MONO)
+            .text_type(ladder.secondary)
+            .text_color(theme.muted)
+            .child(address)
+    });
     let copy = div()
         .flex()
-        .when(ladder.touch, |line| line.justify_center())
+        .flex_col()
+        .items_center()
+        .gap(space::XS)
+        .children(preview)
         .child(copy);
-    let withdraw = withdraw_button("invites/device/withdraw", is_going, ladder, theme, withdraw)
-        .flush()
-        .enabled(device.out.is_none() | is_going);
-    let withdraw = div().flex().child(withdraw);
     let (day, clock) = day(made.until, cx);
     let until = say!(works_until_once, day, clock);
     let until = title("invites/device/until", until, ladder, theme);
@@ -315,10 +335,7 @@ fn made_invite(
         None => first.to_owned(),
     };
     let first = said("invites/device/first", &first, ladder, theme);
-    let reading = (!device.anyone_reads()).then(|| {
-        let what = say!(new_members_can_read);
-        said("invites/device/reading", what, ladder, theme)
-    });
+    let reading = reading(device, ladder, theme);
     let download = device.published.publisher().map(|publisher| {
         let address = publisher.download();
         let how = say!(get_the_app, address);
@@ -329,57 +346,35 @@ fn made_invite(
             .text_color(theme.danger)
             .motion(view::design::arrives())
     });
-    let shown = match &made.code {
-        Some(code) => div()
-            .flex()
-            .flex_wrap()
-            .justify_center()
-            .items_start()
-            .gap(space::LG)
-            .child(code.drawn(
-                "invites/device/code",
-                say!(invite_as_qr_code),
-                px(side(DEVICE_INVITE_CODE, cx)),
-            ))
-            .child(
-                design::room(column("invites/device/words"), DEVICE_INVITE_WORDS)
-                    .gap(space::LG)
-                    .child(copy)
-                    .children(refused)
-                    .child(said(
-                        "invites/device/how",
-                        say!(scan_code_or_send_link),
-                        ladder,
-                        theme,
-                    ))
-                    .child(withdraw),
-            ),
-        None => div()
-            .flex()
-            .flex_col()
-            .gap(space::LG)
-            .child(
-                div()
-                    .id("invites/device/text")
-                    .p(space::LG)
-                    .bg(theme.surface)
-                    .border_1()
-                    .border_color(theme.border)
-                    .font_family(design::fonts::FAMILY_MONO)
-                    .text_type(design::text::SECONDARY)
-                    .child(made.invite.text.clone()),
-            )
-            .child(copy)
-            .children(refused)
-            .child(withdraw),
+    let shown = match &made.presentation {
+        Presentation::Link {
+            code: Some(code), ..
+        } => div().flex().justify_center().child(code.drawn(
+            "invites/device/code",
+            say!(invite_as_qr_code),
+            px(side(DEVICE_INVITE_CODE, cx)),
+        )),
+        Presentation::Link { code: None, .. } => div(),
+        Presentation::Text => div().child(
+            div()
+                .id("invites/device/text")
+                .p(space::LG)
+                .bg(theme.surface)
+                .border_1()
+                .border_color(theme.border)
+                .font_family(design::fonts::FAMILY_MONO)
+                .text_type(design::text::SECONDARY)
+                .child(made.invite.text.clone()),
+        ),
     };
     column("invites/device/made")
-        .py(space::LG)
         .child(until)
         .child(first)
         .children(reading)
         .children(download)
         .child(shown.pt(space::XS))
+        .child(copy)
+        .children(refused)
 }
 
 /// The quiet press that ends an invite, by one that nobody can use it any more.
@@ -443,55 +438,56 @@ fn over(
         .child(words)
 }
 
-/// Wide enough for a day of another year, so that the clocks after it stand under each other.
-const DAY: view::Rems = design::rem(132.);
-
-fn standing_invites(
-    standing: &Paged<UnusedInvite, Members>,
-    device: &DeviceInviting,
+pub(super) fn line(
+    line: &Invitation,
+    view: &Members,
     cx: &mut Context<Members>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let shown: Vec<&UnusedInvite> = (standing.rows().iter())
-        .filter(|invite| device.lists(&invite.key) && !ran_out(invite.until, cx))
-        .collect();
-    let rows: Vec<Stateful<Div>> = (shown.into_iter())
-        .map(|invite| standing_invite(invite, device, cx, theme, ladder))
-        .collect();
-    let is_beside_a_code = shows_a_code(device, cx);
-    let (title, none) = match is_beside_a_code {
-        true => (say!(other_unused_invites), say!(no_other_unused_invites)),
-        false => (say!(unused_invites), say!(no_unused_invites)),
-    };
-    let none = (rows.is_empty()).then(|| secondary("invites/unused/none", none, theme));
-    let problem =
-        (device.refused(InvitePart::Unused)).map(|said| refusal_line("unused", said, theme));
-    let stale = standing.stale().map(|why| {
-        let again = cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| {
-            v.device_invites_again(cx);
-        });
-        let id = "invites/unused/kept";
-        design::refused(id, design::sentence(why), ladder, theme, again).px_0()
-    });
-    let more = cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| v.more_device_invites(cx));
-    let names = ("invites/unused/more", say!(unused_invites_in_text));
-    let more = design::show_more(standing.further(), names, ladder, theme, more);
-    let beside = none.into_iter().chain(problem).chain(stale);
-    let beside = beside.map(|line| inset(ladder).py(space::SM).child(line));
-    column("invites/unused")
-        .gap_0()
-        .child(head(
-            "invites/unused/label",
-            title.to_owned(),
-            None,
-            ladder,
-            theme,
-        ))
-        .children(rows)
-        .children(beside)
-        .children(more)
-        .into_any_element()
+    let device = &view.device;
+    let mut part = div().when(!ladder.touch, |part| part.px(space::BLOCK));
+    match line {
+        Invitation::Heading(until) => {
+            if !until.is_some_and(|until| ran_out(until, cx)) {
+                let title = say!(invited_by_you).to_owned();
+                part = part.child(head("invites/unused/label", title, None, ladder, theme));
+            }
+        }
+        Invitation::Row(invite) => {
+            if !ran_out(invite.until, cx) {
+                part = part.child(standing_invite(invite, device, cx, theme, ladder));
+            }
+        }
+        Invitation::End => {
+            let Some(standing) = device.standing.as_ref() else {
+                return part.into_any_element();
+            };
+            let problem = device
+                .refused(InvitePart::Unused)
+                .map(|said| refusal_line("unused", said, theme));
+            let failed = standing.failed().or_else(|| standing.stale()).map(|why| {
+                let retry = cx
+                    .listener(|v: &mut Members, _: &ClickEvent, _, cx| v.device_invites_again(cx));
+                let id = if standing.failed().is_some() {
+                    "invites/unused"
+                } else {
+                    "invites/unused/kept"
+                };
+                design::refused(id, design::sentence(why), ladder, theme, retry).px_0()
+            });
+            let more =
+                cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| v.more_device_invites(cx));
+            let names = ("invites/unused/more", say!(unused_invites_in_text));
+            let more = design::show_more(standing.further(), names, ladder, theme, more);
+            part = part
+                .when(ladder.touch, |part| part.px(space::BLOCK))
+                .children(problem)
+                .children(failed)
+                .children(more);
+        }
+    }
+    part.into_any_element()
 }
 
 fn standing_invite(
@@ -501,7 +497,7 @@ fn standing_invite(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let shown: String = key.iter().take(6).map(|b| format!("{b:02x}")).collect();
+    let shown = abi::hex(key);
     let id = format!("invites/unused/{shown}");
     let (day, clock) = day(*until, cx);
     let (day, clock) = (say!(until_day, day), say!(until_clock, clock));
@@ -522,14 +518,9 @@ fn standing_invite(
         .flex_wrap()
         .gap_x(space::SM)
         .text_type(ladder.body)
-        .child(div().flex_none().w(DAY).child(day))
+        .child(div().child(day))
         .child(div().child(clock));
     row(id, ladder, theme).child(ends).child(withdraw)
-}
-
-/// What stands at the page's edge under a finger, as its rows do by themselves.
-fn inset(ladder: &Ladder) -> Div {
-    div().when(ladder.touch, |part| part.px(space::BLOCK))
 }
 
 fn title(

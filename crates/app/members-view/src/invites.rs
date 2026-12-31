@@ -1,6 +1,7 @@
-//! What brings a person or a device in: the invite just made (the host's text, kept on identity until
-//! a device uses it or it is withdrawn), the reader's invites nobody used, and what leads a device
-//! here from elsewhere. It is read while its page is shown.
+//! The host prepares a private invite link. Only its public key and lifetime go to identity,
+//! and only when the reader presses Make invite. Members lists unused invites by public key.
+use std::collections::BTreeSet;
+
 use identity_contract::{AccountNumber, LONGEST_INVITE_MINUTES, Op, UnusedInvite, ask};
 use meeting_view::Way;
 use store::PageRequest;
@@ -29,7 +30,7 @@ impl meeting_view::Meets for Members {
     }
 }
 
-/// How long a new invite works, of what Invites offers.
+/// How long a new invite works.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Lasts {
     Hour,
@@ -58,10 +59,7 @@ impl Lasts {
     }
 }
 
-/// The account the page is shown to; how long the next invite will work; the invite just made;
-/// those that account made that still stand on identity, each with its end and withdrawn by its
-/// key; the one write out, the one withdrawn last, which the read before it still names, what
-/// refused one, and the copy.
+/// One account's unused invites and the card it can close without losing the list.
 #[derive(Default)]
 pub(crate) struct DeviceInviting {
     maker: Option<AccountNumber>,
@@ -72,8 +70,9 @@ pub(crate) struct DeviceInviting {
     pub(crate) standing: Option<Paged<UnusedInvite, Members>>,
     pub(crate) next: Next,
     pub(crate) out: Option<InviteWrite>,
-    pub(crate) withdrawn: Option<Vec<u8>>,
-    pub(crate) problem: Option<InviteRefused>,
+    withdrawn: BTreeSet<Vec<u8>>,
+    problem: Option<InviteRefused>,
+    copying: Option<Task<()>>,
     pub(crate) uncopied: Option<String>,
     pub(crate) answers: design::Answers,
 }
@@ -102,7 +101,7 @@ pub(crate) struct InviteRefused {
     pub(crate) said: String,
 }
 
-/// Where on Invites a device invite stands: the one just made, or those made before.
+/// Where a device invite stands: on its card or in the roster.
 #[derive(PartialEq)]
 pub(crate) enum InvitePart {
     Made,
@@ -117,6 +116,35 @@ pub(crate) struct InviteWrite {
 }
 
 impl DeviceInviting {
+    fn updated(&mut self) {
+        if self.withdrawn.is_empty() {
+            return;
+        }
+        let Some(standing) = &self.standing else {
+            return;
+        };
+        self.withdrawn = standing
+            .rows()
+            .iter()
+            .filter_map(|invite| self.withdrawn.take(&invite.key))
+            .collect();
+    }
+
+    fn clear_card(&mut self) {
+        if self.refused(InvitePart::Made).is_some() {
+            self.problem = None;
+        }
+        if self.makes() {
+            self.out = None;
+        }
+        self.made = None;
+        self.next = Next::None;
+        self.lasts = Lasts::default();
+        self.copying = None;
+        self.uncopied = None;
+        self.answers.rest();
+    }
+
     pub(crate) fn anyone_reads(&self) -> bool {
         matches!(
             (self.queries.ready(), self.queries.refused()),
@@ -125,7 +153,7 @@ impl DeviceInviting {
     }
 
     fn prepares(&self) -> bool {
-        self.maker.is_some() && !self.makes()
+        self.maker.is_some() && self.made.is_none() && !self.makes()
     }
 
     pub(crate) fn makes(&self) -> bool {
@@ -143,7 +171,7 @@ impl DeviceInviting {
     /// Whether the key's invite stands among the others. The one being made doesn't: identity lists it before its
     /// write answers, and its card comes only with that answer.
     pub(crate) fn lists(&self, key: &[u8]) -> bool {
-        let is_gone = self.withdrawn.as_deref() == Some(key);
+        let is_gone = self.withdrawn.contains(key);
         let is_being_made = self.makes() && self.out.as_ref().is_some_and(|out| out.key == key);
         !(is_gone | is_being_made | self.has_made(key))
     }
@@ -159,13 +187,21 @@ impl DeviceInviting {
     }
 }
 
+pub(crate) enum Presentation {
+    Text,
+    Link {
+        code: Option<design::Qr>,
+        preview: Option<&'static str>,
+    },
+}
+
 /// The invite just made: when it ends, its code where its text is a link, whether it brings in only a
 /// device on a network of its own with a computer of this one, which it then names, and whether it was
 /// used, which `_stands` hears: identity says so apart from its having run out.
 pub(crate) struct MadeInvite {
     pub(crate) invite: DeviceInvite,
     pub(crate) until: u64,
-    pub(crate) code: Option<design::Qr>,
+    pub(crate) presentation: Presentation,
     pub(crate) nearby: bool,
     pub(crate) used: bool,
     pub(crate) _stands: Standing,
@@ -198,16 +234,18 @@ async fn device_invite(
 }
 
 impl Members {
-    pub(crate) fn add_computer(&mut self, cx: &mut Context<Self>) {
-        let computers = self.computers.program();
-        let link =
-            computers.and_then(|at| ducklink::mint(&self.chain, at, &[halo_role::link::ADD]));
-        if let Some(link) = link {
-            cx.host().open_link(&link);
+    pub(crate) fn another_invite(&mut self, cx: &mut Context<Self>) {
+        if self.device.out.is_some() {
+            return;
         }
+        self.device.clear_card();
+        self.prepare_invite(cx);
     }
 
     pub(crate) fn invites_last(&mut self, lasts: Lasts, cx: &mut Context<Self>) {
+        if self.device.makes() {
+            return;
+        }
         self.device.lasts = lasts;
         cx.notify();
     }
@@ -234,8 +272,6 @@ impl Members {
             match made {
                 Ok(None) => {}
                 Ok(Some(made)) => {
-                    view.device.uncopied = None;
-                    view.device.answers.rest();
                     view.device.made = Some(Self::made_invite(made, cx));
                     view.results.say(say!(invite_made));
                 }
@@ -265,9 +301,19 @@ impl Members {
                 cx.notify();
             }
         });
-        let is_link = invite.text.contains("://");
+        let presentation = match invite.text.split_once("://") {
+            Some((scheme, _)) => Presentation::Link {
+                code: design::Qr::of(&invite.text),
+                preview: match scheme {
+                    "duck" => Some("duck://#…"),
+                    "https" => Some("https://…"),
+                    _ => None,
+                },
+            },
+            None => Presentation::Text,
+        };
         MadeInvite {
-            code: is_link.then(|| design::Qr::of(&invite.text)).flatten(),
+            presentation,
             nearby: meeting_view::says_where(&invite.text),
             until,
             invite,
@@ -276,16 +322,18 @@ impl Members {
         }
     }
 
-    /// Reads them while their page is shown, and rests them otherwise; the one made and a write on
-    /// its way stay.
     pub(crate) fn follow_invites(&mut self, is_shown: bool, cx: &mut Context<Self>) {
+        if self.me.is_some() != self.device.standing.is_some() {
+            self.read_device_invites(cx);
+        }
         let maker = self.me.filter(|_| is_shown);
         if self.device.maker == maker {
             return;
         }
         self.device.maker = maker;
-        self.read_device_invites(cx);
         if maker.is_none() {
+            self.device.clear_card();
+            self.meeting = Default::default();
             self.device.queries = Reread::default();
             self.device.published = Published::default();
             return;
@@ -322,9 +370,7 @@ impl Members {
     }
 
     fn read_device_invites(&mut self, cx: &mut Context<Self>) {
-        let maker = self.device.maker;
-        self.device.next = Next::None;
-        self.device.standing = maker.map(|maker| {
+        self.device.standing = self.me.map(|maker| {
             Paged::new(
                 move |reading, after| {
                     let page = PageRequest { after, limit: None };
@@ -338,6 +384,7 @@ impl Members {
                 |view: &mut Members| view.device.standing.as_mut(),
                 cx,
             )
+            .on_moved(|view, _| view.device.updated())
         });
     }
 
@@ -361,6 +408,10 @@ impl Members {
         let withdrawn = key.clone();
         let sending = cx.hear(ended(cx.host(), op), move |view: &mut Self, ended, cx| {
             view.device.out = None;
+            if ended.is_declined() {
+                cx.notify();
+                return;
+            }
             let refused = design::ended(&ended);
             let is_gone = refused.is_none();
             view.device.problem = refused.map(|said| InviteRefused {
@@ -369,14 +420,10 @@ impl Members {
             });
             if is_gone {
                 view.results.say(say!(invite_withdrawn));
-                view.device.withdrawn = Some(withdrawn.clone());
+                view.device.withdrawn.insert(withdrawn.clone());
             }
-            let was_made =
-                (view.device.made.as_ref()).is_some_and(|made| made.invite.key == withdrawn);
-            if is_gone & was_made {
-                view.device.made = None;
-                view.device.uncopied = None;
-                view.device.answers.rest();
+            if is_gone & view.device.has_made(&withdrawn) {
+                view.another_invite(cx);
             }
             cx.notify();
         });
@@ -402,6 +449,6 @@ impl Members {
             }
             cx.notify();
         });
-        landed.detach();
+        self.device.copying = Some(landed);
     }
 }

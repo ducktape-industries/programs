@@ -508,8 +508,11 @@ What a program may send and who may use it is not changed by that; it is only ab
 ## Links
 
 - `duck://example-0a1b2c3d/@yourteam/tally` opens an app's own screen. Send it whenever you say that an app is there.
-- `duck://example-0a1b2c3d/programs/<page>` opens a page of the reader's own Settings: `account`, `agents`, `invites` and
-  `notifications` stand in identity's `## Links`, `policies` in ownership's. Any other word leaves Settings where it was and says so.
+- `duck://example-0a1b2c3d/programs/account` and `duck://example-0a1b2c3d/programs/notifications` open the reader's own
+  settings. Old links to `agents` and `invites` lead to Agents and the invite card. See identity's `## Links`, and
+  ownership's for `policies`. An unknown address leaves Settings where it was and says so.
+- `duck://example-0a1b2c3d/programs/photo/12` opens Account's photo editor for agent 12, for its manager alone.
+  The link picks no file. The person presses Change photo… to choose one.
 - Explorer shows what happened on the network, and `views` lists it as `explorer` where it runs.
   `duck://example-0a1b2c3d/explorer/program/ducktape-industries/chat` is an app's page there, with its commit, holder
   and changes: send it to somebody who asks what an app is or who changed it. `tx/<height>/<position>` in place of

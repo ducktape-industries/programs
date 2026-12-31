@@ -48,7 +48,7 @@ fn an_accounts_picture_is_its_face_in_the_list_the_agent_and_the_conversation() 
     assert!(pictured_at(&cx, "moment-1-0"), "Ada asked");
     assert!(!pictured_at(&cx, "step-2-0"), "a thought was not sent");
     assert!(!pictured_at(&cx, "step-2-1"), "a call wears its kind");
-    read_once(&cx, &[ADA, SCOUT]);
+    read_once(&cx, &[ADA, SCOUT, PAGER]);
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn on_a_phone_the_root_leads_with_the_readers_picture_and_waiting_input_with_its
     assert!(pictured_at(&cx, "moment-1-0"), "{:?}", cx.texts());
     opens_its_usage(&mut cx);
     assert!(pictured_at(&cx, "held-0"), "{:?}", cx.texts());
-    read_once(&cx, &[EDDY, ADA, SCOUT]);
+    read_once(&cx, &[EDDY, ADA, SCOUT, PAGER]);
 }
 
 #[test]

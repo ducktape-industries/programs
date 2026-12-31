@@ -12,6 +12,7 @@ mod create;
 mod day;
 mod detail;
 mod entries;
+mod external;
 mod forming;
 mod frames;
 mod front;
@@ -88,6 +89,8 @@ use working_view::{Kinds, Waits};
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Agents {
+    #[serde(skip)]
+    external: external::Form,
     screen: Screen,
     /// The tab the pages over it were opened from, where Back from them leads.
     #[serde(default)]
@@ -167,6 +170,8 @@ pub struct Agents {
     /// The program that keeps the network's files, for the links to them.
     #[serde(default)]
     files: view::Seat,
+    #[serde(skip)]
+    account_editor: view::Seat,
     /// The program that keeps the network's rooms, for the links to them.
     #[serde(default)]
     keeps_rooms: view::Seat,
@@ -379,6 +384,7 @@ pub(crate) fn standing_toggle(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum State {
     Idle,
+    External,
     Working,
     Stuck,
     Unserved,
@@ -409,6 +415,7 @@ pub(crate) fn agent_state(card: &read::Card) -> State {
     match (!stopped.is_empty(), working || !goes_on.is_empty()) {
         (true, _) => State::Stuck,
         (false, true) => State::Working,
+        (false, false) if !words::runs_here(&card.setup.configured) => State::External,
         (false, false) => State::Idle,
     }
 }
@@ -453,7 +460,7 @@ impl Agents {
             },
             State::Stuck | State::Unserved => (None, Some(design::Stirs::Stuck)),
             State::Suspended => (None, Some(design::Stirs::Asleep { nods_off: None })),
-            State::Unconfigured | State::Revoked => (None, None),
+            State::External | State::Unconfigured | State::Revoked => (None, None),
         }
     }
 }
@@ -536,6 +543,14 @@ impl View for Agents {
             }
         })
         .detach();
+        let hosted = cx.host().hosted();
+        cx.hear(hosted, |_, _, _| {}).detach();
+        cx.follow_seat(
+            self,
+            abi::role::PROGRAMS,
+            |view| &mut view.account_editor,
+            |_, _| {},
+        );
         cx.follow_seat(self, files_trait::NAME, |view| &mut view.files, |_, _| {});
         cx.follow_seat(
             self,
@@ -639,7 +654,7 @@ impl Agents {
         self.offers = Some(offers);
         self.roll = Some(roll);
         let detail = cx.new(|_| Detailed::of(rooms));
-        cx.observe(&detail, |view, _, cx| view.settle_record(cx))
+        cx.observe(&detail, |view, _, cx| view.settle_soon(cx))
             .detach();
         Self::pays_as_it_lands(&detail, cx);
         self.detail = Some(detail);
@@ -689,6 +704,12 @@ impl Agents {
             return;
         }
         let leaves_one = is_another_network && !self.chain.is_empty();
+        self.external = external::Form::default();
+        self.menu = None;
+        self.sheet = None;
+        self.acting = None;
+        self.arming = None;
+        self.notice = None;
         self.me = session.account;
         self.chain = session.chain_id;
         match leaves_one {
@@ -801,11 +822,27 @@ impl Agents {
         self.record_ticked(cx);
     }
 
+    fn listed_here(&self, agent: u64) -> bool {
+        self.roll()
+            .roster
+            .ready()
+            .is_some_and(|roster| roster.card(agent).is_some())
+    }
+
+    fn has_record(&self, agent: u64) -> bool {
+        let read = self.detail();
+        match read.data.ready().filter(|detail| detail.agent == agent) {
+            Some(detail) => detail.setup.is_some(),
+            None => self.listed_here(agent),
+        }
+    }
+
     /// The subjects the page that stands is drawn from read, and the others rest.
     fn read_screen(&mut self, cx: &mut Context<Self>) {
         let (agent, reader) = (self.screen.agent(), self.me);
+        let listed = agent.is_some_and(|agent| self.listed_here(agent));
         tell(&self.detail, cx, |detail, cx| {
-            detail.follow(agent, reader, cx)
+            detail.follow(agent, reader, listed, cx)
         });
         self.follow_usage(cx);
         self.follow_stats(cx);
@@ -896,6 +933,9 @@ impl Agents {
     }
 
     pub(crate) fn go(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        if self.screen != screen {
+            self.external = external::Form::default();
+        }
         if screen.agent() != self.screen.agent() {
             self.setup_draft = SetupDraft::default();
         }
@@ -1348,6 +1388,15 @@ impl Agents {
         cx.notify();
     }
 
+    fn photo_editor(&self, agent: u64) -> Option<view::methods::Visit> {
+        let [page, account] = programs_contract::link::photo(agent);
+        let link = self.account_editor.mint(&self.chain, &[&page, &account])?;
+        Some(view::methods::Visit::to(
+            link,
+            view::methods::LinkPlace::Card,
+        ))
+    }
+
     pub(crate) fn open_menu(&mut self, agent: u64, cx: &mut Context<Self>) {
         self.menu = Some(AgentMenu {
             agent,
@@ -1529,7 +1578,16 @@ impl Agents {
         cx.notify();
     }
 
+    fn awaits(&self, sent: &Sent) -> bool {
+        self.acting
+            .as_ref()
+            .is_some_and(|act| std::ptr::eq(act.sent.as_ref(), sent))
+    }
+
     fn act_ended(&mut self, sent: &Sent, undone: Option<Undone>, cx: &mut Context<Self>) {
+        if !self.awaits(sent) {
+            return;
+        }
         self.acting = None;
         match undone {
             None => {
@@ -1550,7 +1608,12 @@ impl Agents {
     /// Closes what the act was confirmed on, and leaves what was opened since. One the reader declined
     /// leaves that open too, with the name they typed.
     fn acted(&mut self, arm: Arm, sent: &Sent, undone: Option<Undone>, cx: &mut Context<Self>) {
-        if undone == Some(Undone::Declined) {
+        if !self.awaits(sent) {
+            return;
+        }
+        let keep_rename = matches!(arm, Arm::Rename(_)) && undone.is_some();
+        let stays = keep_rename || undone == Some(Undone::Declined);
+        if stays {
             return self.act_ended(sent, undone, cx);
         }
         let (is_on_its_page, sheet) = match arm {
@@ -1577,6 +1640,14 @@ impl Agents {
     }
 
     pub(crate) fn agent_name(&self, agent: u64) -> String {
+        if self.screen.agent() == Some(agent) {
+            let read = self.detail();
+            let known = read.data.ready().and_then(|detail| detail.account.as_ref());
+            let named = known.filter(|one| one.number == agent && !one.name.is_empty());
+            if let Some(account) = named {
+                return account.name.clone();
+            }
+        }
         name_alone(self.accounts.names(), agent)
     }
 

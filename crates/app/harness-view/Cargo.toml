@@ -22,6 +22,7 @@ harness-contract = { path = "../harness/contract" }
 harness-provider-trait = { path = "../../traits/harness-provider" }
 abi.workspace = true
 identity-role = { path = "../../roles/identity" }
+programs-contract = { path = "../../system/programs/contract" }
 # how work an agent started ended
 awaits-role = { path = "../../roles/awaits" }
 files-trait = { path = "../../traits/files" }

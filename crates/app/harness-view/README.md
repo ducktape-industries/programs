@@ -35,6 +35,26 @@ alike: a room in the program that keeps it, any other place at the path its own 
 (`view::talk::label`). A place its program names no way to, or whose answer was refused, is still called the
 same and offers no button.
 
+## An agent's account
+
+What someone manages is not necessarily what this network runs. The list starts with the agents
+harness knows, including agents that keep conversations here but run elsewhere. Under My agents it
+also shows the reader's other live agents from identity (`ManagedBy`), once each. Computers and
+resource accounts are not agents. An agent with no record here needs no activity reads to open its
+account. If it starts keeping conversations here, the same link opens its conversations and account.
+
+Change photo… opens the agent's `photo/<number>` editor at the program filling the `programs`
+role. The app puts it over the agent's page where it can. Only Account ever sees the selected file.
+
+To connect an agent that runs elsewhere, its manager creates its account, then pastes the key request
+on that agent's page. A request for any other account stays unsent. A manager can also run a key-only
+agent here. An agent already run by another program isn't offered that choice.
+
+Identity keeps whom the agent answers. A lookup never adds somebody; it enables Add for that name.
+Naming the first person when the agent answers anyone narrows it to that person. Other additions
+and removals change one party at a time, so they leave changes made elsewhere intact. Only a choice
+of Only me or Anyone replaces the whole list.
+
 ## Work
 
 `src/work.rs` reads which conversations moved in the last day (`UsageThreadHours`), where each is

@@ -5,7 +5,7 @@
 //!
 //! - [`members`]: the roster, Expo `app/(tabs)/members/index.tsx`.
 //! - [`member`]: one member, Expo `app/(tabs)/members/[number].tsx`.
-//! - [`own`]: the reader's own pages, what is done without their yes and what brings somebody in.
+//! - [`own`]: the reader’s Approvals.
 //! - [`parts`]: what both screens draw the same way.
 //!
 //! Reads the model the desk reads ([`Members`]); writes only where the
@@ -33,10 +33,10 @@ pub(crate) fn over_the_roster(view: &Members, cx: &Context<Members>) -> Nav {
 
 pub(crate) fn render(view: &Members, ladder: &Ladder, cx: &mut Context<Members>) -> AnyElement {
     let theme = *cx.global::<Theme>();
-    let page = match (crate::Own::of(*view.pages.top()), view.member()) {
-        (Some(own), _) => own::page(view, own, cx, ladder, &theme),
-        (None, Some(member)) => member::page(view, member, cx, ladder, &theme),
-        (None, None) => members::page(view, cx, ladder, &theme),
+    let page = match (view.pages.top(), view.member()) {
+        (crate::Page::Approvals, _) => own::page(view, cx, ladder, &theme),
+        (_, Some(member)) => member::page(view, member, cx, ladder, &theme),
+        (_, None) => members::page(view, cx, ladder, &theme),
     };
     let pops = view.visits.pops(view.pages.depth());
     let screen = div()
@@ -51,7 +51,8 @@ pub(crate) fn render(view: &Members, ladder: &Ladder, cx: &mut Context<Members>)
         .child(page)
         .child(view.told.tells("members-told", view.filtered(), cx))
         .child(view.results.told(cx))
-        .children(trust_view::told(view.trust_held(), cx));
+        .children(trust_view::told(view.trust_held(), cx))
+        .children(crate::ui::invites::card(view, cx, ladder, &theme));
     let screen = crate::trust::over(view, screen, ladder, &theme, cx);
     div()
         .id("members-root")

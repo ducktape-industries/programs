@@ -17,13 +17,6 @@ pub(crate) const HELP: &[HelpSection] = &[HelpSection {
     says: &[crate::sentences::press_your_name_and_invite.english()],
 }];
 
-pub(crate) fn managed_where(harnessed: bool) -> &'static str {
-    match harnessed {
-        true => say!(its_manager_renames_suspends_or_revokes),
-        false => say!(its_manager_renames_suspends_or),
-    }
-}
-
 pub(crate) fn no_match(is_filtered: bool, only: Option<&str>) -> String {
     match (is_filtered, only) {
         (false, Some(group)) => say!(no_group_on_this_network, group),

@@ -136,7 +136,9 @@ fn sentence(card: &Card, called: Called, waits: &Waits, with_topic: bool) -> Str
             };
             (doing, asks_again.map(|failing| failing.error.text.clone()))
         }
-        State::Idle | State::Suspended | State::Revoked => (doing_words(card, called), None),
+        State::Idle | State::External | State::Suspended | State::Revoked => {
+            (doing_words(card, called), None)
+        }
     };
     let topic = topic_of(card).filter(|_| with_topic).map(quoted);
     let waiting = newest_words(card, called, waits);

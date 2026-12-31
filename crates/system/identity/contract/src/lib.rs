@@ -668,7 +668,7 @@ pub enum Op {
         key: Vec<u8>,
         opens: Option<Opening>,
     },
-    #[tool_op(ends = at_once, description = "Invite, for a time its maker chose: minutes, from 1 to 4320, which is the 3 days Invite gives, counted from the block this runs in. A person's own device sends it as it sends Invite: they choose on the Invites screen. Returns when the invite ends, in milliseconds since 1970.", returns = u64, example = examples::invite_for)]
+    #[tool_op(ends = at_once, description = "Invite, for a time its maker chose: minutes, from 1 to 4320, which is the 3 days Invite gives, counted from the block this runs in. A person's own device sends it as it sends Invite: they choose how long it works on the Invite someone… card. Returns when the invite ends, in milliseconds since 1970.", returns = u64, example = examples::invite_for)]
     InviteFor { key: Vec<u8>, minutes: u32 },
 }
 

@@ -1,6 +1,6 @@
 //! Change photo and Remove photo: the reader picks a picture, cuts its square
-//! in the crop sheet and saves it as the avatar of their account or of an
-//! agent they manage, or takes the avatar off. Neither says anything of the card's bio.
+//! in the crop sheet and saves it on their account or their agent’s, or takes the avatar off.
+//! Neither changes the bio.
 use view::host::Ended;
 use view::methods::{
     BlobBody, FilePick, FileRead, FileRelease, Method as _, NewBlob, OpPut, Pick, PutBlobs,
@@ -22,7 +22,46 @@ fn shows(account: u64, picture: Option<abi::BlobId>) -> act::SetAccount {
     }
 }
 
+struct PickedFile(Host, u64);
+
+impl Drop for PickedFile {
+    fn drop(&mut self) {
+        self.0.notify::<FileRelease>(vec![self.1]);
+    }
+}
+
 impl Settings {
+    pub(crate) fn watch_editor(&mut self, cx: &mut Context<Self>) {
+        let Some(number) = self.editor else { return };
+        cx.stand(
+            self,
+            |view| &mut view.target,
+            identity_role::ask::Get { number },
+            std::convert::identity,
+            |view, _| {
+                if view.editable_agent().is_none() {
+                    view.clear_photo();
+                }
+            },
+        );
+    }
+
+    pub(crate) fn clear_photo(&mut self) {
+        self.photo_of = None;
+        self.change_photo = Form::default();
+        self.remove_photo = Form::default();
+        self.photo = None;
+    }
+
+    pub(crate) fn leave_editor(&mut self, cx: &mut Context<Self>) {
+        if cx.in_card() {
+            cx.host()
+                .notify::<view::methods::HostNavigate>(view::methods::Navigation::Done);
+        } else {
+            self.route_to("account", cx);
+        }
+    }
+
     pub(crate) fn ask_hosted(&mut self, cx: &mut Context<Self>) {
         let hosted = cx.host().hosted();
         let asked = async move { Ok::<_, view::host::Error>(hosted.await) };
@@ -57,6 +96,9 @@ impl Settings {
     }
 
     pub(crate) fn change_photo(&mut self, number: u64, cx: &mut Context<Self>) {
+        if !self.shows_card_of(number) {
+            return;
+        }
         if self.change_photo.busy() || self.remove_photo.busy() {
             return;
         }
@@ -71,9 +113,8 @@ impl Settings {
                 offset: 0,
                 len: file.size,
             };
-            let bytes = host.ask::<FileRead>(ask).await;
-            host.notify::<FileRelease>(vec![file.file]);
-            bytes.map(Some)
+            let _held = PickedFile(host.clone(), file.file);
+            host.ask::<FileRead>(ask).await.map(Some)
         };
         let reading = cx.land(read, |view, read, cx| {
             view.change_photo.sending = None;
@@ -97,7 +138,7 @@ impl Settings {
     }
 
     pub(crate) fn save_photo(&mut self, cx: &mut Context<Self>) {
-        let (Some(photo), Some(number)) = (&self.photo, self.photo_of) else {
+        let (Some(photo), Some(number)) = (self.photo_shown(), self.photo_of) else {
             return;
         };
         if self.change_photo.busy() {
@@ -127,6 +168,9 @@ impl Settings {
     }
 
     pub(crate) fn remove_photo(&mut self, number: u64, cx: &mut Context<Self>) {
+        if !self.shows_card_of(number) {
+            return;
+        }
         if self.change_photo.busy() || self.remove_photo.busy() {
             return;
         }

@@ -1,6 +1,4 @@
-//! Change photo: the picked picture read in the view and opened in the crop
-//! sheet, cut and saved as the avatar of the reader's account or of an agent
-//! they manage, its bio kept; Remove photo; a file that is no picture.
+//! Changing the reader’s picture leaves the bio alone.
 use super::*;
 use image::{DynamicImage, ImageFormat as Format, Rgba, RgbaImage};
 use view::methods::{
@@ -9,7 +7,6 @@ use view::methods::{
 
 const HELD: [u8; 32] = [9; 32];
 const BIO: &str = "Ducks, mostly.";
-const SCOUT_BIO: &str = "Looks ahead.";
 
 fn png(width: u32, height: u32) -> Vec<u8> {
     let picture = RgbaImage::from_fn(width, height, |x, y| Rgba([x as u8, y as u8, 128, 255]));
@@ -22,20 +19,6 @@ fn png(width: u32, height: u32) -> Vec<u8> {
 
 fn held() -> Option<abi::BlobId> {
     Some(abi::BlobId::Sha256(HELD))
-}
-
-fn scouting(avatar: Option<abi::BlobId>, life: identity::Life) -> identity::Account {
-    let mut scout = scout();
-    scout.card.avatar = avatar;
-    scout.card.bio = Some(SCOUT_BIO.into());
-    if let identity::Control::Program { life: now, .. } = &mut scout.control {
-        *now = life;
-    }
-    scout
-}
-
-fn active() -> identity::Life {
-    identity::Life::Active { keys: Vec::new() }
 }
 
 fn card(cx: &mut TestAppContext, avatar: Option<abi::BlobId>) {
@@ -57,9 +40,8 @@ fn cards_where(
     maya.card.avatar = avatar;
     maya.card.bio = Some(BIO.into());
     let accounts = [maya, agent, ada()];
-    let answers = [(12, identity::Ownership::Owner)];
     cx.host().handle::<Query<Identity>>(move |asked| {
-        let mut reply = stands(&accounts, &answers, asked);
+        let mut reply = stands(&accounts, asked);
         if let identity::Reply::Known(found) = &mut reply {
             for each in found.iter_mut().flatten() {
                 let mut known = each.read().expect("an account of this suite");
@@ -188,97 +170,6 @@ fn a_picture_the_network_lends_is_the_face_and_not_theirs_to_remove() {
     assert_eq!(cx.host().requests::<BlobGet>(), [read], "Maya's face");
     assert!(cx.find("settings/photo/change").is_some());
     assert!(cx.find("settings/photo/remove").is_none(), "she set none");
-    cx.simulate_click("settings/nav/agents");
-    assert!(cx.find("settings/agents/12/photo/change").is_some());
-    assert!(cx.find("settings/agents/12/photo/remove").is_none());
-}
-
-#[test]
-fn a_manager_saves_an_agents_picture_with_the_agents_bio_kept() {
-    let mut cx = fixture("ready", false);
-    cards(&mut cx, None, scouting(None, active()));
-    cx.simulate_click("settings/nav/agents");
-    assert!(cx.find("settings/agents/12/photo/remove").is_none());
-    picks(&mut cx, png(300, 300), "settings/agents/12/photo/change");
-    assert!(cx.find("settings/photo").is_some(), "the crop sheet opens");
-    holds_the_square(&cx);
-    let set = changes(12, Change::Avatar(held()));
-    sets(&cx, set);
-    cx.simulate_click("settings/photo/save");
-    cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Submit<Identity>>().len(), 1);
-    assert!(cx.find("settings/photo").is_none());
-}
-
-#[test]
-fn an_agents_refused_removal_says_why_beside_the_agent_alone() {
-    let mut cx = fixture("ready", false);
-    cx.host().handle::<BlobGet>(|_| Ok(Some(png(8, 8))));
-    cards(&mut cx, held(), scouting(held(), active()));
-    cx.host()
-        .refuse::<Submit<Identity>>("unauthorized", "account 7 does not manage account 12");
-    cx.simulate_click("settings/nav/agents");
-    cx.simulate_click("settings/agents/12/photo/remove");
-    cx.run_until_parked();
-    let said = "That didn’t go through: account 7 does not manage account 12";
-    assert!(cx.has_text(said), "{:?}", cx.texts());
-    assert!(cx.find("settings/agents/12/photo/refused").is_some());
-    cx.simulate_click("settings/nav/account");
-    assert!(cx.find("settings/photo/remove").is_some());
-    assert!(!cx.has_text(said), "Maya's own presses say nothing");
-}
-
-#[test]
-fn a_revoked_agent_is_not_listed_and_offers_no_photo() {
-    let mut cx = fixture("ready", false);
-    cx.host().handle::<BlobGet>(|_| Ok(Some(png(8, 8))));
-    cards(&mut cx, None, scouting(held(), identity::Life::Revoked));
-    cx.simulate_click("settings/nav/agents");
-    assert!(cx.find("settings/agents/12/label").is_none());
-    for press in ["change", "remove"] {
-        let id = format!("settings/agents/12/photo/{press}");
-        assert!(cx.find(&id).is_none(), "{press}");
-    }
-}
-
-#[test]
-fn on_a_phone_an_agents_sheet_changes_and_removes_its_picture() {
-    let mut cx = fixture("ready", false);
-    cx.host().handle::<BlobGet>(|_| Ok(Some(png(8, 8))));
-    cards(&mut cx, None, scouting(held(), active()));
-    cx.simulate_touch(true);
-    cx.simulate_resize(390., 844.);
-    cx.simulate_click("settings/strip/agents");
-    cx.simulate_click("settings/agents/12");
-    let read = format!("sha256:{}", "09".repeat(32));
-    assert_eq!(
-        cx.host().requests::<BlobGet>(),
-        [read],
-        "row and sheet, once"
-    );
-    assert!(cx.has_text("Change photo…"));
-    assert!(cx.has_text("Remove photo"));
-    cx.assert_fitted_sheet("settings/agents/12/sheet");
-    let set = changes(12, Change::Avatar(None));
-    sets(&cx, set);
-    cx.simulate_click("settings/agents/12/photo/remove");
-    cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Submit<Identity>>().len(), 1);
-    cards(&mut cx, None, scouting(None, active()));
-    assert!(cx.find("settings/agents/12/photo/remove").is_none());
-    cx.assert_fitted_sheet("settings/agents/12/sheet");
-    picks(&mut cx, png(300, 300), "settings/agents/12/photo/change");
-    assert!(
-        cx.find("settings/photo").is_some(),
-        "the crop sheet over it"
-    );
-    cx.simulate_click("settings/photo/cancel");
-    cx.run_until_parked();
-    assert!(cx.find("settings/photo").is_none());
-    assert!(
-        cx.find("settings/agents/12/sheet").is_some(),
-        "back to its sheet"
-    );
 }
 
 #[test]
@@ -315,7 +206,7 @@ fn the_crop_sheet_stands_only_over_the_section_whose_picture_it_changes() {
     card(&mut cx, None);
     picks(&mut cx, png(600, 400), "settings/photo/change");
     assert!(cx.find("settings/photo").is_some());
-    routes.send("agents".into());
+    routes.send("notifications".into());
     cx.run_until_parked();
     assert!(cx.find("settings/photo").is_none(), "{:?}", cx.texts());
     routes.send("account".into());
@@ -333,4 +224,120 @@ fn a_host_that_reads_no_picked_file_offers_no_change_photo() {
             .find("settings/photo/change")
             .is_some()
     );
+}
+
+fn route(cx: &mut TestAppContext, path: &str) {
+    cx.host()
+        .stream::<view::methods::HostRoute>()
+        .send(path.into());
+    cx.run_until_parked();
+}
+
+#[test]
+fn the_photo_link_is_just_the_requested_agents_editor_and_only_a_press_picks_a_file() {
+    use view::methods::{HostNavigate, Navigation};
+    for touch in [false, true] {
+        let mut cx = fixture("ready", false);
+        if touch {
+            phone::on_phone(&mut cx);
+        }
+        cx.simulate_event(wire::Event::InCard);
+        route(&mut cx, "photo/12");
+        assert!(cx.has_text("Scout"), "{:?}", cx.texts());
+        assert!(!cx.has_text("Maya"));
+        assert!(cx.find("settings/keys").is_none());
+        assert!(cx.host().requests::<FilePick>().is_empty());
+        picks(&mut cx, png(600, 400), "settings/photo/change");
+        assert_eq!(cx.host().requests::<FileRelease>(), [vec![3]]);
+        assert!(cx.find("settings/photo").is_none());
+        assert!(cx.has_text("Photo of Scout"));
+        holds_the_square(&cx);
+        sets(&cx, changes(12, Change::Avatar(held())));
+        cx.simulate_click("settings/photo/save");
+        cx.run_until_parked();
+        assert_eq!(cx.host().requests::<Submit<Identity>>().len(), 1);
+        cx.simulate_click("settings/agent-done");
+        cx.run_until_parked();
+        assert_eq!(cx.host().requests::<HostNavigate>(), [Navigation::Done]);
+    }
+}
+
+#[test]
+fn a_lent_picture_cannot_be_removed_and_an_ordinary_link_returns_to_account() {
+    let mut cx = fixture("ready", false);
+    cx.host().handle::<BlobGet>(|_| Ok(Some(png(8, 8))));
+    cards_where(&mut cx, None, scout(), held());
+    route(&mut cx, "photo/12");
+    assert!(cx.find("settings/photo/remove").is_none());
+    let mut agent = scout();
+    agent.card.avatar = held();
+    cards(&mut cx, None, agent);
+    sets(&cx, changes(12, Change::Avatar(None)));
+    cx.simulate_click("settings/photo/remove");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<Submit<Identity>>().len(), 1);
+    cx.simulate_click("settings/agent-done");
+    cx.run_until_parked();
+    assert!(cx.has_text("Maya"));
+    assert!(!cx.has_text("Scout"));
+}
+
+#[test]
+fn a_crop_never_follows_a_change_of_route_manager_or_reader() {
+    let (mut cx, props) = seated("ready", false);
+    for path in ["photo/7", "photo/9000", "photo/9"] {
+        route(&mut cx, path);
+        assert!(cx.find("settings/photo/change").is_none());
+    }
+    route(&mut cx, "photo/12");
+    picks(&mut cx, png(160, 160), "settings/photo/change");
+    route(&mut cx, "account");
+    assert!(cx.find("settings/photo/save").is_none());
+    route(&mut cx, "photo/12");
+    for control in [agent_of(9, unkeyed()), agent_of(7, identity::Life::Revoked)] {
+        picks(&mut cx, png(160, 160), "settings/photo/change");
+        assert!(cx.find("settings/photo/save").is_some());
+        cards(&mut cx, None, account(12, "Scout", control));
+        assert!(cx.find("settings/photo/save").is_none());
+        assert!(cx.find("settings/photo/change").is_none());
+        card(&mut cx, None);
+        assert!(cx.find("settings/photo/save").is_none());
+    }
+    picks(&mut cx, png(160, 160), "settings/photo/change");
+    props.send(Session {
+        account: Some(9),
+        signer: "aabb".into(),
+        chain_id: CHAIN.into(),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    assert!(cx.find("settings/photo/save").is_none());
+    assert!(cx.find("settings/photo/change").is_none());
+    assert!(cx.host().requests::<OpPut>().is_empty());
+}
+
+#[test]
+fn leaving_a_read_in_progress_releases_the_file_and_a_refusal_hides_the_old_controls() {
+    let mut cx = fixture("ready", false);
+    route(&mut cx, "photo/12");
+    cx.host().handle::<FilePick>(|_| {
+        Ok(vec![Picked {
+            name: "duck.png".into(),
+            file: 3,
+            size: 16,
+        }])
+    });
+    cx.host().handle::<FileRelease>(|_| Ok(()));
+    cx.host().never::<FileRead>();
+    cx.simulate_click("settings/photo/change");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<FileRead>().len(), 1);
+    route(&mut cx, "photo/13");
+    assert_eq!(cx.host().requests::<FileRelease>(), [vec![3]]);
+    route(&mut cx, "photo/12");
+    cx.host()
+        .refuse::<Query<Identity>>("unavailable", "Account query refused.");
+    identity_moves(&mut cx);
+    assert!(cx.has_text("Account query refused."));
+    assert!(cx.find("settings/photo/change").is_none());
 }

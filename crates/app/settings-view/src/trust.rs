@@ -1,6 +1,6 @@
 //! What the account may do about others and itself: whom it blocks, the way to what was reported where
 //! it runs the network, and ending the account with the agents it manages.
-use identity_role::{AccountNumber, Known, Standing, Which, act, ask};
+use identity_role::{AccountNumber, Known, Which, act, ask};
 use ownership_role::{WhichGroup, WhichMembers};
 use std::collections::BTreeMap;
 use store::PageRequest;
@@ -9,7 +9,7 @@ use view::prelude::*;
 use view::{Paged, Task};
 
 use crate::Settings;
-use crate::queries::{Account, Agent, Seat};
+use crate::queries::{Account, Seat};
 
 const BLOCKED: u64 = 20;
 
@@ -43,12 +43,8 @@ impl Account {
     }
 
     pub(crate) fn ends_with_it(&self) -> Vec<AccountNumber> {
-        let agents = self.standing_agents().map(|agent| agent.number);
+        let agents = self.agents.iter().map(|agent| agent.number);
         agents.chain(self.computers.iter().copied()).collect()
-    }
-
-    pub(crate) fn standing_agents(&self) -> impl Iterator<Item = &Agent> {
-        (self.agents.iter()).filter(|agent| agent.standing() != Standing::Revoked)
     }
 }
 

@@ -63,7 +63,9 @@ pub(crate) fn presses(
         .flex()
         .flex_wrap()
         .gap(design::space::SM)
-        .child(super::name::change(number, cx, ladder, theme))
+        .when(view.editor.is_none(), |row| {
+            row.child(super::name::change(number, cx, ladder, theme))
+        })
         .children(change)
         .children(remove);
     Presses { buttons, refused }
@@ -77,6 +79,73 @@ fn refused(id: &str, form: &Form, ladder: &Ladder, theme: &Theme) -> Option<Stat
         .text_color(theme.danger)
         .child(words::problem_text(problem, ""));
     Some(design::alerted(line))
+}
+
+pub(crate) fn editor(view: &Settings, cx: &mut Context<Settings>, ladder: &Ladder) -> AnyElement {
+    let theme = *cx.global::<Theme>();
+    let theme = &theme;
+    let done = cx.listener(|view: &mut Settings, _: &ClickEvent, _, cx| view.leave_editor(cx));
+    let card = cx.in_card();
+    let mut screen = div()
+        .id("settings/agent-photo")
+        .flex()
+        .flex_col()
+        .text_type(ladder.body)
+        .text_color(theme.foreground)
+        .bg(theme.background)
+        .when(!card, |root| root.size_full().overflow_y_scroll());
+    if let Some(agent) = view.editable_agent() {
+        let name = &agent.card.name;
+        let number = agent.number;
+        if let Some(crop) = sheet(view, cx, ladder, theme) {
+            return screen
+                .child(
+                    design::heading("settings/photo/head", say!(photo_of, name), 2, theme)
+                        .px(design::space::BLOCK),
+                )
+                .child(crop)
+                .into_any_element();
+        }
+        let buttons = presses(view, number, agent.card.avatar.is_some(), cx, ladder, theme);
+        let wearer = view.accounts.faces().of(number);
+        let about = words::about(number, &agent.kind());
+        let who = super::account::who(name, &about, wearer, Some(buttons), ladder, theme);
+        screen = screen.child(who);
+        if !view.reads_files {
+            screen = screen.child(say!(no_photo_picker));
+        }
+    } else if let Some(refusal) = view.target.unread().or_else(|| view.target.refused()) {
+        let retry = cx.listener(|view: &mut Settings, _: &ClickEvent, _, cx| {
+            view.target = Reread::default();
+            view.watch_editor(cx);
+        });
+        screen = screen.child(design::refused(
+            "settings/agent-refused",
+            design::sentence(refusal),
+            ladder,
+            theme,
+            retry,
+        ));
+    } else if view.target.ready().is_some() {
+        screen = screen.child(say!(not_your_agent));
+    } else {
+        screen = screen.child(
+            design::coming("settings/agent-reading", words::READING, ladder, theme)
+                .head(design::Lead::Face)
+                .build(),
+        );
+    }
+    screen
+        .p(design::space::BLOCK)
+        .gap(design::space::LG)
+        .child(
+            div().flex().justify_end().child(
+                design::button("settings/agent-done", say!(done), ladder, theme, done)
+                    .kind(Kind::Quiet),
+            ),
+        )
+        .child(view.results.told(cx))
+        .into_any_element()
 }
 
 pub(crate) fn sheet(
@@ -124,6 +193,9 @@ pub(crate) fn sheet(
             theme,
         ))
         .child(div().w_full().child(verbs));
+    if view.editor.is_some() {
+        return Some(body.into_any_element());
+    }
     let dismissed = cx.listener(|v: &mut Settings, _: &(), _, cx| v.cancel_photo(cx));
     let sheet = design::sheet(SHEET, say!(change_photo), ladder, theme)
         .on_dismiss(dismissed)

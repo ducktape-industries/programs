@@ -22,7 +22,6 @@ pub(crate) struct Row {
     face: Known,
     pub(crate) devices: Vec<Device>,
     pub(crate) seat: Option<validators_role::Role>,
-    pub(crate) harnessed: bool,
 }
 
 impl std::ops::Deref for Row {
@@ -319,19 +318,6 @@ async fn account(host: Host, number: u64) -> Result<Option<Row>, Error> {
     };
     let keys = account.keys().iter().map(|key| key.key.clone()).collect();
     let (seat, removals) = futures::try_join!(seat(&host, keys), removals(&host, &account))?;
-    let harnessed = match account.kind() {
-        identity_role::Kind::Program {
-            script: Some(script),
-            ..
-        } => {
-            let mut names = view::renamed::Names::default();
-            match host.seated(agents_trait::NAME).await? {
-                Some(runs_agents) => names.same(&host, &script.calls, &runs_agents).await?,
-                None => false,
-            }
-        }
-        _ => false,
-    };
     let device = |key: &Key| Device {
         label: key.label.clone(),
         key: key.key.clone(),
@@ -342,6 +328,5 @@ async fn account(host: Host, number: u64) -> Result<Option<Row>, Error> {
         devices: account.keys().iter().map(device).collect(),
         face,
         seat,
-        harnessed,
     }))
 }

@@ -232,8 +232,8 @@
     "{who} 에이전트에게 일을 시킬 수 있는 사람이 바뀝니다"
   ],
   "withdraw_the_unused_invite": [
-    "You can withdraw it in Invites, but only before it’s used.",
-    "사용하기 전까지만 초대 화면에서 거둘 수 있습니다."
+    "You can withdraw it in Members, but only before it’s used.",
+    "아직 쓰지 않은 초대는 멤버 화면에서 취소할 수 있습니다."
   ],
   "your_computer_joins_at_once": [
     "If you’re the owner, the first computer to use this invite becomes yours without another check. Other owners must accept first.",

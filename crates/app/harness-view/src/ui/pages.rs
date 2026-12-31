@@ -30,7 +30,9 @@ impl Agents {
     pub(super) fn is_page_read(&self) -> bool {
         match self.active_screen() {
             Screen::List | Screen::Stats | Screen::Work => self.is_tab_read(),
-            Screen::Agent(agent) => self.is_agent_read() && self.is_agents_tab_read(agent),
+            Screen::Agent(agent) => {
+                self.is_agent_read() && (!self.has_record(agent) || self.is_agents_tab_read(agent))
+            }
             Screen::Part(..) => self.is_agent_read(),
             Screen::Thread(_) | Screen::Subject => self.is_conversations_tab_read(),
             Screen::Usage(_) => self.is_usage_read(),

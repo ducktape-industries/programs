@@ -30,6 +30,8 @@ fn the_root_lists_the_agents_with_their_state_then_what_else_the_view_holds() {
         "Agents",
         "garage",
         "My agents",
+        "Pager",
+        "Runs elsewhere",
         "Scout",
         "Working",
         &format!("in #general · waiting for the model {}", since()),

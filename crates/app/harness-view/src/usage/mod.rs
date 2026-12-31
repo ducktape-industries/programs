@@ -650,26 +650,27 @@ impl State {
         };
     }
 
-    fn follow(&mut self, agent: Option<u64>, first: Tab, cx: &mut Context<Self>) {
-        if self.followed == agent {
+    fn follow(&mut self, agent: Option<u64>, recorded: bool, first: Tab, cx: &mut Context<Self>) {
+        let changed = agent.is_some() && self.agent != agent;
+        if changed {
+            *self = State {
+                agent,
+                tab: first,
+                tip: self.tip,
+                ..State::default()
+            };
+            cx.notify();
+        }
+        let followed = agent.filter(|_| recorded);
+        if self.followed == followed {
             return;
         }
-        self.followed = agent;
-        let Some(agent) = agent else {
+        self.followed = followed;
+        if followed.is_none() {
             self.count.rest();
             self.data.rest();
             self.calls.rest();
             return;
-        };
-        if self.agent != Some(agent) {
-            *self = State {
-                agent: Some(agent),
-                tab: first,
-                tip: self.tip,
-                followed: self.followed,
-                ..State::default()
-            };
-            cx.notify();
         }
         self.read(cx);
     }
@@ -861,8 +862,11 @@ impl State {
 impl Agents {
     pub(crate) fn follow_usage(&mut self, cx: &mut Context<Self>) {
         let agent = self.screen.agent();
+        let recorded = agent.is_some_and(|agent| self.has_record(agent));
         let first = self.look.first_tab();
-        tell(&self.usage, cx, |usage, cx| usage.follow(agent, first, cx));
+        tell(&self.usage, cx, |usage, cx| {
+            usage.follow(agent, recorded, first, cx)
+        });
     }
 
     pub(crate) fn usage_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {

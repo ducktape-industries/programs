@@ -43,7 +43,7 @@ This takes no Tailscale, no web address and no port opened by hand. Every networ
 5. How each person comes in. All of them open the app, and under Join a network put in what they have:
    - **Somebody with an account** puts in the network's link and is in, on any device they used here before. It stands under the network's name in the app and in Network settings, with a QR code, to copy or read out. Where the network chose no link, its web address stands there, if it has one.
    - **A new phone of somebody here** scans the code that Add a device… shows on a device they are in on, whether the network chose its link or not (identity's guide, `## Add a device, or take a lost one off`).
-   - **Somebody new** opens an invite and makes an account. An invite is the same link with a secret after it. Whoever invites them makes it on [their Invites screen](duck://example-0a1b2c3d/identity/invites). An invite made while the list was empty never leads in: withdraw it and make another.
+   - **Somebody new** opens an invite and makes an account. An invite is the same link with a secret after it. Whoever invites them makes it on [the Invite someone… card](duck://example-0a1b2c3d/identity/invites). An invite made while the list was empty never leads in: withdraw it and make another.
 6. See that it works: with Wi-Fi and any VPN off, open the network on a phone. Its page under Settings, Networks then says "Linked straight to the node".
 
 If it fails, the app says why:

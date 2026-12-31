@@ -992,7 +992,9 @@ impl Agents {
             (_, Screen::Thread(conversation) | Screen::Usage(conversation)) => {
                 follows.page = vec![conversation];
             }
-            (_, Screen::Agent(agent)) => self.follow_the_agent(agent, &mut follows),
+            (_, Screen::Agent(agent)) if self.has_record(agent) => {
+                self.follow_the_agent(agent, &mut follows)
+            }
             (Some(Page::Everyones), _) => follows.answered = self.work().finished(),
             (Some(Page::Agents(_)) | None, _) => {}
         }

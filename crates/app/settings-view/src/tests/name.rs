@@ -80,7 +80,7 @@ fn another_section_is_not_covered_and_the_name_waits_as_typed() {
     let routes = cx.host().stream::<view::methods::HostRoute>();
     cx.simulate_click(CHANGE);
     cx.simulate_input(FIELD, "Maya Lind");
-    routes.send("agents".into());
+    routes.send("notifications".into());
     cx.run_until_parked();
     assert!(cx.find("settings/name").is_none(), "{:?}", cx.texts());
     routes.send("account".into());

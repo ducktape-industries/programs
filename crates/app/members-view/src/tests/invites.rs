@@ -1,6 +1,6 @@
 //! The device invite: a link stands as a code and is copied as it is, whatever it opens; an older host's text stands as
 //! itself, and the code goes once identity keeps the invite no more, never for a withdraw of its own, or once its time
-//! is over. The others nobody used are listed under it, each with its end and withdrawn by its key.
+//! is over. The ones nobody used are listed in Members, each with its end and withdrawn by its key.
 use super::own::*;
 use super::*;
 use abi::open::Open;
@@ -64,13 +64,38 @@ pub(super) fn unused(key: [u8; 32]) -> Open<identity::UnusedInvite> {
 }
 
 /// The host makes this one whenever it is asked for one.
-pub(super) fn makes(cx: &TestAppContext, text: &'static str) {
+pub(super) fn makes(cx: &TestAppContext, text: &str) {
+    let text = text.to_owned();
     cx.host().handle::<InviteDevice>(move |_| {
         Ok(DeviceInvite {
             key: KEY.to_vec(),
-            text: text.into(),
+            text: text.clone(),
         })
     });
+}
+
+#[test]
+fn in_the_apps_frame_the_invite_stands_alone_and_done_leaves_the_frame() {
+    use view::methods::{HostNavigate, Navigation};
+    for touch in [false, true] {
+        let mut is_unused = Rc::default();
+        let mut cx = opened("", touch, |cx| is_unused = made_by_maya(cx, LINK));
+        cx.simulate_event(view::wire::Event::InCard);
+        goes_to(&mut cx, "invites");
+        assert!(cx.find("invites/title").is_some());
+        assert!(cx.find("invites/card").is_none());
+        assert!(cx.find("invites/close").is_none());
+        assert!(!is_listed(&cx, 0x5a));
+        tap(&mut cx, "invites/device/button");
+        assert!(shows(&cx, "code"));
+        is_unused.set(false);
+        identity_moves(&mut cx);
+        tap(&mut cx, "invites/device/done");
+        assert_eq!(
+            cx.host().requests::<HostNavigate>().pop(),
+            Some(Navigation::Done)
+        );
+    }
 }
 
 #[test]
@@ -95,6 +120,9 @@ fn only_the_press_sends_the_key_already_made_and_the_lifetime_chosen_then() {
         };
         assert_eq!(cx.host().requests::<Submit<Identity>>(), [kept]);
         assert!(shows(&cx, "code"));
+        assert!(cx.find(button).is_none());
+        tap(&mut cx, "invites/device/another");
+        assert_eq!(cx.host().requests::<Submit<Identity>>().len(), 1);
         assert_eq!(cx.interactivity(button).aria.disabled, Some(true));
     }
 }
@@ -110,9 +138,14 @@ fn making_an_invite_moves_no_choice_of_how_long_it_works() {
                 .expect("the choices")
         };
         let before = choices(&cx);
+        cx.host().never::<Submit<Identity>>();
         tap(&mut cx, "invites/device/button");
-        assert!(shows(&cx, "code"));
+        assert!(!shows(&cx, "code"));
         assert_eq!(choices(&cx), before);
+        let hour = |cx: &TestAppContext| cx.interactivity("invites/device/lasts-0").aria.toggled;
+        let unpicked = hour(&cx);
+        tap(&mut cx, "invites/device/lasts-0");
+        assert_eq!(hour(&cx), unpicked);
     }
 }
 
@@ -186,7 +219,7 @@ fn declining_makes_no_invite_and_the_next_press_uses_a_fresh_key() {
 }
 
 /// Maya made an older invite, and the one this makes, which is unused for as long as the cell says.
-pub(super) fn made_by_maya(cx: &TestAppContext, text: &'static str) -> Rc<Cell<bool>> {
+pub(super) fn made_by_maya(cx: &TestAppContext, text: &str) -> Rc<Cell<bool>> {
     let is_unused = Rc::new(Cell::new(true));
     let made = is_unused.clone();
     let answers = in_town(move |asked| match asked {
@@ -208,7 +241,7 @@ pub(super) fn made_by_maya(cx: &TestAppContext, text: &'static str) -> Rc<Cell<b
     is_unused
 }
 
-fn made(text: &'static str) -> (TestAppContext, Rc<Cell<bool>>) {
+fn made(text: &str) -> (TestAppContext, Rc<Cell<bool>>) {
     let mut is_unused = Rc::default();
     let mut cx = opened("invites", false, |cx| is_unused = made_by_maya(cx, text));
     tap(&mut cx, "invites/device/button");
@@ -216,7 +249,7 @@ fn made(text: &'static str) -> (TestAppContext, Rc<Cell<bool>>) {
 }
 
 fn is_listed(cx: &TestAppContext, first: u8) -> bool {
-    let shown = format!("{first:02x}").repeat(6);
+    let shown = format!("{first:02x}").repeat(32);
     cx.find(&format!("invites/unused/{shown}")).is_some()
 }
 
@@ -235,11 +268,20 @@ fn shows(cx: &TestAppContext, id: &str) -> bool {
 
 #[test]
 fn an_invite_link_stands_as_a_code_and_is_copied_as_the_link() {
-    for link in [LINK, OLDER_LINK] {
+    for (link, preview) in [
+        (LINK, "duck://#…"),
+        (OLDER_LINK, "https://…"),
+        (
+            "https://private.example/path?ticket=sample#part",
+            "https://…",
+        ),
+    ] {
         let (mut cx, _) = made(link);
         assert!(shows(&cx, "code"), "{:?}", cx.texts());
         assert!(!shows(&cx, "text"));
-        assert!(!cx.has_text(LINK) && !cx.has_text(OLDER_LINK));
+        assert!(!cx.has_text(link));
+        assert!(!cx.texts().iter().any(|text| text.contains("ticket=")));
+        assert!(cx.has_text(preview));
         cx.host().handle::<ClipboardWrite>(move |text| {
             assert_eq!(text, link);
             Ok(())
@@ -251,6 +293,21 @@ fn an_invite_link_stands_as_a_code_and_is_copied_as_the_link() {
 }
 
 #[test]
+fn a_link_too_long_for_a_code_is_copied_but_never_printed() {
+    let link = format!("https://example.org/{}", "a".repeat(5000));
+    let (mut cx, _) = made(&link);
+    assert!(!shows(&cx, "code") && !shows(&cx, "text"));
+    assert!(!cx.has_text(&link));
+    assert_eq!(named(&cx, "invites/device/copy"), "Copy invite link");
+    cx.host().handle::<ClipboardWrite>(move |text| {
+        assert_eq!(text, link);
+        Ok(())
+    });
+    tap(&mut cx, "invites/device/copy");
+    assert_eq!(cx.answers(), [(1, "Copied")]);
+}
+
+#[test]
 fn the_invite_just_made_says_until_when_then_whom_it_lets_in_then_how_to_send_it() {
     for touch in [false, true] {
         let mut cx = opened("invites", touch, |cx| {
@@ -259,8 +316,9 @@ fn the_invite_just_made_says_until_when_then_whom_it_lets_in_then_how_to_send_it
         });
         let make = "invites/device/button";
         assert_eq!(named(&cx, make), "Make invite");
+        assert!(cx.has_text(say!(new_members_can_read)));
         tap(&mut cx, make);
-        assert_eq!(named(&cx, make), "Make another invite");
+        assert!(cx.has_text(say!(invite_someone_else)));
         assert_eq!(named(&cx, "invites/device/copy"), "Copy invite link");
         assert_eq!(named(&cx, "invites/device/withdraw"), "Withdraw invite");
         let in_order = [
@@ -269,9 +327,6 @@ fn the_invite_just_made_says_until_when_then_whom_it_lets_in_then_how_to_send_it
             say!(new_members_can_read),
             "Get the app: https://apps.example.org/team/download",
             say!(copy_invite_link),
-            say!(scan_code_or_send_link),
-            "Other unused invites",
-            "Add a computer for agents",
         ];
         let places = in_order.map(|words| place_of(&cx, words));
         assert!(places.iter().all(Option::is_some), "{:?}", cx.texts());
@@ -309,7 +364,7 @@ fn an_end_says_its_year_only_where_that_is_another() {
         (NOW + 24 * 60 * MINUTE, "Until 3 Jan"),
     ] {
         time_is(&mut cx, now);
-        goes_to(&mut cx, "invites");
+        goes_to(&mut cx, "");
         assert!(cx.has_text(says), "{says}: {:?}", cx.texts());
         goes_to(&mut cx, "7");
     }
@@ -326,7 +381,7 @@ fn a_device_that_makes_no_invites_says_so_and_offers_no_button() {
         assert!(!shows(&cx, "button"), "{:?}", cx.texts());
         let says = "Make invites in the Ducktape app on a phone or a computer.";
         assert!(cx.has_text(says), "{:?}", cx.texts());
-        assert!(cx.has_text("Unused invites"), "{:?}", cx.texts());
+        assert!(cx.find("invites/unused/label").is_none());
     }
 }
 
@@ -346,7 +401,8 @@ fn an_invite_used_up_takes_its_code_away_and_the_next_one_shows_its_own() {
     identity_moves(&mut cx);
     assert!(!shows(&cx, "code") && !shows(&cx, "copy"));
     assert!(cx.has_text("This invite is used up"), "{:?}", cx.texts());
-    assert!(cx.has_text("Unused invites"), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(invited_by_you)), "{:?}", cx.texts());
+    tap(&mut cx, "invites/device/another");
     is_unused.set(true);
     cx.simulate_click("invites/device/button");
     cx.run_until_parked();
@@ -387,6 +443,8 @@ fn an_invite_works_for_three_days_unless_its_maker_chose_less() {
         assert_eq!(sent.last(), Some(&kept));
         let says = format!("Works until {until} · one device, once");
         assert!(cx.has_text(&says), "{says}: {:?}", cx.texts());
+        tap(&mut cx, "invites/device/another");
+        assert!(!shows(&cx, "code"));
     }
 }
 
@@ -410,8 +468,11 @@ fn an_invite_nobody_used_in_time_takes_its_code_away_and_says_that_it_ran_out() 
         assert!(!is_listed(&cx, 0x5a));
         identity_moves(&mut cx);
     }
-    let none = "No unused invites.";
-    assert!(cx.has_text(none), "{:?}", cx.texts());
+    assert!(
+        cx.find("invites/unused/label").is_none(),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]
@@ -440,27 +501,29 @@ fn withdrawing_another_invite_brings_no_used_code_back() {
     let (mut cx, is_unused) = made(LINK);
     is_unused.set(false);
     identity_moves(&mut cx);
+    tap(&mut cx, "invites/device/done");
     cx.host().never::<Submit<Identity>>();
-    let withdraw = "invites/unused/5a5a5a5a5a5a/withdraw";
+    let withdraw = &format!("invites/unused/{}/withdraw", "5a".repeat(32));
     cx.simulate_click(withdraw);
     cx.run_until_parked();
     assert!(cx.interactivity(withdraw).aria.busy);
-    assert!(shows(&cx, "used") && !shows(&cx, "code"));
+    assert!(!shows(&cx, "used") && !shows(&cx, "code"));
 }
 
 #[test]
 fn the_invite_shown_as_a_code_is_no_row_and_a_withdraw_turns_only_where_it_was_pressed() {
     let (mut cx, _) = made(LINK);
     assert!(!is_listed(&cx, 0x6b));
-    let withdraw = "invites/unused/5a5a5a5a5a5a/withdraw";
+    tap(&mut cx, "invites/close");
+    assert!(is_listed(&cx, 0x6b));
+    let withdraw = &format!("invites/unused/{}/withdraw", "5a".repeat(32));
     cx.host().never::<Submit<Identity>>();
     cx.simulate_click(withdraw);
     cx.run_until_parked();
     assert!(cx.interactivity(withdraw).aria.busy);
-    for other in ["invites/device/button", "invites/device/withdraw"] {
-        let aria = &cx.interactivity(other).aria;
-        assert!(!aria.busy & (aria.disabled == Some(true)), "{other}");
-    }
+    let other = &format!("invites/unused/{}/withdraw", "6b".repeat(32));
+    let aria = &cx.interactivity(other).aria;
+    assert!(!aria.busy & (aria.disabled == Some(true)), "{other}");
 }
 
 #[test]
@@ -471,12 +534,14 @@ fn a_refused_withdraw_is_said_where_it_was_pressed() {
     let said = |cx: &TestAppContext| {
         ["device", "unused"].map(|part| cx.find(&format!("invites/{part}/refused")).is_some())
     };
-    cx.simulate_click("invites/unused/5a5a5a5a5a5a/withdraw");
-    cx.run_until_parked();
-    assert_eq!(said(&cx), [false, true]);
-    cx.simulate_click("invites/device/withdraw");
-    cx.run_until_parked();
+    tap(&mut cx, "invites/device/withdraw");
     assert_eq!(said(&cx), [true, false]);
+    tap(&mut cx, "invites/close");
+    tap(
+        &mut cx,
+        &format!("invites/unused/{}/withdraw", "5a".repeat(32)),
+    );
+    assert_eq!(said(&cx), [false, true]);
 }
 
 fn invites_are(first: u8, next: Option<Vec<u8>>) -> Option<Result<identity::Reply, Error>> {
@@ -486,37 +551,221 @@ fn invites_are(first: u8, next: Option<Vec<u8>>) -> Option<Result<identity::Repl
 }
 
 #[test]
-fn a_computer_is_added_in_nodes() {
-    let mut cx = opened("invites", false, |_| {});
-    let last = "Add a computer for agents";
-    assert!(place_of(&cx, last) > place_of(&cx, "Unused invites"));
-    tap(&mut cx, "invites/computer/add");
-    let opened = cx.host().requests::<view::methods::LinkVisit>();
-    let links: Vec<&str> = opened.iter().map(|visit| visit.link.as_str()).collect();
-    assert_eq!(links, ["duck://garage-0a1b2c3d/halo/add"]);
+fn the_card_closes_without_an_invite_and_reopens_with_no_old_code() {
+    for touch in [false, true] {
+        let mut cx = opened("invites", touch, |cx| drop(made_by_maya(cx, LINK)));
+        assert!(cx.find("invites/computer/add").is_none());
+        cx.assert_fitted_sheet("invites/card");
+        cx.simulate_dismiss("invites/card");
+        cx.run_until_parked();
+        assert!(cx.find("invites").is_none());
+        assert!(cx.host().requests::<Submit<Identity>>().is_empty());
+        goes_to(&mut cx, "invites");
+        tap(&mut cx, "invites/device/button");
+        assert!(shows(&cx, "code"));
+        tap(&mut cx, "invites/close");
+        assert!(is_listed(&cx, 0x6b));
+        goes_to(&mut cx, "invites");
+        assert!(shows(&cx, "button") && !shows(&cx, "code"));
+    }
+}
+
+#[test]
+fn changing_the_reader_drops_both_the_code_and_the_previous_readers_list() {
+    for touch in [false, true] {
+        let mut cx = opened("invites", touch, |cx| drop(made_by_maya(cx, LINK)));
+        tap(&mut cx, "invites/device/button");
+        assert!(shows(&cx, "code") && is_listed(&cx, 0x5a));
+        cx.host().handle::<Query<Identity>>(in_town(|_| None));
+        cx.host().stream::<HostSession>().send(Session {
+            signer: "ef".into(),
+            account: Some(OTTO),
+            chain_id: "garage#0a1b2c3d".into(),
+            endpoint: "http://127.0.0.1:19001".into(),
+            ..Session::default()
+        });
+        cx.run_until_parked();
+        assert!(shows(&cx, "button") && !shows(&cx, "code"));
+        assert!(!is_listed(&cx, 0x5a) && !is_listed(&cx, 0x6b));
+        assert!(
+            cx.host()
+                .requests::<Query<Identity>>()
+                .iter()
+                .any(|ask| { matches!(ask, identity::Query::UnusedInvites { maker: OTTO, .. }) })
+        );
+    }
+}
+
+#[test]
+fn a_late_answer_can_neither_fill_a_new_card_nor_hide_the_unused_invite() {
+    for touch in [false, true] {
+        let mut cx = opened("invites", touch, |cx| drop(made_by_maya(cx, LINK)));
+        cx.host().never::<Submit<Identity>>();
+        tap(&mut cx, "invites/device/button");
+        tap(&mut cx, "invites/close");
+        goes_to(&mut cx, "invites");
+        cx.host()
+            .handle::<Submit<Identity>>(|op| Ok(view::testing::applied(kept(&op))));
+        cx.host().answer_held::<Submit<Identity>>();
+        cx.run_until_parked();
+        assert!(shows(&cx, "button") && !shows(&cx, "code"));
+        assert!(is_listed(&cx, 0x6b));
+    }
+}
+
+#[test]
+fn a_copy_error_from_a_closed_card_does_not_follow_the_next_invite() {
+    let (mut cx, _) = made(LINK);
+    cx.host().never::<ClipboardWrite>();
+    tap(&mut cx, "invites/device/copy");
+    tap(&mut cx, "invites/close");
+    goes_to(&mut cx, "invites");
+    tap(&mut cx, "invites/device/button");
+    cx.host()
+        .refuse::<ClipboardWrite>("unavailable", "Clipboard unavailable.");
+    cx.host().answer_held::<ClipboardWrite>();
+    cx.run_until_parked();
+    assert!(shows(&cx, "code") && !shows(&cx, "copied"));
+}
+
+#[test]
+fn two_invites_with_the_same_first_bytes_can_each_be_withdrawn() {
+    let mut other = OLDER;
+    other[31] = 0xff;
+    for touch in [false, true] {
+        let mut cx = opened("", touch, |cx| {
+            let answers = in_town(move |asked| match asked {
+                identity::Query::UnusedInvites { maker: MAYA, .. } => {
+                    let rows = page(vec![unused(OLDER), unused(other)]);
+                    Some(Ok(identity::Reply::UnusedInvites(rows.into())))
+                }
+                _ => None,
+            });
+            cx.host().handle::<Query<Identity>>(answers);
+        });
+        let id = format!("invites/unused/{}ff/withdraw", "5a".repeat(31));
+        tap(&mut cx, &id);
+        assert!(is_listed(&cx, 0x5a) && cx.find(&id).is_none());
+        tap(
+            &mut cx,
+            &format!("invites/unused/{}/withdraw", "5a".repeat(32)),
+        );
+        let sent = cx.host().requests::<Submit<Identity>>();
+        assert_eq!(
+            sent,
+            [other, OLDER].map(|key| identity::Op::WithdrawInvite { key: key.to_vec() })
+        );
+        assert!(cx.find("invites/unused/label").is_none());
+    }
+}
+
+#[test]
+fn only_the_unfiltered_roster_shows_invites_and_it_prepares_no_link() {
+    for touch in [false, true] {
+        let mut cx = opened("", touch, |cx| drop(made_by_maya(cx, LINK)));
+        assert!(is_listed(&cx, 0x5a));
+        tap(&mut cx, "members-chip-1");
+        assert!(!is_listed(&cx, 0x5a));
+        tap(&mut cx, "members-chip-0");
+        assert!(is_listed(&cx, 0x5a));
+        assert!(cx.host().requests::<InviteDevice>().is_empty());
+    }
 }
 
 #[test]
 fn an_invite_made_before_is_withdrawn_by_its_key() {
-    let mut cx = opened("invites", false, |cx| {
+    let mut cx = opened("", false, |cx| {
         made_by_maya(cx, LINK).set(false);
     });
-    assert!(cx.has_text("Unused invites"), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(invited_by_you)), "{:?}", cx.texts());
     assert!(cx.has_text("Until 3 Jan 2027"), "{:?}", cx.texts());
-    let withdraw = "invites/unused/5a5a5a5a5a5a/withdraw";
+    let withdraw = &format!("invites/unused/{}/withdraw", "5a".repeat(32));
     tap(&mut cx, withdraw);
     let key = OLDER.to_vec();
     let sent = cx.host().requests::<Submit<Identity>>();
     assert_eq!(sent, [identity::Op::WithdrawInvite { key }]);
-    let none = "No unused invites.";
-    assert!(cx.has_text(none), "{:?}", cx.texts());
+    assert!(
+        cx.find("invites/unused/label").is_none(),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]
-fn invites_made_elsewhere_are_listed_while_their_page_is_open_and_more_adds_to_them() {
+fn an_invite_can_be_withdrawn_even_if_the_accounts_were_refused() {
+    for touch in [false, true] {
+        let mut cx = opened("", touch, |cx| {
+            let answers = in_town(|query| match query {
+                identity::Query::UnusedInvites { .. } => invites_are(0x5a, None),
+                identity::Query::Find {
+                    which: Which::Of(_),
+                    ..
+                } => Some(Err(Error::new("unavailable", "No roster."))),
+                _ => None,
+            });
+            cx.host().handle::<Query<Identity>>(answers);
+        });
+        assert!(cx.find("members-retry").is_some());
+        tap(
+            &mut cx,
+            &format!("invites/unused/{}/withdraw", abi::hex(&OLDER)),
+        );
+        let sent = cx.host().requests::<Submit<Identity>>();
+        assert_eq!(
+            sent,
+            [identity::Op::WithdrawInvite {
+                key: OLDER.to_vec()
+            }]
+        );
+        assert!(!is_listed(&cx, 0x5a));
+        assert!(cx.find("members-retry").is_some());
+    }
+}
+
+#[test]
+fn either_part_of_the_roster_can_be_read_and_tried_again_without_the_other() {
+    for touch in [false, true] {
+        for missing in ["members", "invites/unused"] {
+            let mut cx = opened("", touch, |cx| {
+                let answers = in_town(move |query| {
+                    let part = match query {
+                        identity::Query::UnusedInvites { .. } => "invites/unused",
+                        identity::Query::Find {
+                            which: Which::Of(_),
+                            ..
+                        } => "members",
+                        _ => return None,
+                    };
+                    match part {
+                        part if part == missing => {
+                            Some(Err(Error::new("unavailable", "Not available.")))
+                        }
+                        "invites/unused" => invites_are(0x5a, None),
+                        _ => None,
+                    }
+                });
+                cx.host().handle::<Query<Identity>>(answers);
+            });
+            assert_eq!(is_listed(&cx, 0x5a), missing == "members");
+            assert_eq!(
+                cx.find("members-row-7").is_some(),
+                missing == "invites/unused"
+            );
+            made_by_maya(&cx, LINK).set(false);
+            let retry = format!("{missing}-retry");
+            tap(&mut cx, &retry);
+            assert!(is_listed(&cx, 0x5a));
+            assert!(cx.find("members-row-7").is_some());
+            assert!(cx.find(&retry).is_none());
+        }
+    }
+}
+
+#[test]
+fn invites_made_elsewhere_are_listed_in_members_and_more_adds_to_them() {
     let standing = Rc::new(Cell::new(0x5a));
     let first = standing.clone();
-    let mut cx = opened("invites", false, |cx| {
+    let mut cx = opened("", false, |cx| {
         let answers = in_town(move |asked| match asked {
             identity::Query::UnusedInvites { page, .. } if page.after.is_none() => {
                 invites_are(first.get(), Some(vec![1]))

@@ -1,15 +1,9 @@
-//! The words Account shows, once for both designs, as the Expo app keeps
-//! them in `src/account/words.ts`: what an account is, a key's name, whom
-//! an agent answers, an agent's standing, why a form did not go, the
-//! network's name, and every sentence both designs show. Pure: nothing here
-//! reads the state or writes.
-use identity_role::{Category, Kind, Ownership, Party, Standing};
+//! The words both designs use for the reader, their keys and their forms.
+use identity_role::{Category, Kind};
 use view::Words;
-use view::accounts::{Names, Principal};
-use view::design::capital;
 use view::methods::Session;
 
-use crate::queries::{Deed, Goes, Key};
+use crate::queries::{Goes, Key};
 use crate::state::Problem;
 
 pub(crate) struct FormWords {
@@ -26,42 +20,11 @@ pub(crate) const CREATE_ACCOUNT: FormWords = FormWords {
     busy: crate::sentences::creating,
 };
 
-pub(crate) const CREATE_AGENT: FormWords = FormWords {
-    prompt: crate::sentences::name_new_agent,
-    empty: crate::sentences::enter_agent_name,
-    verb: crate::sentences::create_agent,
-    busy: crate::sentences::creating,
-};
-
-pub(crate) const ADD_KEY: FormWords = FormWords {
-    prompt: crate::sentences::paste_agents_key_request,
-    empty: Words::as_is(""),
-    verb: crate::sentences::add_key,
-    busy: crate::sentences::adding,
-};
-
-pub(crate) fn rename_field(agent: &str) -> String {
-    say!(rename_agent, agent)
-}
-pub(crate) const RENAME: FormWords = FormWords {
+pub(crate) const RENAME_ACCOUNT: FormWords = FormWords {
     prompt: crate::sentences::new_name,
-    empty: crate::sentences::enter_agents_new_name,
+    empty: crate::sentences::enter_account_name,
     verb: crate::sentences::save,
     busy: crate::sentences::renaming,
-};
-pub(crate) const RENAME_ACCOUNT: FormWords = FormWords {
-    empty: crate::sentences::enter_account_name,
-    ..RENAME
-};
-
-pub(crate) fn person_field(agent: &str) -> String {
-    say!(add_someone_agent_answers, agent)
-}
-pub(crate) const ADD_PERSON: FormWords = FormWords {
-    prompt: crate::sentences::name_account_number_or_program,
-    empty: crate::sentences::enter_name_account_number_or,
-    verb: crate::sentences::add,
-    busy: crate::sentences::adding,
 };
 
 pub(crate) const READING: Words = crate::sentences::reading_your_account;
@@ -83,10 +46,6 @@ pub(crate) fn renamed(name: &str) -> String {
     say!(renamed_name, name)
 }
 
-pub(crate) fn created(name: &str) -> String {
-    say!(created_name, name)
-}
-
 /// What removing a key came to: whether the account still has it, none where that could not be read.
 pub(crate) fn removed(key: &str, stays: Option<bool>) -> String {
     match stays {
@@ -96,85 +55,8 @@ pub(crate) fn removed(key: &str, stays: Option<bool>) -> String {
     }
 }
 
-pub(crate) fn answers_party(party: &Party, names: &Names, answered: bool) -> String {
-    let name = party_name(party, names);
-    match answered {
-        true => say!(added_name, name),
-        false => say!(removed_name, name),
-    }
-}
-
-pub(crate) fn deed(deed: Deed) -> &'static str {
-    match deed {
-        Deed::Suspend => say!(suspend),
-        Deed::Resume => say!(resume),
-        Deed::Revoke => say!(revoke),
-    }
-}
-
-pub(crate) fn done(deed: Deed) -> &'static str {
-    match deed {
-        Deed::Suspend => say!(suspended),
-        Deed::Resume => say!(active_again),
-        Deed::Revoke => say!(revoked),
-    }
-}
-
-pub(crate) fn runs_badge(kind: &Kind) -> Option<String> {
-    view::design::runs_itself(kind).map(capital)
-}
-
-pub(crate) fn key_for(number: u64, created: bool) -> String {
-    let asks = say!(on_agents_machine_sign_key, number);
-    match created {
-        true => say!(created_account_number_asks, number, asks),
-        false => asks,
-    }
-}
-
-pub(crate) fn who_answers(agent: &str) -> String {
-    say!(who_agent_answers, agent)
-}
-
 pub(crate) fn account(number: u64) -> String {
     say!(account_number, number)
-}
-
-pub(crate) fn party(party: &Party) -> String {
-    match party {
-        Party::Account(number) => account(*number),
-        Party::Program(_) => say!(program).into(),
-    }
-}
-
-pub(crate) fn listed(party_listed: &Party, agent: u64) -> String {
-    let said = party(party_listed);
-    match *party_listed == Party::Account(agent) {
-        true => say!(party_this_agent, party = said),
-        false => said,
-    }
-}
-
-pub(crate) fn party_name(party: &Party, names: &Names) -> String {
-    match party {
-        Party::Account(number) => names.member(&Principal::Account(*number)),
-        Party::Program(program) => program.clone(),
-    }
-}
-
-pub(crate) fn party_id(party: &Party) -> String {
-    match party {
-        Party::Account(number) => number.to_string(),
-        Party::Program(program) => format!("program-{program}"),
-    }
-}
-
-pub(crate) fn account_keys(number: u64, keys: usize) -> String {
-    format!("{} · {}", account(number), keys_count(keys))
-}
-
-pub(crate) fn keys_count(keys: usize) -> String {
-    say!(count_of_keys, keys)
 }
 
 pub(crate) fn what(kind: &Kind) -> String {
@@ -306,38 +188,9 @@ pub(crate) fn fingerprint(key: &[u8]) -> KeyLine {
     }
 }
 
-pub(crate) fn answers(ownership: &Ownership) -> String {
-    match ownership {
-        Ownership::Owner => say!(only_me_in_text).into(),
-        Ownership::Anyone => say!(anyone_in_text).into(),
-        Ownership::Listed(_) => {
-            let people = ownership.accounts().count() as u64;
-            let programs = ownership.programs().count() as u64;
-            let people_words = say!(people, people);
-            let program_words = say!(programs, programs);
-            match (people, programs) {
-                (_, 0) => people_words,
-                (0, _) => program_words,
-                _ => format!("{people_words}, {program_words}"),
-            }
-        }
-    }
-}
-
-pub(crate) fn standing(standing: Standing) -> &'static str {
-    match standing {
-        Standing::Active => say!(active),
-        Standing::Suspended => say!(suspended_in_text),
-        Standing::Revoked => say!(revoked_in_text),
-    }
-}
-
 pub(crate) fn problem_text(problem: &Problem, empty: &str) -> String {
     match problem {
         Problem::Empty => empty.to_owned(),
-        Problem::NotAKeyRequest => say!(that_isnt_key_request_for).into(),
-        Problem::NoSuchAccount => say!(no_account_or_program_has).into(),
-        Problem::SeveralAccounts => say!(more_than_one_account_has).into(),
         Problem::NotAPicture => say!(that_file_isnt_picture_this).into(),
         Problem::Refused(said) => said.clone(),
     }

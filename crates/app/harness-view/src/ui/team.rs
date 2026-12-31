@@ -48,14 +48,11 @@ pub(super) fn empty(
         (Some(_), true) => offered_words(),
         (Some(_), false) => NO_MODEL.to_owned(),
     };
-    let shown = design::empty_state(
-        "agents-empty",
-        "bot",
-        say!(no_agents_yet),
-        words,
-        ladder,
-        theme,
-    );
+    let title = match view.roll().unlisted(roster).is_empty() {
+        true => say!(no_agents_yet),
+        false => say!(no_agents_here),
+    };
+    let shown = design::empty_state("agents-empty", "bot", title, words, ladder, theme);
     if view.me.is_none() {
         return shown.into_any_element();
     }

@@ -1,12 +1,11 @@
 //! The state Settings keeps: what it read, and each form as typed.
-use identity_role::{Ownership, Party};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use view::prelude::*;
 use view::{Menu, MenuRow, Task, Words};
 
 use crate::photo::Photo;
-use crate::queries::{Agent, Deed, Seat};
+use crate::queries::Seat;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Settings {
@@ -14,32 +13,25 @@ pub struct Settings {
     #[serde(default)]
     pub(crate) whose: view::Whose,
     pub(crate) section: Section,
-    pub(crate) sheet: Option<Sheet>,
     pub(crate) account: Reread<Option<Seat>>,
     #[serde(skip)]
     pub(crate) answers: design::Answers,
     #[serde(skip)]
     pub(crate) results: design::Results,
     pub(crate) create_account: Form,
-    pub(crate) create_agent: Form,
-    pub(crate) agent_key: Form,
-    #[serde(default)]
-    pub(crate) key_for: Option<(u64, bool)>,
     #[serde(rename = "rename_agent")]
     pub(crate) renames: BTreeMap<u64, Form>,
     #[serde(default)]
     pub(crate) remove_key: BTreeMap<Vec<u8>, Form>,
     #[serde(default)]
     pub(crate) key_sheet: Option<Vec<u8>>,
-    pub(crate) agent_standing: Form,
-    #[serde(skip)]
-    pub(crate) standing_sent: Option<(u64, Deed)>,
-    #[serde(default)]
-    pub(crate) agent: AgentPick,
-    pub(crate) answering: BTreeMap<u64, Answering>,
     pub(crate) change_photo: Form,
     pub(crate) remove_photo: Form,
     pub(crate) photo_of: Option<u64>,
+    #[serde(default)]
+    pub(crate) editor: Option<u64>,
+    #[serde(skip)]
+    pub(crate) target: Reread<Option<identity_role::Account>>,
     #[serde(skip)]
     pub(crate) photo: Option<Photo>,
     #[serde(skip)]
@@ -70,15 +62,6 @@ pub struct Settings {
     pub(crate) nowhere: Option<String>,
 }
 
-/// The agent the desk's Agents pane shows: the first, one by number, or the form that connects one.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum AgentPick {
-    #[default]
-    First,
-    Agent(u64),
-    Connect,
-}
-
 impl Settings {
     /// The sections shown here, of those the reader has.
     pub(crate) fn sections(&self) -> Vec<Section> {
@@ -97,9 +80,9 @@ impl Settings {
     }
 
     fn has(&self, section: Section) -> bool {
-        let (has_account, has_a_key) = match self.account.ready() {
-            Some(seat) => (matches!(seat, Some(Seat::Account(_))), seat.is_some()),
-            None => (self.session.account.is_some(), true),
+        let has_account = match self.account.ready() {
+            Some(seat) => matches!(seat, Some(Seat::Account(_))),
+            None => self.session.account.is_some(),
         };
         match section {
             Section::Account => true,
@@ -107,34 +90,9 @@ impl Settings {
                 Some(_) => self.person().is_some(),
                 None => has_account,
             },
-            Section::Invites => has_a_key,
-            Section::Notifications | Section::Agents | Section::Policies => has_account,
+            Section::Agents | Section::Invites => false,
+            Section::Notifications | Section::Policies => has_account,
         }
-    }
-
-    pub(crate) fn writing(&self) -> bool {
-        let forms = [
-            &self.create_account,
-            &self.create_agent,
-            &self.agent_key,
-            &self.agent_standing,
-        ];
-        forms
-            .into_iter()
-            .chain(self.renames.values())
-            .chain(self.remove_key.values())
-            .any(Form::busy)
-            || self.answering.values().any(Answering::busy)
-    }
-
-    pub(crate) fn whom<'a>(&'a self, agent: &'a Agent) -> &'a Ownership {
-        let answering = self.answering.get(&agent.number);
-        answering.map_or(&agent.ownership, |it| it.chosen(&agent.ownership))
-    }
-
-    pub(crate) fn choice(&self, agent: &Agent) -> Choice {
-        let answering = self.answering.get(&agent.number);
-        Choice::shown(self.whom(agent), answering.is_some_and(|it| it.listing))
     }
 
     pub(crate) fn photo_shown(&self) -> Option<&Photo> {
@@ -148,157 +106,34 @@ impl Settings {
         self.shows_card_of(number).then_some((number, form))
     }
 
-    fn shows_card_of(&self, number: u64) -> bool {
-        let stands_in = match self.session.account == Some(number) {
-            true => Section::Account,
-            false => Section::Agents,
+    pub(crate) fn editable_agent(&self) -> Option<&identity_role::Account> {
+        let account = self.target.ready()?.as_ref()?;
+        let identity_role::Kind::Program {
+            manager,
+            category: identity_role::Category::Agent,
+            ..
+        } = account.kind()
+        else {
+            return None;
         };
-        self.shown() == stands_in
+        let managed = self.session.account == Some(manager) && !account.revoked();
+        let named = self.editor == Some(account.number) && self.target.refused().is_none();
+        (named && managed).then_some(account)
+    }
+
+    pub(crate) fn shows_card_of(&self, number: u64) -> bool {
+        match self.editor {
+            Some(_) => self
+                .editable_agent()
+                .is_some_and(|agent| agent.number == number),
+            None => self.session.account == Some(number) && self.shown() == Section::Account,
+        }
     }
 
     pub(crate) fn shown(&self) -> Section {
         match self.sections().contains(&self.section) {
             true => self.section,
             false => Section::Account,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum Sheet {
-    Actions(u64),
-    Rename(u64),
-    Answers(u64),
-    CreateAgent,
-    AddKey,
-}
-
-impl Sheet {
-    pub(crate) fn after_landing(self) -> Option<Sheet> {
-        match self {
-            Self::Rename(number) => Some(Self::Actions(number)),
-            Self::CreateAgent | Self::AddKey => None,
-            Self::Actions(_) | Self::Answers(_) => Some(self),
-        }
-    }
-}
-
-#[derive(Default, Serialize, Deserialize)]
-pub(crate) struct Answering {
-    pub(crate) listing: bool,
-    pub(crate) pick: Form,
-    pub(crate) form: Form,
-    #[serde(skip)]
-    pub(crate) asked: Option<Asked>,
-    #[serde(skip)]
-    pub(crate) lookup: Lookup,
-}
-
-#[derive(Default)]
-pub(crate) enum Lookup {
-    #[default]
-    Idle,
-    Composing,
-    Finding {
-        typed: String,
-        _read: Task<()>,
-    },
-    Found {
-        typed: String,
-        found: crate::queries::Found,
-    },
-}
-
-impl Lookup {
-    pub(crate) fn pending(&self) -> bool {
-        matches!(self, Self::Finding { .. } | Self::Composing)
-    }
-
-    pub(crate) fn names(&self, name: &str) -> bool {
-        match self {
-            Self::Finding { typed, .. } | Self::Found { typed, .. } => typed == name,
-            Self::Idle | Self::Composing => false,
-        }
-    }
-}
-
-/// What was pressed last of whom an agent answers.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Asked {
-    Answers(Ownership),
-    Adds,
-    Removes(Party),
-}
-
-impl Answering {
-    pub(crate) fn busy(&self) -> bool {
-        self.pick.busy() || self.form.busy()
-    }
-
-    /// The press whose write is out: it alone turns.
-    fn out(&self) -> Option<&Asked> {
-        self.asked.as_ref().filter(|_| self.busy())
-    }
-
-    pub(crate) fn chooses(&self) -> bool {
-        matches!(self.out(), Some(Asked::Answers(_)))
-    }
-
-    pub(crate) fn adds(&self) -> bool {
-        self.out() == Some(&Asked::Adds)
-    }
-
-    pub(crate) fn removes(&self, party: &Party) -> bool {
-        matches!(self.out(), Some(Asked::Removes(removed)) if removed == party)
-    }
-
-    /// Whom the agent answers, as its person left it: the choice on its way, else what was `read`.
-    pub(crate) fn chosen<'a>(&'a self, read: &'a Ownership) -> &'a Ownership {
-        match self.out() {
-            Some(Asked::Answers(chosen)) => chosen,
-            _ => read,
-        }
-    }
-
-    pub(crate) fn stopped(&self) -> &Form {
-        match self.pick.problem() {
-            Some(_) => &self.pick,
-            None => &self.form,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum Choice {
-    #[default]
-    Manager,
-    Specific,
-    Anyone,
-}
-
-impl Choice {
-    pub(crate) const ALL: [Choice; 3] = [Self::Manager, Self::Specific, Self::Anyone];
-
-    pub(crate) fn shown(ownership: &Ownership, listing: bool) -> Self {
-        match (ownership, listing) {
-            (Ownership::Listed(_), _) | (_, true) => Self::Specific,
-            (Ownership::Owner, false) => Self::Manager,
-            (Ownership::Anyone, false) => Self::Anyone,
-        }
-    }
-
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::Manager => say!(only_me),
-            Self::Specific => say!(specific_people),
-            Self::Anyone => say!(anyone),
-        }
-    }
-    pub(crate) fn slug(self) -> &'static str {
-        match self {
-            Self::Manager => "manager",
-            Self::Specific => "specific",
-            Self::Anyone => "anyone",
         }
     }
 }
@@ -318,10 +153,7 @@ pub(crate) enum Section {
     Approvals,
 }
 
-pub(crate) const PLACES: &[view::Place] = &[
-    Section::Notifications.place("icons/bell.svg"),
-    Section::Agents.place("icons/bot.svg"),
-];
+pub(crate) const PLACES: &[view::Place] = &[Section::Notifications.place("icons/bell.svg")];
 
 pub(crate) const MENUS: &[MenuRow] = &[
     Section::Account.row(
@@ -333,11 +165,6 @@ pub(crate) const MENUS: &[MenuRow] = &[
         "icons/bell.svg",
         Section::Notifications.words(),
         crate::sentences::what_rings_your_phone_and_raises,
-    ),
-    Section::Agents.row(
-        "icons/circle-user.svg",
-        Section::Agents.words(),
-        crate::sentences::agents_your_account_manages,
     ),
 ];
 
@@ -372,7 +199,7 @@ impl Section {
             Self::Account => crate::sentences::account,
             Self::Approvals => crate::sentences::approvals,
             Self::Notifications => crate::sentences::notifications,
-            Self::Agents => crate::sentences::my_agents,
+            Self::Agents => crate::sentences::agents,
             Self::Policies => crate::sentences::policies,
             Self::Invites => crate::sentences::invites,
         }
@@ -446,9 +273,6 @@ impl Form {
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) enum Problem {
     Empty,
-    NotAKeyRequest,
-    NoSuchAccount,
-    SeveralAccounts,
     NotAPicture,
     Refused(String),
 }

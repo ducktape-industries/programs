@@ -94,8 +94,12 @@ fn detail(
     let Some(detail) = read.data.ready() else {
         return div().into_any_element();
     };
+    let account = super::external::controls(view, detail, cx, theme, ladder);
     let Some(setup) = detail.setup.as_ref() else {
-        return under_back(view, agent_gone(agent, theme, ladder), cx, theme, ladder);
+        return match account {
+            Some(page) => under_back(view, page, cx, theme, ladder),
+            None => under_back(view, agent_gone(agent, theme, ladder), cx, theme, ladder),
+        };
     };
     let name = view.agent_name(agent);
     let stopped = unserved(view, agent);
@@ -106,6 +110,7 @@ fn detail(
         .gap(space::BLOCK)
         .child(head(agent, cx, theme, ladder))
         .children(renaming(view, &name, agent, cx, theme, ladder))
+        .children(account)
         .children(problem(view, setup, theme, ladder))
         .children(stopped)
         .children(plans::of_agent(view, agent, cx, theme, ladder))
@@ -401,7 +406,7 @@ fn setup_fold(
             );
     }
     facts = facts.child(fact(say!(configured), configured_words(setup), &theme).w(px(300.)));
-    facts = facts.child(fact(say!(answers), answers(&detail.ownership, called), &theme).w(FACT));
+    facts = facts.child(fact(say!(answers), answers(detail.ownership(), called), &theme).w(FACT));
     let file = match file_link(&view.chain, view.files.program(), &setup.path) {
         Some(link) => design::link("agent-file", setup.path.clone(), link, ladder, &theme)
             .font_family(design::fonts::FAMILY_MONO)
@@ -633,21 +638,34 @@ fn popup(
     let popup = design::menu(AGENT_MENU, say!(agent_actions), at, theme)
         .active(menu.active)
         .on_move(moved);
-    Some(
-        items
-            .into_iter()
-            .fold(popup, |popup, (slug, word, arm, danger)| {
-                let run = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
-                    view.run_menu(arm, window, cx)
-                });
-                let item =
-                    design::menu_item(format!("{AGENT_MENU}/{slug}"), word, ladder, theme, run);
-                popup.item(item.when(danger, |item| item.danger()))
-            }),
-    )
+    let popup = items
+        .into_iter()
+        .fold(popup, |popup, (slug, word, arm, danger)| {
+            let run = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
+                view.run_menu(arm, window, cx)
+            });
+            let item = design::menu_item(format!("{AGENT_MENU}/{slug}"), word, ladder, theme, run);
+            popup.item(item.when(danger, |item| item.danger()))
+        });
+    let manages = view.me == Some(setup.manager);
+    let Some(visit) = view.photo_editor(agent).filter(|_| manages && acts) else {
+        return Some(popup);
+    };
+    let photo = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
+        view.close_menu(window, cx);
+        cx.host().visit(visit.clone());
+    });
+    let item = design::menu_item(
+        format!("{AGENT_MENU}/photo"),
+        say!(change_photo),
+        ladder,
+        theme,
+        photo,
+    );
+    Some(popup.item(item))
 }
 
-fn renaming(
+pub(super) fn renaming(
     view: &Agents,
     name: &str,
     agent: u64,

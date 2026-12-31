@@ -1692,7 +1692,9 @@ impl Agents {
             Screen::Work => Some(Page::Everyones),
             Screen::Subject => Some(Page::Subject(self.subject.clone())),
             Screen::Usage(_) if self.subject.is_some() => Some(Page::Subject(self.subject.clone())),
-            Screen::Agent(agent) if self.look != Look::Log => Some(Page::Agents(agent)),
+            Screen::Agent(agent) if self.look != Look::Log => {
+                self.has_record(agent).then_some(Page::Agents(agent))
+            }
             _ => None,
         }
     }

@@ -107,6 +107,11 @@ const PAIRS: &[Pairs] = &[
         "what an older version left there is cleared once",
     ),
     (
+        &["harness-view"],
+        &["programs"],
+        "Account, carried by programs, has the only file picker for an agent's photo",
+    ),
+    (
         &["programs"],
         &["identity"],
         "a name the founder's key still holds is settled once, as the code comes in",

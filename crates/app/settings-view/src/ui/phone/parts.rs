@@ -1,10 +1,7 @@
-//! The pieces both phone files draw that are this view's own, beside the
-//! SDK's kit (`design`). They draw only what they are handed; none reads
-//! the state or writes. The ones marked "SDK gap" are the kit's still to
-//! come.
+//! The phone account form and labels.
 use view::design::Ladder;
 use view::prelude::*;
-use view::{Div, ElementId, FontWeight, Stateful, Svg};
+use view::{Div, ElementId, FontWeight, Stateful};
 
 use crate::state::Form;
 use crate::ui::shared::WORDS;
@@ -52,25 +49,12 @@ pub(super) fn note(text: impl Into<SharedString>, tone: Hsla, ladder: &Ladder) -
         .child(text.into())
 }
 
-pub(super) fn refusal(
-    id: impl Into<ElementId>,
-    why: impl Into<SharedString>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Stateful<Div> {
-    design::alerted(note(why, theme.danger, ladder).id(id))
-}
-
 pub(super) fn mono(text: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
     div()
         .font_family(design::fonts::FAMILY_MONO)
         .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(text.into())
-}
-
-pub(super) fn muted_icon(name: &str, ladder: &Ladder, theme: &Theme) -> Svg {
-    design::icon(name, ladder.icon_row).text_color(theme.muted)
 }
 
 pub(super) fn named(

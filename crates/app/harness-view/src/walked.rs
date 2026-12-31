@@ -188,13 +188,16 @@ impl Agents {
     }
 
     fn reads_its_head(&self) -> bool {
-        let is_an_agents = self.active_screen().agent().is_some();
-        (is_an_agents && is_to_come(&self.detail().data)) || is_to_come(&self.roll().roster)
+        let roster = is_to_come(&self.roll().roster);
+        match self.active_screen().agent() {
+            Some(agent) => is_to_come(&self.detail().data) || (self.has_record(agent) && roster),
+            None => roster,
+        }
     }
 
     fn reads_its_lists(&self) -> bool {
         let reads_them = match self.active_screen() {
-            Screen::Agent(_) => match self.usage().tab {
+            Screen::Agent(agent) if self.has_record(agent) => match self.usage().tab {
                 Tab::Record => is_to_come(&self.work().opened) || self.record().reads_its_rows(),
                 Tab::Calls => is_to_come(&self.usage().calls),
                 Tab::Metrics | Tab::Conversations | Tab::Setup => false,
@@ -225,7 +228,9 @@ impl Agents {
         let tab = is_an_agents.then(|| self.usage().tab);
         match list {
             List::Everyones => screen == Screen::Work,
-            List::Mine => groups.is_some_and(|groups| !groups.mine.is_empty()),
+            List::Mine => roster.is_some_and(|roster| {
+                !roster.groups.mine.is_empty() || !roll.unlisted(roster).is_empty()
+            }),
             List::Others => groups.is_some_and(|groups| !groups.others.is_empty()),
             List::Revoked => {
                 let is_open = opened(self, REVOKED, false);

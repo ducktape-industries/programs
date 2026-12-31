@@ -35,10 +35,6 @@
     "active",
     "활동 중"
   ],
-  "add_computer_for_agents": [
-    "Add a computer for agents",
-    "서버나 에이전트용 컴퓨터 추가"
-  ],
   "add_someone": [
     "Add someone",
     "상대 추가"
@@ -135,10 +131,6 @@
     "Copied",
     "복사됨"
   ],
-  "copy_command_in_nodes": [
-    "Copy a command in Nodes",
-    "‘노드’에서 명령어 복사"
-  ],
   "copy_invite": [
     "Copy invite",
     "초대 복사"
@@ -166,6 +158,10 @@
   "devices": [
     "Devices",
     "기기"
+  ],
+  "done": [
+    "Done",
+    "완료"
   ],
   "done_without_asking_you": [
     "Done without asking you",
@@ -219,9 +215,21 @@
     "Invite someone…",
     "사람 초대…"
   ],
+  "invite_someone_else": [
+    "Invite someone else",
+    "다른 사람 초대"
+  ],
+  "invite_someone_to": [
+    "Invite someone to {network}",
+    "{network}에 사람 초대"
+  ],
   "invite_withdrawn": [
     "Invite withdrawn",
     "초대를 취소했습니다"
+  ],
+  "invited_by_you": [
+    "Invited by you, not here yet",
+    "내가 초대한 사람 중 아직 오지 않은 사람"
   ],
   "invites": [
     "Invites",
@@ -239,13 +247,9 @@
     "It asks for your face or fingerprint each time. Until you approve this, you approve on the devices that can already.",
     "추가한 기기에서는 승인할 때마다 얼굴이나 지문을 확인합니다. 이 요청을 승인하기 전까지는 기존 기기에서만 승인할 수 있습니다."
   ],
-  "its_manager_renames_suspends_or": [
-    "Its manager renames, suspends or revokes it, and keeps its keys, in Account → My agents.",
-    "관리자는 ‘계정’의 ‘내 에이전트’에서 이름과 키를 관리하거나 에이전트를 일시 중지 또는 영구 중지할 수 있습니다."
-  ],
   "its_manager_renames_suspends_or_revokes": [
-    "Its manager renames, suspends or revokes it in Agents, and changes its photo in Account → My agents.",
-    "관리자는 ‘에이전트’에서 이름을 바꾸거나 에이전트를 일시 중지 또는 영구 중지할 수 있습니다. 사진은 ‘계정’의 ‘내 에이전트’에서 변경하세요."
+    "Its manager can rename, suspend or revoke it in Agents.",
+    "관리자는 에이전트 화면에서 이름을 바꾸거나 활동을 일시 중지하거나 계정을 폐기할 수 있습니다."
   ],
   "key_short": [
     "Key {short}",
@@ -262,10 +266,6 @@
   "link_or_qr_code_that_lets": [
     "A link or QR code that lets one person in.",
     "한 사람만 사용할 수 있는 초대 링크나 QR 코드를 만듭니다."
-  ],
-  "make_another_invite": [
-    "Make another invite",
-    "다른 초대 만들기"
   ],
   "make_invite": [
     "Make invite",
@@ -312,8 +312,8 @@
     "네트워크 소유자가 지정되지 않아 사용할 수 없습니다."
   ],
   "new_invite_expires_in": [
-    "New invite expires in",
-    "새 초대 유효 기간"
+    "Works for",
+    "사용 기간"
   ],
   "new_members_can_read": [
     "New members can read every open room, page and file here, including everything shared before they joined.",
@@ -363,17 +363,9 @@
     "No other device at hand? Type your recovery words once, and this device approves as you from then on.",
     "다른 기기가 없으면 복구 단어를 한 번 입력하세요. 이후에는 이 기기에서도 본인 계정으로 승인할 수 있습니다."
   ],
-  "no_other_unused_invites": [
-    "No other unused invites.",
-    "다른 미사용 초대가 없습니다."
-  ],
   "no_status_set": [
     "No status set",
     "설정한 상태 없음"
-  ],
-  "no_unused_invites": [
-    "No unused invites.",
-    "미사용 초대가 없습니다."
   ],
   "nobody_used_it_in_time": [
     "Nobody used it, and nobody can come in with it now. Make another one if you still need it.",
@@ -411,10 +403,6 @@
     "Open {frame}",
     "{frame} 열기"
   ],
-  "other_unused_invites": [
-    "Other unused invites",
-    "다른 미사용 초대"
-  ],
   "owners_of_network": [
     "Owners of {network}",
     "{network} 소유자들"
@@ -448,8 +436,8 @@
     "정책"
   ],
   "press_your_name_and_invite": [
-    "Press your name and Invite someone… to make an invite: a link and its QR code that let one person in, once.",
-    "이름을 누른 뒤 ‘사람 초대…’를 선택하세요. 한 사람이 한 번만 사용할 수 있는 초대 링크와 QR 코드가 생성됩니다."
+    "Press your name and Invite someone… to make a link and QR code that let one person in, once. You can withdraw an unused invite at the top of Members.",
+    "내 이름을 누른 뒤 ‘사람 초대…’를 선택하세요. 한 사람이 한 번만 쓸 수 있는 초대 링크와 QR 코드가 만들어집니다. 아직 쓰지 않은 초대는 멤버 화면 맨 위에서 취소할 수 있습니다."
   ],
   "program": [
     "Program",
@@ -514,10 +502,6 @@
   "saved": [
     "Saved",
     "저장됨"
-  ],
-  "scan_code_or_send_link": [
-    "Scan the code with a phone that has Ducktape, or send the link. Press the link, or paste it into Ducktape, to open it.",
-    "Ducktape가 설치된 휴대폰의 카메라로 QR 코드를 스캔하거나 링크를 보내세요. 링크를 누르거나 Ducktape에 붙여 넣으면 열립니다."
   ],
   "search_by_name": [
     "Search by name",
@@ -590,10 +574,6 @@
   "until_day": [
     "Until {day}",
     "{day}"
-  ],
-  "unused_invites": [
-    "Unused invites",
-    "미사용 초대"
   ],
   "unused_invites_in_text": [
     "unused invites",

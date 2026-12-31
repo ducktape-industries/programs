@@ -39,6 +39,22 @@
     "Activity",
     "활동"
   ],
+  "add": [
+    "Add",
+    "추가"
+  ],
+  "add_key": [
+    "Add key",
+    "키 추가"
+  ],
+  "add_people_by_name_or": [
+    "Add people by name or account number, or a program by its name.",
+    "사람은 이름이나 계정 번호로, 프로그램은 이름으로 추가하세요."
+  ],
+  "adding_key": [
+    "Adding a key for {name}",
+    "{name}의 키 추가 중"
+  ],
   "after_took": [
     "after {took}",
     "{took} 만에"
@@ -66,6 +82,10 @@
   "agent_is_answered_by_provider": [
     "The agent is answered by {provider}, which needs no account here. Pick one above to change that.",
     "현재 {provider}에서 응답하므로 별도 계정이 필요 없습니다. 변경하려면 위에서 선택하세요."
+  ],
+  "agent_key_request": [
+    "Agent key request",
+    "에이전트 키 요청"
   ],
   "agent_opened_at_block": [
     "{agent} · opened (Explorer {opened, number}) · {asks}",
@@ -162,6 +182,10 @@
   "anyone_may_change_it_by": [
     "anyone may change it, by the list on {at}",
     "{at}의 목록에 따라 누구나 바꿀 수 있습니다"
+  ],
+  "anyone_on_network_can_tell": [
+    "Anyone on the network can tell this agent what to do.",
+    "이 네트워크의 모든 사용자가 에이전트에게 작업을 요청할 수 있습니다."
   ],
   "apply": [
     "Apply",
@@ -371,6 +395,10 @@
     "Can't answer",
     "답할 수 없음"
   ],
+  "change_photo": [
+    "Change photo…",
+    "사진 변경…"
+  ],
   "changes_count": [
     "{count, plural, one {# change} other {# changes}}",
     "변경 {count}건"
@@ -466,6 +494,10 @@
   "configured": [
     "Configured",
     "설정됨"
+  ],
+  "connect_external_agent": [
+    "Connect an external agent",
+    "외부 에이전트 연결"
   ],
   "context_at_last_model_call": [
     "Context at the last model call",
@@ -586,6 +618,10 @@
   "count_of_calls": [
     "{calls, number} calls",
     "호출 {calls, number}번"
+  ],
+  "count_of_keys": [
+    "{keys, plural, one {# key} other {# keys}}",
+    "키 {keys}개"
   ],
   "count_of_messages": [
     "{count, plural, one {# message} other {# messages}}",
@@ -755,6 +791,10 @@
     "The call ended without a result.",
     "결과 없이 호출이 끝났습니다."
   ],
+  "enter_agent_name": [
+    "Enter an agent name.",
+    "에이전트 이름을 입력하세요."
+  ],
   "errors": [
     "Errors",
     "오류"
@@ -786,6 +826,10 @@
   "execution_execution": [
     "execution {execution}",
     "실행 {execution}"
+  ],
+  "external_intro": [
+    "Create an account for the agent, then add the key it signs on its own computer.",
+    "에이전트 계정을 만든 다음 에이전트가 자기 컴퓨터에서 서명한 키를 추가하세요."
   ],
   "failed": [
     "Failed",
@@ -1407,6 +1451,10 @@
     "{more} more kinds",
     "{more}가지 더"
   ],
+  "more_than_one_account_has": [
+    "More than one account has that name. Add it by its number.",
+    "같은 이름의 계정이 둘 이상입니다. 번호로 추가하세요."
+  ],
   "more_waits": [
     "{more, plural, one {# more wait} other {# more waits}}",
     "기다리는 일 {more}개 더"
@@ -1499,6 +1547,10 @@
     "Name",
     "이름"
   ],
+  "name_account_number_or_program": [
+    "Name, account number or program",
+    "이름, 계정 번호 또는 프로그램"
+  ],
   "name_agent": [
     "Name the agent.",
     "에이전트의 이름을 정하세요."
@@ -1575,9 +1627,17 @@
     "No account number came back: {error}",
     "계정 번호를 받지 못했습니다: {error}"
   ],
+  "no_account_or_program_has": [
+    "No account or program has that name or number.",
+    "이름이나 번호가 일치하는 계정 또는 프로그램이 없습니다."
+  ],
   "no_agent_runs_on_this": [
     "No agent runs on this network. A manager creates one here; people then talk to it in chat.",
     "이 네트워크에서 실행 중인 에이전트가 없습니다. 관리자가 에이전트를 만들면 채팅에서 대화할 수 있습니다."
+  ],
+  "no_agents_here": [
+    "No agents run here yet",
+    "아직 여기서 실행하는 에이전트가 없습니다"
   ],
   "no_agents_yet": [
     "No agents yet",
@@ -1699,6 +1759,10 @@
     "Not configured",
     "설정 안 됨"
   ],
+  "not_for_this_agent": [
+    "Paste a key request signed for account {agent}.",
+    "계정 {agent}번에 서명한 키 요청을 붙여 넣으세요."
+  ],
   "not_heard": [
     "Message not delivered",
     "메시지 전달 안 됨"
@@ -1802,6 +1866,10 @@
   "oldest_hours_are_still_being": [
     "The oldest hours are still being added up and count short.",
     "가장 오래된 시간대는 아직 집계 중이라 실제보다 낮게 표시됩니다."
+  ],
+  "on_agents_machine_sign_key": [
+    "On the agent's machine, sign a key request for account {number}, then paste it here.",
+    "에이전트가 있는 컴퓨터에서 계정 {number}의 키 요청에 서명한 뒤 여기에 붙여 넣으세요."
   ],
   "on_day": [
     "on {day}",
@@ -1943,6 +2011,14 @@
     "Range",
     "구간"
   ],
+  "party_account": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "party_this_agent": [
+    "{party}, this agent",
+    "{party}, 이 에이전트"
+  ],
   "passed_on": [
     "Passed on",
     "전달함"
@@ -1950,6 +2026,10 @@
   "passed_on_to_who_talks": [
     "Sent to the conversation that speaks there to post it.",
     "그곳에서 답하는 대화로 메시지를 넘겼습니다."
+  ],
+  "paste_agents_key_request": [
+    "Paste an agent's key request",
+    "에이전트의 키 요청 붙여 넣기"
   ],
   "path": [
     "Path",
@@ -2123,6 +2203,14 @@
     "Reminder",
     "알림"
   ],
+  "remove": [
+    "Remove",
+    "제거"
+  ],
+  "remove_party": [
+    "Remove {party}",
+    "{party} 삭제"
+  ],
   "rename": [
     "Rename",
     "이름 바꾸기"
@@ -2247,6 +2335,10 @@
     "Run here",
     "이 네트워크에서 실행"
   ],
+  "run_it_here_ellipsis": [
+    "Run it here…",
+    "이 네트워크에서 실행…"
+  ],
   "run_name_here": [
     "Run {name} here",
     "{name, particle, 을/를} 이 네트워크에서 실행"
@@ -2262,6 +2354,10 @@
   "runs": [
     "{runs, plural, one {# run} other {# runs}}",
     "{runs}번 실행"
+  ],
+  "runs_elsewhere": [
+    "Runs elsewhere",
+    "외부에서 실행"
   ],
   "runs_on_computer": [
     "runs on a computer",
@@ -2423,6 +2519,10 @@
     "snapshot {short}",
     "스냅샷 {short}"
   ],
+  "specific_people": [
+    "Specific people",
+    "정해 둔 상대"
+  ],
   "start_date": [
     "Start date",
     "시작 날짜"
@@ -2582,6 +2682,10 @@
   "suspend": [
     "Suspend",
     "일시 중지"
+  ],
+  "suspend_stops_it_acting_until": [
+    "Suspend stops it acting until you resume it. Revoke stops it for good.",
+    "일시 중지한 에이전트는 다시 시작할 수 있습니다. 영구 중지하면 다시 시작할 수 없습니다."
   ],
   "suspended": [
     "Suspended",

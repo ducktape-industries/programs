@@ -329,7 +329,7 @@ impl Draft {
             .config()
             .map(|(_, config)| config.system.clone());
         let prompt = prompt.unwrap_or_default();
-        let (answers, listed) = match &detail.ownership {
+        let (answers, listed) = match detail.ownership() {
             Ownership::Owner => (Answers::Manager, String::new()),
             Ownership::Anyone => (Answers::Anyone, String::new()),
             Ownership::Listed(parties) => (Answers::Listed, parties_as_field_text(parties)),

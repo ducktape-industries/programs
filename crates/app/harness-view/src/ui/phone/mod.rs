@@ -8,6 +8,7 @@ use crate::ui::{placeholders, waiting_as};
 use crate::{Agents, Screen};
 
 mod agent;
+pub(super) use agent::renaming;
 mod agents;
 mod conversation;
 mod create;

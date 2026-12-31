@@ -19,6 +19,19 @@ pub(super) fn page(
     ladder: &Ladder,
 ) -> AnyElement {
     let draft = &view.draft;
+    if view.external.connecting {
+        let form = crate::ui::external::connect(view, cx, theme, ladder);
+        return super::page(
+            "create-page",
+            say!(connect_external_agent).to_owned(),
+            view,
+            cx,
+            theme,
+            ladder,
+        )
+        .child(scroller("create-scroll").child(form.p(space::BLOCK)))
+        .into_any_element();
+    }
     let caption = match (draft.again, draft.created) {
         (true, _) => say!(its_prompt_file_and_lists),
         (false, None) => say!(one_confirmation_makes_its_account),
@@ -30,6 +43,7 @@ pub(super) fn page(
         .flex_col()
         .gap(space::LG)
         .p(space::BLOCK)
+        .children(crate::ui::external::offer(view, cx, theme, ladder))
         .child(fields(view, cx, theme, ladder))
         .children(
             draft

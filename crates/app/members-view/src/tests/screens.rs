@@ -1,5 +1,5 @@
 //! The members view's screens for the design canvas: the roster, one member, the roster loading,
-//! empty and refused, and a phone invite to the foot of the page.
+//! empty and refused, and the phone invitation card.
 use super::*;
 use view::testing::{Screen, export_screens};
 

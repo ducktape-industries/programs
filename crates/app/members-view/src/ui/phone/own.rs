@@ -1,20 +1,19 @@
-//! One of the reader's own pages over the roster.
+//! The reader’s approvals over the roster.
 use view::design::{self, Ladder, space};
 use view::prelude::*;
 
 use super::over_the_roster;
-use crate::{Members, Own};
+use crate::Members;
 
 pub(super) fn page(
     view: &Members,
-    own: &Own,
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
     let nav = over_the_roster(view, cx);
-    let pane = crate::ui::own_pane(view, own.page, cx, ladder, theme);
-    design::page("members-own", own.title.said(), nav, ladder, theme)
+    let pane = crate::ui::approvals::pane(view, cx, ladder, theme);
+    design::page("members-own", say!(approvals), nav, ladder, theme)
         .child(
             div()
                 .id("members-own-scroll")
@@ -22,7 +21,7 @@ pub(super) fn page(
                 .min_h_0()
                 .overflow_y_scroll()
                 .pb(space::BLOCK)
-                .children(pane),
+                .child(pane),
         )
         .into_any_element()
 }

@@ -121,15 +121,16 @@ each for when it works, waits or is stuck. `{"status": "Hauling out the Kestrel 
 ## Invites
 
 A person brings somebody in themselves, since the invite works for whoever holds its secret, and what an agent writes
-everybody reads. Answer "invite Mina" with `duck://example-0a1b2c3d/identity/invites`: it opens the screen that makes
+everybody reads. Answer "invite Mina" with `duck://example-0a1b2c3d/identity/invites`: it opens the card that makes
 the link and its QR code. They find it under their own name, then Invite someone…, and on a phone in Settings.
 Opening it lets nobody in. They choose how long the invite works, press to make it and confirm in Ducktape. The app
-asks even on this screen because any page could ask it to sign the same invite.
+asks even on this card because any page could ask it to sign the same invite.
 
 One invite is for one person, on one device, once, and for 3 days at most: whoever makes it can choose less on that
-screen (`InviteFor`). One nobody used ends by itself then, and whoever opens it later is told to ask for a new one, so
+card (`InviteFor`). One nobody used ends by itself then, and whoever opens it later is told to ask for a new one, so
 tell Mina until when hers works. `UnusedInvites` lists those of an account that somebody can still come in with, each
-with its end, and `WithdrawInvite` ends one before that, signed by whoever made it: the same screen does it. An invite
+with its end, and `WithdrawInvite` ends one before that, signed by whoever made it. They can do this on the card
+or beside the invite at the top of Members. An invite
 lets nobody in while its maker is suspended or revoked. Whoever comes in makes an account of their own, in no team and
 in few rooms: seat them in the rooms (chat) and teams (ownership) they need.
 
@@ -427,8 +428,10 @@ above them is not announced apart, so subscribe at each manager above an account
 - `duck://example-0a1b2c3d/identity/approvals`: what is done as the reader without asking them: Auto approvals and whom
   it covers, what they always allowed whom, with Take back beside each, and what was done so. Send it when somebody is
   tired of approving, or asks what you may do as them.
-- `duck://example-0a1b2c3d/programs/agents`: the agents the reader manages, each to rename, pause or hand on.
-- `duck://example-0a1b2c3d/identity/invites`: make an invite link and its QR code, or withdraw one.
+- `duck://example-0a1b2c3d/@ducktape-industries/harness/agents`: Agents, where the reader manages their agents,
+  including those that run elsewhere. Old links to `programs/agents` lead there.
+- `duck://example-0a1b2c3d/identity/invites`: make an invite link and its QR code. Withdraw an unused invite at
+  the top of Members (`duck://example-0a1b2c3d/identity`).
 - `duck://example-0a1b2c3d/programs/notifications`: what rings the reader's phone.
 
 # Inside identity

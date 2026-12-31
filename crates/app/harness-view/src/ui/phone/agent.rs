@@ -113,10 +113,15 @@ fn read_through(
     let Some(detail) = read.data.ready() else {
         return div().into_any_element();
     };
+    let account = crate::ui::external::controls(view, detail, cx, theme, ladder);
     let Some(setup) = detail.setup.as_ref() else {
-        return agent_gone(agent, theme, ladder).into_any_element();
+        return match account {
+            Some(page) => page.p(space::BLOCK).into_any_element(),
+            None => agent_gone(agent, theme, ladder).into_any_element(),
+        };
     };
     div()
+        .children(account.map(|page| page.p(space::BLOCK)))
         .flex()
         .flex_col()
         .children(problem_of(setup).map(|problem| {
@@ -622,7 +627,7 @@ fn file_part(
         .child(fact(
             "part-answers",
             say!(answers),
-            answers(&detail.ownership, view.called()),
+            answers(detail.ownership(), view.called()),
             theme,
             ladder,
         ))
@@ -770,6 +775,20 @@ pub(super) fn sheet(
                         )
                         .icon("text-cursor-input"),
                     )
+                    .children(view.photo_editor(agent).map(|visit| {
+                        let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+                            view.show_sheet(None, cx);
+                            cx.host().visit(visit.clone());
+                        });
+                        design::sheet_row(
+                            "agent-sheet-photo",
+                            say!(change_photo),
+                            ladder,
+                            theme,
+                            open,
+                        )
+                        .icon("image")
+                    }))
                     .child(
                         design::sheet_row(toggles, word, ladder, theme, toggle).icon(toggle_icon),
                     )
@@ -853,7 +872,7 @@ pub(super) fn sheet(
     )
 }
 
-fn renaming(
+pub(in crate::ui) fn renaming(
     view: &Agents,
     name: &str,
     agent: u64,

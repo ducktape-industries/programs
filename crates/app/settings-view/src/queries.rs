@@ -1,10 +1,6 @@
-//! Typed reads: who the seated key is and whom each of its agents answers (the identity role), the
-//! account a typed name or number is, and whether each of its keys validates (the validators role).
-//! Rows keep what the programs said; they are worded only when drawn.
+//! The seated key and who holds it, what ends with the account and which keys validate.
 use abi::open::Open;
-use identity_role::{
-    Kind, Known, Nature, Ownership, Party, Reference, Script, Standing, Which, ask,
-};
+use identity_role::{Kind, Known, Nature, Reference, ask};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use store::PageRequest;
@@ -39,7 +35,7 @@ pub struct Account {
     #[serde(with = "view::borsh_bytes")]
     pub kind: Kind,
     pub keys: Vec<Key>,
-    pub agents: Vec<Agent>,
+    pub agents: Vec<Managed>,
     /// the computers' accounts it manages, which are no agents of its
     #[serde(default)]
     pub computers: Vec<u64>,
@@ -47,68 +43,10 @@ pub struct Account {
     pub avatar: Option<abi::BlobId>,
 }
 
-/// An agent the account manages.
+/// A managed program account that ends with the reader’s account.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
-pub struct Agent {
+pub struct Managed {
     pub number: u64,
-    pub name: String,
-    pub keys: usize,
-    /// what identity says it is: always `Kind::Program` (checked on read)
-    #[serde(with = "view::borsh_bytes")]
-    pub kind: Kind,
-    #[serde(with = "view::borsh_bytes")]
-    pub ownership: Ownership,
-    #[serde(default)]
-    pub is_run_here: bool,
-    #[serde(with = "view::borsh_bytes")]
-    pub avatar: Option<abi::BlobId>,
-}
-
-impl Agent {
-    pub fn standing(&self) -> Standing {
-        match self.kind {
-            Kind::Program { standing, .. } => standing,
-            Kind::User | Kind::System(_) | Kind::Foreign { .. } => Standing::Active,
-        }
-    }
-
-    /// What its manager can do to its standing short of revoking it: a
-    /// suspended agent resumes, any other is suspended.
-    pub fn toggle(&self) -> Deed {
-        match self.standing() {
-            Standing::Suspended => Deed::Resume,
-            Standing::Active | Standing::Revoked => Deed::Suspend,
-        }
-    }
-
-    pub fn script(&self) -> Option<&Script> {
-        match &self.kind {
-            Kind::Program { script, .. } => script.as_ref(),
-            Kind::User | Kind::System(_) | Kind::Foreign { .. } => None,
-        }
-    }
-
-    pub fn run_here(&self) -> Option<&Script> {
-        self.script().filter(|_| self.is_run_here)
-    }
-}
-
-/// What a manager does to whether an agent acts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Deed {
-    Suspend,
-    Resume,
-    Revoke,
-}
-
-impl Deed {
-    pub fn slug(self) -> &'static str {
-        match self {
-            Self::Suspend => "suspend",
-            Self::Resume => "resume",
-            Self::Revoke => "revoke",
-        }
-    }
 }
 
 /// What comes of this device's asking that a key of its account goes.
@@ -221,67 +159,28 @@ pub(crate) async fn still_holds(host: &Host, account: u64, key: &[u8]) -> Option
     Some(account.holds(key))
 }
 
-/// Every agent `manager` manages, and the accounts of the computers they manage.
-async fn managed(host: &Host, manager: u64) -> Result<(Vec<Agent>, Vec<u64>), Error> {
-    let mut managed = Vec::new();
-    let mut after = None;
-    loop {
-        let page = PageRequest { after, limit: None };
-        let which = Which::ManagedBy(manager);
-        let found = host.query(ask::Find { which, page }).await?.accounts;
-        managed.extend(found.items.iter().filter_map(Open::read));
-        after = found.next;
-        if after.is_none() {
-            break;
+async fn managed(host: &Host, manager: u64) -> Result<(Vec<Managed>, Vec<u64>), Error> {
+    let mut agents = Vec::new();
+    let mut computers = Vec::new();
+    let known = host
+        .query_all(|page| ask::Find {
+            which: identity_role::Which::ManagedBy(manager),
+            page,
+        })
+        .await?;
+    for account in known
+        .iter()
+        .filter_map(Open::read)
+        .filter(|account| !account.revoked())
+    {
+        let number = account.number;
+        if matches!(account.nature(), Some(Nature::Node { .. })) {
+            computers.push(number);
+        } else if matches!(account.kind(), Some(Kind::Program { .. })) {
+            agents.push(Managed { number });
         }
     }
-    let standing = managed.into_iter().filter(|account| !account.revoked());
-    let is_a_computer = |account: &Known| matches!(account.nature(), Some(Nature::Node { .. }));
-    let (computers, listed): (Vec<_>, Vec<_>) = standing.partition(is_a_computer);
-    let computers = computers.iter().map(|computer| computer.number).collect();
-    let runs_agents = host.seated(agents_trait::NAME).await?;
-    let mut names = view::renamed::Names::default();
-    let mut agents = Vec::new();
-    for agent in listed {
-        let Some(kind @ Kind::Program { .. }) = agent.kind() else {
-            continue;
-        };
-        let script = match &kind {
-            Kind::Program { script, .. } => script.as_ref(),
-            _ => None,
-        };
-        let is_run_here = match script.zip(runs_agents.as_deref()) {
-            Some((script, runs_agents)) => names.same(host, &script.calls, runs_agents).await?,
-            None => false,
-        };
-        agents.push(Agent {
-            number: agent.number,
-            keys: agent.keys as usize,
-            name: agent.name,
-            avatar: agent.avatar,
-            kind,
-            ownership: agent.answers.unwrap_or(Ownership::Anyone),
-            is_run_here,
-        });
-    }
     Ok((agents, computers))
-}
-
-pub(crate) enum Found {
-    Party(Party),
-    Nobody,
-    Several,
-}
-
-pub(crate) async fn find(host: Host, typed: String) -> Result<Found, Error> {
-    use ownership_role::Party as Owner;
-    use policy_view::item::Found as Named;
-    Ok(match policy_view::item::find(host, typed).await? {
-        Named::Party(Owner::Account(number), _) => Found::Party(Party::Account(number)),
-        Named::Party(Owner::Program(program), _) => Found::Party(Party::Program(program)),
-        Named::Party(Owner::Group(_) | Owner::Vote, _) | Named::Nobody => Found::Nobody,
-        Named::Several => Found::Several,
-    })
 }
 
 async fn validating(host: &Host, keys: &[&[u8]]) -> Result<BTreeSet<Vec<u8>>, Error> {

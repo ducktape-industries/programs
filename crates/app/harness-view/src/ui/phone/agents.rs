@@ -144,9 +144,7 @@ fn rows(
     let Some(roster) = roll.roster.ready() else {
         return div().into_any_element();
     };
-    if roster.is_empty() {
-        return crate::ui::team::empty(view, roster, cx, theme, ladder);
-    }
+    let external = roll.unlisted(roster);
     let Groups {
         mine,
         others,
@@ -159,13 +157,20 @@ fn rows(
                 cx: &mut Context<Agents>| {
         let cards = cards.iter().zip(from..);
         let listed = cards.map(|(card, place)| view.listed(roll, card, place, cx));
-        let listed = listed.collect();
+        let more = external
+            .iter()
+            .filter(|_| of == List::Mine)
+            .map(|account| view.external_row(account));
+        let listed = listed.chain(more).collect();
         walked(view, of, label, listed, cx, theme, ladder)
     };
     let standing = mine.len() + others.len();
-    let mut list = div().flex().flex_col();
-    if !mine.is_empty() {
-        let count = mine.len();
+    let mut list = div()
+        .flex()
+        .flex_col()
+        .children(crate::ui::managed_to_come(view, cx, theme, ladder));
+    let count = mine.len() + external.len();
+    if count > 0 {
         list = list
             .child(section(
                 "agents-mine",
@@ -176,8 +181,12 @@ fn rows(
             ))
             .child(laid(List::Mine, say!(my_agents), mine, 0, cx));
     }
+    if roster.is_empty() {
+        let empty = crate::ui::team::empty(view, roster, cx, theme, ladder);
+        return list.child(empty).into_any_element();
+    }
     if !others.is_empty() {
-        let label = match mine.is_empty() {
+        let label = match count == 0 {
             true => say!(agents),
             false => say!(other_agents),
         };

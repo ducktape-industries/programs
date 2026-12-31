@@ -13,7 +13,6 @@ fn governed(owners: Vec<u64>, blocked: Vec<(u64, &'static str)>, touch: bool) ->
         .collect();
     let mut accounts = vec![maya(7, "Laptop key"), scout(), ended];
     accounts.extend(named);
-    let answers = [(12, identity::Ownership::Owner)];
     cx.host()
         .handle::<Query<Identity>>(move |asked| match asked {
             identity::Query::Find {
@@ -26,7 +25,7 @@ fn governed(owners: Vec<u64>, blocked: Vec<(u64, &'static str)>, touch: bool) ->
                     all: None,
                 }))
             }
-            asked => Ok(stands(&accounts, &answers, asked)),
+            asked => Ok(stands(&accounts, asked)),
         });
     cx.host()
         .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
@@ -137,7 +136,23 @@ fn a_computer_someone_manages_is_no_agent_of_theirs_and_ends_with_their_account(
         life: unkeyed(),
     };
     let validator = account(35, "validator", runs);
-    standing(&cx, vec![maya(7, "Laptop key"), scout(), validator]);
+    let paused = agent_of(7, identity::Life::Suspended { keys: Vec::new() });
+    let resource = identity::Control::Program {
+        script: None,
+        manager: 7,
+        category: identity::Category::Resource,
+        life: unkeyed(),
+    };
+    standing(
+        &cx,
+        vec![
+            maya(7, "Laptop key"),
+            scout(),
+            account(15, "Pager", paused),
+            account(20, "Project", resource),
+            validator,
+        ],
+    );
     cx.host()
         .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host().stand::<Identity>().moved();
@@ -153,11 +168,7 @@ fn a_computer_someone_manages_is_no_agent_of_theirs_and_ends_with_their_account(
     let [identity::Op::RevokeMany { accounts }] = sent.as_slice() else {
         panic!("one op ends them all: {sent:?}");
     };
-    assert_eq!(accounts, &[scout().number, 35, 7]);
-    cx.simulate_click("settings/nav/agents");
-    cx.run_until_parked();
-    assert!(cx.has_text("Scout"), "{:?}", cx.texts());
-    assert!(!cx.has_text("validator"), "{:?}", cx.texts());
+    assert_eq!(accounts, &[scout().number, 15, 20, 35, 7]);
 }
 
 #[test]

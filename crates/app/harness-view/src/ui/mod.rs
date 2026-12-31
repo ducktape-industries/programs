@@ -6,6 +6,7 @@ mod context;
 pub(crate) mod conversation;
 mod create;
 mod day;
+mod external;
 mod front;
 mod hiding;
 mod list;
@@ -312,6 +313,33 @@ pub(crate) fn agents_to_come(
     }
 }
 
+fn managed_to_come(
+    view: &Agents,
+    cx: &Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Stateful<Div>> {
+    const ID: &str = "managed-agents";
+    view.me?;
+    let roll = view.roll();
+    let read = &roll.external;
+    if let Some(why) = read.unread().or(read.refused()) {
+        let sentence = design::sentence(why);
+        if read.is_tried() {
+            return Some(design::refused_again(ID, sentence, ladder, theme));
+        }
+        let retry = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
+            crate::told::tell(&view.roll, cx, crate::roll::Roll::try_external)
+        });
+        return Some(design::refused(ID, sentence, ladder, theme, retry));
+    }
+    read.ready().is_none().then(|| {
+        design::coming(ID, crate::sentences::reading, ladder, theme)
+            .rows(design::Lead::Face, 1)
+            .build()
+    })
+}
+
 /// What stands for `slot` until it is read: `shape`, laid out as what it reads is, or its refusal.
 pub(crate) fn waiting_as<T>(
     shape: impl FnOnce(String, &Theme, &Ladder) -> Stateful<Div>,
@@ -412,6 +440,7 @@ pub(crate) fn fact(label: &'static str, value: impl Into<SharedString>, theme: &
 pub(crate) fn state_words(state: State) -> &'static str {
     match state {
         State::Idle => say!(idle),
+        State::External => say!(runs_elsewhere),
         State::Working => say!(working),
         State::Stuck => say!(stuck),
         State::Unserved => say!(cant_answer),
@@ -423,7 +452,9 @@ pub(crate) fn state_words(state: State) -> &'static str {
 
 fn state_ink(state: State, theme: &Theme) -> (Hsla, Hsla) {
     match state {
-        State::Idle | State::Suspended | State::Revoked => (theme.muted, theme.surface_raised),
+        State::Idle | State::External | State::Suspended | State::Revoked => {
+            (theme.muted, theme.surface_raised)
+        }
         State::Working => (theme.highlight, theme.highlight_soft),
         State::Stuck => (theme.warning, theme.warning_soft),
         State::Unserved | State::Unconfigured => (theme.danger, theme.danger_soft),
@@ -553,6 +584,13 @@ pub(crate) fn agent_to_come(
     let read = view.detail();
     if let Some(shown) = waiting_as(shape, "agent", &read.data, cx, theme, ladder) {
         return Some(shown);
+    }
+    if read
+        .data
+        .ready()
+        .is_some_and(|detail| detail.setup.is_none())
+    {
+        return None;
     }
     let roll = view.roll();
     waiting_as(shape, "agent-roster", &roll.roster, cx, theme, ladder)
@@ -971,6 +1009,18 @@ pub(crate) fn sessions_toggle(
     )
 }
 
+fn detail_refused(
+    id: &str,
+    read: &crate::detail::Detailed,
+    cx: &Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Stateful<Div>> {
+    let why = design::sentence(read.data.refused()?);
+    let retry = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.read_again(cx));
+    Some(design::refused(id, why, ladder, theme, retry))
+}
+
 /// What stands under an agent's conversations: why they were not read again, and the way to more.
 pub(crate) fn sessions_more(
     read: &crate::detail::Detailed,
@@ -978,11 +1028,7 @@ pub(crate) fn sessions_more(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<impl IntoElement + use<>> {
-    let unread = read.data.refused().map(|refused| {
-        let retry = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.read_again(cx));
-        let why = design::sentence(refused);
-        design::refused("agent-sessions-unread", why, ladder, theme, retry)
-    });
+    let unread = detail_refused("agent-sessions-unread", read, cx, theme, ladder);
     let has_more = read.data.ready().is_some_and(|detail| detail.more);
     let more = has_more.then(|| {
         let more = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.read_more(cx));

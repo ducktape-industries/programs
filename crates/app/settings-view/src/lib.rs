@@ -1,7 +1,6 @@
 //! Account (the view `settings`, which `programs` carries): the seated key's account, its
 //! picture and keys, whom it blocks, the reports where it runs the network and its deletion
-//! (`trust`), and its agents, each a section a route opens. What is done as it without its yes, its
-//! invites and its policies stand on the screens of the programs that keep them, and lead there.
+//! (`trust`), and its notifications. Old links to other programs’ screens lead there.
 //! `ui/` draws for a pointer, `ui/phone/` for a finger.
 
 #[macro_use(say)]
@@ -44,6 +43,11 @@ impl View for Settings {
     const MENUS: &'static [view::MenuRow] = state::MENUS;
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        if self.section == state::Section::Agents {
+            self.section = state::Section::Account;
+        }
+        self.renames
+            .retain(|account, _| self.session.account == Some(*account));
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.follow::<view::methods::HostRoute>((), |view, route, cx| match route {
             Ok(route) => view.route_to(&route, cx),
@@ -53,7 +57,7 @@ impl View for Settings {
         self.ask_hosted(cx);
         self.watch(cx);
         let agents = agents_trait::NAME;
-        cx.follow_seat(self, agents, |view| &mut view.runs_agents, |_, _| {});
+        cx.follow_seat(self, agents, |view| &mut view.runs_agents, Self::lead_on);
         let shares = abi::role::OWNERSHIP;
         cx.follow_seat(self, shares, |view| &mut view.shares, Self::lead_on);
         let knows = abi::role::IDENTITY;
@@ -68,6 +72,9 @@ impl View for Settings {
 impl Render for Settings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ladder = &window.ladder();
+        if self.editor.is_some() {
+            return ui::photo::editor(self, cx, ladder);
+        }
         match ladder.touch {
             true => ui::phone::render(self, ladder, cx),
             false => ui::render(self, ladder, cx),

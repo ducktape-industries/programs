@@ -12,7 +12,7 @@ use harness_contract::{
     TurnNow, UnderWay, UnderWayOf, WithheldFrame, WorkNow,
 };
 use harness_provider_trait::{Plan, Provider};
-use identity_role::{Ownership, PageRequest, Reference};
+use identity_role::{Known, Ownership, PageRequest, Reference};
 use model_wire::naming::Naming;
 use ownership_role::{Party, Writers};
 use resource_trait::Address;
@@ -44,6 +44,7 @@ pub(crate) fn names_a_provider(setup: &ListedSetup) -> bool {
 #[derive(PartialEq)]
 pub(crate) struct Roster {
     agents: Vec<Rc<Card>>,
+    positions: BTreeMap<u64, usize>,
     pub groups: Groups,
     reader: Option<u64>,
     pub model_ready: bool,
@@ -105,6 +106,11 @@ pub(crate) struct Working {
 impl Roster {
     pub fn of(agents: Vec<Rc<Card>>, reader: Option<u64>, model_ready: bool) -> Roster {
         Roster {
+            positions: agents
+                .iter()
+                .enumerate()
+                .map(|(index, card)| (card.setup.agent, index))
+                .collect(),
             groups: Groups::of(&agents, reader),
             agents,
             reader,
@@ -116,8 +122,7 @@ impl Roster {
     /// drawn otherwise by it: `None` where it lists none.
     pub fn takes(&mut self, card: Rc<Card>) -> Option<bool> {
         let agent = card.setup.agent;
-        let mut agents = self.agents.iter_mut();
-        let held = agents.find(|held| held.setup.agent == agent)?;
+        let held = &mut self.agents[*self.positions.get(&agent)?];
         let is_drawn_otherwise = !draws_alike(held, &card);
         *held = card;
         self.groups = Groups::of(&self.agents, self.reader);
@@ -138,7 +143,7 @@ impl Roster {
     }
 
     pub fn card(&self, agent: u64) -> Option<&Card> {
-        self.cards().find(|card| card.setup.agent == agent)
+        Some(&self.agents[*self.positions.get(&agent)?])
     }
 }
 
@@ -221,6 +226,50 @@ pub(crate) async fn rooms_named(
     let named = named.map(|room| (room.id.clone(), room.name.clone()));
     say_rooms(&rooms, named.collect());
     Ok((found.items, found.next))
+}
+
+async fn elsewhere(
+    host: &Host,
+    names: &mut renamed::Names,
+    known: &Known,
+    reader: Option<u64>,
+) -> Result<bool, Error> {
+    let Some(identity_role::Kind::Program {
+        manager,
+        category: identity_role::Category::Agent,
+        script,
+        ..
+    }) = known.kind()
+    else {
+        return Ok(false);
+    };
+    let active = Some(manager) == reader && !known.revoked();
+    if !active {
+        return Ok(false);
+    }
+    let Some(script) = script else {
+        return Ok(true);
+    };
+    Ok(!names
+        .same(host, &script.calls, harness_contract::PROGRAM)
+        .await?)
+}
+
+pub(crate) async fn external(host: Host, reader: u64) -> Result<Vec<Known>, Error> {
+    let mut names = renamed::Names::default();
+    let mut agents = Vec::new();
+    let accounts = host
+        .query_all(|page| identity_role::ask::Find {
+            which: identity_role::Which::ManagedBy(reader),
+            page,
+        })
+        .await?;
+    for known in accounts.iter().filter_map(Open::read) {
+        if elsewhere(&host, &mut names, &known, Some(reader)).await? {
+            agents.push(known);
+        }
+    }
+    Ok(agents)
 }
 
 /// How each agent a screen rests on is set up.
@@ -411,7 +460,8 @@ async fn file_writers(host: &Host, path: &str) -> Result<Changing, Error> {
 pub(crate) struct Detail {
     /// `None` once no script hands the account to harness
     pub setup: Option<AgentSetup>,
-    pub ownership: Ownership,
+    pub account: Option<Known>,
+    pub external: bool,
     pub config_writers: Option<Changing>,
     /// whether the reader may start its conversations, as harness answers
     pub may_start: bool,
@@ -463,6 +513,13 @@ impl Shown {
 }
 
 impl Detail {
+    pub fn ownership(&self) -> &Ownership {
+        self.account
+            .as_ref()
+            .and_then(|known| known.answers.as_ref())
+            .unwrap_or(&Ownership::Anyone)
+    }
+
     fn lists(&mut self, rows: Vec<SessionRow>) {
         for row in rows {
             let session = row.session;
@@ -537,22 +594,43 @@ async fn sessions(host: &Host, shown: Shown) -> Result<(Vec<SessionRow>, bool), 
     Ok((listed.collect(), numbers.next.is_some()))
 }
 
-/// Whom an agent answers beside its manager.
-async fn answers(host: &Host, agent: u64) -> Result<Ownership, Error> {
+async fn account(host: &Host, agent: u64) -> Result<Option<Known>, Error> {
     let are = vec![Reference::Account(agent)];
     let known = host.query(identity_role::ask::Who { are }).await?;
-    let known = known.into_iter().flatten().next();
-    let answers = known.and_then(|known| known.read()?.answers);
-    Ok(answers.unwrap_or(Ownership::Anyone))
+    Ok(known
+        .into_iter()
+        .flatten()
+        .next()
+        .and_then(|known| known.read()))
 }
 
-pub(crate) async fn detail(host: Host, rooms: Rooms, shown: Shown) -> Result<Detail, Error> {
+pub(crate) async fn detail(
+    host: Host,
+    rooms: Rooms,
+    shown: Shown,
+    listed: bool,
+) -> Result<Detail, Error> {
     let Shown { agent, reader, .. } = shown;
     let setup = setup(&host, agent);
-    let ownership = answers(&host, agent);
-    let tools = host.query(harness_contract::ask::ToolKinds { agent });
-    let (setup, ownership, (rows, more), tools) =
-        futures::try_join!(setup, ownership, sessions(&host, shown), tools)?;
+    let account = account(&host, agent);
+    let activity = async {
+        let tools = host.query(harness_contract::ask::ToolKinds { agent });
+        futures::try_join!(sessions(&host, shown), tools)
+    };
+    let (setup, account, ((rows, more), tools)) = if listed {
+        futures::try_join!(setup, account, activity)?
+    } else {
+        let (setup, account) = futures::try_join!(setup, account)?;
+        let activity = match setup {
+            Some(_) => activity.await?,
+            None => ((Vec::new(), false), Vec::new()),
+        };
+        (setup, account, activity)
+    };
+    let external = match account.as_ref() {
+        Some(known) => elsewhere(&host, &mut renamed::Names::default(), known, reader).await?,
+        None => false,
+    };
     let tools = tools.iter().filter_map(Open::read).collect();
     let config_writers = async {
         Ok::<_, Error>(match &setup {
@@ -598,7 +676,8 @@ pub(crate) async fn detail(host: Host, rooms: Rooms, shown: Shown) -> Result<Det
         futures::try_join!(config_writers, may_start, opening, names, done_whole)?;
     let mut detail = Detail {
         setup,
-        ownership,
+        account,
+        external,
         config_writers,
         may_start,
         threads: Vec::new(),

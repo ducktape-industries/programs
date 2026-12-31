@@ -1,7 +1,5 @@
-//! Members: every account the `identity` program holds, listed by kind, and over that list one
-//! account read in full (`member`) or one of the reader's own pages: what is done without their yes
-//! (`approvals`), and what brings somebody in (`invites`). `ui` draws it under a pointer and
-//! `ui::phone` under a finger, over this one model; README.md says who holds what.
+//! Members lists accounts, the reader's unused invites and the selected account or approvals.
+//! The invite card opens over the list. Both layouts draw from the same model.
 
 #[macro_use(as_is, say)]
 extern crate view as _;
@@ -108,12 +106,10 @@ pub struct Members {
     /// Which keys of the reader sign only once their person was checked, while that page is shown.
     #[serde(skip)]
     guarding: guarding::Guarding,
-    /// The invites of the reader, while their page is shown.
     #[serde(skip)]
     device: invites::DeviceInviting,
     #[serde(skip)]
     meeting: meeting_view::Meeting,
-    /// Who runs the network's computers, whose screen adds one.
     #[serde(skip)]
     computers: view::Seat,
     /// What a press on one of the reader's own pages came to.
@@ -171,7 +167,6 @@ pub enum Page {
     Invites,
 }
 
-/// The two pages that are the reader's own, by their ways, as the app's menus and places name them.
 const OWN: [Own; 2] = [
     Own {
         page: Page::Invites,
@@ -191,7 +186,7 @@ const OWN: [Own; 2] = [
     },
 ];
 
-/// A page of the reader's own, its way, and what the app calls it.
+/// A menu entry, its route and the label for it in search.
 struct Own {
     page: Page,
     way: &'static str,
@@ -219,10 +214,6 @@ impl Own {
             name: self.row.english(),
             about: self.about.english(),
         }
-    }
-
-    fn of(page: Page) -> Option<&'static Own> {
-        OWN.iter().find(|own| own.page == page)
     }
 }
 
@@ -481,6 +472,7 @@ impl View for Members {
     ];
     const PLACES: &'static [view::Place] = &[OWN[0].place(), OWN[1].place()];
     const MENUS: &'static [MenuRow] = &[OWN[0].menu(), OWN[1].menu()];
+    const MENU_CARDS: &'static [&'static str] = &[INVITES];
     const HELP: &'static [HelpSection] = words::HELP;
     // the list and the detail fit at 320, the desk's smallest window
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
@@ -527,6 +519,10 @@ impl Render for Members {
         // a finger draws the phone's screens (the Expo app's), a pointer
         // the desk's: two trees over the one model, picked here once
         let ladder = &window.ladder();
+        if cx.in_card() & (*self.pages.top() == Page::Invites) {
+            let theme = *cx.global::<Theme>();
+            return ui::invites::body(self, cx, ladder, &theme).into_any_element();
+        }
         match ladder.touch {
             true => ui::phone::render(self, ladder, cx).into_any_element(),
             false => ui::render(self, ladder, cx).into_any_element(),
@@ -569,6 +565,7 @@ impl Members {
             self.acting = Default::default();
             self.guarding = self.guarding.kept();
             self.device = Default::default();
+            self.laid = Default::default();
             self.meeting = Default::default();
         }
         let now = (session.account, &session.chain_id, &session.signer);
@@ -757,6 +754,11 @@ impl Members {
 
     /// The desktop's Close on a floating detail: the roster again.
     fn close(&mut self, cx: &mut Context<Self>) {
+        if cx.in_card() & (*self.pages.top() == Page::Invites) {
+            cx.host()
+                .notify::<view::methods::HostNavigate>(view::methods::Navigation::Done);
+            return;
+        }
         while self.pages.pop().is_some() {}
         self.visits.replaces();
         self.moved(cx);
@@ -790,7 +792,7 @@ impl Members {
     }
 
     fn shows_detail(&self) -> bool {
-        *self.pages.top() != Page::Roster
+        matches!(self.pages.top(), Page::Approvals | Page::Member(_))
     }
 
     fn detail_has_what_it_opens_with(&self) -> bool {

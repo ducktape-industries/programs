@@ -2,6 +2,7 @@
 //! tags, and beside it what its own screen, founding and older callers send and read.
 pub mod examples;
 mod guards;
+pub mod link;
 
 use abi::ProgramId;
 pub use abi::kernel::programs::{Genesis, Stored};

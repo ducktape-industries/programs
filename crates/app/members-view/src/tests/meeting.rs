@@ -10,7 +10,7 @@ use view::methods::{ClipboardWrite, DeviceInvite, InviteDevice, LinkVisit};
 
 pub(super) const RELAY: &str = "relay.example.org:9100";
 const ELSEWHERE: &str = "From anywhere else";
-const USUAL: &str = "Invite a person or a device";
+const USUAL: &str = "Invite someone to garage";
 const NEARBY: &str = "For someone new, or another phone or computer of yours. It has to be on the same Wi-Fi as garage's computer, or on a private network with it, such as Tailscale.";
 const STRAY: &str = "The invite doesn't say where garage's computer is. Update Ducktape here and on that computer, then make another one.";
 const CODE: &str = "invites/device/code";

@@ -119,7 +119,8 @@ fn an_invite_made_and_one_withdrawn_are_each_said() {
     assert_eq!(cx.heard(), Vec::<String>::new());
     own::tap(&mut cx, "invites/device/button");
     assert_eq!(cx.heard(), ["Invite made"]);
-    let older = "invites/unused/5a5a5a5a5a5a/withdraw";
+    own::tap(&mut cx, "invites/close");
+    let older = &format!("invites/unused/{}/withdraw", "5a".repeat(32));
     let label = cx.interactivity(older).aria.label.clone();
     let read_out = "Withdraw invite, Until 3 Jan 2027 1:10 AM";
     assert_eq!(label.as_deref(), Some(read_out));

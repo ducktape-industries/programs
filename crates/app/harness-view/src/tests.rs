@@ -12,6 +12,7 @@ mod conversation;
 mod conversations;
 mod day;
 mod ended;
+mod external;
 mod faces;
 mod failing;
 mod frame_capture;
@@ -378,10 +379,10 @@ fn card(mut setup: AgentSetup) -> AgentSetup {
     setup
 }
 
-// every agent whose script calls harness, as harness's `Cards` answers it
 fn cards_of(net: &Net) -> Vec<harness::AgentCard> {
     let scripted = net.accounts.iter().filter(|account| {
-        matches!(
+        let records = net.setups.iter().any(|setup| setup.agent == account.number && setup.configured == Configured::External);
+        records || matches!(
             &account.control,
             identity_role::Control::Program { script: Some(script), .. } if script.calls == harness::PROGRAM
         )
@@ -760,6 +761,7 @@ struct Net {
     looks: Vec<(u64, identity_role::Shown)>,
     /// Whether no policy says who may write a configuration file.
     files_are_open: bool,
+    refuses_managed: bool,
     /// The plans of a person's own that an agent of `TAKES_TURNS` uses up.
     plans: Vec<harness_provider_trait::Plan>,
     fails_at_plans: bool,
@@ -910,6 +912,7 @@ impl Default for Net {
             starters: Vec::new(),
             looks: Vec::new(),
             files_are_open: false,
+            refuses_managed: false,
             plans: Vec::new(),
             fails_at_plans: false,
             hides_steps: None,
@@ -1661,6 +1664,7 @@ fn seated_in(
     cx.host()
         .handle_or_hold::<Query<harness::Harness>>(move |query| its_own(query));
     cx.host().fills(agents_trait::NAME, Some(harness::PROGRAM));
+    cx.host().fills(abi::role::PROGRAMS, Some("acme/settings"));
     let keeps_rooms = harness_contract::rooms::ROWS;
     cx.host().fills(rooms_trait::NAME, Some(keeps_rooms));
     cx.host()
@@ -1678,6 +1682,20 @@ fn seated_in(
     let shared = net.clone();
     cx.host().handle::<Query<Identity>>(move |query| {
         let net = shared.borrow();
+        let managed = matches!(
+            &query,
+            identity_role::Query::Find {
+                which: identity_role::Which::ManagedBy(_),
+                ..
+            }
+        );
+        let refused = net.refuses_managed && managed;
+        if refused {
+            return Err(view::host::Error::new(
+                "unavailable",
+                "could not read the managed accounts",
+            ));
+        }
         let accounts: Vec<identity_role::Known> = (net.accounts.iter())
             .map(|account| known(&net, account))
             .collect();
@@ -1966,7 +1984,9 @@ fn the_list_shows_each_agent_with_its_state() {
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    for gone in ["Pager", "Not run here", "Continue"] {
+    assert!(cx.has_text("Pager"));
+    assert!(cx.has_text("Runs elsewhere"));
+    for gone in ["Not run here", "Continue"] {
         assert!(!cx.has_text(gone), "{gone}: {:?}", cx.texts());
     }
 }

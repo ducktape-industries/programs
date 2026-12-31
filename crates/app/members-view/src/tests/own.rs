@@ -1,4 +1,4 @@
-//! A person's own two pages in a town of a few accounts: what is done without asking her, and her invites. Each
+//! A person's approvals and invitation card in a town of a few accounts: what is done without asking her, and her invites. Each
 //! test says what identity answers of its own, and the town answers the rest.
 use super::*;
 use view::methods::{HostBefore, LinkPlace};
@@ -40,7 +40,6 @@ pub(super) fn in_town(
         (None, Query::DoneFor { .. }) => Ok(Reply::DoneFor(page(Vec::new()))),
         (None, Query::RecoveryKeys { .. }) => Ok(Reply::RecoveryKeys(page(Vec::new()))),
         (None, Query::AgreedAhead { .. }) => Ok(Reply::AgreedAhead(None)),
-        (None, Query::UnusedInvites { .. }) => Ok(Reply::UnusedInvites(page(Vec::new()).into())),
         (None, Query::ActsAs { .. }) => Ok(Reply::MayActFor(Vec::new())),
         (None, asked) => of_everyone(asked),
     }
@@ -103,21 +102,21 @@ pub(super) fn identity_moves(cx: &mut TestAppContext) {
 }
 
 #[test]
-fn ones_own_page_leads_to_both_and_nobody_elses_does() {
-    let ways = ["members-approvals", "members-invites"];
+fn ones_own_page_leads_to_approvals_but_the_invite_card_is_not_a_subpage() {
     for touch in [false, true] {
         let mut cx = opened("7", touch, |_| {});
-        for (way, route) in ways.into_iter().zip(["approvals", "invites"]) {
-            tap(&mut cx, way);
-            let page = format!("duck://garage-0a1b2c3d/identity/{route}");
-            let visited = cx.host().visited(LinkPlace::Here);
-            assert_eq!(visited.last(), Some(&page), "touch {touch}");
-            goes_to(&mut cx, route);
-            assert!(cx.find(route).is_some(), "touch {touch}: {:?}", cx.texts());
-            goes_to(&mut cx, "7");
-        }
+        assert!(cx.find("members-invites").is_none());
+        tap(&mut cx, "members-approvals");
+        let link = "duck://garage-0a1b2c3d/identity/approvals".to_owned();
+        assert_eq!(cx.host().visited(LinkPlace::Here).last(), Some(&link));
+        goes_to(&mut cx, "approvals");
+        assert!(
+            cx.find("approvals").is_some(),
+            "touch {touch}: {:?}",
+            cx.texts()
+        );
         goes_to(&mut cx, "8");
-        for way in ways {
+        for way in ["members-approvals", "members-invites"] {
             assert!(cx.find(way).is_none(), "touch {touch}: {way}");
         }
     }
@@ -224,9 +223,8 @@ fn sweep() {
         goes_to(cx, "approvals");
         assert!(cx.find("approvals/auto").is_some(), "{:?}", cx.texts());
         goes_to(cx, "invites");
-        for words in ["Invite a person or a device", "Add a computer for agents"] {
-            assert!(cx.has_text(words), "{:?}", cx.texts());
-        }
+        assert!(cx.has_text("Invite someone to garage"), "{:?}", cx.texts());
+        assert!(cx.find("invites/computer/add").is_none());
         tap(cx, "invites/device/button");
         assert!(cx.find("invites/device/code").is_some());
         assert!(cx.find("invites/device/withdraw").is_some());

@@ -234,7 +234,7 @@ pub(crate) fn over(
         let label = words::type_to_confirm(&account.name);
         let typed = Input::new("settings/delete/name", &deleting.typed, label.clone())
             .disabled(deleting.busy());
-        let ends = words::what_a_delete_takes(account.standing_agents().count());
+        let ends = words::what_a_delete_takes(account.agents.len());
         let dialog = Dialog::new(
             "settings/delete/dialog",
             words::delete_whom(&account.name),

@@ -33,7 +33,7 @@ ownership-role = { path = "../../roles/ownership" }
 identity-role = { path = "../../roles/identity" }
 # whether an invite leads a device here
 meeting-view = { path = "../../sdk/meeting-view" }
-# the way to the page that adds a computer, and to that of the servers which lead one here
+# where the network names its servers
 halo-role = { path = "../../roles/halo" }
 # a policy in words, and where it is shown
 policy-view = { path = "../../sdk/policy-view" }
@@ -42,8 +42,6 @@ store = { path = "../../sdk/store" }
 futures.workspace = true
 # a device that asks to approve too, where another one signs
 approvals-trait = { path = "../../traits/approvals" }
-# whether an account's agent runs here
-agents-trait = { path = "../../traits/agents" }
 # an account is reported to whoever keeps what is said
 messaging-trait = { path = "../../traits/messaging" }
 # the direct room Open DM opens
@@ -58,7 +56,7 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 identity = { path = "../../system/identity" }
-# an invite's page laid out as the app lays it
+# the invitation card laid out as the app lays it
 view = { path = "../../sdk/view", features = ["laid"] }
 programs = { path = "../../system/programs" }
 profile-trait = { path = "../../traits/profile" }

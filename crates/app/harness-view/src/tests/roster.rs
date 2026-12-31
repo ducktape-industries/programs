@@ -137,6 +137,49 @@ fn a_link_to_one_agents_page_reads_the_day_of_that_agent_alone() {
 }
 
 #[test]
+fn a_direct_link_to_an_account_without_a_record_asks_for_neither_the_day_nor_the_calls() {
+    for dress in [by_work, work::by_asks] {
+        let cx = opened_by_a_link(Net::default(), dress, &format!("{PAGER}/calls/24h"));
+        assert!(cx.find("external-key").is_some(), "{:?}", cx.texts());
+        for asked in harness_asked(&cx) {
+            let reads_record = match &asked {
+                harness::Query::UsageSums { sums, .. } => sums.iter().any(|sum| sum.agent == PAGER),
+                harness::Query::UsageCalls { agent: PAGER, .. }
+                | harness::Query::UsageStats { agent: PAGER, .. }
+                | harness::Query::UsageNames { agent: PAGER, .. }
+                | harness::Query::UsageThreadHours { agent: PAGER, .. }
+                | harness::Query::AgentNow { agent: PAGER }
+                | harness::Query::SessionNumbers { agent: PAGER, .. }
+                | harness::Query::ToolKinds { agent: PAGER } => true,
+                _ => false,
+            };
+            assert!(!reads_record, "{asked:?}");
+        }
+    }
+}
+
+#[test]
+fn the_tab_in_a_link_stands_while_the_agent_is_being_read() {
+    let (mut cx, _) = seated_in(TestAppContext::new(), Net::default(), EDDY, |cx| {
+        cx.open::<Agents>();
+        cx.host()
+            .stream::<HostRoute>()
+            .send(format!("{SCOUT}/calls/24h"));
+    });
+    cx.host().stream::<ChainHeads>().send(Head {
+        height: 9010,
+        time: NOW,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("Every call in the last 24 hours, newest first"),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
 fn back_at_the_list_it_stands_as_it_was_while_each_agent_is_asked_again() {
     let (mut cx, _) = on_a_phone(helped_by(2));
     cx.simulate_click("agent-12");

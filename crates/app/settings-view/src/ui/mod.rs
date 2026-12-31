@@ -1,5 +1,4 @@
-//! The Account screen: a menu (Account, Notifications, My agents, and the ways to what another program's screen shows:
-//! Approvals, Policies, Invites) at the left, or on top where the body is narrow, and the one pane it has open.
+//! Account and Notifications, with links to Approvals and Policies.
 //! `render` reads the state and changes nothing; presses land in `actions.rs`.
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
@@ -23,14 +22,15 @@ pub(crate) fn render(view: &Settings, ladder: &Ladder, cx: &mut Context<Settings
     let theme = *cx.global::<Theme>();
     let section = view.shown();
     let body = match section {
-        Section::Account | Section::Approvals | Section::Policies | Section::Invites => {
-            account::account(view, cx, &theme, ladder)
-        }
+        Section::Account
+        | Section::Approvals
+        | Section::Agents
+        | Section::Policies
+        | Section::Invites => account::account(view, cx, &theme, ladder),
         Section::Notifications => div()
             .mx(-design::space::BLOCK)
             .child(rings::pane(view, ladder, &theme))
             .into_any_element(),
-        Section::Agents => account::agents_pane(view, cx, &theme, ladder),
     };
     let sheet = photo::sheet(view, cx, ladder, &theme)
         .or_else(|| name::sheet(view, cx, ladder, &theme))
@@ -248,23 +248,11 @@ fn submit(
     theme: &Theme,
     pressed: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
-    submits(id, [label, busy_label], busy, kind, theme, pressed).into_any_element()
-}
-
-fn submits<F>(
-    id: &str,
-    turns: [&'static str; 2],
-    busy: bool,
-    kind: design::Kind,
-    theme: &Theme,
-    pressed: F,
-) -> design::Button<F>
-where
-    F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-{
+    let turns = [label, busy_label];
     let label = turns[usize::from(busy)];
     design::button(id.to_owned(), label, &design::POINTER, theme, pressed)
         .turns(turns)
         .kind(kind)
         .busy(busy)
+        .into_any_element()
 }

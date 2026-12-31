@@ -42,6 +42,7 @@ pub(crate) struct Roll {
     pub(crate) drawn: Whom,
     rests_on: Whom,
     pub(crate) roster: Loadable<Roster>,
+    pub(crate) external: Reread<Vec<identity_role::Known>>,
     pub(crate) lately: lately::State,
     /// The newest head's time, which "ago" is counted from.
     pub(crate) now: u64,
@@ -71,6 +72,7 @@ impl Roll {
             drawn: Whom::Every,
             rests_on: Whom::One(None),
             roster: Loadable::Idle,
+            external: Reread::default(),
             lately: lately::State::default(),
             now,
             setups: Slot::default(),
@@ -94,6 +96,7 @@ impl Roll {
 
     pub(crate) fn read_by(&mut self, reader: Option<u64>, cx: &mut Context<Self>) {
         self.reader = reader;
+        self.external = Reread::default();
         if let Some(roster) = self.roster.ready_mut() {
             roster.read_by(reader);
             cx.notify();
@@ -128,6 +131,42 @@ impl Roll {
             self.follow_failing(cx);
             self.follow_agents(cx);
         }
+    }
+
+    pub(crate) fn follow_external(&mut self, cx: &mut Context<Self>) {
+        let Some(reader) = self.reader.filter(|_| self.drawn == Whom::Every) else {
+            self.external = Reread::default();
+            return;
+        };
+        if !self.external.is_idle() {
+            return;
+        }
+        self.read_external(reader, cx);
+    }
+
+    pub(crate) fn try_external(&mut self, cx: &mut Context<Self>) {
+        if let Some(reader) = self.reader.filter(|_| self.drawn == Whom::Every) {
+            self.external.try_anew();
+            self.read_external(reader, cx);
+        }
+    }
+
+    fn read_external(&mut self, reader: u64, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |roll| &mut roll.external,
+            move |_, reading| read::external(reading.host(), reader),
+            move |roll, cx| roll.read_external(reader, cx),
+        );
+    }
+
+    pub(crate) fn unlisted(&self, roster: &Roster) -> Vec<&identity_role::Known> {
+        self.external
+            .ready()
+            .into_iter()
+            .flatten()
+            .filter(|agent| roster.card(agent.number).is_none())
+            .collect()
     }
 
     fn follow_setups(&mut self, cx: &mut Context<Self>) {
@@ -193,13 +232,8 @@ impl Roll {
         if !self.rests_on.is_known() {
             return;
         }
-        let agents: BTreeSet<u64> = match self.rests_on {
-            Whom::Every => {
-                let seated = self.seated().into_iter().flatten();
-                seated.map(|seated| seated.agent).collect()
-            }
-            Whom::One(one) => one.into_iter().collect(),
-        };
+        let seated = self.seated().into_iter().flatten();
+        let agents: BTreeSet<_> = seated.map(|setup| setup.agent).collect();
         self.follow_names(&agents, cx);
         for (agent, doing) in &mut self.doing {
             if !agents.contains(agent) {

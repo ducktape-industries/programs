@@ -8,6 +8,8 @@ impl Settings {
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.session_changed(session, cx),
             Err(refusal) => {
+                view.session.account = None;
+                view.clear_photo();
                 *view.account = Loadable::Failed(refusal);
                 cx.notify();
             }

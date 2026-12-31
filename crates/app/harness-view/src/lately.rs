@@ -87,6 +87,7 @@ pub(crate) fn stands(card: &Card) -> bool {
 impl Roll {
     pub(crate) fn draw(&mut self, drawn: Whom, cx: &mut Context<Self>) {
         self.drawn = drawn;
+        self.follow_external(cx);
         if drawn == Whom::Every {
             return self.lately_due(cx);
         }
@@ -154,6 +155,26 @@ impl Agents {
                 self.draws_of_the_roll()
             }
             _ => Whom::Every,
+        }
+    }
+
+    pub(crate) fn external_row(&self, account: &identity_role::Known) -> Listed {
+        let agent = account.number;
+        let paused = account.standing == identity_role::Standing::Suspended;
+        Listed {
+            agent,
+            name: account.name.clone(),
+            state: if paused {
+                Doing::Suspended
+            } else {
+                Doing::External
+            },
+            said: say!(account_agent, agent),
+            moved: None,
+            worn: self.faces().stirring(agent, None),
+            rim: None,
+            link: page_link(&self.chain, &agent.to_string()),
+            lately: None,
         }
     }
 

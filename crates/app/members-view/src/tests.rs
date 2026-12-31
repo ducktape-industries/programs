@@ -314,6 +314,9 @@ fn told(
 // What identity says of an account nobody blocked, none of whose keys another agreed to remove.
 fn unmoderated(query: &identity::Query) -> Option<identity::Reply> {
     match query {
+        identity::Query::UnusedInvites { .. } => {
+            Some(identity::Reply::UnusedInvites(page(Vec::new()).into()))
+        }
         identity::Query::Refuses {
             pairs,
             why: Refusal::Blocked,
@@ -559,7 +562,7 @@ fn an_agent_names_its_manager_its_standing_and_its_devices() {
         "1 device",
         "sandbox",
         "Explorer 12 · 1",
-        "Its manager renames, suspends or revokes it, and keeps its keys, in Account → My agents.",
+        "Its manager can rename, suspend or revoke it in Agents.",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -577,8 +580,7 @@ fn an_agent_names_its_manager_its_standing_and_its_devices() {
 /// It would go down as the activity over it is read.
 #[test]
 fn who_keeps_an_agent_is_said_once_what_stands_over_it_is_read() {
-    let kept =
-        "Its manager renames, suspends or revokes it, and keeps its keys, in Account → My agents.";
+    let kept = "Its manager can rename, suspend or revoke it in Agents.";
     for touch in [false, true] {
         let (mut cx, view) = ready();
         if touch {

@@ -20,6 +20,20 @@ pub(super) fn render(
     ladder: &Ladder,
 ) -> AnyElement {
     let draft = &view.draft;
+    if view.external.connecting {
+        return div()
+            .flex()
+            .flex_col()
+            .gap(space::LG)
+            .child(design::heading(
+                "create-title",
+                say!(connect_external_agent),
+                1,
+                theme,
+            ))
+            .child(super::external::connect(view, cx, theme, ladder))
+            .into_any_element();
+    }
     let back_to = match draft.again {
         true => draft.name.text(),
         false => view.parent_name(),
@@ -42,6 +56,7 @@ pub(super) fn render(
                 .child(design::heading("create-title", draft.title(), 1, theme))
                 .child(caption(draft.intro(), theme)),
         )
+        .children(super::external::offer(view, cx, theme, ladder))
         .child(fields(view, cx, theme, ladder))
         .children(
             draft

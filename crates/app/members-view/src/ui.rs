@@ -23,7 +23,7 @@ use view::design::Ladder;
 
 mod approvals;
 mod guarding;
-mod invites;
+pub(super) mod invites;
 mod lines;
 pub(crate) mod phone;
 
@@ -78,6 +78,7 @@ pub(crate) fn render(
             .child(list.rest(detail_pane(view, cx, &theme, ladder))),
         false => screen,
     };
+    let screen = screen.children(invites::card(view, cx, ladder, &theme));
     let detail = is_over.then(|| {
         detail_pane(view, cx, &theme, ladder)
             .relative()
@@ -111,8 +112,8 @@ fn detail_pane(
 ) -> Stateful<Div> {
     let pane = div().id("members-detail").min_w(px(0.)).flex().flex_col();
     let page = *view.pages.top();
-    if page == Page::Roster {
-        let has_whom_to_choose = !view.lists_nobody();
+    if !view.shows_detail() {
+        let has_whom_to_choose = view.laid.members().next().is_some();
         return pane.children(has_whom_to_choose.then(|| nobody_chosen(theme)));
     }
     let (theme, ladder) = (*theme, *ladder);
@@ -264,6 +265,27 @@ fn chips(
 }
 
 /// The four states of the roster: loading, refused, empty, ready.
+fn instead(
+    state: Option<Instead<'_>>,
+    cx: &mut Context<Members>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    Some(match state? {
+        Instead::Reading => roster_to_come(ladder, theme),
+        Instead::Refused(why) => {
+            let said = refused(why, cx, ladder, theme);
+            match ladder.touch {
+                true => said.into_any_element(),
+                false => pad(said).into_any_element(),
+            }
+        }
+        Instead::Nobody { id, title, detail } => {
+            design::empty_state(id, "users", title, detail, ladder, theme).into_any_element()
+        }
+    })
+}
+
 fn rows(
     view: &Members,
     docked: bool,
@@ -271,18 +293,8 @@ fn rows(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    match view.instead() {
-        Some(Instead::Reading) => {
-            return roster_to_come(ladder, theme);
-        }
-        Some(Instead::Refused(refusal)) => {
-            return pad(refused(refusal, cx, ladder, theme)).into_any_element();
-        }
-        Some(Instead::Nobody { id, title, detail }) => {
-            return design::empty_state(id, "users", title, detail, ladder, theme)
-                .into_any_element();
-        }
-        None => {}
+    if let Some(shown) = instead(view.instead(), cx, ladder, theme) {
+        return shown;
     }
     let shown = view.laid.members().count();
     let cursor = view.cursor.filter(|_| !docked);
@@ -334,6 +346,10 @@ fn line(
     ladder: &Ladder,
 ) -> AnyElement {
     match view.laid.line(at) {
+        Some(Line::Invitation(line)) => invites::line(line, view, cx, theme, ladder),
+        Some(Line::AwaitingAccounts) => div()
+            .children(instead(view.waits(), cx, ladder, theme))
+            .into_any_element(),
         Some(Line::Head { group, count }) => group_head(*group, count, at > 0, theme),
         Some(Line::Member(place, face)) => {
             let lit = view.selected() == Some(face.number) || cursor == Some(*place);
@@ -514,61 +530,37 @@ fn detail(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    match crate::Own::of(*view.pages.top()) {
-        Some(own) => Some(own_page(view, own, is_over, cx, theme, ladder)),
-        None => Some(account(view, view.member()?, is_over, cx, theme, ladder)),
+    match view.pages.top() {
+        Page::Approvals => Some(approvals_page(view, is_over, cx, theme, ladder)),
+        Page::Member(_) => Some(account(view, view.member()?, is_over, cx, theme, ladder)),
+        Page::Roster | Page::Invites => None,
     }
 }
 
-fn own_page(
+fn approvals_page(
     view: &Members,
-    own: &crate::Own,
     is_over: bool,
     cx: &mut Context<Members>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let title = design::heading("members-own-title", own.title.said(), 1, theme);
+    let title = design::heading("members-own-title", say!(approvals), 1, theme);
     let close = div().children(is_over.then(|| close(cx, ladder, theme)));
-    let pane = own_pane(view, own.page, cx, ladder, theme);
+    let pane = approvals::pane(view, cx, ladder, theme);
     div()
         .flex()
         .flex_col()
         .p(space::BLOCK)
         .child(design::section_bar(title, close).pb(space::LG))
-        .children(pane)
+        .child(pane)
         .into_any_element()
 }
 
-/// What a page of the reader's own holds, none for any other page.
-pub(crate) fn own_pane(
-    view: &Members,
-    page: Page,
-    cx: &mut Context<Members>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Option<AnyElement> {
-    match page {
-        Page::Approvals => Some(approvals::pane(view, cx, ladder, theme)),
-        Page::Invites => Some(invites::pane(view, cx, ladder, theme)),
-        Page::Roster | Page::Member(_) => None,
-    }
-}
-
-/// The ways from the reader's own page to the pages only they have, each by its button's id.
-pub(crate) fn own_ways(view: &Members, face: &Known) -> Vec<(&'static str, &'static str, String)> {
+fn approvals_link(view: &Members, face: &Known) -> Option<String> {
     let is_the_reader = view.me == Some(face.number);
     let is_asked = matches!(face.nature(), Some(Nature::Person));
-    let ways = [
-        (Page::Approvals, "members-approvals", is_asked),
-        (Page::Invites, "members-invites", true),
-    ];
-    let open = ways.into_iter().filter(|(.., has)| is_the_reader & has);
-    open.filter_map(|(page, id, _)| {
-        let own = crate::Own::of(page)?;
-        Some((id, own.title.said(), view.link_to(page)?))
-    })
-    .collect()
+    view.link_to(Page::Approvals)
+        .filter(|_| is_the_reader & is_asked)
 }
 
 fn account(
@@ -672,12 +664,12 @@ fn whole(
     if is_said {
         detail = detail.child(
             div()
-                .id("members-managed-in-settings")
+                .id("members-managed-in-agents")
                 .px(space::BLOCK)
                 .pt(space::LG)
                 .text_type(text::SECONDARY)
                 .text_color(theme.muted)
-                .child(words::managed_where(row.harnessed)),
+                .child(say!(its_manager_renames_suspends_or_revokes)),
         );
     }
     detail.into_any_element()
@@ -804,33 +796,32 @@ fn head(
                     )
                 }),
         );
-    let buttons = div()
-        .flex()
-        .flex_wrap()
-        .gap(space::XS)
-        .children(crate::trust::verbs(view, face, ladder, theme))
-        .when_some(dm, |buttons, link| {
-            buttons.child(outline_button(
-                "members-open-dm",
-                say!(open_dm),
-                link,
+    let buttons =
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(space::XS)
+            .children(crate::trust::verbs(view, face, ladder, theme))
+            .when_some(dm, |buttons, link| {
+                buttons.child(outline_button(
+                    "members-open-dm",
+                    say!(open_dm),
+                    link,
+                    ladder,
+                    theme,
+                ))
+            })
+            .children(approvals_link(view, face).map(|link| {
+                outline_button("members-approvals", say!(approvals), link, ladder, theme)
+            }))
+            .child(outline_button(
+                "members-explorer",
+                say!(explorer),
+                explorer,
                 ladder,
                 theme,
             ))
-        })
-        .children(
-            own_ways(view, face)
-                .into_iter()
-                .map(|(id, label, link)| outline_button(id, label, link, ladder, theme)),
-        )
-        .child(outline_button(
-            "members-explorer",
-            say!(explorer),
-            explorer,
-            ladder,
-            theme,
-        ))
-        .children(is_over.then(|| close(cx, ladder, theme)));
+            .children(is_over.then(|| close(cx, ladder, theme)));
     design::section(theme)
         .id("members-detail-head")
         .child(design::section_bar(named, buttons))

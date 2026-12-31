@@ -147,8 +147,8 @@ fn whole(
     let stands_still = !signs || crate::member::is_read(&read.activity);
     let is_said = stands_still && row.group() == Group::Agents;
     if is_said {
-        let note = words::managed_where(row.harnessed);
-        body = body.child(quiet("members-managed-in-settings", note, ladder, theme));
+        let note = say!(its_manager_renames_suspends_or_revokes);
+        body = body.child(quiet("members-managed-in-agents", note, ladder, theme));
     }
     body.into_any_element()
 }
@@ -245,9 +245,9 @@ fn actions(view: &Members, row: &Row, explorer: String, ladder: &Ladder, theme: 
             dm.map(|link| small_button("members-open-dm", say!(open_dm), link, ladder, theme)),
         )
         .children(
-            crate::ui::own_ways(view, row)
-                .into_iter()
-                .map(|(id, label, link)| small_button(id, label, link, ladder, theme)),
+            crate::ui::approvals_link(view, row).map(|link| {
+                small_button("members-approvals", say!(approvals), link, ladder, theme)
+            }),
         )
         .child(small_button(
             "members-explorer",

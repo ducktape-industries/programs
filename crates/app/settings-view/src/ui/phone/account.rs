@@ -1,5 +1,5 @@
 //! Expo `app/account/index.tsx`: the Account screen. Its title row with the
-//! network under it, the strip of panes (Account; Notifications and Agents, for an account) with
+//! network under it, the strip of panes (Account; Notifications, for an account) with
 //! the ways to what other screens show after them, and the Account pane: who the seated key is and
 //! its keys, what it runs, blocks and ends (`ui/trust.rs`), or what stands in for them.
 //!
@@ -14,7 +14,6 @@ use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use super::agents;
 use super::parts::{column, name_input, name_line, named, note, problem_of, quiet};
 use crate::Settings;
 use crate::queries::Seat;
@@ -33,11 +32,12 @@ pub(super) fn screen(
 ) -> impl IntoElement {
     let section = view.shown();
     let pane = match section {
-        Section::Account | Section::Approvals | Section::Policies | Section::Invites => {
-            account_pane(view, cx, ladder, theme)
-        }
+        Section::Account
+        | Section::Approvals
+        | Section::Agents
+        | Section::Policies
+        | Section::Invites => account_pane(view, cx, ladder, theme),
         Section::Notifications => crate::ui::rings::pane(view, ladder, theme),
-        Section::Agents => agents::pane(view, cx, ladder, theme),
     };
     let page = design::page(PAGE, say!(account), Nav::Child, ladder, theme);
     let page = match words::network(&view.session) {

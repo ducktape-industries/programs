@@ -71,20 +71,20 @@ does), so a row there is a link. Before that screen stood they had pages here, a
 and `duck://<chain>/identity/policy/<id>`, which messages still hold: such a link goes on to the same place there
 (`Members::lead_on`). A profile stays at `duck://<chain>/identity/<n>`.
 
-## A person's own pages
+## Approvals and the invitation card
 
-What only identity's own ops do for a person stands here and not in Settings, since another program at the role has other
-ops for it, or none: Approvals at `duck://<chain>/identity/approvals` and Invites at `duck://<chain>/identity/invites`
-(`Page` in `lib.rs`, `identity_role::link`). Each puts its row in the app's account menu, the reader's own profile leads
-to both, and Settings links to them. They are the reader's alone, and each says so to somebody it isn't for: an agent's
-key has no approvals, and a key on no account makes no invite.
+Identity owns both the Approvals page (`duck://<chain>/identity/approvals`) and the Invite someone… card
+(`duck://<chain>/identity/invites`). The account menu opens either one. The reader’s profile in Members
+leads to Approvals alone. An agent’s key has no approvals, and a key on no account makes no invite.
 
-Invites reads which servers lead here and prepares a secret with the host's `invite.device`. It lets nobody in.
-If those servers change, the page drops the unsent link or the request for it and prepares another. The button
-waits for it, so that the press sends `InviteFor` straight to identity with the lifetime chosen then, at most
-three days. Ducktape asks before signing. A refusal to prepare can be tried again without making an invite.
-A decline leaves the last link alone. After either a decline or a send the page prepares a fresh secret, never
-another write. A link that identity kept is shown as a QR code
+The menu asks the app to open the invitation over the current screen. When the app sends `InCard`,
+Members draws only the invitation. The app owns Close and returns the person to their work on Done.
+Following the ordinary link or using an older app opens a sheet over Members instead. It reads which servers
+lead here and prepares a secret with the host’s `invite.device`. Opening it lets nobody in. A change of
+servers replaces the unsent link or the request for it. A refusal to prepare can be tried again without
+making an invite. The maker chooses one hour, one day or three days (the default). Only Make invite sends
+`InviteFor` with the chosen lifetime. Ducktape asks before signing. A decline or refusal prepares a fresh
+secret without sending it. A link that identity kept is shown as a QR code
 (`design::Qr`) for a phone's camera and copied for a message. Over the code stands until when it works, which
 identity answered as it kept it, and that whoever uses it first comes in. The card also says that this hands
 nobody the maker's account: the link carries the way in and no consent of an account, so a new person makes
@@ -94,9 +94,11 @@ new member can read even what was shared before they joined. It leaves this out 
 `follow_publisher` has read the site this network sends people to (profile, “Say where people here get
 Ducktape”). Neither goes in the code or the copy: Ducktape opens the link on its own.
 
-Under the code, or beside it where there is room, the filled button copies the link. The press that makes
-another is quiet meanwhile. The press that ends it comes last and says so by name. The link is not
-copied while it is on its way. The code goes once identity's `UnusedInvite` query answers none, which is a device having come in
+The link preview shows only the kind of link, never any of its contents. Copy invite link copies
+the whole link, even if it is too long for a QR code. Withdraw invite ends it and disables Copy while
+the write is out. Invite someone else returns to the lifetime choice. Closing the card drops its secret and
+its pending reads. Even if a write lands after the card closed, its code never appears in a later card.
+The code goes once identity's `UnusedInvite` query answers none, which is a device having come in
 with it or a withdraw elsewhere, or once the chain's time (`ChainHeads`) is past its end: identity goes on
 answering one that ran out, so the card never says of it that somebody came in.
 A host whose text is no link shows that text instead of the code. Where the network names no server
@@ -105,16 +107,16 @@ that leads a device in, an invite brings in only one on the same Wi-Fi or a priv
 else, with the way to Nodes, where the network names a server (`duck://<chain>/halo/meet`). An invite
 that stands from before one was named says it on its own card, since it still brings in no other. An
 invite made on such a network that says nowhere where a computer is, as an app or a node from before
-makes it, would bring nobody: it is not kept, and the page says what to update. Which of the unused
+makes it, would bring nobody: it is not kept, and the card says what to update. Which of the unused
 invites are such ones from before cannot be told, since identity keeps no more of an invite than its key
 and its end.
 
-Unused invites, below, are the device invites that still stand (`UnusedInvites`), each with its end, read
-while the page is open. One leaves as its time is over. The one shown as a code is no row of theirs, and
-the rest are called the other ones beside it. A computer that runs with no app on it joins by a line of its
-own, which Nodes makes for whoever has an account: the last row leads there (`duck://<chain>/halo/add`), and
-stands only once the unused invites are read, or they would push it down. One write is out at a time: the button that sent it
-turns, the others wait, and a refusal is said where it was pressed.
+At the top of the unfiltered roster, `UnusedInvites` lists the reader’s outstanding invites, last to expire
+first. Each row shows its end and withdraws by the full public key. An invite leaves as it expires. While
+its maker waits for the write or sees the code it has no row. A completed withdrawal disappears even before
+the list catches up. The account list and the invite list are read independently. If either fails, the other
+still works. The roster never asks the host to make a link. A computer that runs without the app joins
+from Nodes (`duck://<chain>/halo/add`).
 
 Approvals is what a person's yes takes, and what is done as them without one, so an agent's account has none. Its first
 part (`guarding.rs`) has each approval ask for the person: the switch makes this device's key a guard (identity's

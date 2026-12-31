@@ -2,6 +2,7 @@
 //! is held, the chip or the filter moves, so a draw builds the lines on screen and no others.
 use std::rc::Rc;
 
+use identity_contract::UnusedInvite;
 use identity_role::Known;
 use view::prelude::*;
 
@@ -9,6 +10,8 @@ use crate::{Group, Members, Told, known, words};
 
 /// One line of the list. A member's is its place among the accounts listed.
 pub(crate) enum Line {
+    Invitation(Invitation),
+    AwaitingAccounts,
     Head { group: Group, count: String },
     Member(usize, Rc<Known>),
     More(Group),
@@ -16,9 +19,19 @@ pub(crate) enum Line {
     Foot,
 }
 
+pub(crate) enum Invitation {
+    Heading(Option<u64>),
+    Row(UnusedInvite),
+    End,
+}
+
 /// Which line a line is, whatever it says and wherever it stands.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Key {
+#[derive(PartialEq, Eq, Hash)]
+enum Key<'a> {
+    Invited,
+    Invite(&'a [u8]),
+    InvitesEnd,
+    AwaitingAccounts,
     Head(Group),
     Member(u64),
     More(Group),
@@ -27,8 +40,12 @@ enum Key {
 }
 
 impl Line {
-    fn key(&self) -> Key {
+    fn key(&self) -> Key<'_> {
         match self {
+            Line::Invitation(Invitation::Heading(_)) => Key::Invited,
+            Line::Invitation(Invitation::Row(invite)) => Key::Invite(&invite.key),
+            Line::Invitation(Invitation::End) => Key::InvitesEnd,
+            Line::AwaitingAccounts => Key::AwaitingAccounts,
             Line::Head { group, .. } => Key::Head(*group),
             Line::Member(_, face) => Key::Member(face.number),
             Line::More(group) => Key::More(*group),
@@ -93,7 +110,7 @@ impl Laid {
         };
         let is_last = place + 1 == self.members().count();
         let jumps_to = match (place, is_last) {
-            (0, _) => Some(0),
+            (0, _) => Some(line.saturating_sub(1)),
             (_, true) => Some(line),
             (_, false) => None,
         };
@@ -115,8 +132,10 @@ impl Laid {
     }
 
     fn follow(&self, now: &[Line]) {
-        let keys = |lines: &[Line]| lines.iter().map(Line::key).collect::<Vec<Key>>();
-        self.drawn.follow(&keys(&self.lines), &keys(now));
+        fn keys(lines: &[Line]) -> Vec<Key<'_>> {
+            lines.iter().map(Line::key).collect()
+        }
+        self.drawn.follow_from_top(&keys(&self.lines), &keys(now));
     }
 }
 
@@ -152,22 +171,32 @@ struct Listed {
 
 impl Members {
     pub(crate) fn lay(&mut self) {
-        if self.is_reading() {
-            return;
+        let mut lines = Vec::new();
+        if self.only.is_none() & !self.finds() {
+            self.invites(&mut lines);
+        }
+        match self.waits() {
+            Some(_) if !lines.is_empty() => lines.push(Line::AwaitingAccounts),
+            Some(Instead::Reading) if !self.has_invitations() => return,
+            Some(_) => {}
+            None => self.accounts_in(&mut lines),
+        }
+        if !lines.is_empty() {
+            lines.push(Line::Foot);
         }
         let narrowed = Narrowed {
             only: self.only,
             text: self.filter.text().trim().to_owned(),
         };
-        let lines = match self.waits() {
-            Some(_) => Vec::new(),
-            None => self.lines(),
-        };
         self.laid.lay(narrowed, lines);
     }
 
+    fn has_invitations(&self) -> bool {
+        matches!(self.laid.line(0), Some(Line::Invitation(_)))
+    }
+
     pub(crate) fn is_reading(&self) -> bool {
-        matches!(self.waits(), Some(Instead::Reading))
+        !self.has_invitations() && matches!(self.waits(), Some(Instead::Reading))
     }
 
     pub(crate) fn lists_nobody(&self) -> bool {
@@ -175,6 +204,9 @@ impl Members {
     }
 
     pub(crate) fn instead(&self) -> Option<Instead<'_>> {
+        if self.has_invitations() {
+            return None;
+        }
         let nobody = || self.lists_nobody().then(|| self.nobody());
         self.waits().or_else(nobody)
     }
@@ -204,7 +236,7 @@ impl Members {
         goes_on && self.finds() && self.matching().iter().all(|listed| listed.faces.is_empty())
     }
 
-    fn waits(&self) -> Option<Instead<'_>> {
+    pub(crate) fn waits(&self) -> Option<Instead<'_>> {
         if self.finds() {
             let is_loading = self.found.is_loading() || self.seeks();
             return waits_for(self.found.refused(), is_loading);
@@ -247,13 +279,37 @@ impl Members {
         Group::ALL.into_iter().filter(shown)
     }
 
-    fn lines(&self) -> Vec<Line> {
+    fn invites(&self, lines: &mut Vec<Line>) {
+        let Some(standing) = self.device.standing.as_ref() else {
+            return;
+        };
+        let mut offered = standing
+            .rows()
+            .iter()
+            .filter(|invite| self.device.lists(&invite.key))
+            .peekable();
+        let first = offered.peek().map(|invite| invite.until);
+        let problem = self.device.refused(crate::invites::InvitePart::Unused);
+        let end = standing.failed().is_some()
+            || standing.stale().is_some()
+            || standing.goes_on()
+            || problem.is_some();
+        if first.is_none() & !end {
+            return;
+        }
+        lines.push(Line::Invitation(Invitation::Heading(
+            first.filter(|_| !end),
+        )));
+        lines.extend(offered.cloned().map(Invitation::Row).map(Line::Invitation));
+        lines.extend(end.then_some(Line::Invitation(Invitation::End)));
+    }
+
+    fn accounts_in(&self, lines: &mut Vec<Line>) {
         let listed = match self.finds() {
             true => self.matching(),
             false => self.listed(),
         };
         let mut places = 0..;
-        let mut lines = Vec::new();
         for listed in listed.into_iter().filter(|listed| !listed.faces.is_empty()) {
             let (group, count) = (listed.group, listed.count);
             lines.push(Line::Head { group, count });
@@ -264,9 +320,7 @@ impl Members {
         if !lines.is_empty() {
             let more = self.finds() & self.found.goes_on();
             lines.extend(more.then_some(Line::FoundMore));
-            lines.push(Line::Foot);
         }
-        lines
     }
 
     fn listed(&self) -> Vec<Listed> {

@@ -13,8 +13,8 @@ use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use super::parts::{face_key, name_key, you};
-use crate::roster::{Instead, Line};
-use crate::ui::{found_more, led_nowhere, list_more, roster};
+use crate::roster::Line;
+use crate::ui::{found_more, instead, led_nowhere, list_more, roster};
 use crate::{Group, Members, Told, name_or_number, standing_badge, words};
 
 const FILTER_OPEN: &str = "members-filter-open";
@@ -196,18 +196,8 @@ fn chip(
 }
 
 fn list(view: &Members, cx: &mut Context<Members>, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    match view.instead() {
-        Some(Instead::Reading) => {
-            return crate::ui::roster_to_come(ladder, theme);
-        }
-        Some(Instead::Refused(refusal)) => {
-            return crate::refused(refusal, cx, ladder, theme).into_any_element();
-        }
-        Some(Instead::Nobody { id, title, detail }) => {
-            return design::empty_state(id, "users", title, detail, ladder, theme)
-                .into_any_element();
-        }
-        None => {}
+    if let Some(shown) = instead(view.instead(), cx, ladder, theme) {
+        return shown;
     }
     let shown = view.laid.members().count();
     let cursor = view.cursor.filter(|place| *place < shown);
@@ -250,6 +240,10 @@ fn line(
     theme: &Theme,
 ) -> AnyElement {
     match view.laid.line(at) {
+        Some(Line::Invitation(line)) => crate::ui::invites::line(line, view, cx, theme, ladder),
+        Some(Line::AwaitingAccounts) => div()
+            .children(instead(view.waits(), cx, ladder, theme))
+            .into_any_element(),
         Some(Line::Head { group, count }) => group_head(*group, count, ladder, theme),
         Some(Line::Member(index, face)) => {
             let place = Place {

@@ -15,18 +15,6 @@
     "account {number}",
     "계정 {number}"
   ],
-  "active": [
-    "active",
-    "활동 중"
-  ],
-  "active_again": [
-    "Active again",
-    "다시 활동 중"
-  ],
-  "add": [
-    "Add",
-    "추가"
-  ],
   "add_device": [
     "Add a device…",
     "기기 추가…"
@@ -35,81 +23,17 @@
     "Add a device from the account menu.",
     "기기는 계정 메뉴에서 추가하세요."
   ],
-  "add_key": [
-    "Add key",
-    "키 추가"
-  ],
-  "add_key_ellipsis": [
-    "Add a key…",
-    "키 추가…"
-  ],
-  "add_key_to_agent": [
-    "Add a key to an agent",
-    "에이전트에 키 추가"
-  ],
-  "add_people_by_name_or": [
-    "Add people by name or account number, or a program by its name.",
-    "사람은 이름이나 계정 번호로, 프로그램은 이름으로 추가하세요."
-  ],
-  "add_someone": [
-    "Add someone",
-    "상대 추가"
-  ],
-  "add_someone_agent_answers": [
-    "Add someone {agent} answers",
-    "{agent, particle, 이/가} 답할 상대 추가"
-  ],
   "added_at": [
     "Added {at}",
     "{at}에 추가"
-  ],
-  "added_name": [
-    "Added {name}",
-    "{name} 추가됨"
-  ],
-  "adding": [
-    "Adding",
-    "추가하는 중"
   ],
   "agent": [
     "Agent",
     "에이전트"
   ],
-  "agent_another_machine_runs_with": [
-    "An agent another machine runs with its own key. To have this network run one, create it in Agents.",
-    "별도의 키로 다른 컴퓨터에서 실행하는 에이전트입니다. 이 네트워크에서 실행하려면 ‘에이전트’에서 새로 만드세요."
-  ],
-  "agent_key_request": [
-    "Agent key request",
-    "에이전트 키 요청"
-  ],
-  "agent_name": [
-    "Agent name",
-    "에이전트 이름"
-  ],
   "agents": [
     "Agents",
     "에이전트"
-  ],
-  "agents_act_as_accounts_you": [
-    "Agents act as accounts you manage. You answer for what they do.",
-    "에이전트는 본인이 관리하는 계정으로 작업합니다. 에이전트가 한 일은 본인이 책임집니다."
-  ],
-  "agents_your_account_manages": [
-    "The agents your account manages.",
-    "관리 중인 에이전트입니다."
-  ],
-  "anyone": [
-    "Anyone",
-    "누구나"
-  ],
-  "anyone_in_text": [
-    "anyone",
-    "누구나"
-  ],
-  "anyone_on_network_can_tell": [
-    "Anyone on the network can tell this agent what to do.",
-    "이 네트워크의 모든 사용자가 에이전트에게 작업을 요청할 수 있습니다."
   ],
   "approvals": [
     "Approvals",
@@ -151,10 +75,6 @@
     "Computer",
     "컴퓨터"
   ],
-  "connect_external_agent": [
-    "Connect an external agent",
-    "외부 에이전트 연결"
-  ],
   "copied": [
     "Copied",
     "복사됨"
@@ -163,29 +83,13 @@
     "Copy key",
     "키 복사"
   ],
-  "count_of_keys": [
-    "{keys, plural, one {# key} other {# keys}}",
-    "키 {keys}개"
-  ],
   "create_account": [
     "Create account",
     "계정 만들기"
   ],
-  "create_agent": [
-    "Create agent",
-    "에이전트 만들기"
-  ],
   "create_an_account": [
     "Create an account",
     "계정 만들기"
-  ],
-  "created_account_number_asks": [
-    "Created account {number}. {asks}",
-    "계정 {number, particle, 을/를} 만들었습니다. {asks}"
-  ],
-  "created_name": [
-    "Created {name}",
-    "{name} 만들어짐"
   ],
   "creating": [
     "Creating",
@@ -231,22 +135,6 @@
     "Enter an account name.",
     "계정 이름을 입력하세요."
   ],
-  "enter_agent_name": [
-    "Enter an agent name.",
-    "에이전트 이름을 입력하세요."
-  ],
-  "enter_agents_new_name": [
-    "Enter the agent's new name.",
-    "에이전트의 새 이름을 입력하세요."
-  ],
-  "enter_name_account_number_or": [
-    "Enter a name, an account number or a program.",
-    "이름이나 계정 번호, 프로그램을 입력하세요."
-  ],
-  "final_in_text": [
-    "final",
-    "되돌릴 수 없음"
-  ],
   "fingerprint_fingerprint": [
     "Fingerprint {fingerprint}",
     "지문 {fingerprint}"
@@ -266,14 +154,6 @@
   "key_actions_for_key": [
     "Key actions for {key}",
     "{key} 키 동작"
-  ],
-  "key_added": [
-    "Key added",
-    "키를 추가했습니다"
-  ],
-  "identity_unread": [
-    "Ducktape has not found the program that manages accounts here. Nothing was sent.",
-    "아직 이 네트워크에서 계정을 관리하는 프로그램을 찾지 못해 요청을 보내지 않았습니다."
   ],
   "key_goes_once_another_asks": [
     "{key} goes once another of your devices asks for it too",
@@ -295,33 +175,13 @@
     "Keys",
     "키"
   ],
-  "keys_answers_ownership": [
-    "{keys} · answers {ownership}",
-    "{keys} · 답하는 상대: {ownership}"
-  ],
-  "more_than_one_account_has": [
-    "More than one account has that name. Add it by its number.",
-    "같은 이름의 계정이 둘 이상입니다. 번호로 추가하세요."
-  ],
   "move_picture_in_circle": [
     "Move the picture in the circle",
     "원 안에서 사진 옮기기"
   ],
-  "my_agents": [
-    "My agents",
-    "내 에이전트"
-  ],
-  "name_account_number_or_program": [
-    "Name, account number or program",
-    "이름, 계정 번호 또는 프로그램"
-  ],
   "name_new_account": [
     "Name the new account",
     "새 계정의 이름을 정하세요"
-  ],
-  "name_new_agent": [
-    "Name the new agent",
-    "새 에이전트의 이름을 정하세요"
   ],
   "new_name": [
     "New name",
@@ -331,13 +191,17 @@
     "No account",
     "계정 없음"
   ],
-  "no_account_or_program_has": [
-    "No account or program has that name or number.",
-    "이름이나 번호가 일치하는 계정 또는 프로그램이 없습니다."
-  ],
   "no_account_yet": [
     "no account yet",
     "아직 계정 없음"
+  ],
+  "no_photo_picker": [
+    "This app can’t open a photo from this device.",
+    "이 앱에서는 기기의 사진을 열 수 없습니다."
+  ],
+  "not_your_agent": [
+    "You can only change the photo of an agent you manage.",
+    "관리하는 에이전트의 사진만 변경할 수 있습니다."
   ],
   "nothing_here_tells_you": [
     "Nothing on this network tells you what concerns you.",
@@ -351,41 +215,9 @@
     "This key is older than this device’s, so another of your devices may have to ask for it to go too.",
     "이 기기의 키보다 먼저 등록된 키입니다. 본인의 다른 기기에서도 제거를 요청해야 할 수 있습니다."
   ],
-  "on_agents_machine_sign_key": [
-    "On the agent's machine, sign a key request for account {number}, then paste it here.",
-    "에이전트가 있는 컴퓨터에서 계정 {number}의 키 요청에 서명한 뒤 여기에 붙여 넣으세요."
-  ],
-  "only_me": [
-    "Only me",
-    "나만"
-  ],
-  "only_me_in_text": [
-    "only me",
-    "나만"
-  ],
-  "open_its_page": [
-    "Open its page",
-    "페이지 열기"
-  ],
   "opening": [
     "Opening",
     "여는 중"
-  ],
-  "party_this_agent": [
-    "{party}, this agent",
-    "{party}, 이 에이전트"
-  ],
-  "paste_agents_key_request": [
-    "Paste an agent's key request",
-    "에이전트의 키 요청 붙여 넣기"
-  ],
-  "paste_key_request_agents_device": [
-    "Paste the key request the agent's device shows.",
-    "에이전트의 기기에 보이는 키 요청을 붙여 넣으세요."
-  ],
-  "people": [
-    "{people, plural, one {# person} other {# people}}",
-    "{people}명"
   ],
   "person": [
     "Person",
@@ -403,6 +235,10 @@
     "Photo changed",
     "사진을 바꿨습니다"
   ],
+  "photo_of": [
+    "Photo of {name}",
+    "{name}의 사진"
+  ],
   "photo_removed": [
     "Photo removed",
     "사진을 지웠습니다"
@@ -415,17 +251,9 @@
     "Profile and keys",
     "프로필과 키"
   ],
-  "program": [
-    "program",
-    "프로그램"
-  ],
   "program_program": [
     "Program · {program}",
     "프로그램 · {program}"
-  ],
-  "programs": [
-    "{programs, plural, one {# program} other {# programs}}",
-    "프로그램 {programs}개"
   ],
   "reading_takes_no_account": [
     "You can read here without an account. Writing takes one.",
@@ -451,21 +279,9 @@
     "Removed {key}",
     "{key} 제거 완료"
   ],
-  "removed_name": [
-    "Removed {name}",
-    "{name} 제거 완료"
-  ],
   "removing": [
     "Removing",
     "제거 중"
-  ],
-  "rename": [
-    "Rename",
-    "이름 바꾸기"
-  ],
-  "rename_agent": [
-    "Rename {agent}",
-    "{agent} 이름 바꾸기"
   ],
   "renamed_name": [
     "Renamed {name}",
@@ -482,26 +298,6 @@
   "resource": [
     "Resource",
     "자원"
-  ],
-  "resume": [
-    "Resume",
-    "다시 시작"
-  ],
-  "revoke": [
-    "Revoke",
-    "영구 중지"
-  ],
-  "revoked": [
-    "Revoked",
-    "영구 중지했습니다"
-  ],
-  "revoked_in_text": [
-    "revoked",
-    "영구 중지됨"
-  ],
-  "run_it_here_ellipsis": [
-    "Run it here…",
-    "이 네트워크에서 실행…"
   ],
   "running_network": [
     "Running {network}",
@@ -535,37 +331,9 @@
     "{short} · fingerprint {fingerprint}",
     "{short} · 지문 {fingerprint}"
   ],
-  "specific_people": [
-    "Specific people",
-    "정해 둔 상대"
-  ],
-  "standing": [
-    "Standing",
-    "상태"
-  ],
-  "suspend": [
-    "Suspend",
-    "일시 중지"
-  ],
-  "suspend_stops_it_acting_until": [
-    "Suspend stops it acting until you resume it. Revoke stops it for good.",
-    "일시 중지한 에이전트는 다시 시작할 수 있습니다. 영구 중지하면 다시 시작할 수 없습니다."
-  ],
-  "suspended": [
-    "Suspended",
-    "일시 중지했습니다"
-  ],
-  "suspended_in_text": [
-    "suspended",
-    "일시 중지됨"
-  ],
   "that_file_isnt_picture_this": [
     "That file isn’t a picture this app can open.",
     "이 앱에서 열 수 있는 사진이 아닙니다."
-  ],
-  "that_isnt_key_request_for": [
-    "That isn’t a key request for one of your agents.",
-    "내 에이전트의 키 요청이 아닙니다."
   ],
   "there_is_no_account_number": [
     "There is no account {number}.",
@@ -600,20 +368,12 @@
     "검증인"
   ],
   "what_it_is": [
-    "Your account, its keys, whom it blocks, what is done without asking you, what rings you, the agents it manages, and invites.",
-    "계정과 키를 관리하고 차단, 자동 승인, 알림, 에이전트, 초대를 설정합니다."
+    "Your profile, keys, blocked accounts and notifications.",
+    "프로필, 키, 차단한 계정과 알림을 관리합니다."
   ],
   "what_rings_your_phone_and_raises": [
     "What rings your phone and raises a banner.",
     "휴대폰 알림과 컴퓨터 배너로 받을 항목을 선택합니다."
-  ],
-  "who_agent_answers": [
-    "Who {agent} answers",
-    "{agent, particle, 이/가} 답하는 상대"
-  ],
-  "who_it_answers": [
-    "Who it answers",
-    "답하는 상대"
   ],
   "working": [
     "Working",
@@ -626,10 +386,6 @@
   "you_run_this_network": [
     "You run this network.",
     "이 네트워크를 혼자 운영합니다."
-  ],
-  "your_agents": [
-    "Your agents",
-    "내 에이전트"
   ],
   "your_key_isnt_linked_to": [
     "Your key isn't linked to an account yet. An account gives you a name others see.",

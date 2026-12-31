@@ -1,4 +1,4 @@
-//! What the reader's own two pages, Approvals and Invites, draw alike, by the ladder they are handed.
+//! What Approvals and the invitation rows draw alike, by the ladder they are handed.
 use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, Stateful};

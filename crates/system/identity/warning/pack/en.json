@@ -59,7 +59,7 @@
     "who_stops_running": "{who} stops running",
     "who_stops_until_resumed": "{who} stops until it is resumed",
     "who_takes_requests": "Change who can give {who} work",
-    "withdraw_the_unused_invite": "You can withdraw it in Invites, but only before it’s used.",
+    "withdraw_the_unused_invite": "You can withdraw it in Members, but only before it’s used.",
     "your_computer_joins_at_once": "If you’re the owner, the first computer to use this invite becomes yours without another check. Other owners must accept first.",
     "your_keys_stay_yours": "Your keys, your recovery words and this list stay yours. You can turn it off at any time in Settings, under Approvals, and it stops at once."
   }
