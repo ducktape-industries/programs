@@ -6,6 +6,7 @@ mod as_one;
 mod confirming;
 mod followed;
 mod guards;
+mod hearing;
 mod held;
 mod labels;
 mod laid;
@@ -60,6 +61,7 @@ fn blobs_role(store: &MockHost) -> MockHost {
         &abi::encode(&genesis),
     )
     .unwrap();
+    store.sibling::<valset::Valset>(MockHost::role(abi::role::VALIDATORS), &valset);
     let blobs = MockHost::default();
     blobs.sibling::<valset::Valset>(MockHost::role(abi::role::VALIDATORS), &valset);
     store.sibling::<blobs::Blobs>(MockHost::role(abi::role::BLOBS), &blobs);

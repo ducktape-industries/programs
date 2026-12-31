@@ -15,10 +15,10 @@ pub use programs_role::{
     CodeSection, Course, Does, Doing, ENDED_KIND, Entry, Filled, Holder, LET_UPDATE_KIND, NOTICE,
     Open, PageRequest, PageResponse, PageRows, Pending, Provenance, SCHEDULED_KIND, Scheduled,
     Section, SectionLayout, Sectioned, Source, Step, UnderName, View, Which, Why, address_of,
-    all_needed, asked_of_accounts, asked_of_accounts_or_the_vote, asked_of_the_holder, before,
+    asked_of_accounts, asked_of_accounts_or_the_vote, asked_of_the_holder, before,
     by_the_vote_or_the_holder_of, by_the_vote_or_the_names_holder, every_role, held_code,
     holder_lists, holder_of, holds, is_office, land_as_one, may_set, may_update, name_at, name_in,
-    needing_each_other, no_program, one_of, own_address, role_bound, the_votes_alone,
+    needing_each_other, no_program, one_of, own_address, role_bound, sets_in_need, the_votes_alone,
 };
 
 /// What runs now, as the rows stand.
@@ -259,7 +259,7 @@ pub enum Query {
     #[tool_query(description = "Who alone makes new names under this owner/: null while nobody holds it, and then any account may; with the query's height.", example = crate::examples::namespace)]
     Namespace(String),
     #[ask(Reply::Lands(Option<u64>))]
-    #[tool_query(description = "The first height at or after height where a scheduled change is due, or null. For the kernel, which reads the roster again there: how a change of yours stands is in scheduled, landed or unlanded.", example = crate::examples::lands)]
+    #[tool_query(description = "The first height at or after height that needs the kernel to say what landed, or null. A change still awaiting its first result is due even if its block has passed. See scheduled, landed or unlanded for how a change of yours stands.", example = crate::examples::lands)]
     Lands(u64) = 16,
     #[ask(Reply::Unlanded(PageResponse<Unlanded>))]
     #[tool_query(description = "The changes that ended without going live, newest first, a page at a time: what each would have done to which name, the code that name kept, who scheduled it (null for the vote), and why: refused, with the kernel's reason (the code does not load, its init refused, it does not answer for its role), cancelled, and by whom, or overruled by the vote. A refused change changed nothing.", example = crate::examples::unlanded)]

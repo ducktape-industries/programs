@@ -20,7 +20,7 @@ pub(crate) const SAID: Map<At, u64> = Map::new("said/");
 // for them in every block, beside the one whose turn is new.
 pub(crate) const TAKEN_UP: Set<At> = Set::new("taken-up/");
 
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Part<'a> {
     Id(&'a str),
     Role(&'a str),
@@ -38,6 +38,25 @@ fn parts<'a>(filled: &'a BTreeMap<String, ProgramId>, change: &'a Change) -> BTr
     ids.map(Part::Id)
         .chain(roles.map(|role| Part::Role(role)))
         .collect()
+}
+
+type Holding<'p> = BTreeMap<Part<'p>, Vec<usize>>;
+
+fn that_hold<'p>(holding: &Holding<'p>, parts: impl IntoIterator<Item = Part<'p>>) -> Vec<usize> {
+    let held = parts.into_iter().filter_map(|part| holding.get(&part));
+    held.flatten().copied().collect()
+}
+
+fn by_the_ids_they_name<'a, K: Ord + Copy>(
+    changes: impl IntoIterator<Item = (K, &'a At, &'a Change)>,
+) -> BTreeMap<&'a str, BTreeSet<K>> {
+    let mut by_id: BTreeMap<&str, BTreeSet<K>> = BTreeMap::new();
+    for (one, at, change) in changes {
+        for id in [at.1.as_str()].into_iter().chain(change.lands()) {
+            by_id.entry(id).or_default().insert(one);
+        }
+    }
+    by_id
 }
 
 fn given(change: &Change) -> &[String] {
@@ -66,26 +85,29 @@ enum Needed {
 }
 
 /// What the changes that wait need, and what the rules of a block make of it.
-pub(crate) struct NeedsOf {
+pub(crate) struct NeedsOf<'a> {
+    waiting: &'a Schedule,
+    /// Those that wait, in order. Each is named by its place here, so that two compare as numbers.
+    ats: Vec<&'a At>,
     of: BTreeMap<At, Needed>,
-    asked: BTreeMap<At, u64>,
+    said: Vec<BTreeSet<usize>>,
     taken_up: BTreeSet<At>,
     one_a_block: bool,
     land_as_one: bool,
 }
 
-impl NeedsOf {
+impl<'a> NeedsOf<'a> {
     pub(crate) fn at(
         ctx: &QueryCtx,
         codes: &Codes,
-        waiting: &Schedule,
+        waiting: &'a Schedule,
         height: u64,
-    ) -> Result<NeedsOf, Error> {
-        let mut needs = NeedsOf::said(ctx)?;
+    ) -> Result<NeedsOf<'a>, Error> {
+        let mut needs = NeedsOf::said(ctx, waiting)?;
         if waiting.len() < 2 {
             return Ok(needs);
         }
-        let version = version_at(ctx, height).unwrap_or(abi::began::FIRST);
+        let version = version_at(ctx, height)?;
         needs.land_as_one = land_as_one(version);
         needs.one_a_block = version >= Version::Told as u64;
         let due = waiting.iter().filter(|(at, _)| at.0 <= height);
@@ -99,7 +121,7 @@ impl NeedsOf {
         Ok(needs)
     }
 
-    fn said(ctx: &QueryCtx) -> Result<NeedsOf, Error> {
+    fn said(ctx: &QueryCtx, waiting: &'a Schedule) -> Result<NeedsOf<'a>, Error> {
         let asked = ASKED.all(ctx)?.into_iter();
         let asked: BTreeMap<At, u64> = asked.map(|(at, asked)| (at, asked.height)).collect();
         let last_said: BTreeMap<At, u64> = SAID.all(ctx)?.into_iter().collect();
@@ -109,19 +131,54 @@ impl NeedsOf {
             let said = Needed::Said(said, since.copied().unwrap_or_default());
             of.insert(at, said);
         }
-        Ok(NeedsOf {
+        let mut needs = NeedsOf {
+            waiting,
+            ats: waiting.keys().collect(),
             of,
-            asked,
+            said: Vec::new(),
             taken_up: TAKEN_UP.all(ctx)?.into_iter().collect(),
             one_a_block: false,
             land_as_one: false,
-        })
+        };
+        needs.said = needs.whom_each_was_said_to_need(&asked);
+        Ok(needs)
     }
 
-    /// Whether the kernel had each of `next` wait before. Where nothing lands or ends then either, it
-    /// would answer the same if it were asked again.
-    pub(crate) fn had_wait(&self, next: &Schedule) -> bool {
-        next.keys().all(|at| self.taken_up.contains(at))
+    fn whom_each_was_said_to_need(&self, asked: &BTreeMap<At, u64>) -> Vec<BTreeSet<usize>> {
+        let waiting = self.waiting.iter().enumerate();
+        let by_id = by_the_ids_they_name(waiting.map(|(one, (at, change))| (one, at, change)));
+        let asked: Vec<Option<u64>> = self.ats.iter().map(|at| asked.get(at).copied()).collect();
+        let bring_what_it_names = |at: &&At| {
+            let (named, since) = match self.of.get(*at) {
+                Some(Needed::Said(said, since)) => (Some(said.keys()), *since),
+                _ => (None, 0),
+            };
+            let named = named.into_iter().flatten();
+            let bring = named.filter_map(|id| by_id.get(id.as_str()));
+            (bring.flatten().copied().collect(), since)
+        };
+        let named: Vec<(BTreeSet<usize>, u64)> = self.ats.iter().map(bring_what_it_names).collect();
+        let was_meant = |one: usize, other: usize| {
+            let since = named[one].1;
+            let waited = |asked: u64| asked <= since;
+            self.ats[other].0 <= self.ats[one].0 || asked[other].is_none_or(waited)
+        };
+        let needs = |one: usize, other: usize| {
+            let program = &self.ats[other].1;
+            let of_its_program = by_id[program.as_str()].iter();
+            let mut of_its_program = of_its_program.filter(|it| self.ats[**it].1 == *program);
+            was_meant(one, other)
+                || named[other].0.contains(&one) && !of_its_program.any(|it| was_meant(one, *it))
+        };
+        let said = named.iter().enumerate().map(|(one, (names, _))| {
+            let needed = names.iter().copied().filter(|other| needs(one, *other));
+            needed.collect()
+        });
+        said.collect()
+    }
+
+    fn place(&self, at: &At) -> Option<usize> {
+        self.ats.binary_search_by(|one| (*one).cmp(at)).ok()
     }
 
     fn lost(&self, at: &At) -> bool {
@@ -131,32 +188,14 @@ impl NeedsOf {
         }
     }
 
-    fn names(&self, at: &At, other: &At, brought: &Change) -> bool {
-        match self.of.get(at) {
-            Some(Needed::Said(said, _)) => said.keys().any(|id| is_for(id, other, brought)),
-            _ => false,
-        }
+    fn said_to_need(&self, at: &At, other: &At) -> bool {
+        let both = self.place(at).zip(self.place(other));
+        both.is_some_and(|(at, other)| self.said[at].contains(&other))
     }
 
-    /// Whether the change at `at` was said to need what the one at `other` brings: one due no later
-    /// or that waited already when that was said, and else one that needs this change too.
-    fn said_to_need(&self, waiting: &Schedule, at: &At, other: &At) -> bool {
-        if !self.names(at, other, &waiting[other]) {
-            return false;
-        }
-        let mut of_its_program = waiting.keys().filter(|one| one.1 == other.1);
-        self.was_meant(at, other)
-            || self.names(other, at, &waiting[at])
-                && !of_its_program.any(|one| self.was_meant(at, one))
-    }
-
-    fn was_meant(&self, at: &At, other: &At) -> bool {
-        let since = match self.of.get(at) {
-            Some(Needed::Said(_, since)) => since,
-            _ => return false,
-        };
-        let waited = |asked: &u64| asked <= since;
-        other.0 <= at.0 || self.asked.get(other).is_none_or(waited)
+    fn said_by(&self, at: &At) -> impl Iterator<Item = &'a At> {
+        let said = self.place(at).map(|at| &self.said[at]);
+        said.into_iter().flatten().map(|other| self.ats[*other])
     }
 
     /// A kernel that lands no two as one takes in one of two that need each other before the other:
@@ -165,13 +204,13 @@ impl NeedsOf {
     fn goes_first(
         &self,
         filled: &BTreeMap<String, ProgramId>,
-        waiting: &Schedule,
-        at: &At,
-        other: &At,
+        change: &Change,
+        at: usize,
+        other: usize,
     ) -> bool {
-        let mut given = given(&waiting[at]).iter();
-        let takes_on_a_role = given.any(|role| filled.get(role) != Some(&at.1));
-        !self.land_as_one && takes_on_a_role && self.said_to_need(waiting, other, at)
+        let mut given = given(change).iter();
+        let takes_on_a_role = given.any(|role| filled.get(role) != Some(&self.ats[at].1));
+        !self.land_as_one && takes_on_a_role && self.said[other].contains(&at)
     }
 
     /// The changes of `left` that needed one that ended without landing, and so end too.
@@ -181,16 +220,16 @@ impl NeedsOf {
         left: &Schedule,
         ends: &BTreeMap<At, Why>,
     ) -> Vec<Fault> {
-        let brought = |at: &At, program: &str| {
-            let mut ended = ends.keys();
-            ended.any(|ended| {
-                is_for(program, ended, &scheduled[ended]) && self.said_to_need(scheduled, at, ended)
-            })
-        };
         let gone = |at: &At| match self.of.get(at)? {
             Needed::Said(said, _) => {
+                let ended = self.said_by(at).filter(|need| ends.contains_key(*need));
+                let ended: Vec<&At> = ended.collect();
+                let brought = |program: &str| {
+                    let mut ended = ended.iter();
+                    ended.any(|ended| is_for(program, ended, &scheduled[*ended]))
+                };
                 let mut said = said.iter();
-                said.find(|(program, lost)| **lost || brought(at, program))
+                said.find(|(program, lost)| **lost || brought(program))
             }
             Needed::Required(_) => None,
         };
@@ -207,14 +246,13 @@ impl NeedsOf {
         fallen.collect()
     }
 
-    fn requires(&self, at: &At, other: &At, brought: &BTreeSet<Part<'_>>) -> bool {
+    fn required_by(&self, at: &At) -> Vec<Part<'_>> {
         let Some(Needed::Required(code)) = self.of.get(at) else {
-            return false;
+            return Vec::new();
         };
         let programs = code.programs.iter().map(|id| Part::Id(id));
         let roles = code.roles.iter().map(|role| Part::Role(role));
-        let required: BTreeSet<Part<'_>> = programs.chain(roles).collect();
-        other.0 <= at.0 && !required.is_disjoint(brought)
+        programs.chain(roles).collect()
     }
 }
 
@@ -226,9 +264,9 @@ fn standing<'t>(
     cannot_stand: &impl Fn(&Schedule) -> Result<BTreeSet<At>, Error>,
 ) -> Result<Vec<&'t BTreeSet<At>>, Error> {
     loop {
-        let mut changes = next.clone();
-        changes.retain(|at, _| turns.iter().any(|turn| turn.contains(at)));
-        let cannot = cannot_stand(&changes)?;
+        let changes = turns.iter().copied().flatten();
+        let changes = changes.map(|at| (at.clone(), next[at].clone()));
+        let cannot = cannot_stand(&changes.collect())?;
         if cannot.is_empty() {
             return Ok(turns);
         }
@@ -236,82 +274,118 @@ fn standing<'t>(
     }
 }
 
-/// How the changes that wait rest on each other.
+/// How the changes that wait rest on each other, each named by its place among them.
 pub(crate) struct Order<'a> {
-    waiting: &'a Schedule,
-    needs: &'a NeedsOf,
+    needs: &'a NeedsOf<'a>,
     /// What each lands after, or with where that lands after it too.
-    after: BTreeMap<&'a At, BTreeSet<&'a At>>,
+    after: Vec<BTreeSet<usize>>,
     /// The earlier changes of the same program or role, whose turn has to be over first.
-    behind: BTreeMap<&'a At, BTreeSet<&'a At>>,
-    /// Both of these, through as many others as lie between.
-    every: BTreeMap<&'a At, BTreeSet<&'a At>>,
+    behind: Vec<BTreeSet<usize>>,
+    turns: Vec<usize>,
 }
 
 impl<'a> Order<'a> {
-    pub(crate) fn of(
-        filled: &BTreeMap<String, ProgramId>,
-        waiting: &'a Schedule,
-        needs: &'a NeedsOf,
-    ) -> Order<'a> {
-        let parts: BTreeMap<&At, BTreeSet<Part<'_>>> = waiting
-            .iter()
-            .map(|(at, change)| (at, parts(filled, change)))
+    pub(crate) fn of(filled: &BTreeMap<String, ProgramId>, needs: &'a NeedsOf<'a>) -> Order<'a> {
+        let ats = &needs.ats;
+        let parts: Vec<BTreeSet<Part<'_>>> = needs
+            .waiting
+            .values()
+            .map(|change| parts(filled, change))
             .collect();
-        let shares = |at: &At, other: &At| !parts[at].is_disjoint(&parts[other]);
-        let lands_after = |at: &At, other: &At| {
-            let one_turn = at.0 == other.0 && shares(at, other);
-            let said = needs.said_to_need(waiting, at, other);
-            let said = said && !needs.goes_first(filled, waiting, at, other);
-            one_turn || said || needs.requires(at, other, &parts[other])
-        };
-        let comes_behind = |at: &At, other: &At| other.0 < at.0 && shares(at, other);
-        let each = |rests: &dyn Fn(&At, &At) -> bool| {
-            let on = |at: &'a At| waiting.keys().filter(|other| rests(at, other)).collect();
-            waiting.keys().map(|at| (at, on(at))).collect()
-        };
-        let after: BTreeMap<&At, BTreeSet<&At>> = each(&lands_after);
-        let behind: BTreeMap<&At, BTreeSet<&At>> = each(&comes_behind);
-        let mut both = after.clone();
-        for (at, behind) in &behind {
-            both.entry(at).or_default().extend(behind);
+        let mut holding = Holding::new();
+        for (one, parts) in parts.iter().enumerate() {
+            for part in parts {
+                holding.entry(*part).or_default().push(one);
+            }
+        }
+        let mut after: Vec<BTreeSet<usize>> = Vec::new();
+        let mut behind: Vec<BTreeSet<usize>> = Vec::new();
+        for (one, ((at, change), parts)) in needs.waiting.iter().zip(&parts).enumerate() {
+            let shares = that_hold(&holding, parts.iter().copied());
+            let one_turn = shares.iter().copied().filter(|other| ats[*other].0 == at.0);
+            let said = needs.said[one].iter().copied();
+            let said = said.filter(|other| !needs.goes_first(filled, change, one, *other));
+            let required = that_hold(&holding, needs.required_by(at)).into_iter();
+            let required = required.filter(|other| ats[*other].0 <= at.0);
+            after.push(one_turn.chain(said).chain(required).collect());
+            let earlier = shares.iter().copied().filter(|other| ats[*other].0 < at.0);
+            behind.push(earlier.collect());
+        }
+        let both = after.iter().zip(&behind).enumerate();
+        let both = both.map(|(one, (after, behind))| (one, after | behind));
+        let sets = programs_contract::sets_in_need(&both.collect()).into_iter();
+        let mut turns = vec![0; ats.len()];
+        for (turn, set) in sets.enumerate() {
+            for one in set {
+                turns[one] = turn;
+            }
         }
         Order {
-            waiting,
             needs,
             after,
             behind,
-            every: programs_contract::all_needed(&both),
+            turns,
         }
     }
 
-    fn one_turn(&self, at: &At, other: &At) -> bool {
-        self.every[at].contains(other) && self.every[other].contains(at)
+    pub(crate) fn had_wait(&self, at: &At) -> bool {
+        self.needs.taken_up.contains(at)
+    }
+
+    fn one_turn(&self, one: usize, other: usize) -> bool {
+        self.turns[one] == self.turns[other]
+    }
+
+    fn turns_of(&self, next: &Schedule) -> BTreeSet<BTreeSet<At>> {
+        let mut turns: BTreeMap<usize, BTreeSet<At>> = BTreeMap::new();
+        for at in next.keys() {
+            let turn = self.needs.place(at).map(|one| self.turns[one]);
+            turns
+                .entry(turn.unwrap_or_default())
+                .or_default()
+                .insert(at.clone());
+        }
+        turns.into_values().collect()
     }
 
     /// The changes due by `height` whose turn it is, and those that come behind. Those of a height
     /// up to `taken` have been due before.
     pub(crate) fn in_turn(&self, height: u64, taken: u64) -> (Schedule, Schedule) {
-        let mut next = self.waiting.clone();
-        next.retain(|at, _| at.0 <= height);
-        let mut behind = Schedule::new();
+        let ats = &self.needs.ats;
+        let mut goes: Vec<bool> = ats.iter().map(|at| at.0 <= height).collect();
         loop {
-            let rests = |at: &&At| {
-                let mut after = self.after[*at].iter();
-                let mut before = self.behind[*at].iter();
-                self.needs.lost(at)
-                    || after.any(|on| !next.contains_key(*on) || !self.one_turn(at, on))
+            let rests = |one: &usize| {
+                let mut after = self.after[*one].iter();
+                let mut before = self.behind[*one].iter();
+                self.needs.lost(ats[*one])
+                    || after.any(|on| !goes[*on] || !self.one_turn(*one, *on))
                     || before.any(|on| {
-                        let its_turn_goes_on = on.0 <= taken && !self.one_turn(at, on);
-                        !next.contains_key(*on) || its_turn_goes_on
+                        let goes_first = self.needs.one_a_block || ats[*on].0 <= taken;
+                        let its_turn_goes_on = goes_first && !self.one_turn(*one, *on);
+                        !goes[*on] || its_turn_goes_on
                     })
             };
-            let resting: Vec<At> = next.keys().filter(rests).cloned().collect();
+            let resting: Vec<usize> = (0..ats.len())
+                .filter(|one| goes[*one])
+                .filter(rests)
+                .collect();
             if resting.is_empty() {
-                return (next, behind);
+                break;
             }
-            behind.extend(resting.iter().filter_map(|at| next.remove_entry(at)));
+            for one in resting {
+                goes[one] = false;
+            }
         }
+        let mut next = Schedule::new();
+        let mut behind = Schedule::new();
+        for ((at, change), goes) in self.needs.waiting.iter().zip(goes) {
+            if goes {
+                next.insert(at.clone(), change.clone());
+            } else if at.0 <= height {
+                behind.insert(at.clone(), change.clone());
+            }
+        }
+        (next, behind)
     }
 
     /// The changes of `next` that leave this block to another. The block that lands a code reads it
@@ -329,16 +403,12 @@ impl<'a> Order<'a> {
         if !self.needs.one_a_block {
             return Ok(Vec::new());
         }
-        let turn = |at: &At| -> BTreeSet<At> {
-            let with = next.keys().filter(|other| self.one_turn(at, other));
-            with.chain([at]).cloned().collect()
-        };
-        let mut new: BTreeSet<BTreeSet<At>> = next.keys().map(turn).collect();
+        let mut new = self.turns_of(next);
         new.retain(|turn| turn.is_disjoint(&self.needs.taken_up));
         let brings_code =
             |turn: &&BTreeSet<At>| turn.iter().any(|at| code_brought(&next[at]).is_some());
         let codes: Vec<&BTreeSet<At>> = new.iter().filter(brings_code).collect();
-        let some_wait = next.keys().any(|at| self.needs.taken_up.contains(at));
+        let some_wait = next.keys().any(|at| self.had_wait(at));
         let nothing_to_choose = codes.is_empty() || codes.len() == 1 && !some_wait;
         if nothing_to_choose {
             return Ok(Vec::new());
@@ -373,27 +443,24 @@ impl<'a> Order<'a> {
     /// The programs among `next` that land as one: those of changes that bring code and were said to
     /// need one that no order puts before them.
     pub(crate) fn as_one(&self, next: &Schedule) -> Vec<BTreeSet<ProgramId>> {
-        let mut with: BTreeMap<ProgramId, BTreeSet<ProgramId>> = BTreeMap::new();
         if !self.needs.land_as_one {
             return Vec::new();
         }
-        let brings = next
-            .iter()
-            .filter(|(_, change)| code_brought(change).is_some());
-        let brings: Vec<&At> = brings.map(|(at, _)| at).collect();
-        for &at in &brings {
-            let said = brings.iter().filter(|other| {
-                at.1 != other.1 && self.needs.said_to_need(self.waiting, at, other)
-            });
-            for &other in said.filter(|other| self.one_turn(at, other)) {
-                for (one, other) in [(at, other), (other, at)] {
-                    with.entry(one.1.clone())
-                        .or_default()
-                        .insert(other.1.clone());
-                }
+        let ats = &self.needs.ats;
+        let brings = |at: &&At| next.get(*at).and_then(code_brought).is_some();
+        let brings: Vec<bool> = ats.iter().map(brings).collect();
+        let mut with: BTreeMap<&ProgramId, BTreeSet<&ProgramId>> = BTreeMap::new();
+        for (one, said) in self.needs.said.iter().enumerate() {
+            let said = said.iter().copied();
+            let said = said.filter(|other| brings[one] && brings[*other]);
+            let its = &ats[one].1;
+            for other in said.filter(|other| *its != ats[*other].1 && self.one_turn(one, *other)) {
+                with.entry(its).or_default().insert(&ats[other].1);
+                with.entry(&ats[other].1).or_default().insert(its);
             }
         }
-        programs_contract::needing_each_other(&with)
+        let sets = programs_contract::needing_each_other(&with).into_iter();
+        sets.map(|set| set.into_iter().cloned().collect()).collect()
     }
 }
 
@@ -429,11 +496,11 @@ pub(crate) fn lost(ctx: &ExecCtx, ended: &At) -> Result<bool, Error> {
     let Some(change) = waiting.get(ended) else {
         return Ok(false);
     };
-    let needs = NeedsOf::said(ctx)?;
+    let needs = NeedsOf::said(ctx, &waiting)?;
     let taken = taken_in(ctx)?;
     let mut ends_next = false;
     for (at, mut said) in NEEDS.all(ctx)? {
-        if !needs.said_to_need(&waiting, &at, ended) {
+        if !needs.said_to_need(&at, ended) {
             continue;
         }
         for (program, lost) in &mut said {
@@ -449,23 +516,26 @@ pub(crate) fn lost(ctx: &ExecCtx, ended: &At) -> Result<bool, Error> {
 /// to bring it.
 pub(crate) fn met(
     ctx: &ExecCtx,
-    needs: &NeedsOf,
-    scheduled: &Schedule,
+    needs: &NeedsOf<'_>,
     landed: &Schedule,
     left: &Schedule,
 ) -> Result<(), Error> {
+    if landed.is_empty() {
+        return Ok(());
+    }
+    let brought = by_the_ids_they_name(landed.iter().map(|(at, change)| (at, at, change)));
+    let coming = by_the_ids_they_name(left.iter().map(|(at, change)| (at, at, change)));
     for at in left.keys() {
         let Some(mut said) = NEEDS.get(ctx, at)? else {
             continue;
         };
         let was = said.len();
         said.retain(|program, _| {
-            let mut landed = landed.iter();
-            let mut to_come = left.iter();
-            !landed.any(|(other, change)| is_for(program, other, change))
-                || to_come.any(|(other, change)| {
-                    is_for(program, other, change) && needs.said_to_need(scheduled, at, other)
-                })
+            let still_to_come = || {
+                let mut to_come = coming.get(program.as_str()).into_iter().flatten();
+                to_come.any(|other| needs.said_to_need(at, other))
+            };
+            !brought.contains_key(program.as_str()) || still_to_come()
         });
         if said.len() < was {
             NEEDS.put(ctx, at, &said);

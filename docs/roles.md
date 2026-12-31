@@ -582,10 +582,15 @@ Who asks it:
 
 A change that waits for nothing lands at its height whether or not an op runs on the
 programs role after it: the kernel asks `Lands(height)` for the first height, at or after
-the next block, where a scheduled change lands, and asks `At(height)` again
+the next block, that needs its word on a scheduled change, and asks `At(height)` again
 for that block, after it starts, or once a block writes anything its last
 read read; a client (the app's rail, Explorer) asks `Roster`, the programs and views at
 the query's own height, with that height.
+
+The kernel reads the roster again after telling the programs role what landed. A change that
+still awaits its first telling is still due. `Lands` names the block the kernel is reading, even
+when the scheduled height has passed. Once the role has heard that the change waits, the kernel
+can take it up again without `Lands` naming a block.
 
 What new code needs of the rows the old code kept lands with it. In the block a
 running program's code is swapped, before any frame and before the kernel asks the

@@ -70,6 +70,10 @@ fn code_is_scheduled_only_for_a_block_whose_protocol_it_runs_on() {
 #[test]
 fn code_that_states_no_need_is_scheduled_where_the_validators_answer_nothing() {
     let (store, blobs) = founded_with_blobs();
+    store
+        .borrow_mut()
+        .siblings
+        .remove(&MockHost::role(abi::role::VALIDATORS));
     let older = readable(&store, &blobs, &module("ducktape.other", &[]));
     schedule(&store, 5, Change::Set(entry("boot", older))).unwrap();
 }

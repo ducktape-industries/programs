@@ -209,6 +209,7 @@ fn a_scheduled_swap_shows_once_a_head_reaches_its_height() {
     node(&mut cx, tip.clone());
     let heads = cx.host().stream::<ChainHeads>();
     let (store, running, scheduled) = programs_swapping("chat", 14);
+    let kernel = store.clone();
     let asked_at = tip.clone();
     cx.host().handle::<Query<Programs>>(move |query| {
         let env = programs_env(*asked_at.borrow() + 1, ::program::Origin::Root);
@@ -238,6 +239,16 @@ fn a_scheduled_swap_shows_once_a_head_reaches_its_height() {
         cx.has_text(&running) && cx.has_text("at 14")
     };
     assert!(reach(13), "before its height");
+    let landed = abi::kernel::programs::Ask::Landed {
+        refused: Vec::new(),
+        roles: Vec::new(),
+        waits: Vec::new(),
+    };
+    programs::Programs::kernel(
+        &kernel.exec(programs_env(14, ::program::Origin::Root).root()),
+        abi::kernel::Ask::Programs(landed),
+    )
+    .unwrap();
     assert!(!reach(14), "at its height");
     assert!(
         cx.has_text(&scheduled) && !cx.has_text(&running),

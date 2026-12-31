@@ -34,6 +34,10 @@ fn seated() -> (MockHost, BlobId) {
 #[test]
 fn this_code_comes_in_only_beside_validators_that_answer_what_every_landing_asks() {
     let (store, code) = founded();
+    store
+        .borrow_mut()
+        .siblings
+        .remove(&MockHost::role(abi::role::VALIDATORS));
     let comes_in = || {
         let landing = store.exec(env(2, Origin::Root));
         Programs::upgraded(::program::Upgrade::new(landing, code))
@@ -44,7 +48,11 @@ fn this_code_comes_in_only_beside_validators_that_answer_what_every_landing_asks
 }
 
 fn sign(store: &MockHost, n: u8, code: BlobId) -> Result<(), Error> {
-    let env = env(1, Origin::Signed(vec![n; 32]));
+    sign_at(store, 1, n, code)
+}
+
+pub(super) fn sign_at(store: &MockHost, height: u64, n: u8, code: BlobId) -> Result<(), Error> {
+    let env = env(height, Origin::Signed(vec![n; 32]));
     let act = carrier::Act::Programs(carrier::programs::Act::Prepared { code });
     store.attempt(|| Programs::carrier(&store.exec(env), act))
 }

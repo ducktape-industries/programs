@@ -174,14 +174,13 @@ fn asks(
     Change::Set(entry(name, asking(store, blobs, role, &[version])))
 }
 
-/// Which of `changes` still wait after each block that lands some of them, as one vote brings them all
-/// to a network that runs `running`.
-fn left_after_each_block(
+fn coming(
     (store, _): &(MockHost, MockHost),
     running: Vec<Change>,
     changes: Vec<Change>,
-) -> Vec<Vec<String>> {
-    upgrading(store, abi::version::Version::Told as u64);
+    version: abi::version::Version,
+) {
+    upgrading(store, version as u64);
     for change in running {
         schedule(store, 5, change).unwrap();
     }
@@ -199,6 +198,41 @@ fn left_after_each_block(
     Programs::execute(&store.exec(authority(now)), set).unwrap();
     let left_out: Vec<String> = abi::decode(&store.borrow().output).unwrap();
     assert_eq!(left_out, Vec::<String>::new());
+}
+
+#[test]
+fn a_prepared_asker_is_not_due_while_the_new_speaker_it_needs_is_unsigned() {
+    let network = founded_with_blobs();
+    let (store, _) = &network;
+    let asker = ASKERS[0];
+    let pair = |version| {
+        vec![
+            speaks(&network, BELLS, version),
+            asks(&network, asker, BELLS, version),
+        ]
+    };
+    let next = pair(NEW);
+    let speaker = next[0].code().unwrap();
+    let caller = next[1].code().unwrap();
+    coming(&network, pair(OLD), next, abi::version::Version::AsOne);
+    super::preparations::sign_at(store, 9, super::VALIDATOR, caller).unwrap();
+    tell(store, DUE, waiting(FILLER));
+    assert_eq!(next_landing(store, DUE + 1), None);
+    super::preparations::sign_at(store, DUE + 1, super::VALIDATOR, speaker).unwrap();
+    assert_eq!(next_landing(store, DUE + 2), Some(DUE + 2));
+    tell(store, DUE + 2, all_landed());
+    assert_eq!(runs(store, DUE + 2, asker), Some(caller));
+    assert_eq!(runs(store, DUE + 2, FILLER), Some(speaker));
+    assert_eq!(next_landing(store, DUE + 3), None);
+}
+
+fn left_after_each_block(
+    network: &(MockHost, MockHost),
+    running: Vec<Change>,
+    changes: Vec<Change>,
+) -> Vec<Vec<String>> {
+    coming(network, running, changes, abi::version::Version::Told);
+    let (store, _) = network;
     let mut left = Vec::new();
     let mut height = DUE;
     while next_landing(store, height) == Some(height) {

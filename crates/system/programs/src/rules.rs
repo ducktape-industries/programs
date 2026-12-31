@@ -62,8 +62,6 @@ pub(crate) const TOLD: Map<At, (ProgramId, Vec<u8>)> = Map::new("t/");
 pub(crate) const BRINGS: Map<(Vec<u8>, At), u64> = Map::new("w/");
 pub(crate) const WAITING: Set<(u64, At)> = Set::new("q/");
 pub(crate) const WAITING_KEPT: Item<bool> = Item::new("waiting_kept");
-// Whether a change past its height came to its turn since the kernel last told what became of what
-// was due. The kernel knows the ones it told are waiting, and takes those up by itself.
 pub(crate) const TURN: Item<bool> = Item::new("turn");
 // Which validators' node keys signed that they prepared a code, by the code's borsh; `forget` drops
 // them once no change that waits brings it.
@@ -913,7 +911,20 @@ pub(crate) fn prepared(ctx: &ExecCtx, code: BlobId) -> Result<(), Error> {
             named(Some(code))
         )));
     }
-    PREPARED.insert(ctx, &(abi::encode(&code), key));
+    let signature = (abi::encode(&code), key);
+    if PREPARED.has(ctx, &signature) {
+        return Ok(());
+    }
+    let mut offered = BRINGS.prefix_of(&signature.0);
+    offered.end = BRINGS.prefix_of(&(signature.0.clone(), taken_in(ctx)?)).end;
+    let changes = BRINGS.scan(ctx, offered)?;
+    let was_waiting = changes
+        .iter()
+        .any(|((_, at), _)| turns::TAKEN_UP.has(ctx, at));
+    PREPARED.insert(ctx, &signature);
+    if was_waiting {
+        TURN.put(ctx, &true);
+    }
     Ok(())
 }
 
@@ -1810,10 +1821,21 @@ fn gone_already(ctx: &QueryCtx, at: &At) -> Result<(), Error> {
     }
 }
 
-// A block whose landing the kernel did not tell, as an older kernel does not, is taken in as landed
-// at the next op.
 pub(crate) fn fold(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
-    take_in(ctx, height, None)
+    index_names(ctx)?;
+    laid::what_runs(ctx)?;
+    keep_waiting(ctx, height)?;
+    let taken = taken_in(ctx)?;
+    if taken >= height {
+        return Ok(());
+    }
+    let due = Due::since(ctx, taken, height, |from| first_due(ctx, from))?;
+    if let Some(last) = due.before_tellings {
+        take_in(ctx, last, None)?;
+    }
+    let through = due.needs_word(height).map_or(height, |block| block - 1);
+    FOLDED.put(ctx, &through);
+    Ok(())
 }
 
 // Which changes a block lands and who may sign that a code is prepared both rest on what the
@@ -1933,18 +1955,14 @@ pub(crate) fn code_brought(change: &Change) -> Option<BlobId> {
 }
 
 fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> {
-    index_names(ctx)?;
-    laid::what_runs(ctx)?;
     let taken = taken_in(ctx)?;
-    let nothing_new = taken >= height;
-    if nothing_new {
+    if taken >= height {
         return Ok(());
     }
     FOLDED.put(ctx, &height);
     if told.is_some() {
         TURN.remove(ctx);
     }
-    keep_waiting(ctx, height)?;
     let scheduled: Schedule = SCHEDULE.all(ctx)?.into_iter().collect();
     let mut changes = scheduled.clone();
     let mut to_come = changes.split_off(&(height + 1, ProgramId::new()));
@@ -1955,7 +1973,7 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
     let before = stored(ctx)?;
     let over = made_over(before.clone(), &scheduled);
     let needs = NeedsOf::at(ctx, &codes, &scheduled, height)?;
-    let order = Order::of(&before.roles, &scheduled, &needs);
+    let order = Order::of(&before.roles, &needs);
     let (next, mut waits) = in_this_block(&codes, &before, &order, &over, (height, taken))?;
     let mut lands = Schedule::new();
     let mut ends: BTreeMap<At, Why> = BTreeMap::new();
@@ -2031,8 +2049,8 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
         unlanded(ctx, &codes, at, &after, why.clone())?;
     }
     waits.extend(to_come);
-    turns::met(ctx, &needs, &scheduled, &landing, &waits)?;
-    let had_wait = needs.had_wait(&next);
+    turns::met(ctx, &needs, &landing, &waits)?;
+    let had_wait = next.keys().all(|at| order.had_wait(at));
     turns::taken_up(ctx, &next, &waits);
     let ended_as = landing.into_keys().map(|at| (at, None));
     let ended_as = ended_as.chain(ends.into_iter().map(|(at, why)| (at, Some(why))));
@@ -2046,11 +2064,16 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
     for program in stopped {
         tell_awaits(ctx, program);
     }
-    let needs = NeedsOf::at(ctx, &codes, &waits, height)?;
-    let (still_next, _) = Order::of(&after.roles, &waits, &needs).in_turn(height, height);
-    let more_may_come = still_next.keys().any(|at| !next.contains_key(at));
-    let would_answer_the_same = had_wait && gone.is_empty();
-    if more_may_come && !would_answer_the_same {
+    let still_next = if gone.is_empty() {
+        if had_wait {
+            return Ok(());
+        }
+        order.in_turn(height, height).0
+    } else {
+        let needs = NeedsOf::at(ctx, &codes, &waits, height)?;
+        Order::of(&after.roles, &needs).in_turn(height, height).0
+    };
+    if still_next.keys().any(|at| !next.contains_key(at)) {
         TURN.put(ctx, &true);
     }
     forget(ctx, gone)
@@ -2640,11 +2663,7 @@ fn scheduled_by(ctx: &QueryCtx, height: u64) -> Result<Schedule, Error> {
     Ok(due.into_iter().collect())
 }
 
-/// What counts as landed by a height though the kernel has not told of it: of what is due since it
-/// last did, all that takes its turn, and for a height to come all that waits. It tells in the block
-/// itself, and whoever asks for that block earlier meets this: a node, which answers for the block to
-/// come, and a program the kernel tells of its own new code. A query works it out once, since whose
-/// turn it is rests on all that runs and waits.
+/// What counts as landed before the kernel says what landed.
 pub(crate) struct Untold {
     heights: RangeInclusive<u64>,
     turn: Option<Schedule>,
@@ -2659,11 +2678,18 @@ impl Untold {
                 turn: None,
             });
         }
-        let first = taken_in(ctx)?.saturating_add(1);
-        let some_are_due = first_due(ctx, first)?.is_some_and(|due| due <= height);
-        let turn = match some_are_due {
-            true => turn(ctx, height)?.map(|turn| turn.next),
-            false => None,
+        let taken = taken_in(ctx)?;
+        let first = taken.saturating_add(1);
+        let due = Due::since(ctx, taken, height, |from| first_due(ctx, from))?;
+        let some_are_due = due.before_tellings.is_some() || due.needs_word(height).is_some();
+        let turn = if some_are_due {
+            turn(ctx, height, |mut turn| {
+                turn.next
+                    .retain(|at, _| at.0 == height || Some(at.0) <= due.before_tellings);
+                turn.next
+            })?
+        } else {
+            None
         };
         Ok(Untold {
             heights: first..=height,
@@ -2684,6 +2710,44 @@ fn first_due(ctx: &QueryCtx, from: u64) -> Result<Option<u64>, Error> {
     Ok(rows.into_iter().next().map(|((due, _), _)| due))
 }
 
+/// The last block due without a telling and the first due after it.
+struct Due {
+    before_tellings: Option<u64>,
+    next: Option<u64>,
+}
+
+impl Due {
+    fn since(
+        ctx: &QueryCtx,
+        taken: u64,
+        height: u64,
+        first_from: impl Fn(u64) -> Result<Option<u64>, Error>,
+    ) -> Result<Self, Error> {
+        let mut before_tellings = None;
+        let mut from = taken;
+        let mut next = None;
+        while from < height {
+            next = first_from(from + 1)?;
+            let Some(block) = next.filter(|block| *block <= height) else {
+                break;
+            };
+            if version_at(ctx, block)? >= Version::Told as u64 {
+                break;
+            }
+            before_tellings = next.take();
+            from = block;
+        }
+        Ok(Self {
+            before_tellings,
+            next,
+        })
+    }
+
+    fn needs_word(&self, height: u64) -> Option<u64> {
+        self.next.filter(|block| *block <= height)
+    }
+}
+
 fn due(ctx: &QueryCtx, height: u64) -> Result<Schedule, Error> {
     let mut due = scheduled_by(ctx, height)?;
     if !due.is_empty() {
@@ -2697,7 +2761,17 @@ pub(crate) fn lands(ctx: &QueryCtx, height: u64) -> Result<Option<u64>, Error> {
     if TURN.get(ctx)?.is_some() {
         return Ok(Some(height));
     }
-    first_due(ctx, height)
+    let taken = taken_in(ctx)?;
+    let now = ctx.env().height == height && taken < height;
+    if !now {
+        return first_due(ctx, height);
+    }
+    let due = Due::since(ctx, taken, height, |from| first_due(ctx, from))?;
+    let comes_due = due.before_tellings == Some(height) || due.needs_word(height).is_some();
+    if comes_due {
+        return Ok(Some(height));
+    }
+    Ok(due.next)
 }
 
 pub(crate) fn at(ctx: &QueryCtx, height: u64) -> Result<Vec<Entry>, Error> {
@@ -2912,11 +2986,10 @@ fn roster_of(ctx: &QueryCtx, name: &str, untold: &Untold) -> Result<Roster, Erro
     Ok(with(roster, &due))
 }
 
-/// What the kernel is to take in by a height, over what runs, and which of it lands as one.
-struct Turn {
+struct Turn<'a> {
     before: Roster,
     next: Schedule,
-    as_one: Vec<BTreeSet<ProgramId>>,
+    order: Order<'a>,
 }
 
 // The changes that the kernel takes in at a height, over what runs, and those that come behind.
@@ -2938,25 +3011,39 @@ fn in_this_block(
     Ok((next, behind))
 }
 
-fn turn(ctx: &QueryCtx, height: u64) -> Result<Option<Turn>, Error> {
-    let waiting: Schedule = SCHEDULE.all(ctx)?.into_iter().collect();
-    let nothing_is_due = waiting.keys().all(|at| at.0 > height);
-    if nothing_is_due {
+fn turn<T>(
+    ctx: &QueryCtx,
+    height: u64,
+    read: impl FnOnce(Turn<'_>) -> T,
+) -> Result<Option<T>, Error> {
+    let mut waiting: Schedule = SCHEDULE.all(ctx)?.into_iter().collect();
+    if waiting.keys().next().is_none_or(|at| at.0 > height) {
         return Ok(None);
     }
     let before = stored(ctx)?;
+    let taken = taken_in(ctx)?;
+    let due = Due::since(ctx, taken, height.saturating_sub(1), |from| {
+        let mut later = waiting.range((from, ProgramId::new())..);
+        Ok(later.next().map(|(at, _)| at.0))
+    })?;
+    let mut earlier = Schedule::new();
+    if let Some(last) = due.before_tellings {
+        let later = waiting.split_off(&(last + 1, ProgramId::new()));
+        earlier = std::mem::replace(&mut waiting, later);
+    }
+    let folded = due.before_tellings.map(|_| with(before.clone(), &earlier));
+    let runs = folded.as_ref().unwrap_or(&before);
     let codes = Codes::of(ctx);
-    let over = made_over(before.clone(), &waiting);
+    let over = made_over(runs.clone(), &waiting);
     let needs = NeedsOf::at(ctx, &codes, &waiting, height)?;
-    let order = Order::of(&before.roles, &waiting, &needs);
-    let blocks = (height, taken_in(ctx)?);
-    let (next, _) = in_this_block(&codes, &before, &order, &over, blocks)?;
-    let as_one = order.as_one(&next);
-    Ok(Some(Turn {
+    let order = Order::of(&runs.roles, &needs);
+    let (mut next, _) = in_this_block(&codes, runs, &order, &over, (height, taken))?;
+    next.extend(earlier);
+    Ok(Some(read(Turn {
         before,
         next,
-        as_one,
-    }))
+        order,
+    })))
 }
 
 /// The programs whose changes the kernel lands as one at a height, each of them in the roster of
@@ -2966,15 +3053,15 @@ pub(crate) fn as_one(ctx: &QueryCtx, height: u64) -> Result<Vec<Vec<ProgramId>>,
     if only_asks_whether_it_is_known {
         return Ok(Vec::new());
     }
-    let Some(turn) = turn(ctx, height)? else {
-        return Ok(Vec::new());
-    };
-    let listed = with(turn.before, &turn.next).programs;
-    let sets = turn.as_one.into_iter().map(|set| {
-        let set = set.into_iter();
-        set.filter(|program| listed.contains_key(program)).collect()
-    });
-    Ok(sets.filter(|set: &Vec<ProgramId>| set.len() > 1).collect())
+    let sets = turn(ctx, height, |turn| {
+        let listed = with(turn.before, &turn.next).programs;
+        let sets = turn.order.as_one(&turn.next).into_iter().map(|set| {
+            let set = set.into_iter();
+            set.filter(|program| listed.contains_key(program)).collect()
+        });
+        sets.filter(|set: &Vec<ProgramId>| set.len() > 1).collect()
+    })?;
+    Ok(sets.unwrap_or_default())
 }
 
 /// The roster at a height: the stored rows as they stand, or with the changes due by then applied.
@@ -2996,10 +3083,8 @@ impl Listed {
     /// The roster the kernel is to bring about by a height: what waits is in it, and what comes
     /// behind that is not yet.
     pub(crate) fn wanted(ctx: &QueryCtx, height: u64) -> Result<Listed, Error> {
-        Ok(match turn(ctx, height)? {
-            None => Listed::Stored,
-            Some(Turn { before, next, .. }) => Listed::applied(before, &next),
-        })
+        let listed = turn(ctx, height, |turn| Listed::applied(turn.before, &turn.next))?;
+        Ok(listed.unwrap_or(Listed::Stored))
     }
 
     fn with(ctx: &QueryCtx, due: Schedule) -> Result<Listed, Error> {

@@ -551,7 +551,7 @@ fn asking_for_one_name_reads_no_more_when_more_names_run_and_wait() {
     for other in 0..20 {
         schedule(
             &store,
-            4,
+            3,
             Change::Set(entry(&format!("o/other{other}"), code)),
         )
         .unwrap();
@@ -562,7 +562,7 @@ fn asking_for_one_name_reads_no_more_when_more_names_run_and_wait() {
         )
         .unwrap();
     }
-    fold_to(&store, 4);
+    fold_to(&store, 3);
     assert_eq!(
         (reads(&store), one_more_as_it_comes_due(&store)),
         among_few,

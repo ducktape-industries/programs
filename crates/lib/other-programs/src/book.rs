@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{AccountNumber, BlobId, ProgramId};
 use programs_role::{
-    Before, Brought, Came, Change, Course, Entry, Holder, Pending, View, all_needed,
+    Before, Brought, Came, Change, Course, Entry, Holder, Pending, View, sets_in_need,
 };
 use store::Item;
 
@@ -147,13 +147,16 @@ impl Book {
         }
         let waiting = self.waiting();
         let needs = self.needs(&waiting);
-        let every = all_needed(&needs);
+        let sets = sets_in_need(&needs).into_iter().enumerate();
+        let turns: BTreeMap<_, _> = sets
+            .flat_map(|(turn, set)| set.into_iter().map(move |at| (at, turn)))
+            .collect();
         let first_of_its_names = |at: usize| {
             let names = self.made[at].course.change.names();
             let mut earlier = waiting.iter().take_while(|other| **other != at);
             !earlier.any(|other| names.iter().any(|name| self.moves(*other, name)))
         };
-        let needs_none_first = |at: usize| needs[&at].iter().all(|need| every[need].contains(&at));
+        let needs_none_first = |at: usize| needs[&at].iter().all(|need| turns[need] == turns[&at]);
         let mut ready = waiting.clone();
         ready.retain(|at| self.made[*at].course.height <= height);
         ready.retain(|at| first_of_its_names(*at));

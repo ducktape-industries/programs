@@ -38,6 +38,7 @@ pub fn run<P: Program>() {
     a_hook_lands_at_its_height_and_goes_with_its_program::<P>();
     a_set_the_kernel_refused_leaves_the_code_that_ran::<P>();
     a_set_that_waits_is_named_to_the_kernel_and_runs_for_no_one_else::<P>();
+    a_landing_not_heard_is_still_due::<P>();
     only_a_validator_says_that_it_prepared_a_code_that_waits::<P>();
     a_change_taken_back_never_lands::<P>();
     a_name_is_changed_by_whoever_holds_it_or_the_vote::<P>();
@@ -667,6 +668,17 @@ pub fn a_set_that_waits_is_named_to_the_kernel_and_runs_for_no_one_else<P: Progr
     }
     network.lands(7);
     assert_eq!(network.code(7, "a"), Some(code), "programs: at 7 it landed");
+}
+
+pub fn a_landing_not_heard_is_still_due<P: Program>() {
+    let network = Network::<P>::founded();
+    let code = network.held(b"prepared after the due block");
+    network.does(vote(1), &at(5, set("a", code), network.ran("a")));
+    network.is_read_by(5, 5);
+    network.is_read_by(6, 6);
+    network.lands(6);
+    assert_eq!(network.code(6, "a"), Some(code));
+    assert_eq!(network.reads(7, Read::Lands(7)), Told::Lands(None));
 }
 
 /// What waits to bring code is named to whoever prepares it, and once a node validates its word that it

@@ -20,7 +20,7 @@ use ::program::{AccountNumber, Feature, Interface, ProgramId};
 pub use abi::kernel::programs::Entry;
 pub use abi::open::Open;
 pub use address::{address_of, name_at, name_in, own_address};
-pub use as_one::{all_needed, needing_each_other};
+pub use as_one::{needing_each_other, sets_in_need};
 pub use asking::{
     before, by_the_vote_or_the_holder_of, by_the_vote_or_the_names_holder, held_code, holder_lists,
     holder_of, land_as_one, may_set, may_update, named, named_under,

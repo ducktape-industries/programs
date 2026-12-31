@@ -531,7 +531,7 @@ from the roles each founding program names, and the validators' vote changes it 
 publishing a program with the roles it fills (`Change::Publish`). The kernel asks
 `Query::At(height)` and runs what it answers, and on a roster change the whole role table, each
 time it reads the roster again: after it starts, at the height `Query::Lands` names (the
-first height at or after the one asked where a scheduled change lands), and after a block
+first block at or after the one asked that needs the kernel to say what landed), and after a block
 writes anything its last read read; a client asks `Query::Roster`, what runs and is listed at the query's
 own height. An update is a `Change::Set` of held code under a running id: the kernel
 swaps the code and keeps the program's state and account, and `init` does not run again.
@@ -678,6 +678,18 @@ one answers what runs, the old code, while the kernel itself is answered what it
 (`Listed::wanted`). `Landed` lists it by the height it was scheduled for, with the time of the block
 that took it in.
 
+The kernel keeps what it landed even if this program runs out of fuel hearing the result. It
+reads the roster again after telling. When it asks `Lands` for that block, a change still due
+for its first telling names the block again. No op in between records the change as landed.
+
+Once the kernel says a change waits, a new signature on its code gives the kernel a turn again
+(`TURN`). So do the other changes of turn below. The turn stands until this program takes in the
+kernel's word, even if that word is that the change still waits. A second copy of a signature
+changes nothing. The kernel alone decides whether enough validators have signed, whether the
+block has room and what lands. It keeps no undelivered result: if it takes up a wait on its own
+and this program misses the result, for instance when room opens up, this program cannot tell
+that from a continued wait.
+
 Only in the block a change comes due in is it answered as landed before the kernel says so
 (`Untold`): a node answers for the block to come, and a program hears of its own new code before this
 one does. There, of what is due, what takes its turn counts as landed, and the rest still waits.
@@ -691,8 +703,7 @@ change lands by rules that no longer hold: one that they refuse ends in `Unlande
 A program's changes land one after another, each over what the one before it left, and so do the
 changes of a role: the ones that give it and the ones of the program that fills it. While one waits,
 the ones made after it wait behind it, and the kernel is not asked for them yet: it is at the block
-after the one before it ended, which `Lands` then names. A change the kernel told is waiting makes
-no block one to ask at, since the kernel takes it up by itself and it may wait for long. What is due
+after the one before it ended, which `Lands` then names. A wait alone names no block. What is due
 at one height and shares a program or a role takes one turn, so a role is never given up in a block
 before the one that takes it. A change that brings code lands only over the code it was made over,
 which is what `expected` named when it was scheduled: whoever scheduled it compared it with that code and no
@@ -808,8 +819,9 @@ it along, a removal ends it, and a change of params, roles or the hook leaves it
 is found by the code before, which names its block, and where nothing is kept before either, nobody is named.
 
 No other program has a part in this. A kernel that runs a protocol version older than
-`Version::Told` does not tell, so what was due under it is taken to have landed at the next op this
-program runs, and a change scheduled for such a height asks the scheduler role to run one there
+`Version::Told` does not tell. The next op records what came due under that protocol as landed,
+even across an upgrade. It stops at the first change due under a kernel that tells, however long ago
+that block was. A change due under the older protocol asks the scheduler role to run an op there
 (`Op::Fold`, any account's), so its record is made in the block it lands in. The change does not depend
 on that run: a network that fills no scheduler role, or whose scheduler refuses, changes its
 programs all the same.
@@ -876,7 +888,11 @@ changes whether they land so now.
 A set is no larger than it must be, since each more could keep all the others from landing. It holds
 changes that bring code, each of which needs every other, by itself or through others
 (`needing_each_other`, by which the Software page says before a vote what it will be). What only needs the
-set lands after it. What a code's `Program::REQUIRES` names with nobody saying so makes no set: it
+set lands after it. `Order` indexes the changes by the names and roles they share. It finds the
+sets by following the needs once in each direction (`sets_in_need`), so a vote in which every
+change needs all the others does not trace every path anew for every change.
+
+What a code's `Program::REQUIRES` names with nobody saying so makes no set: it
 says what runs beside the code, never that the old one will not do. It closes one with a need that was
 said, and so does an earlier change of one of the programs, whose turn comes first either way.
 
