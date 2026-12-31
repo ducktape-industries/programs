@@ -25,10 +25,6 @@ const RUNS_LOW: u32 = words::ALL_OF_IT / 5;
 /// How strong the blue of what is left is while nobody draws on it.
 const AT_REST: f32 = 0.62;
 
-const WITH_NO_ACCOUNT: usize = 3;
-const EMPTY_TALL: Rems = design::rem(84.);
-const EMPTY_WIDE: Rems = design::rem(72.);
-
 struct Sizes {
     face: Face,
     faces: usize,
@@ -271,31 +267,13 @@ fn foot(told: &Told, theme: &Theme) -> Div {
 
 /// What stands for the accounts while the network has none.
 pub(super) fn nobody(add: Option<AnyElement>, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-    const MOST: Rems = design::rem(460.);
-    let tanks = (0..WITH_NO_ACCOUNT).map(|_| {
-        let tank = div().w(EMPTY_WIDE).h(EMPTY_TALL);
-        tank.bg(theme.surface_raised)
-    });
-    let title = worded(ladder.title, theme.foreground, say!(no_ai_account_yet))
-        .font_weight(FontWeight::SEMIBOLD);
-    div()
-        .id("accounts-empty")
-        .flex()
-        .flex_col()
-        .gap(space::LG)
-        .child(div().flex().gap(space::XS).children(tanks))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(space::XXS)
-                .max_w(MOST)
-                .child(title)
-                .child(caption(
-                    say!(agents_answer_through_ai_account),
-                    theme,
-                    ladder,
-                )),
-        )
-        .children(add.map(|add| div().flex().child(add)))
+    let shown = design::empty_state(
+        "accounts-empty",
+        "gauge",
+        say!(no_ai_account_yet),
+        say!(agents_answer_through_ai_account),
+        ladder,
+        theme,
+    );
+    shown.children(add.map(|add| div().mt(space::SM).child(add)))
 }

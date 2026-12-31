@@ -32,7 +32,8 @@ account that is not shown, and an account just added, put the choice of standing
 The heading and the picture count all the accounts, whichever are shown below. With several, the heading
 says how many are ready and when the next one will be back. With one, it says how much is left and when
 it refills. Each column shows one account in order of use, grouped by provider. The level is the share left;
-a dash means it was not measured. A limited account names the day it returns, one out of use has a warning.
+a dash means it was not measured, and while none of them was, there is no picture, since columns with nothing in
+them read as a page still loading. A limited account names the day it returns, one out of use has a warning.
 
 ## What moves
 

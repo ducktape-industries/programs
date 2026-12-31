@@ -608,20 +608,25 @@ fn accounts(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Lad
             true => design::Kind::Primary,
             false => design::Kind::Outline,
         };
-        let add = design::button("accounts-add", say!(add_account), ladder, theme, open);
-        add.kind(kind).into_any_element()
+        let add = design::button("accounts-add", say!(add_account), ladder, theme, open).kind(kind);
+        match ladder.touch & held.is_empty() {
+            true => add.small().into_any_element(),
+            false => add.into_any_element(),
+        }
     });
     if held.is_empty() {
         return tanks::nobody(add, theme, ladder).into_any_element();
     }
     let first = tanks::first(held, add, theme, ladder);
+    let is_measured = held.iter().any(|told| told.left.part.is_some());
+    let tanks = is_measured.then(|| tanks::tanks(view, held, cx, theme, ladder));
     let rule = div().h(px(1.)).w_full().bg(theme.border);
     div()
         .flex()
         .flex_col()
         .gap(space::MD)
         .child(first)
-        .child(tanks::tanks(view, held, cx, theme, ladder))
+        .children(tanks)
         .child(rule)
         .children(controls::controls(view, cx, theme, ladder))
         .child(rows::list(view, held, cx, theme, ladder))

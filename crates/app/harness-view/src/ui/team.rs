@@ -11,9 +11,9 @@ use view::{Div, FontWeight, Image, ImageFormat};
 
 use super::model_pick::{Asked, Ids, Named, Picked, parts};
 use super::{back, opens_models};
-use crate::Agents;
 use crate::read::Roster;
 use crate::team::State;
+use crate::{Agents, Screen};
 
 const TO_BE_MADE: Nature = Nature::Agent {
     standing: Standing::Active,
@@ -36,6 +36,8 @@ fn offered_words() -> String {
     say!(set_up_team_network_starts, members = members().join(", "))
 }
 
+/// Beside the AI accounts tab it leaves out the press that opens that tab, which holds the one that
+/// adds an account.
 pub(super) fn empty(
     view: &Agents,
     roster: &Roster,
@@ -56,6 +58,7 @@ pub(super) fn empty(
     if view.me.is_none() {
         return shown.into_any_element();
     }
+    let accounts_beside = view.desktop && view.active_screen() == Screen::Accounts;
     let first = match roster.model_ready {
         true => {
             let start = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.start_team(cx));
@@ -63,6 +66,7 @@ pub(super) fn empty(
                 design::button("agents-empty-team", say!(set_up_team), ladder, theme, start);
             Some(sized(button.kind(design::Kind::Primary), ladder))
         }
+        false if accounts_beside => None,
         false => opens_models("agents-empty-models".to_owned(), view, theme, ladder)
             .map(|models| sized(models.kind(design::Kind::Primary), ladder)),
     };

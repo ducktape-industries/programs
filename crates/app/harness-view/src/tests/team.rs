@@ -358,6 +358,20 @@ fn a_network_without_a_ready_model_account_is_sent_to_models_first() {
 }
 
 #[test]
+fn beside_the_accounts_tab_an_empty_team_offers_no_press_that_opens_it() {
+    let net = Net {
+        models: Vec::new(),
+        serving: Vec::new(),
+        ..without_agents()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    assert!(cx.find("agents-empty-models").is_some());
+    cx.simulate_turn("home-tab-accounts");
+    assert!(cx.find("agents-empty-models").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("agents-empty-create").is_some());
+}
+
+#[test]
 fn a_refused_team_says_why_and_may_be_tried_again() {
     let (mut cx, _) = seated(without_agents(), EDDY);
     takes(&cx);

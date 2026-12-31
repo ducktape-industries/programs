@@ -132,6 +132,16 @@ fn a_tab_for_each_standing_shows_the_accounts_that_stand_so() {
 }
 
 #[test]
+fn the_picture_is_drawn_only_where_some_amount_was_read() {
+    let unread = ["one", "two"].map(|name| held(name, None, State::Ready));
+    let (cx, _) = seated(unread.to_vec());
+    assert!(cx.find("accounts-tanks").is_none(), "{:?}", cx.texts());
+    let one_read = vec![unread[0].clone(), used("two", 370_000, NOON + HOUR)];
+    let (cx, _) = seated(one_read);
+    assert!(cx.find("account-tank-anthropic-one").is_some());
+}
+
+#[test]
 fn accounts_that_all_stand_alike_have_no_tabs() {
     let alike = ["one", "two"].map(|name| held(name, None, State::Ready));
     let (cx, _) = seated(alike.to_vec());
