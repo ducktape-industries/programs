@@ -50,6 +50,7 @@ use program::{
     AccountNumber, Awaiting, ExecCtx, MockChain, MockHost, Origin, Program, ProgramId, Rows, hook,
 };
 use programs::{Entry, Genesis as Roster, Stored};
+use seal::segments;
 use validators_role::protocol::Founding;
 use validators_role::{Genesis as Validators, Later, Member, Open};
 use view_wire::methods::{self, Method};
@@ -73,6 +74,12 @@ struct Hook {
     name: ProgramId,
     host: MockHost,
     entry: HookEntry,
+}
+#[derive(Clone, Copy)]
+struct Segment {
+    key: [u8; 32],
+    index: u64,
+    is_last: bool,
 }
 type HookEntry = fn(&ExecCtx, hook::Record) -> Result<(), Error>;
 
@@ -100,6 +107,8 @@ struct State {
     device: Vec<(String, Vec<u8>)>,
     lent_keys: Option<Vec<u8>>,
     pick: Vec<(u64, Vec<u8>)>,
+    /// The segments a view named with the key of their file.
+    unsealed: BTreeMap<abi::BlobId, Segment>,
     handles: u64,
     params: BTreeMap<ProgramId, Vec<u8>>,
 }
@@ -212,6 +221,7 @@ impl Network {
             device: Vec::new(),
             lent_keys: None,
             pick: Vec::new(),
+            unsealed: BTreeMap::new(),
             handles: 0,
             params: BTreeMap::new(),
         })));
@@ -729,6 +739,7 @@ impl Network {
             "chain.txs",
             "blob.get",
             "blob.manifest",
+            "blob.unseal",
             "invite.create",
             "program.describe",
             "file.pick",
@@ -785,6 +796,33 @@ impl Network {
         let start = usize::try_from(offset).ok()?;
         let end = start.checked_add(usize::try_from(len).ok()?)?;
         bytes.get(start..end).map(<[u8]>::to_vec)
+    }
+
+    fn sealed(&self, file: u64, index: u64, key: &[u8; 32]) -> Option<Vec<u8>> {
+        let size = {
+            let state = self.0.borrow();
+            let (_, bytes) = state.pick.iter().find(|(handle, _)| *handle == file)?;
+            bytes.len() as u64
+        };
+        let len = segments::length(size, index);
+        let plain = self.picked(file, index * segments::SEGMENT, len)?;
+        let is_last = index + 1 == segments::count(size);
+        segments::seal(key, index, is_last, &plain).ok()
+    }
+
+    /// The bytes a view reads of a blob: a segment it named the key of opens, as in the app host.
+    fn read_by_a_view(&self, id: &abi::BlobId) -> Option<Vec<u8>> {
+        let body = self.body_of(id)?;
+        let segment = self.0.borrow().unsealed.get(id).copied();
+        let Some(Segment {
+            key,
+            index,
+            is_last,
+        }) = segment
+        else {
+            return Some(body);
+        };
+        segments::open(&key, index, is_last, &body).ok()
     }
 
     /// One node method at the view-wire level: an override, else the chain.
@@ -1050,9 +1088,9 @@ impl Network {
                         methods::BlobBody::Offered { .. } => {
                             return Err(malformed("the fake node offers nothing to put"));
                         }
-                        methods::BlobBody::Sealed { .. } => {
-                            return Err(malformed("the fake node seals nothing it puts"));
-                        }
+                        methods::BlobBody::Sealed { file, index, key } => self
+                            .sealed(file, index, &key)
+                            .ok_or_else(|| malformed("no file the view holds has that segment"))?,
                     };
                     bodies.push((blob.kind, body));
                 }
@@ -1065,7 +1103,25 @@ impl Network {
                 }
                 Ok(view::wire::encode(&methods::Putting::Held(ids)))
             }
-            "blob.get" => Ok(view::wire::encode(&self.body_of(&blob_id(payload)?))),
+            "blob.get" => {
+                let id = blob_id(payload)?;
+                Ok(view::wire::encode(&self.read_by_a_view(&id)))
+            }
+            "blob.unseal" => {
+                let file: methods::Unseal =
+                    view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
+                let last = file.blobs.len() as u64;
+                let segments = (1..).zip(file.blobs).map(|(place, blob)| {
+                    let segment = Segment {
+                        key: file.key,
+                        index: place - 1,
+                        is_last: place == last,
+                    };
+                    (abi::BlobId::Sha256(blob), segment)
+                });
+                self.0.borrow_mut().unsealed.extend(segments);
+                Ok(view::wire::encode(&()))
+            }
             "blob.manifest" => {
                 use view_wire::manifest::{MANIFEST_SECTION, Manifest};
                 let blob = self.blob(&blob_id(payload)?).map(|framed| {

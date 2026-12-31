@@ -154,9 +154,11 @@ impl Conversation {
         self.seals.picked.push((target.clone(), files));
     }
 
-    /// Reads again whether each place is sealed that a post, or a file of one, waits to leave for.
+    /// Reads again whether each place is sealed that a post, or a file of one, waits to leave for, and
+    /// goes on with a post whose files no node was there to take.
     pub(crate) fn retry_seals(&mut self, cx: &mut Context<Self>) {
         let mut places: BTreeSet<String> = BTreeSet::new();
+        let mut unsent: Vec<Target> = Vec::new();
         for draft in self.drafts.values() {
             let waits = |post: &&Waiting| {
                 let has_a_file_to_leave = post.files.iter().any(Attaching::is_held);
@@ -165,9 +167,16 @@ impl Conversation {
             };
             let waiting = draft.waiting.iter().filter(waits);
             places.extend(waiting.map(|post| post.target.channel().to_owned()));
+            let posts = draft.waiting.iter().filter(|post| post.here);
+            let held_back = posts.filter(|post| post.waits_with_its_files());
+            unsent.extend(held_back.map(|post| post.target.clone()));
         }
         for place in places {
             self.seal_wanted(&place, cx);
+        }
+        unsent.dedup();
+        for target in unsent {
+            self.advance(&target, cx);
         }
     }
 
@@ -227,10 +236,7 @@ impl Conversation {
         for mut draft in self.drafts.values_mut() {
             for post in &mut draft.waiting {
                 let here = crate::place::resource(post.target.channel()).key() == resource;
-                let unsent = matches!(
-                    post.stage,
-                    Stage::Uploading | Stage::Replacing | Stage::Minting
-                );
+                let unsent = matches!(post.stage, Stage::Uploading | Stage::Minting);
                 let waits_on = is_unheard && post.waits_to_leave();
                 if here & unsent & !waits_on {
                     post.stage = Stage::Failed(words::SEAL_UNREAD.to_owned());
@@ -257,26 +263,27 @@ impl Conversation {
         !self.sealed(place) || self.no_files_sealed().is_none()
     }
 
-    /// Stops what was going up as this place's messages went before its seal was read again.
-    pub(crate) fn drop_files_of_another_seal(&mut self, target: &Target, cx: &mut Context<Self>) {
-        let is_sealed = self.sealed(target.channel());
-        let goes_otherwise = |file: &Attaching| file.goes_sealed() != is_sealed;
+    /// Stops each file whose bytes lie where everybody reads them, or are on their way there, in a place
+    /// that turned out sealed: a sealed message goes with none of those.
+    pub(crate) fn drop_files_that_are_out(&mut self, target: &Target, cx: &mut Context<Self>) {
+        let has_no_place =
+            |file: &Attaching| file.is_out() && file.landed().is_none() && file.failed().is_none();
         let key = target.key();
         let Some(mut draft) = self.drafts.get_mut(&key) else {
             return;
         };
         let draft = &mut *draft;
-        let composing =
-            (draft.attachments.iter()).any(|file| file.is_unfinished() && goes_otherwise(file));
+        let composing = draft.attachments.iter().any(has_no_place);
         let waiting = draft.waiting.iter_mut().filter(|post| post.here);
-        let files = draft
-            .attachments
-            .iter_mut()
+        let files = (draft.attachments.iter_mut())
             .chain(waiting.flat_map(|post| &mut post.files))
-            .filter(|file| goes_otherwise(file));
+            .filter(|file| has_no_place(file));
+        let mut files: Vec<&mut Attaching> = files.collect();
+        for file in &mut files {
+            crate::attach::release(file.file.take(), cx);
+        }
         let why = words::SEAL_CHANGED;
-        let lets_go = |file: &mut Attaching| file.file.take();
-        crate::attach::stop(files, &key, &why, lets_go, &mut self.uploads, cx);
+        crate::attach::stop(files.into_iter(), &key, &why, &mut self.uploads);
         if composing {
             draft.note = words::SEAL_CHANGED.to_owned();
         }

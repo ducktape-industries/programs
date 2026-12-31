@@ -43,15 +43,17 @@ carries it, so the view asks for one an embedder is posting by its id (`settle_d
 the network answers it, the post counts as sent (`Waiting::counts_as_sent`), and its row takes the
 pending one's place as it lands. A picture stands in the composer as itself from
 the moment it is picked, read from the device (`attach.rs`), under a cover whose ring fills to nine
-tenths as it goes up, stands there and pulses while files has yet to keep it and closes into a check once it does, and a press on it
+tenths as its locked copy goes up, stands there and pulses while conversations has yet to keep that copy and closes into a check once it does, and a press on it
 opens it whole (Viewing attached pictures and videos); any other file is a chip whose bar fills, never wider than the box it waits in,
 so the × that takes it out is in sight in a thread's narrow one too. One that
 failed shows its edge or its bar in red with the reason beside it. A failed post stays
 in the list and opens a run of its own (`mark_message_groups`), so the post after it opens another: beside its time it says Not sent and why, cut to
 the line on a desktop, where its hint holds the whole, and wrapped on a phone, and
 offers Send again (or Attach the file again) and Discard.
-Retry reuses the original post, and Discard removes only the local row. A missing upload must be
-picked again before retry. A post whose reply was lost is looked for by its id and its signature,
+Retry reuses the original post. Discard removes the row and takes out what of its files had gone into the
+open for it, once the place answers that it has no such message (`take_out_of_files`): one that is not confirmed may
+stand there after all, and keeps them. Send again sends a file that failed too, where the device still has it or
+its locked copy is kept (`Attaching::can_go_again`); any other must be picked again first, and rests on the device until then. A post whose reply was lost is looked for by its id and its signature,
 and offers no retry while the chain may still take it. Once neither the program, the host nor the
 chain can say what became of it, it says Not confirmed, that sending again never posts it twice, and
 offers Send again and Discard as a failed post does: the retry carries the same message id, so the program refuses a second copy, and
@@ -773,10 +775,10 @@ picture's colours: `Conversation::see` is the one place that says which.
 A picture staged in a composer opens in the same modal from a press on it there, in a room, a thread
 or a frame, with the composer's other pictures beside it (`Conversation::see_staged`), on every phone
 and desktop. It needs no connection and no finished upload: the modal draws the device's own copy
-(`Attached.photos`), so one still going up or one that failed opens too. Download, Open in Files and the
-picture's ground wait for files to keep it, and come on in the open modal as it lands
-(`attach::gallery::landed`). A picture restored from a kept draft has no copy on the device, and opens once it
-is read back from files. The press changes nothing in the draft and raises no keyboard on a phone; the
+(`Attached.photos`), so one still going up or one that failed opens too. Download and the picture's ground wait
+for its bytes to be up, and come on in the open modal as they are (`attach::gallery::landed`). Open in Files is
+not offered, since files holds nothing of a draft. A picture restored from a kept draft has no copy on the
+device, and opens once its locked copy is read back. The press changes nothing in the draft and raises no keyboard on a phone; the
 × over the picture's corner takes it out of the draft and opens nothing. The row of files keeps room
 over it and at its end for each × and its press, since a row that scrolls cuts what hangs out of it
 (`composer::Around`): a field says only what it leaves clear around its files.
@@ -1239,25 +1241,49 @@ Whoever wants that list on a screen of its own frames the route, as chat's Inbox
 A post goes to `conversations_contract::Op::Post` at the open address, a reply at its root's thread
 (`place::in_thread`). The composer's hint is "Add a comment" where the place has no threads. Elsewhere it is
 "Message" and whom the embedder names in `writes_to`, as chat does for a direct room, or else the title. It says
-nothing while that name or the title is read, and "Message" alone where the place has no title. Pictures and files are committed to files before the post names them: a chat room's
-under its room folder (`chat_contract::room_of`), any other place's under its `at/` path, each naming the
-message it was put for in its meta, and conversations as the program that may take it out again.
-conversations takes a message's own files out of files when the message is deleted or an edit drops one (its README, Attachments); the view removes only a file
-taken out of a draft, which no message names yet, at the snapshot it was put at. A sealed message's files are
-never committed to files: each goes up locked under a key drawn for it as it goes (`put_sealed`), is kept by
-conversations' `KeepFile` as an open one is by its commit, under the id its draft had then, and is let go of by
-`DropFile` when it is taken out. The file carries that name from there on (`KeptFile`), since a draft joined with
-another device's goes under another id, and the name and the key go to the embedder with the post (`PostAsk`). Once its own
+nothing while that name or the title is read, and "Message" alone where the place has no title. Once its own
 post, edit or delete lands, the view asks `Refused` for that message and says in the room's notice
 what conversations could not have done: no one was told, or a file is still there.
+
+**A file is its writer's alone until the message is sent.** A blob on the network can be read by whoever knows
+its id, and everyone reads files, so a file that lay open while its message was still written would be out before
+anybody said so. So a draft's file goes up locked in every place, as a sealed message's does: cut and sealed under
+a key drawn for it (`lock_up`), kept for the account by conversations' `KeepFile` under the id its draft had
+then, and let go of by `DropFile` when it is taken out. The key is in the draft alone, and what the rows tell is
+that an account keeps some locked bytes, and how many. The file carries the name it is kept under from there on
+(`KeptFile`), since a draft joined with another device's goes under another id.
+
+As the message leaves, each file sets out for where the message names it (`files_set_out`):
+
+- *In a sealed place* the locked copy is the file. Its name there and its key go to the embedder with the post
+  (`PostAsk`), and files never holds it.
+- *In an open place* the bytes are put as they are and committed to files, and the post waits for that: a chat
+  room's under its room folder (`chat_contract::room_of`), any other place's under its `at/` path, each naming the
+  message it was put for in its meta, and conversations as the program that may take it out again. They come from
+  the device, which keeps the file until then (`Source::Device`). Where it has none, as after a restart or on
+  another of the writer's devices, they are read back out of the locked copy (`BlobUnseal`, `Source::Copy`) and cut
+  anew, since a locked piece holds sixteen bytes less than one of files does. The copy is let go of once the file is
+  committed. One that is not all up yet stops there, as nobody needs it any more.
+
+So one `Attaching` has two trips: `upload` with `sealing` is the locked copy's, and `open` the one into the open,
+which nothing but the message leaving begins. Two files of one name in a draft are told apart as the message
+leaves (`name_apart`), since they lie in one folder. An app whose host opens no locked file (`host_seals_files`)
+locks none: there a file rests on the device (`Upload::Here`) and goes up as the message leaves, so one that was
+not sent does not outlast the app. A file whose copy came from another device fails there with why
+(`APP_OPENS_NO_COPY`), as do all that a refusal stops, and one no node took goes again at the next block
+(`retry_seals`).
+
+conversations takes a message's own files out of files when the message is deleted or an edit drops one (its
+README, Attachments). The view removes only what it put into the open for a message that then did not go, at the
+snapshot it was put at, and what a draft of an earlier version of this view had there.
 
 **A file a message has goes on another as that one's own.** Attach again in a message's menu takes the
 picture pressed, or every file of the message, and the attach button offers the files the conversation
 already has, the same bytes once, beside a way to this device's files (`ui/picking.rs`). Both hand
 `take_in` the file and the chunks its bytes are in, the way every file enters a draft, so no byte is
-read or put: the chunks are committed to files as a new file under the message being written, and
-files and the network keep one copy of them. Deleting either message leaves the other's file. Until
-its own lands the draft shows the file it is from (`Attaching::read_as`). A file whose chunks are not
+read or put: as the message leaves, the chunks are committed to files as a new file of its own, and
+files and the network keep one copy of them. Deleting either message leaves the other's file. In the
+draft it shows the file it is from (`Attaching::read_as`), and nothing on the network says that it is there. A file whose chunks are not
 known, being gone or on its way from another network, is not offered, nor is one of a sealed folder,
 whose chunks open only by the key in its own meta (`Files::kept`). A file of a sealed message is attached again in a
 sealed place alone, with the key it has, and an open one in an open place: what lies readable already is not sealed by
@@ -1310,7 +1336,7 @@ of the draft's files, drawn as the card it will be. A send while the microphone 
 the voice and waits for it, so words and voice go in one post; if nothing was recorded the words
 stand in the draft as unsent, with Restore. One draft at a time holds the microphone. Leaving the conversation keeps what was
 said in its draft, and closing the view throws an unkept recording away. The app keeps the recording
-until it has landed, so an upload that broke goes again without saying it twice. No microphone is
+until it lies where its message names it, so an upload that broke goes again without saying it twice. No microphone is
 offered in a sealed place that takes no files (`FilesHere`, or an app that seals none), or in an app that records none
 (`Hosted::records_takes`).
 
@@ -1441,12 +1467,13 @@ place is read again at each block the node tells (`retry_seals`), so what is wri
 while the network is away goes out by itself, also where the place was left before anything answered: the
 read that follows the open place (`Followed`) ends with its room, and is then no longer out. If a node
 refuses the read, what waited says the seal could not be checked and offers Send again, which reads it
-once more; a refused read never takes back an answer in hand. A place
+once more; a refused read never takes back an answer in hand. A file that no node took goes again at the same
+blocks. A place
 known sealed still counts as sealed when the reader comes back to it, until it is read again; one
-known open is unknown again once it is left. A file picked before the answer is put once the place
-is known, locked where it is sealed. Where a place turns out sealed after a file of its draft went up open, or the other
-way, that file is given back to be attached again (`SEAL_CHANGED`), since a put blob is already readable, and a message
-goes only with files of its own kind.
+known open is unknown again once it is left. A file picked before the answer joins the draft once the place
+is known, since a sealed one may take none, and only then goes up, locked as any is. Where a place turns out sealed after a file of a message lay in the open,
+as one that was going out or that an earlier version of this view put there, that file is given back to be attached again (`SEAL_CHANGED`),
+since a put blob is already readable, and a message goes only with files of its own kind.
 
 **An unsent draft outlives its pane and the app.** A snapshot lasts no longer than the app runs, so
 every draft with something unsent (`compose::says_nothing` says which) also has a record in the
@@ -1494,7 +1521,7 @@ else where or what one is writing, in a sealed place as in an open one. While a 
 row is followed.
 
 - *What goes up* is what another device can go on with (`said::Words`): the words with the names in
-  them, the quote, and the files that are up. An edit of a posted message, a post on its way or refused,
+  them, the quote, and the files whose locked copy is kept, each with the name it is kept under and its key. An edit of a posted message, a post on its way or refused,
   a file still going up and a voice being said stay on the device that holds them.
 - *When.* As the words stand unmoved from one block to the next, so a person who walks away from a
   screen left open has them on the phone; as the pane leaves the screen, or the place gives way to

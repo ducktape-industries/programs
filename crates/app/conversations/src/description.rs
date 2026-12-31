@@ -262,11 +262,11 @@ pub fn describe(op: &Op) -> Description {
             ("Sealed post with files", fields)
         }
         Op::KeepFile { kept_as, .. } => (
-            "Keep a file for a sealed post",
+            "Keep a locked file for a message not sent yet",
             vec![field("name", Value::text(kept_as))],
         ),
         Op::DropFile { kept_as, .. } => (
-            "Let go of a file kept for a sealed post",
+            "Let go of a file kept for a message",
             vec![field("name", Value::text(kept_as))],
         ),
         Op::Rejoin { resource } => ("Rejoin a sealed group", vec![resource_field(resource)]),

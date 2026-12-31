@@ -91,6 +91,7 @@ mod two_writers;
 mod typing;
 mod under_the_list;
 mod unfolds;
+mod unsent_files;
 mod unspoken;
 mod upload;
 mod voices;
@@ -717,6 +718,7 @@ fn configure(cx: &mut TestAppContext, talk: &Talk) {
     quiet_methods(cx);
     cx.host()
         .handle::<view::methods::ClipboardWrite>(|_| Ok(()));
+    cx.host().handle::<view::methods::BlobUnseal>(|_| Ok(()));
     let answering = talk.clone();
     cx.host()
         .handle::<Ask<::conversations::Conversations>>(move |query| {

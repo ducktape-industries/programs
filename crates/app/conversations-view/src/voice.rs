@@ -9,7 +9,7 @@ use view::prelude::*;
 use view::{EntityMut, Level, MicHandle, Playback, Taken};
 
 use crate::attach::{FileKey, Incoming, Unread};
-use crate::composer::{Attaching, Draft, Send, Target, Upload};
+use crate::composer::{Attaching, Draft, Send, Target};
 use crate::seals::Seal;
 use crate::{Conversation, words};
 
@@ -413,13 +413,9 @@ impl Conversation {
         let Some(file) = file.filter(|file| file.can_go_again()) else {
             return;
         };
-        let Some(handle) = file.file else {
-            return;
-        };
-        file.upload = Upload::Putting { sent: 0 };
-        let size = file.size;
+        file.starts_over();
         drop(draft);
-        self.put(target, id, handle, size, cx);
+        self.lock_up(target, id, cx);
         self.advance(target, cx);
     }
 

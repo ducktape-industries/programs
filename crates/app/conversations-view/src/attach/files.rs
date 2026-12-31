@@ -150,6 +150,12 @@ impl Files {
         self.shown.get(&key_of(file))
     }
 
+    /// What was read of `file`, once all of it was.
+    pub(crate) fn whole(&self, file: &Attachment) -> Option<&Shown> {
+        let is_read = self.unread(file).is_none();
+        self.shown(file).filter(|_| is_read)
+    }
+
     pub(crate) fn unread(&self, file: &Attachment) -> Option<Unread> {
         self.unread.get(&key_of(file)).map(|sought| sought.unread)
     }

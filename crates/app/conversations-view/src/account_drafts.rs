@@ -257,48 +257,53 @@ impl Draft {
             quote: self.quote.clone(),
             to_channel: self.to_channel,
             message_id: self.message_id.clone(),
-            filed: self.filed.clone(),
             files: files.filter_map(Attaching::to_share).collect(),
         };
         Some(words.alone())
     }
 
-    fn goes_on_with(&mut self, words: Words) {
+    /// The files that leave it, for the host to let go of what it holds for them.
+    fn goes_on_with(&mut self, words: Words) -> Vec<Attaching> {
         self.says(words.text, words.tokens);
         self.quote = words.quote;
         self.quote_preview = None;
         self.to_channel = words.to_channel;
-        self.attachments
-            .retain(|file| file.sent || file.landed().is_none());
+        let is_shared = |file: &mut Attaching| !file.sent && file.outlasts_its_view();
+        let mut shared: Vec<Attaching> = self.attachments.extract_if(.., is_shared).collect();
         let is_filing = self.minting || !self.attachments.is_empty();
         if !is_filing {
             self.message_id = words.message_id;
-            self.filed = words.filed;
         }
         for file in words.files {
+            let is_it = |had: &Attaching| had.upload == file.upload;
+            let had = shared.iter().position(is_it).map(|at| shared.remove(at));
             self.attached += 1;
             let id = self.attached;
-            self.attachments.push(Attaching { id, ..file });
+            self.attachments.push(Attaching {
+                id,
+                ..had.unwrap_or(file)
+            });
         }
+        shared
     }
 }
 
 impl Attaching {
     fn to_share(&self) -> Option<Self> {
-        self.landed()?;
-        Some(Self {
+        self.outlasts_its_view().then(|| Self {
             id: 0,
             name: self.name.clone(),
             original: self.original.clone(),
             size: self.size,
             content_type: self.content_type.clone(),
             upload: self.upload.clone(),
+            open: None,
             file: None,
             sent: false,
             stopped: None,
             photo: None,
             voice: self.voice.clone(),
-            again: None,
+            again: self.again.clone(),
             sealing: self.sealing.clone(),
         })
     }
@@ -616,7 +621,10 @@ impl Conversation {
         draft.refused = None;
         let moves_here = stands != here;
         if moves_here {
-            self.drafts.entry(key, cx).goes_on_with(stands);
+            let left = self.drafts.entry(key, cx).goes_on_with(stands);
+            for file in left {
+                crate::attach::release(file.file, cx);
+            }
         } else {
             self.keep_known(key, cx);
         }

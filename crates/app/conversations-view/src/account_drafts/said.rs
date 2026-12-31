@@ -19,7 +19,6 @@ pub(super) struct Words {
     pub(super) quote: Option<Quoting>,
     pub(super) to_channel: bool,
     pub(super) message_id: Option<String>,
-    pub(super) filed: Vec<String>,
     pub(super) files: Vec<Attaching>,
 }
 
@@ -68,7 +67,6 @@ impl Words {
         if self.files.is_empty() {
             return Self {
                 message_id: None,
-                filed: Vec::new(),
                 ..self
             };
         }
@@ -92,15 +90,8 @@ impl Words {
     pub(super) fn merged(base: &Self, account: Self, here: Self) -> Self {
         let is_one_message = account.message_id == here.message_id;
         let message_id = account.message_id.clone().filter(|_| is_one_message);
-        let mut filed = Vec::new();
-        if is_one_message {
-            filed = [account.filed.clone(), here.filed.clone()].concat();
-            filed.sort();
-            filed.dedup();
-        }
         let of_the_message = |words: Self| Self {
             message_id,
-            filed,
             ..words
         };
         if account.is_empty() {

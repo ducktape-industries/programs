@@ -354,7 +354,9 @@ fn failed_upload_waits_for_the_person_and_does_not_sweep_in_the_new_draft() {
     cx.simulate_input(&format!("{key}/editor"), "new text");
     cx.update(&view, |chat, _, cx| {
         let mut draft = chat.drafts.get_mut(&key).unwrap();
-        draft.waiting[0].files[0].upload = Upload::Failed("lost".into());
+        let file = &mut draft.waiting[0].files[0];
+        file.open = Some(Upload::Failed("lost".into()));
+        file.file = None;
         drop(draft);
         chat.advance(&target, cx);
     });
@@ -457,6 +459,7 @@ fn a_lost_reply_offers_another_attempt_once_nothing_holds_or_signs_it() {
 #[test]
 fn an_id_refusal_belongs_to_the_files_that_asked_not_an_earlier_commit() {
     use crate::composer::Upload;
+    use crate::composer::attachments::Sealing;
     let (mut cx, view, talk) = opened();
     let target = Target::Post {
         channel: place(),
@@ -474,7 +477,6 @@ fn an_id_refusal_belongs_to_the_files_that_asked_not_an_earlier_commit() {
         let mut draft = chat.drafts.get_mut(&key).unwrap();
         draft.attach(pick(1), None);
         draft.message_id = Some("first".into());
-        draft.attachments[0].upload = Upload::Committing;
         drop(draft);
         chat.post_now(
             target.clone(),
@@ -486,13 +488,24 @@ fn an_id_refusal_belongs_to_the_files_that_asked_not_an_earlier_commit() {
             },
             cx,
         );
-        chat.drafts.get_mut(&key).unwrap().attach(pick(2), None);
+        let mut draft = chat.drafts.get_mut(&key).unwrap();
+        draft.waiting[0].files[0].open = Some(Upload::Committing);
+        draft.attach(pick(2), None);
+        let copy = conversations::SealedFile {
+            key: [7; 32],
+            chunks: vec![[9; 32]],
+            meta: Default::default(),
+        };
+        let staged = &mut draft.attachments[0];
+        staged.upload = Upload::Held(copy.chunks.clone());
+        staged.sealing = Sealing::Done(copy.into());
+        drop(draft);
         chat.advance(&target, cx);
     });
     cx.run_until_parked();
     view.read(|chat| {
         let draft = &chat.drafts.get(&key).unwrap();
-        assert_eq!(draft.waiting[0].files[0].upload, Upload::Committing);
+        assert_eq!(draft.waiting[0].files[0].open, Some(Upload::Committing));
         assert!(draft.attachments[0].failed().is_some());
     });
     assert!(talk.posted.borrow().is_empty());
@@ -552,6 +565,7 @@ fn replacement_needs_its_own_file_object_even_when_the_path_exists() {
         draft.attach(pick(), None);
         draft.message_id = Some("first".into());
         draft.attachments[0].upload = Upload::Failed("lost".into());
+        draft.attachments[0].file = None;
         drop(draft);
         chat.post_now(
             target.clone(),
@@ -565,8 +579,10 @@ fn replacement_needs_its_own_file_object_even_when_the_path_exists() {
         );
     });
     cx.run_until_parked();
-    cx.simulate_click("delivery-first-attach");
-    cx.run_until_parked();
+    for press in ["delivery-first-attach", "delivery-first-retry"] {
+        cx.simulate_click(press);
+        cx.run_until_parked();
+    }
     let asked = cx.host().requests::<Ask<files_trait::Asked>>();
     let compared = |query: &&files_trait::Query| matches!(query, files_trait::Query::Held { .. });
     assert_eq!(asked.iter().filter(compared).count(), 1);

@@ -270,9 +270,8 @@ pub struct Conversation {
     pub(crate) find: Option<crate::find::RoomFind>,
     #[serde(default, with = "crate::handover")]
     pub(crate) timeline_drawn: Rc<RefCell<Drawn>>,
-    // each draft file's put, by its draft and id: dropped, it stops
     #[serde(skip)]
-    pub(crate) uploads: BTreeMap<(String, u64), view::Task<()>>,
+    pub(crate) uploads: crate::attach::Uploads,
     #[serde(default)]
     pub(crate) files: Option<view::Entity<crate::attach::files::Files>>,
     // the picture a click opened whole over the room

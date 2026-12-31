@@ -40,6 +40,7 @@ fn file(name: &str) -> Attaching {
         size: 1,
         content_type: "image/png".into(),
         upload: Upload::Landed(landed),
+        open: None,
         file: None,
         sent: false,
         stopped: None,
@@ -53,7 +54,6 @@ fn file(name: &str) -> Attaching {
 fn pictured(text: &str, message: &str, names: &[&str]) -> Words {
     Words {
         message_id: Some(message.into()),
-        filed: names.iter().map(|name| (*name).to_owned()).collect(),
         files: names.iter().map(|name| file(name)).collect(),
         ..words(text)
     }
@@ -86,13 +86,13 @@ fn words_written_apart_are_both_kept_and_a_name_in_the_later_ones_stays_one() {
 }
 
 #[test]
-fn pictures_of_one_message_stay_under_it_and_those_of_two_are_filed_anew() {
+fn pictures_of_one_message_stay_under_it_and_those_of_two_go_with_a_new_one() {
     let one = pictured("a", "m1", &["1.png"]);
     let more = pictured("a", "m1", &["1.png", "2.png"]);
     assert_eq!(joined(one.clone(), more.clone()), more);
     let joined = joined(one, pictured("a", "m2", &["3.png"]));
     assert_eq!(joined.files, [file("1.png"), file("3.png")]);
-    assert_eq!((joined.message_id, joined.filed), (None, Vec::new()));
+    assert_eq!(joined.message_id, None);
 }
 
 #[test]

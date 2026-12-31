@@ -1,9 +1,11 @@
-//! A draft's files: each picked, pasted, dropped or attached again from a message, named in its own
-//! message's folder (a room's `/chat/<channel>/<message>/<name>`, another place's
-//! `/chat/at/<its address>/<message>/<name>`) and committed to files with where it came from. In a
-//! sealed place it goes up sealed under a key of its own, and conversations keeps its chunks for the
-//! account (`Op::KeepFile`) under a name the file carries from there on. Its message alone says what it
-//! is called, its type and its key.
+//! A draft's files: each picked, pasted, dropped or attached again from a message. Until its message is
+//! sent a file is its writer's alone: a copy of it goes up locked under a key of its own, which
+//! conversations keeps for the account (`Op::KeepFile`) under a name the file carries from there on,
+//! and only the draft has the key. A message of a sealed place goes with that copy, and alone says
+//! what the file is called, its type and its key. As a message leaves for an open place its files go
+//! up as they are ([`Attaching::open`]), each named in its message's folder (a room's
+//! `/chat/<channel>/<message>/<name>`, another place's `/chat/at/<its address>/<message>/<name>`) and
+//! committed to files with where it came from.
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -23,11 +25,30 @@ use crate::voice::Voice;
 
 const ON_ITS_WAY: &str = "on-its-way/";
 
+/// The two ways up a file has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Way {
+    /// locked, for its writer and for whom a sealed message tells its key
+    Locked,
+    /// as it is, for everybody who reads the open place its message is in
+    Open,
+}
+
+/// What a file is put from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Source {
+    Device(u64),
+    /// its locked copy, read back
+    Copy(SealedFile),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Upload {
+    // on this device alone, till its message leaves
+    Here,
     // the host puts its chunks: the bytes it has sent so far
     Putting { sent: u64 },
-    // its chunks are held; its commit, or its keeping, waits for the draft's message id
+    // its chunks are held; its commit, or its keeping, waits for the message's id
     Held(Vec<[u8; 32]>),
     Committing,
     Landed(Attachment),
@@ -78,7 +99,7 @@ pub(crate) struct Kept {
     pub(crate) sealed: Option<SealedFile>,
 }
 
-/// Whether a file goes up sealed, as the messages of its place do, and what opens it once it is up.
+/// Whether what [`Attaching::upload`] tells of is a file's locked copy, and what opens it once it is up.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Sealing {
     #[default]
@@ -96,8 +117,12 @@ pub struct Attaching {
     pub original: String,
     pub size: u64,
     pub content_type: String,
+    // how its locked copy stands, or the chunks of a file an open message has
     pub upload: Upload,
-    // the host's handle while it holds the file
+    /// Its way into an open place, begun as its message leaves and never before.
+    #[serde(default)]
+    pub open: Option<Upload>,
+    // the host's handle while it holds the file: till the file lies where its message names it
     #[serde(skip)]
     pub file: Option<u64>,
     // carried by a send still in flight
@@ -111,7 +136,7 @@ pub struct Attaching {
     #[serde(default)]
     pub voice: Option<Voice>,
     // a message's file it is attached again from: read in its place till it lands
-    #[serde(skip)]
+    #[serde(default)]
     pub again: Option<Attachment>,
     #[serde(default)]
     pub sealing: Sealing,
@@ -134,13 +159,64 @@ impl Went {
 }
 
 impl Attaching {
+    /// The way it is on: into its open place once it set out for it.
+    fn trip(&self) -> &Upload {
+        self.open.as_ref().unwrap_or(&self.upload)
+    }
+
+    pub(crate) fn trip_on(&mut self, way: Way) -> Option<&mut Upload> {
+        match way {
+            Way::Locked => Some(&mut self.upload),
+            Way::Open => self.open.as_mut(),
+        }
+    }
+
+    pub(crate) fn is_committing(&self, way: Way) -> bool {
+        let trip = match way {
+            Way::Locked => Some(&self.upload),
+            Way::Open => self.open.as_ref(),
+        };
+        trip == Some(&Upload::Committing)
+    }
+
     pub fn is_unfinished(&self) -> bool {
-        matches!(self.upload, Upload::Putting { .. }) || self.is_held()
+        matches!(self.trip(), Upload::Putting { .. }) || (self.is_held() && !self.rests())
     }
 
     /// Its bytes are up, and it waits to be put where the message will name it.
     pub fn is_held(&self) -> bool {
-        matches!(self.upload, Upload::Held(_))
+        matches!(self.trip(), Upload::Held(_))
+    }
+
+    /// Nothing more goes on for it until its message leaves.
+    pub(crate) fn rests(&self) -> bool {
+        (self.upload == Upload::Here && self.open.is_none()) || self.outlasts_its_view()
+    }
+
+    /// It rests, and another device goes on with it, or this one started anew: its locked copy is kept,
+    /// or its chunks are those of a file an open message has.
+    pub(crate) fn outlasts_its_view(&self) -> bool {
+        let is_on_the_network = match self.upload {
+            Upload::Landed(_) => true,
+            Upload::Held(_) => self.sealing == Sealing::No,
+            _ => false,
+        };
+        self.open.is_none() && is_on_the_network
+    }
+
+    /// The view that held it is gone, and with it what went on for it there.
+    pub(crate) fn is_left(&mut self, why: &str) {
+        if self.landed().is_some() || self.failed().is_some() {
+            return;
+        }
+        self.open = None;
+        if !self.outlasts_its_view() {
+            let why = match self.voice {
+                Some(_) => crate::words::VOICE_LOST.said(),
+                None => why,
+            };
+            self.fail(why.to_owned());
+        }
     }
 
     pub fn is_picture(&self, shows: view::file_preview::Shows) -> bool {
@@ -149,14 +225,104 @@ impl Attaching {
     }
 
     pub fn landed(&self) -> Option<&Attachment> {
-        match &self.upload {
-            Upload::Landed(file) => Some(file),
-            _ => None,
-        }
+        landed_at(self.trip())
     }
 
     pub(crate) fn goes_sealed(&self) -> bool {
-        self.sealing != Sealing::No
+        self.open.is_none() && self.sealing != Sealing::No
+    }
+
+    /// Its bytes went up where everybody reads them, or are on their way there.
+    pub(crate) fn is_out(&self) -> bool {
+        let never_left = matches!(self.upload, Upload::Here | Upload::Failed(_));
+        self.open.is_some() || (self.sealing == Sealing::No && !never_left)
+    }
+
+    /// The path and snapshot it has in files, for everybody to read.
+    pub(crate) fn filed(&self) -> Option<(String, [u8; 32])> {
+        let file = self.landed().filter(|_| !self.goes_sealed())?;
+        Some((file.path.clone(), file.snapshot))
+    }
+
+    /// Whether it is where its message names it, a sealed one or one of an open place. What is out
+    /// already never is where a sealed one would, and its post is told so (`post_minted`).
+    pub(crate) fn is_there(&self, is_sealed: bool) -> bool {
+        self.landed().is_some() && (is_sealed || !self.goes_sealed())
+    }
+
+    /// Its message leaves: what is to be put for it, and which way. `None` where nothing is: it is
+    /// there or on its way there, its chunks are on the network as they are, or it is lost.
+    pub(crate) fn sets_out(&mut self, is_sealed: bool) -> Option<(Way, Source)> {
+        let has_set_out = self.open.is_some() || self.failed().is_some();
+        if has_set_out {
+            return None;
+        }
+        let device = self.file.map(Source::Device);
+        if is_sealed {
+            if self.upload != Upload::Here {
+                return None;
+            }
+            let Some(device) = device else {
+                self.is_left(&crate::words::PICK_AGAIN);
+                return None;
+            };
+            self.locks();
+            return Some((Way::Locked, device));
+        }
+        match &self.upload {
+            Upload::Landed(_) if !self.goes_sealed() => return None,
+            Upload::Held(chunks) if !self.goes_sealed() => {
+                self.open = Some(Upload::Held(chunks.clone()));
+                return None;
+            }
+            _ => {}
+        }
+        let copy = landed_at(&self.upload).and(self.sealed()).cloned();
+        let Some(source) = device.or(copy.map(Source::Copy)) else {
+            self.is_left(&crate::words::PICK_AGAIN);
+            return None;
+        };
+        self.open = Some(match self.size {
+            0 => Upload::Held(Vec::new()),
+            _ => Upload::Putting { sent: 0 },
+        });
+        (self.size > 0).then_some((Way::Open, source))
+    }
+
+    /// Its locked copy goes up from here on.
+    pub(crate) fn locks(&mut self) {
+        self.upload = Upload::Putting { sent: 0 };
+        self.sealing = Sealing::UnderWay;
+    }
+
+    pub(crate) fn has_no_copy(&mut self) {
+        self.upload = Upload::Here;
+        self.sealing = Sealing::No;
+    }
+
+    /// Whether its locked copy is still being sent, which an open message has no use for. One whose
+    /// bytes are all up is kept and let go of, since nothing else takes them off the network.
+    pub(crate) fn copy_can_stop(&self) -> bool {
+        let is_going = matches!(self.upload, Upload::Putting { .. }) && self.goes_sealed();
+        is_going && self.progress().is_some_and(|(sent, all)| sent < all)
+    }
+
+    /// The locked copy nobody needs once the file lies open where its message names it.
+    pub(crate) fn leaves_its_copy(&mut self) -> Option<KeptFile> {
+        let is_open = self.open.as_ref().and_then(landed_at).is_some();
+        let copy = landed_at(&self.upload).and(self.kept()).cloned();
+        let copy = copy.filter(|_| is_open)?;
+        self.has_no_copy();
+        Some(copy)
+    }
+
+    /// Goes on from what is still here of it, or up.
+    pub(crate) fn starts_over(&mut self) {
+        self.open = None;
+        self.stopped = None;
+        if self.failed().is_some() {
+            self.has_no_copy();
+        }
     }
 
     pub(crate) fn kept(&self) -> Option<&KeptFile> {
@@ -174,13 +340,14 @@ impl Attaching {
         Some((key_of(self.landed()?), self.photo.clone()?))
     }
 
-    // where its bytes are read, once a file in files has them
+    // where its bytes are read, once the network has them
     pub fn read_as(&self) -> Option<&Attachment> {
-        self.landed().or(self.again.as_ref())
+        let copy = || landed_at(&self.upload);
+        self.landed().or_else(copy).or(self.again.as_ref())
     }
 
     pub fn failed(&self) -> Option<&str> {
-        match &self.upload {
+        match self.trip() {
             Upload::Failed(why) => Some(why),
             _ => None,
         }
@@ -192,8 +359,8 @@ impl Attaching {
             true => segments::sealed_size(self.size),
             false => self.size,
         };
-        match self.upload {
-            Upload::Putting { sent } => Some((sent, framed(goes_up))),
+        match self.trip() {
+            Upload::Putting { sent } => Some((*sent, framed(goes_up))),
             Upload::Failed(_) => self.stopped,
             _ => None,
         }
@@ -201,8 +368,9 @@ impl Attaching {
 
     pub fn went(&self) -> Sent {
         let up = |(sent, all): (u64, u64)| Sent::Share(sent as f32 / all.max(1) as f32);
-        match &self.upload {
-            Upload::Landed(_) => Sent::Whole,
+        match self.trip() {
+            _ if self.rests() => Sent::Whole,
+            Upload::Here | Upload::Landed(_) => Sent::Whole,
             Upload::Held(_) | Upload::Committing => Sent::Gone,
             Upload::Putting { .. } | Upload::Failed(_) => {
                 self.progress().map_or(Sent::Share(0.), up)
@@ -212,25 +380,57 @@ impl Attaching {
 
     pub fn fail(&mut self, why: String) {
         self.stopped = self.progress();
-        self.upload = Upload::Failed(why);
+        *self.open.as_mut().unwrap_or(&mut self.upload) = Upload::Failed(why);
     }
 
-    pub(crate) fn given_back(&mut self) -> Option<u64> {
-        match self.voice {
-            Some(_) => None,
-            None => self.file.take(),
-        }
+    /// It failed, and this pane alone holds what it can go again from.
+    pub(crate) fn is_held_here(&self) -> bool {
+        self.failed().is_some() && self.file.is_some()
     }
 
+    /// It failed, and its bytes are at hand: this device holds the file, or its locked copy is kept.
+    /// The chunks of another message's file go with that message, so files may not have them any more.
     pub(crate) fn can_go_again(&self) -> bool {
-        self.failed().is_some() && self.voice.is_some() && self.file.is_some()
+        let has_its_bytes = self.file.is_some() || landed_at(&self.upload).is_some();
+        self.failed().is_some() && has_its_bytes
+    }
+
+    /// The person picked another file in its place.
+    pub(crate) fn is_replaced(&mut self, id: u64, picked: &Picked) {
+        self.id = id;
+        self.size = picked.size;
+        self.file = Some(picked.file);
+        self.again = None;
+        self.open = None;
+        self.stopped = None;
+        self.has_no_copy();
+    }
+}
+
+fn landed_at(trip: &Upload) -> Option<&Attachment> {
+    match trip {
+        Upload::Landed(file) => Some(file),
+        _ => None,
+    }
+}
+
+/// Names each of a message's files apart from the others, as they go into one folder: a draft joined
+/// from two devices' may have two of one name.
+pub(crate) fn name_apart(files: &mut [Attaching]) {
+    let mut taken: Vec<String> = Vec::with_capacity(files.len());
+    for file in files {
+        let is_filed = file.filed().is_some();
+        if !is_filed && taken.contains(&file.name) {
+            let names: Vec<&str> = taken.iter().map(String::as_str).collect();
+            file.name = named(&file.original, &names);
+        }
+        taken.push(file.name.clone());
     }
 }
 
 impl Draft {
-    // `picked` among the draft's files, named apart from the others and
-    // from every name its message's folder took; its id, the host's handle
-    // and its size, to put it by
+    // `picked` among the draft's files, named apart from the others; its id, the host's handle and
+    // its size
     pub fn attach(&mut self, picked: Picked, voice: Option<Voice>) -> (u64, u64, u64) {
         let name = self.name_for(&picked.name);
         self.attached += 1;
@@ -240,7 +440,8 @@ impl Draft {
             name,
             original: picked.name,
             size: picked.size,
-            upload: Upload::Putting { sent: 0 },
+            upload: Upload::Here,
+            open: None,
             file: Some(picked.file),
             sent: false,
             stopped: None,
@@ -253,7 +454,7 @@ impl Draft {
     }
 
     // a file a message has, among the draft's as one of its own: its chunks are up already, so
-    // only its commit is left
+    // only its commit is left, or its keeping
     pub(crate) fn attach_again(&mut self, kept: Kept) {
         let Kept {
             file,
@@ -270,6 +471,7 @@ impl Draft {
             original: file.name.clone(),
             size: file.size,
             upload: Upload::Held(chunks),
+            open: None,
             file: None,
             sent: false,
             stopped: None,
@@ -281,13 +483,8 @@ impl Draft {
     }
 
     fn name_for(&self, original: &str) -> String {
-        let folder = (self.message_id.iter()).flat_map(|_| &self.filed);
-        let taken: Vec<&str> = self
-            .attachments
-            .iter()
-            .map(|file| file.name.as_str())
-            .chain(folder.map(String::as_str))
-            .collect();
+        let files = self.attachments.iter();
+        let taken: Vec<&str> = files.map(|file| file.name.as_str()).collect();
         named(original, &taken)
     }
 

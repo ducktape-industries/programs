@@ -319,9 +319,9 @@ pub(crate) fn told_of_the_draft(draft: &Draft, key: &str, cx: &App) -> Vec<State
     let not_up = files()
         .rev()
         .find_map(|file| Some(words::not_up(&file.original, file.failed()?)));
-    let is_going_up = files().any(|file| file.landed().is_none() && file.failed().is_none());
+    let is_going_up = files().any(|file| !file.rests() && file.failed().is_none());
     let up: Vec<&str> = files()
-        .filter(|file| file.landed().is_some())
+        .filter(|file| file.rests())
         .map(|file| file.original.as_str())
         .collect();
     let attached = words::files_attached(&up).filter(|_| !is_going_up);

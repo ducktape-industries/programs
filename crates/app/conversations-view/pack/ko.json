@@ -75,6 +75,10 @@
     "Answers its manager only",
     "관리자에게만 답합니다"
   ],
+  "app_cant_open_file_you_added": [
+    "This app can't open a file you added on another device. Update the app, then send it again.",
+    "이 앱 버전으로는 다른 기기에서 첨부한 파일을 열 수 없습니다. 앱을 업데이트한 뒤 다시 보내세요."
+  ],
   "app_cant_send_files_in_sealed": [
     "This app can't send files in a sealed conversation. Update it, then attach them again.",
     "이 앱 버전으로는 봉인된 대화에 파일을 보낼 수 없습니다. 앱을 업데이트한 뒤 다시 첨부하세요."

@@ -25,6 +25,8 @@ mls-keys = { path = "../mls-keys" }
 node-wire = { workspace = true }
 program = { path = "../program", features = ["serde"] }
 programs = { path = "../../system/programs" }
+# what the app host seals and opens a view's files with
+seal = { path = "../../lib/seal" }
 serde_json = { workspace = true }
 sha1 = { version = "0.10" }
 sha2 = { workspace = true }

@@ -96,11 +96,9 @@ pub struct Draft {
     /// view's ask went with its queue.
     #[serde(skip)]
     pub cleared: Vec<wire::TextRange>,
-    // the message its files are filed under, minted with the first
+    // the message it becomes, minted with the first file that goes up for it: conversations keeps
+    // the file's copy under that name
     pub message_id: Option<String>,
-    // every name a commit was asked for under that message: its folder may
-    // hold each, whatever became of the file in the draft
-    pub filed: Vec<String>,
     pub attachments: Vec<Attaching>,
     #[serde(skip)]
     pub went: super::attachments::Went,
@@ -779,13 +777,7 @@ impl Draft {
             waiting.reattach();
         }
         for file in &mut self.attachments {
-            if file.landed().is_none() && file.failed().is_none() {
-                let cut = match file.voice {
-                    Some(_) => crate::words::VOICE_LOST.said(),
-                    None => say!(upload_was_cut_off_remove),
-                };
-                file.fail(cut.into());
-            }
+            file.is_left(say!(upload_was_cut_off_remove));
         }
     }
 }

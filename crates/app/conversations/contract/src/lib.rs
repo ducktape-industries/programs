@@ -374,12 +374,12 @@ pub enum Op {
         generation_id: Option<Vec<u8>>,
         files: Vec<PostedFile>,
     } = 75,
-    #[tool_op(ends = at_once, description = "From a person's device, for its own account: keep a locked file it has put for a sealed post not sent yet, under a name it chooses, such as the id that message will have, and by the chunk blobs the file stands in, so it stays until then on whichever device sends. Say the name again where the file goes: PostMlsFiles with it as the file's kept_as takes the file over, and DropFile with it lets go. Nothing else ends it. A post sent as soon as its files are put needs none of this. A file past files' FileLimit is refused.", example = examples::keep_file)]
+    #[tool_op(ends = at_once, description = "From a person's device, for its own account: keep a locked file it has put for a message not sent yet, in a sealed conversation or any other, under a name it chooses, such as the id that message will have, and by the chunk blobs the file stands in, so it stays until then on whichever device sends and nobody else can read it. Say the name again where the file goes: in a sealed conversation PostMlsFiles with it as the file's kept_as takes the file over; anywhere else commit the file itself to files as the message is sent, and then DropFile with the name lets go. Nothing else ends it. A message sent as soon as its files are put needs none of this. The guide's ## Attachments has the steps. A file past files' FileLimit is refused.", example = examples::keep_file)]
     KeepFile {
         kept_as: String,
         chunks: Vec<[u8; 32]>,
     } = 76,
-    #[tool_op(ends = at_once, description = "From a person's device, for its own account: let go of a file KeepFile kept, by the name and the chunks it was kept by, where no message goes with it. Nothing changes where none is kept so.", example = examples::drop_file)]
+    #[tool_op(ends = at_once, description = "From a person's device, for its own account: let go of a file KeepFile kept, by the name and the chunks it was kept by, where no message takes it over: it was taken out, the message never went, or the message names the file in files instead. Nothing changes where none is kept so.", example = examples::drop_file)]
     DropFile {
         kept_as: String,
         chunks: Vec<[u8; 32]>,

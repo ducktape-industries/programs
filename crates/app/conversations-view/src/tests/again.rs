@@ -1,6 +1,6 @@
 //! A file a message has, attached to a new one from its menu and from the attach button, by a pointer
-//! and by a finger, in every composer: its bytes are put no second time, and it goes as a file of
-//! the message it is in now.
+//! and by a finger, in every composer: its bytes are put no second time, and once the message is sent
+//! it goes as a file of the message it is in now.
 use super::attachments::{on_a_phone, png};
 use super::menus::holds;
 use super::seals::lands;
@@ -18,7 +18,7 @@ use view::methods::{BlobGet, FilePick, FileShrink, OpPut, Picked, Putting};
 use view::testing::laid::laid;
 use view::wire::Node;
 use view::wire::gpui::Position;
-use view::{MouseButton, MouseDownEvent, Role, Toggled};
+use view::{MouseButton, MouseDownEvent, Toggled};
 
 const FIRST: [u8; 32] = [11; 32];
 const SECOND: [u8; 32] = [12; 32];
@@ -173,7 +173,7 @@ pub(super) fn note(view: &Entity<Conversation>, target: &Target) -> String {
     })
 }
 
-fn changes(cx: &TestAppContext) -> Vec<Change> {
+pub(super) fn changes(cx: &TestAppContext) -> Vec<Change> {
     let ops = cx.host().requests::<Submit<files_trait::Asked>>();
     let changes = ops.into_iter().flat_map(|op| {
         let files_trait::Op::Commit(commit) = op;
@@ -182,7 +182,7 @@ fn changes(cx: &TestAppContext) -> Vec<Change> {
     changes.collect()
 }
 
-fn put(cx: &TestAppContext) -> BTreeMap<String, Vec<BlobId>> {
+pub(super) fn put(cx: &TestAppContext) -> BTreeMap<String, Vec<BlobId>> {
     let puts = changes(cx).into_iter().filter_map(|change| match change {
         Change::Put {
             path,
@@ -194,15 +194,7 @@ fn put(cx: &TestAppContext) -> BTreeMap<String, Vec<BlobId>> {
     puts.collect()
 }
 
-fn removed(cx: &TestAppContext) -> Vec<String> {
-    let removes = changes(cx).into_iter().filter_map(|change| match change {
-        Change::Remove { path } => Some(path),
-        _ => None,
-    });
-    removes.collect()
-}
-
-fn posted(talk: &Talk) -> (String, Vec<Attachment>) {
+pub(super) fn posted(talk: &Talk) -> (String, Vec<Attachment>) {
     let posted = talk.posted.borrow();
     let post = posted.iter().rev().find_map(|op| match op {
         conversations::Op::Post {
@@ -285,7 +277,7 @@ fn a_picture_in_a_thread_goes_on_the_reply_written_there() {
         attaches_from_the_menu(&mut cx, "chat-message-m9-block-0", touch);
         assert_eq!(names(&view, &under(&view, Some(2))), ["tape.png"]);
         assert!(names(&view, &under(&view, None)).is_empty());
-        assert_eq!(put(&cx).len(), 1);
+        assert!(changes(&cx).is_empty(), "it is in Files once it is sent");
     }
 }
 
@@ -310,11 +302,10 @@ fn the_attach_button_offers_the_files_already_here_and_a_press_puts_one_on_and_t
             clicks(&mut cx, &tile(&tape));
             assert_eq!(names(&view, &target), ["tape.png"]);
             assert!(is_taken(&cx, &tape) & !is_taken(&cx, &reel));
-            let own: Vec<String> = put(&cx).into_keys().collect();
             clicks(&mut cx, &tile(&tape));
             assert!(names(&view, &target).is_empty());
             assert!(!is_taken(&cx, &tape));
-            assert_eq!(removed(&cx), own, "only the draft's own file goes");
+            assert!(changes(&cx).is_empty(), "Files told nobody of it");
             clicks(&mut cx, DEVICE);
             assert!(cx.find(DEVICE).is_none());
             assert_eq!(cx.host().requests::<FilePick>().len(), 1);
@@ -389,6 +380,12 @@ fn two_versions_of_one_path_are_offered_each_as_itself() {
         assert!(!is_taken(&cx, &tape) & !is_taken(&cx, &changed));
         clicks(&mut cx, &tile(&changed));
         assert!(!is_taken(&cx, &tape) & is_taken(&cx, &changed));
+        match touch {
+            true => cx.simulate_back(),
+            false => cx.simulate_dismiss("chat-attach-overlay"),
+        }
+        cx.run_until_parked();
+        sends(&mut cx, &under(&view, None), touch);
         let bytes: Vec<_> = put(&cx).into_values().collect();
         assert_eq!(bytes, [vec![BlobId::Sha256(SECOND)]]);
     }
@@ -398,7 +395,7 @@ fn two_versions_of_one_path_are_offered_each_as_itself() {
 fn a_picture_attached_again_before_it_is_read_is_read_as_the_file_it_lands_as() {
     for touch in [false, true] {
         let (talk, kept) = carrying(&[(picture(4, "tape.png"), FIRST)]);
-        let (mut cx, view, _) = open_on(talk, move |cx| {
+        let (mut cx, view, talk) = open_on(talk, move |cx| {
             reads(cx, &kept);
             cx.host().never::<BlobGet>();
         });
@@ -407,10 +404,9 @@ fn a_picture_attached_again_before_it_is_read_is_read_as_the_file_it_lands_as() 
         }
         cx.host().handle::<BlobGet>(|_| Ok(Some(png(96, 96))));
         attaches_from_the_menu(&mut cx, ROW, touch);
-        let staged = chips(&view, &under(&view, None));
-        assert_eq!(staged.len(), 1);
-        let picture = format!("{}/picture", staged[0]);
-        assert_eq!(cx.interactivity(&picture).role, Some(Role::Button));
+        sends(&mut cx, &under(&view, None), touch);
+        let (_, files) = posted(&talk);
+        view.read(|chat| assert!(chat.files().picture(&files[0]).is_some()));
     }
 }
 
@@ -442,10 +438,11 @@ fn a_file_picked_in_place_of_one_that_did_not_go_again_is_read_as_its_own_bytes(
         }])
     });
     clicks(&mut cx, &format!("delivery-{message}-attach"));
+    assert!(cx.host().requests::<OpPut>().is_empty(), "it waits here");
+    clicks(&mut cx, &format!("delivery-{message}-retry"));
     let puts = cx.host().stream::<OpPut>();
     puts.send(Putting::Held(vec![SECOND]));
     cx.run_until_parked();
-    clicks(&mut cx, &format!("delivery-{message}-retry"));
     let (id, files) = posted(&talk);
     assert_eq!(id, message);
     let [file] = files.as_slice() else {
@@ -504,17 +501,15 @@ fn a_file_that_is_gone_is_not_attached_again() {
 }
 
 #[test]
-fn a_file_files_does_not_take_again_says_so_on_the_draft_and_is_not_posted() {
+fn a_file_files_does_not_take_again_says_so_on_its_message_which_is_not_posted() {
     let tape = (picture(4, "tape.png"), FIRST);
     let (mut cx, view, talk) = opened_on(carrying(&[tape]), false);
     cx.host()
         .refuse::<Submit<files_trait::Asked>>("not_found", "its bytes are gone");
     attaches_from_the_menu(&mut cx, PICTURE, false);
-    let target = under(&view, None);
-    view.read(|chat| {
-        let draft = chat.drafts.get(&target.key()).expect("the draft");
-        assert!(draft.attachments[0].failed().is_some());
-    });
+    sends(&mut cx, &under(&view, None), false);
+    assert!(cx.has_text(&words::NOT_SENT), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::attach_again("tape.png")));
     assert!(talk.posted.borrow().is_empty());
 }
 

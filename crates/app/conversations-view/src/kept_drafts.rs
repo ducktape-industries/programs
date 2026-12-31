@@ -146,8 +146,10 @@ fn words(draft: &Draft) -> Value {
     };
     let posted = said.waiting.iter_mut().flat_map(|post| &mut post.files);
     for file in said.attachments.iter_mut().chain(posted) {
-        if let Upload::Putting { sent } = &mut file.upload {
-            *sent = 0;
+        for trip in [Some(&mut file.upload), file.open.as_mut()] {
+            if let Some(Upload::Putting { sent }) = trip {
+                *sent = 0;
+            }
         }
     }
     let mut words = serde_json::to_value(&said).unwrap_or_default();

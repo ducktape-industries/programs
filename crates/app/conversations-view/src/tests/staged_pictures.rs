@@ -238,7 +238,7 @@ fn a_picture_going_up_or_failed_opens_and_one_that_lands_while_open_can_be_saved
     let staged = stages(&mut cx, &view, &target, &["one.png"]);
     presses(&mut cx, &staged[0]);
     assert!(is_whole(&cx));
-    assert!(!answers(&cx, SAVE), "files keeps no chunk of it yet");
+    assert!(!answers(&cx, SAVE), "the network has no chunk of it yet");
     assert!(cx.find("chat-picture/open").is_none());
     assert!(cx.find("gallery/ground/0").is_none());
 
@@ -251,7 +251,7 @@ fn a_picture_going_up_or_failed_opens_and_one_that_lands_while_open_can_be_saved
     assert!(landed);
     assert!(is_whole(&cx), "it stays the picture it was");
     assert!(answers(&cx, SAVE));
-    assert!(cx.find("chat-picture/open").is_some());
+    assert!(cx.find("chat-picture/open").is_none(), "it is not in Files");
     assert!(cx.find("gallery/ground/0").is_some());
     cx.simulate_click("gallery/close");
 
@@ -278,7 +278,7 @@ fn a_picture_opens_with_no_connection() {
 }
 
 #[test]
-fn a_restored_picture_opens_once_it_is_read_back_from_files() {
+fn a_restored_picture_opens_once_it_is_read_back_from_its_locked_copy() {
     let (mut cx, view) = on(false);
     let target = under(&view, None);
     let staged = stages(&mut cx, &view, &target, &["one.png"]);

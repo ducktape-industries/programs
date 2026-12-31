@@ -1,16 +1,18 @@
 //! A picture posted from the composer over the fake node and the real chat, conversations, files and
-//! ownership: the post names the snapshot files minted, though predicted first, and every app draws
-//! it from there. Attached again to a later message, its bytes are that message's own.
+//! ownership: until it is sent the network has it locked alone, the post names the snapshot files
+//! minted, though predicted first, and every app draws it from there. Attached again to a later
+//! message, its bytes are that message's own.
 use crate::Conversation;
 use chat::{Op, PostPolicy};
 use conversations::message::Attachment;
 use conversations::{Block, MsgRow};
 use rig::Network;
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use view::methods::{
     HostRoute, HostSession, HostVisible, KeySign, LivePublishTrack, LiveTracks, OpPut, StoreGet,
-    Submit, Submitted,
+    StoreSet, Submit, Submitted,
 };
 use view::testing::TestAppContext;
 
@@ -124,9 +126,85 @@ fn files_holds(net: &Network, file: &Attachment, at: Option<[u8; 32]>) -> bool {
     entry.is_some()
 }
 
+/// What files has of any message, sent or not.
+fn in_files(net: &Network) -> Vec<String> {
+    let under_chat = files::Query::Find {
+        prefix: "/chat/".into(),
+        at: None,
+        page: chat::PageRequest {
+            after: None,
+            limit: None,
+        },
+    };
+    let found: files::Reply = net
+        .query(files::PROGRAM, &under_chat)
+        .expect("files answers");
+    let files::Reply::Listing { entries, .. } = found else {
+        panic!("a listing")
+    };
+    entries.items.into_iter().map(|entry| entry.path).collect()
+}
+
+/// The blob a node that has the picture's bytes as they are answers them by.
+fn as_it_is() -> files::BlobId {
+    let elsewhere = Network::new();
+    let put = elsewhere.put_blob(files_trait::BLOB_KIND, PNG.to_vec());
+    put.expect("a node takes it")
+}
+
+#[test]
+fn a_picture_added_and_not_sent_is_in_no_file_and_no_node_has_it_unlocked() {
+    let net = network();
+    let mut cx = app(&net);
+    attaches_from_the_device(&mut cx);
+    assert_eq!(cx.host().requests::<OpPut>().len(), 1, "its copy is up");
+    assert!(in_files(&net).is_empty());
+    assert_eq!(net.body_of(&as_it_is()), None);
+
+    posts(&mut cx, "a picture");
+    let row = posted(&net).remove(0);
+    assert!(in_files(&net).contains(&picture_of(&row).path));
+    assert_eq!(net.body_of(&as_it_is()).as_deref(), Some(&PNG[..]));
+}
+
+/// The device keeps what the view has it keep, so that the view that starts anew finds its draft.
+fn keeps_drafts(cx: &TestAppContext) {
+    let kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>> = Rc::default();
+    let writes = kept.clone();
+    cx.host().handle::<StoreSet>(move |(key, value)| {
+        match value {
+            Some(value) => writes.borrow_mut().insert(key, value),
+            None => writes.borrow_mut().remove(&key),
+        };
+        Ok(())
+    });
+    cx.host()
+        .handle::<StoreGet>(move |key| Ok(kept.borrow().get(&key).cloned()));
+}
+
+#[test]
+fn a_picture_this_device_holds_no_more_goes_whole_from_its_locked_copy() {
+    let net = network();
+    let mut cx = app(&net);
+    keeps_drafts(&cx);
+    attaches_from_the_device(&mut cx);
+    let state = cx.snapshot().expect("the view hands its state over");
+    (cx.restore::<Conversation>(&state)).expect("new code takes the state");
+    cx.host().stream::<HostVisible>().send(true);
+    cx.run_until_parked();
+    posts(&mut cx, "a picture");
+    let row = posted(&net).remove(0);
+    assert!(in_files(&net).contains(&picture_of(&row).path));
+    let picture = format!("chat-message-{}-block-1/picture", row.message_id);
+    let other = app(&net);
+    assert!(other.find(&picture).is_some(), "{:?}", other.texts());
+}
+
 #[test]
 fn a_posted_picture_names_a_snapshot_files_minted_and_every_app_draws_it_from_there() {
     let net = network();
+    let mut sender = app(&net);
+    attaches_from_the_device(&mut sender);
     let held: Rc<RefCell<Vec<files_trait::Op>>> = Rc::default();
     let holding = held.clone();
     let next = net.height() + 1;
@@ -139,8 +217,6 @@ fn a_posted_picture_names_a_snapshot_files_minted_and_every_app_draws_it_from_th
         })
     });
 
-    let mut sender = app(&net);
-    attaches_from_the_device(&mut sender);
     posts(&mut sender, "a picture");
     for op in held.take() {
         net.act::<files_trait::Asked>(net.me(), files::PROGRAM, &op)
@@ -182,7 +258,7 @@ fn a_picture_attached_again_puts_no_byte_and_stays_when_the_first_message_is_del
     let first = posted(&net).remove(0);
     let theirs = picture_of(&first);
     let put = cx.host().requests::<OpPut>().len();
-    assert_eq!(put, 1, "the device's bytes go up once");
+    assert_eq!(put, 2, "locked as it was added, open as it was sent");
 
     clicks(&mut cx, &field("attach"));
     let snapshot = abi::hex(&theirs.snapshot);

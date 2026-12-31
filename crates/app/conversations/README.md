@@ -109,6 +109,19 @@ board people come back to is the other kind: it asks the programs for its figure
 grows old. `mermaid` is for how things follow or hang together, such as who hands what to whom; a handful of
 boxes still reads on a phone.
 
+## Attach a file
+
+A file stands in files first, and the message names it: write it there, then post with its `path` and the
+`snapshot` that write answered. `/chat/<room>/<message id>/<name>` is where the app puts a room's.
+
+Everyone on the network can read a file from the moment files has it, whether or not a message ever names it. So
+write it when the words are ready, right before the post, and look at it first: whoever finds the wrong one there
+had no need to wait for you to send it. If the message doesn't go after all, take the file out again (files'
+`Commit` with a `remove`).
+
+A program people write in, which wants a file up while its message is still being written, puts it locked and
+keeps the key to itself: `## Attachments` says how.
+
 ## Show what a linked page says
 
 A link to the web can stand in a message with the page's own title, summary and picture under it, so nobody
@@ -545,6 +558,23 @@ name posts as before with nothing held. `Query::Attached { path, snapshot }` ans
 object, or null, so a view reads the file by blob whatever files has let go since. Posters send
 the same blocks.
 
+**A file of a message that isn't sent yet is readable by all as soon as it lies in files, and so is a blob put
+as it is, by its id.** A client that sends a file up while the words are still being written, so that Send is
+quick or another device of the writer's can go on, does it in this order:
+
+1. Draw a key for the file and cut and seal its bytes under it as those of a sealed folder's file (files' guide,
+   A sealed folder, byte by byte). Put each piece as a blob of kind `chunk`.
+2. Send `KeepFile` with a name of its own choosing and the ids of those blobs. Until then only the putter's own
+   custody holds them, which ends. The key, the file's name and its type stay with the draft, and go to the writer's other
+   devices sealed (`KeepDrafts`), never in the clear.
+3. As the message is sent to a sealed conversation, name the pieces in `PostMlsFiles`. Anywhere else put the
+   file's own bytes now, commit them to files, post with that path and snapshot, and then send `DropFile` with the
+   name and the ids of step 2.
+4. Where the file is taken out, or the message never goes, send that same `DropFile`. Nobody but the writer could
+   read what was up, and the network lets go of it.
+
+The rows of step 2 say that an account keeps some locked bytes, how many, and by which name, so choose one that says nothing.
+
 `AttachedIn` is what a reader picks from to attach a file again. It reads
 `holding/`, a row for each message that names a file, kept as the message is written, and `attached/`
 for the file object each one holds, whose chunks it answers; the messages kept before it are noted by an
@@ -774,8 +804,8 @@ What an account has begun to write and not sent follows it to every device of it
 name only that account's devices make out, and `sealed`, bytes only they open, so nobody else learns
 where or what one is writing, only that a row moved; `sealed: None` takes the row away. The numbers of an account go on rising, so a row taken away and kept again is never taken for the
 one before. How the view names and seals a row, and joins the words of two devices, is
-conversations-view's (its README). A file attached to a sealed message that is not sent yet is kept for its
-writer's account beside these, by `KeepFile` (A sealed room's protocol, Files).
+conversations-view's (its README). A file attached to a message that is not sent yet is kept locked for its
+writer's account beside these, by `KeepFile` (Attachments).
 
 A reader that keeps one of these answers is told when a row it was read from moves, and reads it
 again whole: no helper here names what a block wrote. A client that keeps keys of its
@@ -1170,7 +1200,7 @@ A file of a sealed post is locked on its writer's device before any of it leaves
 the post says the key, the name, the type and what else is known of the file (Every form, below). files holds nothing of it: its
 chunks are put as blobs of kind `chunk`, and `PostMlsFiles` posts the message and names them in the same op, so a post is never
 there without its files. conversations holds the chunks on a line of the message's until its `Delete` (`src/sealed_files.rs`), and
-says that no block of its reads one. A file of a message that isn't sent yet is kept by `KeepFile` for the sender's account, so it
+says that no block of its reads one. A file of a message that isn't sent yet, here as in any other place, is kept by `KeepFile` for the sender's account, so it
 stays while its uploader ends its own custody and the post may go from another of the account's devices. The name it is kept
 under is the file's, not the message's: a draft joined from two devices' words goes under an id neither file was kept under, so the
 client carries each file's name with it, and nothing but that name lets go of the file. `KeepFile` and `PostMlsFiles` refuse a

@@ -311,8 +311,22 @@ fn a_message_that_starts_a_conversation_of_sealed_ones_alone_has_its_file_sealed
     assert_eq!(room.cx.host().requests::<OpPut>(), is_put_sealed());
 }
 
+/// A message of before the conversation was sealed, whose picture lies in files for everybody.
+fn has_an_open_picture(talk: &Talk, files: &Kept) {
+    let open = Attachment {
+        path: "/chat/general/m4/tape.png".into(),
+        snapshot: [5; 32],
+        ..tape()
+    };
+    files.holds(&open.path, CHUNK);
+    *talk.rows.borrow_mut() = vec![MsgRow {
+        blocks: vec![Block::Attachment(open)],
+        ..row(4, 8, "")
+    }];
+}
+
 #[test]
-fn a_file_put_before_the_conversation_was_sealed_does_not_go_with_a_sealed_message() {
+fn a_file_added_before_the_conversation_was_sealed_goes_by_its_locked_copy() {
     let files = Kept::default();
     let mut room = on(false, Talk::new(), FilesHere::Sent, |cx| files.serve(cx));
     room.picks_a_file();
@@ -321,13 +335,32 @@ fn a_file_put_before_the_conversation_was_sealed_does_not_go_with_a_sealed_messa
     room.talk.sealing.borrow_mut().push(at().resource);
     moved(&mut room.cx);
     room.sends();
-    assert!(room.handed.borrow().is_empty());
+    assert_eq!(room.handed.borrow()[0].files.0[0].file, put());
+    assert_eq!(room.cx.host().requests::<OpPut>(), is_put_sealed());
     assert!(!room.is_posted_open());
-    room.view.read(|chat| {
-        let draft = chat.drafts.get(&room.target().key()).expect("the draft");
-        let why = Stage::Failed(words::SEAL_CHANGED.to_owned());
-        assert_eq!(draft.waiting[0].stage, why);
-    });
+}
+
+#[test]
+fn a_file_everybody_can_read_does_not_go_with_a_message_sealed_since() {
+    for touch in [false, true] {
+        let (talk, files) = (Talk::new(), Kept::default());
+        has_an_open_picture(&talk, &files);
+        let mut room = on(touch, talk, FilesHere::Sent, |cx| {
+            files.serve(cx);
+            seals(cx);
+        });
+        attaches_from_the_menu(&mut room.cx, PICTURE, touch);
+        room.talk.sealing.borrow_mut().push(at().resource);
+        moved(&mut room.cx);
+        room.sends();
+        assert!(room.handed.borrow().is_empty());
+        assert!(!room.is_posted_open());
+        room.view.read(|chat| {
+            let draft = chat.drafts.get(&room.target().key()).expect("the draft");
+            let why = words::not_up("tape.png", words::SEAL_CHANGED.said());
+            assert_eq!(draft.waiting[0].stage, Stage::Failed(why));
+        });
+    }
 }
 
 #[test]
@@ -406,18 +439,8 @@ fn the_attach_button_says_why_where_no_file_goes_sealed() {
 #[test]
 fn a_file_of_before_the_conversation_was_sealed_is_not_offered_to_a_sealed_message() {
     for touch in [false, true] {
-        let files = Kept::default();
-        let open = Attachment {
-            path: "/chat/general/m4/tape.png".into(),
-            snapshot: [5; 32],
-            ..tape()
-        };
-        files.holds(&open.path, CHUNK);
-        let talk = sealed_talk();
-        *talk.rows.borrow_mut() = vec![MsgRow {
-            blocks: vec![Block::Attachment(open)],
-            ..row(4, 8, "")
-        }];
+        let (talk, files) = (sealed_talk(), Kept::default());
+        has_an_open_picture(&talk, &files);
         let mut room = on(touch, talk, FilesHere::Sent, |cx| {
             files.serve(cx);
             seals(cx);

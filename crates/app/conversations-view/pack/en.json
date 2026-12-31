@@ -17,6 +17,7 @@
     "another_app_is_using_microphone": "Another app is using the microphone.",
     "answering_here": "Answering here",
     "answers_its_manager_and_listed": "Answers its manager and {listed}",
+    "app_cant_open_file_you_added": "This app can't open a file you added on another device. Update the app, then send it again.",
     "app_cant_send_files_in_sealed": "This app can't send files in a sealed conversation. Update it, then attach them again.",
     "are_answering": "are answering",
     "arguments": "Arguments",

@@ -12596,6 +12596,7 @@ dependencies = [
  "node-wire",
  "program",
  "programs",
+ "seal",
  "serde",
  "serde_json",
  "sha1",

@@ -25,7 +25,7 @@ pub(super) struct Kept(Rc<RefCell<Vec<(String, files_trait::Held)>>>);
 
 impl Kept {
     pub(super) fn holds(&self, path: &str, chunk: [u8; 32]) {
-        self.put(path, &BTreeMap::new(), vec![BlobId::Sha256(chunk)]);
+        self.put(path, &BTreeMap::new(), 3, vec![BlobId::Sha256(chunk)]);
     }
 
     pub(super) fn holds_sealed(&self, path: &str, chunk: [u8; 32]) {
@@ -38,10 +38,10 @@ impl Kept {
             .sealed = true;
     }
 
-    fn put(&self, path: &str, meta: &BTreeMap<String, String>, chunks: Vec<BlobId>) {
+    fn put(&self, path: &str, meta: &BTreeMap<String, String>, size: u64, chunks: Vec<BlobId>) {
         let piece = |blob| files_trait::Piece { blob, len: 3 };
         let held = files_trait::Held {
-            size: 3,
+            size,
             meta: meta.clone(),
             sealed: false,
             pieces: chunks.into_iter().map(piece).collect(),
@@ -95,9 +95,10 @@ impl Kept {
                     Changed::Put {
                         path,
                         meta,
+                        size,
                         blobs: chunks,
                         ..
-                    } => takes.put(&path, &meta, chunks),
+                    } => takes.put(&path, &meta, size, chunks),
                     Changed::Remove { .. } | Changed::Keep { .. } => {}
                 }
             }
@@ -237,8 +238,10 @@ fn a_press_records_a_second_keeps_and_a_send_posts_the_voice_with_its_shape() {
         assert!(cx.find(&chip()).is_some());
         assert!(posted(&talk).is_empty(), "a kept voice waits to be sent");
         uploads(&mut cx);
+        assert!(kept.0.borrow().is_empty(), "nobody finds it in Files yet");
         cx.simulate_click(&send(touch));
         cx.run_until_parked();
+        uploads(&mut cx);
         let posted = posted(&talk);
         let [(said, files)] = posted.as_slice() else {
             panic!("one post: {posted:?}")
@@ -618,7 +621,7 @@ fn open_with_voices(
     for id in [4, 5] {
         let file = sound(crate::voice::NAME, id);
         let meta = voice.meta().into_iter().collect();
-        kept.put(&file.path, &meta, vec![BlobId::Sha256(CHUNK)]);
+        kept.put(&file.path, &meta, 3, vec![BlobId::Sha256(CHUNK)]);
         talk.rows.borrow_mut().push(MsgRow {
             blocks: vec![conversations::Block::Attachment(file)],
             ..row(u64::from(id), 8, "")

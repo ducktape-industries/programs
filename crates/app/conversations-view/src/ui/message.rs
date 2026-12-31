@@ -1871,7 +1871,7 @@ pub(crate) fn on_its_way(post: &crate::composer::Waiting) -> Option<Words> {
     }
     match &post.stage {
         Stage::Registered | Stage::Failed(_) | Stage::Lost => None,
-        Stage::Uploading | Stage::Replacing => Some(words::ATTACHING),
+        Stage::Uploading => Some(words::ATTACHING),
         Stage::Unknown(_) => Some(words::CHECKING),
         _ => Some(words::SENDING),
     }

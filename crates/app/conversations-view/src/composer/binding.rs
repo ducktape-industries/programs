@@ -844,7 +844,7 @@ impl Chip<'_> {
         match (file.failed(), file.progress()) {
             (Some(why), _) => (why.to_owned(), theme.danger, false),
             (None, Some(progress)) => (words::uploading(progress), theme.muted, false),
-            (None, None) if file.landed().is_some() => (words::size(file.size), theme.muted, false),
+            (None, None) if file.rests() => (words::size(file.size), theme.muted, false),
             (None, None) => (words::UPLOADING.to_owned(), theme.muted, true),
         }
     }

@@ -174,14 +174,14 @@ fn a_picture_sent_alone_rises_once_and_has_one_name_until_it_is_delivered() {
     cx.update(&view, |chat, _, cx| {
         let mut draft = chat.drafts.get_mut(&key).unwrap();
         let post = &mut draft.waiting[0];
-        post.files[0].upload =
-            crate::composer::Upload::Landed(conversations::message::Attachment {
-                path: format!("/chat/general/{named}/cover.png"),
-                snapshot: [8; 32],
-                name: "cover.png".into(),
-                size: 5,
-                content_type: "image/png".into(),
-            });
+        let landed = conversations::message::Attachment {
+            path: format!("/chat/general/{named}/cover.png"),
+            snapshot: [8; 32],
+            name: "cover.png".into(),
+            size: 5,
+            content_type: "image/png".into(),
+        };
+        post.files[0].open = Some(crate::composer::Upload::Landed(landed));
         let target = post.target.clone();
         drop(draft);
         chat.advance(&target, cx);

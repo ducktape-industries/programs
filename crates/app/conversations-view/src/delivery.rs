@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::Conversation;
 use crate::compose::Sent;
-use crate::composer::attachments::stands_as;
+use crate::composer::attachments::{name_apart, stands_as};
 use crate::composer::{Attaching, Draft, Send, Target, Waiting, pending_row};
 use crate::seals::Seal;
 use conversations_contract::message::Attachment;
@@ -17,8 +17,9 @@ use view::prelude::*;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Stage {
+    // a draft an older view kept says `Replacing` of a post whose file was picked again
+    #[serde(alias = "Replacing")]
     Uploading,
-    Replacing,
     Minting,
     Direct(Option<[u8; 32]>),
     Embedded,
@@ -124,10 +125,26 @@ impl Waiting {
         is_handed_on && !self.counts_as_sent()
     }
 
-    /// It is whole on this device and was handed to nobody yet.
+    /// It was handed to nobody yet, and nothing is under way for a file of it: each is whole on this
+    /// device, is there already, or failed, which the post says once the others are up.
     pub fn waits_to_leave(&self) -> bool {
         let is_going = matches!(self.stage, Stage::Uploading | Stage::Minting);
-        is_going && self.files.iter().all(|file| file.landed().is_some())
+        let is_settled =
+            |file: &Attaching| file.rests() || file.landed().is_some() || file.failed().is_some();
+        is_going && self.files.iter().all(is_settled)
+    }
+
+    /// It waits so with files that have yet to set out.
+    pub fn waits_with_its_files(&self) -> bool {
+        let is_going = self.stage == Stage::Uploading && self.waits_to_leave();
+        is_going && self.files.iter().any(Attaching::rests)
+    }
+
+    /// Why it can't go, where a file of it did not go up.
+    pub fn what_failed(&self) -> Option<Stage> {
+        let mut files = self.files.iter();
+        let (file, why) = files.find_map(|file| Some((file, file.failed()?)))?;
+        Some(Stage::Failed(crate::words::not_up(&file.name, why)))
     }
 
     fn is_asked_for_by_its_id(&self) -> bool {
@@ -157,8 +174,8 @@ impl Waiting {
     }
 
     fn wants_a_name(&self) -> bool {
-        let is_going = matches!(self.stage, Stage::Uploading | Stage::Replacing);
-        self.here && is_going && self.message_id.is_none() && !self.naming
+        let is_going = self.here && self.stage == Stage::Uploading;
+        is_going && self.message_id.is_none() && !self.naming
     }
 
     fn waits_unnamed(&self) -> bool {
@@ -234,23 +251,22 @@ impl Waiting {
         self.lost_its_embedder |= comes_here & (self.stage == Stage::Embedded);
     }
 
-    /// One that never left goes on under the id it has, by which the network takes it once.
+    /// One that never left goes on under the id it has, by which the network takes it once, where its
+    /// files are up or their copies are.
     fn cut_off(&mut self) {
         self.checking = false;
-        let goes_on = self.message_id.is_some() && self.waits_to_leave();
+        let is_unsent = matches!(
+            self.stage,
+            Stage::Uploading | Stage::Minting | Stage::Failed(_)
+        );
+        for file in self.files.iter_mut().filter(|_| is_unsent) {
+            file.is_left(&crate::words::PICK_AGAIN);
+        }
+        let goes_on = self.message_id.is_some() && self.what_failed().is_none();
         self.stage = match &self.stage {
             Stage::Direct(_) | Stage::Held => Stage::Recover,
             Stage::Uploading | Stage::Minting if goes_on => Stage::Uploading,
-            Stage::Uploading | Stage::Replacing | Stage::Minting => {
-                for file in &mut self.files {
-                    if file.landed().is_none() {
-                        let lost = match file.voice {
-                            Some(_) => crate::words::VOICE_LOST,
-                            None => crate::words::PICK_AGAIN,
-                        };
-                        file.fail(lost.into());
-                    }
-                }
+            Stage::Uploading | Stage::Minting => {
                 Stage::Failed(crate::words::STOPPED_BEFORE_SENDING.into())
             }
             _ => return,
@@ -347,26 +363,17 @@ impl Waiting {
         self.stage = Stage::Unknown(None);
     }
 
-    pub fn advance(&mut self) -> Option<Attempt> {
-        if !self.here {
+    pub fn advance(&mut self, is_sealed: bool) -> Option<Attempt> {
+        let is_going = self.here && self.stage == Stage::Uploading;
+        if !is_going {
             return None;
         }
-        if !matches!(self.stage, Stage::Uploading | Stage::Replacing) {
+        let is_on_its_way = |file: &Attaching| file.failed().is_none() && !file.is_there(is_sealed);
+        if self.files.iter().any(is_on_its_way) {
             return None;
         }
-        let busy = self
-            .files
-            .iter()
-            .any(|file| file.failed().is_none() && file.landed().is_none());
-        if busy {
-            return None;
-        }
-        if let Some((file, why)) = self.files.iter().find_map(|f| Some((f, f.failed()?))) {
-            self.stage = Stage::Failed(crate::words::not_up(&file.name, why));
-            return None;
-        }
-        if self.stage == Stage::Replacing {
-            self.stage = Stage::Failed(crate::words::ATTACHED_SEND_AGAIN.into());
+        if let Some(failed) = self.what_failed() {
+            self.stage = failed;
             return None;
         }
         self.message_id.as_ref()?;
@@ -381,12 +388,9 @@ pub(crate) fn row_of(key: &str, number: u64) -> String {
 
 impl Draft {
     pub fn files_leave(&self) -> bool {
-        let waiting = self.waiting.iter().filter(|post| post.here);
-        let mut files = self
-            .attachments
-            .iter()
-            .chain(waiting.flat_map(|post| &post.files));
-        files.any(|file| file.is_unfinished())
+        let mut waiting = self.waiting.iter().filter(|post| post.here);
+        let has_files = |post: &Waiting| post.stage == Stage::Uploading && !post.files.is_empty();
+        self.attachments.iter().any(Attaching::is_unfinished) || waiting.any(has_files)
     }
 
     pub fn is_sending(&self) -> bool {
@@ -400,7 +404,7 @@ impl Draft {
 
     /// Whether the pane that holds it does something for it that ends with that pane: it sends a post, or uploads a file.
     pub fn is_under_way(&self) -> bool {
-        let is_going_up = |file: &Attaching| file.landed().is_none() & file.failed().is_none();
+        let is_going_up = |file: &Attaching| !file.outlasts_its_view() & file.failed().is_none();
         let is_uploading = self.minting || self.attachments.iter().any(is_going_up);
         self.is_sending() || is_uploading
     }
@@ -408,8 +412,8 @@ impl Draft {
     pub fn is_busy(&self) -> bool {
         let posted = self.waiting.iter().flat_map(|post| &post.files);
         let mut files = self.attachments.iter().chain(posted);
-        let has_its_only_recording = self.is_said_into() || files.any(Attaching::can_go_again);
-        self.is_under_way() || has_its_only_recording
+        let has_its_only_copy = self.is_said_into() || files.any(Attaching::is_held_here);
+        self.is_under_way() || has_its_only_copy
     }
 
     /// Goes on by what the host said of the writes it holds before this draft was read.
@@ -488,11 +492,13 @@ impl Conversation {
             return false;
         };
         self.delivery_number += 1;
-        let files = std::mem::take(&mut draft.attachments);
-        let message_id = match files.is_empty() {
-            true => self.next_name.take(),
+        let mut files = std::mem::take(&mut draft.attachments);
+        name_apart(&mut files);
+        let kept_as = match files.is_empty() {
+            true => None,
             false => draft.message_id.take(),
         };
+        let message_id = kept_as.or_else(|| self.next_name.take());
         let delivery = Waiting {
             row: row_of(&key, self.delivery_number),
             send,
@@ -555,25 +561,15 @@ impl Conversation {
         };
         post.naming = false;
         let is_first_drawn = post.here && post.waits_unnamed();
-        let is_going = matches!(post.stage, Stage::Uploading | Stage::Replacing);
+        let is_going = post.stage == Stage::Uploading;
         match id {
             Ok(id) => post.message_id = Some(id),
             Err(refused) if is_going => {
                 let why = design::sentence(&refused);
                 let files = post.files.iter_mut();
-                crate::attach::stop(
-                    files,
-                    &attempt.key,
-                    &why,
-                    Attaching::given_back,
-                    &mut self.uploads,
-                    cx,
-                );
-                let missing = post.files.iter().find(|file| file.failed().is_some());
-                let why = missing
-                    .map(|file| crate::words::not_up(&file.name, &why))
-                    .unwrap_or(why);
-                post.stage = Stage::Failed(why);
+                let files = files.filter(|file| file.is_unfinished());
+                crate::attach::stop(files, &attempt.key, &why, &mut self.uploads);
+                post.stage = post.what_failed().unwrap_or(Stage::Failed(why));
             }
             Err(_) => (),
         }
@@ -631,6 +627,7 @@ impl Conversation {
             _ => no_files.filter(|_| !post.files.is_empty()),
         };
         let files: Vec<KeptFile> = (post.files.iter())
+            .filter(|file| file.goes_sealed())
             .filter_map(Attaching::kept)
             .cloned()
             .collect();
@@ -760,12 +757,14 @@ impl Conversation {
     }
 
     pub(crate) fn retire_indexed(&mut self, cx: &mut Context<Self>) -> bool {
+        let is_open_to_all = self.room_unsealed();
         let Some(room) = &mut self.room else {
             return false;
         };
         if room.indexed.is_empty() {
             return false;
         }
+        let mut copies = Vec::new();
         let is_indexed = |post: &Waiting| {
             let seen = (post.message_id.as_ref()).is_some_and(|id| room.indexed.contains(id));
             seen && post.here && post.target.channel() == room.id
@@ -793,6 +792,10 @@ impl Conversation {
                     self.opened.hold(&room.id, *seq, said);
                 }
                 photos.extend(post.files.iter().filter_map(Attaching::landed_photo));
+                for file in &post.files {
+                    crate::attach::release(file.file, cx);
+                    copies.extend(file.kept().filter(|_| is_open_to_all).cloned());
+                }
                 landed.push(post.message_id);
             }
         }
@@ -804,6 +807,7 @@ impl Conversation {
         for message_id in landed {
             self.read_refused(message_id, cx);
         }
+        self.let_go_of_kept(copies, cx);
         left
     }
 
@@ -818,7 +822,7 @@ impl Conversation {
         for draft in self.drafts.values() {
             for post in draft.waiting.iter().filter(|post| post.here) {
                 match post.stage {
-                    Stage::Uploading | Stage::Replacing => going.push(post.target.clone()),
+                    Stage::Uploading => going.push(post.target.clone()),
                     Stage::Minting => minted.push(post.attempt()),
                     _ => (),
                 }
@@ -926,10 +930,13 @@ impl Conversation {
             Control::Discard => {
                 let kept = post.files.iter().filter_map(Attaching::kept);
                 let kept: Vec<KeptFile> = kept.cloned().collect();
+                let filed = post.files.iter().filter_map(Attaching::filed).collect();
+                let message_id = post.message_id.clone();
                 drop(draft);
                 self.web_pages.is_discarded(&attempt.row);
                 self.drop_post(attempt, cx);
                 self.let_go_of_kept(kept, cx);
+                self.take_out_of_files(message_id, filed, cx);
             }
             Control::Replace(id) => {
                 let failed =
@@ -938,17 +945,48 @@ impl Conversation {
                     return;
                 };
                 if goes_again {
+                    let files = post.files.iter_mut();
+                    for file in files.filter(|file| file.can_go_again()) {
+                        file.starts_over();
+                    }
                     post.number += 1;
                     post.stage = Stage::Uploading;
                     let target = post.target.clone();
                     drop(draft);
-                    return self.put_again(&target, id, cx);
+                    return self.advance(&target, cx);
                 }
                 let attempt = post.attempt();
                 drop(draft);
                 self.replace_file(attempt, id, cx);
             }
         }
+    }
+
+    /// Takes out what was filed for a message given up on, unless the network has the message after
+    /// all: one that is not confirmed may be there.
+    fn take_out_of_files(
+        &mut self,
+        message_id: Option<String>,
+        filed: Vec<(String, [u8; 32])>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(message_id) = message_id.filter(|_| !filed.is_empty()) else {
+            return;
+        };
+        let host = cx.host();
+        let asked = conversations_contract::ask::MessageById { message_id };
+        cx.land(
+            async move { host.query(asked).await },
+            |chat, there, cx| match there {
+                Ok(None) => chat.remove_filed(filed, cx),
+                Ok(Some(_)) => {}
+                Err(refusal) => {
+                    chat.notice = design::sentence(&refusal);
+                    cx.notify();
+                }
+            },
+        )
+        .detach();
     }
 
     fn drop_post(&mut self, attempt: &Attempt, cx: &mut Context<Self>) {
