@@ -362,34 +362,27 @@ fn who_turns_guards_on_or_off_reads_how_many_keys_then_which() {
     }
 }
 
+/// Nothing is added to these words (`crates/sdk/describe/README.md`, "Short and calm").
 #[test]
-fn who_turns_on_auto_approvals_reads_whose_requests_and_how_far_it_goes() {
-    let read = |op: Op| {
-        let told = warning(&op);
-        let english = told.fields.iter().find(|field| field.label == "en");
-        lines_of(english.expect("English is one of the languages"))
-    };
-    let others = vec![17, 18];
-    let lines = read(Op::AgreeAhead { others });
-    let [whose, reach, risk, others, ends] = lines.as_slice() else {
-        panic!("whose requests, how far, the risk, whose not, how it ends: {lines:?}");
-    };
-    assert!(whose.contains("every request from #17, #18 is"), "{whose}");
-    assert!(reach.contains("run commands on your computers"), "{reach}");
-    assert!(risk.contains("can't be undone"), "{risk}");
-    assert!(
-        others.contains("Any other agent, theirs or yours"),
-        "{others}"
+fn who_turns_on_auto_approvals_reads_what_it_means_in_three_short_sentences() {
+    let one = card(&Op::AgreeAheadTo { by: 17 });
+    assert_eq!(
+        one,
+        [
+            "Always approve #17? It can do anything you can here, without asking. Your keys stay yours. Turn it off \
+             any time in Settings.",
+            "#17의 요청을 항상 승인할까요? 여기서 내가 할 수 있는 일이라면 묻지 않고 대신할 수 있습니다. 키는 계속 나만 \
+             관리합니다. 설정에서 언제든 끌 수 있습니다.",
+        ]
     );
-    assert!(ends.contains("Your keys"), "{ends}");
-    assert!(ends.contains("in Settings, under Approvals"), "{ends}");
-
-    let one_more = read(Op::AgreeAheadTo { by: 17 });
-    assert!(one_more[0].contains("every request from #17 is"));
-    assert!(one_more[3].contains("This adds nobody else"));
-    for same in [1, 2, 4] {
-        assert_eq!(one_more[same], lines[same]);
-    }
+    assert_eq!(card(&Op::AgreeAhead { others: vec![17] }), one);
+    let several = card(&Op::AgreeAhead {
+        others: vec![17, 18],
+    });
+    assert!(
+        several[0].starts_with("Always approve #17, #18? They can do anything you can here"),
+        "{several:?}"
+    );
 }
 
 fn card(op: &Op) -> Vec<String> {

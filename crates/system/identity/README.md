@@ -590,9 +590,10 @@ holder is suspended it doesn't count, and counts again after.
 - **An agent that is listed** counts while the same account decides what it does, as with `Entrust`. `AgreedAhead` says
   under whom of those listed it stands (`under`).
 - A program that wants a warning read (halo's `PlaceWithin`, workspace's `Reach`) asks `in_person_or_agreed`: the
-  warning of `AgreeAhead` names those powers. One that speaks in the sender's name asks `in_person`, and says of which
-  ops by the `ahead` trait (`crates/traits/ahead`), as identity does by `is_signed_alone`. approvals asks it before it
-  offers a person to agree ahead from a request: on one like that they would be asked again all the same.
+  warning of `AgreeAhead` says that it is anything the person can do here, which takes in those powers without a list of
+  them (`crates/sdk/describe/README.md`, "Short and calm"). One that speaks in the sender's name asks `in_person`, and
+  says of which ops by the `ahead` trait (`crates/traits/ahead`), as identity does by `is_signed_alone`. approvals asks
+  it before it offers a person to agree ahead from a request: on one like that they would be asked again all the same.
 - **An asker with a guard is agreed to only by its guard.** The yes given ahead is to that person's word, and a key
   somebody copied is not their word. approvals knows which key asked and keeps it (its README, "What a signer agreed to
   ahead").

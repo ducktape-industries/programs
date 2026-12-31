@@ -209,7 +209,8 @@ fn left_running(ctx: &Ctx, node: &[u8], agent: AccountNumber) -> Result<String, 
 
 /// The node's owner, who sent this and gave workspace `first` there already. What gives an agent more they send
 /// in person: their app names it on a card before their key signs, and nobody read one for an op somebody else
-/// had sent as them. Whoever agreed ahead to all that somebody asks read of it on that switch's own card.
+/// had sent as them. Whoever agreed ahead to all that somebody asks read on that switch's own card that it is
+/// anything they can do.
 fn owned_by_the_sender(
     ctx: &Ctx,
     node: &[u8],

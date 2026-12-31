@@ -88,7 +88,7 @@ somebody else send the op as them (identity's `ActAs`). An op that opens a perso
 computer counts on their having read what it opens: the program refuses it then, with
 `identity_role::in_person_or_agreed` (`crates/system/halo`, `crates/halo-extension-workspace`).
 It lets one through for somebody who agreed ahead to whatever that asker asks (`AgreeAhead`), whose own
-warning says that this is among it.
+warning says that it is anything they can do themselves.
 
 ```rust
 Description::warning([
@@ -117,6 +117,15 @@ So a warning holds an op back; it never lets one through, and the app keeps no
 list of which ops are dangerous.
 
 Match the ops exhaustively, with no `_` arm, so whoever adds an op decides.
+
+### Short and calm
+
+A person meets these lines while they are in the middle of something else, and has to understand them at once. The
+first asks for what a yes does, and one to three short sentences say how far it goes and how it ends:
+`Always approve grok?` / `It can do anything you can here, without asking.` / `Your keys stay yours.` /
+`Turn it off any time in Settings.` Say what it means and stop there. A list of all that could go wrong frightens
+people and isn't read, and the more dangerous the op, the longer that list gets. One sentence that is true of all of it
+tells them more. What they may want to look up stands in the program's guide.
 
 ## What the card says first
 
