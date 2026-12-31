@@ -82,6 +82,14 @@ pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> impl Into
     let is_told_here = chat.browse.is_none() && !is_side_over;
     let draws_a_room = chat.room.is_some() && !chat.inbox_open;
     let is_waited_for = draws_a_room && chat.choices_are_out();
+    let mut sheets = [
+        crate::policies::sheet(chat, ladder, &theme),
+        dialogs::channel_create(chat, cx, &theme, ladder),
+        dialogs::dm_pick(chat, cx, &theme, ladder),
+        browse::dialog(chat, cx, &theme, ladder),
+    ]
+    .into_iter()
+    .flatten();
     let screen = div()
         .id("chat-root")
         .relative()
@@ -97,7 +105,7 @@ pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> impl Into
         // until the host hands a session, the room list draws its placeholders
         .children((!is_waited_for).then(|| {
             if chat.session.connected || !chat.session_heard {
-                return connected(chat, cx, &theme, ladder).into_any_element();
+                return connected(chat, cx, &theme, ladder, &mut sheets).into_any_element();
             }
             empty_state(
                 "chat-disconnected",
@@ -109,10 +117,7 @@ pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> impl Into
             )
             .into_any_element()
         }))
-        .children(crate::policies::sheet(chat, ladder, &theme))
-        .children(dialogs::channel_create(chat, cx, &theme, ladder))
-        .children(dialogs::dm_pick(chat, cx, &theme, ladder))
-        .children(browse::dialog(chat, cx, &theme, ladder))
+        .children(sheets)
         .children(
             (is_told_here.then(|| crate::heard::told(chat, "view", cx)))
                 .into_iter()
@@ -152,6 +157,7 @@ fn connected(
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
+    sheets: &mut impl Iterator<Item = AnyElement>,
 ) -> impl IntoElement {
     let beside = Beside::of(chat, cx);
     let docked = docked(chat, cx);
@@ -194,7 +200,9 @@ fn connected(
         (None, _) => (panes, None),
         (Some((_, pane)), None) => {
             let told = crate::heard::told(chat, "side", cx);
-            (panes, Some(pane.relative().children(told)))
+            let pane = pane.size_full().relative().children(told);
+            let modal = div().child(pane).children(sheets.by_ref());
+            (panes, Some(modal))
         }
         (Some((beside, pane)), Some(side)) => {
             let escape = cx.listener(move |chat: &mut Chat, event: &KeyDownEvent, window, cx| {
@@ -217,7 +225,11 @@ fn connected(
             chat.shut(beside, window, cx);
         }
     });
-    let body = div().size_full().child(panes).children(kept_over);
+    let body = div()
+        .size_full()
+        .child(panes)
+        .children(kept_over)
+        .children(sheets);
     design::over("chat-side-over", title, body, over, theme).on_dismiss(close)
 }
 

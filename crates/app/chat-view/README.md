@@ -237,6 +237,9 @@ which is English whoever reads.
 - Channel details and the widget's pane take the keyboard as they open and give it back as they close.
   So does a thread a press opens (`Chat::thread_takes_the_keys`): its pane at once and, where the
   press asked to write, its reply field as the frame draws it. As it closes the room's composer has it.
+- When a side pane floats over the room, the desktop opens sheets inside that pane. This keeps the
+  room policy in front of the details that opened it. A sheet stays under the same ids when it moves
+  between the room and the pane, so resizing the window keeps the keyboard and the field's undo history.
 - Escape closes the pane that has the keyboard, beside the room (`ui::connected`) as over it, unless
   something in it takes that key first: a menu, a find bar, picked messages. A draft stays.
 - Both designs draw at the pane's own ladder (`window.ladder()`). Where it is `narrow` a name takes the

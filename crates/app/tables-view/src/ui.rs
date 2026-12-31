@@ -70,9 +70,9 @@ pub(crate) fn render(
         theme: &theme,
         alone: stands_alone(window, cx),
     };
-    let body = match (&view.coming, view.route) {
-        (Some(coming), _) => file::page(view, coming, look, cx),
-        (None, Route::List) => list::page(view, look, cx),
+    let (body, floating) = match (&view.coming, view.route) {
+        (Some(coming), _) => (file::page(view, coming, look, cx), None),
+        (None, Route::List) => (list::page(view, look, cx), None),
         (None, _) => table::page(view, look, cx),
     };
     let goes_back = [
@@ -96,7 +96,7 @@ pub(crate) fn render(
         .children(nowhere)
         .child(div().flex_1().min_h_0().child(body))
         .children(said(view, look, cx));
-    let (body, sheet) = over::over(view, body.into_any_element(), look, cx);
+    let body = over::over(view, body, floating, look, cx);
     div()
         .id("tables")
         .role(Role::Group)
@@ -109,7 +109,6 @@ pub(crate) fn render(
         .when(goes_back.contains(&true), |root| root.on_back(back))
         .when(view.may_write(), |root| root.on_file_drop(dropped))
         .child(body)
-        .children(sheet)
 }
 
 /// A cell in words alone, whoever stands in it by name.

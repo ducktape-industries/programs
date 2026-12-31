@@ -146,6 +146,62 @@ fn what_was_looked_for_and_not_found_says_so_and_is_asked_for() {
     assert_eq!(names(&cx), ["Bay Bikes"]);
 }
 
+fn in_the_pane(cx: &TestAppContext, key: &str) -> bool {
+    fn found(node: &view::wire::Node, key: &str) -> bool {
+        node.key() == Some(key) || node.children().iter().any(|child| found(child, key))
+    }
+    let pane = cx.node("tables-side-over").children().get(1);
+    pane.is_some_and(|pane| found(pane, key))
+}
+
+#[test]
+fn a_floating_row_opens_its_menu_and_the_source_of_a_cell_in_front_of_it() {
+    let net = Net::started();
+    looked_up(&net);
+    let mut cx = opened(&net, "1");
+    cx.simulate_resize(640., 800.);
+    press(&mut cx, "table-open-3");
+    press(&mut cx, "table-row-menu");
+    assert!(cx.find("tables-menu-0").is_some());
+    assert!(cx.find("tables-menu-lines").is_none());
+    cx.simulate_dismiss("tables-over");
+    cx.simulate_enter("table-row-menu");
+    cx.run_until_parked();
+    assert!(in_the_pane(&cx, "tables-menu"));
+    cx.assert_fitted_sheet("tables-menu");
+    assert!(cx.find("tables-menu-lines").is_some());
+    cx.simulate_dismiss("tables-menu");
+    press(&mut cx, "table-source-3-3");
+    assert!(in_the_pane(&cx, "tables-source"));
+    says(&cx, "Their yearly report, page 4");
+    cx.simulate_resize(1024., 800.);
+    assert_eq!(cx.node("tables-side-over").children().len(), 1);
+    assert!(cx.find("tables-source-page").is_some());
+    cx.simulate_resize(640., 800.);
+    cx.simulate_dismiss("tables-source");
+    assert!(cx.find("tables-source-page").is_none());
+    assert!(cx.find("table-row-menu").is_some());
+}
+
+#[test]
+fn a_table_form_keeps_the_typing_when_a_row_floats_and_docks() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1/row/3");
+    cx.simulate_resize(1024., 800.);
+    press(&mut cx, "table-more");
+    picks(&mut cx, say!(rename_table));
+    let field = "tables-form-field";
+    let was = cx.field_text(field);
+    types(&mut cx, field, "Work");
+    cx.simulate_resize(640., 800.);
+    assert!(in_the_pane(&cx, "tables-form"));
+    cx.simulate_undo();
+    assert_eq!(cx.field_text(field), was);
+    cx.simulate_resize(1024., 800.);
+    cx.simulate_redo();
+    assert_eq!(cx.field_text(field).as_deref(), Some("Work"));
+}
+
 #[test]
 fn a_value_says_where_it_is_from_and_is_taken_back_from_there() {
     let net = Net::started();

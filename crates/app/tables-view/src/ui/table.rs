@@ -13,10 +13,14 @@ use crate::offers::{Menu, Opener};
 use crate::tabs::Tab;
 use crate::{Route, Tables};
 
-pub(super) fn page(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyElement {
+pub(super) fn page(
+    view: &Tables,
+    look: Look,
+    cx: &mut Context<Tables>,
+) -> (AnyElement, Option<Side>) {
     let is_the_side = look.alone & view.open.side.is_some();
     if is_the_side {
-        return side_alone(view, look, cx);
+        return (side_alone(view, look, cx), None);
     }
     let body = match unread(view, look, cx) {
         Some(unread) => unread,
@@ -34,7 +38,8 @@ pub(super) fn page(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
             .child(div().flex_1().min_h_0().child(body))
             .into_any_element();
         let drops = view.open.table().map(|_| Menu::Table);
-        return page_alone(view, (name(view), drops), actions, body, look, cx);
+        let page = page_alone(view, (name(view), drops), actions, body, look, cx);
+        return (page, None);
     }
     let page = div()
         .size_full()
@@ -47,32 +52,28 @@ pub(super) fn page(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
     let is_nowhere = matches!(view.open.head.ready(), Some(None));
     let side = view.open.side.filter(|_| !is_nowhere);
     let Some(open) = side else {
-        return page;
+        return (page, None);
     };
-    let beside = side::pane(view, open, look, cx);
     let docks = cx.measure(|size| side_pane().docks(size.width));
-    if docks {
-        let line = div()
-            .flex()
-            .flex_col()
-            .h_full()
-            .border_l_1()
-            .border_color(look.theme.border)
-            .child(beside);
-        let rest = div().h_full().min_w_0().child(page);
-        return div()
-            .size_full()
-            .flex()
-            .child(side_pane().rest(rest))
-            .child(side_pane().pane(line))
-            .into_any_element();
+    if !docks {
+        return (page, Some(open));
     }
-    let closes = cx.listener(|view: &mut Tables, _: &(), _, cx| view.step_back(cx));
-    let label = side::title(view, open);
-    let pane = div().child(beside);
-    design::over("tables-side-over", label, page, Some(pane), look.theme)
-        .on_dismiss(closes)
-        .into_any_element()
+    let beside = side::pane(view, open, look, cx);
+    let line = div()
+        .flex()
+        .flex_col()
+        .h_full()
+        .border_l_1()
+        .border_color(look.theme.border)
+        .child(beside);
+    let rest = div().h_full().min_w_0().child(page);
+    let page = div()
+        .size_full()
+        .flex()
+        .child(side_pane().rest(rest))
+        .child(side_pane().pane(line))
+        .into_any_element();
+    (page, None)
 }
 
 fn side_alone(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyElement {

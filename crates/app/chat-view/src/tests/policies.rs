@@ -15,6 +15,33 @@ fn general() -> Vec<u8> {
 }
 
 #[test]
+fn the_room_policy_opens_over_floating_details_and_stays_open_when_they_dock() {
+    let (mut cx, _view) = opened();
+    let only = a_policy(4, 7, "Close", Writers::Owner);
+    owned(&cx, general(), 7, only.clone(), vec![only]);
+    cx.simulate_resize(560., 800.);
+    cx.simulate_click("chat-room-details");
+    cx.run_until_parked();
+    cx.simulate_click("chat-room-policy");
+    cx.run_until_parked();
+    assert_eq!(cx.node("chat-side-over").children().len(), 2);
+    assert!(
+        keys_in(&cx, "chat-side-over")
+            .iter()
+            .any(|key| key == "chat-room-policy/transfer")
+    );
+    cx.simulate_resize(900., 800.);
+    assert_eq!(cx.node("chat-side-over").children().len(), 1);
+    assert!(cx.find("chat-room-policy/transfer").is_some());
+    cx.simulate_resize(560., 800.);
+    cx.simulate_dismiss("chat-room-policy/sheet");
+    assert!(cx.find("chat-room-policy/sheet").is_none());
+    assert!(cx.find("chat-room-policy").is_some());
+    cx.simulate_dismiss("chat-side-over");
+    assert!(cx.find("chat-details-pane").is_none());
+}
+
+#[test]
 fn the_details_say_who_can_edit_the_room_and_its_owner_relinks_it() {
     let (mut cx, view) = opened();
     let team = a_policy(3, 7, "Team", Writers::Listed(vec![Party::Account(10)]));

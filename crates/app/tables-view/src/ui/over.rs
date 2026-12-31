@@ -8,19 +8,38 @@ use view::wire::TextChange;
 use view::{Div, Pixels};
 
 use super::cell::leads_to;
-use super::{Look, bar, in_words};
+use super::{Look, bar, in_words, side};
 use crate::asks::Drawing;
 use crate::form::{self, ColumnForm, FIELD, FilterForm, Form, KINDS, KindIs, Naming};
+use crate::held::Side;
 use crate::offers::{Menu, Opener, Over, Stands};
 use crate::{Tables, offered, words};
 
-/// The page with a menu over it, and the sheet that stands over both.
 pub(super) fn over(
     view: &Tables,
-    page: AnyElement,
+    page: Div,
+    floating: Option<Side>,
     look: Look,
-    cx: &Context<Tables>,
-) -> (AnyElement, Option<AnyElement>) {
+    cx: &mut Context<Tables>,
+) -> AnyElement {
+    let mut sheet = sheet(view, look, cx);
+    let label = floating
+        .map(|open| side::title(view, open))
+        .unwrap_or_default();
+    let pane = floating.map(|open| {
+        div()
+            .child(side::pane(view, open, look, cx))
+            .children(sheet.take())
+    });
+    let step = cx.listener(|view: &mut Tables, _: &(), _, cx| view.step_back(cx));
+    let page = design::over(
+        "tables-side-over",
+        label,
+        page.children(sheet),
+        pane,
+        look.theme,
+    )
+    .on_dismiss(step);
     let closes = cx.listener(|view: &mut Tables, _: &(), _, cx| view.closes_over(cx));
     let menu = match &view.over {
         Some(Over::Menu {
@@ -34,23 +53,24 @@ pub(super) fn over(
     let label = menu.map(|(menu, ..)| menu_name(view, menu));
     let label = label.unwrap_or_default();
     let menu = menu.map(|menu| menu_at(view, menu, label.clone(), look, cx));
-    let page = modal_overlay("tables-over", label, page, menu)
+    modal_overlay("tables-over", label, page, menu)
         .on_dismiss(closes)
-        .into_any_element();
-    let sheet = match view.over.as_ref() {
-        None => None,
-        Some(Over::Menu { menu, stands, .. }) => {
+        .into_any_element()
+}
+
+fn sheet(view: &Tables, look: Look, cx: &Context<Tables>) -> Option<AnyElement> {
+    match view.over.as_ref()? {
+        Over::Menu { menu, stands, .. } => {
             let is_a_sheet = *stands == Stands::AsASheet;
             is_a_sheet.then(|| menu_sheet(view, *menu, look, cx))
         }
-        Some(Over::Form { form, is_out }) => {
+        Over::Form { form, is_out } => {
             let label = form_name(view, form);
             Some(form_sheet(view, form, *is_out, label, look, cx))
         }
-        Some(Over::Source { row, column }) => Some(source(view, (*row, *column), look, cx)),
-        Some(Over::Asks) => Some(asks(view, look, cx)),
-    };
-    (page, sheet)
+        Over::Source { row, column } => Some(source(view, (*row, *column), look, cx)),
+        Over::Asks => Some(asks(view, look, cx)),
+    }
 }
 
 /// A button around which the menu it drops stands.

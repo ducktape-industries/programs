@@ -205,6 +205,47 @@ fn the_name_drops_every_room_by_folder_and_an_outside_press_folds_it() {
 }
 
 #[test]
+fn dialogs_from_the_rooms_board_stay_in_front_when_details_start_to_float() {
+    for (button, sheet, field) in [
+        (
+            "chat-rooms-board-browse",
+            "chat-browse-sheet",
+            "chat-browse-search",
+        ),
+        (
+            "chat-rooms-board-new-channel",
+            "chat-create-sheet",
+            "chat-create-name",
+        ),
+        (
+            "chat-rooms-board-new-dm",
+            "chat-dm-pick-sheet",
+            "chat-dm-pick-search",
+        ),
+    ] {
+        let (mut cx, _view) = in_general_at_full_width();
+        cx.simulate_resize(1000., 800.);
+        press(&mut cx, "chat-room-details");
+        press(&mut cx, NAME);
+        press(&mut cx, button);
+        assert!(cx.find(sheet).is_some());
+        cx.simulate_input(field, "work");
+        cx.simulate_resize(560., 800.);
+        assert!(
+            keys_in(&cx, "chat-side-over")
+                .iter()
+                .any(|key| key == sheet)
+        );
+        assert_eq!(cx.field_text(field).as_deref(), Some("work"));
+        cx.simulate_undo();
+        assert_eq!(cx.field_text(field).as_deref(), Some(""));
+        cx.simulate_dismiss(sheet);
+        assert!(cx.find(sheet).is_none());
+        assert!(cx.find("chat-details-pane").is_some());
+    }
+}
+
+#[test]
 fn a_board_that_stands_says_its_own_words_in_the_language_read_now() {
     let (mut cx, _view) = in_general_at_full_width();
     press(&mut cx, NAME);
