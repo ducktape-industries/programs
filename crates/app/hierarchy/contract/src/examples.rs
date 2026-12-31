@@ -39,18 +39,11 @@ pub(crate) fn delete_folder() -> Op {
 
 pub(crate) fn file() -> Op {
     Op::File {
-        filings: vec![
-            Filing {
-                address: "@ducktape-industries/chat/general".into(),
-                parent: Parent::Folder(3),
-                spot: Spot::Last,
-            },
-            Filing {
-                address: "@ducktape-industries/pages/7".into(),
-                parent: Parent::Folder(3),
-                spot: Spot::First,
-            },
-        ],
+        filings: vec![Filing {
+            address: "@ducktape-industries/pages/7".into(),
+            parent: Parent::Entry("@ducktape-industries/chat/general".into()),
+            spot: Spot::Last,
+        }],
     }
 }
 

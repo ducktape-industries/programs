@@ -21,14 +21,21 @@ everything else that nobody placed, and says nothing of what it belongs to.
 2. **Where nothing says it plainly, look at its neighbours.** `trails` with the address of the room it was asked
    in, or of the page it follows from, answers the folders that one sits in. A page that is part of another goes
    under that page, and a place the person named goes before all of this.
-3. **File it.** The names lead down from the top:
+3. **File it under a page or room** with `file`. Give just the immediate parent's address, not its ancestors.
+   Each address is the thing's link without `duck://` and the network. This puts page 9 under page 7:
+
+   ```json
+   {"file": {"filings": [{"address": "@ducktape-industries/pages/9", "parent": {"entry": "@ducktape-industries/pages/7"}, "spot": "last"}]}}
+   ```
+
+   **For folders**, `file_by_path` takes folder names from the top down, never addresses or `duck://` links:
 
    ```json
    {"file_by_path": {"address": "@ducktape-industries/pages/402118003311", "folders": ["Launch", "Survey"]}}
    ```
 
-   The address is the thing's link without `duck://` and the network. `file` does the same by the folder's
-   number, for several at once, under an entry, or at a spot among what is there: `"first"`, `"last"`,
+   Use `file` to give a folder by number (`"parent": {"folder": 3}`), file several things at once or
+   choose a spot among what is there: `"first"`, `"last"`,
    `{"after": {"entry": "@ducktape-industries/chat/summer-launch"}}`.
 4. **Read it back** with `trails`, and say where it went when you send the link: "It is in Launch, under Survey."
 
@@ -70,7 +77,8 @@ moving what is there moves it for all: do what you were asked, and propose the r
 
 `move_folder` takes a folder along with all it holds. `delete_folder` deletes the folder alone: what it held
 becomes Ungrouped, which is easily missed, so file those somewhere before you delete it. `rename_folder` and
-`describe_folder` keep a folder true when its subject shifts.
+`describe_folder` keep a folder true when its subject shifts. If a folder already has an address for a
+name, you can still read, move, rename or delete it by number.
 
 When somebody wants a folder gone with everything in it, ask what that takes:
 
@@ -142,8 +150,11 @@ private, and `file_kept` answers `{read_by_everyone}`, so whoever meant one to b
 
 ## What it keeps
 
-- **Folders**, by number from 1: a name (not blank), a one-line description of what belongs in it,
-  the folder it sits in (or the top), its position, and who changed it last in which block.
+- **Folders**, by number from 1: a name, a one-line description of what belongs in it, the folder it sits
+  in (or the top), its position, and who changed it last in which block. When you give a name, the workspace
+  trims it and refuses a blank, a `duck://` link or a resource path with a slash whose program runs here,
+  even under a newer name. So `ios/android` is a folder name where there is no `ios` program, and a word
+  like `chat` on its own is a name even if it also names a program.
 - **Entries**, by address: the folder or entry it sits under (or the top), its position, and who
   filed it last in which block. Any entry may hold entries, as a sub-page sits under its page.
 - **Registrations**, by address: the accounts a resource is for alone (none: everyone's) and the

@@ -46,10 +46,28 @@ fn stamp(ctx: &ExecCtx, by: AccountNumber) -> Stamp {
     }
 }
 
-fn named(name: &str) -> Result<String, Error> {
+fn names_a_resource(ctx: &QueryCtx, name: &str) -> Result<bool, Error> {
+    if name.starts_with("duck://") {
+        return Ok(true);
+    }
+    if !name.contains('/') {
+        return Ok(false);
+    }
+    let Some((program, _)) = ducklink::parts(name) else {
+        return Ok(false);
+    };
+    Ok(ctx.code_of(&program)?.is_some())
+}
+
+fn named(ctx: &QueryCtx, name: &str) -> Result<String, Error> {
     let name = name.trim();
     if name.is_empty() {
         return Err(invalid("a folder's name is not blank"));
+    }
+    if names_a_resource(ctx, name)? {
+        return Err(invalid(
+            r#"Choose a folder name, not a link or address. To file under a page or room, use file with "parent": {"entry": "<address>"}, without duck:// and the network."#,
+        ));
     }
     Ok(name.to_owned())
 }
@@ -294,7 +312,8 @@ pub(crate) fn create_folder(
 ) -> Result<FolderId, Error> {
     let by = writer(ctx)?;
     writes_in(ctx, by, keeper(ctx, &under(parent))?)?;
-    let id = make_folder(ctx, by, named(name)?, description, parent, spot, None)?;
+    let name = named(ctx, name)?;
+    let id = make_folder(ctx, by, name, description, parent, spot, None)?;
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
 }
@@ -306,7 +325,8 @@ pub(crate) fn create_kept(
     spot: &Spot,
 ) -> Result<FolderId, Error> {
     let by = writer(ctx)?;
-    let id = make_folder(ctx, by, named(name)?, description, None, spot, Some(by))?;
+    let name = named(ctx, name)?;
+    let id = make_folder(ctx, by, name, description, None, spot, Some(by))?;
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
 }
@@ -345,7 +365,7 @@ pub(crate) fn rename_folder(ctx: &ExecCtx, folder: FolderId, name: &str) -> Resu
     let by = writer(ctx)?;
     let mut row = stored_folder(ctx, folder)?;
     writes_in(ctx, by, keeper(ctx, &Parent::Folder(folder))?)?;
-    let name = named(name)?;
+    let name = named(ctx, name)?;
     if row.name == name {
         return Ok(());
     }
@@ -730,7 +750,7 @@ pub(crate) fn keeper_along(
     let Some(first) = folders.first() else {
         return Ok(None);
     };
-    match folder_named(ctx, by, None, &named(first)?)? {
+    match folder_named(ctx, by, None, &named(ctx, first)?)? {
         Some(folder) => keeper(ctx, &Parent::Folder(folder)),
         None => Ok(None),
     }
@@ -739,9 +759,10 @@ pub(crate) fn keeper_along(
 pub(crate) fn file_by_path(ctx: &ExecCtx, filed: &str, folders: &[String]) -> Result<(), Error> {
     let by = writer(ctx)?;
     address::read(filed)?;
+    let names = folders.iter().map(|name| named(ctx, name));
+    let names = names.collect::<Result<Vec<_>, _>>()?;
     let mut parent = None;
-    for name in folders {
-        let name = named(name)?;
+    for name in names {
         let folder = match folder_named(ctx, by, parent, &name)? {
             Some(folder) => folder,
             None => make_folder(ctx, by, name, "", parent, &Spot::Last, None)?,

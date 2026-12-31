@@ -354,6 +354,153 @@ fn renaming_and_describing_a_folder_keeps_its_place_and_stamps_who() {
 }
 
 #[test]
+fn file_under_the_page_itself_not_a_folder_named_by_its_address() {
+    let host = host();
+    let child = "@ducktape-industries/pages/9";
+    file(&host, PAGE, Parent::Top, Spot::Last).unwrap();
+    file(&host, SUB_PAGE, Parent::Entry(PAGE.into()), Spot::Last).unwrap();
+    file(&host, child, Parent::Top, Spot::Last).unwrap();
+    for folders in [
+        vec![PAGE.into(), SUB_PAGE.into()],
+        vec!["docs".into(), format!(" {SUB_PAGE} ")],
+    ] {
+        let path = Op::FileByPath {
+            address: child.into(),
+            folders,
+        };
+        assert_eq!(
+            send(&host, TECH, path).unwrap_err().code,
+            ::program::code::INVALID_INPUT
+        );
+        assert_eq!(level(&host, Parent::Top), [PAGE, child]);
+        assert_eq!(filed(&host, child), Some(Parent::Top));
+    }
+    let parent = Parent::Entry(SUB_PAGE.into());
+    file(&host, child, parent.clone(), Spot::Last).unwrap();
+    assert_eq!(level(&host, parent), [child]);
+}
+
+#[test]
+fn folder_names_can_contain_slashes_and_at_signs_but_not_be_addresses_or_links() {
+    let host = host();
+    renamed(&host, &[("chat", "ducktape-industries/chat")]);
+    let folder = make(&host, "R&D / 2027", None, Spot::Last);
+    make(&host, "@team", None, Spot::Last);
+    for name in [
+        PAGE,
+        OTHER_ROOM,
+        "@ducktape-industries/chat",
+        " duck://example-0a1b2c3d/chat/general ",
+    ] {
+        let ops = [
+            Op::CreateFolder {
+                name: name.into(),
+                description: String::new(),
+                parent: None,
+                spot: Spot::Last,
+            },
+            Op::CreateKept {
+                name: name.into(),
+                description: String::new(),
+                spot: Spot::Last,
+            },
+            Op::RenameFolder {
+                folder,
+                name: name.into(),
+            },
+            Op::FileByPath {
+                address: ROOM.into(),
+                folders: vec![name.into()],
+            },
+        ];
+        for op in ops {
+            assert_eq!(
+                send(&host, TECH, op).unwrap_err().code,
+                ::program::code::INVALID_INPUT
+            );
+        }
+    }
+    assert_eq!(
+        level(&host, Parent::Top),
+        ["folder R&D / 2027", "folder @team"]
+    );
+}
+
+#[test]
+fn a_slash_in_a_name_is_no_address_where_the_program_does_not_run() {
+    let host = host();
+    let role = MockHost::role(abi::role::PROGRAMS);
+    let others = host.borrow_mut().siblings.remove(&role).unwrap();
+    let answers = move |env: Env, asked: &[u8]| match abi::decode(asked) {
+        Ok(programs_role::Query::Program(program))
+            if matches!(program.as_str(), "ios" | "24" | "team/notes") =>
+        {
+            Ok(abi::encode(&programs_role::Reply::Program {
+                height: env.height,
+                entry: None,
+            }))
+        }
+        _ => others(env, asked),
+    };
+    host.borrow_mut().siblings.insert(role, Box::new(answers));
+
+    for name in ["ios/android", "24/7", "@team/notes"] {
+        let folder = make(&host, name, None, Spot::Last);
+        let path = Op::FileByPath {
+            address: ROOM.into(),
+            folders: vec![name.into()],
+        };
+        send(&host, TECH, path).unwrap();
+        assert_eq!(filed(&host, ROOM), Some(Parent::Folder(folder)));
+    }
+}
+
+#[test]
+fn a_folder_an_earlier_build_named_with_an_address_still_works_by_number() {
+    use crate::state::{FOLDERS, NAMED};
+
+    let host = host();
+    let folder = make(&host, "notes", None, Spot::Last);
+    let mut row = the_folder(&host, folder).unwrap();
+    let ctx = host.exec(env());
+    finding::let_go(&ctx, &row).unwrap();
+    NAMED.remove(&ctx, &(None, row.name, folder));
+    row.name = PAGE.into();
+    NAMED.insert(&ctx, &(None, row.name.clone(), folder));
+    FOLDERS.put(&ctx, &folder, &row);
+    finding::note(&ctx, &row).unwrap();
+
+    assert_eq!(the_folder(&host, folder).unwrap().name, PAGE);
+    let path = Op::FileByPath {
+        address: ROOM.into(),
+        folders: vec![PAGE.into()],
+    };
+    assert_eq!(
+        send(&host, TECH, path).unwrap_err().code,
+        ::program::code::INVALID_INPUT
+    );
+    let outer = make(&host, "docs", None, Spot::Last);
+    let moved = Op::MoveFolder {
+        folder,
+        parent: Some(outer),
+        spot: Spot::Last,
+    };
+    send(&host, TECH, moved).unwrap();
+    assert_eq!(
+        level(&host, Parent::Folder(outer)),
+        [format!("folder {PAGE}")]
+    );
+    let rename = Op::RenameFolder {
+        folder,
+        name: "notes".into(),
+    };
+    send(&host, TECH, rename).unwrap();
+    assert_eq!(level(&host, Parent::Folder(outer)), ["folder notes"]);
+    send(&host, TECH, Op::DeleteFolder { folder }).unwrap();
+    assert_eq!(the_folder(&host, folder), None);
+}
+
+#[test]
 fn filing_by_path_makes_the_missing_folders_once_and_reuses_them() {
     let host = host();
     let path = |address: &str| Op::FileByPath {
