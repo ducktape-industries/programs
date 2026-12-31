@@ -20,7 +20,6 @@ pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -
         _ if view.arriving.is_some() => (arriving(view, cx, &theme, ladder), None),
         Screen::List => (agents::page(view, cx, &theme, ladder), None),
         Screen::Stats => (agents::stats(view, cx, &theme, ladder), None),
-        Screen::Work => (agents::work(view, cx, &theme, ladder), None),
         Screen::Agent(agent) => (
             agent::page(agent, cx, &theme, ladder),
             agent::sheet(view, agent, cx, &theme, ladder),

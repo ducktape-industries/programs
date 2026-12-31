@@ -273,40 +273,17 @@ account's last act, by its link
 program stands on the rail, which is while its code carries that view, so a network without it is offered nothing
 that leads nowhere. On a phone the unfolded head then opens the screen, and its chevron alone folds Now.
 
-Between Now and Desk stands what waits on the reader (`waits.rs`), while anything does: one line that says how
-much, in the words Tasks says it in. It is the notifications role's `Asks` for the account, one standing
-question, so whatever program registers such a list there is in it, and the view knows none of them by name:
-a row is its title, who asks and since when, beside its program's icon. A press on the line unfolds it where it
-stands, on a computer into at most two fifths of the column, which it scrolls within. That room comes from
-Desk, which gives way first, down to its head and one row, and leaves the list under it three rows; only a
-column too short for all three shortens what waits as well. It starts folded,
-and the device keeps how it was left.
+Between Now and Desk stands one line saying how many things wait on the reader (`waits.rs`), while any do.
+It counts the readable rows of the notifications role's `Asks` for the account, the same question Now stands.
+A press opens Now at those requests, by the same link and on the same condition as `See all`.
+The words of the requests and the buttons to answer them belong to that screen (`subscriptions-view`).
 
 It comes and goes only while the sidebar is left alone, since it moves Desk. So that it doesn't push Desk down
 each time the app starts, the device also keeps whether anything waited as the line was last drawn
 (`shape/waited`). Where something did, one line's room is held, with a placeholder in it, until what waits is
-read. What was read comes into that room under a pointer too, for a folded line moves nothing there; the room
+read. What was read comes into that room under a pointer too, for the count moves nothing there; the room
 goes, once the sidebar is left alone, where nothing waits any more, and at once where the read was refused. The
 first Desk of a device holds no room, since nothing is known of it yet.
-
-One of them is told whole, the first as it unfolds or whichever is pressed. Row and answer have one height
-(`design::folds` on the row), so a row that is folded lets its words and its buttons go together and the rows
-under it close up after them, and the list itself opens by its own height. Its words are never cut, since the
-button under them answers for the reader: where the row carries `press`, that button says the very words it
-answers with and sends the op the program put there to that program (`NamedSubmit`), and the next one is told.
-Where the row carries none, only Open stands there, as it does beside every answer; it opens the row's `link`,
-the thing whose words the row says, and so does a press on the words themselves. What was refused is said under
-the button, which can be pressed again. Beside Open stands the press that lets the question go unanswered, where its row has one
-(`clears`), under the word for how that leaves it, `Clear` or `Decline`. It is gone as that lands, even under a
-hand, and stays gone though a reading from before it still holds it (`Waits::cleared`); no other is told in its
-place until the reader presses one, so a second press there can't answer a question nobody read. While one press
-on a question is out, no other is taken. An answer its asker changed while it was being read is not swapped under
-the reader: the button asks to show what changed first.
-
-They come, go and change place only while the sidebar is left alone, as Now's room does. What the reader
-answered stays until then as one line that says so. While they are unfolded and the sidebar is drawn
-(`cx.observe_drawn`), in a window behind another too, the view hears the chain's time (`ChainHeads`) for
-their ages, and at no other time.
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
 owner: a row is added only by an opening the host tells (`slot.showing_from`) other than the sidebar's own looks, a notice the person was told
@@ -625,8 +602,8 @@ The device store keeps four kinds of key:
   network, another account seated) reads back once as it starts: `shape/mode` the way picked below
   the picker, `shape/held/<hex>` each Workspace folder or entry the user last unfolded,
   `shape/closed/<hex>` each one they last folded and `shape/node/<hex>` each Resources group, or a program's Ungrouped in its list, left unfolded (the hex
-  of its borsh), `shape/desk-folded` while Desk is folded, `shape/desk-height` the height set for it,
-  `shape/waits-unfolded` while what waits on the reader is unfolded and `shape/recent` the apps last opened
+  of its borsh), `shape/desk-folded` while Desk is folded, `shape/desk-height` the height set for it
+  and `shape/recent` the apps last opened
   from Resources. Each is written as the user changes
   it. `shape/waited` is no choice of theirs: it stands while something waited on them as that line was drawn
   last, and is written as what was read is drawn, never for a read that was refused. Nor is `shape/known`: for each entry of the levels Workspace shows, the title its
@@ -681,7 +658,7 @@ height and scrolls inside it past that. The line under it sets that height: pres
 follows the pointer (the host holds Desk at the drag once a height is set), and focused, up and down
 move it a step; the wheel over it moves nothing. Each grows or shrinks
 Desk from the height it is drawn at, never below its head and one row nor past the column less the
-line, the mode picker and, while what waits is unfolded, the list's three rows, and keeps the height set
+line and the mode picker, and keeps the height set
 in the store; a column grown shorter than that height shrinks Desk to fit, and over Desk's rows the wheel scrolls them.
 Desk draws as many lines, heads and rows, as the column fits, and that many more each time it is scrolled near where
 they end (Scrolling on, below). A row raised to Desk while it is on screen comes in, and a row that
@@ -894,8 +871,7 @@ The draw only reads, and lowers again only the rows of which something shown mov
   whole or putting a row in it writes.
 - `coming.rs`: whether Desk's rows are on their way, the shapes that stand for them, and what Desk
   stood as last on this device.
-- `waits.rs`: what waits on the reader as it was read and as it stands drawn, which is told, how far
-  each press is, and which were let go unanswered.
+- `waits.rs`: the count of requests as it was read and as it stands drawn, and its link to Now.
 - `notices.rs`: the page of notices being read, being filed, and how far this device showed them.
 - `workspace.rs`: each level read of the hierarchy, the lines let go and not yet read there, the
   acts out and what was refused. `trails.rs` holds where each item sits.
@@ -920,8 +896,7 @@ The draw only reads, and lowers again only the rows of which something shown mov
   it is drawn, so it asks for no draw.
 - `tidy.rs` (with `tidy/line.rs`), `now.rs`, `acts.rs`, `phone.rs` (with `phone/apps.rs`)
   and `shape.rs`: each its own section
-  here. `lib.rs` keeps how the person is at the sidebar, on screen and under the pointer, for Tidy's line,
-  and whether it is drawn, for the ages of what waits.
+  here. `lib.rs` keeps how the person is at the sidebar, on screen and under the pointer, for Tidy's line.
 
 When another account is seated, or this one on another network, the sidebar begins again from nothing:
 `begin_again` names what stays, so what one reader read, asked or was refused never reaches the next. An
@@ -954,8 +929,8 @@ app's dock.
   other. Shapes stand in their place while
   they are on their way, as a computer's do.
   Now stands above them, one row until it is pressed, then three, each as tall as a finger, under a head
-  that opens Now's own screen. What waits on the reader stands under Now, over the tabs, and scrolls with the
-  page however long it is.
+  that opens Now's own screen. The same count of requests stands under Now, over the tabs. A tap opens
+  the requests in Now.
 - Workspace is the same tree. A tap opens a line for a look, which puts nothing on Desk.
 - In large letters a line's words take the next line rather than end in "…", each place's buttons stand
   under its name, and the apps of Resources go one across, so a program's name is always whole.

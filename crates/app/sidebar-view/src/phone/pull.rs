@@ -71,7 +71,7 @@ impl Sidebar {
         };
     }
 
-    /// The rows over Desk's own and Desk's, by the ids they are drawn under, and the field a name is
+    /// Desk's rows, by the ids they are drawn under, and the field a name is
     /// written in.
     fn stands_as(&self) -> Vec<String> {
         let lines = self.desk.rows.lines(&self.phone_rows());
@@ -79,7 +79,7 @@ impl Sidebar {
             let named = self.named_by(line).map(|_| NAMING.to_owned());
             named.into_iter().chain([line.id()])
         });
-        self.waits_drawn().into_iter().chain(lines).collect()
+        lines.collect()
     }
 
     pub(crate) fn rows_ride(&self) -> bool {

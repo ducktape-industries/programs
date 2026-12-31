@@ -6,7 +6,6 @@ use view::prelude::*;
 use working_view::Waits;
 
 use crate::detail::Detailed;
-use crate::front::Front;
 use crate::offers::Offers;
 use crate::read::Transcript;
 use crate::roll::Roll;
@@ -50,10 +49,6 @@ impl Agents {
 
     pub(crate) fn work(&self) -> Ref<'_, work::State> {
         read_of(self.work_shown())
-    }
-
-    pub(crate) fn front(&self) -> Ref<'_, Front> {
-        read_of(&self.front)
     }
 
     pub(crate) fn day(&self) -> Ref<'_, day::State> {

@@ -1,4 +1,4 @@
-//! Agents, the network's agents by what they work on: everyone's work on the front page.
+//! Agents, with each agent's day and work first on its page.
 use harness_view::{Agents, Look};
 use view::prelude::*;
 

@@ -12,8 +12,8 @@ use newest_view::testing::{
 };
 use subscriptions::Subscriptions;
 use view::methods::{
-    BlobSection, ChainHeads, Head, HostSession, HostShowing, HostTitle, LinkPlace, NamedQuery,
-    Session, StoreGet,
+    BlobSection, ChainHeads, Head, HostRoute, HostSession, HostShowing, HostTitle, LinkPlace,
+    NamedQuery, Session, StoreGet,
 };
 use view::motion::Timing;
 use view::prelude::Query as Asked;
@@ -21,6 +21,8 @@ use view::testing::{TestAppContext, drawn_px};
 use view::wire::{Enter, Node};
 
 use super::*;
+
+mod waits;
 
 const HAL: u64 = 77;
 const MERGED: &str = "@ducktape-industries/forge/programs/change/9";
@@ -63,6 +65,9 @@ impl Net {
 
     fn serve(&self, cx: &TestAppContext) {
         serve(cx, &self.kept);
+        cx.host().handle::<Asked<notifications_trait::Asked>>(|_| {
+            Ok(notifications_trait::Reply::Asks(Vec::new()))
+        });
         let net = self.clone();
         cx.host()
             .handle::<Asked<agents_trait::Asked>>(move |asked| {
@@ -143,13 +148,99 @@ fn the_readers() -> Session {
     }
 }
 
-fn shown(mut cx: TestAppContext) -> TestAppContext {
+fn shown(cx: TestAppContext) -> TestAppContext {
+    let mut cx = folded(cx);
+    cx.simulate_click("now-history");
+    cx.run_until_parked();
+    cx
+}
+
+fn folded(mut cx: TestAppContext) -> TestAppContext {
     let session = cx.host().stream::<HostSession>();
     cx.open::<Now>();
     cx.simulate_resize(862., 800.);
     session.send(the_readers());
     cx.run_until_parked();
     cx
+}
+
+#[test]
+fn now_lends_the_middle_to_whoever_keeps_tasks_and_folds_recent_activity_below() {
+    for (width, touch) in [(970., false), (330., false), (390., true)] {
+        let cx = TestAppContext::new();
+        ada_at_three_things().serve(&cx);
+        cx.host().fills(tasks_trait::NAME, Some("acme/chores"));
+        let mut cx = folded(cx);
+        cx.simulate_touch(touch);
+        cx.simulate_resize(width, 792.);
+        cx.run_until_parked();
+        let Node::Embed {
+            link,
+            body,
+            fits,
+            shares_layer,
+            flows,
+            ..
+        } = cx.node("now-tasks")
+        else {
+            panic!("the tasks root owns its lines")
+        };
+        assert_eq!(link, "duck://testnet-0a1b2c3d/@acme/chores");
+        assert!(*body && *fits && *shares_layer && !*flows);
+        assert_eq!(rows(&cx), [vec![ADA], vec![]]);
+        let keys: Vec<_> = cx
+            .node("now-lines")
+            .children()
+            .iter()
+            .filter_map(|row| row.key())
+            .collect();
+        let at = |id: &str| keys.iter().position(|key| *key == id).unwrap();
+        assert!(at(&format!("now-{ADA}")) < at("now-panel"));
+        assert!(at("now-panel") < at("now-history"));
+        cx.simulate_click("now-history");
+        cx.run_until_parked();
+        assert_eq!(at_rest(&cx), [READER, BEN, CLO]);
+        cx.simulate_click("now-history");
+        cx.run_until_parked();
+        assert!(at_rest(&cx).is_empty());
+    }
+}
+
+#[test]
+fn no_tasks_program_leaves_work_and_history_and_no_history_failure_hides_tasks() {
+    for program in [None, Some("acme/chores")] {
+        let cx = TestAppContext::new();
+        ada_at_three_things().serve(&cx);
+        cx.host().fills(tasks_trait::NAME, program);
+        cx.host()
+            .refuse::<Asked<subscriptions_trait::Asked>>("busy", "not at the moment");
+        let cx = shown(cx);
+        assert_eq!(cx.find("now-tasks").is_some(), program.is_some());
+        assert!(cx.find("now-retry").is_some());
+        assert_eq!(rows(&cx)[0], [ADA]);
+    }
+}
+
+#[test]
+fn agents_finishing_and_starting_do_not_move_the_tasks_under_a_hand() {
+    let cx = TestAppContext::new();
+    let net = ada_at_three_things();
+    net.serve(&cx);
+    cx.host().fills(tasks_trait::NAME, Some("acme/chores"));
+    let mut cx = folded(cx);
+    cx.simulate_hover("now-panel", true);
+    cx.simulate_mouse_down("now-panel", MouseDownEvent::default());
+    cx.simulate_hover("now-panel", false);
+    for ended in [10, 11, 12] {
+        net.ends(ended);
+    }
+    net.begins(work(91, HAL, "A new room"));
+    work_moves(&mut cx);
+    assert_eq!(rows(&cx)[0], [ADA]);
+    assert!(cx.find("now-hand-11").is_some());
+    cx.simulate_press_cancel("now-panel");
+    cx.run_until_parked();
+    assert_eq!(rows(&cx)[0], [HAL]);
 }
 
 fn on_a_phone(net: &Net) -> TestAppContext {
@@ -929,12 +1020,12 @@ fn the_screen_first_stands_as_everyone_on_it_is_known() {
     names_wait(&cx, None);
     let mut cx = shown(cx);
     assert!(cx.find("now-reading").is_some(), "{:?}", cx.texts());
-    assert!(cx.has_text("Reading what everyone does"));
-    assert!(cx.find("now-lines").is_none());
+    assert!(cx.is_reading("Reading what everyone does"));
+    assert_eq!(rows(&cx), [Vec::<u64>::new(), Vec::new()]);
     net.serve(&cx);
     cx.host().answer_held::<Asked<Identity>>();
     cx.run_until_parked();
-    assert!(!cx.has_text("Reading what everyone does"));
+    assert!(!cx.is_reading("Reading what everyone does"));
     assert!(cx.has_text("Everyone is asleep"), "{:?}", cx.texts());
     assert_eq!(at_rest(&cx), [READER, CLO]);
 }
@@ -1285,6 +1376,7 @@ fn now_opened_again_holds_what_it_left_in_its_first_picture_before_anything_answ
     cx.host().never::<Asked<agents_trait::Asked>>();
     cx.host().never::<Asked<Identity>>();
     cx.host().never::<Asked<programs_role::Contract>>();
+    cx.host().never::<Asked<notifications_trait::Asked>>();
     cx.host().never::<Asked<subscriptions_trait::Asked>>();
     cx.host().never::<NamedQuery>();
     cx.host().never::<BlobManifest>();

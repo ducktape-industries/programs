@@ -435,16 +435,11 @@ const fn over_desk(name: &'static str, state: &'static str, width: u32, touch: b
     }
 }
 
-const WAITING: [Screen; 9] = [
+const WAITING: [Screen; 4] = [
     over_desk("phone", "phone", 390, true),
     over_desk("phone-narrow", "phone", 320, true),
-    over_desk("phone-folded", "phone-folded", 390, true),
-    over_desk("phone-opened", "phone-opened", 390, true),
     over_desk("column", "column", 300, false),
     over_desk("column-narrow", "column", 220, false),
-    over_desk("column-folded", "column-folded", 300, false),
-    over_desk("column-opened", "column-opened", 300, false),
-    over_desk("column-answered", "column-answered", 300, false),
 ];
 
 #[test]

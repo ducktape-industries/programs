@@ -240,7 +240,7 @@ impl Sidebar {
         div().flex().flex_col().child(lines).child(rule(theme))
     }
 
-    fn now_alone(&self) -> Option<String> {
+    pub(crate) fn now_alone(&self) -> Option<String> {
         let program = self.news.program()?;
         let has_a_screen = (self.slot.rail.rows.iter()).any(|row| row.program == program);
         let alone = self.app_link(program)?;

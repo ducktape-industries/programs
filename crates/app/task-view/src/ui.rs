@@ -42,14 +42,14 @@ pub(crate) fn count(read: usize, goes_on: bool) -> String {
     }
 }
 
-fn section_words(view: &List, word: Word) -> (String, Beside) {
+fn section_words(word: Word, count: Option<u64>, beside: Beside) -> (String, Beside) {
     let section = Section::Of(word);
     let words = section.said();
     if CLOSED.contains(&word) {
-        let beside = view.count_of(word).map_or(Beside::Nothing, Beside::Count);
+        let beside = count.map_or(Beside::Nothing, Beside::Count);
         return (words.to_owned(), beside);
     }
-    match view.count_in(word) {
+    match count {
         Some(0) => {
             let nothing = section.says_nothing().trim_end_matches('.').to_owned();
             (nothing, Beside::Nothing)
@@ -57,9 +57,9 @@ fn section_words(view: &List, word: Word) -> (String, Beside) {
         Some(count) => {
             let count = design::grouped(count);
             let said = say!(count_words, count, words);
-            (said, view.beside_the_count(word))
+            (said, beside)
         }
-        None => (design::capital(words), view.beside_the_count(word)),
+        None => (design::capital(words), beside),
     }
 }
 
@@ -72,7 +72,7 @@ fn head(
     cx: &mut Context<List>,
 ) -> Memo {
     let id = Section::Of(word).named();
-    let (said, beside) = section_words(view, word);
+    let (said, beside) = section_words(word, view.count_in(word), view.beside_the_count(word));
     let (items, look) = (painting.items.clone(), painting.look);
     let open = view.is_open(word);
     let lit = view.laid.is_lit(place);
@@ -123,6 +123,18 @@ fn head(
             .when(CLOSED.first() == Some(&word), |head| head.pt(space::LG))
             .child(line)
     })
+}
+
+fn live_head(view: &List, under_way: Option<u64>, at_work: usize, look: &Look) -> Stateful<Div> {
+    let (said, beside) = section_words(Word::Active, under_way, Beside::AtWork(at_work));
+    let more = view.says_beside(&beside, look);
+    heading("section-active-head", 2)
+        .flex_none()
+        .px(rem(look.sizes.side))
+        .min_h(if look.sizes.touch { rem(49.) } else { rem(37.) })
+        .flex()
+        .items_center()
+        .child(head_words(said, more, false, look))
 }
 
 fn head_words(said: String, more: Option<String>, older: bool, look: &Look) -> Div {
@@ -223,9 +235,40 @@ fn list(view: &List, room: Rems, look: &Look, cx: &mut Context<List>) -> Statefu
     let paint =
         cx.processor(move |view: &mut List, at: usize, _, cx| line(view, at, &painting, cx));
     let paint = move |at: usize, window: &mut Window, app: &mut App| paint(at, window, app);
-    let lines = view::list("tasks-lines", view.laid.drawn.clone(), paint)
-        .flex_1()
-        .min_h(px(0.));
+    let lines = view::list("tasks-lines", view.laid.drawn.clone(), paint).min_h_0();
+    if view.is_summary() {
+        let lines = lines
+            .with_sizing_behavior(ListSizingBehavior::Infer)
+            .w_full()
+            .flex_initial();
+        return walked
+            .build()
+            .flex_initial()
+            .min_h_0()
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(lines)
+            .on_hover(cx.listener(|view: &mut List, over: &bool, _, cx| {
+                view.attend(|live| live.over = *over, cx)
+            }))
+            .capture_any_mouse_down(cx.listener(|view: &mut List, _: &MouseDownEvent, _, cx| {
+                view.attend(|live| live.pressed = true, cx)
+            }))
+            .capture_any_mouse_up(cx.listener(|view: &mut List, _: &MouseUpEvent, _, cx| {
+                view.attend(|live| live.pressed = false, cx)
+            }))
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|view: &mut List, _: &MouseUpEvent, _, cx| {
+                    view.attend(|live| live.pressed = false, cx)
+                }),
+            )
+            .on_press_cancel(cx.listener(|view: &mut List, _: &(), _, cx| {
+                view.attend(|live| live.pressed = false, cx)
+            }));
+    }
+    let lines = lines.flex_1();
     walked
         .build()
         .flex_1()
@@ -244,6 +287,9 @@ fn line(view: &List, at: usize, painting: &Painting, cx: &mut Context<List>) -> 
         Line::Asks => yours(view, painting.room, look, cx).map(Stateful::into_any_element),
         Line::Head { word, place } => {
             Some(head(view, *word, *place, at == 0, painting, cx).into_any_element())
+        }
+        Line::LiveHead { under_way, at_work } => {
+            Some(live_head(view, *under_way, *at_work, look).into_any_element())
         }
         Line::DayHead => Some(day::head(view, look).into_any_element()),
         Line::Day => Some(day::columns(view, look, cx).into_any_element()),
@@ -304,6 +350,11 @@ fn refused(
 
 fn state(view: &List, section: Section, look: &Look, cx: &mut Context<List>) -> Option<AnyElement> {
     let named = section.named();
+    if view.is_summary() {
+        let refusal = view.live_refusal()?;
+        let retry = cx.listener(|view: &mut List, _: &ClickEvent, _, cx| view.read_anew(cx));
+        return Some(refused("tasks-live", refusal, look, retry).into_any_element());
+    }
     let (failed, is_being_read, holds_none) = match section {
         Section::Finished => (view.finished.failed(), view.finished.is_being_read(), false),
         Section::Of(_) | Section::Found => {
@@ -440,7 +491,11 @@ impl Render for List {
             theme: *cx.global::<Theme>(),
             ladder,
         };
-        listing(self, window, &look, cx)
+        if self.is_summary() {
+            let room = cards_room(self, window, &look, cx);
+            return list(self, room, &look, cx).into_any_element();
+        }
+        listing(self, window, &look, cx).into_any_element()
     }
 }
 
@@ -450,6 +505,15 @@ impl Render for Tasks {
         let ladder = &window.ladder();
         if !self.framing_heard {
             return div().id("tasks-unframed").w_full().into_any_element();
+        }
+        if self.is_summary() {
+            return div()
+                .w_full()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .child(self.list().clone())
+                .into_any_element();
         }
         if let Some(id) = self.shown().filter(|_| self.in_a_card) {
             return card::card(self, id, ladder, &theme, cx);

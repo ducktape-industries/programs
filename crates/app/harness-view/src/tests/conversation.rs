@@ -307,7 +307,6 @@ pub(super) fn listed(net: Net, phone: bool) -> (TestAppContext, Shared) {
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
         cx.run_until_parked();
-        presses(&mut cx, &["agents-tab-agents"]);
     }
     presses(&mut cx, &["agent-12"]);
     if cx.find("work-waiting-more").is_some() {

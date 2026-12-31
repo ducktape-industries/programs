@@ -8,18 +8,15 @@ use view::design::{Presses, Rows, Stand};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::front::Way;
 use crate::told::tell;
 use crate::ui::{REVOKED, docked, opened};
 use crate::usage::{Tab, Table};
 use crate::work::Shelf;
 use crate::{Agents, Screen};
 
-/// A list walked by the arrows, one Tab stop. Everyone's page is none: `Front` keeps which of its
-/// presses the person left it by.
+/// A list walked by the arrows, one Tab stop.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum List {
-    Everyones,
     Mine,
     Others,
     Revoked,
@@ -42,7 +39,6 @@ impl List {
     pub(crate) fn id(self) -> String {
         let of = |name: &str| format!("{name}-rows");
         match self {
-            List::Everyones => "front".to_owned(),
             List::Mine => of("agents-mine"),
             List::Others => of("agents-others"),
             List::Revoked => of(REVOKED),
@@ -99,7 +95,7 @@ enum Without {
     End,
 }
 
-type Goes = Result<Way, Without>;
+type Goes = Result<Vec<String>, Without>;
 
 /// Where the person stands in each list, the one they stood in last at the end.
 #[derive(Default)]
@@ -172,11 +168,7 @@ impl Agents {
             return Err(Without::Yet);
         }
         let drawn = self.walked().last().find(|list| self.draws(*list, cx));
-        match drawn.ok_or(Without::End)? {
-            List::Everyones if !self.shows_the_front() => Err(Without::Yet),
-            List::Everyones => self.front().way_back().ok_or(Without::Yet),
-            list => Ok(vec![list.id()]),
-        }
+        Ok(vec![drawn.ok_or(Without::End)?.id()])
     }
 
     fn way_to_the_form(&self) -> Goes {
@@ -219,7 +211,7 @@ impl Agents {
         let screen = self.active_screen();
         let (roll, stats) = (self.roll(), self.stats());
         let roster = roll.roster.ready().filter(|_| {
-            let is_home = matches!(screen, Screen::Stats | Screen::Work);
+            let is_home = matches!(screen, Screen::Stats);
             is_home || docked(self, cx)
         });
         let groups = roster.map(|roster| &roster.groups);
@@ -227,7 +219,6 @@ impl Agents {
         let is_an_agents = matches!(screen, Screen::Agent(_)) && self.agent_shown().is_some();
         let tab = is_an_agents.then(|| self.usage().tab);
         match list {
-            List::Everyones => screen == Screen::Work,
             List::Mine => roster.is_some_and(|roster| {
                 !roster.groups.mine.is_empty() || !roll.unlisted(roster).is_empty()
             }),
@@ -289,6 +280,6 @@ fn way_back(screen: Screen) -> Option<&'static str> {
         Screen::Usage(_) => Some("used-back"),
         Screen::Create => Some("create-back"),
         Screen::Team => Some("team-back"),
-        Screen::List | Screen::Stats | Screen::Work => None,
+        Screen::List | Screen::Stats => None,
     }
 }

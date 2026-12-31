@@ -39,6 +39,7 @@ impl Agents {
             return Some(Leads::ToBeKnown);
         }
         match self.led.as_ref()? {
+            Led::Now(_) => None,
             Led::Nowhere(why) => Some(Leads::Nowhere(why.clone())),
             Led::To(screen) => {
                 let is_a_conversation = matches!(screen, Screen::Thread(_) | Screen::Subject);

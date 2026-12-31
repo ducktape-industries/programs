@@ -1,11 +1,10 @@
-//! How Now reads on screen: a row for each agent at work, a rule, and a row for everyone else. One
-//! column holds them all, so an agent that begins or ends goes to its place among the others.
+//! Live agent rows, the tasks panel and a fold of the last activity of everyone else.
 mod asleep;
 mod faces;
 mod measures;
 mod stage;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use view::accounts::{Names, Principal};
@@ -14,7 +13,7 @@ use view::faces::{Known, Worn};
 use view::motion::Motion;
 use view::prelude::*;
 use view::{Bounds, Div, FontWeight, Memo, Paged, Pixels, Rems, Stateful, sensor};
-use working_view::AtWork;
+use working_view::{AtWork, Work};
 
 use crate::walk::{Walk, row_id, walks};
 use crate::{Line, Now};
@@ -45,6 +44,7 @@ struct AtRest {
 /// All a row at work draws but what its agent is at and the hand on it, which the row asks for.
 #[derive(PartialEq)]
 struct Works {
+    still: bool,
     agent: u64,
     came: Came,
     is_narrow: bool,
@@ -83,6 +83,120 @@ impl Came {
     }
 }
 
+#[derive(Default)]
+pub(super) struct Attention {
+    over: bool,
+    pressed: bool,
+    still: Option<Still>,
+}
+
+struct Still {
+    who: Option<Vec<(u64, usize)>>,
+    works: BTreeMap<u64, Vec<(Work, stage::Tool)>>,
+}
+
+impl Attention {
+    pub(super) fn holds(&self) -> bool {
+        self.still.is_some()
+    }
+}
+
+impl Now {
+    pub(super) fn let_go(&mut self, cx: &mut Context<Self>) {
+        self.attention = Attention::default();
+        self.settle_waits(cx);
+        if self.at_work.is_some() {
+            self.work_moved(cx);
+        }
+        cx.notify();
+    }
+
+    fn attend(&mut self, change: impl FnOnce(&mut Attention), cx: &mut Context<Self>) {
+        change(&mut self.attention);
+        let held = self.attention.over | self.attention.pressed;
+        if held == self.attention.holds() {
+            return;
+        }
+        if !held {
+            self.let_go(cx);
+            return;
+        }
+        self.seek_wait = false;
+        let work = self.work().get();
+        if !work.is_read() {
+            return;
+        }
+        let who = work.who();
+        let works = who
+            .iter()
+            .flatten()
+            .map(|(agent, _)| (*agent, stage::at_hand(&work, *agent)))
+            .collect();
+        drop(work);
+        self.attention.still = Some(Still { who, works });
+        cx.notify();
+    }
+
+    fn tasks_link(&self) -> Option<String> {
+        let (chain, _) = self.reader.as_ref()?;
+        self.tasks.mint(chain, &[])
+    }
+
+    pub(super) fn settle_panel(&mut self, cx: &mut Context<Self>) {
+        if self.attention.holds() && !self.waits.is_present() && self.tasks_link().is_none() {
+            self.let_go(cx);
+        }
+    }
+
+    fn panel(&self, look: &Look, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let asks = self.requests(&look.ladder, &look.theme, cx);
+        let tasks = self.tasks_link().map(|link| {
+            let panel = view::embed("now-tasks", link)
+                .body()
+                .fits()
+                .shares_layer()
+                .w_full()
+                .flex_none();
+            view::fitted(panel, |size, style| style.max_h(size.height))
+        });
+        if asks.is_none() && tasks.is_none() {
+            return None;
+        }
+        let divide = (asks.is_some() && tasks.is_some()).then(|| rule("now-tasks-rule", look));
+        let place =
+            div()
+                .id("now-panel")
+                .role(Role::Group)
+                .aria_label(say!(now))
+                .w_full()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .children(asks)
+                .children(divide)
+                .children(tasks)
+                .on_hover(cx.listener(|view: &mut Now, over: &bool, _, cx| {
+                    view.attend(|a| a.over = *over, cx)
+                }))
+                .capture_any_mouse_down(cx.listener(|view: &mut Now, _: &MouseDownEvent, _, cx| {
+                    view.attend(|a| a.pressed = true, cx)
+                }))
+                .capture_any_mouse_up(cx.listener(|view: &mut Now, _: &MouseUpEvent, _, cx| {
+                    view.attend(|a| a.pressed = false, cx)
+                }))
+                .on_mouse_up_out(
+                    MouseButton::Left,
+                    cx.listener(|view: &mut Now, _: &MouseUpEvent, _, cx| {
+                        view.attend(|a| a.pressed = false, cx)
+                    }),
+                )
+                .on_press_cancel(cx.listener(|view: &mut Now, _: &(), _, cx| {
+                    view.attend(|a| a.pressed = false, cx)
+                }));
+        Some(place)
+    }
+}
+
 impl Render for Now {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
@@ -97,7 +211,10 @@ impl Render for Now {
             }
         }
         let sleepers = cx.measure(move |size| measures.sleepers(size.width, rem));
-        let busy = self.work().tells(AtWork::who);
+        let busy = match &self.attention.still {
+            Some(still) => still.who.clone(),
+            None => self.work().tells(AtWork::who),
+        };
         let counts = busy.iter().flatten().map(|(_, count)| *count);
         let most = counts.max().unwrap_or(0);
         let cards_room = cx.measure(move |size| measures.cards_room(size.width, rem, most));
@@ -108,6 +225,9 @@ impl Render for Now {
             cards_room,
         };
         let body = self.body(busy, sleepers, &look, cx);
+        let nowhere = self
+            .visits
+            .led_nowhere(|view| &mut view.visits, &ladder, &theme, cx);
         let screen = div()
             .size_full()
             .bg(theme.background)
@@ -115,9 +235,9 @@ impl Render for Now {
         match ladder.touch {
             true => {
                 let page = design::page("now-page", say!(now), Nav::Child, &ladder, &theme);
-                screen.child(page.child(body))
+                screen.child(page.over_content(nowhere).child(body))
             }
-            false => screen.flex().flex_col().child(body),
+            false => screen.flex().flex_col().children(nowhere).child(body),
         }
     }
 }
@@ -134,45 +254,35 @@ impl Now {
         let Some(lines) = &self.lines else {
             return to_come(look);
         };
-        if let Some(refusal) = lines.failed() {
-            let again = cx.listener(|view, _: &ClickEvent, _, cx| view.read_on(cx));
-            let why = design::sentence(refusal);
-            return design::refused("now", why, ladder, theme, again).into_any_element();
-        }
-        if lines.is_loading() | !self.work().tells(AtWork::is_read) {
-            return to_come(look);
-        }
         let is_told = busy.is_some();
         let busy: Vec<u64> = busy.iter().flatten().map(|(agent, _)| *agent).collect();
-        let who = (busy.iter().copied()).chain(lines.rows().iter().map(|line| line.did.who));
-        let first_waits = !self.has_said_who && self.reads_who(who);
-        if first_waits {
-            return to_come(look);
-        }
-        self.has_said_who = true;
-        if lines.rows().is_empty() & busy.is_empty() {
-            return design::empty_scene(
-                "now-quiet",
-                scene_view::by_a_fire(),
-                say!(all_quiet),
-                say!(what_people_and_agents_do),
-                ladder,
-                theme,
-            )
-            .into_any_element();
-        }
+        let who = busy
+            .iter()
+            .copied()
+            .chain(lines.rows().iter().map(|line| line.did.who));
+        let known = self.has_said_who || !self.reads_who(who);
+        let ready = self.work().tells(AtWork::is_read) & known;
+        self.has_said_who = ready & !lines.is_loading();
+        let waiting = (!ready || (busy.is_empty() && lines.is_loading())).then(|| {
+            design::reading("now-reading", say!(reading_what_everyone_does), theme).p(space::BLOCK)
+        });
+        let busy = if ready { busy } else { Vec::new() };
         let mut drawn: BTreeSet<u64> = busy.iter().copied().collect();
         let mut rest: Vec<&Line> = (lines.rows().iter())
             .filter(|line| drawn.insert(line.did.who))
             .collect();
-        let asleep: Vec<&Line> = match is_told & busy.is_empty() {
+        let asleep: Vec<&Line> = match ready & is_told & busy.is_empty() {
             true => {
                 let agents = rest.iter().filter(|line| self.is_an_agent(line.did.who));
                 agents.take(sleepers).copied().collect()
             }
             false => Vec::new(),
         };
-        rest.retain(|line| asleep.iter().all(|asleep| asleep.did.n != line.did.n));
+        if self.history_open & ready {
+            rest.retain(|line| asleep.iter().all(|asleep| asleep.did.n != line.did.n));
+        } else {
+            rest.clear();
+        }
 
         let newest = lines.rows().first().map(|line| line.did.n);
         let before = newest.and_then(|newest| self.newest.row((), newest, cx));
@@ -183,7 +293,7 @@ impl Now {
             .chain(at_rest.map(|account| (account, false)));
         let turned = self.turned.of(turned, cx);
         let rows = at_work.chain(rest.iter().map(|line| line.did.who));
-        let unseen = self.came.turns(rows, cx);
+        let unseen = (self.came).turns(rows.filter(|_| !lines.is_loading()), cx);
         let came = |account: u64, may_be_new: bool| Came {
             is_new: may_be_new & unseen.contains_key(&account),
             turned_before_the_reader: turned.get(&account).map(|moved: &Moved<bool>| moved.times),
@@ -192,8 +302,32 @@ impl Now {
         let at_work: Vec<_> = (busy.iter())
             .map(|agent| self.at_work(*agent, came(*agent, true), look, cx))
             .collect();
-        let is_split = !at_work.is_empty() | !asleep.is_empty();
-        let rule = (is_split & !rest.is_empty()).then(|| rule(look));
+        if self.seek_wait && waiting.is_none() {
+            self.seek_wait = !self.waits.reveal_first();
+        }
+        let panel = self.panel(look, cx);
+        let fold = self.history_fold(look, cx);
+        let tail = if !self.history_open {
+            None
+        } else if let Some(refusal) = lines.failed() {
+            let again = cx.listener(|view, _: &ClickEvent, _, cx| view.read_on(cx));
+            let why = design::sentence(refusal);
+            Some(design::refused("now", why, ladder, theme, again).into_any_element())
+        } else if ready && !lines.is_loading() && lines.rows().is_empty() {
+            Some(
+                design::empty_scene(
+                    "now-quiet",
+                    scene_view::by_a_fire(),
+                    say!(all_quiet),
+                    say!(what_people_and_agents_do),
+                    ladder,
+                    theme,
+                )
+                .into_any_element(),
+            )
+        } else {
+            rest_of(lines, ladder, theme, cx)
+        };
         let everyone_asleep =
             (!asleep.is_empty()).then(|| self.everyone_asleep(&asleep, &turned, look, cx));
         self.walk = Walk::of(rest.iter().map(|line| line.did.who), self.stood);
@@ -210,11 +344,14 @@ impl Now {
             .flex()
             .flex_col()
             .mr(-design::bar_room(ladder.touch))
+            .children(waiting)
             .children(everyone_asleep)
             .children(at_work)
-            .children(rule)
+            .children(panel)
+            .child(rule("now-rule", look))
+            .child(fold)
             .children(at_rest)
-            .children(rest_of(lines, ladder, theme, cx));
+            .children(tail);
         div()
             .id("now-scrolls")
             .flex_1()
@@ -226,6 +363,36 @@ impl Now {
             .overflow_y_scroll()
             .child(lines)
             .into_any_element()
+    }
+
+    fn history_fold(&self, look: &Look, cx: &mut Context<Self>) -> Stateful<Div> {
+        let ladder = &look.ladder;
+        let row = div()
+            .id("now-history")
+            .flex_none()
+            .flex()
+            .items_center()
+            .min_h(if ladder.touch {
+                design::rem(49.)
+            } else {
+                design::rem(37.)
+            })
+            .px(design::rem(look.measures.side))
+            .text_type(ladder.body)
+            .child(say!(recent_activity))
+            .child(div().flex_1())
+            .child(design::fold_mark(self.history_open, ladder.icon_row));
+        design::pressed_row(row, ladder)
+            .role(Role::Button)
+            .aria_label(say!(recent_activity))
+            .aria_expanded(self.history_open)
+            .focusable()
+            .on_click(cx.listener(|view: &mut Now, _: &ClickEvent, _, cx| {
+                view.history_open = !view.history_open;
+                // What unfolding brings is on screen for the first time, so it stands still.
+                view.came = Default::default();
+                cx.notify();
+            }))
     }
 
     /// One of `accounts` is still being read, and each that is not read yet is asked for.
@@ -256,6 +423,7 @@ impl Now {
             called: came.turned_before_the_reader.is_some(),
         };
         let shown = Rc::new(Works {
+            still: self.attention.holds(),
             agent,
             came,
             is_narrow: look.measures.is_narrow,
@@ -388,9 +556,9 @@ fn opens(
     })
 }
 
-fn rule(look: &Look) -> Stateful<Div> {
+fn rule(id: &'static str, look: &Look) -> Stateful<Div> {
     div()
-        .id("now-rule")
+        .id(id)
         .flex_none()
         .h(px(1.))
         .mx(design::rem(look.measures.side))

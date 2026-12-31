@@ -34,10 +34,6 @@ fn opened(net: Net, touch: bool, dress: fn(&mut Agents)) -> (TestAppContext, Sha
     cx.simulate_touch(touch);
     cx.simulate_resize(width, height);
     cx.run_until_parked();
-    if touch {
-        cx.simulate_click("agents-tab-agents");
-        cx.run_until_parked();
-    }
     cx.simulate_click("agent-12");
     cx.run_until_parked();
     (cx, net)

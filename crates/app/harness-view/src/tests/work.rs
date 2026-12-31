@@ -1,5 +1,5 @@
-//! The three looks: the work page's shelves and one piece of work, an agent's asks and answers, the
-//! log as it was, and what one look kept opened by another.
+//! Work links and individual shelves across the three looks, the faces of the roster and what one
+//! look keeps for another to open.
 use super::*;
 
 type Dress = fn(&mut Agents);
@@ -157,109 +157,79 @@ pub(super) fn in_order(cx: &TestAppContext, texts: &[&str]) {
     }
 }
 
-fn holds_each_shelf(cx: &TestAppContext) {
-    in_order(
-        cx,
-        &[
-            "1 thing waits on you",
-            "Move the ledger to the new store",
-            "Atlas waits on you",
-            "Answer",
-            "1 being worked on now",
-            "Scout",
-            "Finding why payments is slow",
-            "1 finished",
-            "in the last 24 hours",
-            "Send invoices on the first of the month",
-            "Scout · Invoices go out on the first.",
-            "1 waiting on something else",
-        ],
-    );
-    assert!(!cx.has_text("Keep receipts for seven years"));
-}
-
-#[test]
-fn everyones_work_opens_first_what_needs_the_reader_above_and_what_waits_folded() {
-    let mut cx = dressed(working(), by_work);
-    holds_each_shelf(&cx);
-    assert!(
-        cx.find("work-waiting-more").is_none(),
-        "folded, it has no first rows"
-    );
-    cx.simulate_click("work-waiting");
-    cx.run_until_parked();
-    in_order(
-        &cx,
-        &[
-            "Keep receipts for seven years",
-            "Atlas · Waiting on payments #12 · Refund once",
-        ],
-    );
-}
-
-#[test]
-fn a_phone_opens_with_the_same_work() {
-    let mut cx = dressed(working(), by_work);
-    cx.simulate_touch(true);
-    cx.simulate_resize(390., 844.);
-    cx.run_until_parked();
-    holds_each_shelf(&cx);
-}
-
-#[test]
-fn a_day_in_which_no_agent_moved_says_so() {
-    let mut net = Net::default();
-    net.usage.clear();
-    for thread in &mut net.threads {
-        thread.asking = Asking::Idle;
-        thread.last_time = 1;
+fn now_link(cx: &TestAppContext) -> Option<&str> {
+    match cx.find("agents-now")? {
+        view::wire::Node::Embed { link, .. } => Some(link),
+        _ => panic!("Now must open in place, with no second gesture"),
     }
-    let cx = dressed(net, by_work);
-    assert!(cx.has_text("Nothing in the last day"), "{:?}", cx.texts());
 }
 
 #[test]
-fn a_model_call_more_in_a_known_hour_draws_nothing_on_everyones_work() {
-    let (mut cx, net) = seated_wearing(working(), EDDY, by_work);
-    cx.simulate_touch(true);
-    cx.simulate_resize(390., 844.);
-    cx.run_until_parked();
-    holds_each_shelf(&cx);
-    let changes = cx.host().stand::<harness::Harness>();
-    let renders = cx.renders();
-    for _ in 0..3 {
-        net.borrow_mut().usage.push(spent_in(SCOUT, 7));
-        changes.moved();
+fn the_old_work_link_opens_now_on_this_network_but_a_subject_stays_here() {
+    for (touch, width) in [(false, 1280.), (false, 390.), (true, 390.)] {
+        let mut cx = dressed(working(), by_work);
+        cx.simulate_touch(touch);
+        cx.simulate_resize(width, 844.);
         cx.run_until_parked();
+        assert!(cx.find("home-tab-work").is_none());
+        assert!(cx.find("agents-tab-work").is_none());
+        let route = cx.host().stream::<HostRoute>();
+        cx.host()
+            .fills(subscriptions_trait::NAME, Some("acme/news"));
+        route.send("work".into());
+        cx.run_until_parked();
+        let now = "duck://garage-0a1b2c3d/@acme/news/now";
+        assert_eq!(now_link(&cx), Some(now));
+        route.send("work/ducktape-industries/task task 42".into());
+        cx.run_until_parked();
+        assert!(
+            cx.find("conversation-progress").is_some(),
+            "{:?}",
+            cx.texts()
+        );
+        assert_eq!(now_link(&cx), None);
+        assert!(cx.host().visited(LinkPlace::Here).is_empty());
     }
-    assert_eq!(cx.renders(), renders, "{:?}", cx.memos_lowered_for());
 }
 
 #[test]
-fn what_stopped_until_someone_moves_it_stands_first_and_says_why() {
-    let mut net = working();
-    net.failing = vec![failing::failing(RECEIPTS, 1)];
-    let cx = dressed(net, by_work);
-    in_order(
-        &cx,
-        &[
-            "1 stopped",
-            "Keep receipts for seven years",
-            "Invalid_request_error: prompt is too long",
-            "Try again",
-            "1 thing waits on you",
-            "Move the ledger to the new store",
-        ],
-    );
-    assert!(
-        !cx.has_text("The whole error"),
-        "the words above are all of it"
-    );
+fn with_no_now_a_work_link_says_so_and_the_roster_still_works() {
+    let mut cx = dressed(working(), by_work);
+    cx.host().fills(subscriptions_trait::NAME, None);
+    cx.host().stream::<HostRoute>().send("work".into());
+    cx.run_until_parked();
+    assert!(cx.host().visited(LinkPlace::Here).is_empty());
+    assert!(cx.find("agents-notice").is_some(), "{:?}", cx.texts());
+    presses(&mut cx, &["agent-12"]);
+    assert!(cx.find("agent-record").is_some());
+}
+
+#[test]
+fn a_work_link_before_the_session_yields_to_a_newer_link() {
+    for replaced in [false, true] {
+        let (cx, _) = seated_in(TestAppContext::new(), working(), EDDY, |cx| {
+            cx.host()
+                .fills(subscriptions_trait::NAME, Some("acme/news"));
+            cx.open_dressed::<Agents>(by_work);
+            let route = cx.host().stream::<HostRoute>();
+            route.send("work".into());
+            cx.run_until_parked();
+            if replaced {
+                route.send("agents".into());
+                cx.run_until_parked();
+            }
+            assert!(cx.host().visited(LinkPlace::Here).is_empty());
+        });
+        let wanted = (!replaced).then_some("duck://garage-0a1b2c3d/@acme/news/now");
+        assert_eq!(now_link(&cx), wanted);
+        assert!(cx.host().visited(LinkPlace::Here).is_empty());
+    }
 }
 
 #[test]
 fn work_that_moves_is_drawn_with_its_new_answer_and_its_new_name() {
     let (mut cx, shared) = seated_wearing(working(), EDDY, by_work);
+    presses(&mut cx, &["agent-12"]);
     let node = cx.host().stand::<harness::Harness>();
     {
         let mut net = shared.borrow_mut();
@@ -270,7 +240,7 @@ fn work_that_moves_is_drawn_with_its_new_answer_and_its_new_name() {
     assert!(!cx.has_text("Remind whoever pays late"));
     node.moved();
     cx.run_until_parked();
-    for text in ["Remind whoever pays late", "Scout · Reminders go out too."] {
+    for text in ["Remind whoever pays late", "Reminders go out too."] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
 }
@@ -278,6 +248,7 @@ fn work_that_moves_is_drawn_with_its_new_answer_and_its_new_name() {
 #[test]
 fn a_block_that_moves_none_of_the_work_asks_nothing() {
     let (mut cx, _) = seated_wearing(working(), EDDY, by_work);
+    presses(&mut cx, &["agent-12"]);
     let node = cx.host().stand::<harness::Harness>();
     let before = cx.host().requests::<Query<harness::Harness>>().len();
     node.moved();
@@ -294,9 +265,14 @@ fn how_the_days_conversations_stand_is_asked_by_the_block() {
         .extend(more.clone().map(|id| thread(id, SCOUT, EDDY, "")));
     net.usage.extend(more.map(|id| spent_in(SCOUT, id)));
     let of_a_block = harness::PageRequest::default().limit();
-    let moved = net.usage.iter().map(|record| record.conversation);
+    let moved = net
+        .usage
+        .iter()
+        .filter(|record| record.agent == SCOUT)
+        .map(|record| record.conversation);
     let blocks: std::collections::BTreeSet<u64> = moved.map(|id| id / of_a_block).collect();
-    let cx = dressed(net, by_work);
+    let mut cx = dressed(net, by_work);
+    presses(&mut cx, &["agent-12"]);
     let asked = cx.host().requests::<Query<harness::Harness>>();
     let stand = asked
         .iter()
@@ -306,44 +282,11 @@ fn how_the_days_conversations_stand_is_asked_by_the_block() {
 }
 
 #[test]
-fn a_block_of_conversations_that_is_refused_holds_back_no_other() {
-    const FAR: u64 = 900;
-    let mut net = working();
-    net.threads.push(thread(FAR, SCOUT, EDDY, ""));
-    net.usage.push(spent_in(SCOUT, FAR));
-    let (mut cx, shared) = seated_wearing(net, EDDY, by_work);
-    let node = cx.host().stand::<harness::Harness>();
-    assert!(cx.find("work-waiting").is_some(), "{:?}", cx.texts());
-    {
-        let mut net = shared.borrow_mut();
-        net.refuses = Some(|query| match query {
-            harness::Query::StandingOf { conversations, .. } => conversations.contains(&FAR),
-            _ => false,
-        });
-        net.under_way.clear();
-    }
-    node.moved();
-    cx.run_until_parked();
-    assert!(cx.find("work-waiting").is_none(), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_day_that_was_refused_is_read_when_asked_again() {
-    let mut net = working();
-    net.refuses = Some(|query| matches!(query, harness::Query::UsageThreadHours { .. }));
-    let (mut cx, shared) = seated_wearing(net, EDDY, by_work);
-    assert!(cx.find("work-refused").is_some(), "{:?}", cx.texts());
-    shared.borrow_mut().refuses = None;
-    cx.simulate_click("work-retry");
-    cx.run_until_parked();
-    holds_each_shelf(&cx);
-}
-
-#[test]
 fn answers_that_were_refused_say_so_and_are_read_at_harness_next_block() {
     let mut net = working();
     net.refuses = Some(of_frames);
     let (mut cx, shared) = seated_wearing(net, EDDY, by_work);
+    presses(&mut cx, &["agent-12"]);
     let node = cx.host().stand::<harness::Harness>();
     assert!(
         cx.find("work-answers-refused").is_some(),
@@ -354,27 +297,7 @@ fn answers_that_were_refused_say_so_and_are_read_at_harness_next_block() {
     node.moved();
     cx.run_until_parked();
     assert!(cx.find("work-answers-refused").is_none());
-    holds_each_shelf(&cx);
-}
-
-#[test]
-fn an_answer_given_off_screen_is_read_when_its_row_is_drawn_again() {
-    let (mut cx, shared) = seated_wearing(working(), EDDY, by_work);
-    let node = cx.host().stand::<harness::Harness>();
-    cx.simulate_click("asks-told");
-    cx.run_until_parked();
-    invoices_asked_again(&mut shared.borrow_mut());
-    shared.borrow_mut().refuses = Some(of_frames);
-    node.moved();
-    cx.run_until_parked();
-    shared.borrow_mut().refuses = None;
-    cx.simulate_click("conversation-back");
-    cx.run_until_parked();
-    assert!(
-        cx.has_text("Scout · Reminders go out too."),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.find(conversation::ITS_ROW).is_some());
 }
 
 #[test]
@@ -386,7 +309,8 @@ fn an_ask_nobody_answered_does_not_wear_the_answer_before_it() {
         .iter_mut()
         .filter(|row| row.id == INVOICES)
         .for_each(|row| row.frames = 3);
-    let cx = dressed(net, by_work);
+    let mut cx = dressed(net, by_work);
+    presses(&mut cx, &["agent-12"]);
     assert!(cx.has_text("Send invoices on the first of the month"));
     let drawn = cx.texts();
     let wears = drawn.iter().any(|text| text.contains("Invoices go out"));
@@ -394,35 +318,17 @@ fn an_ask_nobody_answered_does_not_wear_the_answer_before_it() {
 }
 
 #[test]
-fn work_no_ask_is_read_of_is_drawn_by_where_it_is() {
-    let mut net = working();
-    net.frames.retain(|(id, frame)| *id != 7 || frame.seq > 1);
-    net.threads.push(thread(REMINDERS, ATLAS, EDDY, ""));
-    net.usage.push(spent_in(ATLAS, REMINDERS));
-    net.failing = vec![failing::failing(REMINDERS, 1)];
-    let cx = dressed(net, by_work);
-    in_order(
-        &cx,
-        &[
-            "1 stopped",
-            "Conversation 44",
-            "1 being worked on now",
-            "Finding why payments is slow",
-        ],
-    );
-}
-
-#[test]
 fn a_name_that_was_refused_is_read_again_and_its_work_stands_meanwhile() {
     let mut net = working();
-    net.refuses = Some(|query| matches!(query, harness::Query::Topic { thread: INVOICES }));
+    net.refuses = Some(|query| matches!(query, harness::Query::Thread { thread: INVOICES }));
     let (mut cx, shared) = seated_wearing(net, EDDY, by_work);
+    presses(&mut cx, &["agent-12"]);
     let node = cx.host().stand::<harness::Harness>();
-    in_order(&cx, &["1 finished", "Task 42"]);
+    assert!(cx.find(conversation::ITS_ROW).is_some());
     shared.borrow_mut().refuses = None;
     node.moved();
     cx.run_until_parked();
-    holds_each_shelf(&cx);
+    assert!(cx.find(conversation::ITS_ROW).is_some());
 }
 
 #[test]
@@ -432,61 +338,10 @@ fn a_wait_on_an_agent_harness_does_not_run_is_not_a_wait_on_a_person() {
         (task::PROGRAM, "41") => Some(PAGER),
         _ => None,
     };
-    let cx = dressed(net, by_work);
-    assert!(!cx.has_text("1 thing waits on you"), "{:?}", cx.texts());
-    assert!(
-        cx.has_text("2 waiting on something else"),
-        "{:?}",
-        cx.texts()
-    );
-}
-
-fn scout_came_to_the_ledger_last(net: &mut Net) {
-    const BESIDE: u64 = 45;
-    let mut beside = at_a_task(LEDGER, SCOUT);
-    beside.id = BESIDE;
-    net.threads.push(beside);
-    net.usage.push(spent_in(SCOUT, BESIDE));
-}
-
-#[test]
-fn a_row_names_the_agent_that_waits_and_not_the_newest_at_that_work() {
-    let mut net = working();
-    scout_came_to_the_ledger_last(&mut net);
-    net.under_way = vec![goes_on(1, LEDGER, ATLAS, 13)];
-    net.owed = |_, _| None;
     let mut cx = dressed(net, by_work);
-    cx.simulate_click("work-waiting");
-    cx.run_until_parked();
-    in_order(
-        &cx,
-        &["Move the ledger to the new store", "Atlas · Waiting on"],
-    );
-}
-
-#[test]
-fn a_row_names_the_agent_that_stopped_and_not_the_newest_at_that_work() {
-    let mut net = working();
-    scout_came_to_the_ledger_last(&mut net);
-    net.failing = vec![failing::failing(LEDGER, 1)];
-    let cx = dressed(net, by_work);
-    let row = cx.interactivity("opens");
-    let said = row.aria.description.as_deref().unwrap_or_default();
-    let stopped = "Atlas: Invalid_request_error: prompt is too long";
-    assert!(said.ends_with(stopped), "{said}");
-}
-
-#[test]
-fn work_no_agent_waits_in_is_named_by_the_newest_at_it() {
-    let mut net = working();
-    scout_came_to_the_ledger_last(&mut net);
-    net.under_way.clear();
-    net.owed = |_, _| None;
-    let cx = dressed(net, by_work);
-    in_order(
-        &cx,
-        &["Move the ledger to the new store", "Scout · At rest"],
-    );
+    presses(&mut cx, &["agent-24"]);
+    assert!(cx.find("work-yours").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("work-waiting").is_some(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -498,14 +353,14 @@ fn a_task_at_neither_work_nor_a_wait_says_it_stopped() {
         ledger.then_some(::store::standings::Stage::UnderWay)
     };
     let mut cx = dressed(net, by_work);
-    cx.simulate_click("work-waiting");
-    cx.run_until_parked();
-    in_order(
+    presses(&mut cx, &["agent-24"]);
+    if cx.find("work-waiting-more").is_some() {
+        presses(&mut cx, &["work-waiting-more"]);
+    }
+    conversation::tells(
         &cx,
-        &[
-            "Move the ledger to the new store",
-            "Atlas · Stopped, and nothing says what it waits on",
-        ],
+        "work-ducktape-industries/task task 41",
+        &["Move the ledger to the new store", "Stopped"],
     );
 }
 
@@ -545,7 +400,9 @@ fn work_held_by_several_accounts_waits_on_a_person_when_one_of_them_is() {
 #[test]
 fn what_one_look_kept_another_opens() {
     let mut cx = dressed(working(), by_work);
-    cx.simulate_click("work-ducktape-industries/task task 42");
+    cx.host()
+        .stream::<HostRoute>()
+        .send("work/ducktape-industries/task task 42".into());
     cx.run_until_parked();
     let kept = cx.snapshot().unwrap();
     let looks: [(Dress, &str); 3] = [
@@ -676,6 +533,7 @@ fn only_the_first_few_of_a_long_list_doze_as_it_opens_and_the_rest_are_drawn_asl
 #[test]
 fn a_conversation_that_moves_is_drawn_with_its_new_answer_and_asks_nothing_more() {
     let (mut cx, shared) = seated_wearing(working(), EDDY, by_work);
+    presses(&mut cx, &["agent-12"]);
     let node = cx.host().stand::<harness::Harness>();
     let before = cx.host().requests::<Query<harness::Harness>>().len();
     invoices_asked_again(&mut shared.borrow_mut());
@@ -683,7 +541,7 @@ fn a_conversation_that_moves_is_drawn_with_its_new_answer_and_asks_nothing_more(
     cx.run_until_parked();
     let asked = cx.host().requests::<Query<harness::Harness>>();
     assert_eq!(asked[before..], [], "what it follows is told to it");
-    assert!(cx.has_text("Scout · Reminders go out too."));
+    assert!(cx.has_text("Reminders go out too."));
 }
 
 #[test]
@@ -707,9 +565,10 @@ fn whose_move_an_agents_wait_is_draws_its_row_and_not_the_view() {
 }
 
 #[test]
-fn a_task_that_moves_draws_its_work_and_not_the_view() {
-    const WAITS: &str = "1 thing waits on you";
+fn a_task_that_moves_draws_its_work_anew() {
+    const WAITS: &str = "Waiting on you";
     let (mut cx, shared) = seated_wearing(working(), EDDY, by_work);
+    presses(&mut cx, &["agent-24"]);
     let tasks = cx.host().stand::<task::Task>();
     cx.memo_checks(false);
     cx.drawn_until_parked();
@@ -719,7 +578,6 @@ fn a_task_that_moves_draws_its_work_and_not_the_view() {
         is_the_ledger.then_some(SCOUT)
     };
     tasks.moved();
-    let drawn = cx.drawn_until_parked();
+    cx.drawn_until_parked();
     assert!(!cx.has_text(WAITS), "{:?}", cx.texts());
-    assert!(!drawn.contains(TestAppContext::THE_VIEW), "{drawn:?}");
 }

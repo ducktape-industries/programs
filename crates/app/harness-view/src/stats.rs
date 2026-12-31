@@ -22,7 +22,7 @@ use crate::usage::{self, Tab};
 use crate::walked::{List, Walked};
 use crate::words::{failing_words, place_label};
 use crate::work::{About, MORE, Stands};
-use crate::{Agents, Look, Screen};
+use crate::{Agents, Screen};
 
 pub(crate) const ROUTE: &str = "stats";
 
@@ -67,8 +67,6 @@ pub(crate) struct Read {
     pub agents: BTreeMap<u64, (String, Wearer)>,
     /// What is stopped, once it is read.
     pub stopped: Option<Vec<Stopped>>,
-    /// It is a tab beside Work, which says why those stopped: this page only counts them.
-    pub beside_work: bool,
 }
 
 /// What a press on the page asks of the view.
@@ -76,7 +74,6 @@ pub(crate) struct Read {
 pub(crate) enum Wants {
     Usage(u64),
     Conversation(u64),
-    Work,
 }
 
 /// Whose tokens are unfolded: whoever used the most as the page is first read, until one is pressed.
@@ -175,7 +172,7 @@ impl State {
             List::Usage => used.is_some_and(|used| !used.rows.is_empty()),
             List::Failing => {
                 let stopped = self.read.stopped.as_ref().filter(|_| used.is_some());
-                !self.read.beside_work && stopped.is_some_and(|stopped| !stopped.is_empty())
+                stopped.is_some_and(|stopped| !stopped.is_empty())
             }
             List::Prices => {
                 let is_priced = self.unit() == Unit::Dollars;
@@ -619,7 +616,7 @@ pub(crate) async fn goes_on(host: &Host, thread: u64) -> Result<bool, Error> {
 
 impl Agents {
     fn shows_stats(&self) -> bool {
-        self.active_screen() == Screen::Stats
+        !self.shows_now() && self.active_screen() == Screen::Stats
     }
 
     /// The hours are read once the chain's time is known, and only while they show.
@@ -672,7 +669,6 @@ impl Agents {
                 chain: self.chain.clone(),
                 agents: agents.collect(),
                 stopped: self.stopped(),
-                beside_work: self.look == Look::Work,
             }
         };
         tell(&self.stats, cx, |stats, cx| stats.told(read, cx));
@@ -682,7 +678,6 @@ impl Agents {
         match *wants {
             Wants::Usage(agent) => self.stats_open(agent, cx),
             Wants::Conversation(thread) => self.enter(Screen::Thread(thread), cx),
-            Wants::Work => self.go(Screen::Work, cx),
         }
     }
 

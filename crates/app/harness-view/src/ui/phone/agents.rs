@@ -14,7 +14,7 @@ use crate::roll::Roll;
 use crate::ui::list::{agent_words, heard};
 use crate::ui::{REVOKED, agents_to_come, fold, folded_head, listed_face, opened};
 use crate::walked::List;
-use crate::{Agents, Look, Screen};
+use crate::{Agents, Screen};
 
 const PAGE: &str = "agents-page";
 const LISTED: &str = "agents-listed";
@@ -59,32 +59,12 @@ pub(super) fn stats(
     super::first(names, "agents-stats-list", body, view, cx, theme, ladder)
 }
 
-pub(super) fn work(
-    view: &Agents,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let body = vec![
-        tabs(view, cx, theme, ladder).into_any_element(),
-        crate::ui::work::page(cx, theme, ladder).into_any_element(),
-    ];
-    let names = ("agents-work-page", say!(agents));
-    super::first(names, "agents-work-list", body, view, cx, theme, ladder)
-}
-
 type HomeTab = (Screen, Words, &'static str);
 
-const WORK: HomeTab = (Screen::Work, crate::sentences::work, "work");
 const AGENTS: HomeTab = (Screen::List, crate::sentences::agents, "agents");
 const STATS: HomeTab = (Screen::Stats, crate::sentences::stats, "stats");
 
-fn home_tabs(look: Look) -> &'static [HomeTab] {
-    match look {
-        Look::Work => &[WORK, AGENTS, STATS],
-        Look::Log | Look::Activity => &[AGENTS, STATS],
-    }
-}
+const TABS: &[HomeTab] = &[AGENTS, STATS];
 
 fn tabs(
     view: &Agents,
@@ -92,7 +72,7 @@ fn tabs(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
-    let shown = home_tabs(view.look);
+    let shown = TABS;
     let at = shown
         .iter()
         .position(|(screen, ..)| *screen == view.screen)

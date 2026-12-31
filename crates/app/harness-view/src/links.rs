@@ -29,12 +29,8 @@ pub(crate) fn usage_target(route: &str) -> Option<(u64, Tab, Option<Span>)> {
     parts.next().is_none().then_some((agent, tab, span))
 }
 
-pub(crate) fn work_target(route: &str) -> Option<Option<&str>> {
-    let rest = route.strip_prefix(crate::work::ROUTE)?;
-    match rest.is_empty() {
-        true => Some(None),
-        false => rest.strip_prefix('/').map(Some),
-    }
+pub(crate) fn work_target(route: &str) -> Option<&str> {
+    route.strip_prefix(crate::work::ROUTE)?.strip_prefix('/')
 }
 
 /// The item a route belongs to: an agent's tab and range are the agent, a conversation its own.

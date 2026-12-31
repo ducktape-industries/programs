@@ -99,10 +99,6 @@
     "An agent thinks with a model account, and this network has none ready yet. Add one in Models, then set up the team here.",
     "에이전트에 필요한 모델 계정이 아직 준비되지 않았습니다. ‘모델’에서 계정을 추가한 뒤 팀을 만드세요."
   ],
-  "agent_waits_on_you": [
-    "{agent} waits on you",
-    "{agent, particle, 이/가} 내 답을 기다립니다"
-  ],
   "agents": [
     "Agents",
     "에이전트"
@@ -194,14 +190,6 @@
   "asking_again_by_itself": [
     "Asking again by itself",
     "자동으로 다시 요청하는 중"
-  ],
-  "asking_again_by_itself_in_text": [
-    "asking again by itself",
-    "자동으로 다시 요청하는 중"
-  ],
-  "asking_again_by_itself_reason": [
-    "Asking again by itself: {reason}",
-    "자동으로 다시 요청하는 중: {reason}"
   ],
   "asking_its_model_again": [
     "Asking its model again",
@@ -342,10 +330,6 @@
   "call_broke_off": [
     "Call interrupted: {about}",
     "호출 중단: {about}"
-  ],
-  "called_stopped": [
-    "{called} stopped",
-    "{called} 멈춤"
   ],
   "calls": [
     "Calls",
@@ -595,10 +579,6 @@
     "Count",
     "개수"
   ],
-  "count_being_worked_on_now": [
-    "{count} being worked on now",
-    "지금 하는 일 {count}개"
-  ],
   "count_finished": [
     "{count, number} finished",
     "{count, number}개 완료"
@@ -643,21 +623,9 @@
     "{count, number} stopped on an error",
     "{count, number}개 오류로 멈춤"
   ],
-  "count_things_at_once": [
-    "{count} things at once",
-    "한 번에 {count}개"
-  ],
   "count_tool_calls_asked": [
     "{tools, plural, one {# tool call} other {# tool calls}} asked",
     "도구 호출 {tools}번 요청"
-  ],
-  "count_waiting_on_others": [
-    "{count} waiting on others",
-    "상대방 응답 대기 {count}건"
-  ],
-  "count_waiting_on_something_else": [
-    "{count} waiting on something else",
-    "기타 대기 {count}건"
   ],
   "count_without_token_count": [
     "{count, number} without a token count",
@@ -859,10 +827,6 @@
     "Failures and retries",
     "실패와 재시도"
   ],
-  "fewer": [
-    "Fewer",
-    "덜 보기"
-  ],
   "file_keeps_no_front_matter": [
     "The file keeps no front matter to write the prompt under: {why}.",
     "파일에 프롬프트를 쓸 머리말이 없습니다: {why}."
@@ -930,10 +894,6 @@
   "from_from_to_to": [
     "from {from} to {to}",
     "{from}부터 {to}까지"
-  ],
-  "from_last_24_hours": [
-    "from the last 24 hours",
-    "지난 24시간"
   ],
   "from_to_to_steps": [
     "{from} to {to}, {steps}",
@@ -1031,21 +991,9 @@
     "in {called} · {asking, lower} since {last_time}",
     "{called} · {last_time}부터 {asking}"
   ],
-  "in_conversation_conversation": [
-    "in conversation {conversation}",
-    "대화 {conversation}"
-  ],
   "in_direct_message": [
     "in a direct message",
     "DM에서"
-  ],
-  "in_label": [
-    "in {label}",
-    "{label}"
-  ],
-  "in_last_24_hours": [
-    "in the last 24 hours",
-    "지난 24시간"
   ],
   "in_last_range": [
     "in the last {range}",
@@ -1199,10 +1147,6 @@
     "Learning the model’s context window",
     "모델의 컨텍스트 크기를 확인하는 중"
   ],
-  "left_more": [
-    "{left} more",
-    "{left}개 더"
-  ],
   "light_messages": [
     "light messages",
     "가벼운 메시지"
@@ -1266,10 +1210,6 @@
   "manager_actions": [
     "manager actions",
     "관리자 동작"
-  ],
-  "many_things_oldest_for_oldest": [
-    "{many} things, the oldest for {oldest}",
-    "{many}개 · 최장 대기 {oldest}"
   ],
   "marked_without_words": [
     "Marked answered without a reply",
@@ -1486,10 +1426,6 @@
   "n1_call": [
     "1 call",
     "호출 1번"
-  ],
-  "n1_thing_for_oldest": [
-    "1 thing, for {oldest}",
-    "1개 · 대기 {oldest}"
   ],
   "n24_hours": [
     "24 hours",
@@ -1871,10 +1807,6 @@
     "on {day}",
     "{day}"
   ],
-  "on_label": [
-    "on {label}",
-    "{label}"
-  ],
   "one_confirmation_makes_its_account": [
     "one confirmation makes its account and its file",
     "한 번만 확인하면 계정과 파일이 함께 생성됩니다"
@@ -1922,10 +1854,6 @@
   "open_models": [
     "Open Models",
     "‘모델’ 열기"
-  ],
-  "open_models_called": [
-    "Open Models: {called}",
-    "‘모델’ 열기: {called}"
   ],
   "open_resource": [
     "Open {resource}",
@@ -2475,14 +2403,6 @@
     "Show more",
     "더 보기"
   ],
-  "show_more_finished": [
-    "Show more finished",
-    "끝난 대화 더 보기"
-  ],
-  "show_more_waiting": [
-    "Show more waiting",
-    "기다리는 대화 더 보기"
-  ],
   "show_too_more": [
     "Show {too} more",
     "{too}개 더 보기"
@@ -2611,10 +2531,6 @@
     "Stopped",
     "멈춤"
   ],
-  "stopped_and_nothing_says_what": [
-    "Stopped, and nothing says what it waits on",
-    "중단됨 · 대기 사유를 알 수 없음"
-  ],
   "stopped_on_error": [
     "Stopped on an error",
     "오류로 멈춤"
@@ -2622,10 +2538,6 @@
   "stopped_on_error_in_text": [
     "stopped on an error",
     "오류로 멈춤"
-  ],
-  "stopped_reason": [
-    "Stopped: {reason}",
-    "멈춤: {reason}"
   ],
   "stopped_stopped": [
     "{stopped} stopped",
@@ -2947,10 +2859,6 @@
     "Try again",
     "다시 시도"
   ],
-  "try_again_called": [
-    "Try again: {called}",
-    "다시 시도: {called}"
-  ],
   "tue": [
     "Tue",
     "화"
@@ -3014,10 +2922,6 @@
   "waiting_held": [
     "Waiting {held}",
     "기다리는 중: {held}"
-  ],
-  "waiting_names": [
-    "Waiting {names}",
-    "기다리는 중: {names}"
   ],
   "waiting_on_model": [
     "Waiting on {model}",
@@ -3103,10 +3007,6 @@
     "What the agent says to itself as it works is under All.",
     "작업 중 에이전트가 자신에게 남긴 메시지는 ‘전체’에서 확인할 수 있습니다."
   ],
-  "what_agents_are_asked_and": [
-    "What agents are asked and what comes of it shows here.",
-    "에이전트가 받은 요청과 그 결과가 여기에 보입니다."
-  ],
   "what_agents_did_for_this": [
     "What agents did for this in the last day shows here.",
     "지난 24시간 동안 에이전트가 이 작업에서 수행한 내역이 표시됩니다."
@@ -3118,10 +3018,6 @@
   "what_failed_shows_here_once": [
     "What failed shows here once that is done. All has every step now.",
     "불러오기가 끝나면 실패한 단계가 표시됩니다. 지금은 ‘전체’에서 모든 단계를 볼 수 있습니다."
-  ],
-  "what_finished_in_last_24": [
-    "What finished in the last 24 hours",
-    "지난 24시간 동안 끝난 일"
   ],
   "what_is_shown": [
     "What is shown",
@@ -3219,14 +3115,6 @@
     "The whole error",
     "전체 오류"
   ],
-  "whole_error_called": [
-    "The whole error: {called}",
-    "전체 오류: {called}"
-  ],
-  "whole_error_called_in_text": [
-    "the whole error: {called}",
-    "전체 오류: {called}"
-  ],
   "whole_failures_failed": [
     "{whole, number} · {failures, number} failed",
     "{whole, number} · {failures, number}번 실패"
@@ -3243,17 +3131,9 @@
     "with the agents",
     "에이전트에게 있음"
   ],
-  "words_many_at_once": [
-    "{words}, {many} at once",
-    "{words}, 한 번에 {many}개"
-  ],
   "work": [
     "Work",
     "일"
-  ],
-  "work_says_why": [
-    "Work says why",
-    "‘일’에서 이유를 확인하세요"
   ],
   "work_taken_back": [
     "Work taken back",

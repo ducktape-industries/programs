@@ -659,12 +659,6 @@ pub(crate) fn unserved(view: &Agents, agent: u64) -> Option<Unserved> {
     roll.roster.ready()?.card(agent)?.unserved()
 }
 
-pub(crate) fn unserved_in(view: &Agents, agent: u64, conversation: u64) -> Option<Unserved> {
-    let roll = view.roll();
-    let card = roll.roster.ready()?.card(agent)?;
-    card.unserved_in(conversation)
-}
-
 fn at_work_words(row: &ThreadRow, does: &Doing) -> String {
     match row.asking {
         Asking::Idle => design::capital(&does.act()),

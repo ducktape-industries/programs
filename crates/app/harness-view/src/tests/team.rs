@@ -187,14 +187,14 @@ fn a_phone_sets_up_the_team_from_the_same_buttons() {
 }
 
 #[test]
-fn a_phone_that_opens_with_the_work_offers_the_team_first_while_nobody_works() {
+fn the_work_look_also_offers_the_team_on_a_phone() {
     let by_work = |agents: &mut Agents| agents.wear(Look::Work);
     let (mut cx, _) = seated_wearing(without_agents(), EDDY, by_work);
     takes(&cx);
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
-    assert!(cx.find("work-empty").is_none());
+    assert!(cx.find("agents-tab-work").is_none());
     for press in ["agents-empty-team", "team-set-up"] {
         cx.simulate_click(press);
         cx.run_until_parked();

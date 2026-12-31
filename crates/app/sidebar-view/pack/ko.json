@@ -55,10 +55,6 @@
     "All",
     "전체"
   ],
-  "answer_it": [
-    "Answer “{it}”",
-    "“{it}”라고 답하기"
-  ],
   "app": [
     "App",
     "앱"
@@ -99,10 +95,6 @@
     "Clear",
     "비우기"
   ],
-  "clear_unanswered": [
-    "Clear",
-    "목록에서 빼기"
-  ],
   "close": [
     "Close",
     "닫기"
@@ -114,10 +106,6 @@
   "copy_link": [
     "Copy link",
     "링크 복사"
-  ],
-  "decline": [
-    "Decline",
-    "거절"
   ],
   "delete": [
     "Delete",
@@ -355,10 +343,6 @@
     "Nothing on Desk yet",
     "데스크가 아직 비어 있습니다"
   ],
-  "nothing_waits_on_you_now": [
-    "Nothing waits on you now",
-    "답할 요청이 없습니다"
-  ],
   "now": [
     "Now",
     "활동 현황"
@@ -470,10 +454,6 @@
   "settings": [
     "Settings",
     "설정"
-  ],
-  "show_what_changed": [
-    "Show what changed",
-    "바뀐 내용 보기"
   ],
   "sidebar": [
     "Sidebar",
@@ -672,8 +652,8 @@
     "이전 요청"
   ],
   "while_something_waits_for_your": [
-    "While something waits for your answer, a line between Now and Desk says how much. Press it to see what is asked and to answer.",
-    "답할 요청이 있으면 ‘활동 현황’과 ‘데스크’ 사이에 건수가 표시됩니다. 누르면 요청 내용을 확인하고 답할 수 있습니다."
+    "While something waits for your answer, a line between Now and Desk says how much. Press it to see the requests and answer them in Now.",
+    "답할 요청이 있으면 ‘활동 현황’과 ‘데스크’ 사이에 건수가 표시됩니다. 누르면 ‘활동 현황’에서 요청을 확인하고 답할 수 있습니다."
   ],
   "who_tidies": [
     "Who tidies?",
@@ -686,10 +666,6 @@
   "workspace": [
     "Workspace",
     "작업 공간"
-  ],
-  "you_answered_it": [
-    "You answered “{it}”",
-    "“{it}”라고 답했습니다"
   ],
   "you_cant_delete_name_yet": [
     "You can’t delete {name} yet",

@@ -7,7 +7,6 @@ pub(crate) mod conversation;
 mod create;
 mod day;
 mod external;
-mod front;
 mod hiding;
 mod list;
 pub(crate) mod model_pick;
@@ -37,7 +36,7 @@ use crate::usage::Tab;
 use crate::words::{
     file_link, models_link, runs_here, thinking_short, thinking_words, unserved_words,
 };
-use crate::{Agents, Look, Screen, State};
+use crate::{Agents, Screen, State};
 
 const LIST: f32 = 288.;
 const BESIDE_THE_LIST: Pixels = px(8.);
@@ -136,7 +135,7 @@ fn split(list: AnyElement, side: UntilRead, docked: bool, theme: &Theme) -> AnyE
 }
 
 fn is_home(screen: Screen) -> bool {
-    matches!(screen, Screen::Stats | Screen::Work)
+    screen == Screen::Stats
 }
 
 fn has_panes(view: &Agents, cx: &App) -> bool {
@@ -209,42 +208,14 @@ fn side(
 
 fn screen(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let active = view.active_screen();
-    let is_tabbed = is_home(active) && view.look == Look::Work;
-    if is_tabbed {
-        return tabbed(view, cx, theme, ladder);
-    }
     match active {
         Screen::List | Screen::Stats => stats::page(view),
-        Screen::Work => work::page(cx, theme, ladder),
         Screen::Subject | Screen::Thread(_) => conversation::page(cx, theme, ladder),
         Screen::Usage(_) => conversation::used::page(cx, theme, ladder).into_any_element(),
         Screen::Create => create::render(view, cx, theme, ladder),
         Screen::Team => team::render(view, cx, theme, ladder),
         Screen::Agent(agent) | Screen::Part(agent, _) => agent::render(agent, cx, theme, ladder),
     }
-}
-
-fn tabbed(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let look = (*theme, *ladder);
-    let tab = match view.active_screen() {
-        Screen::Work => "work",
-        _ => "stats",
-    };
-    let shown = div().id("home-tab");
-    let shown = cx.until_read(shown, tab, view.is_tab_read(), move |view, _, cx| {
-        let (theme, ladder) = &look;
-        div().child(match view.active_screen() {
-            Screen::Work => work::page(cx, theme, ladder),
-            _ => stats::page(view),
-        })
-    });
-    div()
-        .flex()
-        .flex_col()
-        .gap(space::BLOCK)
-        .child(work::tabs(view, cx, theme, ladder))
-        .child(shown)
-        .into_any_element()
 }
 
 pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -> AnyElement {

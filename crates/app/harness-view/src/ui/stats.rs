@@ -5,9 +5,8 @@ use view::design::{Hand, Ladder, Presses, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Stateful, relative};
 use working_view::day::{Column, Day, day};
-use working_view::lists::{Look, is_wide};
+use working_view::lists::{Look, Sizes, is_wide};
 
-use super::front::{BESIDE_THE_WORDS, look};
 use super::tokens::{
     against, against_the_days_before, against_the_usual, amount, clock_of, day_name, dollars,
     short, when, worded,
@@ -17,12 +16,25 @@ use crate::stats::{State, Stopped, Wants};
 use crate::tokens::{HOUR, Range, Span, Unit, Used, Usual, days, of_day, sums, whole};
 use crate::walked::List;
 
+const BESIDE_THE_WORDS: f64 = 16.;
 const APART_FROM: f32 = 780.;
 const LEFT_OF_IT: f32 = 0.58;
 const HOURS_A_DAY: usize = 24;
 const DAYS_ACROSS: f64 = 44.;
 const CLOCKS: [usize; 4] = [0, 6, 12, 18];
 const DIMMED: f32 = 0.35;
+
+fn look(wide: bool, ladder: Ladder, theme: Theme) -> Look {
+    let mut sizes = Sizes::of(&ladder, wide);
+    if !ladder.touch {
+        sizes.side = BESIDE_THE_WORDS;
+    }
+    Look {
+        sizes,
+        ladder,
+        theme,
+    }
+}
 
 pub(crate) fn page(view: &Agents) -> AnyElement {
     let page = view.stats_page().map(IntoElement::into_any_element);
@@ -437,14 +449,6 @@ impl State {
         let count = say!(stopped_stopped, stopped = stopped.len());
         let count = worded(sizes.title, theme.danger, count).font_weight(FontWeight::SEMIBOLD);
         let opens = || design::chevron(ladder, theme).flex_none();
-        if self.read.beside_work {
-            let why = design::beside(worded(sizes.now, theme.muted, say!(work_says_why)));
-            let line = row("stats-stopped".to_owned())
-                .role(Role::Button)
-                .focusable()
-                .on_click(wants(Wants::Work));
-            return div().child(line.child(count).child(why).child(opens()));
-        }
         let row_id = |stopped: &Stopped| format!("stats-failing-{}", stopped.conversation);
         let presses = stopped.iter().map(|stopped| {
             let opens = wants(Wants::Conversation(stopped.conversation));
@@ -598,7 +602,7 @@ impl Render for State {
         let ladder = window.ladder();
         let theme = *cx.global::<Theme>();
         let (look, _) = look_across(ladder, theme, cx);
-        let is_headed = !ladder.touch && !self.read.beside_work;
+        let is_headed = !ladder.touch;
         let heading = is_headed.then(|| {
             let heading = design::heading("stats-title", say!(stats), 1, &theme);
             div().px(rem(look.sizes.side)).child(heading)

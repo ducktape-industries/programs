@@ -425,11 +425,6 @@ impl Card {
         Unserved::by(self.serving.as_ref()?, self.setup.standing)
     }
 
-    /// Why nobody would answer one of its conversations of `serving_in` if it were asked on.
-    pub(crate) fn unserved_in(&self, conversation: u64) -> Option<Unserved> {
-        Unserved::by(self.serving_in.get(&conversation)?, self.setup.standing)
-    }
-
     /// Whether somebody takes the turns of a conversation it is at work in, though nobody a new one's.
     pub(crate) fn goes_on(&self) -> bool {
         let mut at_work = self.at_work.iter().map(|one| one.now.conversation);

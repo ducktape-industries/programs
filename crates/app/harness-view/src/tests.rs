@@ -16,7 +16,6 @@ mod external;
 mod faces;
 mod failing;
 mod frame_capture;
-mod front;
 mod heard;
 mod held;
 mod hiding;
@@ -3383,13 +3382,17 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
     };
     let edit = open(Net::default(), false, &["agent-12", "agent-edit"]);
     let stopped = |phone: bool| {
-        let (mut cx, _) = seated_wearing(front::two_stopped(), EDDY, work::by_work);
+        let net = failing::at_rest(vec![failing::failing(7, 2)]);
+        let (mut cx, _) = seated_wearing(net, EDDY, work::by_work);
         let (width, height) = if phone { PHONE } else { DESK };
         cx.simulate_touch(phone);
         cx.simulate_resize(width as f32, height as f32);
         cx.run_until_parked();
-        cx.simulate_click("The whole error: Remind whoever pays late");
-        cx.run_until_parked();
+        if phone {
+            cx.simulate_turn("agents-tab-stats");
+        }
+        presses(&mut cx, &["stats-failing-7"]);
+        opens_its_usage(&mut cx);
         cx
     };
     let refused_on_a_phone = {

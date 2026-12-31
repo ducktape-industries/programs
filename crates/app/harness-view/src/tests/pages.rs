@@ -278,25 +278,6 @@ fn what_is_shown_of_a_record_stands_until_the_next_picked_is_read() {
 }
 
 #[test]
-fn work_opens_with_what_each_was_asked_and_never_with_its_number() {
-    let mut net = working();
-    net.topics.clear();
-    net.holds = Some(of_what_was_said);
-    let (mut cx, net) = seated_wearing(net, EDDY, by_work);
-    let is_numbered = |cx: &TestAppContext| {
-        let texts = cx.texts();
-        texts.iter().any(|text| text.contains("Conversation "))
-    };
-    assert!(!is_numbered(&cx), "{:?}", cx.texts());
-    presses(&mut cx, &["home-tab-stats"]);
-    presses(&mut cx, &["home-tab-work"]);
-    assert!(!is_numbered(&cx), "{:?}", cx.texts());
-    assert_eq!(pages_in(&cx, "home-tab").len(), 2);
-    answers_all(&mut cx, &net);
-    assert!(!is_numbered(&cx), "{:?}", cx.texts());
-}
-
-#[test]
 fn a_piece_of_work_is_blank_until_what_it_was_asked_is_read_and_not_called_by_its_room() {
     let mut net = working();
     net.topics.clear();
@@ -318,11 +299,12 @@ fn a_piece_of_work_is_blank_until_what_it_was_asked_is_read_and_not_called_by_it
 #[test]
 fn work_whose_name_was_refused_is_not_blanked_as_it_is_asked_for_again() {
     fn of_names(query: &harness::Query) -> bool {
-        matches!(query, harness::Query::Topic { .. })
+        matches!(query, harness::Query::Thread { .. })
     }
     let mut net = working();
     net.refuses = Some(of_names);
     let (mut cx, net) = seated_wearing(net, EDDY, by_work);
+    presses(&mut cx, &["agent-12"]);
     let changes = cx.host().stand::<harness::Harness>();
     let blanks = |cx: &TestAppContext| {
         let texts = cx.texts();
@@ -343,34 +325,13 @@ fn work_that_came_to_rest_with_no_answer_is_not_called_answered() {
     net.threads[0].frames = 1;
     net.threads[0].last_stop = Some(Stop::EndTurn);
     net.under_way.clear();
-    let (cx, _) = seated_wearing(net, EDDY, by_work);
-    let drawn = cx.texts();
-    let of_scout = drawn.iter().filter(|text| text.starts_with("Scout · "));
-    let of_scout: Vec<&String> = of_scout.collect();
+    let (mut cx, _) = seated_wearing(net, EDDY, by_work);
+    presses(&mut cx, &["agent-12"]);
+    let drawn = written(&cx, "work-~7");
     assert!(
-        !of_scout.contains(&&"Scout · Answered".to_owned()),
+        !drawn.iter().any(|line| line.contains("Answered")),
         "{drawn:?}"
     );
-}
-
-#[test]
-fn work_whose_answer_is_still_read_is_not_said_to_have_none() {
-    let mut net = working();
-    net.topics.clear();
-    net.under_way.clear();
-    net.owed = |_, _| None;
-    net.holds = Some(of_what_was_said);
-    let (mut cx, net) = seated_wearing(net, EDDY, by_work);
-    let is_at_rest = |cx: &TestAppContext| {
-        let texts = cx.texts();
-        texts.iter().any(|text| text.contains("At rest"))
-    };
-    assert!(!is_at_rest(&cx), "{:?}", cx.texts());
-    assert!(!cx.has_text("Scout · Answered"), "{:?}", cx.texts());
-    answers_all(&mut cx, &net);
-    let texts = cx.texts();
-    let is_told = texts.iter().any(|text| text.starts_with("Scout · "));
-    assert!(is_told, "{texts:?}");
 }
 
 fn asks_the_model(cx: &mut TestAppContext) {

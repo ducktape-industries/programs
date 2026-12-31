@@ -22,6 +22,7 @@ mod hands;
 mod laid;
 mod links;
 mod list;
+mod live;
 mod making;
 mod measures;
 mod notifier;
@@ -105,6 +106,8 @@ pub struct Tasks {
     /// would take all the height a card may have and give it back.
     #[serde(default)]
     pub(crate) framing_heard: bool,
+    #[serde(default)]
+    in_summary: bool,
     #[serde(skip)]
     pub(crate) rows_rev: u64,
     #[serde(skip)]
@@ -299,11 +302,14 @@ impl View for Tasks {
         cx.follow_framing(|view, framing, cx| match framing {
             Ok(framing) => {
                 view.in_a_card = view::Given::of(&framing.given).inline;
+                view.in_summary =
+                    framing.layout == view::methods::FrameLayout::Fit && !view.in_a_card;
                 view.framing_heard = true;
                 cx.notify();
             }
             Err(refused) => {
                 cx.log_refused("what the embed hands", &refused);
+                view.in_summary = false;
                 view.framing_heard = true;
                 cx.notify();
             }
@@ -340,7 +346,13 @@ impl View for Tasks {
         let list = self.list.get_or_insert_with(|| cx.new(|_| List::default()));
         list.update(cx, |list, cx| list.start(hands.clone(), cx));
         cx.subscribe(&*list, |view: &mut Tasks, _, picked: &Picked, cx| {
-            view.picked(picked.task, picked.title.clone(), cx);
+            if view.is_summary() {
+                if let Some(link) = view.link_of(picked.task) {
+                    cx.host().open_link_beside(&link);
+                }
+            } else {
+                view.picked(picked.task, picked.title.clone(), cx);
+            }
         })
         .detach();
         cx.subscribe(&*list, |view: &mut Tasks, _, _: &Began, cx| {
@@ -568,8 +580,13 @@ impl Tasks {
         }
     }
 
+    fn is_summary(&self) -> bool {
+        self.in_summary && self.shown().is_none()
+    }
+
     fn tell_the_list(&mut self, cx: &mut Context<Self>) {
         let around = Around {
+            in_summary: self.framing_heard.then(|| self.is_summary()),
             chain: self.chain.clone(),
             account: self.account,
             has_no_reader: self.has_no_reader(),

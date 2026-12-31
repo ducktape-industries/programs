@@ -78,7 +78,7 @@ fn by_its_name(work: &Work) -> Option<Moves> {
 
 /// The tool in a hand: its icon, and what it does.
 #[derive(Clone, PartialEq)]
-struct Tool {
+pub(super) struct Tool {
     icon: String,
     does: String,
 }
@@ -89,7 +89,7 @@ struct Hands {
     place: usize,
 }
 
-fn at_hand(at_work: &AtWork, agent: u64) -> Vec<(Work, Tool)> {
+pub(super) fn at_hand(at_work: &AtWork, agent: u64) -> Vec<(Work, Tool)> {
     let works = at_work.of(agent).map(|busy| &busy.works);
     let works = works.into_iter().flatten().map(|work| {
         let doing = at_work.doing(work.conversation);
@@ -114,7 +114,10 @@ impl Now {
         } = look;
         let agent = shown.agent;
         let row = self.row(agent, &shown.came, look);
-        let works = self.work().tells(move |work| at_hand(work, agent));
+        let works = match &self.attention.still {
+            Some(still) => still.works.get(&agent).cloned().unwrap_or_default(),
+            None => self.work().tells(move |work| at_hand(work, agent)),
+        };
         if works.is_empty() {
             return row;
         }

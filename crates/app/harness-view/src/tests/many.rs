@@ -41,7 +41,7 @@ fn asked_of_tasks(cx: &TestAppContext) -> Vec<Vec<String>> {
 }
 
 fn tells_what_finished(cx: &TestAppContext) -> bool {
-    cx.texts().iter().any(|text| text.ends_with(" finished"))
+    cx.find("work-finished").is_some()
 }
 
 #[test]
@@ -49,6 +49,7 @@ fn a_day_of_many_asks_how_each_thing_stands_once_all_of_it_is_read() {
     let mut net = of_many();
     net.holds = Some(is_from::<320>);
     let (mut cx, net) = seated_wearing(net, EDDY, by_work);
+    presses(&mut cx, &["agent-12"]);
     let later: [fn(&harness::Query) -> bool; 3] = [is_from::<340>, is_from::<360>, is_from::<380>];
     for held in later {
         net.borrow_mut().holds = Some(held);
@@ -63,7 +64,8 @@ fn a_day_of_many_asks_how_each_thing_stands_once_all_of_it_is_read() {
     cx.run_until_parked();
     let asked = asked_of_tasks(&cx);
     let sizes: Vec<usize> = asked.iter().map(Vec::len).collect();
-    assert_eq!(sizes, [20; 5]);
+    // The blocks' tasks by twenty, then the five rows the page draws, which its record asks about.
+    assert_eq!(sizes, [20, 20, 20, 20, 20, 5]);
     let tasks: BTreeSet<String> = asked.into_iter().flatten().collect();
     assert_eq!(tasks, (300..400).map(|task| task.to_string()).collect());
     assert!(tells_what_finished(&cx), "{:?}", cx.texts());
@@ -72,6 +74,7 @@ fn a_day_of_many_asks_how_each_thing_stands_once_all_of_it_is_read() {
 #[test]
 fn a_task_that_changes_hands_sends_the_twenty_asked_with_it() {
     let (mut cx, net) = seated_wearing(of_many(), EDDY, by_work);
+    presses(&mut cx, &["agent-12"]);
     let asked = asked_of_tasks(&cx).len();
     net.borrow_mut().owed =
         |program, number| ((program, number) == (::task::PROGRAM, "350")).then_some(EDDY);
@@ -80,6 +83,12 @@ fn a_task_that_changes_hands_sends_the_twenty_asked_with_it() {
     let sent: Vec<Vec<String>> = sent.into_iter().filter_map(tasks_of).collect();
     let sizes: Vec<usize> = sent.iter().map(Vec::len).collect();
     assert_eq!(sizes, [20], "{sent:?}");
-    assert_eq!(asked_of_tasks(&cx).len(), asked);
-    assert!(cx.has_text("1 thing waits on you"), "{:?}", cx.texts());
+    // The record asks anew about the rows the page draws, the task now waiting on the reader among
+    // them.
+    let anew = asked_of_tasks(&cx).split_off(asked);
+    let [rows] = &anew[..] else {
+        panic!("{anew:?}")
+    };
+    assert!(rows.len() < 20 && rows.contains(&"350".into()), "{rows:?}");
+    assert!(cx.find("work-yours").is_some(), "{:?}", cx.texts());
 }

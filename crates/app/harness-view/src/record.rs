@@ -1054,7 +1054,6 @@ impl Agents {
             (_, Screen::Agent(agent)) if self.has_record(agent) => {
                 self.follow_the_agent(agent, &mut follows)
             }
-            (Some(Page::Everyones), _) => follows.answered = self.work().finished(),
             (Some(Page::Agents(_)) | None, _) => {}
         }
         let works = self.those_at_work(&follows);

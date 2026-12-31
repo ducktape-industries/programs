@@ -19,6 +19,10 @@ pub(crate) enum Line {
         word: Word,
         place: usize,
     },
+    LiveHead {
+        under_way: Option<u64>,
+        at_work: usize,
+    },
     DayHead,
     Day,
     State(Section),
@@ -64,6 +68,7 @@ impl Line {
         match self {
             Line::Asks => Key::Asks,
             Line::Head { word, .. } => Key::Head(Section::Of(*word)),
+            Line::LiveHead { .. } => Key::Head(Section::Of(Word::Active)),
             Line::DayHead => Key::Head(Section::Finished),
             Line::Day => Key::Day,
             Line::State(section) => Key::State(*section),
@@ -137,13 +142,13 @@ impl Laid {
         };
     }
 
-    pub(crate) fn walk_to(&mut self, place: usize) {
+    pub(crate) fn walk_to(&mut self, place: usize, fitted: bool) {
         let is_a_step = place.abs_diff(self.stand.place) <= 1;
         self.stand_on(place, true);
         let Some(line) = self.walk.get(place).copied() else {
             return;
         };
-        if is_a_step {
+        if fitted || is_a_step {
             return self.drawn.scroll_to_reveal_item(line);
         }
         let is_first = place == 0;
@@ -212,8 +217,12 @@ impl Laying {
 
 impl List {
     pub(crate) fn lay(&mut self) {
+        if self.is_summary() && self.live.held() && self.laid.count() > 0 {
+            return;
+        }
         let mut laying = Laying::default();
         match (self.is_listing(), self.finding.as_ref()) {
+            _ if self.is_summary() => self.lay_live(&mut laying),
             (false, _) => {}
             (true, Some(finding)) if finding.found.is_some() => {
                 self.lay_the_found(&mut laying);
@@ -227,6 +236,23 @@ impl List {
         let finding = self.finding.as_ref();
         if let Some(found) = finding.and_then(|finding| finding.found.as_ref()) {
             laying.listing(Section::Found, found, found.pages.rows().iter());
+        }
+    }
+
+    fn lay_live(&self, laying: &mut Laying) {
+        let section = Section::Of(Word::Active);
+        if self.live_refusal().is_some() {
+            laying.lines.push(Line::State(section));
+            return;
+        }
+        if let Some(rows) = self.live.rows.ready().filter(|rows| !rows.is_empty()) {
+            laying.lines.push(Line::LiveHead {
+                under_way: self.count_in(Word::Active),
+                at_work: rows.len(),
+            });
+            for row in rows {
+                laying.task(section, row, row.updated);
+            }
         }
     }
 

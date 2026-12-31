@@ -14,7 +14,6 @@
     "agent_tidies": "{agent} tidies",
     "agent_was_not_asked_why": "{agent} was not asked: {why}",
     "all": "All",
-    "answer_it": "Answer “{it}”",
     "app": "App",
     "apps": "Apps",
     "asked_agent": "Asked {agent}",
@@ -68,7 +67,6 @@
     "nothing_here": "Nothing here",
     "nothing_matches_text": "Nothing matches “{text}”",
     "nothing_on_desk_yet": "Nothing on Desk yet",
-    "nothing_waits_on_you_now": "Nothing waits on you now",
     "now": "Now",
     "only_desk_items_appear_here": "Only Desk items appear here.",
     "open": "Open",
@@ -91,7 +89,6 @@
     "see_all": "See all",
     "see_chat": "See chat",
     "settings": "Settings",
-    "show_what_changed": "Show what changed",
     "sidebar_mode": "Sidebar mode",
     "some_of_it_could_not": "Some of it could not be searched.",
     "star": "Star",
@@ -132,7 +129,6 @@
     "what_you_open_in_app": "What you open in an app and what you are told of stays here.",
     "what_you_said_before": "What you said before",
     "why_you_wrote_words": "{why} You wrote: “{words}”.",
-    "you_answered_it": "You answered “{it}”",
     "your_desk_didnt_sync": "Your Desk didn't sync",
     "your_desk_is_on_your": "Your Desk is on your other devices",
     "your_desk_may_be_newer": "Your Desk may be newer on a copy of this device",
@@ -142,10 +138,8 @@
   "no_network_may_word": {
     "cancel": "Cancel",
     "cancelled_tasks": "{count, plural, one {Cancelled: # unfinished task.} other {Cancelled: # unfinished tasks.}}",
-    "clear_unanswered": "Clear",
     "close": "Close",
     "closed_channels": "{count, plural, one {Closed: # channel.} other {Closed: # channels.}} Nobody can write there, and agents hear nothing there. To open one again, ask an agent and approve the request it sends you.",
-    "decline": "Decline",
     "delete": "Delete",
     "delete_everything_in_it": "Delete everything in it",
     "delete_keep_its_rows": "Delete, keep its rows",
@@ -181,7 +175,7 @@
     "under_resources_program_with_list": "Under Resources, a program with a list of its own unfolds it when clicked; the arrow at the end of its row opens the program.",
     "under_them_is_workspace_networks": "Under them is Workspace, the network's folders and your direct rooms, or Resources, every program the network runs.",
     "what_it_is": "What you opened and what was pushed to you.",
-    "while_something_waits_for_your": "While something waits for your answer, a line between Now and Desk says how much. Press it to see what is asked and to answer.",
+    "while_something_waits_for_your": "While something waits for your answer, a line between Now and Desk says how much. Press it to see the requests and answer them in Now.",
     "workspace": "Workspace"
   }
 }

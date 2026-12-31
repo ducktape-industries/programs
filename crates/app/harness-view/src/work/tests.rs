@@ -74,7 +74,7 @@ impl Told {
 
     fn basis(&self, state: &State) -> Basis {
         Basis {
-            page: self.agent.map_or(Page::Everyones, Page::Agents),
+            page: self.agent.map_or(Page::Subject(None), Page::Agents),
             is_laid: true,
             from: 0,
             listed: (1..=3)
@@ -209,7 +209,7 @@ impl Chance {
 type Laid = Vec<(Shelf, Vec<(About, Work)>, bool)>;
 
 fn laid(state: &State, rows: usize) -> Laid {
-    let shelves = state.shelves.top(|_| rows, None).map(|top| {
+    let shelves = state.shelves.top(|_| rows).map(|top| {
         let works = top.works.into_iter();
         let works = works.map(|(about, work)| (about.clone(), work.clone()));
         (top.shelf, works.collect(), top.more)
@@ -232,12 +232,6 @@ fn laid_a_piece_at_a_time_the_shelves_stand_as_the_whole_day_laid_over_does() {
         assert_eq!(stands, laid(&whole, usize::MAX), "after move {step}");
         assert_eq!(laid(&state, 3), laid(&whole, 3), "after move {step}");
         assert_eq!(state.people(&told.names()), whole.people(&told.names()));
-        let finished = |state: &State| {
-            let hours = (NOW - DAY..=NOW).step_by(HOUR as usize);
-            let counts = hours.map(|began| state.shelves.finished_in(began, NOW - DAY));
-            counts.collect::<Vec<_>>()
-        };
-        assert_eq!(finished(&state), finished(&whole), "after move {step}");
         shelves.extend(stands.into_iter().map(|(shelf, _, _)| shelf));
     }
     assert_eq!(shelves.len(), 7, "every shelf held a piece at some time");

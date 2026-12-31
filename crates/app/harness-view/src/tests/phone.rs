@@ -70,7 +70,7 @@ fn an_empty_network_says_so_and_offers_create() {
     assert!(cx.find("create-name").is_some());
     cx.simulate_back();
     cx.run_until_parked();
-    assert!(cx.find("agents-work-page").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("agents-page").is_some(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -646,7 +646,7 @@ fn every_tab_of_a_look_is_its_root_and_each_page_past_it_a_place_of_its_own() {
     use view::methods::{HostNavigate, HostReturn, Navigation};
     let (mut cx, _) = phone_wearing(Net::default(), EDDY, work::by_work);
     let steps = |cx: &TestAppContext| cx.host().requests::<HostNavigate>();
-    assert!(cx.find("agents-work-page").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("agents-page").is_some(), "{:?}", cx.texts());
     assert_eq!(steps(&cx), [], "it opens on its root");
     for tab in ["agents-tab-stats", "agents-tab-agents"] {
         cx.simulate_turn(tab);
@@ -828,7 +828,6 @@ fn an_agent_still_read_stands_in_the_shape_of_the_day_it_opens_on() {
         within.fold(node.children().len(), usize::max)
     }
     let (mut cx, net) = phone_wearing(Net::default(), EDDY, work::by_work);
-    tap(&mut cx, &["agents-tab-agents"]);
     net.borrow_mut().holds = Some(|_| true);
     tap(&mut cx, &["agent-12"]);
     let shape = cx.node("agent-loading");

@@ -7,6 +7,10 @@
     "All quiet",
     "모두 조용합니다"
   ],
+  "answer_it": [
+    "Answer “{it}”",
+    "“{it}”라고 답하기"
+  ],
   "by_asked": [
     "{by} asked",
     "{by}의 요청"
@@ -14,6 +18,14 @@
   "by_asked_in_room": [
     "{by} asked in {room}",
     "{room}에서 {by}의 요청"
+  ],
+  "clear_unanswered": [
+    "Clear",
+    "목록에서 빼기"
+  ],
+  "decline": [
+    "Decline",
+    "거절"
   ],
   "everyone_is_asleep": [
     "Everyone is asleep",
@@ -31,9 +43,25 @@
     "Lay them out",
     "펼치기"
   ],
+  "many_things_wait_on_you": [
+    "{many} things wait on you",
+    "답할 요청 {many}건"
+  ],
+  "n1_thing_waits_on_you": [
+    "1 thing waits on you",
+    "답할 요청 1건"
+  ],
+  "nothing_waits_on_you_now": [
+    "Nothing waits on you now",
+    "답할 요청이 없습니다"
+  ],
   "now": [
     "Now",
     "활동 현황"
+  ],
+  "open": [
+    "Open",
+    "열기"
   ],
   "open_who": [
     "Open {who}",
@@ -43,9 +71,17 @@
     "Reading what everyone does",
     "활동 내역을 불러오는 중"
   ],
+  "recent_activity": [
+    "Recent activity",
+    "최근 활동"
+  ],
+  "show_what_changed": [
+    "Show what changed",
+    "바뀐 내용 보기"
+  ],
   "what_it_is": [
-    "Who on this network works at this moment, on what and with which tool, and the last thing every other person and agent did, where and how long ago.",
-    "현재 작업과 사용 중인 도구를 확인합니다. 활동 중이 아닌 사람과 에이전트는 마지막 활동의 시각, 장소, 내용을 볼 수 있습니다."
+    "See who is working, what needs your answer and which tasks are moving. Open recent activity to see what everyone else did last.",
+    "지금 일하는 에이전트와 내 답을 기다리는 항목, 진행 중인 작업을 봅니다. 최근 활동을 펼치면 다른 사람들이 마지막으로 한 일이 보입니다."
   ],
   "what_people_and_agents_do": [
     "What people and agents do here shows up as it happens.",
@@ -70,5 +106,9 @@
   "works_things_at_once": [
     "{works} things at once",
     "한 번에 {works}가지 일"
+  ],
+  "you_answered_it": [
+    "You answered “{it}”",
+    "“{it}”라고 답했습니다"
   ]
 }

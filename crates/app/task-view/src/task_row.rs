@@ -112,15 +112,17 @@ fn lead(shown: &Shown, hands: &[AtIt], look: &Look) -> Div {
             .rounded_full()
             .border_1()
             .border_color(theme.border_strong),
-        (Says::Now(_), Some(worn)) => div()
-            .relative()
-            .flex_none()
-            .child(design::still(
-                hands::wears(worn, shown.row.status, hands),
-                size,
-                theme,
-            ))
-            .child(hands::at_the_face(hands, theme)),
+        (Says::Now(_), Some(worn)) => {
+            let status = shown.row.status;
+            let face = design::still(hands::wears(worn, status, hands), size, theme);
+            let working = status == crate::Word::Active && !hands.is_empty();
+            let rim = working.then_some(design::Rim::Runs);
+            div()
+                .relative()
+                .flex_none()
+                .child(design::rimmed("task-face", face, size, rim, theme))
+                .child(hands::at_the_face(hands, theme))
+        }
     }
 }
 

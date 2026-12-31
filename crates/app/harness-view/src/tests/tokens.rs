@@ -422,12 +422,11 @@ fn a_bar_pressed_again_lets_its_day_go_though_the_hand_stays_on_it() {
 #[test]
 fn a_page_left_with_a_hand_on_an_hour_tells_the_whole_day_as_it_is_opened_again() {
     let (mut cx, _) = seated_wearing(a_day_of_two(), EDDY, by_work);
-    press(&mut cx, "home-tab-stats");
     cx.simulate_bounds("stats-hour-places", (0., 0.), (240., 26.));
     goes_over(&mut cx, "stats-hour", 205.);
     assert_eq!(listed(&cx), [ATLAS]);
-    press(&mut cx, "home-tab-work");
-    press(&mut cx, "home-tab-stats");
+    press(&mut cx, "agent-12");
+    press(&mut cx, "agent-back");
     cx.simulate_bounds("stats-hour-places", (0., 0.), (241., 26.));
     cx.run_until_parked();
     assert_eq!(listed(&cx), [SCOUT, ATLAS], "no hand is over it");

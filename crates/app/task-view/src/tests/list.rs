@@ -600,6 +600,151 @@ fn a_head_that_moves_nothing_the_list_shows_draws_nothing() {
     );
 }
 
+pub(super) fn summary(mut cx: TestAppContext, touch: bool, width: f32) -> TestAppContext {
+    use view::methods::{FrameLayout, Framing, FramingGiven};
+    let framing = cx.host().stream::<FramingGiven>();
+    cx.open::<Tasks>();
+    framing.send(Framing {
+        layout: FrameLayout::Fit,
+        ..Framing::default()
+    });
+    super::waits::seat(&mut cx, Some(super::waits::EDDY), touch);
+    cx.simulate_resize(width, 844.);
+    cx.run_until_parked();
+    cx
+}
+
+#[test]
+fn only_the_active_task_with_a_hand_has_the_moving_rim_in_tasks_and_now() {
+    fn turns(node: &Node) -> bool {
+        let motion = node.interactivity().and_then(|own| own.motion.as_ref());
+        let round = node.key() == Some("round") && motion.is_some_and(|m| m.repeat.is_some());
+        round || node.children().iter().any(turns)
+    }
+    for touch in [false, true] {
+        let width = if touch { 390. } else { 1600. };
+        let now = summary(hosted(false), touch, width);
+        assert!(turns(now.node("task-1111")));
+        let mut cx = hosted(false);
+        cx.open::<Tasks>();
+        in_session(&mut cx, touch);
+        turns_active(&mut cx);
+        assert!(turns(cx.node("task-1111")));
+        assert!(!turns(cx.node("task-1112")));
+        agents_are_at(&cx, Agents::default);
+        cx.host().stand::<agents_trait::Asked>().moved();
+        cx.run_until_parked();
+        assert!(!turns(cx.node("task-1111")));
+    }
+}
+
+#[test]
+fn a_fitted_root_reads_only_the_work_at_hand_and_a_press_opens_it_beside() {
+    for (touch, width) in [(false, 1600.), (false, 390.), (true, 390.)] {
+        let mut cx = summary(hosted(false), touch, width);
+        assert_eq!(listed_rows(&cx), ["Op cards"]);
+        assert_eq!(
+            reads_of(&cx, |query| matches!(
+                query,
+                Query::NewestInStatus { .. }
+                    | Query::FinishedBetween { .. }
+                    | Query::AwaitedBy { .. }
+            )),
+            0
+        );
+        assert!(cx.find("section-todo").is_none());
+        assert!(cx.find("section-done").is_none());
+        press(&mut cx, "task-1111");
+        assert_eq!(
+            cx.host().visited(LinkPlace::Beside),
+            [crate::task_link(CHAIN, 1111).unwrap()]
+        );
+        assert!(cx.find("task-1111").is_some());
+    }
+}
+
+#[test]
+fn folding_under_way_in_tasks_leaves_now_open_and_its_first_key_on_a_task() {
+    let cx = hosted(false);
+    cx.host()
+        .handle::<StoreList>(|prefix| Ok(vec![format!("{prefix}active")]));
+    let mut cx = summary(cx, false, 1600.);
+    assert!(cx.find("section-active-head").is_some());
+    assert!(cx.find("section-active").is_none());
+    assert_eq!(listed_rows(&cx), ["Op cards"]);
+    cx.simulate_focus("tasks-list");
+    super::unseen::keys(&mut cx, "tasks-list", &["home", "enter"]);
+    assert_eq!(
+        cx.host().visited(LinkPlace::Beside),
+        [crate::task_link(CHAIN, 1111).unwrap()]
+    );
+}
+
+#[test]
+fn a_failed_refresh_does_not_keep_saying_that_yesterdays_hands_are_at_work() {
+    let mut cx = summary(hosted(false), false, 1600.);
+    has(&cx, &["Op cards"]);
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| match query {
+            Query::Numbered { .. } => Err(Error::new("unavailable", "The node is away.")),
+            query => answer(query, false),
+        });
+    cx.host().stand::<::task::Task>().moved();
+    cx.run_until_parked();
+    lacks(&cx, &["Op cards"]);
+    has(&cx, &["The node is away."]);
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| answer(query, false));
+    press(&mut cx, "tasks-live-retry");
+    has(&cx, &["Op cards"]);
+}
+
+#[test]
+fn the_live_rows_move_by_update_except_under_the_reader_and_count_each_task_once() {
+    let cx = hosted(false);
+    agents_are_at(&cx, || Agents {
+        works: vec![
+            at_1111(),
+            works_at(42, 21, ::task::resource(1112)),
+            works_at(43, 56, ::task::resource(1112)),
+            works_at(44, 56, ::task::resource(1105)),
+        ],
+        ..Agents::default()
+    });
+    let newest = |cx: &TestAppContext, first: u32| {
+        cx.host()
+            .handle::<Asked<::task::Task>>(move |query| match query {
+                Query::Numbered { tasks, .. } => {
+                    let mut rows = listed();
+                    rows[0].status = Status::Active;
+                    for row in &mut rows {
+                        if row.id == first {
+                            row.updated = at(21, NOW);
+                        }
+                    }
+                    rows.retain(|row| tasks.contains(&row.id));
+                    Ok(Reply::Tasks(page(rows)))
+                }
+                Query::Counts => Ok(Reply::Counts(vec![(Status::Active, 35)])),
+                query => answer(query, false),
+            });
+    };
+    newest(&cx, 1111);
+    let mut cx = summary(cx, false, 1600.);
+    has(&cx, &["35 under way", "2 being worked on now"]);
+    assert_eq!(listed_rows(&cx), ["Op cards", "halo light proof"]);
+    cx.simulate_focus("tasks-list");
+    cx.simulate_hover("tasks-list", true);
+    cx.run_until_parked();
+    newest(&cx, 1112);
+    cx.host().stand::<::task::Task>().moved();
+    cx.run_until_parked();
+    assert_eq!(listed_rows(&cx), ["Op cards", "halo light proof"]);
+    cx.simulate_hover("tasks-list", false);
+    cx.run_until_parked();
+    assert_eq!(listed_rows(&cx), ["halo light proof", "Op cards"]);
+}
+
 #[test]
 fn a_row_says_stopped_in_place_of_now_only_where_nothing_will_wake_its_owner() {
     for touch in [false, true] {

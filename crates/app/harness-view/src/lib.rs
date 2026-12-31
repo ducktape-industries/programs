@@ -15,7 +15,6 @@ mod entries;
 mod external;
 mod forming;
 mod frames;
-mod front;
 mod groups;
 mod holds;
 mod hours;
@@ -112,8 +111,6 @@ pub struct Agents {
     #[serde(skip)]
     day: Told<day::State>,
     #[serde(skip)]
-    front: Told<front::Front>,
-    #[serde(skip)]
     waits: Told<Waits>,
     /// Whose move it is at the newest work each listed agent's calls started.
     #[serde(skip)]
@@ -165,6 +162,8 @@ pub struct Agents {
     /// Whether the host said who reads, if anyone.
     #[serde(skip)]
     is_seated: bool,
+    #[serde(skip)]
+    now_when_seated: bool,
     #[serde(skip)]
     chain: String,
     /// The program that keeps the network's files, for the links to them.
@@ -245,6 +244,7 @@ pub(crate) struct Arriving {
 
 pub(crate) enum Led {
     To(Screen),
+    Now(String),
     Nowhere(String),
 }
 
@@ -256,6 +256,7 @@ const PART_PLACE: &str = "part/";
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Screen {
     #[default]
+    #[serde(alias = "Work")]
     List,
     Create,
     Team,
@@ -264,7 +265,6 @@ pub(crate) enum Screen {
     Part(u64, Part),
     Usage(u64),
     Stats,
-    Work,
     Subject,
 }
 
@@ -316,14 +316,13 @@ impl Screen {
     }
 
     pub(crate) fn is_a_tab(self) -> bool {
-        matches!(self, Screen::List | Screen::Stats | Screen::Work)
+        matches!(self, Screen::List | Screen::Stats)
     }
 
     fn is_beside_the_agents(self) -> bool {
         matches!(
             self,
             Screen::Stats
-                | Screen::Work
                 | Screen::Subject
                 | Screen::Thread(_)
                 | Screen::Usage(_)
@@ -496,18 +495,11 @@ impl View for Agents {
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/bot.svg";
     const TINT: Tint = Tint::Violet;
-    const PLACES: &'static [view::Place] = &[
-        view::Place {
-            route: work::ROUTE,
-            icon: "icons/briefcase.svg",
-            name: crate::sentences::work.english(),
-        },
-        view::Place {
-            route: stats::ROUTE,
-            icon: "icons/chart-column.svg",
-            name: crate::sentences::stats.english(),
-        },
-    ];
+    const PLACES: &'static [view::Place] = &[view::Place {
+        route: stats::ROUTE,
+        icon: "icons/chart-column.svg",
+        name: crate::sentences::stats.english(),
+    }];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Program,
         Capability::Op,
@@ -541,6 +533,9 @@ impl View for Agents {
                 Ok(session) => view.seated(session, cx),
                 Err(refusal) => cx.log_refused("the session", &refusal),
             }
+            if std::mem::take(&mut view.now_when_seated) {
+                view.open_now(cx);
+            }
         })
         .detach();
         let hosted = cx.host().hosted();
@@ -556,15 +551,15 @@ impl View for Agents {
             self,
             rooms_trait::NAME,
             |view| &mut view.keeps_rooms,
-            Self::settle_front,
+            |_, _| {},
         );
         cx.follow_seat(
             self,
             harness_provider_trait::NAME,
             |view| &mut view.models,
-            Self::settle_front,
+            |_, _| {},
         );
-        Kinds::follow(self, |view| &mut view.kinds, cx, Self::settle_front);
+        Kinds::follow(self, |view| &mut view.kinds, cx, |_, _| {});
         self.read_renames(cx);
         view::unsent::Records::follow(cx);
         self.visits = view::Visits::follow(
@@ -611,6 +606,12 @@ impl Render for Agents {
         if let Some(card) = self.in_its_card(ladder, cx) {
             return card;
         }
+        if let Some(Led::Now(link)) = &self.led {
+            return view::embed("agents-now", link.clone())
+                .size_full()
+                .shares_layer()
+                .into_any_element();
+        }
         match self.desktop {
             true => ui::render(self, ladder, cx),
             false => ui::phone::render(self, ladder, cx),
@@ -629,8 +630,6 @@ impl Agents {
         let stats = stats.unwrap_or_else(|| cx.new(|_| stats::State::default()));
         let offers = cx.new(|_| Offers::default());
         let waits = cx.new(|_| Waits::default());
-        cx.observe(&waits, |view, _, cx| view.settle_front(cx))
-            .detach();
         self.waits = Some(waits);
         self.whose_move = Some(cx.new(|_| Standings::default()));
         let roll = cx.new(|cx| Roll::of(rooms.clone(), tip, self.me, cx));
@@ -681,19 +680,12 @@ impl Agents {
             view.settle_people(cx);
             view.settle_given(cx);
             view.settle_waits(cx);
-            view.settle_front(cx);
             view.settle_title(cx);
             view.settle_card(cx);
         })
         .detach();
         Self::pays_as_it_lands(&record, cx);
         self.record = Some(record);
-        let front = cx.new(front::Front::new);
-        cx.subscribe(&front, |view, _, wants, cx| view.front_wants(wants, cx))
-            .detach();
-        Self::pays_as_it_lands(&front, cx);
-        Self::pays_as_it_lands(front.get().at_work(), cx);
-        self.front = Some(front);
     }
 
     fn seated(&mut self, session: view::methods::Session, cx: &mut Context<Self>) {
@@ -727,6 +719,8 @@ impl Agents {
 
     /// Nothing one network answered is shown of the next.
     fn leave(&mut self, cx: &mut Context<Self>) {
+        self.routing = None;
+        self.led = None;
         self.rooms = read::Rooms::default();
         self.called = read::RoomNames::default();
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
@@ -753,7 +747,6 @@ impl Agents {
         self.settle_record(cx);
         self.settle_given(cx);
         self.settle_waits(cx);
-        self.settle_front(cx);
         self.settle_stats(cx);
         self.settle_card(cx);
     }
@@ -784,13 +777,13 @@ impl Agents {
 
     fn drawn_for(&self, screen: Screen) -> Screen {
         match screen {
-            Screen::List if self.desktop => self.look.home(),
+            Screen::List if self.desktop => Screen::Stats,
             screen => screen,
         }
     }
 
     fn shows_the_root(&self) -> bool {
-        self.active_screen() == self.drawn_for(self.look.root())
+        self.active_screen() == self.drawn_for(Screen::List)
     }
 
     /// The reader asked for what was refused, or something was written that it rests on.
@@ -945,6 +938,7 @@ impl Agents {
             self.opening = None;
         }
         self.routing = None;
+        self.now_when_seated = false;
         if self.arriving.take().is_some() {
             self.visits.replaces();
         }
@@ -959,38 +953,28 @@ impl Agents {
         self.sheet = None;
         self.conversations_policy.close_sheet(cx);
         self.notice = None;
-        if matches!(self.led, Some(Led::Nowhere(_))) {
+        if matches!(self.led, Some(Led::Now(_) | Led::Nowhere(_))) {
             self.led = None;
         }
         self.read_screen(cx);
         cx.notify();
     }
 
-    /// The tab Back leads to. A window has none for the list, which stands beside the root.
-    fn tab_behind(&self) -> Screen {
-        match self.home {
-            Screen::List if self.desktop => self.look.root(),
-            home => home,
-        }
-    }
-
     pub(crate) fn parent(&self) -> Screen {
         match self.screen {
-            Screen::List | Screen::Agent(_) | Screen::Stats | Screen::Team | Screen::Work => {
-                self.tab_behind()
-            }
+            Screen::List | Screen::Agent(_) | Screen::Stats | Screen::Team => self.home,
             Screen::Subject => {
                 let agent = self.opened_from.map(Screen::Agent);
-                agent.unwrap_or(self.look.root())
+                agent.unwrap_or(Screen::List)
             }
             Screen::Create => match (self.draft.again, self.draft.created) {
                 (true, Some(agent)) => Screen::Agent(agent),
-                _ => self.tab_behind(),
+                _ => self.home,
             },
             Screen::Thread(_) => {
                 let record = self.record();
                 let agent = record.lead().map(|(_, bearing)| bearing.row.agent);
-                agent.map_or(self.tab_behind(), Screen::Agent)
+                agent.map_or(self.home, Screen::Agent)
             }
             Screen::Part(agent, _) => Screen::Agent(agent),
             Screen::Usage(_) if self.subject.is_some() => Screen::Subject,
@@ -1042,7 +1026,6 @@ impl Agents {
                 unread if unread.is_empty() => say!(agent).to_owned(),
                 name => name,
             },
-            Screen::Work => say!(work).to_owned(),
             Screen::Stats => say!(stats).to_owned(),
             Screen::Subject | Screen::Thread(_) => say!(conversation).to_owned(),
             _ => say!(agents).to_owned(),
@@ -1061,7 +1044,7 @@ impl Agents {
         let of_an_agent = usize::from(self.opened_from.is_some());
         match self.screen {
             _ if self.arriving.is_some() => 1,
-            Screen::List | Screen::Stats | Screen::Work => 0,
+            Screen::List | Screen::Stats => 0,
             Screen::Agent(_) | Screen::Team => 1,
             Screen::Subject => 1 + of_an_agent + of_a_stretch,
             Screen::Create => match self.draft.again {
@@ -1076,6 +1059,9 @@ impl Agents {
     }
 
     fn place(&self) -> String {
+        if self.shows_now() {
+            return self.route();
+        }
         if let Some(arriving) = &self.arriving {
             return arriving.route.clone();
         }
@@ -1106,7 +1092,7 @@ impl Agents {
         match (numbered(THREAD_PLACE), part, numbered(EDIT_PLACE), place) {
             (Some(thread), ..) => self.go(Screen::Thread(thread), cx),
             (_, Some(part), ..) => self.go(part, cx),
-            (.., "") => self.go(self.look.root(), cx),
+            (.., "") => self.go(Screen::List, cx),
             (.., harness_contract::AGENTS) => self.go(Screen::List, cx),
             (.., TEAM_PLACE) => self.go(Screen::Team, cx),
             (.., form) if self.draft.stands_at(form) => self.go(Screen::Create, cx),
@@ -1144,8 +1130,13 @@ impl Agents {
         .detach();
     }
 
+    fn shows_now(&self) -> bool {
+        matches!(self.led, Some(Led::Now(_)))
+    }
+
     pub fn route(&self) -> String {
         match self.screen {
+            _ if self.shows_now() => work::ROUTE.to_owned(),
             Screen::Agent(agent) => {
                 let usage = self.usage();
                 let tab = usage.tab.word();
@@ -1156,7 +1147,6 @@ impl Agents {
             }
             Screen::Part(agent, _) => agent.to_string(),
             Screen::Stats => stats::ROUTE.to_owned(),
-            Screen::Work => work::ROUTE.to_owned(),
             Screen::Subject => match &self.subject {
                 Some(subject) => work::route(subject),
                 None => work::ROUTE.to_owned(),
@@ -1193,6 +1183,8 @@ impl Agents {
     }
 
     fn open_route(&mut self, route: &str, cx: &mut Context<Self>) {
+        self.now_when_seated = false;
+        self.routing = None;
         self.home = Screen::default();
         self.led = None;
         cx.notify();
@@ -1213,8 +1205,12 @@ impl Agents {
         if route == stats::ROUTE {
             return self.go(Screen::Stats, cx);
         }
+        if route == work::ROUTE {
+            self.go(Screen::List, cx);
+            return self.open_now(cx);
+        }
         if let Some(subject) = links::work_target(route) {
-            self.open_work(subject.map(str::to_owned), cx);
+            self.open_work(subject.to_owned(), cx);
             self.led = Some(Led::To(self.screen));
             return;
         }
@@ -1257,6 +1253,30 @@ impl Agents {
                     view.leads_nowhere(say!(name_has_no_conversation_in, name, place), cx);
                 }
                 Err(refusal) => view.does_not_open(refusal, cx),
+            }
+        }));
+    }
+
+    fn open_now(&mut self, cx: &mut Context<Self>) {
+        if !self.is_seated {
+            self.now_when_seated = true;
+            return;
+        }
+        let seat = cx.host().seated(subscriptions_trait::NAME);
+        self.routing = Some(cx.land(seat, |view, seat, cx| {
+            view.routing = None;
+            let program = match seat {
+                Ok(program) => program,
+                Err(refused) => return view.does_not_open(refused, cx),
+            };
+            match program
+                .and_then(|id| ducklink::mint(&view.chain, &id, &[subscriptions_trait::NOW]))
+            {
+                Some(link) => {
+                    view.led = Some(Led::Now(link));
+                    cx.notify();
+                }
+                None => view.leads_nowhere(design::nothing_opened(work::ROUTE), cx),
             }
         }));
     }
@@ -1664,11 +1684,11 @@ impl Agents {
 
     fn settle_title(&mut self, cx: &mut Context<Self>) {
         let title = match self.screen {
+            _ if self.shows_now() => say!(now).to_owned(),
             Screen::List => String::new(),
             Screen::Create => self.draft.title(),
             Screen::Team => say!(set_up_team).to_owned(),
             Screen::Stats => say!(stats).to_owned(),
-            Screen::Work => say!(work).to_owned(),
             Screen::Subject => self.page_title(),
             Screen::Agent(agent) | Screen::Part(agent, _) => self.agent_name(agent),
             Screen::Thread(_) | Screen::Usage(_) => self.page_title(),

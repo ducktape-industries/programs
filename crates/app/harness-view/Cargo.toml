@@ -9,6 +9,7 @@ publish = false
 doctest = false
 
 [dependencies]
+subscriptions-trait = { path = "../../traits/subscriptions" }
 chrono.workspace = true
 futures.workspace = true
 view = { path = "../../sdk/view" }

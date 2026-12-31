@@ -1,12 +1,12 @@
 # subscriptions-view
 
-Now, the screen: who works at this moment and on what, and under them the last thing everyone else did, where and
-how long ago. It rides subscriptions, whose fact its list shows, and is opened by Now's head above Desk
-(`crates/app/sidebar/README.md`), from Resources, or by its link, `@ducktape-industries/subscriptions/now`.
+Now shows the agents at work, what waits for the reader, then the tasks being worked on. Recent activity
+folds below them. The screen rides subscriptions and opens from Resources, the head above Desk, the count of
+requests there or its link (`@ducktape-industries/subscriptions/now`). On following the link, the list brings
+its first request into sight once the agents above it are known. A new request does not scroll the page.
 
-It keeps nothing of its own but whose screen it was, so that one opened again reads at once, before the app says who
-reads it, and is answered as it last heard until the network answers (view's README, "What changed"): its first picture
-holds what the last one did, its ages too. Who works is
+The view remembers the reader, whether recent activity was open and which request was open, not the actions
+that request offered. On reopening it reads the requests anew. Who works is
 asked by the trait `agents`, read, ordered and named by `working-view`'s `AtWork`; the last thing an account did is subscriptions'
 (`Newest`), worded by `newest-view` as the Desk words it. A person has no fact of being at work, only a last act, so a
 person is always in the list, and no account is said to be busy because it acted lately. The reader's own line is here,
@@ -45,15 +45,26 @@ only some may read it (a post in a direct room). Then the others see the last on
 - **Nobody at work** (`src/ui/asleep.rs`): `Everyone is asleep`, the sleeping faces of the agents who acted last, as
   many as half a window or a phone's width holds, and the last words of the one picked. The rest, and people, stay in the
   list. A network where nothing says who works leaves the list alone and calls nobody asleep.
-- **An end and a call.** One column holds every row by its account, so an agent goes to its place in the list and back.
-  It is at rest at once and its row goes there at once, as any row that changes its place: no row waits, since the list
-  lives on and a row that waited would stand over one that something else moved. What waits is the face. It lands as
+- **What needs an answer** (`src/waits.rs`). Now asks `Asks` of the notifications role for the reader, as
+  the sidebar does for its count. Each readable row has the words and age its program gave it. A press
+  unfolds the words in full. Open follows the link to answer there. Where the program offers an answer
+  (`press`), a button says what will be sent and sends that op to that program (`NamedSubmit`). A changed
+  answer must be seen before it can be sent. While a press is out the row takes no other; a refusal says why
+  and lets the reader try again. An answer leaves its words in the row and opens the next question. Clear or
+  Decline (`clears`) takes the row away without opening another, even if an earlier read still has the row.
+- **Tasks** is the fitted body of the program in the `tasks` seat, at most a pane high, absent without a seat.
+  That program draws and opens its own rows (`task-view`), so Now knows no private query or task status.
+  A pointer or press in this part of the page holds the agent rows above it and the list of requests
+  in place. The tasks view holds its own order under the pointer or press. Neither waits for keyboard
+  focus to leave. When the panel disappears the rows move again without waiting for the pointer.
+- **An end and a call.** With recent activity open, one column holds the rows by account, so an agent can go
+  to its place in the list and back. When the reader lets go the rows take their new places at once. A face lands as
   large as it was at work, its rim closes green on a check, it is glad for a moment and goes small, and until then its
   row is as tall as all of that is drawn (`design::keeps_its_room`), so nothing of it is ever over the next row. Then
   what is under it closes up. Where the last one ends, the faces asleep show once the list has made room for them, and
   the ring round the picked one as its rim goes. Only what the reader watched plays, and only the rims and faces of
   those at work go on moving.
-- **The list.** One row an account, newest first, and no log: an account's next act takes the place of its last. An
+- **Recent activity.** One row an account, newest first, and no log: an account's next act takes the place of its last. An
   account not seen before comes in; a first drawing and a scroll move nothing.
 - **Who they are comes first.** Whether an account is an agent, and so asleep over the list or in it, is read with
   its name. So the screen first stands once everyone on its first page is read, or a read of names is refused, and
@@ -77,5 +88,5 @@ only some may read it (a post in a direct room). Then the others see the last on
   draws again only while they do not all fit. The rows reach under a pointer's scroll bar, so both sides are as wide. The
   window's bar says `Now`, so only a phone's page has a title. In large letters a row's words go under its face and none
   of them are cut.
-- Nobody did anything yet: the duck by its fire. A refused read says why, with Try again: in the rows' place
-  where nothing was read, and under them where the next page was refused.
+- Recent activity opens on the duck by its fire if nobody did anything yet. A refused read says why with
+  Try again in its own place, leaving the requests and tasks beside it usable.

@@ -15,7 +15,7 @@ use crate::day;
 use crate::links::page_link;
 use crate::places::Opening;
 use crate::read::{Card, Rooms, Roster, name_rooms, room_of};
-use crate::shelves::{self, Shelves, Top, Work, leave};
+use crate::shelves::{Shelves, Top, Work, leave};
 use crate::slot::Slot;
 use crate::spoken::Given;
 use crate::stats::Failing;
@@ -100,7 +100,6 @@ impl Seat {
 /// The page that stands, and so which of the day's work it draws.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
-    Everyones,
     Agents(u64),
     /// One piece of work, by its key.
     Subject(Option<String>),
@@ -110,7 +109,7 @@ impl Page {
     fn agent(&self) -> Option<u64> {
         match self {
             Page::Agents(agent) => Some(*agent),
-            Page::Everyones | Page::Subject(_) => None,
+            Page::Subject(_) => None,
         }
     }
 }
@@ -189,7 +188,6 @@ pub(crate) struct State {
     pub shows: Shows,
     asked: Option<Day>,
     pub names: Reread<BTreeMap<About, Named>>,
-    opened_as: Option<(About, String)>,
     /// What gave a conversation its work, by which one that is its own work is called.
     given: BTreeMap<u64, Given>,
     wanted: BTreeMap<About, ToName>,
@@ -198,8 +196,6 @@ pub(crate) struct State {
     standings: Standings,
     owners: BTreeMap<About, Option<Standing>>,
     shown: BTreeMap<Shelf, usize>,
-    told_of: BTreeSet<u64>,
-    hour: Option<u64>,
     /// The day of the agent whose page stands, which draws apart from its shelves.
     day: Told<day::State>,
     chain: String,
@@ -391,13 +387,11 @@ fn differing<'a, K: Ord, V: PartialEq>(
     moved.map(|(key, _)| key).chain(came)
 }
 
-/// What a thing worked on is called, and what the one who leads there says it is about. One that
-/// could not be read has none of it, which is known too.
+/// What a thing worked on is called, where it opens and when it ended.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Named {
     pub title: Option<String>,
     pub link: Option<String>,
-    pub topic: Option<String>,
     room: Option<String>,
     closed_at: Option<u64>,
 }
@@ -471,27 +465,14 @@ pub(crate) struct Shows {
     landed: bool,
     refused: Option<Error>,
     pub shelves: Vec<Shelved>,
-    pub others: Vec<Waited>,
-    pub hours: Vec<(u64, usize)>,
-    pub hour: Option<u64>,
 }
 
-/// A shelf as the page draws it: its first rows, how many it holds, and whether more are left.
+/// A shelf as the page draws it: its first rows and whether more are left.
 #[derive(PartialEq)]
 pub(crate) struct Shelved {
     pub shelf: Shelf,
     pub rows: Vec<Row>,
-    pub count: usize,
     pub more: bool,
-}
-
-/// What waits on one person who is not the reader.
-#[derive(PartialEq)]
-pub(crate) struct Waited {
-    pub account: u64,
-    pub count: usize,
-    pub oldest: Option<u64>,
-    pub rows: Option<Vec<Row>>,
 }
 
 /// One piece of work as its row says it.
@@ -626,12 +607,6 @@ impl ToName {
 
 async fn named(host: &Host, chain: &str, about: &About, work: &ToName) -> Result<Named, Error> {
     let thread = work.conversation;
-    let topic = async {
-        match about {
-            About::Resource(_) => host.query(harness_contract::ask::Topic { thread }).await,
-            About::Conversation(_) => Ok(None),
-        }
-    };
     let closed_at = async {
         match work.closed {
             true => host.query(harness_contract::ask::Thread { thread }).await,
@@ -645,13 +620,12 @@ async fn named(host: &Host, chain: &str, about: &About, work: &ToName) -> Result
             (_, None) => Ok(None),
         }
     };
-    let (topic, closed_at, opening) = futures::try_join!(topic, closed_at, opening)?;
+    let (closed_at, opening) = futures::try_join!(closed_at, opening)?;
     let link = opening.as_ref().and_then(|opening| opening.link(chain));
     let title = opening.and_then(|opening| opening.title);
     Ok(Named {
         title: title.filter(|title| !title.trim().is_empty()),
         link,
-        topic: topic.filter(|topic| !topic.trim().is_empty()),
         room: None,
         closed_at: closed_at.map(|row| row.last_time),
     })
@@ -823,19 +797,12 @@ impl State {
         }
     }
 
-    pub(crate) fn named(&self, about: &About) -> Option<&Named> {
+    fn named(&self, about: &About) -> Option<&Named> {
         self.names.ready()?.get(about)
     }
 
-    pub(crate) fn opened_as(&mut self, about: About, title: Option<String>) {
-        self.opened_as = title.map(|title| (about, title));
-    }
-
     pub(crate) fn title(&self, about: &About) -> Option<&str> {
-        let named = self.named(about);
-        let named = named.and_then(|named| named.title.as_deref());
-        let opened_as = self.opened_as.as_ref().filter(|(of, _)| of == about);
-        named.or(opened_as.map(|(_, title)| title.as_str()))
+        self.named(about)?.title.as_deref()
     }
 
     pub(crate) fn given(&self, about: &About) -> Option<&Given> {
@@ -854,7 +821,7 @@ impl State {
             Loadable::Idle | Loadable::Loading(_) | Loadable::Reloading(..) => true,
             Loadable::Ready(_) | Loadable::Failed(_) => false,
         };
-        is_reading && self.named(about).is_none() && self.title(about).is_none()
+        is_reading && self.named(about).is_none()
     }
 
     pub(crate) fn is_any_to_be_titled(&self) -> bool {
@@ -1163,71 +1130,15 @@ impl State {
         self.basis = Some(basis);
     }
 
-    fn is_everyones(&self) -> bool {
-        self.page == Some(Page::Everyones)
-    }
-
     fn rows(&self, shelf: Shelf) -> usize {
-        self.shown
-            .get(&shelf)
-            .copied()
-            .unwrap_or(match (shelf, self.is_everyones()) {
-                (Shelf::Waiting, _) | (Shelf::Held | Shelf::Working, true) => 0,
-                (Shelf::Failing | Shelf::Yours | Shelf::Again, true) => usize::MAX,
-                (_, _) => DRAWN,
-            })
+        self.shown.get(&shelf).copied().unwrap_or(match shelf {
+            Shelf::Waiting => 0,
+            _ => DRAWN,
+        })
     }
 
     fn drawn(&self) -> impl Iterator<Item = Top<'_>> {
-        self.shelves
-            .top(move |shelf| self.rows(shelf), self.hour_told())
-    }
-
-    fn hour_told(&self) -> Option<shelves::Told> {
-        let (first, to) = self.span().filter(|_| self.is_everyones())?;
-        let began = self.hour.filter(|began| (first..to).contains(began))?;
-        Some(shelves::Told { began, first })
-    }
-
-    fn waited(&self) -> Vec<(u64, Vec<(&About, &Work)>)> {
-        let people = self.basis.iter().flat_map(|basis| &basis.people);
-        let people = people.filter(|_| self.is_everyones());
-        let waited = people.map(|account| {
-            let works = self.shelves.awaiting(*account);
-            let works = works.filter_map(|about| self.shelves.get(about));
-            let mut works: Vec<_> = works
-                .filter(|(_, work)| work.shelf == Shelf::Held)
-                .collect();
-            works.sort_by_key(|(_, work)| work.since);
-            (*account, works)
-        });
-        let mut waited: Vec<_> = waited.filter(|(_, works)| !works.is_empty()).collect();
-        waited.sort_by_key(|(_, works)| usize::MAX - works.len());
-        waited
-    }
-
-    fn others(&self) -> Vec<Waited> {
-        let waited = self.waited().into_iter();
-        let waited = waited.map(|(account, works)| Waited {
-            account,
-            count: works.len(),
-            oldest: works.first().map(|(_, work)| work.since),
-            rows: self.told_of.contains(&account).then(|| {
-                let rows = works.iter();
-                rows.map(|(about, work)| work.row(about)).collect()
-            }),
-        });
-        waited.collect()
-    }
-
-    fn hours_at(&self) -> Vec<(u64, usize)> {
-        let Some((from, to)) = self.span().filter(|_| self.is_everyones()) else {
-            return Vec::new();
-        };
-        let hours = (from..to).step_by(HOUR as usize);
-        hours
-            .map(|began| (began, self.shelves.finished_in(began, from)))
-            .collect()
+        self.shelves.top(move |shelf| self.rows(shelf))
     }
 
     fn shown_now(&self) -> Shows {
@@ -1236,16 +1147,12 @@ impl State {
             rows: (top.works.iter())
                 .map(|(about, work)| work.row(about))
                 .collect(),
-            count: top.count,
             more: top.more,
         });
         Shows {
             landed: self.opened.ready().is_some(),
             refused: self.opened.failed().cloned(),
             shelves: shelves.collect(),
-            others: self.others(),
-            hours: self.hours_at(),
-            hour: self.hour_told().map(|told| told.began),
         }
     }
 
@@ -1278,18 +1185,11 @@ impl State {
     }
 
     fn drawn_rows(&self) -> impl Iterator<Item = &Row> {
-        let rows = self.shows.shelves.iter().flat_map(|shelved| &shelved.rows);
-        let of_others = self.shows.others.iter().flat_map(|waited| &waited.rows);
-        rows.chain(of_others.flatten())
+        self.shows.shelves.iter().flat_map(|shelved| &shelved.rows)
     }
 
     pub(crate) fn held(&self) -> impl Iterator<Item = &Hold> {
         self.drawn_rows().filter_map(|row| row.stands.hold())
-    }
-
-    pub(crate) fn about(&self, conversation: u64) -> About {
-        let seat = self.seat(conversation);
-        seat.map_or(About::Conversation(conversation), |seat| seat.about.clone())
     }
 
     /// The conversations the finished rows are drawn by: what came of each is its last answer.
@@ -1335,11 +1235,8 @@ impl State {
         }
         let at_hand = self.at_hand();
         let at_hand = at_hand.iter().filter_map(|about| self.shelves.get(about));
-        let of_others = self.waited().into_iter();
-        let of_others = of_others.filter(|(account, _)| self.told_of.contains(account));
-        let of_others = of_others.flat_map(|(_, works)| works);
         let shown = self.drawn().flat_map(|top| top.works);
-        let shown = shown.chain(of_others).chain(at_hand);
+        let shown = shown.chain(at_hand);
         wanted.extend(shown.map(|(about, work)| (about.clone(), ToName::of(&work.lead))));
         wanted
     }
@@ -1650,30 +1547,6 @@ impl State {
         self.asked_for(cx);
     }
 
-    pub(crate) fn unfold(&mut self, shelf: Shelf, cx: &mut Context<Self>) {
-        let rows = match self.rows(shelf) {
-            0 => MORE,
-            _ => 0,
-        };
-        self.shown.insert(shelf, rows);
-        self.asked_for(cx);
-    }
-
-    pub(crate) fn tell_of(&mut self, person: u64, cx: &mut Context<Self>) {
-        if !self.told_of.remove(&person) {
-            self.told_of.insert(person);
-        }
-        self.asked_for(cx);
-    }
-
-    pub(crate) fn tell_the_hour(&mut self, began: Option<u64>, cx: &mut Context<Self>) {
-        if self.hour != began {
-            self.hour = began;
-            self.shown.remove(&Shelf::Finished);
-            self.asked_for(cx);
-        }
-    }
-
     fn told(&self, look: Look) -> Vec<&Seat> {
         if self.opened.ready().is_none() {
             return Vec::new();
@@ -1701,7 +1574,6 @@ impl State {
 impl Agents {
     pub(crate) fn work_page(&self) -> Option<Page> {
         match self.active_screen() {
-            Screen::Work => Some(Page::Everyones),
             Screen::Subject => Some(Page::Subject(self.subject.clone())),
             Screen::Usage(_) if self.subject.is_some() => Some(Page::Subject(self.subject.clone())),
             Screen::Agent(agent) if self.look != Look::Log => {
@@ -1733,8 +1605,7 @@ impl Agents {
         if let Some(agent) = whose {
             self.open_one_agents_work(agent, cx);
         }
-        let is_everyones = page.is_some() && whose.is_none();
-        if !is_everyones {
+        if !matches!(page, Some(Page::Subject(_))) {
             tell(&self.work, cx, State::rest);
         }
         if let Some(one_agents_work) = self.one_agents_work.as_ref().filter(|_| whose.is_none()) {

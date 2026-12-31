@@ -146,7 +146,7 @@ impl Way {
         let work = view.work();
         let lead = &row.lead;
         let link = work.link(&row.about);
-        let (title, _) = super::work::called(view, &row.about, lead);
+        let title = super::work::called(view, &row.about, lead);
         let ago = Aside::from(row.since);
         let (Told { said, ink, aside }, why) = match &row.stands {
             Stands::Working => {

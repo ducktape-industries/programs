@@ -1462,7 +1462,7 @@ fn pressing_the_line_under_desk_and_dragging_sets_the_same_height_past_half() {
             group.flex_shrink,
             group.min_size.height
         ),
-        (None, Some(crate::DESK_YIELDS), Some(least.into())),
+        (None, Some(1.), Some(least.into())),
         "a set height has no half cap and gives way to a shorter column, down to its head and a row"
     );
     assert_eq!(

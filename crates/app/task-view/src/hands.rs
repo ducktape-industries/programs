@@ -40,6 +40,10 @@ impl Hands {
         }
     }
 
+    pub(crate) fn tasks(&self) -> Vec<u32> {
+        self.0.keys().copied().collect()
+    }
+
     pub(crate) fn at(&self, task: u32) -> &[AtIt] {
         self.0.get(&task).map_or(&[], Vec::as_slice)
     }

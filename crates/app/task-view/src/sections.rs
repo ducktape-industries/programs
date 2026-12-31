@@ -1,8 +1,6 @@
 //! The list's sections: what is under way, waiting and not started, what was finished in the last day,
 //! and at its end the older ones, folded until a person asks for them; or, while a search is open, what
 //! it found. What each is called, how many it holds, and the reads that fill it.
-use std::rc::Rc;
-
 use view::Paged;
 use view::prelude::*;
 use working_view::lists::Look;
@@ -10,7 +8,6 @@ use working_view::lists::Look;
 use crate::Word;
 use crate::list::{List, Listing};
 use crate::read::{read_counts, status_page};
-use crate::ui::count;
 
 const FOLDED: &str = "list/folded/";
 
@@ -27,11 +24,7 @@ pub(crate) enum Section {
 /// What stands beside the count of a section.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Beside {
-    /// How many of those listed someone is at.
-    AtWork {
-        listed: Rc<[u32]>,
-        goes_on: bool,
-    },
+    AtWork(usize),
     Count(u64),
     SomeAreYours,
     Nothing,
@@ -229,7 +222,10 @@ impl List {
     }
 
     pub(crate) fn count_of(&self, word: Word) -> Option<u64> {
-        let counts = self.counts.ready()?;
+        let counts = self
+            .counts
+            .ready()
+            .filter(|_| self.counts.refused().is_none())?;
         let found = counts.iter().find(|(counted, _)| *counted == word);
         Some(found.map_or(0, |(_, count)| *count))
     }
@@ -243,16 +239,14 @@ impl List {
         Some(count.saturating_sub(apart))
     }
 
-    /// What stands beside the count of a section, but for how many someone is at.
     pub(crate) fn beside_the_count(&self, word: Word) -> Beside {
         match word {
-            Word::Active => match self.section(word).map(|listing| &listing.pages) {
-                Some(pages) => Beside::AtWork {
-                    listed: pages.rows().iter().map(|row| row.id).collect(),
-                    goes_on: pages.goes_on(),
-                },
-                None => Beside::Nothing,
-            },
+            Word::Active if self.live_refusal().is_some() => Beside::Nothing,
+            Word::Active => self
+                .live
+                .rows
+                .ready()
+                .map_or(Beside::Nothing, |rows| Beside::AtWork(rows.len())),
             Word::Waiting if self.yours.rows().len() > 0 => Beside::SomeAreYours,
             _ => Beside::Nothing,
         }
@@ -260,14 +254,13 @@ impl List {
 
     pub(crate) fn says_beside(&self, beside: &Beside, look: &Look) -> Option<String> {
         match beside {
-            Beside::AtWork { listed, goes_on } => {
-                let at_work = self.count_at_work(listed.clone());
-                let count = count(at_work, *goes_on);
+            Beside::AtWork(at_work) => {
+                let count = design::grouped(*at_work as u64);
                 let said = match look.sizes.touch || look.sizes.wide {
                     true => say!(count_being_worked_on_now, count),
                     false => say!(count_now, count),
                 };
-                (at_work > 0).then_some(said)
+                (*at_work > 0).then_some(said)
             }
             Beside::Count(count) => Some(design::grouped(*count)),
             Beside::SomeAreYours => Some(say!(for_something_else).to_owned()),

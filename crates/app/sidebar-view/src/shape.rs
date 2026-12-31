@@ -1,6 +1,6 @@
 //! The sidebar's own shape in the view's store, apart per device, network and account: the way picked,
 //! what was unfolded or folded in Workspace and Resources, Desk's fold and height and what it stood as,
-//! whether something waited on the reader and whether that is unfolded, the apps last opened and what
+//! whether something waited on the reader, the apps last opened and what
 //! Workspace's entries were called. Read once as the view starts or a new account is seated.
 use std::collections::BTreeSet;
 
@@ -17,7 +17,6 @@ use crate::{Mode, Node, kept, kept_under};
 const MODE: &str = "shape/mode";
 const DESK_FOLDED: &str = "shape/desk-folded";
 const DESK_HEIGHT: &str = "shape/desk-height";
-const WAITS_UNFOLDED: &str = "shape/waits-unfolded";
 const WAITED: &str = "shape/waited";
 const STOOD: &str = "shape/stood";
 const RECENT: &str = "shape/recent";
@@ -42,7 +41,6 @@ pub(crate) struct Shape {
     pub(crate) unfolded: BTreeSet<Node>,
     pub(crate) desk_folded: bool,
     pub(crate) desk_height: Option<f32>,
-    pub(crate) waits_unfolded: bool,
     pub(crate) waited: bool,
     pub(crate) stood: Option<Stood>,
     pub(crate) recent: Recent,
@@ -58,7 +56,6 @@ impl Shape {
             unfolded,
             desk_folded,
             desk_height,
-            waits_unfolded,
             waited,
             stood,
             recent,
@@ -70,7 +67,6 @@ impl Shape {
             kept_under::<Node>(store, NODE),
             kept::<bool>(store, DESK_FOLDED),
             kept::<f32>(store, DESK_HEIGHT),
-            kept::<bool>(store, WAITS_UNFOLDED),
             kept::<bool>(store, WAITED),
             kept::<Stood>(store, STOOD),
             kept::<Recent>(store, RECENT),
@@ -88,7 +84,6 @@ impl Shape {
             unfolded: unfolded.into_values().collect(),
             desk_folded: desk_folded.unwrap_or_default(),
             desk_height,
-            waits_unfolded: waits_unfolded.unwrap_or_default(),
             waited: waited.unwrap_or_default(),
             stood,
             recent: recent.unwrap_or_default(),
@@ -111,7 +106,6 @@ impl Shape {
         if let Some(height) = self.desk_height {
             keep_desk_height(store, height);
         }
-        keep_waits_unfolded(store, self.waits_unfolded);
         keep_waited(store, self.waited);
         if let Some(stood) = &self.stood {
             keep_stood(store, stood);
@@ -140,10 +134,6 @@ pub(crate) fn keep_node(store: &Store, node: &Node, unfolded: bool) {
 
 pub(crate) fn keep_desk_folded(store: &Store, folded: bool) {
     keep_true(store, DESK_FOLDED, folded);
-}
-
-pub(crate) fn keep_waits_unfolded(store: &Store, unfolded: bool) {
-    keep_true(store, WAITS_UNFOLDED, unfolded);
 }
 
 pub(crate) fn keep_waited(store: &Store, waited: bool) {

@@ -27,6 +27,7 @@ use crate::{PAGE, Row, Word, words};
 /// does, how the panes stand, the task opened beside it and the link that led to no task.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Around {
+    pub(crate) in_summary: Option<bool>,
     pub(crate) chain: Option<String>,
     pub(crate) account: Option<u64>,
     pub(crate) has_no_reader: bool,
@@ -141,6 +142,8 @@ pub(crate) struct List {
     #[serde(skip)]
     pub(crate) laid: Laid,
     #[serde(skip)]
+    pub(crate) live: crate::live::Live,
+    #[serde(skip)]
     pub(crate) now: Option<u64>,
     #[serde(skip)]
     pub(crate) seen: Option<Entity<Pictures>>,
@@ -166,11 +169,11 @@ impl SaysWaits for List {
 
 impl List {
     pub(crate) fn start(&mut self, hands: Entity<Hands>, cx: &mut Context<Self>) {
+        cx.observe(&hands, |list, _, cx| list.follow_live(cx))
+            .detach();
         self.hands = Some(hands);
         cx.observe_self(Self::settle).detach();
         self.learn_whether_the_app_reads_colours(cx);
-        self.count(cx);
-        self.list_sections(cx);
     }
 
     pub(crate) fn stand(&mut self, around: Around, faces: &Faces, cx: &mut Context<Self>) {
@@ -180,7 +183,10 @@ impl List {
         self.faces = faces.clone();
         let before = std::mem::replace(&mut self.around, around);
         self.made = (self.made).filter(|made| self.around.opened == Some(made.task));
-        if before.account != self.around.account {
+        if before.in_summary != self.around.in_summary {
+            return self.read_anew(cx);
+        }
+        if before.account != self.around.account && self.around.in_summary == Some(false) {
             self.list_yours(cx);
         }
         cx.notify();
@@ -200,20 +206,29 @@ impl List {
         self.active.clear();
         self.waits = Waits::default();
         self.counts = Reread::default();
-        self.count(cx);
         self.sections.clear();
-        self.list_sections(cx);
-        self.list_yours(cx);
         self.finished = Finished::default();
-        self.reach_the_day(cx);
+        self.live = crate::live::Live::default();
+        self.yours = Yours::default();
+        if let Some(in_summary) = self.around.in_summary {
+            self.count(cx);
+            self.follow_live(cx);
+            if !in_summary {
+                self.list_yours(cx);
+                self.list_sections(cx);
+                self.reach_the_day(cx);
+            }
+        }
         cx.notify();
     }
 
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.show_labels(cx);
-        self.follow_active(cx);
-        self.settle_yours(cx);
-        self.settle_the_day(cx);
+        if self.around.in_summary == Some(false) {
+            self.follow_active(cx);
+            self.settle_yours(cx);
+            self.settle_the_day(cx);
+        }
         self.lay();
         self.stand_on_the_made(window);
     }
@@ -251,21 +266,13 @@ impl List {
         }
     }
 
-    fn hands(&self) -> &Entity<Hands> {
+    pub(crate) fn hands(&self) -> &Entity<Hands> {
         self.hands.as_ref().expect("held since the list started")
     }
 
     /// Who is at a task, and what each does there.
     pub(crate) fn at_it(&self, task: u32) -> Vec<AtIt> {
         self.hands().tells(move |hands| hands.at(task).to_vec())
-    }
-
-    /// How many of these tasks someone is at.
-    pub(crate) fn count_at_work(&self, tasks: Rc<[u32]>) -> usize {
-        self.hands().tells(move |hands| {
-            let at_work = tasks.iter().filter(|task| !hands.at(**task).is_empty());
-            at_work.count()
-        })
     }
 
     fn show_labels(&mut self, cx: &mut Context<Self>) {
@@ -362,12 +369,14 @@ impl List {
 
     pub(crate) fn ticked(&mut self, time: u64, cx: &mut Context<Self>) {
         self.now = Some(time);
-        self.reach_the_day(cx);
+        if self.around.in_summary == Some(false) {
+            self.reach_the_day(cx);
+        }
     }
 
     pub(crate) fn walk_to(&mut self, place: usize, cx: &mut Context<Self>) {
         self.made = None;
-        self.laid.walk_to(place);
+        self.laid.walk_to(place, self.is_summary());
         cx.notify();
     }
 

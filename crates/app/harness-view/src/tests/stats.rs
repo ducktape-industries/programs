@@ -1,5 +1,5 @@
 //! The Stats page beside the agents: whose tokens are unfolded and what they went to, and what is
-//! stopped, which it lists where no page of work says why.
+//! stopped, which it lists in every look.
 use super::tokens::used;
 use super::work::{by_work, in_order, working};
 use super::*;
@@ -42,14 +42,20 @@ fn what_is_stopped_is_listed_where_there_is_no_page_of_work() {
 }
 
 #[test]
-fn beside_work_the_page_counts_what_is_stopped_and_leads_there() {
-    let (mut cx, _) = seated_wearing(stopped(), EDDY, by_work);
-    press(&mut cx, "home-tab-stats");
-    in_order(&cx, &["By agent", "1 stopped", "Work says why"]);
-    assert!(cx.find("stats-failing-7").is_none(), "{:?}", cx.texts());
-    press(&mut cx, "stats-stopped");
-    assert!(cx.find("stats").is_none(), "{:?}", cx.texts());
-    assert!(cx.has_text("1 stopped"), "{:?}", cx.texts());
+fn the_work_look_also_opens_a_stop_directly_from_stats() {
+    for touch in [false, true] {
+        let (mut cx, _) = seated_wearing(stopped(), EDDY, by_work);
+        if touch {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+            cx.run_until_parked();
+            cx.simulate_turn("agents-tab-stats");
+        }
+        in_order(&cx, &["1 stopped", "Scout · #general", "The one request"]);
+        press(&mut cx, "stats-failing-7");
+        opens_its_usage(&mut cx);
+        assert!(cx.find("thread-failing").is_some(), "{:?}", cx.texts());
+    }
 }
 
 #[test]
@@ -152,18 +158,20 @@ fn an_agents_figures_open_its_metrics_on_the_same_range() {
 
 #[test]
 fn back_from_an_agent_opened_in_stats_leads_to_stats() {
-    for (touch, stats) in [(false, "home-tab-stats"), (true, "agents-tab-stats")] {
+    for touch in [false, true] {
         let (mut cx, _) = seated_wearing(Net::default(), EDDY, by_work);
         cx.simulate_touch(touch);
         cx.run_until_parked();
-        cx.simulate_turn(stats);
+        if touch {
+            cx.simulate_turn("agents-tab-stats");
+        }
         press(&mut cx, "stats-figures");
         assert!(cx.find("stats").is_none(), "{:?}", cx.texts());
         match touch {
             true => cx.simulate_back(),
             false => {
                 let back = format!("{:?}", cx.node("agent-back"));
-                assert!(back.contains("Stats"), "{back}");
+                assert!(back.contains("Agents"), "{back}");
                 cx.simulate_click("agent-back");
             }
         }

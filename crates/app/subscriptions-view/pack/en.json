@@ -2,24 +2,35 @@
   "a_network_may_word": {
     "agents_asleep": "Agents asleep",
     "all_quiet": "All quiet",
+    "answer_it": "Answer “{it}”",
     "by_asked": "{by} asked",
     "by_asked_in_room": "{by} asked in {room}",
     "everyone_is_asleep": "Everyone is asleep",
     "gather_them": "Gather them",
     "in_room": "in {room}",
     "lay_them_out": "Lay them out",
+    "many_things_wait_on_you": "{many} things wait on you",
+    "n1_thing_waits_on_you": "1 thing waits on you",
+    "nothing_waits_on_you_now": "Nothing waits on you now",
+    "open": "Open",
     "open_who": "Open {who}",
     "reading_what_everyone_does": "Reading what everyone does",
+    "recent_activity": "Recent activity",
+    "show_what_changed": "Show what changed",
     "what_people_and_agents_do": "What people and agents do here shows up as it happens.",
     "what_who_is_at": "What {who} is at",
     "who_at_work": "{who}, at work",
     "work_count_at_once": "{work}: {count} at once",
     "work_with_no_name_yet": "Work with no name yet",
-    "works_things_at_once": "{works} things at once"
+    "works_things_at_once": "{works} things at once",
+    "you_answered_it": "You answered “{it}”"
   },
-  "no_network_may_word": {},
+  "no_network_may_word": {
+    "clear_unanswered": "Clear",
+    "decline": "Decline"
+  },
   "the_manifest_says": {
     "now": "Now",
-    "what_it_is": "Who on this network works at this moment, on what and with which tool, and the last thing every other person and agent did, where and how long ago."
+    "what_it_is": "See who is working, what needs your answer and which tasks are moving. Open recent activity to see what everyone else did last."
   }
 }

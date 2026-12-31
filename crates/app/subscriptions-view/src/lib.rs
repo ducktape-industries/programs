@@ -1,5 +1,4 @@
-//! Now: who works at this moment and on what, and under them the last thing everyone else of the
-//! network did, newest first, read a page at a time as the reader scrolls (README).
+//! Now: agents at work, requests for this reader, the fitted root of the tasks role and a fold of recent activity.
 
 #[macro_use(say)]
 extern crate view as _;
@@ -16,13 +15,14 @@ use view::host::Page;
 use view::methods::{BlobManifest, ChainHeads, HostSession, HostShowing, Session};
 use view::pictures::blob_get_id;
 use view::prelude::*;
-use view::{Paged, Seat};
+use view::{Paged, Seat, Visits};
 use working_view::AtWork;
 
 mod hands;
 #[cfg(test)]
 mod tests;
 mod ui;
+mod waits;
 mod walk;
 
 use hands::Hands;
@@ -41,6 +41,18 @@ pub struct Now {
     /// Whose screen an agent's page is on.
     #[serde(default)]
     people: Seat,
+    #[serde(default)]
+    tasks: Seat,
+    #[serde(default)]
+    history_open: bool,
+    #[serde(default)]
+    waits: waits::Waits,
+    #[serde(skip)]
+    seek_wait: bool,
+    #[serde(skip)]
+    visits: Visits,
+    #[serde(skip)]
+    attention: ui::Attention,
     #[serde(skip)]
     at_work: Option<Entity<AtWork>>,
     #[serde(skip)]
@@ -87,6 +99,7 @@ impl View for Now {
         Capability::Store,
         Capability::Host,
         Capability::Link,
+        Capability::Op,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = design::rem(320.);
 
@@ -98,13 +111,32 @@ impl View for Now {
             |view| &mut view.people,
             |_, _| {},
         );
+        cx.follow_seat(
+            self,
+            tasks_trait::NAME,
+            |view| &mut view.tasks,
+            |view, cx| view.let_go(cx),
+        );
         let at_work = cx.new(|_| AtWork::default());
         cx.observe(&at_work, |view, _, cx| view.work_moved(cx))
             .detach();
         self.at_work = Some(at_work);
-        cx.observe_self(|_, _, cx| cx.set_title(say!(now))).detach();
+        cx.observe_self(|view, _, cx| {
+            cx.set_title(say!(now));
+            view.settle_panel(cx);
+        })
+        .detach();
         cx.host().notify::<HostShowing>(NOW.to_owned());
         self.reads(cx);
+        Visits::follow_links(
+            cx,
+            |view| &mut view.visits,
+            |route| (route == NOW).then_some(true),
+            |view, seeks, cx| {
+                view.seek_wait = seeks;
+                view.let_go(cx);
+            },
+        );
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.seated(session, cx),
             Err(refused) => cx.log_refused("the session", &refused),
@@ -127,6 +159,9 @@ impl Now {
 
     /// Each agent at work has a hand of its own, which its row alone is drawn by.
     fn work_moved(&mut self, cx: &mut Context<Self>) {
+        if self.attention.holds() {
+            return;
+        }
         let who = self.work().get().who().unwrap_or_default();
         let busy: BTreeMap<u64, usize> = who.into_iter().collect();
         self.hands.retain(|agent, _| busy.contains_key(agent));
@@ -145,6 +180,10 @@ impl Now {
         if the_same {
             return;
         }
+        if self.reader.is_some() {
+            self.seek_wait = false;
+        }
+        self.waits = waits::Waits::default();
         self.reader = reader;
         self.reads(cx);
     }
@@ -153,6 +192,8 @@ impl Now {
         let Some((chain, _)) = self.reader.clone() else {
             return;
         };
+        self.attention = ui::Attention::default();
+        self.follow_waits(cx);
         self.lines = None;
         self.has_said_who = false;
         self.work().update(cx, |work, cx| work.follow(&chain, cx));
