@@ -1,5 +1,5 @@
-//! The members view's screens for the design canvas: the roster, one member, and the roster
-//! loading, empty and refused, on a desktop and a phone.
+//! The members view's screens for the design canvas: the roster, one member, the roster loading,
+//! empty and refused, and a phone invite to the foot of the page.
 use super::*;
 use view::testing::{Screen, export_screens};
 
@@ -34,6 +34,13 @@ fn open(state: &str) -> TestAppContext {
             cx.run_until_parked();
             cx
         }
+        "invite" => {
+            let mut cx = own::opened("invites", true, |cx| {
+                drop(invites::made_by_maya(cx, invites::LINK))
+            });
+            own::tap(&mut cx, "invites/device/button");
+            cx
+        }
         "loading" => opened(|cx| cx.host().never::<Query<Identity>>()),
         "empty" => opened(|cx| {
             cx.host().handle::<Query<Identity>>(knows(vec![]));
@@ -58,7 +65,7 @@ const fn screen(name: &'static str, state: &'static str, touch: bool) -> Screen 
     }
 }
 
-const SCREENS: [Screen; 7] = [
+const SCREENS: [Screen; 8] = [
     screen("desktop-roster", "roster", false),
     screen("desktop-member", "member", false),
     screen("desktop-loading", "loading", false),
@@ -66,6 +73,10 @@ const SCREENS: [Screen; 7] = [
     screen("desktop-refused", "refused", false),
     screen("phone-roster", "roster", true),
     screen("phone-member", "member", true),
+    Screen {
+        height: 2400,
+        ..screen("phone-invite", "invite", true)
+    },
 ];
 
 #[test]

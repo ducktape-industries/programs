@@ -274,9 +274,9 @@ fn ran_out(until: u64, cx: &App) -> bool {
     cx.timed(move |now| until <= now).unwrap_or_default()
 }
 
-/// The invite just made, in the order it is sent by: until when it works, whom it lets in, its code, its copy, how
-/// it opens, and last the press that ends it. Under a finger the copy stands in the middle, as wide as its words:
-/// across the page, the Quickchat circle lies over its end.
+/// What the invite lets somebody do and where to get the app stand before the code and the copy.
+/// Under a finger the copy stands in the middle, as wide as its words: across the page, the Quickchat
+/// circle lies over its end.
 fn made_invite(
     device: &DeviceInviting,
     (made, nearby): (&MadeInvite, Option<String>),
@@ -315,6 +315,15 @@ fn made_invite(
         None => first.to_owned(),
     };
     let first = said("invites/device/first", &first, ladder, theme);
+    let reading = (!device.anyone_reads()).then(|| {
+        let what = say!(new_members_can_read);
+        said("invites/device/reading", what, ladder, theme)
+    });
+    let download = device.published.publisher().map(|publisher| {
+        let address = publisher.download();
+        let how = say!(get_the_app, address);
+        said("invites/device/download", &how, ladder, theme)
+    });
     let refused = device.uncopied.clone().map(|why| {
         design::alerted(secondary("invites/device/copied", why, theme))
             .text_color(theme.danger)
@@ -368,6 +377,8 @@ fn made_invite(
         .py(space::LG)
         .child(until)
         .child(first)
+        .children(reading)
+        .children(download)
         .child(shown.pt(space::XS))
 }
 

@@ -6,6 +6,7 @@ use super::*;
 use abi::open::Open;
 use std::cell::Cell;
 use std::rc::Rc;
+use validators_role::QueryPolicy;
 use view::methods::{ChainHeads, DeviceInvite, Head, InviteDevice};
 use view::testing::laid::laid;
 
@@ -17,6 +18,30 @@ const OLDER: [u8; 32] = [0x5a; 32];
 const NOW: u64 = 1_798_679_400_000;
 const MINUTE: u64 = 60_000;
 const LONGEST: u32 = 3 * 24 * 60;
+
+pub(super) fn read_by(cx: &TestAppContext, policy: QueryPolicy) {
+    let mut network = validators_role::mock::Network::of([]);
+    network.settings.queries = policy;
+    cx.host()
+        .handle::<Query<Validators>>(move |query| network.answer(query));
+}
+
+pub(super) fn publisher(cx: &TestAppContext, site: Option<&str>) {
+    use profile_trait::{PUBLISHER, Reply, Value};
+    let site = site.map(|site| Value::Text(site.to_owned()));
+    cx.host()
+        .handle::<Query<profile_trait::Asked>>(move |query| match query {
+            profile_trait::Query::Entries { names } => {
+                assert_eq!(names, [PUBLISHER]);
+                Ok(Reply::Entries(vec![site.clone()]))
+            }
+            profile_trait::Query::Said { .. } => Err(Error::new(
+                program::code::UNKNOWN_PROGRAM,
+                "this network words nothing itself",
+            )),
+            other => panic!("Members asked of the network's profile {other:?}"),
+        });
+}
 
 fn ends(minutes: u32) -> u64 {
     NOW + u64::from(minutes) * MINUTE
@@ -114,9 +139,17 @@ fn under_a_finger_the_copy_stands_in_the_middle_as_wide_as_its_words() {
     let mut cx = opened("invites", true, |cx| drop(made_by_maya(cx, LINK)));
     tap(&mut cx, "invites/device/button");
     let made = cx.find("invites/device/made").expect("the invite made");
-    let copy = laid(made, cx.styles(), 390.)
-        .place("invites/device/copy")
-        .expect("its copy");
+    let card = laid(made, cx.styles(), 390.);
+    let reading = card
+        .place("invites/device/reading")
+        .expect("what they read");
+    let download = card
+        .place("invites/device/download")
+        .expect("where to get the app");
+    let code = card.place("invites/device/code").expect("its code");
+    let copy = card.place("invites/device/copy").expect("its copy");
+    assert!(reading.bottom <= download.top);
+    assert!(download.bottom <= code.top);
     assert!(copy.left > 80. && copy.right < 310., "{copy:?}");
 }
 
@@ -228,7 +261,10 @@ fn an_invite_link_stands_as_a_code_and_is_copied_as_the_link() {
 #[test]
 fn the_invite_just_made_says_until_when_then_whom_it_lets_in_then_how_to_send_it() {
     for touch in [false, true] {
-        let mut cx = opened("invites", touch, |cx| drop(made_by_maya(cx, LINK)));
+        let mut cx = opened("invites", touch, |cx| {
+            drop(made_by_maya(cx, LINK));
+            publisher(cx, Some("https://apps.example.org/team"));
+        });
         let make = "invites/device/button";
         assert_eq!(named(&cx, make), "Make invite");
         tap(&mut cx, make);
@@ -238,6 +274,8 @@ fn the_invite_just_made_says_until_when_then_whom_it_lets_in_then_how_to_send_it
         let in_order = [
             "Works until 3 Jan 2027 1:10 AM · one device, once",
             say!(whoever_uses_it_first_comes_in),
+            say!(new_members_can_read),
+            "Get the app: https://apps.example.org/team/download",
             say!(copy_invite_link),
             say!(scan_code_or_send_link),
             "Other unused invites",
@@ -247,6 +285,28 @@ fn the_invite_just_made_says_until_when_then_whom_it_lets_in_then_how_to_send_it
         assert!(places.iter().all(Option::is_some), "{:?}", cx.texts());
         assert!(places.is_sorted(), "{places:?}: {:?}", cx.texts());
     }
+}
+
+#[test]
+fn the_card_follows_who_can_already_read_and_where_people_get_the_app() {
+    let (mut cx, _) = made(LINK);
+    assert!(cx.has_text("Get the app: https://ducktape.industries/download"));
+    for policy in [QueryPolicy::Signed, QueryPolicy::Closed, QueryPolicy::Open] {
+        read_by(&cx, policy);
+        cx.host().stand::<Validators>().moved();
+        cx.run_until_parked();
+        assert_eq!(shows(&cx, "reading"), policy == QueryPolicy::Closed);
+        assert!(shows(&cx, "download"));
+    }
+    publisher(&cx, Some("https://apps.example.org"));
+    cx.host().stand::<profile_trait::Asked>().moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("Get the app: https://apps.example.org/download"));
+    cx.host()
+        .refuse::<Query<Validators>>("unavailable", "no settings");
+    cx.host().stand::<Validators>().moved();
+    cx.run_until_parked();
+    assert!(shows(&cx, "reading"));
 }
 
 #[test]
@@ -283,6 +343,7 @@ fn an_older_hosts_text_stands_as_itself() {
     let (cx, _) = made("duck-device-invite:example");
     assert!(shows(&cx, "text") && !shows(&cx, "code"));
     assert!(cx.has_text("duck-device-invite:example"));
+    assert!(shows(&cx, "reading") && shows(&cx, "download"));
     assert_eq!(named(&cx, "invites/device/copy"), "Copy invite");
 }
 

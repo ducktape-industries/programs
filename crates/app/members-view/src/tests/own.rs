@@ -58,6 +58,8 @@ pub(super) fn shown_to(
     host.handle::<Query<Identity>>(in_town(|_| None));
     host.handle::<Submit<Identity>>(|op| Ok(view::testing::applied(invites::kept(&op))));
     invites::makes(&cx, invites::LINK);
+    invites::read_by(&cx, validators_role::QueryPolicy::Closed);
+    invites::publisher(&cx, None);
     meeting::names(&cx, vec![meeting::server(meeting::RELAY)]);
     prepares(&cx);
     cx.open::<Members>();

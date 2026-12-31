@@ -88,14 +88,19 @@ another write. A link that identity kept is shown as a QR code
 (`design::Qr`) for a phone's camera and copied for a message. Over the code stands until when it works, which
 identity answered as it kept it, and that whoever uses it first comes in. The card also says that this hands
 nobody the maker's account: the link carries the way in and no consent of an account, so a new person makes
-their own, and a device joins an account only once that account lets it in. Under the code, or beside it
-where there is room, the one filled button copies the link, and the press that makes another is quiet
-meanwhile. The press that ends it comes last and says so by name, and the link is not copied while it is on
-its way. The code goes once identity's `UnusedInvite` query answers none, which is a device having come in
+their own, and a device joins an account only once that account lets it in. Before the code it says that a
+new member can read even what was shared before they joined. It leaves this out only where the validators'
+`Settings` say anyone can already read (`Signed` or `Open`). Beside that stands where to get the app, once
+`follow_publisher` has read the site this network sends people to (profile, “Say where people here get
+Ducktape”). Neither goes in the code or the copy: Ducktape opens the link on its own.
+
+Under the code, or beside it where there is room, the filled button copies the link. The press that makes
+another is quiet meanwhile. The press that ends it comes last and says so by name. The link is not
+copied while it is on its way. The code goes once identity's `UnusedInvite` query answers none, which is a device having come in
 with it or a withdraw elsewhere, or once the chain's time (`ChainHeads`) is past its end: identity goes on
 answering one that ran out, so the card never says of it that somebody came in.
-A host whose text is no link shows the text alone. Where the network names no server that leads a device
-in, an invite brings in only one on the same Wi-Fi or a private network with a computer of it
+A host whose text is no link shows that text instead of the code. Where the network names no server
+that leads a device in, an invite brings in only one on the same Wi-Fi or a private network with a computer of it
 (meeting-view): the row that makes one says so, and below it stands what brings in one from anywhere
 else, with the way to Nodes, where the network names a server (`duck://<chain>/halo/meet`). An invite
 that stands from before one was named says it on its own card, since it still brings in no other. An

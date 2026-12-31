@@ -4,8 +4,9 @@
 use identity_contract::{AccountNumber, LONGEST_INVITE_MINUTES, Op, UnusedInvite, ask};
 use meeting_view::Way;
 use store::PageRequest;
+use validators_role::QueryPolicy;
 use view::prelude::*;
-use view::{Ended, Paged, Task};
+use view::{Ended, Paged, Published, Task};
 
 use crate::approvals::ended;
 use crate::{Members, words};
@@ -64,6 +65,8 @@ impl Lasts {
 #[derive(Default)]
 pub(crate) struct DeviceInviting {
     maker: Option<AccountNumber>,
+    queries: Reread<Option<QueryPolicy>>,
+    pub(crate) published: Published,
     pub(crate) lasts: Lasts,
     pub(crate) made: Option<MadeInvite>,
     pub(crate) standing: Option<Paged<UnusedInvite, Members>>,
@@ -114,6 +117,13 @@ pub(crate) struct InviteWrite {
 }
 
 impl DeviceInviting {
+    pub(crate) fn anyone_reads(&self) -> bool {
+        matches!(
+            (self.queries.ready(), self.queries.refused()),
+            (Some(Some(QueryPolicy::Open | QueryPolicy::Signed)), None)
+        )
+    }
+
     fn prepares(&self) -> bool {
         self.maker.is_some() && !self.makes()
     }
@@ -275,9 +285,20 @@ impl Members {
         }
         self.device.maker = maker;
         self.read_device_invites(cx);
-        if maker.is_some() {
-            meeting_view::read(self, cx);
+        if maker.is_none() {
+            self.device.queries = Reread::default();
+            self.device.published = Published::default();
+            return;
         }
+        cx.stand(
+            self,
+            |view| &mut view.device.queries,
+            validators_role::ask::Settings { at_height: None },
+            |settings| settings.read().map(|settings| settings.queries),
+            |_, _| {},
+        );
+        cx.follow_publisher(self, |view| &mut view.device.published);
+        meeting_view::read(self, cx);
     }
 
     pub(crate) fn prepare_invite(&mut self, cx: &mut Context<Self>) {

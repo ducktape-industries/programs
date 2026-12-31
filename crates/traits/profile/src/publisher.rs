@@ -39,6 +39,10 @@ impl Publisher {
         Publisher(UNLESS_NAMED.to_owned())
     }
 
+    pub fn download(&self) -> String {
+        self.under("download")
+    }
+
     pub fn join_script(&self) -> String {
         self.under("join")
     }

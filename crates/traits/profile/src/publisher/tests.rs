@@ -41,6 +41,7 @@ fn a_site_says_nothing_to_the_shell_it_is_pasted_into() {
 fn whoever_asks_is_led_to_the_site_that_is_named_and_to_ours_where_none_is() {
     let site = "https://ducktape.example.org";
     let named = Publisher::answered(vec![Some(Value::Text(site.into()))]).unwrap();
+    assert_eq!(named.download(), format!("{site}/download"));
     assert_eq!(named.join_script(), format!("{site}/join"));
     assert_eq!(named.release(), format!("{site}/ducktape/release.json"));
     for none in [vec![None], Vec::new()] {
@@ -81,6 +82,7 @@ fn the_profiles_guide_lists_every_address_somebody_is_sent_to() {
     let guide = include_str!("../../../../app/profile/README.md");
     let ours = Publisher::unless_named();
     for address in [
+        ours.download(),
         ours.join_script(),
         ours.release(),
         ours.compute_guide(),

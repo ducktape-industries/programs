@@ -139,8 +139,11 @@ found by it (valset's guide, `## Opening the network to the public`).
 
 Mina's second device is not an invite of a stranger: `## Add a device, or take a lost one off`.
 
-An invite lets a person in to everything everybody here reads. To show them one page or file and nothing more, give them a link to it:
-`## Show one thing to somebody with no account`.
+Mina can read every open room, page and file, even what people shared before she joined. To show her one page or
+file and nothing more, give her a link to it instead: `## Show one thing to somebody with no account`.
+
+If she needs the app, send her the download address on the invite card separately. Copy invite link copies just the
+link so she can paste it straight into Ducktape.
 
 ## Show one thing to somebody with no account
 
