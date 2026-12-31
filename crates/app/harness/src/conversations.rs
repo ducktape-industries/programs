@@ -1420,6 +1420,7 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
             READ_LATER.insert(ctx, &(row.id, frame.seq));
         }
         crate::refusals::copied(ctx, from.id, row.id, frame.seq);
+        crate::stream_ends::copied(ctx, from.id, row.id, &frame.body)?;
         if let Some(lane) = LANES.get(ctx, &(from.id, frame.seq))? {
             LANES.put(ctx, &(row.id, frame.seq), &lane);
         }
@@ -1427,7 +1428,7 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
             ANSWERED.put(ctx, &(row.id, frame.seq), &answerer);
         }
     }
-    crate::moments::copied(ctx, row, &frames);
+    crate::moments::copied(ctx, row, &frames)?;
     crate::private_work::copied(ctx, from.id, row, &frames)?;
     FRAMES.settle(ctx, row.id, cut)?;
     crate::pictures::forked(ctx, from.id, row.id, &frames)?;

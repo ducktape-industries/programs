@@ -910,16 +910,28 @@ pub(crate) fn copy_chip(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
+    let label = div().min_w_0().child(words.clone());
+    let chip = flow()
+        .min_h(ladder.hit)
+        .font_family(fonts::FAMILY_MONO)
+        .text_type(ladder.secondary);
+    copy_as(chip.id(id), label, words, answer, cx, theme)
+}
+
+/// A clock can stand for the full date and frame number it copies.
+pub(crate) fn copy_as(
+    chip: Stateful<Div>,
+    label: Div,
+    words: String,
+    answer: Option<design::Answered>,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+) -> Stateful<Div> {
     let theme = *theme;
     let text = words.clone();
     let copy =
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.copy(text.clone(), cx));
-    flow()
-        .id(id)
-        .min_h(ladder.hit)
-        .font_family(fonts::FAMILY_MONO)
-        .text_type(ladder.secondary)
-        .text_color(theme.muted)
+    chip.text_color(theme.muted)
         .hover(move |style| style.text_color(theme.foreground))
         .role(Role::Button)
         .aria_label(say!(copy_words, words))
@@ -929,7 +941,7 @@ pub(crate) fn copy_chip(
         .items_center()
         .gap(space::XS)
         .relative()
-        .child(div().min_w_0().child(words.clone()))
+        .child(label)
         .children(answer.map(|answered| {
             let said = say!(copied_words, words);
             let mark = design::done_mark(said, answered, text::SECONDARY.size, &theme);

@@ -108,7 +108,8 @@ fn a_step_that_was_hidden_reads_as_its_kind_and_says_where_what_it_held_is() {
         net.threads[0].frames = 4;
         let (mut cx, _) = seated(net);
         opens_the_conversation(&mut cx);
-        let reads = ["opening something on the web", "What it held is hidden"];
+        presses(&mut cx, &["work-1"]);
+        let reads = ["Opening a web page", "What it held is hidden"];
         tells(&cx, "step-4-0", &reads);
         presses(&mut cx, &["step-4-0-press"]);
         let stays = "what this step held stayed on the computer it runs on";
@@ -137,7 +138,7 @@ fn a_step_that_is_hidden_reads_as_its_kind_while_its_turn_goes_on() {
     };
     let (mut cx, _) = in_a_window(net);
     opens_the_conversation(&mut cx);
-    let words = "opening something on the web";
+    let words = "Opening a web page";
     assert!(cx.has_text(words), "{:?}", cx.texts());
-    assert!(cx.has_text("changing how it works"), "{:?}", cx.texts());
+    assert!(cx.has_text("Changing how it works"), "{:?}", cx.texts());
 }

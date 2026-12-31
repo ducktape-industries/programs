@@ -59,7 +59,16 @@ impl Opening {
         }))
     }
 
-    /// Where an ask was said: its thread in a room, else the thing it was said at.
+    /// The message itself where it has an address in the room, otherwise the place.
+    pub(crate) fn message(rooms: Option<&str>, spot: &Spot, seq: Option<u64>) -> Option<Opening> {
+        spot.label.as_ref()?;
+        if let Some(seq) = seq.filter(|_| is_a_room(&spot.resource)) {
+            return Self::room(rooms, &spot.resource.id, Some(seq));
+        }
+        Self::said_at(rooms, spot)
+    }
+
+    /// The thread in a room, else the thing the message was said at.
     pub(crate) fn said_at(rooms: Option<&str>, spot: &Spot) -> Option<Opening> {
         let label = spot.label.as_ref()?;
         let post = spot.post.as_ref().filter(|_| is_a_room(&spot.resource));

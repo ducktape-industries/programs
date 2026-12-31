@@ -8,6 +8,7 @@ pub mod envelope;
 mod examples;
 pub mod gathered;
 mod gist;
+mod holding;
 mod let_go;
 mod live_reply;
 mod meter;
@@ -41,16 +42,18 @@ pub use config::{Config, Malformed, Pin, ServerTool, Settings, Thinking};
 pub use context_shares::{ContextKind, ContextReport, ContextShare, FrameShare, ToolShare};
 pub use envelope::{AskedIn, Closed, Envelope, HeardInput, HeardWhy, Named, Spot, Via};
 pub use gist::{
-    Asked, Gist, GistPart, GistTold, Moment, MomentKind, RefusedCall, Since, StepsBy, Stretch,
-    WhenNoted,
+    Asked, Gist, GistPart, GistTold, HeardAs, Moment, MomentKind, PostedWith, RefusedCall,
+    Settlement, Since, StepsBy, Stretch, WhenNoted, Work, sources,
 };
+pub use holding::Holding;
 pub use identity_role::{AccountNumber, Standing};
 pub use let_go::Waited;
 pub use live_reply::LiveFeed;
 pub use meter::MeterRow;
 pub use network_context::ContextPiece;
 pub use notice::{
-    CallSaid, HarnessNotice, MissingEntry, PromptHunk, RoomRules, ToolOffer, UnansweredCall,
+    CallSaid, HarnessNotice, MissingEntry, OWN_NOTE, PromptHunk, RoomRules, ToolOffer,
+    UnansweredCall,
 };
 pub use notifier_trait::Change;
 pub use op::Op;
@@ -2018,7 +2021,7 @@ pub enum Query {
     #[tool_query(description = "One conversation's row of FinalErrors: why its model asks go unanswered, and null while they are answered.", example = examples::final_error)]
     FinalError { thread: u64 },
     #[ask(Reply::Gists(PageResponse<Open<Gist>>))]
-    #[tool_query(description = "A conversation's frames from seq from on as a person follows its work, a page at a time: who said what to it, and at which places a post answers it (one posted at any of them answers it, and none is named where no answer is owed), each call it made in the words its tool gives itself with the kind of act it is, what it posted and where, where a turn ended with nothing it called left to answer and the words it ended on, which calls came back or were refused, and the duck:// links a call that writes answered. No tool input, no result and no private model text; what it does for its own affairs (its topic and bookings) is left out, so a frame may tell nothing. FramesFrom answers the same frames whole. Long frames end a page early, so it may hold fewer than asked for and still have next. Anyone may. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::gists)]
+    #[tool_query(description = "A conversation's frames from seq from on as a person follows its work, a page at a time: who said what to it, why it reached it, where it could answer and how an owed answer ended where known, each call it made in the words its tool gives itself with the kind of act it is, what it posted and where, the names of attached files and which questions it named as answered (a refused post remains a call, not a message), when it reacted to a message or marked one answered (nodded: an emoji is a reaction only, no emoji means marked answered), where a turn ended with nothing it called left to answer and the words it ended on, which calls came back, ended badly or were refused, the duck:// links a call that writes answered, and what reached it that nobody said (noticed: work it started ended, a run it booked ran, a reminder; summed_up). No tool input or private model text. Of a tool result only the reason a stream ended badly (up to 1,000 characters per part) and links; a booked run tells what it returned; what it does for its own affairs (its topic and bookings) and the rules and tools it is told are left out, so a frame may tell nothing. FramesFrom answers the same frames whole. Long frames end a page early, so it may hold fewer than asked for and still have next. Anyone may. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::gists)]
     Gists {
         thread: u64,
         from: u64,
@@ -2083,7 +2086,7 @@ pub enum Query {
         agents: Vec<AccountNumber>,
     },
     #[ask(Reply::Moments(WhenNoted<PageRows<Open<Moment>>>))]
-    #[tool_query(description = "What a person follows a conversation by, newest first and a page at a time: the frames in which somebody said something to it (asked), it posted (posted), a call of it that writes answered duck:// links (made), a call of it was refused (refused, with what each did and why) or its turn ended on words it said nowhere else (ended), each told as Gists tells it, with its time; StepsAt says how many steps it had taken by one. kinds names the kinds wanted, every one where it names none. A post that was refused is told as refused alone, so a page may hold fewer than asked for and still have next. Read this in place of Gists for what a long conversation comes to: it reads those frames and no others. not_yet, never an empty page, for a conversation whose older frames harness has still to note, which it does by itself after an upgrade; Gists reads those meanwhile. Anyone may. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::moments)]
+    #[tool_query(description = "What a person follows a conversation by, newest first and a page at a time: the frames in which somebody said something to it (asked), it posted, reacted or marked a message answered (posted), a call of it that writes answered duck:// links (made), a call of it was refused or a command of it ended badly (refused, with what each did and why), its turn ended on words it said nowhere else (ended) or something reached it that nobody said (news: work it started ended, a run it booked ran, a reminder, a call harness could not make), each told as Gists tells it, with its time and whether it came while a turn went on. work is what it did from there to the next moment of the kinds asked for, or until now: its calls by kind, what it thought in words or wrote beside its calls, what was refused or ended badly, and when the last of it was done; Gists reads the frames of it, those from this seq up to the next moment's. StepsAt says how many steps it had taken by one. kinds names the kinds wanted, every one where it names none. A post that was refused is told as refused alone, so a page may hold fewer than asked for and still have next. Read this in place of Gists for what a long conversation comes to: it reads those frames and no others. not_yet, never an empty page, for a conversation whose older frames harness has still to note, which it does by itself after an upgrade; Gists reads those meanwhile, and where only the news and the work are still to be noted, work is null and the other kinds are answered. Anyone may. Of work asked in a private conversation, anyone but its people and the agent is told as Frames says.", example = examples::moments)]
     Moments {
         thread: u64,
         kinds: Vec<MomentKind>,
@@ -2156,6 +2159,9 @@ pub enum Query {
     #[ask(Reply::ToolTotals(PageRows<Open<ToolTotal>>))]
     #[tool_query(description = "All there has been of each tool agents here call since harness began to count it, by the tool's name, a page at a time: how many calls of it ended (ended), and how many of those failed (failed), be it that the tool is broken, that it was used wrong or that what it was asked for was refused. A call refused before it ran, of a tool there is none of or with an input that does not fit it, counts in neither. Each only grows, so what came between two times is the difference of two reads, which metrics keeps: ask its figures tool-calls and tool-failures for how a tool went, and lay one beside the other for the share that fails. A call that goes on after it answered, such as a command on a computer, counts by that first answer. Of a span you name, per agent, ask usage_stats. Anyone may.", example = examples::tool_totals)]
     ToolTotals { page: PageRequest },
+    #[ask(Reply::Holds(PageRows<Open<Holding>>))]
+    #[tool_query(description = "What a conversation holds now, a page at a time: first each answer it owes (owes: whose words, in which place and which message), then what it started that has not ended (runs: a command, in its tool's words; awaits: work another program goes on with after its answer, by the program and the work's own link), each agent whose turn it waits to hear of (handed), each run it booked (booked: the block, the time where it was booked for one, and the words it left itself), and the block its model is asked again at after an ask of it failed (asks_again). An empty first page says it owes nothing and waits for nothing, so read it to see what an agent sits on, or what an answer of its own is still out for. Whether anything will wake it at all is Wakes. A since is ms, when the call that started it was made. Of a private conversation's work, a command and a booked note are told only to who may read that conversation.", example = examples::holds)]
+    Holds { thread: u64, page: PageRequest },
 }
 
 /// What one read of a search asks one program: every text by links_found, the one at this place
@@ -2272,6 +2278,7 @@ pub enum Reply {
     AccountsOf(Option<String>),
     Serving(Option<Open<Serving>>),
     ToolTotals(PageRows<Open<ToolTotal>>),
+    Holds(PageRows<Open<Holding>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2605,6 +2612,7 @@ fn query_variants_only_append() {
             "AccountsOf",
             "Serving",
             "ToolTotals",
+            "Holds",
         ]
     );
 }

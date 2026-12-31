@@ -76,10 +76,15 @@ fn a_search_and_a_fetch_read_as_what_they_did_and_found() {
     net.threads[0].frames = 4;
     let (mut cx, _) = seated(net, EDDY);
     opens_the_conversation(&mut cx);
-    tells(&cx, "step-4-0", &["web search", "payments timeout"]);
-    tells(&cx, "step-4-1", &["web fetch", "blog.example.com/timeouts"]);
-    let wrote = "A timeout under a second fails fast. Sources: Timeouts";
-    tells(&cx, "step-4-2", &["Scout", wrote]);
+    presses(&mut cx, &["work-1"]);
+    tells(&cx, "step-4-0", &["Web search", "payments timeout"]);
+    tells(&cx, "step-4-1", &["Web fetch", "blog.example.com/timeouts"]);
+    let wrote = [
+        "Written but not sent",
+        "A timeout under a second fails fast.",
+        "Sources: Timeouts",
+    ];
+    tells(&cx, "moment-4-0", &wrote);
     presses(&mut cx, &["step-4-0-press"]);
     let unfolded = ["Sent", "query", "payments timeout", "Came back", "Status"];
     tells(&cx, "step-4-0", &unfolded);

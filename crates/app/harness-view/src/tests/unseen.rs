@@ -109,7 +109,17 @@ fn what_opens_from_a_conversation_takes_the_keys_and_gives_them_back_to_what_ope
 
 #[test]
 fn a_moment_and_a_step_are_described_by_their_words_which_stand_apart_once_unfolded() {
-    let (mut cx, _) = listed(under_way(), false);
+    let mut net = under_way();
+    let first = net
+        .frames
+        .iter_mut()
+        .find(|(of, frame)| *of == conversation::INVOICES && frame.seq == 1);
+    let (_, frame) = first.expect("the first question");
+    let Body::Post { text, .. } = &mut frame.body else {
+        panic!("a post")
+    };
+    text.push_str(&" Check the ledger.".repeat(30));
+    let (mut cx, _) = listed(net, false);
     presses(&mut cx, &[ITS_ROW]);
     let opens = named(&cx, "conversation-open");
     assert_eq!(opens, "Open Send invoices");
@@ -125,7 +135,7 @@ fn a_moment_and_a_step_are_described_by_their_words_which_stand_apart_once_unfol
     assert_eq!(press, "18 min, 1 step");
 
     presses(&mut cx, &["conversation-tab-record"]);
-    const STEP: &str = "step-1-0-press";
+    const STEP: &str = "moment-1-0-press";
     let step = named(&cx, STEP);
     assert!(step.starts_with("Ada. "), "{step}");
     let words = "Send the invoices on time";
@@ -136,7 +146,7 @@ fn a_moment_and_a_step_are_described_by_their_words_which_stand_apart_once_unfol
     assert_eq!(described(&cx, STEP), "", "its words are under it");
     let press = written(&cx, STEP).join(" ");
     assert!(!press.contains("invoices"), "{press}");
-    assert!(written(&cx, "step-1-0").join(" ").contains("invoices"));
+    assert!(written(&cx, "moment-1-0").join(" ").contains("invoices"));
 }
 
 #[test]
@@ -306,7 +316,7 @@ fn on_a_phone_a_steps_words_open_whole_by_a_press_that_no_finger_made() {
     cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
-    cx.simulate_focus("step-1-0-press");
-    enters(&mut cx, "step-1-0-press");
-    assert!(cx.find("step-1-0-meta").is_some(), "{:?}", cx.texts());
+    cx.simulate_focus("step-2-1-press");
+    enters(&mut cx, "step-2-1-press");
+    assert!(cx.find("step-2-1-meta").is_some(), "{:?}", cx.texts());
 }

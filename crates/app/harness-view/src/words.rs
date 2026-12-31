@@ -368,8 +368,7 @@ pub(crate) fn all_tokens(usage: &Usage) -> u64 {
 
 /// Whether a conversation was answered and nobody counted what that took.
 pub(crate) fn is_uncounted(shown: &Transcript) -> bool {
-    let has_turns = (shown.frames.iter()).any(|frame| matches!(frame.body, Body::Turn { .. }));
-    let is_answered = shown.thread.last_stop.is_some() | has_turns;
+    let is_answered = shown.thread.last_stop.is_some();
     is_answered & !shown.tally.usage.is_counted()
 }
 
@@ -671,25 +670,14 @@ fn at_work_words(row: &ThreadRow, does: &Doing) -> String {
     }
 }
 
-pub(crate) fn status(shown: &Transcript, is_unserved: bool, does: Option<&Doing>) -> Status {
+pub(crate) fn status(
+    shown: &Transcript,
+    is_unserved: bool,
+    does: Option<&Doing>,
+    turns: u64,
+) -> Status {
     let row = &shown.thread;
     let frames = say!(frames, frames = row.frames);
-    let turns_since_a_post = shown
-        .frames
-        .iter()
-        .rev()
-        .take_while(|frame| {
-            !matches!(
-                frame.body,
-                Body::Post { .. } | Body::Heard { .. } | Body::Harness { .. }
-            )
-        })
-        .filter(|frame| matches!(frame.body, Body::Turn { .. }))
-        .count() as u64;
-    let turns = match shown.reaches_the_tail() {
-        true => turns_since_a_post,
-        false => 0,
-    };
     let last_moved = |frames: String| match moved_at(row.last_time) {
         None => frames,
         Some(last) => say!(
@@ -780,29 +768,19 @@ pub(crate) fn frame_meta(frame: &Frame) -> String {
     meta
 }
 
-pub(crate) fn moment_meta(moment: &harness_contract::Moment) -> String {
-    format!("#{} · {}", moment.seq, design::date(moment.time))
+/// What a step is found by again, where the frame it was told in is not read.
+pub(crate) fn moment_meta(seq: u64, time: u64) -> String {
+    format!("#{seq} · {}", design::date(time))
 }
 
-pub(crate) fn flow_words(partial: &Partial) -> (String, Option<String>) {
-    let events = say!(events, next_seq = partial.next_seq);
+/// Why a reply came to nothing, none where it did not.
+pub(crate) fn flow_failed(partial: &Partial) -> Option<String> {
     match &partial.flow {
-        Flow::Open => (
-            say!(is_answering).to_owned(),
-            Some(say!(events_so_far, events)),
-        ),
-        Flow::Ended => (say!(finished_answering).to_owned(), Some(events)),
-        Flow::Overflowed => (say!(ran_out_of_context_as).to_owned(), None),
-        Flow::Broken { reason } => (say!(reply_broke_reason, reason), None),
-        Flow::Failed { text } | Flow::Pictures { text } => (text.clone(), None),
+        Flow::Open | Flow::Ended => None,
+        Flow::Overflowed => Some(say!(ran_out_of_context_as).to_owned()),
+        Flow::Broken { reason } => Some(say!(reply_broke_reason, reason)),
+        Flow::Failed { text } | Flow::Pictures { text } => Some(text.clone()),
     }
-}
-
-pub(crate) fn flow_failed(partial: &Partial) -> bool {
-    matches!(
-        partial.flow,
-        Flow::Broken { .. } | Flow::Failed { .. } | Flow::Pictures { .. } | Flow::Overflowed
-    )
 }
 
 pub(crate) fn serving_words(serving: usize, theme: &Theme) -> (String, Hsla) {

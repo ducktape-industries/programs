@@ -186,7 +186,12 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
                         Some(writer) => crate::owed::answered_by(ctx, agent, writer, &part_of(at))?,
                         None => {
                             let its_place = at.root_key();
-                            crate::owed::answered(ctx, agent, &its_place, *posted_in, row.seq)?;
+                            let reply = crate::Settlement::Replied {
+                                time: ctx.env().time,
+                            };
+                            crate::owed::answered(
+                                ctx, agent, &its_place, *posted_in, row.seq, reply,
+                            )?;
                         }
                     }
                 }

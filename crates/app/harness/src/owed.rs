@@ -36,7 +36,8 @@ use crate::tools::Write;
 use crate::tools::deeds::Deeds;
 use crate::turns::{hears_next, say};
 use crate::{
-    Body, Closed, Envelope, HarnessNotice, HeardInput, HeardWhy, Op, OwnRun, Place, ThreadRow, Via,
+    Body, Closed, Envelope, HarnessNotice, HeardInput, HeardWhy, Op, OwnRun, Place, Settlement,
+    ThreadRow, Via,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -101,6 +102,7 @@ pub(crate) fn answered_at(input: &HeardInput) -> Vec<Place> {
 }
 
 pub const RECORDS: Map<u64, Record> = Map::new("records/");
+pub(crate) const SETTLED: Map<u64, Settlement> = Map::new("records-settled/");
 pub const RECORD_COUNT: Item<u64> = Item::new("record-count");
 pub const RECORDS_AT: Set<(AccountNumber, String, u64, u64)> = Set::new("records-at/");
 pub const RECORDS_BY: Set<(u64, u64)> = Set::new("records-by/");
@@ -187,6 +189,19 @@ pub(crate) fn next_id(ctx: &ExecCtx) -> Result<u64, Error> {
     Ok(id)
 }
 
+/// An owed answer as a reader is told it: its place by the address it has now.
+pub(crate) fn told(ctx: &QueryCtx, id: u64, record: Record) -> Result<Owed, Error> {
+    let at = crate::timelines::address_of(&record.channel)?;
+    let at = crate::place_names::now_at(ctx, &at)?;
+    Ok(Owed {
+        id,
+        at: crate::timelines::thread_at(at, record.root),
+        seq: record.seq,
+        message_id: record.message_id,
+        author: record.envelope.author,
+    })
+}
+
 pub(crate) fn owed_by(
     ctx: &QueryCtx,
     agent: AccountNumber,
@@ -198,15 +213,7 @@ pub(crate) fn owed_by(
         let Some(record) = RECORDS.get(ctx, &id)? else {
             continue;
         };
-        let at = crate::timelines::address_of(&record.channel)?;
-        let at = crate::place_names::now_at(ctx, &at)?;
-        items.push(Owed {
-            id,
-            at: crate::timelines::thread_at(at, record.root),
-            seq: record.seq,
-            message_id: record.message_id,
-            author: record.envelope.author,
-        });
+        items.push(told(ctx, id, record)?);
     }
     Ok(PageResponse {
         items,
@@ -317,7 +324,7 @@ pub(crate) fn never_came(ctx: &ExecCtx, waiting: &[Waiting]) -> Result<(), Error
     let answers = waiting
         .iter()
         .map(|Waiting { id, record, .. }| (*id, record));
-    over(ctx, answers, How::NeverCame)
+    over(ctx, answers, Settlement::Unanswered)
 }
 
 /// Ends the turns handed over for answers nobody could be told of, which a post there would end.
@@ -361,7 +368,7 @@ pub(crate) fn carry(
     for (_, _, _, before) in RECORDS_AT.scan(ctx, RECORDS_AT.prefix_of(&head))? {
         let record = RECORDS.get(ctx, &before)?;
         if let Some(record) = record.filter(|record| !record.is_to_say()) {
-            over(ctx, [(before, &record)], How::OwedNoMore)?;
+            over(ctx, [(before, &record)], Settlement::Withdrawn)?;
         }
     }
     let (discussion, in_room) = discussion_of(said);
@@ -489,11 +496,17 @@ fn announce(
 fn over<'a>(
     ctx: &ExecCtx,
     answers: impl IntoIterator<Item = (u64, &'a Record)>,
-    how: How,
+    settled: Settlement,
 ) -> Result<(), Error> {
+    let how = match settled {
+        Settlement::Replied { .. } | Settlement::Marked => How::Given,
+        Settlement::Unanswered => How::NeverCame,
+        Settlement::Withdrawn => How::OwedNoMore,
+    };
     let mut told = 0;
     let mut some_are_left = false;
     for (id, record) in answers {
+        SETTLED.put(ctx, &id, &settled);
         let_go(ctx, id, record);
         let (agent, author) = (record.agent, record.envelope.author.account());
         if told < LISTED {
@@ -535,9 +548,9 @@ fn unannounced(ctx: &ExecCtx) -> Result<Vec<(u64, Unannounced)>, Error> {
 }
 
 /// Ends answers, and with each the turn that was handed over for it.
-fn end(ctx: &ExecCtx, answers: &[(u64, Record)], how: How) -> Result<(), Error> {
+fn end(ctx: &ExecCtx, answers: &[(u64, Record)], settled: Settlement) -> Result<(), Error> {
     let each = answers.iter().map(|(id, record)| (*id, record));
-    over(ctx, each, how)?;
+    over(ctx, each, settled)?;
     handed_over(ctx, answers.iter().map(|(_, record)| record))
 }
 
@@ -586,10 +599,11 @@ pub(crate) fn answered(
     root_key: &str,
     thread: Option<u64>,
     seq: u64,
+    settled: Settlement,
 ) -> Result<bool, Error> {
     let mut closed = owed_at(ctx, agent, root_key)?;
     closed.retain(|(_, record)| !record.is_to_say() && record.answered_at(root_key, thread, seq));
-    end(ctx, &closed, How::Given)?;
+    end(ctx, &closed, settled)?;
     Ok(!closed.is_empty())
 }
 
@@ -703,7 +717,7 @@ pub(crate) fn marked(
     seq: u64,
 ) -> Result<(), Error> {
     let (root_key, thread) = (at.root_key(), at.thread());
-    let closed_one = answered(ctx, agent, &root_key, thread, seq)?;
+    let closed_one = answered(ctx, agent, &root_key, thread, seq, Settlement::Marked)?;
     let its_own_discussion = thread.or(Some(seq));
     let there = BTreeSet::from([thread, its_own_discussion]);
     let ended_one = handoffs_over(ctx, agent, &root_key, there)?;
@@ -721,7 +735,7 @@ pub(crate) fn left_unsaid(ctx: &ExecCtx, agent: AccountNumber, owed: u64) -> Res
             "nothing was left unsaid: owed={owed} is no words another conversation of yours wrote for you to say. What was heard as why=to-say is, until it is said (harness Owed lists it with you as its author); a message somebody else wrote is marked with Answered"
         )));
     };
-    end(ctx, &[(owed, words)], How::OwedNoMore)
+    end(ctx, &[(owed, words)], Settlement::Withdrawn)
 }
 
 fn owes_nothing(
@@ -842,7 +856,13 @@ pub(crate) fn mark(ctx: &ExecCtx, agent: AccountNumber, owed: &[u64]) -> Result<
         let its_own = record.filter(|record| record.agent == agent);
         answered.extend(its_own.map(|record| (id, record)));
     }
-    end(ctx, &answered, How::Given)
+    end(
+        ctx,
+        &answered,
+        Settlement::Replied {
+            time: ctx.env().time,
+        },
+    )
 }
 
 // what an op whose words, if any, went to another place says of the answers it named: they stand
@@ -901,7 +921,7 @@ pub(crate) fn closing_outside(ctx: &ExecCtx, closed: &ThreadRow) -> Result<(), E
     if let Some(other) = crate::external::open_one(ctx, closed.agent)? {
         return moved(ctx, closed.id, other);
     }
-    end(ctx, &held_by(ctx, closed.id)?, How::OwedNoMore)
+    end(ctx, &held_by(ctx, closed.id)?, Settlement::Withdrawn)
 }
 
 pub(crate) fn moved(ctx: &ExecCtx, from: u64, to: u64) -> Result<(), Error> {
@@ -1063,7 +1083,7 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
         PLACES.put(ctx, &(agent, at), &row.id);
         reached.entry(row.id).or_default().push((id, record));
     }
-    end(ctx, &gone, How::OwedNoMore)?;
+    end(ctx, &gone, Settlement::Withdrawn)?;
     for (conversation, items) in reached {
         let mut row = thread(ctx, conversation)?;
         let told = items
@@ -1144,7 +1164,7 @@ pub(crate) async fn looked_through(ctx: &Ctx, id: u64, below: Option<u64>) -> Re
             true | false => {}
         }
     }
-    end(ctx, &gone, How::OwedNoMore)?;
+    end(ctx, &gone, Settlement::Withdrawn)?;
     if unasked.is_empty() {
         for owed in never_came {
             own_runs::apart(ctx, OwnRun::Unanswered { thread: id, owed }).await;
@@ -1251,7 +1271,7 @@ pub(crate) async fn ends(ctx: &Ctx, id: u64, owed: u64) -> Result<(), Error> {
     if !never_came {
         return Ok(());
     }
-    over(ctx, [(owed, &record)], How::NeverCame)?;
+    over(ctx, [(owed, &record)], Settlement::Unanswered)?;
     let left = match record.is_to_say() {
         true => "says nothing there".to_owned(),
         false => leaves_a_notice(ctx, owed, &record).await?,
@@ -1316,7 +1336,7 @@ pub(crate) async fn let_go_untold(ctx: &Ctx, id: u64, owed: u64, why: &str) -> R
     };
     let row = thread(ctx, id)?;
     let line = lets_it_go(&row, &record, &could_not_say_so(why));
-    end(ctx, &[(owed, record)], How::NeverCame)?;
+    end(ctx, &[(owed, record)], Settlement::Unanswered)?;
     reported(ctx, &row, line).await
 }
 

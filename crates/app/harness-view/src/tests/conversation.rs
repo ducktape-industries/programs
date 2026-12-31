@@ -403,8 +403,8 @@ fn a_moment_unfolds_to_the_steps_that_led_to_it_and_leads_to_them_and_back() {
         );
         presses(&mut cx, &["moment-line-1-steps"]);
         let stretch = format!("{} to {}, 1 step", clock(8, 12), clock(8, 30));
-        tells(&cx, RECORD, &[&stretch, "Show all", "forge log"]);
-        tells_none(&cx, RECORD, &["forge commit"]);
+        tells(&cx, RECORD, &[&stretch, "Show all", "Forge log"]);
+        tells_none(&cx, RECORD, &["Forge commit"]);
         opens_its_usage(&mut cx);
         assert!(cx.find("conversation-used").is_some(), "{:?}", cx.texts());
         match phone {
@@ -412,7 +412,7 @@ fn a_moment_unfolds_to_the_steps_that_led_to_it_and_leads_to_them_and_back() {
             false => cx.simulate_click("used-back"),
         }
         cx.run_until_parked();
-        tells(&cx, RECORD, &[&stretch, "forge log"]);
+        tells(&cx, RECORD, &[&stretch, "Forge log"]);
         match phone {
             true => cx.simulate_back(),
             false => cx.simulate_click("conversation-back"),
@@ -460,13 +460,13 @@ fn a_coding_agents_steps_read_alike_on_progress_and_record() {
         tells(&cx, PAGE, &kinds);
         tells_none(&cx, PAGE, &["execute", "List the files", "Find the sheds"]);
         presses(&mut cx, &["moment-line-1-steps"]);
-        let hidden = ["running a command", "What it held is hidden"];
+        let hidden = ["Running a command", "What it held is hidden"];
         tells(&cx, "step-2-0", &hidden);
         tells_none(&cx, RECORD, &["execute", "Run a command"]);
-        tells(&cx, "step-2-1", &["running a command", "List the files"]);
-        tells(&cx, "step-2-3", &["searching", "Find the sheds"]);
+        tells(&cx, "step-2-1", &["Running a command", "List the files"]);
+        tells(&cx, "step-2-3", &["Searching", "Find the sheds"]);
         presses(&mut cx, &["record-show-all"]);
-        tells(&cx, "step-3-0", &["execute"]);
+        tells(&cx, "step-3-0", &["Execute"]);
     }
 }
 
@@ -482,7 +482,7 @@ fn the_record_of_a_stretch_goes_on_to_all_of_it() {
         ],
     );
     assert!(cx.find("record-stretch").is_none(), "{:?}", cx.texts());
-    tells(&cx, RECORD, &["forge log", "forge commit", "forge read"]);
+    tells(&cx, RECORD, &["Forge log", "Forge commit", "Forge read"]);
 }
 
 fn hour(hour: u64) -> String {
@@ -846,18 +846,20 @@ fn work_harness_has_yet_to_note_says_so_and_is_counted_right_once_it_is_noted() 
         tells_none(&cx, PAGE, &["1 step", "steps", "Made"]);
         assert!(cx.find(UNDER_HAND).is_none());
 
-        presses(&mut cx, &["conversation-tab-record", "record-pick-failed"]);
+        presses(&mut cx, &["conversation-tab-record"]);
+        record::pick(&mut cx, phone, "failed");
         tells(&cx, RECORD, &["Still being read through", "What failed"]);
         tells_none(&cx, RECORD, &["Nothing failed"]);
-        presses(&mut cx, &["record-pick-messages"]);
+        record::pick(&mut cx, phone, "messages");
         tells(
             &cx,
             RECORD,
             &["Still being read through", "What was asked and answered"],
         );
         tells_none(&cx, RECORD, &["Nothing asked or answered"]);
-        presses(&mut cx, &["record-pick-all", "step-2-0-press"]);
-        tells(&cx, RECORD, &["forge log", "Came back with nothing"]);
+        record::pick(&mut cx, phone, "all");
+        presses(&mut cx, &["step-2-0-press"]);
+        tells(&cx, RECORD, &["Forge log", "Came back with nothing"]);
 
         shared.borrow_mut().unnoted.clear();
         cx.host().stand::<harness::Harness>().moved();
@@ -959,8 +961,8 @@ fn agents_at_one_work_stand_on_its_one_page_and_a_face_picks_whose_record_is_rea
         presses(&mut cx, &["conversation-tab-record"]);
         tells(&cx, RECORD, &["Atlas", "Scout", "Check the dates"]);
         tells_none(&cx, RECORD, &["Invoices go out"]);
-        presses(&mut cx, &["record-of-42"]);
-        tells(&cx, RECORD, &["forge log", "Invoices go out"]);
+        presses(&mut cx, &["record-of-42", "work-1"]);
+        tells(&cx, RECORD, &["Forge log", "Invoices go out"]);
         tells_none(&cx, RECORD, &["Check the dates"]);
     }
 }

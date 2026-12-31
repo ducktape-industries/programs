@@ -1,23 +1,24 @@
-//! The conversation whose record is read, as far as the list draws it, with the calls unfolded in it
-//! (`results`), the reply `forming` and what stands beside it (`context`, `turns`). A draw notes the
-//! rows it drew, and what those lack is read once it is done. Where the record is watched as it goes
-//! on, a row is read before it is laid, and takes the place of the words it was written with in the
-//! same draw (`Talk::goes_on`).
+//! The conversation whose record is read, as far as the list draws it: the moments harness tells, in
+//! groups (`groups`), the frames of what stands open between them (`frames`), the calls unfolded in it
+//! (`results`), the reply `forming` and what stands beside it (`holds`, `context`, `turns`). A draw
+//! notes the frames it drew, and what those lack is read once it is done. Where the record is watched
+//! as it goes on, a frame is read before it is laid, and takes the place of the words it was written
+//! with in the same draw (`Talk::goes_on`).
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 
-use abi::open::Open;
-use harness_contract::{
-    BlobId, Body, Frame, Gist, GistPart, GistTold, MomentKind, Serving, ServingOf,
-};
+use harness_contract::{Asking, BlobId, Body, Frame, Gist, MomentKind, Serving, ServingOf};
 use view::Paged;
 use view::design::wanted::Wanted;
+use view::labels::Labels;
 use view::prelude::*;
 use view::{ListOffset, ListScrollEvent};
 
-use crate::entries::{Call, Entry, of_a_frame, of_a_moment};
+use crate::entries::{Call, CameBack, Entry, Share};
 use crate::forming::{Forming, Silent};
-use crate::moments::{self, REFUSED, SAID, noted, paged};
+use crate::frames::{Frames, Span};
+use crate::groups::{Group, Laid, Line, grouped};
+use crate::holds::Holds;
+use crate::moments::{self, EVERY, REFUSED, SAID, noted, paged_as};
 use crate::page::Pick;
 use crate::read::{self, Parts, Rooms, Transcript, Unserved};
 use crate::results::Results;
@@ -25,15 +26,11 @@ use crate::slot::Slot;
 use crate::steps::gists;
 use crate::told::tell;
 use crate::unfolded::{Unfolded, unfolded};
-use crate::words::{frame_meta, moment_meta};
-use crate::{Agents, context, log_refused, turns};
+use crate::{Agents, context, holds, log_refused, turns};
 
-const MOMENTS: u64 = 40;
+const MOMENTS: u64 = 20;
 /// As many new rows as a reader follows as they come. More came while nobody watched.
 const NEWEST: u64 = 40;
-
-/// The first and the last of a run of frames.
-type Span = (u64, u64);
 
 /// What stands of the conversation, and so what of it is read.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -42,38 +39,6 @@ pub(crate) struct Beside {
     pub(crate) context: bool,
     pub(crate) turns: bool,
     pub(crate) payload: Option<BlobId>,
-}
-
-/// What one row of the record draws.
-#[derive(Clone, PartialEq)]
-pub(crate) struct Row {
-    pub seq: u64,
-    pub time: u64,
-    pub starts_a_day: bool,
-    pub entries: Rc<Vec<Entry>>,
-    pub meta: String,
-}
-
-/// What is drawn of a frame that is held, and which calls that says were refused, with the parts of a
-/// gather that were.
-struct Told {
-    entries: Rc<Vec<Entry>>,
-    refused: Vec<(String, Vec<u32>)>,
-}
-
-impl Told {
-    fn of(frame: &Frame, gist: Option<&Gist>) -> Told {
-        let told = gist.into_iter().flat_map(|gist| &gist.told);
-        let told: Vec<GistTold> = told.filter_map(Open::read).collect();
-        let refused = told.iter().filter_map(|told| match told {
-            GistTold::Refused { call, parts } => Some((call.clone(), parts.clone())),
-            _ => None,
-        });
-        Told {
-            refused: refused.collect(),
-            entries: Rc::new(of_a_frame(frame, &told)),
-        }
-    }
 }
 
 /// What came of a conversation after the rows laid, and the first reply it does not tell the end of,
@@ -108,9 +73,14 @@ pub(crate) struct Talk {
     pub(crate) transcript: Loadable<Option<Transcript>>,
     pub(crate) rows: ListState,
     pub(crate) forming: Entity<Forming>,
-    told: BTreeMap<u64, Told>,
-    pub(crate) moments: Option<Paged<moments::Told, Talk>>,
-    laid: Vec<Row>,
+    pub(crate) frames: Frames,
+    pub(crate) moments: Option<Paged<moments::Told<Group>, Talk>>,
+    pub(crate) groups: Vec<Group>,
+    pub(crate) lines: Vec<Line>,
+    /// How many frames the record is laid through: what came after is not drawn yet.
+    through: u64,
+    /// The groups whose work a reader opened or folded away.
+    folds: BTreeMap<u64, bool>,
     /// The frames whose words were read here as they were written.
     written: BTreeSet<u64>,
     open: BTreeSet<(String, u32)>,
@@ -118,14 +88,17 @@ pub(crate) struct Talk {
     /// Why the frames its rows lack were not read.
     pub(crate) unread: Option<Error>,
     pub(crate) results: Results,
+    pub(crate) holds: holds::Held,
     pub(crate) context: context::State,
     pub(crate) turns: turns::State,
     /// Whether it would be answered if it were asked on, read while what it uses is shown.
     serving: Slot<Option<Serving>>,
     pub(crate) beside: Beside,
-    rooms: Rooms,
-    noted: Wanted<Option<Span>>,
-    drawn: Option<Span>,
+    pub(crate) rooms: Rooms,
+    /// What the links it tells of are called.
+    pub(crate) labels: Labels,
+    chain: String,
+    noted: Wanted<BTreeSet<u64>>,
     following: Option<Task<()>>,
     reading_frames: Option<Task<()>>,
     reading_newest: Option<Task<()>>,
@@ -150,24 +123,24 @@ async fn run(
     futures::try_join!(frames, gists(host, thread, (first, last)))
 }
 
-fn turns_the_day(above: Option<u64>, time: u64) -> bool {
-    above.is_none_or(|above| design::day(above) != design::day(time))
-}
-
 fn is_a_reply(frame: &Frame) -> bool {
     matches!(frame.body, Body::Turn { .. })
 }
 
-/// A row a frame, and one for the reply forming after them.
-fn rows_of(frames: u64) -> usize {
-    frames as usize + 1
+/// How many of the first rows stand as they were, and how many of the last.
+fn alike(held: &[Line], now: &[Line]) -> (usize, usize) {
+    let same = |(held, now): &(&Line, &Line)| held == now;
+    let above = held.iter().zip(now).take_while(same).count();
+    let (held, now) = (&held[above..], &now[above..]);
+    let below = held.iter().rev().zip(now.iter().rev());
+    (above, below.take_while(same).count())
 }
 
 impl Talk {
-    pub(crate) fn of(id: u64, rooms: Rooms, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn of(id: u64, rooms: Rooms, chain: String, cx: &mut Context<Self>) -> Self {
         let noted = Wanted::default();
         let heeding = cx.heed(&noted, |talk: &mut Self, drawn, cx| {
-            talk.drawn = drawn;
+            talk.frames.drew(drawn);
             talk.read_missing(cx);
         });
         let forming = cx.new(|_| Forming::of(id));
@@ -180,21 +153,26 @@ impl Talk {
             transcript: Loadable::default(),
             rows: ListState::new(0, ListAlignment::Bottom, px(0.)),
             forming,
-            told: BTreeMap::new(),
+            frames: Frames::default(),
             moments: None,
-            laid: Vec::new(),
+            groups: Vec::new(),
+            lines: Vec::new(),
+            through: 0,
+            folds: BTreeMap::new(),
             written: BTreeSet::new(),
             open: BTreeSet::new(),
             ends: BTreeMap::new(),
             unread: None,
             results: Results::default(),
+            holds: Slot::default(),
             context: context::State::default(),
             turns: turns::State::default(),
             serving: Slot::default(),
             beside: Beside::default(),
             rooms,
+            labels: Labels::default(),
+            chain,
             noted,
-            drawn: None,
             following: None,
             reading_frames: None,
             reading_newest: None,
@@ -203,118 +181,164 @@ impl Talk {
         }
     }
 
-    fn lay(&mut self, cx: &mut Context<Self>) {
+    /// Another part of the record is read, from its end.
+    fn lay_anew(&mut self, cx: &mut Context<Self>) {
         let pick = self.beside.pick;
-        self.drawn = None;
+        self.reading_frames = None;
+        self.frames.clear();
         self.reading_newest = None;
         self.is_behind = false;
         self.forming.update(cx, Forming::lets_go);
-        self.laid.clear();
+        self.groups.clear();
+        self.lines.clear();
+        self.folds.clear();
         self.open.clear();
         self.ends.clear();
+        self.through = self.count();
         self.moments = match pick {
+            Some(Pick::All) => Some(self.read_moments(EVERY, cx)),
             Some(Pick::Messages) => Some(self.read_moments(SAID, cx)),
             Some(Pick::Failed) => Some(self.read_moments(REFUSED, cx)),
-            Some(Pick::All | Pick::Stretch(_)) | None => None,
+            Some(Pick::Stretch(_)) | None => None,
         };
-        self.rows = match pick {
-            Some(Pick::Stretch(stretch)) => {
-                let count = stretch.last() + 1 - stretch.first();
-                ListState::new(count as usize, ListAlignment::Top, px(0.))
-            }
-            Some(Pick::All) => {
-                let frames = self.shown().map_or(0, |shown| shown.thread.frames);
-                ListState::new(rows_of(frames), ListAlignment::Bottom, px(0.))
-            }
-            Some(Pick::Messages | Pick::Failed) | None => {
-                ListState::new(0, ListAlignment::Bottom, px(0.))
-            }
+        let is_a_stretch = matches!(pick, Some(Pick::Stretch(_)));
+        self.rows = match is_a_stretch {
+            true => ListState::new(0, ListAlignment::Top, px(0.)),
+            false => ListState::new(0, ListAlignment::Bottom, px(0.)),
         };
-        if !matches!(pick, Some(Pick::Stretch(_))) {
+        if !is_a_stretch {
             self.rows.set_follow_mode(FollowMode::Tail);
         }
         self.rows.set_scroll_handler(
-            cx.listener(|talk: &mut Self, event: &ListScrollEvent, _, cx| talk.scrolled(event, cx)),
+            cx.listener(|talk: &mut Self, event: &ListScrollEvent, _, _| talk.scrolled(event)),
         );
-        cx.notify();
+        self.lay(cx);
+    }
+
+    /// How many frames there are.
+    fn count(&self) -> u64 {
+        self.shown().map_or(0, |shown| shown.thread.frames)
     }
 
     fn read_moments(
         &self,
         kinds: &'static [MomentKind],
         cx: &mut Context<Self>,
-    ) -> Paged<moments::Told, Self> {
-        let moments = paged(
+    ) -> Paged<moments::Told<Group>, Self> {
+        let moments = paged_as(
             self.id,
             kinds,
             MOMENTS,
+            |moment| Group::of(&moment),
             |talk: &mut Self| talk.moments.as_mut(),
             cx,
         );
-        moments.on_moved(Self::lay_moments)
+        moments.on_moved(Self::lay)
     }
 
-    fn lay_moments(&mut self, cx: &mut Context<Self>) {
+    fn regroup(&mut self) {
         let Some(moments) = &self.moments else {
             return;
         };
-        let mut above = None;
-        let laid = noted(moments.rows()).rev().map(|moment| Row {
-            seq: moment.seq,
-            time: moment.time,
-            starts_a_day: turns_the_day(above.replace(moment.time), moment.time),
-            entries: Rc::new(of_a_moment(moment)),
-            meta: moment_meta(moment),
-        });
-        let laid: Vec<Row> = laid.collect();
-        let seqs = |rows: &[Row]| rows.iter().map(|row| row.seq).collect::<Vec<u64>>();
-        let (held, now) = (seqs(&self.laid), seqs(&laid));
-        let first = held.first();
-        let earlier = first.and_then(|first| now.iter().position(|seq| seq == first));
-        match earlier.filter(|earlier| now[*earlier..].starts_with(&held)) {
-            Some(earlier) => {
-                let end = earlier + held.len();
-                self.rows.splice(0..0, earlier);
-                self.rows.splice(end..end, now.len() - end);
+        let through = self.frames_laid().unwrap_or(u64::MAX);
+        let groups = noted(moments.rows())
+            .rev()
+            .filter(|group| group.seq() <= through);
+        self.groups = grouped(&self.chain, groups.cloned());
+    }
+
+    /// Whether what is drawn first is the first there is to draw.
+    fn is_from_the_first(&self) -> bool {
+        let Some(moments) = self.moments.as_ref() else {
+            return false;
+        };
+        let was_refused = moments.failed().or(moments.refused()).is_some();
+        let is_to_come = moments.rows().is_empty() && (was_refused || moments.is_loading());
+        !(is_to_come || moments.goes_on())
+    }
+
+    fn lines_now(&self) -> Vec<Line> {
+        let every = |seq: u64| Line::Did(seq, Share::All);
+        let told = || self.groups.iter().map(|group| Line::Told(group.seq()));
+        let is_open = |group: &Group| self.is_unfolded(group);
+        let tells = |after| match self.beside.pick {
+            Some(Pick::All) => self.frames.told_after(after, self.through),
+            _ => Vec::new(),
+        };
+        let laid = |is_from_the_first: bool| Laid {
+            groups: &self.groups,
+            is_from_the_first,
+            through: self.through,
+            is_open: &is_open,
+            tells: &tells,
+        };
+        match self.beside.pick {
+            _ if self.shown().is_none() => Vec::new(),
+            None => Vec::new(),
+            Some(Pick::Stretch(stretch)) => (stretch.first()..=stretch.last()).map(every).collect(),
+            Some(Pick::Failed) => told().collect(),
+            Some(Pick::Messages) => laid(false).lines(),
+            Some(Pick::All) => {
+                let mut lines = laid(self.is_from_the_first()).lines();
+                let has_some = !lines.is_empty() || self.is_asking();
+                lines.extend(has_some.then_some(Line::Forming));
+                lines
             }
-            None => self.rows.reset(now.len()),
         }
-        self.laid = laid;
+    }
+
+    /// The rows by what is held now, those that stand left where they are.
+    fn lay(&mut self, cx: &mut Context<Self>) {
+        self.regroup();
+        let now = self.lines_now();
+        let (above, below) = alike(&self.lines, &now);
+        if self.lines != now {
+            let (held, laid) = (self.lines.len() - below, now.len() - below);
+            self.rows.splice(above..held, laid - above);
+            self.lines = now;
+        }
+        self.name_links(cx);
         cx.notify();
     }
 
-    pub(crate) fn row(&self, at: usize) -> Option<Row> {
-        let Some(seq) = self.frame_of(at) else {
-            let moments = self.moments.as_ref()?;
-            if at == 0 {
-                let held = moments.rows().len();
-                moments.show(held..held + 1);
-            }
-            return self.laid.get(at).cloned();
-        };
-        self.drew(seq);
-        let shown = self.shown()?;
-        let frame = shown.frame(seq)?;
-        let above = shown.frame(seq - 1).map(|above| above.time);
-        let is_unread = above.is_none() && seq > 1;
-        Some(Row {
-            seq,
-            time: frame.time,
-            starts_a_day: at == 0 || !is_unread && turns_the_day(above, frame.time),
-            entries: self.told.get(&seq)?.entries.clone(),
-            meta: frame_meta(frame),
-        })
+    pub(crate) fn name_links(&mut self, cx: &mut Context<Self>) {
+        let entries = self.groups.iter().flat_map(Group::entries);
+        let said = entries.flat_map(Entry::links);
+        let holds = self.holds.read.iter().flat_map(Holds::links);
+        let links: BTreeSet<String> = said.chain(holds).cloned().collect();
+        let limit = links.len() as u64;
+        let labels: fn(&mut Self) -> &mut Labels = |talk| &mut talk.labels;
+        self.labels.show(&self.chain, links, limit, cx, labels);
     }
 
-    pub(crate) fn is_forming(&self, at: usize) -> bool {
-        self.frames_laid().is_some_and(|laid| at as u64 >= laid)
+    /// The row at `at`, which a draw asks for: what it lacks is read once the draw is done.
+    pub(crate) fn drawn(&self, at: usize) -> Option<Line> {
+        let line = *self.lines.get(at)?;
+        if let Some(moments) = self.moments.as_ref().filter(|_| at == 0) {
+            let held = moments.rows().len();
+            moments.show(held..held + 1);
+        }
+        if let Some(seq) = self.frame_of(line) {
+            self.noted.note(|drawn| drawn.insert(seq));
+        }
+        Some(line)
     }
 
-    /// How many frames have a row, where each one has.
+    /// A folded notice needs nothing from its frame until opened.
+    pub(crate) fn details(&self, seq: u64) -> Option<&crate::spoken::Words> {
+        self.noted.note(|drawn| drawn.insert(seq));
+        Some(self.frames.get(seq)?.details())
+    }
+
+    pub(crate) fn group(&self, seq: u64) -> Option<(usize, &Group)> {
+        let at = self.groups.binary_search_by_key(&seq, Group::seq).ok()?;
+        Some((at, &self.groups[at]))
+    }
+
+    /// How many frames are laid, where each one is told of.
     fn frames_laid(&self) -> Option<u64> {
         let is_every = self.shown().is_some() && self.beside.pick == Some(Pick::All);
-        let rows = is_every.then(|| self.rows.item_count() as u64)?;
-        rows.checked_sub(1)
+        is_every.then_some(self.through)
     }
 
     /// Whether the words of the frame `seq` were read here as they were written.
@@ -322,12 +346,53 @@ impl Talk {
         self.written.contains(&seq)
     }
 
-    fn frame_of(&self, row: usize) -> Option<u64> {
-        match self.beside.pick? {
-            Pick::All => Some(row as u64 + 1),
-            Pick::Stretch(stretch) => Some(stretch.first() + row as u64),
-            Pick::Messages | Pick::Failed => None,
+    /// The frame a row is drawn from. A group is drawn from what its moments tell.
+    fn frame_of(&self, line: Line) -> Option<u64> {
+        match line {
+            Line::Told(_) => None,
+            Line::Did(seq, _) => Some(seq),
+            Line::Forming => Some(self.through).filter(|through| *through > 0),
         }
+    }
+
+    pub(crate) fn is_asking(&self) -> bool {
+        self.shown()
+            .is_some_and(|shown| shown.thread.asking != Asking::Idle)
+    }
+
+    /// Whether what followed this is still being done.
+    pub(crate) fn goes_on_from(&self, group: &Group) -> bool {
+        let newest = self.groups.last().map(Group::seq);
+        self.is_asking() && newest == Some(group.seq())
+    }
+
+    /// Whether what was done after this stands under it, step by step.
+    pub(crate) fn is_unfolded(&self, group: &Group) -> bool {
+        let by_hand = self.folds.get(&group.seq()).copied();
+        by_hand.unwrap_or_else(|| {
+            let is_every = self.beside.pick == Some(Pick::All);
+            is_every && self.goes_on_from(group)
+        })
+    }
+
+    pub(crate) fn fold(&mut self, seq: u64, cx: &mut Context<Self>) {
+        let Some((_, group)) = self.group(seq) else {
+            return;
+        };
+        let is_open = self.is_unfolded(group);
+        self.folds.insert(seq, !is_open);
+        self.lay(cx);
+    }
+
+    /// Whether the call that ended so was made in the same stretch of work as the frame `seq`, where
+    /// it says itself how it ended.
+    pub(crate) fn made_near(&self, came: &CameBack, seq: u64) -> bool {
+        let Some((made, before)) = self.frames.made(&came.call) else {
+            return false;
+        };
+        let stretch = |seq: u64| self.groups.partition_point(|group| group.seq() <= seq);
+        let at = if before { made.saturating_sub(1) } else { made };
+        stretch(at) == stretch(seq)
     }
 
     pub(crate) fn shown(&self) -> Option<&Transcript> {
@@ -353,7 +418,7 @@ impl Talk {
         let is_laid_anew = self.beside.pick != beside.pick;
         self.beside = beside;
         if is_laid_anew {
-            self.lay(cx);
+            self.lay_anew(cx);
         }
         self.read_beside(cx);
     }
@@ -362,16 +427,20 @@ impl Talk {
         self.open.contains(&call.place())
     }
 
-    pub(crate) fn ended(&self, call: &Call) -> Option<&Slot<Unfolded>> {
-        self.ends.get(&call.part.call)
+    pub(crate) fn came_back(&self, call: &Call) -> Option<&CameBack> {
+        self.frames
+            .came_back(&call.part.call)
+            .or_else(|| self.ended(call)?.read.as_ref()?.came_back.as_ref())
     }
 
-    pub(crate) fn is_refused(&self, part: &GistPart) -> bool {
-        let mut refused = self.told.values().flat_map(|told| &told.refused);
-        refused.any(|(call, parts)| {
-            let is_all = parts.is_empty();
-            *call == part.call && (is_all || parts.contains(&part.nth))
-        })
+    pub(crate) fn why<'a>(&'a self, call: &'a Call) -> Option<&'a String> {
+        call.why
+            .as_ref()
+            .or_else(|| self.came_back(call)?.why(call.part.nth))
+    }
+
+    pub(crate) fn ended(&self, call: &Call) -> Option<&Slot<Unfolded>> {
+        self.ends.get(&call.part.call)
     }
 
     pub(crate) fn unfold(&mut self, call: &Call, cx: &mut Context<Self>) {
@@ -401,10 +470,7 @@ impl Talk {
     }
 
     fn held_end(&self, call: &str) -> Option<Frame> {
-        let shown = self.shown()?;
-        let mut held = (shown.from..shown.next()).filter_map(|seq| shown.frame(seq));
-        let said = held.find(|frame| frame.body.ends() == Some(call))?;
-        Some(Frame::clone(said))
+        Some(Frame::clone(self.frames.end_of(call)?))
     }
 
     fn ended_anew(&mut self, call: &str, read: Result<Unfolded, Error>, cx: &mut Context<Self>) {
@@ -425,7 +491,7 @@ impl Talk {
         self.ends.retain(|_, end| end.refused.is_none());
         self.read_ends(cx);
         let moments = self.moments.as_mut();
-        let is_short = |moments: &&mut Paged<moments::Told, Self>| {
+        let is_short = |moments: &&mut Paged<moments::Told<Group>, Self>| {
             moments.failed().is_some() || moments.refused().is_some()
         };
         if let Some(moments) = moments.filter(is_short) {
@@ -436,6 +502,7 @@ impl Talk {
     }
 
     fn read_beside(&mut self, cx: &mut Context<Self>) {
+        self.follow_holds(cx);
         self.follow_context(cx);
         self.follow_turns(cx);
         self.follow_serving(cx);
@@ -488,10 +555,8 @@ impl Talk {
             (Ok(Some(parts)), Some(shown)) => shown.moved(parts),
             (Ok(Some(parts)), None) => {
                 self.transcript = Loadable::Ready(Some(Transcript::of(parts)));
+                self.through = self.count();
                 self.forming.update(cx, Forming::read);
-                if self.beside.pick == Some(Pick::All) {
-                    self.lay(cx);
-                }
             }
             (Ok(None), _) => self.transcript = Loadable::Ready(None),
             (Err(refusal), Some(_)) => {
@@ -499,7 +564,10 @@ impl Talk {
             }
             (Err(refusal), None) => self.transcript = Loadable::Failed(refusal),
         }
-        cx.notify();
+        if self.frames_laid().is_none() {
+            self.through = self.count();
+        }
+        self.lay(cx);
         self.read_unread(cx);
         self.read_beside(cx);
     }
@@ -511,10 +579,10 @@ impl Talk {
             self.is_behind = true;
             return;
         }
-        let Some(shown) = self.shown().filter(|_| self.unread.is_none()) else {
+        if self.shown().is_none() || self.unread.is_some() {
             return;
-        };
-        let frames = shown.thread.frames;
+        }
+        let frames = self.count();
         let more = self
             .frames_laid()
             .map_or(0, |laid| frames.saturating_sub(laid));
@@ -526,18 +594,19 @@ impl Talk {
             return;
         }
         let Some(laid) = self.watched().filter(|_| more <= NEWEST) else {
-            self.lay_rows(frames);
+            self.through = frames;
             self.forming.update(cx, Forming::lets_go);
-            return cx.notify();
+            return self.lay(cx);
         };
         let read = Newest::read(cx.host(), self.id, laid, last);
         self.reading_newest = Some(cx.land(read, Self::newest_landed));
     }
 
-    /// How many frames have a row, where the reader has the last of them before them.
+    /// How many frames are laid, where the reader has the last of them before them.
     fn watched(&self) -> Option<u64> {
-        let next = self.shown()?.next();
-        self.frames_laid().filter(|laid| next > *laid)
+        let laid = self.frames_laid()?;
+        let is_read = laid == 0 || self.frames.get(laid).is_some();
+        is_read.then_some(laid)
     }
 
     fn newest_landed(&mut self, read: Result<Newest, Error>, cx: &mut Context<Self>) {
@@ -572,48 +641,58 @@ impl Talk {
         let written = replies.next().map(|frame| frame.seq);
         let written = written.filter(|_| had_words && is_watched);
         let top = self.rows.logical_scroll_top();
-        let is_in_the_words = self.frames_laid() == Some(top.item_ix as u64);
+        let is_in_the_words = self.lines.get(top.item_ix) == Some(&Line::Forming);
         let reads_up = is_in_the_words && !self.rows.is_following_tail();
-        if let Some(last) = frames.last() {
-            self.lay_rows(last.seq);
+        self.written.extend(written);
+        let last = frames.last().map(|last| last.seq);
+        if is_watched {
+            self.hold(frames, &gists, cx);
         }
-        if let Some(row) = written.filter(|_| reads_up) {
+        if let Some(last) = last {
+            self.through = last;
+            self.lay(cx);
+        }
+        let row = written.filter(|_| reads_up);
+        if let Some(row) = row.and_then(|seq| self.row_of(seq)) {
             self.rows.scroll_to(ListOffset {
-                item_ix: row as usize - 1,
+                item_ix: row,
                 ..top
             });
         }
-        self.written.extend(written);
-        if is_watched {
-            self.holds(frames, gists);
-        }
     }
 
-    fn lay_rows(&self, frames: u64) {
-        if let Some(laid) = self.frames_laid() {
-            let more = frames.saturating_sub(laid) as usize;
-            self.rows.splice(laid as usize..laid as usize, more);
-        }
+    fn row_of(&self, seq: u64) -> Option<usize> {
+        self.lines.iter().position(|line| match line {
+            Line::Told(first) => {
+                let group = self.group(*first);
+                group.is_some_and(|(_, group)| group.holds(seq))
+            }
+            Line::Did(did, share) => *did == seq && *share == Share::All,
+            Line::Forming => false,
+        })
     }
 
-    fn holds(&mut self, frames: Vec<Frame>, gists: Vec<Gist>) {
-        let told = frames.iter().map(|frame| {
-            let gist = gists.iter().find(|gist| gist.seq == frame.seq);
-            (frame.seq, Told::of(frame, gist))
-        });
-        self.told.extend(told);
-        if let Some(shown) = shown_mut(&mut self.transcript) {
-            shown.joined(frames);
-        }
-        self.keep_told();
-    }
-
-    fn drew(&self, seq: u64) {
-        let before = seq.saturating_sub(1).max(1);
-        self.noted.note(|drawn| {
-            let (first, last) = drawn.unwrap_or((before, seq));
-            let widened = Some((first.min(before), last.max(seq)));
-            std::mem::replace(drawn, widened) != widened
+    /// A turn cannot change, but what reached somebody can: a post or a reaction may yet be
+    /// refused. Keep just that frame's gist current while holding it, even where the frame that
+    /// says what came of it lies outside the stretch being read.
+    fn hold(&mut self, frames: Vec<Frame>, read: &[Gist], cx: &mut Context<Self>) {
+        let thread = self.id;
+        self.frames.hold(frames, read, |seq| {
+            cx.keep(
+                move |_, reading| gists(reading.host(), thread, (seq, seq)),
+                move |talk, read, cx| match read {
+                    Ok(gists) => {
+                        if gists.first().is_some_and(|gist| talk.frames.retell(gist)) {
+                            talk.lay(cx);
+                        }
+                    }
+                    Err(refusal) => {
+                        talk.frames.forget(seq);
+                        talk.unread = Some(refusal);
+                        cx.notify();
+                    }
+                },
+            )
         });
     }
 
@@ -622,42 +701,26 @@ impl Talk {
         self.read_results(cx);
     }
 
-    /// The run of frames the drawn rows lack: those before the ones held, else those after.
-    fn missing(&self) -> Option<Span> {
-        let (first, last) = self.drawn?;
-        let shown = self.shown()?;
-        let (from, next) = (shown.from, shown.next());
-        if first < from {
-            return Some((first, last.min(from - 1)));
-        }
-        (last >= next).then_some((first.max(next), last))
-    }
-
     fn read_frames(&mut self, cx: &mut Context<Self>) {
         let is_settled = self.reading_frames.is_some() || self.unread.is_some();
-        let Some(span) = self.missing().filter(|_| !is_settled) else {
+        let missing = self.frames.missing(self.count());
+        let Some(span) = missing.filter(|_| !is_settled) else {
             return;
         };
         let read = run(cx.host(), self.id, span);
-        self.reading_frames = Some(cx.land(read, |talk, read, cx| {
+        self.reading_frames = Some(cx.land(read, move |talk, read, cx| {
             talk.reading_frames = None;
             match read {
-                Ok((frames, _)) if frames.is_empty() => return,
                 Ok((frames, gists)) => {
-                    talk.holds(frames, gists);
-                    talk.read_missing(cx);
+                    talk.hold(frames, &gists, cx);
+                    if talk.frames.get(span.0).is_some() {
+                        talk.read_missing(cx);
+                    }
                 }
                 Err(refusal) => talk.unread = Some(refusal),
             }
             cx.notify();
         }));
-    }
-
-    fn keep_told(&mut self) {
-        let Some(held) = self.shown().map(|shown| shown.from..shown.next()) else {
-            return;
-        };
-        self.told.retain(|seq, _| held.contains(seq));
     }
 
     fn blobs(&self) -> BTreeSet<BlobId> {
@@ -672,32 +735,28 @@ impl Talk {
         }
     }
 
-    fn scrolled(&mut self, event: &ListScrollEvent, cx: &mut Context<Self>) {
+    fn scrolled(&mut self, event: &ListScrollEvent) {
         let visible = &event.visible_range;
         if visible.is_empty() {
             return;
         }
-        let page = visible.len() as u64;
-        let (first, last) = (self.frame_of(visible.start), self.frame_of(visible.end - 1));
-        let (Some(first_visible), Some(last_visible)) = (first, last) else {
-            return;
-        };
-        let (first_drawn, last_drawn) = self.drawn.unwrap_or((first_visible, last_visible));
-        let first = first_visible.saturating_sub(page).max(1).min(first_drawn);
-        let last = (last_visible + page).max(last_drawn);
-        let Some(shown) = shown_mut(&mut self.transcript) else {
-            return;
-        };
-        if shown.keep(first..=last) {
-            self.keep_told();
-            cx.notify();
-        }
+        let page = visible.len();
+        let last = (visible.end + page).min(self.lines.len());
+        let near = &self.lines[visible.start.saturating_sub(page).min(last)..last];
+        let near = near.iter().filter_map(|line| self.frame_of(*line));
+        let near: BTreeSet<u64> = near.collect();
+        self.frames.keep(&near);
         let kept = self.blobs();
         self.results.keep(&kept);
     }
 }
 
 impl Agents {
+    /// Opens the work that followed a group step by step, or folds it away.
+    pub(crate) fn fold_work(&mut self, seq: u64, cx: &mut Context<Self>) {
+        tell(&self.talk, cx, |talk, cx| talk.fold(seq, cx));
+    }
+
     pub(crate) fn unfold_call(&mut self, call: &Call, cx: &mut Context<Self>) {
         tell(&self.talk, cx, |talk, cx| talk.unfold(call, cx));
     }

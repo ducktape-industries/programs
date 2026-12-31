@@ -146,7 +146,7 @@ pub(crate) async fn finished(
         _ => return Err(::program::wrong_state("a gather child has no result")),
     };
     let outcome = ChildOutcome { text, read, failed };
-    let settled = came_of(ctx, id, (&parent, index), call, outcome, detached).await?;
+    let settled = came_of(ctx, id, (&parent, index), call, outcome, detached, None).await?;
     Ok(Some(settled.unwrap_or_default()))
 }
 
@@ -159,6 +159,7 @@ pub(crate) async fn stream_ended(
     call: &str,
     text: String,
     failed: bool,
+    end: Option<&Option<String>>,
 ) -> Result<Option<Settled>, Error> {
     let Some((parent, index)) = PARENTS.get(ctx, &(id, call.to_owned()))? else {
         return Ok(None);
@@ -166,7 +167,8 @@ pub(crate) async fn stream_ended(
     let is_heard_here = !cancelled(ctx, id, call)? && !crate::agents::thread(ctx, id)?.closed;
     let read = None;
     let outcome = ChildOutcome { text, read, failed };
-    let settled = came_of(ctx, id, (&parent, index), call, outcome, true).await?;
+    let end = end.filter(|_| is_heard_here);
+    let settled = came_of(ctx, id, (&parent, index), call, outcome, true, end).await?;
     Ok(settled.filter(|_| is_heard_here))
 }
 
@@ -178,6 +180,7 @@ async fn came_of(
     call: &str,
     outcome: ChildOutcome,
     asks: bool,
+    end: Option<&Option<String>>,
 ) -> Result<Option<Settled>, Error> {
     let key = (id, parent.to_owned());
     let mut group = match GROUPS.get(ctx, &key)? {
@@ -187,6 +190,12 @@ async fn came_of(
     let child = &mut group.children[index as usize];
     if child.outcome.is_some() {
         return Ok(None);
+    }
+    let part = (id, parent.to_owned(), index);
+    if let Some(why) = end {
+        crate::stream_ends::ENDS.put(ctx, &part, why);
+    } else if child.tool == crate::gathered::GATHER {
+        crate::stream_ends::nested(ctx, &part, call)?;
     }
     child.outcome = Some(outcome);
     GROUPS.put(ctx, &key, &group);

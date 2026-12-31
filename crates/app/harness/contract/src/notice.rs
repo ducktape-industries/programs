@@ -185,7 +185,43 @@ pub enum CallSaid {
     Missed { running_on: String },
 }
 
+/// What stands before the words of a note an agent booked for itself, as the run brings it them.
+pub const OWN_NOTE: &str = "Your own note, which nobody else has seen. Do what it says now; what it holds for someone reaches them only once you post it to them.";
+
+/// The kinds of notice that tell the agent what it works by.
+const GUIDING: &[&str] = &[
+    "rules",
+    "context",
+    "context-changed",
+    "system-changed",
+    "system-restored",
+    "tools-changed",
+];
+
 impl HarnessNotice {
+    /// Whether it tells the agent the rules or the tools it works by, and nothing that happened.
+    pub fn guides(&self) -> bool {
+        let kind = match self {
+            HarnessNotice::LeftOut { kind, .. } => kind.as_str(),
+            other => other.kind(),
+        };
+        GUIDING.contains(&kind)
+    }
+
+    /// Whether it says how a call goes on or ended, which belongs to the call.
+    pub fn is_of_its_call(&self) -> bool {
+        match self {
+            HarnessNotice::Call { said, .. } => matches!(
+                said,
+                CallSaid::Notes { .. } | CallSaid::Ended { .. } | CallSaid::Replaced
+            ),
+            HarnessNotice::LeftOut { kind, note } => {
+                kind == "call" && note == crate::SAID_PRIVATELY
+            }
+            _ => false,
+        }
+    }
+
     pub fn kind(&self) -> &'static str {
         match self {
             HarnessNotice::WaitOver { .. } => "wait-over",

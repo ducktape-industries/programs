@@ -237,7 +237,7 @@ async fn ended(ctx: &Ctx, watch: u64, row: &Watching, said: CallSaid) -> Result<
     }
     closed(ctx, watch);
     ctx.blob_release_lines(tools::held_for(row.thread, &row.call));
-    over(ctx, row, said, true).await
+    over(ctx, row, said, true, None).await
 }
 
 pub(crate) async fn let_go(ctx: &Ctx, watch: u64) -> Result<(), Error> {
@@ -265,7 +265,14 @@ pub(crate) async fn let_go(ctx: &Ctx, watch: u64) -> Result<(), Error> {
     let why = format!("{by} ended it by LetGo");
     ctx.blob_release_lines(tools::held_for(row.thread, &row.call));
     crate::resume::unlistened(ctx, row.thread, watch)?;
-    over(ctx, &row, CallSaid::BrokeOff { why, running_on }, true).await
+    over(
+        ctx,
+        &row,
+        CallSaid::BrokeOff { why, running_on },
+        true,
+        None,
+    )
+    .await
 }
 
 fn unheard(answered: Result<Vec<u8>, Error>, running_on: String) -> CallSaid {
@@ -312,12 +319,19 @@ pub(crate) async fn heard(ctx: &Ctx, watch: u64, event: Event) -> Result<(), Err
     closed(ctx, watch);
     ctx.blob_release_lines(tools::held_for(row.thread, &row.call));
     crate::resume::unlistened(ctx, row.thread, watch)?;
+    let why = crate::stream_ends::heard(&row.request, &said, refused);
     let said = said.to_string();
-    over(ctx, &row, CallSaid::Ended { said }, refused).await
+    over(ctx, &row, CallSaid::Ended { said }, refused, Some(why)).await
 }
 
 /// Hands how a call's stream ended to the gather that waits for it, or tells it as a message.
-async fn over(ctx: &Ctx, row: &Watching, said: CallSaid, failed: bool) -> Result<(), Error> {
+async fn over(
+    ctx: &Ctx,
+    row: &Watching,
+    said: CallSaid,
+    failed: bool,
+    end: Option<Option<String>>,
+) -> Result<(), Error> {
     let result = match &said {
         CallSaid::Ended { said } => said.clone(),
         _ => {
@@ -325,8 +339,13 @@ async fn over(ctx: &Ctx, row: &Watching, said: CallSaid, failed: bool) -> Result
             Body::Harness { notice }.text()
         }
     };
-    let ended = crate::gather::stream_ended(ctx, row.thread, &row.call, result, failed).await?;
+    let ended =
+        crate::gather::stream_ended(ctx, row.thread, &row.call, result, failed, end.as_ref())
+            .await?;
     let Some(settled) = ended else {
+        if let Some(why) = end {
+            crate::stream_ends::ENDS.put(ctx, &(row.thread, row.call.clone(), 0), &why);
+        }
         return woken(ctx, row, said).await;
     };
     if settled.carry_on {

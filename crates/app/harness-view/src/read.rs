@@ -1,8 +1,7 @@
 //! Every read the screens make: the roster (harness's cards, each agent's name, the rooms
 //! its conversations sit in), one agent in full (who writes, its conversations and their
-//! topics), one transcript as far as its list shows it, the models and services.
+//! topics), what stands of one conversation beside its record, the models and services.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use abi::open::Open;
@@ -619,8 +618,6 @@ pub(crate) async fn detail(host: Host, rooms: Rooms, shown: Shown) -> Result<Det
 #[derive(PartialEq)]
 pub(crate) struct Transcript {
     pub thread: ThreadRow,
-    pub frames: Vec<Rc<Frame>>,
-    pub from: u64,
     // when the conversation's first frame was written: when it opened
     pub first: Option<u64>,
     pub held: Vec<Body>,
@@ -645,51 +642,8 @@ impl Transcript {
         self.setup.as_ref()?.configured.compact_at()
     }
 
-    // the frame after those read
-    pub fn next(&self) -> u64 {
-        self.from + self.frames.len() as u64
-    }
-
-    pub fn reaches_the_tail(&self) -> bool {
-        self.next() > self.thread.frames
-    }
-
-    pub fn frame(&self, seq: u64) -> Option<&Rc<Frame>> {
-        let at = seq.checked_sub(self.from)?;
-        self.frames.get(at as usize)
-    }
-
-    pub fn joined(&mut self, read: Vec<Frame>) {
-        let mut read: Vec<Rc<Frame>> = read.into_iter().map(Rc::new).collect();
-        let (Some(first), Some(last)) = (read.first(), read.last()) else {
-            return;
-        };
-        let ends_where_the_run_starts = last.seq + 1 == self.from;
-        let starts_where_the_run_ends = first.seq == self.next();
-        match (ends_where_the_run_starts, starts_where_the_run_ends) {
-            (true, _) => {
-                read.append(&mut self.frames);
-                self.frames = read;
-            }
-            (false, true) => self.frames.append(&mut read),
-            (false, false) => self.frames = read,
-        }
-        self.from = self.frames.first().map_or(self.from, |frame| frame.seq);
-        self.opened();
-    }
-
-    pub fn keep(&mut self, held: RangeInclusive<u64>) -> bool {
-        let before = self.frames.len();
-        self.frames.retain(|frame| held.contains(&frame.seq));
-        let start = *held.start();
-        self.from = self.frames.first().map_or(start, |frame| frame.seq);
-        self.frames.len() != before
-    }
-
     pub fn of(parts: Parts) -> Transcript {
         Transcript {
-            frames: Vec::new(),
-            from: parts.thread.frames + 1,
             thread: parts.thread,
             first: parts.first,
             held: parts.held,
@@ -714,13 +668,6 @@ impl Transcript {
         self.under_way = parts.under_way;
         self.opening = parts.opening;
         self.failing = parts.failing;
-    }
-
-    fn opened(&mut self) {
-        if self.first.is_none() {
-            let first = self.frames.first().filter(|frame| frame.seq == 1);
-            self.first = first.map(|frame| frame.time);
-        }
     }
 }
 

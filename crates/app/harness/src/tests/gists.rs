@@ -1,3 +1,5 @@
+use abi::open::Later;
+
 use super::*;
 use crate::{Asked, Gist, GistPart, GistTold, Since, Stretch};
 
@@ -72,6 +74,7 @@ pub(super) fn came_back(call: &str, links: &[&str]) -> GistTold {
     GistTold::CameBack {
         call: call.into(),
         links: links.iter().map(|link| (*link).to_owned()).collect(),
+        ended_badly: Later::default(),
     }
 }
 
@@ -146,28 +149,14 @@ fn a_gather_is_the_calls_it_holds_and_the_parts_of_it_that_failed_are_named() {
         ],
     );
     let told = told(chain, thread, from);
-    let [
-        GistTold::Posted {
-            part: posts,
-            message,
-            text,
-            ..
-        },
-        rest @ ..,
-    ] = told[0].as_slice()
-    else {
-        panic!("{told:?}")
-    };
-    assert_eq!((posts, text.as_str()), (&part("g", 0), "One."));
-    assert_eq!(*message, format!("harness-{thread}-g-gather-0"));
+    let writes = Some(ToolKind::Writes);
     assert_eq!(
-        rest,
-        [called(
-            "g",
-            1,
-            "putting bytes on the network",
-            Some(ToolKind::Writes)
-        )]
+        told[0],
+        [
+            called("g", 0, "posting", writes),
+            GistTold::Unsent { part: part("g", 0) },
+            called("g", 1, "putting bytes on the network", writes),
+        ]
     );
     assert_eq!(
         told[1],
@@ -264,6 +253,23 @@ fn a_call_refused_whole_names_no_part() {
     assert_eq!(told(chain, thread, from), [[refused]]);
 }
 
+#[test]
+fn a_turn_that_cites_a_source_names_it_once_without_the_providers_reference() {
+    let citation = json!({"title":"Release notes", "encrypted_index":"opaque"}).to_string();
+    let said = [
+        Said::Text("See ".into()),
+        Said::Cited {
+            text: "this release.".into(),
+            citations: vec![citation.clone(), citation],
+        },
+    ];
+    let GistTold::Ended { text, sources } = GistTold::end_of(&said) else {
+        panic!()
+    };
+    assert_eq!(text.as_deref(), Some("See this release."));
+    assert_eq!(sources.0, ["Release notes"]);
+}
+
 /// The words a turn of these says it ended on, `None` where it goes on.
 fn ended(said: Vec<Said>) -> Option<Option<String>> {
     let world = super::service_tools::local(world());
@@ -273,7 +279,7 @@ fn ended(said: Vec<Said>) -> Option<Option<String>> {
     kept(chain, thread, vec![turn(said)]);
     let last = told(chain, thread, from).concat().pop();
     last.and_then(|told| match told {
-        GistTold::Ended { text } => Some(text),
+        GistTold::Ended { text, .. } => Some(text),
         _ => None,
     })
 }
@@ -710,4 +716,32 @@ fn a_refused_call_from_before_its_end_was_kept_is_told_refused_by_its_own_row() 
     assert!(ends_told(chain, led()).contains(&refused));
     crate::state::CALL_ENDS.remove(&exec, &(thread, "bad".into()));
     assert!(ends_told(chain, led()).contains(&refused));
+}
+
+#[test]
+fn an_attachment_alone_is_a_post_and_its_gist_names_the_file_not_its_path() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "send the invoices", Some(WINDOW));
+    let from = frames(chain, thread).len() as u64 + 1;
+    let post = uses(
+        "send",
+        "post",
+        json!({
+            "at":{"resource":{"program":"chat","kind":"room","id":"general"}},
+            "text":"", "owed":[37,45], "attachments":[{"path":"/shared/billing/May.pdf","content_type":"application/pdf"}]
+        }),
+    );
+    kept(chain, thread, vec![turn(vec![post])]);
+    let seen = told(chain, thread, from);
+    let [
+        GistTold::Posted { text, with, .. },
+        GistTold::Ended { text: None, .. },
+    ] = seen[0].as_slice()
+    else {
+        panic!("{seen:?}")
+    };
+    assert!(text.is_empty());
+    assert_eq!(with.0.files, ["May.pdf"]);
+    assert_eq!(with.0.owed, [37, 45]);
 }

@@ -40,15 +40,7 @@ pub(crate) fn going_on(ctx: &QueryCtx, row: &ThreadRow) -> Result<Vec<Wake>, Err
     if MODEL_ASKS.get(ctx, &id)?.is_some() {
         wakes.push(Wake::Flight);
     }
-    if let Some(retry) = RETRIES.get(ctx, &id)? {
-        wakes.push(match retry.until {
-            Some(until) => Wake::RetryAfter {
-                at: retry.at,
-                until,
-            },
-            None => Wake::Retry { at: retry.at },
-        });
-    }
+    wakes.extend(retry(ctx, id)?);
     for (_, ticket) in UNDER_WAY_IN.scan(ctx, UNDER_WAY_IN.prefix_of(&id))? {
         if let Some(under_way) = UNDER_WAY.get(ctx, &ticket)? {
             wakes.push(Wake::UnderWay {
@@ -65,6 +57,17 @@ pub(crate) fn going_on(ctx: &QueryCtx, row: &ThreadRow) -> Result<Vec<Wake>, Err
         });
     }
     Ok(wakes)
+}
+
+pub(crate) fn retry(ctx: &QueryCtx, id: u64) -> Result<Option<Wake>, Error> {
+    let retry = RETRIES.get(ctx, &id)?;
+    Ok(retry.map(|retry| match retry.until {
+        Some(until) => Wake::RetryAfter {
+            at: retry.at,
+            until,
+        },
+        None => Wake::Retry { at: retry.at },
+    }))
 }
 
 /// The runs still to come that tell this conversation what they did.

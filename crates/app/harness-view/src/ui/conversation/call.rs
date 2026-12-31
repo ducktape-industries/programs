@@ -1,9 +1,11 @@
-//! A call in the record: what it did on one line and what it took on another, and, unfolded in its
-//! place, what was sent and what came back by the fields each has. A press on either opens it whole.
+//! A call of the record, opened in its place: what was sent and what came back in one box, a command
+//! and what it printed as a shell shows them, any other by the fields each has. A press on either
+//! opens it whole.
+use harness_contract::ToolKind;
 use serde_json::Value;
 use view::design::{fonts, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, Stateful};
 
 use super::Look;
 use crate::Agents;
@@ -23,7 +25,7 @@ const LETTER: f32 = 0.6;
 
 /// An unfolded call, as far as it is read.
 #[derive(Clone, PartialEq)]
-struct Shown {
+pub(super) struct Shown {
     took: Option<String>,
     back: Option<Back>,
     unread: Option<String>,
@@ -32,23 +34,19 @@ struct Shown {
     copied: Option<design::Answered>,
 }
 
-#[derive(Clone, PartialEq)]
-pub(super) struct Made {
-    is_refused: bool,
-    shown: Option<Shown>,
-}
-
-/// What was sent or came back, as its fields or as it was written.
-struct Table<'a> {
+/// What was sent or came back, as it is drawn.
+struct Half<'a> {
     key: String,
     label: &'static str,
     opens: &'static str,
     text: &'a str,
     is_refused: bool,
+    /// Whether it is a command or what one printed, which is drawn as a shell shows it.
+    is_a_shells: bool,
 }
 
 impl Shown {
-    fn of(view: &Agents, talk: &Talk, call: &Call, meta: &str, cx: &App) -> Shown {
+    pub(super) fn of(view: &Agents, talk: &Talk, call: &Call, meta: &str, cx: &App) -> Shown {
         let end = talk.ended(call);
         let read = end.and_then(|end| end.read.as_ref());
         let seq = read.and_then(Unfolded::ended).map(|end| end.seq);
@@ -58,7 +56,9 @@ impl Shown {
         let answered = call.answered.clone().map(Back::Answered);
         Shown {
             took: call.took.clone().or_else(|| read.and_then(took)),
-            back: answered.or_else(|| read.map(|read| read.back(call, &talk.results))),
+            back: answered.or_else(|| {
+                read.map(|read| read.back(call, &talk.results, talk.why(call).is_some()))
+            }),
             unread: end
                 .and_then(|end| end.refused.as_ref())
                 .map(design::sentence),
@@ -67,108 +67,95 @@ impl Shown {
             meta: meta.to_owned(),
         }
     }
-}
 
-impl Made {
-    pub(super) fn of(view: &Agents, talk: &Talk, call: &Call, meta: &str, cx: &App) -> Made {
-        let is_open = talk.is_open(call);
-        Made {
-            is_refused: call.why.is_some() || talk.is_refused(&call.part),
-            shown: is_open.then(|| Shown::of(view, talk, call, meta, cx)),
-        }
+    fn command(&self) -> Option<String> {
+        let took = serde_json::from_str::<Value>(self.took.as_deref()?).ok()?;
+        took["command"].as_str().map(str::to_owned)
     }
 
-    pub(super) fn is_open(&self) -> bool {
-        self.shown.is_some()
-    }
-
-    pub(super) fn is_refused(&self) -> bool {
-        self.is_refused
-    }
-
-    pub(super) fn line(&self, call: &Call) -> String {
-        let line = match &call.why {
-            Some(why) => crate::words::first_line(why),
-            None => call.line(),
-        };
-        line.chars().take(ACROSS).collect()
-    }
-
-    pub(super) fn says(&self, call: &Call, look: &Look) -> Option<Div> {
-        let ink = match call.why.is_some() {
-            true => look.theme.danger,
-            false => look.theme.muted,
-        };
-        let line = self.line(call);
-        let is_told = !line.is_empty();
-        is_told.then(|| {
-            let line = design::one_line(div(), &look.ladder).child(line);
-            mono(line, look).text_color(ink)
-        })
-    }
-
-    pub(super) fn held(
+    pub(super) fn drawn(
         &self,
         id: &str,
         call: &Call,
         look: &Look,
         cx: &mut Context<Agents>,
-    ) -> Option<Div> {
+    ) -> Div {
         let Look { ladder, theme, .. } = look;
-        let shown = self.shown.as_ref()?;
-        let unread = shown.unread.clone().map(|why| {
+        let unread = self.unread.clone().map(|why| {
             let again = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.read_again(cx));
             design::refused(&format!("{id}-unread"), why, ladder, theme, again)
         });
-        let is_reading = unread.is_none() && shown.back.is_none();
+        let is_reading = unread.is_none() && self.back.is_none();
         let to_come =
             is_reading.then(|| placeholders::words(format!("{id}-loading"), theme, ladder));
-        let stays = call
-            .is_hidden
-            .then(|| quiet(say!(what_it_held_stays_on_its_computer), look));
-        let took = shown.took.as_deref().filter(|_| !call.is_hidden);
+        let to_come = to_come.map(|to_come| padded(look).child(to_come).into_any_element());
+        let stays = call.is_hidden().then(|| {
+            let stays = quiet(say!(what_it_held_stays_on_its_computer), look);
+            padded(look).child(stays).into_any_element()
+        });
+        let is_a_shells = call.kind == Some(ToolKind::Runs) && self.command().is_some();
+        let took = self.took.as_deref().filter(|_| !call.is_hidden());
         let took = took.map(|took| {
-            let table = Table {
+            let half = Half {
                 key: format!("{id}-sent"),
                 label: say!(sent),
                 opens: say!(open_what_was_sent),
                 text: took,
                 is_refused: false,
+                is_a_shells,
             };
-            table.drawn(look, cx)
+            half.drawn(look, cx).into_any_element()
         });
-        let back = shown
-            .back
-            .as_ref()
-            .map(|back| came_back(id, call, back, look, cx));
-        let in_parts = shown.in_parts.map(|size| {
+        let back = self.back.as_ref();
+        let back = back.map(|back| came_back(id, call, back, is_a_shells, look, cx));
+        let halves = [took, stays, back, to_come].into_iter().flatten();
+        let halves = halves.enumerate().map(|(at, half)| {
+            div()
+                .when(at > 0, |half| half.border_t_1().border_color(theme.border))
+                .child(half)
+        });
+        let halves: Vec<Div> = halves.collect();
+        let is_boxed = !halves.is_empty();
+        let boxed = is_boxed.then(|| {
+            div()
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.surface)
+                .children(halves)
+        });
+        let in_parts = self.in_parts.map(|size| {
             let size = say!(bytes, size);
             let words = say!(size_more_than_agent_reads, size);
             quiet(&words, look)
         });
         let meta = copy_chip(
             format!("{id}-meta"),
-            shown.meta.clone(),
-            shown.copied,
+            self.meta.clone(),
+            self.copied,
             cx,
             theme,
             ladder,
         );
-        Some(
-            div()
-                .pb(space::SM)
-                .flex()
-                .flex_col()
-                .gap(space::XS)
-                .children(took)
-                .children(stays)
-                .children(back)
-                .children(in_parts)
-                .children(to_come)
-                .children(unread)
-                .child(div().flex().child(meta)),
-        )
+        div()
+            .pb(space::SM)
+            .flex()
+            .flex_col()
+            .gap(space::XS)
+            .children(boxed)
+            .children(in_parts)
+            .children(unread)
+            .child(div().flex().child(meta))
     }
+}
+
+fn padded(look: &Look) -> Div {
+    div()
+        .min_h(look.ladder.hit)
+        .px(space::MD)
+        .py(space::SM)
+        .flex()
+        .flex_col()
+        .justify_center()
 }
 
 fn mono(element: Div, look: &Look) -> Div {
@@ -188,32 +175,34 @@ fn came_back(
     id: &str,
     call: &Call,
     back: &Back,
+    is_a_shells: bool,
     look: &Look,
     cx: &mut Context<Agents>,
 ) -> AnyElement {
+    let said = |words: &str| {
+        let said = padded(look).child(quiet(words, look));
+        said.into_any_element()
+    };
     let (text, is_refused) = match back {
         Back::Reading => {
             let id = format!("{id}-back-loading");
-            return placeholders::words(id, &look.theme, &look.ladder).into_any_element();
+            let to_come = placeholders::words(id, &look.theme, &look.ladder);
+            return padded(look).child(to_come).into_any_element();
         }
-        Back::StillRuns => return quiet(say!(has_not_come_back_yet), look).into_any_element(),
-        Back::Voided => return quiet(say!(taken_back_before_it_ran), look).into_any_element(),
-        Back::ToCome => {
-            let words = say!(what_came_back_is_still);
-            return quiet(words, look).into_any_element();
-        }
-        Back::Well => return quiet(say!(came_back_well), look).into_any_element(),
+        Back::StillRuns => return said(say!(has_not_come_back_yet)),
+        Back::Voided => return said(say!(taken_back_before_it_ran)),
+        Back::ToCome => return said(say!(what_came_back_is_still)),
+        Back::Well => return said(say!(came_back_well)),
         Back::Answered(text) => (text, false),
         Back::Refused(text) => (text, true),
     };
     if text.is_empty() {
-        let words = match is_refused {
-            true => say!(refused_and_no_more_of),
-            false => say!(came_back_with_nothing),
+        return match is_refused {
+            true => said(say!(refused_and_no_more_of)),
+            false => said(say!(came_back_with_nothing)),
         };
-        return quiet(words, look).into_any_element();
     }
-    let table = Table {
+    let half = Half {
         key: format!("{id}-back"),
         label: match is_refused {
             true => say!(refused),
@@ -225,8 +214,9 @@ fn came_back(
         },
         text,
         is_refused,
+        is_a_shells,
     };
-    table.drawn(look, cx).into_any_element()
+    half.drawn(look, cx).into_any_element()
 }
 
 fn clipped(text: &str, lines: usize) -> String {
@@ -235,7 +225,7 @@ fn clipped(text: &str, lines: usize) -> String {
     lines.collect::<Vec<_>>().join("\n")
 }
 
-impl Table<'_> {
+impl Half<'_> {
     fn heard(&self) -> String {
         let drawn: Vec<String> = match serde_json::from_str(self.text) {
             Ok(Value::Object(fields)) => {
@@ -283,6 +273,21 @@ impl Table<'_> {
             .children(more)
     }
 
+    /// What a shell shows of it: the command it was given, or what that printed.
+    fn in_a_shell(&self) -> Option<String> {
+        if !self.is_a_shells {
+            return None;
+        }
+        let read: Value = serde_json::from_str(self.text).ok()?;
+        if let Some(command) = read["command"].as_str() {
+            return Some(format!("$ {command}"));
+        }
+        let printed = ["stdout", "stderr"].map(|stream| read[stream].as_str());
+        let printed = printed.into_iter().flatten().map(str::trim_end);
+        let printed: Vec<&str> = printed.filter(|text| !text.is_empty()).collect();
+        (!printed.is_empty()).then(|| printed.join("\n"))
+    }
+
     fn drawn(&self, look: &Look, cx: &mut Context<Agents>) -> Stateful<Div> {
         let Look {
             sizes,
@@ -290,50 +295,52 @@ impl Table<'_> {
             theme,
             ..
         } = look;
-        let body = match serde_json::from_str(self.text) {
-            Ok(Value::Object(fields)) => Table::fields(&fields, look),
-            Ok(Value::String(text)) => {
-                mono(div().line_clamp(PLAIN), look).child(clipped(&text, PLAIN))
-            }
-            _ => mono(div().line_clamp(PLAIN), look).child(clipped(self.text, PLAIN)),
+        let plain = |text: &str| mono(div().line_clamp(PLAIN), look).child(clipped(text, PLAIN));
+        let shell = self.in_a_shell();
+        let is_a_shells = shell.is_some();
+        let body = match (shell, serde_json::from_str(self.text)) {
+            (Some(shell), _) => plain(&shell),
+            (None, Ok(Value::Object(fields))) => Half::fields(&fields, look),
+            (None, Ok(Value::String(text))) => plain(&text),
+            (None, _) => plain(self.text),
         };
         let opened = Opened::of(&self.key, self.label, self.text, self.is_refused);
         let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
             view.open_payload(opened.clone(), window, cx);
         });
-        let head = div()
+        let label = (!is_a_shells).then(|| {
+            div()
+                .text_type(sizes.small)
+                .text_color(match self.is_refused {
+                    true => theme.danger,
+                    false => theme.muted,
+                })
+                .child(self.label)
+        });
+        let words = div()
+            .flex_1()
+            .min_w_0()
             .flex()
-            .items_center()
-            .text_type(sizes.small)
-            .text_color(match self.is_refused {
-                true => theme.danger,
-                false => theme.muted,
-            })
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(self.label),
-            )
-            .child(design::chevron(ladder, theme).flex_none());
-        let table = div()
+            .flex_col()
+            .gap(space::XXS)
+            .children(label)
+            .child(body);
+        let half = div()
             .id(SharedString::from(Opened::row_of(&self.key)))
             .min_h(ladder.hit)
             .min_w_0()
             .px(space::MD)
             .py(space::SM)
             .flex()
-            .flex_col()
-            .gap(space::XXS)
-            .bg(theme.surface);
-        design::pressed_row(table, ladder)
+            .items_start()
+            .gap(space::SM);
+        design::pressed_row(half, ladder)
             .role(Role::Button)
             .aria_label(self.opens)
             .aria_description(self.heard())
             .focusable()
             .on_click(open)
-            .child(head)
-            .child(body)
+            .child(words)
+            .child(design::chevron(ladder, theme))
     }
 }

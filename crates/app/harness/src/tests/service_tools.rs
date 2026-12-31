@@ -382,6 +382,8 @@ fn a_refused_stream_wakes_its_conversation_with_the_services_refusal() {
         "{woke}"
     );
     assert!(woke.contains("no shell") && woke.contains("500"), "{woke}");
+    chain.at(8, 4000);
+    super::stood::one_failure(chain, thread, "b1", 0, "no shell");
 }
 
 fn put(chain: &MockChain, path: &str, bytes: &[u8]) -> BlobId {
@@ -506,6 +508,26 @@ fn a_lost_service_stream_says_what_it_ran_may_still_be_running_on_that_service()
     assert!(woke.starts_with(lost), "{woke}");
     let said = "what it ran may still be running there, so check before running it again";
     assert!(woke.contains(said), "{woke}");
+    chain.at(8, 4000);
+    let both = super::gists::told(chain, thread, 1);
+    let interrupted = both.iter().any(|one| {
+        let [
+            GistTold::CameBack { call, .. },
+            GistTold::Noticed { notice },
+        ] = &one[..]
+        else {
+            return false;
+        };
+        let closed = matches!(
+            notice,
+            HarnessNotice::Call {
+                said: CallSaid::ClosedEarly { .. },
+                ..
+            }
+        );
+        call == "b1" && closed
+    });
+    assert!(interrupted, "{both:?}");
     assert!(
         !woke.contains("build.sh") && !woke.contains("pod"),
         "{woke}"
@@ -1286,6 +1308,27 @@ fn a_step_that_names_a_tool_for_the_screen_is_refused_and_asks_no_node() {
 }
 
 #[test]
+fn a_command_the_computer_killed_reports_its_signal() {
+    let world = workspaced(world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build it", Some(WINDOW));
+    turn(chain, 3, &[("b1", "bash", json!({"command":"cargo test"}))]);
+    chain.at(5, 1000);
+    chain.at(6, 2000);
+    chain.at(7, 3000);
+    let ended = json!({"id":7,"node":"builder","exit_code":null,"signal":9,"stderr":"stopped"});
+    let data = format!("event: ended\ndata: {ended}").into_bytes();
+    let event = workspace::Event {
+        id: handed_row(chain).id,
+        seq: 0,
+        data,
+    };
+    as_workspace(chain, &workspace::Op::Events(vec![event]));
+    chain.at(8, 4000);
+    super::stood::one_failure(chain, thread, "b1", 0, "signal 9\nstopped");
+}
+
+#[test]
 fn a_streamed_workspace_step_is_paced_by_its_every_and_wakes_with_the_end_workspace_sends() {
     let world = workspaced(world());
     let chain = &world.chain;
@@ -1666,6 +1709,31 @@ fn a_run_that_lost_its_computer_and_waits_for_another_asks_the_model_at_once() {
     chain.at(8, 4000);
     let asked = messages(chain);
     assert!(asked.contains("is queued again"), "{asked}");
+}
+
+#[test]
+fn the_runners_line_and_tail_tell_why_the_build_failed() {
+    let world = computed(world());
+    let chain = &world.chain;
+    let thread = queued_run(&world);
+    chain.at(8, 4000);
+    let mut op = passed(0);
+    let compute::Op::KeptFiles { kept, .. } = &mut op else {
+        unreachable!()
+    };
+    kept.outcome = compute::Outcome::Failed;
+    kept.exit_code = Some(1);
+    kept.line = "build failed".into();
+    kept.tail = "unresolved name".into();
+    as_compute(chain, &op);
+    chain.at(9, 5000);
+    super::stood::one_failure(
+        chain,
+        thread,
+        "c1",
+        0,
+        "run 1 ended on node 060606060606: build failed\nunresolved name",
+    );
 }
 
 #[test]

@@ -900,6 +900,13 @@ pub(crate) fn tool_totals() -> Query {
     Query::ToolTotals { page: page() }
 }
 
+pub(crate) fn holds() -> Query {
+    Query::Holds {
+        thread: 144,
+        page: PageRequest::first(20),
+    }
+}
+
 pub(crate) fn usage_paces() -> Query {
     Query::UsagePaces { page: page() }
 }

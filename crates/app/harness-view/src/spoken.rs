@@ -31,6 +31,20 @@ impl Words {
         }
     }
 
+    /// What an agent thinks, none of it bold: some models begin each thought on a line that is.
+    pub(crate) fn of_a_thought(text: &str) -> Words {
+        let mut words = Words::of(text);
+        for block in Rc::make_mut(&mut words.blocks) {
+            let (Block::Paragraph(spans) | Block::Quote(spans)) = block else {
+                continue;
+            };
+            for span in spans {
+                span.marks.retain(|mark| *mark != Mark::Bold);
+            }
+        }
+        words
+    }
+
     pub(crate) fn mentioned(&self) -> impl Iterator<Item = u64> {
         let spans = every_block(&self.blocks).flat_map(Block::spans);
         let marks = spans.flat_map(|span| &span.marks);
@@ -168,7 +182,7 @@ fn read_of(moment: &Moment, held: &mut Held) -> Vec<Spoken> {
                 linked,
                 is_the_end: false,
             }),
-            GistTold::Ended { text } => Spoken::Posted(Post {
+            GistTold::Ended { text, .. } => Spoken::Posted(Post {
                 words: words(&key, &text?),
                 key,
                 time: *time,

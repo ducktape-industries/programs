@@ -2480,7 +2480,11 @@ model call is told to the thread as a notice and not repeated until new input ar
 will ask the model with, a turn, open tool calls, a model call in flight, a retry, an explicit gather, work under way,
 a streamed tool call, a booked run); none means nothing will. `WokenBy { thread, page }` answers the
 same a page at a time, as `HeldInputs` and `WithheldFrames` do what `Held` and `Withheld` answer whole:
-those three stay for readers from before the pages. A compute run or a workspace
+those three stay for readers from before the pages. `Holds { thread, page }` answers it for whoever wants to know what
+the conversation sits on and not only that it will wake (`src/holds.rs`): the answers it owes first, then each command
+in its tool's words, each piece of work under way, each agent it handed a turn, and each booked run with the words it
+left itself, all read from the rows that keep them. A reader outside a private conversation sees
+that a call is running or a run is booked, without the tool's words or the note. A compute run or a workspace
 call is judged by its own program alone: harness sets it no deadline and never ends it, and
 the run that awaits it hears how it ended (passed, failed, cancelled, expired or its node
 lost). Once a harness update cut that run off, a compute run's events still bring its end, since
@@ -3055,14 +3059,36 @@ room, or a message sent there by `network_call`, is told to everyone.
 `TurnsNow` gives it, a `gather` as the calls it holds, what it posted and where, where a turn ended and
 the words it ended on, which calls came back or were refused, and the duck:// links a call that writes
 answered, each once and under the id its program runs under now (`runs_as`), which is what the work has
-made so far. A call whose answer says only that its work started (a stream) comes back in the frame that says
-how that work ended, so whoever follows it sees a build go on until it is over. No tool input, no result and no model text but the words a turn ends on crosses, and what the agent does for its own
-affairs (its topic and bookings) is left out, so a reader can
+made so far. A call whose answer says only that its work started (a stream) comes back in the frame that
+says how that work ended. Even an interruption ends the step for readers of the agents trait. Record also
+gets the notice of the interruption. `Noticed` and `SummedUp` tell what reached it that nobody said.
+`Nodded` with an emoji means a reaction to a message, not an answer. Without one it means harness's
+own `Answered`. A refused post or reaction remains a call, not an answer, even if the refusal came after
+the frame asked for. `Unsent` follows that call in place of the post or nod. What a turn did before
+its first attempt to answer goes with the work before the message; what it did from that attempt on
+follows the message. A refusal does not move that boundary to a second post in the turn. If none got
+through, there is no boundary and the work on both sides stands together.
+`Posted.with` names attached files and the questions the post singled out. The outcome belongs to
+`owed::over`, not the sender: when it releases a question it keeps `Settlement` by the obligation's id,
+without words. Moving an obligation keeps its id and does not settle it. `Asked.heard` tells a reader of
+the question whether a reply came (and when), it was marked answered without words, nobody answered or
+it was withdrawn. No outcome is inferred for old records or from the absence of an open obligation.
+The last event of a stream tells harness whether it refused the call. For an end from a runner or a
+shell it also reads the outcome or the exit status and signal. `record-stream-end/` keeps that decision
+by conversation, call and part before the result reaches the agent. `CameBack.ended_badly` gives the
+part number and up to 1,000 characters saying why. A refusal in a gather also stays a `Refused` part for
+the agents trait, counted once. Each nested gather stands as one step, with the first bad end in call
+order. An old stream has only its recorded answer to go by. A query's result
+is never read as a command's exit. A booked run tells what it returned. Apart from those excerpts and
+links no tool input or result crosses, nor model text but the words a turn ends on. What the agent
+does for its own affairs (its topic and bookings) and the rules and tools it is told are left out, so a reader can
 go back over a long piece of work to the ask that began it. The words are the tools' of today, whenever
 the call was made. Those of a tool file come of its text alone, so they are found in what a model call
-last kept of the files (`tool-file/`, `tool-brought/`, `src/tools/file/shown.rs`): a look at a
-conversation opens no tool file and reads no program's schema, however many calls it tells, and only a
-file changed since is read there and then.
+last kept of the files (`tool-file/`, `tool-brought/`, `src/tools/file/shown.rs`): naming a call
+opens no tool file and reads no program's schema unless a file changed since. For a tool given an
+emoji, harness also resolves its file once on the page to check the write it sends: only a `react` to
+a message on the program holding the messaging role is a reaction. Neither
+the name of the tool nor a write of that name to another program says that.
 
 Two of harness's own rules cross with them, so no reader guesses at either. An ask names every place where
 a post answers it (`answered_at`, by the rule that closes its line of `Owed`, `src/owed.rs`), and none
@@ -3094,8 +3120,23 @@ where either post is unknown or the conversation is still being noted. No words 
 
 `Moments { thread, kinds, page }` answers what a person follows a conversation by, newest first,
 without the frames between (`src/moments.rs`): what was said to it, what it posted, the links its writes
-answered, what was refused, with what that did and why, and the words a turn ended on. A conversation of thousands of frames holds a
-few dozen of the first three, so its page is opened by reading those alone. `StepsAt { thread, times }`
+answered, what was refused or ended badly (`Refused`), with what that did and why, the words a turn ended on, and
+what reached it that nobody said (`News`). Where the words it ended on cite sources, `Ended` names them
+once each, in order, without the provider's private references. `came_at_work` says whether the agent
+was working when the frame came. A call harness could not make at all is told as refused and as news, since nothing else says it
+was tried; one that was made and answered with a refusal is work that went wrong, and so is a command that ended
+badly, whose end tells it, with the last of what it wrote. A call that streams is answered as it starts, so its end
+is the notice that ends it (`moments::ended`), which `call-end/` names in place of that answer.
+
+Each moment says what the conversation did from it to the next one asked for (`Work`), so a reader draws a page
+whole from one answer: how many calls of each kind `Called` names, what it thought in words or wrote beside its
+calls for nobody, refusals, commands and runs that ended badly (`ended_badly`), how often its rules were told to it,
+and when the last of it was done. harness
+keeps the sums from the conversation's first frame up to each moment (`stood-ats/`, `src/stood.rs`) and answers the
+difference of two, so it holds whichever kinds are asked for and however many frames lie between. What a frame did
+before what makes it a moment, such as the thought beside a post, belongs to the moment before. The sums are the same
+for every reader but one: how a command ended is part of its result, so who may not read all a conversation did is
+told of none that ended badly. `StepsAt { thread, times }`
 says how many steps a conversation had taken by any time: a step is one call `Gists` tells, posts and
 refused ones too, so the steps between two times are the difference of two counts and never change once
 told. It names the last frame by then that took a step as well, so a reader finds the steps of a stretch
@@ -3111,7 +3152,10 @@ noted: a frame kept before harness noted them is left, with all after it, to a w
 noted`), which takes the conversation opened last first, since those are the ones people open. A
 conversation noted less far than its frames go answers `WhenNoted::NotYet` to `Moments`, to `StepsAt`
 and of a call's end it does not know, never a part of them, so a reader says that it is still to come and
-keeps nothing from it. A forked conversation is noted whole as it is copied.
+keeps nothing from it. A forked conversation is noted whole as it is copied. News and `Work` have a walk of their own
+(`work by each moment noted`) and their own row of how far they are noted (`stands-at/`), so what was noted before
+them is answered while it runs: `Moments` says `NotYet` only where news is asked for, and leaves `work` out of the
+other kinds.
 
 A turn woken by an object that is not a chat message (a block's mention, say) works where the
 object's program places it (its `resource`'s `describe`), and with no answer it works as a placeless input does. `MarksInParts { resource, page }` answers every

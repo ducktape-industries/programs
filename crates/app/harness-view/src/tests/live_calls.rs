@@ -89,7 +89,7 @@ fn a_call_taken_back_says_so_as_it_is_unfolded() {
     let (mut cx, _) = seated(net, EDDY);
     opens_the_conversation(&mut cx);
     let row = written(&cx, "step-2-2");
-    assert!(row.contains(&"chat post".to_owned()), "{row:?}");
+    assert!(row.contains(&"Chat post".to_owned()), "{row:?}");
     presses(&mut cx, &["step-2-2-press"]);
     let row = written(&cx, "step-2-2");
     let back = "Taken back before it ran".to_owned();

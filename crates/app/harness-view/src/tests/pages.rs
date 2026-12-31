@@ -269,7 +269,7 @@ fn what_is_shown_of_a_record_stands_until_the_next_picked_is_read() {
         let said = said_on(&cx, room, "7-All");
         assert!(!said.is_empty());
         holds(&net, of_what_was_said);
-        presses(&mut cx, &["record-pick-messages"]);
+        record::pick(&mut cx, phone, "messages");
         assert_eq!(pages_in(&cx, room), ["7-All", "7-Messages"]);
         assert_eq!(said_on(&cx, room, "7-All"), said);
         answers_all(&mut cx, &net);

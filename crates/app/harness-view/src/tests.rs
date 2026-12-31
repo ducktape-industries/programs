@@ -515,7 +515,15 @@ fn made(id: &str, tool: &str, input: &str) -> Vec<harness::GistTold> {
             at: (input["room"].as_str()).and_then(|room| harness::Place::at(room, None).ok()),
             linked: Vec::new(),
             text: text.to_owned(),
+            with: abi::open::Later(harness::PostedWith::of(&input)),
         }],
+        ("chat_react", _) => vec![
+            called(0, tool),
+            GistTold::Nodded {
+                part: part(0),
+                emoji: input["emoji"].as_str().map(str::to_owned),
+            },
+        ],
         (GATHER, _) => (calls_of(&input).enumerate())
             .map(|(nth, (tool, _))| called(nth, tool))
             .collect(),
@@ -524,7 +532,7 @@ fn made(id: &str, tool: &str, input: &str) -> Vec<harness::GistTold> {
 }
 
 /// A frame as harness makes a gist of it, for the frames the tests keep: a call says its tool's name.
-fn gist(frame: &Frame) -> abi::open::Open<harness::Gist> {
+fn gist(net: &Net, thread: u64, frame: &Frame) -> abi::open::Open<harness::Gist> {
     use harness::{Asked, GistTold};
     let told = match &frame.body {
         Body::Heard { items } => (items.iter())
@@ -534,15 +542,59 @@ fn gist(frame: &Frame) -> abi::open::Open<harness::Gist> {
                     name: Some(item.envelope.name.clone()),
                     at: Some(item.envelope.place.clone()),
                     text: item.envelope.text.clone(),
+                    heard: abi::open::Later(Some(Box::new(harness::HeardAs {
+                        why: item.envelope.why.clone(),
+                        seq: item.envelope.seq,
+                        thread: item.envelope.thread,
+                        names: item.envelope.names.clone(),
+                        settled: abi::open::Later(match item.via {
+                            harness::Via::Owed { owed, .. } => net
+                                .settlements
+                                .iter()
+                                .find(|(id, _)| *id == owed)
+                                .map(|(_, end)| *end),
+                            _ => None,
+                        }),
+                        owed: match item.via {
+                            harness::Via::Owed { owed, .. } => Some(owed),
+                            _ => None,
+                        },
+                    }))),
                     answered_at: Vec::new(),
                 })
             })
             .collect(),
+        Body::Notice { text } => vec![GistTold::Noted { text: text.clone() }],
+        Body::Compaction { .. } => vec![GistTold::SummedUp],
+        Body::Harness {
+            notice:
+                harness::HarnessNotice::Call {
+                    call,
+                    said: harness::CallSaid::Ended { .. },
+                    ..
+                },
+        } => {
+            let reason = net.stream_failures.get(call).map(|why| (0, why.clone()));
+            vec![GistTold::CameBack {
+                call: call.clone(),
+                links: Vec::new(),
+                ended_badly: abi::open::Later(reason.into_iter().collect()),
+            }]
+        }
+        Body::Harness { notice } => {
+            let news = !notice.guides() && !notice.is_of_its_call();
+            news.then(|| GistTold::Noticed {
+                notice: notice.clone(),
+            })
+            .into_iter()
+            .collect()
+        }
         Body::Post { author, text } => vec![GistTold::Asked(Asked {
             by: author.clone(),
             name: None,
             at: None,
             text: text.clone(),
+            heard: abi::open::Later(None),
             answered_at: Vec::new(),
         })],
         Body::Turn { said, stop, .. } => (said.iter())
@@ -551,6 +603,7 @@ fn gist(frame: &Frame) -> abi::open::Open<harness::Gist> {
                 Said::ServerToolUse { id, name, input } => {
                     let mut calls = made(id, name, input);
                     calls.push(GistTold::CameBack {
+                        ended_badly: abi::open::Later(Vec::new()),
                         call: id.clone(),
                         links: Vec::new(),
                     });
@@ -558,17 +611,20 @@ fn gist(frame: &Frame) -> abi::open::Open<harness::Gist> {
                 }
                 _ => Vec::new(),
             })
-            .chain((*stop == Stop::EndTurn).then(|| GistTold::Ended {
-                text: said.iter().find_map(|said| match said {
-                    Said::Text(text) => Some(text.clone()),
-                    _ => None,
-                }),
-            }))
+            .chain((*stop == Stop::EndTurn).then(|| GistTold::end_of(said)))
             .collect(),
+        Body::Refused { call, .. } => vec![GistTold::Refused {
+            call: call.clone(),
+            parts: Vec::new(),
+        }],
         Body::Result {
+            call, text, failed, ..
+        }
+        | Body::Arrived {
             call, text, failed, ..
         } => {
             let back = GistTold::CameBack {
+                ended_badly: abi::open::Later(Vec::new()),
                 call: call.clone(),
                 links: text
                     .split_whitespace()
@@ -587,10 +643,34 @@ fn gist(frame: &Frame) -> abi::open::Open<harness::Gist> {
         }
         _ => Vec::new(),
     };
+    let mut current = Vec::new();
+    for one in told {
+        if let GistTold::Posted { part, .. } = &one {
+            let end = kept::call_end(net, thread, &part.call);
+            let failed = matches!(
+                end.map(|frame| frame.body),
+                Some(
+                    Body::Result { failed: true, .. }
+                        | Body::Arrived { failed: true, .. }
+                        | Body::Refused { .. },
+                )
+            );
+            if failed {
+                current.push(GistTold::Called {
+                    part: part.clone(),
+                    doing: "posting".into(),
+                    kind: Some(harness::ToolKind::Writes),
+                });
+                current.push(GistTold::Unsent { part: part.clone() });
+                continue;
+            }
+        }
+        current.push(one);
+    }
     abi::open::Open::of(&harness::Gist {
         seq: frame.seq,
         time: frame.time,
-        told: told.iter().map(abi::open::Open::of).collect(),
+        told: current.iter().map(abi::open::Open::of).collect(),
     })
 }
 
@@ -618,6 +698,9 @@ struct Net {
     unnoted: Vec<u64>,
     calls: Vec<CallRow>,
     held: Vec<(u64, Body)>,
+    holdings: Vec<(u64, harness::Holding)>,
+    settlements: Vec<(u64, harness::Settlement)>,
+    stream_failures: std::collections::BTreeMap<String, String>,
     withheld: Vec<(u64, WithheldFrame)>,
     contexts: Vec<(u64, harness::ContextReport)>,
     partials: Vec<(u64, Partial)>,
@@ -781,6 +864,9 @@ impl Default for Net {
                 },
             }],
             held: Vec::new(),
+            holdings: Vec::new(),
+            settlements: Vec::new(),
+            stream_failures: Default::default(),
             withheld: Vec::new(),
             contexts: Vec::new(),
             partials: Vec::new(),
@@ -1314,7 +1400,7 @@ fn seated_in(
             } => {
                 let after = net.frames.iter();
                 let after = after.filter(|(id, frame)| *id == thread && frame.seq >= from);
-                let gists = after.map(|(_, frame)| gist(frame));
+                let gists = after.map(|(_, frame)| gist(&net, thread, frame));
                 harness::Reply::Gists(page(gists.take(asked.limit() as usize).collect()))
             }
             harness::Query::Call { thread, call } => harness::Reply::Call(
@@ -1372,6 +1458,23 @@ fn seated_in(
             )),
             harness::Query::LastTurn { .. } => harness::Reply::LastTurn(None),
             harness::Query::ModelChange { .. } => harness::Reply::ModelChange(None),
+            harness::Query::Holds { thread, .. } => {
+                let held = net.holdings.iter().filter(|(of, _)| *of == thread);
+                harness::Reply::Holds(rows(
+                    held.map(|(_, item)| abi::open::Open::of(item)).collect(),
+                ))
+            }
+            harness::Query::BoundPlaces { conversation, .. } => {
+                let opened = net
+                    .threads
+                    .iter()
+                    .find(|row| row.id == conversation)
+                    .and_then(channel_of);
+                harness::Reply::BoundPlaces(Some(harness::BoundPlaces {
+                    opened: opened.and_then(|room| harness::Place::at(&room, None).ok()),
+                    added: page(Vec::new()),
+                }))
+            }
             harness::Query::WokenBy { thread, .. } => {
                 let wakes = net.wakes.iter().filter(|(woken, _)| *woken == thread);
                 harness::Reply::WokenBy(rows(wakes.map(|(_, wake)| wake.clone()).collect()))
@@ -3865,17 +3968,19 @@ fn a_conversation_shows_its_record_and_what_it_used() {
     )];
     let (mut cx, _) = seated(net, EDDY);
     opens_the_conversation(&mut cx);
-    for text in [
-        "Ada mentioned you in chat channel general: Why is payments slow?",
-        "Reading the deploy log first.",
-        "forge log",
-        "20 payments",
-        "Note",
-        "the model answered 529, overloaded_error: Overloaded",
-        "Summed up all that was before",
-    ] {
-        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
-    }
+    presses(&mut cx, &["work-1"]);
+    conversation::tells(
+        &cx,
+        "conversation-record",
+        &[
+            "Why is payments slow?",
+            "Reading the deploy log first.",
+            "Forge log",
+            "20 payments",
+            "Note · the model answered 529, overloaded_error: Overloaded",
+            "Earlier steps summarized",
+        ],
+    );
     let result = "c41a90e2 payments: timeout 3s -> 0.8s";
     assert!(!cx.has_text(result), "{:?}", cx.texts());
     presses(&mut cx, &["step-2-1-press"]);
@@ -3911,11 +4016,11 @@ fn the_reply_the_model_is_streaming_grows_under_the_record() {
     let (mut cx, shared) = seated(net, EDDY);
     let changes = cx.host().stand::<harness::Harness>();
     opens_the_conversation(&mut cx);
+    assert!(cx.find("record-forming").is_some());
     for text in [
-        "is answering",
         "The log names the deploy",
         "The slowdown began with",
-        "forge log",
+        "Forge log",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }

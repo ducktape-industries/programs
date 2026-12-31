@@ -10,7 +10,9 @@ const BLOB: BlobId = BlobId::Sha256([9; 32]);
 fn noted(net: &mut Net, seqs: std::ops::RangeInclusive<u64>) {
     net.threads[0].frames = *seqs.end();
     for seq in seqs {
-        net.frames.push((7, post(seq, &format!("note {seq}"))));
+        let said = vec![Said::Text(format!("note {seq}"))];
+        let step = super::conversation::turn(seq, said, Stop::ToolUse);
+        net.frames.push((7, step));
     }
 }
 
@@ -53,11 +55,17 @@ fn list_shows(
     cx.run_until_parked();
 }
 
-fn frames_read_from(cx: &TestAppContext, from: u64) -> usize {
+fn reads_of_frame(cx: &TestAppContext, seq: u64) -> usize {
     let asked = cx.host().requests::<Query<harness::Harness>>();
-    let reads = asked.iter().filter(
-        |query| matches!(query, harness::Query::FramesFrom { from: at, .. } if *at == from),
-    );
+    let reads = asked.iter().filter(|query| {
+        let harness::Query::FramesFrom { from, page, .. } = query else {
+            return false;
+        };
+        let Some(count) = page.limit else {
+            return false;
+        };
+        (*from..*from + count).contains(&seq)
+    });
     reads.count()
 }
 
@@ -75,9 +83,9 @@ fn a_busy_conversation_lets_go_of_the_frames_scrolled_far_off_and_reads_them_aga
     opens_the_conversation(&mut cx);
     assert!(cx.has_text("note 300"), "{:?}", cx.texts());
     assert_eq!(
-        frames_read_from(&cx, 277),
+        reads_of_frame(&cx, 290),
         1,
-        "the first screenful and the frame before it, read once"
+        "a step in the first screenful is read once"
     );
     list_shows(&mut cx, 0..24, 0..10);
     assert!(cx.has_text("note 5"), "{:?}", cx.texts());
@@ -85,7 +93,7 @@ fn a_busy_conversation_lets_go_of_the_frames_scrolled_far_off_and_reads_them_aga
     list_shows(&mut cx, 277..301, 290..300);
     assert!(cx.has_text("note 300"), "{:?}", cx.texts());
     assert_eq!(
-        frames_read_from(&cx, 277),
+        reads_of_frame(&cx, 290),
         2,
         "the tail was let go while the top was on screen"
     );

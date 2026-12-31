@@ -69,6 +69,16 @@ fn renewed(chain: &MockChain, op: &Op) -> u64 {
     abi::decode(&output).unwrap()
 }
 
+fn settlement(chain: &MockChain, thread: u64) -> Option<crate::Settlement> {
+    super::gists::told(chain, thread, 1)
+        .into_iter()
+        .flatten()
+        .find_map(|told| match told {
+            crate::GistTold::Asked(ask) => ask.heard.0?.settled.0,
+            _ => None,
+        })
+}
+
 #[test]
 fn the_heard_input_names_the_answer_it_owes() {
     let world = world();
@@ -101,6 +111,10 @@ fn a_turn_ended_unanswered_is_asked_again_once_then_ends_it_unanswered() {
     chain.at(4, 0);
     ends(chain, "Still noted.");
     assert_eq!(asked_again(chain, first), [lines]);
+    assert_eq!(
+        settlement(chain, first),
+        Some(crate::Settlement::Unanswered)
+    );
     assert!(owed_lines(chain, world.agent).is_empty());
 }
 
@@ -245,7 +259,9 @@ fn a_mark_answers_it_without_a_post() {
     let chain = &world.chain;
     let first = world.opened_owing("m1", "fix the build", Some(WINDOW));
     assert!(!owed_lines(chain, world.agent).is_empty());
+    assert_eq!(settlement(chain, first), None);
     world.answered();
+    assert_eq!(settlement(chain, first), Some(crate::Settlement::Marked));
     assert!(owed_lines(chain, world.agent).is_empty());
     chain.at(3, 0);
     ends(chain, "Noted.");
@@ -348,6 +364,12 @@ fn posts_at(is_one: bool, pick: impl Fn(&[Place]) -> Option<Place>) {
         _ => None,
     });
     assert_eq!(posted, Some(at));
+    assert_eq!(
+        settlement(chain, thread),
+        is_one.then_some(crate::Settlement::Replied {
+            time: chain.env(PROGRAM).time
+        })
+    );
     assert_eq!(owed_lines(chain, world.agent).is_empty(), is_one);
 }
 

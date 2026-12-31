@@ -22,6 +22,8 @@ harness-contract = { path = "../harness/contract" }
 harness-provider-trait = { path = "../../traits/harness-provider" }
 abi.workspace = true
 identity-role = { path = "../../roles/identity" }
+# how work an agent started ended
+awaits-role = { path = "../../roles/awaits" }
 files-trait = { path = "../../traits/files" }
 file-reads = { path = "../../lib/file-reads" }
 # two edits of a prompt put into one

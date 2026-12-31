@@ -47,6 +47,13 @@ pub fn end_told(words: &str) -> Option<EndOf<'_>> {
     })
 }
 
+impl HarnessNotice {
+    /// The words after the notice's heading, without the model's routing keys.
+    pub fn carried(&self) -> String {
+        parts(self).1
+    }
+}
+
 fn parts(notice: &HarnessNotice) -> (Vec<String>, String) {
     match notice {
         HarnessNotice::WaitOver { wait, what } => (vec![format!("wait={wait}")], what.clone()),

@@ -151,6 +151,17 @@
       }
     ],
     [
+      "(u32, String)",
+      {
+        "tuple": {
+          "elements": [
+            "u32",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
       "(u32, u32)",
       {
         "tuple": {
@@ -971,6 +982,10 @@
               [
                 "answered_at",
                 "Vec<Place>"
+              ],
+              [
+                "heard",
+                "Later<Option<HeardAs>>"
               ]
             ]
           }
@@ -4054,6 +4069,31 @@
               5,
               "Refused",
               "GistTold__Refused"
+            ],
+            [
+              6,
+              "Nodded",
+              "GistTold__Nodded"
+            ],
+            [
+              7,
+              "Noticed",
+              "GistTold__Noticed"
+            ],
+            [
+              8,
+              "Noted",
+              "GistTold__Noted"
+            ],
+            [
+              9,
+              "SummedUp",
+              "GistTold__SummedUp"
+            ],
+            [
+              10,
+              "Unsent",
+              "GistTold__Unsent"
             ]
           ]
         }
@@ -4107,6 +4147,10 @@
               [
                 "links",
                 "Vec<String>"
+              ],
+              [
+                "ended_badly",
+                "Later<Vec<(u32, String)>>"
               ]
             ]
           }
@@ -4122,6 +4166,59 @@
               [
                 "text",
                 "Option<String>"
+              ],
+              [
+                "sources",
+                "Later<Vec<String>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GistTold__Nodded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "part",
+                "GistPart"
+              ],
+              [
+                "emoji",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GistTold__Noted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GistTold__Noticed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "notice",
+                "HarnessNotice"
               ]
             ]
           }
@@ -4153,6 +4250,10 @@
               [
                 "text",
                 "String"
+              ],
+              [
+                "with",
+                "Later<PostedWith>"
               ]
             ]
           }
@@ -4172,6 +4273,29 @@
               [
                 "parts",
                 "Vec<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GistTold__SummedUp",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "GistTold__Unsent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "part",
+                "GistPart"
               ]
             ]
           }
@@ -4984,6 +5108,41 @@
       }
     ],
     [
+      "HeardAs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "HeardWhy"
+              ],
+              [
+                "seq",
+                "Option<u64>"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ],
+              [
+                "names",
+                "Option<Named>"
+              ],
+              [
+                "owed",
+                "Option<u64>"
+              ],
+              [
+                "settled",
+                "Later<Option<Settlement>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "HeardInput",
       {
         "struct": {
@@ -5393,6 +5552,176 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Holding",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Owes",
+              "Holding__Owes"
+            ],
+            [
+              1,
+              "Runs",
+              "Holding__Runs"
+            ],
+            [
+              2,
+              "Awaits",
+              "Holding__Awaits"
+            ],
+            [
+              3,
+              "Handed",
+              "Holding__Handed"
+            ],
+            [
+              4,
+              "Booked",
+              "Holding__Booked"
+            ],
+            [
+              5,
+              "AsksAgain",
+              "Holding__AsksAgain"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Holding__AsksAgain",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Holding__Awaits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "about",
+                "Option<String>"
+              ],
+              [
+                "since",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Holding__Booked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "entry",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "Option<u64>"
+              ],
+              [
+                "note",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Holding__Handed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "taker",
+                "u64"
+              ],
+              [
+                "place",
+                "Place"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Holding__Owes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owed",
+                "Owed"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Holding__Runs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "doing",
+                "String"
+              ],
+              [
+                "kind",
+                "Option<ToolKind>"
+              ],
+              [
+                "since",
+                "Option<u64>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -5892,11 +6221,41 @@
       }
     ],
     [
+      "Later<Option<HeardAs>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<HeardAs>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<Open<Work>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Open<Work>>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Option<Pace>>",
       {
         "tuple": {
           "elements": [
             "Option<Pace>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<Settlement>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Settlement>"
           ]
         }
       }
@@ -5922,11 +6281,41 @@
       }
     ],
     [
+      "Later<PostedWith>",
+      {
+        "tuple": {
+          "elements": [
+            "PostedWith"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Sizes>",
       {
         "tuple": {
           "elements": [
             "Sizes"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Vec<(u32, String)>>",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<(u32, String)>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Vec<String>>",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>"
           ]
         }
       }
@@ -6710,6 +7099,14 @@
               [
                 "refused",
                 "Vec<RefusedCall>"
+              ],
+              [
+                "work",
+                "Later<Option<Open<Work>>>"
+              ],
+              [
+                "came_at_work",
+                "Later<bool>"
               ]
             ]
           }
@@ -6746,6 +7143,11 @@
               4,
               "Ended",
               "MomentKind__Ended"
+            ],
+            [
+              5,
+              "News",
+              "MomentKind__News"
             ]
           ]
         }
@@ -6769,6 +7171,14 @@
     ],
     [
       "MomentKind__Made",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "MomentKind__News",
       {
         "struct": {
           "fields": "empty"
@@ -8548,6 +8958,19 @@
       }
     ],
     [
+      "Open<Holding>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<KeptAtWork>",
       {
         "sequence": {
@@ -8705,6 +9128,19 @@
     ],
     [
       "Open<UsageTotal>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Work>",
       {
         "sequence": {
           "elements": "u8",
@@ -9233,6 +9669,26 @@
       }
     ],
     [
+      "Option<HeardAs>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "HeardAs"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Label>",
       {
         "enum": {
@@ -9507,6 +9963,26 @@
               1,
               "Some",
               "Open<Serving>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Work>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Work>"
             ]
           ]
         }
@@ -9847,6 +10323,26 @@
               1,
               "Some",
               "Settings"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Settlement>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Settlement"
             ]
           ]
         }
@@ -11018,6 +11514,33 @@
       }
     ],
     [
+      "Packed<Stood>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[Stood; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Packed<Thinking>",
       {
         "struct": {
@@ -12045,6 +12568,25 @@
       }
     ],
     [
+      "PageRows<Open<Holding>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Holding>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<Open<ListedSetup>>",
       {
         "struct": {
@@ -13013,6 +13555,25 @@
       }
     ],
     [
+      "PostedWith",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "files",
+                "Vec<String>"
+              ],
+              [
+                "owed",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PostedWork",
       {
         "struct": {
@@ -13933,6 +14494,11 @@
               144,
               "ToolTotals",
               "Query__ToolTotals"
+            ],
+            [
+              145,
+              "Holds",
+              "Query__Holds"
             ]
           ]
         }
@@ -14682,6 +15248,25 @@
     ],
     [
       "Query__HeldInputs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Holds",
       {
         "struct": {
           "fields": {
@@ -16927,6 +17512,11 @@
               124,
               "ToolTotals",
               "Reply__ToolTotals"
+            ],
+            [
+              125,
+              "Holds",
+              "Reply__Holds"
             ]
           ]
         }
@@ -17371,6 +17961,18 @@
           "fields": {
             "unnamed_fields": [
               "PageRows<Body>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Holds",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Holding>>"
             ]
           }
         }
@@ -19390,6 +19992,75 @@
       }
     ],
     [
+      "Settlement",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Replied",
+              "Settlement__Replied"
+            ],
+            [
+              1,
+              "Marked",
+              "Settlement__Marked"
+            ],
+            [
+              2,
+              "Unanswered",
+              "Settlement__Unanswered"
+            ],
+            [
+              3,
+              "Withdrawn",
+              "Settlement__Withdrawn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Settlement__Marked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Settlement__Replied",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "time",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Settlement__Unanswered",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Settlement__Withdrawn",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Shown",
       {
         "struct": {
@@ -19845,6 +20516,25 @@
               [
                 "frame",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stood",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "was_at_work",
+                "bool"
+              ],
+              [
+                "work",
+                "Work"
               ]
             ]
           }
@@ -20606,6 +21296,22 @@
                 "Packed<StepsBy>"
               ],
               [
+                "stood-at/",
+                "Stood"
+              ],
+              [
+                "stood-ats/",
+                "Packed<Stood>"
+              ],
+              [
+                "stands-at/",
+                "WorkThrough"
+              ],
+              [
+                "record-stream-end/",
+                "Option<String>"
+              ],
+              [
                 "private-from/",
                 "BTreeSet<Resource>"
               ],
@@ -21208,6 +21914,10 @@
               [
                 "records/",
                 "Record"
+              ],
+              [
+                "records-settled/",
+                "Settlement"
               ],
               [
                 "record-count",
@@ -24329,6 +25039,19 @@
       }
     ],
     [
+      "Vec<(u32, String)>",
+      {
+        "sequence": {
+          "elements": "(u32, String)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(u64, Standing)>",
       {
         "sequence": {
@@ -24840,6 +25563,19 @@
       {
         "sequence": {
           "elements": "Open<GistTold>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Holding>>",
+      {
+        "sequence": {
+          "elements": "Open<Holding>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -26402,6 +27138,10 @@
                 "()"
               ],
               [
+                "work by each moment noted",
+                "()"
+              ],
+              [
                 "private work told by notices kept as words noted",
                 "()"
               ],
@@ -26810,6 +27550,53 @@
       }
     ],
     [
+      "Work",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "runs",
+                "u64"
+              ],
+              [
+                "writes",
+                "u64"
+              ],
+              [
+                "looks",
+                "u64"
+              ],
+              [
+                "others",
+                "u64"
+              ],
+              [
+                "thoughts",
+                "u64"
+              ],
+              [
+                "refused",
+                "u64"
+              ],
+              [
+                "failed",
+                "u64"
+              ],
+              [
+                "guided",
+                "u64"
+              ],
+              [
+                "until",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "WorkEnd",
       {
         "struct": {
@@ -26861,6 +27648,29 @@
               [
                 "asked",
                 "Option<AskedIn>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WorkThrough",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "through",
+                "u64"
+              ],
+              [
+                "is_at_work",
+                "bool"
+              ],
+              [
+                "work",
+                "Work"
               ]
             ]
           }
@@ -27025,6 +27835,19 @@
       {
         "sequence": {
           "elements": "StepsBy",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[Stood; 0]",
+      {
+        "sequence": {
+          "elements": "Stood",
           "length_range": {
             "end": 0,
             "start": 0

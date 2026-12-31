@@ -1169,6 +1169,19 @@ impl FileTool {
         }
     }
 
+    /// The op a tool of one unconditional write sends with these arguments.
+    pub(crate) fn written(&self, input: &Value) -> Option<(&str, Value)> {
+        let [flow::Node::Send(n)] = self.flow.as_ref() else {
+            return None;
+        };
+        let step = &self.steps[*n];
+        if !matches!(step.sends, Sends::Op(_)) {
+            return None;
+        }
+        let body = filled(step.body.as_ref()?, input.as_object()?, &BTreeSet::new()).ok()?;
+        Some((&step.program, body))
+    }
+
     pub(crate) fn reads(&self) -> bool {
         self.steps
             .iter()

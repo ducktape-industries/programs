@@ -13,12 +13,16 @@ mod day;
 mod detail;
 mod entries;
 mod forming;
+mod frames;
 mod front;
+mod groups;
+mod holds;
 mod hours;
 mod lately;
 mod links;
 mod look;
 mod moments;
+mod news;
 mod offers;
 mod page;
 mod pieces;
@@ -278,6 +282,7 @@ impl Part {
 pub(crate) enum Sheet {
     Agent,
     Thread,
+    Record,
 }
 
 impl Screen {
@@ -831,8 +836,8 @@ impl Agents {
     }
 
     fn begin_talk(&self, thread: u64, cx: &mut Context<Self>) -> Entity<Talk> {
-        let rooms = self.rooms.clone();
-        let talk = cx.new(|cx| Talk::of(thread, rooms, cx));
+        let (rooms, chain) = (self.rooms.clone(), self.chain.clone());
+        let talk = cx.new(|cx| Talk::of(thread, rooms, chain, cx));
         cx.observe(&talk, |view, _, cx| view.settle_soon(cx))
             .detach();
         talk.update(cx, Talk::read);

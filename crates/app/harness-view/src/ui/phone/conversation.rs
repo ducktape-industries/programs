@@ -67,10 +67,12 @@ pub(super) fn sheet(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let sheet = view.sheet?;
-    let shown = view.transcript()?;
-    match sheet {
-        Sheet::Thread => Some(actions_sheet(view, &shown, cx, theme, ladder)),
+    match view.sheet? {
+        Sheet::Record => Some(conversation::picks_sheet(view, cx, theme, ladder)),
+        Sheet::Thread => {
+            let shown = view.transcript()?;
+            Some(actions_sheet(view, &shown, cx, theme, ladder))
+        }
         Sheet::Agent => None,
     }
 }

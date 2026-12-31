@@ -298,8 +298,7 @@ impl Harness {
                 kinds,
                 page,
             } => {
-                let told = || crate::moments::moments(ctx, sight, thread, &kinds, &page);
-                let told = crate::moments::when_noted(ctx, thread, told)?;
+                let told = crate::moments::moments(ctx, sight, thread, &kinds, &page)?;
                 Ok(Reply::Moments(told))
             }
             Query::CallEnd { thread, call } => {
@@ -389,6 +388,9 @@ impl Harness {
             Query::WokenBy { thread, page } => {
                 Ok(Reply::WokenBy(crate::wakes::woken_by(ctx, thread, &page)?))
             }
+            Query::Holds { thread, page } => Ok(Reply::Holds(crate::holds::holds(
+                ctx, sight, thread, &page,
+            )?)),
             Query::Partial { thread } => Ok(Reply::Partial(queries::partial(ctx, sight, thread)?)),
             Query::Topic { thread } => Ok(Reply::Topic(sight.topic(thread)?)),
             Query::Bound { agent, page } => Ok(Reply::Threads(queries::bound(ctx, agent, &page)?)),

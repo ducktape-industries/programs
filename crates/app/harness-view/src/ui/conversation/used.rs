@@ -9,7 +9,7 @@ use working_view::Doing;
 
 use super::about::asker;
 use super::{Look, payload_beside};
-use crate::entries::{Heard, heard};
+use crate::entries::{Waiting, waiting};
 use crate::read::Transcript;
 use crate::ui::{
     back, closed_badge, current_badge, failing_badge, meter, nobody_answers, opens_the_file, panel,
@@ -305,7 +305,10 @@ fn stands(view: &Agents, shown: &Transcript, look: &Look) -> Stateful<Div> {
     let record = view.record();
     let does = record.is_at_work(row.id).then(|| record.doing(row.id));
     let is_unserved = view.talk().is_some_and(|talk| talk.unserved().is_some());
-    let status = status(shown, is_unserved, does.as_ref());
+    let turns = view
+        .talk()
+        .and_then(|talk| talk.turns.newest.ready().map(|newest| newest.since_message));
+    let status = status(shown, is_unserved, does.as_ref(), turns.unwrap_or_default());
     let badge = match status.state {
         Some(state) => state_badge("thread-state", state, theme, ladder),
         None => closed_badge("thread-state", theme, ladder),
@@ -349,8 +352,8 @@ fn held(view: &Agents, shown: &Transcript, look: &Look) -> Option<Stateful<Div>>
         return None;
     }
     let called = view.called();
-    let lines = shown.held.iter().flat_map(heard).enumerate();
-    let lines = lines.map(|(index, Heard { by, name, text })| {
+    let lines = shown.held.iter().flat_map(waiting).enumerate();
+    let lines = lines.map(|(index, Waiting { by, name, text })| {
         let (wearer, name) = asker(view, by, name.as_ref());
         let words = div()
             .min_w_0()
@@ -379,7 +382,12 @@ fn turns(view: &Agents, look: &Look) -> Vec<Stateful<Div>> {
     let Some(talk) = view.talk() else {
         return Vec::new();
     };
-    let newest = talk.turns.newest.ready().into_iter().flatten();
+    let newest = talk
+        .turns
+        .newest
+        .ready()
+        .into_iter()
+        .flat_map(|newest| &newest.turns);
     let turns = newest.filter_map(|frame| match &frame.body {
         Body::Turn { usage, .. } => Some((frame, usage)),
         _ => None,

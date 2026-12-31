@@ -124,6 +124,7 @@ harness: notice queue retired
 harness: where the search for resumed lines stood let go
 harness: when each agent last moved
 harness: moments and steps noted
+harness: work by each moment noted
 harness: private work told by notices kept as words noted
 harness: work of private conversations noted
 harness: frames in runs

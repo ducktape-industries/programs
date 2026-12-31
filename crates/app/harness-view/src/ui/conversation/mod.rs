@@ -19,6 +19,7 @@ use view::design::{Face, Ladder, Orientation, POINTER, TOUCH, Type, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Linked, Memo, Rems, Stateful, Window};
 
+pub(super) use self::record::picks_sheet;
 use super::{back, docked, payload, placeholders, thread_gone, waiting_as};
 use crate::page::Tab;
 use crate::places::{Opening, is_a_room};
@@ -247,7 +248,13 @@ pub(crate) fn page(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyE
         let back = (!ladder.touch).then(|| {
             let to = view.parent_name();
             let to = back("conversation-back", to, cx, &theme, &ladder);
-            look.inset(div()).flex_none().flex().child(to)
+            look.inset(div())
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(to)
+                .children(usage(view, &look, cx))
         });
         div()
             .id(PAGE)
@@ -285,6 +292,16 @@ fn told(cx: &Context<Agents>) -> Memo {
     })
 }
 
+fn usage(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Option<AnyElement> {
+    let conversation = view.conversation_read()?;
+    let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+        view.enter(Screen::Usage(conversation), cx);
+    });
+    let (label, id) = (say!(usage_and_context), "conversation-usage");
+    let button = design::button(id, label, &look.ladder, &look.theme, open);
+    Some(button.kind(design::Kind::Quiet).into_any_element())
+}
+
 fn tabs(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Div {
     let Look { ladder, theme, .. } = look;
     let shown = view.on_page.tab;
@@ -308,27 +325,20 @@ fn tabs(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Div {
     });
     let tabs: Vec<_> = tabs.collect();
     let strip = design::strip(bar.build().flex().children(tabs), ladder, theme);
-    if ladder.touch {
-        return div().flex_none().child(strip);
-    }
-    let read = view.conversation_read();
-    let usage = read.map(|conversation| {
-        let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-            view.enter(Screen::Usage(conversation), cx);
-        });
-        let label = say!(usage_and_context);
-        design::button("conversation-usage", label, ladder, theme, open).kind(design::Kind::Quiet)
-    });
-    let strip = strip.flex_1().min_w_0().border_b_0();
-    look.inset(div())
+    let picks = (shown == Tab::Record).then(|| record::picks(view, look, cx));
+    let row = div()
         .flex_none()
         .flex()
         .items_center()
         .gap(space::SM)
         .border_b_1()
-        .border_color(theme.border)
-        .child(strip)
-        .children(usage)
+        .border_color(theme.border);
+    let row = match ladder.touch {
+        true => row.pr(look.right),
+        false => look.inset(row),
+    };
+    row.child(strip.flex_1().min_w_0().border_b_0())
+        .children(picks)
 }
 
 fn payload_beside(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Option<Stateful<Div>> {

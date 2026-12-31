@@ -150,24 +150,13 @@ fn the_strip_says_what_the_conversation_did_last_or_that_it_closed() {
 fn where_an_entry_is_copies_on_a_press() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     opens_the_conversation(&mut cx);
-    presses(
-        &mut cx,
-        &[
-            "step-1-0-press",
-            "step-1-0-meta",
-            "step-2-0-press",
-            "step-2-0-meta",
-        ],
-    );
+    presses(&mut cx, &["step-2-1-press", "step-2-1-meta"]);
     assert_eq!(
         cx.host().requests::<ClipboardWrite>(),
-        [
-            format!("#1 · Explorer 9,001 · {}", design::date(1_760_000_001_000)),
-            format!(
-                "#2 · Explorer 9,002 · {} · snapshot abababababab",
-                design::date(1_760_000_002_000)
-            )
-        ]
+        [format!(
+            "#2 · Explorer 9,002 · {} · snapshot abababababab",
+            design::date(1_760_000_002_000)
+        )]
     );
 }
 

@@ -9,8 +9,14 @@ pub(crate) const FRAMES_READ: u64 = 200;
 
 #[derive(Default)]
 pub(crate) struct State {
-    pub(crate) newest: Reread<Vec<Frame>>,
-    asked: Option<u64>,
+    pub(crate) newest: Reread<Newest>,
+    asked: Option<(u64, u64)>,
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct Newest {
+    pub turns: Vec<Frame>,
+    pub since_message: u64,
 }
 
 impl State {
@@ -21,13 +27,25 @@ impl State {
     }
 }
 
-async fn newest(host: Host, thread: u64, frames: u64) -> Result<Vec<Frame>, Error> {
+async fn newest(host: Host, thread: u64, frames: u64) -> Result<Newest, Error> {
     let count = frames.min(FRAMES_READ);
     let read = crate::read::frames(host, thread, frames + 1 - count, count).await?;
-    let turns = read
-        .into_iter()
-        .filter(|frame| matches!(frame.body, Body::Turn { .. }));
-    Ok(turns.collect())
+    let mut turns = Vec::new();
+    let mut since = (count == frames).then_some(0);
+    for frame in read {
+        match frame.body {
+            Body::Post { .. } | Body::Heard { .. } | Body::Harness { .. } => since = Some(0),
+            Body::Turn { .. } => {
+                since = since.map(|count| count + 1);
+                turns.push(frame);
+            }
+            _ => {}
+        }
+    }
+    Ok(Newest {
+        turns,
+        since_message: since.unwrap_or_default(),
+    })
 }
 
 impl Talk {
@@ -36,7 +54,9 @@ impl Talk {
             self.turns.forget_refused();
             return;
         }
-        let turn = self.shown().map(|shown| shown.thread.seen);
+        let turn = self
+            .shown()
+            .map(|shown| (shown.thread.seen, shown.thread.last_input));
         let is_due = turn.is_some() && self.turns.asked != turn;
         if is_due {
             self.turns.asked = turn;

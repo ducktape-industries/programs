@@ -1,17 +1,20 @@
 //! What one call took and what came back, read as it is unfolded: how it ended is often said long after
 //! the frame that made it.
-use harness_contract::gathered::calls_of;
-use harness_contract::{BlobId, Body, CallRow, CallState, Frame, WhenNoted};
+use harness_contract::gathered::{GATHER, calls_of};
+use harness_contract::{
+    BlobId, Body, CallRow, CallSaid, CallState, Frame, HarnessNotice, WhenNoted,
+};
 use serde_json::Value;
 use view::prelude::*;
 
-use crate::entries::Call;
+use crate::entries::{Call, CameBack, is_streaming, said_at_its_end};
 use crate::results::{Kept, Results};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Unfolded {
     made: Option<CallRow>,
     end: WhenNoted<Option<Frame>>,
+    pub(crate) came_back: Option<CameBack>,
 }
 
 pub(crate) async fn unfolded(host: Host, thread: u64, call: String) -> Result<Unfolded, Error> {
@@ -21,7 +24,35 @@ pub(crate) async fn unfolded(host: Host, thread: u64, call: String) -> Result<Un
     };
     let end = harness_contract::ask::CallEnd { thread, call };
     let (made, end) = futures::try_join!(host.query(made), host.query(end))?;
-    Ok(Unfolded { made, end })
+    let came_back = match &end {
+        WhenNoted::Noted(Some(frame)) if needs_outcome(&frame.body) => {
+            let gists = crate::steps::gists(host, thread, (frame.seq, frame.seq)).await?;
+            let told: Vec<_> = gists
+                .iter()
+                .flat_map(|gist| &gist.told)
+                .filter_map(|one| one.read())
+                .collect();
+            CameBack::of(frame, &told)
+        }
+        _ => None,
+    };
+    Ok(Unfolded {
+        made,
+        end,
+        came_back,
+    })
+}
+
+fn needs_outcome(body: &Body) -> bool {
+    match body {
+        Body::Harness {
+            notice: HarnessNotice::Call { .. },
+        } => true,
+        Body::Read { tool, .. } | Body::Arrived { tool, .. } | Body::Result { tool, .. } => {
+            tool == GATHER
+        }
+        _ => false,
+    }
 }
 
 /// What a call came back with, as far as it is known.
@@ -81,7 +112,7 @@ impl Unfolded {
         call.is_gathered || made.is_some_and(|made| made.tool != call.tool)
     }
 
-    pub(crate) fn back(&self, call: &Call, results: &Results) -> Back {
+    pub(crate) fn back(&self, call: &Call, results: &Results, badly: bool) -> Back {
         let Some(end) = self.ended() else {
             let state = self.made.as_ref().map(|made| &made.state);
             let is_noted = self.end != WhenNoted::NotYet;
@@ -102,19 +133,35 @@ impl Unfolded {
                 Kept::Reading => return Back::Reading,
                 kept => (kept.words().to_owned(), kept.failed()),
             },
+            Body::Harness {
+                notice: HarnessNotice::Call { said, .. },
+            } => match said_at_its_end(said) {
+                Some(text) => {
+                    let failed = !matches!(said, CallSaid::Ended { .. });
+                    (text.to_owned(), failed)
+                }
+                None => return Back::StillRuns,
+            },
             _ => return Back::Well,
         };
+        let started = !matches!(end.body, Body::Harness { .. }) && is_streaming(&text);
+        if started {
+            return Back::StillRuns;
+        }
         let is_gathered = self.is_gathered(call);
         let part = is_gathered.then(|| part_of(&text, call.part.nth));
-        let (text, is_refused) = part.flatten().unwrap_or((text, is_refused));
-        match is_refused {
+        let (text, is_refused) = match part.flatten() {
+            Some(part) => part,
+            None => (text, is_refused),
+        };
+        match is_refused || badly {
             true => Back::Refused(text),
             false => Back::Answered(text),
         }
     }
 }
 
-fn part_of(text: &str, nth: u32) -> Option<(String, bool)> {
+pub(crate) fn part_of(text: &str, nth: u32) -> Option<(String, bool)> {
     let answer: Value = serde_json::from_str(text).ok()?;
     let part = answer["results"].get(nth as usize)?;
     let text = part["text"].as_str().unwrap_or_default().to_owned();
@@ -130,14 +177,15 @@ mod tests {
     const GATHERED: &str = r#"{"calls":[{"tool":"files_read","input":{"path":"/a"}},{"tool":"forge_log","input":{"repo":"payments"}}]}"#;
     const ANSWER: &str = r#"{"results":[{"tool":"files_read","failed":false,"text":"a"},{"tool":"forge_log","failed":true,"text":"no such repository"}]}"#;
 
-    fn gathered() -> Unfolded {
+    fn gathered(answer: &str) -> Unfolded {
         let body = Body::Result {
             call: "g".into(),
             tool: "gather".into(),
-            text: ANSWER.into(),
+            text: answer.into(),
             failed: false,
         };
         Unfolded {
+            came_back: None,
             made: Some(CallRow {
                 thread: 7,
                 id: "g".into(),
@@ -166,21 +214,37 @@ mod tests {
                 nth: 1,
             },
             is_gathered: false,
+            is_unsent: false,
             tool: "forge_log".into(),
             doing: "reading a log".into(),
             kind: None,
             took: None,
             answered: None,
             why: Some("no such repository".into()),
-            is_hidden: false,
+            own: None,
         };
-        let (read, results) = (gathered(), Results::default());
+        let (read, results) = (gathered(ANSWER), Results::default());
         assert_eq!(
             read.took(&refused).as_deref(),
             Some(r#"{"repo":"payments"}"#)
         );
         let back = Back::Refused("no such repository".into());
-        assert_eq!(read.back(&refused, &results), back);
+        assert_eq!(read.back(&refused, &results, false), back);
+
+        let exit = r#"{"exit_code":2}"#;
+        let answer = serde_json::json!({"results": [{"failed":false,"text":exit}]}).to_string();
+        let ended = gathered(&answer);
+        let mut part = refused.clone();
+        part.part.nth = 0;
+        part.why = None;
+        assert_eq!(
+            ended.back(&part, &results, true),
+            Back::Refused(exit.into())
+        );
+        assert_eq!(
+            ended.back(&part, &results, false),
+            Back::Answered(exit.into())
+        );
 
         let WhenNoted::Noted(end) = read.end.clone() else {
             panic!("its end is noted")
@@ -190,7 +254,7 @@ mod tests {
             ..read
         };
         let as_held = |end: Option<Frame>| unnoted.clone().or_as_held(|| end);
-        assert_eq!(as_held(None).back(&refused, &results), Back::ToCome);
-        assert_eq!(as_held(end).back(&refused, &results), back);
+        assert_eq!(as_held(None).back(&refused, &results, false), Back::ToCome);
+        assert_eq!(as_held(end).back(&refused, &results, false), back);
     }
 }

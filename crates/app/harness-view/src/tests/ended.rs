@@ -5,10 +5,16 @@ use super::record::record_of;
 use super::*;
 use view::wire::{Event, ListCommand, ListOffset, ListScroll, Node};
 
-const ANSWER: &str = "The timeout fell to 0.8 s in the last deploy.";
+const ANSWER: &str = concat!(
+    "The timeout fell to 0.8 s in the last deploy. ",
+    "Payments that took longer used to have three seconds to come back. ",
+    "Now the client sends another request before the first one has ended. ",
+    "That explains why the log counts two requests for one payment. ",
+    "I put the three seconds back and compared the same requests before and after. ",
+    "All of them finished on the first try, and the extra requests disappeared."
+);
 const NEXT: &str = "I put it back to 3 s.";
-const ROW: &str = "step-4";
-const WORDS: usize = 3;
+const ROW: &str = "told-4";
 
 fn writing(words: &str) -> Vec<(u64, Partial)> {
     let partial = Partial {
@@ -65,8 +71,8 @@ fn is_answered(cx: &mut TestAppContext, shared: &Shared) {
     cx.run_until_parked();
 }
 
-fn is_whole(cx: &TestAppContext, row: &str) -> Option<bool> {
-    cx.interactivity(&format!("{row}-0-press")).aria.expanded
+fn is_whole(cx: &TestAppContext) -> Option<bool> {
+    cx.interactivity("moment-4-0-press").aria.expanded
 }
 
 #[test]
@@ -81,9 +87,9 @@ fn an_answer_stands_as_it_was_read_until_its_row_takes_its_place() {
         is_answered(&mut cx, &shared);
         assert_eq!(times(&cx, ANSWER), 1, "{:?}", cx.texts());
         assert!(written(&cx, ROW).iter().any(|text| text == ANSWER));
-        assert_eq!(is_whole(&cx, ROW), Some(true), "as it was read");
-        presses(&mut cx, &["step-4-0-press"]);
-        assert_eq!(is_whole(&cx, ROW), Some(false), "it folds as any other");
+        assert_eq!(is_whole(&cx), Some(true), "as it was read");
+        presses(&mut cx, &["moment-4-0-press"]);
+        assert_eq!(is_whole(&cx), Some(false), "it folds as any other");
     }
 }
 
@@ -116,7 +122,7 @@ fn an_answer_that_ends_as_the_next_begins_stands_before_it() {
         assert_eq!((times(&cx, ANSWER), times(&cx, NEXT)), (1, 0));
         is_answered(&mut cx, &shared);
         assert_eq!((times(&cx, ANSWER), times(&cx, NEXT)), (1, 1));
-        for row in [ROW, "step-5"] {
+        for row in [ROW, "told-5"] {
             assert!(cx.find(row).is_some(), "{row}: {:?}", cx.texts());
         }
     }
@@ -169,7 +175,10 @@ fn a_reply_that_left_nothing_goes_once_the_record_says_so() {
         assert_eq!(times(&cx, ANSWER), 1, "{:?}", cx.texts());
         is_answered(&mut cx, &shared);
         assert_eq!(times(&cx, ANSWER), 0, "{:?}", cx.texts());
-        assert_eq!(times(&cx, refused), usize::from(is_told));
+        assert_eq!(
+            times(&cx, &format!("Note · {refused}")),
+            usize::from(is_told)
+        );
         shared.borrow_mut().partials = writing(NEXT);
         shared.borrow_mut().reply = 2;
         the_chain_moves(&mut cx);
@@ -192,10 +201,6 @@ fn an_answer_whose_row_could_not_be_read_stands_until_it_is() {
 
 #[test]
 fn whoever_reads_up_in_a_long_answer_goes_on_reading_there() {
-    let reads_at = ListOffset {
-        item_ix: WORDS,
-        offset_in_item: 40.,
-    };
     let (mut cx, shared) = written_as_it_opens(false);
     let Node::List {
         scroll_handler: Some(handler),
@@ -205,8 +210,12 @@ fn whoever_reads_up_in_a_long_answer_goes_on_reading_there() {
     else {
         panic!("the record is a list that hears where it stands");
     };
+    let reads_at = ListOffset {
+        item_ix: item_count - 1,
+        offset_in_item: 40.,
+    };
     let event = ListScroll {
-        visible_start: WORDS,
+        visible_start: reads_at.item_ix,
         visible_end: item_count,
         count: item_count,
         is_scrolled: true,
@@ -216,9 +225,20 @@ fn whoever_reads_up_in_a_long_answer_goes_on_reading_there() {
     cx.tick(vec![Event::ListScroll { handler, event }]);
     cx.run_until_parked();
     ends_as(&shared, says(4, ANSWER));
+    shared.borrow_mut().threads[0].asking = Asking::Idle;
     the_chain_moves(&mut cx);
-    let Node::List { commands, .. } = cx.node("record-steps") else {
+    assert!(written(&cx, ROW).contains(&ANSWER.to_owned()));
+    let Node::List {
+        commands,
+        item_count,
+        ..
+    } = cx.node("record-steps")
+    else {
         panic!("the record is a list");
     };
-    assert_eq!(commands.last(), Some(&ListCommand::ScrollTo(reads_at)));
+    let at_answer = ListOffset {
+        item_ix: *item_count - 2,
+        ..reads_at
+    };
+    assert_eq!(commands.last(), Some(&ListCommand::ScrollTo(at_answer)));
 }

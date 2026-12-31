@@ -139,9 +139,14 @@ fn gist_told(gist: &Open<harness_contract::Gist>) -> Option<Open<Gist>> {
             part: part_of(part),
             message,
         }),
-        GistTold::Ended { text } => text.map(|_| Told::Spoke),
-        GistTold::CameBack { call, links } => Some(Told::CameBack { call, links }),
+        GistTold::Ended { text, .. } => text.map(|_| Told::Spoke),
+        GistTold::CameBack { call, links, .. } => Some(Told::CameBack { call, links }),
         GistTold::Refused { call, parts } => Some(Told::Refused { call, parts }),
+        GistTold::Nodded { .. }
+        | GistTold::Unsent { .. }
+        | GistTold::Noticed { .. }
+        | GistTold::Noted { .. }
+        | GistTold::SummedUp => None,
     });
     Some(Open::of(&Gist {
         seq: gist.seq,

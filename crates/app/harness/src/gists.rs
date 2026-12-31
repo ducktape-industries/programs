@@ -4,7 +4,8 @@
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use abi::open::Open;
+use abi::open::{Later, Open};
+use borsh_json::discover;
 use messaging_trait::Address;
 use program::{Error, QueryCtx, invalid};
 use serde_json::Value;
@@ -17,8 +18,9 @@ use crate::threads::lasting;
 use crate::tools::turn_end::{self, After, ENDS_TURN, ends_turn};
 use crate::tools::{self, Answer, Known, file};
 use crate::{
-    Asked, Body, CallSaid, CallState, Frame, Gist, GistPart, GistTold, HarnessNotice, PageRequest,
-    PageResponse, PageRows, Place, RefusedCall, Said, Since, Stretch, ThreadRow, ToolKind,
+    Asked, Body, CallSaid, CallState, Envelope, Frame, Gist, GistPart, GistTold, HarnessNotice,
+    HeardAs, PageRequest, PageResponse, PageRows, Place, RefusedCall, Said, Since, Stretch,
+    ThreadRow, ToolKind, Via,
 };
 use crate::{moments, post_input};
 
@@ -33,7 +35,7 @@ pub(crate) fn from(
 ) -> Result<PageResponse<Open<Gist>>, Error> {
     let mut toolbox = Toolbox::of(ctx, sight, thread)?;
     crate::queries::frames_from(ctx, sight, thread, from, page)?
-        .try_map(|frame| Ok(Open::of(&toolbox.gist(frame))))
+        .try_map(|frame| Ok(Open::of(&toolbox.gist(frame)?)))
 }
 
 /// Where a stretch's newest frame lies, and where it begins.
@@ -196,6 +198,7 @@ pub(crate) struct Toolbox<'a> {
     agent: Option<u64>,
     kept: OnceCell<file::Kept>,
     known: BTreeMap<String, Option<Known>>,
+    writes: BTreeMap<String, Option<Box<file::FileTool>>>,
     runs_as: BTreeMap<(String, String), Option<String>>,
     streaming: BTreeSet<String>,
 }
@@ -214,6 +217,7 @@ impl<'a> Toolbox<'a> {
             agent: lasting(ctx, thread)?.map(|one| one.agent),
             kept: OnceCell::new(),
             known: BTreeMap::new(),
+            writes: BTreeMap::new(),
             runs_as: BTreeMap::new(),
             streaming: streams.into_iter().map(|stream| stream.call).collect(),
         })
@@ -227,6 +231,7 @@ impl<'a> Toolbox<'a> {
             agent: Some(owner.agent),
             kept: OnceCell::new(),
             known: BTreeMap::new(),
+            writes: BTreeMap::new(),
             runs_as: BTreeMap::new(),
             streaming: BTreeSet::new(),
         }
@@ -257,13 +262,14 @@ impl<'a> Toolbox<'a> {
         }
     }
 
-    fn gist(&mut self, frame: Frame) -> Gist {
-        let told = self.told(frame.body);
-        Gist {
-            seq: frame.seq,
-            time: frame.time,
+    fn gist(&mut self, frame: Frame) -> Result<Gist, Error> {
+        let (seq, time) = (frame.seq, frame.time);
+        let told = self.told_to_date(frame)?;
+        Ok(Gist {
+            seq,
+            time,
             told: told.iter().map(Open::of).collect(),
-        }
+        })
     }
 
     /// The gist of a frame with how each call it made ended, where no frame up to `newest` says it.
@@ -272,7 +278,7 @@ impl<'a> Toolbox<'a> {
             Body::Turn { said, .. } => said.iter().filter_map(called).collect(),
             _ => Vec::new(),
         };
-        let mut gist = self.gist(frame);
+        let mut gist = self.gist(frame)?;
         for call in made {
             let ended = self.ended_after(call, newest)?;
             gist.told.extend(ended.iter().map(Open::of));
@@ -287,7 +293,7 @@ impl<'a> Toolbox<'a> {
             Some(said) => {
                 let end = FRAMES.get(self.ctx, &(self.thread, said))?;
                 let end = end.map(|end| self.seen(end)).transpose()?;
-                Ok(end.map_or_else(Vec::new, |end| self.told(end.body)))
+                end.map_or_else(|| Ok(Vec::new()), |end| self.told(end.body))
             }
             None => self.ended_unsaid(call),
         }
@@ -308,44 +314,106 @@ impl<'a> Toolbox<'a> {
         let back = GistTold::CameBack {
             call: call.clone(),
             links: Vec::new(),
+            ended_badly: Later::default(),
         };
         let refused = failed.then_some(GistTold::Refused { call, parts });
         Ok([back].into_iter().chain(refused).collect())
     }
 
     pub(crate) fn told_to_date(&mut self, frame: Frame) -> Result<Vec<GistTold>, Error> {
-        let mut told = self.told(frame.body);
-        let posted = told.iter().filter_map(|told| match told {
-            GistTold::Posted { part, .. } => Some(part.call.clone()),
-            _ => None,
-        });
-        for made in posted.collect::<BTreeSet<String>>() {
-            let ends = self.ended_after(made.clone(), frame.seq)?;
-            let refused = ends.into_iter().find_map(|end| match end {
-                GistTold::Refused { parts, .. } => Some(parts),
-                _ => None,
-            });
-            let Some(refused) = refused else {
+        let mut told = self.told(frame.body)?;
+        for entry in &mut told {
+            let GistTold::Asked(asked) = entry else {
                 continue;
             };
-            let is_refused = |part: &GistPart| {
-                part.call == made && (refused.is_empty() || refused.contains(&part.nth))
+            let (Some(heard), Some(at)) = (&mut asked.heard.0, &asked.at) else {
+                continue;
             };
-            told.retain(|told| !matches!(told, GistTold::Posted { part, .. } if is_refused(part)));
+            let Some(id) = heard.owed else { continue };
+            if self
+                .seen
+                .as_ref()
+                .is_some_and(|seen| seen.sees(&at.resource))
+            {
+                heard.settled.0 = crate::owed::SETTLED.get(self.ctx, &id)?;
+            }
         }
-        Ok(told)
+        let posted = told.iter().filter_map(|told| match told {
+            GistTold::Posted { part, .. } | GistTold::Nodded { part, .. } => Some(&part.call),
+            _ => None,
+        });
+        let mut refused = BTreeMap::new();
+        for made in posted.collect::<BTreeSet<_>>() {
+            let ends = self.ended_after(made.clone(), frame.seq)?;
+            for end in ends {
+                if let GistTold::Refused { call, parts } = end {
+                    refused.insert(call, parts);
+                }
+            }
+        }
+        if refused.is_empty() {
+            return Ok(told);
+        }
+        let failed = |part: &GistPart| {
+            let parts = refused.get(&part.call);
+            parts.is_some_and(|parts| parts.is_empty() || parts.contains(&part.nth))
+        };
+        let mut current = Vec::new();
+        for one in told {
+            match one {
+                GistTold::Posted { part, .. } if failed(&part) => {
+                    use tools::{Tool, post::Post};
+                    current.push(GistTold::Called {
+                        part: part.clone(),
+                        doing: Post::DOING.to_owned(),
+                        kind: Post::KIND,
+                    });
+                    current.push(GistTold::Unsent { part });
+                }
+                GistTold::Nodded { part, .. } if failed(&part) => {
+                    current.push(GistTold::Unsent { part });
+                }
+                other => current.push(other),
+            }
+        }
+        Ok(current)
     }
 
-    pub(crate) fn told(&mut self, body: Body) -> Vec<GistTold> {
-        match body {
+    pub(crate) fn told(&mut self, body: Body) -> Result<Vec<GistTold>, Error> {
+        Ok(match body {
             Body::Heard { items } => (items.into_iter())
                 .map(|item| {
+                    let answered_at = crate::owed::answered_at(&item);
+                    let Envelope {
+                        author,
+                        name,
+                        why,
+                        place,
+                        seq,
+                        thread,
+                        text,
+                        names,
+                        ..
+                    } = item.envelope;
+                    let owed = match item.via {
+                        Via::Owed { owed, .. } => Some(owed),
+                        _ => None,
+                    };
+                    let heard = Box::new(HeardAs {
+                        why,
+                        seq,
+                        thread,
+                        names,
+                        owed,
+                        settled: Later(None),
+                    });
                     GistTold::Asked(Asked {
-                        answered_at: crate::owed::answered_at(&item),
-                        by: item.envelope.author,
-                        name: Some(item.envelope.name),
-                        at: Some(item.envelope.place),
-                        text: item.envelope.text,
+                        by: author,
+                        name: Some(name),
+                        at: Some(place),
+                        text,
+                        answered_at,
+                        heard: Later(Some(heard)),
                     })
                 })
                 .collect(),
@@ -357,6 +425,7 @@ impl<'a> Toolbox<'a> {
                     at: None,
                     text,
                     answered_at: Vec::new(),
+                    heard: Later(None),
                 })]
             }
             Body::Turn { said, .. } => self.turn(said),
@@ -375,38 +444,73 @@ impl<'a> Toolbox<'a> {
                 tool,
                 text,
                 failed,
-            } => self.came_back(call, &tool, &text, failed),
+            } => self.came_back(call, &tool, &text, failed)?,
             Body::Read {
                 call, tool, blob, ..
             } => {
                 let its_calls = (tool == GATHER).then(|| crate::reading::held(self.ctx, &blob));
                 let its_calls = its_calls.flatten().unwrap_or_default();
-                self.came_back(call, &tool, &its_calls, false)
+                self.came_back(call, &tool, &its_calls, false)?
             }
             Body::Harness {
-                notice: HarnessNotice::Call { call, said, .. },
-            } if !matches!(said, CallSaid::Notes { .. }) => vec![GistTold::CameBack {
-                call,
-                links: Vec::new(),
-            }],
-            Body::Receipt { .. }
-            | Body::Notice { .. }
-            | Body::Compaction { .. }
-            | Body::Harness { .. } => Vec::new(),
-        }
+                notice:
+                    HarnessNotice::Call {
+                        call,
+                        said: CallSaid::Ended { said },
+                        ..
+                    },
+            } => {
+                let why = crate::stream_ends::why(self.ctx, self.thread, &call, 0, || {
+                    crate::stream_ends::older(&said)
+                })?;
+                let badly = why.map(|why| (0, why));
+                vec![GistTold::CameBack {
+                    call,
+                    links: Vec::new(),
+                    ended_badly: Later(badly.into_iter().collect()),
+                }]
+            }
+            Body::Harness { mut notice } => {
+                match &mut notice {
+                    HarnessNotice::WorkEnded { outcome, .. } => outcome.data = None,
+                    HarnessNotice::Call {
+                        said: CallSaid::EndedUnsaid { status, body },
+                        ..
+                    } => {
+                        *body = format!("HTTP {status}");
+                    }
+                    _ => {}
+                }
+                let end = match &notice {
+                    HarnessNotice::Call { call, said, .. }
+                        if !matches!(said, CallSaid::Notes { .. }) =>
+                    {
+                        Some(GistTold::CameBack {
+                            call: call.clone(),
+                            links: Vec::new(),
+                            ended_badly: Later::default(),
+                        })
+                    }
+                    _ => None,
+                };
+                let is_told = !notice.guides() && !notice.is_of_its_call();
+                let told = is_told.then_some(GistTold::Noticed { notice });
+                end.into_iter().chain(told).collect()
+            }
+            Body::Notice { text } => vec![GistTold::Noted { text }],
+            Body::Compaction { .. } => vec![GistTold::SummedUp],
+            Body::Receipt { .. } => Vec::new(),
+        })
     }
 
     fn turn(&mut self, said: Vec<Said>) -> Vec<GistTold> {
-        let ends = self.ends(&said);
+        let end = self.ends(&said).then(|| GistTold::end_of(&said));
         let mut told = Vec::new();
-        let mut words = String::new();
-        let mut called = false;
         for said in said {
             match said {
-                Said::Text(text) | Said::Cited { text, .. } => words.push_str(&text),
+                Said::Text(_) | Said::Cited { .. } => {}
                 Said::ToolUse { id, name, input } => {
                     let input = serde_json::from_str(&input).unwrap_or_default();
-                    called = true;
                     self.calls(&id, &name, &input, &mut told);
                 }
                 Said::ServerToolUse { id, name, input } => {
@@ -415,15 +519,13 @@ impl<'a> Toolbox<'a> {
                     told.push(GistTold::CameBack {
                         call: id,
                         links: Vec::new(),
+                        ended_badly: Later::default(),
                     });
                 }
                 Said::Thinking { .. } | Said::RedactedThinking(_) | Said::ServerToolResult(_) => {}
             }
         }
-        if ends {
-            let words = (!called && !words.trim().is_empty()).then_some(words);
-            told.push(GistTold::Ended { text: words });
-        }
+        told.extend(end);
         told
     }
 
@@ -465,31 +567,78 @@ impl<'a> Toolbox<'a> {
         nth: u32,
         name: &str,
         input: &Value,
-    ) -> Option<GistTold> {
+    ) -> Vec<GistTold> {
         let part = GistPart {
             call: id.to_owned(),
             nth,
         };
         if post_input::posts(name) {
-            let text = input["text"].as_str()?.to_owned();
+            let text = input["text"].as_str().unwrap_or_default().to_owned();
+            let with = crate::PostedWith::of(input);
+            let empty = text.trim().is_empty() && with.files.is_empty();
+            if empty {
+                return Vec::new();
+            }
             let at = post_input::posting(name, &input.to_string());
             let at = at.and_then(|(at, _)| crate::place_names::place_named(self.ctx, at).ok());
             let linked = at.as_ref().map(|at| self.threads_linked(at, &text));
-            return (!text.trim().is_empty()).then(|| GistTold::Posted {
+            return vec![GistTold::Posted {
                 part,
                 message: post_input::message_id(self.thread, ran_as),
                 at,
                 linked: linked.unwrap_or_default(),
                 text,
-            });
+                with: Later(with),
+            }];
         }
         if self.tool(name).is_some_and(Known::is_own_affair) {
-            return None;
+            return Vec::new();
         }
         let Does {
             words: doing, kind, ..
         } = self.does(name, input);
-        Some(GistTold::Called { part, doing, kind })
+        let nodded = self.nodded(part.clone(), name, input);
+        let called = GistTold::Called { part, doing, kind };
+        [called].into_iter().chain(nodded).collect()
+    }
+
+    fn nodded(&mut self, part: GistPart, name: &str, input: &Value) -> Option<GistTold> {
+        let written;
+        let (program, op) = if name == discover::CALL {
+            (input["program"].as_str()?, input.get("op")?)
+        } else {
+            input.get("emoji")?.as_str()?;
+            let (ctx, agent) = (self.ctx, self.agent?);
+            let tool = self
+                .writes
+                .entry(name.to_owned())
+                .or_insert_with(|| match tools::resolve(ctx, agent, name).ok()?? {
+                    tools::Resolved::File(tool) => Some(tool),
+                    tools::Resolved::Native(_) => None,
+                });
+            let (program, op) = tool.as_ref()?.written(input)?;
+            written = op;
+            (program, &written)
+        };
+        if op["answered"].is_object() {
+            let here = self
+                .ctx
+                .same_program(program, &self.ctx.env().program)
+                .ok()?;
+            return here.then_some(GistTold::Nodded { part, emoji: None });
+        }
+        let reaction = op.get("react")?;
+        let seat = messaging_trait::seated(self.ctx)?;
+        if !self.ctx.same_program(&seat, program).ok()? {
+            return None;
+        }
+        let at = &reaction["resource"];
+        for field in ["program", "kind", "id"] {
+            at[field].as_str()?;
+        }
+        reaction["seq"].as_u64()?;
+        let emoji = Some(reaction["emoji"].as_str()?.to_owned());
+        (reaction["on"] == true).then_some(GistTold::Nodded { part, emoji })
     }
 
     fn threads_linked(&self, at: &Place, text: &str) -> Vec<Place> {
@@ -503,55 +652,92 @@ impl<'a> Toolbox<'a> {
         threads.into_iter().map(place).collect()
     }
 
-    pub(crate) fn refused(&mut self, body: &Body) -> Result<Vec<RefusedCall>, Error> {
-        let mut told = self.told(body.clone()).into_iter();
-        let refused = told.find_map(|told| match told {
-            GistTold::Refused { call, parts } => Some((call, parts)),
-            _ => None,
-        });
-        let Some((call, parts)) = refused else {
-            return Ok(Vec::new());
-        };
-        let (tool, why) = match body {
-            Body::Refused { tool, problem, .. } => (tool, problem.clone()),
-            Body::Result { tool, text, .. } | Body::Arrived { tool, text, .. } => {
-                (tool, text.clone())
+    /// What each call did that a frame says went wrong, and why: refused, or ended badly.
+    pub(crate) fn went_wrong(
+        &mut self,
+        body: &Body,
+        told: &[GistTold],
+    ) -> Result<Vec<RefusedCall>, Error> {
+        let mut parts = BTreeMap::new();
+        let mut whole = false;
+        for one in told {
+            match one {
+                GistTold::Refused { parts: refused, .. } => {
+                    whole = refused.is_empty();
+                    for &nth in refused {
+                        parts.entry(nth).or_insert(None);
+                    }
+                }
+                GistTold::CameBack { ended_badly, .. } => {
+                    for (nth, why) in &ended_badly.0 {
+                        parts.insert(*nth, Some(why.clone()));
+                    }
+                }
+                _ => {}
             }
-            Body::Read { tool, blob, .. } => {
-                let held = crate::reading::held(self.ctx, blob);
-                (tool, held.unwrap_or_default())
+        }
+        let (call, tool, answer) = match body {
+            Body::Refused {
+                call,
+                tool,
+                problem,
+            } => (call, tool, problem.clone()),
+            Body::Result {
+                call, tool, text, ..
             }
+            | Body::Arrived {
+                call, tool, text, ..
+            } => (call, tool, text.clone()),
+            Body::Read {
+                call, tool, blob, ..
+            } => (
+                call,
+                tool,
+                crate::reading::held(self.ctx, blob).unwrap_or_default(),
+            ),
+            Body::Harness {
+                notice: HarnessNotice::Call { call, tool, .. },
+            } => (call, tool, String::new()),
             _ => return Ok(Vec::new()),
         };
-        let made = CALLS.get(self.ctx, &(self.thread, call.clone()))?;
-        let made = match (&self.seen, made) {
-            (Some(seen), Some(made)) => Some(seen.call(made)?),
-            (_, made) => made,
-        };
-        let input = made.and_then(|made| serde_json::from_str::<Value>(&made.input).ok());
-        let input = input.unwrap_or_default();
-        if parts.is_empty() {
-            return Ok(vec![self.refusal(
-                GistPart { call, nth: 0 },
-                tool,
-                &input,
-                why,
-            )]);
+        let input = self.took(call)?;
+        let one_call = whole || tool != GATHER;
+        if one_call {
+            let part = GistPart {
+                call: call.clone(),
+                nth: 0,
+            };
+            let why = parts.remove(&0).flatten().unwrap_or(answer);
+            return Ok(vec![self.went(part, tool, &input, why)]);
         }
-        let results = results_of(&why).unwrap_or_default();
-        let each = parts.into_iter().filter_map(|nth| {
-            let result = results.get(nth as usize)?;
+        let results = results_of(&answer).unwrap_or_default();
+        let mut calls = calls_of(&input);
+        let each = (0..).zip(results).filter_map(|(nth, result)| {
+            let input = calls.next().map_or(&Value::Null, |(_, input)| input);
+            let why = parts
+                .remove(&nth)?
+                .unwrap_or_else(|| result["text"].as_str().unwrap_or_default().to_owned());
             let tool = result["tool"].as_str().unwrap_or_default();
-            let why = result["text"].as_str().unwrap_or_default().to_owned();
-            let input = calls_of(&input).nth(nth as usize);
-            let input = input.map_or(&Value::Null, |(_, input)| input);
-            let call = call.clone();
-            Some(self.refusal(GistPart { call, nth }, tool, input, why))
+            let part = GistPart {
+                call: call.clone(),
+                nth,
+            };
+            Some(self.went(part, tool, input, why))
         });
         Ok(each.collect())
     }
 
-    fn refusal(&mut self, part: GistPart, tool: &str, input: &Value, why: String) -> RefusedCall {
+    fn took(&self, call: &str) -> Result<Value, Error> {
+        let made = CALLS.get(self.ctx, &(self.thread, call.to_owned()))?;
+        let made = match (&self.seen, made) {
+            (Some(seen), Some(made)) => Some(seen.call(made)?),
+            (_, made) => made,
+        };
+        let input = made.and_then(|made| serde_json::from_str(&made.input).ok());
+        Ok(input.unwrap_or_default())
+    }
+
+    fn went(&mut self, part: GistPart, tool: &str, input: &Value, why: String) -> RefusedCall {
         let Does {
             words: doing, kind, ..
         } = self.does(tool, input);
@@ -564,24 +750,41 @@ impl<'a> Toolbox<'a> {
         }
     }
 
-    fn came_back(&mut self, call: String, tool: &str, text: &str, failed: bool) -> Vec<GistTold> {
+    fn came_back(
+        &mut self,
+        call: String,
+        tool: &str,
+        text: &str,
+        failed: bool,
+    ) -> Result<Vec<GistTold>, Error> {
         if self.streaming.contains(&call) {
-            return Vec::new();
+            return Ok(Vec::new());
         }
         let parts = match tool {
             GATHER => results_of(text),
             _ => None,
         };
+        let mut badly = Vec::new();
         let (links, refused) = match parts {
             Some(parts) => {
                 let mut links = Vec::new();
                 let mut refused = Vec::new();
                 for (nth, part) in (0..).zip(&parts) {
                     let tool = part["tool"].as_str().unwrap_or_default();
-                    match part["failed"] == true {
-                        true => refused.push(nth),
-                        false => links
-                            .extend(self.answered(tool, part["text"].as_str().unwrap_or_default())),
+                    let text = part["text"].as_str().unwrap_or_default();
+                    let was_refused = part["failed"] == true;
+                    let why = crate::stream_ends::why(self.ctx, self.thread, &call, nth, || {
+                        let kind = self.tool(tool).and_then(Known::kind);
+                        if kind != Some(ToolKind::Runs) {
+                            return None;
+                        }
+                        crate::stream_ends::older(text)
+                    })?;
+                    badly.extend(why.map(|why| (nth, why)));
+                    if was_refused {
+                        refused.push(nth);
+                    } else {
+                        links.extend(self.answered(tool, text));
                     }
                 }
                 (links, (!refused.is_empty()).then_some(refused))
@@ -592,9 +795,10 @@ impl<'a> Toolbox<'a> {
         let back = GistTold::CameBack {
             call: call.clone(),
             links,
+            ended_badly: Later(badly),
         };
         let refused = refused.map(|parts| GistTold::Refused { call, parts });
-        [back].into_iter().chain(refused).collect()
+        Ok([back].into_iter().chain(refused).collect())
     }
 
     fn answered(&mut self, tool: &str, text: &str) -> Vec<String> {
@@ -637,7 +841,7 @@ fn renamed_here(ctx: &QueryCtx, network: &str, program: &str) -> Option<String> 
 
 fn results_of(text: &str) -> Option<Vec<Value>> {
     let mut answer: Value = serde_json::from_str(text).ok()?;
-    match answer["results"].take() {
+    match answer.get_mut("results")?.take() {
         Value::Array(results) => Some(results),
         _ => None,
     }

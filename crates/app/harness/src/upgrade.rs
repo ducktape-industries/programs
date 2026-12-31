@@ -10,6 +10,7 @@ use crate::respelled::{RESPELLING, Respelling};
 use crate::state::{
     ANSWERED, CALL_POSITIONS, CALLS, CARRIED, FRAMES, HELD, LANES, LIVE, POST_THINKING, POST_TURNS,
 };
+use crate::stood::{STANDS, STOOD};
 use crate::threads::{LASTING, NOW, TURNS};
 use crate::{Op, apart, channels, usage};
 
@@ -31,6 +32,7 @@ const NOTED_AS_PRIVATE: &[Table] = &[
     HANDOFF_FROM.table(),
 ];
 const NOTED_AS_KEPT: &[Table] = &[MOMENTS.packs_table(), STEPS.packs_table()];
+const NOTED_AS_WORK: &[Table] = &[STOOD.table(), STOOD.packs_table(), STANDS.table()];
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("calls shown before their input was whole", |ctx, _| {
@@ -170,6 +172,10 @@ pub(crate) const MOVES: &[Move] = &[
         crate::moments::note_page(ctx, after, 64)
     })
     .into(NOTED_AS_KEPT),
+    Move::new(crate::stood::WALK, |ctx, after| {
+        crate::stood::note_page(ctx, after, 64)
+    })
+    .into(NOTED_AS_WORK),
     Move::new(crate::private_work::WALK_AGAIN, |ctx, after| {
         crate::private_work::note_again_page(ctx, after, 64)
     })

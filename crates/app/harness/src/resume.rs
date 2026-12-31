@@ -255,7 +255,7 @@ async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<Vec<Rejo
         if !WATCHES.has(ctx, &watch) {
             unlistened(ctx, id, watch)?;
             let lost = LOST_STREAM.to_owned();
-            let gathered = crate::gather::stream_ended(ctx, id, &call, lost, true).await?;
+            let gathered = crate::gather::stream_ended(ctx, id, &call, lost, true, None).await?;
             let Some(head) = CUT_WATCHES.get(ctx, &watch)? else {
                 continue;
             };

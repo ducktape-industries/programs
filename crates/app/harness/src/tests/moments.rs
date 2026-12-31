@@ -111,7 +111,13 @@ fn a_moment_is_what_a_person_follows_newest_first() {
         "its own topic is no step, and a refused call is one"
     );
     let text = Some("Over.".to_owned());
-    assert_eq!(told(&all[0]), [GistTold::Ended { text }]);
+    assert_eq!(
+        told(&all[0]),
+        [GistTold::Ended {
+            text,
+            sources: Default::default()
+        }]
+    );
     let refused = |call: &str| GistTold::Refused {
         call: call.into(),
         parts: Vec::new(),
@@ -277,6 +283,66 @@ fn a_call_s_end_is_found_however_many_frames_later_it_is_said() {
     kept(chain, thread, vec![slow.clone()]);
     let end = end_of(chain, thread, "slow").expect("its end");
     assert_eq!((end.time, end.body), (50_000, slow));
+}
+
+fn says_it_ended(call: &str, said: Value) -> Body {
+    let notice = HarnessNotice::Call {
+        tool: "bash".into(),
+        call: call.into(),
+        about: "cargo test".into(),
+        said: crate::CallSaid::Ended {
+            said: said.to_string(),
+        },
+    };
+    Body::Harness { notice }
+}
+
+#[test]
+fn a_command_that_ended_badly_says_why_and_its_end_is_not_the_answer_that_it_began() {
+    let (world, thread) = worked();
+    let chain = &world.chain;
+    chain.at(40, 40_000);
+    let runs = |id: &str| uses(id, "bash", json!({ "command": "cargo test" }));
+    let began = |id: &str| back(id, "bash", json!({ "streaming": true, "watch": 4 }), false);
+    let made = turn(vec![runs("bad"), runs("good"), runs("cut")]);
+    kept(
+        chain,
+        thread,
+        vec![made, began("bad"), began("good"), began("cut")],
+    );
+    chain.at(50, 50_000);
+    let bad = says_it_ended(
+        "bad",
+        json!({ "id": 7, "node": "builder", "exit_code": 101, "stderr": "2 tests failed\n", "stdout": "running 9" }),
+    );
+    let good = says_it_ended(
+        "good",
+        json!({ "id": 7, "node": "builder", "exit_code": 0, "stdout": "ok" }),
+    );
+    let long = "a".repeat(3_000) + "the end";
+    let cut = says_it_ended(
+        "cut",
+        json!({ "id": 7, "node": "builder", "exit_code": 1, "stderr": "", "stdout": long }),
+    );
+    kept(chain, thread, vec![bad.clone(), good, cut]);
+
+    let end = end_of(chain, thread, "bad").expect("its end");
+    assert_eq!((end.time, end.body), (50_000, bad));
+    let failed = Asks {
+        kinds: &[MomentKind::Refused],
+        page: PageRequest::first(2),
+    };
+    let (found, _) = moments(chain, thread, failed);
+    let [cut, bad] = &found[..] else {
+        panic!("the good end is no moment: {found:?}")
+    };
+    let why = ("bash".to_owned(), "2 tests failed".to_owned());
+    assert_eq!(whys(bad), [(part("bad", 0), why.0, why.1)]);
+    let [(_, _, why)] = &whys(cut)[..] else {
+        panic!("one call: {cut:?}")
+    };
+    assert_eq!(why.len(), 1_000);
+    assert!(why.ends_with("the end"));
 }
 
 fn answers_whole(chain: &MockChain, thread: u64) -> bool {

@@ -265,19 +265,22 @@ fn a_rename_with_no_name_is_said_where_the_name_goes() {
 fn a_step_says_which_of_the_record_it_is_once_it_is_unfolded() {
     let (mut cx, _) = phone(Net::default(), EDDY);
     opens_the_conversation(&mut cx);
-    for text in ["Reading the deploy log first.", "forge log"] {
+    for text in ["Reading the deploy log first.", "Forge log"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
     assert_eq!(
         cx.host().requests::<HostTitle>().last().map(String::as_str),
         Some("#general · 7")
     );
-    assert!(cx.find("step-1-0-meta").is_none(), "{:?}", cx.texts());
-    tap(&mut cx, &["step-1-0-press", "step-1-0-meta"]);
-    let which = format!("#1 · Explorer 9,001 · {}", design::date(1_760_000_001_000));
+    assert!(cx.find("step-2-1-meta").is_none(), "{:?}", cx.texts());
+    tap(&mut cx, &["step-2-1-press", "step-2-1-meta"]);
+    let which = format!(
+        "#2 · Explorer 9,002 · {} · snapshot abababababab",
+        design::date(1_760_000_002_000)
+    );
     assert_eq!(cx.host().requests::<ClipboardWrite>(), [which]);
-    tap(&mut cx, &["step-1-0-press"]);
-    assert!(cx.find("step-1-0-meta").is_none(), "{:?}", cx.texts());
+    tap(&mut cx, &["step-2-1-press"]);
+    assert!(cx.find("step-2-1-meta").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -489,10 +492,18 @@ fn sweep() {
             &["agent-tab-conversations", "thread-7", "thread-actions"],
         );
         cx.simulate_back();
-        tap(cx, &["step-1-0-press", "step-2-1-press"]);
+        tap(cx, &["step-2-1-press"]);
         tap(cx, &["payload-step-2-1-back"]);
         cx.simulate_back();
-        tap(cx, &["record-pick-messages", "record-pick-failed"]);
+        tap(
+            cx,
+            &[
+                "record-picks",
+                "record-pick-messages",
+                "record-picks",
+                "record-pick-failed",
+            ],
+        );
         tap(cx, &["conversation-tab-progress"]);
         tap(cx, &["thread-actions", "thread-sheet-usage"]);
         cx.simulate_back();

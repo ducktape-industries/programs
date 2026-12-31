@@ -3,7 +3,7 @@
 //! name or answer, for a view to stand where it tells the story.
 use view::design::{Ladder, Ring, space};
 use view::prelude::*;
-use view::{Div, ElementId, Stateful, relative};
+use view::{Div, ElementId, Stateful, Svg, relative};
 
 use crate::story::{Did, Step, runs, totals};
 use crate::{Doing, picture};
@@ -18,6 +18,21 @@ const RING: Ring = Ring {
 };
 const MINUTE: u64 = 60_000;
 const HOUR_IN_MINUTES: u64 = 60;
+
+/// What stands before a step that came back well.
+pub fn check(theme: &Theme) -> Svg {
+    design::icon("check", design::rem(CHECK)).text_color(theme.success)
+}
+
+/// What stands before one that did not.
+pub fn cross(theme: &Theme) -> Svg {
+    design::icon("x", design::rem(CHECK)).text_color(theme.danger)
+}
+
+/// What goes round before one under way.
+pub fn ring(theme: &Theme) -> Stateful<Div> {
+    design::goes_round(RING, theme.highlight)
+}
 
 fn row(index: usize, mark: impl IntoElement, ladder: &Ladder) -> Stateful<Div> {
     let mark = div()
@@ -42,11 +57,10 @@ fn words(words: String, ladder: &Ladder) -> Div {
 }
 
 fn over(index: usize, did: &Did, just_now: bool, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-    let check = design::icon("check", design::rem(CHECK)).text_color(theme.success);
     let mark = div()
         .id("mark")
         .when(just_now, |mark| mark.motion(design::pops_in(0)))
-        .child(check);
+        .child(check(theme));
     row(index, mark, ladder)
         .text_color(theme.muted)
         .child(words(did.words(), ladder))
@@ -63,7 +77,7 @@ pub fn under_way(
     let did = runs(steps);
     let kind = doing.kind();
     let kind = kind.and_then(|kind| picture::of(kind, ladder.secondary.size, theme));
-    let now = row(did.len(), design::goes_round(RING, theme.highlight), ladder)
+    let now = row(did.len(), ring(theme), ladder)
         .text_color(theme.highlight)
         .when(watched, |now| now.motion(design::arrives()))
         .children(kind)

@@ -515,6 +515,7 @@ fn read_and_write_outcomes_are_one_blob_backed_aggregate_not_child_inputs() {
     let back = crate::GistTold::CameBack {
         call: "g".into(),
         links: vec![WRITTEN.into()],
+        ended_badly: Default::default(),
     };
     let refused = crate::GistTold::Refused {
         call: "g".into(),
@@ -585,6 +586,46 @@ fn a_failed_aggregate_read_keeps_each_completed_outcome_and_its_read_reference()
             .any(|body| matches!(body, Body::Arrived { call, failed: true, .. } if call == "g"))
     );
     assert_eq!(thread_row(chain, thread).open_calls, 0);
+}
+
+#[test]
+fn a_refused_stream_in_a_gather_counts_once_and_a_services_payload_is_not_an_exit() {
+    let world = super::service_tools::local(world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "run both", Some(WINDOW));
+    chain.at(3, 0);
+    let second = json!({"tool":"bash","input":{"command":"second"}});
+    let calls = json!([
+        {"tool":"bash","input":{"command":"first"}},
+        {"tool":"gather","input":{"calls":[second]}}
+    ]);
+    model_says(chain, json!([gather(calls)]), "tool_use");
+    chain.at(4, 0);
+    let_call_run(chain, "g");
+    chain.at(5, 0);
+    let_call_run(chain, "g-gather-0");
+    let_call_run(chain, "g-gather-1");
+    chain.at(6, 0);
+    let_call_run(chain, "g-gather-1-gather-0");
+    chain.at(7, 0);
+    let mut streams = asked(chain);
+    streams.sort_by_key(|row| row.id);
+    let payload = json!({"id":7,"node":"builder","exit_code":1,"signal":9});
+    let refused = json!({"status":500,"error":"service unavailable"});
+    event(
+        chain,
+        &streams[1],
+        0,
+        &format!("event: refused\ndata: {refused}"),
+    );
+    event(
+        chain,
+        &streams[0],
+        0,
+        &format!("event: ended\ndata: {payload}"),
+    );
+    chain.at(8, 0);
+    super::stood::one_failure(chain, thread, "g", 1, "service unavailable");
 }
 
 #[test]

@@ -141,17 +141,37 @@ The hours (`src/hours.rs`) are at most the last twenty-four, and stand only from
 on one reads the page as it stood at that hour's end: its line and its moments, with nothing asked that
 was not read before. What was made is left out then, since what stands is of now.
 
-**Record** is every step, a row each (`src/entries.rs`): what was said to the agent, what it wrote, and
-each call with what came back folded into it, which `CallEnd` finds however long after it stands. A call
-unfolds in its place to what was sent and what came back by their fields, a read's kept result is asked
-for only then, and a press on either opens it whole. A thought its provider gives no words of draws no
-row. A step an agent took by itself (model-wire's `OwnStep`) says its kind in the reader's language,
-even while the answer forms. Its title stands below it unless hidden, in which case unfolding the step
-explains that the rest stays on that agent's computer. The rows can be picked down to what
-was asked and answered, which leaves out what the agent says to itself between its calls, or to what
-failed (`Moments` again, which names each refused call with why), or, where several agents are at the
-work, to another's record. A stretch of steps that Progress leads to is a visit of its own, so Back
-returns to the moment it came from.
+**Record** follows one conversation. Its first line opens to what the agent holds now (`Holds`):
+who is waiting for a reply, which calls are running and what will wake it. Where the question itself
+is in sight, its `owed` number identifies it, even if two came from the same person in the same room.
+A stretch opened from Progress shows only what happened then. Back returns to the moment it came from.
+
+Below that line, messages and news stand in the order they came (`Moments`). A message says who wrote
+it, when, why it reached the agent and what it quotes. Where a reply was owed, the question says
+whether it still waits, how long the answer took or how it ended without one. Old questions with no
+recorded outcome say nothing about it. A post names the files it carried. Where the sender named
+which questions it answered, only those count in matching it to an earlier speaker in the same place
+or a linked thread. Words the agent wrote but sent to nobody stand apart, without a face. Several
+notices of one event stand together, with each program's words inside (`src/groups.rs`). A summary
+or a change to the instructions opens to the words the reader may see in that frame.
+
+Between two such rows, one line counts the work by kind and says how much of it failed. The newest
+work stands open while the agent works. A press opens any of these lines in place. Only the rows in
+sight need their frames (`src/frames.rs`, `src/entries.rs`). An open question or a turn that posts
+or reacts keeps its gist current while held. If the call is refused later, it stands as a failed step,
+not an answer, even in a stretch that ends before the refusal. A thought with no words takes no row.
+A call opens to what it sent and what came back. `CallEnd` finds the answer however much later it came,
+and a kept result is read only then. A step an agent took by itself (model-wire's `OwnStep`) says its
+kind in the reader's language, even while the answer forms. On a phone its title stands below it, so
+the name of a page fits. A step filed as `other` with the title `write_todos` says it updated the
+to-do list. A web address shows escaped letters and spaces as words. Open the step for the address
+as sent. A hidden step says what stayed on the agent's computer. Record and Quickchat mark a running,
+successful or failed step alike (`working-view`).
+
+The choices beside the tabs narrow the record to the conversation or to what failed. On a phone
+they open in a sheet. The first leaves the work folded; the second names each call and why it failed,
+even a command that started well but exited with an error. While harness is still noting the work of
+an older conversation, All draws its frames directly.
 
 What only whoever runs an agent looks for stands on a page over this one (`src/ui/conversation/used.rs`):
 how the conversation was opened, its agent's note to itself, what waits in it, what fills its context,
@@ -415,8 +435,9 @@ the numbers in it and one question for each row drawn:
   `Haptic::Murmur`, which only a reader who turned it on feels. What had landed before the
   conversation was opened sends none; the words of an answer opened midway come at once and send
   theirs at once.
-- What fills its context and what its newest turns used are asked once a turn it takes, and only while
-  the page of what it uses shows.
+- Only the page of what a conversation uses asks about its context and newest turns. The latter
+  reads again on a new input or a turn. Its count since the last message comes from those frames
+  alone, never from what the reader opened in Record.
 - Usage of the hours that are over and of the hour being spent are two questions. A table is the
   first rows of the hours that are over and, for each name `UsageNames` says is used now, one
   `UsageSums` (`usage::ranked`): a name in neither cannot rank above those rows. Only the open tab is
@@ -472,7 +493,7 @@ dragged until that changes.
 | An agent's setup and conversations, and the plans its answers use up | `Detailed` | that agent's page, one row for the conversation that moved, and the plans alone as time moves their words |
 | Usage and calls of one agent | `usage::State` | the open tab, and the tabs, which count the calls |
 | What was used in the hours the Stats page tells, what is usual, the prices, and the hours a hand is on or left kept | `stats::State` | that page, each agent's line and each day of the map a memo of what it says |
-| The conversation whose record is read | `Talk` | the record, one row for a frame, and the page of what it uses |
+| The conversation whose record is read | `Talk` | messages and folded work, the frames they open to, and the page of what it uses |
 | The reply being written | `Forming` | that reply |
 | Whose move it is at the newest thing each listed agent's calls started | `Standings` (`Agents::whose_move`) | the list, and one row for the agent whose wait passed to a person or back |
 | What the words of a wait need: what the thing waited for is called, when a block comes | `Waits` | each part that says a wait, and `Front`, told of it anew |
@@ -515,9 +536,9 @@ on a row goes into its name too. An agent suspended or revoked says that where a
 (`State`), and is called by its name alone beside it and wherever the name is what is written, as in a
 rename (`words::name_alone`). Where nothing beside it says so its name does, as "Scout (suspended)"
 (`Called::name`); a phone's title, which is cut at its end, leaves it to lead the line under it. What was said, sent, came back or went wrong can be long, so it is never
-in a name but in the description, which a person passes over to hear the next row: a step of the record
-and a moment are named by who or what, when, and `Refused` (`Line`, `Row::named`), a stopped conversation
-by its title, and what a call sent and what came back each by what a press on it opens (`Table`). Each
+in the name of a folded message but in its description, which a person passes over to hear the next
+row. A call says what it did and what went wrong. Each half of the open call says what a press on it
+opens (`Half`). Each
 part of a page opens with a head, and so does each day of a record, for a person who goes from head to
 head. Words that hold links lie under no press: a moment that is unfolded is folded by the line under it,
 and a step by its head, so a link in them is a press of its own.

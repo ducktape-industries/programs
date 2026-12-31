@@ -19,7 +19,7 @@ use crate::tools::Write;
 use crate::tools::deeds::{Deeds, posts_in};
 use crate::tools::interface::answered;
 use crate::turns::{append, continue_turn};
-use crate::{Body, Booking, HarnessNotice, OwnRun, Ran, ThreadRow};
+use crate::{Body, Booking, HarnessNotice, OWN_NOTE, OwnRun, Ran, ThreadRow};
 
 fn bound_scheduler(ctx: &QueryCtx) -> Result<String, Error> {
     Ok(ctx.env().role(abi::role::SCHEDULER)?.clone())
@@ -148,15 +148,13 @@ pub(crate) async fn book(
     Ok(())
 }
 
-const NOTED: &str = "Your own note, which nobody else has seen. Do what it says now; what it holds for someone reaches them only once you post it to them.";
-
 pub(crate) fn noted(ctx: &ExecCtx, text: &str) -> Result<(), Error> {
     if text.trim().is_empty() {
         return Err(invalid(
             "a note to yourself carries text: say what you are to do when it wakes you",
         ));
     }
-    ctx.set_return_data(abi::encode(&format!("{NOTED}\n{text}")));
+    ctx.set_return_data(abi::encode(&format!("{OWN_NOTE}\n{text}")));
     Ok(())
 }
 

@@ -91,6 +91,10 @@
     "Agents",
     "에이전트"
   ],
+  "agents_called": [
+    "Room’s agents called",
+    "대화방의 에이전트를 모두 부름"
+  ],
   "agents_configuration": [
     "the agent's configuration",
     "에이전트 설정"
@@ -163,10 +167,6 @@
     "Apply",
     "적용"
   ],
-  "asked_and_answered": [
-    "Asked and answered",
-    "질문과 답"
-  ],
   "asked_for_tool_calls": [
     "asked for tool calls",
     "도구 호출을 요청함"
@@ -207,6 +207,10 @@
     "{at}, after {took}",
     "{at}, {took} 만에"
   ],
+  "at_block": [
+    "At block {height, number}",
+    "{height, number}번 블록에서 실행"
+  ],
   "at_from": [
     "at {from}",
     "{from}"
@@ -222,6 +226,10 @@
   "at_work": [
     "At work",
     "일하는 중"
+  ],
+  "at_work_of_keep": [
+    "{at_work, number} conversations at work out of {keep, number}",
+    "대화 {keep, number}개 중 {at_work, number}개에서 작업 중"
   ],
   "attribution_unavailable_left_out_of": [
     "Attribution unavailable: left out of the figures.",
@@ -242,6 +250,10 @@
   "before_that": [
     "Before that",
     "이전"
+  ],
+  "booked": [
+    "Scheduled action ran",
+    "예약한 작업 실행"
   ],
   "by_agent": [
     "By agent",
@@ -307,6 +319,10 @@
     "cache write",
     "캐시 쓰기"
   ],
+  "call_broke_off": [
+    "Call interrupted: {about}",
+    "호출 중단: {about}"
+  ],
   "called_stopped": [
     "{called} stopped",
     "{called} 멈춤"
@@ -355,6 +371,10 @@
     "Can't answer",
     "답할 수 없음"
   ],
+  "changes_count": [
+    "{count, plural, one {# change} other {# changes}}",
+    "변경 {count}건"
+  ],
   "chat_room": [
     "a chat room",
     "채팅방"
@@ -395,9 +415,17 @@
     "Closed",
     "닫힘"
   ],
+  "closed_without_words": [
+    "Marked answered without a reply",
+    "말없이 답변 처리"
+  ],
   "closing_conversation": [
     "Closing the conversation",
     "대화를 닫는 중"
+  ],
+  "commands_count": [
+    "{count, plural, one {# command} other {# commands}}",
+    "명령 {count}개"
   ],
   "compaction_summaries": [
     "compaction summaries",
@@ -474,6 +502,10 @@
   "conversation_id": [
     "Conversation {id}",
     "대화 {id}"
+  ],
+  "conversation_it_opened_closed": [
+    "Conversation it opened ended",
+    "열어 둔 대화 종료"
   ],
   "conversation_thread": [
     "Conversation {thread}",
@@ -583,6 +615,10 @@
     "{count} things at once",
     "한 번에 {count}개"
   ],
+  "count_tool_calls_asked": [
+    "{tools, plural, one {# tool call} other {# tool calls}} asked",
+    "도구 호출 {tools}번 요청"
+  ],
   "count_waiting_on_others": [
     "{count} waiting on others",
     "상대방 응답 대기 {count}건"
@@ -590,10 +626,6 @@
   "count_waiting_on_something_else": [
     "{count} waiting on something else",
     "기타 대기 {count}건"
-  ],
-  "count_tool_calls_asked": [
-    "{tools, plural, one {# tool call} other {# tool calls}} asked",
-    "도구 호출 {tools}번 요청"
   ],
   "count_without_token_count": [
     "{count, number} without a token count",
@@ -630,6 +662,18 @@
   "days_before_cant_be_compared": [
     "The {days} before can’t be compared: use began on {began}.",
     "{began}부터 사용해 직전 {days} 사용량과 비교할 수 없습니다."
+  ],
+  "did_not_hear_it_has_ended": [
+    "{name} no longer runs here.",
+    "{name} 에이전트는 더 이상 여기서 실행되지 않습니다."
+  ],
+  "did_not_hear_it_is_paused": [
+    "{name} is paused.",
+    "{name} 에이전트가 일시 정지 상태입니다."
+  ],
+  "direct_message": [
+    "Direct message",
+    "다이렉트 메시지"
   ],
   "dismiss": [
     "Dismiss",
@@ -671,6 +715,10 @@
     "{each} tokens each",
     "토큰 {each}씩"
   ],
+  "earlier_messages_summed_up": [
+    "Earlier steps summarized",
+    "이전 과정 요약"
+  ],
   "edit": [
     "Edit…",
     "편집…"
@@ -703,6 +751,10 @@
     "End · excluded",
     "끝 · 제외"
   ],
+  "ended_with_no_result": [
+    "The call ended without a result.",
+    "결과 없이 호출이 끝났습니다."
+  ],
   "errors": [
     "Errors",
     "오류"
@@ -714,14 +766,6 @@
   "event_event_block_height": [
     "Event {event} · Explorer {height}",
     "이벤트 {event} · 탐색기 {height}"
-  ],
-  "events": [
-    "{next_seq, plural, one {# event} other {# events}}",
-    "이벤트 {next_seq}개"
-  ],
-  "events_so_far": [
-    "{events} so far",
-    "지금까지 {events}"
   ],
   "events_without_attribution_are_left": [
     "{unattributed, plural, one {# event} other {# events}} without attribution are left out.",
@@ -747,6 +791,10 @@
     "Failed",
     "실패"
   ],
+  "failed_count": [
+    "{count, number} failed",
+    "실패 {count, number}건"
+  ],
   "failed_in_text": [
     "failed",
     "실패"
@@ -754,6 +802,10 @@
   "failed_of_requests_to_model": [
     "{failed, number} of {made, plural, one {# request} other {# requests}} to a model {over} failed.",
     "{over} 모델에 보낸 요청 {made}개 중 {failed, number}개가 실패했습니다."
+  ],
+  "failed_why": [
+    "Failed: {why}",
+    "실패: {why}"
   ],
   "failing": [
     "Failing",
@@ -786,10 +838,6 @@
   "find_room": [
     "Find a room",
     "방 찾기"
-  ],
-  "finished_answering": [
-    "finished answering",
-    "답변을 마침"
   ],
   "finished_in_last_day": [
     "Finished in the last day",
@@ -850,6 +898,18 @@
   "from_to_to_steps": [
     "{from} to {to}, {steps}",
     "{from}부터 {to}까지, {steps}"
+  ],
+  "goes_on_from_an_earlier": [
+    "Continued from an earlier conversation",
+    "이전 대화에서 이어짐"
+  ],
+  "handed_from": [
+    "Handed over from conversation {conversation}",
+    "{conversation}번 대화에서 넘김"
+  ],
+  "handed_the_turn": [
+    "Asked to respond",
+    "답할 차례를 넘겨받음"
   ],
   "handing_name_over": [
     "Handing {name} over",
@@ -995,10 +1055,6 @@
     "{input, number} input · {output, number} output · {cache_read, number} cache read · {cache_write, number} cache write · {tools, plural, one {# tool call} other {# tool calls}} asked",
     "입력 {input, number} · 출력 {output, number} · 캐시 읽기 {cache_read, number} · 캐시 쓰기 {cache_write, number} · 도구 호출 {tools}번 요청"
   ],
-  "is_answering": [
-    "is answering",
-    "답하는 중"
-  ],
   "it_is_read_at_each": [
     "It is read at each model call.",
     "모델을 호출할 때마다 읽습니다."
@@ -1131,6 +1187,10 @@
     "Listed…",
     "목록에 있는 상대…"
   ],
+  "listening_here": [
+    "Listening to this room",
+    "듣고 있는 대화방"
+  ],
   "listens_to": [
     "Listens to",
     "구독 중인 대화방"
@@ -1171,6 +1231,10 @@
     "{many} things, the oldest for {oldest}",
     "{many}개 · 최장 대기 {oldest}"
   ],
+  "marked_without_words": [
+    "Marked answered without a reply",
+    "말없이 답변 처리함"
+  ],
   "max": [
     "Max",
     "최대"
@@ -1198,6 +1262,18 @@
   "medium": [
     "Medium",
     "중간"
+  ],
+  "message_has_no_answer": [
+    "No reply to {name} yet",
+    "아직 {name}에게 답하지 않음"
+  ],
+  "message_in_has_no_answer": [
+    "No reply to {name} in {place} yet",
+    "{place}에서 아직 {name}에게 답하지 않음"
+  ],
+  "message_waited_for": [
+    "Message it was waiting for",
+    "기다리던 메시지"
   ],
   "messages_at": [
     "{count} {place}",
@@ -1274,6 +1350,10 @@
   "model_calls_tried_again": [
     "model calls tried again",
     "다시 시도한 모델 호출"
+  ],
+  "model_changed": [
+    "Model changed",
+    "모델 변경"
   ],
   "model_compaction_summaries": [
     "{model} · compaction summaries",
@@ -1431,6 +1511,10 @@
     "{name} has no conversation in {place} yet.",
     "{place}에는 아직 {name}의 대화가 없습니다."
   ],
+  "name_in_place": [
+    "{name} in {place}",
+    "{name} · {place}"
+  ],
   "name_isnt_agent_of_yours": [
     "{name} isn't an agent of yours waiting to run here.",
     "{name, particle, 은/는} 이 네트워크에서 실행 대기 중인 내 에이전트가 아닙니다."
@@ -1450,6 +1534,10 @@
   "network_no_longer_holds_this": [
     "The network no longer holds this result",
     "네트워크에 더 이상 이 결과가 남아 있지 않습니다"
+  ],
+  "network_rules": [
+    "Network instructions",
+    "네트워크 지침"
   ],
   "new_agent_account_managed_by": [
     "A new agent account, managed by you.",
@@ -1518,6 +1606,10 @@
   "no_file_is_at_path": [
     "No file is at {path}.",
     "{path}에 파일이 없습니다."
+  ],
+  "no_longer_due": [
+    "Request withdrawn",
+    "요청 취소됨"
   ],
   "no_model_was_asked_anything": [
     "No model was asked anything {over}.",
@@ -1607,6 +1699,10 @@
     "Not configured",
     "설정 안 됨"
   ],
+  "not_heard": [
+    "Message not delivered",
+    "메시지 전달 안 됨"
+  ],
   "not_measured_yet": [
     "Not measured yet",
     "아직 측정하지 않음"
@@ -1622,6 +1718,10 @@
   "not_run_here": [
     "Not run here",
     "이 네트워크에서 실행하지 않음"
+  ],
+  "not_shown_in_full": [
+    "Not shown in full",
+    "일부 내용 생략"
   ],
   "not_yet": [
     "Not yet",
@@ -1643,6 +1743,10 @@
     "Nothing failed",
     "실패 내역이 없습니다"
   ],
+  "nothing_happened_yet": [
+    "No activity yet",
+    "아직 활동이 없습니다"
+  ],
   "nothing_in_last_day": [
     "Nothing in the last day",
     "지난 하루 동안 없습니다"
@@ -1662,6 +1766,10 @@
   "nothing_to_open": [
     "Nothing to open",
     "열 것이 없습니다"
+  ],
+  "nothing_waiting": [
+    "Nothing waiting",
+    "대기 중인 일 없음"
   ],
   "now": [
     "Now",
@@ -1723,6 +1831,10 @@
     "only {owner}",
     "{owner}만"
   ],
+  "only_posted": [
+    "The agent posted a message but took no other action.",
+    "메시지만 보내고 다른 작업은 하지 않았습니다."
+  ],
   "open": [
     "Open",
     "열기"
@@ -1779,6 +1891,10 @@
     "Other agents",
     "다른 에이전트"
   ],
+  "others_count": [
+    "{count, plural, one {# other step} other {# other steps}}",
+    "기타 {count}건"
+  ],
   "output": [
     "Output",
     "출력"
@@ -1799,6 +1915,14 @@
     "over the model’s window",
     "모델의 컨텍스트 크기를 넘음"
   ],
+  "owes": [
+    "Reply due",
+    "답변할 상대"
+  ],
+  "owes_names": [
+    "Owes {names} a reply",
+    "답변 대기: {names}"
+  ],
   "owners_plan": [
     "{owner}'s {product} plan",
     "{owner}의 {product} 요금제"
@@ -1814,6 +1938,18 @@
   "p95_response_time": [
     "p95 {response_time}",
     "p95 {response_time}"
+  ],
+  "part": [
+    "Range",
+    "구간"
+  ],
+  "passed_on": [
+    "Passed on",
+    "전달함"
+  ],
+  "passed_on_to_who_talks": [
+    "Sent to the conversation that speaks there to post it.",
+    "그곳에서 답하는 대화로 메시지를 넘겼습니다."
   ],
   "path": [
     "Path",
@@ -1891,6 +2027,10 @@
     "Raw payload",
     "원본 내용"
   ],
+  "reacted_with": [
+    "Reacted with {emoji}",
+    "{emoji} 반응"
+  ],
   "read_at_each_model_call": [
     "Read at each model call.",
     "모델을 호출할 때마다 읽습니다."
@@ -1930,6 +2070,10 @@
   "reading_this_result_from_network": [
     "Reading this result from the network",
     "네트워크에서 이 결과를 불러오는 중"
+  ],
+  "reads_count": [
+    "{count, plural, one {# read} other {# reads}}",
+    "조회 {count}건"
   ],
   "ready": [
     "Ready",
@@ -1971,6 +2115,14 @@
     "Refused · {name}",
     "거절됨 · {name}"
   ],
+  "refused_step": [
+    "Could not start: {step}",
+    "시작하지 못함: {step}"
+  ],
+  "reminder": [
+    "Reminder",
+    "알림"
+  ],
   "rename": [
     "Rename",
     "이름 바꾸기"
@@ -1986,6 +2138,10 @@
   "renaming_agent": [
     "Renaming {agent}",
     "{agent} 이름 바꾸는 중"
+  ],
+  "replied_after": [
+    "Replied in {took}",
+    "{took} 만에 답함"
   ],
   "replies": [
     "replies",
@@ -2019,6 +2175,10 @@
     "rests",
     "쉬는 중"
   ],
+  "rests_while_open": [
+    "Nothing will wake the agent to finish: {given}",
+    "다음 일을 마치려면 에이전트를 다시 불러야 합니다: {given}"
+  ],
   "resume": [
     "Resume",
     "다시 시작"
@@ -2051,6 +2211,18 @@
     "Revoking {agent}",
     "{agent, particle, 을/를} 영구 중지하는 중"
   ],
+  "room": [
+    "Room",
+    "대화방"
+  ],
+  "room_for_more_work": [
+    "Ready for more work",
+    "새로 맡을 일을 찾는 중"
+  ],
+  "room_rules_cleared": [
+    "Room rules removed",
+    "대화방 규칙을 지웠습니다"
+  ],
   "rooms_it_hears_every_message": [
     "The rooms it hears every message of: a press adds one or drops it.",
     "모든 메시지를 받을 대화방을 선택하세요. 다시 누르면 선택이 해제됩니다."
@@ -2059,6 +2231,18 @@
     "a room's name",
     "방 이름"
   ],
+  "rules_count": [
+    "{count, plural, one {# instruction} other {# instructions}}",
+    "지침 {count}개"
+  ],
+  "rules_of_a_room": [
+    "Room instructions",
+    "대화방 지침"
+  ],
+  "rules_updated": [
+    "Instructions updated",
+    "지침 변경"
+  ],
   "run_here": [
     "Run here",
     "이 네트워크에서 실행"
@@ -2066,6 +2250,10 @@
   "run_name_here": [
     "Run {name} here",
     "{name, particle, 을/를} 이 네트워크에서 실행"
+  ],
+  "running_count": [
+    "{count, number} running",
+    "실행 중 {count, number}건"
   ],
   "running_tool_calls": [
     "Running tool calls",
@@ -2078,6 +2266,10 @@
   "runs_on_computer": [
     "runs on a computer",
     "컴퓨터에서 실행"
+  ],
+  "said_by_another_of_its": [
+    "Posted from another conversation",
+    "다른 대화에서 보낸 메시지"
   ],
   "sat": [
     "Sat",
@@ -2267,6 +2459,10 @@
     "deleting something",
     "삭제 중"
   ],
+  "step_failed": [
+    "{step} failed",
+    "{step} 실패"
+  ],
   "step_moves": [
     "moving something",
     "옮기는 중"
@@ -2276,8 +2472,8 @@
     "다른 작업 중"
   ],
   "step_opens_a_page": [
-    "opening something on the web",
-    "웹에서 여는 중"
+    "opening a web page",
+    "웹 페이지 여는 중"
   ],
   "step_reads": [
     "reading something",
@@ -2298,6 +2494,10 @@
   "step_thinks": [
     "thinking something through",
     "생각 중"
+  ],
+  "step_updates_todos": [
+    "updating the to-do list",
+    "할 일 목록 정리 중"
   ],
   "steps": [
     "{count, plural, one {# step} other {# steps}}",
@@ -2375,10 +2575,6 @@
     "summary",
     "요약"
   ],
-  "summed_up_all_that_was": [
-    "Summed up all that was before",
-    "이전 내용 전체 요약"
-  ],
   "sun": [
     "Sun",
     "일"
@@ -2415,9 +2611,21 @@
     "Taken back before it ran",
     "실행되기 전에 취소됨"
   ],
+  "taken_back_by": [
+    "Taken back by {by}",
+    "{by} 님이 작업을 회수했습니다."
+  ],
   "taking_agent_back": [
     "Taking {agent} back",
     "{agent, particle, 을/를} 실행할 권한을 회수하는 중"
+  ],
+  "talk": [
+    "Talk",
+    "대화"
+  ],
+  "talks_in": [
+    "Talks in",
+    "대화하는 곳"
   ],
   "team": [
     "the team",
@@ -2503,6 +2711,14 @@
     "This result's blob holds no read result",
     "저장된 데이터에 읽기 결과가 없습니다"
   ],
+  "thoughts_count": [
+    "{count, plural, one {# thought} other {# thoughts}}",
+    "생각 {count}개"
+  ],
+  "thread_reply": [
+    "Thread reply",
+    "스레드 답글"
+  ],
   "thu": [
     "Thu",
     "목"
@@ -2518,6 +2734,10 @@
   "times_the_usual_was": [
     "{times} times the usual {was} a day",
     "평소 하루 사용량({was})의 {times}배입니다"
+  ],
+  "to_say_from": [
+    "From conversation {conversation} to pass on",
+    "{conversation}번 대화에서 전해 달라고 한 말"
   ],
   "to_talk_to_agent_mention": [
     "To talk to an agent, mention it or send it a DM in chat. Here you see what each one is doing, and what it did.",
@@ -2603,9 +2823,21 @@
     "Tool runs",
     "도구 실행"
   ],
+  "tool_withdrawn": [
+    "Removed {tool}",
+    "{tool} 도구를 뺐습니다"
+  ],
   "tools": [
     "Tools",
     "도구"
+  ],
+  "tools_count": [
+    "{count, plural, one {# tool} other {# tools}}",
+    "도구 {count}개"
+  ],
+  "tools_updated": [
+    "Tools updated",
+    "도구 변경"
   ],
   "tools_writes_write_as_name": [
     "{tools} · {writes} write as {name}",
@@ -2667,6 +2899,14 @@
     "{usual} tokens",
     "토큰 {usual}"
   ],
+  "voice_written_down": [
+    "Voice message transcribed",
+    "음성 메시지를 글로 옮김"
+  ],
+  "wait_over": [
+    "Wait ended",
+    "대기 종료"
+  ],
   "waiting": [
     "Waiting",
     "기다리는 중"
@@ -2703,6 +2943,10 @@
     "Waiting · they follow when the turn ends",
     "기다리는 중 · 이 턴이 끝나면 전달됩니다"
   ],
+  "waits_count": [
+    "{count, number} waiting",
+    "대기 중 {count, number}건"
+  ],
   "waits_each": [
     "Waits {each}",
     "기다리는 중: {each}"
@@ -2727,13 +2971,33 @@
     "waits, since {since}",
     "{since}부터 기다리는 중"
   ],
+  "was_mentioned": [
+    "Mentioned",
+    "멘션으로 불림"
+  ],
+  "was_notified": [
+    "Notification",
+    "알림"
+  ],
+  "watching_here": [
+    "Following this conversation",
+    "지켜보는 대화"
+  ],
   "wed": [
     "Wed",
     "수"
   ],
+  "went_unanswered": [
+    "Left unanswered",
+    "답하지 않고 끝남"
+  ],
   "what_agent_agent_does_now": [
     "what agent {agent} does now does not read",
     "{agent}번 에이전트의 현재 작업을 불러올 수 없습니다"
+  ],
+  "what_agent_hears_and_does": [
+    "What the agent hears and does will appear here.",
+    "에이전트가 무엇을 듣고 어떤 일을 했는지 여기에 표시됩니다."
   ],
   "what_agent_says_to_itself": [
     "What the agent says to itself as it works is under All.",
@@ -2819,6 +3083,10 @@
     "When the window fills",
     "컨텍스트가 찰 때"
   ],
+  "while_working": [
+    "while working",
+    "작업 중에 도착"
+  ],
   "who_can_start_its_conversations": [
     "Who can start its conversations",
     "대화를 시작할 수 있는 사람"
@@ -2887,6 +3155,10 @@
     "Work says why",
     "‘일’에서 이유를 확인하세요"
   ],
+  "work_taken_back": [
+    "Work taken back",
+    "작업 회수"
+  ],
   "working": [
     "Working",
     "일하는 중"
@@ -2918,6 +3190,10 @@
   "writing_to_cache": [
     "Writing to the cache",
     "캐시에 쓰기"
+  ],
+  "written_to_nobody": [
+    "Written but not sent",
+    "보내지 않은 글"
   ],
   "xhi": [
     "Xhi",

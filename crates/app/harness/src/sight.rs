@@ -128,6 +128,20 @@ impl<'a> Sight<'a> {
         }
     }
 
+    pub(crate) fn sees_waiter(&self, waiter: &Waiter) -> Result<bool, Error> {
+        match waiter {
+            Waiter::Call { thread, call, .. } => self.of_conversation(*thread).sees_call(call),
+            Waiter::Run { entry } => self.sees_entry(*entry),
+        }
+    }
+
+    fn sees_entry(&self, entry: u64) -> Result<bool, Error> {
+        match BOOKINGS.get(self.ctx, &entry)? {
+            Some(booking) => self.sees_booking(&booking),
+            None => Ok(true),
+        }
+    }
+
     pub(crate) fn booking(&self, booking: Booking) -> Result<Booking, Error> {
         if self.sees_booking(&booking)? {
             return Ok(booking);
@@ -181,6 +195,12 @@ impl Seen<'_> {
 
     pub(crate) fn sees_now(&self) -> Result<bool, Error> {
         let places = private_work::now(self.sight.ctx, self.thread)?;
+        Ok(self.sees_each(places))
+    }
+
+    /// Whether the reader may read all of what it ever did, whatever it did it for.
+    pub(crate) fn sees_whatever_it_did(&self) -> Result<bool, Error> {
+        let places = private_work::ever(self.sight.ctx, self.thread)?;
         Ok(self.sees_each(places))
     }
 
@@ -378,17 +398,10 @@ impl Seen<'_> {
     }
 
     fn sees_run(&self, notice: &HarnessNotice) -> Result<bool, Error> {
-        let entry = match notice {
-            HarnessNotice::Ran { entry, .. } => entry,
-            HarnessNotice::WorkEnded { of, .. } => match &of.waiter {
-                Waiter::Run { entry } => entry,
-                Waiter::Call { .. } => return Ok(true),
-            },
-            _ => return Ok(true),
-        };
-        match BOOKINGS.get(self.sight.ctx, entry)? {
-            Some(booking) => self.sight.sees_booking(&booking),
-            None => Ok(true),
+        match notice {
+            HarnessNotice::Ran { entry, .. } => self.sight.sees_entry(*entry),
+            HarnessNotice::WorkEnded { of, .. } => self.sight.sees_waiter(&of.waiter),
+            _ => Ok(true),
         }
     }
 

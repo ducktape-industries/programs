@@ -267,6 +267,7 @@ mod tests {
             name: None,
             at: None,
             text: format!("<@{TECH}> is it out?"),
+            heard: abi::open::Later(None),
             answered_at: vec![thread(root)],
         })
     }
@@ -281,6 +282,7 @@ mod tests {
                 label: None,
             }),
             text: "programs #12 passed its checks".into(),
+            heard: abi::open::Later(None),
             answered_at: Vec::new(),
         })
     }
@@ -288,6 +290,7 @@ mod tests {
     fn ends(text: &str) -> GistTold {
         GistTold::Ended {
             text: Some(text.into()),
+            sources: Default::default(),
         }
     }
 
@@ -301,6 +304,7 @@ mod tests {
             at: Some(thread(root)),
             linked: Vec::new(),
             text: text.into(),
+            with: Default::default(),
         }
     }
 
@@ -310,6 +314,8 @@ mod tests {
             time: *time,
             told: vec![Open::of(told)],
             refused: Vec::new(),
+            work: abi::open::Later(None),
+            came_at_work: abi::open::Later(false),
         });
         let kept: Vec<Kept> = kept.collect();
         let spoken = spoken(kept.iter().rev(), Vec::new());

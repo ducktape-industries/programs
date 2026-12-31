@@ -6825,6 +6825,7 @@ dependencies = [
  "abi",
  "access-role",
  "agents-trait",
+ "awaits-role",
  "borsh",
  "both-edits",
  "chat-contract",
