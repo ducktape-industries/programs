@@ -376,7 +376,7 @@ fn a_new_channel_who_may_post_and_create_opens_it_in_the_forms_place() {
     let (mut cx, view) = phone();
     cx.simulate_click("New channel");
     cx.simulate_input("chat-new-name", "random");
-    cx.simulate_click("Members only");
+    cx.simulate_click("Owner and members only");
     cx.simulate_click("create");
     cx.run_until_parked();
     let Some(Op::CreateChannel {

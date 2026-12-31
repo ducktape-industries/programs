@@ -128,6 +128,10 @@ which is English whoever reads.
   none. Where a room sits is the workspace's alone, moved in the sidebar's Workspace, never here. The
   new-channel form files a name typed with `/` once as the room is made (the trait's `File`), and the
   per-device `folders` and `reads/<signer>/order` keys this list once kept are removed as chat loads.
+- New channel on desktop and phone uses one Who may post field (`ui::dialogs::posting_policy`).
+  Its caption and spoken description say who can still read messages sent before sealing. Choosing
+  the owner and members limits posting only. `actions::new_channel` sends that choice as `PostPolicy`
+  whether anyone is invited or not. Creating a channel never seals it.
 - The room (`ui/room.rs`, `ui/phone/room.rs`): chat's header (name, Huddle, details; Huddle only
   for a reader with an account, where huddle takes a call or one is live already,
   `Chat::offers_huddle`), the frame

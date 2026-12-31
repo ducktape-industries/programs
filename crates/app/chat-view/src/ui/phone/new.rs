@@ -47,7 +47,9 @@ pub(super) fn screen(
             .p(design::space::BLOCK)
             .child(name_field(create, account, cx, theme, ladder))
             .children(why)
-            .child(policy(create, cx, theme, ladder))
+            .child(crate::ui::dialogs::posting_policy(
+                create, cx, theme, ladder,
+            ))
             .child(crate::ui::dialogs::invites(
                 chat,
                 create,
@@ -130,39 +132,4 @@ fn name_field(
         .label(words::NAME)
         .when_some(problem, design::Field::problem)
         .into_element()
-}
-
-fn policy(create: &ChannelCreate, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Div {
-    let pick = cx.processor(|chat, index: usize, _window, cx| {
-        if let Some(create) = &mut chat.create {
-            create.members_only = index == 1;
-        }
-        cx.notify();
-    });
-    let choices = [
-        (ElementId::from("chat-new-anyone"), say!(anyone).into()),
-        (
-            ElementId::from("chat-new-members-only"),
-            words::MEMBERS_ONLY.into(),
-        ),
-    ];
-    div()
-        .flex()
-        .flex_col()
-        .gap(design::space::XS)
-        .child(
-            div()
-                .text_type(ladder.secondary)
-                .text_color(theme.muted)
-                .child(words::WHO_MAY_POST),
-        )
-        .child(design::segmented(
-            "chat-new-policy",
-            words::WHO_MAY_POST,
-            ladder,
-            theme,
-            Some(usize::from(create.members_only)),
-            choices,
-            pick,
-        ))
 }

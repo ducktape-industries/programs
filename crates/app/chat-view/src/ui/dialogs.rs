@@ -66,16 +66,9 @@ pub fn channel_create(
                 .text_color(theme.muted)
                 .child(nobody.before(&words::TO_CREATE))
         }))
+        .child(posting_policy(create, cx, theme, ladder))
         .child(invites(chat, create, invited, cx, theme, ladder))
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(design::space::SM)
-                .child(members_only(create, cx, theme, ladder))
-                .child(div().flex_1())
-                .child(design::form_verbs(cancel, submit)),
-        );
+        .child(design::form_verbs(cancel, submit));
     let card = div()
         .id("chat-create-card")
         .size_full()
@@ -238,28 +231,47 @@ fn name_field(
         .into_element()
 }
 
-fn members_only(
+pub(crate) fn posting_policy(
     create: &ChannelCreate,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let toggle = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        if let Some(create) = &mut chat.create {
-            create.members_only = !create.members_only;
+    let pick = cx.processor(|chat, index: usize, _window, cx| {
+        if let Some(create) = chat.create.as_mut().filter(|create| !create.busy) {
+            create.members_only = index == 1;
+            cx.notify();
         }
-        cx.notify();
     });
-    design::button(
-        "chat-create-members",
-        words::MEMBERS_ONLY,
+    let choices = [
+        (ElementId::from("chat-new-anyone"), say!(anyone).into()),
+        (
+            ElementId::from("chat-new-members-only"),
+            say!(owner_and_members_only).into(),
+        ),
+    ];
+    let readers = crate::sentences::new_channels_start_unsealed;
+    let policy = design::segmented(
+        "chat-new-policy",
+        words::WHO_MAY_POST,
         ladder,
         theme,
-        toggle,
+        Some(usize::from(create.members_only)),
+        choices,
+        pick,
     )
-    .selected(create.members_only)
-    .enabled(!create.busy)
-    .into_any_element()
+    .aria_description(readers);
+    div()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .text_type(ladder.secondary)
+        .text_color(theme.muted)
+        .child(words::WHO_MAY_POST)
+        .child(policy)
+        .child(readers)
+        .into_any_element()
 }
 
 pub fn dm_pick(
