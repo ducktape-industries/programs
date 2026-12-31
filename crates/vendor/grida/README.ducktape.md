@@ -16,11 +16,12 @@ joins them to us stands beside them, in files of our own:
 `tools/check-grida.py` runs on every change and refuses one in which a file of `upstream/` is not, letter
 for letter, the one Grida published. What we want otherwise goes into the folders of ours, or to Grida.
 
-`crates/lib/canvas-document` reads and writes Grida’s own files. It checks the FlatBuffer, reads
-parent links in order and asks Grida’s `decode_single_node` to read each layer once: the whole-file
-reader makes a graph of all layers for every scene. It writes with `encode_multi`. Where these leave a
-field out (names, locks, scene guides, rounded vector corners and the kind of image mask), the document
-uses the tables Grida generates from its schema. It never writes over a file with unrecognised nodes.
+`crates/lib/canvas-document` reads and writes Grida’s own files. It reads the parent links of the FlatBuffer
+in order, each checked as it is read. A layer is checked, and read by Grida’s `decode_single_node`, once
+something asks for it: the whole-file reader makes a graph of all layers for every scene. It writes with
+`encode_multi`, the inside of each frame by itself, as a scene with the frame’s id. Where these leave a
+field out (names, locks, scene guides, rounded vector corners and the kind of image mask), the document uses
+the tables Grida generates from its schema. It never writes over a file with unrecognised nodes.
 
 ## Taking a newer Grida
 

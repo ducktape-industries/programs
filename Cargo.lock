@@ -1918,7 +1918,9 @@ name = "canvas-document"
 version = "0.1.0"
 dependencies = [
  "borsh",
+ "crc32fast",
  "flatbuffers",
+ "flate2",
  "grida",
  "grida_editor",
  "seahash",

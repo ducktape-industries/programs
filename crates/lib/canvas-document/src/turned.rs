@@ -145,7 +145,11 @@ mod tests {
                 Record::Container(card) => card.rotation.to_radians().sin_cos(),
                 _ => unreachable!(),
             };
-            assert_eq!(matrix(&once.nodes[id].record), matrix(&node.record), "{id}");
+            assert_eq!(
+                matrix(once.nodes[id].record()),
+                matrix(node.record()),
+                "{id}"
+            );
         }
         assert_eq!(again(&once), once);
         assert_eq!(again(&again(&once)), once);

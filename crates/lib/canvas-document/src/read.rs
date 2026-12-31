@@ -23,6 +23,12 @@ pub fn scene(document: &Document, scene: &str) -> Option<Read> {
     stands_in(document, scene, true)
 }
 
+/// All that stands in a frame, by itself.
+pub fn inside(document: &Document, frame: &str) -> Read {
+    let roots = document.children(frame).iter().map(String::as_str);
+    Read::of(document, "", None, roots, true)
+}
+
 /// The frames of a scene without what stands in them.
 pub fn frames(document: &Document, scene: &str) -> Option<Read> {
     stands_in(document, scene, false)
@@ -53,7 +59,7 @@ impl Read {
             let Some(node) = document.nodes.get(id) else {
                 continue;
             };
-            let made = graph.append_child(node.record.clone(), parent);
+            let made = graph.append_child(node.record().clone(), parent);
             if let Some(name) = &node.name {
                 graph.set_name(made, name.clone());
             }

@@ -3,28 +3,36 @@
 //! They leave out what a node is called, whether it is locked and a scene's guides, which the format
 //! has places for, as it does for a vector’s corners and a mask’s kind. Those go through the tables
 //! Grida generates from its schema.
+mod archive;
 mod layers;
+mod parts;
 mod rounded;
+mod tables;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::{Display, Formatter};
-use std::io::{self, Cursor, Read as _, Write as _};
+use std::io::{self, Cursor, Read as _};
 use std::sync::Arc;
 
-use flatbuffers::{FlatBufferBuilder, Table, VOffsetT, VerifierOptions};
+use flatbuffers::{FlatBufferBuilder, Table, VOffsetT};
 use grida::cg::types::{Paint, ResourceRef};
 use grida::io::generated::grida::grida as fbs;
 use grida::io::io_grida_fbs::{SCHEMA_VERSION, encode_multi};
 use grida::io::io_grida_file::{Format, detect};
 use grida::math2::vector2::Axis;
 use grida::node::scene_graph::SceneGraph;
-use grida::node::schema::{Node as Record, NodeId, Scene as GridaScene};
+use grida::node::schema::{Node as Record, NodeId};
 use grida::runtime::invalidation::lens;
 use serde::Serialize;
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
+use zip::{CompressionMethod, ZipArchive};
 
+use self::archive::Archive;
+use self::layers::Source;
+use self::parts::Part;
 use crate::document::{Document, Node, Picture, Pictures, SCENES, Scene};
-use crate::read;
+use crate::read::{self, Read};
+
+pub(crate) use self::parts::Filed;
 
 const DOCUMENT: &str = "document.grida";
 const MANIFEST: &str = "manifest.json";
@@ -45,6 +53,12 @@ impl Display for Unread {
 
 impl std::error::Error for Unread {}
 
+impl From<Unread> for io::Error {
+    fn from(why: Unread) -> io::Error {
+        io::Error::other(why)
+    }
+}
+
 fn unread(why: impl Display) -> Unread {
     Unread(why.to_string())
 }
@@ -63,13 +77,8 @@ struct Entry<'m> {
     bytes: usize,
 }
 
-/// A scene for Grida's writer: its id, what is in it, and the id and the place of each node.
-type Written<'s> = (
-    &'s str,
-    &'s GridaScene,
-    &'s HashMap<NodeId, String>,
-    &'s HashMap<NodeId, String>,
-);
+/// A file's document and its pictures: the bytes of each part, or of all of it where it has none.
+type Unpacked = (Vec<Source>, Vec<Part>, Pictures);
 
 impl Document {
     /// The file that holds it, and none where its own file has more than this knows of.
@@ -80,12 +89,12 @@ impl Document {
                 self.unknown
             )));
         }
-        let canvas = self.canvas()?;
-        let named = self.nodes.values().flat_map(|node| named(&node.record));
-        let named: HashSet<&str> = named.collect();
-        let pictures = self.pictures.iter();
-        let pictures: Vec<(&String, &Picture)> =
-            (pictures.filter(|(name, _)| named.contains(name.as_str()))).collect();
+        let scenes = self.scene_ids().iter().map(String::as_str);
+        let scenes: Vec<&str> = scenes.filter(|id| self.scenes.contains_key(*id)).collect();
+        let parts = self.parts(&scenes)?;
+        let parts: Vec<&Part> = parts.iter().map(Cow::as_ref).collect();
+        let (document, listed) = parts::packed(&scenes, &parts)?;
+        let pictures = self.shown();
         let manifest = Manifest {
             document_file: DOCUMENT,
             version: SCHEMA_VERSION,
@@ -96,59 +105,87 @@ impl Document {
                 })
                 .collect(),
         };
-        let mut file = ZipWriter::new(Cursor::new(Vec::new()));
-        let undated = SimpleFileOptions::default().last_modified_time(DateTime::default());
-        // The lightest there is: the usual one takes as long as all else a draw does together, for a
-        // file a quarter smaller.
-        let packed =
-            (undated.compression_method(CompressionMethod::Deflated)).compression_level(Some(1));
-        let as_it_is = undated.compression_method(CompressionMethod::Stored);
-        file.start_file(MANIFEST, packed)?;
-        serde_json::to_writer(&mut file, &manifest)?;
-        file.start_file(DOCUMENT, packed)?;
-        file.write_all(&canvas)?;
+        let mut file = Archive::default();
+        file.keeps(MANIFEST, &serde_json::to_vec(&manifest)?)?;
+        file.keeps(parts::LISTED, &listed)?;
+        file.takes(DOCUMENT, &document)?;
         for (name, Picture { ext, bytes }) in pictures {
-            file.start_file(format!("{PICTURES}{name}.{ext}"), as_it_is)?;
-            file.write_all(bytes)?;
+            file.keeps(&format!("{PICTURES}{name}.{ext}"), bytes)?;
         }
-        Ok(file.finish()?.into_inner())
+        file.finish()
     }
 
-    /// Its FlatBuffers document alone.
-    pub(crate) fn canvas(&self) -> io::Result<Vec<u8>> {
-        let scenes = self.scene_ids().iter().filter_map(|id| {
-            let read = read::scene(self, id)?;
-            let places = places(&read.scene.graph);
-            Some((id.as_str(), read, places))
+    /// The pictures its nodes show. To know them takes every node, so none is asked where there is
+    /// no picture.
+    fn shown(&self) -> Vec<(&String, &Picture)> {
+        if self.pictures.is_empty() {
+            return Vec::new();
+        }
+        let named = self.nodes.values().flat_map(|node| named(node.record()));
+        let named: HashSet<&str> = named.collect();
+        let pictures = self.pictures.iter();
+        let shown = pictures.filter(|(name, _)| named.contains(name.as_str()));
+        shown.collect()
+    }
+
+    /// The scenes with what stands in them, then the inside of each frame, from the file it was read
+    /// from where that has it as it is.
+    fn parts(&self, scenes: &[&str]) -> Result<Vec<Cow<'_, Part>>, Unread> {
+        let stand = self.filed.stand_in(self);
+        let frames = scenes.iter().flat_map(|scene| self.children(scene));
+        let insides = frames.filter(|frame| !self.children(frame).is_empty());
+        let insides = insides.map(|frame| match stand.get(frame.as_str()) {
+            Some(part) => Ok(Cow::Borrowed(*part)),
+            None => {
+                let inside = [(frame.as_str(), read::inside(self, frame))];
+                Part::of(self.labelled(&inside)?, true).map(Cow::Owned)
+            }
         });
-        let scenes: Vec<_> = scenes.collect();
-        let scenes: Vec<_> = (scenes.iter())
-            .map(|(id, read, places)| (*id, &read.scene, &read.ids, places))
-            .collect();
-        self.labelled(&scenes).map_err(io::Error::other)
+        let scenes = scenes
+            .iter()
+            .filter_map(|id| Some((*id, read::frames(self, id)?)));
+        let first = Part::of(self.labelled(&scenes.collect::<Vec<_>>())?, false);
+        std::iter::once(first.map(Cow::Owned))
+            .chain(insides)
+            .collect()
     }
 
-    /// `scenes` as Grida's writer writes them, with what it leaves out. A FlatBuffers table is found
-    /// by how far behind its reader it lies, so what is new stands at the end, and what each node says
-    /// of itself is read from there.
-    fn labelled(&self, scenes: &[Written<'_>]) -> Result<Vec<u8>, Unread> {
-        let mut canvas = encode_multi(scenes);
+    /// Its FlatBuffers document alone, in one part.
+    pub(crate) fn canvas(&self) -> Result<Vec<u8>, Unread> {
+        let scenes = self.scene_ids().iter();
+        let scenes = scenes.filter_map(|id| Some((id.as_str(), read::scene(self, id)?)));
+        self.labelled(&scenes.collect::<Vec<_>>())
+    }
+
+    /// `scenes` as Grida's writer writes them, each under its id, with what it leaves out. A
+    /// FlatBuffers table is found by how far behind its reader it lies, so what is new stands at the
+    /// end, and what each node says of itself is read from there.
+    fn labelled(&self, scenes: &[(&str, Read)]) -> Result<Vec<u8>, Unread> {
+        let seats = scenes.iter().map(|(_, read)| places(&read.scene.graph));
+        let seats: Vec<_> = seats.collect();
+        let written: Vec<_> = (scenes.iter().zip(&seats))
+            .map(|((id, read), places)| (*id, &read.scene, &read.ids, places))
+            .collect();
+        let mut canvas = encode_multi(&written);
         // SAFETY: Grida's writer finished these bytes just now. To check them as those of a file, which
         // anybody may have written, costs half of what it took to write them.
-        let written = unsafe { fbs::root_as_grida_file_unchecked(&canvas) };
-        let slots = written.document().and_then(|document| document.nodes());
+        let written = unsafe { sure(&canvas) };
+        let slots = written.and_then(|document| document.nodes());
         let mut new = FlatBufferBuilder::new();
         let mut moved = Vec::new();
         for slot in slots.into_iter().flatten() {
+            // What it has no place for, it writes as a node of no kind.
             let Some((of, head)) = head(&slot) else {
-                continue;
+                return Err(unread("a file has no place for one of its nodes"));
             };
             let id = head.id().id();
-            let scene = slot.node_as_scene_node().zip(self.scenes.get(id));
+            let scene = slot.node_as_scene_node();
+            let scene = scene.map(|node| self.scenes.get(id).map(|scene| (node, scene)));
             let (name, locked) = match (&scene, self.nodes.get(id)) {
-                (Some((_, scene)), _) => (Some(scene.name.as_str()), false),
+                (Some(Some((_, scene))), _) => (Some(scene.name.as_str()), false),
                 (None, Some(node)) => (node.name.as_deref(), node.is_locked),
-                (None, None) => continue,
+                // A frame whose inside this is stands in another part.
+                _ => continue,
             };
             let id = new.create_string(id);
             let id =
@@ -160,7 +197,7 @@ impl Document {
                 locked,
             };
             let head = fbs::SystemNodeTrait::create(&mut new, &head);
-            let Some((node, scene)) = scene else {
+            let Some((node, scene)) = scene.flatten() else {
                 moved.push((field(&of, fbs::UnknownNode::VT_NODE), head.value()));
                 continue;
             };
@@ -191,11 +228,10 @@ impl Document {
         canvas.resize(end - new.len(), 0);
         canvas.extend(new);
         for (field, from_the_end) in moved {
-            let at = end - from_the_end as usize;
-            let offset = u32::try_from(at - field).map_err(unread)?;
-            canvas[field..field + size_of::<u32>()].copy_from_slice(&offset.to_le_bytes());
+            parts::lead(&mut canvas, field, end - from_the_end as usize);
         }
-        rounded::written(self, canvas)
+        let ids = scenes.iter().flat_map(|(_, read)| read.ids.values());
+        Ok(rounded::written(self, canvas, ids))
     }
 }
 
@@ -223,15 +259,15 @@ pub(crate) fn settled(nodes: BTreeMap<String, Node>) -> BTreeMap<String, Node> {
     nodes
 }
 
-/// A document as its bytes have it, once it is sure that they are one: anybody writes the file, and
-/// Grida's reader takes it at its word.
-fn checked(canvas: &[u8]) -> Result<fbs::CanvasDocument<'_>, Unread> {
-    let sure = VerifierOptions {
-        max_tables: usize::MAX,
-        ..VerifierOptions::default()
-    };
-    let file = fbs::root_as_grida_file_with_opts(&sure, canvas).map_err(unread)?;
-    file.document().ok_or_else(|| unread("it has no document"))
+/// The document in bytes that are sure to have one.
+///
+/// # Safety
+///
+/// Grida's own writer made them, or all that is read of them was checked.
+unsafe fn sure(canvas: &[u8]) -> Option<fbs::CanvasDocument<'_>> {
+    // SAFETY: whoever calls says so.
+    let file = unsafe { fbs::root_as_grida_file_unchecked(canvas) };
+    file.document()
 }
 
 /// A node's own table and what it says of itself, where Grida's reader knows its kind.
@@ -244,9 +280,13 @@ fn head<'c>(slot: &fbs::NodeSlot<'c>) -> Option<(Table<'c>, fbs::SystemNodeTrait
 /// Where in the bytes the kind of the node `id` is said.
 #[cfg(any(test, feature = "testing"))]
 pub(crate) fn kind_of(canvas: &[u8], id: &str) -> Option<usize> {
-    let mut slots = checked(canvas).ok()?.nodes()?.iter();
-    let slot = slots.find(|slot| head(slot).is_some_and(|(_, head)| head.id().id() == id))?;
-    Some(field(&slot._tab, fbs::NodeSlot::VT_NODE_TYPE))
+    let mut slots = tables::nodes(canvas).flatten();
+    let slot = slots.find(|slot| {
+        let node = slot.table(fbs::NodeSlot::VT_NODE);
+        let named = node.and_then(|node| layers::named(node, fbs::UnknownNode::VT_NODE));
+        named.is_some_and(|(_, own)| own == id)
+    });
+    slot?.field(fbs::NodeSlot::VT_NODE_TYPE)
 }
 
 /// Where in the bytes a table's field lies.
@@ -254,21 +294,48 @@ fn field(table: &Table<'_>, field: VOffsetT) -> usize {
     table.loc() + usize::from(table.vtable().get(field))
 }
 
-/// Inflate straight after the one-slot header used by Grida's single-node reader.
-fn unpacked(file: &[u8], known: &Document, canvas: &mut Vec<u8>) -> Result<Pictures, Unread> {
+fn unpacked(file: &[u8], known: &Document) -> Result<Unpacked, Unread> {
     match detect(file) {
         Format::RawFbs => {
-            canvas.extend_from_slice(file);
-            return Ok(BTreeMap::new());
+            let whole = Source::of(|into| {
+                into.extend_from_slice(file);
+                Ok(())
+            });
+            return Ok((vec![whole?], Vec::new(), Pictures::new()));
         }
         Format::Unknown => return Err(unread("it is no .grida file")),
         Format::Zip => {}
     }
-    let mut file = ZipArchive::new(Cursor::new(file)).map_err(unread)?;
-    file.by_name(DOCUMENT)
-        .map_err(unread)?
-        .read_to_end(canvas)
-        .map_err(unread)?;
+    let mut archive = ZipArchive::new(Cursor::new(file)).map_err(unread)?;
+    let (sources, parts) = match parted(file, &mut archive) {
+        Some(parted) => parted.into_iter().unzip(),
+        None => {
+            let whole = Source::of(|into| {
+                let mut document = archive.by_name(DOCUMENT).map_err(unread)?;
+                document.read_to_end(into).map(|_| ()).map_err(unread)
+            });
+            (vec![whole?], Vec::new())
+        }
+    };
+    Ok((sources, parts, pictures(archive, known)?))
+}
+
+/// The document of a file in the parts it was written in, and none where it was not or is another
+/// since.
+fn parted(file: &[u8], archive: &mut ZipArchive<Cursor<&[u8]>>) -> Option<Vec<(Source, Part)>> {
+    let mut listed = Vec::new();
+    let mut list = archive.by_name(parts::LISTED).ok()?;
+    list.read_to_end(&mut listed).ok()?;
+    drop(list);
+    let document = archive.by_name(DOCUMENT).ok()?;
+    let is_packed = document.compression() == CompressionMethod::Deflated;
+    let start = usize::try_from(document.data_start()?).ok()?;
+    let long = usize::try_from(document.compressed_size()).ok()?;
+    let packed = file.get(start..)?.get(..long)?;
+    is_packed.then(|| parts::unpacked(packed, document.crc32(), &listed))?
+}
+
+fn pictures(mut file: ZipArchive<Cursor<&[u8]>>, known: &Document) -> Result<Pictures, Unread> {
     let mut pictures = BTreeMap::new();
     for index in 0..file.len() {
         let mut entry = file.by_index(index).map_err(unread)?;

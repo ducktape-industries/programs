@@ -10,7 +10,9 @@ testing = []
 
 [dependencies]
 borsh.workspace = true
+crc32fast = "1.5.2"
 flatbuffers = "25.12.19"
+flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs"] }
 grida = { path = "../../vendor/grida/model" }
 grida_editor = { path = "../../vendor/grida/editor" }
 serde.workspace = true

@@ -39,7 +39,7 @@ impl Back {
     /// What takes back `edit`, which was made on `before`.
     pub fn of(before: &Document, edit: Edit) -> Back {
         let were = edit.nodes.values().filter_map(|[was, _]| was.as_ref());
-        let named: BTreeSet<&str> = were.flat_map(|node| file::named(&node.record)).collect();
+        let named: BTreeSet<&str> = were.flat_map(|node| file::named(node.record())).collect();
         let pictures = before.pictures.iter();
         let pictures = pictures.filter(|(name, _)| named.contains(name.as_str()));
         Back {
@@ -133,10 +133,10 @@ impl Back {
                 return None;
             };
             let id = id.as_str();
-            let place = fields::place(&is.record);
-            let is_put = stood.get(id) != left.get(id) || fields::place(&was.record) != place;
+            let place = fields::place(is.record());
+            let is_put = stood.get(id) != left.get(id) || fields::place(was.record()) != place;
             let is_there = left.get(id) == stands.get(id)
-                && (now.nodes.get(id)).is_some_and(|now| fields::place(&now.record) == place);
+                && (now.nodes.get(id)).is_some_and(|now| fields::place(now.record()) == place);
             (is_put && !is_there).then_some(id)
         });
         nodes.collect()
@@ -167,8 +167,8 @@ impl Back {
                 ([Some(was), Some(is)], Some(now)) => {
                     let mut was = was.clone();
                     if elsewhere.contains(id.as_str()) {
-                        let mut record = was.record.clone();
-                        fields::put(&mut record, fields::place(&is.record));
+                        let mut record = was.record().clone();
+                        fields::put(&mut record, fields::place(is.record()));
                         was = Node::of(record, was.name.clone(), was.is_locked);
                     }
                     let node = Node::changed(Change::TakenBack, now, is, &was);

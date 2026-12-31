@@ -80,7 +80,7 @@ impl Edit {
 }
 
 /// What either map has, side by side: both are gone through once, and nothing is looked up.
-pub(super) fn beside<'m, T>(
+pub(crate) fn beside<'m, T>(
     was: &'m BTreeMap<String, T>,
     is: &'m BTreeMap<String, T>,
 ) -> impl Iterator<Item = (&'m String, [Option<&'m T>; 2])> {

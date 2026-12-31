@@ -18,7 +18,7 @@ fn what_was_drawn_is_in_the_file_as_it_was_told() {
             text_decoration_thickness: None,
         });
     });
-    let words = canvas([("s", vec![words])]).nodes["new"].record.clone();
+    let words = canvas([("s", vec![words])]).nodes["new"].record().clone();
     let insert = Mutation::Insert {
         parent: None,
         index: 1,
@@ -102,7 +102,7 @@ fn put_down(parent: Option<&str>, stands: Stands) -> Mutation {
     let fragment = Fragment {
         id: stands.id,
         name: Some("put down".to_owned()),
-        node: stands.node.record.clone(),
+        node: stands.node.record().clone(),
         children: Vec::new(),
     };
     Mutation::Insert {

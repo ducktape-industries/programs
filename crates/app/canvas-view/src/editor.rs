@@ -725,7 +725,7 @@ impl Editing {
         let roots = copied.scene_ids().iter().flat_map(|id| copied.children(id));
         let roots = roots.filter_map(|id| Some((id, copied.nodes.get(id)?)));
         let roots: Vec<(&String, [f32; 2])> = roots
-            .map(|(id, node)| (id, fields::corner(&node.record)))
+            .map(|(id, node)| (id, fields::corner(node.record())))
             .collect();
         let corner = |axis: usize| {
             let places = roots.iter().map(|(_, at)| at[axis]);

@@ -34,12 +34,12 @@ impl Stands {
 
     pub fn called(mut self, name: &str) -> Stands {
         let name = Some(name.to_owned());
-        self.node = Node::of(self.node.record.clone(), name, self.node.is_locked);
+        self.node = Node::of(self.node.record().clone(), name, self.node.is_locked);
         self
     }
 
     pub fn locked(mut self) -> Stands {
-        self.node = Node::of(self.node.record.clone(), self.node.name.clone(), true);
+        self.node = Node::of(self.node.record().clone(), self.node.name.clone(), true);
         self
     }
 

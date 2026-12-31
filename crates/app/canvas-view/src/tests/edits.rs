@@ -112,7 +112,7 @@ fn looks(cx: &TestAppContext) -> Vec<String> {
 }
 
 fn corner_of(saved: &Document, id: &str) -> [f32; 2] {
-    canvas_document::fields::corner(&saved.nodes[id].record)
+    canvas_document::fields::corner(saved.nodes[id].record())
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn a_shape_pressed_and_pressed_again_later_is_dragged_and_not_opened() {
     drags(&mut cx, MIDDLE, (60., 0.));
     let saved = put.borrow().clone();
     assert_eq!(saved.len(), 1, "{saved:?}");
-    let record = &saved[0].nodes["r"].record;
+    let record = saved[0].nodes["r"].record();
     assert!(matches!(record, Record::Rectangle(_)), "{record:?}");
     assert!(corner_of(&saved[0], "r")[0] > 100., "{record:?}");
 }

@@ -354,7 +354,7 @@ impl Changes {
         // Those the draft has already are not the edit's to bring: somebody may have put another under
         // the name since. One an undo brings back may have been let go of meanwhile.
         let shown = nodes.values().filter_map(|[_, is]| is.as_ref());
-        let shown = shown.flat_map(|node| file::named(&node.record));
+        let shown = shown.flat_map(|node| file::named(node.record()));
         let new = shown.filter(|name| !draft.pictures.contains_key(*name));
         let pictures = new.filter_map(|name| self.pictures.get_key_value(name));
         let pictures = pictures
@@ -455,7 +455,7 @@ impl Changes {
         Some(Fragment {
             id: self.names.id(name),
             name: node.name.clone(),
-            node: node.record.clone(),
+            node: node.record().clone(),
             children: Vec::new(),
         })
     }
@@ -509,7 +509,7 @@ impl Changes {
         Some(Fragment {
             id,
             name: node.name.clone(),
-            node: node.record.clone(),
+            node: node.record().clone(),
             children,
         })
     }

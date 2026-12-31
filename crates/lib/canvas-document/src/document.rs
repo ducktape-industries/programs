@@ -6,7 +6,7 @@ mod laid;
 
 use std::collections::BTreeMap;
 use std::ops::Deref;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use grida::cg::CGColor;
 use grida::cg::types::ResourceRef;
@@ -15,11 +15,12 @@ use grida::node::schema::{Node as Record, NodeTrait, Size};
 use grida_editor::document::Guide;
 
 use crate::fields::{Change, Fields};
+use crate::file::Filed;
 use crate::{Area, fields, file};
 
 pub use back::{Back, Restored};
-pub(crate) use laid::come;
 pub use laid::{Did, Edit};
+pub(crate) use laid::{beside, come};
 
 /// Each node's children by id in the order they are drawn, none for one that has none, and the
 /// scenes under `SCENES`.
@@ -37,18 +38,23 @@ pub struct Document {
     /// How much its file has that Grida's model does not know, so that writing it would lose that.
     pub unknown: usize,
     pub(crate) tree: Arc<Links>,
+    /// What of the file it was read from goes into its next one as it is.
+    pub(crate) filed: Arc<Filed>,
 }
 
 /// A node, shared by every copy of its document and by the one read next.
 #[derive(Clone, Debug)]
 pub struct Node(Arc<Held>);
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Held {
-    pub record: Record,
+    /// Decoded for whoever asks first: of a large canvas most nodes are only counted and named.
+    record: LazyLock<Box<Record>, Decodes>,
     pub name: Option<String>,
     pub is_locked: bool,
 }
+
+type Decodes = Box<dyn FnOnce() -> Box<Record> + Send + Sync>;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Scene {
@@ -84,33 +90,53 @@ impl Deref for Node {
     }
 }
 
+impl Held {
+    pub fn record(&self) -> &Record {
+        &self.record
+    }
+}
+
 impl PartialEq for Node {
     fn eq(&self, other: &Node) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
+        self.is_the_same(other)
             || self.name == other.name
                 && self.is_locked == other.is_locked
-                && self.record.is(&other.record)
+                && self.record().is(other.record())
     }
 }
 
 impl Node {
     pub fn of(record: Record, name: Option<String>, is_locked: bool) -> Node {
-        let name = name.filter(|name| !name.is_empty());
+        let record = Box::new(record);
+        Node::decoded_by(Box::new(|| record), name, is_locked)
+    }
+
+    pub(crate) fn decoded_by(decodes: Decodes, name: Option<String>, is_locked: bool) -> Node {
         Node(Arc::new(Held {
-            record,
-            name,
+            record: LazyLock::new(decodes),
+            name: name.filter(|name| !name.is_empty()),
             is_locked,
         }))
     }
 
+    /// Whether they are one node that two documents share.
+    fn is_the_same(&self, other: &Node) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
+    /// The same for every document that shares the node, and no other's while one does.
+    pub(crate) fn place(&self) -> *const Held {
+        Arc::as_ptr(&self.0)
+    }
+
     /// `now` once `change` was made, which took one node `from` what it was `to` what it is.
     fn changed(change: Change, now: &Node, from: &Node, to: &Node) -> Node {
-        let is_as_it_was = change == Change::Made && Arc::ptr_eq(&now.0, &from.0);
+        let is_as_it_was = change == Change::Made && now.is_the_same(from);
         if is_as_it_was {
             return to.clone();
         }
         let changed = Node::of(
-            Fields::changed(change, &now.record, &from.record, &to.record),
+            Fields::changed(change, now.record(), from.record(), to.record()),
             change.value(&now.name, &from.name, &to.name),
             change.value(&now.is_locked, &from.is_locked, &to.is_locked),
         );
@@ -141,7 +167,7 @@ impl PartialEq for Document {
                 || self
                     .nodes
                     .values()
-                    .flat_map(|node| file::named(&node.record))
+                    .flat_map(|node| file::named(node.record()))
                     .all(|name| self.pictures.get(name) == other.pictures.get(name)))
     }
 }
@@ -224,9 +250,9 @@ impl Document {
                 }
             }
             if let Some(node) = out.nodes.get_mut(*root) {
-                let mut held = Held::clone(node);
-                fields::put_corner(&mut held.record, *corner);
-                *node = Node(Arc::new(held));
+                let mut record = node.record().clone();
+                fields::put_corner(&mut record, *corner);
+                *node = Node::of(record, node.name.clone(), node.is_locked);
                 stand.push((*root).to_owned());
             }
         }
@@ -244,10 +270,10 @@ impl Document {
         let mut unread = vec![frame];
         while let Some(id) = unread.pop() {
             let node = self.nodes.get(id);
-            let Some(node) = node.filter(|node| node.record.active()) else {
+            let Some(node) = node.filter(|node| node.record().active()) else {
                 continue;
             };
-            match &node.record {
+            match node.record() {
                 Record::TextSpan(text) => words.push(text.text.clone()),
                 Record::AttributedText(text) => words.push(text.attributed_string.text.clone()),
                 _ => {}
@@ -279,7 +305,7 @@ impl Document {
                 size: [size.width, size.height],
             })
         };
-        let (position, sides, turned) = match &self.nodes.get(id)?.record {
+        let (position, sides, turned) = match self.nodes.get(id)?.record() {
             Record::Container(node) => (&node.position, &node.layout_dimensions, node.rotation),
             Record::Tray(node) => (&node.position, &node.layout_dimensions, node.rotation),
             Record::Rectangle(node) => return stands(&node.transform, &node.size),

@@ -369,7 +369,7 @@ fn too_much(canvas: &str, error: Error) -> Error {
         return error;
     }
     invalid(format!(
-        "{canvas} stays as it is: the run that works a draw out was stopped ({}). One that spent its fuel met more than the network lets it read and write at once, on this canvas or on one it copies from: ask for fewer steps, or begin a canvas for the screen alone and draw on that",
+        "{canvas} stays as it is: the run that works a draw out was stopped ({}). One that spent its fuel met more than the network lets it read and write at once, on this canvas or on one it copies from: ask for fewer steps, or begin a canvas for the screen alone and draw on that. A file that Canvas has not saved since it keeps each screen in a part of its own costs several times as much: have somebody make one change to it in Canvas, and draw again",
         error.message
     ))
 }

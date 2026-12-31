@@ -138,11 +138,25 @@ impl Seen {
     }
 
     pub fn branch(&self, id: &str) -> Vec<(String, u32)> {
+        self.walk(id, |_| true)
+    }
+
+    /// Those of them that are shown: what is hidden hides all that stands in it.
+    pub fn shown(&self, id: &str) -> Vec<String> {
+        if !self.is_shown(id) {
+            return Vec::new();
+        }
+        let is_active = |id: &str| self.node(id).is_some_and(NodeTrait::active);
+        let shown = self.walk(id, is_active).into_iter();
+        shown.map(|(id, _)| id).collect()
+    }
+
+    fn walk(&self, id: &str, goes: impl Fn(&str) -> bool) -> Vec<(String, u32)> {
         let mut found = Vec::new();
         let mut stack = vec![(id, 0)];
         let mut known = BTreeSet::new();
         while let Some((id, depth)) = stack.pop() {
-            if !known.insert(id) {
+            if !goes(id) || !known.insert(id) {
                 continue;
             }
             found.push((id.to_owned(), depth));
@@ -188,7 +202,7 @@ impl Seen {
     }
 
     pub fn node(&self, id: &str) -> Option<&Node> {
-        self.document.nodes.get(id).map(|node| &node.record)
+        self.document.nodes.get(id).map(|node| node.record())
     }
 
     /// The icon a node is, by Lucide's name for it: a square that shows nothing but its lines.
@@ -245,9 +259,9 @@ impl Seen {
     /// The box a node takes up on the canvas. What stands on the canvas itself most often says it in
     /// its record, and no screen is laid out only to be listed, or to have another put beside it.
     pub fn edges(&self, id: &str) -> Option<Edges> {
-        let stands_by_itself = self.has(id) && self.parent(id).is_none();
-        let area = self.document.frame_area(id).filter(|_| stands_by_itself);
-        match area {
+        let stands_by_itself = self.parent(id).is_none() && self.has(id);
+        let area = stands_by_itself.then(|| self.document.frame_area(id));
+        match area.flatten() {
             Some(Area { at, size }) => Some(Edges {
                 left: at[0],
                 top: at[1],

@@ -214,8 +214,7 @@ pub fn look(seen: &Seen, node: Option<&String>, deep: Option<u32>) -> Vec<String
                     line(seen, id)
                 ));
             }
-            let within: Vec<String> = within.into_iter().map(|(id, _)| id).collect();
-            let faults = faults(seen, &within).into_values();
+            let faults = faults(seen, &seen.shown(id)).into_values();
             lines.extend(faults.map(|fault| format!("wrong: {fault}")));
         }
         None => {
@@ -230,13 +229,10 @@ pub fn look(seen: &Seen, node: Option<&String>, deep: Option<u32>) -> Vec<String
     lines
 }
 
-/// What is wrong with some nodes, by what tells one wrong from another.
-fn faults(seen: &Seen, ids: &[String]) -> BTreeMap<String, String> {
+/// What is wrong with some nodes that are shown, by what tells one wrong from another.
+fn faults(seen: &Seen, shown: &[String]) -> BTreeMap<String, String> {
     let mut faults = BTreeMap::new();
-    for id in ids {
-        if !seen.is_shown(id) {
-            continue;
-        }
+    for id in shown {
         if let Some(words) = seen.words(id) {
             let said = short(&words.said);
             if words.shown < words.lines {
@@ -399,8 +395,8 @@ pub fn changed(was: &Seen, is: &Seen, edit: &Edit, named: &[String]) -> Told {
         .collect();
     let wrong = |seen: &Seen| {
         let within = roots.iter().filter(|root| seen.has(root));
-        let within: Vec<String> = within.flat_map(|root| seen.whole(root)).collect();
-        let mut wrong = faults(seen, &within);
+        let shown: Vec<String> = within.flat_map(|root| seen.shown(root)).collect();
+        let mut wrong = faults(seen, &shown);
         wrong.extend(overlaps(seen, &touched));
         wrong
     };

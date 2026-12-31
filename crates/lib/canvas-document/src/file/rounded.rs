@@ -5,21 +5,25 @@
 use flatbuffers::{FlatBufferBuilder, Table, VOffsetT, WIPOffset};
 use grida::node::schema::Node as Record;
 
-use super::{Document, Unread, checked, fbs, field};
+use super::{Document, fbs, field, sure};
 
-pub(super) fn written(document: &Document, canvas: Vec<u8>) -> Result<Vec<u8>, Unread> {
-    let radius = |id: &str| match &document.nodes.get(id)?.record {
+/// `ids` are the nodes that `canvas` has.
+pub(super) fn written<'i>(
+    document: &Document,
+    canvas: Vec<u8>,
+    mut ids: impl Iterator<Item = &'i String>,
+) -> Vec<u8> {
+    let radius = |id: &str| match document.nodes.get(id)?.record() {
         Record::Vector(vector) if vector.corner_radius != 0. => Some(vector.corner_radius),
         _ => None,
     };
-    if !document
-        .nodes
-        .values()
-        .any(|node| matches!(&node.record, Record::Vector(v) if v.corner_radius != 0.))
-    {
-        return Ok(canvas);
+    if !ids.any(|id| radius(id).is_some()) {
+        return canvas;
     }
-    let file = checked(&canvas)?;
+    // SAFETY: Grida's writer made these bytes just now.
+    let Some(file) = (unsafe { sure(&canvas) }) else {
+        return canvas;
+    };
     let mut new = FlatBufferBuilder::with_capacity(canvas.len());
     // The original bytes follow the vector's length. Builder offsets count from the end.
     let data = new.create_vector(&canvas).value() - size_of::<u32>() as u32;
@@ -73,9 +77,7 @@ pub(super) fn written(document: &Document, canvas: Vec<u8>) -> Result<Vec<u8>, U
         },
     );
     fbs::finish_grida_file_buffer(&mut new, file);
-    let canvas = new.finished_data();
-    checked(canvas)?;
-    Ok(canvas.to_vec())
+    new.finished_data().to_vec()
 }
 
 /// The same pointer, relative to the end instead of to the field in the checked table.

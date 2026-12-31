@@ -128,14 +128,17 @@ A step that can't be done refuses the whole draw, naming the step, and nothing i
 
 ## What a draw costs
 
-`Work` may spend what the network lets one query spend, and that decides on how large a canvas an agent can draw. Reading the file and writing it go through every node. Nothing between them does, however many steps there are: a step that copied or compared the whole document would cost as much as reading it, once for each step.
+`Work` may spend what the network lets one query spend, and that decides on how large a canvas an agent can draw. Every node is gone through twice, to read where it stands and to see which parts of the file stay as they are. Nothing else goes through them all, however many steps there are: a step that copied or compared the whole document would cost as much as reading it, once for each step.
 
+- The document in the file is in parts, each packed by itself: the scenes with the screens in them, and the inside of each screen (`file/parts.rs` in `canvas-document`). A draw writes the parts it touched, and the bytes of the others go into the new file as they are. To Grida the parts are one document. How long each is stands beside it in the archive, in `parts.json`. Where that list is missing or not so, the file is read as one whole: another tool wrote it, or a Canvas from before there were parts. Whatever Canvas writes next is in parts.
+- Reading a file, only what says where each node stands is read, each value checked on the way (`file/tables.rs`). The rest of a node is checked and decoded when something asks for it. One that is broken is shown as Grida shows a node it can't read, and a change to its screen is refused.
 - The editor has each screen without what stands in it until a step names something there (`Changes::open_shut`, `Board::find`). A screen that is only moved never needs it.
 - A screen is opened one node at a time, and what the editor would have painted anew is let go of after each (`take_damage`). At every node it is told of, the editor looks through all it was told of since, so a screen of eight thousand nodes put in at once cost fifteen times as much.
 - What a step did is told as the nodes and lists of children it touched (`Did`), and made in place in the document and in `Seen`, which lays out again only the screens touched.
 - Where a screen stands and how large it is, its record says, so no other screen is laid out to put a new one beside it.
+- Every look into a map compares ids, and ids begin alike. The compiler's `memcmp` for wasm goes one byte at a time, so the program has one of its own that goes by eight (`compare.rs`).
 
-A network founded now gives a query 2,000 million of fuel. That carries a draw to a canvas of about ten thousand nodes, and `look`, which only reads, to about thirty thousand (measured on duckpond's own canvases, 31 December 2026). Forty steps on a screen of some hundred nodes cost little more than one. Each step lays its screen out again, though, so the draws that fit get smaller as a screen grows: on one of two and a half thousand nodes a handful fit. A draw past what fits is refused, with what to do instead.
+A network founded now gives a query 2,000 million of fuel. That carries a draw to every screen of a canvas of thirty-four thousand nodes, sixty screens of up to seventeen hundred nodes each, and `look`, which only reads, somewhat further (measured on 31 December 2026). A first draw on a file that is not in parts costs four to five times as much, and fits up to about ten thousand nodes. One change made to a larger one in Canvas puts it in parts. Forty steps on a screen of some hundred nodes cost little more than one. Each step lays its screen out again, though, so the fuller the screen and its canvas, the fewer steps fit: on a screen of two and a half thousand nodes a handful, and in the largest canvases one. A draw past what fits is refused, with what to do instead.
 
 ## Who may draw
 
