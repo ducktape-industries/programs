@@ -112,12 +112,12 @@
     "내 권한으로 모든 명령 실행"
   ],
   "run_commands_in_a_sandbox": [
-    "run commands in a sandbox",
-    "격리된 공간에서 명령 실행"
+    "run commands in a sandbox that can use the internet and your home network",
+    "인터넷과 집 네트워크를 쓸 수 있는 격리된 공간에서 명령 실행"
   ],
   "run_commands_in_your_folders": [
-    "run commands that open only the folders you choose",
-    "내가 고른 폴더만 여는 명령 실행"
+    "run commands that open only the folders you choose and can use the network there",
+    "내가 고른 폴더만 열고 거기 네트워크를 쓸 수 있는 명령 실행"
   ],
   "see_what_other_apps_ask_there": [
     "see what the other apps there ask of that computer, and how often",

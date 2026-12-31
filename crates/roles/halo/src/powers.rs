@@ -20,7 +20,9 @@ pub fn asks_to(grant: Capability) -> &'static str {
     match grant {
         Capability::Http => "Call out to the web",
         Capability::Secrets => "Keep its keys sealed on that node",
-        Capability::Process => "Run commands in a sandbox there",
+        Capability::Process => {
+            "Run commands in a sandbox there, which can use the internet and the network it is on"
+        }
         Capability::Workdir => "Keep a folder of its own",
         Capability::Submit => "Write to the network, signed as that node",
         Capability::Lane => "Connect to other computers, and take connections from them",
@@ -30,7 +32,9 @@ pub fn asks_to(grant: Capability) -> &'static str {
         Capability::Upload => {
             "Put files from there on this network, where everyone in it can read them"
         }
-        Capability::Confined => "Run commands that open only the folders its owner names",
+        Capability::Confined => {
+            "Run commands that open only the folders its owner names, and can use the network it is on"
+        }
         Capability::Shell => "Run any command as the person who opened the app there",
         Capability::Screen => "See the screen",
         Capability::Input => "Move the mouse and type",

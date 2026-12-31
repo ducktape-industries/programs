@@ -183,7 +183,7 @@ fn a_page_says_in_plain_words_only_what_the_code_newly_asks() {
         [
             "Connect to other computers, and take connections from them",
             "Write to identity, signed as that node",
-            "Run commands in a sandbox there (it runs without this too)",
+            "Run commands in a sandbox there, which can use the internet and the network it is on (it runs without this too)",
         ]
     );
 }
@@ -194,7 +194,7 @@ fn an_app_waits_for_the_vote_only_over_what_its_code_needs() {
         let row = row(Some(held), Vec::new(), needs);
         (row.lacks_a_need(), row.offers().collect::<Vec<_>>())
     };
-    let sandbox = "Run commands in a sandbox there (it runs without this too)".to_owned();
+    let sandbox = "Run commands in a sandbox there, which can use the internet and the network it is on (it runs without this too)".to_owned();
     let whole = grants(vec![Http, Lane, Submit], &["identity"]);
     let offered = lacks(whole.clone(), stated(vec![Process]));
     assert_eq!(offered, (false, vec![sandbox.clone()]));

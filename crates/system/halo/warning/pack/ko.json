@@ -68,12 +68,12 @@
     "전용 폴더에만 쓰는 명령을 실행할 수 있습니다. 명령은 인터넷, 집 네트워크, 이 컴퓨터 안의 서버를 쓸 수 있습니다."
   ],
   "it_can_run_commands_in_sandbox": [
-    "It can run commands there in a sandbox that can read any folder of yours, and whatever other apps keep there, such as the keys of AI accounts.",
-    "격리된 공간에서 명령을 실행할 수 있습니다. 명령은 내 폴더를 모두 읽을 수 있고, AI 계정의 키처럼 다른 앱이 이 컴퓨터에 보관한 것도 읽을 수 있습니다."
+    "It can run commands there in a sandbox that can read any folder of yours, and whatever other apps keep there, such as the keys of AI accounts. The commands can use the internet and your home network, and on some computers the servers there.",
+    "격리된 공간에서 명령을 실행할 수 있습니다. 명령은 내 폴더를 모두 읽을 수 있고, AI 계정의 키처럼 다른 앱이 이 컴퓨터에 보관한 것도 읽을 수 있습니다. 명령은 인터넷과 집 네트워크를 쓸 수 있고, 컴퓨터에 따라 그 안의 서버도 쓸 수 있습니다."
   ],
   "it_can_run_commands_shut_in": [
-    "It can run commands there, shut in a sandbox.",
-    "격리된 공간에서 명령을 실행할 수 있습니다."
+    "It can run commands there, shut in a sandbox. The commands can use the internet and your home network, and on some computers the servers there.",
+    "격리된 공간에서 명령을 실행할 수 있습니다. 명령은 인터넷과 집 네트워크를 쓸 수 있고, 컴퓨터에 따라 그 안의 서버도 쓸 수 있습니다."
   ],
   "it_can_see_how_others_started_on_mac": [
     "On a Mac, it can also see what your other programs were started with, which can hold passwords.",

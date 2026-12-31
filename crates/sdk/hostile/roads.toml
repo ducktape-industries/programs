@@ -450,7 +450,14 @@ what the other programs keep there among it. Nothing gives it unasked: a new net
 of = "computer"
 names = ["process"]
 why = """What it runs opens the folders its owner gave the program and reads of the network what the program may read \
-itself, at an address that ends with the command."""
+itself, at an address that ends with the command. The program names the ports it reaches outside at, so what it read can \
+leave, and it calls at the devices at home: the card the owner agreed to says so."""
+
+[[road]]
+of = "computer"
+names = ["confined"]
+why = """What it runs opens the folders its owner gave the program, and uses the computer's network whole, the servers \
+inside it and the devices at home among what it reaches: the card the owner agreed to says so."""
 
 [[road]]
 of = "computer"
@@ -460,7 +467,7 @@ and where the computer's core opens one of these with another, they are asked fo
 
 [[road]]
 of = "computer"
-names = ["http", "loopback", "secrets", "workdir", "command", "counts", "confined"]
+names = ["http", "loopback", "secrets", "workdir", "command", "counts"]
 why = "It opens what its name says to that one program, once the computer's owner agreed to it by that name."
 
 [[road]]
@@ -523,7 +530,8 @@ names = [
     "process.RunIn", "process.KeptIn", "process.AskingIn",
 ]
 why = """By `confined` it opens a folder of the program's own, the system's, and those its owner gave the program, each judged \
-by where it leads as the command starts. No node's key lies in any of them, however wide the owner opened."""
+by where it leads as the command starts. However wide the owner opened, none of them holds a key of the node and the halo it runs \
+by, nor of any other that the ducktape home or the service manager there knows."""
 
 [[road]]
 of = "ask"

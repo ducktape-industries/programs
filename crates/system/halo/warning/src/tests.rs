@@ -80,7 +80,7 @@ fn placing_a_program_by_its_powers_names_asks_for_all_that_comes_with_them_too()
                 asks,
                 "It can use the internet.",
                 "It can run any command there as you, and read whatever other apps keep there, such as the keys of AI accounts.",
-                "It can run commands there in a sandbox that can read any folder of yours, and whatever other apps keep there, such as the keys of AI accounts.",
+                "It can run commands there in a sandbox that can read any folder of yours, and whatever other apps keep there, such as the keys of AI accounts. The commands can use the internet and your home network, and on some computers the servers there.",
                 ALL_BESIDE,
                 "The computer keeps what it logs there, up to 50 MB. Others read that only once you let them.",
                 "The computer is key 2.",
@@ -171,12 +171,15 @@ fn a_sandbox_says_whether_it_reads_every_folder() {
     let on_a_mac = "On a Mac, it can also see what your other programs were started with, which can hold passwords.";
     assert_eq!(
         runs(&[]),
-        ["It can run commands there, shut in a sandbox.", on_a_mac]
+        [
+            "It can run commands there, shut in a sandbox. The commands can use the internet and your home network, and on some computers the servers there.",
+            on_a_mac
+        ]
     );
     assert_eq!(
         runs(&[("/", false)]),
         [
-            "It can run commands there in a sandbox that can read any folder of yours, and whatever other apps keep there, such as the keys of AI accounts.",
+            "It can run commands there in a sandbox that can read any folder of yours, and whatever other apps keep there, such as the keys of AI accounts. The commands can use the internet and your home network, and on some computers the servers there.",
             on_a_mac,
         ]
     );
