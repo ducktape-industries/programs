@@ -9,10 +9,13 @@ publish = false
 # reads them, what a room stands at, its posts opened, and the order a post is sent in, for any
 # client that holds a device's member (chat-view and ducktape-sealed are two).
 [dependencies]
+abi.workspace = true
 borsh.workspace = true
 chat-contract = { path = "../../app/chat/contract" }
 conversations-contract = { path = "../../app/conversations/contract" }
 conversations-sealed = { path = "../conversations-sealed" }
+# the key a room with an agent has of its own, asked of the device's code that keeps it
+encryption-role = { path = "../../roles/encryption" }
 error = { path = "../error" }
 futures.workspace = true
 identity-contract = { path = "../../system/identity/contract" }
@@ -20,3 +23,8 @@ identity-role = { path = "../../roles/identity" }
 mls-keys = { path = "../mls-keys" }
 mls-view = { path = "../mls-view" }
 seal = { path = "../../lib/seal" }
+# how an agent stands in a room encrypted with it
+sealed-talk-trait = { path = "../../traits/sealed-talk" }
+# the parts of an encrypted text, by which what is said to an agent stands in its room
+sealed-words = { path = "../../lib/sealed-words" }
+serde_json.workspace = true

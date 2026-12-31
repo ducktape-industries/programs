@@ -16,12 +16,13 @@ pub mod on_chain;
 pub mod sign_in;
 mod standstill;
 mod status;
+pub mod talk;
 mod under_way;
 pub mod usage;
 
 use ::program::ProgramId;
 use abi::BlobId;
-use abi::open::Open;
+use abi::open::{Later, Open};
 pub use abi::role::halo::http::{Head, Response};
 use abi::role::halo::{Capability as Grant, Given, Servers};
 pub use adapters::{Adapter, AdapterOf, Chosen, Needs, WayIn};
@@ -39,11 +40,12 @@ pub use under_way::CallUnderWay;
 pub const PROGRAM: &str = "ducktape-industries/model";
 
 /// The halo lanes model opens for its placed code, each at class client.
-pub fn lanes(program: &str) -> [String; 3] {
+pub fn lanes(program: &str) -> [String; 4] {
     [
         login::lane(program),
         sign_in::lane(program),
         feed::lane(program),
+        talk::lane(program),
     ]
 }
 
@@ -126,6 +128,17 @@ pub struct Ask {
     pub provider: String,
     pub head: Head,
     pub body: Vec<BlobId>,
+    /// None for a request that says its words in the clear, which its node answers as it is given it.
+    pub own: Later<Option<OwnAsk>>,
+}
+
+/// A request whose words are encrypted. Its node answers it once it has them: an app of the person's told
+/// them to it, for this request or an earlier one of the talk.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct OwnAsk {
+    pub own: sealed_asks_trait::Own,
+    /// What it looks up. None: it asks a model, as any other does.
+    pub looks_up: Option<sealed_asks_trait::Lookup>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -320,7 +333,7 @@ pub enum Op {
         to: [u8; 32],
         named: on_chain::Named,
     },
-    #[tool_op(ends = at_once, description = "Sent by itself: opens model's own halo lanes where halo does not list them yet, each at class client: `<model>/sign-in`, where a computer makes an account of what its holder sealed to it; `<model>/login`, where it tells whoever added an account which login it is; and `<model>/live-model-feed`, over which an answer is heard as it forms. model opens them as a network founds, adds or upgrades it, and a computer that starts running model where halo lacks one. Any account, or a node an account claimed, may.", example = crate::examples::open_lanes)]
+    #[tool_op(ends = at_once, description = "Sent by itself: opens model's own halo lanes where halo does not list them yet, each at class client: `<model>/sign-in`, where a computer makes an account of what its holder sealed to it; `<model>/login`, where it tells whoever added an account which login it is; `<model>/live-model-feed`, over which an answer is heard as it forms; and `<model>/talk`, where a person's app tells a computer the words of a request that stands encrypted. model opens them as a network founds, adds or upgrades it, and a computer that starts running model where halo lacks one. Any account, or a node an account claimed, may.", example = crate::examples::open_lanes)]
     OpenLanes,
     #[tool_op(ends = later, description = "Add an account to a computer model runs on, naming its provider, a word Adapters lists: as Add does, or as Register does where label is given, which refuses a name that is taken. base is one of the addresses Adapters has for that provider. Where it has none, as for a model server on a computer of your own, base is that server's address as the account's computer calls it, and that computer's owner alone sends this, as for any address inside that computer. An account that needs nothing has the kind none and an empty sealed, so this op is the whole of it (the guide's ### A model on a computer of your own); any other is sealed as Add says. Its end is the computer's word: ready, or failed and why; Status says how it stands.", example = crate::examples::join)]
     Join {
@@ -350,6 +363,19 @@ pub enum Op {
         number: Option<u64>,
         ends: u64,
         renews_at: u64,
+    },
+    #[tool_op(ends = at_once, description = "Sent by itself, by the computer a request was given to whose words stand encrypted: an app of the person's told it them, and it answers this request and the later ones of the same talk by them until OwnForgotten, or until whoever asks says that the talk rests. upto says that it was told what the person said since the request was asked, that many of it from the first, beside what it has; null: all of the talk's words. Refused where it has them already. The words wait in a file on that computer's disk until its run that answers takes them, under a key that key holds sealed to that computer alone.", example = crate::examples::own_told)]
+    OwnTold {
+        attempt: Attempt,
+        key: Vec<u8>,
+        upto: Option<u64>,
+    },
+    #[tool_op(ends = at_once, description = "Sent by itself, by a computer that was told the words of an agent's talk at the block since: it has them no more, as once the talk rests, after it started again, or where a request holds words it was not told. files is how many of the files OwnDue names it has removed. Where it was told more meanwhile all of them stay named, and it says so again once it removed that too. An app of the person's tells the next request, and those that are open, anew.", example = crate::examples::own_forgotten)]
+    OwnForgotten {
+        agent: abi::AccountNumber,
+        talk: String,
+        since: u64,
+        files: u64,
     },
 }
 
@@ -572,6 +598,28 @@ pub enum Query {
         languages: Vec<String>,
         page: PageRequest,
     },
+    #[ask(Reply::OwnRounds(PageRows<Open<crate::talk::OwnRound>>))]
+    #[tool_query(description = "The requests of a person's agents that wait for an app of that person's to tell a computer their words, since those stand encrypted: which agent asks (own.agent), what the words were said in (own.of), and at, the computer that answers, null while every account that may is at its limit. An app of the person's that is open does the rest by itself, and the computer answers the later requests of the same talk by what it was told: is_told says that it has the words. So one that stays here with a computer named and is not told waits for the person to open their app. A page at a time.", example = crate::asks::own_rounds)]
+    OwnRounds {
+        person: abi::AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::MayTell(Option<crate::talk::Telling>))]
+    #[tool_query(description = "Whether the account a key acts as may tell one attempt's words to one node: the key's scheme, by which the node checks its signature, with the call and the attempt, or null, also once the call ended or went to another node. What a node asks before it takes a request's words.", example = crate::asks::may_tell)]
+    MayTell {
+        call: u64,
+        turn: u64,
+        node: Vec<u8>,
+        key: Vec<u8>,
+    },
+    #[ask(Reply::OwnDue(crate::talk::Now))]
+    #[tool_query(description = "What a computer that was told the words of an agent's talk at the block since has to answer of it now: due is each open request of the talk given to it, with the attempt and the key its answer is encrypted for, and null once it has to let go of the words: the talk rests, they were told anew, or the program that asked runs the agent no more, as while the agent is paused. files is the key of each file it was told them by, in that order, as OwnTold has it, until it says by OwnForgotten that it removed them.", example = crate::asks::own_due)]
+    OwnDue {
+        node: Vec<u8>,
+        agent: abi::AccountNumber,
+        talk: String,
+        since: u64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -613,6 +661,9 @@ pub enum Reply {
     AdapterOf(AdapterOf),
     UnderWay(PageRows<Open<CallUnderWay>>),
     WaysToAdd(PageResponse<Open<crate::sign_in::WayToAdd>>),
+    OwnRounds(PageRows<Open<talk::OwnRound>>),
+    MayTell(Option<talk::Telling>),
+    OwnDue(talk::Now),
 }
 
 pub struct Contract;

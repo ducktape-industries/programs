@@ -737,7 +737,7 @@ impl<'a> Toolbox<'a> {
             tool: tool.to_owned(),
             doing,
             kind,
-            why,
+            why: crate::talks::without_sealed(&why),
         }
     }
 

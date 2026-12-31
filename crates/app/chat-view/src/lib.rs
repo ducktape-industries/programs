@@ -2,10 +2,11 @@
 //! an embed (`frame.rs`); chat keeps the room list, the room's chrome and its facts: seats, seals,
 //! reads, rules, widgets and notices (`notifier.rs`, run by the host once per network).
 
-#[macro_use(say)]
+#[macro_use(as_is, say)]
 extern crate view as _;
 
 mod actions;
+mod answers;
 mod channel_meta;
 mod channels_spoken;
 mod choices;
@@ -22,6 +23,7 @@ mod huddles;
 mod inbox;
 mod joining;
 mod kept;
+mod keys_awaited;
 mod laid;
 mod links;
 mod listed;
@@ -49,6 +51,7 @@ mod session;
 mod settings;
 mod settle;
 mod state;
+mod talk;
 mod threads_open;
 mod titles;
 mod ui;
@@ -86,6 +89,8 @@ impl View for Chat {
         Capability::Blob,
         Capability::Key,
         Capability::Text,
+        // the keys of the rooms with agents, which another program's code keeps on this device
+        Capability::Device,
         // what was refused goes by itself once it was read
         Capability::Clock,
     ];
@@ -152,6 +157,7 @@ impl Render for Chat {
 }
 
 export_view!(Chat);
+view::export_answers!(answers::RoomAnswers);
 
 #[cfg(test)]
 mod tests;

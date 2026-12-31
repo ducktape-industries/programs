@@ -187,6 +187,13 @@ impl Waiting {
         self.here && self.stage == Stage::Embedded && self.lost_its_embedder
     }
 
+    /// What its writer is told where only an open message goes from here now. It stays one that goes sealed
+    /// until they send it again.
+    fn is_told_it_would_go_open(&mut self) -> String {
+        self.may_go_open = true;
+        crate::words::NOT_SEALED_NOW.to_owned()
+    }
+
     pub fn waits_for_its_seal(&self) -> bool {
         let is_waiting = (self.here && self.stage == Stage::Minting) || self.goes_again();
         is_waiting && self.message_id.is_some()
@@ -509,6 +516,8 @@ impl Conversation {
             stage: Stage::Uploading,
             number: 0,
             sent_at: cx.timed(|now| now),
+            only_sealed: self.sealed(target.channel()),
+            may_go_open: false,
             owner: self.session.clone(),
             call: None,
             checking: false,
@@ -590,6 +599,19 @@ impl Conversation {
         self.advance(&target, cx);
     }
 
+    /// Stops each post that was to go sealed and waits for its files in a place that turned out open,
+    /// before a file of it goes where everybody reads it.
+    pub(crate) fn stop_what_would_go_open(&mut self, target: &Target) {
+        let Some(mut draft) = self.drafts.get_mut(&target.key()) else {
+            return;
+        };
+        let waits =
+            |post: &&mut Waiting| post.here && post.stage == Stage::Uploading && post.only_sealed;
+        for post in draft.waiting.iter_mut().filter(waits) {
+            post.stage = Stage::Failed(post.is_told_it_would_go_open());
+        }
+    }
+
     pub(crate) fn post_minted(&mut self, attempt: Attempt, cx: &mut Context<Self>) {
         let waits = self.drafts.get(&attempt.key).and_then(|draft| {
             let post = draft.delivery_of(&attempt)?;
@@ -618,12 +640,16 @@ impl Conversation {
         let Some(post) = draft.delivery(&attempt) else {
             return;
         };
+        post.only_sealed |= is_sealed;
+        // one handed on before may have gone sealed by then, which its embedder's path asks first
+        let would_go_open = post.only_sealed & !is_sealed & !goes_again;
         let sealed_otherwise = post
             .files
             .iter()
             .any(|file| file.goes_sealed() != is_sealed);
         let refused = match (is_sealed, hears) {
             (true, false) => Some(crate::words::SEALED_UNHEARD.to_owned()),
+            _ if would_go_open => Some(post.is_told_it_would_go_open()),
             _ if sealed_otherwise => Some(crate::words::SEAL_CHANGED.to_owned()),
             _ => no_files.filter(|_| !post.files.is_empty()),
         };
@@ -651,6 +677,7 @@ impl Conversation {
             post.lost_its_embedder = false;
             let maybe_there = post.message_id.clone().filter(|_| goes_again);
             let (host, asked_of) = (cx.host(), self.embedder_start);
+            let only_sealed = post.only_sealed;
             cx.land(
                 async move {
                     if let Some(message_id) = maybe_there {
@@ -659,7 +686,7 @@ impl Conversation {
                             return Ok(HandedOn::WasThere);
                         }
                     }
-                    Ok(crate::sealed::post_by_embedder(&host, op, files).await)
+                    Ok(crate::sealed::post_by_embedder(&host, op, files, only_sealed).await)
                 },
                 move |chat, sent, cx| {
                     let Some(mut draft) = chat.drafts.get_mut(&attempt.key) else {
@@ -689,6 +716,7 @@ impl Conversation {
                         Ok(HandedOn::Unheard) => {
                             Stage::Failed(crate::words::HANDED_UNSENT.to_owned())
                         }
+                        Ok(HandedOn::WouldGoOpen) => Stage::Failed(post.is_told_it_would_go_open()),
                         Ok(HandedOn::Answered(Sent::Landed)) => Stage::Registered,
                         Ok(HandedOn::Answered(Sent::Refused(why))) => Stage::Failed(why),
                         Err(error) => Stage::Failed(design::sentence(&error)),
@@ -932,6 +960,8 @@ impl Conversation {
                 post.checking = false;
                 post.is_taken_up = false;
                 post.network_holds_it = false;
+                let goes_open = std::mem::take(&mut post.may_go_open);
+                post.only_sealed &= !goes_open;
                 post.stage = Stage::Uploading;
                 let target = post.target.clone();
                 drop(draft);

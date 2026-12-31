@@ -161,7 +161,34 @@ saved state nor its store: closing the pane loses it, and the rest of the form s
 
 An answer is heard as it forms on model's `live-model-feed` lane, and views of other programs draw it. This
 view is model's word on which of its lanes they may follow (`SHARED_LANES`), so it names that one and
-neither of the two above. It follows none itself.
+neither of the others. The page follows none itself, and the notifier follows `talk` (below).
+
+## What it tells for the person's agents
+
+What a person says to an agent in their own conversation nobody on the network reads (model's guide, Words that stay the person's). While
+the app is open, this view's notifier (`notifier.rs`) keeps `OwnRounds` standing and does each round's part on this device
+(`talks.rs`): it opens what the round asks and tells it to the computer that answers. That one has the words from then on, answers
+the later rounds by them and encrypts the answers, so the app may be closed. The view has no key itself. The program the words
+were said in opens them, asked on the device (`encryption_role::decrypt`), and that program says that it may
+(chat-view's `RoomAnswers`).
+
+- Nothing goes by time. A round is taken up as the chain names its attempt, and a step that no node answered is done again once
+  one does, so a connection that broke off costs no round. The computer says nothing back: the chain does (`is_told`), and until
+  then the round is told again at each block.
+- What the person says while a round is under way (`Asks::Said`) is told at once beside it, since the next round holds it and the app
+  may be closed by then. Where this device never can, the round goes on and the next one says so.
+- A computer that can't be reached is waited for (its lane is refused with `wrong_state`): a person's own may be off for days, and no other answers in its
+  place. At each block it is asked for the attempt's feed, which is a few bytes, and it is told the words once it is there. The
+  conversation says meanwhile which computer it waits for (conversations-view).
+- Where this device lacks a key that another one of the person's has, it tells nothing and looks again at each block: the other can
+  tell the round meanwhile. It knows by encrypting a text of no words for the conversation and opening it, since the device that
+  hands on the newest key hands on every older one with it. What does not open then was said under a key this device went on
+  without, as one that was set up while the person's others were lost or off: only one of those could still bring it, and nobody
+  waits for that. It is told to be gone, and the agent reads that it could not be decrypted.
+- A step that never can be done ends the round (`Talk::CannotTell`), so that the person reads that the answer failed and can ask again.
+- Every open app tells the same round, and the computer takes whichever is first.
+- What it opened of a conversation stays in memory until the next round it tells, which asks most of it again. Nothing of it is
+  written down.
 
 ## The sign-in email
 
@@ -198,6 +225,7 @@ that moves none of them draws nothing, and a call that begins or ends changes on
 - `at_work.rs`: which accounts answer calls now, and for whom.
 - `form.rs`: the one form open (add, rename or remove), each write sent and where its end is said.
 - `login.rs`: the ask for a login's name.
+- `notifier.rs`, `talks.rs`: the rounds of the person's own talks with agents, told while the app is open.
 - `linked.rs`: what a link to AI accounts names, and the form it opens.
 - `words.rs`: every word a row says, from one `AccountStatus`, and the values it is sorted by.
 - `unseen.rs`: what is told to a person who does not see the page.

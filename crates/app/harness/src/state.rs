@@ -466,6 +466,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     COMPACTION_GAVE_UP.table(),
     RETRY_SINCE.table(),
     crate::unbooked::WAKES.table(),
+    crate::talks::TALKS.table(),
+    crate::talks::OFFERED.table(),
     crate::unbooked::REPORTS.table(),
     REPORTS.table(),
     DROPPED.table(),

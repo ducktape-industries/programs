@@ -5,7 +5,7 @@ use abi::open::{Later, Open};
 use agents_trait::mock::Agents;
 use chat::Principal;
 use conversations::{Access, Address, MsgRow};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use view::Entity;
 use view::testing::TestAppContext;
@@ -74,6 +74,7 @@ mod said_alone;
 mod saved_page;
 mod sealed;
 mod sealed_files;
+mod sealed_heard;
 mod seals;
 mod seeded;
 mod selecting;
@@ -159,6 +160,9 @@ struct Talk {
     refused: Rc<RefCell<Vec<conversations::Refused>>>,
     // the seq of the newest message before each start of its sealed group anew
     restarts: Rc<RefCell<Vec<u64>>>,
+    sealed_since: Rc<Cell<Option<u64>>>,
+    // what stands encrypted between a person and an agent, as the network holds it
+    agent_words: Rc<RefCell<Vec<conversations::EncryptedWord>>>,
     // whose devices its sealed group seats, and its messages as the network holds them
     leaves: Rc<RefCell<Vec<conversations::Leaf>>>,
     held_sealed: Rc<RefCell<Vec<conversations::MlsRow>>>,
@@ -205,6 +209,8 @@ impl Talk {
             switches: Rc::default(),
             refused: Rc::default(),
             restarts: Rc::default(),
+            sealed_since: Rc::default(),
+            agent_words: Rc::default(),
             leaves: Rc::default(),
             held_sealed: Rc::default(),
             crossed: Rc::default(),
@@ -422,6 +428,17 @@ impl Talk {
                     leaves: leaves.iter().cloned().map(Some).collect(),
                     behind: false,
                     seated: Vec::new(),
+                }))
+            }
+            Query::EncryptedWords { after, limit, .. } => {
+                let since = self.sealed_since.get();
+                let said = self.agent_words.borrow();
+                let said = said.iter().filter(|said| said.seq > after).cloned();
+                Reply::EncryptedWords(since.map(|since| {
+                    abi::open::Open::of(&conversations::EncryptedWords {
+                        since,
+                        said: said.take(limit as usize).collect(),
+                    })
                 }))
             }
             Query::MlsSealed { after, limit, .. } => {

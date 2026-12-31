@@ -1735,6 +1735,14 @@
     "Note",
     "메모"
   ],
+  "notes_changed": [
+    "Notes changed",
+    "메모 변경"
+  ],
+  "notes_cleared": [
+    "Notes cleared",
+    "메모 지움"
+  ],
   "nothing_asked_or_answered": [
     "Nothing asked or answered",
     "질문과 답변이 없습니다"

@@ -1,11 +1,12 @@
 //! What each op a call sends does, read once before any of them goes out: what it says and where, what
 //! it sets of whoever sends it, who hears a place by it. The program it goes to says so (the trait
-//! `deeds`), but for one sent by the trait `messaging`, whose words are the same whoever keeps the
-//! conversations. An op harness books does what the op in it will do. Places are spelled as the rows are.
+//! `deeds`), but for one sent by the traits `messaging` and `sealed-answers`, whose words are the same
+//! whoever keeps the conversations. An op harness books does what the op in it will do. Places are spelled as the rows are.
 use ::program::implements::Called;
 use ::program::{Error, ProgramId, QueryCtx};
 use deeds_trait::Deed;
 use messaging_trait::{Address, Op as Asked, Resource, Said as Words};
+use sealed_answers_trait::{AnswerSealed, Op as Encrypted};
 
 use super::Write;
 use crate::Op;
@@ -24,6 +25,8 @@ pub(crate) type WrittenIn = (String, Option<u64>, bool);
 pub(crate) struct Deeds {
     deeds: Vec<Deed>,
     is_booked: bool,
+    /// Whether what it says is the encrypted answer of a talk.
+    answers_sealed: bool,
 }
 
 impl Deeds {
@@ -33,6 +36,7 @@ impl Deeds {
             return Ok(Deeds {
                 deeds,
                 is_booked: false,
+                answers_sealed: encrypted(payload).is_some(),
             });
         }
         let op = abi::decode::<Op>(payload).ok();
@@ -43,6 +47,7 @@ impl Deeds {
         Ok(Deeds {
             deeds,
             is_booked: true,
+            answers_sealed: false,
         })
     }
 
@@ -84,7 +89,11 @@ impl Deeds {
         })
     }
 
+    /// Nowhere for an encrypted answer, which whoever keeps the messages takes only in a talk of its agent.
     pub(crate) fn written_in(&self) -> Option<WrittenIn> {
+        if self.answers_sealed {
+            return None;
+        }
         self.deeds.iter().find_map(|deed| match deed {
             Deed::Says { at, .. } | Deed::Rewords { thread: at } => {
                 Some((crate::timelines::of(at), at.thread(), true))
@@ -135,9 +144,14 @@ fn told(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Result<Vec<Deed>, Error
     if ctx.same_program(target, &ctx.env().program)? {
         return Ok(Vec::new());
     }
-    let mut deeds = match Called::opened::<Asked, Asked>(payload) {
-        Some(asked) => by_messaging(ctx, asked)?,
-        None => deeds_trait::of(ctx, target, payload)?,
+    let mut deeds = match (Called::opened::<Asked, Asked>(payload), encrypted(payload)) {
+        (Some(asked), _) => by_messaging(ctx, asked)?,
+        (None, Some(answer)) => vec![Deed::Says {
+            at: Address::of(answer.resource),
+            message_id: answer.message_id,
+            links: Vec::new(),
+        }],
+        (None, None) => deeds_trait::of(ctx, target, payload)?,
     };
     for deed in &mut deeds {
         match deed {
@@ -149,6 +163,11 @@ fn told(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Result<Vec<Deed>, Error
         }
     }
     Ok(deeds)
+}
+
+fn encrypted(payload: &[u8]) -> Option<AnswerSealed> {
+    let asked = Called::opened::<Encrypted, Encrypted>(payload);
+    asked.map(|Encrypted::AnswerSealed(answer)| answer)
 }
 
 fn by_messaging(ctx: &QueryCtx, asked: Asked) -> Result<Vec<Deed>, Error> {

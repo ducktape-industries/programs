@@ -269,6 +269,11 @@ pub fn describe(op: &Op) -> Description {
             "Let go of a file kept for a message",
             vec![field("name", Value::text(kept_as))],
         ),
+        Op::PostSealed { at, files, .. } => {
+            let mut fields = at_fields(at);
+            fields.push(field("files", Value::text(files.len().to_string())));
+            ("Encrypted post to an agent", fields)
+        }
         Op::Rejoin { resource } => ("Rejoin a sealed group", vec![resource_field(resource)]),
         Op::PrepareLive { resource } => ("Open typing", vec![resource_field(resource)]),
         Op::Register { .. } => ("Make resources discussable", vec![]),

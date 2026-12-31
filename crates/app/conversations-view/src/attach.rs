@@ -721,7 +721,7 @@ impl Conversation {
             match self.seal_wanted(target.channel(), cx) {
                 Seal::Unknown => return self.project(cx),
                 Seal::Sealed => self.drop_files_that_are_out(target, cx),
-                Seal::Open => {}
+                Seal::Open => self.stop_what_would_go_open(target),
             }
             self.files_set_out(target, cx);
         }

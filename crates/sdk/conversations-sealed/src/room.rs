@@ -37,6 +37,7 @@ pub struct Readers {
     pub archived: bool,
 }
 
+#[derive(Clone)]
 pub struct Post {
     pub at: Address,
     pub message_id: String,

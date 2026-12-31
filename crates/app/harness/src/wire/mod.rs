@@ -83,6 +83,10 @@ pub(crate) type Questions = std::collections::BTreeMap<String, String>;
 pub(crate) struct Beside {
     pub looks: Looks,
     pub questions: Questions,
+    /// The frames of an encrypted conversation that hold what others wrote (`talks::of_others`).
+    pub of_others: std::collections::BTreeSet<u64>,
+    /// Up to which frame the files of an encrypted conversation are left out (`talks::files_left_out`).
+    pub files_left_out: Option<crate::pictures::Hidden>,
 }
 
 impl Beside {

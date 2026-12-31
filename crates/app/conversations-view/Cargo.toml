@@ -27,6 +27,10 @@ serde.workspace = true
 serde_json.workspace = true
 ducklink = { workspace = true }
 agents-trait = { path = "../../traits/agents" }
+# where the encrypted answer of an agent is said, how its feed reads and what it says
+sealed-talk-trait = { path = "../../traits/sealed-talk" }
+sealed-words = { path = "../../lib/sealed-words" }
+model-wire = { path = "../../lib/model-wire" }
 # only the link to the tab in Agents that frames the provider's form
 harness-contract = { path = "../harness/contract" }
 rooms-trait = { path = "../../traits/rooms" }
@@ -85,8 +89,6 @@ validators-role = { path = "../../roles/validators" }
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
-# the words of an answer as its feed says them
-model-wire = { path = "../../lib/model-wire" }
 access = { path = "../../system/access" }
 attribution = { path = "../attribution" }
 awaits = { path = "../../system/awaits" }
@@ -99,6 +101,9 @@ store = { path = "../../sdk/store" }
 valset = { path = "../../system/valset" }
 scheduler = { path = "../../system/scheduler" }
 rig = { path = "../../sdk/rig" }
+# a message to an agent as the network holds it, and whose key opens it
+encryption-role = { path = "../../roles/encryption" }
+mls-role = { path = "../../roles/mls" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations", features = ["document"] }
 messaging-trait = { path = "../../traits/messaging" }

@@ -153,7 +153,7 @@ pub(super) fn forgotten(ctx: &ExecCtx, call: u64) -> Result<(), Error> {
     REQUIREMENTS.remove(ctx, &call);
     ASKERS.remove(ctx, &call);
     UNSENT.remove(ctx, &call);
-    Ok(())
+    own::forgotten(ctx, call)
 }
 
 fn unreached(ctx: &ExecCtx, account: &Registered, why: String) -> Result<(), Error> {
@@ -236,6 +236,10 @@ pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Resul
         return Ok(());
     }
     let ask = this_nodes_call(ctx, id)?;
+    if let Some(OwnAsk { own, .. }) = &ask.own.0 {
+        own::may_land(ctx, own, &report)?;
+    }
+    let is_given_anew = ask.own.0.is_none() && !halo_queue::delivered(ctx, id)?;
     let settles_a_waiting_end = matches!(
         report,
         Report::Events(_)
@@ -254,7 +258,7 @@ pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Resul
             end: End::Lost(_),
             evidence,
             ..
-        } if !halo_queue::delivered(ctx, id)? => {
+        } if is_given_anew => {
             outcome(ctx, &assignment, evidence)?;
             return returned_undelivered(ctx, id).await;
         }

@@ -11,6 +11,8 @@ base64 = { workspace = true }
 borsh = { workspace = true }
 # a sign-in's credential sealed to the node that makes the account
 delivery = { workspace = true }
+# what a device makes of a text, as a request's words and its answer's stand
+encryption-role = { path = "../../roles/encryption" }
 halo-queue = { path = "../../lib/halo-queue" }
 # what a request may need of a provider, which its askers say in the trait's words
 # a usage window's name from its length, as the program that adapts a provider tells it
@@ -21,5 +23,7 @@ notifier-trait = { path = "../../traits/notifier" }
 # `#[derive(Described)]`: each op told to agents with an example
 program = { path = "../../sdk/program" }
 seal = { path = "../../lib/seal" }
+sealed-asks-trait = { path = "../../traits/sealed-asks" }
+sealed-words = { path = "../../lib/sealed-words" }
 sha2 = { workspace = true }
 store = { path = "../../sdk/store" }

@@ -45,10 +45,14 @@ fn some(mut wakes: impl Iterator<Item = Result<Wake, Error>>) -> Result<bool, Er
 
 pub(crate) async fn rest(ctx: &Ctx, id: u64) -> Result<(), Error> {
     crate::conversations::retire(ctx, id)?;
-    crate::idle_compaction::arm(ctx, id).await?;
+    let is_talk = crate::talks::is_talk(ctx, id);
+    if !is_talk {
+        crate::idle_compaction::arm(ctx, id).await?;
+    }
     let Some(row) = THREADS.get(ctx, &id)? else {
         return Ok(());
     };
+    crate::talks::rested(ctx, &row)?;
     crate::public_activity::settled(ctx, &row)?;
     crate::owed::rested(ctx, id).await?;
     let worth_hearing =
@@ -56,13 +60,25 @@ pub(crate) async fn rest(ctx: &Ctx, id: u64) -> Result<(), Error> {
     if worth_hearing {
         let rested = Op::Rested { thread: id };
         ctx.emit(&ctx.env().program, &rested, Reply::None);
+        return Ok(());
     }
-    Ok(())
+    asked_nothing_more(ctx, id)
+}
+
+/// Nothing is left to ask it once more. Where no work of its goes on either, its words are no more needed
+/// where they were told.
+fn asked_nothing_more(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    let row = thread(ctx, id)?;
+    match rest_of(ctx, &row)? {
+        Rest::WorkGoesOn => Ok(()),
+        Rest::OnlyBooked | Rest::Over => crate::talks::lets_go(ctx, &row),
+    }
 }
 
 pub(crate) fn rested(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     ctx.sent_by(&ctx.env().program)?;
     crate::given::rested(ctx, id)?;
+    asked_nothing_more(ctx, id)?;
     match crate::at_work::may_have_room(ctx, &thread(ctx, id)?)? {
         true => crate::unheard::hear(ctx, crate::unheard::Unheard::Rest { thread: id }),
         false => Ok(()),

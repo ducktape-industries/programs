@@ -405,23 +405,23 @@ fn marks(
     if pane != Pane::Timeline {
         return day.into_iter().collect();
     }
-    let again = message.starts_again.then(|| {
+    let begins = message.begins.map(|begins| {
         let line = separator(
-            format!("chat-again-line-{}", message.id),
-            words::STARTED_AGAIN.into(),
+            format!("chat-{}-line-{}", begins.key(), message.id),
+            begins.title().into(),
             false,
             theme,
             ladder,
         );
         div()
-            .id(format!("chat-again-{}", message.id))
+            .id(format!("chat-{}-{}", begins.key(), message.id))
             .flex()
             .flex_col()
             .text_type(ladder.secondary)
             .text_color(theme.muted)
             .text_center()
             .child(line)
-            .child(words::STARTED_AGAIN_CAPTION)
+            .child(begins.caption())
             .into_any_element()
     });
     let new = (unread == Some(message.seq)).then(|| {
@@ -433,9 +433,9 @@ fn marks(
             ladder,
         )
     });
-    let again = again.map(|again| mark(took.again, "again", again));
+    let begins = begins.map(|begins| mark(took.begins, "begins", begins));
     let new = new.map(|new| mark(took.unread, "unread", new));
-    day.into_iter().chain(again).chain(new).collect()
+    day.into_iter().chain(begins).chain(new).collect()
 }
 
 fn separator(

@@ -64,6 +64,7 @@ mod room;
 mod saved;
 mod saved_page;
 mod sealed;
+mod sealed_heard;
 mod seals;
 mod session;
 mod shortcuts;

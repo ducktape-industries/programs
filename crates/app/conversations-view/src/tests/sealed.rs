@@ -1,15 +1,17 @@
 //! A sealed conversation as its people see it: words and never the network's own line for a sealed
 //! message, a lock by what the reader just sent, and what the network holds of a message.
-use super::seals::left_and_reopened;
+use super::seals::{Embedder, TO_ADA, ada_answers_sealed, left_and_reopened, takes_posts};
 use super::*;
 use conversations::frame::{Given, POST, Posted, SEALED_OPEN, SealedOpen, SealedOpened};
+use conversations_sealed::frame::{NEXT_POST, NextPost};
+use view::methods::refusal::UNHEARD;
 use view::methods::{ClipboardWrite, FrameAsk, Framing, FramingGiven};
 
 const SAID: &str = "the offer is 40";
 const HASH_OF_THE_BYTES: &str =
     "bfca652f 5e96a3de 2157627a 800b350e 7798ded3 67fb74a7 eb52ef0a a35d9cfb";
 
-fn sealed(seq: u64, author: u64) -> MsgRow {
+pub(super) fn sealed(seq: u64, author: u64) -> MsgRow {
     row(seq, author, conversations::SEALED)
 }
 
@@ -51,7 +53,7 @@ fn saying(rows: Vec<(u64, Option<Vec<conversations::Block>>)>) -> SealedOpened {
     }
 }
 
-fn words_of(seq: u64) -> String {
+pub(super) fn words_of(seq: u64) -> String {
     format!("words {seq}")
 }
 
@@ -72,7 +74,7 @@ pub(super) fn opens(cx: &mut TestAppContext) {
         });
 }
 
-fn answers_held(cx: &mut TestAppContext) {
+pub(super) fn answers_held(cx: &mut TestAppContext) {
     opens(cx);
     cx.host().answer_held::<FrameAsk>();
     cx.run_until_parked();
@@ -118,7 +120,7 @@ fn lands_sealed(cx: &mut TestAppContext, talk: &Talk, row: MsgRow) {
     moved(cx);
 }
 
-fn never_says_sealed(cx: &TestAppContext) {
+pub(super) fn never_says_sealed(cx: &TestAppContext) {
     let texts = cx.texts();
     assert!(!cx.has_text(conversations::SEALED), "{texts:?}");
 }
@@ -239,7 +241,7 @@ pub(super) fn own_sent_by(
 }
 
 #[test]
-fn a_post_wears_an_open_lock_on_its_way_and_a_closed_one_once_held_until_another_follows() {
+fn a_post_wears_an_open_lock_on_its_way_and_a_closed_one_once_held_which_stays_as_others_follow() {
     let (mut cx, view, talk) = on_a(false, sealed_talk(), opens);
     cx.host().never::<FrameAsk>();
     let id = own_sent(&mut cx, &view);
@@ -264,7 +266,8 @@ fn a_post_wears_an_open_lock_on_its_way_and_a_closed_one_once_held_until_another
     lands_sealed(&mut cx, &talk, sealed(4, 8));
     assert!(cx.has_text(&words_of(4)), "{:?}", cx.texts());
     assert!(!cx.has_text(&words::SENT_ENCRYPTED));
-    assert!(cx.find(&lock).is_none());
+    assert!(cx.find(&lock).is_some());
+    assert!(cx.find("chat-message-m4-lock").is_some());
 }
 
 #[test]
@@ -317,21 +320,9 @@ fn a_sealed_post_counts_as_sent_while_the_network_holds_it_though_nothing_lists_
 
 #[test]
 fn a_post_its_embedder_has_nothing_to_seal_in_goes_out_from_here() {
-    let given = Given {
-        posts: true,
-        ..Given::default()
-    };
-    let framing = Framing {
-        given: borsh::to_vec(&given).expect("a given encodes"),
-        ..embedded_at(0)
-    };
     let (mut cx, view, _) = open_on(Talk::new(), |cx| {
-        cx.host().stream::<FramingGiven>().hold(framing);
-        cx.host()
-            .handle::<FrameAsk>(|asking| match asking.kind.as_str() {
-                POST => Ok(borsh::to_vec(&Posted::Yours).expect("an answer encodes")),
-                _ => Err(view::host::Error::new("unsupported", "not asked here")),
-            });
+        cx.host().stream::<FramingGiven>().hold(takes_posts(0, 0));
+        hands_posts_back(cx, NextPost::AsItStands);
     });
     let id = own_sent(&mut cx, &view);
     let sent = cx
@@ -342,6 +333,102 @@ fn a_post_its_embedder_has_nothing_to_seal_in_goes_out_from_here() {
             if *message_id == id && *there == at())
     });
     assert!(went_out, "{sent:?}");
+}
+
+/// The embedder says `next` of how a post leaves, and has nothing to seal in one that it is handed.
+fn hands_posts_back(cx: &TestAppContext, next: NextPost) {
+    let says = Embedder::says(next);
+    Embedder {
+        posted: Some(Posted::Yours),
+        ..says
+    }
+    .answers(cx);
+}
+
+fn went_open(cx: &TestAppContext) -> bool {
+    let sent = cx
+        .host()
+        .requests::<Submit<::conversations::Conversations>>();
+    (sent.iter()).any(|op| matches!(op, conversations::Op::Post { .. }))
+}
+
+/// Neither the draft's record on this device nor the view's snapshot has its words.
+fn lies_sealed(cx: &mut TestAppContext, view: &Entity<Conversation>) {
+    let record = super::kept_drafts::record(view);
+    let kept = cx.host().kept::<Vec<u8>>(&record).expect("its record");
+    let left = cx.snapshot().expect("a snapshot");
+    for bytes in [kept, left] {
+        assert!(!String::from_utf8_lossy(&bytes).contains(SAID));
+    }
+}
+
+/// `NOT_SEALED_NOW` stands by the post, which only its writer's Send again sends open.
+fn goes_open_only_when_sent_again(
+    mut cx: TestAppContext,
+    view: &Entity<Conversation>,
+    start: u64,
+    id: &str,
+) {
+    assert!(!went_open(&cx));
+    assert!(cx.has_text(&words::NOT_SEALED_NOW), "{:?}", cx.texts());
+    hands_posts_back(&cx, NextPost::AsItStands);
+    let framing = cx.host().stream::<FramingGiven>();
+    framing.send(takes_posts(start, 1));
+    cx.run_until_parked();
+    assert!(!went_open(&cx));
+    lies_sealed(&mut cx, view);
+    super::again::clicks(&mut cx, &format!("delivery-{id}-retry"));
+    assert!(went_open(&cx));
+}
+
+#[test]
+fn a_post_sent_to_go_sealed_stays_where_its_embedder_seals_nothing_there_any_more() {
+    let (mut cx, view, _) = open_on(Talk::new(), |cx| {
+        cx.host().stream::<FramingGiven>().hold(takes_posts(1, 0));
+        hands_posts_back(cx, TO_ADA);
+        ada_answers_sealed(cx, None);
+    });
+    let id = own_sent(&mut cx, &view);
+    goes_open_only_when_sent_again(cx, &view, 1, &id);
+}
+
+#[test]
+fn a_post_sent_to_go_sealed_stays_where_the_embedder_that_comes_after_seals_nothing_there() {
+    let (mut cx, view, _) = open_on(Talk::new(), |cx| {
+        cx.host().stream::<FramingGiven>().hold(takes_posts(1, 0));
+        ada_answers_sealed(cx, None);
+        cx.host()
+            .handle::<FrameAsk>(|asking| match asking.kind.as_str() {
+                NEXT_POST => Ok(borsh::to_vec(&TO_ADA).expect("an answer encodes")),
+                _ => Err(view::host::Error::new(UNHEARD, "it ended")),
+            });
+    });
+    let id = own_sent(&mut cx, &view);
+    hands_posts_back(&cx, NextPost::AsItStands);
+    let framing = cx.host().stream::<FramingGiven>();
+    framing.send(takes_posts(2, 0));
+    cx.run_until_parked();
+    goes_open_only_when_sent_again(cx, &view, 2, &id);
+}
+
+#[test]
+fn nothing_leaves_an_open_place_before_its_embedder_said_how_the_next_post_goes() {
+    let (mut cx, view, _) = open_on(Talk::new(), |cx| {
+        cx.host().stream::<FramingGiven>().hold(takes_posts(1, 0));
+        cx.host().never::<FrameAsk>();
+    });
+    own_sent(&mut cx, &view);
+    let asked = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<FrameAsk>().into_iter();
+        asked.map(|asked| asked.kind).collect::<Vec<String>>()
+    };
+    assert_eq!(asked(&cx), [NEXT_POST]);
+    assert!(!went_open(&cx));
+    hands_posts_back(&cx, NextPost::AsItStands);
+    cx.host().answer_held::<FrameAsk>();
+    cx.run_until_parked();
+    assert_eq!(asked(&cx), [NEXT_POST, POST]);
+    assert!(went_open(&cx));
 }
 
 #[test]
@@ -428,7 +515,7 @@ fn any_sealed_messages_menu_shows_its_encrypted_message() {
 }
 
 #[test]
-fn the_lock_by_the_readers_newest_message_shows_its_encrypted_message() {
+fn the_lock_by_any_message_shows_its_encrypted_message() {
     for touch in [false, true] {
         let talk = sealed_talk();
         talk.rows.borrow_mut().push(sealed(3, 7));
@@ -437,6 +524,81 @@ fn the_lock_by_the_readers_newest_message_shows_its_encrypted_message() {
         cx.simulate_click("chat-message-m3-lock");
         cx.run_until_parked();
         shows_the_encrypted_message(&mut cx, words::YOU_WROTE.said(), &words_of(3));
+        let talk = sealed_talk();
+        holds(&talk, Some(vec![0xab; 100]));
+        let (mut cx, _, _) = on_a(touch, talk, opens);
+        cx.simulate_click("chat-message-m2-lock");
+        cx.run_until_parked();
+        shows_the_encrypted_message(&mut cx, &words::wrote("ada"), &words_of(2));
+    }
+}
+
+/// Account 7's talk with the agent 8, whose message each is one part encrypted as `bytes`.
+fn holds_for_an_agent(cx: &TestAppContext, talk: &Talk, bytes: &[u8]) {
+    let of_a_part = |seq: u64| {
+        let text = sealed_words::Text::new(&format!("8/m{seq}"), [0; 32], b"words");
+        let part = sealed_words::Part::blank(sealed_words::Holds::Words, &text, true);
+        let kept = |bytes: &[u8]| encryption_role::Sealed {
+            version: 1,
+            bytes: bytes.to_vec(),
+        };
+        let part = sealed_words::Part {
+            sealed: Some(kept(bytes)),
+            notice: Some(Some(kept(b"the notice"))),
+            ..part.expect("a salted text is a part")
+        };
+        conversations::EncryptedWord {
+            seq,
+            message_id: format!("m{seq}"),
+            author: conversations::Principal::Account(7),
+            words: conversations::Kept::Sealed(part.token()),
+        }
+    };
+    *talk.agent_words.borrow_mut() = [1, 2].map(of_a_part).to_vec();
+    cx.host()
+        .handle::<Ask<encryption_role::Contract>>(|asked| match asked {
+            encryption_role::Query::Openers { thing, .. } if thing == at().resource => {
+                let opener = encryption_role::Opener {
+                    account: 7,
+                    state: encryption_role::CopyState::Opens,
+                };
+                Ok(encryption_role::Reply::Openers(Some(
+                    encryption_role::PageRows {
+                        items: vec![opener],
+                        next: None,
+                    },
+                )))
+            }
+            asked => panic!("{asked:?}"),
+        });
+    cx.host()
+        .handle::<Ask<mls_role::Contract>>(|asked| match asked {
+            mls_role::Query::Keys { accounts } if accounts == [7] => {
+                let key = mls_role::AccountKey {
+                    version: 1,
+                    scheme: "x".to_owned(),
+                    public: vec![7; 32],
+                };
+                Ok(mls_role::Reply::Keys(vec![Some(key)]))
+            }
+            asked => panic!("{asked:?}"),
+        });
+}
+
+#[test]
+fn the_card_of_a_message_with_an_agent_shows_its_bytes_and_the_persons_key_alone() {
+    for (touch, of) in [(false, 1), (false, 2), (true, 1), (true, 2)] {
+        let talk = sealed_talk();
+        talk.sealed_since.set(Some(0));
+        let (mut cx, _, talk) = on_a(touch, talk, opens);
+        holds_for_an_agent(&cx, &talk, &[0xab; 100]);
+        cx.simulate_click(&format!("chat-message-m{of}-lock"));
+        cx.run_until_parked();
+        let texts = cx.texts();
+        assert!(cx.has_text("100 bytes"), "{texts:?}");
+        assert!(cx.has_text(HASH_OF_THE_BYTES), "{texts:?}");
+        assert!(cx.has_text("0707 0707 0707 … 0707"), "{texts:?}");
+        assert!(cx.find("chat-proof-key-1").is_none(), "{texts:?}");
     }
 }
 

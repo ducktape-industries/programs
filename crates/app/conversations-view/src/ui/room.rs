@@ -237,7 +237,7 @@ fn compose(
     ladder: &Ladder,
 ) -> AnyElement {
     let target = Target::to(room, None);
-    if let Some(gate) = chat.write_gate() {
+    if let Some(gate) = chat.write_gate_to(&target) {
         let notice = write_gate(&gate, Pane::Timeline, cx, theme, ladder);
         let notice = over_what_is_written(chat, &target, notice, cx, theme, ladder);
         let notice = chat.with_close(notice, cx, ladder);
@@ -315,7 +315,7 @@ pub fn write_gate(
         .my(design::space::SM)
         .p(design::space::MD)
         .bg(match gate {
-            Gate::Closed | Gate::Sealed => theme.surface,
+            Gate::Closed | Gate::Sealed | Gate::NoThreads => theme.surface,
             Gate::Nobody(_) | Gate::Opening => theme.warning_soft,
         })
         .text_color(theme.muted)
@@ -341,8 +341,9 @@ pub(super) fn over_what_is_written(
     ladder: &Ladder,
 ) -> AnyElement {
     let key = target.key();
-    let is_closed = chat.write_gate() == Some(Gate::Closed);
-    let draft = chat.drafts.get(&key).filter(|_| is_closed);
+    let gate = chat.write_gate_to(target);
+    let takes_no_more = matches!(gate, Some(Gate::Closed | Gate::NoThreads));
+    let draft = chat.drafts.get(&key).filter(|_| takes_no_more);
     let written = draft.map(|draft| draft.field.text());
     let Some(written) = written.filter(|written| !written.trim().is_empty()) else {
         return notice;

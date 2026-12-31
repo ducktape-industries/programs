@@ -2,8 +2,12 @@
 //! and on what, and what each does and did (`agents`), told from its own rows with the program of each
 //! place named as it is called now; to hear of what happened at an address it subscribed to; to word
 //! the notices it reports; to say whether it has had enough of a reply; and to say whose conversations
-//! a row of its own that has an owner stands for. Nothing of its own is talked about there.
-use ::program::{Error, ExecCtx, QueryCtx};
+//! a row of its own that has an owner stands for. Nothing of its own is talked about there. What it is
+//! sent by a trait is what a person does in their own encrypted conversation with an agent, whom a screen
+//! of another program shows them.
+use std::future::Future;
+
+use ::program::{Awaiting, Ctx, Error, ExecCtx, QueryCtx, wrong_state};
 use abi::open::Open;
 use agents_trait::{
     Agents, AskableAgent, CallPart, Followed, Gist, Now, Stretch, Told, Which, Whom, Work,
@@ -13,13 +17,14 @@ use identity_role::{AccountNumber, known};
 use notifier_trait::{Change, Drawn, Notifier};
 use pending_trait::Delivery;
 use resource_trait::{Access, Address, Described, Label, Resource, Resources, What};
+use sealed_talk_trait::{SealedTalk, SealedTalks};
 use store::{PageRequest, PageRows};
 use subscriber_trait::{Announcement, Subscriber};
 
 use crate::program::Harness;
 use crate::sight::Sight;
 use crate::state::CONVERSATIONS;
-use crate::{GistPart, GistTold, askable, gists, works};
+use crate::{GistPart, GistTold, Op, askable, gists, works};
 
 const AGENT: &str = "agent";
 
@@ -30,8 +35,11 @@ impl Subscriber for Harness {
 }
 
 impl Notifier for Harness {
-    fn words(_: &QueryCtx, change: &Change) -> Result<Option<Drawn>, Error> {
-        crate::told_managers::words(change)
+    fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Drawn>, Error> {
+        match crate::talks::words(ctx, change)? {
+            Some(words) => Ok(Some(words)),
+            None => crate::told_managers::words(change),
+        }
     }
 }
 
@@ -66,6 +74,36 @@ impl Resources for Harness {
                 path: vec![id],
             }),
         }))
+    }
+}
+
+impl SealedTalks for Harness {
+    fn ask_again(
+        ctx: &Ctx,
+        resource: Resource,
+    ) -> impl Future<Output = Result<(), Error>> + 'static {
+        let ctx = ctx.clone();
+        async move {
+            let thread = crate::talks::of_its_person(&ctx, resource)?.ok_or_else(|| {
+                wrong_state("its agent heard nothing in that conversation yet that it could answer")
+            })?;
+            <Harness as Awaiting>::execute(ctx, Op::Retry { thread }).await
+        }
+    }
+
+    fn clear_notes(
+        ctx: &Ctx,
+        resource: Resource,
+    ) -> impl Future<Output = Result<(), Error>> + 'static {
+        <Harness as Awaiting>::execute(ctx.clone(), Op::ClearNotes { resource })
+    }
+
+    fn sealed_talk(
+        ctx: &QueryCtx,
+        agent: AccountNumber,
+        resource: Option<Resource>,
+    ) -> Result<Option<SealedTalk>, Error> {
+        crate::talks::read(ctx, &Sight::of(ctx), agent, resource)
     }
 }
 

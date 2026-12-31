@@ -165,6 +165,28 @@ pub(crate) fn report() -> Op {
     Op::Report { attempt, report }
 }
 
+pub(crate) fn own_told() -> Op {
+    let attempt = Attempt {
+        call: 1,
+        turn: 1,
+        account: example_registration(),
+    };
+    Op::OwnTold {
+        attempt,
+        key: vec![0xab; 32],
+        upto: None,
+    }
+}
+
+pub(crate) fn own_forgotten() -> Op {
+    Op::OwnForgotten {
+        agent: 21,
+        talk: "7".into(),
+        since: 6_349_000,
+        files: 1,
+    }
+}
+
 pub(crate) fn measured() -> Op {
     Op::Measured(vec![Measurement {
         account: example_registration(),

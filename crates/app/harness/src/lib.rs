@@ -54,6 +54,7 @@ mod leaving;
 mod let_go;
 mod light;
 mod listening;
+mod manual;
 mod messages;
 mod meter;
 mod model_change;
@@ -109,6 +110,7 @@ mod stood;
 mod stream_ends;
 mod streams;
 mod summaries;
+mod talks;
 mod tallies;
 #[cfg(test)]
 mod tests;
@@ -191,6 +193,22 @@ pub fn reads_as() -> Vec<u8> {
     reads
 }
 
+/// The start of the query a look-up of an encrypted conversation is asked with, which its input and its
+/// step end.
+pub fn looks_as(thread: u64, call: &str) -> Vec<u8> {
+    let ends = (String::new(), sealed_asks_trait::LookupStep::Begins);
+    let tail = abi::encode(&ends).len();
+    let (input, step) = ends;
+    let mut looks = abi::encode(&Query::LookUp {
+        thread,
+        call: call.to_owned(),
+        input,
+        step,
+    });
+    looks.truncate(looks.len() - tail);
+    looks
+}
+
 // the prefix each event of a watched tool call's stream comes back under: `Op::Heard`
 pub fn heard_as(watch: u64) -> Vec<u8> {
     let mut deliver = vec![15];
@@ -265,6 +283,13 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::NoteToSelf { text } => (
             "Answer a note back to its sender".to_owned(),
             vec![field("text", Value::text(text))],
+        ),
+        Op::ClearNotes { resource } => (
+            format!(
+                "Clear the agent's notes of the encrypted conversation {}",
+                resource.key()
+            ),
+            Vec::new(),
         ),
         Op::Unbook { entry } => (
             format!("Cancel booked run {entry}"),

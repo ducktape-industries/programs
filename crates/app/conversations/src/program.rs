@@ -51,7 +51,7 @@ impl Program for Conversations {
     // A sign-in offered beside a waiting reply opens the provider's form in Agents.
     const LANDS_AFTER: &'static [&'static str] = &["ducktape-industries/harness"];
     const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
-        Conversations: ahead_trait, messaging_trait, deeds_trait, notifier_trait, resource_trait
+        Conversations: ahead_trait, messaging_trait, deeds_trait, notifier_trait, resource_trait, sealed_answers_trait
     ));
     type Op = Op;
     type Query = Query;
@@ -82,6 +82,7 @@ impl Program for Conversations {
         "PostMls",
         "PostAccountMls",
         "PostMlsFiles",
+        "PostSealed",
         "Notify",
         "Edit",
         "EditOver",
@@ -117,7 +118,7 @@ impl Program for Conversations {
             ));
         }
         crate::names::op_in(ctx, &mut op)?;
-        crate::sealed::admitted(ctx, &op)?;
+        crate::sealed::admitted(ctx, &sender, &op)?;
         crate::in_person::said(ctx, &op)?;
         match op {
             Op::Post {
@@ -397,6 +398,21 @@ impl Program for Conversations {
             Op::KeepFile { kept_as, chunks } => crate::sealed_files::keep(ctx, &kept_as, &chunks),
             Op::DropFile { kept_as, chunks } => {
                 crate::sealed_files::drop_kept(ctx, &kept_as, &chunks)
+            }
+            Op::PostSealed {
+                at,
+                message_id,
+                words,
+                files,
+                in_timeline,
+            } => {
+                let post = crate::agent_words::Post {
+                    message_id,
+                    words,
+                    files,
+                    in_timeline,
+                };
+                crate::agent_words::post(ctx, &sender, place(&at)?, post)
             }
             Op::Rejoin { resource } => crate::sealed::rejoin(ctx, &key(&resource)?),
             Op::PrepareLive { resource } => crate::live::prepare(ctx, &key(&resource)?),
@@ -844,10 +860,11 @@ pub(crate) fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Re
             }
             (Reply::Sealing(crate::sealed::sealing(ctx, &keys)?), vec![])
         }
-        Query::SealedOnly { resource } => (
-            Reply::SealedOnly(crate::opened::sealed_only(ctx, &resource)?),
-            vec![],
-        ),
+        Query::SealedOnly { resource } => {
+            let with_an_agent = crate::agent_words::is_encrypted(ctx, &key(&resource)?);
+            let sealed_only = with_an_agent || crate::opened::sealed_only(ctx, &resource)?;
+            (Reply::SealedOnly(sealed_only), vec![])
+        }
         Query::Label { resource } => {
             let label = crate::opened::label(ctx, &resource)?;
             let label = crate::opened::shown(ctx, reader, &resource, label)?;
@@ -1329,6 +1346,19 @@ pub(crate) fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Re
                 }
             };
             (Reply::MlsSealed(rows), vec![])
+        }
+        Query::EncryptedWords {
+            resource,
+            after,
+            limit,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            let said = crate::agent_words::since(ctx, &root_key, after, limit)?;
+            (
+                Reply::EncryptedWords(said.map(abi::open::Open::from)),
+                vec![],
+            )
         }
         Query::Reports { page } => (
             Reply::Reports(crate::reports::reports(ctx, reader, &page)?),

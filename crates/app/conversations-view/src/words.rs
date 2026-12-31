@@ -24,6 +24,7 @@ pub(crate) const QUOTED_IS_GONE: Words = crate::sentences::quoted_message_unavai
 pub(crate) const UNNAMED_PLACE: Words = crate::sentences::comments;
 pub(crate) const UNNAMED_ROOM: Words = crate::sentences::room;
 pub(crate) const EDITED: Words = crate::sentences::edited;
+pub(crate) const EVERYONE_CAN_READ_THIS: Words = crate::sentences::everyone_can_read_this;
 pub(crate) const NEW_MESSAGES: Words = crate::sentences::new_messages;
 pub(crate) const LATEST: Words = crate::sentences::latest;
 pub(crate) const SHOWS_ITS_ACTIONS: Words = crate::sentences::enter_shows_messages_actions;
@@ -197,6 +198,9 @@ pub(crate) fn is_outcome(line: &str) -> bool {
 }
 
 pub(crate) const TODAY: Words = crate::sentences::today;
+pub(crate) const SEALED_FROM_HERE: Words = crate::sentences::sealed_from_here_on;
+pub(crate) const SEALED_FROM_HERE_CAPTION: Words =
+    crate::sentences::what_stands_above_stays_readable;
 pub(crate) const STARTED_AGAIN: Words = crate::sentences::started_again;
 pub(crate) const STARTED_AGAIN_CAPTION: Words = crate::sentences::closed_messages_above_open_once;
 pub(crate) const YESTERDAY: Words = crate::sentences::yesterday;
@@ -295,6 +299,7 @@ pub(crate) fn gate(gate: &Gate) -> String {
     let said = match gate {
         Gate::Closed => say!(this_conversation_takes_no_new),
         Gate::Sealed => SEALED_UNHEARD.said(),
+        Gate::NoThreads => say!(sealed_conversation_with_agent_has),
         Gate::Nobody(Nobody::NoAccount) => {
             say!(to_send_messages_create_or)
         }
@@ -691,6 +696,7 @@ pub(crate) const SEAL_CHANGED: Words = crate::sentences::attach_files_again_as_s
 pub(crate) const HANDED_UNSENT: Words = crate::sentences::this_message_wasnt_sent_what;
 
 pub(crate) const SEALED_UNHEARD: Words = crate::sentences::this_conversation_is_sealed_and;
+pub(crate) const NOT_SEALED_NOW: Words = crate::sentences::this_conversation_isnt_sealed_now;
 pub(crate) const SEAL_UNREAD: Words = crate::sentences::couldnt_check_whether_this_conversation;
 pub(crate) const SEALED_NO_EDIT: Words = crate::sentences::sealed_messages_cant_be_edited;
 

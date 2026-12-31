@@ -1,0 +1,21 @@
+[package]
+name = "sealed-asks-trait"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+# the request whose words stand encrypted, as one in the clear is asked
+harness-provider-trait = { path = "../harness-provider" }
+pending-trait = { path = "../pending" }
+program = { path = "../../sdk/program" }
+# what the words of a request were said in
+resource-trait = { path = "../resource" }
+
+[build-dependencies]
+records = { path = "../../sdk/records" }
+
+[dev-dependencies]
+pack = { path = "../../sdk/pack" }

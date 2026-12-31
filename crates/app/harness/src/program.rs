@@ -70,7 +70,8 @@ impl Program for Harness {
         figures_trait,
         asker_trait,
         resource_trait,
-        dated_trait
+        dated_trait,
+        sealed_talk_trait
     ));
     const ASKS: ::program::implements::Traits = ::program::asks!(files: 2, messaging: 2, rooms: 2);
 
@@ -146,6 +147,14 @@ impl Harness {
                 program,
                 part,
             } => crate::reading::searched(ctx, thread, &call, &program, part),
+            Query::LookUp {
+                thread,
+                call,
+                input,
+                step,
+            } => Ok(abi::encode(&crate::talks::found(
+                ctx, thread, &call, &input, step,
+            )?)),
             query => Ok(abi::encode(&Self::reply_to(ctx, sight, query)?)),
         }
     }
@@ -574,9 +583,10 @@ impl Harness {
             | Query::Replied { .. }
             | Query::Look { .. }
             | Query::CommandReads { .. }
-            | Query::Searched { .. } => Err(Error::new(
+            | Query::Searched { .. }
+            | Query::LookUp { .. } => Err(Error::new(
                 ::program::code::UNSUPPORTED,
-                "harness answers Tool, Replied, Look, CommandReads and Searched with bytes of their own, not with a Reply",
+                "harness answers Tool, Replied, Look, CommandReads, Searched and LookUp with bytes of their own, not with a Reply",
             )),
         }
     }
@@ -662,6 +672,7 @@ impl Awaiting for Harness {
                 thread,
             } => book(&ctx, Due::For(time), target, payload, thread).await,
             Op::NoteToSelf { text } => crate::bookings::noted(&ctx, &text),
+            Op::ClearNotes { resource } => crate::talks::clear_notes(&ctx, resource),
             Op::Unbook { entry } => unbook(&ctx, entry).await,
             Op::RunBooked => run_booked(&ctx).await,
             Op::Resume { thread } => resume::resume(ctx, thread).await,

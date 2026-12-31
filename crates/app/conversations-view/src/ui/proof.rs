@@ -1,5 +1,7 @@
-//! The lock by a sealed message, open while it is on its way and closed once the network holds it,
-//! and the card it opens: the message's words over the bytes, hash and keys the network has.
+//! The lock by every sealed message, open while it is on its way and closed once the network holds it,
+//! with words of its own by the reader's newest, and the card it opens: the message's words over the
+//! bytes, hash and keys the network has.
+use conversations_contract::frame::Slot;
 use proof_view::{Card, ENCRYPTED};
 use view::design::Ladder;
 use view::prelude::*;
@@ -11,22 +13,44 @@ use crate::{Conversation, Menu, Mode, words};
 
 const WIDTH: Rems = design::rem(396.);
 
+const RESTS: f32 = 0.5;
+
 pub(crate) struct Lock {
     pub(crate) said: Words,
     is_closed: bool,
+    is_news: bool,
     pub(crate) opens: bool,
 }
 
+/// The lock drawn by a message: beside its time, or in the margin of one that goes on under the name
+/// above, which has room for one mark and gives it to an embedder's own.
 pub(crate) fn lock(chat: &Conversation, message: &ChatMessage) -> Option<Lock> {
+    let has_room = message.show_author || chat.accessory_in(&message.id, Slot::Gutter).is_none();
+    has_room.then(|| told(chat, message)).flatten()
+}
+
+pub(crate) fn told(chat: &Conversation, message: &ChatMessage) -> Option<Lock> {
+    if !message.sealed || message.deleted {
+        return None;
+    }
     let sent = Lock {
         said: words::SENT_ENCRYPTED,
         is_closed: true,
+        is_news: true,
         opens: message.just_sealed,
     };
     if message.just_sealed {
         return Some(sent);
     }
-    let post = pending_delivery(chat, message).filter(|_| message.sealed)?;
+    if !message.pending {
+        return Some(Lock {
+            said: ENCRYPTED,
+            is_news: false,
+            opens: true,
+            ..sent
+        });
+    }
+    let post = pending_delivery(chat, message)?;
     if post.counts_as_sent() {
         return Some(sent);
     }
@@ -36,7 +60,7 @@ pub(crate) fn lock(chat: &Conversation, message: &ChatMessage) -> Option<Lock> {
     crate::ui::message::on_its_way(&post).map(|said| Lock {
         said,
         is_closed: false,
-        opens: false,
+        ..sent
     })
 }
 
@@ -51,12 +75,20 @@ pub(crate) fn mark(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let side = ladder.secondary.size;
-    let glyph = design::closing_lock(lock.is_closed, side, theme);
+    let tone = match lock.is_news {
+        true => 1.,
+        false => RESTS,
+    };
+    let glyph = div()
+        .id("tone")
+        .opacity(tone)
+        .motion(design::eases(design::LATCH))
+        .child(design::closing_lock(lock.is_closed, side, theme));
     let (seen, said) = match lock.is_closed {
         true => (1., Some(lock.said)),
         false => (0., None),
     };
-    let says = message.show_author.then(|| {
+    let says = (message.show_author & lock.is_news).then(|| {
         div()
             .id("says")
             .text_type(ladder.secondary)

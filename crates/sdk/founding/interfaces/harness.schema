@@ -4551,6 +4551,11 @@
               25,
               "HandedOn",
               "HarnessNotice__HandedOn"
+            ],
+            [
+              26,
+              "Notes",
+              "HarnessNotice__Notes"
             ]
           ]
         }
@@ -4738,6 +4743,21 @@
               [
                 "seq",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__Notes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "Option<String>"
               ]
             ]
           }
@@ -6599,6 +6619,70 @@
       }
     ],
     [
+      "LookupStep",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Begins",
+              "LookupStep__Begins"
+            ],
+            [
+              1,
+              "Reads",
+              "LookupStep__Reads"
+            ],
+            [
+              2,
+              "GoesOn",
+              "LookupStep__GoesOn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "LookupStep__Begins",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "LookupStep__GoesOn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "so_far",
+                "Vec<u8>"
+              ],
+              [
+                "read",
+                "Vec<Result<Vec<u8>, Error>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LookupStep__Reads",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Malformed",
       {
         "enum": {
@@ -7488,6 +7572,25 @@
       }
     ],
     [
+      "Offered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tools",
+                "Vec<String>"
+              ],
+              [
+                "open",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -7782,6 +7885,11 @@
               116,
               "FollowSize",
               "Op__FollowSize"
+            ],
+            [
+              117,
+              "ClearNotes",
+              "Op__ClearNotes"
             ],
             [
               255,
@@ -8082,6 +8190,21 @@
               [
                 "agent",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ClearNotes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
               ]
             ]
           }
@@ -14499,6 +14622,11 @@
               145,
               "Holds",
               "Query__Holds"
+            ],
+            [
+              146,
+              "LookUp",
+              "Query__LookUp"
             ]
           ]
         }
@@ -15408,6 +15536,33 @@
               [
                 "wire",
                 "Wire"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LookUp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ],
+              [
+                "input",
+                "String"
+              ],
+              [
+                "step",
+                "LookupStep"
               ]
             ]
           }
@@ -18998,6 +19153,26 @@
       }
     ],
     [
+      "Result<Vec<u8>, Error>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Vec<u8>"
+            ],
+            [
+              0,
+              "Err",
+              "Error"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Result<Vec<u8>, Refusal>",
       {
         "enum": {
@@ -21472,6 +21647,14 @@
                 "()"
               ],
               [
+                "talk/",
+                "TalkRow"
+              ],
+              [
+                "talk-tools/",
+                "Offered"
+              ],
+              [
                 "unbooked-report/",
                 "()"
               ],
@@ -22279,6 +22462,41 @@
               [
                 "heard_at",
                 "Vec<Place>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "TalkRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "person",
+                "u64"
+              ],
+              [
+                "notes",
+                "Option<String>"
+              ],
+              [
+                "untold",
+                "bool"
+              ],
+              [
+                "is_here",
+                "bool"
+              ],
+              [
+                "has_news",
+                "bool"
+              ],
+              [
+                "silent",
+                "bool"
               ]
             ]
           }
@@ -23633,6 +23851,26 @@
             [
               3617819813334614864,
               "dated/query/Moves",
+              "()"
+            ],
+            [
+              8475378401458171409,
+              "sealed-talk",
+              "()"
+            ],
+            [
+              6176110656910475049,
+              "sealed-talk/op/AskAgain",
+              "()"
+            ],
+            [
+              5111734510138929011,
+              "sealed-talk/op/ClearNotes",
+              "()"
+            ],
+            [
+              7498426500540932630,
+              "sealed-talk/query/SealedTalk",
               "()"
             ]
           ]
@@ -25949,6 +26187,19 @@
       {
         "sequence": {
           "elements": "RefusedCall",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Result<Vec<u8>, Error>>",
+      {
+        "sequence": {
+          "elements": "Result<Vec<u8>, Error>",
           "length_range": {
             "end": 4294967295,
             "start": 0

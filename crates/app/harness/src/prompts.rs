@@ -176,7 +176,7 @@ async fn repass(
         };
         let answerable = crate::turns::answerable(ctx, &provider, Some(agent.number));
         let answer = match answerable.and_then(|()| model_program::of(ctx, &provider)) {
-            Ok(program) => model_program::asked(ctx, agent.number, program, request).await,
+            Ok(program) => model_program::asked(ctx, agent.number, program, request, None).await,
             Err(error) => Err(error),
         };
         ctx.blob_release_lines(line.to_vec());

@@ -12,6 +12,7 @@ mod rooms;
 mod secrets;
 mod shelf;
 mod shown;
+mod talks;
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -40,6 +41,11 @@ const NETWORK: &str = "net";
 const CHAT_BEFORE: &str = "chat";
 const RENAMES: &str = "renames";
 const NOW: u64 = 1_800_000_000_000;
+const NEWEST: Asked = Asked {
+    limit: 20,
+    before: None,
+    thread: None,
+};
 const HELD: &str = "no other command runs, so a process started here holds a copy of the lock";
 
 const LAPTOP: &[u8] = &[0xa1; 32];
@@ -94,6 +100,7 @@ fn sends(program: &str, op: &[u8]) -> Option<Sends> {
             Ok(conversations::Op::PostMls { .. }) => Some(Sends::Words),
             Ok(conversations::Op::PostAccountMls { .. }) => Some(Sends::Words),
             Ok(conversations::Op::PostMlsFiles { .. }) => Some(Sends::Words),
+            Ok(conversations::Op::PostSealed { .. }) => Some(Sends::Words),
             _ => None,
         };
     }
@@ -144,6 +151,9 @@ impl Net for Near {
     }
 
     async fn ask(&self, program: &str, query: Vec<u8>) -> Result<Vec<u8>, Error> {
+        if program == talks::RUNS_AGENTS {
+            return talks::asked(&query);
+        }
         if !self.is_updated & came_with_a_role(program, &query) {
             let why = format!("an older {program} doesn't read {query:?}");
             return Err(program::invalid(why));
@@ -160,6 +170,9 @@ impl Net for Near {
     }
 
     async fn send_as(&self, signer: &dyn Signer, program: &str, op: Vec<u8>) -> Landed {
+        if program == talks::RUNS_AGENTS {
+            return talks::sent(&op);
+        }
         let sent = sends(program, &op);
         let loses_op = sent.is_some_and(|sent| self.loses == Loses::TheOp(sent));
         let loses_answer = sent.is_some_and(|sent| self.loses == Loses::TheAnswerTo(sent));
@@ -275,13 +288,8 @@ impl Computer {
     }
 
     fn lines(&self, conversation: &str) -> Result<Vec<Line>, Stop> {
-        let asked = Asked {
-            limit: 20,
-            before: None,
-            thread: None,
-        };
         let person = self.person()?;
-        block_on(person.read(conversation, &asked))
+        Ok(block_on(person.read(conversation, &NEWEST))?.lines)
     }
 
     fn post(&self, conversation: &str, words: &str) -> Result<(), Stop> {
@@ -456,6 +464,7 @@ fn network_founded(how: Founded) -> Rc<MockChain> {
             (mls::ROLE, mls::PROGRAM),
             (encryption::ROLE, how.encryption()),
             (email_trait::NAME, email::PROGRAM),
+            (agents_trait::NAME, talks::RUNS_AGENTS),
         ] {
             roles = MockHost::roles_and(roles, role, program);
         }

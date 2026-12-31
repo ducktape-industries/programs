@@ -26,6 +26,7 @@ mod public_activity;
 mod reading;
 mod replies;
 pub mod rooms;
+pub mod sealed_talk;
 mod sessions;
 mod state;
 mod under_way;
@@ -427,6 +428,10 @@ pub mod op {
         LeaveUnsaid { owed: u64 },
         #[tool_op(ends = at_once, description = "Leave a conversation's model to the kind of its work again, after ChangeModel chose one for it: before its next answer harness asks what kind of work is left in the task it was opened for, and moves it to what its agent's settings name for that size (sizes), or to their own model for a size they name nothing for. Where nobody said a size it keeps the model it has until somebody does. One that nobody chose a model for goes by the size already, and nothing changes. Who may is as for ChangeModel.", example = examples::follow_size)]
         FollowSize { thread: u64 },
+        #[tool_op(ends = at_once, description = "Clear what an agent noted in the encrypted direct conversation of one person and it. The person alone. The agent hears at its next turn there that the notes are gone, and what it still writes in a turn under way is not kept.", example = examples::clear_notes)]
+        ClearNotes {
+            resource: ::resource_trait::Resource,
+        },
     }
 
     impl Op {
@@ -2184,6 +2189,14 @@ pub enum Query {
     #[ask(Reply::Holds(PageRows<Open<Holding>>))]
     #[tool_query(description = "What a conversation holds now, a page at a time: first each answer it owes (owes: whose words, in which place and which message), then what it started that has not ended (runs: a command, in its tool's words; awaits: work another program goes on with after its answer, by the program and the work's own link), each agent whose turn it waits to hear of (handed), each run it booked (booked: the block, the time where it was booked for one, and the words it left itself), and the block its model is asked again at after an ask of it failed (asks_again). An empty first page says it owes nothing and waits for nothing, so read it to see what an agent sits on, or what an answer of its own is still out for. Whether anything will wake it at all is Wakes. A since is ms, when the call that started it was made. Of a private conversation's work, a command and a booked note are told only to who may read that conversation.", example = examples::holds)]
     Holds { thread: u64, page: PageRequest },
+    #[ask(bytes)]
+    #[tool_query(description = "What an agent looks up in an encrypted direct conversation, for the computer that answers it: thread and call name the tool call, input is what the agent wrote into it, as an app of its person's told that computer, and step is how far it has come: a look-up that takes more than one read, like network_search, answers with the reads it needs, which that computer asks each by itself and goes on from with their answers. harness hands the program that takes the turns the start of this query with the look-up (harness-provider's LookUpOwn), and answers it with the bytes of that trait's LookupSaid, not with a Reply. The call's tool is read as the agent, and one that does more than read is refused. Only the computer the look-up is asked of may ask, by its own key, and only until the call ends; that key signs for every program placed on the computer, so each of them may.", example = examples::look_up)]
+    LookUp {
+        thread: u64,
+        call: String,
+        input: String,
+        step: sealed_asks_trait::LookupStep,
+    },
 }
 
 /// What one read of a search asks one program: every text by links_found, the one at this place
@@ -2480,6 +2493,7 @@ fn op_variants_only_append() {
             "Broke",
             "LeaveUnsaid",
             "FollowSize",
+            "ClearNotes",
         ]
     );
 }
@@ -2635,6 +2649,7 @@ fn query_variants_only_append() {
             "Serving",
             "ToolTotals",
             "Holds",
+            "LookUp",
         ]
     );
 }

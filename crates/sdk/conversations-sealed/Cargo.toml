@@ -7,7 +7,7 @@ publish = false
 
 [features]
 # a view as the client: its ops sent and seen to land
-view = ["dep:view", "devices-sealed/view", "mls-view/view"]
+view = ["dep:encryption-role", "dep:mls-role", "dep:sealed-words", "dep:view", "devices-sealed/view", "mls-view/view"]
 
 # A client's side of conversations' sealed conversations over devices-sealed: each place's group, the
 # account's one seat in it and the archive its devices keep of each epoch they enter, for any client
@@ -16,13 +16,18 @@ view = ["dep:view", "devices-sealed/view", "mls-view/view"]
 borsh.workspace = true
 conversations-contract = { path = "../../app/conversations/contract" }
 devices-sealed = { path = "../devices-sealed" }
+# who opens a conversation of one person and one agent, and each one's key
+encryption-role = { path = "../../roles/encryption", optional = true }
 error = { path = "../error" }
 futures.workspace = true
 identity-contract = { path = "../../system/identity/contract" }
 mls-check = { path = "../../lib/mls-check" }
 mls-keys = { path = "../mls-keys" }
 mls-member = { path = "../../lib/mls-member" }
+mls-role = { path = "../../roles/mls", optional = true }
 mls-view = { path = "../mls-view" }
+# the parts a message of such a conversation is encrypted in
+sealed-words = { path = "../../lib/sealed-words", optional = true }
 view = { path = "../view", optional = true }
 
 [dev-dependencies]

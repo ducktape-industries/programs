@@ -1151,6 +1151,52 @@
       }
     ],
     [
+      "EncryptedWord",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "words",
+                "Kept"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "EncryptedWords",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "said",
+                "Vec<EncryptedWord>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Followed",
       {
         "struct": {
@@ -1585,6 +1631,31 @@
       }
     ],
     [
+      "Kept",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sealed",
+              "Kept__Sealed"
+            ],
+            [
+              1,
+              "Clear",
+              "Kept__Clear"
+            ],
+            [
+              2,
+              "Deleted",
+              "Kept__Deleted"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "KeptDraft",
       {
         "struct": {
@@ -1598,6 +1669,38 @@
                 "sealed",
                 "Vec<u8>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kept__Clear",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kept__Deleted",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kept__Sealed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
             ]
           }
         }
@@ -3480,6 +3583,11 @@
               "Op__DropFile"
             ],
             [
+              78,
+              "PostSealed",
+              "Op__PostSealed"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -4086,6 +4194,37 @@
               [
                 "files",
                 "Vec<PostedFile>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__PostSealed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "words",
+                "String"
+              ],
+              [
+                "files",
+                "Vec<PostedFile>"
+              ],
+              [
+                "in_timeline",
+                "bool"
               ]
             ]
           }
@@ -4730,6 +4869,19 @@
     ],
     [
       "Open<AttachedIn>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<EncryptedWords>",
       {
         "sequence": {
           "elements": "u8",
@@ -5472,6 +5624,26 @@
               1,
               "Some",
               "Open<Across>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<EncryptedWords>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<EncryptedWords>"
             ]
           ]
         }
@@ -7280,6 +7452,11 @@
               119,
               "Tool",
               "Query__Tool"
+            ],
+            [
+              120,
+              "EncryptedWords",
+              "Query__EncryptedWords"
             ]
           ]
         }
@@ -7815,6 +7992,29 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__EncryptedWords",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "after",
+                "u64"
+              ],
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -10056,6 +10256,11 @@
               99,
               "Tool",
               "Reply__Tool"
+            ],
+            [
+              100,
+              "EncryptedWords",
+              "Reply__EncryptedWords"
             ]
           ]
         }
@@ -10267,6 +10472,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Emoji>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__EncryptedWords",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<EncryptedWords>>"
             ]
           }
         }
@@ -12317,6 +12534,14 @@
                 "Vec<u8>"
               ],
               [
+                "agent-words/",
+                "String"
+              ],
+              [
+                "agent-talk/",
+                "u64"
+              ],
+              [
                 "archive/",
                 "(u64, u64, Vec<u8>)"
               ],
@@ -12853,6 +13078,21 @@
               6404891380773655261,
               "resource/query/KeepsTo",
               "()"
+            ],
+            [
+              5828190020747720319,
+              "sealed-answers",
+              "()"
+            ],
+            [
+              8131060451596306295,
+              "sealed-answers/op/AnswerSealed",
+              "()"
+            ],
+            [
+              6822143341678851291,
+              "sealed-answers/query/AgentWords",
+              "()"
             ]
           ]
         }
@@ -13257,6 +13497,19 @@
       {
         "sequence": {
           "elements": "Emoji",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<EncryptedWord>",
+      {
+        "sequence": {
+          "elements": "EncryptedWord",
           "length_range": {
             "end": 4294967295,
             "start": 0

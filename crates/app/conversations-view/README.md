@@ -38,7 +38,10 @@ read later goes on by it (`Draft::goes_on_by`). The first post that waits opens 
 (`mark_message_groups`), so those words have the line a time stands on. In a sealed place a
 lock stands there instead (`ui/proof.rs`): open while the post is under way, dropping shut
 (`design::closing_lock`) with "Sent · Encrypted" once the network has it, until a newer message
-follows. Its words stay grey
+follows. The lock itself stays, grey: every message that the network holds sealed has one, whoever wrote it,
+and a press on it opens what the network has of it. So in a sealed place one without a lock is readable by
+everyone. In the face column or the margin, which has room for one mark, an embedder's own stands before it.
+The words of a post on its way stay grey
 (`design::unconfirmed`) until the network has them. A sealed post is listed only once a block
 carries it, so the view asks for one an embedder is posting by its id (`settle_deliveries`): while
 the network answers it, the post counts as sent (`Waiting::counts_as_sent`), and its row takes the
@@ -301,6 +304,12 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   width, below), on a phone or on a desktop.
 - `Given { floats_on: Some(Ground { .. }), .. }`: the frame stands over a screen that is not the
   conversation's (Words over another screen, below).
+- `NEXT_POST` (`conversations_sealed::frame`): an embedder that takes the posts (`Given::posts`) is asked how the
+  next one leaves, as the place opens and again each time it moves `Given::seal` or begins anew. `ToAnAgent`: it is
+  encrypted for its reader and that agent, though the place may stand open still, so what is attached goes up
+  encrypted too and no message offers a thread. `Unread`: nothing leaves an open place until the embedder knows,
+  as nothing does before its first answer. One that answers nothing seals nothing of its own (`AsItStands`). So an
+  embedder moves `Given::seal` whenever its answer is another.
 - `Given { story: true, .. }`: the embedder's conversation is an agent's own work told to one reader
   (a quickchat), so its part is drawn as a story (`story.rs`). An agent at work stands at the
   timeline's end as the message it is about to write: its face with a ring round it, since when it
@@ -473,12 +482,16 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   pane drew last (its first ones, or a jump's) are drawn once each has its answer; a row answered
   none says it does not open on this device, in the view's own words, and is asked again when
   `seal` moves. The answers are kept for each place while the reader stays the same. The
-  view holds no key of the conversation, only each opened message's files' own. "Encryption details" in a sealed message's menu, and the lock by a post just
-  sent, open a card of what the network holds of it, read as the card opens (`proof.rs`, by conversations-sealed's
+  view holds no key of the conversation, only each opened message's files' own. "Encryption details" in a sealed message's menu, and the lock
+  by it, open a card of what the network holds of it, read as the card opens (`proof.rs`, by conversations-sealed's
   `held`, drawn by proof-view): the first bytes and length of what was posted, their SHA-256,
-  and by account the public keys of who is in the conversation. With the seal it reads conversations' `Restarts`, and draws "Started again" above the
+  and by account the public keys of who is in the conversation. Of one with an agent those are the parts of `EncryptedWords`
+  one after the other, and the keys of whom `encryption` names as an opener: the person alone. With the seal it reads conversations' `Restarts`, and draws "Started again" above the
   first message past each place the conversation started again, so a reader sees why the older ones
-  above it do not open.
+  above it do not open (`ChatMessage::begins`). In a person's encrypted conversation with an agent it reads
+  `EncryptedWords` instead, whose `since` is the newest message from before it was encrypted: the first past that has
+  "Sealed from here on" above it, since what was said before stays readable by anyone, and what the agent posts
+  there in the clear says under its words that everyone can read it (`ChatMessage::in_the_open`).
 - `POST` (`PostAsk { at, message_id, blocks, in_timeline, files }`, answered `Posted::Taken` or
   `Posted::Refused`): a post the embedder sends, where `posts` is given or the place is sealed;
   the view refuses an edit in a sealed place itself. The embedder may hold one unanswered for as long
@@ -551,8 +564,9 @@ card ends right under it.
   discarded, or a view that closes before its message is held, shows no page.
 - Every reader draws what the network keeps (`WebPages`, stood for the messages on screen), so no
   reader's device visits the page.
-- In a sealed room no page is read and none is asked for. A host that does not list `link.page` (the
-  web, an app older than it) reads none, and still draws what others' devices read.
+- In a sealed room no page is read and none is asked for, but of a message that stands there in the open.
+  A host that does not list `link.page` (the web, an app older than it) reads none, and still draws what
+  others' devices read.
 
 ## Links to messages
 
@@ -949,7 +963,7 @@ as they were:
   since neither has a ground to end at. Between two replies below their message it begins at
   their faces, clear of the line they hang on. It is stronger than a figure's rules, which stop at the words'
   width. The reader's own part by their ground, so over and under them there is space alone, and no line
-  stands where a day, an unread mark, a conversation started again or a thread's count of replies already
+  stands where a day, an unread mark, a seal or a conversation started again, or a thread's count of replies already
   does. What parts a message is worked out with the runs (`mark_message_groups`), and the draw adds
   nothing to it (`full::parting`). There the one over the first drawn is known, or, where it is not read
   yet, taken for a bare one, so the first has its line before the page above lands and stays where it is.
@@ -1061,6 +1075,11 @@ An answer's words are being written for as long as they stand here as no message
 so until the room lists it, also once its reply was heard to the end (`tell_heard`). Words that may give way are
 none of those, and there the mark says what the agent does.
 
+An agent that is written to encrypted is told the words by the person's own apps alone. So while this one can't reach
+the computer that answers, which may be the person's own and off, the mark says that the agent waits for that computer,
+by its name (`Conversation::waiting_for_a_computer`), and not that it thinks. Elsewhere the words stand on chain and are
+answered whether or not this device reaches who answers, so nothing is said of it there.
+
 While no AI account answers what is asked here, the mark says that it waits for one, and a line over the field says
 why and holds the one press that ends it (`standstill.rs`, `ui/standstill.rs`), from working-view's `standstill`.
 It names the reader's own account first, for nobody else can put it back in use; then the limit that ends by itself,
@@ -1132,6 +1151,11 @@ each (`statuses.rs`), so the head of an agent's first answer here has it before 
 
 An answer an agent writes to a public place stands in its place in the list as it is written
 (`forming.rs`): its words come in as it writes them, and the post that lands takes over the same row.
+In a direct conversation encrypted with an agent the feed is encrypted too (`sealed_heard.rs`): the view reads where
+it is said from whoever runs the agent (`sealed_talk_trait::SealedTalk`), hands how it begins to its embedder, which
+has the conversation's key and answers the feed's own (`HEARD_KEY` of `conversations_sealed::frame`), and draws the
+text the reply ends on as words that may give way until its message lands. A stream that breaks, or a computer that
+is away, is asked again at the next block for as long as the feed is named, and bytes heard already say nothing twice.
 A line of them is one text, as it is in the message, and no word is a box that moves by itself: a box is as wide as
 whole pixels and never breaks inside, so a line of boxes would break elsewhere than the message does and jump as it lands.
 The newest words of the last line come from faint to clear (`Newest`, `comes_clear`): the words before them hold the line's
@@ -1143,7 +1167,8 @@ is begun again, by another computer that answers it, takes the row of the first 
 for whoever runs the agents alone to say (the fates of the `agents` trait's `Now`, asked by `forming::tell`), in a question that
 stands from the moment the row is new: a row stands until the room lists its message, and leaves only once it is said
 that it becomes none. That conversations has no such message says neither, since a node answers each program's
-questions apart, so one said to be posted keeps its words until its message is read. Where the host follows no lane, or the chain has more than was heard, the drafts in the `agents` trait's `Now` tell the text after what is held, for the conversations whose mark says
+questions apart, so one said to be posted keeps its words until its message is read, and an encrypted one until it is
+open here, since no pane lists it before (`Conversation::has_listed`). Where the host follows no lane, or the chain has more than was heard, the drafts in the `agents` trait's `Now` tell the text after what is held, for the conversations whose mark says
 they write or whose words stand here, and for no other, so a mark's own question stays free of text. The two are read
 apart, so words may be told before the mark says that their agent writes: they are then by whoever said the words held.
 
@@ -1182,8 +1207,8 @@ the ones at work), and which links a thread's messages write, loaded here or not
 (`ThreadLinks`). How they compose is `working-view`'s `Stood`. Each card holds the space for both lines
 while it waits for its own answers. If its program says it is under way but the question of who works there
 is refused, the card says `Status unavailable` under its title and the foot omits it. Neither a slow answer
-nor a refusal holds up the other links. A link to a message keeps the message under its title. In a sealed conversation the network reads no links, so a thread's
-foot there lists only the work that links its messages. A listing longer than a screen is asked again twice as
+nor a refusal holds up the other links. A link to a message keeps the message under its title. In a sealed conversation the network reads the links of what stands
+in the open alone, so a thread's foot there lists only the work that links its messages. A listing longer than a screen is asked again twice as
 long until it is whole.
 A card whose link comes to stand another way while it is on screen turns its line over and is washed once in
 the new state's tone (`Linked.moves`); another tool its agent takes up changes the words alone.
@@ -1519,7 +1544,8 @@ only when it goes left and no scroller inside, a code block or a line of picture
 
 **Nothing leaves before the seal is known.** Whether a place is sealed is one of three states
 (`src/seals.rs`, `Seal`): unknown, open or sealed, and a place its program keeps to sealed posts counts as sealed
-before its first group (`SealedOnly`), so its first message's file goes up locked too. A post, an edit, a put of a picked file and a
+before its first group (`SealedOnly`), as one does that its embedder says the next post seals (`NEXT_POST`), so
+its first message's file goes up locked too. What stood there before is still read as open (`seal_held`). A post, an edit, a put of a picked file and a
 read that sends part of a message (a quote, a link, a card) go out only where the place is known
 open; unknown is never read as open. The composer stays while it is unknown, and a send waits with
 the row it drew. Where no node's answer came (`host::unheard`), a post whose files are up waits on and the
@@ -1534,6 +1560,10 @@ known open is unknown again once it is left. A file picked before the answer joi
 is known, since a sealed one may take none, and only then goes up, locked as any is. Where a place turns out sealed after a file of a message lay in the open,
 as one that was going out or that an earlier version of this view put there, that file is given back to be attached again (`SEAL_CHANGED`),
 since a put blob is already readable, and a message goes only with files of its own kind.
+A message sent as one that goes sealed (`Waiting::only_sealed`, kept with its draft) goes sealed or not at all, however long it waits: where the
+place takes only open ones by then, as with an agent that answers nothing sealed any more, or the embedder hands it back
+(`Posted::Yours`), it says so (`NOT_SEALED_NOW`) and stays, and only its writer's Send again sends it open. Until then its words lie sealed on this
+device too, in their record and out of the view's snapshot, though the place stands open.
 
 **An unsent draft outlives its pane and the app.** A snapshot lasts no longer than the app runs, so
 every draft with something unsent (`compose::says_nothing` says which) also has a record in the
@@ -1620,7 +1650,8 @@ The composer is drawn only where the reader may write (`Access`). A sealed conve
 conversations holds a sealed group for (`Group`) or seals to its peers (`Sealing`), shows "This
 conversation is sealed, and this view writes no sealed message."; a closed one "This conversation
 takes no new messages. It keeps its history.", with what stands written in the box under it and Copy
-beside it, since nothing more is sent from there. Where this device's key is what stands in the way,
+beside it, since nothing more is sent from there. So does a thread from before a conversation sealed
+what is written to an agent (`Gate::NoThreads`), whose replies stay to be read. Where this device's key is what stands in the way,
 the line opens Account (`Gate::way`); a reader with no account is told in words alone,
 since the host brings Account up only for one who has an account. Where no key opens at all nothing
 stands in the composer's place (`Gate::is_silent`) and a message offers no reaction, where a closed

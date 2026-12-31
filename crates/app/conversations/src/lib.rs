@@ -2,6 +2,7 @@
 //! resource it is about, with its messages, threads, reactions, read state and sealing.
 //! A write is an [`Op`], a read a [`Query`] answered by a [`Reply`], all borsh.
 mod across;
+mod agent_words;
 mod asked;
 mod attached;
 pub mod attributed;

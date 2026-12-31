@@ -147,6 +147,10 @@ impl News {
             HarnessNotice::SaidByAnother { text, .. } => {
                 News::named("message-square", say!(said_by_another_of_its), text.clone())
             }
+            HarnessNotice::Notes { text: Some(notes) } => {
+                News::named("info", say!(notes_changed), notes.clone())
+            }
+            HarnessNotice::Notes { text: None } => News::named("info", say!(notes_cleared), None),
             HarnessNotice::WrittenDown { voices } => {
                 News::named("mic", say!(voice_written_down), voices.join("\n\n"))
             }

@@ -15,6 +15,11 @@ harness-provider-trait = { path = "../../traits/harness-provider" }
 # what agents booked for a time, for whoever shows days
 dated-trait = { path = "../../traits/dated" }
 pending-trait = { path = "../../traits/pending" }
+# an encrypted conversation of a person and an agent: how it is asked of the model, what the person is told of
+# it, and whose words it holds
+sealed-asks-trait = { path = "../../traits/sealed-asks" }
+sealed-talk-trait = { path = "../../traits/sealed-talk" }
+sealed-answers-trait = { path = "../../traits/sealed-answers" }
 asker-trait = { path = "../../traits/asker" }
 runner-trait = { path = "../../traits/runner" }
 crosspond-trait = { path = "../../traits/crosspond" }
@@ -47,6 +52,8 @@ approvals-trait = { path = "../../traits/approvals" }
 # the rooms agents talk in, and what an op an agent sends does there, whoever keeps them
 rooms-trait = { path = "../../traits/rooms" }
 deeds-trait = { path = "../../traits/deeds" }
+# the role whose program has the key of an encrypted conversation made
+encryption-role = { path = "../../roles/encryption" }
 # a voice's words, waited for before a request that shows them
 transcripts-trait = { path = "../../traits/transcripts" }
 # every post, as whoever keeps the conversations announces it at its own address
@@ -65,8 +72,11 @@ borsh-json = { workspace = true }
 model-wire = { path = "../../lib/model-wire" }
 heard-text = { path = "../../lib/heard-text" }
 tool-answers = { path = "../../lib/tool-answers" }
-# an image with more pixels than the model looks at is shown scaled to them, as a JPEG
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+# the words of an encrypted conversation, as whoever holds no key to them handles them
+sealed-words = { path = "../../lib/sealed-words" }
+turn-words = { path = "../../lib/turn-words" }
+# an image as the model takes it: whole, or a copy scaled to what it looks at
+picture-fit = { path = "../../lib/picture-fit" }
 # a time a run is booked for, as a model writes it
 chrono = { workspace = true }
 serde = { workspace = true }
@@ -74,6 +84,8 @@ serde_json = { workspace = true, features = ["raw_value"] }
 toml = { workspace = true }
 
 [dev-dependencies]
+# the pictures the tests show
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 # a second program in the `messaging` role, which knows nothing of the conversations program
 other-messaging = { path = "../../lib/other-messaging" }
 # and one in the `rooms` role, which knows nothing of chat

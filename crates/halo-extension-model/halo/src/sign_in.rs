@@ -1,6 +1,7 @@
 //! An ask on the sign-in lane, answered on its stream: what was sealed to this node opened, a key made into its
 //! account or a sign-in's code traded from here, for a plan's login or for a key, and the account sealed back to this
 //! node for model; anything else is answered with why.
+use abi::BLOCK_BYTES;
 use abi::open::Open;
 use abi::role::halo::{LaneAsk, StreamId};
 use base64::Engine as _;
@@ -8,7 +9,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use contract::address;
 use contract::sign_in::{Answer, Given, Request, takes};
 use model_adapter_trait::{Entry, KeyPage, Keyed, Plan, Way};
-use program::{Ctx, Error, invalid, wrong_state};
+use program::{Ctx, Error, invalid};
 
 use crate::accounts::{self, Account, Auth, Grant, Owned, Tokens};
 use crate::{adapting, hosted};
@@ -364,18 +365,12 @@ async fn made(ctx: &Ctx, given: Given) -> Result<Result<Owned, String>, Error> {
 }
 
 async fn sealed_here(ctx: &Ctx, node: &[u8], owned: &Owned) -> Result<Vec<u8>, Error> {
-    let ed25519: [u8; 32] = node
-        .try_into()
-        .map_err(|_| wrong_state(format!("node {} is no ed25519 key", abi::hex(node))))?;
-    let recipient = delivery::node_recipient(&ed25519)
-        .map_err(|refused| wrong_state(format!("node {}: {refused}", abi::hex(node))))?;
     let json = serde_json::to_vec(owned).map_err(|error| invalid(error.to_string()))?;
-    let plain = abi::encode(&(ctx.env().program.clone(), json));
-    hosted::sealed(ctx, recipient.to_vec(), plain).await
+    hosted::sealed_here(ctx, node, json).await
 }
 
 async fn given(ctx: &Ctx, stream: StreamId) -> Result<Given, Error> {
-    let asked = hosted::lane_read(ctx, stream).await?;
+    let asked = hosted::lane_read(ctx, stream, BLOCK_BYTES).await?;
     let request = abi::decode::<Request>(&asked)
         .map_err(program::kernel::error_from)
         .map_err(|why| invalid(format!("this is no sign-in ask: {}", why.message)))?;

@@ -22,6 +22,8 @@ path = "examples/chat-live.rs"
 required-features = ["examples"]
 
 [dependencies]
+# how an agent stands in its encrypted room, and the presses there
+sealed-talk-trait = { path = "../../traits/sealed-talk" }
 identity-role = { path = "../../roles/identity" }
 # the @ picker every view shares: its choices, matching, menu and token
 mention-view = { path = "../../sdk/mention-view" }
@@ -41,6 +43,14 @@ files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"
 words = { path = "../../lib/words" }
 crosspond-trait = { path = "../../traits/crosspond" }
 hierarchy-trait = { path = "../../traits/hierarchy" }
+# the keys of the rooms with agents on this device, and what other programs' code asks of them
+encryption-role = { path = "../../roles/encryption", features = ["view"] }
+futures.workspace = true
+# whose a computer that answers for an agent is
+halo-role = { path = "../../roles/halo" }
+# which program asks the agents' models: it has what is said to them without a card
+harness-provider-trait = { path = "../../traits/harness-provider" }
+sealed-words = { path = "../../lib/sealed-words" }
 program = { path = "../../sdk/program", features = ["serde"] }
 abi.workspace = true
 # chat's sealed rooms with no screen: what one stands at, its posts opened and a post sent

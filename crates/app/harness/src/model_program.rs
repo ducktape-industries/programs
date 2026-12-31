@@ -3,7 +3,7 @@
 //! does. A name no program runs under is a word that the program in the role knows, such as `anthropic`.
 //! A conversation's latest call is followed, heard and withdrawn where it was asked, whatever its settings
 //! say since. The agent a question is for asks it itself, so a program may answer some agents alone.
-use ::program::within::{Sealed, ask_of, filled_by, filler};
+use ::program::within::{Sealed, Within, ask_of, filled_by, filler};
 use ::program::{AccountNumber, Ctx, Error, ExecCtx, ProgramId, QueryCtx, code, unexpected_reply};
 use abi::open::Open;
 use harness_provider_trait::{
@@ -11,6 +11,7 @@ use harness_provider_trait::{
     Waits, in_the_role, through,
 };
 use pending_trait::Delivery;
+use sealed_asks_trait::{Op as Encrypted, Own};
 use store::Map;
 
 use crate::state::MODEL_KEPT;
@@ -51,17 +52,21 @@ pub(crate) async fn asked(
     agent: AccountNumber,
     program: ProgramId,
     request: Request,
+    own: Option<Own>,
 ) -> Result<Vec<u8>, Error> {
-    sent(ctx, agent, program, &Op::Request(request)).await
+    match own {
+        Some(own) => sent(ctx, agent, program, &Encrypted::RequestOwn { request, own }).await,
+        None => sent(ctx, agent, program, &Op::Request(request)).await,
+    }
 }
 
-async fn sent(
+pub(crate) async fn sent<W: Within>(
     ctx: &Ctx,
     agent: AccountNumber,
     program: ProgramId,
-    op: &Op,
+    op: &W,
 ) -> Result<Vec<u8>, Error> {
-    let op = Sealed::of::<Op>(op).bytes();
+    let op = Sealed::of::<W>(op).bytes();
     match crate::agents::running(ctx, agent)? {
         Some(_) => ctx.call_raw_as(agent, program, op).await,
         None => ctx.call_raw(program, op).await,
@@ -207,6 +212,25 @@ fn known_to(
         Reply::Provider(known) => Ok(known.as_ref().and_then(Open::read)),
         other => Err(unexpected_reply(&program, "Provider", &other)),
     }
+}
+
+/// Whether a request whose words are encrypted is answered under that name.
+pub(crate) fn answers_own(ctx: &QueryCtx, provider: &str) -> Result<bool, Error> {
+    let answers = of(ctx, provider)
+        .and_then(|program| sealed_asks_trait::answers_own(ctx, program, provider.to_owned()));
+    Ok(spoken(answers)?.unwrap_or_default())
+}
+
+/// The computers that may answer what `person` says to `agent` in an encrypted conversation.
+pub(crate) fn own_answered_on(
+    ctx: &QueryCtx,
+    provider: &str,
+    between: (AccountNumber, AccountNumber),
+) -> Result<Vec<Vec<u8>>, Error> {
+    let on = of(ctx, provider).and_then(|program| {
+        sealed_asks_trait::own_answered_on(ctx, program, provider.to_owned(), between)
+    });
+    Ok(spoken(on)?.unwrap_or_default())
 }
 
 /// The word that a provider's prices, windows, models and usage are kept by, the same whichever way

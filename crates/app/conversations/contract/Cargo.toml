@@ -20,6 +20,8 @@ identity-role = { path = "../../../roles/identity" }
 design = { path = "../../../sdk/design" }
 notifier-trait = { path = "../../../traits/notifier" }
 messaging-trait = { path = "../../../traits/messaging" }
+# what stands of a message in an encrypted conversation
+sealed-answers-trait = { path = "../../../traits/sealed-answers" }
 resource-trait = { path = "../../../traits/resource" }
 mls-groups = { path = "../../../lib/mls-groups" }
 sha2.workspace = true

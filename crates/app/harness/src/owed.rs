@@ -10,6 +10,7 @@
 use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, Range, code, invalid, wrong_state};
 pub(crate) use harness_contract::Owed;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::ControlFlow;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
@@ -167,6 +168,16 @@ fn takes_answers(said: &Message) -> bool {
     !place.is_some_and(|place| place.sealed || place.closed)
 }
 
+/// Whether a message can still be answered: by a post, or in an encrypted talk by the text of a turn.
+fn can_be_answered(ctx: &QueryCtx, record: &Record) -> Result<bool, Error> {
+    let said = read_by(ctx, record.agent, &record.message_id)?;
+    let in_a_talk = match record.held_by {
+        Some(by) => crate::talks::is_talk(ctx, by),
+        None => false,
+    };
+    Ok(said.is_some_and(|said| in_a_talk || takes_answers(&said)))
+}
+
 fn reads(ctx: &QueryCtx, agent: AccountNumber, message_id: &str) -> Result<bool, Error> {
     Ok(read_by(ctx, agent, message_id)?.is_some())
 }
@@ -310,8 +321,7 @@ pub(crate) fn a_persons_answer_is_on_its_way(ctx: &QueryCtx, thread: u64) -> Res
         if !from_a_person(ctx, &asked)? {
             continue;
         }
-        let said = read_by(ctx, asked.agent, &asked.message_id);
-        if said.is_ok_and(|said| said.as_ref().is_some_and(takes_answers)) {
+        if can_be_answered(ctx, &asked).unwrap_or(false) {
             return Ok(true);
         }
     }
@@ -1068,17 +1078,32 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
     let mut reached: BTreeMap<u64, Vec<(u64, Record)>> = BTreeMap::new();
     let mut gone = Vec::new();
     for (_, id) in unheard {
-        let Some(record) = RECORDS.get(ctx, &id)? else {
+        let Some(mut record) = RECORDS.get(ctx, &id)? else {
             RECORDS_UNHEARD.remove(ctx, &(agent, id));
             continue;
         };
-        if is_gone(ctx, &record)? {
+        let said = read_by(ctx, record.agent, &record.message_id)?;
+        let is_gone = said.is_none() && !record.is_to_say();
+        if is_gone {
             gone.push((id, record));
             continue;
         }
-        let places = places_of(&record.channel, record.discussion)?;
-        let place = Place::at(&record.channel, None)?.key();
-        let (row, at, _) = route(ctx, &runs, &places, place)?;
+        let in_a_talk = match &said {
+            Some(said) => crate::talks::hears(ctx, &runs, said)?,
+            None => None,
+        };
+        let (row, at) = match in_a_talk {
+            Some(heard) => {
+                record.envelope.text = heard.words;
+                (heard.by, heard.at)
+            }
+            None => {
+                let places = places_of(&record.channel, record.discussion)?;
+                let place = Place::at(&record.channel, None)?.key();
+                let (row, at, _) = route(ctx, &runs, &places, place)?;
+                (row, at)
+            }
+        };
         THREADS.put(ctx, &row.id, &row);
         PLACES.put(ctx, &(agent, at), &row.id);
         reached.entry(row.id).or_default().push((id, record));
@@ -1167,7 +1192,7 @@ pub(crate) async fn looked_through(ctx: &Ctx, id: u64, below: Option<u64>) -> Re
     let page = newest(ctx, id, below)?;
     let is_whole = page.len() as u64 == LISTED;
     let behind = page.last().copied().filter(|_| is_whole);
-    let answers = crate::light::answering(ctx, id)?;
+    let answers = crate::light::answering_all(ctx, id)?;
     let mut unasked = Vec::new();
     let mut never_came = Vec::new();
     let mut gone = Vec::new();
@@ -1199,10 +1224,10 @@ pub(crate) async fn looked_through(ctx: &Ctx, id: u64, below: Option<u64>) -> Re
     }
     unasked.reverse();
     let mut row = thread(ctx, id)?;
-    if let Some(answers) = answers {
-        let again = crate::light::put_again(ctx, &answers, unasked);
-        return hears_next(ctx, &mut row, again);
-    }
+    let unasked = match crate::light::put_again(ctx, id, unasked)? {
+        ControlFlow::Break(again) => return hears_next(ctx, &mut row, again),
+        ControlFlow::Continue(by_posts) => by_posts,
+    };
     let (words, messages): (Vec<_>, Vec<_>) =
         (unasked.into_iter()).partition(|(_, record): &(u64, Record)| record.is_to_say());
     if !messages.is_empty() {
@@ -1246,7 +1271,7 @@ async fn reported(ctx: &Ctx, row: &ThreadRow, line: String) -> Result<(), Error>
     Ok(())
 }
 
-fn asked_to_answer(ctx: &ExecCtx, unasked: Vec<(u64, Record)>) -> Body {
+pub(crate) fn asked_to_answer(ctx: &ExecCtx, unasked: Vec<(u64, Record)>) -> Body {
     let mut calls = Vec::new();
     for (owed, mut record) in unasked {
         calls.push(UnansweredCall {
@@ -1289,12 +1314,18 @@ pub(crate) async fn ends(ctx: &Ctx, id: u64, owed: u64) -> Result<(), Error> {
     };
     let row = thread(ctx, id)?;
     let rests_for_good = matches!(rest_of(ctx, &row)?, Rest::Over);
-    let answers = crate::light::answering(ctx, id)?;
+    let answers = crate::light::answering_all(ctx, id)?;
     let never_came = rests_for_good && was_asked(&record, owed, answers.as_deref());
     if !never_came {
         return Ok(());
     }
     over(ctx, [(owed, &record)], Settlement::Unanswered)?;
+    if crate::light::is_said_in_its_talk(ctx, &row, &record)? {
+        handed_over(ctx, [&record])?;
+        crate::talks::ended_silent(ctx, id)?;
+        let left = "says so to the person of that encrypted conversation";
+        return reported(ctx, &row, lets_it_go(&row, &record, left)).await;
+    }
     let left = match record.is_to_say() {
         true => "says nothing there".to_owned(),
         false => leaves_a_notice(ctx, owed, &record).await?,

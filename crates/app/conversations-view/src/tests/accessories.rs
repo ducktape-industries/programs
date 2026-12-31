@@ -6,6 +6,7 @@ use conversations::frame::{
     ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, Accessory, AccessoryAct, Given, Piece,
     Slot, Tone,
 };
+use conversations_sealed::frame::NextPost;
 use view::methods::{FrameAsk, FrameAsking, FrameTell, Framing, FramingGiven};
 
 fn told(cx: &mut TestAppContext) -> Rc<RefCell<Vec<FrameAsking>>> {
@@ -257,7 +258,7 @@ fn a_line_under_a_post_its_embedder_holds_stands_for_the_dots_and_a_press_names_
     let mut heard = None;
     let (mut cx, view, _) = opened_with(|cx| {
         heard = Some(told(cx));
-        cx.host().never::<FrameAsk>();
+        super::seals::Embedder::says(NextPost::AsItStands).answers(cx);
     });
     let heard = heard.expect("what the frame tells is heard");
     holds_posts(&mut cx, 0);

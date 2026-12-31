@@ -403,7 +403,7 @@ fn a_request_refused_over_its_images_is_asked_once_more_with_them_as_words() {
     let told = notices(chain, thread);
     assert!(
         told.iter().any(|notice| notice.ends_with(
-            "every image so far reaches the model as words from now on, and it is asked again"
+            "every image and file so far reaches the model as words from now on, and it is asked again"
         )),
         "{told:?}"
     );
@@ -865,7 +865,7 @@ fn a_pdf_refused_as_the_reply_streams_is_words_in_the_request_asked_again() {
     let told = notices(chain, thread);
     assert!(
         told.iter().any(|notice| notice.ends_with(
-            "every image so far reaches the model as words from now on, and it is asked again"
+            "every image and file so far reaches the model as words from now on, and it is asked again"
         )),
         "{told:?}"
     );

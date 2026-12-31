@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 
 use super::interface::encoded;
 use super::post::{self, PostArgs};
-use super::{LISTED, Reading, Run, Seat, Tool, Write, ahead, cursor_schema, object, write};
+use super::{LISTED, Look, Reading, Run, Seat, Tool, Write, ahead, cursor_schema, object, write};
 use crate::bookings::{booked_for, newest};
-use crate::schema::schema_of;
+use crate::schema::{Keeps, schema_of};
 use crate::{Booking, Op, PROGRAM, Ran};
 use borsh_json::discover::program_input as program_schema;
 
@@ -156,6 +156,47 @@ impl Tool for Book {
 }
 
 #[derive(Deserialize)]
+pub(crate) struct WakeArgs {
+    time: String,
+}
+
+/// `Book` for an encrypted talk, where a booking's words would stand open: it takes the moment alone.
+pub(crate) struct Wake;
+
+const WOKEN: &str = "the moment you named to wake_me has come: your notes say what it is for";
+
+impl Tool for Wake {
+    const NAME: &'static str = "wake_me";
+    const DOING: &'static str = Book::DOING;
+    const ICON: &'static str = Book::ICON;
+    const OWN_AFFAIR: bool = true;
+    const DESCRIPTION: &'static str = "Be woken in this conversation at a moment you name, to remind them of something or to look again. Write what it is for into your notes first, with keep_notes: all you are told is that the moment has come. You wake then where an app of theirs is open, and else once one is, which a notice asks them for at that moment. It wakes you once: for something every day, book the next each time you wake. Answers the entry number, which schedule_list shows and schedule_cancel takes, and the time, both that and the time now in the zone you named: read them against what was asked.";
+    const WRITES: bool = true;
+    type Args = WakeArgs;
+
+    fn schema() -> Value {
+        let time = json!({ "type": "string", "description": "when to be woken: the date, the time of day and how far its zone is from UTC, like 2027-01-04T09:00:00+09:00 for nine in the morning in Seoul" });
+        object(json!({ "time": time }), &["time"])
+    }
+
+    fn run(ctx: &ExecCtx, seat: &Seat, args: WakeArgs) -> Result<Run, Error> {
+        let note = BookArgs {
+            time: Some(args.time),
+            height: None,
+            blocks: None,
+            program: Some(ctx.env().program.clone()),
+            op: Some(json!({ "note_to_self": { "text": WOKEN } })),
+            post: None,
+        };
+        booked(ctx, seat, note)
+    }
+
+    fn render(ctx: &QueryCtx, output: &[u8]) -> Result<Value, Error> {
+        Book::render(ctx, output)
+    }
+}
+
+#[derive(Deserialize)]
 pub(crate) struct ListArgs {
     limit: Option<u64>,
     pending_only: Option<bool>,
@@ -171,7 +212,7 @@ fn below(cursor: &str) -> Result<u64, Error> {
 
 pub(crate) struct List;
 
-fn op_of(ctx: &ExecCtx, booking: &Booking) -> Value {
+fn op_of(ctx: &QueryCtx, booking: &Booking) -> Value {
     let read = schema_of(ctx, &booking.target)
         .ok()
         .and_then(|interface| interface.decode_op(&booking.payload).ok());
@@ -183,7 +224,7 @@ fn told(ran: &Ran) -> Value {
     answer.flatten().unwrap_or_else(|| json!(ran.text))
 }
 
-fn listed(ctx: &ExecCtx, booking: &Booking) -> Result<Value, Error> {
+fn listed(ctx: &QueryCtx, booking: &Booking) -> Result<Value, Error> {
     let time = booked_for(ctx, booking.entry)?.map(crate::clock::utc);
     let ran = booking
         .ran
@@ -201,7 +242,7 @@ fn listed(ctx: &ExecCtx, booking: &Booking) -> Result<Value, Error> {
     }))
 }
 
-impl Tool for List {
+impl Look for List {
     const NAME: &'static str = "schedule_list";
     const DOING: &'static str = "reading its bookings";
     const ICON: &'static str = "calendar-clock";
@@ -220,7 +261,8 @@ impl Tool for List {
         )
     }
 
-    fn run(ctx: &ExecCtx, seat: &Seat, args: ListArgs) -> Result<Run, Error> {
+    fn look(ctx: &dyn Keeps, seat: &Seat, args: ListArgs) -> Result<Value, Error> {
+        let ctx = ctx.query_ctx();
         let limit = args.limit.unwrap_or(LISTED);
         if limit == 0 {
             return Err(invalid("a limit is a number of runs from 1"));
@@ -231,7 +273,7 @@ impl Tool for List {
         let runs = found.iter().map(|booking| listed(ctx, booking));
         let runs = runs.collect::<Result<Vec<Value>, Error>>()?;
         let next = older.map(|entry| abi::hex(&entry.to_be_bytes()));
-        Ok(Run::Done(json!({ "runs": runs, "next": next })))
+        Ok(json!({ "runs": runs, "next": next }))
     }
 }
 

@@ -28,6 +28,9 @@ limits-view = { path = "../../sdk/limits-view" }
 ownership-role = { path = "../../roles/ownership" }
 program = { path = "../../sdk/program" }
 programs-role = { path = "../../roles/programs" }
+# the words of an encrypted talk, opened and encrypted by the program they are said in
+encryption-role = { path = "../../roles/encryption", features = ["view"] }
+sealed-words = { path = "../../lib/sealed-words" }
 # the one-time key a login's name is sealed to
 seal = { path = "../../lib/seal" }
 # the providers, their ways in and each sign-in's plan
@@ -43,7 +46,8 @@ sentences = { path = "../../sdk/sentences" }
 [dev-dependencies]
 model = { path = "../../halo-extension-model/chain" }
 identity-role = { path = "../../roles/identity" }
-# the node's key a sign-in is sealed to, made from a seed
+# the node's key a sign-in is sealed to, made from a seed, and what opens it there
+delivery = { workspace = true }
 ed25519-dalek = { workspace = true }
 # the rows laid out as the app lays them
 view = { path = "../../sdk/view", features = ["laid"] }

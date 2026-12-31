@@ -139,6 +139,8 @@ const OWN: &[Table] = &[
     WRAPS.table(),
     SEALED_BODIES.table(),
     MLS_BODIES.table(),
+    crate::agent_words::AGENT_WORDS.table(),
+    crate::agent_words::ENCRYPTED.table(),
     ARCHIVE.table(),
     ARCHIVE_CHAINS.table(),
     RESTARTS.table(),

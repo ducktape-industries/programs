@@ -1,28 +1,36 @@
 //! The model extension's placed code: it answers the calls model assigns to this node as its accounts
 //! (one a restart left is lost, one whose run broke fails with why), takes added accounts, renews
-//! grants, names a login to its registrant and makes a signed-in account.
+//! grants, names a login to its registrant and makes a signed-in account. A call whose words stand
+//! encrypted it answers by what an app of the person's told it of their talk (`talking`, `holding`).
 mod accounts;
 mod adapting;
 mod answer;
+mod files;
 mod hearing;
+mod holding;
 mod hosted;
 mod kept;
 mod login;
+mod lookups;
 mod named;
 mod reply;
+mod sealing;
 mod sending;
 mod sign_in;
 mod speaking;
 mod taking;
+mod talking;
 mod usage;
 mod whom;
+mod words;
 
-use abi::role::halo::{Arrived, Event, Heads};
+use abi::role::halo::{Arrived, Event, Heads, Seeding};
 use contract::{Ask, Call};
 use halo_queue::Assigned;
 use program::log::Text;
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, log};
 
+use holding::Without;
 use reply::Replying;
 
 pub const RESTARTED: &str = "the halo restarted while this call was answered";
@@ -80,6 +88,13 @@ async fn handled(ctx: &Ctx, row: Call) -> Result<(), Error> {
             return replying.failed(ctx, why).await;
         }
     };
+    takes(ctx, &row, &ask);
+    let body = answer::parts(ctx, &ask).await;
+    let answered = answer::answer(ctx, &row, (&ask, body), &mut replying).await;
+    ended(ctx, &row, &mut replying, answered).await
+}
+
+fn takes(ctx: &Ctx, row: &Call, ask: &Ask) {
     let (provider, account) = (Text(&ask.provider), Text(&ask.account));
     log!(
         ctx,
@@ -88,12 +103,21 @@ async fn handled(ctx: &Ctx, row: Call) -> Result<(), Error> {
         provider = provider,
         account = account
     );
-    match answer::answer(ctx, &row, &ask, &mut replying).await {
+}
+
+/// Tells why an answer broke off, but not of a call that ended meanwhile: the halo let the provider's
+/// answer go then, and nobody is left to tell.
+async fn ended(
+    ctx: &Ctx,
+    row: &Call,
+    replying: &mut Replying,
+    answered: Result<(), Error>,
+) -> Result<(), Error> {
+    match answered {
         Ok(()) => {
             log!(ctx, "is done with the call", call = row.id);
             Ok(())
         }
-        // the halo let the provider's answer go, and nobody is left to tell why it broke off
         Err(_) if !halo_queue::placed_still_mine(ctx, row.id, row.assigned)? => {
             log!(ctx, "the network ended the call", call = row.id);
             Ok(())
@@ -139,13 +163,23 @@ async fn followed(ctx: &Ctx) -> Result<(), Error> {
     halo_queue::placed_follow_assigned(ctx, &placement.node).await?;
     halo_queue::placed_follow(ctx, &taking::following(&ctx.env().program, &placement.node)).await?;
     halo_queue::placed_follow(ctx, &usage::following(&ctx.env().program, &placement.node)).await?;
+    let told = holding::following(&ctx.env().program, &placement.node);
+    halo_queue::placed_follow(ctx, &told).await?;
     whom::followed(ctx, &placement.node).await
 }
 
+/// Whether the words of `row` stand encrypted, so that the run which has those of its talk answers it, and
+/// ends it (`holding`).
+fn is_of_a_talk(row: &Call) -> bool {
+    let ask = abi::decode::<Ask>(&row.ask);
+    ask.is_ok_and(|ask| ask.own.0.is_some())
+}
+
 pub(crate) fn named_to(node: &[u8], mut assigned: Assigned) -> Assigned {
-    assigned.due.retain(|row| row.node == node);
-    assigned.left.retain(|row| row.node == node);
-    assigned.refused.retain(|(row, _)| row.node == node);
+    let is_for_here = |row: &Call| (row.node == node) & !is_of_a_talk(row);
+    assigned.due.retain(is_for_here);
+    assigned.left.retain(is_for_here);
+    assigned.refused.retain(|(row, _)| is_for_here(row));
     assigned
 }
 
@@ -217,6 +251,32 @@ impl Awaiting for ModelHalo {
                 entries,
                 ..
             } => usage::read(&ctx, entries, None).await,
+            Event::Seeded {
+                id: holding::FOLLOWED,
+                entries,
+                after,
+                ..
+            } => match after {
+                Seeding::Load => {
+                    let rows = entries.into_iter().map(|(key, _)| key);
+                    holding::found(&ctx, rows.collect()).await
+                }
+                Seeding::Cut => {
+                    let rows = entries.into_iter().map(|(key, value)| (key, Some(value)));
+                    holding::told(&ctx, rows.collect(), Without::HeldAlready).await
+                }
+            },
+            Event::Changed {
+                id: holding::FOLLOWED,
+                writes,
+                ..
+            } => holding::told(&ctx, writes, Without::Lost).await,
+            Event::Unanswered {
+                id: holding::FOLLOWED,
+                writes,
+                why,
+                ..
+            } => holding::told(&ctx, writes, Without::Broke(why)).await,
             Event::Lane {
                 lane,
                 arrived: Arrived::Opened { stream, .. },
@@ -237,6 +297,13 @@ impl Awaiting for ModelHalo {
             } if lane == contract::feed::lane(&ctx.env().program) => {
                 let placement = hosted::placement(&ctx).await?;
                 hearing::asked(&ctx, &placement.node, stream).await
+            }
+            Event::Lane {
+                lane,
+                arrived: Arrived::Opened { stream, .. },
+            } if lane == contract::talk::lane(&ctx.env().program) => {
+                let placement = hosted::placement(&ctx).await?;
+                talking::asked(&ctx, &placement, stream).await
             }
             event if followed_trait::is_of(&event, whom::FOLLOWED) => whom::changed(&ctx).await,
             event => match halo_queue::placed_assigned(&ctx, event)? {

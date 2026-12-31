@@ -13,6 +13,7 @@ use view::methods::{FrameAsk, FrameAsking, refusal};
 use view::prelude::*;
 
 use crate::compose::Sent;
+use crate::message::Starts;
 use crate::words;
 use crate::{Conversation, Folded, Pane};
 use view::stamped::Stamped;
@@ -98,7 +99,19 @@ const PAGE: u32 = 200;
 
 const UNREAD: Words = crate::sentences::start_of_this_conversation_anew;
 
-async fn restarts(host: Host, resource: Resource) -> Result<Vec<u64>, Error> {
+async fn starts(host: Host, resource: Resource) -> Result<Starts, Error> {
+    let with_an_agent = conversations_contract::ask::EncryptedWords {
+        resource: resource.clone(),
+        after: u64::MAX,
+        limit: 1,
+    };
+    let talk = host.query(with_an_agent).await?;
+    if let Some(talk) = talk.and_then(|talk| talk.read()) {
+        return Ok(Starts {
+            sealed: Some(talk.since),
+            again: Vec::new(),
+        });
+    }
     let mut started: Vec<Restart> = Vec::new();
     loop {
         let asked = conversations_contract::ask::Restarts {
@@ -113,7 +126,11 @@ async fn restarts(host: Host, resource: Resource) -> Result<Vec<u64>, Error> {
             started.push(begun.ok_or_else(|| view::host::malformed(UNREAD.to_owned()))?);
         }
         if !more {
-            return Ok(started.into_iter().map(|begun| begun.newest).collect());
+            let again = started.into_iter().map(|begun| begun.newest).collect();
+            return Ok(Starts {
+                sealed: None,
+                again,
+            });
         }
     }
 }
@@ -123,11 +140,18 @@ pub(crate) enum HandedOn {
     /// The network held it already.
     WasThere,
     Answered(Sent),
+    /// The embedder seals nothing in this place now, and the post was to go sealed or not at all.
+    WouldGoOpen,
     /// The embedder's view ended, or heard no more, before it answered: whether the post went is not known.
     Unheard,
 }
 
-pub(crate) async fn post_by_embedder(host: &Host, op: Op, files: Vec<KeptFile>) -> HandedOn {
+pub(crate) async fn post_by_embedder(
+    host: &Host,
+    op: Op,
+    files: Vec<KeptFile>,
+    only_sealed: bool,
+) -> HandedOn {
     let Op::Post {
         at,
         message_id,
@@ -158,35 +182,36 @@ pub(crate) async fn post_by_embedder(host: &Host, op: Op, files: Vec<KeptFile>) 
     HandedOn::Answered(match posted {
         Some(Posted::Taken) => Sent::Landed,
         Some(Posted::Refused(said)) => Sent::Refused(said),
+        Some(Posted::Yours) if only_sealed => return HandedOn::WouldGoOpen,
         Some(Posted::Yours) => crate::compose::submit(host, op).await,
         None => Sent::Refused(words::HANDED_UNSENT.to_owned()),
     })
 }
 
 impl Conversation {
-    pub(crate) fn follow_restarts(&mut self, place: &str, cx: &mut Context<Self>) {
+    pub(crate) fn follow_starts(&mut self, place: &str, cx: &mut Context<Self>) {
         let is_sealed = self.sealed(place);
         let Some(room) = &mut self.room else { return };
-        let rests = !is_sealed | room.restarts_followed.is_some();
+        let rests = !is_sealed | room.starts_followed.is_some();
         if rests {
             return;
         }
         let resource = crate::place::resource(place);
         let id = room.id.clone();
-        room.restarts_followed = Some(cx.keep(
-            move |_, reading| restarts(reading.host(), resource.clone()),
+        room.starts_followed = Some(cx.keep(
+            move |_, reading| starts(reading.host(), resource.clone()),
             move |chat, read, cx| {
-                let restarts = match read {
-                    Ok(restarts) => restarts,
+                let starts = match read {
+                    Ok(starts) => starts,
                     Err(refusal) => {
-                        return cx.log_refused("where the conversation started again", &refusal);
+                        return cx.log_refused("where the conversation was sealed", &refusal);
                     }
                 };
                 let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
                     return;
                 };
-                if room.restarts != restarts {
-                    room.restarts = restarts;
+                if room.starts != starts {
+                    room.starts = starts;
                     cx.notify();
                 }
             },

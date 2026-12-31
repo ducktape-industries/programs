@@ -78,6 +78,7 @@ pub use resource_trait::{
 };
 pub use restarts::Restart;
 pub use saved::SavedMessage;
+pub use sealed_answers_trait::{EncryptedWord, Kept};
 use serde::{Deserialize, Serialize};
 pub use speakers::{Speaker, Speakers};
 pub use state::{Authored, MESSAGE_IDS, RootKey, Seq, newest_first};
@@ -374,7 +375,7 @@ pub enum Op {
         generation_id: Option<Vec<u8>>,
         files: Vec<PostedFile>,
     } = 75,
-    #[tool_op(ends = at_once, description = "From a person's device, for its own account: keep a locked file it has put for a message not sent yet, in a sealed conversation or any other, under a name it chooses, such as the id that message will have, and by the chunk blobs the file stands in, so it stays until then on whichever device sends and nobody else can read it. Say the name again where the file goes: in a sealed conversation PostMlsFiles with it as the file's kept_as takes the file over; anywhere else commit the file itself to files as the message is sent, and then DropFile with the name lets go. Nothing else ends it. A message sent as soon as its files are put needs none of this. The guide's ## Attachments has the steps. A file past files' FileLimit is refused.", example = examples::keep_file)]
+    #[tool_op(ends = at_once, description = "From a person's device, for its own account: keep a locked file it has put for a message not sent yet, in a sealed conversation or any other, under a name it chooses, such as the id that message will have, and by the chunk blobs the file stands in, so it stays until then on whichever device sends and nobody else can read it. Say the name again where the file goes: in a sealed conversation PostMlsFiles (or PostSealed, to an agent) with it as the file's kept_as takes the file over; anywhere else commit the file itself to files as the message is sent, and then DropFile with the name lets go. Nothing else ends it. A message sent as soon as its files are put needs none of this. The guide's ## Attachments has the steps. A file past files' FileLimit is refused.", example = examples::keep_file)]
     KeepFile {
         kept_as: String,
         chunks: Vec<[u8; 32]>,
@@ -384,6 +385,14 @@ pub enum Op {
         kept_as: String,
         chunks: Vec<[u8; 32]>,
     } = 77,
+    #[tool_op(ends = at_once, description = "Post in the direct conversation of one person and one agent, as that person, with words nobody but the two reads. words are text parts and nothing beside them: what is said, encrypted by a device of the person under the key of the conversation (the program in the role encryption) by the name <the person's number>/<message_id>, so message_id is letters, digits and hyphens, and the files it attaches in a part of their own, <the person's number>/<message_id>/files. files names the chunks those stand in, as PostMlsFiles does. All of it stands in one line there, so at is the conversation itself and in_timeline is false. The first such post makes the conversation encrypted for good: from then on the person says nothing there in the clear. It is refused with no_key while no device has made the key yet, and with key_behind where a newer one stands: encrypt it again and send it anew. The app and the ducktape command send it, and an agent never does.", example = examples::post_sealed)]
+    PostSealed {
+        at: Address,
+        message_id: String,
+        words: String,
+        files: Vec<PostedFile>,
+        in_timeline: bool,
+    } = 78,
 }
 
 #[derive(
@@ -962,7 +971,7 @@ pub enum Query {
     #[tool_query(description = "The messages that text finds, for whoever looks for something without saying which program keeps it: each one the reader reads that holds every word of it, newest first, as its link, its words from the first one found on, and where it was said and by whom. A page may hold fewer than its limit, or none, and still have next.", example = examples::links_found)]
     LinksFound(::store::found::LinksFound) = 116,
     #[ask(Reply::SealedOnly(bool))]
-    #[tool_query(description = "Whether a resource's conversation takes sealed posts alone, as its program says, before its first group starts too: a client then sends nothing there in the clear, neither words nor a file.", example = examples::sealed_only)]
+    #[tool_query(description = "Whether a resource's conversation takes sealed posts alone, as its program says, before its first group starts too, or since a person first said something encrypted to their agent there: a client then sends nothing there in the clear, neither words nor a file.", example = examples::sealed_only)]
     SealedOnly { resource: Resource } = 117,
     #[ask(Reply::TextHits(PageResponse<MsgRow>))]
     #[tool_query(description = "Find messages by their words as TextSearch does, among the conversations of one kind of a program's resources alone, such as every quickchat or every page you may read. Its pages end as TextSearch's do: one may hold nothing and still have next.", example = examples::text_search_among)]
@@ -975,6 +984,21 @@ pub enum Query {
     #[ask(Reply::Tool { json: String, found_nothing: bool })]
     #[tool_query(description = "What an agent's tool that reads a conversation asks, for the program whose conversation it is, whose tool file names the resource: a page of its messages (Messages), one thread (Thread) or what a search finds (Search, in one resource of a kind with id, else everywhere), a page's next as cursor. Answered as the JSON text the tool shows (json), each message with its text as an agent reads it, and whether a search found nothing at all (found_nothing).", example = examples::tool)]
     Tool(tool::ToolQuery) = 119,
+    #[ask(Reply::EncryptedWords(Option<Open<EncryptedWords>>))]
+    #[tool_query(description = "What was said after seq after in a conversation that PostSealed encrypts, oldest first and at most limit messages, never more than 100, for whoever may read the conversation: each one's words encrypted, for the devices alone that open its key (Sealed), or in the clear where an agent wrote it there from other work or it is from before the conversation was encrypted (Clear), or none where it was deleted. since is the newest message from before that, or 0. Read on from the last seq until a page has none. Null where nothing was encrypted so.", example = examples::encrypted_words)]
+    EncryptedWords {
+        resource: Resource,
+        after: u64,
+        limit: u32,
+    } = 120,
+}
+
+/// A page of what was said in an encrypted conversation, oldest first, and `since` which message it is
+/// encrypted: the newest from before, or 0.
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
+pub struct EncryptedWords {
+    pub since: u64,
+    pub said: Vec<EncryptedWord>,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -1084,6 +1108,7 @@ pub enum Reply {
         json: String,
         found_nothing: bool,
     } = 99,
+    EncryptedWords(Option<Open<EncryptedWords>>) = 100,
 }
 
 #[derive(
@@ -1560,6 +1585,7 @@ fn op_variants_only_append() {
             "PostMlsFiles",
             "KeepFile",
             "DropFile",
+            "PostSealed",
         ]
     );
 }

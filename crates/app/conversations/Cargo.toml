@@ -38,6 +38,10 @@ transcripts-trait = { path = "../../traits/transcripts" }
 describe = { path = "../../sdk/describe" }
 # one message out of two edits of it
 both-edits = { path = "../../lib/both-edits" }
+# the key of a conversation with an agent, whose words are parts of text under it
+encryption-role = { path = "../../roles/encryption" }
+sealed-answers-trait = { path = "../../traits/sealed-answers" }
+sealed-words = { path = "../../lib/sealed-words" }
 mls-check = { path = "../../lib/mls-check" }
 mls-groups = { path = "../../lib/mls-groups" }
 borsh = { workspace = true }

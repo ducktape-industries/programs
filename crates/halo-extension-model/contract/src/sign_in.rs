@@ -200,7 +200,14 @@ pub enum Answer {
 }
 
 pub fn plain(program: &str, given: &Given) -> Vec<u8> {
-    abi::encode(&(program.to_owned(), abi::encode(given)))
+    for_program(program, abi::encode(given))
+}
+
+fn for_program(program: &str, value: Vec<u8>) -> Vec<u8> {
+    abi::encode(&abi::role::halo::Sealed {
+        program: program.to_owned(),
+        value,
+    })
 }
 
 /// What the page of a sign-in is told of its verifier, by PKCE.
@@ -266,7 +273,19 @@ impl Begun {
 }
 
 pub fn request(program: &str, node: &[u8], given: &Given, drawn: &[u8]) -> Result<Vec<u8>, String> {
-    let short = || format!("a sign-in seals with {SEALING} random bytes");
+    let sealed = to_node(program, node, abi::encode(given), drawn)?;
+    Ok(abi::encode(&Request { sealed }))
+}
+
+/// `value` sealed to the key `node` has as a computer of the network, whose halo opens it for `program`
+/// alone, by the [`SEALING`] random bytes `drawn`.
+pub fn to_node(
+    program: &str,
+    node: &[u8],
+    value: Vec<u8>,
+    drawn: &[u8],
+) -> Result<Vec<u8>, String> {
+    let short = || format!("what is sealed to a node takes {SEALING} random bytes");
     let (ephemeral, rest) = drawn
         .split_first_chunk::<{ delivery::KEY }>()
         .ok_or_else(short)?;
@@ -285,7 +304,6 @@ pub fn request(program: &str, node: &[u8], given: &Given, drawn: &[u8]) -> Resul
         .try_into()
         .map_err(|_| format!("a node's key is {} bytes", delivery::KEY))?;
     let recipient = delivery::node_recipient(&node).map_err(|refused| refused.to_string())?;
-    let sealed = delivery::seal(recipient, &seeds, &plain(program, given))
-        .map_err(|refused| refused.to_string())?;
-    Ok(abi::encode(&Request { sealed }))
+    delivery::seal(recipient, &seeds, &for_program(program, value))
+        .map_err(|refused| refused.to_string())
 }

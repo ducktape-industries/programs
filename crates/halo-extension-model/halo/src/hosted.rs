@@ -6,10 +6,10 @@ use abi::role::halo::{
     Placement, QUERY, QUERY_AT, QUERY_HERE, QueryAsk, QueryAt, QueryHere, SECRETS, SecretAsk,
     StreamId,
 };
-use abi::{BLOCK_BYTES, Blob, BlobId};
+use abi::{Blob, BlobId};
 use borsh::{BorshDeserialize, BorshSerialize};
 use contract::Op;
-use program::{Ctx, Error, decoded, invalid};
+use program::{Ctx, Error, decoded, invalid, wrong_state};
 
 fn read<T: BorshDeserialize>(shape: &str, bytes: &[u8]) -> Result<T, Error> {
     decoded(contract::PROGRAM, shape, bytes)
@@ -42,6 +42,17 @@ pub(crate) async fn sealed(ctx: &Ctx, to: Vec<u8>, plain: Vec<u8>) -> Result<Vec
         .call_raw(SECRETS, abi::encode(&SecretAsk::Seal { to, plain }))
         .await?;
     read("Vec<u8>", &answer)
+}
+
+/// `value` as `opened` opens it for this program, on the computer `node` alone.
+pub(crate) async fn sealed_here(ctx: &Ctx, node: &[u8], value: Vec<u8>) -> Result<Vec<u8>, Error> {
+    let ed25519: [u8; 32] = node
+        .try_into()
+        .map_err(|_| wrong_state(format!("node {} is no ed25519 key", abi::hex(node))))?;
+    let recipient = delivery::node_recipient(&ed25519)
+        .map_err(|refused| wrong_state(format!("node {}: {refused}", abi::hex(node))))?;
+    let plain = abi::encode(&(ctx.env().program.clone(), value));
+    sealed(ctx, recipient.to_vec(), plain).await
 }
 
 pub(crate) async fn keep(ctx: &Ctx, name: &str, value: Vec<u8>) -> Result<(), Error> {
@@ -103,8 +114,24 @@ pub(crate) async fn random(ctx: &Ctx, len: u8) -> Result<Vec<u8>, Error> {
     read("Vec<u8>", &answer)
 }
 
+/// Bytes nobody else can know, as many as a key has.
+pub(crate) async fn drawn(ctx: &Ctx) -> Result<[u8; 32], Error> {
+    let drawn = random(ctx, 32).await?;
+    drawn
+        .try_into()
+        .map_err(|_| invalid("this computer drew fewer bytes than it was asked for"))
+}
+
 pub(crate) async fn lane(ctx: &Ctx, ask: &LaneAsk) -> Result<Vec<u8>, Error> {
     ctx.call_raw(LANE, abi::encode(ask)).await
+}
+
+pub(crate) async fn queried(ctx: &Ctx, program: &str, query: Vec<u8>) -> Result<Vec<u8>, Error> {
+    let asked = QueryAsk {
+        program: program.to_owned(),
+        query,
+    };
+    ctx.call_raw(QUERY, abi::encode(&asked)).await
 }
 
 pub(crate) async fn asked<Q: BorshSerialize, R: BorshDeserialize>(
@@ -112,11 +139,7 @@ pub(crate) async fn asked<Q: BorshSerialize, R: BorshDeserialize>(
     program: &str,
     query: &Q,
 ) -> Result<R, Error> {
-    let asked = QueryAsk {
-        program: program.to_owned(),
-        query: abi::encode(query),
-    };
-    let answer = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
+    let answer = queried(ctx, program, abi::encode(query)).await?;
     abi::decode(&answer).map_err(program::kernel::error_from)
 }
 
@@ -139,7 +162,8 @@ pub(crate) async fn asked_from<Q: BorshSerialize, R: BorshDeserialize>(
     abi::decode(&answer).map_err(program::kernel::error_from)
 }
 
-pub(crate) async fn lane_read(ctx: &Ctx, stream: StreamId) -> Result<Vec<u8>, Error> {
+/// What the far end of `stream` said, at most `most` bytes.
+pub(crate) async fn lane_read(ctx: &Ctx, stream: StreamId, most: usize) -> Result<Vec<u8>, Error> {
     let mut whole = Vec::new();
     loop {
         let bytes = lane(ctx, &LaneAsk::Read { stream }).await?;
@@ -147,9 +171,10 @@ pub(crate) async fn lane_read(ctx: &Ctx, stream: StreamId) -> Result<Vec<u8>, Er
             return Ok(whole);
         }
         whole.extend(bytes);
-        if whole.len() > BLOCK_BYTES {
-            let past = format!("a lane ask past {BLOCK_BYTES} bytes is past a block's");
-            return Err(invalid(past));
+        if whole.len() > most {
+            return Err(invalid(format!(
+                "an ask on this lane has at most {most} bytes"
+            )));
         }
     }
 }

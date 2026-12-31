@@ -633,6 +633,28 @@ fn a_sealed_conversation_that_started_again_says_so_above_the_first_message_sinc
     }
 }
 
+#[test]
+fn a_conversation_with_an_agent_says_from_where_on_it_is_encrypted_and_what_everyone_can_read() {
+    for touch in [false, true] {
+        let talk = Talk::new();
+        talk.seals_alone.set(true);
+        talk.sealed_since.set(Some(2));
+        let (mut cx, _, _) = open_on(talk, |_| {});
+        if touch {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 640.);
+        }
+        cx.run_until_parked();
+        assert!(cx.find("chat-sealed-from-m3").is_some(), "{:?}", cx.texts());
+        assert!(cx.find("chat-sealed-from-m2").is_none());
+        assert!(cx.has_text(&words::SEALED_FROM_HERE), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::SEALED_FROM_HERE_CAPTION));
+        let said = cx.texts().into_iter();
+        let in_the_open = said.filter(|said| *said == words::EVERYONE_CAN_READ_THIS.to_owned());
+        assert_eq!(in_the_open.count(), 1, "{:?}", cx.texts());
+    }
+}
+
 pub(super) fn hosted_row(key: &str, time: u64) -> Row {
     Row {
         key: key.into(),

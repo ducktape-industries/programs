@@ -87,7 +87,8 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::Notify { at, .. }
         | Op::PostMls { at, .. }
         | Op::PostAccountMls { at, .. }
-        | Op::PostMlsFiles { at, .. } => names.address(at),
+        | Op::PostMlsFiles { at, .. }
+        | Op::PostSealed { at, .. } => names.address(at),
         Op::Edit { resource, .. }
         | Op::EditOver { resource, .. }
         | Op::Delete { resource, .. }
@@ -182,6 +183,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Commits { resource, .. }
         | Query::Welcome { resource, .. }
         | Query::MlsSealed { resource, .. }
+        | Query::EncryptedWords { resource, .. }
         | Query::Label { resource }
         | Query::Parts { resource, .. }
         | Query::PartHeads { resource, .. }
@@ -338,6 +340,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Welcome(_)
         | Reply::KeyPackages(_)
         | Reply::MlsSealed(_)
+        | Reply::EncryptedWords(_)
         | Reply::NewReports(_)
         | Reply::KeptDrafts(_)
         | Reply::Linking(_)

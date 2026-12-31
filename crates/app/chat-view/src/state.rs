@@ -491,6 +491,8 @@ pub(crate) enum Press {
     Archive,
     Member,
     Remove(u64),
+    AskAgain,
+    ClearNotes,
 }
 
 /// A sheet over the details page (the Expo details screen's): add a

@@ -21,6 +21,9 @@ use mls_view::{Add, Device, Program, Target, fault, refused};
 
 mod across;
 mod archive;
+pub mod frame;
+#[cfg(feature = "view")]
+mod held;
 mod holder;
 #[cfg(feature = "view")]
 mod in_view;
@@ -34,9 +37,11 @@ pub use archive::{History, row_label, send_archives};
 #[cfg(feature = "view")]
 pub use devices_sealed::{Devices, Entering, Press};
 pub use devices_sealed::{Ended, KeptBy};
+#[cfg(feature = "view")]
+pub use held::{AsHeld, held};
 pub use holder::Holder;
 #[cfg(feature = "view")]
-pub use in_view::{AsHeld, held, landed, submit};
+pub use in_view::{landed, submit};
 pub use room::{
     Dues, Opened, Post, Posted, Read, Readers, Standing, Words, commit, dues, group, kept_posts,
     named, open_posts, post, read, read_on, restart, seal as seal_room,

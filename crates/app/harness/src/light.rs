@@ -4,12 +4,14 @@
 //! whose turns are whole (whole_turns.rs), and an agent whose settings say `tools` has those alone too.
 //! A text a person wrote behind before anybody could read a word of it is held back once, so that
 //! whoever writes twice reads one answer; one that somebody may be reading is finished and posted. The
-//! text of a whole turn woken by work goes where that work began.
+//! text of a whole turn woken by work goes where that work began. In an encrypted talk (talks) the
+//! text goes to the talk alone, whatever waits elsewhere: nobody could read it there.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use messaging_trait::Address;
 use rooms_trait::direct;
 use serde_json::json;
+use std::ops::ControlFlow;
 use store::Map;
 
 use crate::agents::{Agent, listed};
@@ -60,8 +62,7 @@ impl LightAsk {
     /// The call the text of this ask is posted by.
     fn call(&self, ctx: &QueryCtx, thread: u64) -> Result<String, Error> {
         let written = crate::unsettled::written_now(ctx, thread)?;
-        let whole = || format!("{ANSWER}{}", self.upto);
-        Ok(written.map_or_else(whole, |words| words.call))
+        Ok(written.map_or_else(|| answer_call(self.upto), |words| words.call))
     }
 
     fn still_waiting(&self, ctx: &QueryCtx) -> Result<Vec<(u64, Record)>, Error> {
@@ -71,6 +72,11 @@ impl LightAsk {
         }
         Ok(waiting)
     }
+}
+
+/// The call that posts the whole text of a turn asked at the frame `upto`.
+pub(crate) fn answer_call(upto: u64) -> String {
+    format!("{ANSWER}{upto}")
 }
 
 /// Whether one of the messages was put to the agent a second time, which each is once.
@@ -133,10 +139,36 @@ pub(crate) fn answering(ctx: &QueryCtx, thread: u64) -> Result<Option<Vec<u64>>,
     Ok(ASKED.get(ctx, &thread)?.map(|ask| ask.answers))
 }
 
+/// As `answering`, where a text of the conversation's answers whatever waits, wherever that was said.
+/// None for an encrypted talk, which answers what was said elsewhere by posting there.
+pub(crate) fn answering_all(ctx: &QueryCtx, thread: u64) -> Result<Option<Vec<u64>>, Error> {
+    match crate::talks::is_talk(ctx, thread) {
+        true => Ok(None),
+        false => answering(ctx, thread),
+    }
+}
+
+/// The messages that wait where the text of an encrypted talk goes.
+fn said_there(
+    ctx: &QueryCtx,
+    waiting: &[(u64, Record)],
+    there: Option<&Destination>,
+) -> Result<Vec<u64>, Error> {
+    let mut said_there = Vec::new();
+    for (id, record) in waiting {
+        let is_there = Some(&Destination::of(ctx, record)?) == there;
+        said_there.extend(is_there.then_some(*id));
+    }
+    Ok(said_there)
+}
+
 // the newest message that waits, or the one a text is to be written again for, and those said where
 // its answer goes, whose authors read it too
 fn answers(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Vec<u64>, Error> {
     let waiting = held_by(ctx, thread.id)?;
+    if crate::talks::is_talk(ctx, thread.id) {
+        return said_there(ctx, &waiting, Destination::of_a_talk(ctx, thread)?.as_ref());
+    }
     let again = WRITES_AGAIN.get(ctx, &thread.id)?.unwrap_or_default();
     let first = match waiting.iter().rfind(|(id, _)| again.contains(id)) {
         Some(said) => Some(said),
@@ -204,6 +236,15 @@ impl Destination {
         })
     }
 
+    /// The place of an encrypted talk.
+    fn of_a_talk(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Option<Destination>, Error> {
+        let place = crate::conversations::binding(ctx, thread)?;
+        Ok(place.map(|place| Destination {
+            at: place.address(),
+            thread: None,
+        }))
+    }
+
     /// Where the text a turn ends on goes, if anywhere.
     fn of_the_text(
         ctx: &QueryCtx,
@@ -211,6 +252,9 @@ impl Destination {
         ask: &LightAsk,
         said: &[Said],
     ) -> Result<Option<Destination>, Error> {
+        if crate::talks::is_talk(ctx, thread.id) {
+            return Destination::of_a_talk(ctx, thread);
+        }
         if ask.answers.is_empty() {
             return Destination::unasked(ctx, thread, said);
         }
@@ -702,9 +746,43 @@ fn asked_once_more(ctx: &ExecCtx, answers: &[u64]) -> Result<bool, Error> {
     Ok(is_the_second_time)
 }
 
+/// Asks a conversation once more for the answers its text gives, or answers those that posts give. An
+/// encrypted talk gives both, and is asked for its text first.
+pub(crate) fn put_again(
+    ctx: &ExecCtx,
+    id: u64,
+    unasked: Vec<(u64, Record)>,
+) -> Result<ControlFlow<Body, Vec<(u64, Record)>>, Error> {
+    let Some(answers) = answering(ctx, id)? else {
+        return Ok(ControlFlow::Continue(unasked));
+    };
+    if !crate::talks::is_talk(ctx, id) {
+        return Ok(ControlFlow::Break(for_its_text(ctx, &answers, unasked)));
+    }
+    let (its_own, elsewhere): (Vec<_>, Vec<_>) =
+        (unasked.into_iter()).partition(|(id, _)| answers.contains(id));
+    Ok(match its_own.is_empty() {
+        true => ControlFlow::Continue(elsewhere),
+        false => ControlFlow::Break(for_its_text(ctx, &answers, its_own)),
+    })
+}
+
+/// Whether a message was said in the conversation's own encrypted talk, which its text answers.
+pub(crate) fn is_said_in_its_talk(
+    ctx: &QueryCtx,
+    thread: &ThreadRow,
+    record: &Record,
+) -> Result<bool, Error> {
+    if !crate::talks::is_talk(ctx, thread.id) {
+        return Ok(false);
+    }
+    let there = Destination::of_a_talk(ctx, thread)?;
+    Ok(there == Some(Destination::of(ctx, record)?))
+}
+
 // what waits is put again one place at a time, since one text goes to one place: first what the last
 // ask was to answer, which is its second chance, then the newest of the rest
-pub(crate) fn put_again(ctx: &ExecCtx, answers: &[u64], waiting: Vec<(u64, Record)>) -> Body {
+fn for_its_text(ctx: &ExecCtx, answers: &[u64], waiting: Vec<(u64, Record)>) -> Body {
     let (asked, mut others): (Vec<_>, Vec<_>) =
         (waiting.into_iter()).partition(|(id, _)| answers.contains(id));
     let put = match asked.is_empty() {

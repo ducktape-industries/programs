@@ -9,25 +9,36 @@
 //! Where a call of a tool has landed the chain says whether the asker has had enough, and the answer
 //! ends there. What came since that call is neither said nor landed until the chain has said so: words
 //! somebody reads are never taken back, and what has begun is always finished.
+//!
+//! An answer whose words are encrypted (`holding`) is whole at once and lands encrypted, and is heard so as
+//! it forms.
 use std::collections::{BTreeSet, VecDeque};
 use std::future::{Future, poll_fn};
 use std::pin::{Pin, pin};
 use std::task::Poll;
 
 use abi::role::halo::http::Response;
+use contract::talk::Text;
 use contract::{Answer, Attempt, End, Event, Evidence, Op, Report, Use};
+use encryption_role::KEY_BEHIND;
 use model_wire::forming::{self, Forming, Hears, Lands};
 use model_wire::{Block, sse};
-use program::{Ctx, Error};
+use program::{Ctx, Error, invalid};
 
 use crate::hosted;
+use crate::sealing::Sealing;
 use crate::speaking::Speaking;
+use crate::words::{self, Blank, Words};
 
 type Landing = Pin<Box<dyn Future<Output = Result<Vec<u8>, Error>>>>;
 
 pub(crate) struct Replying {
     pub(crate) attempt: Attempt,
     pub(crate) evidence: Evidence,
+    /// The words of the request, where they stand encrypted.
+    pub(crate) words: Option<Words>,
+    /// How its answer is encrypted then.
+    sealing: Option<Sealing>,
     streamed: bool,
     seq: u64,
     landed: u64,
@@ -105,6 +116,8 @@ impl Replying {
         Replying {
             attempt,
             evidence: Evidence::default(),
+            words: None,
+            sealing: None,
             streamed,
             seq: 0,
             landed: 0,
@@ -120,7 +133,23 @@ impl Replying {
         }
     }
 
+    /// The request says its words encrypted: these, how the answer is encrypted, and what says it as it
+    /// comes.
+    pub(crate) fn tells(&mut self, words: Words, sealing: Sealing, speaking: Option<Speaking>) {
+        self.words = Some(words);
+        self.sealing = Some(sealing);
+        self.speaking = speaking;
+    }
+
+    /// The texts that stand encrypted in the answer.
+    pub(crate) fn said(self) -> Vec<Text> {
+        self.words.map(Words::said).unwrap_or_default()
+    }
+
     pub(crate) fn forms(&mut self, forming: Forming) {
+        if self.words.is_some() {
+            return;
+        }
         self.holding = (forming.lands == Lands::Whole).then(Holding::default);
         self.speaking = (forming.hears != Hears::Nobody).then(|| Speaking::new(&self.attempt));
     }
@@ -135,6 +164,12 @@ impl Replying {
     fn goes_out(&mut self, event: model_wire::Event) {
         if let Some(speaking) = &mut self.speaking {
             speaking.heard(&event);
+        }
+        if let Some(words) = &mut self.words {
+            if let Some(event) = words.event(event) {
+                self.event(&sse(&event));
+            }
+            return;
         }
         let ends_a_call = self.calls.ends_one(&event);
         let due = match &mut self.holding {
@@ -214,6 +249,10 @@ impl Replying {
     }
 
     pub(crate) fn report(&self, report: Report) -> Op {
+        let report = match self.words {
+            Some(_) => words::unsaid(report),
+            None => report,
+        };
         Op::Report {
             attempt: self.attempt.clone(),
             report,
@@ -342,9 +381,11 @@ impl Replying {
         self.waits_no_more();
         self.holds_no_more(Holding::last);
         if !self.streamed {
-            let answer = Answer::Output(abi::encode(&self.whole(response)));
-            let whole = self.report(Report::Answer(answer, self.evidence.clone()));
-            return hosted::land(ctx, &whole).await.map(drop);
+            let response = self.whole(response);
+            return match self.words {
+                Some(_) => self.encrypts(ctx, &Blank::Answer(response)).await,
+                None => self.lands(ctx, abi::encode(&response)).await,
+            };
         }
         let (before, end) = self.completed(&response);
         let mut landings: Vec<(Landing, u64)> = self.landing.take().into_iter().collect();
@@ -355,6 +396,32 @@ impl Replying {
         let (landings, through): (Vec<Landing>, Vec<u64>) = landings.into_iter().unzip();
         let landed = program::all(landings).await;
         self.landed_in_order(landed.into_iter().zip(through))
+    }
+
+    async fn lands(&self, ctx: &Ctx, output: Vec<u8>) -> Result<(), Error> {
+        let answer = Report::Answer(Answer::Output(output), self.evidence.clone());
+        hosted::land(ctx, &self.report(answer)).await.map(drop)
+    }
+
+    /// Lands `blank` with its parts encrypted, and anew under each key the talk went on to meanwhile. The
+    /// model is asked once.
+    pub(crate) async fn encrypts(&mut self, ctx: &Ctx, blank: &Blank) -> Result<(), Error> {
+        let (Some(words), Some(mut sealing)) = (&self.words, self.sealing.take()) else {
+            return Err(invalid("an answer to words in the clear is not encrypted"));
+        };
+        loop {
+            let sealed = sealing.sealed(ctx, words.blank()).await?;
+            let output = blank
+                .filled(sealed)
+                .ok_or_else(|| invalid("an answer has a blank part for each text it says"))?;
+            match self.lands(ctx, output).await {
+                Err(refused) if refused.code == KEY_BEHIND => {}
+                landed => return landed,
+            }
+            if !sealing.goes_on(ctx).await? {
+                return Ok(());
+            }
+        }
     }
 
     pub(crate) async fn failed(&mut self, ctx: &Ctx, reason: String) -> Result<(), Error> {

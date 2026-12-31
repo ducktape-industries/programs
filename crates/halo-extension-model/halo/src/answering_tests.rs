@@ -3,16 +3,16 @@
 //! restart left is lost, a streamed one writes what its provider says and never its silence, and is
 //! cut where one event goes on past what a block carries, and a picture a call names by its blobs is
 //! read on this node and sent whole. A turn whose asker wants only what it acts on lands so, and is
-//! said on its attempt's feed as it forms, to the listeners model admits. One the chain ended meanwhile
-//! is answered by nobody.
+//! said on its attempt's feed as it forms, to the listeners model admits. A talk whose words an app told is
+//! answered round after round with no app there. One the chain ended meanwhile is answered by nobody.
 use std::cell::Cell;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 
-use abi::open::Open;
+use abi::open::{Later, Open};
 use abi::role::halo::http::{self, Head, Method, Opened};
 use abi::role::halo::{self, BlobsRead, Event, LaneAsk, QueryHere, SecretAsk, Seeding};
-use abi::{BLOCK_BYTES, Blob, BlobId};
+use abi::{BLOCK_BYTES, Blob, BlobId, Scheme};
 use contract::{Answer, Ask, Attempt, Call, Delivery, End, Evidence, Op, Report, Use};
 use model_wire::pace::Pace;
 use program::awaiting::{Step, resume, start};
@@ -26,8 +26,10 @@ use crate::{ModelHalo, RESTARTED, adapters_here};
 mod adapting;
 mod forming;
 mod hearing;
+mod talking;
 
-const NODE: [u8; 32] = [7; 32];
+/// A key that something can be sealed to, which not every 32 bytes are.
+const NODE: [u8; 32] = [9; 32];
 const CALLS: Map<u64, (Call, u64)> = Map::new("queue/call/");
 const ASSIGNED: Set<(Vec<u8>, u64)> = Set::new("queue/assigned/");
 const NOW: u64 = 1_000;
@@ -52,6 +54,7 @@ fn call() -> Call {
             headers: Vec::new(),
         },
         body: Vec::new(),
+        own: Later(None),
     };
     Call {
         id: 1,
@@ -118,6 +121,7 @@ struct Node {
     landed: Vec<Op>,
     /// The landing the chain refuses, by how many landed before it.
     refuses: Option<usize>,
+    refusal: Error,
     /// The landing the chain answers that whoever asked has had enough, by how many landed before it.
     enough: Option<usize>,
     /// How many pieces of the answer come before a landing is answered.
@@ -129,6 +133,8 @@ struct Node {
     open: Rc<Cell<bool>>,
     /// The program whose code answers nothing here.
     fails: Option<&'static str>,
+    /// What a run of an encrypted talk is answered.
+    talks: Option<talking::Talks>,
 }
 
 impl Node {
@@ -150,6 +156,7 @@ impl Node {
             asked: Vec::new(),
             landed: Vec::new(),
             refuses: None,
+            refusal: Error::new(code::WRONG_STATE, "the report is refused"),
             enough: None,
             lands_after: 0,
             lane: Vec::new(),
@@ -157,6 +164,7 @@ impl Node {
             over_after: None,
             open: Rc::new(Cell::new(true)),
             fails: None,
+            talks: None,
         }
     }
 
@@ -179,6 +187,7 @@ impl Node {
                 headers: Vec::new(),
             },
             body: vec![BODY],
+            own: Later(None),
         };
         Node {
             attempt: Attempt {
@@ -223,6 +232,11 @@ impl Node {
             }
         }
         if let Some(answer) = adapters_here::answered(asked) {
+            return answer;
+        }
+        if let Some(talks) = &mut self.talks
+            && let Some(answer) = talks.answered((&self.call, &self.attempt), asked)
+        {
             return answer;
         }
         match asked.target.as_str() {
@@ -281,11 +295,15 @@ impl Node {
             halo::LAND => {
                 let refused = self.refuses.take_if(|before| *before == self.landed.len());
                 if refused.is_some() {
-                    return Err(Error::new(code::WRONG_STATE, "the report is refused"));
+                    return Err(self.refusal.clone());
                 }
                 let (_, op): (String, Vec<u8>) = abi::decode(&asked.payload).unwrap();
                 let enough = self.enough == Some(self.landed.len());
-                self.landed.push(abi::decode(&op).unwrap());
+                let op = abi::decode(&op).unwrap();
+                if let Some(talks) = &mut self.talks {
+                    talks.hears_that_landed(&op);
+                }
+                self.landed.push(op);
                 Ok(abi::encode(&enough))
             }
             halo::LANE if !self.has_feeds => Err(Error::new(
@@ -319,6 +337,7 @@ impl Node {
         host.borrow_mut()
             .siblings
             .insert(contract::PROGRAM.into(), rows);
+        host.borrow_mut().verifier = Some(Box::new(talking::verifies));
         let env = || program::Env {
             height: 10,
             time: NOW,

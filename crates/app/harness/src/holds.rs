@@ -80,7 +80,7 @@ fn note_in(ctx: &QueryCtx, booking: &Booking) -> Option<String> {
     let is_its_own = booking.target == ctx.env().program.as_str();
     let op = is_its_own.then(|| abi::decode::<Op>(&booking.payload).ok());
     match op.flatten()? {
-        Op::NoteToSelf { text } => Some(text),
+        Op::NoteToSelf { text } => Some(crate::talks::without_sealed(&text)),
         _ => None,
     }
 }

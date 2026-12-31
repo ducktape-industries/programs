@@ -23,6 +23,7 @@ use crate::config::Pin;
 use crate::conversations::{binding, bound_for, conversation, current, or_canonical};
 use crate::gate::Act;
 use crate::hearing::Heard;
+use crate::manual;
 use crate::own_runs;
 use crate::pictures::Picture;
 use crate::resume;
@@ -411,6 +412,7 @@ pub(crate) async fn close_bound(ctx: &Ctx, resource: Resource) -> Result<(), Err
     }
     let bound = crate::conversations::bound_in_resource(ctx, &resource)?;
     for id in &bound {
+        crate::talks::stays(ctx, *id)?;
         closes(ctx, &thread(ctx, *id)?)?;
     }
     shut_each(ctx, bound).await
@@ -438,6 +440,7 @@ pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
     if is_over(&row) {
         return Ok(());
     }
+    crate::talks::stays(ctx, id)?;
     closes(ctx, &row)?;
     match row.closed {
         true => resume::withdraw(ctx, id).await.map(drop),
@@ -529,6 +532,7 @@ pub(crate) async fn renew(ctx: &Ctx, id: u64) -> Result<(), Error> {
         ctx.set_return_data(abi::encode(&heir.id));
         return Ok(());
     }
+    crate::talks::stays(ctx, id)?;
     if !crate::gate::sent_by_agent(ctx, old.agent) {
         crate::gate::stewarded(ctx, old.agent, Some(old.manager), Act::Run)?;
     }
@@ -735,33 +739,11 @@ impl Answers {
     }
 
     fn tools(self, agent: &Agent) -> String {
-        const RECEIPT: &str = Body::RECEIPT;
         match self {
             Answers::ByReplies => format!(
-                "- Tools: each tool call runs by itself as its block ends. A result in before your next model \
-         call answers its call in place; a call still running is answered \"{RECEIPT}\", and \
-         its result arrives later as an input of its own that wakes this conversation, with what \
-         the call asked on its first line, since results come in any order: never call again to \
-         fetch it. A call has no deadline, so end one whose machine sleeps or is \
-         gone with harness LetGo. Under the default tool_continuation = \"async\" you are asked \
-         again as soon as any result or message arrives, often while other calls still run: go \
-         on with what is in, or, with nothing to do before the rest is, end the turn with no \
-         call, and each answer wakes this conversation as it comes. With \"sync\" in your \
-         settings you are asked again once every call you wait on is answered (detach: true \
-         leaves a call out) or a message that gives you the turn arrives, which suits one tight \
-         loop of calls, like writing code. Where nothing is left to do after a call that takes \
-         ends_turn, say so there: to ask you again is to read this whole conversation once \
-         more.\n\
-         - Long work: a call that streams (a shell command, a build) answers only that it \
-         started, and that does not ask you again: what comes of it wakes this conversation by \
-         itself, once for each such call. Several whose ends you read together go in one gather, \
-         which asks you once, after the last of them ended; one that may take hours stays out \
-         of it. In that same turn tell whoever waits on you what you started and make the \
-         calls of any other work, or give detach: true to be asked again at once. An op whose \
-         answer carries `under_way` goes on after it (a merge, a deploy, a vote): how it ends \
-         comes to this conversation by itself, as one `harness work-ended` message, so end the \
-         turn and never ask again how it stands. Work someone else started ends for you where \
-         your task waits on it, not here."
+                "{}\n{}",
+                manual::tools(manual::ASKED_AGAIN),
+                manual::long_work(manual::IN_ONE_GATHER)
             ),
             Answers::InWholeTurns => format!(
                 "- Tools: the tools of this network are run as you, account {number}, and act on it \
@@ -843,13 +825,7 @@ pub(crate) fn manual(
          not read here, which valset's query_policy says) waits until an account of this network \
          that may do it itself asks you for it, in a message of its own: a guest that quotes one is \
          not one.\n\
-         - Faults: when something on this network does not work (a call fails for a reason that is \
-         not in what you wrote, an agent is silent, a computer is gone), or someone says so, find the \
-         cause and mend it, or hand what you found to the agent that keeps such things, where there is \
-         one. Harness's guide shows how under ## An agent that does not answer, and halo's, for the \
-         computers, under ## When a computer is in trouble (network_schema with that heading). Ask a \
-         person only for what they alone can sign, as a request, or do with their hands, and then name \
-         the computer and the one thing to do there; never give them a command to type.\n\
+         {faults}\n\
          - Topic: thread_topic sets one line on what this conversation is about and where it \
          stands, which people read beside its name; set it again when that changes.\n\
          - Work: open_work opens a work conversation of yours bound to a place (a chat \
@@ -857,18 +833,8 @@ pub(crate) fn manual(
          write; this conversation is told when it closes. harness `hand` (network_call) \
          gives text to another open conversation of yours, named by its number (harness \
          `bound` lists them), which hears it naming this one and wakes.\n\
-         - Yourself: {path} is your settings file: your model, whether you think before you answer \
-         (`thinking`) and search the web (`server_tools`), and the words you start with. \
-         Each conversation of yours starts from it and from nothing another one heard. Whom you answer, \
-         and your name, picture and status, are not in it: your account keeps them, in identity \
-         (NarrowTo, SetName, SetAvatar, SetStatus).\n\
-         - Writes: everything written here is written as account {number}, sent by harness, \
-         and the network allows only what it allows that account or harness. What only another \
-         account may sign (its own file or name, its vote), ask of it yourself, as a request in \
-         ducktape-industries/approvals where that runs, and give the person its link: they are \
-         often the one you talk with, and an op written out for them to send is not done. An op \
-         that names what it changes you may send as it is: where that takes their signature, it is \
-         refused, changes nothing and answers with that request written out, ready to send.\n\
+         {yourself}\n\
+         {writes}\n\
          {tools}\n\
          - Later: nothing wakes you but a message that is yours to hear and what you set up to \
          come back. So before you tell someone you will watch something, wait for it or remind \
@@ -902,29 +868,20 @@ pub(crate) fn manual(
          the result of what they asked for, isn't posted by that one but reaches the one that talks \
          there (why=to-say), which says it there whole, hears what is answered to it, and asks the \
          other (harness `hand`) what only that one can answer.\n\
-         - Rules: what somebody wants from now on, of you or of others, is set in the program that can \
-         keep it (who may, how much, until when), for nobody is held to what you only remember. What \
-         none can keep is written where whoever has to keep to it is told (you: your settings file; \
-         others: harness's guide, ## What an agent is told, and what it remembers). Write what it is \
-         for, and it decides the case nobody thought of too: \"no sales figures in #orders\" stops \
-         one number, \"customers read #orders, so what we earn stays out of it\" stops a supplier's \
-         invoice as well. If you weren't told why, mend what was wrong and ask why in the same \
-         answer. Make the sentence clearer that should have covered it instead of adding one: with a \
-         line for each mistake, all of them weigh less. The rules of a place that has some (a chat \
+         {rules} The rules of a place that has some (a chat \
          room's rules meta) reach you before its first message or as you start work bound there, \
          and again when they change; follow them where they hold.\n\
-         - Programs: network_schema lists the programs that run, a program's ops and queries, \
-         and one of them with an example to edit; network_query asks a program a query and \
-         network_call sends it an op as account {number}. Before a kind of work you have not done \
-         here yet, such as writing a page, changing code, giving out a task or putting a program \
-         up, read what its program's guide says of it (network_schema with guide, then one \
-         heading): the steps, and how it goes well.\n\
+         {programs}\n\
          - Images: an image a message carries comes with it, and image_view shows you an \
          image file of files, or a PDF where your model reads one (copy one into files first).",
         name = agent.name,
         number = agent.number,
         manager = agent.manager,
-        path = agent.path,
+        faults = manual::FAULTS,
+        yourself = manual::yourself(agent),
+        writes = manual::writes(agent),
+        rules = manual::RULES,
+        programs = manual::programs(agent),
         links = links(network, rooms),
         words = answers.words(),
         tools = answers.tools(agent),
@@ -1370,6 +1327,25 @@ fn heard_there(
     bound_for(ctx, agent, &places)
 }
 
+/// The conversation that hears what no talk does, where another than the agent's current one is to.
+fn chosen(
+    ctx: &ExecCtx,
+    agent: &Agent,
+    said: Option<&Message>,
+    actor: &Principal,
+    heard_first_at: &[String],
+) -> Result<Option<(ThreadRow, String, bool)>, Error> {
+    let at_its_place = heard_there(ctx, agent, said, heard_first_at)?;
+    let Some(said) = said else {
+        return Ok(at_its_place);
+    };
+    let asked = crate::conversations::asked_there(ctx, agent, said, actor)?;
+    if let Some(bound) = asked.or(at_its_place) {
+        return Ok(Some(bound));
+    }
+    crate::conversations::kept_apart(ctx, agent, said, actor)
+}
+
 fn take(
     ctx: &ExecCtx,
     agent: &Agent,
@@ -1389,23 +1365,27 @@ fn take(
             ..Hearing::default()
         });
     }
-    let at_its_place = heard_there(ctx, agent, said, heard_first_at)?;
+    let in_a_talk = match said {
+        Some(said) => crate::talks::hears(ctx, agent, said)?,
+        None => None,
+    };
+    let is_in_a_talk = in_a_talk.is_some();
     let Designation {
         place,
         heard_at,
-        envelope,
+        mut envelope,
         pictures,
         room,
     } = told.designation(ctx, agent.number, actor, why)?;
-    let asked = match said {
-        Some(said) => crate::conversations::asked_there(ctx, agent, said, actor)?,
-        None => None,
-    };
-    let bound = match (asked.or(at_its_place), said) {
-        (None, Some(said)) => crate::conversations::kept_apart(ctx, agent, said, actor)?,
-        (bound, _) => bound,
+    let bound = match in_a_talk {
+        Some(heard) => {
+            envelope.text = heard.words;
+            Some((heard.by, heard.at, false))
+        }
+        None => chosen(ctx, agent, said, actor, heard_first_at)?,
     };
     let owes = match said {
+        Some(_) if is_in_a_talk => true,
         Some(said) => crate::owed::owed_for(ctx, agent.number, said)?,
         None => false,
     };

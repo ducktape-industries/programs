@@ -1,5 +1,6 @@
 //! A file in a sealed conversation, sent and shown as one in an open conversation is: its bytes go up
 //! sealed under a key of its own, the message alone says what opens them, and nothing of it is in files.
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use abi::open::Later;
@@ -8,6 +9,7 @@ use conversations::frame::{
 };
 use conversations::message::Attachment;
 use conversations::{Block, KeptFile, Op, SealedFile};
+use conversations_sealed::frame::{NEXT_POST, NextPost};
 use view::methods::{
     BlobBody, BlobGet, BlobUnseal, FilePick, FileRead, FileShrink, FrameAsk, Framing, FramingGiven,
     HostMethods, HostRandom, Hosted, Method, NewBlob, OpPut, Picked, PutBlobs, Putting, Unseal,
@@ -15,6 +17,7 @@ use view::methods::{
 
 use super::again::{attaches_from_the_menu, clicks, item, note, opens_the_menu, sends};
 use super::attachments::{on_a_phone, png};
+use super::seals::{TO_ADA, ada_answers_sealed};
 use super::staged_pictures::{chips, under};
 use super::voices::{Kept, labelled};
 use super::*;
@@ -32,11 +35,17 @@ const PICTURE: &str = "chat-message-m4-block-0";
 
 type Handed = Rc<RefCell<Vec<PostAsk>>>;
 
+/// How the embedder says that the next post leaves.
+type Next = Rc<Cell<NextPost>>;
+
 struct Composing {
     cx: TestAppContext,
     view: Entity<Conversation>,
     talk: Talk,
     handed: Handed,
+    next: Next,
+    /// How often that moved.
+    moved: u64,
     touch: bool,
 }
 
@@ -52,8 +61,8 @@ fn tape() -> Attachment {
     posted_before().attached("tape.png".into(), 3, "image/png".into())
 }
 
-fn embeds(cx: &TestAppContext, handed: &Handed) {
-    let handed = handed.clone();
+fn embeds(cx: &TestAppContext, handed: &Handed, next: &Next) {
+    let (handed, next) = (handed.clone(), next.clone());
     cx.host()
         .handle::<FrameAsk>(move |asking| match asking.kind.as_str() {
             SEALED_OPEN => {
@@ -70,6 +79,7 @@ fn embeds(cx: &TestAppContext, handed: &Handed) {
                 handed.borrow_mut().push(post);
                 Ok(borsh::to_vec(&Posted::Taken).expect("an answer encodes"))
             }
+            NEXT_POST => Ok(borsh::to_vec(&next.get()).expect("an answer encodes")),
             _ => Err(view::host::Error::new("unsupported", "not asked here")),
         });
 }
@@ -91,10 +101,11 @@ fn seals(cx: &TestAppContext) {
     let _ = host.stream::<OpPut>();
 }
 
-fn embedded_taking(files: FilesHere) -> Framing {
+fn embedded(files: FilesHere, moved: u64) -> Framing {
     let given = Given {
-        seal: 1,
+        seal: 1 + moved,
         files,
+        posts: moved > 0,
         ..Given::default()
     };
     Framing {
@@ -111,12 +122,14 @@ fn on(
     prepare: impl FnOnce(&mut TestAppContext),
 ) -> Composing {
     let handed = Handed::default();
+    let next = Next::new(Cell::new(NextPost::AsItStands));
     let (mut cx, view, talk) = open_on(talk, |cx| {
-        embeds(cx, &handed);
+        embeds(cx, &handed, &next);
+        ada_answers_sealed(cx, None);
         seals(cx);
         prepare(cx);
         let framing = cx.host().stream::<FramingGiven>();
-        framing.hold(embedded_taking(files));
+        framing.hold(embedded(files, 0));
     });
     if touch {
         on_a_phone(&mut cx);
@@ -127,6 +140,8 @@ fn on(
         view,
         talk,
         handed,
+        next,
+        moved: 0,
         touch,
     }
 }
@@ -143,6 +158,15 @@ fn sealed_room(touch: bool) -> Composing {
 }
 
 impl Composing {
+    /// The embedder takes the place's posts from now on, and says that the next one leaves as `next`.
+    fn is_told_of_the_next(&mut self, next: NextPost) {
+        self.next.set(next);
+        self.moved += 1;
+        let framing = self.cx.host().stream::<FramingGiven>();
+        framing.send(embedded(FilesHere::Sent, self.moved));
+        self.cx.run_until_parked();
+    }
+
     fn target(&self) -> Target {
         under(&self.view, None)
     }
@@ -323,6 +347,61 @@ fn has_an_open_picture(talk: &Talk, files: &Kept) {
         blocks: vec![Block::Attachment(open)],
         ..row(4, 8, "")
     }];
+}
+
+#[test]
+fn a_file_for_the_post_that_seals_an_open_conversation_to_an_agent_goes_up_sealed() {
+    for touch in [false, true] {
+        let mut room = on(touch, Talk::new(), FilesHere::Sent, |_| {});
+        room.is_told_of_the_next(NextPost::Unread);
+        let target = room.target();
+        let picked = Picked {
+            file: 3,
+            name: "will.pdf".into(),
+            size: 4,
+        };
+        room.cx.update(&room.view, |chat, _, cx| {
+            chat.attach(&target, vec![picked], cx)
+        });
+        room.cx.run_until_parked();
+        let puts = room.cx.host().requests::<OpPut>();
+        assert!(puts.is_empty(), "how the post goes is not known yet");
+
+        room.is_told_of_the_next(TO_ADA);
+        assert_eq!(room.cx.host().requests::<OpPut>(), is_put_sealed());
+        room.file_is_up();
+        room.sends();
+        assert_eq!(room.handed.borrow()[0].files.0[0].file, put());
+        assert!(!room.is_posted_open());
+    }
+}
+
+#[test]
+fn a_file_of_a_post_sent_to_go_sealed_is_never_put_open_until_its_writer_sends_it_again() {
+    for touch in [false, true] {
+        let mut room = on(touch, Talk::new(), FilesHere::Sent, |_| {});
+        room.is_told_of_the_next(TO_ADA);
+        room.picks_a_file();
+        room.sends();
+        room.is_told_of_the_next(NextPost::AsItStands);
+        room.file_is_up();
+        assert_eq!(room.cx.host().requests::<OpPut>(), is_put_sealed());
+        assert!(room.handed.borrow().is_empty());
+        assert!(!room.is_posted_open());
+        let (stage, id) = room.view.read(|chat| {
+            let draft = chat.drafts.get(&room.target().key()).expect("the draft");
+            let post = &draft.waiting[0];
+            (
+                post.stage.clone(),
+                post.message_id.clone().expect("its name"),
+            )
+        });
+        assert_eq!(stage, Stage::Failed(words::NOT_SEALED_NOW.to_owned()));
+        clicks(&mut room.cx, &format!("delivery-{id}-retry"));
+        let puts = room.cx.host().requests::<OpPut>();
+        let is_open = |put: &PutBlobs| !is_put_sealed().contains(put);
+        assert!(puts.iter().any(is_open), "{puts:?}");
+    }
 }
 
 #[test]

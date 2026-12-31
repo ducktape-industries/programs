@@ -1,11 +1,12 @@
 //! A draft outlives the pane and the app that held it, wherever it was written, and two panes that
 //! show one place lose neither's words and offer none that was sent.
-use super::seals::{elsewhere, hears, lands, left_and_reopened, reread, restarted};
+use super::seals::{Embedder, elsewhere, hears, lands, left_and_reopened, reread, restarted};
 use super::staged_pictures::{reads_the_device, stages, under};
 use super::*;
 use crate::composer::Target;
 use crate::delivery::Stage;
 use conversations::frame::{Given, POST, PostAsk, Posted};
+use conversations_sealed::frame::NextPost;
 use std::cell::Cell;
 use view::methods::refusal::{SESSION_LOCKED, UNHEARD};
 use view::methods::{
@@ -526,6 +527,19 @@ fn posts_go_to_a_start_of_the_embedder(cx: &mut TestAppContext, start: u64) {
     cx.run_until_parked();
 }
 
+fn keeps_posts(cx: &mut TestAppContext) {
+    Embedder::says(NextPost::AsItStands).answers(cx);
+}
+
+fn takes_each_post(cx: &mut TestAppContext) {
+    let says = Embedder::says(NextPost::AsItStands);
+    Embedder {
+        posted: Some(Posted::Taken),
+        ..says
+    }
+    .answers(cx);
+}
+
 fn handed(cx: &TestAppContext) -> Vec<PostAsk> {
     let asks = cx.host().requests::<FrameAsk>();
     (asks.into_iter())
@@ -535,7 +549,7 @@ fn handed(cx: &TestAppContext) -> Vec<PostAsk> {
 }
 
 fn held_by_the_embedder() -> (TestAppContext, Talk, PostAsk) {
-    let (mut cx, _view, talk) = opened_with(|cx| cx.host().never::<FrameAsk>());
+    let (mut cx, _view, talk) = opened_with(keeps_posts);
     posts_go_to_the_embedder(&mut cx);
     typed(&mut cx, SAID);
     sent(&mut cx);
@@ -545,11 +559,7 @@ fn held_by_the_embedder() -> (TestAppContext, Talk, PostAsk) {
 }
 
 fn takes_posts(cx: &mut TestAppContext) {
-    cx.host()
-        .handle::<FrameAsk>(|asking| match asking.kind.as_str() {
-            POST => Ok(borsh::to_vec(&Posted::Taken).expect("an answer encodes")),
-            _ => Err(view::host::Error::new("unsupported", "not asked here")),
-        });
+    takes_each_post(cx);
     posts_go_to_the_embedder(cx);
 }
 
@@ -569,7 +579,7 @@ fn a_post_cut_off_before_it_left_waits_for_the_embedder_to_be_heard_and_goes_by_
     for (is_sealed, is_put_away) in [(false, false), (true, false), (false, true), (true, true)] {
         let talk = Talk::new();
         talk.seal_unheard.set(true);
-        let (mut first, view, talk) = open_on(talk, |cx| cx.host().never::<FrameAsk>());
+        let (mut first, view, talk) = open_on(talk, keeps_posts);
         posts_go_to_the_embedder(&mut first);
         typed(&mut first, SAID);
         sent(&mut first);
@@ -584,9 +594,7 @@ fn a_post_cut_off_before_it_left_waits_for_the_embedder_to_be_heard_and_goes_by_
             cx.host().share_store(&first.host());
             cx.host().mints(1);
             cx.host().stream::<FramingGiven>().unhold();
-            cx.host().handle::<FrameAsk>(|_| {
-                Ok(borsh::to_vec(&Posted::Taken).expect("an answer encodes"))
-            });
+            takes_each_post(cx);
         });
         let stage = view.read(|chat| chat.drafts.get(&draft()).unwrap().waiting[0].stage.clone());
         assert_eq!(stage, Stage::Minting, "nobody said yet who sends it");
@@ -640,7 +648,7 @@ fn stage_of_the_post(view: &Entity<Conversation>) -> Stage {
 #[test]
 fn a_post_an_embedder_left_unanswered_is_handed_to_the_one_in_its_place_under_its_id() {
     for is_told_of_the_next_first in [false, true] {
-        let (mut cx, view, _talk) = opened_with(|cx| cx.host().never::<FrameAsk>());
+        let (mut cx, view, _talk) = opened_with(keeps_posts);
         posts_go_to_a_start_of_the_embedder(&mut cx, 1);
         typed(&mut cx, SAID);
         sent(&mut cx);
@@ -660,9 +668,7 @@ fn a_post_an_embedder_left_unanswered_is_handed_to_the_one_in_its_place_under_it
             ends_unanswered(&mut cx);
             assert_eq!(handed(&cx).len(), 1, "nobody is there to ask yet");
             assert_eq!(stage_of_the_post(&view), Stage::Embedded);
-            cx.host().handle::<FrameAsk>(|_| {
-                Ok(borsh::to_vec(&Posted::Taken).expect("an answer encodes"))
-            });
+            takes_each_post(&mut cx);
             posts_go_to_a_start_of_the_embedder(&mut cx, 2);
         }
         assert_eq!(handed(&cx), [held.clone(), held]);
@@ -672,7 +678,7 @@ fn a_post_an_embedder_left_unanswered_is_handed_to_the_one_in_its_place_under_it
 
 #[test]
 fn a_post_left_unanswered_by_an_embedder_that_never_says_it_began_again_is_the_writers_to_send() {
-    let (mut cx, view, _talk) = opened_with(|cx| cx.host().never::<FrameAsk>());
+    let (mut cx, view, _talk) = opened_with(keeps_posts);
     posts_go_to_a_start_of_the_embedder(&mut cx, 0);
     typed(&mut cx, SAID);
     sent(&mut cx);

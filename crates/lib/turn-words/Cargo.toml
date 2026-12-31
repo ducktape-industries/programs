@@ -1,0 +1,13 @@
+[package]
+name = "turn-words"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Where words stand in a turn of a model, as the harness wire says one (`model-wire`): what is to be encrypted
+# of a request and its answer, and what stays as it is.
+
+[dependencies]
+model-wire = { path = "../model-wire" }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }

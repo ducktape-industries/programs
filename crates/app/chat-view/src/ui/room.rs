@@ -64,16 +64,6 @@ pub fn render(
     .children(strip(chat, cx, theme, ladder))
 }
 
-pub(crate) fn seal_line(chat: &Chat, theme: &Theme) -> Option<Stateful<Div>> {
-    let line = crate::sealing::header_line(chat)?;
-    let line = div()
-        .id("chat-room-seal")
-        .text_type(design::text::SECONDARY)
-        .text_color(theme.muted)
-        .child(line);
-    Some(line)
-}
-
 /// The conversation of room `id` (its thread under `root`), as conversations-view draws it.
 pub(crate) fn frame(
     chat: &Chat,
@@ -306,13 +296,16 @@ fn header(
     if drops_rooms {
         title = title.children(rooms_board::unread(chat, cx, theme, ladder));
     }
+    let is_said = chat
+        .talk()
+        .is_some_and(|talk| talk.stands.stopped.is_some());
     let unanswered = chat
         .my_account()
         .and_then(|me| crate::names::dm_peer_of(me, &room.id))
         .map(chat_contract::Principal::Account)
         .and_then(|peer| {
             let name = chat.names().member(&peer);
-            let why = chat.unanswered(&peer)?;
+            let why = chat.unanswered(&peer).filter(|_| !is_said)?;
             Some(say!(name_answers_why_messages_here, name, why))
         })
         .map(|line| {
@@ -322,7 +315,7 @@ fn header(
                 .text_color(theme.muted)
                 .child(line)
         });
-    let seal_line = seal_line(chat, theme);
+    let seal_line = super::seal::line(chat, cx, theme, ladder);
     let huddle_line = chat.huddle(None).map(|live| {
         div()
             .id("chat-room-huddle-live")

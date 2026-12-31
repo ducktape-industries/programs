@@ -22,12 +22,12 @@ use crate::state::{
 };
 use crate::threads::{ModelAsk, Streaming, streams, unlisten};
 use crate::told_managers::{self, Told};
-use crate::turns::{append, conclude, converse, give_up, say, settle};
+use crate::turns::{append, conclude, converse, deliveries, give_up, say, settle};
 use crate::under_way::Standing;
 use crate::wire;
 use crate::{
     Asking, Body, CallSaid, Flow, HarnessNotice, Op, OwnRun, Partial, ThreadRow, Waiter,
-    deliveries, metadata_as, own_runs,
+    metadata_as, own_runs,
 };
 
 pub(crate) const AUTOMATIC_RETRIES: u32 = 3;
@@ -402,6 +402,9 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
     let (height, now) = (env.height, env.time);
     let attempt = attempts(ctx, id)?.saturating_add(1);
     MODEL_FAILURES.put(ctx, &id, &attempt);
+    if why == Again::Lost {
+        crate::talks::came_to_nothing(ctx, &row)?;
+    }
     let spent = attempt > AUTOMATIC_RETRIES;
     let until = failure.wait.and_then(|wait| wait.until(now));
     let settled = (failure.limited || spent) && routes::failed(ctx, id)?;
@@ -453,16 +456,20 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
             RETRY_SPACING_MS / 1000
         ),
     };
+    let kept = match crate::talks::is_talk(ctx, id) {
+        true => reason.to_owned(),
+        false => text.clone(),
+    };
     let first_spent = attempt == AUTOMATIC_RETRIES + 1;
     if first_spent {
-        append(ctx, &mut row, Body::Notice { text: text.clone() })?;
-        crate::failures::failed(ctx, &row, text)?;
+        append(ctx, &mut row, Body::Notice { text })?;
+        crate::failures::failed(ctx, &row, kept)?;
     } else if spent {
-        crate::failures::still_failing(ctx, &row, text)?;
+        crate::failures::still_failing(ctx, &row, kept)?;
     } else {
-        append(ctx, &mut row, Body::Notice { text: text.clone() })?;
+        append(ctx, &mut row, Body::Notice { text })?;
         let named = until.is_some();
-        crate::failures::retrying(ctx, &row, text, attempt, named)?;
+        crate::failures::retrying(ctx, &row, kept, attempt, named)?;
     }
     THREADS.put(ctx, &id, &row);
     let first_lost = why == Again::Lost && attempt == 1 && booked.is_ok();
@@ -532,7 +539,7 @@ async fn woken_early(ctx: &Ctx, id: u64, entry: Option<EntryId>) -> Result<(), E
 
 pub(crate) async fn withdraw(ctx: &Ctx, id: u64) -> Result<bool, Error> {
     let mut withdrew = false;
-    for delivery in deliveries(id).into_iter().chain([metadata_as(id)]) {
+    for delivery in deliveries(ctx, id).into_iter().chain([metadata_as(id)]) {
         withdrew |= withdrawn(ctx, id, delivery).await?;
     }
     Ok(withdrew)
@@ -557,7 +564,7 @@ pub(crate) async fn rejoin(ctx: &Ctx, id: u64, config: BlobId) -> Option<Result<
         Ok(model) => model?,
         Err(error) => return Some(Err(error)),
     };
-    for delivery in deliveries(id) {
+    for delivery in deliveries(ctx, id) {
         let rejoining = pending_trait::rejoining(delivery);
         let answer = ctx.call_raw(model.clone(), rejoining.bytes()).await;
         let held_by_model = !matches!(&answer, Err(error) if error.code == code::NOT_FOUND);
@@ -796,6 +803,9 @@ pub(crate) async fn retry(ctx: Ctx, id: u64) -> Result<(), Error> {
     }
     MODEL_FAILURES.remove(&ctx, &id);
     RETRIES.remove(&ctx, &id);
+    if let Ok(by) = ctx.sender_account() {
+        crate::talks::is_here(&ctx, id, by)?;
+    }
     resume(ctx, id).await
 }
 

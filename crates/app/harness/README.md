@@ -805,7 +805,7 @@ blob for every conversation told the same. What moved since the last summary is 
 the frames ahead of an answer say the rest of what its agent knew.
 
 A conversation's own words come last in the system prompt, in one block (`src/prepared.rs`):
-its title, where it is held and how to answer there, or just where it is held for a light agent.
+its title, where it is held and how to answer there, or just where it is held for a light agent. An encrypted talk says there with whom it is.
 Two conversations of one agent with the same settings, tools and network can then share a cached
 prefix through the last block before that one, which is the network's context: a conversation that
 begins, or goes on after a summary, reads all of it from the provider's cache and stores its own words
@@ -854,6 +854,9 @@ harness keeps what the conversation was asked with, until it is asked again (`li
 newest frame then, the tools, and the messages the text answers. A call of any other tool is refused
 before it is placed, naming the ones it has, since a small model makes tool names up and harness runs
 a name it knows for whoever may send it.
+
+In an encrypted conversation (below) it is as light: a few lines of its own (`talks::light_manual`), the
+tools the file names, and `keep_notes`. What waits elsewhere it answers by `post`, where the file names it.
 
 ## Posting
 
@@ -1488,7 +1491,7 @@ refused nothing says, and asking them apart would ask a refused one again, so al
 heard at once, results of tool calls, the turn that made the calls, one that paused or was refused once its
 calls had started. The calls stay, without their inputs, since each has its result.
 What the conversation runs on stays: a room's rules, the changes of its system prompt and
-tools, and a call's receipt. Since the marks are made from the frames, a conversation an older harness left
+tools, an encrypted conversation's notes, and a call's receipt. Since the marks are made from the frames, a conversation an older harness left
 stuck comes free with its next input. A message left out reads as who wrote it, where, and one line in place of
 its words, and so it does where the agent looks it up (`thread_search`, `thread_read`) and where any agent
 reads the conversation's frames (`Frames`, `FramesFrom`, `CallEnd`, `Gists`, `src/sight.rs`): an agent that
@@ -1795,6 +1798,7 @@ the top level itself.
 |---|---|
 | a room of agents alone (`src/audience.rs`, by the trait `rooms`' `HasPeople`) | their work goes on there, and no person is talked with. A linked room, one that another program than whoever fills the role `rooms` keeps, and one of a network where nobody fills it count as having people |
 | a room its settings name in `also_posts_in` | it is a log, whose lines each belong to whoever did the work |
+| a direct room whose conversation with the agent is encrypted ("An encrypted conversation") | the one that talks there may have to wait for an app of its person before it says anything, and so would what another says there. It stands there in the clear, at once |
 | edits, deletes and reactions, where it may write at all (below) | they are no new words |
 
 In these the conversation that has a thread hears what another one posted there as `SaidByAnother`: the whole
@@ -1821,9 +1825,10 @@ canonical conversation speaks everywhere else. Whichever conversation writes it,
 delete in a place bound to another open conversation of the same
 agent (a thread's binding first, then its channel's, as inputs route) is refused naming that
 conversation, and so is a post in a room of agents alone. A post anywhere another one talks to people goes
-to that one ("One voice in a room"). Two things are never refused so: a conversation's answer where
-it holds a record still open (below), and the post at the top level that links a thread that is buried
-(below), made where the conversation might post in that thread if it were not. An agent that keeps a
+to that one ("One voice in a room"). Three things are never refused so: a conversation's answer where
+it holds a record still open (below), the post at the top level that links a thread that is buried
+(below), made where the conversation might post in that thread if it were not, and a post into a room whose
+conversation is encrypted, which stands there in the clear ("An encrypted conversation", below). An agent that keeps a
 single conversation is never refused either. A forge review of a change (`ReviewSubmit`, directly or booked) is the agent's act, not a
 place's: any of its conversations submits it, whichever is bound to the change's room.
 `Renew { thread }` closes a bound conversation, or the current conversation of an agent
@@ -2265,7 +2270,8 @@ result, a refusal or a message arrives, while other calls may still be outstandi
 with `tool_continuation = "sync"` it waits for every outstanding call to finish, fail or
 be refused before another model request, unless a message that gives the agent the turn (one it
 owes an answer) is unread: that one is asked at once, and the calls still open go on being waited
-for after it. A call whose result is in before the next model
+for after it. An encrypted conversation waits so whatever the settings say, since the text its turn
+ends on is its one answer. A call whose result is in before the next model
 request is answered in place by that result, with no acknowledgement; a call still open is
 acknowledged and its result follows as a separate input. The acknowledgement only pairs the
 call in the transcript: in neither mode does it ask the model by itself. Neither does the answer
@@ -3039,7 +3045,8 @@ with no account is told what everyone may read.
 
 This keeps words off a screen and makes none of them secret. The chain holds them unsealed: a frame, a call
 and a post are in the blocks and in a node's store for whoever reads those, and five queries answer bytes for
-a machine and no screen, to whoever asks them (`Tool`, `Replied`, `Look`, `CommandReads`, `Searched`).
+a machine and no screen, to whoever asks them (`Tool`, `Replied`, `Look`, `CommandReads`, `Searched`). What is
+to be secret is said in an encrypted conversation (below).
 
 Work belongs to what woke the agent. A frame that wakes it at rest says where it was asked, and what it then
 says and does belongs there until its turn ends with nothing to come (`Toolbox::ends`). A note of how a run
@@ -3087,6 +3094,112 @@ the older code kept in between.
 
 What an agent reads or repeats in work asked in public is that work's: a tool's result that quotes a direct
 room, or a message sent there by `network_call`, is told to everyone.
+
+## An encrypted conversation
+
+A person's direct room with an agent is encrypted as their first post there goes, wherever harness answers
+`SealedTalk` for it (below). The agent then has a conversation of its own there, also where it keeps one for
+all else, apart from what was said in the open before, none of which it takes over: its manual says to read
+the room for that, where it still stands in the clear. That conversation is worked as any other save
+in what follows (`src/talks`), and harness reads no word of it: what is said stands in its frames as `sealed-words` has it, each
+part encrypted under the key that `encryption` keeps for that room, which the person's devices alone have.
+
+**No computer has a key.** harness asks the model by `RequestOwn` of the `sealed-asks` trait, naming the
+person, the agent, the room, the conversation (`Own::talk`) and what the names of the answer's parts begin with
+(`talks::own`, no two requests the same). The computer that answers waits until an app of the person's told it the
+words, past the chain, and encrypts what it answers by the public half of the room's key. harness keeps no state for
+that: a request waits as one waits for an account, and is delivered whole, by a name it is withdrawn with
+(`turns::deliveries`). A provider whose program answers no such request answers no such conversation: `SealedTalk` is
+null, as it is where no program fills the role `encryption`, so nobody encrypts for that agent, and where its settings
+came to name such a one later the turn ends saying so (`talks::TOLD_BY_NOBODY`).
+
+**That computer has the words until nothing goes on there** (`src/talks/held.rs`), in its memory alone, so the person
+closes the app once it told them and the agent works on: it is asked again after each call, hears how a build it
+started ended, and answers. What the person writes while the model is asked is only in the next request, so harness says
+it to the provider at once (`OwnSaid`), and their app tells it while it is still open. harness says when that is over, since it alone knows what goes on in a conversation
+(`resting::rest_of`): once nothing is left to ask it and nothing it started is under way, once the model was given up on,
+and as the conversation closes, it sends `OwnRests`. A booked moment holds nothing, since it may be days away and a
+computer that had the words until then would keep them. The person's next message then holds words no computer has,
+and the app they wrote it in tells them all.
+
+**The text a turn ends on is its answer**, as a light agent's is (`src/light.rs`), with every tool still there.
+It goes to that room and nowhere else, whatever else waits, since nobody could read it anywhere else, and harness
+posts it as the agent by `AnswerSealed` of the `sealed-answers` trait. A person who writes again before it is done gets
+both answered, one after the other: their app shows the words as they come, and what somebody may be reading is
+finished. What a message heard from elsewhere is owed is answered there with `post`. A turn that ended on
+no words is asked for them once more, and `SealedTalk` then says `silent`, since the room takes no notice in the
+clear.
+
+**What comes once no computer has the words waits for an app** (`src/talks/news.rs`): a moment the agent booked came,
+somebody answered what it posted elsewhere, or the computer started again in the middle and asks for the words anew. The
+person may have no app open by then, so once the model is asked, no computer has the words (`OwnHeld`) and they have done nothing
+here since the conversation last rested, a notice stands that rings their phone. harness words it (the `notifier`
+trait's `Words`): the agent has news, and nothing of what. harness cannot tell whether an app is open, so it comes
+either way, and it goes as the conversation rests. No compaction for a conversation at rest is asked there: it
+would wait for an app and stand before the person's next message.
+
+**What the agent looks up is encrypted too** (`src/talks/looked.rs`). A tool that only reads (`Act::Look`,
+`Act::Read`, a tool file of queries) is looked up by the computer that answers the provider: harness hands it the
+call's encrypted input with the start of its own query `LookUp` (`LookUpOwn`). That computer has what the input
+says among the words of the talk, asks harness `LookUp`, which stands on no block as any query, and encrypts what it
+found, a refusal too, since it repeats what was asked. No app of the person's has a hand in it, so what the agent finds
+is what the network holds. harness answers only the node that has the look-up (`AnsweredAt`), and only until the
+call ends, since it reads by the agent's rights. As with a command's reads, the key says which node asks, so any
+program placed on it may. One that takes more than a read has the fuel for (`network_search`, `Act::Steps`) goes in
+steps (`LookupStep`): harness answers which reads it needs, that computer asks each as a query of its own, all at
+once, and asks on with what each answered and what harness knew so far. So one program that runs out leaves the
+others' answers standing, no step stands on a block, and harness keeps nothing between them. Harness is on the
+stack of what it asks there, so a query of a program that asks harness in turn is refused.
+
+**What the person attaches is read by the computer that answers.** What opens the files stands encrypted beside
+the words, so harness sees that there are some and nothing of them. The computer puts each in the request where its
+message has it (`files.rs` of model's halo): a picture or a PDF as itself, the first 128 KB of a text, and for a
+voice or any other file a line that says it can't be read here. Once the model refuses a request over them, or it
+has no room for it, every file so far is told as words (`talks::files_left_out`), and what is attached later is
+shown. What the agent makes for the person it commits to files, in the open, and links.
+
+**What the agent does stands open** (`src/talks/offered.rs`), as what it does is for others to see: a tool
+that does more than read runs as in any conversation, with what it is called with in the clear. The request
+names those tools (`Own::readable`), the description of each says so to the agent, and a call of
+one that came encrypted is refused, to be made again. A few have no place there (`ABSENT`). It posts
+nothing into the room itself. What it writes for a room where people talk is said by the conversation that
+talks there ("One voice in a room"), also of an agent that keeps one conversation: whoever answers there
+might else wait for an app of the person, and talk with one that knows what they said here. What that one
+is answered it hands back (`Hand`). Another conversation of the agent's
+posts into the room as it writes, where its words stand in the clear, and this one hears that it did.
+
+**An encrypted text opens only where it was said** (`talks::of_others`). Whatever is encrypted stands on the chain
+for all to copy, so somebody answering what the agent posted elsewhere could hold a part of this conversation, and
+it would open as their own words, which the agent may repeat to them. So the request names the frames that hold
+what others wrote (`wire::Beside::of_others`), and every part in those is written apart (`sealed_words::shut`),
+which no app opens.
+
+The person sees the answer as it forms. The computer says it on the reply's live feed, which `SealedTalk` names and
+whoever hears replies in the clear is never told of (`heard_live`), encrypted under a key that it drew for this answer, and each part goes by the agent, the conversation and the call that posts it
+(`21/9056/answer-12`), so whoever opens that key knows the message the text becomes. Nothing of it stands on
+chain before the whole, so `Fates` answers `Forms` for it for as long as the conversation is at work
+(`talks::is_answering`).
+
+Two tools are its alone. `keep_notes` writes its notes anew as one text of at most 16 KB, encrypted as the call
+was, and is offered whatever tools the agent's file names. The person reads them and clears them (`ClearNotes`),
+after which nothing is kept until the agent was told so. They are told anew after a summary. `wake_me` books a
+moment and takes no words, since a booking stands open: what it is for goes into the notes. What would take
+the conversation from its place or end it with its notes is refused: `Bind`, `Renew` and `Close`
+(`talks::stays`). It ends when the agent is gone.
+
+`SealedTalk { agent, resource }` says how the agent stands there, to the two of them alone: the provider that
+answers and the computers that may (`OwnAnsweredOn` of the `sealed-asks` trait), since whichever does reads
+the conversation meanwhile, the agent's notes as they were encrypted, for the person's app to open, and why their
+newest message has no answer: the agent is `paused` or does not answer them (`unheard`), what `failed`, which
+`AskAgain` asks again, that the model `refused` it, or that the agent stayed `silent`. What failed is said by its reason
+alone, and not while the model has the message before it again. A view asks it by the
+`sealed-talk` trait, whose two ops are what the person does there: `AskAgain`, which is `Retry` of the conversation at
+that place, and `ClearNotes`. Both name the place, and are refused to anybody but the person. Asked by the trait
+with no place, it says how the agent would stand in a conversation that is not opened yet, so that a program asks
+before it makes one. No notice says any of that in the room. Every other query answers a frame, a call or an
+error of it with `SEALED` in the place of encrypted words (`src/talks/shown.rs`), to the agent too, since it has no
+key either. What shows to whoever may read the work of a private place is when it ran, the kind of each part, which
+tools were called and what an act was called with, that notes were kept, why the model stopped and its tokens.
 
 ## What was done, step by step
 

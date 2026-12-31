@@ -220,10 +220,15 @@ someone keeps to themselves. That still hides nothing from whoever runs a comput
 message is on the chain in the clear, and who takes part in a conversation is open to all.
 
 Only a sealed conversation hides its words, from the people who run the network too. People's own devices seal it and
-hold its keys, which an agent doesn't have. So an agent neither seals a conversation nor sits in one nor reads one:
-at most it sees who wrote and when, with `🔒 Sealed message` for the words. When somebody wants to talk in private, say so and
-send them to where their app does it (chat's guide). When they want your help with something said there, they copy what
-matters to a place you can read.
+hold its keys, which an agent doesn't have. So an agent neither seals a conversation nor sits in one of people nor reads
+one: at most it sees who wrote and when, with `🔒 Sealed message` for the words. When somebody wants to talk in private with
+others, say so and send them to where their app does it (chat's guide). When they want your help with something said there,
+they copy what matters to a place you can read.
+
+What a person and an agent say in the direct conversation of the two is encrypted by itself where the network keeps keys (With
+an agent, below): the agent hears each message and answers as anywhere, and nobody else reads either. What it posts or
+does elsewhere, other people read with the words it writes into it, so nothing private goes there from such a talk unless its
+person asks for that.
 
 ## Let people talk about what your program keeps
 
@@ -1012,8 +1017,9 @@ address's keys alone (email's guide, A client of a mailbox); what stands below o
 - A device removed by a commit opens nothing posted after that commit. A device whose key
   identity no longer holds, or whose chat entry went, is removed before the room takes another
   post.
-- A room with an agent among its readers is never sealed: an agent runs on the network. Nor is an open room, which
-  anyone reads.
+- A room with an agent among its readers never has a group: an agent runs on the network, so a key it held would
+  be everyone's. What one person and one agent say in the direct room of the two is encrypted another way (With an
+  agent, below). Nor has an open room one, which anyone reads.
 - A sealed room stays its members': it is never opened to everyone, archived or not. conversations refuses such a
   `Retell` (`wrong_state`), and the op of the program that sent it goes with it, so a room for everyone is a new one. It
   refuses one too that closes the room and names its group no more, since that would open it later. In a resource whose
@@ -1201,6 +1207,9 @@ posts (`RegisterSealing`) holds to all of this before its first group, which `Se
 the first message starts one. `sealed::in_conversation` classes every op in one exhaustive match, so an op added later has to be
 classed on purpose. A delete drops the post's ciphertext and lets go of its files.
 
+A direct conversation with an agent holds to it too from its first encrypted post on (`PostSealed`), which `SealedOnly` says from
+then on, save that its agent alone writes in the clear there (With an agent, below).
+
 ### Files
 
 A file of a sealed post is locked on its writer's device before any of it leaves, under a key drawn for that file alone, and only
@@ -1283,6 +1292,8 @@ same readers in `MlsSealed`. The device opens it:
   if the message opens to a post by the notice's author with the notice's message id, as a row is opened.
   It reads each program's form, by name: a mailbox's keys go round in a conversation and open its mails
   with no message of the group at hand, so email lends those (`LendKeys`) beside the reader.
+- An agent's answer goes by the form of the program with the keys (`encryption_role::Noted::FORM`): the
+  words made for the notice beside the answer, which the key of that conversation opens.
 - What cannot be opened reads in the network's words: a room not opened since the device kept readers, one
   whose group moved on while its client was closed, a form the build does not know, or a post of another
   network, whose notice gives its author and its id only as they are here.
@@ -1483,6 +1494,43 @@ network whose person posts to it. Neither person waits for the other network to 
   network too old to say so leaves it a person, and the post waits.
 - A room of several people linked to another network is not sealed.
 
+### With an agent
+
+What a person and an agent of this network say to each other in their direct conversation is no MLS message. It is
+text whose parts are encrypted, under a key that the program in the role `encryption` has the person's devices make for
+the conversation (its guide: A text). That program says which devices open it, and a new device of the person's
+opens all of it. The agent has no key, and no computer of the network is ever given one: the person's app opens what
+the agent's model is to read and tells it to the computer that asks the model, which has it for as long as something goes
+on there and encrypts what it answers by the public half of that key, which opens nothing
+(`crates/halo-extension-model/chain/README.md`, Words that stay the person's).
+
+- **The person posts with `PostSealed`.** `words` is parts and nothing beside them but space, each
+  `[[sealed:<item>:<check>:<sealed>]]` (`crates/lib/sealed-words`). `<item>` is the name the text is encrypted by,
+  `<person's number>/<message_id>` for what is said, so the message id is letters, digits and hyphens: every name
+  begins with the number of whoever says it.
+- **The agent answers by the trait `sealed-answers`** (`AnswerSealed`), which whatever runs it sends as the agent. Its
+  parts go by names that begin with the agent's number. A part of an answer may carry the words of a notice, made as the
+  part was and encrypted by themselves.
+- **conversations checks what it cannot read** (`src/agent_words.rs`): that the words are encrypted from end to end,
+  each by a name that belongs there, and under the key the conversation has now. It refuses anything else, with
+  `no_key` where no device has made the key yet and `key_behind` where a newer one stands, whereupon the device encrypts the same
+  words again. A name from another message is refused, so nothing said once can be posted as said again.
+- **The first encrypted post settles it for good.** From then on the person's `Post`, `PostText` and edits there are
+  refused `wrong_state`, and nobody's typing is shown. What was said before stays in the clear, in every block anyone kept.
+- **What the agent posts there from its other work stands in the clear**, since that work hears none of this. It alone may
+  (`Post`, `PostText`, and edits of those), at the top level. A client marks it as open to everyone.
+- **`EncryptedWords` answers what was said after a seq**, to those two alone: each message `Sealed`, `Clear` or `Deleted`, beside
+  the newest one from before the first encrypted post (`since`). A line of status a program tells there is nobody's words,
+  and is left out.
+- **Files** are locked and put as a sealed post's are, and `files` names their chunks. What opens them stands in a part of
+  its own after the words, `[[sealed-files:…]]`, by the name `<person's number>/<message_id>/files`.
+- **There are no threads**: a post whose `at` names one, or `in_timeline`, is refused. Nothing encrypted is edited. A delete drops the words and lets go of the files; what the
+  agent heard of them already, whatever runs it keeps encrypted.
+- **What still shows** is who wrote, when and how much, and how many files a message has. What the agent does on the
+  network, such as a post, a task or a file, is as public as anywhere.
+- A conversation with an agent of another network has none of this, nor has one on a network where no program
+  fills the role `encryption`: what is said there is said in the clear.
+
 ### What a client does
 
 A client is whatever holds one of a person's signing keys and sends frames with it. It needs an MLS
@@ -1578,7 +1626,9 @@ devices. Only the device's entry (step 1) goes by the id the program runs under 
    again from its start, under the same message id: reading on moves the ratchet too. Where no answer came
    at all, the post may stand: ask `MessageById` for its id before you say that it did not go or send the
    words under another. A room nobody has sealed yet is sealed first (`SealGroup` and its first `Commit`),
-   and one whose other person cannot be added yet takes no post: say so, and never send it in the clear.
+   and one whose other person cannot be added yet takes no post: say so, and never send it in the clear. In
+   the direct room of a person and an agent there is no group to seal: encrypt the words and send
+   `PostSealed` (With an agent, above).
 7. **Keep before you send.** Write the state whole before the op it belongs to goes out, a commit still
    pending in it. A client cut off there asks `Commits` for that epoch: where the commit is its own it
    merges it, and else it drops it and applies the one that stands. An archive row is likewise kept until

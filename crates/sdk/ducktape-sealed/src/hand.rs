@@ -20,7 +20,7 @@ use mls_keys::{Kept, KeptAt, Names, Store};
 use mls_view::recovery::{self, Opened};
 use mls_view::{Device, Program};
 use program::implements::Called;
-use program::{Ask, Interface};
+use program::{Act, Ask, Interface};
 use secrets_sealed::{Secrets, Unlanded};
 use zeroize::Zeroizing;
 
@@ -45,6 +45,14 @@ fn who_answers<P: Interface>(roles: &Roles) -> &str {
     filled.map_or(P::NAME, String::as_str)
 }
 
+/// What is asked of or sent to `P`, in the bytes its program takes it in.
+fn worded<P: Interface>(asked: &impl BorshSerialize) -> Vec<u8> {
+    match P::TRAIT {
+        Some(of) => Called::sealed(of, asked),
+        None => abi::encode(asked),
+    }
+}
+
 pub async fn asked<A: Ask>(net: &impl Net, ask: A) -> Result<A::Reply, Error> {
     let roles = net.roles().await?;
     asked_of(net, who_answers::<A::Program>(&roles), ask).await
@@ -52,11 +60,7 @@ pub async fn asked<A: Ask>(net: &impl Net, ask: A) -> Result<A::Reply, Error> {
 
 async fn asked_of<A: Ask>(net: &impl Net, program: &str, ask: A) -> Result<A::Reply, Error> {
     let query: <A::Program as Interface>::Query = ask.into();
-    let query = match A::Program::TRAIT {
-        Some(of) => Called::sealed(of, &query),
-        None => abi::encode(&query),
-    };
-    let answer = net.ask(program, query).await?;
+    let answer = net.ask(program, worded::<A::Program>(&query)).await?;
     let reply = abi::decode(&answer).map_err(program::kernel::error_from)?;
     let other = || program::wrong_state(format!("{program} answered another question"));
     A::answer(reply).ok_or_else(other)
@@ -108,6 +112,14 @@ impl<N: Net> Hand<N> {
     pub async fn filling(&self, role: &str) -> Result<Option<String>, Error> {
         let program = self.roles().await?.get(role);
         Ok(program.map(ToString::to_string))
+    }
+
+    /// Sends an act of a role to whichever program fills it.
+    pub async fn act<A: Act>(&self, act: A) -> Result<(), Error> {
+        let program = who_answers::<A::Program>(self.roles().await?);
+        let op: <A::Program as Interface>::Op = act.into();
+        let sent = self.net.send(program, worded::<A::Program>(&op));
+        sent.await.applied().map(drop)
     }
 
     fn name(&self, kind: &str, name: &str) -> String {

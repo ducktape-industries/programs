@@ -333,7 +333,8 @@ impl Conversation {
 
     fn follow_thread_links(&mut self, root: u64, cx: &mut Context<Self>) {
         let Some(room) = &self.room else { return };
-        let Some(thread) = room.threads.entity(root).filter(|_| !self.sealed(&room.id)) else {
+        let is_sealed = self.seal_held(&room.id) == crate::seals::Seal::Sealed;
+        let Some(thread) = room.threads.entity(root).filter(|_| !is_sealed) else {
             return;
         };
         let at = place::in_thread(&room.id, Some(root));

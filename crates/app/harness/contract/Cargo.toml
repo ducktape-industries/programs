@@ -29,6 +29,8 @@ rooms-trait = { path = "../../../traits/rooms" }
 resource-trait = { path = "../../../traits/resource" }
 subscriber-trait = { path = "../../../traits/subscriber" }
 ducklink = { workspace = true }
+# how far what an agent looks up in an encrypted conversation has come
+sealed-asks-trait = { path = "../../../traits/sealed-asks" }
 model-wire = { path = "../../../lib/model-wire" }
 serde = { workspace = true }
 serde_json = { workspace = true }

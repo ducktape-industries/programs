@@ -341,7 +341,7 @@ impl Chat {
         }
     }
 
-    fn submit_from<O: Write>(
+    pub(crate) fn submit_from<O: Write>(
         &mut self,
         from: Option<(String, Press)>,
         op: O,
@@ -370,8 +370,8 @@ impl Chat {
         let done = done.into();
         self.notice.clear();
         self.pressed.extend(from.clone());
-        let submit = op.sent(cx.host());
-        cx.land(submit, move |chat, result, cx| {
+        let sent = op.sent(cx.host());
+        cx.land(sent, move |chat, result, cx| {
             chat.pressed.retain(|press| Some(press) != from.as_ref());
             cx.notify();
             let failure = design::failure(&result);
@@ -479,6 +479,7 @@ fn new_channel(
     }
 }
 
+/// What a press sends, to the program that takes it.
 pub(crate) trait Write {
     fn sent(self, host: Host) -> impl Future<Output = Result<Submitted, Error>> + 'static;
 }
@@ -486,6 +487,18 @@ pub(crate) trait Write {
 impl Write for Op {
     fn sent(self, host: Host) -> impl Future<Output = Result<Submitted, Error>> + 'static {
         host.ask::<Submit<::chat_contract::Contract>>(self)
+    }
+}
+
+impl Write for sealed_talk_trait::act::AskAgain {
+    fn sent(self, host: Host) -> impl Future<Output = Result<Submitted, Error>> + 'static {
+        host.send(self)
+    }
+}
+
+impl Write for sealed_talk_trait::act::ClearNotes {
+    fn sent(self, host: Host) -> impl Future<Output = Result<Submitted, Error>> + 'static {
+        host.send(self)
     }
 }
 

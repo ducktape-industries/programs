@@ -1,0 +1,470 @@
+{
+  "declaration": "(Op, Query, Reply)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Op, Query, Reply)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Query",
+            "Reply"
+          ]
+        }
+      }
+    ],
+    [
+      "LiveFeed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "reply",
+                "u64"
+              ],
+              [
+                "lane",
+                "String"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "ask",
+                "Vec<u8>"
+              ],
+              [
+                "posts_as",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NotAnswered",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Failed",
+              "NotAnswered__Failed"
+            ],
+            [
+              1,
+              "Refused",
+              "NotAnswered__Refused"
+            ],
+            [
+              2,
+              "Paused",
+              "NotAnswered__Paused"
+            ],
+            [
+              3,
+              "Unheard",
+              "NotAnswered__Unheard"
+            ],
+            [
+              4,
+              "Silent",
+              "NotAnswered__Silent"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "NotAnswered__Failed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NotAnswered__Paused",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NotAnswered__Refused",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NotAnswered__Silent",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NotAnswered__Unheard",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "AskAgain",
+              "Op__AskAgain"
+            ],
+            [
+              1,
+              "ClearNotes",
+              "Op__ClearNotes"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__AskAgain",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ClearNotes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<SealedTalk>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<LiveFeed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "LiveFeed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<NotAnswered>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NotAnswered"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<SealedTalk>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<SealedTalk>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Resource>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Resource"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "SealedTalk",
+              "Query__SealedTalk"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__SealedTalk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "resource",
+                "Option<Resource>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "SealedTalk",
+              "Reply__SealedTalk"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__SealedTalk",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<SealedTalk>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Resource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SealedTalk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "computers",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "notes",
+                "Option<String>"
+              ],
+              [
+                "stopped",
+                "Option<NotAnswered>"
+              ],
+              [
+                "feed",
+                "Option<LiveFeed>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

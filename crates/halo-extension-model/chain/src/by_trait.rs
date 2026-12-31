@@ -1,12 +1,14 @@
 //! What model does for the other programs of its network: the `harness-provider` trait, by which they ask
 //! a provider and learn whether it answers now, which goes for its old name too, the `model` trait; the
+//! `sealed-asks` trait, by which they ask one with words that nobody on the network reads; the
 //! `pending` trait, by which they wait for an answer again or stop it; the `notifier` trait, what stands of
 //! its accounts at a glance and the words of what it tells an account's owner; and the `placed` trait, by
 //! which halo tells it of a computer that takes less of its work.
 use std::future::Future;
 
 use ::program::abi::open::Later;
-use ::program::{AccountNumber, Ctx, Error, ProgramId, QueryCtx, invalid, wrong_state};
+use ::program::abi::role::halo::http::{Head, Method};
+use ::program::{AccountNumber, Ctx, Error, ExecCtx, ProgramId, QueryCtx, invalid, wrong_state};
 use abi::role::halo::MAX_PAGE;
 use halo_queue::Delivery;
 use harness_provider_trait::{
@@ -16,11 +18,12 @@ use harness_provider_trait::{
 use notifier_trait::{Change, Drawn, Notifier, Panel, PanelsFor};
 use pending_trait::Pending;
 use placed_trait::Placed;
+use sealed_asks_trait::{Lookup, Own, SealedAsks};
 
 use crate::feed::LiveFeed;
 use crate::{
-    ACCOUNTS, Kind, LimitReached, Model, Op, OutOfUse, Purpose, State, Whose, adapters, cleared,
-    destinations, requested, steered, supports, withdrawn,
+    ACCOUNTS, Ask, Kind, LimitReached, Model, Op, OutOfUse, OwnAsk, Purpose, State, Whose,
+    adapters, asked_of, cleared, destinations, own, requested, steered, supports, withdrawn,
 };
 
 fn goes_on_with_no_call() -> Error {
@@ -175,6 +178,84 @@ impl HarnessProvider for Model {
     }
 }
 
+/// A request whose words are encrypted is asked of the same pool.
+impl SealedAsks for Model {
+    fn request_own(
+        ctx: &Ctx,
+        request: Request,
+        own: Own,
+    ) -> impl Future<Output = Result<(), Error>> + 'static {
+        let ctx = ctx.clone();
+        async move {
+            let own = own::ask(&ctx, own, None, &request.delivery)?;
+            asked_with(&ctx, request, Some(own)).await
+        }
+    }
+
+    fn look_up_own(
+        ctx: &Ctx,
+        provider: String,
+        lookup: Lookup,
+        own: Own,
+        delivery: Delivery,
+    ) -> impl Future<Output = Result<(), Error>> + 'static {
+        let ctx = ctx.clone();
+        async move {
+            let own = own::ask(&ctx, own, Some(lookup), &delivery)?;
+            let request = Request {
+                provider,
+                talk: None,
+                needs: None,
+                head: looked_up(),
+                body: Vec::new(),
+                delivery,
+            };
+            asked_with(&ctx, request, Some(own)).await
+        }
+    }
+
+    fn own_rests(ctx: &ExecCtx, agent: AccountNumber, talk: String) -> Result<(), Error> {
+        own::rests(ctx, (agent, talk))
+    }
+
+    fn own_said(
+        ctx: &ExecCtx,
+        agent: AccountNumber,
+        talk: String,
+        words: String,
+    ) -> Result<(), Error> {
+        own::said(ctx, (agent, talk), words)
+    }
+
+    fn answers_own(ctx: &QueryCtx, provider: String) -> Result<bool, Error> {
+        Ok(Self::of(ctx, provider, None)?.is_some())
+    }
+
+    fn own_answered_on(
+        ctx: &QueryCtx,
+        provider: String,
+        person: AccountNumber,
+        agent: AccountNumber,
+    ) -> Result<Vec<Vec<u8>>, Error> {
+        match adapters::word_of(ctx, provider)? {
+            Ok(provider) => Whose::own(ctx, &provider, (person, agent))?.taken_on(ctx, &provider),
+            Err(_) => Ok(Vec::new()),
+        }
+    }
+
+    fn answered_at(
+        ctx: &QueryCtx,
+        asker: ProgramId,
+        delivery: Delivery,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        own::answered_at(ctx, &asker, &delivery)
+    }
+
+    fn own_held(ctx: &QueryCtx, agent: AccountNumber, talk: String) -> Result<bool, Error> {
+        own::is_held(ctx, &(agent, talk))
+    }
+}
+
 fn standstill_told(still: crate::Standstill) -> Standstill {
     let limited = still.limited;
     Standstill {
@@ -255,7 +336,20 @@ impl Placed for Model {
     }
 }
 
+/// A look-up asks no provider, so what stands where a request names what it asks says only that.
+fn looked_up() -> Head {
+    Head {
+        method: Method::Get,
+        target: "/look-up".to_owned(),
+        headers: Vec::new(),
+    }
+}
+
 async fn asked(ctx: &Ctx, request: Request) -> Result<(), Error> {
+    asked_with(ctx, request, None).await
+}
+
+async fn asked_with(ctx: &Ctx, request: Request, own: Option<OwnAsk>) -> Result<(), Error> {
     let Request {
         provider,
         needs,
@@ -265,7 +359,11 @@ async fn asked(ctx: &Ctx, request: Request) -> Result<(), Error> {
         ..
     } = request;
     let provider = adapters::word_of(ctx, provider)?.map_err(wrong_state)?;
-    requested(ctx, provider, needs, head, body, delivery).await
+    let ask = Ask {
+        own: Later(own),
+        ..asked_of(provider, head, body)
+    };
+    requested(ctx, ask, needs, delivery).await
 }
 
 fn answered_whole(op: &[u8]) -> Option<Request> {

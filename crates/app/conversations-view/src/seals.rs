@@ -1,10 +1,14 @@
 //! Whether a place is sealed, as conversations last answered: nothing written in a place leaves the
 //! device before it answers, a refused read never takes back an answer in hand, and a place that was
 //! open to all is read again once it is left, for each thing about to leave the device. Where no node's
-//! answer came the place is read again at the next block, and a post waits for that.
+//! answer came the place is read again at the next block, and a post waits for that. An embedder that takes
+//! the place's posts is asked how the next one leaves (`frame::NEXT_POST`): where it seals an open place, or
+//! did not say yet, what leaves goes by that (`seal`) while what stands there is still open (`seal_held`).
 use std::collections::{BTreeMap, BTreeSet};
 
-use conversations_contract::frame::FilesHere;
+use conversations_contract::frame::{FilesHere, decode, encode};
+use conversations_sealed::frame::{NEXT_POST, NextPost, NextPostAsk};
+use view::methods::{FrameAsk, FrameAsking, refusal};
 use view::prelude::*;
 
 use crate::Conversation;
@@ -27,19 +31,105 @@ pub(crate) struct Followed {
     _heard: view::Task<()>,
 }
 
+/// The place whose next post its embedder was asked of last, and what that one had moved by then
+/// (`Given::seal`, `Given::start`).
+type AskedNext = (String, u64, u64);
+
 #[derive(Default)]
 pub(crate) struct Seals {
     known: BTreeMap<String, Seal>,
+    told: BTreeMap<String, NextPost>,
+    asked_next: Option<AskedNext>,
     /// the newest read of each place that is still out, but for the open place's, which ends with its room
     out: BTreeMap<String, u64>,
     asked: u64,
     picked: Vec<(Target, Vec<Incoming>)>,
 }
 
+impl Seals {
+    fn held(&self, resource: &str) -> Seal {
+        self.known.get(resource).copied().unwrap_or(Seal::Unknown)
+    }
+
+    fn of_the_next(&self, resource: &str) -> Seal {
+        let asked = self.asked_next.as_ref();
+        let is_asked = asked.is_some_and(|(place, ..)| place == resource);
+        match (self.held(resource), self.told.get(resource)) {
+            (Seal::Open, None) if is_asked => Seal::Unknown,
+            (Seal::Open, Some(NextPost::Unread)) => Seal::Unknown,
+            (Seal::Open, Some(NextPost::ToAnAgent { .. })) => Seal::Sealed,
+            (held, _) => held,
+        }
+    }
+}
+
 impl Conversation {
+    /// How what is written in `place` leaves.
     pub(crate) fn seal(&self, place: &str) -> Seal {
-        let resource = crate::place::resource(place).key();
-        (self.seals.known.get(&resource).copied()).unwrap_or(Seal::Unknown)
+        self.seals.of_the_next(&crate::place::resource(place).key())
+    }
+
+    /// Whether what stands in `place` is sealed, however the next post leaves.
+    pub(crate) fn seal_held(&self, place: &str) -> Seal {
+        self.seals.held(&crate::place::resource(place).key())
+    }
+
+    /// The agent that what is written in `place` is encrypted for beside its reader.
+    pub(crate) fn sealed_to(&self, place: &str) -> Option<u64> {
+        match self.seals.told.get(&crate::place::resource(place).key()) {
+            Some(NextPost::ToAnAgent { agent }) => Some(*agent),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn seals_to_an_agent(&self, place: &str) -> bool {
+        self.sealed_to(place).is_some()
+    }
+
+    /// Asks the embedder that takes the open place's posts how the next one leaves, once each time it moved.
+    pub(crate) fn ask_next_post(&mut self, cx: &mut Context<Self>) {
+        let Some(room) = &self.room else { return };
+        let place = crate::place::resource(&room.id);
+        let asked = (place.key(), self.opened.given, self.embedder_start);
+        let rests = !self.posts | (self.seals.asked_next.as_ref() == Some(&asked));
+        if rests {
+            return;
+        }
+        self.seals.asked_next = Some(asked.clone());
+        let answered = cx.host().ask::<FrameAsk>(FrameAsking {
+            kind: NEXT_POST.to_owned(),
+            body: encode(&NextPostAsk { place }),
+        });
+        cx.land(answered, move |chat, answered, cx| {
+            let is_the_newest = chat.seals.asked_next.as_ref() == Some(&asked);
+            if is_the_newest {
+                chat.next_post_told(&asked.0, answered, cx);
+            }
+        })
+        .detach();
+    }
+
+    /// Takes the embedder's word on a place's next post: what waited there for it goes on. One whose view
+    /// ended says nothing, and the one that comes after it is asked.
+    fn next_post_told(
+        &mut self,
+        resource: &str,
+        answered: Result<Vec<u8>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let ended = |refused: &Error| refused.code == refusal::UNHEARD;
+        if answered.as_ref().is_err_and(ended) {
+            return;
+        }
+        let next = answered.ok().and_then(|body| decode::<NextPost>(&body));
+        let left = self.seals.of_the_next(resource);
+        let told = &mut self.seals.told;
+        told.insert(resource.to_owned(), next.unwrap_or(NextPost::AsItStands));
+        if self.seals.of_the_next(resource) != left {
+            self.seal_read(resource, false, cx);
+        }
+        self.follow_sealed_reply(cx);
+        cx.notify();
     }
 
     pub(crate) fn sealed(&self, place: &str) -> bool {
@@ -51,7 +141,7 @@ impl Conversation {
     }
 
     pub(crate) fn room_unsealed(&self) -> bool {
-        (self.room.as_ref()).is_some_and(|room| self.unsealed(&room.id))
+        (self.room.as_ref()).is_some_and(|room| self.seal_held(&room.id) == Seal::Open)
     }
 
     /// Whether it is still being read that the open conversation is sealed: until then nothing asks
@@ -59,7 +149,7 @@ impl Conversation {
     pub(crate) fn room_seal_is_coming(&self) -> bool {
         self.room.as_ref().is_some_and(|room| {
             let resource = crate::place::resource(&room.id).key();
-            self.seal(&room.id) == Seal::Unknown && self.seal_is_out(&resource)
+            self.seals.held(&resource) == Seal::Unknown && self.seal_is_out(&resource)
         })
     }
 

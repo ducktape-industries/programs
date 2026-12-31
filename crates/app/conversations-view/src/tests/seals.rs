@@ -2,12 +2,83 @@
 //! is written where it is not lies in no snapshot.
 use super::*;
 use crate::delivery::Stage;
+use agents_trait::LiveFeed;
+use conversations::frame::{Given, POST, Posted, encode};
+use conversations_sealed::frame::{HEARD_KEY, NEXT_POST, NextPost};
 use view::methods::{
-    ChainHeads, Changes, FileRelease, FrameLayout, Framing, FramingGiven, Head, OpPut, Picked,
-    StoreGet, StoreList, StoreSet,
+    ChainHeads, Changes, FileRelease, FrameAsk, FrameLayout, Framing, FramingGiven, Head, OpPut,
+    Picked, StoreGet, StoreList, StoreSet,
 };
 
 const SAID: &str = "the offer is 40";
+
+pub(super) const TO_ADA: NextPost = NextPost::ToAnAgent { agent: 8 };
+
+/// What the embedder of an open place answers of what is sealed there.
+pub(super) struct Embedder {
+    pub(super) next: NextPost,
+    /// What becomes of a post handed to it. It keeps one it says nothing of.
+    pub(super) posted: Option<Posted>,
+    /// The key of the answer being written, where it has that.
+    pub(super) key: Option<[u8; 32]>,
+}
+
+impl Embedder {
+    pub(super) fn says(next: NextPost) -> Embedder {
+        Embedder {
+            next,
+            posted: None,
+            key: None,
+        }
+    }
+
+    pub(super) fn answers(self, cx: &TestAppContext) {
+        let Embedder { next, posted, key } = self;
+        let posted = posted.map(|posted| encode(&posted));
+        cx.host()
+            .handle_or_hold::<FrameAsk>(move |asking| match asking.kind.as_str() {
+                NEXT_POST => Some(Ok(encode(&next))),
+                HEARD_KEY => Some(Ok(encode(&key))),
+                POST => posted.clone().map(Ok),
+                _ => Some(Err(view::host::Error::new("unsupported", "not asked here"))),
+            });
+    }
+}
+
+/// What an embedder that takes the place's posts hands it, begun for the `start`th time. `seal` counts what
+/// it moved since of how one leaves.
+pub(super) fn takes_posts(start: u64, seal: u64) -> Framing {
+    let given = Given {
+        posts: true,
+        start,
+        seal,
+        ..Given::default()
+    };
+    Framing {
+        given: encode(&given),
+        hears: true,
+        ..Framing::default()
+    }
+}
+
+/// Ada answers what is encrypted for her here, and says an answer at `feed`.
+pub(super) fn ada_answers_sealed(cx: &TestAppContext, feed: Option<LiveFeed>) {
+    let talk = sealed_talk_trait::SealedTalk {
+        agent: 8,
+        provider: "Anthropic".into(),
+        computers: vec![vec![7; 32]],
+        notes: None,
+        stopped: None,
+        feed,
+    };
+    cx.host()
+        .handle::<Ask<sealed_talk_trait::Asked>>(move |asked| {
+            let sealed_talk_trait::Query::SealedTalk { agent, .. } = asked;
+            assert_eq!(agent, 8);
+            let talk = Some(abi::open::Open::of(&talk));
+            Ok(sealed_talk_trait::Reply::SealedTalk(talk))
+        });
+}
 
 fn editor() -> String {
     format!("draft-{}/editor", place())

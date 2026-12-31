@@ -73,6 +73,12 @@ pub struct Waiting {
     // the chain's time as it was sent
     #[serde(default)]
     pub sent_at: Option<u64>,
+    /// It was sent as one that goes sealed, so it goes sealed or not at all.
+    #[serde(default)]
+    pub only_sealed: bool,
+    /// Its writer read that it can't go sealed any more: sent again, it goes as one written open.
+    #[serde(default)]
+    pub may_go_open: bool,
     #[serde(skip)]
     pub here: bool,
     #[serde(skip)]

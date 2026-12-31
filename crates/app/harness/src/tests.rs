@@ -120,6 +120,7 @@ mod streams;
 mod summary_seal;
 mod tags;
 mod taken;
+mod talks;
 mod thinking;
 mod tool_continuation;
 mod tool_totals;
@@ -617,6 +618,8 @@ fn world_seating_beside(
     let roles = ::program::MockHost::roles_and(roles, subscriptions_trait::NAME, seats);
     let roles = ::program::MockHost::roles_and(roles, harness_provider_trait::NAME, model::PROGRAM);
     let roles = ::program::MockHost::roles_and(roles, runner_trait::NAME, compute::PROGRAM);
+    let keys = talks::KEEPS_KEYS;
+    let roles = ::program::MockHost::roles_and(roles, encryption_role::ROLE, keys);
     let runs_commands = roles.get(workspace_trait::NAME).cloned();
     let runs_commands = runs_commands.unwrap_or_else(|| ::workspace::PROGRAM.to_owned());
     let roles = ::program::MockHost::roles_and(roles, workspace_trait::NAME, runs_commands);
@@ -638,6 +641,7 @@ fn world_seating_beside(
     chain.seat_awaiting::<Egress>(egress::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
     chain.seat::<HoldsEveryBlobAsCode>("blobs");
+    chain.seat::<talks::Keys>(talks::KEEPS_KEYS);
     chain.seat_awaiting::<Model>(model::PROGRAM);
     chain.seat::<model_adapter_anthropic::ModelAdapterAnthropic>(model_adapter_anthropic::PROGRAM);
     chain.seat::<model_adapter_google::ModelAdapterGoogle>(model_adapter_google::PROGRAM);
@@ -984,16 +988,20 @@ fn by_node(chain: &MockChain, said: NodeSaid) -> Result<Vec<u8>, Error> {
         NodeSaid::Limited { id, until } => (id, model::Report::Limited { until, evidence }),
         NodeSaid::Rested { id } => (id, model::Report::Rested { evidence }),
     };
-    let ctx = chain.host(model::PROGRAM).query(chain.env(model::PROGRAM));
-    let assigned = model::ASSIGNMENTS.get(&ctx, &id)?;
-    let attempt = match assigned.and_then(|state| state.active()) {
-        Some(assignment) => assignment.attempt,
-        None => ended_attempt(id),
-    };
+    let attempt = attempt_at(chain, id);
     let named = called(chain).into_iter().find(|call| call.id == id);
     let node = named.map_or(NODE.to_vec(), |call| call.node);
     let op = model::Op::Report { attempt, report };
     chain.submit(Origin::Signed(node), model::PROGRAM, &op)
+}
+
+fn attempt_at(chain: &MockChain, call: u64) -> model::Attempt {
+    let ctx = chain.host(model::PROGRAM).query(chain.env(model::PROGRAM));
+    let assigned = model::ASSIGNMENTS.get(&ctx, &call).unwrap();
+    match assigned.and_then(|state| state.active()) {
+        Some(assignment) => assignment.attempt,
+        None => ended_attempt(call),
+    }
 }
 
 fn ended_attempt(call: u64) -> model::Attempt {

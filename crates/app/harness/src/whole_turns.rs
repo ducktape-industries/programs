@@ -272,7 +272,7 @@ pub(crate) fn on_its_way(ctx: &QueryCtx, thread: u64) -> Result<Option<Waits>, E
     let Some(program) = model_program::of_conversation(ctx, thread)? else {
         return Ok(None);
     };
-    let delivered = vec![crate::turns::delivered(thread)];
+    let delivered = vec![crate::turns::delivered(ctx, thread)];
     let waiting = model_program::waiting(ctx, &program, delivered)?;
     Ok(waiting.into_iter().next())
 }
@@ -573,7 +573,7 @@ pub(crate) async fn called(
         return Ok(());
     }
     let goes_on_without = Returned {
-        delivery: crate::turns::delivered(id),
+        delivery: crate::turns::delivered(ctx, id),
         call: call.to_owned(),
         result: None,
     };
@@ -643,7 +643,7 @@ pub(crate) async fn returned(
     }
     let agent = thread(ctx, id)?.agent;
     let returned = Returned {
-        delivery: crate::turns::delivered(id),
+        delivery: crate::turns::delivered(ctx, id),
         call: call.to_owned(),
         result: Some(parts),
     };

@@ -1,7 +1,8 @@
 //! What the other programs of the network ask conversations by a trait: `messaging`, each act of it
 //! run as the op of this program's own that does the same and what stands read as it answers it;
-//! `resource`, of its messages; `notifier`, the words of the notices it reports; and `ahead`, which ops
-//! are its author's own words. And what it says to a resource's program of a write there (`written`).
+//! `sealed-answers`, for whichever runs the agent of an encrypted conversation; `resource`, of its
+//! messages; `notifier`, the words of the notices it reports; and `ahead`, which ops are its author's own
+//! words. And what it says to a resource's program of a write there (`written`).
 use ::program::implements::Called;
 use ::program::{
     AccountNumber, Error, ExecCtx, Need, Principal, Program, QueryCtx, invalid, not_found,
@@ -15,14 +16,17 @@ use messaging_trait::{
 };
 use notifier_trait::{Change, Drawn};
 use resource_trait::{Described, Label, Resources, What};
+use sealed_answers_trait::{AgentWords, AnswerSealed, SealedAnswers};
 use written_trait::Did;
 
+use crate::agent_words::Pair;
 use crate::names::Names;
 use crate::reader::Reader;
 use crate::state::{CLIENTS, EMOJIS, MESSAGE_IDS, seq_key};
 use crate::{
-    Address, BlobId, Carried, Conversations, MsgRow, Notices, Op, PageRequest, PageResponse,
-    PageRows, PartHead, Query, ReadPosition, Reply, Resource, Writer, Writing, Written,
+    Address, BlobId, Carried, Conversations, EncryptedWords, MsgRow, Notices, Op, PageRequest,
+    PageResponse, PageRows, PartHead, Query, ReadPosition, Reply, Resource, Writer, Writing,
+    Written,
 };
 
 const EMOJI: &str = "emoji";
@@ -300,7 +304,7 @@ fn place(
         label,
         threads: crate::discussion::uses_threads(ctx, resource_key)?,
         closed: access.is_some_and(|access| access.posting == crate::Posting::Closed),
-        sealed: crate::sealed::is_sealed(ctx, resource_key),
+        sealed: crate::sealed::keeps_words_sealed(ctx, resource_key),
     }))
 }
 
@@ -650,6 +654,46 @@ impl Messaging for Conversations {
         let reader = Reader::of(ctx);
         let root_key = kept_at(ctx, &reader, at)?;
         crate::gist::of(ctx, &reader, &root_key, (count, writers))
+    }
+}
+
+/// What the agent of an encrypted conversation reads and says there, by whichever program runs it.
+impl SealedAnswers for Conversations {
+    fn answer_sealed(ctx: &ExecCtx, said: AnswerSealed) -> Result<(), Error> {
+        let mut resource = said.resource.clone();
+        resource.check()?;
+        Names::stored(ctx).resource(&mut resource)?;
+        crate::agent_words::answer(ctx, &ctx.sender()?, &resource.key(), said)
+    }
+
+    fn agent_words(
+        ctx: &QueryCtx,
+        resource: Resource,
+        (after, limit): (u64, u32),
+        reader: Option<AccountNumber>,
+    ) -> Result<Option<AgentWords>, Error> {
+        let mut stored = resource.clone();
+        Names::stored(ctx).resource(&mut stored)?;
+        let asking = as_reader_at(ctx, reader, &resource)?;
+        let asked = Query::EncryptedWords {
+            resource,
+            after,
+            limit,
+        };
+        let said = match read_as(ctx, &asking, asked)? {
+            Reply::EncryptedWords(said) => said.and_then(|said| said.read()),
+            other => return Err(unasked("EncryptedWords", &other)),
+        };
+        let Some(EncryptedWords { since, said }) = said else {
+            return Ok(None);
+        };
+        let pair = crate::agent_words::pair_at(ctx, &stored.key())?;
+        Ok(pair.map(|Pair { person, agent }| AgentWords {
+            person,
+            agent,
+            since,
+            said,
+        }))
     }
 }
 

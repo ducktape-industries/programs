@@ -127,6 +127,7 @@ pub(crate) fn open_dm(
     let id = dm_channel_id(me, counterpart);
     let both = [me, counterpart].map(Principal::Account);
     if CHANNELS.has(ctx, &id) {
+        crate::keyed::keyed(ctx, &id, (me, counterpart))?;
         return answer_opened(ctx, id, &both);
     }
     ctx.require_account(counterpart)?;
@@ -137,6 +138,7 @@ pub(crate) fn open_dm(
     for peer in [me, counterpart] {
         seat(ctx, &id, Principal::Account(peer))?;
     }
+    crate::keyed::keyed(ctx, &id, (me, counterpart))?;
     crate::workspace::made(ctx, &id, sender.account())?;
     answer_opened(ctx, id, &both)
 }

@@ -2,7 +2,8 @@
 //! them: each one's standing, how much of it is left and its place in its provider's order. The view that keeps
 //! the agents frames it as a tab of its own, and a link opens it by itself (`layout`). `accounts` reads them,
 //! `at_work` which of them answer now, `sifted` picks and sorts those shown, `form` writes them, `linked` opens
-//! the form a link names, `login` asks which login one is, `ui` draws.
+//! the form a link names, `login` asks which login one is, `ui` draws. With no page open, `notifier` tells the
+//! words of what this person's agents ask in their encrypted talks (`talks`).
 
 #[macro_use(say)]
 extern crate view as _;
@@ -12,7 +13,9 @@ mod at_work;
 mod form;
 mod linked;
 mod login;
+mod notifier;
 mod sifted;
+mod talks;
 #[cfg(test)]
 mod tests;
 mod ui;
@@ -290,6 +293,7 @@ impl View for Models {
 }
 
 export_view!(Models);
+view::export_notifier!(notifier::TellsTalks);
 
 impl Models {
     fn tab_path(&self) -> Option<Vec<&'static str>> {

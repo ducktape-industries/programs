@@ -7,8 +7,9 @@ use harness_contract::json_head;
 use std::collections::BTreeMap;
 
 use model_wire::{Block, Class, Event, Failure, Message, Shown, Tool, UserBlock};
-
+use sealed_words::{is_sealed, shut, without_files};
 use serde_json::{Value, json};
+use turn_words::{of_block, of_user_block};
 
 use super::{Answered, Beside, Header, Summarized, Summary};
 
@@ -210,6 +211,43 @@ fn user_blocks(frame: &Frame, beside: &Beside) -> Vec<UserBlock> {
     }
 }
 
+/// A frame's blocks as an app of its talk's person is to decrypt them: an encrypted text that stands in
+/// what others wrote stays shut there, and files the model refused a request over are words.
+fn told(frame: &Frame, beside: &Beside) -> Vec<UserBlock> {
+    let mut blocks = user_blocks(frame, beside);
+    if beside.of_others.contains(&frame.seq) {
+        for block in &mut blocks {
+            of_user_block(block, &mut shut);
+        }
+    }
+    let left_out = beside.files_left_out.as_ref();
+    if let Some(left_out) = left_out.filter(|left_out| frame.seq <= left_out.through) {
+        let why = format!(
+            "\n(files not shown, as the model refused a request with them: {})",
+            left_out.why
+        );
+        for block in &mut blocks {
+            of_user_block(block, &mut |text| without_files(text, &why));
+        }
+    }
+    blocks
+}
+
+/// A turn's blocks, whose own texts each stand encrypted whole: what a tool was called with in the clear
+/// holds none.
+fn written(frame: &Frame, said: &[Said], beside: &Beside) -> Vec<Block> {
+    let mut blocks: Vec<Block> = said.iter().map(block).collect();
+    if beside.of_others.contains(&frame.seq) {
+        for block in &mut blocks {
+            of_block(block, &mut |text| match is_sealed(text) {
+                true => text.to_owned(),
+                false => shut(text),
+            });
+        }
+    }
+    blocks
+}
+
 /// The call a block of what a provider's own tool answered stands for.
 pub(crate) fn answers(block: &str) -> Option<String> {
     let value: Value = serde_json::from_str(block).ok()?;
@@ -290,7 +328,7 @@ pub(crate) fn message(
         Role::User => vec![Message::User {
             blocks: frames
                 .iter()
-                .flat_map(|frame| user_blocks(frame, beside))
+                .flat_map(|frame| told(frame, beside))
                 .collect(),
         }],
         Role::Assistant => frames
@@ -305,7 +343,7 @@ pub(crate) fn message(
                     .unwrap_or_else(|| model_wire::Lane::of(super::ASKED_BEFORE_LANES, model));
                 Some(Message::Assistant {
                     lane,
-                    blocks: said.iter().map(block).collect(),
+                    blocks: written(frame, said, beside),
                 })
             })
             .collect(),

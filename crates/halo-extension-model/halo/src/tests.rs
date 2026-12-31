@@ -19,6 +19,7 @@ mod holding_nothing;
 mod renewal;
 mod showing;
 mod signing_in;
+mod told;
 
 fn attempt(call: u64) -> Attempt {
     let account = model::registered(&("anthropic".to_owned(), "a".to_owned()), Some(7));
@@ -1147,12 +1148,12 @@ fn sent_on_loading(open: &[&str]) -> Vec<Vec<u8>> {
 
 #[test]
 fn a_node_that_loads_model_where_halo_lacks_one_of_its_lanes_has_model_open_it() {
-    let [login, sign_in, feed] = contract::lanes(contract::PROGRAM);
+    let [login, sign_in, feed, talk] = contract::lanes(contract::PROGRAM);
     let open = [abi::encode(&(
         contract::PROGRAM.to_owned(),
         abi::encode(&Op::OpenLanes),
     ))];
     assert_eq!(sent_on_loading(&[]), open);
-    assert_eq!(sent_on_loading(&[&login, &feed]), open);
-    assert!(sent_on_loading(&[&login, &sign_in, &feed]).is_empty());
+    assert_eq!(sent_on_loading(&[&login, &feed, &talk]), open);
+    assert!(sent_on_loading(&[&login, &sign_in, &feed, &talk]).is_empty());
 }

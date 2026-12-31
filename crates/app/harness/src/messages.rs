@@ -6,6 +6,7 @@ use messaging_trait::{
     Address, Block, Hears, Message, Notice, PageRequest, PageResponse, Post, Resource, Said, Which,
 };
 use resource_trait::{Access, Described, To, What};
+use sealed_answers_trait::AgentWords;
 
 use crate::place_names::{self, now_at, now_named};
 
@@ -98,6 +99,20 @@ pub(crate) fn hearers(
     which: Which,
 ) -> Result<Vec<(AccountNumber, Hears)>, Error> {
     messaging_trait::hearers(ctx, now_named(ctx, resource)?, which)
+}
+
+/// What was said after a seq in the encrypted conversation of one person and one agent, as one of the two
+/// reads it; none for any other conversation.
+pub(crate) fn agent_words(
+    ctx: &QueryCtx,
+    reader: AccountNumber,
+    resource: &Resource,
+    page: (u64, u32),
+) -> Result<Option<AgentWords>, Error> {
+    let resource = now_named(ctx, resource)?;
+    crate::readers::read(ctx, reader, &keeper(ctx)?, |ctx| {
+        sealed_answers_trait::agent_words(ctx, resource, page, Some(reader))
+    })
 }
 
 /// None outside where its program was built with no answer to this, inside where it has none such.

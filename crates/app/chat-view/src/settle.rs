@@ -32,6 +32,7 @@ impl Chat {
         self.settle_member_counts(cx);
         self.settle_seats_asked();
         self.settle_seats(cx);
+        self.settle_next_post();
         self.frames_stand(cx);
     }
     fn settle_spoken(&mut self, cx: &mut Context<Self>) {

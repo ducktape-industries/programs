@@ -267,6 +267,12 @@ impl Conversation {
         for (_, entity) in here.filter(|(key, _)| Target::is_under(key, place)) {
             let draft = entity.get();
             let label = draft.record.as_deref().unwrap_or_default();
+            // words sent as sealed lie sealed until their writer sends them open
+            let holds_sealed_words = draft.waiting.iter().any(|post| post.only_sealed);
+            let seal = match holds_sealed_words {
+                true => Seal::Sealed,
+                false => seal,
+            };
             let is_left = match seal {
                 Seal::Open => label.starts_with(SEALED) & was_refused(label),
                 Seal::Sealed => label.starts_with(PLAIN),
