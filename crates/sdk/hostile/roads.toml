@@ -160,11 +160,18 @@ why = "How the page itself stands: its person, its place, its network, its langu
 [[road]]
 of = "page"
 names = [
-    "host.float", "host.unfloat", "host.badge", "host.title", "host.show", "host.showing", "host.route",
+    "host.unfloat", "host.badge", "host.title", "host.show", "host.showing", "host.route",
     "host.navigate", "host.return", "host.items", "host.item", "host.card", "host.card_lower", "host.cards",
     "host.haptic", "host.felt", "host.before", "host.widget",
 ]
 why = "What the page shows, where its links lead and where it sits, in the frame the app draws round it."
+
+[[road]]
+of = "page"
+names = ["host.float"]
+open_until = "a yes counts only while nothing of a page's lies over the question"
+why = """It opens a window as large as the page says, above the others. That window can lie over the words of a question \
+the app asks and leave the button for yes in sight, and a yes given so counts like any other."""
 
 [[road]]
 of = "page"

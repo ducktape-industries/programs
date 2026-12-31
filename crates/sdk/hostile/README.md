@@ -14,6 +14,9 @@ keeps in what it runs on a computer. What a program states about itself changes 
 - neither: closed, by what `why` says. Nothing is closed because of who wrote the program or of the page its
   role gives it: what the app hands the sidebar's page is open like the rest.
 
+Where a road is `asked`, or closed because the person said yes to the app, that holds as far as they see what they say
+yes to. A page's floating window can lie over the question, so `host.float` is open.
+
 `src/tests.rs` holds the list to the code, so whatever is added there is either on the list or fails:
 
 | `of` | what it holds | read from |
@@ -48,8 +51,8 @@ tests of whoever stands on that road hold the list to what became of it:
   nothing else. `to_identity_between_strangers` also tries the warning for `AddKeyInvited`, `ActAs`, `ActFor`
   and `DoAgreed` without a live invite or delegation. The app asks before it could know whether those would
   work. Identity tests the grant itself with an invite or an entrusted op in its own tests.
-- halo (`crates/system/halo/src/tests/may.rs`): a power the code stopped naming comes back unasked, for as long as
-  that road is open.
+- halo (`crates/system/halo/src/tests/may.rs`): a power the code stopped naming takes a new vote and the owner's yes
+  again.
 
 Every road said to be `asked`, and every op whose parts end differently (`Pause/stops`, `Pause/resumes`), has an
 attempt. **The others were read in the code and not tried**, the closed ones too: `why` says what was read. The
