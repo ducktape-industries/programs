@@ -1,27 +1,27 @@
 {
   "answer_begins": [
     "Time until an answer begins",
-    "답이 시작될 때까지"
+    "첫 응답 시간"
   ],
   "answer_begins_means": [
     "How long a model takes from being asked until its answer begins, by the computer that asked it. An answer begins with its first piece, which can be a thought it opens before a word of it. Slow on every computer is the AI company; slow on one is that computer's own connection.",
-    "모델에 물은 뒤 답이 시작될 때까지의 시간입니다. 물어본 컴퓨터별로 나눕니다. 답은 첫 조각이 오면 시작된 것으로 보며, 아직 한 글자도 쓰지 않고 막 시작한 생각도 첫 조각입니다. 모든 컴퓨터에서 느리면 AI 회사 쪽이고, 한 컴퓨터에서만 느리면 그 컴퓨터의 연결입니다."
+    "컴퓨터별로 모델에 요청을 보낸 뒤 첫 응답을 받기까지 걸린 시간입니다. 답변보다 추론 내용이 먼저 도착하면 그때를 기준으로 합니다. 모든 컴퓨터에서 느리면 AI 공급자 쪽 문제이고 한 대에서만 느리면 해당 컴퓨터의 연결 문제입니다."
   ],
   "answer_time": [
     "Time for an answer",
-    "답 하나에 걸린 시간"
+    "응답 완료 시간"
   ],
   "answer_time_means": [
     "How long a model takes to finish one answer.",
-    "모델이 답 하나를 끝내는 데 걸리는 시간입니다."
+    "모델이 답변을 마칠 때까지 걸리는 시간입니다."
   ],
   "answers": [
     "Model answers",
-    "모델이 답한 수"
+    "모델 응답 횟수"
   ],
   "answers_means": [
     "How many answers each AI model gave the agents here.",
-    "AI 모델마다 이곳 에이전트에게 답한 수입니다."
+    "모델별로 이 네트워크의 에이전트에게 응답한 횟수입니다."
   ],
   "at_work": [
     "Conversations at work",
@@ -29,7 +29,7 @@
   ],
   "at_work_means": [
     "How many conversations each agent works in right now.",
-    "에이전트마다 지금 일하고 있는 대화의 수입니다."
+    "에이전트별로 현재 작업 중인 대화 수입니다."
   ],
   "conversations": [
     "Conversations",
@@ -37,11 +37,11 @@
   ],
   "failed": [
     "Model asks that failed",
-    "모델이 답하지 못한 수"
+    "모델 응답 실패 횟수"
   ],
   "failed_means": [
     "How many times an agent asked a model and got no answer. Each try counts.",
-    "에이전트가 물었는데 모델이 답하지 못한 수입니다. 다시 물은 것도 하나씩 셉니다."
+    "에이전트의 요청에 모델이 응답하지 못한 횟수입니다. 재시도도 각각 집계합니다."
   ],
   "models": [
     "AI models",
@@ -53,43 +53,43 @@
   ],
   "own_time": [
     "Time of an answer on the network's side",
-    "답에서 네트워크가 쓴 시간"
+    "네트워크 처리 시간"
   ],
   "own_time_means": [
     "What an answer took beyond the model: waiting for an account, reaching the computer that asks, and coming back to the network.",
-    "답 하나에서 모델이 쓴 시간을 뺀 나머지입니다. 계정을 기다리고, 물어볼 컴퓨터에 닿고, 답이 네트워크로 돌아오는 시간입니다."
+    "전체 응답 시간에서 모델 처리 시간을 뺀 값입니다. 계정 대기 시간과 컴퓨터로 요청을 보내고 응답을 받는 시간이 포함됩니다."
   ],
   "token_time": [
     "Time to write one token",
-    "토큰 하나를 쓰는 시간"
+    "토큰당 생성 시간"
   ],
   "token_time_means": [
     "How long a model takes for each token once its answer began, the ones it thinks with included. 10 ms is 100 tokens a second.",
-    "답이 시작된 뒤 모델이 토큰 하나를 쓰는 데 걸리는 시간입니다. 생각하며 쓴 토큰도 셉니다. 10ms면 1초에 100토큰입니다."
+    "응답이 시작된 후 모델이 토큰 하나를 생성하는 데 걸리는 시간입니다. 추론 토큰도 포함하며, 10ms는 초당 100토큰에 해당합니다."
   ],
   "tokens_cached": [
     "Tokens read from cache",
-    "보관된 것에서 읽은 토큰"
+    "캐시에서 읽은 토큰"
   ],
   "tokens_cached_means": [
     "Tokens each model read that its provider had kept from an earlier ask, which cost far less.",
-    "모델마다 읽은 토큰 가운데, 제공자가 앞의 물음에서 보관해 둔 것입니다. 훨씬 쌉니다."
+    "모델별로 이전 요청에서 저장해 둔 토큰을 다시 읽은 수입니다. 일반 입력 토큰보다 요금이 훨씬 저렴합니다."
   ],
   "tokens_in": [
     "Tokens read and not kept",
-    "읽고 보관하지 않은 토큰"
+    "캐시하지 않은 입력 토큰"
   ],
   "tokens_in_means": [
     "Tokens each model read that its provider neither had kept from an earlier ask nor kept for a later one.",
-    "모델마다 읽은 토큰 가운데, 제공자가 앞의 물음에서 보관해 둔 것도 아니고 다음 물음에 쓰려고 보관하지도 않은 것입니다."
+    "모델별 입력 토큰 중 이전 요청에서 저장하지 않았고 다음 요청을 위해 저장하지도 않은 토큰 수입니다."
   ],
   "tokens_kept": [
     "Tokens read and kept",
-    "읽고 보관한 토큰"
+    "캐시에 저장한 입력 토큰"
   ],
   "tokens_kept_means": [
     "Tokens each model read that its provider kept for a later ask, which cost somewhat more.",
-    "모델마다 읽은 토큰 가운데, 제공자가 다음 물음에 쓰려고 보관한 것입니다. 조금 더 비쌉니다."
+    "모델별 입력 토큰 중 공급자가 다음 요청을 위해 저장한 토큰 수입니다. 일반 입력 토큰보다 요금이 조금 더 비쌉니다."
   ],
   "tokens_out": [
     "Tokens written",
@@ -97,23 +97,23 @@
   ],
   "tokens_out_means": [
     "Tokens each model wrote in its answers.",
-    "모델마다 답에 쓴 토큰입니다."
+    "모델별로 답변에 사용한 토큰 수입니다."
   ],
   "tool_calls": [
     "Uses of each tool",
-    "도구를 쓴 수"
+    "도구 사용 횟수"
   ],
   "tool_calls_means": [
     "How many times the agents here used each of their tools, whether it worked or not.",
-    "에이전트들이 도구마다 쓴 횟수입니다. 된 것과 실패한 것을 모두 셉니다."
+    "에이전트가 각 도구를 사용한 횟수입니다. 성공과 실패를 모두 포함합니다."
   ],
   "tool_failures": [
     "Uses of a tool that failed",
-    "도구를 썼는데 실패한 수"
+    "도구 사용 실패 횟수"
   ],
   "tool_failures_means": [
     "How many times an agent used a tool and it failed: the tool is broken, it was used wrong, or what it was asked for was refused. A tool that fails every time is broken for everybody.",
-    "에이전트가 도구를 썼는데 실패한 횟수입니다. 도구가 고장 났거나, 잘못 썼거나, 부탁한 일이 거절된 것입니다. 쓸 때마다 실패하는 도구는 모두에게 고장 난 것입니다."
+    "도구 오류, 잘못된 사용, 요청 거부 등으로 에이전트가 도구 사용에 실패한 횟수입니다. 매번 실패하는 도구는 누구도 사용할 수 없습니다."
   ],
   "tools": [
     "Tools of agents",
@@ -125,6 +125,6 @@
   ],
   "unanswered_means": [
     "An agent's conversations whose last ask of a model brought no answer, each with how many asks in a row went so. Whoever wrote there waits for nothing until this is mended.",
-    "에이전트의 대화 가운데 마지막으로 물은 모델이 답하지 못한 것과, 그렇게 잇달아 몇 번 물었는지입니다. 고쳐질 때까지 거기에 글을 쓴 사람은 답을 받지 못합니다."
+    "모델이 마지막 요청에 응답하지 못한 대화와 대화별 연속 실패 횟수입니다. 문제가 해결될 때까지 해당 대화에서 답변을 받을 수 없습니다."
   ]
 }

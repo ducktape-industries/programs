@@ -81,11 +81,11 @@
   ],
   "by_cleared_it_for_of": [
     "{by} cleared it off {of}’s list without an answer",
-    "{by, particle, 이/가} 답 없이 {of}의 목록에서 뺐습니다"
+    "{by, particle, 이/가} 답하지 않고 {of}의 목록에서 제외했습니다"
   ],
   "by_cleared_it_without_answer": [
     "{by} cleared it without an answer",
-    "{by, particle, 이/가} 답하지 않고 목록에서 뺐습니다"
+    "{by, particle, 이/가} 답하지 않고 목록에서 제외했습니다"
   ],
   "by_closed_code_change": [
     "{by} closed the code change",
@@ -137,7 +137,7 @@
   ],
   "by_put_it_on_hold_until": [
     "{by} put it on hold until {until} speaks",
-    "{by, particle, 이/가} {until, particle, 이/가} 말할 때까지 보류했습니다"
+    "{by, particle, 이/가} 보류했습니다. {until, particle, 이/가} 메시지를 남길 때까지 기다립니다"
   ],
   "by_ran_context_ended": [
     "{by} ran {context}: {ended}",
@@ -173,11 +173,11 @@
   ],
   "by_wrote_there": [
     "{by} wrote there",
-    "{by, particle, 이/가} 연결된 곳에 글을 남겼습니다"
+    "{by, particle, 이/가} 연결된 항목에 글을 남겼습니다"
   ],
   "by_wrote_there_times_times": [
     "{by} wrote there {times} times",
-    "{by, particle, 이/가} 연결된 곳에 글을 {times}개 남겼습니다"
+    "{by, particle, 이/가} 연결된 항목에 글을 {times}개 남겼습니다"
   ],
   "cancel": [
     "Cancel",
@@ -293,7 +293,7 @@
   ],
   "earlier_lines": [
     "earlier lines",
-    "이전 경과"
+    "이전 기록"
   ],
   "every_sessions": [
     "{every}+ sessions",
@@ -301,7 +301,7 @@
   ],
   "everything_is_started": [
     "Everything is started.",
-    "시작하지 않은 일이 없습니다."
+    "시작 전인 일이 없습니다."
   ],
   "everything_that_happened": [
     "Everything that happened",
@@ -333,7 +333,7 @@
   ],
   "how_it_went": [
     "How it went",
-    "그동안의 경과"
+    "진행 내역"
   ],
   "in_called": [
     "in {called}",
@@ -385,11 +385,11 @@
   ],
   "name_via_agent": [
     "{name} via {agent}",
-    "{name} ({agent, particle, 이/가} 대신)"
+    "{name} ({agent, particle, 이/가} 대행)"
   ],
   "names_helped_earlier": [
     "{names} helped earlier",
-    "{names, particle, 이/가} 앞서 이 일을 도왔습니다"
+    "{names, particle, 이/가} 이전에 이 작업에 참여했습니다"
   ],
   "new_task": [
     "New task",
@@ -445,7 +445,7 @@
   ],
   "nothing_says_what_it_waits": [
     "Nothing says what it waits for.",
-    "무엇을 기다리는지 적혀 있지 않습니다."
+    "대기 사유가 적혀 있지 않습니다."
   ],
   "nothing_was_cancelled": [
     "Nothing was cancelled.",
@@ -469,11 +469,11 @@
   ],
   "on_hold_until_who_speaks": [
     "On hold until {who} speaks",
-    "{who, particle, 이/가} 말할 때까지 보류"
+    "{who, particle, 이/가} 메시지를 남길 때까지 보류"
   ],
   "on_hold_until_you_speak": [
     "On hold until you speak",
-    "내가 말할 때까지 보류"
+    "내가 메시지를 남길 때까지 보류"
   ],
   "open_again": [
     "Open again",
@@ -529,7 +529,7 @@
   ],
   "press_new_task_to_write": [
     "Press New task to write down something to be done, by you, someone else or an agent.",
-    "‘새 할 일’을 눌러 직접 할 일이나 다른 사람 또는 에이전트에게 맡길 일을 적어 보세요."
+    "‘새 할 일’을 눌러 할 일을 추가하세요. 직접 하거나 다른 사람 또는 에이전트에게 맡길 수 있습니다."
   ],
   "reading": [
     "Reading",
@@ -617,7 +617,7 @@
   ],
   "stays_open_until_this_is": [
     "Stays open until this is settled",
-    "이것이 해결되어야 닫을 수 있습니다"
+    "이 항목을 해결해야 할 일을 닫을 수 있습니다"
   ],
   "steps": [
     "steps",
@@ -661,7 +661,7 @@
   ],
   "times_messages_there": [
     "{times} messages there",
-    "연결된 곳에 메시지 {times}개"
+    "연결된 항목에 메시지 {times}개"
   ],
   "title": [
     "Title",
@@ -713,11 +713,11 @@
   ],
   "what_asked_this_is_not": [
     "what asked this is not there any more",
-    "질문이 올라온 곳이 이제 없습니다"
+    "질문이 등록된 위치를 찾을 수 없습니다"
   ],
   "what_it_is": [
     "What waits on you, what is being done now and by whom, and each task as one conversation.",
-    "내가 맡은 일과 지금 누가 어떤 일을 하는지 확인합니다. 할 일마다 따로 대화를 나눌 수 있습니다."
+    "맡은 일과 다른 사람의 진행 상황을 확인하고 할 일별로 대화할 수 있습니다."
   ],
   "what_it_is_for_and": [
     "What it is for, and what is done when it is done",

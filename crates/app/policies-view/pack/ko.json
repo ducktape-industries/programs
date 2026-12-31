@@ -13,7 +13,7 @@
   ],
   "add_someone_it_lets_write": [
     "Add someone it lets write",
-    "쓸 수 있게 할 상대 추가"
+    "쓰기 권한을 부여할 대상 추가"
   ],
   "adding": [
     "Adding",
@@ -37,7 +37,7 @@
   ],
   "counting_items_on_it": [
     "Counting the items on it",
-    "여기에 연결된 항목을 세는 중"
+    "연결된 항목 수를 확인하는 중"
   ],
   "create_policy": [
     "Create policy",
@@ -73,11 +73,11 @@
   ],
   "inherit": [
     "Inherit",
-    "물려받기"
+    "상위 설정 사용"
   ],
   "inherit_scope": [
     "Inherit · {scope}",
-    "물려받기 · {scope}"
+    "상위 설정 사용 · {scope}"
   ],
   "items_in_text": [
     "items",
@@ -93,7 +93,7 @@
   ],
   "kept_from_through": [
     "{kept} · from #{through}",
-    "{kept} · #{through}에서 옴"
+    "{kept} · 출처: #{through}"
   ],
   "managed_by": [
     "Managed by",
@@ -117,11 +117,11 @@
   ],
   "move_everything_on_it_to": [
     "Move everything on it to…",
-    "여기 있는 것을 모두 옮기기…"
+    "연결된 항목 모두 옮기기…"
   ],
   "move_everything_on_name": [
     "Move everything on {name}",
-    "{name}에 있는 것을 모두 옮기기"
+    "{name}에 연결된 항목 모두 옮기기"
   ],
   "name": [
     "Name",
@@ -141,7 +141,7 @@
   ],
   "new_items_use": [
     "New items use",
-    "새 항목에 쓸 정책"
+    "새 항목에 적용할 정책"
   ],
   "new_policy": [
     "New policy",
@@ -149,7 +149,7 @@
   ],
   "no_account_or_program_has": [
     "No account or program has that name or number.",
-    "그런 이름이나 번호를 가진 계정이나 프로그램이 없습니다."
+    "이름이나 번호가 일치하는 계정 또는 프로그램이 없습니다."
   ],
   "no_items_are_linked_to": [
     "No items are linked to it",
@@ -157,7 +157,7 @@
   ],
   "no_longer_there": [
     "No longer there",
-    "이제 없음"
+    "더 이상 없음"
   ],
   "no_one_is_in_this": [
     "No one is in this group.",
@@ -165,7 +165,7 @@
   ],
   "no_policies_yet_what_you": [
     "No policies yet: only you may change what you own until you make one.",
-    "아직 정책이 없습니다. 하나를 만들 때까지 내 것은 나만 바꿀 수 있습니다."
+    "아직 정책이 없습니다. 정책을 만들기 전에는 소유한 항목을 본인만 수정할 수 있습니다."
   ],
   "no_policy_has_this_number": [
     "No policy has this number.",
@@ -173,7 +173,7 @@
   ],
   "on_it_now_items": [
     "On it now: {items}.",
-    "지금 연결된 것: {items}."
+    "연결된 항목: {items}"
   ],
   "one_you_cant_read": [
     "One you can't read",
@@ -189,11 +189,11 @@
   ],
   "owns_no_policies": [
     "Owns no policies.",
-    "가진 정책이 없습니다."
+    "소유한 정책이 없습니다."
   ],
   "pick_policy_they_move_to": [
     "Pick the policy they move to. This one is removed once they have moved.",
-    "옮겨 갈 정책을 고르세요. 다 옮기면 이 정책은 없어집니다."
+    "항목을 옮길 정책을 선택하세요. 모두 옮기면 기존 정책은 삭제됩니다."
   ],
   "policies": [
     "Policies",
@@ -201,7 +201,7 @@
   ],
   "policies_belong_to_account": [
     "Policies belong to an account, and you have none here yet.",
-    "정책은 계정에 딸려 있는데, 여기에는 아직 계정이 없습니다."
+    "정책을 사용하려면 계정이 필요합니다."
   ],
   "policies_in_text": [
     "policies",
@@ -217,15 +217,15 @@
   ],
   "policy_removed": [
     "Policy removed",
-    "정책을 없앴습니다"
+    "정책을 삭제했습니다"
   ],
   "policy_says_who_may_change": [
     "A policy says who may change what you own: your channels, messages, repositories, changes, reviews, models and agents' conversations. You always may.",
-    "정책은 채널, 메시지, 저장소, 변경, 리뷰, 모델, 에이전트의 대화처럼 내가 가진 것을 누가 바꿀 수 있는지 정합니다. 나는 언제나 바꿀 수 있습니다."
+    "정책으로 채널, 메시지, 저장소, 변경안, 리뷰, 모델, 에이전트 대화 등의 수정 권한을 정합니다. 소유자는 언제든지 수정할 수 있습니다."
   ],
   "program_may_still_name_this": [
     "A program may still name this policy in its own settings, such as an egress route; ownership doesn't list those.",
-    "프로그램이 egress 경로 같은 자체 설정에서 이 정책을 사용 중일 수 있습니다. 이런 설정은 ownership 목록에 표시되지 않습니다."
+    "외부 연결 경로 등 프로그램 자체 설정에서 이 정책을 사용하고 있을 수 있습니다. 이런 설정은 정책 목록에 표시되지 않습니다."
   ],
   "reading_group": [
     "Reading the group",
@@ -249,15 +249,15 @@
   ],
   "remove_name": [
     "Remove {name}",
-    "{name} 없애기"
+    "{name} 삭제"
   ],
   "removed_it_still_governs_items": [
     "Removed, it still governs the items on it, nothing new links to it, and your defaults that name it are cleared. To move its items too, use Move everything on it to… instead.",
-    "없앤 뒤에도 여기에 연결된 항목은 계속 이 정책을 따르고, 새로 연결되는 것은 없으며, 이 정책을 쓰던 기본값은 비워집니다. 항목까지 옮기려면 대신 ‘여기 있는 것을 모두 옮기기…’를 쓰세요."
+    "삭제해도 이미 연결된 항목에는 이 정책이 계속 적용됩니다. 새 항목에는 적용할 수 없으며 기본 정책으로 지정한 설정은 해제됩니다. 기존 항목도 옮기려면 ‘연결된 항목 모두 옮기기…’를 선택하세요."
   ],
   "removed_its_items_are_on": [
     "Removed · its items are on {to}",
-    "없앴습니다 · 항목은 {to}에 있습니다"
+    "삭제됨 · 항목을 {to}에 옮겼습니다"
   ],
   "removing": [
     "Removing",
@@ -293,19 +293,19 @@
   ],
   "what_each_new_item_of": [
     "What each new item of yours links to. A row left on Inherit takes the wider one's.",
-    "내 새 항목마다 연결되는 정책입니다. ‘물려받기’로 둔 줄은 더 넓은 범위의 것을 따릅니다."
+    "새로 만드는 항목에 적용할 정책입니다. ‘상위 설정 사용’을 선택하면 더 넓은 범위에 지정된 정책이 적용됩니다."
   ],
   "what_it_is": [
     "Who may change what people make here: your own policies and what your new items start on, and every policy and team by its link, with what lies under it.",
-    "여기서 만든 것을 누가 수정할 수 있는지 정합니다. 내 정책과 새로 만드는 항목에 적용할 정책을 다루고, 링크로 연 정책과 그룹에 딸린 항목을 보여 줍니다."
+    "소유한 항목의 수정 권한과 새 항목에 적용할 기본 정책을 설정합니다. 링크로 연 정책이나 팀에 연결된 항목도 확인할 수 있습니다."
   ],
   "who_may_change_items_on": [
     "Who may change items on it, besides you",
-    "나 말고 여기 있는 항목을 바꿀 수 있는 사람"
+    "본인 외에 이 항목을 수정할 수 있는 사람"
   ],
   "who_may_write_what_you": [
     "Who may write what you own.",
-    "내 것을 누가 쓸 수 있는지 정합니다."
+    "소유한 항목의 쓰기 권한을 설정합니다."
   ],
   "who_never_changes": [
     "{who} · never changes",
@@ -313,7 +313,7 @@
   ],
   "who_removed_its_items_keep": [
     "{who} · removed, its items keep it",
-    "{who} · 없앴지만 항목은 계속 따름"
+    "{who} · 삭제 후에도 기존 항목에 적용됨"
   ],
   "working": [
     "Working",
@@ -321,7 +321,7 @@
   ],
   "you_have_no_other_policy": [
     "You have no other policy to move them to. Make one first.",
-    "옮길 다른 정책이 없습니다. 먼저 하나를 만드세요."
+    "옮길 수 있는 다른 정책이 없습니다. 먼저 정책을 만드세요."
   ],
   "your_policies": [
     "Your policies",

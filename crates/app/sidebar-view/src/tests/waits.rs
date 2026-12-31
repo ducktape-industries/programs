@@ -651,7 +651,7 @@ fn what_waits_is_said_in_korean() {
     let mut waits = Waits::of(vec![a_task(1), a_task(2)]);
     waits.cx.simulate_locale(&["ko-KR"]);
     waits.press("waits-head");
-    assert!(waits.cx.has_text("내 답을 기다리는 일 2개"));
+    assert!(waits.cx.has_text("답할 요청 2건"));
     waits
         .cx
         .host()

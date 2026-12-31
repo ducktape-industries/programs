@@ -201,7 +201,7 @@
   ],
   "closed_messages_above_open_once": [
     "Closed messages above open once a device of yours that had them is back.",
-    "위에서 열리지 않는 메시지는 해당 메시지가 저장된 내 기기가 다시 연결되면 열립니다."
+    "위에서 열리지 않는 메시지는 원본이 저장된 다른 기기가 다시 연결되면 볼 수 있습니다."
   ],
   "code_copied": [
     "Code copied",
@@ -329,7 +329,7 @@
   ],
   "delete_this_message_it_leaves": [
     "Delete this message? It leaves the room for everyone.",
-    "이 메시지를 지울까요? 대화방에서 누구도 이 메시지를 볼 수 없게 됩니다."
+    "이 메시지를 지울까요? 대화방에서 누구에게도 보이지 않게 됩니다."
   ],
   "delete_your_message": [
     "Delete your message",
@@ -385,7 +385,7 @@
   ],
   "edit_your_message": [
     "Edit your message",
-    "내 메시지 고치기"
+    "내 메시지 수정"
   ],
   "edited": [
     "edited",
@@ -477,7 +477,7 @@
   ],
   "first_count_of_bytes_download": [
     "The first {count} of {bytes}: Download for the whole file",
-    "전체 {bytes} 중 첫 {count}만 표시됩니다. 전체 파일을 보려면 내려받으세요"
+    "전체 {bytes} 중 처음 {count}만 표시합니다. 전체 파일을 보려면 내려받으세요."
   ],
   "flags": [
     "Flags",
@@ -509,7 +509,7 @@
   ],
   "goes_out_once_network_opens": [
     "Goes out once {network} opens again",
-    "{network}에 다시 연결되면 나갑니다"
+    "{network}에 다시 연결되면 전송됩니다"
   ],
   "hide": [
     "Hide",
@@ -545,11 +545,11 @@
   ],
   "it_leaves_room_and_its_place_stays": [
     "It leaves the room for everyone. What stays is its place in the timeline.",
-    "모두의 화면에서 메시지 내용이 사라지고 대화방에는 자리만 남습니다."
+    "모두의 화면에서 내용이 사라지고 메시지 위치만 남습니다."
   ],
   "it_leaves_room_for_everyone": [
     "It leaves the room for everyone.",
-    "대화방에서 누구도 이 메시지를 볼 수 없게 됩니다."
+    "대화방에서 더 이상 누구도 이 메시지를 볼 수 없습니다."
   ],
   "joined_channel": [
     "joined the channel",
@@ -725,7 +725,7 @@
   ],
   "name_cant_be_shown_here": [
     "{name} can't be shown here. Download it to open it elsewhere.",
-    "{name}: 여기서는 볼 수 없습니다. 내려받아 다른 곳에서 여세요."
+    "{name}: 미리보기를 지원하지 않습니다. 내려받아 다른 앱에서 여세요."
   ],
   "name_didnt_upload_why": [
     "{name} didn’t upload: {why}",
@@ -785,7 +785,7 @@
   ],
   "no_block_took_upload_in": [
     "The network didn't take the upload in time: remove it and attach it again",
-    "네트워크가 업로드를 제때 받지 못했습니다. 파일을 빼고 다시 첨부하세요"
+    "네트워크에 파일이 제때 업로드되지 않았습니다. 첨부를 취소한 뒤 다시 첨부하세요."
   ],
   "no_conversation": [
     "No conversation",
@@ -821,7 +821,7 @@
   ],
   "no_provider_account_here_works": [
     "No {provider} account here works now. Agents answer once one is added.",
-    "지금 작동하는 {provider} 계정이 없습니다. 계정을 추가하면 에이전트가 답합니다."
+    "현재 사용 가능한 {provider} 계정이 없습니다. 계정을 추가하면 에이전트가 답합니다."
   ],
   "no_replies_yet": [
     "No replies yet",
@@ -865,7 +865,7 @@
   ],
   "nothing_can_say_whether_this": [
     "Nothing can say whether this post went out. Sending it again never posts it twice.",
-    "메시지 전송 여부를 알 수 없습니다. 다시 보내도 같은 메시지가 두 번 올라가지는 않습니다."
+    "전송 여부를 확인할 수 없습니다. 다시 보내도 메시지는 한 번만 등록됩니다."
   ],
   "nothing_saved": [
     "Nothing saved",
@@ -885,7 +885,7 @@
   ],
   "open_conversations_link_to_read": [
     "Open a conversation's link to read it here.",
-    "대화 링크를 열면 여기에서 대화를 읽을 수 있습니다."
+    "대화 링크를 열면 메시지가 표시됩니다."
   ],
   "open_in_files": [
     "Open in Files",
@@ -973,7 +973,7 @@
   ],
   "owner_s_provider_account_isnt": [
     "{owner}’s {provider} account isn’t running. Agents answer once it runs again.",
-    "{owner}의 {provider} 계정이 작동하지 않습니다. 다시 작동하면 에이전트가 답합니다."
+    "현재 {owner}의 {provider} 계정을 사용할 수 없습니다. 계정을 다시 사용할 수 있게 되면 에이전트가 답합니다."
   ],
   "pause": [
     "Pause",
@@ -1221,7 +1221,7 @@
   ],
   "save_message_from_its_menu": [
     "Save a message from its menu in any room, and it waits for you here.",
-    "어느 방에서든 메뉴를 열어 메시지를 저장하면 여기에 모입니다."
+    "대화방의 메시지 메뉴에서 저장한 메시지를 모아 볼 수 있습니다."
   ],
   "saved": [
     "Saved",
@@ -1285,7 +1285,7 @@
   ],
   "sending_it_again_never_posts": [
     "Sending it again never posts it twice.",
-    "다시 보내도 같은 메시지가 두 번 올라가지는 않습니다."
+    "다시 보내도 메시지는 한 번만 등록됩니다."
   ],
   "sending_stopped_before_post_went": [
     "Sending stopped before the post went out.",
@@ -1421,7 +1421,7 @@
   ],
   "this_conversation_is_sealed_and": [
     "This conversation is sealed, and this view writes no sealed message.",
-    "봉인된 대화입니다. 이 화면에서는 봉인된 메시지를 쓸 수 없습니다."
+    "이 화면에서는 봉인된 대화에 메시지를 보낼 수 없습니다."
   ],
   "this_conversation_takes_no_new": [
     "This conversation takes no new messages. It keeps its history.",
@@ -1433,7 +1433,7 @@
   ],
   "this_devices_key_could_not": [
     "This device's key could not be opened: {why}. You can read meanwhile.",
-    "이 기기의 키를 열지 못했습니다: {why}. 그래도 글은 읽을 수 있습니다."
+    "이 기기의 키를 열지 못했습니다: {why}. 메시지는 계속 읽을 수 있습니다."
   ],
   "this_devices_key_is_locked": [
     "This device's key is locked. Unlock it to send messages. You can read meanwhile.",
@@ -1517,7 +1517,7 @@
   ],
   "upload_was_cut_off_remove": [
     "The upload was cut off; remove the file and attach it again",
-    "업로드가 중단됐습니다. 파일을 빼고 다시 첨부하세요"
+    "업로드가 중단됐습니다. 첨부를 취소한 뒤 다시 첨부하세요."
   ],
   "uploading": [
     "Uploading",
@@ -1553,7 +1553,7 @@
   ],
   "what_it_is": [
     "One conversation of a page, a block, a change or a room: its messages, threads and composer.",
-    "페이지, 블록, 변경 사항이나 방의 대화 하나: 메시지와 스레드, 입력창."
+    "페이지, 블록, 변경안, 대화방에서 메시지를 주고받고 스레드에 답글을 남깁니다."
   ],
   "what_people_report_on_network": [
     "What people report on {network} shows here, and you are told when it does.",
@@ -1565,7 +1565,7 @@
   ],
   "what_you_wrote_is_copied": [
     "What you wrote is copied",
-    "쓰신 내용을 복사했습니다"
+    "작성한 내용을 복사했습니다"
   ],
   "who_answered_is_not_read": [
     "Who answered is not read: {why}",
@@ -1601,7 +1601,7 @@
   ],
   "you_run_network_so_this": [
     "You run {network}, so this takes {name}’s message down for everyone. Its place in the room stays.",
-    "{network} 운영자로서 {name}의 메시지를 지우면 모두의 화면에서 내용이 사라지고 대화방에는 자리만 남습니다."
+    "{network} 운영자 권한으로 {name}의 메시지를 지우면 모두의 화면에서 내용이 사라지고 메시지 위치만 남습니다."
   ],
   "you_wrote": [
     "You wrote",
@@ -1613,10 +1613,10 @@
   ],
   "your_provider_account_isnt_running": [
     "Your {provider} account isn’t running. Agents answer once you sign in again.",
-    "내 {provider} 계정이 작동하지 않습니다. 다시 로그인하면 에이전트가 답합니다."
+    "현재 내 {provider} 계정을 사용할 수 없습니다. 다시 로그인하면 에이전트가 답합니다."
   ],
   "your_provider_key_isnt_running": [
     "Your {provider} key isn’t running. Agents answer once you enter it again.",
-    "내 {provider} 키가 작동하지 않습니다. 다시 입력하면 에이전트가 답합니다."
+    "현재 내 {provider} 키를 사용할 수 없습니다. 키를 다시 입력하면 에이전트가 답합니다."
   ]
 }

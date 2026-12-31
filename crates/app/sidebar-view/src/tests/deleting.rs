@@ -341,7 +341,7 @@ fn the_question_is_korean_where_its_reader_is() {
     reads(&cx, "Tutorials 폴더를 지울까요?");
     reads(
         &cx,
-        "지워지는 것: pages 앱에서 만든 것 2개. 그 앱에서 되살릴 수 있습니다.",
+        "pages 앱의 항목 2개가 삭제됩니다. 해당 앱에서 복구할 수 있습니다.",
     );
     let given = ["Tutorials", "Mine", "Drafts", "pages", "sketch"];
     assert_eq!(cx.left_in_english(&given), [""; 0]);

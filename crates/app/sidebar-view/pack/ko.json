@@ -29,7 +29,7 @@
   ],
   "agent_not_yet_known_whether": [
     "{agent}: not yet known whether the ask went through",
-    "{agent}: 요청 전달 여부는 아직 모릅니다"
+    "{agent}: 요청이 전달됐는지 아직 알 수 없습니다"
   ],
   "agent_s_tidy_did_not": [
     "{agent}'s tidy did not read: {why}",
@@ -37,7 +37,7 @@
   ],
   "agent_s_tidy_was_stopped": [
     "You stopped {agent}'s tidy",
-    "{agent}의 정리를 멈췄습니다"
+    "{agent}의 정리 작업을 중지했습니다"
   ],
   "agent_stopped_on_an_error": [
     "{agent} stopped on an error",
@@ -45,7 +45,7 @@
   ],
   "agent_tidies": [
     "{agent} tidies",
-    "{agent, particle, 이/가} 정리"
+    "{agent, particle, 이/가} 정리합니다"
   ],
   "agent_was_not_asked_why": [
     "{agent} was not asked: {why}",
@@ -73,7 +73,7 @@
   ],
   "at_in_holder": [
     "{at}, in {holder}",
-    "{holder} 안에서 {at}"
+    "{holder} · {at}"
   ],
   "badge_new": [
     "{badge} new",
@@ -89,7 +89,7 @@
   ],
   "cancelled_tasks": [
     "{count, plural, one {Cancelled: # unfinished task.} other {Cancelled: # unfinished tasks.}}",
-    "취소되는 할 일: {count}개. 아직 끝나지 않은 것만 취소됩니다."
+    "미완료 할 일 {count}개가 취소됩니다."
   ],
   "change_its_group": [
     "Change its group",
@@ -109,7 +109,7 @@
   ],
   "closed_channels": [
     "{count, plural, one {Closed: # channel.} other {Closed: # channels.}} Nobody can write there, and agents hear nothing there. To open one again, ask an agent and approve the request it sends you.",
-    "닫히는 채널: {count}개. 아무도 글을 쓸 수 없고 에이전트도 듣지 않습니다. 다시 열고 싶으면 에이전트에게 말하고, 에이전트가 보내는 요청을 승인하세요."
+    "채널 {count}개가 닫힙니다. 닫힌 채널에는 누구도 글을 쓸 수 없고 에이전트도 메시지를 받지 않습니다. 다시 열려면 에이전트에게 요청한 뒤 승인하세요."
   ],
   "decline": [
     "Decline",
@@ -121,11 +121,11 @@
   ],
   "delete_everything_in_it": [
     "Delete everything in it",
-    "안에 있는 것까지 지우기"
+    "내용도 함께 지우기"
   ],
   "delete_keep_its_rows": [
     "Delete, keep its rows",
-    "지우고 항목은 남기기"
+    "내용은 남기고 지우기"
   ],
   "delete_the_folder_name": [
     "Delete the folder {name}?",
@@ -137,11 +137,11 @@
   ],
   "deleted_in_app": [
     "{count, plural, one {Deleted: # item} other {Deleted: # items}} in {app}.",
-    "지워지는 것: {app} 앱에서 만든 것 {count}개."
+    "{app} 앱의 항목 {count}개가 삭제됩니다."
   ],
   "deleted_in_app_with_a_way_back": [
     "{count, plural, one {Deleted: # item in {app}. You can bring it back there.} other {Deleted: # items in {app}. You can bring them back there.}}",
-    "지워지는 것: {app} 앱에서 만든 것 {count}개. 그 앱에서 되살릴 수 있습니다."
+    "{app} 앱의 항목 {count}개가 삭제됩니다. 해당 앱에서 복구할 수 있습니다."
   ],
   "describe": [
     "Describe",
@@ -153,7 +153,7 @@
   ],
   "desk_is_still_being_read": [
     "Desk is still being read.",
-    "아직 데스크를 불러오는 중입니다."
+    "데스크를 불러오는 중입니다."
   ],
   "direct_messages": [
     "Direct Messages",
@@ -169,11 +169,11 @@
   ],
   "ended_in_app": [
     "{count, plural, one {Ended: # item} other {Ended: # items}} in {app}.",
-    "끝나는 것: {app} 앱에서 만든 것 {count}개."
+    "{app} 앱의 항목 {count}개가 종료됩니다."
   ],
   "files_on_this_network_is": [
     "Files on this network is missing or too old to share it with your other devices. Get the newest one in Software.",
-    "이 네트워크에 ‘파일’이 없거나 버전이 낮아 다른 기기와 동기화할 수 없습니다. ‘소프트웨어’에서 최신 버전을 받으세요."
+    "이 네트워크에 파일 앱이 없거나 버전이 낮아 다른 기기와 동기화할 수 없습니다. ‘소프트웨어’에서 최신 버전을 받으세요."
   ],
   "find_agent": [
     "Find an agent",
@@ -181,11 +181,11 @@
   ],
   "find_anything_by_name": [
     "Find anything by name",
-    "이름으로 무엇이든 찾기"
+    "이름으로 검색"
   ],
   "first_inside_name": [
     "First inside {name}",
-    "{name} 안 맨 위로"
+    "{name} 맨 위로"
   ],
   "fold": [
     "Fold",
@@ -221,11 +221,11 @@
   ],
   "if_there_is_one_open": [
     "If there is one, open Ducktape on it once, and this Desk catches up. If not, this one goes on by itself the next time Ducktape starts here.",
-    "복사한 기기가 있으면 거기서 Ducktape를 한 번 열어 주세요. 그러면 이 데스크도 동기화됩니다. 없으면 다음에 여기서 Ducktape를 켤 때 이 데스크로 계속합니다."
+    "복사본이 있으면 해당 기기에서 Ducktape를 한 번 열어 동기화하세요. 복사본이 없으면 다음에 Ducktape를 열 때부터 이 기기의 데스크를 그대로 사용합니다."
   ],
   "if_you_delete_everything": [
     "If you delete everything in it:",
-    "안에 있는 것까지 지우면 이렇게 됩니다."
+    "폴더와 내용을 함께 지울 때의 변경 사항입니다."
   ],
   "in_folder": [
     "in {folder}",
@@ -249,7 +249,7 @@
   ],
   "many_things_wait_on_you": [
     "{many} things wait on you",
-    "내 답을 기다리는 일 {many}개"
+    "답할 요청 {many}건"
   ],
   "more_more": [
     "{more} more…",
@@ -261,7 +261,7 @@
   ],
   "move_it_to_another_first": [
     "Move it to another Personal Workspace first, then delete this one.",
-    "먼저 다른 개인 작업 공간으로 옮긴 다음 이 작업 공간을 지우세요."
+    "이 작업 공간을 지우려면 먼저 다른 개인 작업 공간으로 옮기세요."
   ],
   "move_out_readable_by_others": [
     "Move out, readable by others",
@@ -277,7 +277,7 @@
   ],
   "n1_thing_waits_on_you": [
     "1 thing waits on you",
-    "내 답을 기다리는 일 1개"
+    "답할 요청 1건"
   ],
   "name": [
     "Name",
@@ -285,7 +285,7 @@
   ],
   "name_cant_go_with_the_workspace": [
     "{name} can’t be deleted together with the workspace. Without the workspace it would move to Ungrouped, where everyone can see it. Nothing has moved, and it is still private.",
-    "작업 공간과 함께 지울 수 없는 것이 있습니다: {name}. 작업 공간이 없어지면 ‘분류 없음’으로 옮겨져 모두에게 보이게 됩니다. 아직 옮겨진 것은 없고, 지금도 나만 볼 수 있습니다."
+    "‘{name}’ 항목은 작업 공간과 함께 지울 수 없습니다. 작업 공간을 지우면 이 항목이 ‘분류 없음’으로 옮겨져 모두에게 공개됩니다. 아직 옮긴 항목은 없으며 본인만 볼 수 있습니다."
   ],
   "name_options": [
     "{name} options",
@@ -297,7 +297,7 @@
   ],
   "needs_you": [
     "Needs you",
-    "확인이 필요한 것"
+    "확인할 항목"
   ],
   "new": [
     "New",
@@ -325,11 +325,11 @@
   ],
   "no_agent_by_that_name": [
     "No agent by that name",
-    "그 이름의 에이전트가 없습니다"
+    "이름이 일치하는 에이전트가 없습니다"
   ],
   "no_device_of_yours_could": [
     "No device of yours could open the old one, so what only it held is gone.",
-    "어느 기기에서도 이전 데스크를 열지 못해 거기에만 있던 내용은 사라졌습니다."
+    "어느 기기에서도 이전 데스크를 열 수 없어 이전 데스크에만 있던 내용은 사라졌습니다."
   ],
   "nothing_here": [
     "Nothing here",
@@ -349,7 +349,7 @@
   ],
   "nothing_waits_on_you_now": [
     "Nothing waits on you now",
-    "답을 기다리는 일이 없습니다"
+    "답할 요청이 없습니다"
   ],
   "now": [
     "Now",
@@ -357,11 +357,11 @@
   ],
   "now_is_what_others_just": [
     "Now is what others just did. Desk is yours: what you starred, over what you opened and what you were told of.",
-    "‘활동 현황’에는 다른 사람들이 방금 한 일이 있습니다. ‘데스크’는 내 자리입니다. 별표한 것이 위에, 연 것과 알림받은 것이 아래에 있습니다."
+    "‘활동 현황’에서 다른 사람의 최근 활동을 확인하세요. ‘데스크’에는 별표를 표시한 항목이 위에, 열어 봤거나 알림을 받은 항목이 아래에 표시됩니다."
   ],
   "only_you_can_read_what": [
     "Only you can read what is here",
-    "여기 있는 내용은 나만 읽을 수 있습니다"
+    "본인만 볼 수 있습니다"
   ],
   "open": [
     "Open",
@@ -405,7 +405,7 @@
   ],
   "reading_what_waits_on_you": [
     "Reading what waits on you",
-    "내 답을 기다리는 일을 불러오는 중"
+    "답할 요청을 불러오는 중"
   ],
   "reason_why": [
     "The reason: {why}",
@@ -469,7 +469,7 @@
   ],
   "some_of_it_could_not": [
     "Some of it could not be searched.",
-    "검색하지 못한 곳이 있습니다."
+    "일부 검색 결과를 불러오지 못했습니다."
   ],
   "star": [
     "Star",
@@ -501,39 +501,39 @@
   ],
   "that_didnt_go_through_that": [
     "That didn’t go through: that folder was deleted.",
-    "폴더가 지워져 반영되지 않았습니다."
+    "폴더가 삭제되어 변경 사항을 적용하지 못했습니다."
   ],
   "that_didnt_go_through_where": [
     "That didn’t go through: where you put it has just changed. Put it there again.",
-    "옮기려던 자리가 방금 바뀌어 반영되지 않았습니다. 그 자리로 다시 옮겨 주세요."
+    "옮길 위치가 변경됐습니다. 다시 옮겨 주세요."
   ],
   "that_folder_isnt_there_any": [
     "That folder isn’t there any more.",
-    "그 폴더는 이제 없습니다."
+    "폴더가 더 이상 존재하지 않습니다."
   ],
   "that_folder_was_deleted": [
     "That folder was deleted.",
-    "그 폴더는 지워졌습니다."
+    "이미 삭제된 폴더입니다."
   ],
   "that_folder_was_moved": [
     "That folder was moved.",
-    "그 폴더는 옮겨졌습니다."
+    "이미 이동한 폴더입니다."
   ],
   "that_isnt_on_desk_any": [
     "That isn’t on Desk any more.",
-    "그 항목은 이제 데스크에 없습니다."
+    "데스크에 더 이상 없는 항목입니다."
   ],
   "that_row_is_no_longer": [
     "That row is no longer on Desk.",
-    "그 항목은 이제 데스크에 없습니다."
+    "데스크에 더 이상 없는 항목입니다."
   ],
   "the_folders_go": [
     "The folders inside it are deleted too.",
-    "안에 있는 폴더도 함께 지워집니다."
+    "하위 폴더도 함께 삭제됩니다."
   ],
   "the_folders_go_with_either": [
     "The folders inside it are deleted too, with either delete button. What they hold is treated like everything else here.",
-    "안에 있는 폴더는 어느 쪽으로 지워도 함께 지워집니다. 그 안에 들어 있던 것은 아래와 똑같이 됩니다."
+    "어느 쪽을 선택해도 하위 폴더는 삭제됩니다. 하위 폴더의 내용에도 아래 기준이 적용됩니다."
   ],
   "there_is_no_agent_you": [
     "There is no agent you can ask",
@@ -573,11 +573,11 @@
   ],
   "under_resources_program_with_list": [
     "Under Resources, a program with a list of its own unfolds it when clicked; the arrow at the end of its row opens the program.",
-    "‘앱’에서 목록이 있는 프로그램은 누르면 목록이 펼쳐지고, 줄 끝의 화살표를 누르면 프로그램이 열립니다."
+    "‘앱’에서 목록이 있는 앱을 누르면 목록이 펼쳐집니다. 앱을 열려면 오른쪽 화살표를 누르세요."
   ],
   "under_them_is_workspace_networks": [
     "Under them is Workspace, the network's folders and your direct rooms, or Resources, every program the network runs.",
-    "그 아래에는 네트워크의 폴더와 내 개인 방이 있는 ‘작업 공간’이나, 네트워크가 돌리는 모든 프로그램이 있는 ‘앱’이 있습니다."
+    "그 아래에는 ‘작업 공간’ 또는 ‘앱’이 표시됩니다. ‘작업 공간’에는 네트워크 폴더와 다이렉트 메시지가, ‘앱’에는 네트워크에서 실행 중인 모든 앱이 있습니다."
   ],
   "undo": [
     "Undo",
@@ -629,11 +629,11 @@
   ],
   "what_is_in_it_goes_to_the_top_of": [
     "If you delete the folder only, the pages, tasks, channels and anything else in it move to the top of {workspace} and stay private.",
-    "폴더만 지우면 페이지, 할 일, 채널 등 안에 있던 것은 {workspace} 맨 위로 옮겨지고, 계속 나만 볼 수 있습니다."
+    "폴더만 지우면 페이지, 할 일, 채널 등은 {workspace} 맨 위로 이동합니다. 옮긴 뒤에도 본인만 볼 수 있습니다."
   ],
   "what_is_in_it_goes_to_ungrouped": [
     "If you delete the folder only, the pages, tasks, channels and anything else in it move to Ungrouped.",
-    "폴더만 지우면 페이지, 할 일, 채널 등 안에 있던 것은 ‘분류 없음’으로 옮겨집니다."
+    "폴더만 지우면 페이지, 할 일, 채널 등은 ‘분류 없음’으로 이동합니다."
   ],
   "what_is_new_shows_here": [
     "What is new shows here until you read it.",
@@ -645,19 +645,19 @@
   ],
   "what_program_lists_doesnt_read": [
     "What {program} lists doesn’t read.",
-    "{program} 목록을 읽지 못했습니다."
+    "{program} 목록을 불러오지 못했습니다."
   ],
   "what_stays_goes_to_the_top_of": [
     "Not deleted: anything not listed above, such as what other people made. It moves to the top of {workspace}.",
-    "위에 적히지 않은 것은 다른 사람이 만든 것을 포함해 지워지지 않고 {workspace} 맨 위로 옮겨집니다."
+    "다른 사람이 만든 항목 등 위 목록에 없는 항목은 삭제되지 않고 {workspace} 맨 위로 이동합니다."
   ],
   "what_stays_goes_to_ungrouped": [
     "Not deleted: anything not listed above, such as what other people made. It moves to Ungrouped.",
-    "위에 적히지 않은 것은 다른 사람이 만든 것을 포함해 지워지지 않고 ‘분류 없음’으로 옮겨집니다."
+    "다른 사람이 만든 항목 등 위 목록에 없는 항목은 삭제되지 않고 ‘분류 없음’으로 이동합니다."
   ],
   "what_this_network_says_of": [
     "What this network says of where reports go names no conversation on it.",
-    "이 네트워크가 신고를 받는 곳으로 정한 링크가 이 네트워크의 대화를 가리키지 않습니다."
+    "신고 링크가 이 네트워크의 대화로 연결되지 않습니다."
   ],
   "what_you_change_is_kept": [
     "What you change is kept on this device.",
@@ -673,7 +673,7 @@
   ],
   "while_something_waits_for_your": [
     "While something waits for your answer, a line between Now and Desk says how much. Press it to see what is asked and to answer.",
-    "내 답을 기다리는 일이 있으면 ‘활동 현황’과 ‘데스크’ 사이에 몇 개인지 알려 주는 줄이 나타납니다. 누르면 무엇을 묻는지 보고 답할 수 있습니다."
+    "답할 요청이 있으면 ‘활동 현황’과 ‘데스크’ 사이에 건수가 표시됩니다. 누르면 요청 내용을 확인하고 답할 수 있습니다."
   ],
   "who_tidies": [
     "Who tidies?",
@@ -681,7 +681,7 @@
   ],
   "why_you_wrote_words": [
     "{why} You wrote: “{words}”.",
-    "{why} 쓰신 내용: “{words}”"
+    "{why} 입력한 내용: “{words}”"
   ],
   "workspace": [
     "Workspace",
@@ -705,7 +705,7 @@
   ],
   "your_desk_may_be_newer": [
     "Your Desk may be newer on a copy of this device",
-    "이 기기를 복사한 기기에 더 새로운 데스크가 있을 수 있습니다"
+    "이 기기를 복사한 다른 기기에 더 최신 버전의 데스크가 있을 수 있습니다"
   ],
   "your_desk_started_again": [
     "Your Desk started again",

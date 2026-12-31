@@ -5,7 +5,7 @@
   ],
   "agent_new_quickchats_open_with": [
     "The agent new quickchats open with",
-    "새 퀵챗을 함께 시작할 에이전트"
+    "새 퀵챗을 시작할 에이전트"
   ],
   "ask": [
     "Ask…",
@@ -33,7 +33,7 @@
   ],
   "drop_here_to_hide_it": [
     "Drop here to hide it. Quickchat brings it back.",
-    "여기에 놓으면 숨겨집니다. 퀵챗 화면에서 다시 꺼낼 수 있습니다."
+    "여기에 놓으면 숨겨집니다. 퀵챗 화면에서 다시 표시할 수 있습니다."
   ],
   "find_agent": [
     "Find an agent",
@@ -45,7 +45,7 @@
   ],
   "hide_the_circle": [
     "Hide it. Quickchat brings it back.",
-    "숨기기. 퀵챗 화면에서 다시 꺼낼 수 있습니다."
+    "숨기기. 퀵챗 화면에서 다시 표시할 수 있습니다."
   ],
   "name_at_time": [
     "{name} · {time}",
@@ -61,11 +61,11 @@
   ],
   "no_agent_answers_you_here": [
     "No agent answers you here yet. Set one up in Agents.",
-    "아직 여기서 답하는 에이전트가 없습니다. ‘에이전트’에서 만드세요."
+    "아직 질문할 수 있는 에이전트가 없습니다. ‘에이전트’에서 새로 만드세요."
   ],
   "no_quickchat_holds_these_words": [
     "No quickchat holds these words.",
-    "이 말이 나온 퀵챗이 없습니다."
+    "검색어가 포함된 퀵챗이 없습니다."
   ],
   "no_quickchats_yet": [
     "No quickchats yet",
@@ -73,7 +73,7 @@
   ],
   "no_such_quickchat": [
     "No such quickchat",
-    "그런 퀵챗이 없습니다"
+    "퀵챗을 찾을 수 없습니다"
   ],
   "not_sent_why": [
     "Not sent: {why}",
@@ -81,7 +81,7 @@
   ],
   "nothing_found": [
     "Nothing found",
-    "찾은 것이 없습니다"
+    "검색 결과가 없습니다"
   ],
   "open_agents": [
     "Open Agents",
@@ -125,7 +125,7 @@
   ],
   "renaming_to_name_why": [
     "Renaming to “{name}”: {why}",
-    "이름을 “{name}”으로 바꾸지 못했습니다: {why}"
+    "퀵챗 이름을 변경하지 못했습니다. 새 이름: “{name}”. 사유: {why}"
   ],
   "renew": [
     "New",
@@ -161,15 +161,15 @@
   ],
   "sent_but_no_answer_came": [
     "Sent, but no answer came back. Send again to check: it won't open a second quickchat.",
-    "보냈지만 답이 오지 않았습니다. 다시 보내 확인하세요. 퀵챗이 하나 더 열리지는 않습니다."
+    "전송했지만 응답이 없습니다. 다시 보내서 확인하세요. 퀵챗이 중복으로 생성되지 않습니다."
   ],
   "show_it": [
     "Show it",
-    "다시 꺼내기"
+    "다시 표시"
   ],
   "the_circle_is_hidden": [
     "The circle is hidden.",
-    "동그라미를 숨겨 두었습니다."
+    "동그라미를 숨겼습니다."
   ],
   "this_network_holds_no_quickchat": [
     "This network holds no quickchat by that number.",
@@ -185,7 +185,7 @@
   ],
   "what_it_is": [
     "A light conversation with an agent, opened at once and named by the agent.",
-    "에이전트와 바로 시작하는 가벼운 대화. 제목은 에이전트가 붙입니다."
+    "에이전트와 바로 대화를 시작할 수 있습니다. 제목은 에이전트가 정합니다."
   ],
   "with_name": [
     "with {name}",
@@ -201,7 +201,7 @@
   ],
   "your_question_text_was_not": [
     "Your question “{text}” was not sent: {why}",
-    "질문 “{text}”을 보내지 못했습니다: {why}"
+    "질문을 보내지 못했습니다: “{text}”. 사유: {why}"
   ],
   "your_quickchats": [
     "your quickchats",

@@ -9,11 +9,11 @@
   ],
   "account_is_held_by_node": [
     "An account is held by a node that lets Model call out to the web and keep keys, and none does yet. A node's owner allows that in Nodes.",
-    "계정은 Model이 인터넷을 쓰고 키를 보관하도록 허용한 노드가 맡는데, 아직 그런 노드가 없습니다. 노드의 소유자가 ‘노드’에서 허용합니다."
+    "아직 계정을 관리할 노드가 없습니다. 노드 소유자가 ‘노드’에서 모델 앱에 인터넷 사용과 키 보관을 허용해야 합니다."
   ],
   "account_removed": [
     "Account removed",
-    "계정을 뺐습니다"
+    "계정을 제거했습니다"
   ],
   "account_renamed": [
     "Account renamed",
@@ -85,11 +85,11 @@
   ],
   "ask_could_not_be_written": [
     "the ask could not be written",
-    "요청을 쓰지 못했습니다"
+    "요청을 작성하지 못했습니다"
   ],
   "asking_its_node_which_login": [
     "Asking its node which login this is",
-    "어떤 로그인인지 노드에 묻는 중"
+    "노드에서 로그인 정보를 확인하는 중"
   ],
   "call_at_at_was_not": [
     "A call at {at} was not sent: {why}",
@@ -109,7 +109,7 @@
   ],
   "couldnt_ask_which_login_this": [
     "Couldn't ask which login this is: {why}",
-    "어떤 로그인인지 묻지 못했습니다: {why}"
+    "로그인 정보를 요청하지 못했습니다: {why}"
   ],
   "enter_new_key": [
     "Enter a new key",
@@ -117,11 +117,11 @@
   ],
   "everyone_on_network_sees_this": [
     "Everyone on the network sees this name, so leave the login's address out of it.",
-    "네트워크의 모두가 이 이름을 보니, 로그인 이메일은 넣지 마세요."
+    "이름은 네트워크의 모든 사람에게 공개됩니다. 로그인 이메일을 포함하지 마세요."
   ],
   "everyone_on_network_sees_this_name": [
     "Everyone on the network sees this name, so leave the login's address out of it. Left empty, the account shows the key it was added under.",
-    "네트워크의 모두가 이 이름을 보니, 로그인 이메일은 넣지 마세요. 비워 두면 추가할 때의 키가 보입니다."
+    "이름은 네트워크의 모든 사람에게 공개됩니다. 로그인 이메일을 포함하지 마세요. 비워 두면 계정 등록 시 부여된 식별자가 표시됩니다."
   ],
   "finish": [
     "Finish",
@@ -129,51 +129,51 @@
   ],
   "give_account_name": [
     "Give the account a name.",
-    "계정에 이름을 지어 주세요."
+    "계정 이름을 입력하세요."
   ],
   "item_limit_reached": [
     "{item} limit reached",
-    "{item} 한도에 닿음"
+    "{item} 한도 도달"
   ],
   "its_node_answered_no_login": [
     "its node answered something that is not a login's name",
-    "노드의 답이 로그인 이름이 아닙니다"
+    "노드의 응답에서 로그인 이름을 확인할 수 없습니다"
   ],
   "its_node_hasnt_taken_it": [
     "Its node hasn't taken it yet.",
-    "아직 노드가 맡지 않았습니다."
+    "아직 노드에서 요청을 처리하지 않았습니다."
   ],
   "its_provider_asked_to_wait": [
     "Its provider asked to wait until {as_of}.",
-    "공급자가 {as_of}까지 기다려 달라고 했습니다."
+    "공급자가 {as_of}까지 대기를 요청했습니다."
   ],
   "its_provider_asks_for_key": [
     "Its provider asks for a key now, and this account has none.",
-    "이제 공급자가 키를 요구하는데, 이 계정에는 키가 없습니다."
+    "공급자가 이제 키를 요구하지만 이 계정에는 키가 없습니다."
   ],
   "its_provider_didnt_say_until": [
     "Its provider didn't say until when.",
-    "언제까지인지 공급자가 말하지 않았습니다."
+    "공급자가 대기 종료 시점을 제공하지 않았습니다."
   ],
   "its_provider_didnt_say_which": [
     "Its provider didn't say which login this is.",
-    "어떤 로그인인지 공급자가 말하지 않았습니다."
+    "공급자가 로그인 정보를 제공하지 않았습니다."
   ],
   "its_provider_gave_no_usage": [
     "Its provider gave no usage at {now}.",
-    "{now}에 공급자가 사용량을 주지 않았습니다."
+    "{now}에 공급자가 사용량을 제공하지 않았습니다."
   ],
   "its_provider_no_longer_takes": [
     "Its provider no longer takes this sign-in.",
-    "공급자가 이 로그인을 더는 받지 않습니다."
+    "공급자가 더 이상 이 로그인을 허용하지 않습니다."
   ],
   "its_provider_no_longer_takes_this": [
     "Its provider no longer takes this key.",
-    "공급자가 이 키를 더는 받지 않습니다."
+    "공급자가 더 이상 이 키를 허용하지 않습니다."
   ],
   "its_provider_turned_call_away": [
     "Its provider turned a call away.",
-    "공급자가 호출을 돌려보냈습니다."
+    "공급자가 요청을 거부했습니다."
   ],
   "key_refused": [
     "Key refused",
@@ -185,7 +185,7 @@
   ],
   "login_only_you_see_this": [
     "{login} · only you see this",
-    "{login} · 나만 봅니다"
+    "{login} · 본인만 볼 수 있음"
   ],
   "model_account": [
     "Model account",
@@ -193,19 +193,19 @@
   ],
   "model_accounts_agents_run_on": [
     "The model accounts agents run on. Agents see the same usage and limits as this page.",
-    "에이전트가 쓰는 모델 계정입니다. 에이전트도 이 화면과 같은 사용량과 한도를 봅니다."
+    "에이전트가 사용하는 모델 계정입니다. 에이전트도 이 화면에 표시되는 사용량과 한도를 확인할 수 있습니다."
   ],
   "model_offers_no_sign_in": [
     "Model offers no sign-in called {way}.",
-    "Model에 {way} 로그인 방법이 없습니다."
+    "모델 앱에서 {way} 로그인 방식을 지원하지 않습니다."
   ],
   "model_offers_no_way_to": [
     "Model offers no way to add an account.",
-    "Model에 계정을 추가할 방법이 없습니다."
+    "모델 앱에서 계정을 추가할 수 없습니다."
   ],
   "model_stops_asking_this_account": [
     "Model stops asking this account.",
-    "Model이 이 계정에 더는 묻지 않습니다."
+    "모델 앱에서 더 이상 이 계정으로 요청을 보내지 않습니다."
   ],
   "models": [
     "Models",
@@ -241,11 +241,11 @@
   ],
   "next_back_at": [
     "next back {at}",
-    "다음 계정은 {at}에 풀림"
+    "다음 계정 사용 가능 시각: {at}"
   ],
   "next_reset_first": [
     "Next reset first",
-    "먼저 풀리는 순"
+    "사용 가능 시각순"
   ],
   "no_account_matches": [
     "No account matches this filter.",
@@ -257,11 +257,11 @@
   ],
   "no_node_runs_model_yet": [
     "No node runs model yet, so no account can be added.",
-    "아직 model을 돌리는 노드가 없어 계정을 추가할 수 없습니다."
+    "모델 앱을 실행하는 노드가 없어 계정을 추가할 수 없습니다."
   ],
   "node_answered_no_sign_in": [
     "The node answered something that is no sign-in's answer.",
-    "노드의 답이 로그인에 대한 답이 아닙니다."
+    "노드에서 유효한 로그인 응답을 받지 못했습니다."
   ],
   "node_that_holds_it": [
     "Node that holds it",
@@ -273,15 +273,15 @@
   ],
   "not_reached": [
     "Not reached",
-    "닿지 않음"
+    "연결 불가"
   ],
   "not_read_yet": [
     "Not read yet.",
-    "아직 읽지 않았습니다."
+    "아직 확인하지 않았습니다."
   ],
   "not_running": [
     "Not running",
-    "돌지 않음"
+    "실행 중이 아님"
   ],
   "open_nodes": [
     "Open Nodes",
@@ -293,7 +293,7 @@
   ],
   "open_sign_in_page_and": [
     "Open the sign-in page and sign in, then paste here the code it shows, or the address it ended on.",
-    "로그인 화면을 열어 로그인한 다음, 화면에 보이는 코드나 마지막 주소를 여기에 붙여넣으세요."
+    "로그인 페이지를 열어 로그인한 뒤 화면에 표시된 코드나 마지막 페이지의 주소를 여기에 붙여 넣으세요."
   ],
   "order": [
     "Order",
@@ -333,7 +333,7 @@
   ],
   "provider_takes_no_key": [
     "{provider} takes no key.",
-    "{provider, particle, 은/는} 키를 받지 않습니다."
+    "{provider, particle, 은/는} 키를 지원하지 않습니다."
   ],
   "providers": [
     "Providers",
@@ -345,15 +345,15 @@
   ],
   "read_at_now_failed": [
     "The read at {now} failed.",
-    "{now}에 읽지 못했습니다."
+    "{now}에 확인하지 못했습니다."
   ],
   "read_usage_again_told": [
     "Read the usage again, {told}",
-    "사용량 다시 읽기, {told}"
+    "사용량 새로고침, {told}"
   ],
   "reading_it_now": [
     "Reading it now.",
-    "지금 읽는 중입니다."
+    "확인 중입니다."
   ],
   "reading_model_accounts": [
     "Reading the model accounts",
@@ -361,7 +361,7 @@
   ],
   "reading_nodes_that_run_model": [
     "Reading the nodes that run Model",
-    "model이 도는 노드를 불러오는 중"
+    "모델 앱을 실행하는 노드를 불러오는 중"
   ],
   "ready": [
     "Ready",
@@ -377,19 +377,19 @@
   ],
   "remove": [
     "Remove",
-    "빼기"
+    "제거"
   ],
   "remove_ellipsis": [
     "Remove…",
-    "빼기…"
+    "제거…"
   ],
   "remove_name": [
     "Remove {name}?",
-    "{name, particle, 을/를} 뺄까요?"
+    "{name, particle, 을/를} 제거할까요?"
   ],
   "remove_told": [
     "Remove {told}?",
-    "{told, particle, 을/를} 뺄까요?"
+    "{told, particle, 을/를} 제거할까요?"
   ],
   "rename_account": [
     "Rename the account",
@@ -437,7 +437,7 @@
   ],
   "sign_in_again_to_read": [
     "Sign in again to read it.",
-    "읽으려면 다시 로그인하세요."
+    "확인하려면 다시 로그인하세요."
   ],
   "sign_in_with": [
     "Sign in with",
@@ -453,11 +453,11 @@
   ],
   "still_reading_where_model_runs": [
     "Still reading where model runs.",
-    "model을 돌리는 노드를 아직 읽고 있습니다."
+    "모델 앱을 실행하는 노드를 확인하고 있습니다."
   ],
   "still_reading_which_nodes_run": [
     "Still reading which nodes run model.",
-    "어느 노드가 model을 돌리는지 아직 읽는 중입니다."
+    "모델 앱을 실행하는 노드를 확인하고 있습니다."
   ],
   "this_apps_node": [
     "this app's node",
@@ -473,7 +473,7 @@
   ],
   "to_see_which_login_create": [
     "To see which login this is, create an account on this network first.",
-    "어느 로그인인지 보려면 먼저 이 네트워크에 계정을 만드세요."
+    "로그인 정보를 보려면 먼저 이 네트워크에 계정을 만드세요."
   ],
   "told_place_of_of": [
     "{told}, {place} of {of}",
@@ -485,7 +485,7 @@
   ],
   "usage_is_read_only_for": [
     "Usage is read only for subscription sign-ins.",
-    "사용량은 구독 로그인에서만 읽습니다."
+    "사용량은 구독 계정으로 로그인한 경우에만 확인합니다."
   ],
   "usage_unknown": [
     "Usage unknown",
@@ -501,7 +501,7 @@
   ],
   "what_it_is": [
     "The model accounts agents are served with: each one's limits, usage and order.",
-    "에이전트가 쓰는 모델 계정: 계정마다 한도와 사용량, 순서."
+    "에이전트가 사용하는 모델 계정의 한도, 사용량, 사용 순서를 확인합니다."
   ],
   "your_node": [
     "Your node",

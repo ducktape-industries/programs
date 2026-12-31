@@ -1,7 +1,7 @@
 {
   "agents_that_answer_could_not_be_read": [
     "The agents that answer you could not be read: {why}",
-    "나에게 답하는 에이전트를 읽지 못했습니다: {why}"
+    "질문할 수 있는 에이전트 목록을 불러오지 못했습니다: {why}"
   ],
   "all": [
     "All",
@@ -9,11 +9,11 @@
   ],
   "no_agent_answers_you_yet": [
     "No agent answers you yet.",
-    "아직 나에게 답하는 에이전트가 없습니다."
+    "아직 질문할 수 있는 에이전트가 없습니다."
   ],
   "no_answer_came_back_sends": [
     "No answer came back. ↵ sends it again as the same question, so it is never posted twice.",
-    "응답이 돌아오지 않았습니다. ↵를 누르면 같은 질문으로 다시 보내므로 두 번 올라가지 않습니다."
+    "응답이 없습니다. ↵ 키로 다시 보내도 질문은 중복으로 등록되지 않습니다."
   ],
   "not_sent_why": [
     "Not sent: {why}",
@@ -25,7 +25,7 @@
   ],
   "reading_agents_that_answer_you": [
     "Reading the agents that answer you",
-    "나에게 답하는 에이전트를 불러오는 중"
+    "질문할 수 있는 에이전트를 불러오는 중"
   ],
   "recent": [
     "Recent",
@@ -41,7 +41,7 @@
   ],
   "some_of_it_could_not": [
     "Some of it could not be searched.",
-    "검색하지 못한 곳이 있습니다."
+    "일부 검색 결과를 불러오지 못했습니다."
   ],
   "spotlight": [
     "Spotlight",
@@ -49,6 +49,6 @@
   ],
   "what_it_is": [
     "Starts with what you last opened from it. As you type, the current network's apps come first, then the best matches.",
-    "Spotlight에서 최근에 연 것부터 보여 줍니다. 입력하면 지금 보고 있는 네트워크의 앱이 먼저 나오고, 그다음은 가장 잘 맞는 순서입니다."
+    "Spotlight에서 최근에 연 항목이 먼저 표시됩니다. 검색하면 현재 네트워크의 앱이 맨 위에, 나머지는 관련도순으로 표시됩니다."
   ]
 }

@@ -306,7 +306,7 @@ fn who_tidies_is_picked_over_the_line_and_the_words_stay_as_written() {
     tap(&mut cx, "desk-tidy-who");
     tap(&mut cx, &format!("desk-tidier-{TIDIER}"));
     assert_eq!(cx.field_text(LINE).as_deref(), Some(words));
-    assert!(cx.has_text("chief가 정리"), "{:?}", cx.texts());
+    assert!(cx.has_text("chief가 정리합니다"), "{:?}", cx.texts());
     tap(&mut cx, "desk-tidy-go");
     assert!(cx.has_text("chief가 정리하는 중"), "{:?}", cx.texts());
     assert!(cx.has_text("· 릴리스만 볼래"), "{:?}", cx.texts());

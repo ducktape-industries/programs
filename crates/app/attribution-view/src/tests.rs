@@ -87,6 +87,31 @@ fn whoever_chose_nothing_is_rung_only_by_what_calls_them_and_picks_answers_in_on
 }
 
 #[test]
+fn korean_choices_say_which_replies_and_room_messages_are_added() {
+    for touch in [false, true] {
+        let mut cx = opened(touch, &[]);
+        cx.simulate_locale(&["ko"]);
+        cx.run_until_parked();
+        cx.host()
+            .handle::<Submit<Attribution>>(|_| Ok(view::testing::applied(Vec::new())));
+        cx.simulate_click("rings/answers");
+        cx.run_until_parked();
+        for text in [
+            "멘션과 직접 받은 연락만",
+            "참여한 대화의 답글까지",
+            "참여한 스레드, 페이지, 할 일에 답글이 달리면 멘션이 없어도 알립니다.",
+            "대화방 알림과 @here까지",
+            "알림을 ‘전체’로 설정한 방의 모든 메시지와 @here 멘션도 알립니다.",
+            "알림을 꺼 둔 방에서는 어떤 옵션을 선택해도 알림이 오지 않습니다.",
+        ] {
+            assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
+        }
+        assert_eq!(sent(&cx), [asking(&["thread"])]);
+        assert_eq!(picked(&cx), ["answers"]);
+    }
+}
+
+#[test]
 fn the_step_kept_stands_whichever_way_it_was_asked_for() {
     let answers = opened(false, &[(MESSAGES, "thread")]);
     assert_eq!(picked(&answers), ["answers"]);

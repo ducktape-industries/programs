@@ -13,7 +13,7 @@
   ],
   "any_part_of_name_finds": [
     "Any part of a name finds it: try fewer letters.",
-    "이름의 일부만 써도 찾습니다. 글자 수를 줄여 보세요."
+    "이름의 일부만 입력해도 검색할 수 있습니다. 검색어를 줄여 보세요."
   ],
   "anyone": [
     "Anyone",
@@ -37,7 +37,7 @@
   ],
   "both_folders_open_now_each": [
     "Both folders open now, each with its own files. Nothing moves between them by itself.",
-    "이제 두 폴더가 모두 열립니다. 파일은 각각 따로 있고 저절로 옮겨지지 않습니다."
+    "이제 두 폴더를 모두 열 수 있습니다. 각 폴더의 파일은 자동으로 이동하지 않습니다."
   ],
   "by": [
     "By",
@@ -129,11 +129,11 @@
   ],
   "devices_that_held_its_key": [
     "The devices that held its key are gone. Start a new folder for the same people and these files stay here, locked, in case one of those devices comes back.",
-    "이 폴더의 키가 있던 기기가 모두 없어졌습니다. 같은 사람들과 새 폴더를 시작하면 이 파일들은 잠긴 채 여기 남습니다. 그 기기 중 하나가 돌아오면 다시 열 수 있습니다."
+    "이 폴더의 키를 보관한 기기가 더 이상 없습니다. 같은 멤버와 새 폴더를 만들어도 기존 파일은 잠긴 상태로 남습니다. 키가 있는 기기가 다시 연결되면 파일을 열 수 있습니다."
   ],
   "devices_that_held_their_key": [
     "The devices that held their key are gone. Start a new folder and these files stay here, locked, in case one of those devices comes back.",
-    "이 파일들의 키가 있던 기기가 모두 없어졌습니다. 새 폴더를 시작하면 이 파일들은 잠긴 채 여기 남습니다. 그 기기 중 하나가 돌아오면 다시 열 수 있습니다."
+    "이 파일의 키를 보관한 기기가 더 이상 없습니다. 새 폴더를 만들어도 기존 파일은 잠긴 상태로 남습니다. 키가 있는 기기가 다시 연결되면 파일을 열 수 있습니다."
   ],
   "done_message": [
     "Done: {message}",
@@ -181,11 +181,11 @@
   ],
   "files_cant_show_this_kind": [
     "Files can't show this kind of file. Download it to open it.",
-    "여기서 볼 수 없는 종류의 파일입니다. 내려받아서 여세요."
+    "미리보기를 지원하지 않는 파일 형식입니다. 내려받아 여세요."
   ],
   "files_cant_show_this_kind_of": [
     "Files can't show this kind of file.",
-    "여기서 볼 수 없는 종류의 파일입니다."
+    "미리보기를 지원하지 않는 파일 형식입니다."
   ],
   "files_in_text": [
     "files",
@@ -193,7 +193,7 @@
   ],
   "files_names_no_such_snapshot": [
     "Files names no such snapshot: choose a snapshot from the history list",
-    "그런 스냅샷이 없습니다. 기록 목록에서 스냅샷을 고르세요"
+    "스냅샷을 찾을 수 없습니다. 기록에서 스냅샷을 선택하세요."
   ],
   "find_files_by_name": [
     "Find files by name",
@@ -209,11 +209,11 @@
   ],
   "first_commit_to_files_makes": [
     "The first commit to files makes one.",
-    "파일이 처음 저장되면 하나가 생깁니다."
+    "파일을 처음 저장하면 생성됩니다."
   ],
   "first_snapshot_everything_in_it": [
     "The first snapshot: everything in it is new.",
-    "첫 스냅샷이라 모든 항목이 새것입니다."
+    "첫 스냅샷에는 모든 항목이 새 항목으로 표시됩니다."
   ],
   "fit_width": [
     "Fit width",
@@ -225,7 +225,7 @@
   ],
   "folder_closed_while_you_picked": [
     "The folder closed while you picked: upload again from it.",
-    "고르는 동안 폴더가 닫혔습니다. 폴더에서 다시 올리세요."
+    "파일을 선택하는 동안 폴더가 닫혔습니다. 폴더를 열고 다시 업로드하세요."
   ],
   "folder_of_this_name_is_here": [
     "A folder of this name is here",
@@ -233,7 +233,7 @@
   ],
   "for_good_from_now_on": [
     "For good: from now on its names and files are encrypted on its readers' devices, and only they open them. It cannot be unsealed.",
-    "되돌릴 수 없습니다. 지금부터 이름과 파일이 읽을 수 있는 사람의 기기에서 암호화되고, 그 기기에서만 열립니다. 봉인은 해제할 수 없습니다."
+    "봉인하면 이름과 파일은 읽기 권한이 있는 사람의 기기에서 암호화되며 해당 기기에서만 열 수 있습니다. 봉인은 해제할 수 없습니다."
   ],
   "found_by_name": [
     "Found by name",
@@ -273,7 +273,7 @@
   ],
   "it_changed_nothing": [
     "It changed nothing.",
-    "바뀐 것이 없습니다."
+    "변경 사항이 없습니다."
   ],
   "it_is_at_that_path": [
     "It is at that path already.",
@@ -285,11 +285,11 @@
   ],
   "its_writers_have_put_nothing": [
     "Its writers have put nothing here.",
-    "쓸 수 있는 사람이 아직 아무것도 넣지 않았습니다."
+    "아직 폴더가 비어 있습니다."
   ],
   "keep_files_start_new_folder": [
     "Keep files, start a new folder",
-    "파일을 두고 새 폴더 시작"
+    "파일을 남겨 두고 새 폴더 만들기"
   ],
   "kind": [
     "Kind",
@@ -321,7 +321,7 @@
   ],
   "list_says_what_each_file": [
     "The list says what each file does now: press Upload again to send them.",
-    "파일마다 상태가 목록에 나옵니다. 업로드를 다시 누르면 보냅니다."
+    "목록에서 파일별 상태를 확인하세요. 전송하려면 ‘업로드’를 다시 누르세요."
   ],
   "looking_for_it": [
     "Looking for it",
@@ -329,7 +329,7 @@
   ],
   "make_folder_or_text_file": [
     "Make a folder or a text file here, or upload files.",
-    "여기에 폴더나 텍스트 파일을 만들거나 파일을 올리세요."
+    "폴더나 텍스트 파일을 만들거나 파일을 업로드하세요."
   ],
   "me_and": [
     "Me and…",
@@ -353,11 +353,11 @@
   ],
   "name_was_started_in_its": [
     "{name} was started in its place",
-    "대신 {name, particle, 을/를} 시작했습니다"
+    "대신 새 폴더 {name, particle, 을/를} 만들었습니다"
   ],
   "name_was_started_while_this": [
     "{name} was started while this folder was locked",
-    "이 폴더가 잠겨 있는 동안 {name, particle, 을/를} 시작했습니다"
+    "이 폴더가 잠긴 동안 새 폴더 {name, particle, 을/를} 만들었습니다"
   ],
   "names_or_account_numbers_with": [
     "Names or account numbers, with commas between",
@@ -385,11 +385,11 @@
   ],
   "no_company_node_reads_this": [
     "No company node reads this folder yet: add your node's account to its readers",
-    "아직 이 폴더를 읽는 회사 노드가 없습니다. 읽을 수 있는 사람에 내 노드의 계정을 추가하세요"
+    "이 폴더를 읽을 수 있는 회사 노드가 없습니다. ‘읽을 수 있는 사람’에 본인의 노드 계정을 추가하세요."
   ],
   "no_home_your_account_has": [
     "No home: your account has no name in identity",
-    "identity에 내 계정 이름이 없어 홈이 없습니다"
+    "계정 이름이 등록되지 않아 홈 폴더가 없습니다"
   ],
   "no_message": [
     "No message",
@@ -405,7 +405,7 @@
   ],
   "none_of_these_files_can": [
     "None of these files can be uploaded.",
-    "이 파일들은 모두 올릴 수 없습니다."
+    "선택한 파일을 하나도 업로드할 수 없습니다."
   ],
   "none_of_your_devices_can": [
     "None of your devices can open these files any more",
@@ -413,7 +413,7 @@
   ],
   "not_in_folder_or_folders": [
     "Not in {folder} or the folders below it. Everywhere looks in all files.",
-    "{folder} 폴더와 그 아래 폴더에 없습니다. ‘모든 곳’을 고르면 모든 파일에서 찾습니다."
+    "{folder} 폴더나 하위 폴더에 검색 결과가 없습니다. ‘모든 곳’을 선택하면 전체 파일에서 검색합니다."
   ],
   "nothing_here_matches_asked": [
     "Nothing here matches {asked}",
@@ -425,7 +425,7 @@
   ],
   "nothing_is_at_this_path": [
     "Nothing is at this path any more.",
-    "이 경로에는 이제 아무것도 없습니다."
+    "이 경로에 항목이 없습니다."
   ],
   "nothing_is_named_text": [
     "Nothing is named {text}",
@@ -433,19 +433,19 @@
   ],
   "nothing_new_is_written_here": [
     "Nothing new is written here until they are. Any reader's device can add them.",
-    "그때까지는 여기에 새로 쓸 수 없습니다. 읽을 수 있는 사람의 기기라면 어느 것으로든 추가할 수 있습니다."
+    "추가될 때까지 새 내용을 저장할 수 없습니다. 읽기 권한이 있는 사람의 기기에서 추가할 수 있습니다."
   ],
   "nothing_was_written_to_name": [
     "Nothing was written to {name}: {held_by}",
-    "{name}에 아무것도 쓰지 않았습니다: {held_by}"
+    "{name}에 저장하지 못했습니다: {held_by}"
   ],
   "once_another_readers_device_opens": [
     "Once another reader's device opens this folder, it adds yours.",
-    "읽을 수 있는 다른 사람의 기기가 이 폴더를 열면 내 기기가 추가됩니다."
+    "읽기 권한이 있는 다른 사람이 기기에서 이 폴더를 열면 이 기기도 추가됩니다."
   ],
   "once_another_readers_device_opens_this": [
     "Once another reader's device opens this folder, it adds yours. If all those devices are lost, their owners remove them in Account, and a new folder can be started here.",
-    "읽을 수 있는 다른 사람의 기기가 이 폴더를 열면 내 기기가 추가됩니다. 그 기기를 모두 잃었다면 주인이 ‘계정’에서 기기를 빼고, 여기서 새 폴더를 시작할 수 있습니다."
+    "읽기 권한이 있는 다른 사람이 기기에서 이 폴더를 열면 이 기기도 추가됩니다. 해당 기기를 모두 분실했다면 각 소유자가 ‘계정’에서 기기를 제거한 뒤 새 폴더를 만들 수 있습니다."
   ],
   "only_me": [
     "Only me",
@@ -465,7 +465,7 @@
   ],
   "open_ducktape_on_device_that_has": [
     "Open Ducktape on a device that has your personal files. If you no longer have one, remove those devices in Account, and you can start a new folder here.",
-    "개인 파일이 있는 기기에서 Ducktape를 여세요. 그런 기기가 없으면 ‘계정’에서 그 기기들을 빼고 여기서 새 폴더를 시작할 수 있습니다."
+    "개인 파일이 있는 기기에서 Ducktape를 여세요. 해당 기기가 더 이상 없다면 ‘계정’에서 기기를 제거한 뒤 새 폴더를 만들 수 있습니다."
   ],
   "open_file_to_see_it": [
     "Open a file to see it here.",
@@ -505,11 +505,11 @@
   ],
   "path_is_not_there_any": [
     "{path} is not there any more",
-    "{path, particle, 이/가} 이제 없습니다"
+    "{path, particle, 이/가} 없습니다"
   ],
   "path_is_not_there_any_more": [
     "{path} is not there any more: it was moved, renamed or deleted.",
-    "{path, particle, 이/가} 이제 없습니다. 이동했거나 이름이 바뀌었거나 삭제됐습니다."
+    "{path, particle, 이/가} 없습니다. 위치나 이름이 바뀌었거나 삭제됐습니다."
   ],
   "path_was_deleted_already": [
     "{path} was deleted already",
@@ -521,7 +521,7 @@
   ],
   "picked_twice_only_first_goes": [
     "Picked twice: only the first goes",
-    "두 번 골랐습니다. 첫 번째만 올립니다"
+    "같은 파일을 두 번 선택해 첫 번째만 업로드합니다"
   ],
   "places": [
     "Places",
@@ -541,7 +541,7 @@
   ],
   "press_once_more_to_delete": [
     "Press once more to delete it as it is now.",
-    "한 번 더 누르면 지금 상태 그대로 지웁니다."
+    "한 번 더 누르면 현재 버전이 삭제됩니다."
   ],
   "preview": [
     "Preview",
@@ -549,11 +549,11 @@
   ],
   "reader_or_device_left": [
     "A reader or device left",
-    "읽을 수 있는 사람이나 기기가 빠졌습니다"
+    "읽기 권한이 있던 사람이나 기기가 제외됐습니다"
   ],
   "readers_devices": [
     "Readers' devices",
-    "읽을 수 있는 사람의 기기"
+    "읽기 권한이 있는 사람의 기기"
   ],
   "readers_wait_to_be_added": [
     "{readers, plural, one {# reader} other {# readers}} wait to be added",
@@ -601,7 +601,7 @@
   ],
   "replaces_file_there": [
     "Replaces the file there",
-    "그 자리의 파일을 대신합니다"
+    "해당 위치의 파일을 덮어씁니다"
   ],
   "resize_file_list": [
     "Resize file list",
@@ -621,7 +621,7 @@
   ],
   "says_what_was_done_if": [
     "Says what was done if left empty",
-    "비워 두면 한 일을 적습니다"
+    "비워 두면 작업 내용이 자동으로 기록됩니다"
   ],
   "schema": [
     "Schema",
@@ -649,7 +649,7 @@
   ],
   "sealed_file_was_sent_with": [
     "A sealed file was sent with no bytes to seal",
-    "봉인할 내용 없이 봉인 파일을 보냈습니다"
+    "봉인할 데이터가 없는 파일이 전송됐습니다"
   ],
   "sealed_folder": [
     "Sealed the folder",
@@ -657,11 +657,11 @@
   ],
   "sealed_folder_holds_no_links": [
     "A sealed folder holds no links and no write lists of its own",
-    "봉인된 폴더에는 링크도, 자체 쓰기 목록도 둘 수 없습니다"
+    "봉인된 폴더에는 링크를 추가하거나 별도로 쓰기 권한을 설정할 수 없습니다"
   ],
   "sealed_for_someones_own_devices": [
     "Sealed for someone's own devices",
-    "주인의 기기에서만 열리도록 봉인됨"
+    "소유자의 기기에서만 열 수 있도록 봉인됨"
   ],
   "search_runs_on": [
     "Search runs on",
@@ -673,7 +673,7 @@
   ],
   "searched_on_this_device_names": [
     "Searched on this device: names and text are opened only here.",
-    "이 기기에서 검색했습니다. 이름과 내용은 여기서만 열립니다."
+    "이 기기에서 검색했습니다. 파일 이름과 내용은 이 기기에서만 열립니다."
   ],
   "searched_on_your_companys_node": [
     "Searched on your company's node: your words and what it finds travel sealed.",
@@ -717,7 +717,7 @@
   ],
   "showing_first_byte_size_of_size": [
     "Showing the first {byte_size} of {size}; a file this large is not edited here.",
-    "전체 {size} 중 처음 {byte_size}만 표시합니다. 이렇게 큰 파일은 여기서 수정할 수 없습니다."
+    "전체 {size} 중 처음 {byte_size}만 표시합니다. 파일이 너무 커서 이 화면에서는 수정할 수 없습니다."
   ],
   "size": [
     "Size",
@@ -745,15 +745,15 @@
   ],
   "someone_removed_this_file_while": [
     "Someone removed this file while you were writing. Save puts it back with your text.",
-    "쓰는 동안 누군가 이 파일을 지웠습니다. 저장하면 내가 쓴 내용으로 되살립니다."
+    "편집 중에 다른 사람이 파일을 지웠습니다. 저장하면 작성한 내용으로 파일이 복구됩니다."
   ],
   "something_here_changed_at_same": [
     "Something here changed at the same moment, so nothing was written.",
-    "같은 순간에 다른 것이 바뀌어 아무것도 쓰지 않았습니다."
+    "동시에 다른 변경 사항이 있어 저장하지 않았습니다."
   ],
   "stopped_before_it_was_sent": [
     "Stopped before it was sent: nothing here changed.",
-    "보내기 전에 멈췄습니다. 바뀐 것이 없습니다."
+    "전송 전에 중단했습니다. 변경 사항은 없습니다."
   ],
   "text": [
     "Text",
@@ -761,15 +761,15 @@
   ],
   "their_keys_are_taken_out": [
     "Their keys are taken out before anything new is written.",
-    "새로 쓰기 전에 그 키를 먼저 뺍니다."
+    "새 내용을 저장하기 전에 해당 키를 제거합니다."
   ],
   "these_files_stay_here_locked": [
     "These files stay here, locked, in case a device that held their key comes back.",
-    "키가 있던 기기가 돌아올 수 있으니 이 파일들은 잠긴 채 여기 남습니다."
+    "키가 있는 기기가 다시 연결될 수 있어 파일은 잠긴 상태로 보관됩니다."
   ],
   "they_are_sealed_for_your": [
     "They are sealed for your own devices, and the app reads them by itself. There is nothing here to open.",
-    "내 기기에서만 열리도록 봉인되어 있고 앱이 알아서 읽습니다. 여기서 열 것은 없습니다."
+    "본인 기기에서만 열 수 있도록 봉인된 파일입니다. 앱에서 자동으로 읽으므로 직접 열 수 있는 항목은 없습니다."
   ],
   "this_device_cant_open_sealed": [
     "This device can't open sealed folders yet",
@@ -781,7 +781,7 @@
   ],
   "this_folder_changed_after_you": [
     "This folder changed after you picked, so nothing was uploaded.",
-    "고른 뒤에 폴더가 바뀌어 아무것도 올리지 않았습니다."
+    "파일을 선택한 뒤 폴더가 변경되어 업로드하지 않았습니다."
   ],
   "this_folder_is_in_no": [
     "This folder is in no sealed folder any more",
@@ -841,15 +841,15 @@
   ],
   "waiting_for_reader_to_add": [
     "Waiting for a reader to add this device",
-    "읽을 수 있는 사람이 이 기기를 추가하기를 기다리는 중"
+    "읽기 권한이 있는 사용자가 이 기기를 추가하기를 기다리는 중"
   ],
   "what_is_sealed_stays_in": [
     "What is sealed stays in its folder: give a path below it",
-    "봉인된 것은 그 폴더 안에만 둘 수 있습니다. 그 아래 경로를 입력하세요"
+    "봉인된 항목은 해당 폴더 밖으로 옮길 수 없습니다. 폴더 내 경로를 입력하세요."
   ],
   "what_it_is": [
     "The network's files: your home, what is shared, and every snapshot.",
-    "네트워크의 파일: 내 홈과 공유 파일, 모든 스냅샷."
+    "내 홈 폴더와 공유 파일을 관리하고 모든 스냅샷을 확인합니다."
   ],
   "where_to_look": [
     "Where to look",
@@ -873,11 +873,11 @@
   ],
   "who_changed_name_after_you": [
     "{who} changed {name} after you opened this, so it was not deleted.",
-    "내가 연 뒤에 {who, particle, 이/가} {name, particle, 을/를} 바꿔서 지우지 않았습니다."
+    "열어 본 뒤 {who, particle, 이/가} {name, particle, 을/를} 수정해 삭제하지 않았습니다."
   ],
   "who_may_read_this_folder": [
     "Who may read this folder changed at the same moment, so nothing was written.",
-    "같은 순간에 읽을 수 있는 사람이 바뀌어 아무것도 쓰지 않았습니다."
+    "저장 중에 읽기 권한이 변경되어 저장하지 않았습니다."
   ],
   "who_sees_who_opened_what": [
     "Who sees who opened what",
@@ -893,7 +893,7 @@
   ],
   "write_below_sealed_folder_not": [
     "Write below a sealed folder, not the folder itself",
-    "봉인된 폴더 자체가 아니라 그 아래에 쓰세요"
+    "봉인된 폴더 자체가 아닌 하위 경로를 지정하세요."
   ],
   "write_in_folder": [
     "{write} in {folder}",
@@ -901,7 +901,7 @@
   ],
   "your_companys_node_answered_something": [
     "Your company's node answered something that is no search",
-    "회사 노드가 검색 결과가 아닌 것을 보냈습니다"
+    "회사 노드에서 올바른 검색 결과를 받지 못했습니다"
   ],
   "your_companys_node_could_not": [
     "Your company's node could not be reached",

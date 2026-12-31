@@ -5,7 +5,7 @@
   ],
   "a_day_filter_can_move": [
     "A day, a month such as 2026-08, or one that moves with the calendar: today-30, week, month-1",
-    "날짜, 2026-08 같은 달, 또는 달력을 따라 움직이는 말: today-30, week, month-1"
+    "날짜, 연월(예: 2026-08) 또는 상대 날짜(예: today-30, week, month-1)"
   ],
   "a_list": [
     "A list of these rows",
@@ -45,7 +45,7 @@
   ],
   "all_are_here": [
     "{count, plural, one {The one here is on this network} other {All # are here}}",
-    "{count, number}명 모두 여기 있음"
+    "{count, number}명 모두 이 네트워크에 있음"
   ],
   "all_rows": [
     "All rows",
@@ -109,23 +109,23 @@
   ],
   "cells_are_no_dates": [
     "{count, plural, one {# cell} other {# cells}} of {column} can’t be read as a date, like “{like}”. What was typed stays, marked.",
-    "{column}의 셀 {count, number}개는 “{like}”처럼 날짜로 읽을 수 없습니다. 적힌 그대로 표시해 둡니다."
+    "{column} 열에 날짜로 인식할 수 없는 값이 {count, number}개 있습니다(예: “{like}”). 입력값은 그대로 두고 해당 셀에 표시합니다."
   ],
   "cells_are_no_links": [
     "{count, plural, one {# cell} other {# cells}} of {column} can’t be read as a link, like “{like}”. What was typed stays, marked.",
-    "{column}의 셀 {count, number}개는 “{like}”처럼 링크로 읽을 수 없습니다. 적힌 그대로 표시해 둡니다."
+    "{column} 열에 링크로 인식할 수 없는 값이 {count, number}개 있습니다(예: “{like}”). 입력값은 그대로 두고 해당 셀에 표시합니다."
   ],
   "cells_are_no_numbers": [
     "{count, plural, one {# cell} other {# cells}} of {column} can’t be read as a number, like “{like}”. What was typed stays, marked.",
-    "{column}의 셀 {count, number}개는 “{like}”처럼 숫자로 읽을 수 없습니다. 적힌 그대로 표시해 둡니다."
+    "{column} 열에 숫자로 인식할 수 없는 값이 {count, number}개 있습니다(예: “{like}”). 입력값은 그대로 두고 해당 셀에 표시합니다."
   ],
   "cells_are_no_times": [
     "{count, plural, one {# cell} other {# cells}} of {column} can’t be read as a time, like “{like}”. What was typed stays, marked.",
-    "{column}의 셀 {count, number}개는 “{like}”처럼 시각으로 읽을 수 없습니다. 적힌 그대로 표시해 둡니다."
+    "{column} 열에 시각으로 인식할 수 없는 값이 {count, number}개 있습니다(예: “{like}”). 입력값은 그대로 두고 해당 셀에 표시합니다."
   ],
   "cells_are_nobody": [
     "{count, plural, one {# cell} other {# cells}} of {column} can’t be read as a person here, like “{like}”. What was typed stays, marked.",
-    "{column}의 셀 {count, number}개는 “{like}”처럼 여기 있는 사람으로 읽을 수 없습니다. 적힌 그대로 표시해 둡니다."
+    "{column} 열에 이 네트워크의 사용자로 인식할 수 없는 값이 {count, number}개 있습니다(예: “{like}”). 입력값은 그대로 두고 해당 셀에 표시합니다."
   ],
   "change_column": [
     "Change the column",
@@ -157,7 +157,7 @@
   ],
   "column_is_read_as": [
     "{column} is read as {kind, lower}",
-    "{column} 열을 {kind, particle, 으로/로} 읽음"
+    "{column} 열을 {kind, particle, 으로/로} 인식"
   ],
   "column_was": [
     "{column}, was {was}",
@@ -221,7 +221,7 @@
   ],
   "file_does_not_read": [
     "{file} doesn’t read as a spreadsheet. Excel files (.xlsx) and CSV files do.",
-    "{file, particle, 은/는} 스프레드시트로 읽히지 않습니다. 엑셀(.xlsx)과 CSV 파일을 열 수 있습니다."
+    "{file, particle, 은/는} 스프레드시트로 열 수 없습니다. 엑셀(.xlsx) 또는 CSV 파일을 선택하세요."
   ],
   "file_is_empty": [
     "{file} has no rows in it.",
@@ -237,7 +237,7 @@
   ],
   "formula_hint": [
     "Written as in Excel, with the name of a column in braces: {columns}",
-    "엑셀처럼 쓰되 열 이름은 중괄호 안에 적습니다: {columns}"
+    "엑셀 수식처럼 입력하되 열 이름은 중괄호로 감싸세요: {columns}"
   ],
   "found_of": [
     "{found} of {of}",
@@ -277,7 +277,7 @@
   ],
   "high_to_low": [
     "High to low",
-    "높은 것부터"
+    "높은 순"
   ],
   "history": [
     "History",
@@ -285,7 +285,7 @@
   ],
   "how_dates_are_typed": [
     "How its dates are typed",
-    "날짜를 적는 순서"
+    "날짜 입력 순서"
   ],
   "in_currency": [
     "In {currency}",
@@ -309,7 +309,7 @@
   ],
   "kind": [
     "What it holds",
-    "담는 것"
+    "데이터 형식"
   ],
   "kind_calculates": [
     "Calculates",
@@ -365,7 +365,7 @@
   ],
   "low_to_high": [
     "Low to high",
-    "낮은 것부터"
+    "낮은 순"
   ],
   "made_column": [
     "added the column {name}",
@@ -433,7 +433,7 @@
   ],
   "name_is_off": [
     "{name} is removed.",
-    "{name, particle, 을/를} 없앴습니다."
+    "{name, particle, 을/를} 삭제했습니다."
   ],
   "name_is_saved": [
     "{name} is saved.",
@@ -445,7 +445,7 @@
   ],
   "names_in_row": [
     "Row {row, number} names the columns",
-    "{row, number}행이 열 이름입니다"
+    "{row, number}행을 열 이름으로 사용"
   ],
   "new_column": [
     "New column",
@@ -473,7 +473,7 @@
   ],
   "newest_first": [
     "Newest first",
-    "최근 것부터"
+    "최신순"
   ],
   "no": [
     "No",
@@ -481,11 +481,11 @@
   ],
   "no_such_table": [
     "There is no such table",
-    "그런 표가 없습니다"
+    "표를 찾을 수 없습니다"
   ],
   "no_such_table_about": [
     "The link may be missing its end. Every table of this network is in the list.",
-    "링크 끝이 잘렸을 수 있습니다. 이 네트워크의 표는 모두 목록에 있습니다."
+    "링크가 일부 잘렸을 수 있습니다. 목록에서 이 네트워크의 모든 표를 확인할 수 있습니다."
   ],
   "no_tables": [
     "No tables yet",
@@ -493,7 +493,7 @@
   ],
   "no_tables_about": [
     "Open an Excel or CSV file, and its rows are here for everyone to filter, sort and fill in together. Or begin with an empty one.",
-    "엑셀이나 CSV 파일을 열면 그 행을 모두가 함께 거르고, 정렬하고, 채울 수 있습니다. 빈 표로 시작해도 됩니다."
+    "엑셀이나 CSV 파일을 열면 누구나 함께 데이터를 필터링하고 정렬하거나 편집할 수 있습니다. 빈 표로 시작해도 됩니다."
   ],
   "no_two_the_same": [
     "No two the same",
@@ -501,7 +501,7 @@
   ],
   "nobody_wrote_it": [
     "Nobody has written here yet.",
-    "아직 아무도 적지 않았습니다."
+    "아직 입력한 내용이 없습니다."
   ],
   "not_found": [
     "Not found",
@@ -525,7 +525,7 @@
   ],
   "nothing_to_pick": [
     "This column has nothing to pick from yet.",
-    "이 열에는 아직 고를 값이 없습니다."
+    "이 열에는 아직 선택할 값이 없습니다."
   ],
   "november_of": [
     "November {year}",
@@ -541,7 +541,7 @@
   ],
   "oldest_first": [
     "Oldest first",
-    "오래된 것부터"
+    "오래된 순"
   ],
   "open_a_file": [
     "Open a spreadsheet",
@@ -613,7 +613,7 @@
   ],
   "passes_not_found": [
     "{name} was looked for and not found",
-    "{name} 찾지 못한 것"
+    "{name} 검색 결과 없음"
   ],
   "passes_since": [
     "{name} is since {values}",
@@ -629,7 +629,7 @@
   ],
   "pasted_left_out": [
     "{cells, plural, one {# cell} other {# cells}} had no column to go in and stayed out.",
-    "셀 {cells, number}개는 들어갈 열이 없어 빠졌습니다."
+    "대상 열이 없는 셀 {cells, number}개는 제외했습니다."
   ],
   "pasted_new": [
     "Added {rows, plural, one {# row} other {# rows}}.",
@@ -641,7 +641,7 @@
   ],
   "pasted_unread": [
     "{cells, plural, one {# cell doesn’t fit its column and stays as it was typed, marked.} other {# cells don’t fit their columns and stay as they were typed, marked.}}",
-    "셀 {cells, number}개는 열에 맞지 않아 적힌 그대로 표시해 두었습니다."
+    "열 형식에 맞지 않는 셀 {cells, number}개에 표시했습니다. 입력값은 그대로 두었습니다."
   ],
   "put_away": [
     "Put this away",
@@ -657,7 +657,7 @@
   ],
   "read_as": [
     "Read it as",
-    "이렇게 읽기"
+    "데이터 형식"
   ],
   "reading": [
     "Reading…",
@@ -665,15 +665,15 @@
   ],
   "reading_the_table": [
     "Reading the table",
-    "표를 읽는 중"
+    "표를 불러오는 중"
   ],
   "reading_the_tables": [
     "Reading the tables",
-    "표 목록을 읽는 중"
+    "표 목록을 불러오는 중"
   ],
   "removed_tables": [
     "Removed tables",
-    "없앤 표"
+    "삭제한 표"
   ],
   "rename_table": [
     "Rename the table",
@@ -689,7 +689,7 @@
   ],
   "row_is_gone": [
     "This row isn’t in the table any more.",
-    "이 행은 이제 표에 없습니다."
+    "이미 삭제된 행입니다."
   ],
   "row_number": [
     "Row {row}",
@@ -709,11 +709,11 @@
   ],
   "rows_and_who_removed_it": [
     "{rows, plural, one {# row} other {# rows}}, removed by {who} {when}",
-    "행 {rows, number}개, {who, particle, 이/가} {when}에 없앰"
+    "행 {rows, number}개, {who, particle, 이/가} {when}에 삭제"
   ],
   "rows_are_in": [
     "{landed} of {of} rows are in. They can be worked with as they come.",
-    "{of}개 행 중 {landed}개가 들어왔습니다. 들어오는 대로 쓸 수 있습니다."
+    "전체 {of}개 행 중 {landed}개를 가져왔습니다. 가져온 행은 바로 사용할 수 있습니다."
   ],
   "rows_count": [
     "{count, plural, one {# row} other {# rows}}",
@@ -721,11 +721,11 @@
   ],
   "rows_in_doubt": [
     "It can’t be told whether the last {rows, plural, one {# row} other {# rows}} went in. Look at the end of the table first: Go on adds them again.",
-    "마지막 행 {rows, number}개가 들어갔는지 알 수 없습니다. 계속을 누르면 그 행들을 다시 추가하니, 먼저 표의 끝을 봐 주세요."
+    "마지막 {rows, number}개 행이 추가됐는지 확인할 수 없습니다. ‘계속’을 누르면 해당 행을 다시 추가하므로 표 맨 아래를 먼저 확인하세요."
   ],
   "rows_over_the_names": [
     "{rows, plural, one {# row above it stays} other {# rows above it stay}} in the file.",
-    "그 위의 행 {rows, number}개는 파일에 남습니다."
+    "위쪽 {rows, number}개 행은 가져오지 않고 파일에 남겨 둡니다."
   ],
   "rows_read": [
     "{read} of {of} rows are read",
@@ -793,7 +793,7 @@
   ],
   "show_rows_where": [
     "Show rows where",
-    "보일 행 고르기"
+    "표시할 행 선택"
   ],
   "shown_as": [
     "Shown as",
@@ -809,19 +809,19 @@
   ],
   "sorted_high_to_low": [
     "{column}, high to low",
-    "{column}, 높은 것부터"
+    "{column}, 높은 순"
   ],
   "sorted_low_to_high": [
     "{column}, low to high",
-    "{column}, 낮은 것부터"
+    "{column}, 낮은 순"
   ],
   "sorted_newest_first": [
     "{column}, newest first",
-    "{column}, 최근 것부터"
+    "{column}, 최신순"
   ],
   "sorted_oldest_first": [
     "{column}, oldest first",
-    "{column}, 오래된 것부터"
+    "{column}, 오래된 순"
   ],
   "sorted_z_to_a": [
     "{column}, Z to A",
@@ -837,15 +837,15 @@
   ],
   "table_is_off": [
     "{name} is removed",
-    "{name, particle, 이/가} 없어졌습니다"
+    "{name, particle, 이/가} 삭제됐습니다"
   ],
   "table_is_off_about": [
     "Its rows are kept. Take it back to go on with it.",
-    "행은 그대로 남아 있습니다. 되돌리면 이어서 쓸 수 있습니다."
+    "행은 그대로 남아 있습니다. 되돌리면 계속 사용할 수 있습니다."
   ],
   "table_menu": [
     "What to do with the table",
-    "표로 할 수 있는 일"
+    "표 메뉴"
   ],
   "table_name": [
     "Name of the table",
@@ -857,7 +857,7 @@
   ],
   "take_column_off": [
     "Remove the column",
-    "열 없애기"
+    "열 삭제"
   ],
   "take_it_back": [
     "Take it back",
@@ -869,15 +869,15 @@
   ],
   "take_table_off": [
     "Remove the table",
-    "표 없애기"
+    "표 삭제"
   ],
   "take_view_off": [
     "Remove the view",
-    "보기 없애기"
+    "보기 삭제"
   ],
   "taken_back_but": [
     "It’s taken back, but for {cells, plural, one {# cell} other {# cells}} somebody wrote in since.",
-    "그 뒤에 누가 적은 셀 {cells, number}개만 빼고 되돌렸습니다."
+    "이후에 수정된 셀 {cells, number}개를 제외하고 되돌렸습니다."
   ],
   "test_above": [
     "over",
@@ -953,7 +953,7 @@
   ],
   "took_column_off": [
     "removed the column {name}",
-    "{name} 열을 없앰"
+    "{name} 열을 삭제함"
   ],
   "took_something_back": [
     "took a change back",
@@ -961,11 +961,11 @@
   ],
   "took_the_table_off": [
     "removed the table",
-    "표를 없앰"
+    "표를 삭제함"
   ],
   "took_view_off": [
     "removed the view {name}",
-    "{name} 보기를 없앰"
+    "{name} 보기를 삭제함"
   ],
   "total_average": [
     "Average",
@@ -1021,11 +1021,11 @@
   ],
   "what_asked_for_it": [
     "What asked for it",
-    "이 변경을 부탁한 글"
+    "요청 출처 열기"
   ],
   "what_it_is": [
     "Rows of many things with typed columns, such as customers, stock or bookings, kept together by people and agents: open a spreadsheet, filter, sort and group it, type in its cells, and see who changed what.",
-    "고객, 재고, 예약처럼 많은 것을 종류가 있는 열로 적어 사람과 에이전트가 함께 관리하는 표입니다. 스프레드시트를 열어 거르고, 정렬하고, 묶고, 셀에 바로 적고, 누가 무엇을 바꿨는지 봅니다."
+    "사람과 에이전트가 고객, 재고, 예약 등을 표로 함께 관리합니다. 스프레드시트를 열어 데이터를 필터링하거나 정렬하고, 그룹으로 묶고, 셀을 편집하고, 수정 내역을 확인할 수 있습니다."
   ],
   "what_of_the_row": [
     "What to see of this row",
@@ -1049,7 +1049,7 @@
   ],
   "who_reads_it": [
     "Everyone on this network can read what you add. Colours, charts and macros stay behind in the file.",
-    "추가한 내용은 이 네트워크의 모든 사람이 읽을 수 있습니다. 색, 차트, 매크로는 파일에 남고 넘어오지 않습니다."
+    "추가한 데이터는 네트워크의 모든 사람이 볼 수 있습니다. 색상, 차트, 매크로는 원본 파일에만 남습니다."
   ],
   "width_of": [
     "Width of {column}",

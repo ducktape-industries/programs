@@ -169,7 +169,7 @@
   ],
   "count_more_unread_rooms": [
     "{count} more unread rooms",
-    "안 읽은 메시지가 있는 방 {count}개 더"
+    "읽지 않은 메시지가 있는 방 {count}개 더"
   ],
   "count_of_members": [
     "{count, plural, one {# member} other {# members}}",
@@ -193,7 +193,7 @@
   ],
   "count_unread_rooms": [
     "{count} unread rooms",
-    "안 읽은 메시지가 있는 방 {count}개"
+    "읽지 않은 메시지가 있는 방 {count}개"
   ],
   "create": [
     "Create",
@@ -297,11 +297,11 @@
   ],
   "from_then_on_only_members": [
     "From then on only members' devices read its messages, and someone removed reads nothing new. It can't be undone, and sealed messages can't be edited.",
-    "봉인한 뒤부터는 멤버의 기기에서만 새 메시지를 읽을 수 있습니다. 멤버에서 제외된 사람은 그 이후의 메시지를 읽을 수 없습니다. 봉인은 되돌릴 수 없습니다. 봉인된 메시지는 수정할 수 없습니다."
+    "봉인 후 보낸 메시지는 멤버의 기기에서만 읽을 수 있습니다. 멤버에서 제외되면 이후 메시지를 읽을 수 없습니다. 봉인은 해제할 수 없으며 봉인된 메시지는 수정할 수 없습니다."
   ],
   "from_then_on_only_members_devices": [
     "From then on only members' devices read its messages.",
-    "봉인한 뒤부터는 멤버의 기기에서만 새 메시지를 읽을 수 있습니다."
+    "봉인 후 보낸 메시지는 멤버의 기기에서만 읽을 수 있습니다."
   ],
   "full_width_messages_beta": [
     "Full-width messages (Beta)",
@@ -309,7 +309,7 @@
   ],
   "guidance_for_agents_or_files": [
     "Guidance for agents, or a files path",
-    "에이전트 지침 또는 ‘파일’에 저장한 파일의 경로"
+    "에이전트 지침 또는 파일 앱에 저장한 지침의 경로"
   ],
   "hide_reason": [
     "Hide reason",
@@ -405,7 +405,7 @@
   ],
   "link_to_network_is_closed": [
     "The link to {network} is closed, so nothing can be sent there.",
-    "{network} 쪽 연결이 닫혀 있어 아무것도 보낼 수 없습니다."
+    "{network} 연결이 끊겨 전송할 수 없습니다."
   ],
   "matches": [
     "{count, plural, one {# match} other {# matches}}",
@@ -449,11 +449,11 @@
   ],
   "n1_more_unread_room": [
     "1 more unread room",
-    "안 읽은 메시지가 있는 방 1개 더"
+    "읽지 않은 메시지가 있는 방 1개 더"
   ],
   "n1_unread_room": [
     "1 unread room",
-    "안 읽은 메시지가 있는 방 1개"
+    "읽지 않은 메시지가 있는 방 1개"
   ],
   "name": [
     "Name",
@@ -461,7 +461,7 @@
   ],
   "name_1_of_of": [
     "{name}, 1 of {of}",
-    "{name}, {of}개 중 1번째"
+    "{name}, 전체 {of}개 중 첫 번째"
   ],
   "name_added": [
     "{name} added",
@@ -525,7 +525,7 @@
   ],
   "no_block_took_this_conversations": [
     "The network didn't take this conversation's seal in time. Send again to seal it.",
-    "네트워크가 이 대화의 봉인을 제때 받지 못했습니다. 봉인하려면 메시지를 다시 보내세요."
+    "네트워크에서 대화 봉인을 제때 처리하지 못했습니다. 메시지를 다시 보내 봉인하세요."
   ],
   "no_description": [
     "No description",
@@ -581,11 +581,11 @@
   ],
   "not_encrypted": [
     "Not encrypted. Anyone who reads the network can read this conversation.",
-    "암호화되지 않습니다. 네트워크를 읽을 수 있는 사람은 누구나 이 대화를 읽을 수 있습니다."
+    "암호화되지 않은 대화입니다. 네트워크에 읽기 권한이 있는 사람은 누구나 이 대화를 볼 수 있습니다."
   ],
   "not_encrypted_agent_runs_on": [
     "Not encrypted. {agent} runs on the network, so anyone who reads the network can read this conversation, and {agent}'s model provider receives what {agent} reads.",
-    "암호화되지 않습니다. {agent, particle, 은/는} 네트워크에서 실행되므로 네트워크를 읽을 수 있는 사람은 누구나 이 대화를 읽을 수 있습니다. {agent}의 모델 제공업체도 {agent, particle, 이/가} 읽는 내용을 받습니다."
+    "암호화되지 않은 대화입니다. {agent, particle, 은/는} 네트워크에서 실행되므로 네트워크에 읽기 권한이 있는 사람은 누구나 이 대화를 볼 수 있습니다. {agent}의 모델 제공업체에도 {agent, particle, 이/가} 읽는 내용이 전달됩니다."
   ],
   "not_in_folder": [
     "Not in a folder",
@@ -593,19 +593,19 @@
   ],
   "not_sealed_link_to_network": [
     "🔓 Not sealed: the link to {network} is closed, so nothing is sent.",
-    "🔓 봉인되지 않았습니다. {network} 쪽 연결이 닫혀 있어 아무것도 보내지 않습니다."
+    "🔓 봉인되지 않았습니다. {network} 연결이 끊겨 메시지를 전송하지 않습니다."
   ],
   "not_sealed_yet_network_runs": [
     "🔓 Not sealed yet: {network} runs a version that can't seal messages with other networks. Nothing is sent until it updates.",
-    "🔓 아직 봉인되지 않았습니다. {network}의 현재 버전은 네트워크 간 메시지 봉인을 지원하지 않습니다. 업데이트될 때까지 아무것도 보내지 않습니다."
+    "🔓 아직 봉인되지 않았습니다. {network}의 현재 버전은 네트워크 간 대화 봉인을 지원하지 않습니다. 업데이트 전까지 메시지를 전송하지 않습니다."
   ],
   "not_sealed_yet_this_conversation": [
     "🔓 Not sealed yet: this conversation seals by itself once you both have opened chat on a device that can seal. Nothing is sent until then.",
-    "🔓 아직 봉인되지 않았습니다. 두 사람 모두 봉인을 지원하는 기기에서 채팅을 열면 대화가 자동으로 봉인됩니다. 그때까지 아무것도 보내지 않습니다."
+    "🔓 아직 봉인되지 않았습니다. 두 사람 모두 봉인을 지원하는 기기에서 채팅을 열면 대화가 자동으로 봉인됩니다. 그전에는 메시지를 전송하지 않습니다."
   ],
   "not_sealed_yet_waiting_for": [
     "🔓 Not sealed yet: waiting for {network} to answer. Nothing is sent until it does.",
-    "🔓 아직 봉인되지 않았습니다. {network}의 응답을 기다리고 있습니다. 응답이 올 때까지 아무것도 보내지 않습니다."
+    "🔓 아직 봉인되지 않았습니다. {network}에서 응답이 올 때까지 메시지를 전송하지 않습니다."
   ],
   "nothing_at_path_yet": [
     "Nothing at {path} yet.",
@@ -665,7 +665,7 @@
   ],
   "other_person_hasnt_opened_chat": [
     "The other person hasn't opened chat on a device that can seal yet. This conversation seals by itself once they do; your message waits here until then.",
-    "상대방이 아직 봉인을 지원하는 기기에서 채팅을 열지 않았습니다. 해당 기기에서 채팅을 열면 대화가 자동으로 봉인됩니다. 그때까지 메시지는 여기에서 전송을 기다립니다."
+    "상대방이 봉인을 지원하는 기기에서 채팅을 열면 대화가 자동으로 봉인됩니다. 그때까지 메시지 전송이 보류됩니다."
   ],
   "owner": [
     "owner",
@@ -881,7 +881,7 @@
   ],
   "this_app_cant_seal_conversations": [
     "This app can't seal conversations yet: update it first",
-    "이 앱은 아직 대화를 봉인할 수 없습니다. 먼저 업데이트하세요"
+    "이 버전에서는 대화를 봉인할 수 없습니다. 앱을 업데이트하세요."
   ],
   "this_channel_is_archived": [
     "This channel is archived.",
@@ -889,19 +889,19 @@
   ],
   "this_conversation_doesnt_open_here": [
     "🔒 This conversation doesn't open here. Another device may have the same key as this one, as after copying a computer or restoring a backup. Send a message to open it here.",
-    "🔒 이 대화는 지금 이 기기에서 열리지 않습니다. 컴퓨터를 복사했거나 백업에서 복원했다면 같은 키를 가진 기기가 또 있을 수 있습니다. 여기서 열려면 메시지를 보내세요."
+    "🔒 이 기기에서 대화를 열 수 없습니다. 컴퓨터를 복사하거나 백업을 복원한 경우 다른 기기에서 같은 키를 쓰고 있을 수 있습니다. 대화를 열려면 메시지를 보내세요."
   ],
   "this_device_couldnt_join_your": [
     "🔒 This device couldn't join your sealed conversations. Sending a message tries again. {why}",
-    "🔒 이 기기에서 내 봉인된 대화에 참여하지 못했습니다. 메시지를 보내면 참여를 다시 시도합니다. {why}"
+    "🔒 이 기기에서 봉인된 대화에 참여하지 못했습니다. 메시지를 보내면 다시 시도합니다. {why}"
   ],
   "this_device_hasnt_joined_this": [
     "🔒 This device hasn't joined this conversation yet. Send a message to join. Older messages open then, or once a device of yours that has them is back.",
-    "🔒 이 기기는 아직 이 대화에 참여하지 않았습니다. 참여하려면 메시지를 보내세요. 이전 메시지는 그때 함께 열리거나, 그 메시지가 저장된 내 기기가 다시 연결되면 열립니다."
+    "🔒 이 기기에서 대화에 참여하려면 메시지를 보내세요. 이전 메시지는 참여 즉시 확인할 수 있거나, 메시지가 저장된 다른 기기가 다시 연결된 후에 확인할 수 있습니다."
   ],
   "this_devices_key_isnt_on": [
     "This device's key isn't on the network yet. Your message waits here and goes sealed once it is.",
-    "이 기기의 키가 아직 네트워크에 등록되지 않았습니다. 메시지는 여기에서 대기하다가 키가 등록되면 봉인되어 전송됩니다."
+    "이 기기의 키가 아직 네트워크에 등록되지 않았습니다. 대기 중인 메시지는 키가 등록되면 봉인되어 전송됩니다."
   ],
   "this_is_agent_and_conversation": [
     "This is an agent, and a conversation with an agent isn't sealed, so your message wasn't sent. Send it again to send it unsealed.",
@@ -909,11 +909,11 @@
   ],
   "this_is_very_beginning_of": [
     "This is the very beginning of your conversation with {peer}.",
-    "{peer, particle, 과/와}의 대화가 여기서 시작됩니다."
+    "{peer, particle, 과/와}의 대화는 여기서 시작됩니다."
   ],
   "this_is_very_beginning_of_name": [
     "This is the very beginning of #{name}. Say hello, or pin what the room is for.",
-    "#{name} 채널의 시작입니다. 인사를 남기거나 이 방이 어떤 곳인지 적어 고정해 보세요."
+    "#{name} 채널의 시작입니다. 인사를 남기거나 채널 소개를 고정해 보세요."
   ],
   "this_network": [
     "this network",
@@ -921,7 +921,7 @@
   ],
   "this_network_has_no_channel": [
     "This network has no channel at that address.",
-    "이 네트워크에는 그 주소의 채널이 없습니다."
+    "이 네트워크에서 해당 주소의 채널을 찾을 수 없습니다."
   ],
   "thread": [
     "Thread",
@@ -929,7 +929,7 @@
   ],
   "thread_opens_wide_beside_its_room": [
     "A thread opens wide beside its room, its words at their whole width and yours in a box on the right. A room’s name lists your rooms.",
-    "스레드가 방 옆에 넓게 열리고, 그 안의 글은 너비에 맞게 펼쳐지며 내 메시지는 오른쪽 말풍선에 표시됩니다. 방 이름을 누르면 내 방 목록이 열립니다."
+    "스레드를 대화방 옆에 넓게 엽니다. 글은 스레드 너비에 맞춰 표시되고 내 메시지는 오른쪽 말풍선에 표시됩니다. 방 이름을 누르면 내 방 목록이 열립니다."
   ],
   "thread_unfolds_under_its_message": [
     "A thread unfolds under its message in the room. Off, it opens in a pane beside the room.",
@@ -957,11 +957,11 @@
   ],
   "what_it_is": [
     "Channels, direct messages, threads, search and the live call of this workspace.",
-    "이 작업 공간의 채널, 다이렉트 메시지, 스레드, 검색과 진행 중인 통화."
+    "작업 공간의 채널, 다이렉트 메시지, 스레드, 검색, 실시간 통화를 한곳에서 이용합니다."
   ],
   "what_name_hears": [
     "What {name} hears",
-    "{name, particle, 이/가} 듣는 메시지"
+    "{name, particle, 이/가} 받는 메시지"
   ],
   "what_room": [
     "{what} {room}",
@@ -977,7 +977,7 @@
   ],
   "what_your_agents_hear": [
     "What your agents hear",
-    "내 에이전트가 듣는 메시지"
+    "내 에이전트가 받는 메시지"
   ],
   "who_may_post": [
     "Who may post",
@@ -1025,15 +1025,15 @@
   ],
   "your_chat_settings_started_again": [
     "Your chat settings started again. No device of yours could open the old ones, so what only they held is gone.",
-    "채팅 설정이 초기화됐습니다. 어느 기기에서도 이전 설정을 열지 못해 그 설정에만 있던 내용은 사라졌습니다."
+    "어느 기기에서도 이전 설정을 불러올 수 없어 채팅 설정을 초기화했습니다. 이전 설정에만 있던 내용은 사라졌습니다."
   ],
   "your_message_waits_here_and": [
     "Your message waits here and goes sealed once {network} updates.",
-    "메시지는 여기에서 대기하다가 {network, particle, 이/가} 업데이트되면 봉인되어 전송됩니다."
+    "대기 중인 메시지는 {network, particle, 이/가} 업데이트되면 봉인되어 전송됩니다."
   ],
   "your_message_waits_here_and_goes": [
     "Your message waits here and goes sealed once {network} answers.",
-    "메시지는 여기에서 대기하다가 {network, particle, 이/가} 응답하면 봉인되어 전송됩니다."
+    "대기 중인 메시지는 {network, particle, 이/가} 응답하면 봉인되어 전송됩니다."
   ],
   "your_rooms": [
     "Your rooms",
@@ -1045,6 +1045,6 @@
   ],
   "youre_reading_room_join_to": [
     "You’re reading #{room}. Join to keep it in your list; posting here joins you too.",
-    "#{room} 채널을 읽고 있습니다. 채널에 들어가면 내 목록에 남습니다. 글을 올려도 자동으로 참여하게 됩니다."
+    "#{room} 채널에 참여하면 내 목록에 추가됩니다. 글을 올리면 자동으로 참여합니다."
   ]
 }

@@ -1,19 +1,19 @@
 {
   "also_each_answer_in_thread": [
     "Also each answer in a thread, page or task I took part in, tagged or not",
-    "내가 참여한 스레드, 페이지, 작업의 답도. 나를 태그하지 않아도 알립니다"
+    "참여한 스레드, 페이지, 할 일에 답글이 달리면 멘션이 없어도 알립니다."
   ],
   "also_every_message_in_rooms": [
     "Also every message in the rooms I set to All, and every @here",
-    "‘모두’로 해 둔 방의 모든 메시지와 모든 @here도"
+    "알림을 ‘전체’로 설정한 방의 모든 메시지와 @here 멘션도 알립니다."
   ],
   "answers_too": [
     "Answers too",
-    "답도"
+    "참여한 대화의 답글까지"
   ],
   "everything_i_listen_to": [
     "Everything I listen to",
-    "듣는 것 모두"
+    "대화방 알림과 @here까지"
   ],
   "notifications": [
     "Notifications",
@@ -21,15 +21,15 @@
   ],
   "only_what_calls_me": [
     "Only what calls me",
-    "나를 부르는 것만"
+    "멘션과 직접 받은 연락만"
   ],
   "reading_what_rings_you": [
     "Reading what rings you",
-    "무엇을 알릴지 불러오는 중"
+    "알림 설정을 불러오는 중"
   ],
   "room_you_turned_off_stays": [
     "A room you turned off stays quiet whatever you choose here.",
-    "끈 방은 여기서 무엇을 골라도 조용합니다."
+    "알림을 꺼 둔 방에서는 어떤 옵션을 선택해도 알림이 오지 않습니다."
   ],
   "saved": [
     "Saved",
@@ -37,22 +37,22 @@
   ],
   "tag_direct_message_call_to": [
     "A tag, a direct message, a call to everyone in a room, or something asked of me",
-    "태그, 다이렉트 메시지, 방의 모두를 부르는 말, 나에게 묻는 것"
+    "개인 멘션, 대화방 전체 멘션, 다이렉트 메시지, 내게 온 요청을 알립니다."
   ],
   "what_it_is": [
     "Choose what rings your phone and raises a banner on your computers.",
-    "휴대폰을 울리고 컴퓨터에 배너를 띄울 것을 고릅니다."
+    "휴대폰 알림과 컴퓨터 배너를 설정합니다."
   ],
   "what_rings_you": [
     "What rings you",
-    "나에게 울리는 것"
+    "알림 범위"
   ],
   "what_rings_you_in_text": [
     "what rings you",
-    "나에게 울리는 것"
+    "알림 범위"
   ],
   "what_rings_your_phone_and": [
     "What rings your phone and raises a banner on your computers. The rest waits for you in the app.",
-    "휴대폰을 울리고 컴퓨터에 배너를 띄울 것을 고릅니다. 나머지는 앱에서 기다립니다."
+    "휴대폰 알림과 컴퓨터 배너로 받을 항목을 선택하세요. 나머지는 앱에서 확인할 수 있습니다."
   ]
 }
