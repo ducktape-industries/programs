@@ -127,24 +127,6 @@ pub(super) fn glyph(name: &str, theme: &Theme, ladder: &Ladder) -> Div {
     design::lead(design::icon(name, ladder.icon_row).text_color(theme.muted))
 }
 
-pub(super) fn badged(
-    title: impl IntoElement,
-    badge: Option<Stateful<Div>>,
-    words: Option<String>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Div {
-    design::row_words(title).child(
-        div()
-            .flex()
-            .items_center()
-            .gap(space::SM)
-            .min_w_0()
-            .children(badge)
-            .children(words.map(|words| design::row_caption(words, ladder, theme).min_w_0())),
-    )
-}
-
 pub(super) fn notice(
     id: &'static str,
     words: impl Into<SharedString>,

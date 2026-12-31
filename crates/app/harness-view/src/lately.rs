@@ -4,11 +4,11 @@
 use std::collections::BTreeMap;
 
 use harness_contract::{UsageFacet, UsageSum};
-use view::design::Rim;
+use view::Div;
+use view::design::{Ladder, Rim, space};
 use view::faces::Worn;
 use view::prelude::*;
 use view::wire::Timing;
-use view::{Div, Stateful};
 
 use crate::links::page_link;
 use crate::read::{Card, page};
@@ -36,7 +36,7 @@ pub(crate) struct Listed {
     pub agent: u64,
     pub name: String,
     pub state: Doing,
-    pub said: String,
+    pub activity: Option<String>,
     /// When it last moved, once it has.
     pub moved: Option<u64>,
     pub worn: Worn,
@@ -169,7 +169,7 @@ impl Agents {
             } else {
                 Doing::External
             },
-            said: say!(account_agent, agent),
+            activity: None,
             moved: None,
             worn: self.faces().stirring(agent, None),
             rim: None,
@@ -186,7 +186,7 @@ impl Agents {
             agent,
             name: card.name.clone(),
             state: agent_state(card),
-            said: agent_sentence_topic(card, self.called(), &self.waits()),
+            activity: Some(agent_sentence_topic(card, self.called(), &self.waits())),
             moved: last_moved(card),
             worn: self.faces().stirring(agent, stirs),
             rim,
@@ -217,6 +217,13 @@ impl Listed {
         format!("agent-{}", self.agent)
     }
 
+    pub(crate) fn said(&self) -> String {
+        let agent = self.agent;
+        self.activity
+            .clone()
+            .unwrap_or_else(|| say!(account_agent, agent))
+    }
+
     pub(crate) fn called_lately(&self) -> Option<String> {
         let lately = self.lately.as_ref()?;
         Some(match &lately.calls {
@@ -225,18 +232,30 @@ impl Listed {
         })
     }
 
-    pub(crate) fn lately(&self, theme: &Theme) -> Option<Stateful<Div>> {
+    pub(crate) fn lately(&self, theme: &Theme, ladder: &Ladder) -> Option<Div> {
         let Lately { calls, timing } = self.lately.as_ref()?;
-        let id = SharedString::from(format!("agent-{}-lately", self.agent));
+        let id = format!("agent-{}-lately", self.agent);
         let words = self.called_lately()?;
+        let row = div().flex().flex_wrap().items_center().gap_x(space::SM);
         let Some(calls) = calls else {
-            return Some(design::spark(id, words, &[], theme.faint, None));
+            return Some(row.child(design::spark(id, words, &[], theme.faint, None)));
         };
+        let count = div()
+            .min_w_0()
+            .max_w_full()
+            .whitespace_normal()
+            .text_type(ladder.secondary)
+            .text_color(theme.muted)
+            .child(words.clone());
+        if calls.iter().all(|count| *count == 0) {
+            return Some(row.child(count.id(id)));
+        }
         let tone = match self.state {
             Doing::Working => theme.highlight,
             _ => theme.faint,
         };
         let values: Vec<f64> = calls.iter().map(|calls| *calls as f64).collect();
-        Some(design::spark(id, words, &values, tone, timing.clone()))
+        let line = design::spark(id, words, &values, tone, timing.clone());
+        Some(row.child(count).child(line))
     }
 }

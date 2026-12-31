@@ -11,11 +11,6 @@ fn aged(event: u64, days: u64) -> harness::UsageRecord {
     }
 }
 
-fn said(cx: &TestAppContext, agent: u64) -> Option<String> {
-    let line = cx.interactivity(&format!("agent-{agent}-lately"));
-    line.aria.label.as_ref().map(ToString::to_string)
-}
-
 fn days_asked(cx: &TestAppContext) -> usize {
     let asked = cx.host().requests::<Query<harness::Harness>>().into_iter();
     let of_days = |query: &harness::Query| match query {
@@ -32,13 +27,34 @@ fn each_agent_of_the_list_shows_the_calls_of_its_last_seven_days() {
         ..Net::default()
     };
     let (mut cx, _) = seated(net, EDDY);
-    let shown = |cx: &TestAppContext| [SCOUT, ATLAS].map(|agent| said(cx, agent));
+    fn has_chart(node: &view::wire::Node) -> bool {
+        matches!(node, view::wire::Node::Canvas { .. }) || node.children().iter().any(has_chart)
+    }
     let calls = ["3 calls in the last 7 days", "0 calls in the last 7 days"];
-    assert_eq!(shown(&cx), calls.map(|calls| Some(calls.to_owned())));
+    let check = |cx: &TestAppContext| {
+        for (agent, count) in [SCOUT, ATLAS].into_iter().zip(calls) {
+            let id = format!("agent-{agent}");
+            let name = cx
+                .interactivity(&id)
+                .aria
+                .label
+                .as_deref()
+                .unwrap_or_default();
+            assert!(name.contains(count), "{name}");
+            let row = written(cx, &id);
+            assert!(row.iter().any(|word| word == count), "{row:?}");
+            let usage = format!("{id}-lately");
+            assert_eq!(has_chart(cx.node(&usage)), agent == SCOUT);
+            if agent == SCOUT {
+                assert_eq!(cx.interactivity(&usage).aria.label.as_deref(), Some(count));
+            }
+        }
+    };
+    check(&cx);
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
-    assert_eq!(shown(&cx), calls.map(|calls| Some(calls.to_owned())));
+    check(&cx);
 }
 
 #[test]

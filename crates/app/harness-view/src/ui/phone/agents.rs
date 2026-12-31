@@ -7,12 +7,12 @@ use view::design::{Ladder, Orientation, Presses, Rows};
 use view::prelude::*;
 use view::{Div, Memo, Stateful};
 
-use super::parts::{badged, glyph, opening_row, opens, section};
+use super::parts::{glyph, opening_row, opens, section};
 use crate::lately::Listed;
 use crate::read::{Card, Groups};
 use crate::roll::Roll;
-use crate::ui::list::heard;
-use crate::ui::{REVOKED, agents_to_come, fold, folded_head, listed_face, opened, state_badge};
+use crate::ui::list::{agent_words, heard};
+use crate::ui::{REVOKED, agents_to_come, fold, folded_head, listed_face, opened};
 use crate::walked::List;
 use crate::{Agents, Look, Screen};
 
@@ -265,31 +265,11 @@ fn row(
 }
 
 fn agent_row(listed: &Listed, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-    let agent = listed.agent;
-    let badge = state_badge(format!("agent-{agent}-state"), listed.state, theme, ladder);
-    let words = badged(
-        design::goes_on(
-            super::name_key(agent),
-            design::row_title(listed.name.clone(), ladder, theme),
-        ),
-        Some(badge),
-        Some(listed.said.clone()),
-        theme,
-        ladder,
-    );
-    let words = div()
-        .flex_1()
-        .min_w_0()
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .child(words)
-        .children(listed.lately(theme));
     opens(
         listed.row_id(),
         listed_face(listed, ladder.avatar, theme),
-        words,
-        (listed.moved).map(|then| design::aged("ago", then, design::ago)),
+        agent_words(listed, theme, ladder),
+        None::<String>,
         theme,
         ladder,
     )

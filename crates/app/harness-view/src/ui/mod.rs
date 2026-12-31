@@ -461,6 +461,8 @@ fn state_ink(state: State, theme: &Theme) -> (Hsla, Hsla) {
     }
 }
 
+const DOT: Pixels = px(6.);
+
 pub(crate) fn state_badge(
     id: impl Into<ElementId>,
     state: State,
@@ -468,18 +470,17 @@ pub(crate) fn state_badge(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let (foreground, background) = state_ink(state, theme);
-    dotted(id, state_words(state), foreground, background, ladder)
-}
-
-const DOT: Pixels = px(6.);
-
-fn dotted(
-    id: impl Into<ElementId>,
-    label: &'static str,
-    foreground: Hsla,
-    background: Hsla,
-    ladder: &Ladder,
-) -> Stateful<Div> {
+    let mark = match state {
+        State::Suspended => design::icon("pause", ladder.secondary.size)
+            .text_color(foreground)
+            .into_any_element(),
+        _ => div()
+            .size(DOT)
+            .flex_none()
+            .rounded_full()
+            .bg(foreground)
+            .into_any_element(),
+    };
     let tag = div()
         .id(id)
         .flex()
@@ -499,8 +500,8 @@ fn dotted(
             .py(space::HAIR)
             .text_type(ladder.secondary),
     }
-    .child(div().size(DOT).flex_none().rounded_full().bg(foreground))
-    .child(label)
+    .child(mark)
+    .child(state_words(state))
 }
 
 pub(crate) fn current_badge(

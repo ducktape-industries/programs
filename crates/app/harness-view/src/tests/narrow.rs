@@ -21,14 +21,73 @@ fn cuts(cx: &TestAppContext, words: &str) -> bool {
     cx.cut().iter().any(|cut| cut == words)
 }
 
+fn reads_whole(cx: &TestAppContext, row: &str, words: &str) {
+    let shown = written(cx, row);
+    assert!(shown.iter().any(|line| line == words), "{row}: {shown:?}");
+    let cut = view::testing::cut(cx.node(row), cx.styles());
+    assert!(!cut.iter().any(|line| line == words), "{row}: {cut:?}");
+}
+
 #[test]
-fn an_agents_row_is_read_whole_in_large_letters() {
+fn an_agents_name_and_activity_are_read_whole_at_every_width() {
     let waits = format!("in #general · waiting for the model {}", since());
-    let mut cx = at(true, PHONE);
-    assert!(cuts(&cx, "Scout") && cuts(&cx, &waits));
-    cx.simulate_resize(PHONE - 1., 844.);
-    cx.run_until_parked();
-    assert!(!cuts(&cx, "Scout") && !cuts(&cx, &waits));
+    for (touch, width) in [
+        (true, PHONE - 1.),
+        (true, PHONE),
+        (true, 390.),
+        (false, 1440.),
+    ] {
+        let cx = at(touch, width);
+        reads_whole(&cx, "agent-12", "Scout");
+        reads_whole(&cx, "agent-12", &waits);
+    }
+}
+
+#[test]
+fn mine_shows_the_whole_name_and_reason_and_even_a_suspended_agent_opens() {
+    use identity_role::{Category, Control, Life};
+    use view::wire::{Node, SvgSource};
+
+    fn shows(node: &Node, asset: &str) -> bool {
+        match node {
+            Node::Svg {
+                source: SvgSource::Asset(path),
+                ..
+            } => path == asset,
+            _ => node.children().iter().any(|child| shows(child, asset)),
+        }
+    }
+
+    let name = "Surveyor of the northern harbour and the outer islands";
+    for (touch, width) in [(true, 390.), (false, 1440.)] {
+        let mut net = Net {
+            serving: Vec::new(),
+            ..Net::default()
+        };
+        net.accounts.push(agent(143, name, EDDY, false));
+        net.accounts.push(account(
+            144,
+            "Watch",
+            Control::Program {
+                manager: EDDY,
+                category: Category::Agent,
+                life: Life::Suspended { keys: Vec::new() },
+                script: None,
+            },
+        ));
+        let mut cx = of(net, touch, width);
+        reads_whole(&cx, "agent-143", name);
+        reads_whole(&cx, "agent-12", "No node holds a ready Anthropic account");
+        assert_eq!(written(&cx, "agent-144-state"), ["Suspended"]);
+        reads_whole(&cx, "agent-144", "account 144");
+        assert!(shows(cx.node("agent-144-state"), "icons/pause.svg"));
+        assert!(!shows(cx.node("agent-143-state"), "icons/pause.svg"));
+        for row in ["agent-12", "agent-143", "agent-144"] {
+            assert!(shows(cx.node(row), "icons/chevron-right.svg"));
+        }
+        presses(&mut cx, &["agent-144"]);
+        assert!(cx.find("agent-resume").is_some(), "{:?}", cx.texts());
+    }
 }
 
 #[test]

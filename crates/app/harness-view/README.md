@@ -274,11 +274,19 @@ nothing until all it shows is read (`Agents::settle_card`), so it opens once. `s
 ## Home
 
 In the looks that open with Stats, wide windows put the list on the left and narrow ones stack the two
-panes with Stats first. The list is 288 wide there, so a row keeps the name on a line of its own, over
-the state and what the agent does, and puts the small line of its week under when it last moved. Choosing
-an agent opens its details. Pressing the selected row in the docked list returns home. On phones each is
-a tab. Back from an agent or a form returns to the tab it was opened from (`Agents::home`). Explicit
-links and restored details keep their destination.
+panes with Stats first. The list can be only 288 wide even in a wide window. On both a desk and a
+phone the name and the reason an agent cannot answer each have the row's width to wrap in, between its
+picture and the arrow that opens it (`src/ui/list.rs`). The state sits under the name, with a pause mark
+for a suspended agent. When it last moved, or the number of an account with no setup, sits outside the
+badge. Choosing an agent opens its details. Pressing the selected row in the docked list returns home.
+On phones the list and Stats have separate tabs. Back from an agent or a form returns to the tab it
+was opened from (`Agents::home`). Explicit links and restored details keep their destination.
+
+Below the activity the row says how many calls the agent made in the last seven days. With calls it
+also draws a small line, one point a day, faint until the agent works. With none it says zero, with
+no line. While the count is being read the space for the line is empty, and an account with no setup
+shows neither. The days are counted in whole hours that are over, so they are read again once an hour
+and never because the agent called its model (`src/lately.rs`).
 
 Each page has a name in its window's history (`Agents::where_it_stands`), which `return_to` opens again.
 The first page, on whichever of its tabs, is the root, whose name is empty: the host takes it for the
@@ -301,6 +309,9 @@ and which model's it was, and whether anything is stopped. A figure that answers
 where it is asked for: an agent opened in its list shows its requests, how many tokens each took, how
 much came from the cache and how many failed, over what the tokens went to, and those four lead to its
 Metrics.
+
+A chart whose hours are still being read stands as a faint frame in its place, so nothing under it
+moves when it comes.
 
 The day is the last 24 hours, a column an hour. The week is today and the six days before it, and the
 month today and the 29 before it, each day from the reader's own midnight: a column a day, a month's
@@ -370,13 +381,6 @@ lets the app ask its person for a few seconds only, and what a slow computer rea
 spend it. A network that runs no bulk yet (`view::bulk`) makes no part of the team, and the
 page says so. If agents appeared meanwhile, the press goes back to the list. "Create an agent…"
 stays beside it.
-
-Each agent's row of the list draws its calls of the last seven days as a small line, one point a
-day, faint until the agent works. The days are counted in whole hours that are over, so a line is
-read again once an hour and never because its agent called its model (`lately.rs`).
-
-A chart whose hours are still being read stands as a faint frame in its place, so nothing under it
-moves when it comes.
 
 ## What stands while the next is read
 

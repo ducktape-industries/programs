@@ -88,10 +88,6 @@ fn arriving(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Lad
     page.children(unread).children(why).into_any_element()
 }
 
-fn name_key(agent: u64) -> String {
-    format!("agent-{agent}-name")
-}
-
 fn page(
     id: &'static str,
     title: impl Into<SharedString>,

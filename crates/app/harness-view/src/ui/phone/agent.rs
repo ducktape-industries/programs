@@ -10,6 +10,7 @@ use view::{Memo, Stateful, UntilRead};
 use super::parts::{actions, fact, glyph, notice, opening_row, scroller, section};
 use crate::read::{Card, Detail};
 use crate::setup::Press;
+use crate::ui::list::name_key;
 use crate::ui::setup::editor;
 use crate::ui::ways::{self, Way};
 use crate::ui::{
@@ -52,7 +53,7 @@ fn drawn(
     let name = view.agent_name(agent);
     let read = view.detail();
     let detail = read.data.ready();
-    let mut page = super::page(PAGE, name, view, cx, theme, ladder).goes_on(super::name_key(agent));
+    let mut page = super::page(PAGE, name, view, cx, theme, ladder).goes_on(name_key(agent));
     if let Some(setup) = detail.and_then(|detail| detail.setup.as_ref()) {
         page = page.caption(whose(setup, view.called()));
     }

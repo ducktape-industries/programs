@@ -8,8 +8,8 @@ use view::prelude::*;
 use view::{FontWeight, Memo, Stateful};
 
 use super::{
-    BESIDE_THE_LIST, REVOKED, agents_to_come, caption, fold, folded_head, listed_face, opened,
-    state_ink, state_words,
+    BESIDE_THE_LIST, REVOKED, agents_to_come, caption, flow, fold, folded_head, listed_face,
+    opened, state_badge, state_words,
 };
 use crate::lately::Listed;
 use crate::read::{Card, Groups, Roster};
@@ -264,7 +264,7 @@ fn row(
 
 pub(super) fn heard(listed: &Listed, app: &App) -> String {
     let state = state_words(listed.state).to_owned();
-    let mut lines = vec![listed.name.clone(), state, listed.said.clone()];
+    let mut lines = vec![listed.name.clone(), state, listed.said()];
     lines.extend(listed.called_lately());
     let moved = listed.moved;
     let moved = moved.and_then(|then| app.timed(move |now| design::ago_in_words(now, then)));
@@ -278,42 +278,46 @@ fn drawn(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<view::Div> {
-    let (ink, _) = state_ink(listed.state, theme);
-    let state = caption(state_words(listed.state), theme)
-        .id(format!("agent-{}-state", listed.agent))
-        .flex_none()
-        .text_color(ink);
-    let does = design::wraps(div().flex(), ladder)
-        .gap_x(space::XS)
-        .child(state)
-        .child(design::one_line(
-            caption(listed.said.clone(), theme).min_w_0(),
-            ladder,
-        ));
-    let lately = div()
-        .flex()
-        .flex_none()
-        .flex_col()
-        .items_end()
-        .child(
-            div()
-                .text_type(text::SECONDARY)
-                .text_color(theme.muted)
-                .children(listed.moved.map(|then| design::aged("ago", then, age))),
-        )
-        .children(listed.lately(theme));
     design::wraps(row, ladder)
+        .flex_none()
         .child(listed_face(listed, FACE, theme))
-        .child(
-            design::beside(div())
-                .flex()
-                .flex_col()
-                .child(
-                    design::one_line(div(), ladder)
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(listed.name.clone()),
-                )
-                .child(does),
-        )
-        .child(lately)
+        .child(agent_words(listed, theme, ladder))
+        .child(design::chevron(ladder, theme))
+}
+
+pub(super) fn name_key(agent: u64) -> String {
+    format!("agent-{agent}-name")
+}
+
+pub(super) fn agent_words(listed: &Listed, theme: &Theme, ladder: &Ladder) -> view::Div {
+    let agent = listed.agent;
+    let title = flow()
+        .text_type(ladder.body)
+        .text_color(theme.foreground)
+        .child(listed.name.clone());
+    let (title, ago): (_, design::Worded) = match ladder.touch {
+        true => (design::goes_on(name_key(agent), title), design::ago),
+        false => (title.font_weight(FontWeight::MEDIUM), age),
+    };
+    let badge = state_badge(format!("agent-{agent}-state"), listed.state, theme, ladder);
+    let status = div()
+        .flex()
+        .flex_wrap()
+        .gap_x(space::SM)
+        .items_center()
+        .child(badge)
+        .children(listed.moved.map(|then| design::aged("ago", then, ago)));
+    let detail = flow().child(listed.said());
+    let lines = div()
+        .flex()
+        .flex_col()
+        .text_type(ladder.secondary)
+        .text_color(theme.muted);
+    let lines = match listed.activity {
+        Some(_) => lines.child(status).child(detail),
+        None => lines.child(status.child(detail)),
+    };
+    design::row_words(title)
+        .child(lines)
+        .children(listed.lately(theme, ladder))
 }
