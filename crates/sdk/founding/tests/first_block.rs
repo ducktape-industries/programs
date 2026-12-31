@@ -818,10 +818,7 @@ fn owned_by(chain: &MockChain, founder: u64) -> ownership::GroupId {
 #[test]
 fn who_owns_the_network_manages_each_program_that_has_owners_and_one_added_later() {
     let offers = offers();
-    let picked: Vec<&Offer> = offers
-        .iter()
-        .filter(|offer| offer.founded && offer.id != speech::PROGRAM)
-        .collect();
+    let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
     let mut chain = founded(&picked);
     let founder = account(&chain);
     let by_founder = Origin::Signed(FOUNDER.to_vec());

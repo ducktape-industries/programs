@@ -12,9 +12,20 @@ fn programs() -> Vec<toml::Value> {
 
 const MOVED_OUT_THOUGH_NETWORKS_RUN_IT: &str = "ducktape-industries/rank";
 
+/// Offered on Software, but no new network starts with these until each has been reviewed.
+const HELD_UNTIL_REVIEWED: [&str; 4] = [
+    "ducktape-industries/email",
+    "ducktape-industries/speech",
+    "ducktape-industries/canvas",
+    "ducktape-industries/sketch",
+];
+
 #[test]
-fn a_new_network_starts_with_every_offer() {
-    let catalog = programs();
+fn a_new_network_starts_with_every_offer_but_those_held_until_reviewed() {
+    let mut catalog = programs();
+    let offered = catalog.len();
+    catalog.retain(|entry| !HELD_UNTIL_REVIEWED.contains(&entry["id"].as_str().unwrap()));
+    assert_eq!(catalog.len() + HELD_UNTIL_REVIEWED.len(), offered);
     let founding: toml::Table = founding::FOUNDING.parse().unwrap();
     for (list, key, view) in [("programs", "id", false), ("blobs", "name", true)] {
         let expected: Vec<_> = catalog

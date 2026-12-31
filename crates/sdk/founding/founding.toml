@@ -258,10 +258,6 @@ id = "ducktape-industries/encryption"
 code = "encryption.wasm"
 
 [[programs]]
-id = "ducktape-industries/email"
-code = "email.wasm"
-
-[[programs]]
 id = "ducktape-industries/metrics"
 code = "metrics.wasm"
 
@@ -276,10 +272,6 @@ code = "feeds.wasm"
 [[programs]]
 id = "ducktape-industries/harness"
 code = "harness.wasm"
-
-[[programs]]
-id = "ducktape-industries/speech"
-code = "speech.wasm"
 
 [[programs]]
 id = "ducktape-industries/transcripts"
@@ -322,10 +314,6 @@ id = "ducktape-industries/profile"
 code = "profile.wasm"
 
 [[programs]]
-id = "ducktape-industries/sketch"
-code = "sketch.wasm"
-
-[[programs]]
 id = "ducktape-industries/tables"
 code = "tables.wasm"
 
@@ -336,10 +324,6 @@ code = "calendar.wasm"
 [[blobs]]
 name = "explorer"
 code = "explorer_view.wasm"
-
-[[blobs]]
-name = "ducktape-industries/canvas"
-code = "canvas_view.wasm"
 
 [[blobs]]
 name = "ducktape-industries/notices"

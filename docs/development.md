@@ -384,8 +384,10 @@ the change and the pack fails, as `make wasm-program`'s does. So commit before p
 builds are `--locked`, so none of them writes the Cargo.lock it builds from.
 A program built here that a founder is not offered stands under the catalog's `[[left_out]]` with why,
 and the build refuses one that is in neither place.
-A new network starts with every offer. A standalone view marked `ships` can be packed on its own,
-but goes into the founding pack only if the catalog offers it. For example, the app carries its own
+A new network starts with every offer but those held until they are reviewed, which the founding tests
+name (`HELD_UNTIL_REVIEWED`, `crates/sdk/founding/tests/catalog.rs`) and a network adds from Software.
+A standalone view marked `ships` can be packed on its own, but goes into the founding pack only if the
+catalog offers it. For example, the app carries its own
 Spotlight. We still build the standalone view for the app and for networks that already run it.
 `founding.toml` lists the programs under `[[programs]]` and the standalone views under `[[blobs]]`.
 Installing a program does not put it to work on a computer. The founding procedure does that separately.
