@@ -6,7 +6,7 @@ use abi::role::halo::{LaneAsk, StreamId};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use contract::address;
-use contract::sign_in::{Answer, Given, Request};
+use contract::sign_in::{Answer, Given, Request, takes};
 use model_adapter_trait::{Entry, KeyPage, Keyed, Plan, Way};
 use program::{Ctx, Error, invalid, wrong_state};
 
@@ -24,7 +24,7 @@ async fn offered(ctx: &Ctx, provider: &str, way: &str) -> Result<Way, String> {
     let words = |error: Error| error.message;
     let adapter = adapting::of(ctx, provider).await.map_err(words)??;
     let about = adapter.about().await.map_err(words)?;
-    let mut ways = about.ways.iter().filter_map(Open::read);
+    let mut ways = about.ways.iter().filter_map(Open::read).filter(takes);
     ways.find(|offered| offered.id == way)
         .ok_or_else(|| format!("{provider} offers no way called {way}"))
 }

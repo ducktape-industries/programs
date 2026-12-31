@@ -113,15 +113,7 @@ id = "ducktape-industries/model-adapter-google"
 code = "model-adapter-google.wasm"
 
 [[programs]]
-id = "ducktape-industries/model-adapter-amazon-bedrock"
-code = "model-adapter-hosted.wasm"
-
-[[programs]]
 id = "ducktape-industries/model-adapter-ant-ling"
-code = "model-adapter-hosted.wasm"
-
-[[programs]]
-id = "ducktape-industries/model-adapter-azure"
 code = "model-adapter-hosted.wasm"
 
 [[programs]]
@@ -130,10 +122,6 @@ code = "model-adapter-hosted.wasm"
 
 [[programs]]
 id = "ducktape-industries/model-adapter-cerebras"
-code = "model-adapter-hosted.wasm"
-
-[[programs]]
-id = "ducktape-industries/model-adapter-cloudflare"
 code = "model-adapter-hosted.wasm"
 
 [[programs]]
@@ -150,10 +138,6 @@ code = "model-adapter-hosted.wasm"
 
 [[programs]]
 id = "ducktape-industries/model-adapter-huggingface"
-code = "model-adapter-hosted.wasm"
-
-[[programs]]
-id = "ducktape-industries/model-adapter-kimi-code"
 code = "model-adapter-hosted.wasm"
 
 [[programs]]
