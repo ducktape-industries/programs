@@ -8,7 +8,7 @@ use view::{Div, FontWeight, Input, Stateful, relative};
 
 use crate::call::{Call, Outputs, Stage};
 use crate::talk::{Moment, Row, Step};
-use crate::{Budget, Language, Voice, cents, clock, dollars};
+use crate::{Budget, Voice, cents, clock, dollars};
 use voice_agents_trait::words::Line;
 
 const WORKING_LINES: view::Rems = view::design::rem(36.);
@@ -620,20 +620,6 @@ impl Voice {
         let ongoing = call.filter(|call| call.ongoing());
         let idle = ongoing.is_none();
         let bar_wraps = cx.measure(|size| size.width < px(BAR_IN_ONE));
-        let pick = cx.processor(|view: &mut Voice, index: usize, _window, cx| {
-            if let Some(language) = Language::ALL.get(index) {
-                view.pick_language(*language, cx);
-            }
-        });
-        let choices = Language::ALL.map(|language| {
-            (
-                ElementId::from(SharedString::from(format!("voice-language-{language:?}"))),
-                SharedString::from(language.label()),
-            )
-        });
-        let picked = Language::ALL
-            .iter()
-            .position(|language| *language == self.language);
         let language = div()
             .flex()
             .map(|line| design::wraps(line, ladder))
@@ -645,15 +631,7 @@ impl Voice {
                     .text_color(theme.muted)
                     .child(say!(reply_in)),
             )
-            .child(design::segmented(
-                "voice-language",
-                say!(reply_in),
-                ladder,
-                theme,
-                picked,
-                choices,
-                pick,
-            ));
+            .child(self.language_picker(ladder, theme, cx));
         let outputs = ongoing.and_then(|call| call.outputs.as_ref());
         let output = outputs.map(|outputs| {
             output_choice(outputs, ladder, theme, cx).map(|line| design::wraps(line, ladder))

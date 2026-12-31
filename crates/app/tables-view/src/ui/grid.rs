@@ -322,7 +322,7 @@ fn names(
     let heads: Vec<_> = heads.collect();
     let add = view.may_write().then(|| {
         let add = cx.listener(|view: &mut Tables, _: &ClickEvent, window, cx| {
-            let form = Form::new_column(None, view.money);
+            let form = Form::new_column(None, window);
             view.opens_form(form, window, cx);
         });
         let plus = design::icon("plus", ladder.icon);

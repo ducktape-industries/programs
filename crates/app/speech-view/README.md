@@ -15,6 +15,13 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
   the call; the screen shows the call until it ends, then whom was picked since. The
   next Talk makes another `Call` and lets this one go whole, though one that still
   posts to its thread or closes its session lasts until that is done.
+- **Reply in** (`src/language.rs`) offers Auto and each language this view brings.
+  In each pack `this_language` is its name in that language. `model_language` is
+  its distinct, stable name in English: the model hears it and the screen and
+  call remember it, including the choices made before there were packs. Neither
+  comes from a network edit. The setup still applies to all calls. An explicit
+  choice goes to the voice model as silent context when the call connects;
+  changing it on a call tells the model once, even changing back to Auto.
 - **Where:** the view's route names the direct room (`dm-<a>-<b>`) and,
   optionally, the ring it answers (`<room>/<ring>`), sent only if it rings still as
   the call opens (speech `Ring`): speech refuses a call that answers one answered,

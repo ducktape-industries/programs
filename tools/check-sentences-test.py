@@ -21,9 +21,9 @@ def checked(files):
             file = root / "crates" / path
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(source)
-            crate = next(folder.parent for folder in file.parents if folder.name in ("pack", "src"))
-            draws = "[dependencies]\nview = { workspace = true }\n" if crate.name.endswith("-view") else ""
-            (crate / "Cargo.toml").write_text(draws)
+            for crate in (folder.parent for folder in file.parents if folder.name in ("pack", "src")):
+                draws = "[dependencies]\nview = { workspace = true }\n" if crate.name.endswith("-view") else ""
+                (crate / "Cargo.toml").write_text(draws)
         ended = subprocess.run([sys.executable, str(root / "tools" / CHECK.name)], stdout=subprocess.PIPE, text=True)
         return ended.returncode, ended.stdout.splitlines()
 
@@ -122,4 +122,49 @@ for recased in ("group.label().to_lowercase()", "say!(people).to_uppercase()", "
     code, said = checked({**PACK, "app/rooms-view/src/lib.rs": source})
     assert code == 1 and said[0].startswith("crates/app/rooms-view/src/lib.rs:5: a sentence in other letters"), f"{recased}: {said}"
 passes("data in other letters", "fn starts(name: &str) -> String {\n    name.trim().to_lowercase()\n}\n")
-print("a word in a view's code is named by its line, and nothing else is")
+
+SAID = {"no_network_may_word": {"this_language": "English", "model_language": "English"}}
+VOICE = {
+    "app/speech-view/pack/en.json": json.dumps(SAID),
+    "app/speech-view/pack/ko.json": json.dumps({"this_language": ["English", "한국어"], "model_language": ["English", "Korean"]}),
+    "app/speech-view/pack/pl.json": json.dumps({"this_language": ["English", "polski"], "model_language": ["English", "Polish"]}),
+}
+CALLS = "app/call-view/src/helper.rs"
+TESTED = "#[cfg(test)]\nmod before {\n    enum Choice { English }\n}\n"
+for named in (
+    "enum Language { Auto, Korean }",
+    "enum Language { Auto, English }",
+    "fn speaks() -> KoreanName {}",
+    'const NAME: &str = as_is!(r#"한국어"#);',
+    'const NAME: &str = as_is!("한국어로");',
+    'const TOLD: &str = as_is!("From now on, speak Korean.");',
+    'const NAME: Words = Words::as_is("polski");',
+    'fn drawn(tag: &str) -> bool { tag == "ko" }',
+    'fn drawn(tag: &str) -> bool { matches!(tag, "KO" | "auto") }',
+    'fn drawn(tag: &str) { match tag { "en_US" => short(), _ => long() } }',
+    'const TAG: &str = "zh-Hant-TW";',
+    'const TAG: &str = "id-ID";',
+    'const TAG: &str = "id";',
+    'const NAME: &str = as_is!("english");',
+    'const NAME: &str = as_is!("영어");',
+    '#[cfg(any(test, feature = "voice"))] enum Language { Korean }',
+    'fn is_after_noon(typed: &str) -> bool { typed.contains(as_is!("午後")) }',
+    "fn hour(typed: &str) -> Option<&str> { typed.split('시').next() }",
+):
+    known = {**VOICE, "lib/language/known.tsv": "id\t.\nko\t,\nzh\t,\n", CALLS: TESTED + named + "\n"}
+    code, said = checked(known)
+    assert code == 1 and len(said) == 2, f"{named}: {said}"
+    assert said[0].startswith(f"crates/{CALLS}:5: a language in the code"), f"{named}: {said}"
+for left, path in (
+    ('/// Korean, or "ko".\nfn drawn() -> String { say!(name).english() }', CALLS),
+    ('#[test]\nfn names() { assert_eq!(name("ko"), "한국어"); }', CALLS),
+    ('fn drawn() -> Vec<Name> { sentences::this_language.in_each().collect() }', CALLS),
+    ('const IDS: [&str; 3] = ["ko-come", "end_ms", "SHA-256"];', CALLS),
+    ('const TAG: &str = "ko";', "app/call-view/src/tests/names.rs"),
+    ('const WON: &str = "KO";', "app/arena-view/src/screen.rs"),
+    ('const CODES: [&str; 1] = ["認証"];', "app/email-view/src/codes.rs"),
+    ('const TAG: &str = "ko";', "app/call/src/lib.rs"),
+):
+    code, said = checked({**VOICE, path: left + "\n"})
+    assert code == 0, f"{left}: {said}"
+print("a word or a language in a view's code is named by its line, and nothing else is")

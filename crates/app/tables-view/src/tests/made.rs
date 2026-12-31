@@ -67,6 +67,30 @@ fn a_kind_somebody_made_is_picked_with_the_others_and_says_who_made_it_for_whom(
 }
 
 #[test]
+fn a_new_money_column_offers_the_money_of_the_readers_country_or_else_of_their_language() {
+    let net = Net::started();
+    for (reads, money) in [
+        ("ko", "KRW"),
+        ("ko-KR", "KRW"),
+        ("ja", "JPY"),
+        ("ca", "USD"),
+        ("fr-CA", "CAD"),
+        ("ko-NZ", "NZD"),
+        ("en-KR", "KRW"),
+        ("en-US", "USD"),
+        ("en", "USD"),
+    ] {
+        let mut cx = handled(&net);
+        cx.simulate_locale(&[reads]);
+        seated(&mut cx, Some(ADA), "1");
+        press(&mut cx, "table-add-column");
+        press(&mut cx, "tables-kind-Money");
+        let offered = cx.field_text("tables-currency");
+        assert_eq!(offered.as_deref(), Some(money), "read in {reads}");
+    }
+}
+
+#[test]
 fn where_nobody_made_one_the_form_says_how_one_comes_to_be() {
     let net = Net::started();
     let mut cx = opened(&net, "1");

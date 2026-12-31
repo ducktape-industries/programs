@@ -199,10 +199,6 @@
     "Ended",
     "끝남"
   ],
-  "english": [
-    "English",
-    "영어"
-  ],
   "event_to_voice": [
     "an event to the voice",
     "음성으로 보낸 이벤트"
@@ -250,6 +246,10 @@
   "microphone": [
     "Microphone",
     "마이크"
+  ],
+  "model_language": [
+    "English",
+    "Korean"
   ],
   "more": [
     "More",
@@ -426,6 +426,10 @@
   "this_call_voice_audio": [
     "This call (voice audio)",
     "이 통화(음성)"
+  ],
+  "this_language": [
+    "English",
+    "한국어"
   ],
   "this_network_runs_no_huddle": [
     "This network runs no huddle",

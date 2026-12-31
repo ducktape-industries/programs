@@ -2109,6 +2109,17 @@ warning. Where a name is held rather than said, as in a constant or a shortcut, 
   words in the code of a crate that has a pack, and a sentence whose letters the code changes where it says it
   (`say!(people).to_lowercase()`), by file and line. It does not see an id made from a sentence. It passes over what no
   reader sees: a test, a panic and a log (`log_..`, `.._logged`).
+- **No view's code names a language**, by its tag, by what it is called or by a word in its letters, since such a view has
+  to be edited for the next one. A choice of languages is a sentence's `in_each()` (speech's Reply in), and so is what a
+  person may type in any of them (the halves of a day in calendar). A currency is data, not a sentence: tables looks it
+  up by region or language in `currencies.tsv`. `tools/check-sentences.py` looks for a tag alone in a string, even a
+  pattern, for the names in the speech packs in strings and identifiers, and for words in other letters, even under
+  `as_is!`. It skips tests. `PACK_API` names the methods and fields that read the original of a sentence or a manifest
+  name. `OTHER_MEANINGS` lists exceptions by file: `"KO"` is a knockout in arena, a mail from outside has its code
+  under a word of its own language, and this crate says English for what has no pack.
+  Under the views three crates know a script or a language, and rightly: the Hangul
+  faces of `design` follow the letters drawn, the particles of `crates/lib/language` are grammar, and EUC-KR in
+  `crates/lib/table-files` is how old files are written.
 - **A test reads what a reader does.** `cx.simulate_locale(&["ko-KR"])` before the view opens has it speak Korean, and
   `cx.left_in_english(&[..])` is every text and name the frame still says in Latin letters beside those given. A network that
   puts lines is a handler for `Query<profile_trait::Asked>` (`src/tests/speech.rs`); with none, no line is put.

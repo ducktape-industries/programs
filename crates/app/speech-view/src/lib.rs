@@ -27,6 +27,7 @@ use voice_agents_trait::Lent;
 
 pub mod call;
 mod heard;
+mod language;
 mod orb;
 pub mod talk;
 #[cfg(test)]
@@ -39,34 +40,7 @@ export_view!(Voice);
 
 pub const CENTS_PER_MINUTE: u64 = 5;
 
-/// The language the voice model answers in.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Language {
-    #[default]
-    Auto,
-    Korean,
-    English,
-}
-
-impl Language {
-    pub const ALL: [Language; 3] = [Language::Auto, Language::Korean, Language::English];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Language::Auto => say!(auto),
-            Language::Korean => as_is!("한국어"),
-            Language::English => say!(english),
-        }
-    }
-
-    fn told(self) -> &'static str {
-        match self {
-            Language::Auto => as_is!("From now on, answer in the language the person speaks."),
-            Language::Korean => as_is!("From now on, speak Korean."),
-            Language::English => as_is!("From now on, speak English."),
-        }
-    }
-}
+pub use language::Language;
 
 /// What the speech program has billed, as the view shows it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,6 +95,8 @@ pub struct Voice {
     #[serde(skip)]
     accounts: Accounts,
     pub language: Language,
+    #[serde(skip)]
+    picking: Option<language::Picking>,
     pub debug: bool,
     pub spent: Option<Spent>,
     #[serde(skip)]
@@ -644,15 +620,6 @@ impl Voice {
             && self.other() == Some(call.with.agent)
             && self.huddle == call.with.huddle;
         (call.ongoing() || is_with_the_picked).then_some(call)
-    }
-
-    pub(crate) fn pick_language(&mut self, language: Language, cx: &mut Context<Self>) {
-        if self.language == language {
-            return;
-        }
-        self.language = language;
-        self.on_call(cx, |call, cx| call.speak(language, cx));
-        cx.notify();
     }
 
     pub(crate) fn thread_link(&self) -> Option<String> {

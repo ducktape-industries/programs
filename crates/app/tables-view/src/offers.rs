@@ -670,11 +670,11 @@ impl Tables {
                     columns.iter().find(|of| of.column == column).cloned()
                 });
                 if let Some(column) = named {
-                    self.opens_form(Form::of_column(&column, self.money), window, cx);
+                    self.opens_form(Form::of_column(&column, window), window, cx);
                 }
             }
             Does::AddsColumnBefore(column) => {
-                self.opens_form(Form::new_column(Some(column), self.money), window, cx);
+                self.opens_form(Form::new_column(Some(column), window), window, cx);
             }
             Does::Hides(column) => {
                 let columns = self.open.columns.clone();
@@ -702,7 +702,7 @@ impl Tables {
             Does::ReadsAs(column, kind) => self.reads_as(column, kind, cx),
             Does::TakesSheet(sheet) => self.takes_sheet(sheet, cx),
             Does::MatchesBy(column) => self.matches_by(column, cx),
-            Does::PicksAFile => self.picks_a_file(cx),
+            Does::PicksAFile => self.picks_a_file(window, cx),
             Does::AddsView(drawn, by) => self.adds_view(drawn, by, window, cx),
             Does::OpensRow(row) => self.opens_row(row, cx),
             Does::DeletesRow(row) => self.deletes_row(row, cx),

@@ -193,14 +193,14 @@ impl Form {
         Form::Name(naming, TextField::new(name))
     }
 
-    pub(crate) fn new_column(before: Option<u32>, money: &str) -> Form {
+    pub(crate) fn new_column(before: Option<u32>, window: &Window) -> Form {
         Form::Column(Box::new(ColumnForm {
             before,
-            ..ColumnForm::of(None, &Column::default(), money)
+            ..ColumnForm::of(None, &Column::default(), window)
         }))
     }
 
-    pub(crate) fn of_column(column: &Column, money: &str) -> Form {
+    pub(crate) fn of_column(column: &Column, window: &Window) -> Form {
         let kind = match column.made() {
             Some(made) => Kind::Made(made.number),
             None => column.kind.clone(),
@@ -208,13 +208,13 @@ impl Form {
         Form::Column(Box::new(ColumnForm::of(
             Some((column.column, kind)),
             column,
-            money,
+            window,
         )))
     }
 }
 
 impl ColumnForm {
-    fn of(of: Option<(u32, Kind)>, column: &Column, money: &str) -> ColumnForm {
+    fn of(of: Option<(u32, Kind)>, column: &Column, window: &Window) -> ColumnForm {
         let (mut currency, mut formula) = (String::new(), String::new());
         let mut shown = KindIs::Number;
         let mut order = DayOrder::default();
@@ -238,7 +238,7 @@ impl ColumnForm {
             _ => {}
         }
         if currency.is_empty() {
-            currency = money.to_owned();
+            currency = sheet::money_of(&window.locale()).to_owned();
         }
         let offered = column.choices.iter().filter(|choice| !choice.removed);
         let choices = offered.map(|choice| {
@@ -353,28 +353,6 @@ pub(crate) fn kinds_made(cx: &mut Context<Tables>) -> Paged<Made, Tables> {
         |view| view.column_form()?.kinds.as_mut(),
         cx,
     )
-}
-
-/// The money of the country the reader's language is set to.
-pub(crate) fn money_of(languages: &[String]) -> &'static str {
-    let first = languages.first().map(String::as_str).unwrap_or_default();
-    let country = first.rsplit(['-', '_']).next().unwrap_or_default();
-    match country.to_uppercase().as_str() {
-        "NZ" => "NZD",
-        "AU" => "AUD",
-        "CA" => "CAD",
-        "SG" => "SGD",
-        "HK" => "HKD",
-        "GB" => "GBP",
-        "KR" | "KO" => "KRW",
-        "JP" | "JA" => "JPY",
-        "CN" => "CNY",
-        "TW" => "TWD",
-        "IN" => "INR",
-        "CH" => "CHF",
-        "DE" | "FR" | "ES" | "IT" | "NL" | "IE" | "AT" | "BE" | "FI" | "PT" => "EUR",
-        _ => "USD",
-    }
 }
 
 impl Tables {

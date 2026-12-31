@@ -132,9 +132,6 @@ pub struct Tables {
     /// The id tables runs under on this network, which its links are named by.
     #[serde(skip)]
     runs_as: String,
-    /// The money of the reader's own country.
-    #[serde(skip)]
-    money: &'static str,
     /// Whether Tab can be taken from the way through the page.
     #[serde(skip)]
     gives_up_tab: bool,
@@ -200,8 +197,7 @@ impl View for Tables {
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
-    fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.money = form::money_of(&window.locale());
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         let hosted = cx.host().hosted();
         cx.hear(hosted, |view, hosted, _| {
             view.gives_up_tab = hosted.is_some_and(|hosted| hosted.gives_up_tab());

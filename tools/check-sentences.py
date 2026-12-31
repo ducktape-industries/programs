@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # Every string of words a view draws is a sentence of its crate's `pack/`, which code says by its name, and each pack
-# holds every language that any of them does; no type can ask it, since what takes words takes a bare string too. Nor does
-# a sentence no network may word hold one a network may, which would put the network's words in it
+# holds every language that any of them does; no type can ask it, since what takes words takes a bare string too. No code
+# names a language, by its tag or by what it is called, so that adding one is adding its files. Nor does a sentence no
+# network may word hold one a network may, which would put the network's words in it
 # (crates/sdk/view/README.md, "The language a view speaks", says what this reads and passes over).
 import json
 import re
@@ -113,23 +114,32 @@ def is_matched_on(held, at):
     return after in ("=>", "==", "!=") or (after[:1] == "|" and after != "||")
 
 
-def bare(source):
-    """Each string of words in `source`, by its line."""
+def outside_tests(source):
+    """The tokens of `source` that ship: a test can stand anywhere in it."""
     held = list(tokens(source))
+    at = 0
+    while at < len(held):
+        if held[at][1] == "#" and says_at(held, at, "#", "["):
+            ends = closes(held, at + 1)
+            attribute = "".join(mark for _, mark, _ in held[at + 1:ends])
+            if re.match(r"\[(cfg\((all\()?test\b|test\])", attribute):
+                at = ends
+                while says_at(held, at, "#", "["):
+                    at = closes(held, at + 1)
+                at = item_ends(held, at)
+                continue
+        yield held[at]
+        at += 1
+
+
+def bare(held):
+    """Each string of words in `held`, by its line."""
     at, found, counted_to = 0, [], 0
     while at < len(held):
         kind, token, line = held[at]
         after = held[at + 1][1] if at + 1 < len(held) else ""
         if token == "#" and after in ("[", "!"):
-            opens = at + 1 + (after == "!")
-            ends = closes(held, opens)
-            attribute = "".join(mark for _, mark, _ in held[opens:ends])
-            is_a_test = re.match(r"\[(cfg\((all|any)?\(?test|test\])", attribute)
-            at = ends
-            if is_a_test:
-                while held[at][1] == "#":
-                    at = closes(held, at + 1)
-                at = item_ends(held, at)
+            at = closes(held, at + 1 + (after == "!"))
         elif kind == "mark" and token in "([{" and is_unread(called(held, at)):
             at = closes(held, at)
         else:
@@ -351,14 +361,12 @@ def is_a_test(within):
 
 
 def written_in(crate):
-    """What `crate` is written in, by path. Those that views are made of hold themes and what whoever writes a view is
-    told beside what a reader is, so of those only the files that say a sentence."""
+    """What `crate` is written in, by path, without its tests."""
     source = crate / "src"
-    written = {path: path.read_text() for path in sorted(source.rglob("*.rs"))}
-    written = {path: text for path, text in written.items() if not is_a_test(str(path.relative_to(source)))}
-    if crate.name in HOLDS_MORE:
-        return {path: text for path, text in written.items() if SAYS.search(text)}
-    return written
+    return {
+        path: path.read_text() for path in sorted(source.rglob("*.rs"))
+        if not is_a_test(str(path.relative_to(source)))
+    }
 
 
 def is_shown(crate):
@@ -371,24 +379,103 @@ def languages(crate):
     return {path.stem for path in (crate / "pack").glob("*.json")}
 
 
+OTHER_MEANINGS = {
+    "app/arena-view/src/screen.rs": {"KO": "a knockout"},
+    "app/calendar-view/src/words.rs": dict.fromkeys(("MO", "TH", "FR", "SA", "SU"), "a weekday in iCalendar"),
+    "app/canvas-view/src/document.rs": {"id": "a field of the document"},
+    "app/email-view/src/codes.rs": dict.fromkeys(
+        ("인증", "코드", "コード", "認証", "验证码", "驗證碼"), "what a mail from outside calls the code in it, whoever reads it"
+    ),
+    "app/files-view/src/lists.rs": {"lt": "an HTML entity"},
+    "app/forge-view/src/resolve.rs": {"as": "a word of Rust"},
+    "app/tables-view/src/at.rs": {"no": "not yes"},
+    "app/tables-view/src/file.rs": {"no": "not yes"},
+    "app/tables-view/src/form.rs": {"no": "not yes"},
+    "sdk/founding-procedure/src/procedure/first_day/pages.rs": {"id": "a field"},
+    "sdk/founding-procedure/src/procedure/first_day/screen.rs": {"lg": "large"},
+    "sdk/founding-procedure/src/procedure/first_day/tutorials.rs": {"id": "a field"},
+    "sdk/hurdle-view/src/shapes.rs": {"cy": "the centre of an SVG circle"},
+    "sdk/json-render/src/draw.rs": {"lg": "large"},
+    "sdk/json-render/src/expr.rs": {"lt": "less than"},
+    "sdk/json-render/src/url.rs": {"lt": "an HTML entity"},
+    "sdk/view/src/picture.rs": {"pt": "a point, the unit"},
+    "sdk/view/src/primitives/img.rs": {"ff": "a farbfeld picture"},
+    "sdk/view/src/shortcuts.rs": {"id": "a field"},
+    "sdk/view/src/sentence.rs": {"en": "what a name of no pack is written in"},
+    "sdk/view/src/speech.rs": {"en": "what every pack is written in first", "ENGLISH": "the same, by its name"},
+}
+TAG = re.compile(r"([A-Za-z]{2,3})([-_][A-Z][a-z]{3})?([-_]([A-Za-z]{2}|\d{3}))?")
+PACK_API = {
+    "english": "the original of a sentence or a manifest name",
+    "in_english": "say a sentence as written for everyone",
+    "name_in_english": "the manifest name as written",
+}
+LATIN_ENDS = "\u036f"
+
+
+def language_words(crates, every):
+    """The tags we know, and what the languages we bring are called by themselves and in English."""
+    known = crates / "lib/language/known.tsv"
+    rows = known.read_text().splitlines() if known.exists() else []
+    tags = {tag.split("-")[0] for tag in every.union(row.split("\t")[0] for row in rows)}
+    called = set()
+    for path in (crates / "app/speech-view/pack").glob("*.json"):
+        said = json.loads(path.read_text())
+        for name in ("this_language", "model_language"):
+            called.add(said["no_network_may_word"][name] if path.stem == "en" else said[name][1])
+    if not called:
+        return tags, None
+    ends = {name: "(?-i:(?![a-z]))" if name.isascii() else "" for name in called}
+    return tags, re.compile("|".join(f"{re.escape(name)}{end}" for name, end in sorted(ends.items())), re.I)
+
+
+def languages_named(held, others, tags, called):
+    """Each language that code names, by its line: by its tag alone in a string, by what it is called in a string or a
+    name, or by a word in letters of its own. Whatever the string is for, since a prompt and a pattern close a screen to
+    the next language as a label does."""
+    for kind, token, line in held:
+        if kind not in ("string", "name", "letter") or (kind == "name" and token in PACK_API):
+            continue
+        said = text(token) if kind == "string" else token
+        if said in others:
+            continue
+        tag = TAG.fullmatch(said) if kind == "string" else None
+        is_called = called and called.search(said.replace(".english()", ""))
+        other_letters = not said.isascii() and any(letter.isalpha() and letter > LATIN_ENDS for letter in said)
+        if is_called or other_letters or (tag and tag[1].lower() in tags):
+            yield line, said
+
+
 def main():
     root = Path(__file__).resolve().parent.parent
     with_a_pack = {path.parent.parent for path in root.glob("crates/**/pack/en.json")}
     crates = sorted(with_a_pack.union(path.parent for path in root.glob("crates/*/*/Cargo.toml")))
     every = set().union(*map(languages, crates))
+    tags, called = language_words(root / "crates", every)
     found, speaking, packs, every_source = [], 0, {}, []
     for crate in crates:
-        written, here = written_in(crate), languages(crate)
-        if not here and not any(A_VIEW.search(text) for text in written.values()):
+        sources, here = written_in(crate), languages(crate)
+        written = sources
+        if crate.name in HOLDS_MORE:
+            written = {path: source for path, source in sources.items() if SAYS.search(source)}
+        speaks = here or any(A_VIEW.search(source) for source in written.values())
+        if is_shown(crate):
+            for path, source in sources.items():
+                held = list(outside_tests(source))
+                words = bare(held) if speaks and path in written else []
+                others = OTHER_MEANINGS.get(str(path.relative_to(root / "crates")), {})
+                found += [f"{path.relative_to(root)}:{line}: no sentence of the pack: {said!r}" for line, said in words]
+                found += [
+                    f"{path.relative_to(root)}:{line}: a language in the code, where packs alone name one (in_each), or a "
+                    f"word that OTHER_MEANINGS has to explain: {said!r}"
+                    for line, said in languages_named(held, others, tags, called)
+                    if (line, said) not in words
+                ]
+        if not speaks:
             continue
         speaking += 1
         if here:
             found += [f"{crate.relative_to(root)}/pack: no {tag}.json" for tag in sorted(every - here)]
-        found += [
-            f"{path.relative_to(root)}:{line}: no sentence of the pack: {said!r}"
-            for path, source in written.items()
-            for line, said in (bare(source) if is_shown(crate) else ())
-        ]
         packs[crate.name] = json.loads((crate / "pack/en.json").read_text()) if "en" in here else {}
         every_source += [(crate.name, path, before_its_tests(source)) for path, source in written.items()]
         found += [

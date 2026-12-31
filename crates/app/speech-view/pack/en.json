@@ -50,7 +50,6 @@
     "debug": "Debug",
     "earpiece": "Earpiece",
     "ended": "Ended",
-    "english": "English",
     "event_to_voice": "an event to the voice",
     "hang_up": "Hang up",
     "hanging_up": "Hanging up",
@@ -128,7 +127,10 @@
     "you": "You",
     "you_hung_up": "You hung up"
   },
-  "no_network_may_word": {},
+  "no_network_may_word": {
+    "model_language": "English",
+    "this_language": "English"
+  },
   "the_manifest_says": {
     "more": "More",
     "speech": "Speech",

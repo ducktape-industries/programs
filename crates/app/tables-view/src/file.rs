@@ -143,14 +143,18 @@ fn money_in(text: &str, own: &'static str) -> Option<&'static str> {
         ("\u{a3}", "GBP"),
         ("\u{20a9}", "KRW"),
         ("\u{a5}", "JPY"),
-        ("$", ""),
+        (
+            "$",
+            if sheet::currency(own).0 == "$" {
+                own
+            } else {
+                "USD"
+            },
+        ),
     ];
     let bare = text.trim().trim_start_matches('-');
     let sign = signs.iter().find(|(sign, _)| bare.starts_with(sign));
-    sign.map(|(_, code)| match *code {
-        "" => own,
-        code => code,
-    })
+    sign.map(|(_, code)| *code)
 }
 
 impl Counts {
@@ -652,12 +656,13 @@ fn calculates(formula: String, looks_like: &Kind) -> Kind {
 }
 
 impl Tables {
-    pub(crate) fn picks_a_file(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn picks_a_file(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let own = sheet::money_of(&window.locale());
         self.said = None;
         let host = cx.host();
         let picked = host.ask::<FilePick>(Choosing { multiple: false });
-        cx.land(picked, |view, picked, cx| match picked {
-            Ok(files) => view.takes_files(files, cx),
+        cx.land(picked, move |view, picked, cx| match picked {
+            Ok(files) => view.takes_files(files, own, cx),
             Err(refused) => {
                 view.refuses(design::sentence(&refused));
                 cx.notify();
@@ -667,7 +672,12 @@ impl Tables {
     }
 
     /// Reads the first of the files that were chosen or dropped here.
-    pub(crate) fn takes_files(&mut self, files: Vec<Picked>, cx: &mut Context<Self>) {
+    pub(crate) fn takes_files(
+        &mut self,
+        files: Vec<Picked>,
+        own: &'static str,
+        cx: &mut Context<Self>,
+    ) {
         let Some(file) = files.into_iter().next() else {
             return;
         };
@@ -683,9 +693,9 @@ impl Tables {
             host.notify::<FileRelease>(vec![file.file]);
             bytes.map(|bytes| (file.name, bytes))
         };
-        cx.land(read, |view, read, cx| {
+        cx.land(read, move |view, read, cx| {
             match read {
-                Ok((name, bytes)) => view.looks_over(&name, &bytes, cx),
+                Ok((name, bytes)) => view.looks_over(&name, &bytes, own, cx),
                 Err(refused) => view.refuses(design::sentence(&refused)),
             }
             cx.notify();
@@ -693,10 +703,10 @@ impl Tables {
         .detach();
     }
 
-    fn looks_over(&mut self, file: &str, bytes: &[u8], cx: &mut Context<Self>) {
+    fn looks_over(&mut self, file: &str, bytes: &[u8], own: &'static str, cx: &mut Context<Self>) {
         let refused = match table_files::read(bytes) {
             Ok(sheets) => {
-                self.coming = Some(Coming::of(file, sheets, self.money, self.today));
+                self.coming = Some(Coming::of(file, sheets, own, self.today));
                 return self.asks_who_they_are(cx);
             }
             Err(Unread::OldOrLocked) => say!(old_or_locked_file, file = file.to_owned()),

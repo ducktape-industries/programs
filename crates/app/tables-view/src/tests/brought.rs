@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use table_files::{Column as Wide, Holds, Is, Said as Written, Shows, excel};
 use view::methods::{
-    ChainTx, FileRead, FileSaveBytes, Located, NamedChanges, Outcome, Picked, Receipt, Submitted,
-    Tx,
+    ChainTx, FilePick, FileRead, FileSaveBytes, Located, NamedChanges, Outcome, Picked, Receipt,
+    Submitted, Tx,
 };
 
 use super::*;
@@ -76,6 +76,40 @@ fn a_file_is_looked_over_and_then_its_rows_are_a_table() {
     );
     assert_eq!(rows[2], "Bay Bikes | <@21> | 96 | ask Kiri | no");
     assert!(cx.find("table-under-way").is_none(), "every row is in");
+}
+
+#[test]
+fn a_dollar_in_a_picked_or_dropped_file_means_local_dollars_where_they_are_used() {
+    for (locale, currency) in [("en-NZ", "NZD"), ("ko-KR", "USD")] {
+        for picked in [true, false] {
+            let net = Net::empty();
+            let mut cx = opened(&net, "");
+            cx.simulate_locale(&[locale]);
+            cx.run_until_parked();
+            if picked {
+                let file = Picked {
+                    name: "Sales.csv".into(),
+                    size: SALES.len() as u64,
+                    file: 7,
+                };
+                cx.host()
+                    .handle::<FilePick>(move |_| Ok(vec![file.clone()]));
+                cx.host().handle::<FileRead>(|_| Ok(SALES.into()));
+                press(&mut cx, "tables-file");
+            } else {
+                dropped(&mut cx, "Sales.csv", SALES.into());
+            }
+            press(&mut cx, "file-add");
+            settled(&mut cx);
+            assert_eq!(net.says(&["Spent"])[0], "18240");
+            assert_eq!(
+                net.table(1).columns[3].kind,
+                Kind::Money {
+                    currency: currency.into()
+                }
+            );
+        }
+    }
 }
 
 #[test]

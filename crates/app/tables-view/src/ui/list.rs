@@ -52,7 +52,8 @@ fn news(view: &Tables, look: Look, cx: &Context<Tables>) -> Vec<AnyElement> {
     if !view.may_write() {
         return Vec::new();
     }
-    let opens = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| view.picks_a_file(cx));
+    let opens =
+        cx.listener(|view: &mut Tables, _: &ClickEvent, window, cx| view.picks_a_file(window, cx));
     let makes = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| view.makes_a_table(cx));
     if ladder.touch {
         let file = design::icon("upload", ladder.icon);

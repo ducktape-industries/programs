@@ -1,6 +1,7 @@
 //! Dates and clocks as the program writes them, `2027-02-04 15:00`, taken apart: a day counted from
 //! 1970 and a minute of it. No zone comes into it, since every clock that is read here is one
 //! zone's already.
+use crate::sentences;
 
 /// Days since the first of January 1970.
 pub(crate) type Day = i32;
@@ -164,30 +165,39 @@ fn minute_of(clock: &str) -> Option<Minute> {
     is_one.then_some(hour * HOUR + minute)
 }
 
-/// A clock as people type it: `9`, `9:30`, `930`, `3 pm`, `3:30pm`, `15.30`, `오후 3:30`, `noon`.
+fn letters_of(text: &str) -> String {
+    text.to_lowercase()
+        .chars()
+        .filter(|held| held.is_alphabetic())
+        .collect()
+}
+
+fn marked(letters: &str, half: &str) -> bool {
+    let mark = letters_of(half);
+    !mark.is_empty() && letters.contains(&mark)
+}
+
+/// A clock as people type it: `9`, `9:30`, `930`, `3 pm`, `3:30 p.m.`, `15.30`, `noon`, and with the words that any of our
+/// packs has for noon and the halves of a day.
 pub(crate) fn typed_clock(text: &str) -> Option<Minute> {
-    let text = text.trim().to_lowercase();
-    if text == "noon" {
+    let text = text.trim();
+    let folded = text.to_lowercase();
+    let is_noon = |(_, noon): (&str, &str)| folded == noon.to_lowercase();
+    if sentences::noon.in_each().any(is_noon) {
         return Some(12 * HOUR);
     }
-    let marked = |marks: &[&str]| marks.iter().any(|mark| text.contains(mark));
-    let is_after_noon = marked(&["pm", "p.m", as_is!("오후")]);
-    let is_morning = marked(&["am", "a.m", as_is!("오전")]);
-    let digits = |part: &str| -> String { part.chars().filter(char::is_ascii_digit).collect() };
-    let parted = text
-        .split_once([':', '.', '시'])
-        .filter(|(hour, _)| !digits(hour).is_empty());
-    let (hour, minute) = match parted {
-        Some((hour, minute)) => (digits(hour), digits(minute)),
-        None => {
-            let all = digits(&text);
-            let at = all
-                .len()
-                .checked_sub(2)
-                .filter(|_| all.len() > 2)
-                .unwrap_or(all.len());
-            (all[..at].to_owned(), all[at..].to_owned())
-        }
+    let letters = letters_of(text);
+    let is_marked = |(_, half): (&str, &str)| marked(&letters, half);
+    let is_after_noon = sentences::pm.in_each().any(is_marked);
+    let is_morning = sentences::am.in_each().any(is_marked);
+    let mut numbers = text
+        .split(|held: char| !held.is_ascii_digit())
+        .filter(|number| !number.is_empty());
+    let (hour, minute) = match (numbers.next(), numbers.next(), numbers.next()) {
+        (Some(hour), Some(minute), None) => (hour, minute),
+        (Some(both), None, None) if both.len() > 2 => both.split_at(both.len() - 2),
+        (Some(hour), None, None) => (hour, ""),
+        _ => return None,
     };
     let hour: Minute = hour.parse().ok()?;
     let minute: Minute = match minute.is_empty() {
@@ -265,6 +275,14 @@ mod tests {
     }
 
     #[test]
+    fn points_and_spaces_can_stand_in_the_pack_or_the_typed_hour() {
+        assert!(marked(&letters_of("3 μμ"), "μ.μ."));
+        assert!(marked(&letters_of("3 PM"), "p. m."));
+        assert!(marked(&letters_of("3 di sera"), "di sera"));
+        assert!(!marked(&letters_of("3"), "."));
+    }
+
+    #[test]
     fn a_clock_is_read_as_people_type_it() {
         let read = [
             ("9", 540),
@@ -278,12 +296,16 @@ mod tests {
             ("15.30", 930),
             ("오후 3:30", 930),
             ("오후 3시", 900),
+            ("오후 3시 30분", 930),
+            ("오전 12:10", 10),
+            ("3:30 p.m.", 930),
             ("noon", 720),
+            ("정오", 720),
         ];
         for (typed, minute) in read {
             assert_eq!(typed_clock(typed), Some(minute), "{typed}");
         }
-        for typed in ["", "soon", "25", "9:75"] {
+        for typed in ["", "soon", "25", "9:75", "9:30:15"] {
             assert_eq!(typed_clock(typed), None, "{typed}");
         }
     }

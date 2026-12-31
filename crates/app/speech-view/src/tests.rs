@@ -930,17 +930,100 @@ fn the_cost_line_shows_this_call_what_voice_spent_and_what_is_left_of_the_top_up
     );
 }
 
+fn open_languages(cx: &mut TestAppContext) {
+    cx.simulate_click("voice-language");
+    cx.run_until_parked();
+    cx.simulate_bounds("voice-language-anchor", (88., 520.), (168., 32.));
+    cx.run_until_parked();
+    assert!(cx.find("voice-language-search").is_some());
+}
+
+#[test]
+fn choices_kept_by_the_old_screen_still_mean_the_same_on_both_sides() {
+    #[derive(Serialize, Deserialize, Debug, PartialEq)]
+    enum Before {
+        Auto,
+        Korean,
+        English,
+    }
+    for (old, label) in [
+        (Before::Auto, "Auto"),
+        (Before::Korean, "한국어"),
+        (Before::English, "English"),
+    ] {
+        let bytes = view::wire::try_encode(&old).unwrap();
+        let choice: Language = view::wire::decode(&bytes).unwrap();
+        assert_eq!(choice.label(), label);
+        let now = view::wire::try_encode(&choice).unwrap();
+        assert_eq!(view::wire::decode::<Before>(&now).unwrap(), old);
+    }
+    for choice in Language::offered() {
+        let bytes = view::wire::try_encode(&choice).unwrap();
+        assert_eq!(view::wire::decode::<Language>(&bytes).unwrap(), choice);
+    }
+}
+
+#[test]
+fn every_pack_can_be_chosen_before_talk_on_phone_and_desktop() {
+    for touch in [false, true] {
+        for (tag, name) in sentences::this_language.in_each() {
+            let mut cx = rigged();
+            cx.simulate_touch(touch);
+            cx.run_until_parked();
+            open_languages(&mut cx);
+            cx.simulate_input("voice-language-search", name);
+            cx.run_until_parked();
+            assert!(cx.find(&format!("voice-language-{tag}")).is_some());
+            cx.simulate_click(&format!("voice-language-{tag}"));
+            cx.run_until_parked();
+            assert!(cx.find("voice-language-search").is_none());
+            assert!(cx.has_text(name));
+            live(&mut cx);
+            let (_, model) = sentences::model_language
+                .in_each()
+                .find(|(id, _)| *id == tag)
+                .unwrap();
+            let prompt = format!("From now on, speak {model}.");
+            let messages = sent(&cx);
+            assert_eq!(
+                messages.iter().filter(|m| m["content"] == prompt).count(),
+                1
+            );
+            open_languages(&mut cx);
+            cx.simulate_field_key("voice-language-search", "escape");
+            cx.run_until_parked();
+            assert!(cx.find("voice-language-search").is_none());
+            assert!(cx.has_text(name));
+            assert_eq!(sent(&cx), messages);
+        }
+    }
+}
+
 #[test]
 fn a_reply_language_picked_during_the_call_is_told_to_the_model_as_silent_context() {
     let mut cx = rigged();
     live(&mut cx);
-    cx.simulate_click("voice-language-Korean");
+    open_languages(&mut cx);
+    cx.simulate_click("voice-language-ko");
     cx.run_until_parked();
     let told = sent(&cx);
     let told = told.last().unwrap();
     assert_eq!(told["type"], "session.thinking.append");
     assert_eq!(told["content"], "From now on, speak Korean.");
     assert!(told["delegation_id"].is_null());
+    let count = sent(&cx).len();
+    open_languages(&mut cx);
+    cx.simulate_click("voice-language-ko");
+    cx.run_until_parked();
+    assert!(cx.find("voice-language-search").is_none());
+    assert_eq!(sent(&cx).len(), count);
+    open_languages(&mut cx);
+    cx.simulate_submit("voice-language-search");
+    cx.run_until_parked();
+    assert_eq!(
+        sent(&cx).last().unwrap()["content"],
+        "From now on, answer in the language the person speaks."
+    );
 }
 
 #[test]

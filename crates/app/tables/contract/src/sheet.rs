@@ -12,6 +12,32 @@ use crate::made::Rules;
 use crate::model::{Cell, Choice, Column, Kind, Shown};
 use crate::number::Number;
 
+/// The suggestion for a new money column. In `currencies.tsv` a region is in capitals, a language
+/// in small letters. Only a locale with no region goes by the language alone.
+pub fn money_of(locales: &[String]) -> &'static str {
+    let first = locales.first().map(String::as_str).unwrap_or_default();
+    let mut parts = first.split(['-', '_']);
+    let language = parts.next().unwrap_or_default();
+    let region = parts.take_while(|part| part.len() > 1).find(|part| {
+        (part.len() == 2) | ((part.len() == 3) & part.bytes().all(|byte| byte.is_ascii_digit()))
+    });
+    let key = match region {
+        Some(country) => country.to_ascii_uppercase(),
+        None => language.to_ascii_lowercase(),
+    };
+    let currency = |line: &'static str| {
+        let (code, places) = line.split_once('\t')?;
+        places
+            .split_ascii_whitespace()
+            .any(|place| place == key)
+            .then_some(code)
+    };
+    include_str!("currencies.tsv")
+        .lines()
+        .find_map(currency)
+        .unwrap_or("USD")
+}
+
 /// The sign a currency is written with, and how many digits it has after the point.
 pub fn currency(code: &str) -> (&str, u8) {
     match code {
@@ -676,6 +702,25 @@ mod tests {
         assert_eq!(number("#1"), Some(1));
         assert_eq!(number("#2"), Some(2));
         assert_eq!(number("Phone"), None);
+    }
+
+    #[test]
+    fn money_goes_by_the_first_locales_region_before_its_language() {
+        for (first, currency) in [
+            ("ko", "KRW"),
+            ("ja", "JPY"),
+            ("ko-NZ", "NZD"),
+            ("ko-US", "USD"),
+            ("en_KR", "KRW"),
+            ("fr-CA", "CAD"),
+            ("de", "EUR"),
+            ("ca", "USD"),
+            ("zh-Hant-TW-u-nu-latn", "TWD"),
+            ("en", "USD"),
+        ] {
+            assert_eq!(money_of(&[first.into(), "en-GB".into()]), currency);
+        }
+        assert_eq!(money_of(&[]), "USD");
     }
 
     #[test]

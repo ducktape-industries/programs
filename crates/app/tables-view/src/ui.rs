@@ -85,8 +85,9 @@ pub(crate) fn render(
     let nowhere = view
         .visits
         .led_nowhere(|view| &mut view.visits, ladder, &theme, cx);
-    let dropped = cx.listener(|view: &mut Tables, files: &Vec<Picked>, _, cx| {
-        view.takes_files(files.clone(), cx);
+    let dropped = cx.listener(|view: &mut Tables, files: &Vec<Picked>, window, cx| {
+        let own = tables_contract::sheet::money_of(&window.locale());
+        view.takes_files(files.clone(), own, cx);
     });
     let body = div()
         .size_full()
