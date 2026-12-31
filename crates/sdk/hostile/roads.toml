@@ -169,9 +169,8 @@ why = "What the page shows, where its links lead and where it sits, in the frame
 [[road]]
 of = "page"
 names = ["host.float"]
-open_until = "a yes counts only while nothing of a page's lies over the question"
-why = """It opens a window as large as the page says, above the others. That window can lie over the words of a question \
-the app asks and leave the button for yes in sight, and a yes given so counts like any other."""
+why = """It opens a window as large as the page says, above the others. While a question the app waits on is in front, \
+the app's other windows give way to it, and a question that one of them may lie over takes no yes."""
 
 [[road]]
 of = "page"
@@ -485,3 +484,11 @@ of = "around"
 names = ["a direct room's address on a task"]
 open_until = "a task tells of a private place only those who are in it"
 why = "The task tells everyone who wrote in the room, and when."
+
+[[road]]
+of = "around"
+names = ["a press on its way to where the app's question comes up"]
+open_until = "the app's yes never comes up over what a page drew"
+why = """A page chooses when the app asks the person about it, so it can draw something to press where the yes will be and \
+have the question come up under the press. A pointer or a finger that was there already is no yes. One that comes from \
+beside it is, since only a clock could tell it from a press that was meant."""

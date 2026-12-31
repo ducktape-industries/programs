@@ -15,7 +15,8 @@ keeps in what it runs on a computer. What a program states about itself changes 
   role gives it: what the app hands the sidebar's page is open like the rest.
 
 Where a road is `asked`, or closed because the person said yes to the app, that holds as far as they see what they say
-yes to. A page's floating window can lie over the question, so `host.float` is open.
+yes to. The app lets no window of a page's lie over the question (`host.float`), but a page chooses when it comes up, and
+a press on its way to the page can answer it: that road is open, under `around`.
 
 `src/tests.rs` holds the list to the code, so whatever is added there is either on the list or fails:
 

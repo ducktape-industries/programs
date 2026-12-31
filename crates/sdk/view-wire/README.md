@@ -281,7 +281,7 @@ Only the app knows its windows, who is signed in, and what the person came from.
 | `host.navigate` | Name a visit, replace a place, go Back or finish the visit (`Done`). |
 | `host.return` | The places Back or Forward returns the view to. |
 | `host.before` | Whether there is a visit to go back to. |
-| `host.float` | The view's pane in a window of its own, over others. |
+| `host.float` | The view's pane in a window of its own, over others, but never over a question the app waits on. |
 | `host.unfloat` | The pane back where it was. |
 | `host.placement` | Where the pane is now. |
 | `host.over_all` | Whether this is the view that stays over every screen, and each time the person calls for it. |
