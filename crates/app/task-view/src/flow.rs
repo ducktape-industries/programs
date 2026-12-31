@@ -61,7 +61,6 @@ impl Tasks {
         let Some(task) = self.opened else {
             return;
         };
-        self.leave_details_in_place(cx);
         let told = is_left_out_of_the_flow(cx.host().clone(), task, seq);
         let read = cx.land(told, move |view, told, cx| {
             let is_left_out = told.unwrap_or_else(|refusal| {

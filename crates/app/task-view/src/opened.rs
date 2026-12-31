@@ -1,4 +1,4 @@
-//! The task opened beside the list: each read of it, and what a person unfolded in it. Another task
+//! The task opened: each read of it, and what a person unfolded in it. Another task
 //! opened, or another reader seated, replaces it whole, so an answer about the task left has nowhere
 //! to land in this one.
 use std::collections::BTreeSet;
@@ -21,7 +21,7 @@ use crate::record::Record;
 use crate::sessions::Sessions;
 use crate::typed::Field;
 use crate::words::whole;
-use crate::{Head, PAGE, Said, Tasks};
+use crate::{Head, Opening, PAGE, Said, Tasks};
 
 #[derive(Default)]
 pub(crate) struct OpenTask {
@@ -115,11 +115,15 @@ impl Tasks {
         }
     }
 
-    pub(crate) fn open(&mut self, task: Option<u32>, cx: &mut Context<Self>) {
+    pub(super) fn open(&mut self, task: Option<u32>, opening: Opening, cx: &mut Context<Self>) {
         self.list().update(cx, List::leave_pictures);
-        if self.opened != task {
+        let changed = self.opened != task;
+        self.opened = task;
+        self.opening = opening;
+        if changed || opening == Opening::Linked {
             self.leave_details_in_place(cx);
-            self.opened = task;
+        }
+        if changed {
             self.picking = None;
             self.let_untried_words_go();
             self.show(cx);

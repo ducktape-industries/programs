@@ -8,6 +8,8 @@ use view::design;
 use view::faces::Faces;
 use working_view::Kinds;
 
+use crate::Opening;
+
 const A_DAY: u64 = 86_400_000;
 
 pub(crate) fn who(faces: &Faces, account: Option<u64>) -> String {
@@ -77,19 +79,35 @@ pub(crate) fn change_named(link: &str, kinds: &Kinds) -> Option<String> {
 pub(crate) struct Visit {
     pub(crate) task: u32,
     pub(crate) number: u64,
+    pub(crate) opening: Opening,
 }
 
 impl Visit {
-    pub(crate) fn place(self) -> Vec<u8> {
-        format!("{} {}", self.task, self.number).into_bytes()
+    const LINKED: &str = " linked";
+
+    pub(crate) fn stands(self) -> view::Stands {
+        let page = format!("{} {}", self.task, self.number);
+        let stands = view::Stands::page(1, page.as_bytes());
+        match self.opening {
+            Opening::Browsing => stands,
+            Opening::Linked => stands.on(format!("{page}{}", Self::LINKED)),
+        }
     }
 
     pub(crate) fn at(place: &[u8]) -> Option<Self> {
         let place = std::str::from_utf8(place).ok()?;
+        let (place, opening) = match place.strip_suffix(Self::LINKED) {
+            Some(page) => (page, Opening::Linked),
+            None => (place, Opening::Browsing),
+        };
         let named_before_numbers = (place, "0");
         let (task, number) = place.split_once(' ').unwrap_or(named_before_numbers);
         let (task, number) = (task.parse().ok()?, number.parse().ok()?);
-        Some(Self { task, number })
+        Some(Self {
+            task,
+            number,
+            opening,
+        })
     }
 }
 

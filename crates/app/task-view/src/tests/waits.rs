@@ -457,7 +457,7 @@ fn a_waiting_task_that_names_nothing_says_so_and_opens_nothing() {
 fn the_block_that_ends_a_wait_takes_its_task_from_what_waits_on_the_reader() {
     let answered = Arc::new(AtomicBool::new(false));
     let mut cx = sees(hosting(answered.clone()), Some(EDDY), false);
-    open_task(&mut cx, ASKS_EDDY);
+    press(&mut cx, "asks-told");
     has(&cx, &["1 thing waits on you"]);
     assert!(cx.find("task-answer").is_some());
     answered.store(true, Ordering::SeqCst);

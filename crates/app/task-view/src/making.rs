@@ -196,8 +196,7 @@ impl Tasks {
                     asked.made(task.to_string());
                 }
                 if opens {
-                    self.go(Some(task), None, cx);
-                    self.open.called = Some(title);
+                    self.picked(task, title, cx);
                     let made = Made {
                         task,
                         brings_the_keys: self.draws_the_list(cx),

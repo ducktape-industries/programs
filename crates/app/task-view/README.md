@@ -2,6 +2,8 @@
 
 The Tasks screen: a list of the network's tasks and, beside it or in its place, the one that is open. What a task is, and who may change what of it, is the task program's (`crates/app/task/README.md`); this says how its view shows it. `route` names a task as task's own links do: `<n>`, or `<n>/<seq>` for a message of its conversation (`words::landing_of`). A route that names no task opens the list and is said over it, and what is typed of a new task stays.
 
+A link to a task or one of its messages opens the task alone, however wide the window. Back returns to where the reader came from. When that would take them past the list, the Tasks button opens the list as a visit of its own. Picking a row or making a task keeps the list beside it where both fit. This is how the visit stands (`Visit::stands`), not a second visit: a link to the task already selected takes the list away without moving the conversation. `Panes` gives the task and its Details all the space the list leaves.
+
 ## Its notifier
 
 The view carries a notifier for a sidebar from before it asked task itself. It answers that one's `notify.titles`: each item asked that names a task (`<n>`) is told as the task's pane titles its tab, its status mark then `T-<n> · <title>`, asked twenty tasks to a question that stands on the node (`Numbered`), so it is told again only once a block moved one of those titles. An item naming no task, or a task task does not hold, is not told. With no ask open it reads nothing.

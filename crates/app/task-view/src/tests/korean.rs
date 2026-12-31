@@ -48,7 +48,7 @@ fn in_a_window(task: &str) -> TestAppContext {
 
 #[test]
 fn the_list_and_the_opened_task_are_korean_and_english_again_with_their_reader() {
-    let mut cx = in_a_window("1111");
+    let mut cx = picked_in_a_window(false);
     details(&mut cx);
     let english = cx.texts();
     read_in(&mut cx, "ko-KR");

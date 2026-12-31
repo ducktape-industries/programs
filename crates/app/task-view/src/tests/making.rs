@@ -304,12 +304,18 @@ fn a_task_with_no_title_is_not_sent() {
 #[test]
 fn cancelling_a_new_task_uncovers_the_same_conversation() {
     let mut cx = seated(false);
-    route(&mut cx, "1111");
+    press(&mut cx, "task-1111");
     let seat = talk_seat(&cx, false);
     press(&mut cx, "tasks-new");
     assert!(drafts(&cx));
     assert_eq!(talk_seat(&cx, true), seat);
     press(&mut cx, "task-new-cancel");
+    assert_eq!(talk_seat(&cx, false), seat);
+    route(&mut cx, "1111");
+    asked_to_make(&mut cx, 6, "Task");
+    assert!(cx.find("tasks-list").is_some());
+    press(&mut cx, "task-new-cancel");
+    assert!(cx.find("tasks-list").is_none());
     assert_eq!(talk_seat(&cx, false), seat);
     cx.simulate_resize(390., 844.);
     asked_to_make(&mut cx, 7, "Task");
@@ -562,9 +568,7 @@ fn a_brief_is_written_over_the_one_it_was_opened_on_or_cleared_and_a_link_is_add
 
 #[test]
 fn a_reader_with_no_account_is_offered_nothing_to_change() {
-    let mut cx = routed(false, "1111");
-    cx.simulate_resize(1600., 900.);
-    cx.run_until_parked();
+    let mut cx = picked_in_a_window(false);
     details(&mut cx);
     let changes = [
         "tasks-new",

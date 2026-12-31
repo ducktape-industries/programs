@@ -583,6 +583,13 @@ fn opened_with(empty: bool, touch: bool) -> TestAppContext {
     cx
 }
 
+fn picked_in_a_window(touch: bool) -> TestAppContext {
+    let mut cx = opened_with(false, touch);
+    cx.simulate_resize(1600., 900.);
+    press(&mut cx, "task-1111");
+    cx
+}
+
 fn in_session(cx: &mut TestAppContext, touch: bool) {
     cx.host().stream::<HostSession>().send(Session {
         chain_id: "example#0a1b2c3d".into(),

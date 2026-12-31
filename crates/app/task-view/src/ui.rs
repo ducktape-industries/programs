@@ -1,5 +1,5 @@
 //! How tasks read on screen: the list, what waits on the reader over what is under way, waiting, not
-//! started and finished in the last day, and beside it (or in its place on a narrow body) the opened
+//! started and finished in the last day, and beside it (or in its place on a link or a narrow body) the opened
 //! task, which `detail` draws.
 use std::collections::HashMap;
 use std::rc::Rc;

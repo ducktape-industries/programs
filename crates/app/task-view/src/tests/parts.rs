@@ -46,9 +46,7 @@ fn written_just_before(touch: bool) -> TestAppContext {
 
 #[test]
 fn a_task_open_and_at_rest_sends_nothing_for_blocks_that_move_no_shown_word() {
-    let mut cx = routed(false, "1111");
-    cx.simulate_resize(1600., 900.);
-    cx.run_until_parked();
+    let mut cx = picked_in_a_window(false);
     has(&cx, &["1h", "Under way"]);
     let renders = cx.renders();
     for second in 1..=10 {
@@ -62,7 +60,7 @@ fn a_task_open_and_at_rest_sends_nothing_for_blocks_that_move_no_shown_word() {
 fn a_pane_the_host_does_not_draw_sends_nothing_and_shows_the_present_as_it_comes_back() {
     let mut cx = written_just_before(false);
     cx.simulate_resize(1600., 900.);
-    route(&mut cx, "1111");
+    press(&mut cx, "task-1111");
     has(&cx, &["2m"]);
     cx.simulate_drawn(false);
     let renders = cx.renders();
@@ -142,7 +140,7 @@ fn a_task_kept_from_the_reader_leaves_the_screen_and_its_window_and_a_node_away_
     cx.open::<Tasks>();
     in_session(&mut cx, false);
     cx.simulate_resize(1600., 900.);
-    route(&mut cx, "1111");
+    press(&mut cx, "task-1111");
     let title = |cx: &TestAppContext| cx.host().requests::<HostTitle>().pop();
     let named = title(&cx);
     refused.set(Some("unavailable"));
@@ -162,8 +160,7 @@ fn a_task_kept_from_the_reader_leaves_the_screen_and_its_window_and_a_node_away_
 
 #[test]
 fn a_reader_first_named_keeps_what_was_read_and_typed_before_they_were() {
-    let mut cx = routed(false, "1111");
-    cx.simulate_resize(1600., 900.);
+    let mut cx = picked_in_a_window(false);
     press(&mut cx, "tasks-find");
     cx.simulate_input("tasks-find-field", "cards");
     let heads = |cx: &TestAppContext| reads_of(cx, |query| matches!(query, Query::Task { .. }));
@@ -190,7 +187,7 @@ fn another_reader_is_shown_nothing_read_for_the_one_before() {
     cx.open::<Tasks>();
     in_session(&mut cx, false);
     cx.simulate_resize(1600., 900.);
-    route(&mut cx, "1111");
+    press(&mut cx, "task-1111");
     seat_as(&mut cx, 15);
     details(&mut cx);
     press(&mut cx, "task-rename-open");

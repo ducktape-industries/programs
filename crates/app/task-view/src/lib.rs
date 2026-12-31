@@ -81,11 +81,19 @@ view::export_notifier!(TaskTitles);
 pub const PAGE: u64 = 20;
 const ATTACHED: Words = Words::as_is("held since the view attached");
 
-/// The list and the task opened beside it, and what a person chose of how they stand.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+enum Opening {
+    #[default]
+    Browsing,
+    Linked,
+}
+
+/// The list, the task opened and what a person chose of how they stand.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Tasks {
     pub(crate) opened: Option<u32>,
+    opening: Opening,
     list: Option<Entity<List>>,
     pub(crate) list_w: f32,
     pub(crate) details: bool,
@@ -330,8 +338,7 @@ impl View for Tasks {
         let list = self.list.get_or_insert_with(|| cx.new(|_| List::default()));
         list.update(cx, |list, cx| list.start(hands.clone(), cx));
         cx.subscribe(&*list, |view: &mut Tasks, _, picked: &Picked, cx| {
-            view.go(Some(picked.task), None, cx);
-            view.open.called = Some(picked.title.clone());
+            view.picked(picked.task, picked.title.clone(), cx);
         })
         .detach();
         cx.subscribe(&*list, |view: &mut Tasks, _, _: &Began, cx| {
@@ -404,20 +411,26 @@ impl Tasks {
     }
 
     fn routed(&mut self, landing: Option<(u32, Option<u64>)>, cx: &mut Context<Self>) {
-        let seq = landing.and_then(|(_, seq)| seq);
-        self.go(landing.map(|(task, _)| task), seq, cx);
+        let Some((task, seq)) = landing else {
+            self.open(None, Opening::Browsing, cx);
+            return;
+        };
+        self.go(task, Opening::Linked, seq, cx);
         if let Some(seq) = seq {
             self.land_on(seq, cx);
         }
     }
 
-    fn go(&mut self, task: Option<u32>, seq: Option<u64>, cx: &mut Context<Self>) {
-        if task.is_some() {
-            let landing = seq.map(|seq| seq.to_string());
-            (self.visit).opens(self.opened == task, landing.as_deref());
-            self.leave_the_new_one(cx);
-        }
-        self.open(task, cx);
+    fn picked(&mut self, task: u32, title: String, cx: &mut Context<Self>) {
+        self.go(task, Opening::Browsing, None, cx);
+        self.open.called = Some(title);
+    }
+
+    fn go(&mut self, task: u32, opening: Opening, seq: Option<u64>, cx: &mut Context<Self>) {
+        let landing = seq.map(|seq| seq.to_string());
+        (self.visit).opens(self.opened == Some(task), landing.as_deref());
+        self.leave_the_new_one(cx);
+        self.open(Some(task), opening, cx);
     }
 
     fn return_to(&mut self, visit: Option<words::Visit>, cx: &mut Context<Self>) {
@@ -425,14 +438,15 @@ impl Tasks {
             self.visit.returned(visit.number);
         }
         self.leave_the_new_one(cx);
-        self.open(visit.map(|visit| visit.task), cx);
+        let opening = visit.map(|visit| visit.opening).unwrap_or_default();
+        self.open(visit.map(|visit| visit.task), opening, cx);
         self.open.landing = None;
         self.open.named = None;
     }
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
         self.visits.replaces();
-        self.open(None, cx);
+        self.open(None, Opening::Browsing, cx);
     }
 
     pub(crate) fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -529,10 +543,15 @@ impl Tasks {
     }
 
     fn where_it_stands(&self) -> view::Stands {
-        let number = self.visit.shown();
-        let visit = self.opened.map(|task| words::Visit { task, number });
-        let depth = usize::from(visit.is_some());
-        view::Stands::page(depth, visit.map(words::Visit::place).unwrap_or_default())
+        let Some(task) = self.opened else {
+            return view::Stands::root();
+        };
+        words::Visit {
+            task,
+            number: self.visit.shown(),
+            opening: self.opening,
+        }
+        .stands()
     }
 
     fn see_who_works(&mut self, cx: &mut Context<Self>) {

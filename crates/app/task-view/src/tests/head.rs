@@ -47,8 +47,7 @@ fn an_opened_task_says_its_title_once_whatever_stands_beside_it() {
         }
     }
     for touch in [false, true] {
-        let mut cx = routed(touch, "1111");
-        cx.simulate_resize(1600., 900.);
+        let mut cx = picked_in_a_window(touch);
         seat_as(&mut cx, 15);
         let its_row_and_its_head = 2;
         assert_eq!(times_said(&cx, TITLE), its_row_and_its_head);
@@ -296,7 +295,9 @@ fn unfolding_a_page_of_text_scrolls_that_text_and_leaves_the_field_in_the_window
 
 #[test]
 fn the_touch_title_and_details_follow_the_list_in_and_out_of_the_window() {
-    let mut cx = alone(PHONE, true);
+    let mut cx = opened_with(false, true);
+    cx.simulate_resize(PHONE.0, PHONE.1);
+    press(&mut cx, "task-1111");
     for header in ["task-head", "task-summary-body"] {
         cx.simulate_resize(1600., 900.);
         cx.run_until_parked();

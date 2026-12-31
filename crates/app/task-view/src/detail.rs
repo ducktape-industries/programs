@@ -198,7 +198,8 @@ fn refusal(view: &Tasks, task: &Head, look: &OpenedLook, cx: &App) -> Option<Sta
 }
 
 fn phone_row(view: &Tasks, look: &OpenedLook, cx: &App) -> bool {
-    look.ladder.touch && !view.draws_the_list(cx)
+    let panes = Panes::of(view);
+    look.ladder.touch && cx.measure(move |size| panes.single_column(size.width))
 }
 
 fn head(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {
@@ -361,14 +362,18 @@ pub(crate) fn details_in_place(
     .into_any_element()
 }
 
-fn on_a_phone(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> AnyElement {
+fn navigation(
+    view: &Tasks,
+    look: &OpenedLook,
+    cx: &Context<Tasks>,
+) -> (AnyElement, Option<AnyElement>) {
     let OpenedLook { ladder, theme, .. } = look;
     let back = cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
         view.step_back(window, cx);
     });
-    let row = TitleRow {
-        back: true,
-        rises: false,
+    let back = match !ladder.touch && view.visits.pops(1) {
+        true => design::back_button("task-page", say!(tasks), back, ladder, theme),
+        false => design::back_arrow("task-page", back, ladder, theme),
     };
     let list = view.visits.landed_on(1).then(|| {
         let show = cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
@@ -376,8 +381,18 @@ fn on_a_phone(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> AnyEl
         });
         design::list_button("task-page", say!(tasks), show, ladder, theme)
     });
+    (back, list)
+}
+
+fn on_a_phone(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> AnyElement {
+    let OpenedLook { ladder, theme, .. } = look;
+    let (back, list) = navigation(view, look, cx);
+    let row = TitleRow {
+        back: true,
+        rises: false,
+    };
     let row = design::title_row("task-page-title", row, ladder, theme)
-        .child(design::back_arrow("task-page", back, ladder, theme))
+        .child(back)
         .child(div().flex_1())
         .children(list)
         .children(view.call_button(look, cx))
@@ -401,18 +416,17 @@ fn in_a_window(
     look: &OpenedLook,
     cx: &mut Context<Tasks>,
 ) -> AnyElement {
-    let OpenedLook { ladder, theme, .. } = look;
+    let theme = &look.theme;
     let back = (!beside).then(|| {
-        let back = cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
-            view.step_back(window, cx);
-        });
-        let back = design::back_button("task-page", say!(tasks), back, ladder, theme);
+        let (back, list) = navigation(view, look, cx);
         div()
             .flex_none()
             .flex()
+            .gap(space::SM)
             .px(space::SM)
             .pt(space::SM)
             .child(back)
+            .children(list)
     });
     let column = div()
         .h_full()

@@ -3,7 +3,7 @@
 use view::design::{self, Held, SidePane};
 use view::prelude::*;
 
-use crate::Tasks;
+use crate::{Opening, Tasks};
 
 const SIDE: f32 = design::width::SIDE as f32;
 const TASK: f32 = design::width::DETAIL as f32;
@@ -14,23 +14,25 @@ const LIST_SHARE: f32 = 0.35;
 pub(crate) struct Panes {
     pub(crate) list: SidePane,
     pub(crate) details: SidePane,
-    /// Whether a task, opened or being made, stands beside the list or in its place.
-    opened: bool,
+    opened: Option<Opening>,
 }
 
 impl Default for Panes {
     fn default() -> Self {
-        Self::wanting(0., 0., false)
+        Self::wanting(0., 0., None)
     }
 }
 
 impl Panes {
     pub(crate) fn of(view: &Tasks) -> Self {
-        let opened = view.opened.is_some() || view.drafted().is_some();
+        let opened = match view.drafted() {
+            Some(_) => Some(Opening::Browsing),
+            None => view.opened.map(|_| view.opening),
+        };
         Self::wanting(view.list_w, view.details_w, opened)
     }
 
-    fn wanting(list_w: f32, details_w: f32, opened: bool) -> Self {
+    fn wanting(list_w: f32, details_w: f32, opened: Option<Opening>) -> Self {
         let list = SidePane::before(SIDE, TASK);
         let details = SidePane::after(SIDE, TASK - LINE);
         Self {
@@ -47,16 +49,20 @@ impl Panes {
     }
 
     pub(crate) fn has_a_task(self) -> bool {
-        self.opened
+        self.opened.is_some()
     }
 
     pub(crate) fn beside(self, width: Pixels) -> bool {
-        self.list.docks(width)
+        self.opened != Some(Opening::Linked) && self.list.docks(width)
+    }
+
+    pub(crate) fn single_column(self, width: Pixels) -> bool {
+        !self.beside(width) && !self.details_fit(width)
     }
 
     /// How wide the list is drawn; nothing where the opened task stands in its place.
     pub(crate) fn list_across(self, width: Pixels) -> Option<f32> {
-        match (self.beside(width), self.opened) {
+        match (self.beside(width), self.has_a_task()) {
             (_, false) => Some(width.into()),
             (true, true) => Some(self.list.width(width)),
             (false, true) => None,

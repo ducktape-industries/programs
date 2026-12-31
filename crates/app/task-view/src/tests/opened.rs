@@ -573,9 +573,8 @@ fn the_list_beside_a_task_takes_the_width_it_is_dragged_to_within_its_bounds() {
     let mut cx = hosted(false);
     let tasks = cx.open::<Tasks>();
     in_session(&mut cx, false);
-    cx.host().stream::<HostRoute>().send("1111".into());
     cx.simulate_resize(1600., 900.);
-    cx.run_until_parked();
+    press(&mut cx, "task-1111");
     assert_eq!(held(&cx, "tasks-list-resize"), (560., side, 1600. - detail));
     cx.simulate_drag("tasks-list-resize", 40., 0.);
     tasks.read(|tasks| assert_eq!(tasks.list_w, 600.));
@@ -597,7 +596,7 @@ fn the_details_take_the_width_they_are_dragged_to_within_their_bounds() {
     let detail = view::design::width::DETAIL as f32;
     let mut cx = in_a_window("1111");
     details(&mut cx);
-    let most = 1600. - 560. - detail;
+    let most = 1600. - detail + 1.;
     assert_eq!(held(&cx, "task-details-resize"), (side, side, most));
     cx.simulate_drag("task-details-resize", -40., 0.);
     assert_eq!(held(&cx, "task-details-resize"), (side + 40., side, most));
@@ -612,7 +611,7 @@ fn the_details_take_the_width_they_are_dragged_to_within_their_bounds() {
 #[test]
 fn the_panes_keep_their_places_over_a_run_of_widths_with_nothing_drawn_again() {
     let detail = view::design::width::DETAIL as f32;
-    let mut cx = in_a_window("1111");
+    let mut cx = picked_in_a_window(false);
     details(&mut cx);
     let seat = talk_seat(&cx, false);
     let renders = cx.renders();
@@ -666,7 +665,85 @@ fn a_snapshot_from_before_the_conversation_moved_restores_the_task_it_had_open()
     let tasks = cx.restore::<Tasks>(&snapshot).unwrap();
     in_session(&mut cx, false);
     tasks.read(|tasks| assert_eq!(tasks.opened, Some(1111)));
+    cx.simulate_resize(1600., 900.);
     assert!(shows_task(&cx), "the task it had open is drawn");
+    assert!(cx.find("tasks-list").is_some());
+}
+
+#[test]
+fn a_link_stands_alone_on_a_wide_screen_and_the_list_leads_back_to_browsing() {
+    for touch in [false, true] {
+        let mut cx = routed(touch, "1111");
+        cx.simulate_resize(1000., 900.);
+        assert!(cx.find("tasks-list").is_none());
+        assert!(cx.find("tasks-list-resize").is_none());
+        details(&mut cx);
+        assert!(
+            cx.find("task-details-resize").is_some(),
+            "all the width is the task's"
+        );
+        assert!(embeds_the_talk(&cx));
+        press(&mut cx, "task-details-shut");
+        press(&mut cx, "task-page-list");
+        assert_eq!(unseen::holds_the_keys(&cx), Some("tasks-list"));
+        assert!(!shows_task(&cx));
+        press(&mut cx, "task-1111");
+        assert!(cx.find("tasks-list-resize").is_some());
+        assert!(cx.find("task-page-list").is_none());
+        let seat = talk_seat(&cx, false);
+        let heads = |cx: &TestAppContext| reads_of(cx, |q| matches!(q, Query::Task { .. }));
+        let read = heads(&cx);
+        route(&mut cx, "1111");
+        assert!(cx.find("tasks-list").is_none());
+        assert_eq!(talk_seat(&cx, false), seat);
+        assert_eq!(heads(&cx), read);
+    }
+}
+
+#[test]
+fn a_link_to_a_message_and_the_row_before_it_each_return_as_they_stood() {
+    let mut cx = picked_in_a_window(false);
+    route(&mut cx, "task:1111/620");
+    assert!(talk_link(&cx).ends_with("/620"));
+    assert!(cx.find("tasks-list").is_none());
+    press(&mut cx, "task-page-back");
+    assert_eq!(last_step(&cx), Some(view::methods::Navigation::Back));
+    let returns = cx.host().stream::<view::methods::HostReturn>();
+    returns.send(b"1111 1".to_vec());
+    cx.run_until_parked();
+    assert!(cx.find("tasks-list-resize").is_some());
+    assert_eq!(talk_given(&cx).visit, 1);
+    returns.send(b"1111 2".to_vec());
+    cx.run_until_parked();
+    assert!(cx.find("tasks-list").is_none());
+    assert_eq!(talk_given(&cx).visit, 2);
+    assert!(!talk_link(&cx).ends_with("/620"));
+}
+
+#[test]
+fn a_link_stays_alone_as_history_arrives_and_after_a_restore() {
+    let mut cx = hosted(false);
+    let before = cx.host().stream::<view::methods::HostBefore>();
+    cx.open::<Tasks>();
+    in_session(&mut cx, false);
+    cx.simulate_resize(1600., 900.);
+    route(&mut cx, "1111");
+    assert!(cx.find("tasks-list").is_none());
+    for earlier in [false, true] {
+        before.send(earlier);
+        cx.run_until_parked();
+        assert!(cx.find("tasks-list").is_none());
+        assert_eq!(cx.find("task-page-list").is_some(), earlier);
+    }
+    let snapshot = cx.snapshot().unwrap();
+    let mut cx = hosted(false);
+    cx.restore::<Tasks>(&snapshot).unwrap();
+    in_session(&mut cx, false);
+    cx.simulate_resize(1600., 900.);
+    assert!(shows_task(&cx));
+    assert!(cx.find("tasks-list").is_none());
+    press(&mut cx, "task-page-back");
+    assert!(cx.find("tasks-list").is_some());
 }
 
 #[test]
