@@ -13,7 +13,7 @@ use crate::{Chat, words};
 
 pub(crate) struct Route {
     open_dm: Option<chat_contract::Op>,
-    pressed: bool,
+    /// None where the place was read as one that takes posts unsealed.
     sealed: Option<chat_sealed::Route<InApp>>,
     unsupported: bool,
     pub(crate) entering: Option<Device>,
@@ -62,25 +62,24 @@ impl Chat {
         }
     }
 
-    pub(crate) fn route(&mut self, channel: &str, pressed: bool) -> Route {
+    /// The way a post to `channel` goes; none while chat hasn't read whether the place is sealed.
+    pub(crate) fn route(&self, channel: &str, pressed: bool) -> Option<Route> {
+        let through = match (self.sealer(channel), self.direct(channel)) {
+            (Some((seal, me)), _) => Some((me, Through::Seal(seal))),
+            (None, Some((me, sealed_only))) => Some((me, Through::Direct { sealed_only })),
+            (None, None) if self.read_open(channel) => None,
+            (None, None) => return None,
+        };
         let open_dm = match pressed {
             true => self.dm_to_open(channel),
             false => None,
-        };
-        let through = match self.sealer(channel) {
-            Some((seal, me)) => Some((me, Through::Seal(seal))),
-            None => {
-                let direct = self.direct(channel);
-                direct.map(|(me, sealed_only)| (me, Through::Direct { sealed_only }))
-            }
         };
         let entering = match pressed && through.is_some() {
             true => self.device(),
             false => None,
         };
-        Route {
+        Some(Route {
             open_dm,
-            pressed,
             sealed: through.map(|(me, through)| chat_sealed::Route {
                 slot: self.seals.slot.clone(),
                 channel: channel.to_owned(),
@@ -90,11 +89,17 @@ impl Chat {
             }),
             unsupported: self.seals.device == Entering::Unsupported,
             entering,
-        }
+        })
     }
 }
 
-pub(crate) async fn deliver(host: &Host, route: &Route, post: Post) -> Delivered {
+/// Sends `post`, which goes sealed or not at all where it is `only_sealed`.
+pub(crate) async fn deliver(
+    host: &Host,
+    route: &Route,
+    post: Post,
+    only_sealed: bool,
+) -> Delivered {
     let mut kept = None;
     let enter = async || {
         if route.unsupported {
@@ -107,7 +112,10 @@ pub(crate) async fn deliver(host: &Host, route: &Route, post: Post) -> Delivered
         kept = Some((device.me(), pass.clone()));
         pass.map(|_| ())
     };
-    let sent = send(&host.unfelt(), route, post, enter).await;
+    let sent = match send(&host.unfelt(), route, post, enter).await {
+        Sent::InTheClear if only_sealed => Sent::Refused(words::NEVER_SEALED.to_owned()),
+        sent => sent,
+    };
     Delivered { sent, kept }
 }
 
@@ -145,21 +153,20 @@ async fn send(
         return Sent::Refused(said);
     }
     let Some(sealed) = &route.sealed else {
-        return plain(route, &post);
+        return plain(&post);
     };
     match chat_sealed::send(host, sealed, post, enter).await {
         chat_sealed::Sent::Landed => Sent::Landed,
         chat_sealed::Sent::Held(awaits) => Sent::Held(awaits),
         chat_sealed::Sent::Unsent(unsent) => Sent::Refused(why(unsent)),
         chat_sealed::Sent::Unknown(error) => Sent::Refused(why(Unsent::Refused(error))),
-        chat_sealed::Sent::Unsealed(post) => plain(route, &post),
+        chat_sealed::Sent::Unsealed(post) => plain(&post),
     }
 }
 
-fn plain(route: &Route, post: &Post) -> Sent {
-    let was_to_be_sealed = !route.pressed || !post.files.is_empty();
-    match was_to_be_sealed {
-        true => Sent::Refused(words::NEVER_SEALED.to_owned()),
-        false => Sent::InTheClear,
+fn plain(post: &Post) -> Sent {
+    match post.files.is_empty() {
+        true => Sent::InTheClear,
+        false => Sent::Refused(words::NEVER_SEALED.to_owned()),
     }
 }

@@ -197,6 +197,12 @@ impl Chat {
         self.seals.rooms.contains_key(channel)
     }
 
+    /// Whether the room was read as one that takes posts unsealed; one not read yet says nothing of that.
+    pub(crate) fn read_open(&self, channel: &str) -> bool {
+        let direct = self.seals.direct.get(channel);
+        self.seals.unsealed.contains(channel) || direct.is_some_and(|direct| !direct.sealed_only)
+    }
+
     pub(crate) fn direct(&self, channel: &str) -> Option<(u64, Option<bool>)> {
         let me = self.my_account()?;
         let read = self.seals.direct.get(channel);
@@ -205,8 +211,7 @@ impl Chat {
     }
 
     fn read_waiting_seals(&mut self, cx: &mut Context<Self>) {
-        let rooms: Vec<String> = self.frames.posts.keys().cloned().collect();
-        for id in rooms {
+        for id in self.frames.holding() {
             self.follow_seal(id, cx);
         }
     }
@@ -343,7 +348,7 @@ impl Chat {
     }
 
     fn seal_followed(&self, id: &str) -> bool {
-        self.room.as_ref().is_some_and(|room| room.id == id) || self.frames.posts.contains_key(id)
+        self.room.as_ref().is_some_and(|room| room.id == id) || self.frames.holds(id)
     }
 
     pub(crate) fn let_go_of_seals(&mut self) {
@@ -410,7 +415,8 @@ impl Chat {
                 self.seals.beside.remove(&id);
                 self.seal_landed(&id, false, cx);
                 let Some(direct) = direct else {
-                    self.seals.unsealed.insert(id);
+                    self.seals.unsealed.insert(id.clone());
+                    self.send_waiting(&id, cx);
                     return cx.notify();
                 };
                 let may_go = sealable || direct.afar.is_some() || !direct.sealed_only;
@@ -433,6 +439,7 @@ impl Chat {
             Err(refusal) => {
                 cx.log_refused("sealing", &refusal);
                 self.seal_unread(&id, cx);
+                self.refuse_unread(&id, refusal, cx);
             }
         }
         cx.notify();

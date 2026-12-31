@@ -1,7 +1,7 @@
 //! The room drawn in an embed by whoever keeps the conversations: what chat hands it (`conversation::frame::Given`)
 //! and its answers to the frame's asks, each read from the room fact chat owns.
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use abi::open::Later;
 use chat_sealed::{Awaits, Shown};
@@ -25,24 +25,49 @@ pub(crate) const STOP: &str = "post.stop";
 #[derive(Default)]
 pub(crate) struct Frames {
     pub(crate) opens: BTreeMap<String, Vec<(u64, Vec<u64>)>>,
-    pub(crate) posts: BTreeMap<String, Vec<Waits>>,
-    pub(crate) going: BTreeMap<String, Vec<u64>>,
+    pub(crate) posts: BTreeMap<String, Line>,
     pub(crate) room_stood: Option<String>,
     pub(crate) thread_stood: Option<(String, u64)>,
 }
 
-/// A post kept here until its conversation can be sealed, the asks its going out answers, and the
-/// line under it that says why.
+/// The posts of one place that are not over. They go one after another, in the order they were written in, so
+/// they stand in it: the first is on its way, or all of them wait until the place is read or can be sealed.
+#[derive(Default)]
+pub(crate) struct Line {
+    pub(crate) posts: VecDeque<Waits>,
+    pub(crate) is_going: bool,
+}
+
+impl Line {
+    /// Those not on their way, which their writer can still take back.
+    fn resting(&self) -> impl Iterator<Item = &Waits> {
+        self.posts.iter().skip(usize::from(self.is_going))
+    }
+}
+
+/// A post handed to chat, and the asks its going out answers.
 pub(crate) struct Waits {
     pub(crate) asks: Vec<u64>,
     pub(crate) post: PostAsk,
-    pub(crate) awaits: Awaits,
+    /// What it waits for, once it could not be sealed: the line under it says so, and it goes sealed or not at all.
+    pub(crate) awaits: Option<Awaits>,
+    /// Its writer pressed send and nothing was tried by that press yet.
+    pub(crate) is_pressed: bool,
+}
+
+/// One going out of the first post of a line.
+pub(crate) struct Attempt {
+    pub(crate) message_id: String,
+    pub(crate) is_pressed: bool,
+    pub(crate) may_wait: bool,
+    /// How often the place's seal had been read as it began.
+    pub(crate) read_at: u64,
 }
 
 impl Waits {
-    fn line(&self) -> Accessory {
-        let why = words::awaits(&self.awaits);
-        Accessory {
+    fn line(&self) -> Option<Accessory> {
+        let why = words::awaits(self.awaits.as_ref()?);
+        Some(Accessory {
             message: self.post.message_id.clone(),
             slot: Slot::Under,
             pieces: vec![
@@ -51,7 +76,7 @@ impl Waits {
             ],
             hint: words::press_not_to_send(&why),
             action: Some(STOP.to_owned()),
-        }
+        })
     }
 }
 
@@ -63,14 +88,31 @@ impl Frames {
 
     pub(crate) fn forget_posts(&mut self) {
         self.posts.clear();
-        self.going.clear();
     }
 
     pub(crate) fn asks_for(&mut self, post: &PostAsk) -> Option<&mut Vec<u64>> {
-        let mut waiting = (self.posts.get_mut(&place_of(&post.at)).into_iter()).flatten();
-        let waiting = waiting.find(|waits| waits.post.message_id == post.message_id);
-        let going = self.going.get_mut(&post.message_id);
-        going.or(waiting.map(|waits| &mut waits.asks))
+        let line = self.posts.get_mut(&place_of(&post.at))?;
+        let mut posts = line.posts.iter_mut();
+        let waits = posts.find(|waits| waits.post.message_id == post.message_id)?;
+        Some(&mut waits.asks)
+    }
+
+    /// Whether a post waits until the place `id` names is read or can be sealed.
+    pub(crate) fn holds(&self, id: &str) -> bool {
+        let line = self.posts.get(id);
+        line.is_some_and(|line| {
+            !line.is_going || line.posts.iter().any(|waits| waits.awaits.is_some())
+        })
+    }
+
+    fn is_pressed(&self, id: &str) -> bool {
+        let line = self.posts.get(id);
+        line.is_some_and(|line| line.posts.iter().any(|waits| waits.is_pressed))
+    }
+
+    pub(crate) fn holding(&self) -> Vec<String> {
+        let places = self.posts.keys().filter(|id| self.holds(id));
+        places.cloned().collect()
     }
 }
 
@@ -191,7 +233,7 @@ impl Chat {
             Some(_) => None,
         };
         let posts = chat_contract::is_direct(id) || self.sealed(id);
-        let waits = u64::from(self.frames.posts.contains_key(id));
+        let waits = u64::from(self.frames.holds(id));
         Given {
             entry,
             rows: None,
@@ -224,6 +266,7 @@ impl Chat {
             followed_beside: (room.filter(|room| root.is_none() && room.thread_followed))
                 .and_then(|_| self.thread_beside(cx)),
             topics: None,
+            start: self.starts,
         }
     }
 
@@ -447,9 +490,10 @@ impl Chat {
             cx,
             move |chat, deliveries| {
                 let room = chat.room.as_ref().filter(|room| room.id == place);
-                let waiting = (chat.frames.posts.get(&place).into_iter().flatten())
+                let held = chat.frames.posts.get(&place).into_iter();
+                let waiting = (held.flat_map(Line::resting))
                     .filter(|waits| shown.contains(&waits.post.message_id))
-                    .map(Waits::line)
+                    .filter_map(Waits::line)
                     .filter(|line| slots.contains(&line.slot));
                 let items = deliveries
                     .iter()
@@ -486,17 +530,40 @@ impl Chat {
     }
 
     fn stop_waiting(&mut self, id: &str, message: &str, cx: &mut Context<Self>) {
-        let posts = self.frames.posts.remove(id).unwrap_or_default();
-        let (stopped, waiting): (Vec<Waits>, Vec<Waits>) =
-            (posts.into_iter()).partition(|waits| waits.post.message_id == message);
-        if !waiting.is_empty() {
-            self.frames.posts.insert(id.to_owned(), waiting);
+        let is_it = |waits: &Waits| waits.post.message_id == message;
+        self.refuse_resting(id, is_it, words::STOPPED.to_owned(), cx);
+    }
+
+    /// The place could not be read, so what was pressed and hung on that is not sent.
+    pub(crate) fn refuse_unread(&mut self, id: &str, refusal: Error, cx: &mut Context<Self>) {
+        let is_going = self.frames.posts.get(id).is_some_and(|line| line.is_going);
+        if !is_going {
+            let said = crate::sealing::said(refusal).unwrap_or_default();
+            self.refuse_resting(id, |waits| waits.is_pressed, said, cx);
         }
-        let refused = frame::encode(&Posted::Refused(words::STOPPED.to_owned()));
-        for Waits { asks, .. } in stopped {
-            self.forget_waiting(message, cx);
-            for ask in asks {
-                answer(cx.host(), ask, refused.clone(), cx);
+    }
+
+    fn refuse_resting(
+        &mut self,
+        id: &str,
+        which: impl Fn(&Waits) -> bool,
+        said: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(line) = self.frames.posts.get_mut(id) else {
+            return;
+        };
+        let resting = line.posts.split_off(usize::from(line.is_going));
+        let (refused, left): (Vec<Waits>, Vec<Waits>) = resting.into_iter().partition(which);
+        line.posts.extend(left);
+        if line.posts.is_empty() {
+            self.frames.posts.remove(id);
+        }
+        let posted = frame::encode(&Posted::Refused(said));
+        for waits in refused {
+            self.forget_waiting(&waits.post.message_id, cx);
+            for ask in waits.asks {
+                answer(cx.host(), ask, posted.clone(), cx);
             }
         }
     }
@@ -606,13 +673,10 @@ impl Chat {
     }
 
     pub(crate) fn send_waiting(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some(posts) = self.frames.posts.remove(id) else {
-            return;
-        };
-        for Waits { asks, post, .. } in posts {
-            self.send_post(asks, post, false, cx);
+        let is_going = self.frames.posts.get(id).is_some_and(|line| line.is_going);
+        if !is_going {
+            self.send_first(id.to_owned(), cx);
         }
-        self.deliveries_moved(cx);
     }
 
     fn seal_reads(&self, id: &str) -> u64 {
@@ -634,9 +698,11 @@ impl Chat {
         if somebody_else {
             return self.frames.forget_posts();
         }
-        let rooms: Vec<String> = self.frames.posts.keys().cloned().collect();
-        for room in rooms {
-            self.await_seal(room, cx);
+        for room in self.frames.holding() {
+            match self.frames.is_pressed(&room) {
+                true => self.send_waiting(&room, cx),
+                false => self.await_seal(room, cx),
+            }
         }
     }
 
@@ -651,31 +717,69 @@ impl Chat {
         &mut self,
         asks: Vec<u64>,
         post: PostAsk,
-        pressed: bool,
+        is_pressed: bool,
         cx: &mut Context<Self>,
     ) {
-        let channel = place_of(&post.at);
-        let route = self.route(&channel, pressed);
-        let read_at = self.seal_reads(&channel);
-        let may_wait = route.may_wait();
-        self.frames.going.insert(post.message_id.clone(), asks);
-        let sending = conversations_sealed::Post {
-            at: post.at.clone(),
+        let id = place_of(&post.at);
+        let line = self.frames.posts.entry(id.clone()).or_default();
+        line.posts.push_back(Waits {
+            asks,
+            post,
+            awaits: None,
+            is_pressed,
+        });
+        self.send_waiting(&id, cx);
+    }
+
+    fn send_first(&mut self, id: String, cx: &mut Context<Self>) {
+        // a press sends what was written before it too, but what already waited goes sealed or not at all
+        let is_pressed = self.frames.is_pressed(&id);
+        let route = self.route(&id, is_pressed);
+        let Some(line) = self.frames.posts.get_mut(&id) else {
+            return;
+        };
+        let Some(first) = line.posts.front() else {
+            self.frames.posts.remove(&id);
+            return;
+        };
+        line.is_going = route.is_some();
+        let only_sealed = !first.is_pressed;
+        let was_held = first.awaits.is_some();
+        let post = first.post.clone();
+        if was_held {
+            self.deliveries_moved(cx);
+        }
+        let Some(route) = route else {
+            return self.read_seal(id, cx);
+        };
+        let attempt = Attempt {
             message_id: post.message_id.clone(),
-            blocks: post.blocks.clone(),
+            is_pressed,
+            may_wait: route.may_wait(),
+            read_at: self.seal_reads(&id),
+        };
+        let sending = conversations_sealed::Post {
+            at: post.at,
+            message_id: post.message_id,
+            blocks: post.blocks,
             in_timeline: post.in_timeline,
-            files: post.files.0.clone(),
+            files: post.files.0,
         };
         let host = cx.host();
         let whose = self.whose.clone();
-        let sent =
-            async move { Ok::<_, Error>(crate::posting::deliver(&host, &route, sending).await) };
+        let sent = async move {
+            Ok::<_, Error>(crate::posting::deliver(&host, &route, sending, only_sealed).await)
+        };
         cx.land(sent, move |chat, delivered, cx| {
-            if chat.whose != whose {
+            let line = chat.frames.posts.get(&id).filter(|line| line.is_going);
+            let first = line.and_then(|line| line.posts.front());
+            let is_it = first.is_some_and(|first| first.post.message_id == attempt.message_id);
+            if !is_it {
                 return;
             }
-            let asks = chat.frames.going.remove(&post.message_id);
-            let asks = asks.unwrap_or_default();
+            if chat.whose != whose {
+                return chat.send_first(id, cx);
+            }
             let sent = delivered.map(|delivered| {
                 if let Some((me, kept)) = delivered.kept {
                     chat.device_kept(me, kept, cx);
@@ -684,40 +788,67 @@ impl Chat {
             });
             let posted = match sent {
                 Ok(Sent::Landed) => Posted::Taken,
-                Ok(Sent::Held(awaits)) => {
-                    return chat.hold_post(Waits { asks, post, awaits }, (pressed, read_at), cx);
-                }
+                Ok(Sent::Held(awaits)) => return chat.hold_posts(id, awaits, attempt, cx),
                 Ok(Sent::Refused(said)) => Posted::Refused(said),
                 Ok(Sent::InTheClear) => Posted::Yours,
                 Err(refusal) => Posted::Refused(design::sentence(&refusal)),
             };
-            if may_wait {
-                chat.forget_waiting(&post.message_id, cx);
-            }
-            for ask in asks {
-                answer(cx.host(), ask, frame::encode(&posted), cx);
-            }
+            chat.first_is_over(id, posted, attempt, cx);
         })
         .detach();
     }
 
-    pub(crate) fn hold_post(
+    fn first_is_over(
         &mut self,
-        waits: Waits,
-        (pressed, read_at): (bool, u64),
+        id: String,
+        posted: Posted,
+        attempt: Attempt,
         cx: &mut Context<Self>,
     ) {
-        if pressed {
-            self.keep_waiting(waits.post.clone(), cx);
+        let line = self.frames.posts.get_mut(&id);
+        let Some(over) = line.and_then(|line| line.posts.pop_front()) else {
+            return;
+        };
+        if attempt.may_wait {
+            self.forget_waiting(&attempt.message_id, cx);
         }
-        let channel = place_of(&waits.post.at);
-        let read_since = self.seal_reads(&channel) != read_at;
+        for ask in over.asks {
+            answer(cx.host(), ask, frame::encode(&posted), cx);
+        }
+        self.send_first(id, cx);
+    }
+
+    /// The first of a place's posts could not be sealed yet, so all of them wait for that.
+    pub(crate) fn hold_posts(
+        &mut self,
+        id: String,
+        awaits: Awaits,
+        attempt: Attempt,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(line) = self.frames.posts.get_mut(&id) else {
+            return;
+        };
+        let pressed_since = !attempt.is_pressed && line.posts.iter().any(|waits| waits.is_pressed);
+        if pressed_since {
+            return self.send_first(id, cx);
+        }
+        line.is_going = false;
+        let mut to_keep = Vec::new();
+        for waits in &mut line.posts {
+            waits.awaits = Some(awaits.clone());
+            if std::mem::take(&mut waits.is_pressed) {
+                to_keep.push(waits.post.clone());
+            }
+        }
+        for post in to_keep {
+            self.keep_waiting(post, cx);
+        }
+        let read_since = self.seal_reads(&id) != attempt.read_at;
         if read_since & self.my_account().is_some() {
-            return self.send_post(waits.asks, waits.post, false, cx);
+            return self.send_first(id, cx);
         }
-        let posts = self.frames.posts.entry(channel.clone()).or_default();
-        posts.push(waits);
-        self.await_seal(channel, cx);
+        self.await_seal(id, cx);
         self.deliveries_moved(cx);
     }
 }

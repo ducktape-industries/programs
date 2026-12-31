@@ -174,16 +174,42 @@ impl InRoom {
         answer.unwrap_or_else(|| panic!("{kind} has no answer: {:?}", self.cx.texts()))
     }
 
-    fn says(&mut self, text: &str) {
-        let post = PostAsk {
+    fn post(&self, text: &str) -> PostAsk {
+        PostAsk {
             at: crate::place::in_thread(&self.id, None),
             message_id: text.replace(' ', "-"),
             blocks: vec![Block::paragraph(text)],
             in_timeline: false,
             files: Default::default(),
-        };
-        let answer = self.asks(POST, talk::encode(&post));
+        }
+    }
+
+    fn says(&mut self, text: &str) {
+        let answer = self.asks(POST, talk::encode(&self.post(text)));
         assert_eq!(talk::decode::<Posted>(&answer), Some(Posted::Taken));
+    }
+
+    /// Hands a post to a node far away, and goes on before it is answered.
+    fn begins(&mut self, text: &str) -> u64 {
+        self.asks += 1;
+        let said = talk::encode(&self.post(text));
+        assert_eq!(asked(&mut self.cx, self.asks, POST, said), None);
+        self.asks
+    }
+
+    fn how_it_ended(&mut self, ask: u64) -> Option<Posted> {
+        loop {
+            if let Some(answer) = answered(&self.cx, ask) {
+                return talk::decode::<Posted>(&answer);
+            }
+            self.cx.host().round();
+            self.cx.run_until_parked();
+        }
+    }
+
+    fn told(&mut self, session: Session) {
+        self.cx.host().stream::<HostSession>().send(session);
+        self.cx.run_until_parked();
     }
 
     fn open(&self, seq: u64) -> Vec<u8> {
@@ -293,4 +319,50 @@ fn far_from_the_node_a_sealed_room_opens_what_it_kept_at_once_and_what_is_new_in
     assert_eq!(his.post_after(1), kept);
     let new = (1, Some(vec![Block::paragraph("are you there")]));
     assert_eq!(his.post_after(2), new);
+}
+
+/// The room of two people nobody wrote in yet, far from its node.
+fn a_new_room(net: &Network) -> InRoom {
+    let (ada, bo) = (net.me(), net.person("bo"));
+    net.sits(bo);
+    drop(opened(net, &net.a_member()));
+    net.sits(ada);
+    net.submit(ada, chat::PROGRAM, &direct_to(bo)).unwrap();
+    let member = net.a_member();
+    InRoom::entered(net, &member, bo).pressed_far_away(net, &member, bo)
+}
+
+fn stand_in_order(room: &mut InRoom, texts: [&str; 2]) {
+    for (seq, text) in (1..).zip(texts) {
+        let (_, said) = room.post_after(seq);
+        assert_eq!(said, Some(vec![Block::paragraph(text)]));
+    }
+}
+
+#[test]
+fn two_first_lines_in_a_row_stand_in_the_order_they_were_written_in() {
+    let net = network();
+    let mut hers = a_new_room(&net);
+    let texts = ["hello", "are you there"];
+    for ask in texts.map(|text| hers.begins(text)) {
+        assert_eq!(hers.how_it_ended(ask), Some(Posted::Taken));
+    }
+    stand_in_order(&mut hers, texts);
+}
+
+#[test]
+fn a_line_whose_turn_comes_while_no_account_is_told_waits_for_it_and_is_never_said_in_the_clear() {
+    let net = network();
+    let mut hers = a_new_room(&net);
+    let texts = ["hello", "are you there"];
+    let [first, second] = texts.map(|text| hers.begins(text));
+    hers.told(Session {
+        account: None,
+        ..session_of(&net)
+    });
+    assert_eq!(hers.how_it_ended(first), Some(Posted::Taken));
+    assert_eq!(answered(&hers.cx, second), None, "nobody is told to say it");
+    hers.told(session_of(&net));
+    assert_eq!(hers.how_it_ended(second), Some(Posted::Taken));
+    stand_in_order(&mut hers, texts);
 }

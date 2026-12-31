@@ -475,7 +475,9 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   the view refuses an edit in a sealed place itself. The embedder may hold one unanswered for as long
   as it needs. One it still held as the app closed, as the pane was taken down, or as the reader changed
   is looked for by its message id once its reader stands here again and, where the conversation does not
-  have it, asked again under the same id.
+  have it, asked again under the same id. So is one the embedder's view ended without answering, as a newer
+  version of it takes its place, once `Given { start }` says that the next one began. An embedder that hands no
+  `start` leaves that to the writer: the post stands as not sent.
 - `ROOMS` (`RoomsAsk { at }`, answered `NamedRooms { rooms }`): the rooms the embedder names, asked
   again when `rooms` moves (`named.rs`). An embedder moves `rooms` when a room's name, link or offer
   changes, or a room comes or goes. A message's `#word` that is one of their names alone links to it

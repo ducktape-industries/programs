@@ -9,7 +9,7 @@ use conversations_contract::frame::{POST, PostAsk, Posted, SEALED_OPEN, SealedOp
 use conversations_contract::{
     Block, KeptFile, MsgRow, Op, Principal, Resource, Restart, SealedFile, Unsealed,
 };
-use view::methods::{FrameAsk, FrameAsking};
+use view::methods::{FrameAsk, FrameAsking, refusal};
 use view::prelude::*;
 
 use crate::compose::Sent;
@@ -118,7 +118,16 @@ async fn restarts(host: Host, resource: Resource) -> Result<Vec<u64>, Error> {
     }
 }
 
-pub(crate) async fn post_by_embedder(host: &Host, op: Op, files: Vec<KeptFile>) -> Sent {
+/// How handing a post to the embedder ended.
+pub(crate) enum HandedOn {
+    /// The network held it already.
+    WasThere,
+    Answered(Sent),
+    /// The embedder's view ended, or heard no more, before it answered: whether the post went is not known.
+    Unheard,
+}
+
+pub(crate) async fn post_by_embedder(host: &Host, op: Op, files: Vec<KeptFile>) -> HandedOn {
     let Op::Post {
         at,
         message_id,
@@ -126,7 +135,7 @@ pub(crate) async fn post_by_embedder(host: &Host, op: Op, files: Vec<KeptFile>) 
         in_timeline,
     } = op.clone()
     else {
-        return crate::compose::submit(host, op).await;
+        return HandedOn::Answered(crate::compose::submit(host, op).await);
     };
     let post = PostAsk {
         at,
@@ -140,15 +149,18 @@ pub(crate) async fn post_by_embedder(host: &Host, op: Op, files: Vec<KeptFile>) 
         body: conversations_contract::frame::encode(&post),
     };
     let answered = host.ask::<FrameAsk>(asking).await;
+    if matches!(&answered, Err(refused) if refused.code == refusal::UNHEARD) {
+        return HandedOn::Unheard;
+    }
     let posted = answered
         .ok()
         .and_then(|body| conversations_contract::frame::decode::<Posted>(&body));
-    match posted {
+    HandedOn::Answered(match posted {
         Some(Posted::Taken) => Sent::Landed,
         Some(Posted::Refused(said)) => Sent::Refused(said),
         Some(Posted::Yours) => crate::compose::submit(host, op).await,
         None => Sent::Refused(words::HANDED_UNSENT.to_owned()),
-    }
+    })
 }
 
 impl Conversation {

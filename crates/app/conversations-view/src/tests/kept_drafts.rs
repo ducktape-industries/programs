@@ -7,7 +7,7 @@ use crate::composer::Target;
 use crate::delivery::Stage;
 use conversations::frame::{Given, POST, PostAsk, Posted};
 use std::cell::Cell;
-use view::methods::refusal::SESSION_LOCKED;
+use view::methods::refusal::{SESSION_LOCKED, UNHEARD};
 use view::methods::{
     ChainHeads, FrameAsk, Framing, FramingGiven, Head, Held, HeldEnd, OpHeld, OpPut, Putting,
     StoreChanges, StoreGet, StoreSecretGet, StoreSet, Submitted,
@@ -509,8 +509,13 @@ fn a_post_another_pane_could_not_send_is_offered_beside_what_is_written_here_sin
 }
 
 fn posts_go_to_the_embedder(cx: &mut TestAppContext) {
+    posts_go_to_a_start_of_the_embedder(cx, 1);
+}
+
+fn posts_go_to_a_start_of_the_embedder(cx: &mut TestAppContext, start: u64) {
     let given = Given {
         posts: true,
+        start,
         ..Given::default()
     };
     cx.host().stream::<FramingGiven>().send(Framing {
@@ -618,6 +623,62 @@ fn a_post_its_embedder_held_as_the_pane_was_taken_down_is_handed_to_it_again() {
     assert_eq!(handed(&cx), [held.clone(), held]);
     let stage = view.read(|chat| chat.drafts.get(&draft()).unwrap().waiting[0].stage.clone());
     assert_eq!(stage, Stage::Registered);
+}
+
+/// The embedder's view ends before it answers a post: a newer version of it takes its place.
+fn ends_unanswered(cx: &mut TestAppContext) {
+    cx.host()
+        .refuse::<FrameAsk>(UNHEARD, "no view that embeds this one hears its asks");
+    cx.host().answer_held::<FrameAsk>();
+    cx.run_until_parked();
+}
+
+fn stage_of_the_post(view: &Entity<Conversation>) -> Stage {
+    view.read(|chat| chat.drafts.get(&draft()).unwrap().waiting[0].stage.clone())
+}
+
+#[test]
+fn a_post_an_embedder_left_unanswered_is_handed_to_the_one_in_its_place_under_its_id() {
+    for is_told_of_the_next_first in [false, true] {
+        let (mut cx, view, _talk) = opened_with(|cx| cx.host().never::<FrameAsk>());
+        posts_go_to_a_start_of_the_embedder(&mut cx, 1);
+        typed(&mut cx, SAID);
+        sent(&mut cx);
+        let held = handed(&cx).remove(0);
+        if is_told_of_the_next_first {
+            posts_go_to_a_start_of_the_embedder(&mut cx, 2);
+            assert_eq!(handed(&cx).len(), 1, "the one asked may answer yet");
+            let mut is_over = false;
+            cx.host()
+                .handle::<FrameAsk>(move |_| match std::mem::replace(&mut is_over, true) {
+                    false => Err(view::host::Error::new(UNHEARD, "it ended")),
+                    true => Ok(borsh::to_vec(&Posted::Taken).expect("an answer encodes")),
+                });
+            cx.host().answer_held::<FrameAsk>();
+            cx.run_until_parked();
+        } else {
+            ends_unanswered(&mut cx);
+            assert_eq!(handed(&cx).len(), 1, "nobody is there to ask yet");
+            assert_eq!(stage_of_the_post(&view), Stage::Embedded);
+            cx.host().handle::<FrameAsk>(|_| {
+                Ok(borsh::to_vec(&Posted::Taken).expect("an answer encodes"))
+            });
+            posts_go_to_a_start_of_the_embedder(&mut cx, 2);
+        }
+        assert_eq!(handed(&cx), [held.clone(), held]);
+        assert_eq!(stage_of_the_post(&view), Stage::Registered);
+    }
+}
+
+#[test]
+fn a_post_left_unanswered_by_an_embedder_that_never_says_it_began_again_is_the_writers_to_send() {
+    let (mut cx, view, _talk) = opened_with(|cx| cx.host().never::<FrameAsk>());
+    posts_go_to_a_start_of_the_embedder(&mut cx, 0);
+    typed(&mut cx, SAID);
+    sent(&mut cx);
+    ends_unanswered(&mut cx);
+    let unsent = Stage::Failed(words::HANDED_UNSENT.to_owned());
+    assert_eq!(stage_of_the_post(&view), unsent);
 }
 
 #[test]

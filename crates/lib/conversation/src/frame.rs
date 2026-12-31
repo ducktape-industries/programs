@@ -97,6 +97,9 @@ pub struct Given {
     /// gives it a frame as tall as its words, which stands at least as tall as the field once its first
     /// messages are read, and until then holds nothing but what the app draws of a view that loads.
     pub floats_on: Option<Ground>,
+    /// Which start of the embedder's view hands this, counted from 1, and 0 from one that does not say. An
+    /// ask an earlier start left unanswered ended with it: a post is handed on again to the next.
+    pub start: u64,
 }
 
 /// What an earlier embedder drew beside and over the field of a conversation that floats.
@@ -197,6 +200,7 @@ impl BorshDeserialize for Given {
         let files = FilesHere::deserialize(&mut rest).unwrap_or_default();
         let floats = Option::<RoomLeft>::deserialize(&mut rest).unwrap_or_default();
         let floats_on = Option::<Ground>::deserialize(&mut rest).unwrap_or_default();
+        let start = u64::deserialize(&mut rest).unwrap_or_default();
         Ok(Given {
             entry,
             rows,
@@ -227,6 +231,7 @@ impl BorshDeserialize for Given {
             files,
             floats,
             floats_on,
+            start,
         })
     }
 }
@@ -648,6 +653,7 @@ mod tests {
             files: FilesHere::Untold,
             floats: None,
             floats_on: None,
+            start: 0,
         };
         let handed = Given {
             root_row: vec![1, 2, 3],
@@ -668,10 +674,13 @@ mod tests {
                 right: 0,
                 between: 36,
             }),
+            start: 7,
             ..now.clone()
         };
         assert_eq!(decode::<Given>(&encode(&handed)), Some(handed));
         let mut previous = encode(&now);
+        previous.truncate(previous.len() - 8);
+        assert_eq!(decode::<Given>(&previous), Some(now.clone()));
         for _floats_on_then_floats_then_files_then_writes_to_then_topics_then_followed_beside_then_in_a_card in
             0..7
         {
@@ -776,6 +785,7 @@ mod tests {
             files: FilesHere::Sent,
             floats: Some(RoomLeft::default()),
             floats_on: Some(Ground::default()),
+            start: 7,
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }

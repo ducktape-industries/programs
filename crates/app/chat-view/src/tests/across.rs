@@ -231,10 +231,11 @@ fn waits(cx: &mut TestAppContext, view: &Entity<Chat>, ask: u64) {
         let waits = Waits {
             asks: vec![ask],
             post: hello(),
-            awaits: chat_sealed::Awaits::TheirDevice,
+            awaits: Some(chat_sealed::Awaits::TheirDevice),
+            is_pressed: false,
         };
-        let posts = chat.frames.posts.entry(ROOM.into()).or_default();
-        posts.push(waits);
+        let line = chat.frames.posts.entry(ROOM.into()).or_default();
+        line.posts.push_back(waits);
     });
 }
 
@@ -530,10 +531,11 @@ fn a_direct_room_is_sealed_for_a_post_and_opening_it_sends_nothing() {
         chat.send_post(vec![40], hello_in(WITH_AN_AGENTS_FACE), false, cx);
     });
     cx.run_until_parked();
-    view.read(|chat| assert_eq!(chat.frames.posts.len(), 1, "it waits"));
+    let is_going = |chat: &Chat| chat.frames.posts[WITH_AN_AGENTS_FACE].is_going;
+    view.read(|chat| assert!(!is_going(chat), "it waits"));
     cx.update(&view, |chat, _, cx| {
         can_be_sealed(chat, cx);
-        assert!(chat.frames.posts.is_empty(), "it goes");
+        assert!(is_going(chat), "it goes");
     });
 }
 

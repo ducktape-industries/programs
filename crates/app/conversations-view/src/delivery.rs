@@ -8,6 +8,7 @@ use crate::Conversation;
 use crate::compose::Sent;
 use crate::composer::attachments::{name_apart, stands_as};
 use crate::composer::{Attaching, Draft, Send, Target, Waiting, pending_row};
+use crate::sealed::HandedOn;
 use crate::seals::Seal;
 use conversations_contract::message::Attachment;
 use conversations_contract::{KeptFile, MsgRow, Op, Unsealed};
@@ -649,18 +650,16 @@ impl Conversation {
             post.stage = Stage::Embedded;
             post.lost_its_embedder = false;
             let maybe_there = post.message_id.clone().filter(|_| goes_again);
-            let host = cx.host();
+            let (host, asked_of) = (cx.host(), self.embedder_start);
             cx.land(
                 async move {
                     if let Some(message_id) = maybe_there {
                         let asked = conversations_contract::ask::MessageById { message_id };
                         if host.query(asked).await?.is_some() {
-                            return Ok(None);
+                            return Ok(HandedOn::WasThere);
                         }
                     }
-                    Ok(Some(
-                        crate::sealed::post_by_embedder(&host, op, files).await,
-                    ))
+                    Ok(crate::sealed::post_by_embedder(&host, op, files).await)
                 },
                 move |chat, sent, cx| {
                     let Some(mut draft) = chat.drafts.get_mut(&attempt.key) else {
@@ -671,16 +670,27 @@ impl Conversation {
                     else {
                         return;
                     };
-                    let was_there_before = matches!(sent, Ok(None));
-                    if was_there_before {
-                        let message_id = post.message_id.clone();
-                        drop(draft);
-                        chat.read_refused(message_id, cx);
-                        return chat.drop_post(&attempt, cx);
-                    }
+                    let has_another_begun = chat.embedder_start != asked_of;
                     post.stage = match sent {
-                        Ok(None | Some(Sent::Landed)) => Stage::Registered,
-                        Ok(Some(Sent::Refused(why))) => Stage::Failed(why),
+                        Ok(HandedOn::WasThere) => {
+                            let message_id = post.message_id.clone();
+                            drop(draft);
+                            chat.read_refused(message_id, cx);
+                            return chat.drop_post(&attempt, cx);
+                        }
+                        Ok(HandedOn::Unheard) if has_another_begun || asked_of > 0 => {
+                            post.lost_its_embedder = true;
+                            drop(draft);
+                            if has_another_begun {
+                                chat.post_minted(attempt, cx);
+                            }
+                            return;
+                        }
+                        Ok(HandedOn::Unheard) => {
+                            Stage::Failed(crate::words::HANDED_UNSENT.to_owned())
+                        }
+                        Ok(HandedOn::Answered(Sent::Landed)) => Stage::Registered,
+                        Ok(HandedOn::Answered(Sent::Refused(why))) => Stage::Failed(why),
                         Err(error) => Stage::Failed(design::sentence(&error)),
                     };
                     drop(draft);

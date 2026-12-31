@@ -531,11 +531,9 @@ fn a_send_in_a_sealed_room_waits_for_this_device_to_enter_its_account() {
         let seal = std::rc::Rc::new(std::cell::RefCell::new(unjoined(chat, "general")));
         chat.seals.rooms.insert("general".into(), seal);
         chat.seals.device = crate::sealing::Entering::Waiting;
-        assert!(
-            chat.route("general", false).entering.is_none(),
-            "a held post sent again is no press"
-        );
-        assert!(chat.route("general", true).entering.is_some());
+        let enters = |pressed| chat.route("general", pressed).unwrap().entering.is_some();
+        assert!(!enters(false), "a held post sent again is no press");
+        assert!(enters(true));
     });
     let post = talk::encode(&PostAsk {
         at: at("general", None),
@@ -559,19 +557,33 @@ fn a_send_in_a_sealed_room_waits_for_this_device_to_enter_its_account() {
     });
 }
 
-fn held(ask: u64, room: &str) -> crate::frame::Waits {
-    let post = PostAsk {
+fn said_as(message_id: &str, room: &str) -> PostAsk {
+    PostAsk {
         at: at(room, None),
-        message_id: "m4".into(),
+        message_id: message_id.into(),
         blocks: vec![Block::paragraph("hello")],
         in_timeline: true,
         files: Default::default(),
-    };
-    crate::frame::Waits {
-        asks: vec![ask],
-        post,
-        awaits: chat_sealed::Awaits::TheirDevice,
     }
+}
+
+/// A post to `room` that was found to wait for the other one's device.
+fn holds(chat: &mut Chat, ask: u64, room: &str, cx: &mut Context<Chat>) {
+    let line = chat.frames.posts.entry(room.into()).or_default();
+    line.is_going = true;
+    line.posts.push_back(crate::frame::Waits {
+        asks: vec![ask],
+        post: said_as("m4", room),
+        awaits: None,
+        is_pressed: false,
+    });
+    let attempt = crate::frame::Attempt {
+        message_id: "m4".into(),
+        is_pressed: false,
+        may_wait: true,
+        read_at: 0,
+    };
+    chat.hold_posts(room.into(), chat_sealed::Awaits::TheirDevice, attempt, cx);
 }
 
 #[test]
@@ -579,7 +591,7 @@ fn a_post_held_once_its_room_was_left_waits_under_that_rooms_seal_and_never_for_
     let (mut cx, view) = opened();
     cx.update(&view, |chat, _, cx| {
         assert!(!chat.seals.following.contains_key("dm-7-10"));
-        chat.hold_post(held(12, "dm-7-10"), (false, 0), cx);
+        holds(chat, 12, "dm-7-10", cx);
         assert!(chat.seals.following.contains_key("dm-7-10"));
     });
     cx.run_until_parked();
@@ -597,7 +609,7 @@ fn a_post_held_once_its_room_was_left_waits_under_that_rooms_seal_and_never_for_
 fn a_post_held_waits_while_no_account_is_told_for_the_one_that_wrote_it() {
     let (mut cx, view) = opened();
     cx.update(&view, |chat, _, cx| {
-        chat.hold_post(held(12, "dm-7-10"), (false, 0), cx);
+        holds(chat, 12, "dm-7-10", cx);
     });
     let sessions = cx.host().stream::<HostSession>();
     sessions.send(Session {
@@ -610,7 +622,7 @@ fn a_post_held_waits_while_no_account_is_told_for_the_one_that_wrote_it() {
     cx.run_until_parked();
     assert_eq!(answered(&cx, 12), None, "its writer is back");
     view.read(|chat| {
-        assert!(chat.frames.posts.contains_key("dm-7-10"));
+        assert!(chat.frames.holds("dm-7-10"));
         assert!(chat.seals.following.contains_key("dm-7-10"));
     });
 }
@@ -665,4 +677,79 @@ fn a_room_that_reads_as_sealed_is_entered_once_whichever_way_it_was_opened() {
         chat.choose("general".into(), cx);
         assert_eq!(chat.seals.opened.as_deref(), Some("general"));
     });
+}
+
+#[test]
+fn chat_in_the_place_of_an_earlier_one_tells_its_frame_that_it_began_again() {
+    let (cx, _view) = opened();
+    let before = given(&cx).start;
+    let (next, _view) = restored(&cx);
+    assert_eq!((before, given(&next).start), (1, 2));
+}
+
+#[test]
+fn a_post_leaves_once_the_one_written_before_it_is_over() {
+    let (mut cx, view) = opened();
+    cx.host().never::<view::methods::KeyMls>();
+    cx.host().never::<view::methods::KeyMlsTurn>();
+    cx.update(&view, |chat, _, _| {
+        let seal = std::rc::Rc::new(std::cell::RefCell::new(unjoined(chat, "general")));
+        chat.seals.rooms.insert("general".into(), seal);
+        chat.seals.device = crate::sealing::Entering::Waiting;
+    });
+    let tried = |cx: &TestAppContext| {
+        let turns = cx.host().requests::<view::methods::KeyMlsTurn>().len();
+        turns + cx.host().requests::<view::methods::KeyMls>().len()
+    };
+    let first = talk::encode(&said_as("first", "general"));
+    let second = talk::encode(&said_as("second", "general"));
+    let before = tried(&cx);
+    assert_eq!(asked(&mut cx, 9, POST, first), None);
+    let on_its_way = tried(&cx);
+    assert!(on_its_way > before);
+    assert_eq!(asked(&mut cx, 10, POST, second), None);
+    assert_eq!(tried(&cx), on_its_way, "the second waits for the first");
+    let locked = "the key store is locked";
+    cx.host()
+        .refuse::<view::methods::KeyMls>("wrong_state", locked);
+    cx.host()
+        .refuse::<view::methods::KeyMlsTurn>("wrong_state", locked);
+    cx.host().answer_held::<view::methods::KeyMls>();
+    cx.host().answer_held::<view::methods::KeyMlsTurn>();
+    cx.run_until_parked();
+    let answers = cx.host().requests::<FrameAnswer>().into_iter();
+    let asks: Vec<u64> = answers.map(|answer| answer.ask).collect();
+    assert_eq!(asks, [9, 10]);
+    view.read(|chat| assert!(chat.frames.posts.is_empty()));
+}
+
+#[test]
+fn a_post_pressed_before_its_room_was_read_waits_for_that_and_says_what_refused_it() {
+    let (mut cx, view) = opened();
+    cx.update(&view, |chat, _, cx| {
+        assert!(chat.route("general", true).is_some(), "it was read");
+        chat.seals.unsealed.clear();
+        assert!(chat.route("general", true).is_none());
+        let waits = |message_id: &str, ask, is_pressed| crate::frame::Waits {
+            asks: vec![ask],
+            post: said_as(message_id, "general"),
+            awaits: None,
+            is_pressed,
+        };
+        let line = chat.frames.posts.entry("general".into()).or_default();
+        line.posts.push_back(waits("held", 9, false));
+        line.posts.push_back(waits("pressed", 10, true));
+        let locked = view::host::Error::new("wrong_state", "the key store is locked");
+        chat.seal_read("general".into(), Err(locked), cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(answered(&cx, 9), None, "it goes on waiting");
+    let said = answered(&cx, 10).and_then(|answer| talk::decode::<Posted>(&answer));
+    let Some(Posted::Refused(said)) = said else {
+        panic!("{said:?}");
+    };
+    assert!(
+        said.to_lowercase().contains("key store is locked"),
+        "{said}"
+    );
 }

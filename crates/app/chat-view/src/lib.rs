@@ -94,6 +94,7 @@ impl View for Chat {
     const TAKES: &'static [&'static str] = &["ducktape-industries/chat/room"];
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.starts += 1;
         self.fences = fence_view::Fences::new(cx);
         self.follow_accounts(cx);
         view::unsent::Records::follow(cx);

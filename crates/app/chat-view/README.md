@@ -298,9 +298,14 @@ frame sends:
   frame asks for those seqs again; a refused open moves nothing, and waits for the seal's next read.
 - `POST`: chat opens a DM first and sends through its seal or the person's (`posting.rs`). A post
   that cannot be sealed yet stays held until the room seals, and its line in `ACCESSORIES` says under
-  it what it waits for. Asked again while it waits, the two asks are one post and get one answer. It
-  never goes out unsealed: held for someone whose card then says they are an
-  agent, it is refused. A file is refused at once, held or not.
+  it what it waits for. It never goes out unsealed: held for someone whose card then says they are an
+  agent, it is refused. Only for a room read as open does chat answer `Yours`; where it hasn't read
+  whether the room is sealed (no account is told, say), the post waits until it has. Asked again while
+  it waits, the two asks are one post and get one answer. The posts of one room go one after another
+  (`frame::Line`): the first two lines to somebody new would else overtake each other while the room is
+  being sealed, and stand the wrong way round for both. Where a newer version of chat takes this one's
+  place, `Given { start }` says so, and the frame hands it what was left unanswered. A file is refused
+  at once, held or not.
 - `ROOMS`: every listed channel but direct rooms, with its link, the workspace folder filing it as
   its group (else Channels), and offered unless a program made it or it is archived
   (`Chat::named_rooms`), as chat holds them now. The frame names a room's link by it.

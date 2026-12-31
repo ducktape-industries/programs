@@ -140,6 +140,9 @@ pub struct Conversation {
     pub(crate) named: crate::named::Named,
     #[serde(skip)]
     pub(crate) framing: Option<view::methods::Framing>,
+    /// The embedder's `Given::start`.
+    #[serde(skip)]
+    pub(crate) embedder_start: u64,
     #[serde(skip)]
     pub(crate) root_handed: Option<MsgRow>,
     #[serde(default)]

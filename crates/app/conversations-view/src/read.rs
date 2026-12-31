@@ -207,13 +207,12 @@ impl Conversation {
         self.frame_layout = framing.layout;
         self.reads.hears = framing.hears && !given.close_only;
         self.posts = given.posts;
+        self.embedder_start = given.start;
         self.files_here = given.files;
         if given.hidden {
             self.framing = Some(framing);
             self.sighted(true, cx);
-            if was_untold {
-                self.goes_on(cx);
-            }
+            self.posts_go_by_it(was_untold, cx);
             cx.notify();
             return;
         }
@@ -245,11 +244,15 @@ impl Conversation {
         self.sighted(false, cx);
         self.show_visit(given.visit, cx);
         self.tell_landing(cx);
+        self.posts_go_by_it(was_untold, cx);
+        cx.notify();
+    }
+
+    fn posts_go_by_it(&mut self, was_untold: bool, cx: &mut Context<Self>) {
         match was_untold {
             true => self.goes_on(cx),
             false => self.hand_on(cx),
         }
-        cx.notify();
     }
 
     pub(crate) fn lays(&mut self, ladder: design::Ladder) {
