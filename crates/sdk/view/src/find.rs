@@ -433,6 +433,8 @@ impl Bar {
             .on_key(keys)
             .flex_1()
             .min_w_0()
+            .h_full()
+            .border_color(Hsla::transparent_black())
             .px(space::LG)
             .text_type(ladder.body)
             .text_color(theme.foreground);
@@ -455,7 +457,7 @@ impl Bar {
         });
         let asked = div()
             .id(named("box"))
-            .min_h(ladder.control)
+            .h(ladder.control)
             .flex()
             .border_1()
             .border_color(theme.faint)
@@ -540,6 +542,38 @@ mod tests {
             .map(|(place, text)| (*place, find.spans(text)))
             .collect();
         find.lay(places);
+    }
+
+    #[test]
+    fn the_editor_fills_the_find_box_without_drawing_a_second_edge() {
+        let find = Find::<u8>::default();
+        for (ladder, width) in [(design::TOUCH, 390.), (design::POINTER, 900.)] {
+            for theme in [Theme::light(), Theme::dark()] {
+                for bar in [
+                    Bar::new("find", &find, "Find in page"),
+                    Bar::new("find", &find, "Find in channel").forward_up(),
+                ] {
+                    let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
+                        div().w_full().child(bar.draw(&ladder, &theme))
+                    });
+                    let style = |key: &str| {
+                        let chain = crate::testing::chain_to(&node, key).unwrap();
+                        &styles[chain.last().unwrap().style().unwrap()]
+                    };
+                    let edge = style("find-box");
+                    assert_eq!(edge.size.height, Some(ladder.control.into()));
+                    assert_eq!(edge.border_widths.bottom, Some(px(1.).into()));
+                    let input = style("find");
+                    assert_eq!(input.size.height, Some(gpui::relative(1.).into()));
+                    assert_eq!(input.border_color, Some(Hsla::transparent_black()));
+                    let laid = crate::testing::laid::laid(&node, &styles, width);
+                    let frame = laid.place("find-box").unwrap();
+                    let field = laid.place("find").unwrap();
+                    assert_eq!(field.top, frame.top + 1.);
+                    assert_eq!(field.bottom, frame.bottom - 1.);
+                }
+            }
+        }
     }
 
     #[test]
