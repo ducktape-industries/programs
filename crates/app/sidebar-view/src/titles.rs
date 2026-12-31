@@ -55,6 +55,11 @@ pub(crate) fn worded(title: &str) -> String {
     }
 }
 
+fn names_it_to_a_person(item: &str) -> bool {
+    let is_a_number = item.bytes().all(|byte| byte.is_ascii_digit());
+    !(is_a_number | design::is_made_up(item))
+}
+
 impl Sidebar {
     /// The title its program says a thing has, with nothing in it where nobody named it. None where the
     /// program says nothing of it, and of one that left every list unnamed.
@@ -90,8 +95,6 @@ impl Sidebar {
             .unwrap_or_else(|| drawn.to_owned())
     }
 
-    /// What a row of Desk goes by. None while its program is still to say, of one with no title whose
-    /// item is only an id something made up, which names nothing to a person.
     pub(crate) fn row_called(&self, row: &OpenItem) -> Option<String> {
         if let Some(title) = self.title_here(&row.program, &row.item) {
             return Some(title);
@@ -104,8 +107,8 @@ impl Sidebar {
         }
         match self.desk.rows.said_of(&row.program, &row.item) {
             Some(Some(thing)) => Some(worded(&thing.title)),
-            Some(None) | None if !design::is_made_up(&row.item) => Some(row.item.clone()),
             None if !self.was_asked(&row.program, &row.item) => None,
+            Some(None) | None if names_it_to_a_person(&row.item) => Some(row.item.clone()),
             Some(None) | None => Some(self.rail_label(&row.program)),
         }
     }

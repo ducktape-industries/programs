@@ -136,6 +136,35 @@ fn a_thing_nobody_named_reads_untitled_and_one_gone_unnamed_keeps_the_name_its_s
 }
 
 #[test]
+fn a_row_its_program_has_not_named_yet_reads_as_being_read_and_never_as_its_number() {
+    for touch in [false, true] {
+        let mut held = Named::on(Tree::default());
+        if touch {
+            held.cx.simulate_touch(true);
+            held.cx.simulate_resize(390., 844.);
+            held.cx.run_until_parked();
+        }
+        held.opens(opened(1, "quickchat", "5", ""));
+        let reading = crate::words::READING.to_owned();
+        assert_eq!(held.on_desk("quickchat", "5"), reading);
+        assert!(!held.cx.has_text("5"), "{:?}", held.cx.texts());
+
+        let quickchat = Network::of(&held.cx, &["quickchat"], &[]);
+        quickchat.says("quickchat", vec![thing("5", "The signup form")]);
+        held.cx.run_until_parked();
+        assert_eq!(held.on_desk("quickchat", "5"), "The signup form");
+    }
+}
+
+#[test]
+fn a_number_its_program_says_nothing_of_is_called_by_its_app() {
+    let mut held = Named::on(Tree::default());
+    Network::of(&held.cx, &[], &["quickchat"]);
+    held.opens(opened(1, "quickchat", "5", ""));
+    assert_eq!(held.on_desk("quickchat", "5"), "quickchat");
+}
+
+#[test]
 fn a_line_nobody_named_goes_on_desk_without_the_word_this_device_draws() {
     let tree = Tree::default();
     tree.put(Parent::Top, filed("pages/7"));
