@@ -106,9 +106,10 @@ pub(crate) enum InvitePart {
     Unused,
 }
 
-/// An invite's write on its way: one being made, or the withdrawal of the one whose key it names.
+/// An invite's write on its way, by the key of its invite: the one being made, or one being withdrawn.
 pub(crate) struct InviteWrite {
-    pub(crate) withdraws: Option<Vec<u8>>,
+    pub(crate) key: Vec<u8>,
+    pub(crate) withdraws: bool,
     pub(crate) _sending: Task<()>,
 }
 
@@ -118,20 +119,23 @@ impl DeviceInviting {
     }
 
     pub(crate) fn makes(&self) -> bool {
-        (self.out.as_ref()).is_some_and(|out| out.withdraws.is_none())
+        (self.out.as_ref()).is_some_and(|out| !out.withdraws)
     }
 
     pub(crate) fn withdraws(&self, key: &[u8]) -> bool {
-        (self.out.as_ref()).is_some_and(|out| out.withdraws.as_deref() == Some(key))
+        (self.out.as_ref()).is_some_and(|out| out.withdraws && out.key == key)
     }
 
     pub(crate) fn has_made(&self, key: &[u8]) -> bool {
         (self.made.as_ref()).is_some_and(|made| made.invite.key == key)
     }
 
+    /// Whether the key's invite stands among the others. The one being made doesn't: identity lists it before its
+    /// write answers, and its card comes only with that answer.
     pub(crate) fn lists(&self, key: &[u8]) -> bool {
         let is_gone = self.withdrawn.as_deref() == Some(key);
-        !(is_gone | self.has_made(key))
+        let is_being_made = self.makes() && self.out.as_ref().is_some_and(|out| out.key == key);
+        !(is_gone | is_being_made | self.has_made(key))
     }
 
     /// The refusal of a write pressed in `part`.
@@ -210,6 +214,7 @@ impl Members {
                 return;
             }
         };
+        let key = invite.key.clone();
         let network = words::network(&self.chain);
         let names_no_server = self.meeting.names_no_server();
         let stray = names_no_server.then(|| meeting_view::ui::says_no_where(network));
@@ -235,7 +240,8 @@ impl Members {
         });
         self.device.problem = None;
         self.device.out = Some(InviteWrite {
-            withdraws: None,
+            key,
+            withdraws: false,
             _sending: making,
         });
         cx.notify();
@@ -354,7 +360,8 @@ impl Members {
             cx.notify();
         });
         self.device.out = Some(InviteWrite {
-            withdraws: Some(key),
+            key,
+            withdraws: true,
             _sending: sending,
         });
         self.device.problem = None;

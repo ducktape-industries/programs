@@ -7,6 +7,7 @@ use abi::open::Open;
 use std::cell::Cell;
 use std::rc::Rc;
 use view::methods::{ChainHeads, DeviceInvite, Head, InviteDevice};
+use view::testing::laid::laid;
 
 pub(super) const LINK: &str = "duck://#B7K2Q9";
 const OLDER_LINK: &str = "https://ducktape.industries/link/#DUCKTAPE-ACCESS:B7K2Q9";
@@ -79,6 +80,44 @@ fn only_the_press_sends_the_key_already_made_and_the_lifetime_chosen_then() {
         assert!(shows(&cx, "code"));
         assert_eq!(cx.interactivity(button).aria.disabled, Some(true));
     }
+}
+
+#[test]
+fn making_an_invite_moves_no_choice_of_how_long_it_works() {
+    for (touch, width) in [(false, 700.), (true, 390.)] {
+        let mut cx = opened("invites", touch, |cx| drop(made_by_maya(cx, LINK)));
+        let choices = |cx: &TestAppContext| {
+            let maker = cx.find("invites/device/make").expect("the maker");
+            let laid = laid(maker, cx.styles(), width);
+            laid.place("invites/device/lasts/choice")
+                .expect("the choices")
+        };
+        let before = choices(&cx);
+        tap(&mut cx, "invites/device/button");
+        assert!(shows(&cx, "code"));
+        assert_eq!(choices(&cx), before);
+    }
+}
+
+#[test]
+fn the_invite_being_made_is_not_listed_before_its_card_stands() {
+    let mut cx = opened("invites", false, |cx| drop(made_by_maya(cx, LINK)));
+    cx.host().never::<Submit<Identity>>();
+    tap(&mut cx, "invites/device/button");
+    assert!(!shows(&cx, "code"));
+    assert!(!is_listed(&cx, 0x6b));
+    assert!(is_listed(&cx, 0x5a));
+}
+
+#[test]
+fn under_a_finger_the_copy_stands_in_the_middle_as_wide_as_its_words() {
+    let mut cx = opened("invites", true, |cx| drop(made_by_maya(cx, LINK)));
+    tap(&mut cx, "invites/device/button");
+    let made = cx.find("invites/device/made").expect("the invite made");
+    let copy = laid(made, cx.styles(), 390.)
+        .place("invites/device/copy")
+        .expect("its copy");
+    assert!(copy.left > 80. && copy.right < 310., "{copy:?}");
 }
 
 #[test]

@@ -90,7 +90,8 @@ fn shows_a_code(device: &DeviceInviting, cx: &App) -> bool {
 }
 
 /// Whom an invite is for, how long the next one works, and the press that makes it. The press leads
-/// the page until an invite stands there to be sent.
+/// the page until an invite stands there to be sent. Each stands under the one before: the press's
+/// words change as it is pressed, and beside the choices that would move them.
 fn invite_maker(
     view: &Members,
     cx: &mut Context<Members>,
@@ -118,26 +119,22 @@ fn invite_maker(
         .child(said("invites/device/about", &about, ladder, theme));
     let lasts = invites_last(view, cx, theme, ladder);
     let make = make_button(view, cx, theme, ladder);
-    let part = div()
+    let (lasts, make) = match ladder.touch {
+        true => (lasts.justify_between(), make.into_any_element()),
+        false => (lasts, div().flex().child(make).into_any_element()),
+    };
+    div()
         .id("invites/device/make")
         .flex()
+        .flex_col()
         .gap(space::LG)
         .py(space::MD)
         .border_b_1()
-        .border_color(theme.border);
-    match ladder.touch {
-        true => (part.flex_col())
-            .child(words)
-            .child(lasts.justify_between())
-            .child(make),
-        false => (part.flex_wrap().items_center())
-            .child(design::room(words, WHOM_BESIDE))
-            .child(lasts)
-            .child(make),
-    }
+        .border_color(theme.border)
+        .child(words)
+        .child(lasts)
+        .child(make)
 }
-
-const WHOM_BESIDE: view::Rems = design::rem(200.);
 
 fn make_button(
     view: &Members,
@@ -278,7 +275,8 @@ fn ran_out(until: u64, cx: &App) -> bool {
 }
 
 /// The invite just made, in the order it is sent by: until when it works, whom it lets in, its code, its copy, how
-/// it opens, and last the press that ends it.
+/// it opens, and last the press that ends it. Under a finger the copy stands in the middle, as wide as its words:
+/// across the page, the Quickchat circle lies over its end.
 fn made_invite(
     device: &DeviceInviting,
     (made, nearby): (&MadeInvite, Option<String>),
@@ -300,10 +298,10 @@ fn made_invite(
         .kind(design::Kind::Primary)
         .result(say!(copied), device.answers.of(COPY, cx))
         .enabled(!is_going);
-    let copy = match ladder.touch {
-        true => copy.into_any_element(),
-        false => div().flex().child(copy).into_any_element(),
-    };
+    let copy = div()
+        .flex()
+        .when(ladder.touch, |line| line.justify_center())
+        .child(copy);
     let withdraw = withdraw_button("invites/device/withdraw", is_going, ladder, theme, withdraw)
         .flush()
         .enabled(device.out.is_none() | is_going);
