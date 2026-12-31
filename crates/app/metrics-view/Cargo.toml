@@ -23,6 +23,9 @@ abi = { workspace = true }
 ducklink = { workspace = true }
 serde.workspace = true
 
+[dev-dependencies]
+view = { path = "../../sdk/view", features = ["laid"] }
+
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
 

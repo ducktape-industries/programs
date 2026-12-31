@@ -7,7 +7,7 @@ use view::{Div, Stateful};
 
 use super::parts::{self, At, column, pressed, worded};
 use super::{Look, WIDE};
-use crate::dashboards::{Lines, Over, only_thing, puts_back};
+use crate::dashboards::{Lines, Over, Shown, only_thing, puts_back};
 use crate::words::{self, Past};
 use crate::{Metrics, Route};
 
@@ -186,9 +186,16 @@ fn cell(view: &Metrics, one: &Charted, look: Look, cx: &mut Context<Metrics>) ->
         (_, None) if shown.is_some_and(|shown| shown.waits_in_one_line()) => {
             said(title, design::quiet(say!(reading), theme), more, look)
         }
-        _ => design::chart_to_come(id, title, say!(reading), ladder, theme)
-            .trail(more)
-            .into_any_element(),
+        _ => {
+            let of_lines = figure.filter(|figure| !is_one_line(figure, chart));
+            let had = of_lines.zip(shown.and_then(Shown::last_read));
+            let keys = had.into_iter();
+            let keys = keys.flat_map(|(figure, lines)| lines_to_come(view, figure, lines));
+            design::chart_to_come(id, title, say!(reading), ladder, theme)
+                .lines(keys)
+                .trail(more)
+                .into_any_element()
+        }
     };
     div()
         .flex_1()
@@ -198,6 +205,25 @@ fn cell(view: &Metrics, one: &Charted, look: Look, cx: &mut Context<Metrics>) ->
         .border_color(theme.border)
         .child(drawn)
         .into_any_element()
+}
+
+fn is_one_line(figure: &Figure, chart: &Chart) -> bool {
+    (figure.of == Of::Network) | only_thing(chart).is_some()
+}
+
+fn lines_to_come<'a>(
+    view: &'a Metrics,
+    figure: &'a Figure,
+    lines: &'a Lines,
+) -> impl Iterator<Item = design::Line> + 'a {
+    lines.each.iter().map(move |line| {
+        let last = line.values.iter().rev().find_map(|value| *value);
+        design::Line {
+            name: view.line_called(&line.series).into(),
+            says: words::amount(figure.unit, last).into(),
+            series: design::Series::default(),
+        }
+    })
 }
 
 fn said(title: String, body: impl IntoElement, more: AnyElement, look: Look) -> AnyElement {
@@ -254,7 +280,7 @@ fn drawn(
     };
     let (ladder, theme) = (look.ladder, look.theme);
     let id = format!("metrics-chart-{number}");
-    let is_one = (figure.of == Of::Network) | only_thing(chart).is_some();
+    let is_one = is_one_line(figure, chart);
     let drawn = match each.first().filter(|_| is_one) {
         Some(line) => {
             let one = series(&line.values);

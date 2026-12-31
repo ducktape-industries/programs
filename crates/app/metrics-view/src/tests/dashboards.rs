@@ -154,6 +154,36 @@ fn the_dashboard_shows_only_the_chosen_week_even_as_its_charts_arrive_apart() {
 }
 
 #[test]
+fn a_chart_keeps_its_height_while_another_period_is_read() {
+    for touch in [false, true] {
+        let (mut cx, world) = seated(speed());
+        let width = match touch {
+            true => 390.,
+            false => 1200.,
+        };
+        cx.simulate_touch(touch);
+        cx.simulate_resize(width, 844.);
+        cx.run_until_parked();
+        let below = |cx: &TestAppContext| {
+            let laid = view::testing::laid::laid(cx.root(), cx.styles(), width);
+            laid.place("metrics-chart-3-plot").expect("it is drawn").top
+        };
+        let before = below(&cx);
+        cx.host().never::<Asked<Contract>>();
+        press(&mut cx, "metrics-past-2");
+        assert!(cx.interactivity("metrics-chart-2-plot").aria.busy);
+        assert_eq!(below(&cx), before, "{touch}");
+
+        cx.host()
+            .handle::<Asked<Contract>>(move |asked| Ok(answer(&world.borrow(), asked)));
+        cx.host().answer_held::<Asked<Contract>>();
+        cx.run_until_parked();
+        assert!(!cx.interactivity("metrics-chart-2-plot").aria.busy);
+        assert_eq!(below(&cx), before, "{touch}");
+    }
+}
+
+#[test]
 fn empty_charts_wait_in_place_and_only_the_last_period_lands() {
     let (mut cx, _) = seated(World {
         values: vec![None],

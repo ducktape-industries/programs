@@ -510,12 +510,13 @@ fn legend(words: SharedString, ladder: &Ladder, theme: &Theme) -> Div {
         .child(div().min_w_0().child(words))
 }
 
-fn keys(lines: &[Line], ladder: &Ladder, theme: &Theme) -> Div {
+fn keys(lines: &[Line], is_to_come: bool, ladder: &Ladder, theme: &Theme) -> Div {
     let key = |(index, line): (usize, &Line)| {
         let (wide, tall) = SWATCH;
         let swatch = div().flex_none().w(wide).h(tall).bg(ink(theme, index));
         let name = super::one_line(div().flex_auto(), ladder).child(line.name.clone());
         let says = div().flex_none().whitespace_nowrap();
+        let says = says.when(is_to_come, |says| says.invisible());
         div()
             .min_w(relative(0.5))
             .max_w_full()
@@ -717,7 +718,7 @@ impl IntoElement for Chart {
             .items_start()
             .child(head.flex_1())
             .children(trail);
-        let keys = (!self.lines.is_empty()).then(|| keys(&self.lines, &ladder, &theme));
+        let keys = (!self.lines.is_empty()).then(|| keys(&self.lines, coming, &ladder, &theme));
         let values = self.grid.iter().map(|(value, text)| {
             let fraction = (*value / top).clamp(0., 1.) as f32;
             label(text.clone())
@@ -1143,6 +1144,36 @@ mod tests {
         let within = node.children().iter().flat_map(texts);
         let all = own.into_iter().chain(within);
         all.filter(|text| !text.is_empty()).collect()
+    }
+
+    fn words_seen(node: &crate::wire::Node, styles: &crate::wire::Styles) -> Vec<String> {
+        if crate::testing::is_unseen(&[node], styles) {
+            return Vec::new();
+        }
+        let own = match node {
+            crate::wire::Node::Text(text) => vec![text.content.to_string()],
+            _ => Vec::new(),
+        };
+        let within = node.children().iter();
+        let within = within.flat_map(|node| words_seen(node, styles));
+        own.into_iter().chain(within).collect()
+    }
+
+    #[test]
+    fn a_chart_to_come_names_its_lines_and_shows_none_of_their_values() {
+        let theme = Theme::light();
+        let (drawn, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
+            let line = Line {
+                name: "Open".into(),
+                says: "38".into(),
+                series: Series::default(),
+            };
+            let pointer = &crate::design::POINTER;
+            chart_to_come("tasks", "Tasks", "Reading", pointer, &theme).lines([line])
+        });
+        let seen = words_seen(&drawn, &styles);
+        assert!(seen.contains(&"Open".to_owned()), "{seen:?}");
+        assert!(!seen.contains(&"38".to_owned()), "{seen:?}");
     }
 
     #[test]

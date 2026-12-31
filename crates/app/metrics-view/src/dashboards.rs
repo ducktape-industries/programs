@@ -35,6 +35,10 @@ impl Shown {
         self.lines.failed().or(self.lines.refused()).map(Err)
     }
 
+    pub(crate) fn last_read(&self) -> Option<&Lines> {
+        self.lines.ready()
+    }
+
     pub(crate) fn waits_in_one_line(&self) -> bool {
         self.lines.is_tried() || self.lines.ready().is_some_and(Lines::is_empty)
     }
