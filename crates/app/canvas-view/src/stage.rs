@@ -122,10 +122,14 @@ impl Stage {
         self.has_zoomed = zooms;
     }
 
-    /// Goes to `area`, and says whether what is seen moved.
+    /// Goes to `area`, and says whether what is seen moved. With none to go to it is sent nowhere yet,
+    /// and what it saw of the canvas before is not where a hand moved it on the next.
     pub fn go_to(&mut self, area: Option<Area>) -> bool {
         self.goes_to = area;
-        self.settle()
+        match area {
+            Some(_) => self.settle(),
+            None => self.camera.take().is_some(),
+        }
     }
 
     fn settle(&mut self) -> bool {

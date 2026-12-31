@@ -475,6 +475,24 @@ fn a_canvas_link_the_app_opens_shows_that_canvas_and_only_one_who_may_draw_edits
     assert_eq!(frames_drawn(&cx), Vec::<String>::new(), "another file");
 }
 
+/// Each canvas is shown from its own beginning, whatever a hand moved the one before it to.
+#[test]
+fn a_canvas_opened_after_another_is_in_sight() {
+    let mut cx = opened(Some(framed()));
+    cx.host()
+        .handle::<Query<files_trait::Asked>>(|query| Ok(answered(query, PLAN, Some(framed()))));
+    let side = stage::ROOM * 2.;
+    for down in [0., -5_000.] {
+        let at = (-stage::ROOM, down - stage::ROOM);
+        cx.simulate_bounds("canvas/ground-bounds", at, (side, side));
+        cx.run_until_parked();
+    }
+    assert!(frames_drawn(&cx).is_empty(), "moved out of sight");
+    cx.host().stream::<HostRoute>().send(PLAN.to_owned());
+    cx.run_until_parked();
+    assert_eq!(frames_drawn(&cx), ["f1", "f3"]);
+}
+
 /// A frame and another of its size, `at` from it.
 fn beside([x, y]: [f32; 2]) -> Document {
     let one = container("f1", [0., 0., 400., 200.], |_| {}).called("One");
