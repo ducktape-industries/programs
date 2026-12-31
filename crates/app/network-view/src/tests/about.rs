@@ -1,5 +1,5 @@
 //! The network page on a phone and a computer: who can take which way in, and where a press leads.
-use view::methods::{HostPages, HostShow, LinkPlace, Place, WatchHostPages};
+use view::methods::{HostPages, HostShow, HostTitle, LinkPlace, Place, WatchHostPages};
 use view::wire;
 
 use super::host::*;
@@ -54,6 +54,17 @@ fn the_link_an_invite_and_another_device_each_do_something_different() {
         has_none(&cx, &["network-here"]);
         assert!(sent(&cx).is_empty());
     }
+}
+
+#[test]
+fn the_network_page_s_window_is_named_after_the_network_and_the_votes_is_not() {
+    let mut cx = settings(Net::default());
+    let named = |said: Vec<String>| said.last().cloned().unwrap_or_default();
+    assert_eq!(named(cx.host().requests::<HostTitle>()), "wasabi");
+    press(&mut cx, "network-to-votes");
+    assert_eq!(named(cx.host().requests::<HostTitle>()), "");
+    press(&mut cx, "network-to-settings");
+    assert_eq!(named(cx.host().requests::<HostTitle>()), "wasabi");
 }
 
 #[test]

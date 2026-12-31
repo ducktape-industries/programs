@@ -17,6 +17,7 @@ The view's own door opens Operations. Its header opens the network page, whose O
 `MENUS` offers the page under `Menu::Network` at `settings`; `PLACES` names it for search and older apps.
 The app follows the menu row when the reader presses the current network. A phone shows the name beside the
 logo and brings the name into the header as the page scrolls. A wide window puts the rows beside the introduction.
+The window that shows it is named after the network; on Operations it goes by the view's own name.
 
 The screen, the setting and the vote a reader opened are kept: new code of the view, or a node heard again after
 a silence, leaves them there, also where the vote is over by then. A vote that only stands beside the list is

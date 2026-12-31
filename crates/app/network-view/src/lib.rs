@@ -259,6 +259,7 @@ impl Operations {
         }
         let reader = Reader::of(&session);
         self.chain.clone_from(&session.chain_id);
+        self.name_the_window(cx);
         if self.lead != session.lead {
             self.lead = session.lead;
             cx.notify();
@@ -321,6 +322,13 @@ impl Operations {
         }
     }
 
+    fn name_the_window(&self, cx: &mut Context<Self>) {
+        cx.set_title(match self.screen {
+            Screen::Votes => "",
+            Screen::Settings => design::network_called(&self.chain),
+        });
+    }
+
     /// The other of the two screens, a tab of the page more than a page of its own.
     fn turn_to(&mut self, screen: Screen, cx: &mut Context<Self>) {
         self.visits.replaces();
@@ -332,6 +340,7 @@ impl Operations {
         let changed = screen != self.screen;
         self.screen = screen;
         self.opened = false;
+        self.name_the_window(cx);
         if changed {
             match screen {
                 Screen::Settings => self.read_about(cx),
