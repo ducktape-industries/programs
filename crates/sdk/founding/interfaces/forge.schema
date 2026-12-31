@@ -129,6 +129,17 @@
       }
     ],
     [
+      "(u16, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u16",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, u64)",
       {
         "tuple": {
@@ -186,6 +197,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "BTreeMap<u16, u64>",
+      {
+        "sequence": {
+          "elements": "(u16, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -2448,6 +2472,25 @@
       }
     ],
     [
+      "MergeClock",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "asked",
+                "u64"
+              ],
+              [
+                "built",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "MergeLeft",
       {
         "struct": {
@@ -2532,6 +2575,25 @@
           "fields": {
             "unnamed_fields": [
               "StagedMerge"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MergeTimes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "took",
+                "MergesTook"
+              ]
             ]
           }
         }
@@ -2750,6 +2812,25 @@
               [
                 "target",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MergesTook",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "waited",
+                "Took"
+              ],
+              [
+                "tested",
+                "Took"
               ]
             ]
           }
@@ -5068,6 +5149,19 @@
       }
     ],
     [
+      "Open<MergeTimes>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Thing>",
       {
         "sequence": {
@@ -6433,6 +6527,25 @@
       }
     ],
     [
+      "PageRows<Open<MergeTimes>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<MergeTimes>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<RefInfo>",
       {
         "struct": {
@@ -7167,6 +7280,11 @@
               79,
               "ClosedAt",
               "Query__ClosedAt"
+            ],
+            [
+              80,
+              "MergeTimes",
+              "Query__MergeTimes"
             ]
           ]
         }
@@ -7942,6 +8060,21 @@
                 "into",
                 "Vec<u8>"
               ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MergeTimes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "page",
                 "PageRequest"
@@ -9081,6 +9214,11 @@
               75,
               "ClosedAt",
               "Reply__ClosedAt"
+            ],
+            [
+              76,
+              "MergeTimes",
+              "Reply__MergeTimes"
             ]
           ]
         }
@@ -9774,6 +9912,18 @@
                 "page",
                 "PageResponse<Open<MergeTested>>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MergeTimes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<MergeTimes>>"
             ]
           }
         }
@@ -11316,6 +11466,14 @@
                 "u64"
               ],
               [
+                "merge-clocks/",
+                "MergeClock"
+              ],
+              [
+                "merges-took/",
+                "MergesTook"
+              ],
+              [
                 "closed-at/",
                 "u64"
               ],
@@ -11544,6 +11702,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Took",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "us",
+                "u64"
+              ],
+              [
+                "spread",
+                "BTreeMap<u16, u64>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -11854,6 +12031,16 @@
         "enum": {
           "tag_width": 8,
           "variants": [
+            [
+              7013947173763757255,
+              "figures",
+              "()"
+            ],
+            [
+              8775261293732232239,
+              "figures/query/Figures",
+              "()"
+            ],
             [
               8337416730837885496,
               "forge",
@@ -12383,6 +12570,19 @@
       {
         "sequence": {
           "elements": "Open<MergeTested>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<MergeTimes>>",
+      {
+        "sequence": {
+          "elements": "Open<MergeTimes>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -13264,6 +13464,12 @@
       "i64",
       {
         "primitive": 8
+      }
+    ],
+    [
+      "u16",
+      {
+        "primitive": 2
       }
     ],
     [

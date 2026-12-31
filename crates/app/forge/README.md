@@ -110,7 +110,7 @@ Ask forge, not the clues around it:
 
 The merge line is how a repository with required checks keeps its target working. A change in it is tested as the target will be once it has landed, and only that test counts. The checks on the branch itself are an early sign, and only one that failed there keeps the change out. So a change can pass alone and fail in line: the target moved, or it and the one in front don't agree. Read the log of the check that failed on the squash before you change anything (the `url` of its status leads there).
 
-A line that grows is a matter for everyone behind it. Leave it with `merge_leave` when you find your change broken there, rather than let it fail at the front. When every change waits long, make the required checks shorter, and add no more of them. Let more be tested side by side (`set_merge_depth`) only where each finds a computer of its own: a computer that one build fills runs three of them no sooner than one after another, and each change that fails throws away the tests behind it.
+A line that grows is a matter for everyone behind it. Leave it with `merge_leave` when you find your change broken there, rather than let it fail at the front. `merge_times` says how long the merges of each repository took and how long one test of its line does, in all since forge counts them. When every change waits long, make the required checks shorter, and add no more of them. Let more be tested side by side (`set_merge_depth`) only where each finds a computer of its own: a computer that one build fills runs three of them no sooner than one after another, and each change that fails throws away the tests behind it.
 
 ## Hold a branch to reviews and checks
 
@@ -761,6 +761,14 @@ source moves: a reader that came after `Left` was told reads it there. `MergeAsk
 answers the height of the op that asked for the merge, kept for good: a line lands a change long after
 it was asked, and that op is what identity's `DoneBy` knows by its height where somebody else had it
 sent as the one who merged. `ClosedAt { repo, n }` answers the same of the op that closed a change.
+`MergeTimes { page }` answers how long merges took in each repository (`src/merge_times.rs`): `waited`, from the ask
+of each change its lines landed until it was in, and `tested`, from when a squash was built until its required checks
+judged it: each passed, or one failed (`checks::have_judged`). The wait of a squash that passed for those in front of it
+is no part of `tested`, and a squash that is built anew before that, or one of whose checks broke or was superseded,
+counts for nothing, so it says how long one test takes at any depth. Each is a sum and how many took how long, by the buckets of `abi::spread`,
+and only grows. They are the two figures forge says of itself (`src/figures.rs`, the `figures` trait), so a network that
+keeps figures sees a line fill before anybody waits too long: one that tests the front alone lands no more in an hour
+than an hour divided by `tested`.
 Nothing times a staged change out.
 
 `Merge` moves the target to a commit the client built (`result`), which must hold the target's current

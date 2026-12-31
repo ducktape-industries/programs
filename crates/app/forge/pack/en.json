@@ -1,5 +1,11 @@
 {
-  "a_network_may_word": {},
+  "a_network_may_word": {
+    "merge_test": "Time a merge is tested",
+    "merge_test_means": "From when the commit a merge makes is built until its required checks passed or one failed. The shorter this is, the more changes a merge line lands in an hour.",
+    "merge_wait": "Time to merge",
+    "merge_wait_means": "From the ask to merge a change until it is in.",
+    "repositories": "Repositories"
+  },
   "no_network_may_word": {
     "forge_changes": "Forge changes",
     "forge_repositories": "Forge repositories",

@@ -657,6 +657,10 @@ pub(crate) fn merge_asked_at() -> Query {
     Query::MergeAskedAt { repo: repo(), n: 1 }
 }
 
+pub(crate) fn merge_times() -> Query {
+    Query::MergeTimes { page: page() }
+}
+
 pub(crate) fn closed_at() -> Query {
     Query::ClosedAt { repo: repo(), n: 1 }
 }

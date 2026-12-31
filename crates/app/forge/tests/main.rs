@@ -35,6 +35,7 @@ mod made_from;
 mod merge;
 mod merge_line;
 mod merge_standing;
+mod merge_times;
 mod merged_branch;
 mod names;
 mod new_head;

@@ -4,6 +4,7 @@
 use ::program::{BlobId, HashKind};
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use std::collections::BTreeMap;
 
 pub use crate::read_contract::*;
 pub use crate::review_contract::*;
@@ -796,6 +797,9 @@ pub enum Query {
     #[ask(Reply::ClosedAt(Option<u64>))]
     #[tool_query(description = "The height at which change n was closed without a merge, which with identity's DoneBy says whether the person it names as closing it sent that op themselves. Null for a change that isn't closed, and for one closed before forge kept it.", example = crate::examples::closed_at)]
     ClosedAt { repo: String, n: u64 },
+    #[ask(Reply::MergeTimes(PageRows<Open<MergeTimes>>))]
+    #[tool_query(description = "How long the merges of each repository took, a page of repositories at a time: waited, from the MergeAsk of each change its merge lines landed until it was in, and tested, from when forge built the squash of a change until its required checks judged it, which they did once each passed or one failed, so how long one test of the line takes, however many it tests side by side. Each is the microseconds of all of them together (us) and how many took how long (spread, [bucket, count], by the buckets of abi's spread, whose counts add up to how many there were). Both only grow, so what came of a day is the difference of two reads; a network that keeps figures over time reads them by itself. waited has only what a merge line landed: no change that left it, and none merged without one. tested has every squash that was judged, more than one of a change that was tested again, and none that was built anew before or whose checks broke, were superseded or never came.", example = crate::examples::merge_times)]
+    MergeTimes { page: PageRequest },
 }
 
 impl Query {
@@ -834,7 +838,8 @@ impl Query {
             | Query::RefsUnder { page, .. }
             | Query::RefsBack { page, .. }
             | Query::Lines { page, .. }
-            | Query::OwnedRepos { page, .. } => Some(page),
+            | Query::OwnedRepos { page, .. }
+            | Query::MergeTimes { page } => Some(page),
             Query::LinkPreviews(ask) => Some(&ask.page),
             Query::LinkStandings(ask) => Some(&ask.page),
             Query::LinkEnds(ask) => Some(&ask.page),
@@ -906,7 +911,8 @@ impl Query {
             | Query::RefsUnder { page, .. }
             | Query::RefsBack { page, .. }
             | Query::Lines { page, .. }
-            | Query::OwnedRepos { page, .. } => Some(page),
+            | Query::OwnedRepos { page, .. }
+            | Query::MergeTimes { page } => Some(page),
             Query::LinkPreviews(ask) => Some(&mut ask.page),
             Query::LinkStandings(ask) => Some(&mut ask.page),
             Query::LinkEnds(ask) => Some(&mut ask.page),
@@ -1207,6 +1213,7 @@ pub enum Reply {
     LinksInside(::store::found::Inside),
     LivesAt(Option<String>),
     ClosedAt(Option<u64>),
+    MergeTimes(PageRows<Open<MergeTimes>>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1565,6 +1572,34 @@ pub struct StagedMerge {
     pub source: String,
     pub base: String,
     pub commit: String,
+}
+
+/// Since when a change waits in its merge line, and when the last squash was built for it, until that is judged: both in ms.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct MergeClock {
+    pub asked: u64,
+    pub built: Option<u64>,
+}
+
+/// How long something took, all told. `spread` says how many were how large, by the buckets of `abi::spread`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Took {
+    pub us: u64,
+    pub spread: BTreeMap<u16, u64>,
+}
+
+/// `waited` counts each change a merge line landed, `tested` each squash whose required checks all passed or one failed.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct MergesTook {
+    pub waited: Took,
+    pub tested: Took,
+}
+
+/// How long the merges of one repository took.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct MergeTimes {
+    pub repo: String,
+    pub took: MergesTook,
 }
 
 /// Why a change in a merge line has no squash on `base`, the commit in front of it.

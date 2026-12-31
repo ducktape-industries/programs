@@ -33,8 +33,9 @@ pub struct Forge;
 
 impl Program for Forge {
     const NAME: &'static str = crate::PROGRAM;
-    const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Forge: forge_trait, notifier_trait, resource_trait));
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(
+        ::program::implements!(Forge: figures_trait, forge_trait, notifier_trait, resource_trait),
+    );
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -322,6 +323,7 @@ impl Program for Forge {
                 crate::state::load_change(ctx, repo, *n)?;
                 Reply::ClosedAt(crate::state::CLOSED_AT.get(ctx, &(repo.clone(), *n))?)
             }
+            Query::MergeTimes { page } => Reply::MergeTimes(crate::merge_times::listed(ctx, page)?),
             Query::RepoCount => Reply::RepoCount {
                 height,
                 repos: crate::listing::count(ctx)?,

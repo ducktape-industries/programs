@@ -5381,6 +5381,7 @@ dependencies = [
  "conformance",
  "describe",
  "ducklink",
+ "figures-trait",
  "file-type",
  "files",
  "files-trait",

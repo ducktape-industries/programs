@@ -272,6 +272,7 @@ fn set_tested(
     let staged = tested.and_then(MergeTested::staged);
     if let Some(staged) = staged {
         MERGE_BY_COMMIT.put(ctx, &by_commit(staged), &line.1);
+        crate::merge_times::built(ctx, &line.0, staged.n)?;
     }
     let [old, new] = [before, staged].map(|staged| staged.map(|staged| staged.commit.as_str()));
     crate::roots::squash_moves(ctx, old, new)?;
@@ -378,6 +379,7 @@ pub(crate) fn enter(
         return stands_at(ctx, &line, seq, &waiting);
     }
     comes_in(ctx, &line, &waiting)?;
+    crate::merge_times::asked(ctx, repo, n);
     MERGE_LEFT.remove(ctx, &place);
     crate::announced::merge_asked(ctx, repo, n, actor);
     Ok(())
@@ -656,7 +658,13 @@ pub(crate) fn status_reported(ctx: &ExecCtx, repo: &str, commit: &str) -> Result
     let Some(into) = MERGE_BY_COMMIT.get(ctx, &key)? else {
         return Ok(());
     };
-    go_on(ctx, &line_of(repo, &into))
+    let line = line_of(repo, &into);
+    let judged = crate::checks::have_judged(ctx, repo, commit)?;
+    let staged = staged_as(ctx, &line, commit)?;
+    if let Some((_, staged)) = staged.filter(|_| judged) {
+        crate::merge_times::judged(ctx, repo, staged.n)?;
+    }
+    go_on(ctx, &line)
 }
 
 pub(crate) fn booked_step_refused(

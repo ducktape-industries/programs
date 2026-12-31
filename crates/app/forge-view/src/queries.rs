@@ -109,6 +109,7 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         Reply::StatusRequired { page, .. } => page.next.as_ref(),
         Reply::MergeLine { page, .. } => page.next.as_ref(),
         Reply::Folder { page, .. } => page.next.as_ref(),
+        Reply::MergeTimes(page) => page.next.as_ref(),
         Reply::Log { .. }
         | Reply::ClosedAt(_)
         | Reply::RepoCards { .. }

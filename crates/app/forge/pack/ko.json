@@ -14,5 +14,25 @@
   "forge_reviews": [
     "Forge reviews",
     "Forge 리뷰"
+  ],
+  "merge_test": [
+    "Time a merge is tested",
+    "머지 검사에 걸린 시간"
+  ],
+  "merge_test_means": [
+    "From when the commit a merge makes is built until its required checks passed or one failed. The shorter this is, the more changes a merge line lands in an hour.",
+    "머지할 커밋이 만들어진 때부터 필수 검사가 모두 통과하거나 하나가 실패할 때까지 걸린 시간입니다. 짧을수록 한 시간에 더 많은 변경이 들어갑니다."
+  ],
+  "merge_wait": [
+    "Time to merge",
+    "머지되기까지 걸린 시간"
+  ],
+  "merge_wait_means": [
+    "From the ask to merge a change until it is in.",
+    "변경의 머지를 요청한 때부터 그 변경이 들어갈 때까지 걸린 시간입니다."
+  ],
+  "repositories": [
+    "Repositories",
+    "저장소"
   ]
 }

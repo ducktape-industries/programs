@@ -1,7 +1,7 @@
 //! Every table forge keeps, declared once with the rows it holds: what a view follows and reads.
 use crate::{
-    Bounds, Change, CommitStatus, MergeLeft, MergeTested, MergeWaiting, ObjectKind, Principal,
-    Repo, Review, StagedMerge, Unreached, Watched,
+    Bounds, Change, CommitStatus, MergeClock, MergeLeft, MergeTested, MergeWaiting, MergesTook,
+    ObjectKind, Principal, Repo, Review, StagedMerge, Unreached, Watched,
 };
 use ::program::{BlobId, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -134,6 +134,8 @@ pub const MERGE_TURN: Map<(String, u64), (Vec<u8>, u64)> = Map::new("merge-turn/
 pub const MERGE_MOVED: Set<(String, Vec<u8>, u64)> = Set::new("merge-moved/");
 // The height the merge of a change was asked at, by the ask that landed it or waits in its line.
 pub const MERGE_ASKED_AT: Map<(String, u64), u64> = Map::new("merge-asked-at/");
+pub const MERGE_CLOCKS: Map<(String, u64), MergeClock> = Map::new("merge-clocks/");
+pub const MERGES_TOOK: Map<String, MergesTook> = Map::new("merges-took/");
 // The height a change was closed at.
 pub const CLOSED_AT: Map<(String, u64), u64> = Map::new("closed-at/");
 pub const MERGE_DEPTH: Map<String, u64> = Map::new("merge-depth/");

@@ -190,6 +190,17 @@ pub(crate) fn one_runs_at(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<bo
     Ok(to_end.any(|check| !elsewhere.contains(&(check.context, check.reporter))))
 }
 
+pub(crate) fn have_judged(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<bool, Error> {
+    let required = required_on(ctx, repo, commit)?;
+    let one_failed = required
+        .iter()
+        .any(|check| check.said == Some(CheckState::Failed));
+    let each_passed = required
+        .iter()
+        .all(|check| check.said == Some(CheckState::Passed));
+    Ok(one_failed || each_passed)
+}
+
 pub(crate) fn waits_for_ci(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<bool, Error> {
     let Some(ci) = ctx.env().roles.get(forge_ci_contract::ROLE).cloned() else {
         return Ok(false);

@@ -1,6 +1,8 @@
 //! What the other programs of the network ask forge by a trait: the words of the notices it reports,
-//! its changes as things people talk at, and how the commits it holds stand to each other.
+//! its changes as things people talk at, how the commits it holds stand to each other, and which of its
+//! answers are worth following.
 use ::program::{Error, ExecCtx, Principal, QueryCtx};
+use figures_trait::{Figures, Own};
 use forge_trait::Lineage;
 use notifier_trait::{Change, Drawn};
 use resource_trait::{Access, Described, Resources, To, What};
@@ -10,6 +12,12 @@ use crate::program::Forge;
 impl forge_trait::Forge for Forge {
     fn lineage(ctx: &QueryCtx, repos: &[String], live: &str, next: &str) -> Result<Lineage, Error> {
         crate::reads::lineage(ctx, &crate::state::load_bounds(ctx)?, repos, live, next)
+    }
+}
+
+impl Figures for Forge {
+    fn figures() -> Vec<Own> {
+        crate::figures::own()
     }
 }
 

@@ -106,6 +106,7 @@ pub(crate) fn merge_ended(
     went: WorkWent,
     said: String,
 ) -> Result<(), Error> {
+    crate::merge_times::ended(ctx, repo, n, went)?;
     let link = change_address(ctx, repo, n);
     let repo = repo.to_owned();
     let outcome = WorkEnd {

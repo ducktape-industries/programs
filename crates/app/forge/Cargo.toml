@@ -10,6 +10,8 @@ name = "forge-tests"
 path = "tests/main.rs"
 
 [dependencies]
+# how long merges take, said of itself for a network that keeps figures over time
+figures-trait = { path = "../../traits/figures" }
 notifier-trait = { path = "../../traits/notifier" }
 notifications-trait = { path = "../../traits/notifications" }
 forge-contract = { path = "contract" }
