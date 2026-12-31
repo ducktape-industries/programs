@@ -210,11 +210,10 @@ that is refused or gone says so at once.
 ## Opening a comment
 
 A conversation link that names a message leads to where that message was said, one a notification
-opens included. A message of the page's own conversation opens Discussion at it. A comment on a block
+opens and the quotation in Discussion included. A message of the page's own conversation opens Discussion at it. A comment on a block
 brings the page to the block, out of the folds around it, and opens the box there at that comment; on
 a touch screen the sheet that lies over the page goes, as it does for any link to a block.
-A link to a block's comments alone, as the quotation in Discussion has it, opens the box there too, at
-no comment.
+A link to a block's comments alone opens the box there too, at no comment.
 
 Only where the block is gone does Discussion tell of the comment: the view asks whichever program
 keeps the conversations for the activity in the page's conversation that links it, among the messages

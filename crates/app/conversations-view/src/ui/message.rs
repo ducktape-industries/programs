@@ -64,6 +64,7 @@ pub(crate) struct Seen {
     diagnostics: Option<String>,
     focused: bool,
     quotes: Vec<Option<conversations_contract::MsgRow>>,
+    remarks: Vec<(Option<String>, Option<conversations_contract::MsgRow>)>,
     tagged: Vec<view::faces::Wearer>,
     links: Vec<Option<u64>>,
     web_pages: Vec<Option<conversations_contract::WebPage>>,
@@ -119,8 +120,12 @@ impl Seen {
         let made = crate::ui::story::made(chat, message);
         let linking = chat.linking_under(seq);
         let quotes = chat.quotes_seen(&message.blocks);
-        let remarks = written.iter().filter_map(|link| chat.remark(link)?.said);
-        let others = quotes.iter().flatten().chain(remarks);
+        let remarks: Vec<_> = (written.iter())
+            .filter_map(|link| chat.remark(link))
+            .map(|remark| (remark.place.map(str::to_owned), remark.said.cloned()))
+            .collect();
+        let remarked = remarks.iter().filter_map(|(_, said)| said.as_ref());
+        let others = quotes.iter().flatten().chain(remarked);
         let drawn = std::iter::once(&message.blocks[..]);
         let tagged = chat.tagged_in(drawn.chain(others.map(|row| &row.blocks[..])));
         let carded = || {
@@ -186,6 +191,7 @@ impl Seen {
             current_find: chat.find_current() == Some(seq),
             focused: chat.marked_as_linked(pane, seq),
             quotes,
+            remarks,
             tagged,
             links: chat
                 .bare_links(&message.blocks)

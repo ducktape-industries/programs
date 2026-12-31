@@ -1,10 +1,11 @@
 //! A bare link to a message at a page's block draws as the link card, the block's name over the
-//! message as it reads now, opening the page at the block; a notice with no subject linking it
+//! message as it reads now, opening the page at the message; a notice with no subject linking it
 //! draws as a remark, the block's line quoted over the comment, on any host and on a phone.
 use super::*;
 use conversations::message::Status;
 use conversations::view::Names;
 use conversations::{Block, Mark, Notice, Part, Span};
+use view::methods::LinkPlace;
 
 fn block(id: &str) -> Address {
     Address::at(a_page(), vec![Part::new("block", id)])
@@ -79,22 +80,24 @@ fn drawn_with_embeds_on(
 }
 
 #[test]
-fn a_comment_link_draws_its_block_over_the_comment_and_opens_the_page_at_the_block() {
+fn a_comment_link_draws_its_block_over_the_comment_and_opens_the_page_at_the_comment() {
     let link = comment_link("9");
-    let (cx, view) = drawn_with_embeds(with_a_row_linking(&link));
-    assert!(cx.has_text("Ship the comment row"));
-    assert!(cx.has_text("ada: looks right"));
-    let the_block = ducklink::mint(
-        &session().chain_id,
-        "ducktape-industries/pages",
-        &["7", "9"],
-    );
-    view.read(|chat| {
-        let card = chat.message_card(&link).expect("a message link's card");
-        assert_eq!(card.title.as_deref(), Some("Ship the comment row"));
-        assert_eq!(card.caption.as_deref(), Some("ada: looks right"));
-        assert_eq!(card.opens, the_block);
-    });
+    for touch in [false, true] {
+        let (mut cx, view) = drawn_with_embeds(with_a_row_linking(&link));
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        assert!(cx.has_text("Ship the comment row"));
+        assert!(cx.has_text("ada: looks right"));
+        view.read(|chat| {
+            let card = chat.message_card(&link).expect("a message link's card");
+            assert_eq!(card.title.as_deref(), Some("Ship the comment row"));
+            assert_eq!(card.caption.as_deref(), Some("ada: looks right"));
+        });
+        cx.simulate_click(&format!("{CARD}-open"));
+        cx.run_until_parked();
+        let visited = cx.host().visited(LinkPlace::Beside);
+        assert_eq!(visited, std::slice::from_ref(&link));
+    }
 }
 
 #[test]
@@ -218,13 +221,12 @@ fn a_card_waits_for_who_wrote_its_message() {
 }
 
 #[test]
-fn a_message_link_whose_place_its_program_names_nothing_for_opens_itself() {
+fn a_message_link_whose_place_its_program_names_nothing_for_is_titled_all_the_same() {
     let link = comment_link("8");
     let (cx, view) = drawn_with_embeds(with_a_row_linking(&link));
     view.read(|chat| {
         let card = chat.message_card(&link).expect("a message link's card");
         assert!(card.title.is_some());
-        assert_eq!(card.opens, None);
     });
     assert!(cx.has_text("ada: looks right"), "{:?}", cx.texts());
     assert!(cx.find("chat-message-m4-block-0-embed-0-naming").is_none());
@@ -315,6 +317,8 @@ fn a_card_unfolds_once_it_is_known_whether_a_message_is_linked() {
     }
 }
 
+const REMARKED: &str = "chat-message-m4-block-0-remark-place";
+
 #[test]
 fn an_activity_notice_with_no_subject_quotes_its_block_over_the_comment() {
     let link = comment_link("9");
@@ -335,10 +339,9 @@ fn an_activity_notice_with_no_subject_quotes_its_block_over_the_comment() {
         &pieces[..],
         [(0, crate::markup::Piece::Remark(_))]
     ));
-    let (cx, view) = drawn_with_embeds(with_an_activity_notice_linking(&link));
+    let (mut cx, view) = drawn_with_embeds(with_an_activity_notice_linking(&link));
     assert!(cx.has_text("Ship the comment row"));
     assert!(cx.has_text("looks right"));
-    let the_block = ducklink::mint(&chain, "ducktape-industries/pages", &["7", "9"]);
     view.read(|chat| {
         assert_eq!(chat.links_shown().messages.len(), 1);
         let remark = chat.remark(&link).expect("a remark");
@@ -347,8 +350,10 @@ fn an_activity_notice_with_no_subject_quotes_its_block_over_the_comment() {
             remark.said.is_some(),
             "the comment is read through the link"
         );
-        assert_eq!(Some(remark.opens), the_block);
     });
+    cx.simulate_click(REMARKED);
+    cx.run_until_parked();
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [link]);
 }
 
 #[test]
@@ -371,14 +376,50 @@ fn a_phone_draws_the_same_quote() {
 }
 
 #[test]
-fn a_place_its_program_names_nothing_for_quotes_the_link_and_opens_it() {
+fn a_comment_whose_block_is_gone_stands_alone_and_says_no_address() {
     let link = comment_link("8");
-    let (_cx, view) = drawn_with_embeds(with_an_activity_notice_linking(&link));
-    view.read(|chat| {
-        let remark = chat.remark(&link).expect("a remark");
-        assert_eq!(remark.place, None);
-        assert_eq!(remark.opens, link);
-    });
+    let (cx, _view, _) = open_on(with_an_activity_notice_linking(&link), |_| {});
+    assert!(cx.has_text("looks right"), "{:?}", cx.texts());
+    assert!(cx.find(REMARKED).is_none(), "{:?}", cx.texts());
+    assert!(!cx.has_text(&link), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_comment_that_cannot_be_read_at_a_block_that_is_gone_shows_its_link() {
+    let link = comment_link("8");
+    let talk = with_an_activity_notice_linking(&link);
+    let answering = talk.clone();
+    let refused = |cx: &mut TestAppContext| super::quotes::with_quotes_unread(&answering, cx);
+    let (mut cx, _view, _) = open_on(talk, refused);
+    assert!(cx.has_text(&link), "{:?}", cx.texts());
+    cx.simulate_click(REMARKED);
+    cx.run_until_parked();
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [link]);
+}
+
+#[test]
+fn a_quoted_block_shows_no_address_while_its_name_is_on_its_way() {
+    let link = comment_link("9");
+    let talk = with_an_activity_notice_linking(&link);
+    let answering = talk.clone();
+    let is_named = Rc::new(std::cell::Cell::new(false));
+    let named = is_named.clone();
+    let holding = move |cx: &mut TestAppContext| {
+        cx.host()
+            .handle_or_hold::<Ask<::conversations::Conversations>>(move |query| match query {
+                conversations::Query::PlaceLabel { .. } if !named.get() => None,
+                query => Some(Ok(answering.answer(query))),
+            });
+    };
+    let (mut cx, _view, _) = open_on(talk, holding);
+    assert!(cx.has_text("looks right"), "{:?}", cx.texts());
+    assert!(cx.find(REMARKED).is_some(), "its line is kept for it");
+    assert!(!cx.has_text(&link), "{:?}", cx.texts());
+    is_named.set(true);
+    cx.host()
+        .answer_held::<Ask<::conversations::Conversations>>();
+    cx.run_until_parked();
+    assert!(cx.has_text("Ship the comment row"), "{:?}", cx.texts());
 }
 
 #[test]

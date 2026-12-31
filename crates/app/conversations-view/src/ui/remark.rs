@@ -1,7 +1,9 @@
 //! A notice with no subject that links a message, drawn as a quote: the place the message was said
 //! at, as its program names it, over the message as it reads now (`cards::Remark`); a press on the
-//! place opens it as the link card does.
+//! place opens the message as the link card does. A place its program names nothing for, such as a
+//! page's block that is gone, is left out.
 use view::prelude::*;
+use view::{Div, Stateful};
 
 use super::full;
 use super::message::Whose;
@@ -18,15 +20,32 @@ pub(crate) fn view(
     theme: &Theme,
 ) -> AnyElement {
     let remark = chat.remark(link);
-    let named = remark.as_ref().and_then(|remark| remark.place);
-    let place = named.unwrap_or(link).to_owned();
     let row = remark.as_ref().and_then(|remark| remark.said);
-    let opens = remark.map_or_else(|| link.to_owned(), |remark| remark.opens);
+    let place = remark.map_or(Some(link), |remark| remark.place);
+    let quoted = place.map(|place| quoted_place(&id, link, place, &whose, cx, theme));
+    full::quote_on_its_side(chat, id, row, whose.at_the_right)
+        .flex()
+        .flex_col()
+        .gap(design::space::XXS)
+        .children(quoted)
+        .children(said)
+        .into_any_element()
+}
+
+fn quoted_place(
+    id: &str,
+    link: &str,
+    place: &str,
+    whose: &Whose<'_>,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let (place, opens) = (place.to_owned(), link.to_owned());
     let open = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
         chat.open_in_pane(opens.clone(), cx)
     });
     let quoted = div().id(format!("{id}-place"));
-    let quoted = opens_the_menu_of(quoted, link, whose.menu_of, cx)
+    opens_the_menu_of(quoted, link, whose.menu_of, cx)
         .role(view::Role::Link)
         .aria_label(say!(open_place, place))
         .focusable()
@@ -38,12 +57,5 @@ pub(crate) fn view(
         .line_clamp(2)
         .child(place)
         .on_click(open)
-        .consumes_click();
-    full::quote_on_its_side(chat, id, row, whose.at_the_right)
-        .flex()
-        .flex_col()
-        .gap(design::space::XXS)
-        .child(quoted)
-        .children(said)
-        .into_any_element()
+        .consumes_click()
 }

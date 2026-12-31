@@ -146,9 +146,7 @@ fn drawn(
         move |chat, cx| chat.toggle_card(&toggled, &its_link, cx),
         cx,
     );
-    let opens = (message.as_ref())
-        .and_then(|message| message.opens.clone())
-        .unwrap_or_else(|| link.clone());
+    let opens = link.clone();
     let open = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
         chat.open_in_pane(opens.clone(), cx)
     });

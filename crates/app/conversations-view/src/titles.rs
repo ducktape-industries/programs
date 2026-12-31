@@ -4,7 +4,7 @@
 //! names (`LinkedAt`); each stands while it shows here.
 use std::collections::BTreeMap;
 
-use conversations_contract::{Address, Label, Resource};
+use conversations_contract::{Label, Resource};
 use view::prelude::*;
 
 use crate::{Conversation, links, links_shown::LinksShown, words};
@@ -12,18 +12,10 @@ use crate::{Conversation, links, links_shown::LinksShown, words};
 #[derive(Default)]
 pub(crate) struct Titles {
     by_resource: BTreeMap<String, Reread<Option<Label>>>,
-    by_place: BTreeMap<String, Reread<Option<PlaceName>>>,
+    /// What each place is called, none where its program names nothing there.
+    by_place: BTreeMap<String, Reread<Option<String>>>,
     /// The place and number of the message each link names, where the link's program says it names one.
     by_link: BTreeMap<String, Reread<Option<(String, u64)>>>,
-}
-
-/// What a place is called and the link its resource's program gives it there.
-#[derive(PartialEq)]
-pub(crate) struct PlaceName {
-    /// The place's name.
-    pub(crate) title: String,
-    /// The program's own link to the place, for a part of a resource.
-    pub(crate) link: Option<String>,
 }
 
 impl Titles {
@@ -79,8 +71,8 @@ impl Conversation {
         );
     }
 
-    pub(crate) fn place_name(&self, place: &str) -> Option<&PlaceName> {
-        self.titles.by_place.get(place)?.ready()?.as_ref()
+    pub(crate) fn place_name(&self, place: &str) -> Option<&str> {
+        self.titles.by_place.get(place)?.ready()?.as_deref()
     }
 
     pub(crate) fn reads_place_name(&self, place: &str) -> bool {
@@ -140,19 +132,13 @@ impl Conversation {
     }
 
     pub(crate) fn follow_place_name(&mut self, place: &str, cx: &mut Context<Self>) {
-        let chain = self.session.chain_id.clone();
         let at = crate::place::address(place);
         let (key, landed) = (place.to_owned(), place.to_owned());
         cx.stand(
             self,
             move |chat| chat.titles.by_place.entry(key.clone()).or_default(),
-            conversations_contract::ask::PlaceLabel { at: at.clone() },
-            move |label| {
-                label.map(|label| PlaceName {
-                    link: own_link(&chain, &at, &label.path),
-                    title: label.title,
-                })
-            },
+            conversations_contract::ask::PlaceLabel { at },
+            |label| label.map(|label| label.title),
             move |chat, cx| {
                 let name = chat.titles.by_place.get(&landed);
                 if let Some(refusal) = name.and_then(|name| name.refused()) {
@@ -161,13 +147,4 @@ impl Conversation {
             },
         );
     }
-}
-
-fn own_link(chain: &str, at: &Address, path: &[String]) -> Option<String> {
-    let names_a_part = !at.timeline().is_empty();
-    if !names_a_part {
-        return None;
-    }
-    let tail: Vec<&str> = path.iter().map(String::as_str).collect();
-    ducklink::mint(chain, &at.resource.program, &tail)
 }

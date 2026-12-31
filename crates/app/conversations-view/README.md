@@ -540,8 +540,8 @@ card ends right under it.
 A bare link to a message on this network is drawn as the view SDK's link card, as any bare link
 is, titled by the name its place's program gives the place (conversations `PlaceLabel`: a page's
 block reads as its first line; followed while the card shows), captioned by the message's author and text as it reads now
-(`Quotes`), a notice by what it says beside that title, under its author's name unless a program sent it (`named_author`), and opened, when its words are pressed, at the place's own link where the program gives one (a block opens its
-page at the block). A link that conversations mints itself, which is what Copy message link gives, is its card
+(`Quotes`), a notice by what it says beside that title, under its author's name unless a program sent it (`named_author`). A press on its words
+opens what the link names, as a press on the link written in a sentence does: a comment on a page's block opens the page at that comment. A link that conversations mints itself, which is what Copy message link gives, is its card
 alone, with nothing to unfold: the app frames no view in one of the same program (`links::unfolds`). A
 link of any other program unfolds. Unfolded it has no caption, since the message in it says who wrote it,
 when and what, and it stands whole, as tall as the message drawn in a room: a long one is cut at its Show
@@ -551,7 +551,10 @@ asks (`LinkedAt`) and the card stands empty and frames nothing until it hears, a
 
 A notice with no subject whose link names a message is a remark, drawn as a quote the way a
 reply quotes in chat: the place's name in a quote strip over the message's own blocks as they
-read now, under the notice's author. A press on the strip opens the place as the card does. It
+read now, under the notice's author. A press on the strip opens the message as the card does. While
+the place's name is on its way the strip stands empty, and where its program names nothing there, as
+pages does for a block that is gone, there is no strip: the message stands alone, for its address
+tells a reader nothing. Only where the message cannot be read either is the link itself written out. It
 uses no host embed, so it draws the same on every host and on a phone. A page's Discussion shows
 a block comment this way: conversations leaves an activity notice there with no subject and the
 comment's link, and nothing is copied into the row. A notice with no subject that links anything

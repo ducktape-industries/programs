@@ -1,6 +1,6 @@
 //! A link to a message drawn as the view SDK's link card, or under a notice with no subject as a
 //! remark: its place as the place's program names it (conversations `PlaceLabel`) with the message
-//! as it reads now (`Quotes`), opened at the place's own link where its program gives one.
+//! as it reads now (`Quotes`). Either opens the message it is of, by the link that names it.
 use std::borrow::Cow;
 
 use conversations_contract::{MsgRow, named_author, said_by};
@@ -8,7 +8,7 @@ use view::accounts::Read;
 
 use crate::Conversation;
 
-/// What a message link's card shows and where it opens.
+/// What a message link's card shows.
 #[derive(Clone, PartialEq)]
 pub(crate) struct MessageCard {
     /// The place's name, else what the link itself is called where the place has none; none while
@@ -17,14 +17,13 @@ pub(crate) struct MessageCard {
     /// The message's author and text, once read; of a notice, what it says beside the title, under its
     /// author's name unless a program sent it.
     pub(crate) caption: Option<String>,
-    /// The place's own link, for a part its program links.
-    pub(crate) opens: Option<String>,
 }
 
 pub(crate) struct Remark<'a> {
+    /// What stands over the message: the place's name, empty while that is on its way; none where the
+    /// place has none, unless the message cannot be read either, when the link is all there is to show.
     pub(crate) place: Option<&'a str>,
     pub(crate) said: Option<&'a MsgRow>,
-    pub(crate) opens: String,
 }
 
 impl Conversation {
@@ -36,14 +35,14 @@ impl Conversation {
             || self.reads_place_name(&source.0)
             || self.quotes.is_coming(&source)
             || row.is_some_and(|row| self.author_is_coming(row));
-        let title = (named.map(|named| Cow::Borrowed(named.title.as_str())))
+        let title = named
+            .map(Cow::Borrowed)
             .or_else(|| self.link_title(link))
             .filter(|_| !is_coming);
         let caption = row.and_then(|row| self.said_under(title.as_deref(), row));
         Some(MessageCard {
             title: title.map(Cow::into_owned),
             caption,
-            opens: named.and_then(|named| named.link.clone()),
         })
     }
 
@@ -68,14 +67,16 @@ impl Conversation {
         said_by(author, said.as_deref())
     }
 
-    pub(crate) fn remark(&self, link: &str) -> Option<Remark<'_>> {
+    pub(crate) fn remark<'a>(&'a self, link: &'a str) -> Option<Remark<'a>> {
         let source = self.message_linked(link)?;
-        let named = self.place_name(&source.0);
-        let opens = named.and_then(|named| named.link.clone());
-        Some(Remark {
-            place: named.map(|named| named.title.as_str()),
-            said: self.quotes.row(&source).flatten(),
-            opens: opens.unwrap_or_else(|| link.to_owned()),
-        })
+        let said = self.quotes.row(&source).flatten();
+        let is_coming = self.reads_place_name(&source.0) || self.quotes.is_coming(&source);
+        let place = match (self.place_name(&source.0), said) {
+            (Some(named), _) => Some(named),
+            (None, _) if is_coming => Some(""),
+            (None, Some(_)) => None,
+            (None, None) => Some(link),
+        };
+        Some(Remark { place, said })
     }
 }
