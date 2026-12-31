@@ -862,7 +862,7 @@ pub(crate) fn sample(reads: &Reads, typed: &str, today: i32) -> String {
         ..Column::default()
     };
     let plain = Rulebook::default();
-    match plain.read(&column, typed, Some(today)) {
+    match arranged::answered(&plain, &column, typed, Some(today)) {
         tables_contract::Cell::Text(words) => words,
         cell => arranged::said(&plain, &column, &cell),
     }

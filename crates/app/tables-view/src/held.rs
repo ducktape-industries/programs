@@ -23,6 +23,7 @@ use crate::carry::Carry;
 use crate::fresh::Fresh;
 use crate::present::Present;
 use crate::sends::renumber;
+use crate::tabs::Tabs;
 
 /// How many rows one answer brings.
 const ROWS_AT_ONCE: u64 = 1_000;
@@ -47,6 +48,12 @@ pub(crate) struct Side {
 pub(crate) struct Done {
     pub(crate) change: Change,
     pub(crate) was: Vec<(u32, String)>,
+}
+
+/// Where to begin once the rows arrive. A new filter starts at the top even beside an open row.
+enum Start {
+    Top,
+    Row,
 }
 
 /// How far the rows were read.
@@ -94,6 +101,11 @@ pub(crate) struct Open {
     #[serde(skip)]
     begun_as: BTreeMap<u64, u64>,
     pub(crate) asks: Asks,
+    /// The field to search in stands open, also with nothing in it.
+    #[serde(skip)]
+    pub(crate) is_searching: bool,
+    #[serde(skip)]
+    pub(crate) tabs: Tabs,
     #[serde(skip)]
     pub(crate) arranged: Arranged,
     /// The columns of a board.
@@ -107,10 +119,9 @@ pub(crate) struct Open {
     pub(crate) turned_to: Option<i32>,
     #[serde(skip)]
     pub(crate) carry: Carry,
-    /// Other rows are asked for, which are shown from where their list begins: the first of them, or a
-    /// day. Which it is the table says, and it may not be read yet.
+    /// Where to start looking depends on the open row, view and day. They may not be read yet.
     #[serde(skip)]
-    starts_anew: bool,
+    start: Option<Start>,
     #[serde(skip)]
     is_behind: bool,
     #[serde(skip)]
@@ -343,7 +354,7 @@ impl Open {
     }
 
     pub(crate) fn starts_at_the_top(&mut self) {
-        self.starts_anew = true;
+        self.start = Some(Start::Top);
     }
 
     /// The line a list begins at: a calendar that stands as one at the day it is or the next that has
@@ -353,10 +364,7 @@ impl Open {
             return 0;
         };
         let day = |line: &Line| match line {
-            Line::Head(head) => match self.arranged.heads.get(*head)?.is {
-                Cell::Day(day) => Some(day.day),
-                _ => None,
-            },
+            Line::Head(head) => self.arranged.heads.get(*head)?.day(),
             Line::Row { .. } | Line::New => None,
         };
         let lines = self.arranged.lines.iter().enumerate();
@@ -411,13 +419,37 @@ impl Open {
         self.arranged = arranged;
         self.adds_up(today);
         self.stack();
-        if self.starts_anew {
-            let line = self.first_line(today);
+        self.starts(today);
+    }
+
+    /// An opened row comes into sight once. Moving through its fields leaves the grid where it is.
+    fn starts(&mut self, today: i32) {
+        match self.start.take() {
+            None => return,
+            Some(Start::Row) => return self.starts_at_row(),
+            Some(Start::Top) => {}
+        }
+        let line = self.first_line(today);
+        self.lit.0 = line;
+        self.scroll.scroll_to_item(line, ScrollStrategy::Top);
+        let waits_for_its_day = matches!(self.asks.now.drawn, Drawing::Calendar(_));
+        let is_known = self.table().is_some();
+        if !is_known | (waits_for_its_day & !self.is_whole()) {
+            self.starts_at_the_top();
+        }
+    }
+
+    fn starts_at_row(&mut self) {
+        let Some(row) = self.side.and_then(|side| side.row) else {
+            return;
+        };
+        if !self.rows.contains_key(&row) & !self.is_whole() {
+            self.start = Some(Start::Row);
+            return;
+        }
+        if let Some(line) = self.arranged.line_of(row) {
             self.lit.0 = line;
-            self.scroll.scroll_to_item(line, ScrollStrategy::Top);
-            let waits_for_its_day = matches!(self.asks.now.drawn, Drawing::Calendar(_));
-            let is_known = self.table().is_some();
-            self.starts_anew = !is_known | (waits_for_its_day & !self.is_whole());
+            self.scroll.scroll_to_item(line, ScrollStrategy::Nearest);
         }
     }
 
@@ -606,6 +638,7 @@ impl Tables {
             return self.ask_for_news(since, Some(next), cx);
         }
         self.open.is_through(through);
+        self.hears_anew();
         self.rearrange(cx);
         self.open.lights(cx);
         self.read_rows(cx);
@@ -649,12 +682,14 @@ impl Tables {
 
     pub(crate) fn shows_row(&mut self, row: u64, cx: &mut Context<Self>) {
         let is_open = self.open.is_beside(row);
+        self.leaves_cell(cx);
         if !is_open {
             let shows = Shows::Fields;
             let row = Some(row);
             self.shows(Some(Side { row, shows }), cx);
+            self.open.start = Some(Start::Row);
+            self.open.starts(self.today);
         }
-        self.leaves_cell(cx);
     }
 
     pub(crate) fn shows(&mut self, side: Option<Side>, cx: &mut Context<Self>) {

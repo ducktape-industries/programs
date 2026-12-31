@@ -6,6 +6,7 @@ mod board;
 mod calendar;
 mod carried;
 mod cell;
+pub(crate) mod dots;
 mod file;
 mod fresh;
 mod grid;
@@ -28,7 +29,9 @@ use crate::arranged::said as said_of;
 use crate::offers::Menu;
 use crate::{Route, Tables};
 
-const SIDE_W: f32 = 340.;
+const SIDE_W: f32 = 460.;
+/// The least it is of use at.
+const SIDE_LEAST: f32 = 340.;
 /// The least a list of columns is of use at beside something else.
 const ROWS_KEEP: f32 = 420.;
 /// Under this a list of columns shows too little of a row, and each row stands as two lines.
@@ -120,11 +123,13 @@ pub(crate) fn in_words(view: &Tables, column: &Column, cell: &Cell) -> String {
 fn said(view: &Tables, look: Look, cx: &Context<Tables>) -> Option<impl IntoElement + use<>> {
     let Look { ladder, theme, .. } = look;
     let said = view.said.as_ref()?;
+    let redoes = said.redoes;
     let back = said.back.clone().map(|(table, changes)| {
         let back = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
-            view.take_back(table, changes.clone(), cx);
+            view.take_back(table, changes.clone(), redoes, cx);
         });
-        design::button("tables-said-back", say!(take_it_back), ladder, theme, back)
+        let words = if redoes { say!(redo) } else { say!(undo) };
+        design::button("tables-said-back", words, ladder, theme, back)
             .kind(design::Kind::Quiet)
             .small()
     });
@@ -194,7 +199,11 @@ fn page_alone(
             let opens = cx.listener(move |view: &mut Tables, click: &ClickEvent, window, cx| {
                 view.opens_menu(menu, click, window, cx);
             });
-            page.drops(say!(table_menu), view.has_open(menu), opens)
+            let name = match menu {
+                Menu::Row(_) => say!(more),
+                _ => say!(table_menu),
+            };
+            page.drops(name, view.has_open(menu), opens)
         }
         None => page,
     };
@@ -206,5 +215,5 @@ fn page_alone(
 }
 
 fn side_pane() -> SidePane {
-    SidePane::after(SIDE_W, ROWS_KEEP).wants(SIDE_W)
+    SidePane::after(SIDE_LEAST, ROWS_KEEP).wants(SIDE_W)
 }

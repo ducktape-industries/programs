@@ -341,7 +341,7 @@ impl<'t> Sheet<'t> {
 
 static EMPTY: Cell = Cell::Empty;
 
-impl<'s> Line<'s, '_> {
+impl<'s, 't> Line<'s, 't> {
     /// What stands in the cell of a column, as the column takes it now. Words that were kept before
     /// it took dates and lean on the day they were typed stay words: that day is not today.
     pub fn cell(&self, number: u32) -> Result<Cow<'s, Cell>, Fault> {
@@ -363,6 +363,16 @@ impl<'s> Line<'s, '_> {
     /// The same, with nothing where a formula comes to nothing.
     pub fn settled(&self, number: u32) -> Cow<'s, Cell> {
         self.cell(number).unwrap_or(Cow::Borrowed(&EMPTY))
+    }
+
+    /// The empty cell a formula divided by, where somebody can fill it in.
+    pub fn lacks(&self, fault: Fault) -> Option<&'t Column> {
+        let Fault::DividesByEmpty(number) = fault else {
+            return None;
+        };
+        let column = self.sheet.column(number)?;
+        let calculates = matches!(column.kind, Kind::Calculates { .. });
+        (!calculates).then_some(column)
     }
 
     fn worked(&self, number: u32) -> Result<Cell, Fault> {
@@ -452,6 +462,67 @@ mod tests {
             choices: vec![choice(1, "Lead", &[]), choice(2, "Asleep", &["Quiet"])].into(),
             ..column(1, "Stage", Kind::Choice)
         }
+    }
+
+    #[test]
+    fn a_line_says_which_empty_column_a_formula_of_it_divides_by() {
+        let lacks = |formula: &str, cells: [&str; 3]| {
+            let number = || Kind::Number { places: None };
+            let each = Kind::Calculates {
+                formula: formula.into(),
+                shown: None,
+            };
+            let columns = [
+                column(1, "Spent", number()),
+                column(2, "Orders", number()),
+                column(3, "Extra", number()),
+                column(4, "Each order", each),
+                column(
+                    5,
+                    "Calculated blank",
+                    Kind::Calculates {
+                        formula: "IF(FALSE, 1)".into(),
+                        shown: None,
+                    },
+                ),
+            ];
+            let cells = cells.map(|typed| read(&columns[0], typed, None));
+            let sheet = Sheet::of(&columns, 0);
+            let line = sheet.line(&cells);
+            let fault = line.cell(4).err()?;
+            assert_eq!(line.text(4), fault.code());
+            line.lacks(fault).map(|column| column.name.clone())
+        };
+        let orders = Some("Orders".to_owned());
+        assert_eq!(lacks("{#1} / {#2}", ["12", "4", ""]), None);
+        assert_eq!(lacks("{#1} / {#2}", ["12", "", ""]), orders);
+        assert_eq!(lacks("{#1} / {#2}", ["", "", ""]), orders);
+        assert_eq!(lacks("{#1} / {#2} + {#3}", ["12", "0", ""]), None);
+        assert_eq!(lacks("MOD({#1}, {#2})", ["", "", ""]), orders);
+        assert_eq!(lacks("1 / IF(FALSE, {#3}, {#2})", ["", "0", ""]), None);
+        assert_eq!(lacks("1 / IF(FALSE, {#3}, {#2})", ["", "", ""]), orders);
+        assert_eq!(
+            lacks("1 / IFS(FALSE, {#3}, TRUE, {#2})", ["", "", ""]),
+            orders
+        );
+        assert_eq!(
+            lacks("MOD(1, IFERROR(1 / {#3}, {#2}))", ["", "", ""]),
+            orders
+        );
+        assert_eq!(lacks("1 / ({#2} * 0)", ["", "", ""]), None);
+        assert_eq!(lacks("1 / {#5}", ["", "", ""]), None);
+        assert_eq!(lacks("AVERAGE({#3})", ["", "", ""]), None);
+        assert_eq!(lacks("IFERROR(1 / {#3}, 1 / 0)", ["", "", ""]), None);
+        assert_eq!(lacks("IFERROR({#1} / {#3}, 0) + 1", ["12", "4", ""]), None);
+        assert_eq!(
+            lacks("IFERROR({#1} / {#3}, 1 / {#2})", ["12", "", ""]),
+            orders
+        );
+        assert_eq!(
+            lacks("IFERROR({#1} / {#3}, 1) + VALUE(\"x\")", ["12", "4", ""]),
+            None,
+            "no other fault names a column"
+        );
     }
 
     #[test]

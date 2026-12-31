@@ -1,7 +1,6 @@
 //! A month as its calendar shows it: whole weeks from a Monday, the days before and after it too.
 use std::ops::Range;
 
-use tables_contract::Cell;
 use tables_contract::day::{Date, weekday};
 
 use crate::arranged::Arranged;
@@ -63,10 +62,10 @@ impl Month {
         let days = self.days();
         let mut rows = vec![0..0; days.len()];
         for head in &arranged.heads {
-            let Cell::Day(day) = head.is else {
+            let Some(day) = head.day() else {
                 continue;
             };
-            if let Some(at) = days.clone().position(|shown| shown == day.day) {
+            if let Some(at) = days.clone().position(|shown| shown == day) {
                 rows[at] = head.of.clone();
             }
         }

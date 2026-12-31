@@ -60,6 +60,7 @@ fn several_go_over_the_cells_to_the_right_and_under_it_in_one_op() {
         "1,000\t12\t2026-12-01\r\n2,000\t\t\r\n",
     );
     says(&cx, "$2,000.00");
+    across::whole_grid(&mut cx);
     says(&cx, "$22,200.00");
     let first: &[(u32, &str)] = &[(3, "1,000"), (4, "12"), (5, "2026-12-01")];
     let second: &[(u32, &str)] = &[(3, "2,000"), (4, ""), (5, "")];

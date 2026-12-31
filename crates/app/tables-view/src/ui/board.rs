@@ -2,25 +2,24 @@
 //! carried to another column it says what that one does.
 use std::ops::Range;
 
-use tables_contract::Cell;
 use tables_contract::sheet::Sheet;
 use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use super::told::told;
-use super::{Look, carried, fresh, grid, here};
+use super::told::Slots;
+use super::{Look, carried, dots, fresh, grid, here};
 use crate::Tables;
 use crate::board::Stack;
 use crate::fresh::Lit;
 
 /// A column and what is between it and the next.
-const STACK_W: f64 = 260.;
+const STACK_W: f64 = 288.;
 /// How many columns are drawn before it is heard how many there is room for.
 const FIRST: usize = 8;
-const CARD_H: Rems = design::rem(60.);
+const CARD_H: Rems = design::rem(88.);
 /// A card and what is between it and the next.
-const EACH_H: Rems = design::rem(68.);
+const EACH_H: Rems = design::rem(96.);
 
 impl Tables {
     /// Draws the columns of a board that are in sight, and one more on each side of them.
@@ -62,7 +61,7 @@ pub(super) fn board(view: &Tables, look: Look, cx: &Context<Tables>) -> AnyEleme
         .id("table-board")
         .flex_1()
         .min_h_0()
-        .py(space::SM)
+        .px(space::SM)
         .overflow_x_scroll()
         .restrict_scroll_to_axis()
         .child(all);
@@ -72,7 +71,7 @@ pub(super) fn board(view: &Tables, look: Look, cx: &Context<Tables>) -> AnyEleme
             view,
             row,
             "table-card-carried".to_owned(),
-            &sheet,
+            (&sheet, &Slots::of(view)),
             None,
             look,
         );
@@ -124,14 +123,14 @@ fn stack(
             theme: &theme,
             alone: false,
         };
-        let sheet = sheet(view);
+        let (sheet, slots) = (sheet(view), Slots::of(view));
         let drawn = range.map(|place| {
             let Some(row) = view.open.card(at, place) else {
                 return div().h(EACH_H).into_any_element();
             };
             let id = format!("table-card-{}", view.open.named_by(row));
             let lit = view.open.fresh.row(row, cx);
-            let (card, aloud) = card(view, row, id, &sheet, lit, look);
+            let (card, aloud) = card(view, row, id, (&sheet, &slots), lit, look);
             let card = card
                 .aria_label(aloud)
                 .aria_selected(view.open.is_beside(row));
@@ -170,9 +169,8 @@ fn stack(
         .flex_none()
         .flex()
         .items_center()
-        .gap(space::XS)
-        .h(ladder.header)
-        .px(space::XS)
+        .gap(space::SM)
+        .h(design::rem(40.))
         .child(grid::head_words(view, &stack.is, &stack.said, look))
         .child(
             div()
@@ -186,8 +184,7 @@ fn stack(
         .size_full()
         .flex()
         .flex_col()
-        .px(space::XS)
-        .rounded(design::rem(8.))
+        .px(space::SM)
         .when(is_over, |column| column.bg(theme.accent_soft))
         .child(head)
         .child(list);
@@ -195,7 +192,6 @@ fn stack(
         .flex_none()
         .w(design::rem(STACK_W))
         .h_full()
-        .px(space::XS)
         .child(column)
         .into_any_element()
 }
@@ -205,7 +201,7 @@ fn card(
     view: &Tables,
     row: u64,
     id: String,
-    sheet: &Sheet,
+    (sheet, slots): (&Sheet, &Slots),
     lit: Option<Lit>,
     look: Look,
 ) -> (Stateful<Div>, String) {
@@ -213,31 +209,42 @@ fn card(
     let writer = fresh::writer(view, lit, look);
     let writer = writer.map(|name| name.top(space::XS).right(space::XS));
     let cells = view.open.cells(row);
-    let told = told(view, row, &sheet.line(&cells));
+    let worked = sheet.line(&cells);
     let writing = view.open.writing_in_row(row);
-    let aloud = here::aloud(view, &writing, told.aloud());
+    let aloud = here::aloud(view, &writing, slots.aloud(row, &worked));
     let here = here::name(view, &writing, &id).map(|name| name.right_0());
-    let by = view.open.asks.now.grouped_by().map(|(column, _)| column);
-    let others = view.open.shown().into_iter();
-    let others = others.filter(|column| Some(column.column) != by);
-    let whose = others.filter_map(|column| match view.open.cell(row, column.column) {
-        Cell::Person(account) => Some(account),
-        _ => None,
-    });
-    let whose = whose.into_iter().next();
-    let foot = div().flex().items_center().gap(space::SM).w_full();
-    let foot = match whose {
-        Some(account) => foot
-            .child(grid::face(view, account, look))
-            .child(div().flex_1()),
-        None => foot.child(
+    let mut others = slots.rest.iter().copied();
+    let compared = slots.amount.or_else(|| others.next());
+    let whose = slots.whose.or(slots.choice).or_else(|| others.next());
+    let dot = whose.and_then(|column| dots::dot(column, &worked.settled(column.column), theme));
+    let value = slots.says(compared, &worked);
+    let name = compared
+        .filter(|_| !value.is_empty())
+        .map(|column| column.name.clone());
+    let quiet = |said: String| {
+        let words = div().min_w_0().truncate().child(said);
+        words.text_type(ladder.secondary).text_color(theme.muted)
+    };
+    let line = || div().w_full().flex().items_center().gap(space::SM);
+    let first = line()
+        .child(quiet(name.unwrap_or_default()).flex_1())
+        .child(
             div()
-                .flex_1()
                 .min_w_0()
                 .truncate()
-                .child(told.rest.first().cloned().unwrap_or_default()),
-        ),
-    };
+                .text_type(ladder.body)
+                .figures()
+                .child(value),
+        );
+    let who = div()
+        .min_w_0()
+        .flex_1()
+        .flex()
+        .items_center()
+        .gap(space::XS);
+    let second = line()
+        .child(who.children(dot).child(quiet(slots.says(whose, &worked))))
+        .child(quiet(slots.says(slots.day, &worked)).flex_none());
     let is_open = view.open.is_beside(row);
     let hover = theme.border_strong;
     let card = div()
@@ -247,29 +254,30 @@ fn card(
         .flex()
         .flex_col()
         .justify_between()
-        .px(space::SM)
+        .px(space::LG)
         .py(space::SM)
-        .rounded(design::rem(6.))
         .border_1()
-        .border_color(if is_open { theme.accent } else { theme.border })
+        .border_color(if is_open {
+            theme.highlight
+        } else {
+            theme.border
+        })
         .bg(theme.background)
         .hover(move |style| style.border_color(hover))
         .relative()
         .children(fresh::light(lit, theme))
-        .children(here::edge(view, &writing).map(|edge| edge.rounded(design::rem(5.))))
+        .children(here::edge(view, &writing))
         .child(
             div()
                 .w_full()
                 .min_w_0()
                 .truncate()
                 .text_type(ladder.body)
-                .child(told.name),
+                .font_weight(design::weight::MEDIUM)
+                .child(slots.name(row, &worked)),
         )
-        .child(
-            foot.text_type(ladder.secondary)
-                .text_color(theme.muted)
-                .child(div().flex_none().child(told.amount)),
-        )
+        .child(first)
+        .child(second)
         .children(writer)
         .children(here);
     (card, aloud)

@@ -111,7 +111,7 @@ fn a_screen_says_the_rows_as_they_stand_and_moves_with_them() {
 fn nothing_of_a_list_is_around_a_screen_and_a_turn_to_another_view_has_it_again() {
     let net = on_monday();
     let mut cx = shown(&net, false);
-    for of_a_list in ["table-add-filter", "table-search", "table-add-row"] {
+    for of_a_list in ["table-add-filter", "table-search-open", "table-add-row"] {
         assert!(cx.find(of_a_list).is_none(), "{of_a_list}");
     }
     cx.simulate_turn("table-view-1");

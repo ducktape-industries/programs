@@ -1,9 +1,9 @@
 //! What stands over the page: the menus, whose lines each do one thing or open another, the forms, and
 //! where a cell's value is from.
-use tables_contract::{Cell, ColumnEdit, Every, Kind, Op, Total, ask};
+use tables_contract::{ColumnEdit, Every, Kind, Op, Total, ask};
 use view::prelude::*;
 use view::sentence::in_english;
-use view::{Pixels, Point};
+use view::{Pixels, Sensor};
 
 use crate::asks::{Drawing, hash};
 use crate::form::{Form, Naming};
@@ -11,6 +11,24 @@ use crate::held::{Shows, Side};
 use crate::sends::Then;
 use crate::words;
 use crate::{Route, Tables, arranged};
+
+/// Where a menu stands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Stands {
+    /// As a sheet over the page: under a finger, by the keyboard, and in a pane as narrow as a phone.
+    AsASheet,
+    /// Beside the control that dropped it, once that has said where it lies.
+    Asks,
+    By(Bounds<Pixels>),
+}
+
+/// What was pressed for a menu, by which it then stands: the button that is there for it, or the chip that
+/// says what was asked by it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Opener {
+    Button,
+    Chip,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Menu {
@@ -36,15 +54,18 @@ pub(crate) enum Menu {
     MatchBy,
     /// The ways to look at the rows that one more view can be.
     NewView,
-    /// The rows on a day of a calendar, whose box has no room for all of them.
-    Day(i32),
+    /// The rows on a day of a calendar, or all the rows with no day.
+    Day(Option<i32>),
+    /// Every view, where there is no room for the tab of each.
+    Views,
+    Row(u64),
 }
 
 pub(crate) enum Over {
-    /// It drops where a pointer pressed, and stands as a sheet under a finger or by the keyboard.
     Menu {
         menu: Menu,
-        at: Option<Point<Pixels>>,
+        opener: Opener,
+        stands: Stands,
         active: usize,
     },
     Form {
@@ -95,6 +116,8 @@ pub(crate) enum Does {
     Names(Naming),
     TakesViewOff(u64),
     TakesTableOff,
+    DeletesRow(u64),
+    GoesTo(Route),
     ShowsPast,
     Saves(crate::leaves::As),
     ReadsAs(usize, crate::form::KindIs),
@@ -183,7 +206,21 @@ impl Tables {
             Menu::MatchBy => self.offers_to_match_by(),
             Menu::NewView => self.offers_of_views(),
             Menu::Day(day) => self.offers_of_a_day(day),
+            Menu::Views => self.offers_of_every_view(),
+            Menu::Row(row) => {
+                let deletes = offer("trash", say!(delete_row), Does::DeletesRow(row));
+                vec![deletes.danger()]
+            }
         }
+    }
+
+    fn offers_of_every_view(&self) -> Vec<Offer> {
+        let views = self.views().into_iter().map(|view| {
+            let does = Does::GoesTo(view.route);
+            let icon = view.icon.unwrap_or("table");
+            offer(icon, view.name, does).picked(view.route == self.table_route())
+        });
+        views.collect()
     }
 
     /// A list, a board by each column whose cells are few things, a calendar by each of dates.
@@ -207,12 +244,10 @@ impl Tables {
         offers
     }
 
-    fn offers_of_a_day(&self, day: i32) -> Vec<Offer> {
+    fn offers_of_a_day(&self, day: Option<i32>) -> Vec<Offer> {
         let arranged = &self.open.arranged;
-        let is_it = |head: &&arranged::Head| head.is == Cell::Day(day.into());
-        let of = arranged.heads.iter().find(is_it);
-        let rows = of.map(|head| &arranged.order[head.of.clone()]);
-        let rows = rows.unwrap_or_default().iter();
+        let of = arranged.heads.iter().filter(|head| head.day() == day);
+        let rows = of.flat_map(|head| &arranged.order[head.of.clone()]);
         let rows = rows.map(|row| {
             let name = crate::ui::row_name(self, *row);
             offer("table", name, Does::OpensRow(*row))
@@ -451,26 +486,77 @@ impl Tables {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let is_by_keys = matches!(press, ClickEvent::Keyboard(_));
-        let drops = !is_by_keys & !window.touch();
-        self.commit(cx);
-        self.drops_menu(menu, drops.then(|| press.position()), window, cx);
+        self.opens_menu_by((menu, Opener::Button), press, window, cx);
     }
 
+    pub(crate) fn opens_menu_by(
+        &mut self,
+        (menu, opener): (Menu, Opener),
+        press: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let is_by_keys = matches!(press, ClickEvent::Keyboard(_));
+        let is_over_a_sheet = matches!(self.over, Some(Over::Asks));
+        let is_alone = is_over_a_sheet | crate::ui::stands_alone(window, cx);
+        let stands = match is_by_keys | is_alone {
+            true => Stands::AsASheet,
+            false => Stands::Asks,
+        };
+        self.commit(cx);
+        self.drops_menu((menu, opener), stands, window, cx);
+    }
+
+    /// To be put into the `relative` element around a control that drops a menu: it says where that lies
+    /// for as long as the menu waits to hear it.
+    pub(crate) fn tells_where(
+        &self,
+        menu: Menu,
+        opener: Opener,
+        cx: &Context<Self>,
+    ) -> Option<Sensor> {
+        let waits = matches!(
+            &self.over,
+            Some(Over::Menu {
+                stands: Stands::Asks,
+                ..
+            })
+        );
+        (waits & self.has_open_by(menu, opener)).then(|| {
+            let lies = cx.listener(move |view: &mut Self, by: &Bounds<Pixels>, window, cx| {
+                view.drops_menu((menu, opener), Stands::By(*by), window, cx);
+            });
+            design::lies("tables-menu-control").on_bounds(lies)
+        })
+    }
+
+    /// Whether the menu is open at the button that is there for it.
     pub(crate) fn has_open(&self, menu: Menu) -> bool {
-        matches!(&self.over, Some(Over::Menu { menu: open, .. }) if *open == menu)
+        self.has_open_by(menu, Opener::Button)
+    }
+
+    pub(crate) fn has_open_by(&self, menu: Menu, opener: Opener) -> bool {
+        let open = match &self.over {
+            Some(Over::Menu { menu, opener, .. }) => Some((*menu, *opener)),
+            _ => None,
+        };
+        open == Some((menu, opener))
     }
 
     fn drops_menu(
         &mut self,
-        menu: Menu,
-        at: Option<Point<Pixels>>,
+        (menu, opener): (Menu, Opener),
+        stands: Stands,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let active = 0;
-        self.over = Some(Over::Menu { menu, at, active });
-        if at.is_some() {
+        self.over = Some(Over::Menu {
+            menu,
+            opener,
+            stands,
+            active: 0,
+        });
+        if matches!(stands, Stands::By(_)) {
             window.focus("tables-menu");
         }
         cx.notify();
@@ -546,14 +632,14 @@ impl Tables {
     pub(crate) fn does(
         &mut self,
         does: Does,
-        at: Option<Point<Pixels>>,
+        stands: Stands,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.over = None;
         self.said = None;
         match does {
-            Does::Opens(menu) => self.drops_menu(menu, at, window, cx),
+            Does::Opens(menu) => self.drops_menu((menu, Opener::Button), stands, window, cx),
             Does::SortsBy(sort) => {
                 self.open.asks.now.sort_by(sort);
                 self.asks_otherwise(cx);
@@ -619,6 +705,8 @@ impl Tables {
             Does::PicksAFile => self.picks_a_file(cx),
             Does::AddsView(drawn, by) => self.adds_view(drawn, by, window, cx),
             Does::OpensRow(row) => self.opens_row(row, cx),
+            Does::DeletesRow(row) => self.deletes_row(row, cx),
+            Does::GoesTo(route) => self.go(route, cx),
             Does::TakesColumnOff(_) | Does::TakesViewOff(_) | Does::TakesTableOff => {
                 self.takes_off(does, cx);
             }

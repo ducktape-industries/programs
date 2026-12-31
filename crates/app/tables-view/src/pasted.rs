@@ -468,9 +468,7 @@ impl Tables {
     fn stays_where_it_can(&mut self, dropped: &BTreeSet<u64>) {
         let at = self.open.at.take();
         self.open.at = at.filter(|at| !dropped.contains(&at.row));
-        if self.open.at.as_ref().is_some_and(|at| !at.has_typed()) {
-            self.says_anew();
-        }
+        self.hears_anew();
     }
 }
 
@@ -482,6 +480,7 @@ fn what_came(table: u64, came: Came, refused: Option<String>) -> Option<Said> {
         words: words.join(" "),
         is_refusal,
         back: Some((table, came.changes)).filter(|(_, changes)| !changes.is_empty()),
+        redoes: false,
     };
     Some(said).filter(|said| !said.words.is_empty())
 }

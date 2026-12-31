@@ -105,6 +105,7 @@ fn rows_are_put_together_under_heads_that_count_and_fold() {
     picks(&mut cx, "Stage");
     says(&cx, "Grouped by Stage");
     says(&cx, "2 rows");
+    across::whole_grid(&mut cx);
     says(&cx, "$19,200.00");
     let order = [
         "Bay Bikes",
@@ -123,9 +124,9 @@ fn rows_are_put_together_under_heads_that_count_and_fold() {
 fn words_looked_for_stand_in_any_cell() {
     let net = Net::started();
     let mut cx = opened(&net, "1");
-    types(&mut cx, "table-search", "cafe");
+    looks_for(&mut cx, "cafe");
     assert_eq!(names(&cx), ["Kaitaia Cafe"]);
-    types(&mut cx, "table-search", "");
+    looks_for(&mut cx, "");
     assert_eq!(names(&cx).len(), 4);
 }
 
@@ -216,6 +217,7 @@ fn a_column_is_made_and_changed_and_taken_off_from_its_head() {
     picks(&mut cx, say!(total_average));
     settled(&mut cx);
     assert_eq!(net.table(1).columns[3].total, Total::Average);
+    across::whole_grid(&mut cx);
     says(&cx, "67");
 
     press(&mut cx, "table-column-4");
@@ -406,10 +408,54 @@ fn what_was_asked_of_the_rows_outlives_the_page() {
 fn what_one_account_looked_for_is_not_there_for_the_next() {
     let net = Net::started();
     let mut cx = opened(&net, "1");
-    types(&mut cx, "table-search", "gym");
+    looks_for(&mut cx, "gym");
     assert_eq!(names(&cx), ["Harbour Gym"]);
     let again = started_again(&net, &cx, ADA, "1");
     assert_eq!(names(&again), ["Harbour Gym"]);
     let next = started_again(&net, &cx, BO, "1");
     assert_eq!(names(&next).len(), 4);
+}
+
+#[test]
+fn a_menu_waits_to_hear_where_its_button_lies_and_stands_beside_it() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    cx.simulate_click("table-group");
+    cx.run_until_parked();
+    assert!(cx.find("tables-menu-0").is_none(), "it would lie anywhere");
+    cx.simulate_bounds("tables-menu-control", (300., 40.), (90., 28.));
+    cx.run_until_parked();
+    assert!(cx.find("tables-menu-0").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("tables-menu-control").is_none());
+}
+
+#[test]
+fn what_is_asked_opens_its_menu_beside_itself_and_not_at_the_button_over_it() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    press(&mut cx, "table-group");
+    picks(&mut cx, "Stage");
+    for (pressed, other) in [
+        ("table-grouped", "table-group"),
+        ("table-group", "table-grouped"),
+    ] {
+        press(&mut cx, pressed);
+        assert!(cx.find("tables-menu-0").is_some(), "{:?}", cx.texts());
+        let is_open = |id: &str| cx.interactivity(id).aria.expanded;
+        assert_eq!(
+            (is_open(pressed), is_open(other)),
+            (Some(true), Some(false))
+        );
+    }
+}
+
+#[test]
+fn where_no_row_passes_one_press_shows_them_all() {
+    let net = Net::started();
+    let mut cx = opened(&net, "1");
+    looks_for(&mut cx, "nobody at all");
+    says(&cx, say!(no_match));
+    press(&mut cx, "table-all-rows");
+    assert_eq!(names(&cx).len(), 4);
+    assert!(cx.find("table-search").is_none());
 }

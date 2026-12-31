@@ -17,6 +17,20 @@ fn look<'a>(node: &wire::Node, styles: &'a wire::Styles) -> &'a StyleRefinement 
     &styles[node.style().expect("a styled node")]
 }
 
+#[test]
+fn the_mark_that_dropped_a_menu_stays_lit_while_it_is_open() {
+    for theme in [Theme::light(), Theme::dark()] {
+        for open in [false, true] {
+            let (button, styles) = drawn(|| {
+                let glyph = icon("ellipsis", TOUCH.icon);
+                icon_button("more", glyph, "More", &TOUCH, &theme, |_, _, _| {}).drops(open)
+            });
+            let fill = open.then(|| theme.hover.into());
+            assert_eq!(look(&button, &styles).background, fill);
+        }
+    }
+}
+
 fn motion(node: &wire::Node) -> Option<&wire::Motion> {
     node.interactivity()?.motion.as_deref()
 }

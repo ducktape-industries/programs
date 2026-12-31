@@ -5,7 +5,7 @@ use tables_contract::{Cell, Column, ColumnEdit, Kind, Op};
 use view::accounts::Found;
 use view::prelude::*;
 use view::wire::keyboard::{Key, Named};
-use view::wire::{Edge, ElementIdWire, KeyClaim, WidgetCommand};
+use view::wire::{Edge, KeyClaim};
 
 use crate::arranged::Line;
 use crate::asks::hash;
@@ -27,7 +27,10 @@ pub(crate) struct At {
     was: String,
     /// All it says is picked out, as on coming to it by keys: what is typed next takes its place, and
     /// ← and → go on to the cells beside it.
-    pub(crate) is_picked_out: bool,
+    is_picked_out: bool,
+    /// Nothing is being written: the cell is only stood on, with its words ready to be typed over. The
+    /// arrows go on over the heads of groups too, and Tab and Escape are not the cell's.
+    only_stands: bool,
     pub(crate) picking: Option<Picking>,
 }
 
@@ -128,6 +131,19 @@ fn bare(key: Named) -> KeyClaim {
 }
 
 impl At {
+    /// The selection and the keys the cell takes must reach the editor in the same frame.
+    fn field(words: &str, picked_out: bool) -> TextField {
+        match picked_out {
+            true => TextField::picked_out(words),
+            false => TextField::new(words),
+        }
+    }
+
+    fn picks_out(&mut self) {
+        self.is_picked_out = matches!(self.takes, Takes::Words | Takes::One);
+        self.field = Self::field(&self.was, self.is_picked_out);
+    }
+
     pub(crate) fn has_typed(&self) -> bool {
         self.field.text() != self.was
     }
@@ -137,17 +153,23 @@ impl At {
         self.is_picked_out & (self.field.selection() == (0..self.field.text().len()))
     }
 
+    /// Whether others are told that it is being written: not where it takes nothing, nor where a person
+    /// only stands on it.
+    pub(crate) fn is_being_written(&self) -> bool {
+        let is_in_it = !self.only_stands | self.picking.is_some();
+        (self.takes != Takes::Nothing) & is_in_it
+    }
+
     /// The keys the cell takes from its field, wherever the caret is and at the ends of what it says.
     pub(crate) fn claims(&self, gives_up_tab: bool) -> (Vec<KeyClaim>, Vec<(Edge, KeyClaim)>) {
-        let mut anywhere = vec![
-            bare(Named::ArrowUp),
-            bare(Named::ArrowDown),
-            bare(Named::Escape),
-        ];
+        let mut anywhere = vec![bare(Named::ArrowUp), bare(Named::ArrowDown)];
+        if !self.only_stands {
+            anywhere.push(bare(Named::Escape));
+        }
         if self.among == Among::Rows {
             anywhere.push(paste());
         }
-        if gives_up_tab {
+        if gives_up_tab & !self.only_stands {
             let mut back = bare(Named::Tab);
             back.modifiers.shift = true;
             anywhere.extend([bare(Named::Tab), back]);
@@ -197,7 +219,8 @@ impl Tables {
         }
     }
 
-    /// Goes to a cell: by keys all it says is picked out, by a press the caret stands in it.
+    /// Goes to a cell: by keys all it says is picked out, by a press the caret stands in it. A day or a
+    /// time is typed whole, so it is picked out by both.
     pub(crate) fn enter(
         &mut self,
         (row, column): (u64, u32),
@@ -217,24 +240,39 @@ impl Tables {
         };
         let takes = takes(&of);
         let was = self.words_in(&of, row);
+        let is_typed_anew = matches!(of.kind, Kind::Date { .. } | Kind::Time);
+        let is_picked_out = (by_keys | is_typed_anew) & matches!(takes, Takes::Words | Takes::One);
         self.open.at = Some(At {
             row,
             column,
             among,
             takes,
-            field: TextField::new(&was),
+            field: At::field(&was, is_picked_out),
             was,
-            is_picked_out: by_keys,
+            is_picked_out,
+            only_stands: false,
             picking: None,
         });
-        self.lights(row, column, cx);
-        self.puts_the_keyboard_in(window);
-        if matches!(takes, Takes::Words | Takes::One) & by_keys {
-            let id = self.id_of_cell(row, column, among);
-            let target = vec![ElementIdWire::Name(id.into())];
-            window.dispatch(WidgetCommand::SelectAll { target });
+        if among == Among::Rows {
+            self.lights(row, column, cx);
         }
+        self.puts_the_keyboard_in(window);
         cx.notify();
+    }
+
+    /// Stands on the cell the arrows of the grid lit. Whatever is typed there then goes into it, however
+    /// a syllable is put together.
+    pub(crate) fn stands_on_the_lit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (line, at) = self.open.lit;
+        let column = self.open.shown().get(at).map(|column| column.column);
+        let cell = self.row_at(line).zip(column);
+        let Some(cell) = cell.filter(|_| self.may_write()) else {
+            return cx.notify();
+        };
+        self.enter(cell, Among::Rows, true, window, cx);
+        if let Some(at) = &mut self.open.at {
+            at.only_stands = true;
+        }
     }
 
     /// A table that was made here just now is typed in at once, where its cells are typed in.
@@ -271,7 +309,14 @@ impl Tables {
         }
     }
 
-    /// Says anew what the cell holds after one of a list was put into it.
+    /// What somebody else wrote into the cell shows there at once, unless something is typed over it.
+    pub(crate) fn hears_anew(&mut self) {
+        if self.open.at.as_ref().is_some_and(|at| !at.has_typed()) {
+            self.says_anew();
+        }
+    }
+
+    /// Says anew what the cell holds, still picked out where it was.
     pub(crate) fn says_anew(&mut self) {
         let at = self.open.at.as_ref().map(|at| (at.row, at.column));
         let Some((row, column)) = at else {
@@ -281,8 +326,10 @@ impl Tables {
             return;
         };
         let now = self.words_in(&column, row);
-        if let Some(at) = &mut self.open.at {
-            at.field = TextField::new(&now);
+        let at = self.open.at.as_mut();
+        if let Some(at) = at.filter(|at| (at.was != now) | (at.field.text() != now)) {
+            at.is_picked_out = at.is_all_picked_out();
+            at.field = At::field(&now, at.is_picked_out);
             at.was = now;
         }
     }
@@ -370,25 +417,26 @@ impl Tables {
         }
     }
 
-    /// Escape: what was typed is let go first, and the next one leaves the cell.
+    /// Escape: what was typed is let go first. After the next one a cell among others is only stood on, and
+    /// a field is left.
     pub(crate) fn gives_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(at) = &mut self.open.at else {
             return;
         };
-        let was_picking = at.picking.take().is_some();
-        let has_typed = at.field.text() != at.was.as_str();
-        if has_typed {
-            at.field = TextField::new(&at.was);
+        if at.picking.is_some() {
+            return self.closes_the_list(window, cx);
         }
-        if was_picking | has_typed {
+        if at.has_typed() {
+            at.field = TextField::new(&at.was);
             self.puts_the_keyboard_in(window);
             return cx.notify();
         }
-        let among = at.among;
-        self.leaves_cell(cx);
-        if among == Among::Rows {
-            window.focus(GRID);
+        if at.among == Among::Fields {
+            return self.leaves_cell(cx);
         }
+        at.only_stands = true;
+        at.picks_out();
+        cx.notify();
     }
 
     pub(crate) fn steps(&mut self, way: Way, window: &mut Window, cx: &mut Context<Self>) {
@@ -397,6 +445,9 @@ impl Tables {
             return;
         };
         let (row, column, among) = (at.row, at.column, at.among);
+        if at.only_stands {
+            return self.walks(row, column, way, window, cx);
+        }
         let to = match among {
             Among::Fields => self.field_beside(column, way).map(|column| (row, column)),
             Among::Rows => self.cell_beside(row, column, way),
@@ -405,6 +456,43 @@ impl Tables {
             Some(to) => self.enter(to, among, true, window, cx),
             None => cx.notify(),
         }
+    }
+
+    /// The arrows from a cell that is only stood on: to the one beside it, or onto the head of a group,
+    /// which the grid itself holds.
+    fn walks(
+        &mut self,
+        row: u64,
+        column: u32,
+        way: Way,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let shown = self.open.shown();
+        let at = shown.iter().position(|of| of.column == column);
+        let Some((line, at)) = self.line_of(row).zip(at) else {
+            return;
+        };
+        let last = (self.open.arranged.lines.len(), shown.len());
+        let to = match way {
+            Way::Left => (line, at.saturating_sub(1)),
+            Way::Right => (line, (at + 1).min(last.1.saturating_sub(1))),
+            Way::Up => (line.saturating_sub(1), at),
+            Way::Down => ((line + 1).min(last.0.saturating_sub(1)), at),
+        };
+        if to == (line, at) {
+            return;
+        }
+        self.open.lit = to;
+        if self.row_at(to.0).is_some() {
+            return self.stands_on_the_lit(window, cx);
+        }
+        self.leaves_cell(cx);
+        self.open.lit = to;
+        self.open
+            .scroll
+            .scroll_to_item(to.0, ScrollStrategy::Nearest);
+        window.focus(GRID);
     }
 
     fn field_beside(&self, column: u32, way: Way) -> Option<u32> {
@@ -596,6 +684,7 @@ impl Tables {
         let says_else = typed != at.was;
         if says_else {
             at.is_picked_out = false;
+            at.only_stands = false;
         }
         let looks =
             (at.takes == Takes::One) & says_else & !(typed.is_empty() & at.picking.is_none());
@@ -700,12 +789,13 @@ impl Tables {
             return;
         };
         at.picking = None;
-        at.field = TextField::new(&at.was);
+        at.picks_out();
         self.puts_the_keyboard_in(window);
         cx.notify();
     }
 
-    /// Puts one of the list into the cell. A choice the column doesn't have yet becomes one of its.
+    /// Puts one of the list into the cell. A choice the column doesn't have yet becomes one of its. Under
+    /// a finger that is all there was to do there, so the keyboard goes.
     pub(crate) fn picks(
         &mut self,
         to: String,
@@ -734,7 +824,10 @@ impl Tables {
             self.put_in(row, column, to, cx);
         }
         self.says_anew();
-        self.closes_the_list(window, cx);
+        match window.touch() {
+            true => self.leaves_cell(cx),
+            false => self.closes_the_list(window, cx),
+        }
     }
 
     /// Looks for whoever is typed over a cell that holds a person.

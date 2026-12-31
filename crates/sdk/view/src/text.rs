@@ -119,6 +119,14 @@ impl TextField {
         Self(Rc::new(RefCell::new(State::new(text.into()))))
     }
 
+    /// A field with all it holds picked out, so that what is typed next takes its place.
+    pub fn picked_out(text: impl Into<String>) -> Self {
+        let field = Self::new(text);
+        let all = 0..field.0.borrow().text.len();
+        field.0.borrow_mut().cursor = TextRange::from(all);
+        field
+    }
+
     /// The text, as of the host's last word on it.
     pub fn text(&self) -> String {
         self.0.borrow().text.clone()
@@ -339,6 +347,11 @@ impl TextField {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_field_picked_out_holds_all_its_words_in_the_selection() {
+        assert_eq!(TextField::picked_out("Far North").selection(), 0..9);
+    }
 
     #[test]
     fn every_fresh_field_is_a_generation_the_host_has_not_seen() {

@@ -63,10 +63,10 @@ fn of_many_cells_one_person_wrote_the_first_bears_their_name() {
 fn what_was_not_in_sight_as_it_landed_is_not_lit_later() {
     let net = Net::started();
     let mut cx = opened(&net, "1");
-    types(&mut cx, "table-search", "Bay");
+    looks_for(&mut cx, "Bay");
     net.does(BO, write(2, 1, "Kaitaia Kitchen"));
     settled(&mut cx);
-    types(&mut cx, "table-search", "");
+    looks_for(&mut cx, "");
     says(&cx, "Kaitaia Kitchen");
     assert!(!is_lit(&cx, &net, "cell-2-1"));
 }

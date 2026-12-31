@@ -27,7 +27,8 @@ fn a_row_that_is_gone_says_so_and_a_deleted_one_comes_back() {
     let cx = opened(&net, "1/row/40");
     says(&cx, say!(row_is_gone));
     let mut cx = opened(&net, "1/row/3");
-    press(&mut cx, "table-delete-row");
+    press(&mut cx, "table-row-menu");
+    picks(&mut cx, say!(delete_row));
     settled(&mut cx);
     assert_eq!(names(&cx).len(), 3);
     press(&mut cx, "tables-said-back");
@@ -71,6 +72,14 @@ fn a_table_says_what_was_done_to_it_and_any_of_it_is_taken_back() {
             rows: 1,
         }),
     );
+    for stands in ["Lead", "Quiet"] {
+        let newest = format!("table-back-{}", net.table(1).change);
+        let offers = format!("{:?}", cx.node(&newest));
+        assert!(offers.contains(say!(undo)), "{offers}");
+        press(&mut cx, &newest);
+        settled(&mut cx);
+        assert_eq!(net.says(&["Stage"])[0], stands);
+    }
 }
 
 #[test]
@@ -85,6 +94,20 @@ fn the_history_of_a_row_says_what_stood_in_its_cells() {
         was = "Quiet".to_owned()
     );
     says(&cx, &was);
+}
+
+#[test]
+fn a_change_to_an_empty_cell_says_so_and_has_its_author_just_below() {
+    let net = Net::started();
+    net.does(BO, write(3, 3, "480"));
+    let mut cx = opened(&net, "1/row/3");
+    press(&mut cx, "table-side-past");
+    says(&cx, "Changed Spent · previously empty");
+    let id = format!("table-change-{}", net.table(1).change);
+    let line = cx.node(&id);
+    let laid = view::testing::laid::laid(line, cx.styles(), 428.);
+    let height = laid.place(&id).unwrap().height();
+    assert!((64. ..=72.).contains(&height), "{height}");
 }
 
 /// Somebody found what one row spent and looked for the last order of another in vain.
@@ -128,8 +151,7 @@ fn a_value_says_where_it_is_from_and_is_taken_back_from_there() {
     let net = Net::started();
     looked_up(&net);
     let mut cx = opened(&net, "1");
-    press(&mut cx, "cell-3-3");
-    press(&mut cx, "table-cell-source");
+    press(&mut cx, "cell-3-3-source");
     says(&cx, "$480.00");
     says(&cx, "Their yearly report, page 4");
     says(&cx, "Bo Rangi");

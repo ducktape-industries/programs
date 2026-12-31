@@ -23,6 +23,7 @@ mod offers;
 mod pasted;
 mod present;
 mod sends;
+mod tabs;
 #[cfg(test)]
 mod tests;
 mod ui;
@@ -111,6 +112,8 @@ pub(crate) struct Said {
     pub(crate) is_refusal: bool,
     /// The table and the changes of it that one press takes back.
     pub(crate) back: Option<(u64, Vec<u64>)>,
+    /// What it takes back undid something, which is then done again.
+    pub(crate) redoes: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -450,6 +453,7 @@ impl Tables {
             words: words.into(),
             is_refusal: false,
             back: back.map(|(table, change)| (table, vec![change])),
+            redoes: false,
         });
     }
 
@@ -458,17 +462,29 @@ impl Tables {
             words: why.into(),
             is_refusal: true,
             back: None,
+            redoes: false,
         });
     }
 
-    pub(crate) fn take_back(&mut self, table: u64, changes: Vec<u64>, cx: &mut Context<Self>) {
+    /// Takes changes back, which `redoes` what they undid where they undid something.
+    pub(crate) fn take_back(
+        &mut self,
+        table: u64,
+        changes: Vec<u64>,
+        redoes: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.said = None;
         let op = Op::TakeBack {
             table,
             changes,
             from: None,
         };
-        self.act(op, sends::Then::Nothing, cx);
+        let then = match redoes {
+            true => sends::Then::Redid,
+            false => sends::Then::Undid,
+        };
+        self.act(op, then, cx);
     }
 }
 

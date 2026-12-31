@@ -5,6 +5,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::Look;
+use super::over::dropping;
 use crate::Tables;
 use crate::against::{Against, LISTED, Listed, Of};
 use crate::file::Coming;
@@ -99,7 +100,8 @@ fn matched_by(view: &Tables, against: &Against, look: Look, cx: &Context<Tables>
     let button = design::button("file-key", name, ladder, theme, opens)
         .small()
         .named(named)
-        .drops(false);
+        .drops(view.has_open(Menu::MatchBy));
+    let button = dropping(view, Menu::MatchBy, button, cx);
     div()
         .flex()
         .flex_wrap()
@@ -153,7 +155,7 @@ fn listed(view: &Tables, against: &Against, of: Of, look: Look) -> Stateful<Div>
 }
 
 /// The button that lists what is counted beside it, or puts it away.
-pub(super) fn sees<F>(
+fn sees<F>(
     id: impl Into<ElementId>,
     said: &str,
     is_unfolded: bool,

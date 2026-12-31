@@ -6,7 +6,7 @@ use view::prelude::*;
 use view::wire::TextChange;
 
 use super::Look;
-use crate::at::{At, Picking, Takes, Way};
+use crate::at::{Among, At, Picking, Takes, Way};
 use crate::offered::{Offer, offered};
 use crate::{Tables, words};
 
@@ -81,7 +81,7 @@ pub(super) fn written(
         .flex()
         .items_center()
         .gap(space::XXS)
-        .px(space::SM)
+        .px(space::SM - space::HAIR)
         .bg(theme.background)
         .border_2()
         .border_color(theme.primary)
@@ -152,16 +152,69 @@ fn beside(
         let open = design::open_button("table-cell-link", say!(open_link), link, ladder, theme);
         buttons.push(open.small().into_any_element());
     }
-    if view.open.has_a_source(row, number) {
+    let stands_in_its_line = at.among == Among::Rows;
+    let source = stands_in_its_line.then(|| source(view, row, column, look, cx));
+    buttons.extend(source.flatten());
+    buttons
+}
+
+/// The way to where a value is from, in the cell that has one. An opened row has it by the name of the
+/// column instead, as [`source_by_its_name`].
+pub(super) fn source(
+    view: &Tables,
+    row: u64,
+    column: &Column,
+    look: Look,
+    cx: &Context<Tables>,
+) -> Option<AnyElement> {
+    let Look { ladder, theme, .. } = look;
+    let number = column.column;
+    view.open.has_a_source(row, number).then(|| {
         let opens = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
             view.opens_source(row, number, cx);
         });
         let glyph = design::icon("info", ladder.icon_row);
         let name = say!(where_from, column = column.name.clone());
-        let source = design::icon_button("table-cell-source", glyph, name, ladder, theme, opens);
-        buttons.push(source.into_any_element());
-    }
-    buttons
+        let id = view.id_of_cell(row, number, Among::Rows);
+        let id = SharedString::from(format!("{id}-source"));
+        let source = design::icon_button(id, glyph, name, ladder, theme, opens);
+        source.into_any_element()
+    })
+}
+
+pub(super) fn source_by_its_name(
+    view: &Tables,
+    row: u64,
+    column: &Column,
+    look: Look,
+    cx: &Context<Tables>,
+) -> Option<impl IntoElement + use<>> {
+    let Look { ladder, theme, .. } = look;
+    let number = column.column;
+    let (hover, ink) = (theme.hover, theme.foreground);
+    view.open.has_a_source(row, number).then(|| {
+        let opens = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
+            view.opens_source(row, number, cx);
+        });
+        let button = div()
+            .id(SharedString::from(format!("table-source-{row}-{number}")))
+            .role(Role::Button)
+            .aria_label(say!(where_from, column = column.name.clone()))
+            .focusable()
+            .h(ladder.hit)
+            .flex()
+            .items_center()
+            .gap(space::XXS)
+            .pr(space::XS)
+            .rounded(design::rem(6.))
+            .text_type(ladder.secondary)
+            .text_color(theme.muted)
+            .hover(move |style| style.bg(hover).text_color(ink))
+            .on_click(opens)
+            .child(design::icon("info", ladder.icon_row))
+            .child(say!(source));
+        design::pressed(button, ladder)
+    })
 }
 
 fn list_over(

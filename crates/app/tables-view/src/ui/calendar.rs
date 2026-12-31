@@ -6,7 +6,8 @@ use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use super::{Look, carried, fresh, grid, here, row_name};
+use super::over::dropping;
+use super::{Look, carried, dots, fresh, grid, here, row_name};
 use crate::fresh::Lit;
 use crate::month::Month;
 use crate::offers::Menu;
@@ -14,11 +15,12 @@ use crate::{Tables, words};
 
 /// How many rows every day has room for, however low the page is.
 const AT_LEAST: usize = 3;
+const FOOT_H: Rems = design::rem(32.);
 const CHIP_H: Rems = design::rem(22.);
 /// A row of a day and what is between it and the next.
 const EACH_H: f64 = 24.;
 /// What a day is high beside its rows.
-const DAY_H: f64 = 34.;
+const DAY_H: f64 = 36.;
 const WEEK_H: Rems = design::rem(DAY_H + AT_LEAST as f64 * EACH_H);
 /// What the pointer is over for a day to show how one more row is begun on it.
 const DAY: &str = "table-day";
@@ -88,7 +90,7 @@ pub(super) fn calendar(view: &Tables, by: u32, look: Look, cx: &Context<Tables>)
             .flex()
             .flex_col()
             .gap(design::rem(2.))
-            .px(space::XS)
+            .px(space::XXS)
             .py(space::XXS)
             .border_r_1()
             .border_color(theme.border)
@@ -124,7 +126,7 @@ pub(super) fn calendar(view: &Tables, by: u32, look: Look, cx: &Context<Tables>)
         .min_h_0()
         .flex()
         .flex_col()
-        .child(head(view, by, month, look, cx))
+        .child(head(month, view.today, look, cx))
         .child(names(look))
         .child(
             div()
@@ -133,24 +135,20 @@ pub(super) fn calendar(view: &Tables, by: u32, look: Look, cx: &Context<Tables>)
                 .min_h_0()
                 .overflow_y_scroll()
                 .child(weeks),
-        );
+        )
+        .child(foot(view, by, look, cx));
     let lifted = |row| {
         let (chip, _) = chip(view, row, by, "table-chip-carried".to_owned(), None, look);
-        chip.border_1()
+        chip.bg(theme.background)
+            .border_1()
             .border_color(theme.border_strong)
             .into_any_element()
     };
     carried::over(view, page, lifted, cx)
 }
 
-/// The month, the ways to another one, and what it goes by.
-fn head(
-    view: &Tables,
-    by: u32,
-    month: Month,
-    look: Look,
-    cx: &Context<Tables>,
-) -> impl IntoElement + use<> {
+/// The month, and at the other end the ways to another one and back to today.
+fn head(month: Month, today: i32, look: Look, cx: &Context<Tables>) -> impl IntoElement + use<> {
     let Look { ladder, theme, .. } = look;
     let turns = |to: Option<i32>| {
         cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
@@ -177,57 +175,92 @@ fn head(
         theme,
         turns(Some(month.turned(1))),
     );
-    let today = (!month.holds(view.today)).then(|| {
-        design::button(
-            "table-month-now",
-            say!(this_month),
-            ladder,
-            theme,
-            turns(None),
-        )
+    let now = design::button("table-month-now", say!(today), ladder, theme, turns(None))
         .kind(design::Kind::Quiet)
-        .small()
-    });
-    let column = view.open.column(by);
-    let column = column.or_else(|| view.open.gone.iter().find(|column| column.column == by));
-    let goes_by = column.map(|column| say!(by_column, column = column.name.clone()));
-    let heads = view.open.arranged.heads.iter();
-    let elsewhere = heads.filter(|head| !matches!(head.is, Cell::Day(_)));
-    let elsewhere: usize = elsewhere.map(|head| head.rows).sum();
-    let without = (elsewhere > 0).then(|| say!(without_a_day, rows = elsewhere as u64));
-    let said: Vec<String> = goes_by.into_iter().chain(without).collect();
-    let adds = view.may_write().then(|| {
-        let adds = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| view.adds_a_row_here(cx));
-        design::button("table-add-row", say!(new_row), ladder, theme, adds)
-            .busy(view.sends.is_out())
-            .small()
-    });
-    let name = design::heading(
-        "table-month-name",
-        words::month(month.year, month.month),
-        2,
-        theme,
-    );
+        .enabled(!month.holds(today))
+        .small();
+    let name = words::month(month.year, month.month);
+    let name = design::heading("table-month-name", name, 2, theme);
     div()
         .flex_none()
         .flex()
         .items_center()
-        .gap(space::XS)
-        .h(ladder.header)
-        .px(space::SM)
+        .gap(space::XXS)
+        .h(design::rem(40.))
+        .pl(space::BLOCK)
+        .pr(space::SM)
+        .child(design::beside(div().child(name)).flex_1())
         .child(before)
+        .child(now)
         .child(after)
-        .child(name)
-        .children(today)
-        .child(
-            design::beside(div())
-                .flex_1()
-                .text_right()
-                .text_type(ladder.secondary)
-                .text_color(theme.muted)
-                .child(said.join(" · ")),
-        )
-        .children(adds)
+}
+
+/// What the days go by, how many rows have none, and which mark is which choice.
+fn foot(view: &Tables, by: u32, look: Look, cx: &Context<Tables>) -> impl IntoElement + use<> {
+    let Look { ladder, theme, .. } = look;
+    let column = view.open.column(by);
+    let column = column.or_else(|| view.open.gone.iter().find(|column| column.column == by));
+    let heads = view.open.arranged.heads.iter();
+    let elsewhere = heads.filter(|head| head.day().is_none());
+    let elsewhere: usize = elsewhere.map(|head| head.rows).sum();
+    let without = (elsewhere > 0).then(|| {
+        let menu = Menu::Day(None);
+        let opens = cx.listener(move |view: &mut Tables, click: &ClickEvent, window, cx| {
+            view.opens_menu(menu, click, window, cx);
+        });
+        let name = say!(without_a_day, rows = elsewhere as u64);
+        let button = design::button("table-no-day", name, ladder, theme, opens)
+            .kind(design::Kind::Quiet)
+            .small()
+            .drops(view.has_open(menu));
+        dropping(view, menu, button, cx)
+    });
+    let by = column.map(|column| say!(by_column, column = column.name.clone()));
+    let said: Vec<String> = std::iter::once(grid::counted(view)).chain(by).collect();
+    let choices = dots::of_rows(view);
+    let marks = choices.into_iter().flat_map(|column| {
+        let offered = column.choices.iter().filter(|choice| !choice.removed);
+        offered.filter_map(|choice| {
+            let dot = dots::dot(column, &Cell::Choice(choice.choice), theme)?;
+            let mark = div().flex_none().flex().items_center().gap(space::XS);
+            Some(mark.child(dot).child(choice.name.clone()))
+        })
+    });
+    let marks: Vec<Div> = marks.collect();
+    let key = choices.filter(|_| !marks.is_empty()).map(|column| {
+        div()
+            .id("table-colours")
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(space::LG)
+            .overflow_x_scroll()
+            .restrict_scroll_to_axis()
+            .child(
+                div()
+                    .flex_none()
+                    .font_weight(design::weight::MEDIUM)
+                    .child(column.name.clone()),
+            )
+            .children(marks)
+    });
+    div()
+        .id("table-count")
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(space::BLOCK)
+        .h(FOOT_H)
+        .px(space::BLOCK)
+        .overflow_hidden()
+        .border_t_1()
+        .border_color(theme.border)
+        .text_type(ladder.secondary)
+        .text_color(theme.muted)
+        .child(div().min_w_0().truncate().child(said.join(" · ")))
+        .children(without)
+        .child(div().flex_1())
+        .children(key)
 }
 
 fn names(look: Look) -> impl IntoElement + use<> {
@@ -260,11 +293,11 @@ fn head_of_day(
         .flex()
         .items_center()
         .justify_center()
-        .min_w(design::rem(20.))
-        .h(design::rem(20.))
+        .min_w(design::rem(24.))
+        .h(design::rem(24.))
+        .font_weight(design::weight::MEDIUM)
         .when(is_today, |number| {
             number
-                .rounded_full()
                 .bg(theme.primary)
                 .text_color(theme.primary_foreground)
         })
@@ -287,15 +320,17 @@ fn head_of_day(
             .hover(move |style| style.bg(hover))
     };
     let more = (left > 0).then(|| {
+        let menu = Menu::Day(Some(day));
         let opens = cx.listener(move |view: &mut Tables, click: &ClickEvent, window, cx| {
-            view.opens_menu(Menu::Day(day), click, window, cx);
+            view.opens_menu(menu, click, window, cx);
         });
         let left = left as u64;
         let name = say!(more_on, count = left, day = words::day(day));
-        press(format!("table-day-more-{day}"), name)
+        let more = press(format!("table-day-more-{day}"), name)
             .focusable()
             .on_click(opens)
-            .child(say!(more_here, count = left))
+            .child(say!(more_here, count = left));
+        dropping(view, menu, more, cx).h_full()
     });
     let adds = view.carries_cards().then(|| {
         let adds = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
@@ -314,7 +349,7 @@ fn head_of_day(
         .flex_none()
         .flex()
         .items_center()
-        .h(design::rem(22.))
+        .h(design::rem(24.))
         .text_type(ladder.secondary)
         .child(number)
         .child(div().flex_1())
@@ -345,7 +380,9 @@ fn chip(
     let aloud = here::aloud(view, &writing, said.clone());
     let here = here::name(view, &writing, &id).map(|name| name.right_0());
     let is_open = view.open.is_beside(row);
-    let hover = theme.border;
+    let hover = theme.hover;
+    let of = dots::of_rows(view);
+    let dot = of.and_then(|of| dots::dot(of, &view.open.cell(row, of.column), theme));
     let chip = div()
         .id(SharedString::from(id))
         .flex_none()
@@ -353,18 +390,15 @@ fn chip(
         .h(CHIP_H)
         .flex()
         .items_center()
+        .gap(space::XS)
         .px(space::XS)
-        .rounded(design::rem(4.))
-        .bg(if is_open {
-            theme.accent_soft
-        } else {
-            theme.surface_raised
-        })
-        .hover(move |style| style.bg(hover))
+        .when(is_open, |chip| chip.bg(theme.highlight_soft))
+        .when(!is_open, |chip| chip.hover(move |style| style.bg(hover)))
         .text_type(ladder.secondary)
         .relative()
         .children(fresh::light(lit, theme))
-        .children(here::edge(view, &writing).map(|edge| edge.rounded(design::rem(4.))))
+        .children(here::edge(view, &writing))
+        .children(dot)
         .child(div().min_w_0().truncate().child(said))
         .children(fresh::writer(view, lit, look).map(|name| name.right_0()))
         .children(here);

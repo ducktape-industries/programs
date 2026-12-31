@@ -267,6 +267,12 @@ impl Asks {
         self.now = self.saved.clone().unwrap_or_default();
     }
 
+    /// Lets every row pass, also those the saved view leaves out.
+    pub(crate) fn lets_all_pass(&mut self) {
+        self.now.pick.filters = None;
+        self.search = TextField::default();
+    }
+
     /// Whether the rows are drawn in another way than the saved view says.
     pub(crate) fn draws_otherwise(&self) -> bool {
         (self.saved.as_ref()).is_none_or(|saved| saved.drawn != self.now.drawn)

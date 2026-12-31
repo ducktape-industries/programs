@@ -11,7 +11,7 @@ use view::methods::{
 
 use super::*;
 
-const SALES: &str = "\
+pub(super) const SALES: &str = "\
 Customer,Stage,Owner,Spent,Last order,Paid
 Northside Dental,Quiet,Ada,\"$18,240.00\",28/08/2026,yes
 Kaitaia Cafe,Regular,Bo Rangi,\"$3,120.50\",21/12/2026,no
@@ -349,6 +349,8 @@ fn the_formulas_of_a_book_come_along_and_go_back_out() {
     let mut cx = opened(&net, "");
     dropped(&mut cx, "Customers.xlsx", a_book());
     says(&cx, "{Spent}");
+    says(&cx, "76.11");
+    says_no(&cx, "76.1097560976");
     press(&mut cx, "file-add");
     settled(&mut cx);
     assert_eq!(net.says(&["Each order"]), ["120", "76.1097560976"]);
@@ -373,7 +375,7 @@ fn the_rows_that_are_shown_go_out_as_csv() {
     let net = Net::started();
     let mut cx = opened(&net, "1");
     cx.host().handle::<FileSaveBytes>(|_| Ok(true));
-    types(&mut cx, "table-search", "cafe");
+    looks_for(&mut cx, "cafe");
     press(&mut cx, "table-more");
     picks(&mut cx, say!(save_as_file));
     press(&mut cx, say!(csv_these_rows));

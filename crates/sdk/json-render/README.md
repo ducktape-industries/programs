@@ -264,9 +264,14 @@ An `Avatar` draws the first letter of its `name`: words a spec writes name no ac
 face is drawn for them (`design::initialed`).
 
 What a view cannot do is left out rather than faked: `Image` and `Avatar` draw no picture from a
-`src` URL (a view draws held bytes or network blobs only), a `Grid` keeps its columns at every
-width (a view does not know its width), a `Carousel` scrolls instead of showing arrows, and a
-`Link`'s `target` opens the same way as any link.
+`src` URL (a view draws held bytes or network blobs only), a `Carousel` scrolls instead of showing
+arrows, and a `Link`'s `target` opens the same way as any link.
+
+A `Grid` has as many columns as its `columns` asks for where the pane has room for them, and fewer
+where it has not: each is at least 140 px wide, and 280 px where the grid holds a chart, a table or a
+carousel, however deep. It goes by the pane the screen is drawn in, not by the box the grid stands in.
+A column of a `Table` whose every cell is an amount (`$912,300`, `12%`) stands at the right, so that
+its digits are over each other.
 
 ## By ear and by keys
 

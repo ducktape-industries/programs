@@ -7,17 +7,19 @@ use tables_contract::sheet::{Line as Worked, Sheet};
 use tables_contract::{Cell, Column, ColumnEdit, Total};
 use view::design::{self, Ladder, space};
 use view::prelude::*;
-use view::{Div, Rems, Sensor, Stateful};
+use view::{Div, Hsla, Rems, Stateful};
 
-use super::{Look, cell, fresh, here};
+use super::{Look, cell, dots, fresh, here};
+use crate::across::Across;
 use crate::arranged::{Head, Line, said};
 use crate::at::{Among, At, GRID};
 use crate::form::{Form, KindIs};
-use crate::offers::Menu;
+use crate::offers::{Menu, Opener};
 use crate::{Tables, words};
 
 const LINE_H: Rems = design::rem(32.);
-/// A line and what the bar that scrolls across lies on.
+/// What the bar that scrolls across lies on, under the last line.
+const BAR_H: Rems = space::SM;
 const FOOT_H: Rems = design::rem(40.);
 const NUMBER_W: f64 = 48.;
 const ADD_W: f64 = 44.;
@@ -69,20 +71,20 @@ pub(super) fn grid(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
         .active(line, count)
         .cells(at)
         .track_scroll(&view.open.scroll)
-        .on_move(cx.processor(|view: &mut Tables, line: usize, _, cx| {
+        .on_move(cx.processor(|view: &mut Tables, line: usize, window, cx| {
             view.open.lit.0 = line;
-            cx.notify();
+            view.stands_on_the_lit(window, cx);
         }))
-        .on_move_cell(
-            cx.processor(move |view: &mut Tables, step: design::CellStep, _, cx| {
+        .on_move_cell(cx.processor(
+            move |view: &mut Tables, step: design::CellStep, window, cx| {
                 view.open.lit.1 = step.land(view.open.lit.1, last);
                 let shown = view.open.shown();
                 if let Some(column) = shown.get(view.open.lit.1).map(|column| column.column) {
                     view.shows_column(column, cx);
                 }
-                cx.notify();
-            }),
-        )
+                view.stands_on_the_lit(window, cx);
+            },
+        ))
         .on_press(
             cx.listener(|view: &mut Tables, press: &design::Press, window, cx| {
                 view.presses(press.index, press.cell, window, cx);
@@ -112,11 +114,11 @@ pub(super) fn grid(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
         _ => walked.focus_visible(|style| style),
     };
     let lie = cx.listener(|view: &mut Tables, rows: &Bounds<Pixels>, _, cx| {
-        view.open.across.rows_lie_in(rows);
+        view.laid_out(rows, Across::rows_lie_in, cx);
         view.shows_what_came(cx);
     });
-    let seen = cx.listener(|view: &mut Tables, pane: &Bounds<Pixels>, _, _| {
-        view.open.across.is_seen_in(pane);
+    let seen = cx.listener(|view: &mut Tables, pane: &Bounds<Pixels>, _, cx| {
+        view.laid_out(pane, Across::is_seen_in, cx);
     });
     let across = ringed
         .relative()
@@ -125,10 +127,10 @@ pub(super) fn grid(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
         .h_full()
         .flex()
         .flex_col()
-        .child(lies("table-all-across").on_bounds(lie))
+        .child(design::lies("table-all-across").on_bounds(lie))
         .child(names(view, &columns, look, cx))
         .child(lines)
-        .child(foot(view, &columns, look));
+        .child(foot(view, &columns, look, cx));
     let scrolled = div()
         .id("table-across")
         .flex_1()
@@ -136,56 +138,130 @@ pub(super) fn grid(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
         .track_scroll(&view.open.across.scroll)
         .overflow_x_scroll()
         .restrict_scroll_to_axis()
-        .border_t_1()
-        .border_color(theme.border)
         .child(across);
+    let has_rows = view.open.table().is_some_and(|table| table.rows > 0);
+    let no_match = super::table::nothing(view, look, cx).filter(|_| has_rows);
+    let no_match = no_match.map(|none| {
+        let under_the_first = LINE_H * 3.;
+        div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .top(under_the_first)
+            .child(none)
+    });
     div()
         .relative()
         .flex_1()
         .min_h_0()
         .flex()
         .flex_col()
-        .child(lies("table-seen-across").on_bounds(seen))
+        .child(design::lies("table-seen-across").on_bounds(seen))
         .child(scrolled)
+        .children(no_match)
+        .child(under_the_rows(view, look, cx))
         .into_any_element()
 }
 
-/// Hears where the `relative` element lies that it is put in.
-fn lies(id: &'static str) -> Sensor {
-    sensor(id, div().size_full()).absolute().inset_0()
+/// How many rows are shown, in the corner under them, where it stays as the columns are scrolled.
+fn under_the_rows(view: &Tables, look: Look, cx: &Context<Tables>) -> impl IntoElement + use<> {
+    let Look { ladder, theme, .. } = look;
+    let measured = cx.listener(|view: &mut Tables, count: &Bounds<Pixels>, _, cx| {
+        view.laid_out(count, Across::count_lies_in, cx);
+    });
+    div()
+        .id("table-count")
+        .absolute()
+        .left_0()
+        .bottom(BAR_H)
+        .h(design::rem(31.))
+        .flex()
+        .items_center()
+        .px(space::BLOCK)
+        .bg(theme.background)
+        .text_type(ladder.secondary)
+        .text_color(theme.muted)
+        .child(counted(view))
+        .child(design::lies("table-count-across").on_bounds(measured))
+}
+
+/// Where each column stands, with the row numbers included in the first. Scrolling to a cell and
+/// showing its total use the same edges.
+fn spans<'a>(
+    view: &'a Tables,
+    columns: &'a [&'a Column],
+    cx: &App,
+) -> impl Iterator<Item = Range<Pixels>> + 'a {
+    let one = f64::from(f32::from(cx.rem_size())) / design::ROOT;
+    let mut end = NUMBER_W;
+    let mut left = px(0.);
+    columns.iter().map(move |column| {
+        end += width(view, column);
+        let right = px((end * one) as f32);
+        let span = left..right;
+        left = right;
+        span
+    })
+}
+
+fn fits(room: &Option<Range<Pixels>>, span: &Range<Pixels>) -> bool {
+    room.as_ref()
+        .is_some_and(|room| (room.start <= span.start) & (span.end <= room.end))
 }
 
 impl Tables {
-    /// From where to where in the rows a column stands, the first with the numbers of the rows before it.
-    fn stands(&self, column: u32, cx: &App) -> Option<(Pixels, Pixels)> {
+    /// Scrolling moves the totals with the rows. Only redraw when one comes wholly into sight or leaves it.
+    fn laid_out(
+        &mut self,
+        bounds: &Bounds<Pixels>,
+        put: fn(&mut Across, &Bounds<Pixels>),
+        cx: &mut Context<Self>,
+    ) {
+        let across = &mut self.open.across;
+        let foot = across.room(true);
+        let groups = across.room(false);
+        put(across, bounds);
+        let new_foot = across.room(true);
+        let new_groups = across.room(false);
+        if (foot == new_foot) & (groups == new_groups) {
+            return;
+        }
+        let grouped = !self.open.arranged.heads.is_empty();
+        let columns = self.open.shown();
+        let totals = spans(self, &columns, cx).zip(&columns).skip(1);
+        let mut totals = totals.filter(|(_, column)| column.total != Total::None);
+        let changed = totals.any(|(span, _)| {
+            let foot_changed = fits(&foot, &span) != fits(&new_foot, &span);
+            let group_changed = fits(&groups, &span) != fits(&new_groups, &span);
+            foot_changed | (grouped & group_changed)
+        });
+        if changed {
+            cx.notify();
+        }
+    }
+
+    fn stands(&self, column: u32, cx: &App) -> Option<Range<Pixels>> {
         let shown = self.open.shown();
         let place = shown.iter().position(|of| of.column == column)?;
-        let widths = |columns: &[&Column]| columns.iter().map(|of| width(self, of)).sum::<f64>();
-        let left = match place {
-            0 => 0.,
-            _ => NUMBER_W + widths(&shown[..place]),
-        };
-        let right = NUMBER_W + widths(&shown[..=place]);
-        let one = f64::from(f32::from(cx.rem_size())) / design::ROOT;
-        let at = |of: f64| px((of * one) as f32);
-        Some((at(left), at(right)))
+        spans(self, &shown, cx).nth(place)
     }
 
     /// Brings a column into sight.
     pub(crate) fn shows_column(&mut self, column: u32, cx: &App) {
         self.open.across.comes = None;
-        if let Some((left, right)) = self.stands(column, cx) {
-            self.open.across.shows(left, right);
+        if let Some(span) = self.stands(column, cx) {
+            self.open.across.shows(span.start, span.end);
         }
     }
 
     /// Brings a column that was added here into sight, once the rows are as wide as it makes them.
-    pub(crate) fn shows_what_came(&mut self, cx: &App) {
+    pub(crate) fn shows_what_came(&mut self, cx: &mut Context<Self>) {
         let comes = self.open.across.comes;
         let stands = comes.and_then(|column| self.stands(column, cx));
-        let is_laid = stands.is_some_and(|(_, right)| self.open.across.reaches(right));
+        let is_laid = stands.is_some_and(|span| self.open.across.reaches(span.end));
         if let Some(column) = comes.filter(|_| is_laid) {
             self.shows_column(column, cx);
+            cx.notify();
         }
     }
 }
@@ -202,32 +278,30 @@ fn names(
         let opens = cx.listener(move |view: &mut Tables, click: &ClickEvent, window, cx| {
             view.opens_menu(Menu::Column(number), click, window, cx);
         });
-        let icon =
-            design::icon(&words::column_icon(column), ladder.icon_row).text_color(theme.muted);
+        let is_right = words::stands_right(column);
         let sorted = view.open.asks.now.sorted_by(number);
         let sorted = sorted.map(|down| {
             let icon = if down { "arrow-down" } else { "arrow-up" };
-            design::icon(icon, ladder.icon_row).text_color(theme.muted)
+            design::icon(icon, ladder.icon_row).text_color(theme.foreground)
         });
-        let name = div()
-            .flex_1()
-            .min_w_0()
-            .truncate()
-            .child(column.name.clone());
-        let hover = theme.hover;
+        let name = div().min_w_0().truncate().child(column.name.clone());
+        let (hover, ink) = (theme.hover, theme.foreground);
+        let is_open = view.has_open(Menu::Column(number));
         let name = div()
             .id(SharedString::from(format!("table-column-{number}")))
             .role(Role::Button)
             .aria_label(column.name.clone())
             .focusable()
+            .aria_has_popup(view::accesskit::HasPopup::Menu)
             .size_full()
             .flex()
+            .when(is_right, Styled::flex_row_reverse)
             .items_center()
-            .gap(space::XS)
+            .gap(space::XXS)
             .px(space::SM)
             .hover(move |style| style.bg(hover))
+            .when(is_open, |name| name.bg(hover).text_color(ink))
             .on_click(opens)
-            .child(icon)
             .child(name)
             .children(sorted);
         let width = width(view, column);
@@ -242,6 +316,7 @@ fn names(
             .border_r_1()
             .border_color(theme.border)
             .child(name)
+            .children(view.tells_where(Menu::Column(number), Opener::Button, cx))
             .children(edge)
     });
     let heads: Vec<_> = heads.collect();
@@ -267,7 +342,10 @@ fn names(
         .flex()
         .items_center()
         .h(LINE_H)
-        .text_type(ladder.label)
+        .bg(theme.surface)
+        .text_type(ladder.secondary)
+        .font_weight(design::weight::MEDIUM)
+        .text_color(theme.muted)
         .border_b_1()
         .border_color(theme.border)
         .child(div().flex_none().w(design::rem(NUMBER_W)))
@@ -333,7 +411,7 @@ fn line_of(
     match view.open.arranged.lines.get(at) {
         None => div().h(LINE_H).into_any_element(),
         Some(Line::Head(head)) => match view.open.arranged.heads.get(*head) {
-            Some(head) => head_line(view, at, head, items, look),
+            Some(head) => head_line(view, at, head, items, look, cx),
             None => div().h(LINE_H).into_any_element(),
         },
         Some(Line::Row { row, n }) => row_line(view, (at, *row, Some(*n)), sheet, items, look, cx),
@@ -350,6 +428,7 @@ fn head_line(
     head: &Head,
     items: &design::Items,
     look: Look,
+    cx: &App,
 ) -> AnyElement {
     let Look { ladder, theme, .. } = look;
     let columns = view.open.shown();
@@ -367,7 +446,7 @@ fn head_line(
         .flex()
         .items_center()
         .gap(space::XS)
-        .pl(space::SM)
+        .pl(space::BLOCK)
         .child(design::icon(folds, ladder.icon_row).text_color(theme.muted))
         .child(named)
         .child(
@@ -377,8 +456,7 @@ fn head_line(
                 .text_color(theme.muted)
                 .child(count),
         );
-    let totals = columns.iter().zip(&head.totals).skip(1);
-    let totals = totals.map(|(column, total)| total_cell(view, column, total, look));
+    let totals = totals(view, &columns, Some(head), look, cx);
     let line = div()
         .id(SharedString::from(format!("table-group-{}", head.said)))
         .aria_label(head_aloud(view, &head.is, &head.said))
@@ -402,10 +480,13 @@ fn head_name(view: &Tables, is: &Cell, said: &str) -> String {
     let headed = view.open.asks.now.headed_by();
     let every = headed.and_then(|(_, every)| every);
     let column = headed.and_then(|(column, _)| view.open.column(column));
+    let is_date =
+        column.is_some_and(|column| matches!(column.kind, tables_contract::Kind::Date { .. }));
     let column = column.filter(|_| every.is_none());
     let by_rule = column.and_then(|column| view.open.rulebook.shown(column, is));
     match (is, by_rule) {
         (cell, _) if is_empty(cell) => say!(nothing_in_it).to_owned(),
+        (Cell::Text(_), _) if is_date => say!(no_date_given, said = said.to_owned()),
         (_, Some(shown)) => shown,
         (Cell::Person(account), None) => view.named(*account),
         (Cell::Day(day), None) => words::days(day.day, every),
@@ -436,9 +517,12 @@ pub(super) fn head_words(view: &Tables, is: &Cell, said: &str, look: Look) -> Di
     let named = head_name(view, is, said);
     let called = called(view, said).filter(|called| *called != named);
     let called = called.map(|called| design::quiet(called, look.theme));
+    let headed = view.open.asks.now.headed_by();
+    let column = headed.and_then(|(column, _)| view.open.column(column));
+    let is_odd = column.is_some_and(|column| view.open.rulebook.is_unread(column, is));
     let face = match is {
         Cell::Person(account) => Some(face(view, *account, look)),
-        _ => None,
+        is => column.and_then(|column| dots::dot(column, is, look.theme)),
     };
     div()
         .flex()
@@ -451,9 +535,17 @@ pub(super) fn head_words(view: &Tables, is: &Cell, said: &str, look: Look) -> Di
                 .min_w_0()
                 .truncate()
                 .text_type(look.ladder.label)
+                .when(is_odd, |words| warning(words, look.theme))
                 .child(named),
         )
         .children(called)
+}
+
+fn warning(words: Div, theme: &Theme) -> Div {
+    words
+        .px(space::XXS)
+        .rounded(design::rem(3.))
+        .bg(theme.warning_soft)
 }
 
 pub(super) fn face(view: &Tables, account: u64, look: Look) -> Div {
@@ -461,16 +553,29 @@ pub(super) fn face(view: &Tables, account: u64, look: Look) -> Div {
     design::face(wearer, look.ladder.avatar_inline, look.theme)
 }
 
+/// What a column comes to, right under its cells. A sum is what one expects there, so only what is
+/// something else says which it is.
 fn total_cell(view: &Tables, column: &Column, total: &str, look: Look) -> Div {
     let is_right = words::stands_right(column);
-    div()
+    let cell = div()
         .flex_none()
         .w(design::rem(width(view, column)))
         .px(space::SM)
-        .truncate()
+        .border_r_1()
+        .border_color(Hsla::transparent_black())
+        .flex()
+        .gap(space::XS)
+        .when(is_right, Styled::justify_end)
         .text_type(look.ladder.label)
-        .when(is_right, |cell| cell.text_right())
-        .child(total.to_owned())
+        .figures();
+    if total.is_empty() {
+        return cell;
+    }
+    let which = words::total_in_short(column.total);
+    let which = which.map(|which| div().text_color(look.theme.muted).child(which));
+    let total = div().min_w_0().truncate().child(total.to_owned());
+    cell.children(which)
+        .child(total.font_weight(design::weight::MEDIUM))
 }
 
 fn row_line(
@@ -505,7 +610,7 @@ fn row_line(
         let frame = match view.open.at.as_ref().filter(|of| is_here(of)) {
             Some(of) => frame.child(cell::written(view, of, column, look, cx)),
             None => {
-                let shown = cell_shown(view, row, column, &worked, look, cx);
+                let shown = cell_shown(view, row, (place, column), &worked, look, cx);
                 frame.child(items.cell(at, place, shown, Role::GridCell))
             }
         };
@@ -552,7 +657,8 @@ fn row_line(
         .flex()
         .border_b_1()
         .border_color(theme.border)
-        .when(is_open, |line| line.bg(theme.accent_soft))
+        .relative()
+        .when(is_open, |line| line.bg(theme.highlight_soft))
         .when(!is_open, |line| line.hover(move |style| style.bg(hover)))
         .child(
             div()
@@ -562,20 +668,27 @@ fn row_line(
                 .children(begins),
         )
         .children(drawn)
+        .children(is_open.then(|| open_rule(theme)))
         .into_any_element()
+}
+
+/// The rule before the row that stands open beside the others.
+fn open_rule(theme: &Theme) -> Div {
+    let rule = div().absolute().left_0().top_0().bottom_0();
+    rule.w(design::rem(2.)).bg(theme.highlight)
 }
 
 /// A cell nobody here is writing in.
 fn cell_shown(
     view: &Tables,
     row: u64,
-    column: &Column,
+    (place, column): (usize, &Column),
     worked: &Worked,
     look: Look,
-    cx: &App,
+    cx: &Context<Tables>,
 ) -> Stateful<Div> {
     let id = view.id_of_cell(row, column.column, Among::Rows);
-    let (words, drawn) = drawn(view, row, column, worked, look);
+    let (words, drawn) = drawn(view, row, column, worked, (look, false));
     let is_right = words::stands_right(column);
     let lit = view.open.fresh.cell(row, column.column, cx);
     let writer = fresh::writer(view, lit, look);
@@ -584,6 +697,7 @@ fn cell_shown(
         false => name.right(space::XS),
     });
     let writing = view.open.writing_in(row, column.column);
+    let source = cell::source(view, row, column, look, cx);
     let said = format!("{}: {words}", column.name);
     div()
         .id(SharedString::from(id))
@@ -592,22 +706,27 @@ fn cell_shown(
         .flex()
         .items_center()
         .px(space::SM)
-        .when(is_right, |cell| cell.justify_end())
+        .when(place == 0, |cell| cell.font_weight(design::weight::MEDIUM))
+        .when(is_right, |cell| cell.justify_end().figures())
         .relative()
         .children(fresh::light(lit, look.theme))
         .children(here::edge(view, &writing))
-        .child(drawn)
+        .map(|cell| match is_right {
+            true => cell.children(source).child(drawn),
+            false => cell.child(drawn).children(source),
+        })
         .children(writer)
 }
 
-/// What a cell says and how it is drawn: a face beside a name, a tick for yes, words nobody could read
-/// as the column's kind on a ground of their own, and where a value is from a mark that says so.
+/// What a cell says and how it is drawn: a face beside a name, a mark before a choice, a tick for yes and
+/// a line for no, and words nobody could read as the column's kind on a ground of their own. A formula
+/// that comes to nothing says what it lacks.
 pub(super) fn drawn(
     view: &Tables,
     row: u64,
     column: &Column,
     worked: &Worked,
-    look: Look,
+    (look, wraps): (Look, bool),
 ) -> (String, Div) {
     let Look { ladder, theme, .. } = look;
     let number = column.column;
@@ -620,12 +739,17 @@ pub(super) fn drawn(
     let cell = match worked.cell(number) {
         Ok(cell) => cell,
         Err(fault) => {
-            let code = fault.code().to_owned();
-            let drawn = line.text_color(theme.danger).child(code.clone());
-            return (code, drawn);
+            let is_begun = row != view.sends.draft();
+            let (said, ink) = match worked.lacks(fault) {
+                Some(_) if !is_begun => (String::new(), theme.muted),
+                Some(lacks) => (say!(lacks, column = lacks.name.clone()), theme.muted),
+                None => (fault.code().to_owned(), theme.danger),
+            };
+            let words = div().min_w_0().truncate().child(said.clone());
+            return (said, line.text_color(ink).child(words));
         }
     };
-    let words = div().min_w_0().truncate();
+    let words = div().min_w_0().when(!wraps, Styled::truncate);
     let (said, drawn) = match cell.as_ref() {
         Cell::Missing(why) => {
             let why = match why.is_empty() {
@@ -644,7 +768,10 @@ pub(super) fn drawn(
             let tick = design::icon("check", ladder.icon_row);
             (say!(yes).to_owned(), line.child(tick))
         }
-        Cell::Yes(false) => (say!(no).to_owned(), line),
+        Cell::Yes(false) => {
+            let dash = design::icon("minus", ladder.icon_row).text_color(theme.muted);
+            (say!(no).to_owned(), line.child(dash))
+        }
         cell => {
             let is_pending = view.open.on_its_way(row, number).is_some();
             let rulebook = &view.open.rulebook;
@@ -653,63 +780,59 @@ pub(super) fn drawn(
             let opens = rulebook.opened(column, cell).is_some();
             let is_a_link = matches!(cell, Cell::Link(_)) | opens;
             let drawn = words
-                .when(is_odd, |words| {
-                    words
-                        .px(space::XXS)
-                        .rounded(design::rem(3.))
-                        .bg(theme.warning_soft)
-                })
+                .when(is_odd, |words| warning(words, theme))
                 .when(is_a_link, |words| words.text_color(theme.link))
                 .child(said.clone());
-            (said, line.child(drawn))
+            let dot = dots::dot(column, cell, theme);
+            (said, line.children(dot).child(drawn))
         }
     };
-    let source = view.open.has_a_source(row, number).then(|| {
-        div()
-            .flex_none()
-            .size(design::rem(5.))
-            .rounded_full()
-            .bg(theme.primary)
-    });
-    (said, drawn.children(source))
+    (said, drawn)
 }
 
-/// How many rows are shown, and what each column comes to over them.
-fn foot(view: &Tables, columns: &[&Column], look: Look) -> impl IntoElement + use<> {
-    let Look { ladder, theme, .. } = look;
-    let first = columns.first().map_or(0., |column| width(view, column));
-    let totals = columns.iter().zip(&view.open.arranged.totals);
-    let totals: Vec<Div> = (totals.enumerate())
-        .map(|(at, (column, total))| {
-            let is_named = (column.total != Total::None) & !total.is_empty();
-            let total = match (at, is_named) {
-                (0, _) => String::new(),
-                (_, true) => total.clone(),
-                _ => String::new(),
+/// Never let an edge cut a total into what looks like another number. A group label moves with the
+/// columns, unlike the fixed count at the foot.
+fn totals(
+    view: &Tables,
+    columns: &[&Column],
+    head: Option<&Head>,
+    look: Look,
+    cx: &App,
+) -> Vec<Div> {
+    let room = view.open.across.room(head.is_none());
+    let amounts = head.map_or(&view.open.arranged.totals, |head| &head.totals);
+    let cells = columns
+        .iter()
+        .zip(amounts)
+        .zip(spans(view, columns, cx))
+        .skip(1);
+    cells
+        .map(|((column, total), span)| {
+            let words = match fits(&room, &span) {
+                true => total.as_str(),
+                false => "",
             };
-            total_cell(view, column, &total, look)
+            total_cell(view, column, words, look)
         })
-        .skip(1)
-        .collect();
+        .collect()
+}
+
+/// What each column comes to over the rows shown. The room before the second is that of [`under_the_rows`].
+fn foot(view: &Tables, columns: &[&Column], look: Look, cx: &App) -> impl IntoElement + use<> {
+    let theme = look.theme;
+    let first = columns.first().map_or(0., |column| width(view, column));
+    let totals = totals(view, columns, None, look, cx);
     div()
         .id("table-foot")
         .flex_none()
         .w_full()
         .h(FOOT_H)
-        .pb(space::SM)
+        .pb(BAR_H)
         .flex()
         .items_center()
         .border_t_1()
         .border_color(theme.border)
-        .child(
-            div()
-                .flex_none()
-                .w(design::rem(NUMBER_W + first))
-                .pl(space::SM)
-                .text_type(ladder.secondary)
-                .text_color(theme.muted)
-                .child(counted(view)),
-        )
+        .child(div().flex_none().w(design::rem(NUMBER_W + first)))
         .children(totals)
 }
 

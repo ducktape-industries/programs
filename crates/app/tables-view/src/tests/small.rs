@@ -15,12 +15,95 @@ fn on_a_phone(net: &Net, route: &str) -> TestAppContext {
 }
 
 #[test]
+fn only_the_phone_needs_the_list_to_say_tables() {
+    let net = Net::started();
+    let mut desk = opened(&net, "");
+    for wide in [1440., 528.] {
+        desk.simulate_resize(wide, 900.);
+        desk.run_until_parked();
+        says(&desk, "1 table");
+        says_no(&desk, say!(tables));
+        says(&desk, say!(from_a_file));
+        says(&desk, say!(new_table));
+    }
+    let phone = on_a_phone(&net, "");
+    says(&phone, say!(tables));
+}
+
+#[test]
+fn the_amount_over_the_rows_lines_up_with_them_not_the_orders() {
+    use tables_contract::{Drawn, Total};
+    let net = Net::started();
+    net.does(
+        ADA,
+        Op::EditColumn {
+            table: 1,
+            column: "Orders".into(),
+            edit: ColumnEdit::Total(Total::Sum),
+            from: None,
+        },
+    );
+    net.does(ADA, ways::save("By stage", Some("Stage"), Drawn::Rows));
+    let cx = on_a_phone(&net, "1/view/1");
+    let group = cx.node("table-group-Quiet");
+    let laid = view::testing::laid::laid(group, cx.styles(), PHONE.0);
+    let words = laid.said();
+    let right = |text: &str| {
+        words
+            .iter()
+            .find(|part| part.says == text)
+            .unwrap()
+            .drawn
+            .right
+    };
+    assert!(right("160") < right("$19,200.00"));
+    assert!((right("$19,200.00") - (PHONE.0 - 16.)).abs() < 1.);
+}
+
+#[test]
+fn the_warning_opens_clear_of_the_corner_without_sending_add_off_the_phone() {
+    let net = Net::empty();
+    let mut cx = on_a_phone(&net, "");
+    brought::dropped(&mut cx, "Sales.csv", brought::SALES.into());
+    says(&cx, "See 1 cell");
+    for height in [PHONE.1, 500.] {
+        cx.simulate_resize(PHONE.0, height);
+        cx.run_until_parked();
+        for _ in 0..2 {
+            let page =
+                view::testing::laid::laid_within(cx.node("tables"), cx.styles(), (PHONE.0, height));
+            let target = page.place("file-odd-4").unwrap();
+            assert!(target.height() >= 44., "{target:?}");
+            assert!(target.right <= PHONE.0 - 80., "{target:?}");
+            let add = page.place("file-add").unwrap();
+            assert!(
+                (add.bottom <= height) & (add.top >= target.bottom),
+                "{add:?} {target:?}"
+            );
+            assert!(page.place("file-body").unwrap().height() > 0.);
+            says(&cx, say!(who_reads_it));
+            press(&mut cx, "file-odd-4");
+        }
+    }
+}
+
+#[test]
+fn a_closed_filter_still_says_it_is_applied() {
+    let net = Net::started();
+    with_a_view(&net);
+    let all = on_a_phone(&net, "1");
+    assert!(all.style("table-asks").background.is_none());
+    let filtered = on_a_phone(&net, "1/view/1");
+    assert!(filtered.style("table-asks").background.is_some());
+}
+
+#[test]
 fn a_phone_shows_a_row_in_two_lines_and_opens_it_as_its_fields() {
     let net = Net::started();
     let mut cx = on_a_phone(&net, "1");
     says(&cx, "Northside Dental");
     says(&cx, "$18,240.00");
-    says(&cx, "Quiet · 152");
+    says(&cx, "Orders: 152");
     assert!(cx.find("table-across").is_none(), "no grid on a phone");
     press(&mut cx, "table-row-2");
     is_at(&cx, "1/row/2");
@@ -55,8 +138,6 @@ fn the_filter_holds_still_as_the_choices_disappear() {
     let net = Net::started();
     let mut cx = on_a_phone(&net, "1");
     press(&mut cx, "table-asks");
-    press(&mut cx, "table-add-filter");
-    cx.assert_fitted_sheet("tables-menu");
     picks(&mut cx, "Stage");
     assert!(cx.find("tables-value-Quiet").is_some());
     cx.assert_steady_sheet("tables-form");
@@ -126,6 +207,16 @@ fn a_phone_opens_what_is_done_with_a_table_from_its_name_and_draws_no_second_mor
 }
 
 #[test]
+fn a_phone_deletes_a_row_from_its_name() {
+    let net = Net::started();
+    let mut cx = on_a_phone(&net, "1/row/3");
+    press(&mut cx, "tables-page-open");
+    picks(&mut cx, say!(delete_row));
+    settled(&mut cx);
+    assert_eq!(net.table(1).rows, 3);
+}
+
+#[test]
 fn the_tab_of_the_view_that_is_open_opens_what_is_done_with_that_view() {
     let net = Net::started();
     with_a_view(&net);
@@ -149,4 +240,23 @@ fn the_tab_of_the_view_that_is_open_opens_what_is_done_with_that_view() {
         is_at(&cx, "1");
         assert!(cx.find("tables-menu-0").is_none(), "a tab first opens");
     }
+}
+
+#[test]
+fn a_table_with_no_rows_offers_a_phone_the_first_one() {
+    let net = Net::started();
+    let rows = vec![1, 2, 3, 4];
+    net.does(
+        BO,
+        Op::Delete {
+            table: 1,
+            rows,
+            from: None,
+        },
+    );
+    let mut cx = on_a_phone(&net, "1");
+    says(&cx, say!(no_rows));
+    press(&mut cx, "table-first-row");
+    settled(&mut cx);
+    is_at(&cx, "1/row/5");
 }

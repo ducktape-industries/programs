@@ -104,6 +104,26 @@ fn has(cx: &TestAppContext, node: &str) -> bool {
 }
 
 #[test]
+fn a_card_shows_the_other_choice_and_leaves_out_the_name_of_an_empty_amount() {
+    let net = Net::started();
+    let mut board = save("By payment", Some("Paid"), Drawn::Board);
+    if let Op::SaveView { columns, .. } = &mut board {
+        *columns = Some(vec![
+            "Name".into(),
+            "Stage".into(),
+            "Spent".into(),
+            "Paid".into(),
+        ]);
+    }
+    net.does(ADA, board);
+    let cx = opened(&net, "1/view/1");
+    let card = view::testing::laid::laid(cx.node("table-card-3"), cx.styles(), 256.);
+    let words: Vec<String> = card.said().into_iter().map(|part| part.says).collect();
+    assert!(words.iter().any(|word| word == "Lead"), "{words:?}");
+    assert!(!words.iter().any(|word| word == "Spent"), "{words:?}");
+}
+
+#[test]
 fn a_board_has_a_column_for_each_choice_also_where_no_row_is() {
     let net = board_by("Stage");
     net.does(BO, write(2, 2, "Quiet"));
@@ -230,7 +250,9 @@ fn a_calendar_shows_the_month_it_is_and_turns_to_others() {
     let net = calendar();
     let mut cx = opened(&net, "1/view/1");
     says(&cx, "December 2026");
-    says(&cx, "By Last order · 1 row has no day");
+    says(&cx, "4 rows · By Last order");
+    says(&cx, "1 row has no day");
+    says(&cx, "Stage");
     assert_eq!(names(&cx), ["Kaitaia Cafe"]);
     for _ in 0..3 {
         press(&mut cx, "table-month-before");
@@ -241,6 +263,24 @@ fn a_calendar_shows_the_month_it_is_and_turns_to_others() {
     says(&cx, "December 2026");
     press(&mut cx, "table-chip-2");
     is_at(&cx, "1/row/2");
+}
+
+#[test]
+fn a_bad_date_keeps_its_words_and_can_be_opened_beside_an_empty_one() {
+    let net = calendar();
+    net.does(BO, write(1, 5, "ask Ada"));
+    let mut cx = opened(&net, "1/view/1");
+    says(&cx, "2 rows have no day");
+    press(&mut cx, "table-no-day");
+    says(&cx, "Bay Bikes");
+    picks(&mut cx, "Northside Dental");
+    is_at(&cx, "1/row/1");
+    let mut phone = handled(&net);
+    phone.simulate_touch(true);
+    seated(&mut phone, Some(ADA), "1/view/1");
+    says(&phone, "No date · ask Ada");
+    says(&phone, say!(nothing_in_it));
+    says(&phone, "$18,240.00");
 }
 
 #[test]

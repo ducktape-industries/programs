@@ -608,6 +608,11 @@ pub(crate) fn said(view: &Tables, filter: &Filter) -> String {
     let values = values.map(|value| match (&column.kind, sheet::person(value)) {
         (Kind::Person, Some(account)) => view.named(account),
         (Kind::Date { order }, _) => words::span(value, order.unwrap_or_default(), view.today),
+        (Kind::YesNo, _) => match value.as_str() {
+            "yes" => say!(yes).to_owned(),
+            "no" => say!(no).to_owned(),
+            value => value.to_owned(),
+        },
         _ => value.clone(),
     });
     let values: Vec<String> = values.collect();

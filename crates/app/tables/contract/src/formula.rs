@@ -10,6 +10,8 @@ use crate::number::Number;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
     DividesByNought,
+    /// A division by nought where the divisor was this empty cell.
+    DividesByEmpty(u32),
     /// Something of the wrong kind stands where it reads a number or a date.
     Value,
     /// It reads a column that is not there, or itself.
@@ -21,7 +23,7 @@ impl Fault {
     /// As a spreadsheet says it.
     pub fn code(self) -> &'static str {
         match self {
-            Fault::DividesByNought => "#DIV/0!",
+            Fault::DividesByNought | Fault::DividesByEmpty(_) => "#DIV/0!",
             Fault::Value => "#VALUE!",
             Fault::Reference => "#REF!",
             Fault::TooLarge => "#NUM!",
@@ -477,8 +479,7 @@ impl Formula {
     /// What it comes to for one row, whose cells `cell` answers. `today` is the day it is for whoever
     /// asks.
     pub fn worked(&self, cell: &dyn Fn(u32) -> Worked, today: i32) -> Worked {
-        let work = Work { cell, today };
-        match work.of(self)? {
+        match (Work { cell, today }).of(self)? {
             Cell::Number(number) => number.rounded(10).map(Cell::Number).ok_or(Fault::TooLarge),
             worked => Ok(worked),
         }
@@ -596,13 +597,30 @@ fn replaced(text: &str, wanted: &str, by: &str) -> Worked {
     fits(long, || text.replace(wanted, by))
 }
 
+fn divided(worked: Worked, empty: Option<u32>) -> Worked {
+    match (worked, empty) {
+        (Err(Fault::DividesByNought), Some(column)) => Err(Fault::DividesByEmpty(column)),
+        (worked, _) => worked,
+    }
+}
+
 impl Work<'_> {
     fn of(&self, formula: &Formula) -> Worked {
-        match formula {
+        self.operand(formula).map(|(cell, _)| cell)
+    }
+
+    /// A value and, only if it is an empty cell, which column it came from. A conditional passes on
+    /// the cell it chose; arithmetic produces a number of its own, even when that number is zero.
+    fn operand(&self, formula: &Formula) -> Result<(Cell, Option<u32>), Fault> {
+        let worked = match formula {
             Formula::Number(number) => Ok(Cell::Number(*number)),
             Formula::Text(text) => Ok(Cell::Text(text.clone())),
             Formula::Yes(yes) => Ok(Cell::Yes(*yes)),
-            Formula::Column(column) => (self.cell)(*column),
+            Formula::Column(column) => {
+                let cell = (self.cell)(*column)?;
+                let empty = (cell == Cell::Empty).then_some(*column);
+                return Ok((cell, empty));
+            }
             Formula::Negative(of) => Ok(Cell::Number(number(&self.of(of)?)?.negative())),
             Formula::Percent(of) => {
                 let hundredth = Number {
@@ -611,40 +629,46 @@ impl Work<'_> {
                 };
                 kept(number(&self.of(of)?)?.times(hundredth))
             }
-            Formula::Both(sign, left, right) => both(*sign, &self.of(left)?, &self.of(right)?),
-            Formula::Call(function, given) => self.call(*function, given),
-        }
-    }
-
-    fn all(&self, given: &[Formula]) -> Result<Vec<Cell>, Fault> {
-        given.iter().map(|one| self.of(one)).collect()
-    }
-
-    fn call(&self, function: Function, given: &[Formula]) -> Worked {
-        match function {
-            Function::If => {
+            Formula::Both(sign, left, right) => {
+                let left = self.of(left)?;
+                let (right, empty) = self.operand(right)?;
+                divided(both(*sign, &left, &right), empty)
+            }
+            Formula::Call(Function::If, given) => {
                 let holds = holds(&self.of(&given[0])?);
                 match (holds, given.get(2)) {
-                    (true, _) => self.of(&given[1]),
-                    (false, Some(other)) => self.of(other),
+                    (true, _) => return self.operand(&given[1]),
+                    (false, Some(other)) => return self.operand(other),
                     (false, None) => Ok(Cell::Empty),
                 }
             }
-            Function::Ifs => {
+            Formula::Call(Function::Ifs, given) => {
                 for pair in given.chunks(2) {
                     let [asked, then] = pair else {
                         return Err(Fault::Value);
                     };
                     if holds(&self.of(asked)?) {
-                        return self.of(then);
+                        return self.operand(then);
                     }
                 }
                 Ok(Cell::Empty)
             }
-            Function::IfError => self.of(&given[0]).or_else(|_| self.of(&given[1])),
-            Function::Today => Ok(Cell::Day(self.today.into())),
-            _ => called(function, &self.all(given)?),
-        }
+            Formula::Call(Function::IfError, given) => {
+                return self.operand(&given[0]).or_else(|_| self.operand(&given[1]));
+            }
+            Formula::Call(Function::Today, _) => Ok(Cell::Day(self.today.into())),
+            Formula::Call(Function::Mod, given) => {
+                let left = self.of(&given[0])?;
+                let (right, empty) = self.operand(&given[1])?;
+                divided(called(Function::Mod, &[left, right]), empty)
+            }
+            Formula::Call(function, given) => {
+                let cells: Result<Vec<Cell>, Fault> =
+                    given.iter().map(|one| self.of(one)).collect();
+                called(*function, &cells?)
+            }
+        };
+        worked.map(|cell| (cell, None))
     }
 }
 

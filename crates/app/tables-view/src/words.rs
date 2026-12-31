@@ -61,18 +61,6 @@ pub(crate) fn column_icon(column: &Column) -> SharedString {
     }
 }
 
-/// What a kind that takes only some words could not read, as in "6 cells aren't dates".
-pub(crate) fn unread(kind: &Kind, column: &str, count: u64, like: &str) -> String {
-    let (column, like) = (column.to_owned(), like.to_owned());
-    match KindIs::of(kind) {
-        KindIs::Date => say!(cells_are_no_dates, count, column, like),
-        KindIs::Time => say!(cells_are_no_times, count, column, like),
-        KindIs::Person => say!(cells_are_nobody, count, column, like),
-        KindIs::Link | KindIs::File => say!(cells_are_no_links, count, column, like),
-        _ => say!(cells_are_no_numbers, count, column, like),
-    }
-}
-
 pub(crate) fn order(order: DayOrder) -> &'static str {
     match order {
         DayOrder::DayFirst => say!(day_first),
@@ -99,6 +87,18 @@ pub(crate) fn total(total: Total) -> &'static str {
         Total::Highest => say!(total_highest),
         Total::Filled => say!(total_filled),
         Total::Different => say!(total_different),
+    }
+}
+
+/// Which total stands there, where it is not the sum.
+pub(crate) fn total_in_short(total: Total) -> Option<&'static str> {
+    match total {
+        Total::None | Total::Sum => None,
+        Total::Average => Some(say!(short_average)),
+        Total::Lowest => Some(say!(short_lowest)),
+        Total::Highest => Some(say!(short_highest)),
+        Total::Filled => Some(say!(total_filled)),
+        Total::Different => Some(say!(short_different)),
     }
 }
 

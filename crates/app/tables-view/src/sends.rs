@@ -11,6 +11,7 @@ use view::prelude::*;
 use view::sentence::in_english;
 
 use crate::asks::{Drawing, hash};
+use crate::at::Among;
 use crate::month::Month;
 use crate::pasted::Paste;
 use crate::{Route, Tables};
@@ -40,8 +41,12 @@ enum Act {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Then {
     Nothing,
-    /// Says so, with a way to take it back.
+    /// Says so, with a way to undo it.
     Says(String),
+    /// Says that a change is undone, with a way to do it again.
+    Undid,
+    /// Says that what was undone is done again, with a way to undo it.
+    Redid,
     OpensTable,
     /// The row it added.
     OpensRow,
@@ -305,6 +310,19 @@ impl Tables {
         self.adds_a_row_on(by, day, cx);
     }
 
+    /// The same where rows stand in columns: there one more is typed right under the last of them.
+    pub(crate) fn begins_a_row_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let first = self.open.shown().first().map(|column| column.column);
+        let is_a_list = self.open.asks.now.drawn == Drawing::Rows;
+        match first.filter(|_| is_a_list) {
+            Some(first) => {
+                let cell = (self.sends.draft(), first);
+                self.enter(cell, Among::Rows, true, window, cx);
+            }
+            None => self.adds_a_row_here(cx),
+        }
+    }
+
     pub(crate) fn adds_a_row_on(&mut self, by: u32, day: i32, cx: &mut Context<Self>) {
         let with = self
             .carries_cards()
@@ -416,7 +434,7 @@ impl Tables {
                 self.did_not_go_through(ended);
                 self.rearrange(cx);
             }
-            (Act::Op { op, then }, Some(landed)) => self.went_through(&op, then, &landed, cx),
+            (Act::Op { then, .. }, Some(landed)) => self.went_through(then, &landed, cx),
             (Act::Op { .. }, None) => {
                 self.over = self.over.take().map(crate::offers::Over::sent_back);
                 self.did_not_go_through(ended);
@@ -430,7 +448,7 @@ impl Tables {
         }
     }
 
-    fn went_through(&mut self, op: &Op, then: Then, landed: &Landed, cx: &mut Context<Self>) {
+    fn went_through(&mut self, then: Then, landed: &Landed, cx: &mut Context<Self>) {
         if self.over.as_ref().is_some_and(crate::offers::Over::is_busy) {
             self.over = None;
         }
@@ -438,6 +456,8 @@ impl Tables {
         let back = Some((landed.table, landed.change)).filter(|(_, change)| *change != 0);
         match then {
             Then::Nothing => {}
+            Then::Undid => self.says_what_stays(landed, true),
+            Then::Redid => self.says_what_stays(landed, false),
             Then::Says(words) => self.says(words, back),
             Then::OpensTable => {
                 self.go(Route::Table(landed.table), cx);
@@ -468,18 +488,19 @@ impl Tables {
                 self.says(words, back);
             }
         }
-        if matches!(op, Op::TakeBack { .. }) {
-            self.says_what_stays(landed);
-        }
     }
 
     /// Cells that somebody wrote after what was taken back stay as they are, and which ones is said.
-    fn says_what_stays(&mut self, landed: &Landed) {
-        let words = match landed.kept {
-            0 => say!(it_is_taken_back).to_owned(),
-            kept => say!(taken_back_but, cells = kept),
+    fn says_what_stays(&mut self, landed: &Landed, redoes: bool) {
+        let words = match (landed.kept, redoes) {
+            (0, true) => say!(change_undone).to_owned(),
+            (0, false) => say!(change_redone).to_owned(),
+            (kept, _) => say!(taken_back_but, cells = kept),
         };
         let back = Some((landed.table, landed.change)).filter(|(_, change)| *change != 0);
         self.says(words, back);
+        if let Some(said) = &mut self.said {
+            said.redoes = redoes;
+        }
     }
 }

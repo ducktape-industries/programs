@@ -109,3 +109,72 @@ fn words_beside_something_in_a_row_wrap_to_the_room_it_leaves() {
         "an icon keeps its size"
     );
 }
+
+const GRID_SPEC: &str = r#"{"root":"all","elements":{
+    "all":{"type":"Stack","props":{},"children":["figures","charts","money"]},
+    "figures":{"type":"Grid","props":{"columns":4},"children":["quiet"]},
+    "quiet":{"type":"Metric","props":{"label":"Gone quiet","value":"38"}},
+    "charts":{"type":"Grid","props":{"columns":2},"children":["card"]},
+    "card":{"type":"Card","props":{"title":"By rep"},"children":["bars"]},
+    "bars":{"type":"BarGraph","props":{"data":[{"label":"Ada","value":3}]}},
+    "money":{"type":"Table","props":{"columns":["Customer","Spent"],"rows":[["Kauri Tailors","$912,300"],["Bay Bikes",""]]}}
+},"state":{}}"#;
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct Gridded {
+    #[serde(skip)]
+    surfaces: Surfaces,
+}
+
+impl View for Gridded {
+    const NAME: &'static str = "Gridded";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Host];
+}
+
+impl Render for Gridded {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *cx.global::<view::Theme>();
+        let surface = self.surfaces.get("grid", cx);
+        let hooks = Hooks::default();
+        crate::render(
+            &surface,
+            "doc",
+            GRID_SPEC,
+            &design::POINTER,
+            &theme,
+            &hooks,
+            cx,
+        )
+    }
+}
+
+#[test]
+fn a_grid_has_only_as_many_columns_as_its_pane_has_room_to_read() {
+    for (wide, figures, charts) in [(1200., 4, 2), (390., 2, 1), (200., 1, 1)] {
+        let mut cx = TestAppContext::new();
+        cx.simulate_resize(wide, 800.);
+        cx.open::<Gridded>();
+        cx.run_until_parked();
+        let columns = |id: &str| cx.style(id).grid_cols.map(|cols| format!("{cols:?}"));
+        let of = |count: u16| format!("{:?}", asked_for(count));
+        assert_eq!(columns("doc-figures"), Some(of(figures)), "{wide}");
+        assert_eq!(columns("doc-charts"), Some(of(charts)), "{wide}");
+    }
+}
+
+fn asked_for(columns: u16) -> gpui::GridTemplate {
+    let mut one = div().grid_cols(columns);
+    one.style().grid_cols.expect("columns")
+}
+
+#[test]
+fn amounts_stand_at_the_right_of_their_column_and_words_at_the_left() {
+    let mut cx = TestAppContext::new();
+    cx.open::<Gridded>();
+    cx.run_until_parked();
+    let aligned = |id: &str| cx.style(id).text.text_align;
+    let right = Some(gpui::TextAlign::Right);
+    assert_eq!(aligned("doc-money-cell-1-1"), right);
+    assert_eq!(aligned("doc-money-cell-0-1"), right, "its name too");
+    assert_eq!(aligned("doc-money-cell-1-0"), None);
+}

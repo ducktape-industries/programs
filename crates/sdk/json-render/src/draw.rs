@@ -390,6 +390,29 @@ fn figures(data: &[Map<String, Value>]) -> Vec<f64> {
         .collect()
 }
 
+/// Whether an element of this kind is read in no narrow column.
+fn needs_width(kind: &str) -> bool {
+    matches!(
+        kind,
+        "BarGraph" | "DonutGraph" | "LineGraph" | "HeatMap" | "Table" | "Carousel"
+    )
+}
+
+const WIDE_W: f32 = 280.;
+const FIGURE_W: f32 = 140.;
+
+/// Whether every cell of a column is an amount, such as $912,300 or 12%, which stands at the right so
+/// that its digits are over each other.
+fn holds_amounts(rows: &[Vec<String>], at: usize) -> bool {
+    let mut cells = rows.iter().filter_map(|row| row.get(at));
+    let is_one = |cell: &&String| {
+        let digits = cell.trim_start_matches(['-', '−', '+']);
+        let is_of_it = |c: char| c.is_ascii_digit() | "$€£¥₩%,. ".contains(c);
+        digits.contains(|c: char| c.is_ascii_digit()) & digits.chars().all(is_of_it)
+    };
+    cells.clone().any(|cell| !cell.is_empty()) & cells.all(|cell| cell.is_empty() | is_one(&cell))
+}
+
 impl Draw<'_> {
     fn id(&self, key: &str, scope: &Scope) -> String {
         let suffix = scope
@@ -673,7 +696,10 @@ impl Draw<'_> {
         match element.kind.as_str() {
             "Card" => self.card(id, props, children),
             "Stack" => self.stack(id, props, children),
-            "Grid" => self.grid(id, props, children),
+            "Grid" => {
+                let least = self.least_across(element);
+                self.grid(id, props, least, children)
+            }
             "Separator" => self.separator(props),
             "Tabs" => self.tabs(id, element, props, scope, children),
             "Accordion" => self.accordion(id, props, scope),
@@ -843,16 +869,43 @@ impl Draw<'_> {
         stack.children(children).into_any_element()
     }
 
-    fn grid(&self, id: &str, props: &Map<String, Value>, children: Vec<AnyElement>) -> AnyElement {
+    /// The least width a column of a grid is read in: a chart or a table needs more than a figure.
+    fn least_across(&self, grid: &Element) -> f32 {
+        let mut left: Vec<&String> = grid.children.iter().collect();
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some(key) = left.pop() {
+            let element = self.spec.elements.get(key);
+            let Some(element) = element.filter(|_| seen.insert(key)) else {
+                continue;
+            };
+            if needs_width(&element.kind) {
+                return WIDE_W;
+            }
+            left.extend(&element.children);
+        }
+        FIGURE_W
+    }
+
+    /// As many columns as were asked for, and fewer where a pane has no room for them.
+    fn grid(
+        &self,
+        id: &str,
+        props: &Map<String, Value>,
+        least: f32,
+        children: Vec<AnyElement>,
+    ) -> AnyElement {
         let columns = number(props, "columns").unwrap_or(1.0).clamp(1.0, 6.0) as u16;
-        div()
+        let grid = div()
             .id(id.to_owned())
             .w_full()
             .grid()
-            .grid_cols(columns)
             .gap(self.gap(text(props, "gap").as_deref()))
-            .children(children)
-            .into_any_element()
+            .children(children);
+        let fits = move |pane: view::Size<view::Pixels>| {
+            let room = (f32::from(pane.width) / least) as u16;
+            columns.min(room.max(1))
+        };
+        view::fitted(grid, move |pane, style| style.grid_cols(fits(pane))).into_any_element()
     }
 
     fn separator(&self, props: &Map<String, Value>) -> AnyElement {
@@ -1168,6 +1221,8 @@ impl Draw<'_> {
         let said = std::iter::once(&columns).chain(&rows);
         let said = said.map(|row| row.iter().map(String::as_str));
         let least = design::least_table(said, ladder.body, space::SM * 2.);
+        let amounts: Vec<bool> = (0..width).map(|at| holds_amounts(&rows, at)).collect();
+        let amounts = &amounts;
         let names = &columns;
         let header = std::iter::once(columns.clone());
         let cells = header.chain(rows).enumerate().flat_map(move |(r, row)| {
@@ -1191,6 +1246,7 @@ impl Draw<'_> {
                     .when(face.is_some(), |cell| {
                         cell.flex().items_center().gap(space::SM)
                     })
+                    .when(amounts[c], |cell| cell.text_right().figures())
                     .children(face)
                     .child(words)
             })

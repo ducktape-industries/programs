@@ -1,21 +1,35 @@
 //! What stands beside the rows: one row with its fields, what is said about it and what was done to it, or
 //! the talk about the whole table and its history.
 use conversation::frame::{self, Given};
-use tables_contract::Column;
 use tables_contract::sheet::Sheet;
-use view::design::{self, space};
+use tables_contract::{Column, Kind};
+use view::Rems;
+use view::design::{self, Orientation, space};
 use view::prelude::*;
 
+use super::over::dropping;
 use super::{Look, cell, fresh, grid, here};
-use crate::at::{Among, At};
+use crate::at::{Among, At, Takes};
 use crate::held::{Done, Shows, Side};
+use crate::offers::Menu;
 use crate::{Tables, words};
+
+/// What the names of the fields take, by which every value begins at one edge.
+const NAMES_W: Rems = design::rem(120.);
+
+/// How high one field is.
+fn field_h(look: Look) -> Rems {
+    match look.ladder.touch {
+        true => design::rem(48.),
+        false => design::rem(36.),
+    }
+}
 
 pub(super) fn title(view: &Tables, side: Side) -> String {
     match (side.row, side.shows) {
         (Some(row), _) => row_name(view, row),
         (None, Shows::Past) => say!(history).to_owned(),
-        (None, _) => say!(comments).to_owned(),
+        (None, _) => say!(comments_on, name = super::table::name(view)),
     }
 }
 
@@ -43,49 +57,30 @@ pub(super) fn pane(view: &Tables, side: Side, look: Look, cx: &mut Context<Table
             theme,
             closes,
         );
-        let title = design::heading("table-side-title", title(view, side), 2, theme);
+        let title = design::heading("table-side-title", title(view, side), 1, theme);
+        let menu = side.row.filter(|_| view.may_write()).map(Menu::Row);
+        let menu = menu.map(|menu| {
+            let opens = cx.listener(move |view: &mut Tables, click: &ClickEvent, window, cx| {
+                view.opens_menu(menu, click, window, cx);
+            });
+            let dots = design::icon("ellipsis", ladder.icon);
+            let name = say!(more);
+            let button = design::icon_button("table-row-menu", dots, name, ladder, theme, opens);
+            dropping(view, menu, button.drops(view.has_open(menu)), cx)
+        });
         div()
             .flex_none()
             .flex()
             .items_center()
             .gap(space::XS)
             .h(ladder.header)
-            .pl(space::MD)
+            .pl(space::BLOCK)
             .pr(space::SM)
-            .child(design::beside(div().child(title)).flex_1())
+            .child(design::beside(div().truncate().child(title)).flex_1())
+            .children(menu)
             .child(close)
     });
-    let shows = side.row.map(|_| {
-        let all = [Shows::Fields, Shows::Talk, Shows::Past];
-        let picked = all.iter().position(|shows| *shows == side.shows);
-        let choices = [
-            ("table-side-fields", say!(fields)),
-            ("table-side-talk", say!(comments)),
-            ("table-side-past", say!(history)),
-        ];
-        let choices = choices.map(|(id, words)| (ElementId::Name(id.into()), words.into()));
-        let picks = cx.processor(move |view: &mut Tables, at: usize, _, cx| {
-            let shows = all[at];
-            view.commit(cx);
-            view.shows(Some(Side { shows, ..side }), cx);
-        });
-        let label = say!(what_of_the_row);
-        let picker = design::segmented(
-            "table-side-shows",
-            label,
-            ladder,
-            theme,
-            picked,
-            choices,
-            picks,
-        );
-        div()
-            .flex_none()
-            .px(space::MD)
-            .pb(space::SM)
-            .when(look.alone, |bar| bar.pt(space::SM))
-            .child(picker)
-    });
+    let shows = side.row.map(|_| parts(side, look, cx));
     let body = match (side.row, side.shows) {
         (Some(row), Shows::Fields) => fields(view, row, look, cx),
         (_, Shows::Past) => past(view, look, cx),
@@ -108,6 +103,56 @@ pub(super) fn pane(view: &Tables, side: Side, look: Look, cx: &mut Context<Table
                 .child(body),
         )
         .into_any_element()
+}
+
+/// What there is to see of a row, as the tabs over it.
+fn parts(side: Side, look: Look, cx: &Context<Tables>) -> impl IntoElement + use<> {
+    let Look { ladder, theme, .. } = look;
+    let all = [
+        (Shows::Fields, "table-side-fields", say!(fields)),
+        (Shows::Talk, "table-side-talk", say!(comments)),
+        (Shows::Past, "table-side-past", say!(history)),
+    ];
+    let open = all.iter().position(|(shows, ..)| *shows == side.shows);
+    let open = open.unwrap_or_default();
+    let turns = move |view: &mut Tables, to: usize, cx: &mut Context<Tables>| {
+        if let Some((shows, ..)) = all.get(to) {
+            let side = Side {
+                shows: *shows,
+                ..side
+            };
+            view.commit(cx);
+            view.shows(Some(side), cx);
+        }
+    };
+    let moved = cx.processor(move |view: &mut Tables, to: usize, _, cx| turns(view, to, cx));
+    let pressed = cx.listener(move |view: &mut Tables, press: &design::Press, _, cx| {
+        turns(view, press.index, cx);
+    });
+    let bar = design::composite("table-side-shows", Role::TabList, say!(what_of_the_row))
+        .orientation(Orientation::Horizontal)
+        .active(open, all.len())
+        .on_move(moved)
+        .on_press(pressed);
+    let items = bar.items();
+    let tabs = all.into_iter().enumerate().map(|(at, (_, id, words))| {
+        let tab = design::tab(id, words, at == open, ladder, theme, items.click(at));
+        let tab = tab.when(!ladder.touch, |tab| tab.h_full());
+        items.placed(at, tab, Role::Tab)
+    });
+    let tabs: Vec<_> = tabs.collect();
+    let high = match ladder.touch {
+        true => ladder.strip,
+        false => design::rem(36.),
+    };
+    bar.build()
+        .flex_none()
+        .flex()
+        .h(high)
+        .px(space::SM)
+        .border_b_1()
+        .border_color(theme.border)
+        .children(tabs)
 }
 
 fn talk(view: &Tables, row: Option<u64>) -> AnyElement {
@@ -152,50 +197,54 @@ fn fields(view: &Tables, row: u64, look: Look, cx: &mut Context<Tables>) -> AnyE
     let fields = open.columns.iter().map(|column| {
         let is_here =
             |at: &At| (at.row, at.column, at.among) == (row, column.column, Among::Fields);
-        let value = match open.at.as_ref().filter(|at| is_here(at)) {
+        let value_of = match open.at.as_ref().filter(|at| is_here(at)) {
             Some(at) => cell::written(view, at, column, look, cx).into_any_element(),
             None => field(view, row, column, &line, look, cx),
         };
         let writing = view.open.writing_in(row, column.column);
         let of = format!("table-field-{row}-{}", column.column);
         let writer = here::name(view, &writing, &of).map(|name| name.right_0());
-        let value = div().relative().child(value).children(writer);
+        let sigma = matches!(column.kind, Kind::Calculates { .. });
+        let sigma = sigma.then(|| design::icon("sigma", ladder.icon_row));
         let name = div()
+            .flex_none()
+            .w(NAMES_W)
             .flex()
             .items_center()
             .gap(space::XS)
             .text_type(ladder.secondary)
             .text_color(theme.muted)
-            .child(design::icon(&words::column_icon(column), ladder.icon_row))
-            .child(column.name.clone());
-        div()
+            .child(div().min_w_0().truncate().child(column.name.clone()))
+            .children(sigma);
+        let name = div()
             .flex_none()
             .flex()
             .flex_col()
+            .child(name)
+            .children(cell::source_by_its_name(view, row, column, look, cx));
+        let value = div().relative().flex_1().min_w_0().flex();
+        let value = value.child(div().w_full().child(value_of)).children(writer);
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
             .gap(space::XXS)
+            .min_h(field_h(look))
+            .border_b_1()
+            .border_color(theme.border)
             .child(name)
             .child(value)
     });
     let fields: Vec<_> = fields.collect();
-    let delete = view.may_write().then(|| {
-        let deletes = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
-            view.deletes_row(row, cx);
-        });
-        design::button("table-delete-row", say!(delete_row), ladder, theme, deletes)
-            .kind(design::Kind::Danger)
-            .small()
-    });
     div()
         .id("table-fields")
         .size_full()
         .overflow_y_scroll()
         .flex()
         .flex_col()
-        .gap(space::MD)
-        .px(space::MD)
+        .px(space::BLOCK)
         .pb(space::XL)
         .children(fields)
-        .child(div().flex().children(delete))
         .into_any_element()
 }
 
@@ -210,7 +259,7 @@ fn field(
 ) -> AnyElement {
     let Look { ladder, theme, .. } = look;
     let number = column.column;
-    let (said, drawn) = grid::drawn(view, row, column, line, look);
+    let (said, drawn) = grid::drawn(view, row, column, line, (look, true));
     let lit = view.open.fresh.cell(row, number, cx);
     let writer = fresh::writer(view, lit, look).map(|name| name.right(space::SM));
     let enters = cx.listener(move |view: &mut Tables, _: &ClickEvent, window, cx| {
@@ -220,6 +269,10 @@ fn field(
     let hover = theme.hover;
     let writing = view.open.writing_in(row, number);
     let may_write = view.may_write();
+    let is_right = words::stands_right(column);
+    let is_picked = matches!(crate::at::takes(column), Takes::One) & may_write;
+    let drops = is_picked.then(|| design::drop_mark(false, ladder.icon_row));
+    let drops = drops.map(|mark| mark.text_color(theme.muted));
     let value = div()
         .id(SharedString::from(format!("table-field-{row}-{number}")))
         .aria_label(here::aloud(
@@ -231,16 +284,17 @@ fn field(
         .min_h(ladder.control)
         .flex()
         .items_center()
+        .gap(space::XS)
         .px(space::SM)
-        .border_1()
-        .border_color(theme.border)
-        .rounded(design::rem(6.))
+        .py(space::XXS)
         .relative()
+        .when(is_right, |value| value.justify_end().figures())
         .children(fresh::light(lit, theme))
-        .children(here::edge(view, &writing).map(|edge| edge.rounded(design::rem(5.))))
-        .child(drawn)
+        .children(here::edge(view, &writing))
+        .child(drawn.when(!is_right, |drawn| drawn.flex_1()))
+        .children(drops)
         .children(writer);
-    match may_write {
+    let value = match may_write {
         true => {
             let value = value
                 .role(Role::Button)
@@ -250,7 +304,19 @@ fn field(
             design::pressed_row(value, ladder).into_any_element()
         }
         false => value.role(Role::Group).into_any_element(),
-    }
+    };
+    let cell = view.open.cell(row, number);
+    let is_odd = view.open.rulebook.is_unread(column, &cell);
+    let why = is_odd.then(|| {
+        let kind = words::kind(crate::form::KindIs::of(&column.kind)).to_owned();
+        let why = div()
+            .px(space::SM)
+            .pb(space::XXS)
+            .child(say!(not_read_as, kind));
+        why.text_type(ladder.secondary).text_color(theme.warning)
+    });
+    let field = div().flex().flex_col().child(value).children(why);
+    field.into_any_element()
 }
 
 /// What was done, newest first, each to be taken back.
@@ -291,9 +357,7 @@ fn past(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyElement {
         .overflow_y_scroll()
         .flex()
         .flex_col()
-        .gap(space::SM)
-        .px(space::MD)
-        .pt(space::SM)
+        .px(space::BLOCK)
         .pb(space::XL)
         .children(reading)
         .children(rows)
@@ -309,40 +373,33 @@ fn done(view: &Tables, of: &Done, look: Look, cx: &Context<Tables>) -> AnyElemen
     let when = cx
         .timed(move |now| design::moment(at, now))
         .unwrap_or_default();
-    let is_taken_back = change.taken_back.0.is_some();
-    let what = words::what(&change.what);
-    let head = div()
-        .flex()
-        .items_center()
-        .gap(space::XS)
-        .child(grid::face(view, change.by, look))
-        .child(design::beside(
-            div().text_type(ladder.body).child(format!("{who} {what}")),
-        ));
+    let is_undone = change.taken_back.0.is_some();
     let columns = &view.open;
     let was = of.was.iter().filter_map(|(column, was)| {
         let all = columns.columns.iter().chain(&columns.gone);
         let column = all.into_iter().find(|of| of.column == *column)?;
-        let was = match was.is_empty() {
-            true => say!(nothing_in_it).to_owned(),
-            false => said_before(view, was),
-        };
-        Some(design::quiet(
-            say!(column_was, column = column.name.clone(), was),
-            theme,
-        ))
+        let column = column.name.clone();
+        Some(match was.is_empty() {
+            true => say!(column_was_empty, column),
+            false => say!(column_was, column, was = said_before(view, was)),
+        })
     });
-    let back = view.may_write() & !is_taken_back;
+    let was: Vec<String> = was.collect();
+    let done = match was.is_empty() {
+        true => vec![words::what(&change.what)],
+        false => was,
+    };
+    let done = done
+        .into_iter()
+        .map(|done| div().text_type(ladder.body).child(done));
+    let back = view.may_write() & !is_undone;
     let table = view.route.table().filter(|_| back);
     let back = table.map(|table| {
         let back = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
-            view.take_back(table, vec![number], cx);
+            view.take_back(table, vec![number], false, cx);
         });
         let id = SharedString::from(format!("table-back-{number}"));
-        design::button(id, say!(take_it_back), ladder, theme, back)
-            .kind(design::Kind::Quiet)
-            .small()
-            .flush()
+        design::button(id, say!(undo), ladder, theme, back).kind(design::Kind::Quiet)
     });
     let asked = change.from.clone().map(|link| {
         let id = SharedString::from(format!("table-asked-{number}"));
@@ -351,31 +408,33 @@ fn done(view: &Tables, of: &Done, look: Look, cx: &Context<Tables>) -> AnyElemen
             .small()
             .flush()
     });
-    let when = match is_taken_back {
-        true => say!(when_and_taken_back, when),
+    let when = match is_undone {
+        true => say!(when_and_undone, when),
         false => when,
     };
+    let by = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(space::XS)
+        .text_type(ladder.secondary)
+        .text_color(theme.muted)
+        .child(grid::face(view, change.by, look))
+        .child(say!(who_and_when, who, when))
+        .children(asked);
+    let words = div().flex_1().min_w_0().flex().flex_col().gap(space::XS);
     div()
         .id(SharedString::from(format!("table-change-{number}")))
+        .min_h(design::rem(64.))
         .flex_none()
         .flex()
-        .flex_col()
-        .gap(space::XXS)
-        .pb(space::SM)
+        .items_center()
+        .gap(space::SM)
+        .py(space::SM)
         .border_b_1()
         .border_color(theme.border)
-        .child(head)
-        .children(was)
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(space::SM)
-                .child(design::quiet(when, theme))
-                .children(back)
-                .children(asked),
-        )
+        .child(words.children(done).child(by))
+        .children(back)
         .into_any_element()
 }
 

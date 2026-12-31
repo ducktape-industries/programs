@@ -31,6 +31,16 @@ pub(crate) struct Head {
     pub(crate) of: Range<usize>,
 }
 
+impl Head {
+    /// A calendar leaves both empty cells and words that aren't dates off the month.
+    pub(crate) fn day(&self) -> Option<i32> {
+        match self.is {
+            Cell::Day(day) => Some(day.day),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Arranged {
     /// Every row found, those under a closed head too, and at the end those begun here.
@@ -220,15 +230,21 @@ pub(crate) fn said(rulebook: &Rulebook, column: &Column, cell: &Cell) -> String 
             }
         }
         Cell::Number(number) => shown_number(&column.kind, *number),
+        Cell::Yes(yes) => if *yes { say!(yes) } else { say!(no) }.to_owned(),
         cell => sheet::text(column, cell),
     }
 }
 
 /// The cell an answer says in words, to be shown as the table shows it. What a formula made says no kind,
 /// so it is a number or a day only where it reads back as the very same words.
-pub(crate) fn answered(rulebook: &Rulebook, column: &Column, typed: &str) -> Cell {
+pub(crate) fn answered(
+    rulebook: &Rulebook,
+    column: &Column,
+    typed: &str,
+    today: Option<i32>,
+) -> Cell {
     if !matches!(column.kind, Kind::Calculates { .. }) {
-        return rulebook.read(column, typed, None);
+        return rulebook.read(column, typed, today);
     }
     let plain = [Kind::Number { places: None }, Kind::Date { order: None }];
     let read = plain.into_iter().find_map(|kind| {

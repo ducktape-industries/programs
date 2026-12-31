@@ -146,7 +146,7 @@ pub use format::{
 };
 use frame_to_come::CardsFrame;
 pub use further::{FURTHER, Further, show_earlier, show_more};
-pub use grows::{Corner, comes_after, drawn_out, drawn_out_ground, grown_ground, shuts};
+pub use grows::{Corner, MenuAt, comes_after, drawn_out, drawn_out_ground, grown_ground, shuts};
 pub use heard::{Results, alerted, announced, read_as, spelled};
 pub use lines::{DRAWS, Ink, bent, spark, sparks_in_turn, trail};
 pub use morphs::said_in_turn;
@@ -370,6 +370,13 @@ pub trait TextType: Styled + Sized {
             Some(line) => element.line_height(line),
             None => element,
         }
+    }
+    /// Digits of one width, by which amounts under each other line up digit by digit.
+    fn figures(mut self) -> Self {
+        let of_one_width = vec![("tnum".to_owned(), 1)];
+        let features = gpui::FontFeatures(std::sync::Arc::new(of_one_width));
+        self.style().text.font_features = Some(features);
+        self
     }
 }
 
@@ -2636,10 +2643,16 @@ where
         self.opened = Some(open);
         self
     }
+    /// The menu's mark stays lit until the menu closes.
     pub fn drops(mut self, open: bool) -> Self {
         self.element = self
             .element
-            .aria_has_popup(crate::accesskit::HasPopup::Menu);
+            .aria_has_popup(crate::accesskit::HasPopup::Menu)
+            .when(open, |button| {
+                button
+                    .bg(self.theme.hover)
+                    .text_color(self.theme.foreground)
+            });
         self.opened(open)
     }
     /// Makes the button an [`item`] of a composite, `active` or not: it
@@ -3273,14 +3286,15 @@ pub fn item(mut element: Stateful<Div>, role: Role, active: bool) -> Stateful<Di
 
 const MENU_W: Rems = rem(200.);
 
-/// A menu at a point in the window, as a right press, the Menu key or
-/// Shift+F10 opens one over a page: a row's actions, a folder's writes.
+/// A menu over the page: at the point a right press, the Menu key or
+/// Shift+F10 asked for it (a row's actions, a folder's writes), or beside
+/// the button that drops it, which it never covers ([`MenuAt`]).
 /// One Tab stop ([`composite`], [`Role::Menu`]) whose ↑ ↓ and pointer walk
 /// its [`menu_item`]s and whose Enter or Space presses the active one, in a
-/// raised frame at `at` (in the view's pixels, a mouse event's
-/// `position`) that the host keeps inside the pane, on the other side of
-/// `at` where it does not fit. The frame takes the press: nothing under it
-/// hears one.
+/// raised frame at `at` (in the view's pixels: a mouse event's
+/// `position`, or the bounds [`lies`] tells of the button) that the host
+/// keeps inside the pane, on the other side of `at` where it does not fit.
+/// The frame takes the press: nothing under it hears one.
 ///
 /// The view keeps whether it is open, where, and which item is active. It
 /// draws the menu as the modal of a [`modal_overlay`](crate::modal_overlay)
@@ -3297,17 +3311,24 @@ const MENU_W: Rems = rem(200.);
 pub fn menu(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
-    at: gpui::Point<Pixels>,
+    at: impl Into<MenuAt>,
     theme: &Theme,
 ) -> Menu {
     Menu {
         composite: composite(id, Role::Menu, label),
-        at,
+        at: at.into(),
         theme: *theme,
         items: Vec::new(),
         active: 0,
         goes_past_its_pane: false,
     }
+}
+
+/// Tells by `on_bounds` where the `relative` element lies that it is put in: a button whose [`menu`] is
+/// open and waits to be told where it stands ([`MenuAt::Beside`]). Put in for that long alone, it tells
+/// nothing while the page scrolls.
+pub fn lies(id: impl Into<ElementId>) -> crate::Sensor {
+    crate::sensor(id, div().size_full()).absolute().inset_0()
 }
 
 pub fn under_its_menu(row: Stateful<Div>, is_open: bool, ground: Hsla) -> Stateful<Div> {
@@ -3318,7 +3339,7 @@ pub fn under_its_menu(row: Stateful<Div>, is_open: bool, ground: Hsla) -> Statef
 #[derive(IntoElement)]
 pub struct Menu {
     composite: Composite,
-    at: gpui::Point<Pixels>,
+    at: MenuAt,
     theme: Theme,
     items: Vec<MenuItem>,
     active: usize,
@@ -3380,8 +3401,7 @@ impl RenderOnce for Menu {
             true => Pixels::MAX,
             false => window.viewport_size().width,
         };
-        let corner = Corner::of(
-            at,
+        let (at, corner) = at.grows(
             gpui::size(MENU_W.to_pixels(root), tall),
             gpui::size(across, window.viewport_size().height),
         );
@@ -3415,6 +3435,7 @@ impl RenderOnce for Menu {
             .motion(shuts())
             .occlude();
         crate::anchored()
+            .anchor(corner.anchor())
             .position(at)
             .snap_to_window_with_margin(gpui::Edges::all(space::SM))
             .child(focus_shown(frame, &theme, |style| style))
@@ -4478,6 +4499,14 @@ mod tests {
 
     fn drawn(tile: Div) -> String {
         format!("{:?}", lower(tile))
+    }
+
+    #[test]
+    fn figures_ask_for_digits_of_one_width_and_leave_other_text_alone() {
+        let features = |mut words: Div| words.style().text.font_features.clone();
+        assert_eq!(features(div()), None);
+        let of_one_width = features(div().figures()).expect("features");
+        assert_eq!(of_one_width.0[..], [("tnum".to_owned(), 1)]);
     }
 
     #[test]

@@ -1,16 +1,17 @@
 //! What stands over the page: a menu where it was pressed for, a form, where a value is from, and on a
 //! phone everything that is asked of the rows.
 use tables_contract::day::DayOrder;
-use tables_contract::{Kind, Made};
+use tables_contract::{Kind, Made, Test};
 use view::design::{self, space};
 use view::prelude::*;
 use view::wire::TextChange;
-use view::{Pixels, Point};
+use view::{Div, Pixels};
 
 use super::cell::leads_to;
 use super::{Look, bar, in_words};
+use crate::asks::Drawing;
 use crate::form::{self, ColumnForm, FIELD, FilterForm, Form, KINDS, KindIs, Naming};
-use crate::offers::{Menu, Over};
+use crate::offers::{Menu, Opener, Over, Stands};
 use crate::{Tables, words};
 
 /// The page with a menu over it, and the sheet that stands over both.
@@ -22,7 +23,12 @@ pub(super) fn over(
 ) -> (AnyElement, Option<AnyElement>) {
     let closes = cx.listener(|view: &mut Tables, _: &(), _, cx| view.closes_over(cx));
     let menu = match &view.over {
-        Some(Over::Menu { menu, at, active }) => at.map(|at| (*menu, at, *active)),
+        Some(Over::Menu {
+            menu,
+            stands: Stands::By(control),
+            active,
+            ..
+        }) => Some((*menu, *control, *active)),
         _ => None,
     };
     let label = menu.map(|(menu, ..)| menu_name(view, menu));
@@ -32,8 +38,11 @@ pub(super) fn over(
         .on_dismiss(closes)
         .into_any_element();
     let sheet = match view.over.as_ref() {
-        None | Some(Over::Menu { at: Some(_), .. }) => None,
-        Some(Over::Menu { menu, at: None, .. }) => Some(menu_sheet(view, *menu, look, cx)),
+        None => None,
+        Some(Over::Menu { menu, stands, .. }) => {
+            let is_a_sheet = *stands == Stands::AsASheet;
+            is_a_sheet.then(|| menu_sheet(view, *menu, look, cx))
+        }
         Some(Over::Form { form, is_out }) => {
             let label = form_name(view, form);
             Some(form_sheet(view, form, *is_out, label, look, cx))
@@ -42,6 +51,20 @@ pub(super) fn over(
         Some(Over::Asks) => Some(asks(view, look, cx)),
     };
     (page, sheet)
+}
+
+/// A button around which the menu it drops stands.
+pub(super) fn dropping(
+    view: &Tables,
+    menu: Menu,
+    button: impl IntoElement,
+    cx: &Context<Tables>,
+) -> Div {
+    div()
+        .relative()
+        .flex_none()
+        .child(button)
+        .children(view.tells_where(menu, Opener::Button, cx))
 }
 
 fn menu_name(view: &Tables, menu: Menu) -> String {
@@ -62,13 +85,16 @@ fn menu_name(view: &Tables, menu: Menu) -> String {
         Menu::Sheets => say!(sheets).to_owned(),
         Menu::MatchBy => say!(rows_are_matched_by).to_owned(),
         Menu::NewView => say!(new_view).to_owned(),
-        Menu::Day(day) => crate::words::day(day),
+        Menu::Day(Some(day)) => crate::words::day(day),
+        Menu::Day(None) => say!(no_date).to_owned(),
+        Menu::Views => say!(views).to_owned(),
+        Menu::Row(row) => super::row_name(view, row),
     }
 }
 
 fn menu_at(
     view: &Tables,
-    (menu, at, active): (Menu, Point<Pixels>, usize),
+    (menu, control, active): (Menu, Bounds<Pixels>, usize),
     label: String,
     look: Look,
     cx: &Context<Tables>,
@@ -80,13 +106,13 @@ fn menu_at(
             cx.notify();
         }
     });
-    let mut drawn = design::menu("tables-menu", label, at, theme)
+    let mut drawn = design::menu("tables-menu", label, control, theme)
         .active(active)
         .on_move(moved);
     for (place, offer) in view.offers(menu).into_iter().enumerate() {
         let does = offer.does;
         let click = cx.listener(move |view: &mut Tables, _: &ClickEvent, window, cx| {
-            view.does(does.clone(), Some(at), window, cx);
+            view.does(does.clone(), Stands::By(control), window, cx);
         });
         let id = SharedString::from(format!("tables-menu-{place}"));
         let item = design::menu_item(id, offer.words, ladder, theme, click).icon(offer.icon);
@@ -103,14 +129,14 @@ fn menu_at(
     drawn.into_any_element()
 }
 
-/// The lines of a menu under a finger, or for whoever opened it by the keyboard.
-fn menu_sheet(view: &Tables, menu: Menu, look: Look, cx: &Context<Tables>) -> AnyElement {
+/// The lines of a menu as a sheet has them.
+fn lines_of(view: &Tables, menu: Menu, look: Look, cx: &Context<Tables>) -> Vec<AnyElement> {
     let Look { ladder, theme, .. } = look;
     let rows = view.offers(menu).into_iter().enumerate();
     let rows = rows.map(|(place, offer)| {
         let does = offer.does;
         let click = cx.listener(move |view: &mut Tables, _: &ClickEvent, window, cx| {
-            view.does(does.clone(), None, window, cx);
+            view.does(does.clone(), Stands::AsASheet, window, cx);
         });
         let id = SharedString::from(format!("tables-menu-{place}"));
         let icon = match offer.is_picked {
@@ -121,16 +147,21 @@ fn menu_sheet(view: &Tables, menu: Menu, look: Look, cx: &Context<Tables>) -> An
             .icon(icon)
             .when(offer.is_danger, |row| row.danger())
             .into_element();
-        row.when(offer.is_picked, |row| row.aria_toggled(true.into()))
+        let row = row.when(offer.is_picked, |row| row.aria_toggled(true.into()));
+        row.into_any_element()
     });
+    rows.collect()
+}
+
+/// A menu under a finger, or for whoever opened it by the keyboard.
+fn menu_sheet(view: &Tables, menu: Menu, look: Look, cx: &Context<Tables>) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
     let rows = div()
         .id("tables-menu-lines")
-        .max_h(design::rem(480.))
-        .overflow_y_scroll()
         .flex()
         .flex_col()
         .pb(space::BLOCK)
-        .children(rows);
+        .children(lines_of(view, menu, look, cx));
     let closes = cx.listener(|view: &mut Tables, _: &(), _, cx| view.closes_over(cx));
     let label = menu_name(view, menu);
     let head = design::sheet_title("tables-menu-head", label.clone(), ladder, theme);
@@ -260,22 +291,42 @@ fn filter(view: &Tables, form: &FilterForm, look: Look, cx: &Context<Tables>) ->
     let Some(column) = view.open.column(form.column) else {
         return Vec::new();
     };
-    let tests = form::tests(column).into_iter().map(|test| {
-        let picks = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
-            if let Some(form) = view.filter_form() {
-                form.test = test;
+    let tests = |tests: Vec<Test>| {
+        let tests = tests.into_iter().map(|test| {
+            let picks = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
+                if let Some(form) = view.filter_form() {
+                    form.test = test;
+                }
+                cx.notify();
+            });
+            let words = words::test(&column.kind, test);
+            let id = SharedString::from(format!("tables-test-{test:?}"));
+            let button = design::button(id, words, ladder, theme, picks);
+            let button = button.selected(form.test == test);
+            match ladder.touch {
+                true => button,
+                false => button.small(),
             }
-            cx.notify();
         });
-        let words = words::test(&column.kind, test);
-        let id = SharedString::from(format!("tables-test-{test:?}"));
-        design::button(id, words, ladder, theme, picks)
-            .selected(form.test == test)
-            .small()
-    });
-    let tests = div().flex().flex_wrap().gap(space::XS).children(tests);
-    let mut body = vec![tests.into_any_element()];
+        let tests: Vec<_> = tests.collect();
+        div().flex().flex_wrap().gap(space::XS).children(tests)
+    };
+    let all = form::tests(column);
+    let (compare, apart): (Vec<Test>, Vec<Test>) =
+        all.into_iter().partition(|test| form::takes_a_value(*test));
+    let apart = div()
+        .flex()
+        .flex_col()
+        .gap(space::XS)
+        .pt(space::XS)
+        .child(design::quiet(say!(or_whatever_is), theme))
+        .child(tests(apart))
+        .into_any_element();
+    let has_a_choice = (compare.len() > 1) | !form::takes_a_value(form.test);
+    let mut body = Vec::new();
+    body.extend(has_a_choice.then(|| tests(compare).into_any_element()));
     if !form::takes_a_value(form.test) {
+        body.push(apart);
         return body;
     }
     if !form::picks_values(&column.kind) {
@@ -283,7 +334,12 @@ fn filter(view: &Tables, form: &FilterForm, look: Look, cx: &Context<Tables>) ->
             Kind::Date { .. } => Some(say!(a_day_filter_can_move)),
             _ => None,
         };
-        body.push(field(FIELD, &form.value, say!(value), look, cx));
+        let named = match &column.kind {
+            Kind::Money { currency } => say!(value_in, currency = currency.clone()),
+            _ => say!(value).to_owned(),
+        };
+        body.push(field(FIELD, &form.value, &named, look, cx));
+        body.extend(hint.map(|hint| design::quiet(hint, theme).into_any_element()));
         let others = form.others.iter().map(|value| {
             let id = SharedString::from(format!("tables-other-{value}"));
             let (value, named) = (value.clone(), value.clone());
@@ -309,7 +365,7 @@ fn filter(view: &Tables, form: &FilterForm, look: Look, cx: &Context<Tables>) ->
             .flush()
             .enabled(!form.value.is_blank());
         body.push(div().flex().child(another).into_any_element());
-        body.extend(hint.map(|hint| design::quiet(hint, theme).into_any_element()));
+        body.push(apart);
         return body;
     }
     let values = view.values_of(column);
@@ -339,6 +395,7 @@ fn filter(view: &Tables, form: &FilterForm, look: Look, cx: &Context<Tables>) ->
         .gap(space::XXS)
         .children(values);
     body.push(values.into_any_element());
+    body.push(apart);
     body
 }
 
@@ -578,10 +635,10 @@ fn source(
             if let Some(table) = table.filter(|_| view.may_write()) {
                 let back = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
                     view.closes_over(cx);
-                    view.take_back(table, vec![change], cx);
+                    view.take_back(table, vec![change], false, cx);
                 });
                 let id = "tables-source-back";
-                let back = design::button(id, say!(take_it_back), ladder, theme, back);
+                let back = design::button(id, say!(undo), ladder, theme, back);
                 body.push(div().flex().child(back).into_any_element());
             }
         }
@@ -617,42 +674,82 @@ fn source(
         .into_any_element()
 }
 
-/// Everything asked of the rows in one place, for a phone, whose list has no room for it.
+/// Everything asked of the rows in one place, for a phone, whose list has no room for it: how they are
+/// put together and sorted, and then what they are filtered by. Where nothing filters them yet, the
+/// columns to do it by stand there at once.
 fn asks(view: &Tables, look: Look, cx: &Context<Tables>) -> AnyElement {
     let Look { ladder, theme, .. } = look;
     let closes = cx.listener(|view: &mut Tables, _: &(), _, cx| view.closes_over(cx));
     let done = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| view.closes_over(cx));
     let found = view.open.arranged.found as u64;
-    let done = design::button(
-        "tables-asks-done",
-        say!(show_rows, rows = found),
-        ladder,
-        theme,
-        done,
-    )
-    .kind(design::Kind::Primary);
+    let words = say!(show_rows, rows = found);
+    let done =
+        design::button("tables-asks-done", words, ladder, theme, done).kind(design::Kind::Primary);
+    let opens = |menu: Menu| {
+        cx.listener(move |view: &mut Tables, click: &ClickEvent, window, cx| {
+            view.opens_menu(menu, click, window, cx);
+        })
+    };
+    let line = |id: &'static str, icon: &'static str, words: &str, now: Option<String>, menu| {
+        let row = design::sheet_row(id, words.to_owned(), ladder, theme, opens(menu)).icon(icon);
+        let row = match now {
+            Some(now) => row.hint(now),
+            None => row,
+        };
+        row.into_any_element()
+    };
+    let is_a_calendar = matches!(view.open.asks.now.drawn, Drawing::Calendar(_));
+    let grouped = bar::grouped_by(view);
+    let groups = line("table-group", "layers", say!(group), grouped, Menu::GroupBy);
+    let sorted = bar::sorted_by(view);
+    let sorts = line(
+        "table-sort",
+        "arrow-down-up",
+        say!(sort),
+        sorted,
+        Menu::SortBy,
+    );
+    let hidden = view.open.hidden().len();
+    let hidden = (hidden > 0).then(|| {
+        let words = say!(columns_hidden, columns = hidden as u64);
+        line("table-hidden", "eye-off", &words, None, Menu::Hidden)
+    });
+    let mut filters = bar::filter_lines(view, look, cx);
+    match filters.is_empty() {
+        true => filters.extend(lines_of(view, Menu::FilterBy, look, cx)),
+        false => {
+            let more = say!(add_filter);
+            filters.push(line("table-add-filter", "plus", more, None, Menu::FilterBy));
+        }
+    }
+    let head = design::section_head("tables-asks-filters", say!(filter_by), ladder, theme);
+    let saves = bar::saves(view, look, cx);
+    let has_saves = !saves.is_empty();
+    let saves = div().flex().flex_wrap().gap(space::SM).children(saves);
+    let lines = div()
+        .flex()
+        .flex_col()
+        .children((!is_a_calendar).then_some(groups))
+        .child(sorts)
+        .children(hidden)
+        .child(head)
+        .children(filters);
+    let foot = div()
+        .flex()
+        .flex_col()
+        .gap(space::SM)
+        .px(space::BLOCK)
+        .py(space::MD)
+        .border_t_1()
+        .border_color(theme.border)
+        .children(has_saves.then_some(saves))
+        .child(done);
     let title = say!(show_rows_where);
+    let head = design::sheet_title("tables-asks-head", title, ladder, theme);
     design::sheet("tables-asks", title, ladder, theme)
         .on_dismiss(closes)
-        .child(design::sheet_title(
-            "tables-asks-head",
-            title,
-            ladder,
-            theme,
-        ))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .items_start()
-                .gap(space::SM)
-                .px(space::BLOCK)
-                .py(space::MD)
-                .children(bar::filters(view, look, cx))
-                .child(bar::adds_a_filter(look, cx))
-                .children(bar::orders(view, look, cx))
-                .children(bar::saves(view, look, cx))
-                .child(done),
-        )
+        .child(head)
+        .child(lines)
+        .child(foot)
         .into_any_element()
 }

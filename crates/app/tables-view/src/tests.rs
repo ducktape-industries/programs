@@ -25,6 +25,7 @@ mod made;
 mod pasted;
 mod screens;
 mod small;
+mod tabs;
 mod ways;
 
 const ADA: u64 = 21;
@@ -275,14 +276,28 @@ fn settled(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
+/// A press, after which the app says where the control lies whose menu waits to hear it.
 fn press(cx: &mut TestAppContext, name: &str) {
     cx.simulate_click(name);
     cx.run_until_parked();
+    let control = "tables-menu-control";
+    if cx.find(control).is_some() {
+        cx.simulate_bounds(control, (300., 40.), (90., 28.));
+        cx.run_until_parked();
+    }
 }
 
 fn types(cx: &mut TestAppContext, field: &str, words: &str) {
     cx.simulate_input(field, words);
     cx.run_until_parked();
+}
+
+/// Types into the search, whose field a press on its icon opens.
+fn looks_for(cx: &mut TestAppContext, words: &str) {
+    if cx.find("table-search").is_none() {
+        press(cx, "table-search-open");
+    }
+    types(cx, "table-search", words);
 }
 
 fn enters(cx: &mut TestAppContext, field: &str) {
@@ -323,6 +338,16 @@ fn says_no(cx: &TestAppContext, said: &str) {
     assert!(!shows(cx, said), "{said:?} is among {:?}", cx.texts());
 }
 
+/// What is read out of an element, where the screen says it in parts.
+#[track_caller]
+fn reads_out(cx: &TestAppContext, key: &str, said: &str) {
+    let element = format!("{:?}", cx.node(key));
+    assert!(
+        element.contains(said),
+        "{said:?} is not said of {key}: {element}"
+    );
+}
+
 fn has_the_keyboard(cx: &TestAppContext) -> Option<String> {
     let focused = cx.focused().and_then(|node| node.key());
     focused.map(str::to_owned)
@@ -355,7 +380,8 @@ fn the_list_says_how_large_a_table_is_and_who_changed_it_last() {
     net.does(BO, write(2, 1, "Kaitaia Kitchen"));
     let mut cx = opened(&net, "");
     says(&cx, "Customers");
-    says(&cx, "4 rows, changed by Bo Rangi");
+    says(&cx, "Bo Rangi");
+    reads_out(&cx, "table-1", "4 rows, changed by Bo Rangi");
     press(&mut cx, "table-1");
     is_at(&cx, "1");
     says(&cx, "Northside Dental");
@@ -374,7 +400,7 @@ fn a_table_that_was_removed_stands_under_the_list_and_is_taken_back_there() {
     says(&cx, "4 rows, removed by Bo Rangi");
     press(&mut cx, "tables-back-1");
     settled(&mut cx);
-    says(&cx, "4 rows, changed by Ada");
+    reads_out(&cx, "table-1", "4 rows, changed by Ada");
     assert!(cx.find("tables-removed").is_none(), "none is removed now");
     press(&mut cx, "table-1");
     says(&cx, "Northside Dental");

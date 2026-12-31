@@ -5,13 +5,59 @@ use crate::motion::{Enter, Exit, Motion, Pose};
 use crate::prelude::*;
 use crate::wire::Timing;
 use crate::{Div, Stateful};
-use gpui::{StyleRefinement, relative};
+use gpui::{Anchor, Bounds, Pixels, Point, Size, StyleRefinement, point, px, relative};
 
 const SHUT: f32 = 0.98;
+
+/// Between a button and the menu it drops.
+const APART: Pixels = px(4.);
 
 const ROW_WAITS_MS: u32 = 90;
 
 const ROW_AFTER_ROW_MS: u32 = 30;
+
+/// Where a menu opens: at the point that was pressed, or beside the button that drops it, under it or,
+/// where there is more room, over it, with one edge of both in line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MenuAt {
+    Point(Point<Pixels>),
+    Beside(Bounds<Pixels>),
+}
+
+impl From<Point<Pixels>> for MenuAt {
+    fn from(at: Point<Pixels>) -> Self {
+        Self::Point(at)
+    }
+}
+
+impl From<Bounds<Pixels>> for MenuAt {
+    fn from(button: Bounds<Pixels>) -> Self {
+        Self::Beside(button)
+    }
+}
+
+impl MenuAt {
+    /// The point a menu of `size` grows from in a pane of `whole`, and which of its corners is there.
+    pub(super) fn grows(self, size: Size<Pixels>, whole: Size<Pixels>) -> (Point<Pixels>, Corner) {
+        let button = match self {
+            Self::Point(at) => return (at, Corner::of(at, size, whole)),
+            Self::Beside(button) => button,
+        };
+        let (over, under) = (button.top() - APART, button.bottom() + APART);
+        let back = button.left() + size.width > whole.width;
+        let is_too_tall = under + size.height > whole.height;
+        let up = is_too_tall & (over > whole.height - under);
+        let across = match back {
+            true => button.right(),
+            false => button.left(),
+        };
+        let down = match up {
+            true => over,
+            false => under,
+        };
+        (point(across, down), Corner::that_goes(back, up))
+    }
+}
 
 /// Which corner of what opens the press is at.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -24,18 +70,27 @@ pub enum Corner {
 }
 
 impl Corner {
-    pub fn of(
-        at: gpui::Point<gpui::Pixels>,
-        size: gpui::Size<gpui::Pixels>,
-        whole: gpui::Size<gpui::Pixels>,
-    ) -> Self {
+    pub fn of(at: Point<Pixels>, size: Size<Pixels>, whole: Size<Pixels>) -> Self {
         let back = at.x + size.width > whole.width;
         let up = at.y + size.height > whole.height;
+        Self::that_goes(back, up)
+    }
+
+    fn that_goes(back: bool, up: bool) -> Self {
         match (back, up) {
             (false, false) => Self::TopLeft,
             (true, false) => Self::TopRight,
             (false, true) => Self::BottomLeft,
             (true, true) => Self::BottomRight,
+        }
+    }
+
+    pub(super) fn anchor(self) -> Anchor {
+        match self {
+            Self::TopLeft => Anchor::TopLeft,
+            Self::TopRight => Anchor::TopRight,
+            Self::BottomLeft => Anchor::BottomLeft,
+            Self::BottomRight => Anchor::BottomRight,
         }
     }
 
@@ -128,5 +183,44 @@ pub fn shuts() -> Motion {
             ..Default::default()
         }),
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::size;
+
+    use super::*;
+
+    fn button(left: f32, top: f32) -> MenuAt {
+        Bounds::new(point(px(left), px(top)), size(px(80.), px(28.))).into()
+    }
+
+    fn grows(at: MenuAt) -> (f32, f32, Corner) {
+        let (menu, pane) = (size(px(200.), px(120.)), size(px(1000.), px(600.)));
+        let (at, corner) = at.grows(menu, pane);
+        (at.x.into(), at.y.into(), corner)
+    }
+
+    #[test]
+    fn a_menu_never_covers_the_button_that_drops_it() {
+        assert_eq!(grows(button(300., 40.)), (300., 72., Corner::TopLeft));
+        assert_eq!(grows(button(910., 40.)), (990., 72., Corner::TopRight));
+        assert_eq!(grows(button(300., 560.)), (300., 556., Corner::BottomLeft));
+        assert_eq!(grows(button(910., 560.)), (990., 556., Corner::BottomRight));
+    }
+
+    #[test]
+    fn a_menu_that_fits_neither_way_takes_the_side_with_more_room() {
+        let tall = size(px(200.), px(590.));
+        let pane = size(px(1000.), px(600.));
+        let (_, corner) = button(300., 100.).grows(tall, pane);
+        assert_eq!(corner, Corner::TopLeft);
+    }
+
+    #[test]
+    fn a_menu_asked_for_at_a_point_opens_at_it() {
+        let at = point(px(910.), px(560.));
+        assert_eq!(grows(at.into()), (910., 560., Corner::BottomRight));
     }
 }

@@ -10,7 +10,6 @@ use view::methods::LiveStart;
 use view::prelude::*;
 
 use crate::Tables;
-use crate::at::Takes;
 use crate::held::Open;
 
 struct Saying {
@@ -64,7 +63,7 @@ impl Open {
 
     /// The cell that is open here to be written, once its row has a number that others know it by.
     fn my_cell(&self) -> Option<Here> {
-        let at = self.at.as_ref().filter(|at| at.takes != Takes::Nothing)?;
+        let at = self.at.as_ref().filter(|at| at.is_being_written())?;
         self.rows.contains_key(&at.row).then_some(Here {
             row: at.row,
             column: at.column,

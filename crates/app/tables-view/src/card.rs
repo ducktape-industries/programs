@@ -2,12 +2,13 @@
 //! row's cells say and who changed them last, the screen that a view draws, or the first rows.
 use std::collections::BTreeMap;
 
-use tables_contract::{Found, PageRequest, RowWhole, ask};
+use tables_contract::{Column, Found, PageRequest, RowWhole, ask};
 use view::design::{self, Ladder, space};
 use view::prelude::*;
 use view::{Div, Given, Linked, Stateful, fitted};
 
 use crate::arranged::answered;
+use crate::ui::dots::dot;
 use crate::ui::in_words;
 use crate::{Route, Tables};
 
@@ -192,12 +193,13 @@ impl Tables {
         let cells = cells.filter(|(_, said)| !said.is_empty()).take(SHOWN);
         let mut lines: Vec<AnyElement> = cells
             .map(|(column, said)| {
+                let dot = self.marked(column, said, theme);
                 let said = self.as_shown(column, said);
                 let lit = self.card.lit.get(column).map(|at| {
                     let id = ElementId::Name(format!("tables-card-lit-{at}").into());
                     design::written_light(id, theme)
                 });
-                pair(column.clone(), said, lit, ladder, theme).into_any_element()
+                pair(column.clone(), said, (lit, dot), ladder, theme).into_any_element()
             })
             .collect();
         let at = row.changed;
@@ -220,7 +222,7 @@ impl Tables {
             let name = cells.next().unwrap_or_default();
             let rest = cells.filter(|said| !said.is_empty()).take(3);
             let rest = rest.collect::<Vec<_>>().join(" · ");
-            pair(name, rest, None, ladder, theme).into_any_element()
+            pair(name, rest, (None, None), ladder, theme).into_any_element()
         });
         let mut lines: Vec<AnyElement> = lines.collect();
         let left = found.found.unwrap_or_default() as usize;
@@ -232,12 +234,29 @@ impl Tables {
         lines
     }
 
+    fn column_named(&self, name: &str) -> Option<&Column> {
+        let columns = &self.open.table()?.columns;
+        columns.iter().find(|of| of.name == name)
+    }
+
+    /// The mark of a choice in the column of a name.
+    fn marked(&self, column: &str, said: &str, theme: &Theme) -> Option<Div> {
+        let column = self.column_named(column)?;
+        dot(
+            column,
+            &answered(&self.open.rulebook, column, said, None),
+            theme,
+        )
+    }
+
     /// What an answer says of a cell in the column of a name, as the table shows it.
     fn as_shown(&self, column: &str, said: &str) -> String {
-        let columns = self.open.table().map(|table| table.columns.iter());
-        let mut columns = columns.into_iter().flatten();
-        match columns.find(|of| of.name == column) {
-            Some(column) => in_words(self, column, &answered(&self.open.rulebook, column, said)),
+        match self.column_named(column) {
+            Some(column) => in_words(
+                self,
+                column,
+                &answered(&self.open.rulebook, column, said, None),
+            ),
             None => said.to_owned(),
         }
     }
@@ -246,7 +265,7 @@ impl Tables {
 fn pair(
     name: String,
     said: String,
-    lit: Option<Stateful<Div>>,
+    (lit, dot): (Option<Stateful<Div>>, Option<Div>),
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement + use<> {
@@ -261,8 +280,12 @@ fn pair(
         .flex_1()
         .min_w_0()
         .relative()
+        .flex()
+        .items_center()
+        .gap(space::XS)
         .children(lit)
-        .child(div().truncate().child(said));
+        .children(dot)
+        .child(div().min_w_0().truncate().child(said));
     div()
         .flex()
         .items_center()

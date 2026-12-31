@@ -107,7 +107,7 @@ A kind never changes, so nobody finds their columns changed under them. To mend 
 
 ## Bring in a file
 
-A person drops an Excel or CSV file on the table screen, sees how each column was read, and has it in: send them there, `duck://example-0a1b2c3d/@ducktape-industries/tables`. A file you read yourself, on a computer, goes in like this:
+A person drops an Excel or CSV file on the table screen, sees how each column was read, and has it in: send them there, `duck://example-0a1b2c3d/@ducktape-industries/tables`. On a phone, press a warning to see the cells that will stay as words. Their list scrolls above Add. A file you read yourself, on a computer, goes in like this:
 
 1. **Make the table with its columns** (`create`), each with its kind. An amount of money, a date and a choice are worth telling apart, since they sort, sum and group; what has more than some thirty different words is text. A column the file calculates from others of the same row, such as `=E2/D2`, calculates here too, by its columns' names: `{"calculates": {"formula": "{Spent} / {Orders}"}}`.
 2. **Add the rows**, about a thousand a call, dates as `2026-08-28` or the way the column's `order` says.
@@ -138,6 +138,14 @@ People talk about a table, or about one row of it, right beside it. For an agent
 # Inside tables
 
 **What a cell is.** `Cell` (`contract/src/model.rs`) is a value, and the column's `Kind` says how words become one and how it is shown (`contract/src/sheet.rs`). Ops and answers carry words, so one parser stands between a person, an agent and a file, and it is the program's. A client that holds a table reads the same code: `Whole` and `Since` answer the rows as they are kept.
+
+**What the grid shows.** The window names the list on a computer, the page on a phone. A file preview shows a formula’s cached answer as the column would, without rounding what goes into the table. The grid measures the pane, the moving columns and the fixed row count. A total appears only when its column fits between the edges, clear of the count at the foot. A group’s count moves with the columns. Opening a row brings it into sight once. Only moving through the grid brings its columns into sight, not typing in the fields beside it.
+
+**Rows without a grid.** A phone line and a board card reserve the same places for the same columns in every row. The board shows the ungrouped choice where there is no person column. A phone group keeps the total for the amount in that amount’s place, with the group name and other totals scrolling beside it. On a calendar, the count of rows with no day opens those rows, both the blank dates and the ones kept as words. In the list the latter carry a warning and their original words.
+
+**Typing over a cell.** Moving by key, closing a choice list or pressing a date or time selects the whole value. The editor gets that range and the keys that move between cells together, so the next arrow need not wait for a selection report. Escape drops a draft or closes the list first. With nothing to drop, it leaves the cell selected in the grid but gives Tab and Escape back to the page.
+
+**An empty divisor.** A division or `MOD` by an empty cell keeps its column in the fault, so the grid can say which cell to fill in. `IF`, `IFS` and `IFERROR` pass on only the cell they chose. A typed or calculated zero, or an empty cell nobody can fill in because it is calculated, keeps the spreadsheet error. A request for the cell’s text still gets `#DIV/0!` in all these cases.
 
 **Nothing is rewritten when a column changes.** A cell keeps the value it was written as. A column that takes something else reads it anew each time, choices keep their numbers when they are called otherwise, and formulas and saved views keep columns by number (`{#5}`) and answer them by name. So a change of a column is one small row however long the table is, and changing it back loses nothing.
 
