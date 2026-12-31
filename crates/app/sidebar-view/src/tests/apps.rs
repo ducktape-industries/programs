@@ -218,7 +218,7 @@ fn an_apps_row_stars_moves_groups_and_clears_as_any_row_does() {
     assert_eq!(shown_groups(&rows).last(), Some(&("", Some("Work"))));
     let writes = rows.starred("Forge", "", "Forge");
     applied(&mut rows, writes);
-    let writes = rows.cleared();
+    let writes = rows.cleared(&Default::default());
     applied(&mut rows, writes);
     assert_eq!(shown_titles(&rows), ["Forge"]);
 }

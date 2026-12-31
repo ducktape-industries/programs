@@ -181,7 +181,10 @@ impl Device {
         let tidy: crate::tidy::Answer = serde_json::from_str(&answer).unwrap();
         let sent = vec![open_key("chat", room)];
         self.cx.update(&self.sidebar, |view, _, cx| {
-            let writes = view.desk.rows.tidied(&sent, &[], &tidy);
+            let writes = view
+                .desk
+                .rows
+                .tidied(&sent, &[], &tidy, &Default::default());
             view.write(writes, cx);
             cx.notify();
         });

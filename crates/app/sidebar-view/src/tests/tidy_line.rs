@@ -314,6 +314,38 @@ fn an_ask_the_person_stopped_says_so_beside_its_chat_and_what_the_agent_answers_
 }
 
 #[test]
+fn a_tidy_leaves_the_row_of_what_a_window_shows_and_closes_nothing() {
+    use view::methods::{CloseSlotItem, WatchSlotWindows};
+    let mut desk = Desk::of_two(false);
+    let shown = desk.cx.host().stream::<WatchSlotWindows>();
+    shown.send(windows(1, 1, &[(1, "programs", "a")]));
+    desk.cx.run_until_parked();
+    tidy_with_chief(&mut desk.cx);
+    desk.answered(&ENDS[0]);
+    assert!(desk.told(ENDS[0].says), "{:?}", desk.texts());
+    assert!(desk.holds("a") & desk.holds("b"), "{:?}", desk.texts());
+    assert!(desk.cx.host().requests::<CloseSlotItem>().is_empty());
+}
+
+#[test]
+fn another_devices_tidy_leaves_the_row_of_what_was_open_where_it_was_asked() {
+    use view::methods::WatchSlotWindows;
+    let mut desk = Desk::of_two(false);
+    let shown = desk.cx.host().stream::<WatchSlotWindows>();
+    shown.send(windows(1, 1, &[(1, "programs", "a")]));
+    desk.cx.run_until_parked();
+    tidy_with_chief(&mut desk.cx);
+    let mut another = desk.another_device(false);
+    another.answered(&ENDS[0]);
+    assert!(another.told(ENDS[0].says), "{:?}", another.texts());
+    assert!(
+        another.holds("a") & another.holds("b"),
+        "{:?}",
+        another.texts()
+    );
+}
+
+#[test]
 fn clearing_desk_stops_a_tidy_of_it_and_leaves_no_line() {
     for phone in [false, true] {
         let mut desk = Desk::of_two(phone);

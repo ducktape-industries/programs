@@ -3,7 +3,8 @@
 //! sweep over all three.
 use super::*;
 use view::methods::{
-    Haptic, HostRoute, HostSession, HostShowing, HostVisible, LinkPlace, Session, Submit, Submitted,
+    CloseSlotItem, Haptic, HostRoute, HostSession, HostShowing, HostVisible, LinkPlace, Session,
+    Submit, Submitted, WatchSlotWindows,
 };
 use view::wire;
 
@@ -257,8 +258,12 @@ fn clear_on_a_phone_leaves_the_starred_and_is_offered_only_over_the_whole_desk()
     tap(&mut cx, "desk-tabs-1");
     assert!(cx.find("desk-clear").is_none(), "{:?}", cx.texts());
     tap(&mut cx, "desk-tabs-0");
+    let kept_to_go_back_to = windows(1, 1, &[(1, "chat", "general")]);
+    (cx.host().stream::<WatchSlotWindows>()).send(kept_to_go_back_to);
+    cx.run_until_parked();
     tap(&mut cx, "desk-clear");
     assert_eq!(by_hand::desk_reads(&view), ["notes"]);
+    assert!(cx.host().requests::<CloseSlotItem>().is_empty());
     assert!(
         cx.find("desk-clear").is_none(),
         "nothing is left to clear: {:?}",

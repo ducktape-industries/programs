@@ -395,7 +395,7 @@ fn cleared_drops_every_unstarred_row_and_keeps_the_starred() {
     }
     let starred = rows.starred("chat", "b", "");
     applied(&mut rows, starred);
-    let cleared = rows.cleared();
+    let cleared = rows.cleared(&Default::default());
     applied(&mut rows, cleared);
     assert_eq!(shown_items(&rows), ["b"]);
 }
@@ -1074,7 +1074,10 @@ fn a_tidys_groups_draw_under_their_names_on_every_device_and_a_row_dragged_into_
     .unwrap();
     let sent = vec![key("a"), key("b"), key("c")];
     cx.update(&view, |sidebar, _, cx| {
-        let writes = sidebar.desk.rows.tidied(&sent, &[], &tidy);
+        let writes = sidebar
+            .desk
+            .rows
+            .tidied(&sent, &[], &tidy, &Default::default());
         sidebar.write(writes, cx);
         cx.notify();
     });
@@ -1525,6 +1528,53 @@ fn clear_drops_every_unstarred_row_of_desk_and_keeps_the_starred() {
         cx.find("desk-clear").is_none(),
         "with no unstarred row there is nothing to clear"
     );
+}
+
+#[test]
+fn clear_leaves_the_rows_of_what_windows_and_tabs_show_and_closes_nothing() {
+    use view::methods::{CloseSlotItem, WatchSlotWindows};
+    let mut cx = TestAppContext::new();
+    let openings = openings(&cx);
+    let shown = cx.host().stream::<WatchSlotWindows>();
+    cx.host().never::<Asked<Programs>>();
+    shared(&cx, &Rc::new(Tree::default()));
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    for item in ["a", "b", "c", "d"] {
+        openings.send(opened(0, "programs", item, item));
+    }
+    let panes = [
+        (1, "programs", "a"),
+        (1, "programs", "b"),
+        (2, "programs", "c"),
+    ];
+    shown.send(windows(1, 1, &panes));
+    cx.run_until_parked();
+    cx.simulate_click("desk-clear");
+    cx.run_until_parked();
+    let stands = |item: &str| {
+        let row = format!("row-{}", open_key("programs", item));
+        cx.find(&row).is_some()
+    };
+    assert_eq!(
+        ["a", "b", "c", "d"].map(stands),
+        [true, true, true, false],
+        "each pane of each window keeps its row"
+    );
+    assert!(cx.host().requests::<CloseSlotItem>().is_empty());
+    assert!(
+        cx.find("desk-clear").is_none(),
+        "with every unstarred row open there is nothing to clear"
+    );
+    shown.send(windows(1, 1, &panes[..1]));
+    cx.run_until_parked();
+    cx.simulate_click("desk-clear");
+    cx.run_until_parked();
+    let stands = |item: &str| {
+        let row = format!("row-{}", open_key("programs", item));
+        cx.find(&row).is_some()
+    };
+    assert_eq!(["a", "b", "c"].map(stands), [true, false, false]);
 }
 
 #[test]

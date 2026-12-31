@@ -1,6 +1,8 @@
 //! Desk: the reader's one list of rows, and what a person, a program and a notice do to it. It is
 //! ready once this device's store and the account's shared rows are both read, and nothing writes
 //! it before: an opening told earlier waits, as a write over rows not yet known would undo them.
+use std::collections::BTreeSet;
+
 use files_sealed::settings::Value;
 use serde::{Deserialize, Serialize};
 use view::methods::{CloseSlotItem, SlotItem, SlotShowing};
@@ -192,22 +194,22 @@ impl Sidebar {
         wrote
     }
 
-    pub(crate) fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let writes = self.desk.rows.cleared();
-        let closed: Vec<OpenItem> = (writes.dropped.iter())
-            .filter_map(|key| self.desk.rows.open.get(key).cloned())
-            .collect();
-        let tidy = self.tidy_of_what_is_cleared();
-        if !self.write_with(writes, tidy, cx) {
-            return;
-        }
-        for item in closed {
-            self.close_item(item, cx);
-        }
-        self.focus_desk(window);
+    pub(crate) fn keys_in_windows(&self, cx: &App) -> BTreeSet<String> {
+        let panes = self.slot.panes().filter(|_| !cx.touch());
+        panes
+            .map(|pane| self.desk.rows.key(&pane.program, &pane.item))
+            .collect()
     }
 
-    pub(crate) fn close_item(&self, item: OpenItem, cx: &mut Context<Self>) {
+    pub(crate) fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let writes = self.desk.rows.cleared(&self.keys_in_windows(cx));
+        let tidy = self.tidy_stopped_by_clear();
+        if self.write_with(writes, tidy, cx) {
+            self.focus_desk(window);
+        }
+    }
+
+    fn close_item(&self, item: OpenItem, cx: &mut Context<Self>) {
         if item.is_an_app() {
             return;
         }

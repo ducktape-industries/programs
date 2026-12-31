@@ -21,7 +21,10 @@ pub(super) fn tidied_into(
     let answer = serde_json::json!({ "groups": [{ "name": group, "rows": rows }] });
     let tidy: crate::tidy::Answer = serde_json::from_value(answer).unwrap();
     cx.update(view, |sidebar, _, cx| {
-        let writes = sidebar.desk.rows.tidied(&sent, &[], &tidy);
+        let writes = sidebar
+            .desk
+            .rows
+            .tidied(&sent, &[], &tidy, &Default::default());
         sidebar.write(writes, cx);
     });
     cx.run_until_parked();
@@ -177,7 +180,12 @@ fn a_fold_leaves_a_tidys_undo_standing() {
     let mut rows = grouped_desk(&[("a", 0, false, None), ("b", 1, false, None)]);
     let sent = [open_key("chat", "a"), open_key("chat", "b")];
     let tidy = serde_json::json!({ "groups": [{ "name": LINKED, "rows": [1, 2] }] });
-    let writes = rows.tidied(&sent, &[], &serde_json::from_value(tidy).unwrap());
+    let writes = rows.tidied(
+        &sent,
+        &[],
+        &serde_json::from_value(tidy).unwrap(),
+        &Default::default(),
+    );
     let undo = crate::tidy::Undo::of(&rows, &writes);
     applied(&mut rows, writes);
     let folds = rows.group_folded(LINKED, true);

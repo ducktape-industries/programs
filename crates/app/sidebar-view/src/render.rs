@@ -413,7 +413,8 @@ impl Sidebar {
             };
             pressable(widely(tidy), name)
         });
-        let clear = (self.desk.rows.clears() & unfolded).then(|| {
+        let clears = self.desk.rows.clears(&self.keys_in_windows(cx));
+        let clear = (clears & unfolded).then(|| {
             let clear = div()
                 .id("desk-clear")
                 .child(design::sidebar_caption(words::CLEAR, ladder, theme))

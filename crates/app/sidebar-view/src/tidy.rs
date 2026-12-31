@@ -57,6 +57,8 @@ pub(crate) struct Tidying {
     #[serde(default)]
     pub(crate) groups: Vec<Option<String>>,
     #[serde(default)]
+    pub(crate) open_when_asked: BTreeSet<String>,
+    #[serde(default)]
     pub(crate) said: Option<String>,
 }
 
@@ -325,6 +327,7 @@ impl Rows {
         sent: &[String],
         groups: &[Option<String>],
         answer: &Answer,
+        open: &BTreeSet<String>,
     ) -> Writes {
         let standing = |number: &usize| {
             let at = number.checked_sub(1)?;
@@ -334,8 +337,9 @@ impl Rows {
             (!is_the_persons).then_some(key)
         };
         let removed: BTreeSet<&String> = answer.remove.iter().filter_map(&standing).collect();
+        let taken_off = removed.iter().filter(|key| !open.contains(**key));
         let mut writes = Writes {
-            dropped: removed.iter().map(|key| (*key).clone()).collect(),
+            dropped: taken_off.map(|key| (*key).clone()).collect(),
             ..Writes::default()
         };
         let Some(groups) = &answer.groups else {
@@ -572,7 +576,7 @@ impl Sidebar {
     }
 
     pub(crate) fn asks_for_a_tidy(&self) -> bool {
-        self.desk.rows.clears() & self.tidy.questions.program().is_some()
+        self.desk.rows.holds_unstarred() & self.tidy.questions.program().is_some()
     }
 
     pub(crate) fn tidies(&self) -> bool {
@@ -676,12 +680,15 @@ impl Sidebar {
                     let open = &view.desk.rows.open;
                     let group = |key| open.get(key).and_then(|row| row.group.clone());
                     let groups = sent.iter().map(group).collect();
+                    let mut open_when_asked = view.keys_in_windows(cx);
+                    open_when_asked.retain(|key| sent.contains(key));
                     let tidying = Tidying {
                         ask,
                         agent,
                         talk: None,
                         sent,
                         groups,
+                        open_when_asked,
                         said,
                     };
                     view.ask_tidy(tidying.clone(), cx);
@@ -852,15 +859,11 @@ impl Sidebar {
     }
 
     fn apply_tidy(&mut self, tidying: &Tidying, answer: &Answer, cx: &mut Context<Self>) {
-        let writes = (self.desk.rows).tidied(&tidying.sent, &tidying.groups, answer);
+        let mut open = self.keys_in_windows(cx);
+        open.extend(tidying.open_when_asked.iter().cloned());
+        let writes = (self.desk.rows).tidied(&tidying.sent, &tidying.groups, answer, &open);
         let undo = Undo::of(&self.desk.rows, &writes);
-        let closed: Vec<OpenItem> = (writes.dropped.iter())
-            .filter_map(|key| self.desk.rows.open.get(key).cloned())
-            .collect();
         self.write_with(writes, record_ended(tidying, End::Applied(undo)), cx);
-        for item in closed {
-            self.close_item(item, cx);
-        }
     }
 
     fn refuse_tidy(&mut self, agent: u64, why: String, cx: &mut Context<Self>) {
@@ -868,9 +871,7 @@ impl Sidebar {
         self.tidy.refused = Some((agent, why));
     }
 
-    /// What Clear writes beside the rows it takes: an open tidy is about those alone, so it stops with
-    /// them, and whoever pressed Clear needs no line that says so.
-    pub(crate) fn tidy_of_what_is_cleared(&self) -> Vec<(String, Value)> {
+    pub(crate) fn tidy_stopped_by_clear(&self) -> Vec<(String, Value)> {
         let Some(tidying) = self.tidying() else {
             return Vec::new();
         };

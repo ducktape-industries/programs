@@ -438,7 +438,7 @@ impl Sidebar {
     ) -> Stateful<Div> {
         let whole = !self.phone.unread_alone;
         let tidies = whole & self.tidies();
-        let clears = whole & self.desk.rows.clears();
+        let clears = whole & self.desk.rows.clears(&self.keys_in_windows(cx));
         let tidy = tidies.then(|| {
             let press = cx.listener(|view, _: &ClickEvent, window, cx| view.press_tidy(window, cx));
             design::button("desk-tidy", self.tidy_word(), ladder, theme, press)

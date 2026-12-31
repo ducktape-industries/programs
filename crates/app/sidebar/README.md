@@ -23,8 +23,9 @@ What people ask most:
   them its link.
 - *"How do I send someone its link?"* Right-click the item or app, or hold a finger on it, and choose Copy link.
   The link opens the thing itself. Sending it gives nobody permission to read it.
-- *"How do I keep it there?"* The star on its row keeps it on Desk when you press Clear. To take off just that row,
-  even a starred one, choose Remove from Desk in its menu or press ×. The page or room itself stays.
+- *"How do I keep it there?"* The star on its row keeps it on Desk when you press Clear, and on a computer so does
+  having it open in a window or tab then. To take off just that row, even a starred or open one, choose Remove from
+  Desk in its menu or press ×. The page or room itself stays.
 - *"My Desk is a mess."* Tidy, beside Clear, asks an agent they pick to group the rows and take some off, in their own
   words if they give any, and Undo puts it back. A row's menu (right click, or a long press) has Put in a group.
 - *"Where did that room go?"* It was archived, most likely: that takes a room out of every list, with all that is
@@ -321,10 +322,18 @@ it: the view knew the title first, so what is told then is that title or an olde
 while a person still types. It is let go at the next answer after no pane shows the item. The row itself keeps
 what its program says all the while, as the account's other devices do. An app's row is renamed by the
 label the rail gives that app (`name_apps_as_the_rail_does`, on this device and shared with none). A row is removed by
-the user (its × removes one row, Desk's Clear every unstarred row, Tidy those its agent names), or when its program
-says that nothing is left there for them (`leaves_lists`), unless the row is starred. An app's row names no item,
-so no program is asked its title, its end or where it belongs, there or where it is filed in Workspace,
-whose line and trails call it as the rail does (`model.rs`'s `names_an_app` says which they are).
+the user (its × removes one row, Desk's Clear every unstarred row that is not open, Tidy those its agent names that
+are not open), or when its program says that nothing is left there for them (`leaves_lists`), unless the row is
+starred. An app's row names no item, so no program is asked its title, its end or where it belongs, there or where
+it is filed in Workspace, whose line and trails call it as the rail does (`model.rs`'s `names_an_app` says which
+they are).
+
+A row is open while a pane of this device shows what it names, in any window, tab or split (`slot.windows`;
+`keys_in_windows` in `desk.rs`), an app's row while a pane shows its program with no item. Clear and Tidy close
+nothing and take no open row, so what a person has open stays on Desk; only a row's own × or Remove from Desk closes
+its panes. Whichever device applies a tidy's answer, it takes neither what was open where the tidy was asked
+(`Tidying::open_when_asked`) nor what is open there. Under a finger no row is open: a phone has no window or tab,
+its panes are one seat a program, most out of sight and kept to go back to.
 
 Someone new lands on the app's own welcome page with the sidebar beside it, and on no program: the
 view names nothing in its manifest for a new window to open first (`View::STARTS`), since a program
@@ -575,8 +584,8 @@ name the agent are unseen until its name is read (`Accounts::once_named`). The l
 the person's own words, which are cut first; what still does not fit beside the presses takes a second
 line, and the × keeps its corner. Once
 the next ask or Undo clears both, a later notice there raises a row as any does.
-An answer touches only rows it was sent that are still on Desk and unstarred: each removed
-one goes as its × takes it (closing its open panes), so a row removed meanwhile never comes back.
+An answer touches only rows it was sent that are still on Desk and unstarred, so a row removed
+meanwhile never comes back. One it removes that is open stays as it was, its group included.
 An answer with `groups` gives every sent row its group: a row in a group joins it (the first group
 naming it, and removal wins), and a sent row in none and not removed leaves its group. A name is
 trimmed, and a group whose name is blank or holds a line break is ignored whole. A group that says
@@ -584,8 +593,8 @@ trimmed, and a group whose name is blank or holds a line break is ignored whole.
 not say stays as it was. An answer
 without `groups`, such as one in the shape before groups (`order` and `remove`), leaves groups as
 they are and its `order` is not read.
-Clear takes every row an open tidy was asked about, so it stops that tidy in the same edit and marks
-its end heard: no line stands over an empty Desk to say that somebody tidies it.
+Clear stops an open tidy in the same edit and marks its end heard: whoever pressed it did not wait for
+the tidy, so no line says that somebody tidies what is left.
 Undo, on any device, writes back the rows and folds it changed and clears `desk/tidied`; it is offered
 only while every row stands as the tidy left it, so a row moved, regrouped, added or removed since takes
 it away, and a group folded or unfolded to look inside does not. It stands beside the line and, once the
@@ -665,9 +674,9 @@ there is, which takes the row last, and Take out of its group, which leaves the 
 Every row a pointer can carry, here and in Workspace, is
 carried by the view SDK's `design::CarriedRows`, which keeps it as it was drawn until what it shows
 moves and clicks under the hand (`Haptic::Tick`) at each new place it would land. Keys carry the same
-rows to the same places (Keys and a screen reader, below). Desk's head folds it (kept in the store) and, while an
-unstarred row is there, offers Clear and, while a program takes questions, Tidy; Tidy also stands while the last tidy
-can be taken back. Until its height is set it takes at most half the column's
+rows to the same places (Keys and a screen reader, below). Desk's head folds it (kept in the store) and offers Clear
+while it would take a row, and Tidy while an unstarred row is there and a program takes questions; Tidy also stands
+while the last tidy can be taken back. Until its height is set it takes at most half the column's
 height and scrolls inside it past that. The line under it sets that height: pressed and dragged it
 follows the pointer (the host holds Desk at the drag once a height is set), and focused, up and down
 move it a step; the wheel over it moves nothing. Each grows or shrinks
@@ -987,12 +996,12 @@ app's dock.
 - A long press on a row, a line or an app opens on a sheet what a right click opens in a menu
   (`shows_its_menu` in `rows.rs`): the app tells it as an aux click and never as a click.
 - Clear and Tidy stand at the end of the line of All and Unread, and do
-  what a computer's do: one tap on Clear takes every unstarred row off Desk with nothing to undo it, and
-  Tidy says Stop while an ask is open, whose tap ends it. They stand over All alone, since they act on the whole Desk and
-  Unread shows a part of it. Tidy opens its line on a sheet, and the keyboard comes only as the line is
-  pressed; a press on who tidies opens them on a sheet over it, and Back or a pick returns to the line as it
-  was written. Here and on a computer that list says so while it is read, when the read is refused, with
-  the way to try again, and when there is no agent to ask. What
+  what a computer's do, but that no row is open here: one tap on Clear takes every unstarred row off Desk with
+  nothing to undo it, and Tidy says Stop while an ask is open, whose tap ends it. They stand over All alone, since
+  they act on the whole Desk and Unread shows a part of it. Tidy opens its line on a sheet, and the keyboard comes
+  only as the line is pressed; a press on who tidies opens them on a sheet over it, and Back or a pick returns to
+  the line as it was written. Here and on a computer that list says so while it is read, when the read is refused,
+  with the way to try again, and when there is no agent to ask. What
   Tidy is doing and, until the person went on from it, how it ended, with See chat, its Undo and its ×,
   stand on the line under them, over All and Unread both, also when nothing is left on Desk.
 - Dragging, the preview and Desk's height stay on a computer; a row and a group are moved from their menus, and a

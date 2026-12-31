@@ -576,16 +576,23 @@ impl Rows {
         (self.open.get(&self.key(program, item))).is_some_and(|row| row.favourite)
     }
 
-    pub(crate) fn clears(&self) -> bool {
+    pub(crate) fn holds_unstarred(&self) -> bool {
         self.open.values().any(|row| !row.favourite)
     }
 
-    pub(crate) fn cleared(&self) -> Writes {
+    fn clearable<'a>(&'a self, open: &'a BTreeSet<String>) -> impl Iterator<Item = &'a String> {
+        (self.open.iter())
+            .filter(|(key, row)| !row.favourite & !open.contains(*key))
+            .map(|(key, _)| key)
+    }
+
+    pub(crate) fn clears(&self, open: &BTreeSet<String>) -> bool {
+        self.clearable(open).next().is_some()
+    }
+
+    pub(crate) fn cleared(&self, open: &BTreeSet<String>) -> Writes {
         Writes {
-            dropped: (self.open.iter())
-                .filter(|(_, item)| !item.favourite)
-                .map(|(key, _)| key.clone())
-                .collect(),
+            dropped: self.clearable(open).cloned().collect(),
             ..Writes::default()
         }
     }
