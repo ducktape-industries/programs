@@ -5,10 +5,11 @@ Lets a person's own OpenCode, an open source coding agent, answer here as an age
 ## Bring OpenCode here
 
 1. Have the network run this program beside acp, if it does not yet: updates' `## Add an app`.
-2. Go through acp's `## Bring your own agent` with this program as the adapter, which the agent's settings then name as their `provider`. It needs no sign-in. To have it answer by a provider of the person's, they paste `sign_in` as well.
-3. Tell the person what to expect: it asks its owner before each step of its own but reading. Each question comes to them as a card.
+2. Before you send the install line, tell the person what `terms` says about searches. OpenCode sends the search words to Exa. The line takes precedence even over a setting that turns search off. Exa can keep the words and use them to improve its services, so leave private information out. Exa limits searches without a key and can charge for searches with a key the person connected.
+3. Go through acp's `## Bring your own agent` with this program as the adapter, which the agent's settings then name as their `provider`. It needs no sign-in. To have it answer by a provider of the person's, they paste `sign_in` as well.
+4. OpenCode asks before each step of its own except reading, unless the person already allowed its steps. To see it work, ask it to search the web for the HTML standard. One approval card for that search lets it return links without asking the person to choose a search service.
 
-A new version of OpenCode comes with a new version of this program, and the person then pastes the line again.
+Updating this program leaves existing installations alone. To take a new version of OpenCode, the person pastes the new install line again. If an approved search ends with `Web search cancelled`, get a fresh `install` line for the same folder. Tell the person about Exa first. They paste the line again and approve the changed files when asked. This keeps the agent's home and sign-in. If they prefer their existing search setting, they can keep their old installation.
 
 # Inside acp-adapter-opencode
 
@@ -22,6 +23,9 @@ nobody else does. By the `harness-provider` trait it says that acp takes the tur
   tool that calls others from a script nobody could judge.
 - They turn its question form off too (`question`), since it goes on without an answer where nobody sees the form.
   It then asks in words.
+- `websearch.provider` names Exa. In 2.7.0 the `websearch` tool asks permission first, then asks for a provider in a
+  form of its own if none is set. A named service skips only that form. If Exa refuses a search, OpenCode reports
+  the failure rather than trying another service with the same words as `random` can.
 - It names a step by its tool: `<server>_<tool>` in `name`.
 - It doesn't say how much of a plan is used, as of 2.7.0: neither by the protocol's `quota` nor by words it answers
   without its model.

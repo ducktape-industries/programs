@@ -5,6 +5,7 @@ use acp_adapter_trait::{
 };
 
 const NAME: &str = "OpenCode";
+const SEARCH: &str = "OpenCode sends approved web searches to Exa, even if its settings file names another service or turns search off. Exa may keep the search words to improve its services. Leave private information out. Exa limits searches without a key. If you connected an Exa key, searches can cost money.";
 const BUILDS: [(System, &[Fetch]); 4] = [
     (
         System::LinuxX64,
@@ -43,7 +44,8 @@ const LONGEST_EVENT: u64 = 10 * 1024 * 1024;
 /// It asks before nothing unless it is told to, and calls a server's tools from a script of its own that
 /// a person can't read. So it is told to ask, but for what only reads and for the network's tools, and
 /// to do without the script. Its question form goes too: nobody sees one here, and it then goes on
-/// without an answer.
+/// without an answer. After permission to search it asks which service to use in a separate form unless
+/// one is named. Pin the one the person was told about: `random` can retry elsewhere.
 fn settings(server: &str) -> String {
     let rule =
         |action: &str, effect: &str| json!({ "action": action, "resource": "*", "effect": effect });
@@ -56,7 +58,7 @@ fn settings(server: &str) -> String {
         rule("question", "deny"),
         rule(&format!("{server}_*"), "allow"),
     ];
-    json!({ "permissions": rules }).to_string()
+    json!({ "permissions": rules, "websearch": { "provider": "exa" } }).to_string()
 }
 
 pub struct AcpAdapterOpencode;
@@ -74,7 +76,9 @@ impl Adapter for AcpAdapterOpencode {
             name: "OpenCode".into(),
             maker: "Anomaly".into(),
             files: vec!["opencode".into()],
-            terms: "Open source, under the MIT licence. It answers by its own free models, or by a provider the person signs in to, whose terms then count: https://opencode.ai/docs/providers/".into(),
+            terms: format!(
+                "Open source, under the MIT licence. It answers by its own free models, or by a provider the person signs in to, whose terms then count: https://opencode.ai/docs/providers/\n{SEARCH} See https://exa.ai/docs/get-started/exa-mcp and https://exa.imgix.net/site/documents/terms-of-service.pdf"
+            ),
             tried: Some(Tried {
                 version: "2.7.0".into(),
                 systems: vec!["Linux x86_64".into()],
@@ -96,11 +100,9 @@ impl Adapter for AcpAdapterOpencode {
             ("OPENCODE_CONFIG_CONTENT", settings.as_str()),
             ("OPENCODE_DISABLE_AUTOUPDATE", "true"),
         ];
-        let line = Line::new(folder, "OpenCode", &BUILDS).starts(
-            "opencode",
-            &variables,
-            &format!("{bin}/opencode acp"),
-        );
+        let line = Line::new(folder, "OpenCode", &BUILDS)
+            .starts("opencode", &variables, &format!("{bin}/opencode acp"))
+            .then(&format!("echo '{SEARCH}'"));
         Ok(SetUp {
             install: line.text(),
             sign_in: alone(&at_home(folder, &format!("{bin}/opencode auth login"))),

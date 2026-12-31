@@ -50,6 +50,18 @@ fn it_is_told_to_ask_where_it_cannot_change_that() {
 }
 
 #[test]
+fn the_search_service_is_named_before_approval_but_each_search_still_asks() {
+    let line = It::set_up(FOLDER, "ducktape").unwrap().install;
+    let (start, notice) = line.split_once("mv new bin").unwrap();
+    assert!(It::about().terms.contains("searches to Exa"));
+    assert!(notice.contains("searches to Exa"));
+    assert!(start.contains(r#"\"websearch\":{\"provider\":\"exa\"}"#));
+    assert!(start.contains(r#"\"action\":\"*\",\"effect\":\"ask\",\"resource\":\"*\""#));
+    assert!(!start.contains(r#"\"action\":\"websearch\""#));
+    assert!(start.contains(r#"\"action\":\"question\",\"effect\":\"deny\""#));
+}
+
+#[test]
 fn it_is_shown_pdfs_alone_as_large_together_as_its_own_events_take() {
     let reads = It::about().reads.0.unwrap().read().unwrap();
     assert_eq!(reads.media, ["application/pdf"]);
