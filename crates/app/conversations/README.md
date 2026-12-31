@@ -708,9 +708,11 @@ that share a common word would also share its pack, whatever their rooms. So no 
   packs a message, 8 of the index over all rooms and 10 of the rooms'. Each run reads the words of
   the whole batch, so a batch ends sooner at the message that brings them to 1 MiB, twice what 1,024 messages
   said as it was measured in December 2026. A whole batch is more than a block should carry, so each run of
-  `CarryOn` writes some 256 packs and asks for the next run. The runs write every word for all rooms in the
-  order of the packs, then every word again room by room, and last they remove the rows. `words-brought` keeps
-  from which place on no message waits, and where the next run goes on.
+  `CarryOn` writes to some 128 packs and asks for the next run. It looks each of them up on the disk, less than
+  twice as a rule, so on a busy disk that takes 2 ms for a look, as one did in December 2026, a run stays under
+  half a second. The runs write every word for all rooms in the order of the packs, then every word again room by room,
+  and last they remove the rows. `words-brought` keeps from which place on no message waits, and where the next
+  run goes on.
 - *The first message of each room and every 64th after it* asks for a run, which begins a batch once enough wait.
   In rooms of any size one message in 64 or more asks that way, and no count is kept that messages of
   two rooms would both write. A message with more than 4 KiB of words asks for one whatever its number, or 64 such
@@ -718,11 +720,12 @@ that share a common word would also share its pack, whatever their rooms. So no 
 - *A search reads what waits beside the packs*, so it finds a message as soon as it is posted. For that it reads
   every waiting row, up to some 1,100 as a rule, also when it searches one room, and it is charged for them.
 - *An edit or a delete* changes the message's own row while it waits. Once a batch has begun with the message, or
-  brought it in, it leaves the words that went and those that came in `words-changed/`, at most 128 to a row, in
-  the order they were written. A run brings in 128 of them, each in a pack of either index. It takes them after the
-  batch under way and before the next one, so what a message says last is written last. The edit asks for that
-  run itself unless a batch is under way, whose runs go on to it. Until then a search reads the new words in these
-  rows too. A word that went still finds its message in the packs, but a search reads a message before it shows it.
+  brought it in, it leaves the words that went and those that came in `words-changed/`, at most 64 to a row, in
+  the order they were written. A run brings in rows until it has 64 of them, each in a pack of either index. It
+  takes them after the batch under way and before the next one, so what a message says last is written last. The
+  edit asks for that run itself unless a batch is under way, whose runs go on to it. Until then a search reads the
+  new words in these rows too. A word that went still finds its message in the packs, but a search reads a message
+  before it shows it.
 
 `CarryOn` brings words in ahead of the walks an upgrade left, since every search reads what waits.
 

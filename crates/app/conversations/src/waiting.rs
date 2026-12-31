@@ -14,9 +14,9 @@ use crate::state::{BROUGHT, CHANGED, ROOM_WORDS, RootKey, WAITING, WORDS};
 /// How many messages a batch brings in: half as many cost each message half as many packs more.
 const AT_ONCE: u64 = 1024;
 const BYTES_AT_ONCE: usize = 1 << 20;
-/// So many that a run a block keeps up with a hundred times the messages duckpond took in
-/// December 2026: twelve a second, some eighteen packs each.
-const PACKS_A_RUN: u64 = 256;
+/// Few enough that a run stays under half a second on a disk that takes 2 ms for each look at a pack,
+/// and so many that a run a block keeps up with seven messages a second, some eighteen packs each.
+pub(crate) const PACKS_A_RUN: u64 = 128;
 const ROWS_A_RUN: u64 = 256;
 const WORDS_A_RUN: usize = PACKS_A_RUN as usize / 2;
 const MESSAGES_A_LOOK: u64 = 64;
@@ -177,10 +177,10 @@ fn bring_changes(ctx: &ExecCtx) -> Result<bool, Error> {
     let is_any = !oldest.is_empty();
     let mut words = 0;
     for (n, changed) in oldest {
-        words += changed.words().count();
-        if words > WORDS_A_RUN {
+        if words >= WORDS_A_RUN {
             break;
         }
+        words += changed.words().count();
         changed.come_in(ctx);
         CHANGED.remove(ctx, &n);
     }

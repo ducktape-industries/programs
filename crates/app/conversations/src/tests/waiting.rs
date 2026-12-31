@@ -3,13 +3,13 @@
 //! index finds what the messages say now.
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::{ExecCtx, MockHost, QueryCtx};
+use ::program::{ExecCtx, MockHost, QueryCtx, Work};
 
 use super::search::{BO_KEY, Indexed, chain, everywhere, in_rooms, send};
 use super::*;
 use crate::index::{Place, place};
 use crate::state::{BROUGHT, CHANGED, ROOM_WORDS, WAITING, WORDS};
-use crate::waiting::{bring, rewrite};
+use crate::waiting::{Changed, PACKS_A_RUN, bring, rewrite};
 
 const A_BATCH: u64 = 1024;
 const ROOMS: [&str; 3] = ["a", "a room", "b"];
@@ -45,6 +45,15 @@ struct Said {
 }
 
 impl Said {
+    fn nothing() -> Said {
+        Said {
+            ctx: MockHost::default().exec(MockHost::env(crate::PROGRAM)),
+            rng: Rng(7),
+            messages: BTreeMap::new(),
+            words: Indexed::new(),
+        }
+    }
+
     fn says(&mut self, at: Place, now: BTreeSet<String>) {
         let was = self.messages.insert(at.clone(), now.clone());
         let was = was.unwrap_or_default();
@@ -91,16 +100,10 @@ impl Said {
     }
 }
 
-/// Two batches, the second beside the packs of the first, read whole after each run and what is said
-/// and changed since: a word a run loses is missing there still.
+/// Two batches, the second beside the packs of the first, read whole after every other run and what is
+/// said and changed since: a word a run loses is missing there still.
 fn every_word_is_found_as_batches_come_in(finds: fn(&QueryCtx) -> Indexed) {
-    let host = MockHost::default();
-    let mut said = Said {
-        ctx: host.exec(MockHost::env(crate::PROGRAM)),
-        rng: Rng(7),
-        messages: BTreeMap::new(),
-        words: Indexed::new(),
-    };
+    let mut said = Said::nothing();
     let mut clock = 1_000_000;
     for _ in 0..2 {
         for _ in 0..A_BATCH + 100 {
@@ -113,12 +116,13 @@ fn every_word_is_found_as_batches_come_in(finds: fn(&QueryCtx) -> Indexed) {
             runs += 1;
             let brought = BROUGHT.get(&said.ctx).unwrap();
             let is_under_way = brought.is_some_and(|it| it.batch.is_some());
-            if is_under_way {
+            let is_every_other = runs % 2 == 0;
+            if is_under_way && is_every_other {
                 said.says_a_new_one(clock);
                 said.says_a_new_one(clock - 500_000 - runs);
                 (0..4).for_each(|_| said.changes_one());
             }
-            if is_under_way | (runs % 8 == 0) {
+            if (is_under_way && is_every_other) || (runs % 16 == 0) {
                 said.is_found_by(finds);
             }
         }
@@ -140,6 +144,44 @@ fn the_index_of_every_room_finds_what_the_messages_say_however_far_a_batch_has_c
 #[test]
 fn the_index_of_each_room_finds_what_the_messages_say_however_far_a_batch_has_come() {
     every_word_is_found_as_batches_come_in(in_rooms);
+}
+
+#[test]
+fn a_run_looks_less_than_twice_for_a_pack_and_for_no_word_by_itself() {
+    let mut said = Said::nothing();
+    moves::founded(&said.ctx, crate::upgrade::MOVES);
+    let mut clock = 1_000_000;
+    for batch in 0..3 {
+        for _ in 0..A_BATCH {
+            clock += said.rng.below(2);
+            said.says_a_new_one(clock);
+        }
+        let mut is_any = true;
+        while is_any {
+            said.ctx.mock_host().borrow_mut().work = Work::default();
+            is_any = bring(&said.ctx).unwrap();
+            let work = said.ctx.mock_host().borrow().work;
+            assert!(work.gets <= 2, "{work:?}");
+            let has_packs_from_before = batch > 0;
+            let is_little = work.scans < 2 * PACKS_A_RUN;
+            assert!(is_little || !has_packs_from_before, "{work:?}");
+        }
+    }
+}
+
+#[test]
+fn a_change_of_more_words_than_a_run_brings_in_comes_in_all_the_same() {
+    let said = Said::nothing();
+    let at = place(5, 1, "a");
+    let came: Vec<String> = (100..228).map(|n| format!("word{n}")).collect();
+    let row = abi::encode(&(at.clone(), String::new(), came.join("\n") + "\n"));
+    let row: Changed = borsh::from_slice(&row).unwrap();
+    CHANGED.put(&said.ctx, &0, &row);
+    assert!(bring(&said.ctx).unwrap());
+    assert!(CHANGED.all(&said.ctx).unwrap().is_empty());
+    let found: Indexed = came.into_iter().map(|word| (word, at.clone())).collect();
+    assert_eq!(everywhere(&said.ctx), found);
+    assert_eq!(in_rooms(&said.ctx), found);
 }
 
 #[test]
@@ -179,7 +221,7 @@ fn all_comes_in(chat: &mut Talk) {
         chat.store.borrow_mut().touched.clear();
         is_any = bring(&chat.next(&BO)).unwrap();
         let packs = packs_written(chat);
-        assert!(packs <= 512, "a run wrote {packs} packs");
+        assert!(packs as u64 <= 2 * PACKS_A_RUN, "a run wrote {packs} packs");
     }
 }
 

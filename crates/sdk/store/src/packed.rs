@@ -113,6 +113,13 @@ impl Pack {
         }
     }
 
+    fn last(&self, packs: &str) -> Vec<u8> {
+        match self.rows.last() {
+            Some(last) => [packs.as_bytes(), &self.plain[last.key.clone()]].concat(),
+            None => self.from.clone(),
+        }
+    }
+
     fn relaid(&mut self) {
         self.rows = rows_in(&self.plain).unwrap_or_default();
     }
@@ -212,6 +219,11 @@ impl Packs {
             .transpose()
     }
 
+    fn pack_for(&self, ctx: &QueryCtx, key: &[u8]) -> Result<Pack, Error> {
+        let holding = self.holding(ctx, key)?;
+        Ok(holding.unwrap_or_else(|| Pack::first(self.packs)))
+    }
+
     fn next_from(&self, ctx: &QueryCtx, pack: &Pack) -> Option<Vec<u8>> {
         let ahead = Range::prefix(self.packs).after(&pack.from).limit(1);
         ctx.scan(ahead).pop().map(|entry| entry.key)
@@ -223,7 +235,11 @@ impl Packs {
             let at = pack.place(self.tail(key)).ok()?;
             Some(pack.plain[pack.rows[at].value.clone()].to_vec())
         });
-        Ok(packed.or_else(|| ctx.get(key)))
+        match packed {
+            Some(value) => Ok(Some(value)),
+            None if lies_behind(&self.reached(ctx)?, key) => Ok(None),
+            None => Ok(ctx.get(key)),
+        }
     }
 
     pub(crate) fn put(
@@ -240,39 +256,51 @@ impl Packs {
         rows: impl IntoIterator<Item = Entry>,
         packs: u64,
     ) -> Result<Option<Entry>, Error> {
-        let mut rows = rows.into_iter().peekable();
+        let mut rows = rows.into_iter();
+        let reached = self.reached(ctx)?;
+        let mut left = rows.next();
+        let mut looked_up = None;
         for _ in 0..packs {
-            let Some(row) = rows.next() else {
+            let Some(mut row) = left else {
                 return Ok(None);
             };
-            let pack = self.holding(ctx, &row.key)?;
-            let mut pack = pack.unwrap_or_else(|| Pack::first(self.packs));
-            let next_from = rows.peek().and_then(|_| self.next_from(ctx, &pack));
-            let mut full = pack.hold(self.tail(&row.key), &row.value);
-            alone_no_more(ctx, row.key);
-            while full.is_none() {
-                let in_pack = |next: &Entry| {
-                    let at = [self.packs.as_bytes(), self.tail(&next.key)].concat();
-                    at >= pack.from && next_from.as_ref().is_none_or(|from| at < *from)
+            let mut pack = match looked_up.take() {
+                Some(pack) => pack,
+                None => self.pack_for(ctx, &row.key)?,
+            };
+            let mut holds_before = Some(pack.last(self.packs));
+            left = loop {
+                let full = pack.hold(self.tail(&row.key), &row.value);
+                alone_no_more(ctx, row.key, &reached);
+                if let Some(cut) = full {
+                    pack.cut(self.packs, cut).keep(ctx);
+                    break rows.next();
+                }
+                let Some(next) = rows.next() else {
+                    break None;
                 };
-                let Some(row) = rows.next_if(in_pack) else {
-                    break;
-                };
-                full = pack.hold(self.tail(&row.key), &row.value);
-                alone_no_more(ctx, row.key);
-            }
-            if let Some(cut) = full {
-                pack.cut(self.packs, cut).keep(ctx);
-            }
+                let at = [self.packs.as_bytes(), self.tail(&next.key)].concat();
+                let is_before_the_end = holds_before.as_ref().is_none_or(|end| at < *end);
+                let is_in_pack = at >= pack.from && is_before_the_end;
+                if !is_in_pack {
+                    let holding = self.pack_for(ctx, &next.key)?;
+                    if holding.from != pack.from {
+                        looked_up = Some(holding);
+                        break Some(next);
+                    }
+                    holds_before = self.next_from(ctx, &pack);
+                }
+                row = next;
+            };
             pack.keep(ctx);
         }
-        Ok(rows.next())
+        Ok(left)
     }
 
     pub(crate) fn remove(&self, ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
         let held = self.holding(ctx, &key)?;
         let placed = held.and_then(|pack| Some((pack.place(self.tail(&key)).ok()?, pack)));
-        alone_no_more(ctx, key);
+        alone_no_more(ctx, key, &self.reached(ctx)?);
         let Some((at, mut pack)) = placed else {
             return Ok(());
         };
@@ -300,12 +328,15 @@ impl Packs {
         Ok(found)
     }
 
+    fn reached(&self, ctx: &QueryCtx) -> Result<Option<MoveReached>, Error> {
+        match self.walk {
+            Some(walk) => REACHED.get(ctx, &walk.to_owned()),
+            None => Ok(None),
+        }
+    }
+
     fn unwalked(&self, ctx: &QueryCtx, range: &Range) -> Result<Option<Range>, Error> {
-        let reached = match self.walk {
-            Some(walk) => REACHED.get(ctx, &walk.to_owned())?,
-            None => None,
-        };
-        let left = match reached {
+        let left = match self.reached(ctx)? {
             Some(MoveReached::End) => return Ok(None),
             Some(MoveReached::Cursor(place)) if place >= range.start => range.clone().after(place),
             _ => return Ok(Some(range.clone())),
@@ -385,8 +416,17 @@ impl Packs {
     }
 }
 
-fn alone_no_more(ctx: &ExecCtx, key: Vec<u8>) {
-    if ctx.get(&key).is_some() {
+fn lies_behind(reached: &Option<MoveReached>, key: &[u8]) -> bool {
+    match reached {
+        Some(MoveReached::End) => true,
+        Some(MoveReached::Cursor(place)) => key <= place.as_slice(),
+        None => false,
+    }
+}
+
+fn alone_no_more(ctx: &ExecCtx, key: Vec<u8>, reached: &Option<MoveReached>) {
+    let is_alone = !lies_behind(reached, &key) && ctx.get(&key).is_some();
+    if is_alone {
         ctx.delete(key);
     }
 }

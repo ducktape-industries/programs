@@ -88,7 +88,9 @@ packs stand under.
 
 - Every read and write is the plain table's own, and so are its keys and cursors. `put_all` and
   `insert_all` write many rows and each pack once. `insert_some` does so until a run has written as
-  many packs as it may, and answers the key the next run begins at.
+  many packs as it may, and answers the key the next run begins at. Rows that come in key order find a
+  pack in one look, which also tells where the row after its last one goes. Only a pack that takes rows
+  past the last one it holds costs up to two looks more.
 - A pack holds the rows from its key up to the next pack's, compressed. It is cut in two past 2 KiB
   of plain rows, so a write rewrites little. The keys between the two parts go to the part the new
   row is in, so rows that come in order, rising or falling, leave full packs behind, whatever lies
@@ -103,8 +105,8 @@ packs stand under.
   in the program's `MOVES` as
   `Move::new(TABLE.walk(), |ctx, after| TABLE.bring(ctx, after)).into(&[TABLE.packs_table()])`.
   A row no pack has taken yet reads where it lies.
-- A read looks for such rows from the place the walk has reached on, and nowhere once it has ended. A
-  node keeps a mark for each row removed until its store next merges that part, hours later on a
+- A read or a write looks for such rows from the place the walk has reached on, and nowhere once it has
+  ended. A node keeps a mark for each row removed until its store next merges that part, hours later on a
   large one, and a read steps over every mark in its range. While the 1.1 million rows of one
   account were being packed and reads still began at the first of them, its newest frames took 1.9 s
   to read, and other accounts' 13 to 80 ms.

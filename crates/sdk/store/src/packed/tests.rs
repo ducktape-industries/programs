@@ -1,7 +1,7 @@
 //! A packed table over the mock host, beside the same table kept a row at a time.
 use std::collections::BTreeMap;
 
-use program::{ExecCtx, MockHost, Range};
+use program::{ExecCtx, MockHost, Range, Work};
 
 use super::{BROUGHT, FULL};
 use crate::{Map, MoveReached, PageRequest, REACHED, Set};
@@ -270,6 +270,32 @@ fn a_pack_that_does_not_read_is_refused_as_corrupt() {
     ctx.set(b"packs/".to_vec(), b"no pack".to_vec());
     let refusal = PACKED.get(&ctx, &(1, 1)).unwrap_err();
     assert_eq!(refusal.code, program::code::CORRUPT);
+}
+
+fn put_counted(ctx: &ExecCtx, rows: &BTreeMap<Key, String>) -> (Work, u64) {
+    let host = ctx.mock_host();
+    host.borrow_mut().touched.clear();
+    host.borrow_mut().work = Work::default();
+    PACKED.put_all(ctx, rows);
+    let host = host.borrow();
+    let packs = host.touched.keys().filter(|key| key.starts_with(b"packs/"));
+    (host.work, packs.count() as u64)
+}
+
+#[test]
+fn each_pack_is_looked_up_once_and_no_row_is_looked_for_once_the_walk_has_ended() {
+    let ctx = exec();
+    place(&ctx, &None);
+    let value = "x".repeat(30);
+    let rows = (0..2000).map(|n| ((n / 100, n % 100), value.clone()));
+    let (work, packs) = put_counted(&ctx, &rows.collect());
+    assert!(packs > 40, "{packs} packs");
+    assert!(work.scans <= 3 * packs, "{work:?} for {packs} packs");
+    assert_eq!(work.gets, 1, "where the walk has come");
+    let two_in_each_hundred = (0..40).map(|n| ((n / 2, 50 + n % 2), value.clone()));
+    let (work, packs) = put_counted(&ctx, &two_in_each_hundred.collect());
+    assert!(packs >= 20, "{packs} packs");
+    assert_eq!((work.scans, work.gets), (packs, 1));
 }
 
 #[test]
