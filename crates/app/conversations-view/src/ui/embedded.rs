@@ -11,6 +11,7 @@ use view::{Div, Stateful};
 
 use crate::cards::MessageCard;
 use crate::in_place::toggles;
+use crate::linked::WithoutLine;
 use crate::message::ChatMessage;
 use crate::{Conversation, Pane};
 
@@ -102,7 +103,13 @@ pub(crate) fn view(
     drawn.into_any_element()
 }
 
-fn standing(chat: &Conversation, card: &Card, cx: &App, theme: &Theme) -> Option<LinkStanding> {
+fn standing(
+    chat: &Conversation,
+    card: &Card,
+    line: working_view::Line,
+    cx: &App,
+    theme: &Theme,
+) -> LinkStanding {
     let Card { id, link, .. } = card;
     let its_line = match card.slim {
         true => Ladder {
@@ -112,9 +119,8 @@ fn standing(chat: &Conversation, card: &Card, cx: &App, theme: &Theme) -> Option
         },
         false => card.ladder,
     };
-    let line = chat.linked_line(link)?;
     let moved = chat.linked_move(link, &line, cx);
-    Some(LinkStanding {
+    LinkStanding {
         words: line.words(),
         moved: moved.map(|moved| LinkMoved {
             from: working_view::line_at_rest(
@@ -129,7 +135,7 @@ fn standing(chat: &Conversation, card: &Card, cx: &App, theme: &Theme) -> Option
         }),
         line: working_view::line(format!("{id}-stands"), &line, None, theme, &its_line)
             .into_any_element(),
-    })
+    }
 }
 
 fn drawn(
@@ -150,19 +156,27 @@ fn drawn(
     let open = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
         chat.open_in_pane(opens.clone(), cx)
     });
-    // one that is no message's says its two lines at once, its name and how it stands
-    let (label, standing) = match message {
-        Some(message) => (message.title.as_deref(), None),
-        None => {
-            let is_known = !chat.standing_is_coming(link);
-            let title = card.title.as_deref().filter(|_| is_known);
-            (title, standing(chat, card, cx, theme))
+    let title = card.title.as_deref();
+    let under = card.under_its_title.as_str();
+    let (label, caption, standing) = match message {
+        Some(message) => {
+            let words = message.caption.as_deref().unwrap_or(under);
+            (
+                message.title.as_deref(),
+                (!card.unfolded).then_some(words),
+                None,
+            )
         }
-    };
-    let caption = match message {
-        Some(_) if card.unfolded => None,
-        Some(message) => Some(message.caption.as_deref().unwrap_or(&card.under_its_title)),
-        None => Some(card.under_its_title.as_str()),
+        None => match chat.linked_line(link) {
+            Ok(line) => (
+                title,
+                Some(under),
+                Some(standing(chat, card, line, cx, theme)),
+            ),
+            Err(WithoutLine::Reading) => (None, Some(under), None),
+            Err(WithoutLine::Unavailable) => (title, Some(say!(status_unavailable)), None),
+            Err(WithoutLine::Caption) => (title, Some(under), None),
+        },
     };
     let linked = LinkCard {
         link,

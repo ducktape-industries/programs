@@ -69,7 +69,8 @@ pub(super) struct Works {
     pub(super) works: Rc<RefCell<Vec<Work>>>,
     /// What is said here, where the network runs what says the words of a linked message.
     pub(super) talk: Rc<RefCell<Option<Talk>>>,
-    pub(super) agents_refuse: Rc<std::cell::Cell<bool>>,
+    agents_refuse: Rc<RefCell<Option<String>>>,
+    agents_hold: Rc<RefCell<Option<String>>>,
     /// Why no AI account answers what is asked, while none does.
     pub(super) still: Rc<RefCell<Option<harness_provider_trait::Standstill>>>,
 }
@@ -249,20 +250,26 @@ impl Works {
             });
         let works = self.clone();
         cx.host()
-            .handle::<Ask<agents_trait::Asked>>(move |asked| match asked {
-                agents_trait::Query::At {
-                    which: Which::Link(_),
+            .handle_or_hold::<Ask<agents_trait::Asked>>(move |asked| {
+                if let agents_trait::Query::At {
+                    which: Which::Link(link),
                     ..
-                } if works.agents_refuse.get() => {
-                    Err(view::host::Error::new("unsupported", "no such query here"))
+                } = &asked
+                {
+                    if works.agents_hold.borrow().as_ref() == Some(link) {
+                        return None;
+                    }
+                    if works.agents_refuse.borrow().as_ref() == Some(link) {
+                        return Some(Err(view::host::Error::new(
+                            "unsupported",
+                            "no such query here",
+                        )));
+                    }
                 }
-                asked => {
-                    let answer = works.agents().answer(&asked);
-                    Ok(
-                        answer
-                            .unwrap_or_else(|| panic!("unexpected question of agents: {asked:?}")),
-                    )
-                }
+                let answer = works.agents().answer(&asked);
+                Some(Ok(answer.unwrap_or_else(|| {
+                    panic!("unexpected question of agents: {asked:?}")
+                })))
             });
     }
 }
@@ -343,6 +350,10 @@ fn a_thread_linking(tasks: &[u64], works: &Works) -> (TestAppContext, Entity<Con
         };
         talk.replies.borrow_mut().push(linking(reply, &task(*n)));
     }
+    open_linking(talk, works)
+}
+
+fn open_linking(talk: Talk, works: &Works) -> (TestAppContext, Entity<Conversation>, Talk) {
     let (mut cx, view, talk) = open_on(talk, |cx| {
         works.serve(cx);
         roster(cx, vec![person(7, "eddy"), ada_the_agent()]);
@@ -360,8 +371,11 @@ fn a_thread_linking(tasks: &[u64], works: &Works) -> (TestAppContext, Entity<Con
     cx.run_until_parked();
     cx.update(&view, |chat, _, cx| {
         chat.host_draws_embeds = true;
-        chat.toggle_thread(InThread::under(2), cx);
+        chat.settle_shown_links(cx);
+        cx.notify();
     });
+    cx.run_until_parked();
+    cx.simulate_click("chat-message-m2-replies");
     cx.run_until_parked();
     (cx, view, talk)
 }
@@ -517,19 +531,58 @@ fn a_task_begun_that_nobody_works_at_says_it_stopped() {
 }
 
 #[test]
-fn a_task_under_way_says_nothing_where_nobody_has_said_who_is_there() {
+fn one_refusal_leaves_the_other_cards_their_own_answers() {
+    let works = Works::default();
+    let under_way = |n| (n, standing(Stage::UnderWay, 5));
+    works.standings.replace((6..9).map(under_way).collect());
+    works.there.replace(vec![(7, bound(true, None))]);
+    works.agents_refuse.replace(Some(task(6)));
+    let (cx, _view, _talk) = a_thread_linking(&[6, 7, 8], &works);
+    let words = |index| says(&cx, &format!("{}-open", card(index)));
+    assert_eq!(words(1)[..2], ["Task 7", "ada · thinking"]);
+    assert_eq!(words(2)[..2], ["Task 8", "Stopped"]);
+    assert_eq!(words(0)[..2], ["Task 6", "Status unavailable"]);
+}
+
+#[test]
+fn a_new_card_waits_for_its_own_answer_without_hiding_the_one_already_shown() {
+    let works = Works::default();
+    let under_way = |n| (n, standing(Stage::UnderWay, 5));
+    works.standings.replace((6..8).map(under_way).collect());
+    works.there.replace(vec![(7, bound(true, None))]);
+    works.agents_hold.replace(Some(task(7)));
+    let talk = Talk::new();
+    talk.rows
+        .borrow_mut()
+        .push(linking(row(4, 8, ""), &task(6)));
+    let reply = MsgRow {
+        thread: Some(2),
+        ..row(10, 8, "")
+    };
+    talk.replies.borrow_mut().push(linking(reply, &task(7)));
+    let (mut cx, _view, _talk) = open_linking(talk, &works);
+    let old = "chat-message-m4-block-0-embed-0-open";
+    let new = &format!("{}-open", card(0));
+    assert_eq!(says(&cx, old)[..2], ["Task 6", "Stopped"]);
+    assert!(says(&cx, new).iter().all(|word| word.trim().is_empty()));
+    works.agents_hold.take();
+    cx.host().answer_held::<Ask<agents_trait::Asked>>();
+    cx.run_until_parked();
+    assert_eq!(says(&cx, new)[..2], ["Task 7", "ada · thinking"]);
+}
+
+#[test]
+fn a_task_under_way_with_no_answer_is_not_said_to_have_stopped() {
     let works = Works::default();
     works
         .standings
         .replace(vec![(7, standing(Stage::UnderWay, 5))]);
-    works.agents_refuse.set(true);
-    let (mut cx, view, _talk) = a_thread_linking(&[7], &works);
+    works.agents_refuse.replace(Some(task(7)));
+    let (cx, _view, _talk) = a_thread_linking(&[7], &works);
     assert!(cx.has_text("Task 7"));
     assert!(!cx.has_text("Stopped"), "{:?}", cx.texts());
     assert!(cx.find(FOOT).is_none());
-    cx.update(&view, |chat, _, _| {
-        assert_eq!(chat.linked_line(&task(7)), None);
-    });
+    assert!(cx.has_text("Status unavailable"));
 }
 
 #[test]

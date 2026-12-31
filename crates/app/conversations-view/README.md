@@ -1170,8 +1170,10 @@ view keeps none of it and nobody writes it: whether a thing is over is its progr
 `view::labels::Standings`), who is there is told by the program that runs the agents (a standing question
 for each link shown, so an agent that moves is read again at its own link and at no other, with `Turns` for
 the ones at work), and which links a thread's messages write, loaded here or not, is conversations'
-(`ThreadLinks`). How they compose is `working-view`'s `Stood`. Until that is answered for a link, one its program says is under way shows where it leads and is left out of the foot. A link to a
-message keeps the message under its title. In a sealed conversation the network reads no links, so a thread's
+(`ThreadLinks`). How they compose is `working-view`'s `Stood`. Each card holds the space for both lines
+while it waits for its own answers. If its program says it is under way but the question of who works there
+is refused, the card says `Status unavailable` under its title and the foot omits it. Neither a slow answer
+nor a refusal holds up the other links. A link to a message keeps the message under its title. In a sealed conversation the network reads no links, so a thread's
 foot there lists only the work that links its messages. A listing longer than a screen is asked again twice as
 long until it is whole.
 A card whose link comes to stand another way while it is on screen turns its line over and is washed once in

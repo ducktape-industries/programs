@@ -1,14 +1,14 @@
 //! How what the shown links name stands (`working_view::Stood`): each linked program's own word
 //! (`link_standings`), the agents who work there and what their turns do; and
 //! the links of each open thread, written there or linking it (`linking`), whose unfinished ones its foot lists.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use agents_trait::Work;
 use view::accounts::Names;
 use view::faces::Faces;
 use view::labels::Standings;
 use view::prelude::*;
-use working_view::{Doing, Hold, Line, SaysWaits, Stands, Stood, There, Turns, Waits};
+use working_view::{Doing, Hold, Line, SaysWaits, Stands, Stood, Turns, Waits};
 
 use crate::{Conversation, Thread, links, place};
 
@@ -18,11 +18,18 @@ use crate::{Conversation, Thread, links, place};
 #[derive(Default)]
 pub(crate) struct Linked {
     chain: String,
-    asked: Vec<String>,
     owners: Standings,
-    there: Reread<There>,
+    there: BTreeMap<String, Reread<Vec<Work>>>,
     turns: Turns,
     waits: Waits,
+}
+
+/// Why the card has no standing to draw under its title.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum WithoutLine {
+    Reading,
+    Unavailable,
+    Caption,
 }
 
 /// A link's line as its card drew it, the same to its moves while the thing stands the same way.
@@ -83,38 +90,49 @@ pub(crate) struct Unfinished {
 }
 
 impl Linked {
-    pub(crate) fn asked(&self) -> &[String] {
-        &self.asked
+    pub(crate) fn shows(&self, link: &str) -> bool {
+        self.there.contains_key(link)
     }
 
-    fn show(&mut self, chain: &str, asked: Vec<String>, cx: &mut Context<Self>) {
-        let is_as_shown = (self.chain == chain) & (self.asked == asked);
+    pub(crate) fn asked(&self) -> impl Iterator<Item = &String> {
+        self.there.keys()
+    }
+
+    fn show(&mut self, chain: &str, asked: BTreeSet<String>, cx: &mut Context<Self>) {
+        let is_as_shown = (self.chain == chain) & self.asked().eq(asked.iter());
         if !is_as_shown {
             self.chain = chain.to_owned();
-            self.asked = asked;
-            self.follow_there(cx);
+            self.there.retain(|link, _| asked.contains(link));
+            for link in &asked {
+                if !self.shows(link) {
+                    self.follow_there(link.clone(), cx);
+                }
+            }
+            self.follow_turns(cx);
             cx.notify();
         }
-        let one_read_for_every_link = self.asked.len() as u64;
-        self.owners.show(
-            chain,
-            self.asked.iter().cloned(),
-            one_read_for_every_link,
-            cx,
-            |linked| &mut linked.owners,
-        );
+        let one_read_for_every_link = asked.len() as u64;
+        self.owners
+            .show(chain, asked, one_read_for_every_link, cx, |linked| {
+                &mut linked.owners
+            });
     }
 
-    fn follow_there(&mut self, cx: &mut Context<Self>) {
-        if self.asked.is_empty() {
-            self.there = Reread::default();
-            return self.follow_turns(cx);
-        }
+    fn follow_there(&mut self, link: String, cx: &mut Context<Self>) {
+        let (key, again) = (link.clone(), link.clone());
         cx.reread_then(
             self,
-            |linked| &mut linked.there,
-            |linked, reading| working_view::there(reading.host(), linked.asked.clone()),
-            Self::follow_there,
+            move |linked| linked.there.entry(key.clone()).or_default(),
+            move |_, reading| {
+                let there = working_view::there(reading.host(), [link.clone()]);
+                async move {
+                    Ok(there
+                        .await?
+                        .remove(&link)
+                        .expect("one row set per link asked"))
+                }
+            },
+            move |linked, cx| linked.follow_there(again, cx),
             Self::follow_turns,
         );
     }
@@ -133,13 +151,16 @@ impl Linked {
     }
 
     fn at_work(&self) -> impl Iterator<Item = &Work> {
-        let there = self.there.ready().into_iter();
-        let rows = there.flat_map(|there| there.values().flatten());
+        let rows = self
+            .there
+            .values()
+            .filter_map(|slot| slot.ready())
+            .flatten();
         rows.filter(|row| row.is_at_work)
     }
 
     fn stood(&self, link: &str) -> Option<Stood> {
-        let there = self.there.ready().and_then(|there| there.get(link));
+        let there = self.there.get(link).and_then(|slot| slot.ready());
         let there: Option<Vec<&Work>> = there.map(|rows| rows.iter().collect());
         let owner = self.owners.answer(link);
         Stood::of(owner, there.as_deref(), &self.turns)
@@ -150,13 +171,9 @@ impl Linked {
             .is_some_and(|stood| stood.waits_on(account))
     }
 
-    fn is_coming(&self, link: &str) -> bool {
-        self.owners.is_coming(link) || self.there.is_loading()
-    }
-
     fn holds(&self) -> impl Iterator<Item = Hold> {
-        let asked = self.asked.iter();
-        asked.filter_map(|link| self.stood(link)?.hold().cloned())
+        self.asked()
+            .filter_map(|link| self.stood(link)?.hold().cloned())
     }
 
     fn follow_holds(&mut self, holds: Vec<Hold>, cx: &mut Context<Self>) {
@@ -184,8 +201,17 @@ impl Linked {
         })
     }
 
-    fn line(&self, link: &str, faces: &Faces) -> Option<Line> {
-        self.stood(link).map(|stood| self.said(&stood, faces))
+    fn line(&self, link: &str, faces: &Faces) -> Result<Line, WithoutLine> {
+        let agents = self.there.get(link).is_some_and(|slot| slot.is_loading());
+        let reading = self.owners.is_coming(link) || agents;
+        if reading {
+            return Err(WithoutLine::Reading);
+        }
+        match self.stood(link) {
+            Some(stood) => Ok(self.said(&stood, faces)),
+            None if self.owners.answer(link).is_some() => Err(WithoutLine::Unavailable),
+            None => Err(WithoutLine::Caption),
+        }
     }
 
     fn stands_unfinished(&self, link: &str) -> Option<Stood> {
@@ -253,7 +279,7 @@ impl Conversation {
             .collect();
         let (linked, chain) = (self.linked().clone(), self.session.chain_id.clone());
         linked.update(cx, |linked, cx| {
-            linked.show(&chain, asked.into_iter().collect(), cx);
+            linked.show(&chain, asked, cx);
         });
         self.linked_moved(cx);
     }
@@ -333,12 +359,7 @@ impl Conversation {
         self.linked().get().waits_on(link, account)
     }
 
-    pub(crate) fn standing_is_coming(&self, link: &str) -> bool {
-        let link = link.to_owned();
-        self.linked().tells(move |linked| linked.is_coming(&link))
-    }
-
-    pub(crate) fn linked_line(&self, link: &str) -> Option<Line> {
+    pub(crate) fn linked_line(&self, link: &str) -> Result<Line, WithoutLine> {
         let (link, faces) = (link.to_owned(), self.faces().clone());
         self.linked()
             .tells(move |linked| linked.line(&link, &faces))

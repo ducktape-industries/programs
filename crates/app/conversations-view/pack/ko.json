@@ -1435,6 +1435,10 @@
     "Started again",
     "다시 시작함"
   ],
+  "status_unavailable": [
+    "Status unavailable",
+    "상태를 확인할 수 없습니다"
+  ],
   "stop": [
     "Stop",
     "정지"
