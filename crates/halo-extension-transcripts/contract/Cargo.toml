@@ -6,6 +6,10 @@ license.workspace = true
 
 # What a program asks of whatever fills the transcripts role: a sound's words, written down on the
 # network's own computers.
+
+[lib]
+test = false
+
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }

@@ -655,7 +655,7 @@ pub(super) fn said_again(world: &World, message: &str, at: u64) {
 
 fn look_refused(world: &World, refusal: ::program::Error) {
     let chain = &world.chain;
-    let bytes = speckled(2400, 1200);
+    let bytes = speckled(400, 200);
     let shot = put(chain, SHOT, &bytes);
     mentioned(world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
     let look = chain

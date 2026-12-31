@@ -1,10 +1,5 @@
-//! How this repository builds its tests: a crate's files under tests/ are one program, its
-//! tests/main.rs, because each program links anew all the crate stands on. One that needs a process
-//! of its own, or that a tool runs by name, is a `[[test]]` of the manifest. Cargo builds only what a
-//! manifest names there, so a file named nowhere, and a doc test of a crate that says it has none,
-//! would never run and nobody would hear. A library that says `test = false` over tests in its source has
-//! them built by another crate, whose `[[test]]` is that library's source. founding links every program,
-//! so no other crate's tests link it: they would be built again for a change to any of them.
+//! How this repository builds its tests, so that each round of the merge line runs every one and compiles as little as
+//! it can: docs/development.md has the rules and their reasons, "Where a test file goes" and "What a round compiles".
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -95,14 +90,24 @@ fn unread(folder: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn leaves_its_tests_out(folder: &Path) -> bool {
+fn says_it_has_no_test(folder: &Path) -> bool {
     let manifest = manifest_of(folder);
     let test = manifest.get("lib").and_then(|lib| lib.get("test"));
-    let holds_one = |file: &PathBuf| {
+    test == Some(&Value::Boolean(false))
+}
+
+fn holds_a_test(folder: &Path) -> bool {
+    sources_under(&folder.join("src")).iter().any(|file| {
         let source = fs::read_to_string(file).unwrap();
         source.lines().any(|line| line.trim() == "#[test]")
-    };
-    test == Some(&Value::Boolean(false)) && sources_under(&folder.join("src")).iter().any(holds_one)
+    })
+}
+
+fn files_compiled_at_once(folder: &Path) -> usize {
+    let programs = programs_of(folder).into_iter();
+    let roots = programs.map(|it| it.parent().unwrap().to_owned());
+    let roots = roots.chain([folder.join("src")]).filter(|it| it.is_dir());
+    roots.map(|it| sources_under(&it).len()).max().unwrap_or(0)
 }
 
 fn builds_its_tests_with_founding(folder: &Path) -> bool {
@@ -143,7 +148,7 @@ fn a_library_that_leaves_its_tests_out_has_them_built_by_another_crate() {
     let built = crates.iter().flat_map(|it| programs_of(it));
     let built: Vec<PathBuf> = built.map(|it| it.canonicalize().unwrap()).collect();
     let library = |folder: &PathBuf| folder.join("src/lib.rs").canonicalize().unwrap();
-    let left_out = crates.iter().filter(|it| leaves_its_tests_out(it));
+    let left_out = (crates.iter()).filter(|it| says_it_has_no_test(it) && holds_a_test(it));
     let unrun: Vec<&PathBuf> = left_out
         .filter(|it| !built.contains(&library(it)))
         .collect();
@@ -151,6 +156,44 @@ fn a_library_that_leaves_its_tests_out_has_them_built_by_another_crate() {
     assert_eq!(
         unrun, none,
         "its `[lib]` says `test = false` and its source holds tests"
+    );
+}
+
+#[test]
+fn a_library_without_a_test_is_built_as_no_test_program() {
+    let crates = every_crate();
+    let libraries = (crates.iter()).filter(|it| it.join("src/lib.rs").is_file());
+    let built_for_nothing: Vec<&PathBuf> = libraries
+        .filter(|it| !says_it_has_no_test(it) && !holds_a_test(it))
+        .collect();
+    let none: Vec<&PathBuf> = Vec::new();
+    assert_eq!(
+        built_for_nothing, none,
+        "its source holds no test: write `test = false` under `[lib]` in its Cargo.toml"
+    );
+}
+
+#[test]
+fn a_crate_of_many_files_is_compiled_in_a_part_for_each_module() {
+    let root = manifest_of(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."));
+    let cut = &root["profile"]["dev"]["package"];
+    let is_cut = |name: &str| {
+        let parts = cut.get(name).and_then(|it| it.get("codegen-units"));
+        parts == Some(&Value::Integer(4096))
+    };
+    let crates = every_crate().into_iter();
+    let large = crates.filter(|it| files_compiled_at_once(it) > 50);
+    let names = large.map(|it| {
+        manifest_of(&it)["package"]["name"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    });
+    let in_few_parts: Vec<String> = names.filter(|it| !is_cut(it)).collect();
+    let none: Vec<String> = Vec::new();
+    assert_eq!(
+        in_few_parts, none,
+        "it has more than 50 source files: write `codegen-units = 4096` under `[profile.dev.package.<its name>]`"
     );
 }
 

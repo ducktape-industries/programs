@@ -1,7 +1,8 @@
 //! What a run holds of a conversation of long frames: less than the least memory a network may give
-//! it, however many there are.
+//! it, however many there are. The allocator is every test's here, so it counts only while a run is measured.
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ::program::MockHost;
 use abi::kernel::validators::Limits;
@@ -18,12 +19,17 @@ const HALF_OF_THE_LEAST_A_RUN_IS_GIVEN: usize = Limits::LEAST.memory_bytes as us
 
 struct Counting;
 
+static MEASURED: AtomicUsize = AtomicUsize::new(0);
+
 thread_local! {
     static HELD: Cell<isize> = const { Cell::new(0) };
     static MOST_HELD: Cell<isize> = const { Cell::new(0) };
 }
 
 fn holds(change: isize) {
+    if MEASURED.load(Ordering::Relaxed) == 0 {
+        return;
+    }
     let _ = HELD.try_with(|held| {
         held.set(held.get() + change);
         let _ = MOST_HELD.try_with(|most| most.set(most.get().max(held.get())));
@@ -47,9 +53,11 @@ static COUNTING: Counting = Counting;
 
 #[track_caller]
 fn holding_little<T>(run: impl FnOnce() -> T) -> T {
+    MEASURED.fetch_add(1, Ordering::Relaxed);
     let before = HELD.get();
     MOST_HELD.set(before);
     let done = run();
+    MEASURED.fetch_sub(1, Ordering::Relaxed);
     let most = (MOST_HELD.get() - before) as usize;
     assert!(most < HALF_OF_THE_LEAST_A_RUN_IS_GIVEN, "it held {most}");
     done

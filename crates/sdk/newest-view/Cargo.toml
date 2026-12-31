@@ -7,6 +7,7 @@ publish = false
 
 [lib]
 doctest = false
+test = false
 
 # `testing`: a fake network whose accounts did things, for the tests of the views that link this
 [features]

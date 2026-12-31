@@ -32,6 +32,9 @@
 //! assert!(cx.texts().contains(&"row 89".to_owned()));
 //! ```
 
+use std::collections::HashSet;
+use std::sync::LazyLock;
+
 use crate::wire::{Node, TooltipResponse};
 
 pub(crate) fn shapes(node: &Node) -> usize {
@@ -349,7 +352,8 @@ pub(crate) fn is_unseen(chain: &[&Node], styles: &crate::wire::Styles) -> bool {
     drawn.any(|style| style.visibility == hidden)
 }
 
-const BUNDLED_ICONS: &str = include_str!("testing/icons.txt");
+static BUNDLED_ICONS: LazyLock<HashSet<&str>> =
+    LazyLock::new(|| include_str!("testing/icons.txt").lines().collect());
 
 fn unbundled_here(node: &Node) -> Option<&str> {
     let Node::Svg {
@@ -365,7 +369,7 @@ fn unbundled_here(node: &Node) -> Option<&str> {
 pub(crate) fn bundled(path: &str) -> bool {
     path.strip_prefix("icons/")
         .and_then(|name| name.strip_suffix(".svg"))
-        .is_some_and(|name| BUNDLED_ICONS.lines().any(|icon| icon == name))
+        .is_some_and(|name| BUNDLED_ICONS.contains(name))
 }
 
 pub(crate) fn unbundled_icon(root: &Node) -> Option<&str> {

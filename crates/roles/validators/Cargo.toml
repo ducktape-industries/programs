@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+test = false
+
 [dependencies]
 abi = { workspace = true }
 # the call a passed op goes on as

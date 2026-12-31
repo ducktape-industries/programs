@@ -6,6 +6,10 @@ license.workspace = true
 
 # What a network asks of the program that runs agents of somebody else's making on their owners' own
 # computers: which agent runs where, and what its computer says of each turn.
+
+[lib]
+test = false
+
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }

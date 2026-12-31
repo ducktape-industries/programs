@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
+[lib]
+test = false
+
 [dependencies]
 borsh = { workspace = true }
 program = { path = "../../sdk/program" }

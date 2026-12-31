@@ -176,8 +176,8 @@ toml = { version = "1", default-features = false, features = ["std", "parse", "d
 # CARGO_PROFILE_DEV_DEBUG=2.
 [profile.dev]
 debug = false
-# As many as without incremental sessions, which would cut each crate into 256: its tests run slower then, and
-# a kept build holds six times the files.
+# The parts rustc keeps of a crate from one build to the next. A crate of many files has more, below
+# (docs/development.md, "What a round compiles").
 codegen-units = 16
 
 # proc-macro and build-script crates (serde_derive, async-trait, borsh-derive)
@@ -195,14 +195,17 @@ opt-level = 2
 # The mock chain every program's tests run over, and the kit every view's tests draw with.
 [profile.dev.package.program]
 opt-level = 2
+codegen-units = 4096
 
 # Not 2: the views' tests run no faster for it. The kit's own tests are a crate apart, view-unit-tests, so that they
 # are compiled unoptimized like every other crate's: a round waits for them longest where a change reaches the kit.
 [profile.dev.package.view]
 opt-level = 1
+codegen-units = 4096
 
 [profile.dev.package.view-wire]
 opt-level = 2
+codegen-units = 4096
 
 # The cipher's code is generic, so it is compiled here: tests seal and open mails and files as large as one may be.
 [profile.dev.package.seal]
@@ -223,6 +226,49 @@ opt-level = 3
 
 [profile.dev.package.wasmparser]
 opt-level = 3
+
+# Every crate with more than fifty source files, beside program, view and view-wire above: a part for each module
+# (docs/development.md, "What a round compiles").
+[profile.dev.package.chat]
+codegen-units = 4096
+[profile.dev.package.chat-view]
+codegen-units = 4096
+[profile.dev.package.conversations]
+codegen-units = 4096
+[profile.dev.package.conversations-view]
+codegen-units = 4096
+[profile.dev.package.crosspond]
+codegen-units = 4096
+[profile.dev.package.explorer-view]
+codegen-units = 4096
+[profile.dev.package.files]
+codegen-units = 4096
+[profile.dev.package.files-view]
+codegen-units = 4096
+[profile.dev.package.forge]
+codegen-units = 4096
+[profile.dev.package.forge-view]
+codegen-units = 4096
+[profile.dev.package.harness]
+codegen-units = 4096
+[profile.dev.package.harness-view]
+codegen-units = 4096
+[profile.dev.package.identity]
+codegen-units = 4096
+[profile.dev.package.node-view]
+codegen-units = 4096
+[profile.dev.package.pages-view]
+codegen-units = 4096
+[profile.dev.package.sidebar-view]
+codegen-units = 4096
+[profile.dev.package.software-view]
+codegen-units = 4096
+[profile.dev.package.tables-view]
+codegen-units = 4096
+[profile.dev.package.task-view]
+codegen-units = 4096
+[profile.dev.package.view-unit-tests]
+codegen-units = 4096
 
 # a view and a program ship as cdylibs for wasm32-unknown-unknown; the release
 # profile is what their bytes come out of.

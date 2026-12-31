@@ -5,6 +5,9 @@ version.workspace = true
 license.workspace = true
 publish = false
 
+[lib]
+test = false
+
 [features]
 # a view as the client, whose app keeps the device's member and signs its ops
 view = ["dep:view", "mls-keys/view", "mls-view/view"]

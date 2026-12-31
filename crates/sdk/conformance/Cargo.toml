@@ -9,6 +9,9 @@ license.workspace = true
 # program takes it as a dev-dependency.
 autotests = false
 
+[lib]
+test = false
+
 [[test]]
 name = "conformance-tests"
 path = "tests/main.rs"

@@ -5,6 +5,9 @@ version.workspace = true
 license.workspace = true
 publish = false
 
+[lib]
+test = false
+
 [dependencies]
 program = { path = "../program" }
 release-contract = { path = "../../app/release/contract" }

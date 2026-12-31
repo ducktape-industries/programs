@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
+[lib]
+test = false
+
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }

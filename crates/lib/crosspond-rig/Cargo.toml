@@ -7,6 +7,9 @@ license.workspace = true
 # Another network for the tests of a link, over core's own state, consensus and light crates, and
 # the halo a chain under test asks which nodes run crosspond.
 
+[lib]
+test = false
+
 [dependencies]
 abi = { workspace = true }
 commonware-codec = { workspace = true, features = ["std"] }

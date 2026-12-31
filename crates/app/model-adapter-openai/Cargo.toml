@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 autotests = false
 
+[lib]
+test = false
+
 [[test]]
 name = "model-adapter-openai-tests"
 path = "tests/main.rs"

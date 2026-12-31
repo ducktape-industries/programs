@@ -7,6 +7,9 @@ license.workspace = true
 # The storage-bucket extension's chain side: `storage-kind`'s, with what a person fills in to keep
 # bodies in a bucket that speaks S3.
 
+[lib]
+test = false
+
 [dependencies]
 abi = { workspace = true }
 contract = { package = "halo-extension-storage-bucket-contract", path = "../contract" }

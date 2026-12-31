@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 
 # What harness asks the workspace extension and what its placements answer.
+
+[lib]
+test = false
+
 [dependencies]
 identity-role = { path = "../../roles/identity" }
 abi = { workspace = true }

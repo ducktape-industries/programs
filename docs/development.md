@@ -14,10 +14,11 @@ and by tests' `[dev-dependencies]`. founding's build script refuses any other
 link, and a program with no contract. A wasm crate exports its program and
 nothing else, so its manifest says `test = false`: a crate without that line
 links a test program on every landing, with or without a test in it, and a
-crate with it runs none of its own tests. A library that has tests in its
+crate with it runs none of its own tests. A library whose source holds no
+test says it too, as most contracts do. A library that has tests in its
 source and still says `test = false` has them built by another crate, as
-`crates/sdk/view-unit-tests` does for `view` to compile them unoptimized, and
-a test of founding refuses one whose tests nothing builds. A program is a cdylib
+`crates/sdk/view-unit-tests` does for `view` to compile them unoptimized.
+founding's `tests/test_files.rs` names a library that breaks either rule. A program is a cdylib
 for wasm32 the host loads by blob id; a view is a cdylib for wasm32 the
 desktop loads from a file. Both run with a `usize` of 32 bits while every test
 runs with 64, so a product of two counts is taken in `u64`: no test sees it
@@ -210,6 +211,16 @@ An example a person runs by hand, as a view's `<name>-live`, asks for its crate'
 view's library for it, though no test runs it. `lint` alone checks it. What only the example links, and changes
 often, is an optional dependency that feature takes, as forge-view's `founding` is: founding links every
 program, so tests that link it are built again for a change to any.
+
+### What a round compiles
+
+Each round of the merge line starts from what the round before it built, and most of its time is rustc on the tests of
+what the change touches. rustc keeps a crate in parts, `codegen-units` of them, and makes a part whole again for one
+function that changed in it. So a crate with more than fifty source files says `codegen-units = 4096` under
+`[profile.dev.package.<its name>]` in the root `Cargo.toml`, which gives each of its modules a part of its own:
+eleven landings on the harness, Chat and the agents' screen cost 449 seconds of processor time so and 738 in sixteen
+parts, and tests cut into 256 ran no slower than in sixteen. A small crate stays at sixteen, since each part is a file
+on the disk of every computer that keeps a build. founding's `tests/test_files.rs` names a crate that grew past fifty.
 
 ## A view
 

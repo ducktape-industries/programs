@@ -6,6 +6,10 @@ license.workspace = true
 
 # What every program that runs storages speaks, whoever made it: the fields its places are set by,
 # each node's place, and the placement's words the program carries to the blobs program.
+
+[lib]
+test = false
+
 [dependencies]
 abi = { workspace = true }
 blob = { workspace = true }
