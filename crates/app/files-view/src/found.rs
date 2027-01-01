@@ -36,12 +36,9 @@ pub(crate) fn field(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
     );
     let is_typed_in = !view.finding.field.text().is_empty();
     Some(
-        div()
-            .flex()
-            .items_center()
-            .gap(space::XXS)
-            .child(div().flex_1().min_w_0().child(field))
-            .when(is_typed_in, |line| line.child(clear)),
+        field
+            .with_clear(is_typed_in.then_some(clear))
+            .into_element(),
     )
 }
 

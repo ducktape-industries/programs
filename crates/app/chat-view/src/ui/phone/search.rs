@@ -54,7 +54,19 @@ fn title_row(
         .input_action(TextInputAction::Search)
         .placeholder(words::SEARCH_MESSAGES)
         .on_submit(submit);
-    let field = design::field(input, ladder, theme).lead("search");
+    let clear = searching.then(|| {
+        design::icon_button(
+            "chat-search-clear",
+            design::icon("x", ladder.icon),
+            say!(clear),
+            ladder,
+            theme,
+            clear,
+        )
+    });
+    let field = design::field(input, ladder, theme)
+        .lead("search")
+        .with_clear(clear);
     let field = design::drawn_out(field, chat.search.draft.is_blank(), ladder);
     let row = design::TitleRow {
         back: true,
@@ -72,16 +84,6 @@ fn title_row(
             back,
         ))
         .child(field)
-        .children(searching.then(|| {
-            design::icon_button(
-                "chat-search-clear",
-                design::icon("x", ladder.icon),
-                say!(clear),
-                ladder,
-                theme,
-                clear,
-            )
-        }))
 }
 
 fn scope(theme: &Theme, ladder: &Ladder) -> Div {

@@ -143,6 +143,7 @@ fn an_emptied_field_leaves_what_was_found_and_so_does_its_button() {
         types(&mut cx, "");
         assert!(is_in_the_folder(&cx), "touch {touch}: {:?}", cx.texts());
         types(&mut cx, "1224");
+        assert!(cx.interactivity("files-find-clear").occlude);
         press(&mut cx, "files-find-clear");
         assert!(is_in_the_folder(&cx), "touch {touch}: {:?}", cx.texts());
     }

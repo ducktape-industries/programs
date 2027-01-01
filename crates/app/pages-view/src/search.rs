@@ -339,6 +339,7 @@ mod tests {
         cx.simulate_input(FIELD, "listening");
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (vec![2], true));
+        assert!(cx.interactivity("pages-search-clear").occlude);
         cx.simulate_click("pages-search-clear");
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (Vec::new(), false));
@@ -427,6 +428,7 @@ mod tests {
         cx.run_until_parked();
         cx.simulate_input("pages-search", "listening");
         cx.run_until_parked();
+        assert!(cx.interactivity("pages-search-clear").occlude);
         assert!(cx.find("pages-hit-2").is_some(), "{:?}", cx.texts());
         cx.simulate_click("pages-shared-hits-more");
         cx.run_until_parked();

@@ -43,6 +43,27 @@ fn shown(cx: &TestAppContext) -> Vec<u64> {
 }
 
 #[test]
+fn clear_in_the_search_box_takes_the_press_on_a_phone_and_a_desk() {
+    let (mut desk, view) = opened();
+    home(&mut desk, &view);
+    let (mut phone, _) = phone();
+    phone.simulate_click("Search");
+    for (mut cx, field, clear) in [
+        (desk, "chat-sidebar-search", "chat-sidebar-clear-search"),
+        (phone, "search", "chat-search-clear"),
+    ] {
+        assert!(cx.find(clear).is_none());
+        cx.simulate_input(field, "h");
+        cx.run_until_parked();
+        assert!(cx.interactivity(clear).occlude);
+        cx.simulate_click(clear);
+        cx.run_until_parked();
+        assert!(cx.find(clear).is_none());
+        assert!(cx.find(field).is_some());
+    }
+}
+
+#[test]
 fn more_results_on_the_desktop_reads_the_next_page_and_goes_at_the_last() {
     let (mut cx, view) = opened();
     two_pages(&cx);

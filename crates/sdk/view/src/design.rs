@@ -1075,6 +1075,7 @@ pub fn field<C: FieldControl>(control: C, ladder: &Ladder, theme: &Theme) -> Fie
         small: false,
         shut: false,
         lead: None,
+        clear: None,
         ladder: *ladder,
         theme: *theme,
     }
@@ -1111,8 +1112,31 @@ pub struct Field<C> {
     small: bool,
     shut: bool,
     lead: Option<SharedString>,
+    clear: Option<AnyElement>,
     ladder: Ladder,
     theme: Theme,
+}
+
+impl Field<crate::Input> {
+    pub fn with_clear<F>(mut self, clear: Option<IconButton<F>>) -> Self
+    where
+        F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    {
+        let clear = clear.map(|mut button| {
+            button.element = button.element.occlude();
+            button
+        });
+        let place = div()
+            .absolute()
+            .right_0()
+            .top_0()
+            .bottom_0()
+            .flex()
+            .items_center()
+            .children(clear);
+        self.clear = Some(place.into_any_element());
+        self
+    }
 }
 
 impl<C: FieldControl> Field<C> {
@@ -1180,7 +1204,7 @@ impl<C: FieldControl> IntoElement for Field<C> {
             true => theme.surface_raised,
             false => theme.background,
         };
-        let small_under_a_finger = self.small && ladder.touch;
+        let small_under_a_finger = self.small && ladder.touch && self.clear.is_none();
         let (height, words) = match small_under_a_finger {
             true => (rem(::design::height::touch::SMALL), ladder.secondary),
             false => (ladder.control, ladder.body),
@@ -1201,10 +1225,13 @@ impl<C: FieldControl> IntoElement for Field<C> {
                 .text_type(ladder.secondary),
             false => control.text_type(words),
         };
+        let inset = space::LG - of_px(thicker);
         let control = match &self.lead {
-            Some(_) => control
-                .pl(space::LG - of_px(thicker) + ladder.icon_row + space::SM)
-                .bg(Hsla::transparent_black()),
+            Some(_) => control.pl(inset + ladder.icon_row + space::SM),
+            None => control,
+        };
+        let control = match &self.clear {
+            Some(_) => control.pr(ladder.hit + space::XXS - of_px(thicker)),
             None => control,
         };
         let line = |words: SharedString, tone: Hsla| {
@@ -1230,23 +1257,25 @@ impl<C: FieldControl> IntoElement for Field<C> {
             ),
             (None, None) => (control, None),
         };
-        let boxed = match self.lead {
-            Some(name) => div()
+        let lead = self.lead.map(|name| {
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(space::LG + of_px(HAIRLINE))
+                .flex()
+                .items_center()
+                .child(icon(&name, ladder.icon_row).text_color(theme.muted))
+        });
+        let boxed = match (lead, self.clear) {
+            (None, None) => control.into_any_element(),
+            (lead, clear) => div()
                 .relative()
                 .bg(ground)
-                .child(control)
-                .child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .bottom_0()
-                        .left(space::LG + of_px(HAIRLINE))
-                        .flex()
-                        .items_center()
-                        .child(icon(&name, ladder.icon_row).text_color(theme.muted)),
-                )
+                .child(control.bg(Hsla::transparent_black()))
+                .children(lead)
+                .children(clear)
                 .into_any_element(),
-            None => control.into_any_element(),
         };
         div()
             .flex()
@@ -5019,6 +5048,55 @@ mod tests {
         };
         assert_eq!(said(lower(lines())), (None, None));
         assert_eq!(said(lower(lines().problem("Too long."))), refused);
+    }
+
+    #[test]
+    fn clear_stands_inside_the_field_and_takes_no_width_from_it() {
+        let theme = Theme::light();
+        for ladder in [&TOUCH, &POINTER] {
+            for value in ["", "주", "주문"] {
+                let text = crate::TextField::new(value);
+                let input = crate::Input::new("search", &text, "Search");
+                let clear = (!value.is_empty()).then(|| {
+                    icon_button(
+                        "clear",
+                        icon("x", ladder.icon),
+                        "Clear",
+                        ladder,
+                        &theme,
+                        |_, _, _| {},
+                    )
+                });
+                let built = field(input, ladder, &theme)
+                    .lead("search")
+                    .with_clear(clear);
+                let (node, styles) = lower_styled(built);
+                assert_eq!(faults(&node), []);
+                let [control, _, place] = node.children()[0].children() else {
+                    panic!("the field, magnifier and room for Clear: {node:?}");
+                };
+                let room = ladder.hit + space::XXS;
+                assert_eq!(look(control, &styles).padding.right, Some(room.into()));
+                let side = look(place, &styles);
+                assert_eq!(side.position, Some(gpui::Position::Absolute));
+                assert_eq!(side.inset.right, Some(px(0.).into()));
+                if value.is_empty() {
+                    assert!(place.children().is_empty());
+                    continue;
+                }
+                let button = &place.children()[0];
+                let action = interactivity(button);
+                assert!(action.occlude && action.focusable && action.on_click.is_some());
+                let style = look(button, &styles);
+                let size = if ladder.touch {
+                    style.size
+                } else {
+                    style.min_size
+                };
+                assert_eq!(size.width, Some(ladder.hit.into()));
+                assert_eq!(size.height, Some(ladder.hit.into()));
+            }
+        }
     }
 
     #[test]

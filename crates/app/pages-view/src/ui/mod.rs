@@ -262,14 +262,12 @@ fn search_field(view: &Pages, cx: Cx, k: &Kit) -> Div {
         &k.theme,
         clear,
     );
-    div()
+    let is_typed_in = !view.search.text().is_empty();
+    field
+        .with_clear(is_typed_in.then_some(clear))
+        .into_element()
         .px(space::BLOCK)
         .py(space::MD)
-        .flex()
-        .items_center()
-        .gap(space::XXS)
-        .child(div().flex_1().min_w_0().child(field))
-        .when(!view.search.text().is_empty(), |line| line.child(clear))
 }
 
 fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {

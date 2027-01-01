@@ -251,17 +251,7 @@ pub(crate) fn field(
             press,
         )
     });
-    let field = div()
-        .flex()
-        .items_center()
-        .gap(design::space::XXS)
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(design::field(input, ladder, theme)),
-        )
-        .children(clear);
+    let field = design::field(input, ladder, theme).with_clear(clear);
     let found = found.map(|found| found_rows(view, (shown, found), cx, ladder, theme));
     Some(
         div()

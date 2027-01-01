@@ -70,16 +70,11 @@ fn search(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -
         cx.notify();
         chat.search_submit(cx)
     });
-    let input = design::field_box(
-        Input::new(
-            "chat-sidebar-search",
-            &chat.search.draft,
-            words::SEARCH_MESSAGES,
-        ),
-        ladder,
-        theme,
+    let input = Input::new(
+        "chat-sidebar-search",
+        &chat.search.draft,
+        words::SEARCH_MESSAGES,
     )
-    .flex_1()
     .placeholder(say!(search_messages_ellipsis))
     .on_submit(submit);
     let searching = !chat.search.query.is_empty() || !chat.search.draft.is_blank();
@@ -87,26 +82,21 @@ fn search(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -
         chat.search_clear();
         cx.notify();
     });
-    div()
-        .flex()
-        .items_center()
-        .gap(design::space::XXS)
+    let clear = searching.then(|| {
+        design::icon_button(
+            "chat-sidebar-clear-search",
+            design::icon("x", ladder.icon),
+            say!(clear_search),
+            ladder,
+            theme,
+            clear,
+        )
+    });
+    design::field(input, ladder, theme)
+        .with_clear(clear)
+        .into_element()
         .flex_1()
-        .child(input)
-        .when(searching, |el| {
-            // the rail's ink at rest, as the field beside it
-            el.child(
-                design::icon_button(
-                    "chat-sidebar-clear-search",
-                    design::icon("x", ladder.icon),
-                    say!(clear_search),
-                    ladder,
-                    theme,
-                    clear,
-                )
-                .text_color(theme.sidebar_foreground),
-            )
-        })
+        .min_w_0()
 }
 
 /// A program's own rooms (`forge:…` review threads) are its to show. One Tab stop: ↑ ↓ walk the

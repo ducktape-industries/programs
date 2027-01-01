@@ -774,6 +774,7 @@ fn a_sealed_folder_searches_its_names_and_text_on_this_device_and_opens_what_it_
         "{:?}",
         cx.texts()
     );
+    assert!(cx.interactivity("files/sealed/search/clear").occlude);
     press(&mut cx, "files/sealed/search/clear");
     assert!(!cx.has_text(&words::nothing_matches("12k")));
     assert!(cx.find("files/sealed/search/clear").is_none());

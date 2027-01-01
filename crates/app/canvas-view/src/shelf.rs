@@ -404,12 +404,9 @@ impl Canvas {
         );
         let field = design::field(input, ladder, theme).lead("search");
         let is_typed_in = !self.shelf.typed.text().is_empty();
-        div()
-            .flex()
-            .items_center()
-            .gap(space::XXS)
-            .child(div().flex_1().min_w_0().child(field))
-            .when(is_typed_in, |line| line.child(clear))
+        field
+            .with_clear(is_typed_in.then_some(clear))
+            .into_element()
     }
 
     fn instead(

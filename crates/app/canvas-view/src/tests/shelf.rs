@@ -301,6 +301,32 @@ fn files_that_does_not_say_when_a_canvas_changed_lists_them_as_they_were_made() 
 }
 
 #[test]
+fn typing_the_first_letter_and_clearing_keep_the_search_box_in_place() {
+    for (mut shelf, width) in [(on_a_phone(), 390.), (on_a_desk(), 1120.)] {
+        let drawn = |cx: &TestAppContext| {
+            view::testing::laid::laid_within(cx.root(), cx.styles(), (width, 844.))
+        };
+        let field = "canvas/find";
+        let clear = "canvas/find-clear";
+        shelf.cx.simulate_focus(field);
+        let before = drawn(&shelf.cx).place(field).unwrap();
+        assert!(shelf.cx.find(clear).is_none());
+        for text in ["주", "주문"] {
+            shelf.types(text);
+            let laid = drawn(&shelf.cx);
+            assert_eq!(laid.place(field), Some(before));
+            assert_eq!(laid.place(clear).unwrap().right, before.right);
+            assert_eq!(focused(&shelf.cx), Some(field));
+            assert_eq!(heard(&shelf.cx, clear), "Clear the search");
+            assert!(shelf.cx.interactivity(clear).occlude);
+        }
+        shelf.presses(clear);
+        assert!(shelf.cx.find(clear).is_none());
+        assert_eq!(drawn(&shelf.cx).place(field), Some(before));
+    }
+}
+
+#[test]
 fn a_search_finds_canvases_in_every_folder_and_clearing_it_shows_the_chosen_one() {
     let mut shelf = on_a_desk();
     shelf.presses(&within(DESIGN));
