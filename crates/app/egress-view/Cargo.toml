@@ -34,6 +34,7 @@ ships = true
 rides = "egress"
 
 [dev-dependencies]
+egress = { path = "../egress" }
 # the section a program's code states what it needs in
 program = { path = "../../sdk/program" }
 # a network of votes

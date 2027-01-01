@@ -2,11 +2,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use ::egress::Egress as WebProgram;
 use abi::open::Open;
 use abi::role;
 use egress_contract::{self as egress, Contract as Egress, Servers};
 use halo_role::{self as halo, Capability as Grant};
-use program::requires;
+use program::{Program, requires};
 use programs_role::{self as programs, Contract as Programs};
 use setting_view::testing::{
     self, Held as Voting, Votes, asked, has_none, hears, key, page, part, passes, press, reads,
@@ -281,9 +282,16 @@ fn web_access_no_computer_answers_for_says_so_until_one_does() {
     };
     let nobody = "Web access is on, but no computer here answers for it yet. One that runs Web access with the web permission, and not for its owner alone, does.";
     let (mut cx, held, _) = shows(unserved, Votes::alone());
+    let switch = WebProgram::ON_A_COMPUTER.expect("a switch on the computer’s page");
+    assert_eq!(switch.title, WebAccess::NAME);
     reads(
         &cx,
-        &[nobody, "Open Web access in Software", "Ask to turn it off"],
+        &[
+            switch.title,
+            nobody,
+            "Open Web access in Software",
+            "Ask to turn it off",
+        ],
     );
     *held.borrow_mut() = Web::on();
     cx.host().stand::<Egress>().moved();

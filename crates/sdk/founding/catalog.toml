@@ -98,7 +98,7 @@ summary = "a shared disk for documents, pictures and folders, with who changed w
 
 [[programs]]
 id = "ducktape-industries/egress"
-title = "Egress"
+title = "Web access"
 summary = "reaches web pages, APIs and other services on the internet for the network"
 
 [[programs]]

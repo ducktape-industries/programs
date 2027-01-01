@@ -4633,6 +4633,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "computers-view",
+ "egress",
  "egress-contract",
  "futures",
  "halo-role",

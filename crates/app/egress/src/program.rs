@@ -48,7 +48,7 @@ impl Program for Egress {
     };
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
-        title: "Egress",
+        title: "Web access",
         says: "Talks to websites and other services for apps and agents.",
         works_for: WorksFor::Named,
     });
