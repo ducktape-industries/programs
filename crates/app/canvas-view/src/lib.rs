@@ -154,6 +154,21 @@ impl View for Canvas {
         self.follows_the_shelf(cx);
         self.drew = Drew::follow(cx);
         self.follows_who_keeps_what_is_said(cx);
+        // The app's Copy link and its tab go by what is said here.
+        cx.observe_self(|view, _, cx| {
+            cx.set_title(file_of(&view.path));
+            cx.set_showing(view.showing());
+        })
+        .detach();
+        cx.follow::<view::methods::WatchItemAsks>((), |_, ask, cx| match ask {
+            Ok(ask) => {
+                let item = item_of(&ask.route);
+                let answer = view::methods::ItemIs { ask: ask.ask, item };
+                cx.host().notify::<view::methods::AnswerItem>(answer);
+            }
+            Err(refusal) => cx.log_refused("the host's item asks", &refusal),
+        })
+        .detach();
         match self.path.is_empty() {
             true => self.refresh(cx),
             false => {
@@ -223,6 +238,15 @@ fn again(kept: Kept) -> Input {
 
 fn file_of(path: &str) -> String {
     path.rsplit('/').next().unwrap_or_default().to_owned()
+}
+
+/// What a tab of this view holds: a canvas, whichever screen of it a link opens, and no item for a
+/// list.
+fn item_of(route: &str) -> String {
+    let canvas = canvas_at(route);
+    canvas.map_or_else(String::new, |(path, _)| {
+        path.trim_start_matches('/').to_owned()
+    })
 }
 
 /// What a link, or a step of the window's history, opens.
@@ -347,6 +371,23 @@ impl Canvas {
         match &self.frame {
             Some(frame) => canvas.on(format!("{path}/{frame}")),
             None => canvas,
+        }
+    }
+
+    /// What is on the screen, as a link to it has it: the canvas and the screen of it looked at, the
+    /// folder listed, or nothing at the top.
+    fn showing(&self) -> String {
+        if self.path.is_empty() {
+            let folder = self.shelf.folder().trim_matches('/');
+            return match folder.is_empty() {
+                true => String::new(),
+                false => folder_route(folder),
+            };
+        }
+        let path = self.path.trim_start_matches('/');
+        match &self.frame {
+            Some(frame) => format!("{path}/{frame}"),
+            None => path.to_owned(),
         }
     }
 

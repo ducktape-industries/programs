@@ -338,6 +338,37 @@ fn a_canvas_link_the_app_opens_shows_that_canvas_and_only_one_who_may_draw_edits
     assert_eq!(frames_drawn(&cx), Vec::<String>::new(), "another file");
 }
 
+/// The app's Copy link and its tab go by what the view says it shows, and every screen of a canvas
+/// is that canvas's tab.
+#[test]
+fn the_app_hears_which_canvas_and_screen_are_on_it() {
+    use view::methods::{AnswerItem, HostShowing, HostTitle, ItemAsk, ItemIs, WatchItemAsks};
+    let mut cx = opened(Some(framed()));
+    let title = |cx: &TestAppContext| cx.host().requests::<HostTitle>().pop();
+    let showing = |cx: &TestAppContext| cx.host().requests::<HostShowing>().pop();
+    assert_eq!(title(&cx).as_deref(), Some("main.grida"));
+    assert_eq!(showing(&cx).as_deref(), Some("shared/grida/main.grida"));
+    cx.simulate_click("canvas/next");
+    cx.run_until_parked();
+    let screen = "shared/grida/main.grida/f1";
+    assert_eq!(showing(&cx).as_deref(), Some(screen));
+    let asks = cx.host().stream::<WatchItemAsks>();
+    asks.send(ItemAsk {
+        ask: 4,
+        route: screen.to_owned(),
+    });
+    cx.run_until_parked();
+    let canvas = ItemIs {
+        ask: 4,
+        item: "shared/grida/main.grida".to_owned(),
+    };
+    assert_eq!(cx.host().requests::<AnswerItem>(), [canvas]);
+    cx.simulate_click("canvas/list");
+    cx.run_until_parked();
+    assert_eq!(title(&cx).as_deref(), Some(""));
+    assert_eq!(showing(&cx).as_deref(), Some(""), "the view's root");
+}
+
 /// Each canvas is shown from its own beginning, whatever a hand moved the one before it to.
 #[test]
 fn a_canvas_opened_after_another_is_in_sight() {
