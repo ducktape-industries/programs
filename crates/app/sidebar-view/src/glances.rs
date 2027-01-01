@@ -21,6 +21,10 @@ impl Sidebar {
         let shown: BTreeSet<String> = (on_desk.chain(on_top))
             .filter_map(|program| self.link(program, &[]))
             .collect();
+        self.show_glances(shown, cx);
+    }
+
+    pub(crate) fn show_glances(&mut self, shown: BTreeSet<String>, cx: &mut Context<Self>) {
         let chain = self.reader.chain.clone();
         (self.glances).show(&chain, shown, LINKS_TO_A_QUESTION, cx, |view| {
             &mut view.glances

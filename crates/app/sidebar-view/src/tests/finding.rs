@@ -47,7 +47,7 @@ impl program::Program for Finds {
 }
 
 /// What each program holds, in the pages it answers.
-type Held = Vec<(&'static str, Vec<Vec<FoundLink>>)>;
+pub(super) type Held = Vec<(&'static str, Vec<Vec<FoundLink>>)>;
 
 pub(super) fn network_finds(host: &FakeHost, held: Held) {
     let entry = |program: &str, code| programs_role::Entry {
@@ -87,7 +87,7 @@ pub(super) fn network_finds(host: &FakeHost, held: Held) {
     host.answer_held::<Asked<Programs>>();
 }
 
-fn answers(host: &FakeHost, held: Held) {
+pub(super) fn answers(host: &FakeHost, held: Held) {
     host.handle::<NamedQuery>(move |call: Call| Ok(answer(&held, &call)));
 }
 
@@ -109,11 +109,11 @@ fn answer(held: &Held, call: &Call) -> Vec<u8> {
     }))
 }
 
-fn link(program: &str, item: &str) -> String {
+pub(super) fn link(program: &str, item: &str) -> String {
     ducklink::mint(CHAIN, program, &[item]).expect("a link")
 }
 
-fn found(program: &str, item: &str, name: &str, beside: &str, by: FoundBy) -> FoundLink {
+pub(super) fn found(program: &str, item: &str, name: &str, beside: &str, by: FoundBy) -> FoundLink {
     FoundLink {
         address: ducklink::path(program, &[item]).expect("an address"),
         name: name.into(),

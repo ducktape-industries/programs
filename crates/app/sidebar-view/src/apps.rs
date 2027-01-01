@@ -243,7 +243,7 @@ impl Sidebar {
         match shows_its_list {
             true => {
                 self.opened_from_resources(program, cx);
-                (self.phone.place, self.phone.find) = (Place::Resources, None);
+                (self.phone.place, self.find) = (Place::Resources, None);
                 self.set_mode(Mode::Resources, cx);
                 self.enter(Some(program.to_owned()), cx);
                 cx.notify();

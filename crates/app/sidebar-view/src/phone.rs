@@ -24,8 +24,7 @@ use crate::resources::{self, Stands, end_mark};
 use crate::rows::{self, DeskRow};
 use crate::tidy::{Chat, Says};
 use crate::workspace::Refused;
-use crate::{DESK, Longer, MENU, Mode, Sidebar, words};
-pub(crate) use find::Find;
+use crate::{DESK, Longer, MENU, Mode, Sidebar, new_tab, words};
 use pull::Pull;
 pub(crate) use pull::rows_rest;
 
@@ -87,8 +86,8 @@ impl Place {
 }
 
 /// What the phone shows: whether a finger holds the sidebar at all, its place, the program whose
-/// list Resources is in, Desk's second tab, what is looked for by name, while something is, and
-/// where a finger has pulled the place, if the host tells of that.
+/// list Resources is in, Desk's second tab, and where a finger has pulled the place, if the host
+/// tells of that.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Phone {
@@ -96,8 +95,6 @@ pub(crate) struct Phone {
     pub(crate) held: bool,
     within: Option<String>,
     unread_alone: bool,
-    #[serde(skip)]
-    pub(crate) find: Option<Find>,
     pub(crate) hears_pulls: bool,
     #[serde(skip)]
     pull: Pull,
@@ -143,10 +140,13 @@ impl Sidebar {
     }
 
     pub(crate) fn turn_to(&mut self, route: &str, cx: &mut Context<Self>) {
+        if route == new_tab::ROUTE {
+            return self.turn_to_a_new_tab(cx);
+        }
         let Some(place) = Place::of(route) else {
             return;
         };
-        (self.phone.place, self.phone.find, self.phone.pull) = (place, None, Pull::Rests);
+        (self.phone.place, self.find, self.phone.pull) = (place, None, Pull::Rests);
         self.apps.puts_on_desk = false;
         self.over.close_menu_or_question();
         self.enter(None, cx);
@@ -172,7 +172,7 @@ impl Sidebar {
 
     /// Whether the page that shows is Resources' own, with every app.
     pub(crate) fn shows_the_apps(&self) -> bool {
-        let is_over_them = self.phone.find.is_some() | self.entered_app().is_some();
+        let is_over_them = self.find.is_some() | self.entered_app().is_some();
         (self.phone.place == Place::Resources) & !is_over_them
     }
 
@@ -188,7 +188,7 @@ impl Sidebar {
     fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let is_a_question = self.over.asking().is_some() | self.over.deleting().is_some();
         let is_under_a_sheet = self.over.menu().is_some() | is_a_question;
-        match self.phone.find.is_some() {
+        match self.find.is_some() {
             _ if is_under_a_sheet => self.step_out(window, cx),
             true => self.finds(false, window, cx),
             false => self.enter(None, cx),
@@ -204,7 +204,7 @@ impl Sidebar {
         let place = self.phone.place;
         let theme = &on_the_window(*theme);
         let entered = self.entered_app();
-        let body = match (&self.phone.find, place, entered) {
+        let body = match (&self.find, place, entered) {
             (Some(find), _, _) => self.phone_find(find, theme, ladder, cx),
             (None, Place::Desk, _) => self.phone_desk(theme, ladder, cx),
             (None, Place::Workspace, _) => self.phone_workspace(theme, ladder, cx),
@@ -216,7 +216,7 @@ impl Sidebar {
             Over::Deleting(_) => self.delete_sheet(ladder, theme, cx),
             Over::Asking(_) | Over::Naming(_) | Over::Nothing => self.ask_sheet(ladder, theme, cx),
         };
-        let finds = self.phone.find.is_some();
+        let finds = self.find.is_some();
         let steps_back = sheet.is_some() | entered.is_some() | finds;
         let back = steps_back
             .then(|| cx.listener(|view, _: &BackEvent, window, cx| view.step_back(window, cx)));
@@ -719,7 +719,8 @@ impl Sidebar {
     }
 }
 
-fn on_the_window(mut theme: Theme) -> Theme {
+/// What is made for the sidebar, drawn on the ground a page has.
+pub(crate) fn on_the_window(mut theme: Theme) -> Theme {
     theme.sidebar = theme.background;
     theme.sidebar_foreground = theme.foreground;
     theme.sidebar_muted = theme.muted;

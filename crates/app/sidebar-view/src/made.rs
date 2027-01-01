@@ -87,7 +87,7 @@ impl Sidebar {
     }
 
     pub(crate) fn paints_workspace(&self) -> bool {
-        let is_covered = self.attended.is_undrawn | self.phone.find.is_some();
+        let is_covered = self.attended.is_undrawn | self.find.is_some();
         (self.mode == Mode::Workspace) & self.draws_the_list() & !is_covered
     }
 

@@ -2672,7 +2672,10 @@ empty for a view with no pack (`manifest::says`, since level 123: "What the mani
 `src/says.rs`); then `MENUS` and `HELP`, each one JSON list or empty for none (`manifest::menus`, `manifest::help`,
 since level 126: "The app's menus and help" above); then `OVER_ALL`, the view that stays over every screen of that
 network, as `@owner/name`, or empty for none (`manifest::over_all`, since level 128, read of the `sidebar` role's view as
-`NOTICES` is; a host before it has nothing stand there); the line list is `manifest::LINES`, part of `schema.txt`).
+`NOTICES` is; a host before it has nothing stand there); then `SPOTS`, the places beside the
+sidebar that this view fills with a page of its own, each as the place's word and the page's route, as `new_tab new-tab`, followed
+by a comma, or empty for none (`manifest::spot`, since level 142, read of the same view; a host before it fills them itself);
+the line list is `manifest::LINES`, part of `schema.txt`).
 
 What the view says rides in its code too. Each crate that has a pack writes its sentences, by name with their
 English, as a line of JSON into the section `ducktape.words`, and what its view's manifest shows as a line of

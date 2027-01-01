@@ -2738,6 +2738,7 @@ says
 menus
 help
 over_all
+spots
 
 # refusals: every code a host refuses a method with
 unknown_request

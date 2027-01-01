@@ -17,6 +17,9 @@ From the top down, on a computer; on a phone the dock switches between Desk, Wor
 | Workspace | the network's folders with the rooms, pages and tasks filed in them, the same for everybody, and this person's direct messages | filing it in hierarchy |
 | Resources | every app that has a screen here, with a word on how each stands | adding the program |
 
+A new tab on a computer shows a field that finds anything by its name, then what this person last had in front of them on
+that computer and shows in no tab now, then the apps.
+
 What people ask most:
 
 - *"I can't find the page you made."* It is filed nowhere, or they never opened it. File it in Workspace, and give
@@ -80,8 +83,9 @@ view (`crates/app/sidebar-view`) rides its code and the `sidebar` role can name 
 
 ## What the view does
 
-The app seats the view of the program in the `sidebar` role in its sidebar slot. The view declares
-`Capability::Slot`, and only a view seated there is answered on `slot.*`:
+The app seats the view of the program in the `sidebar` role in its sidebar slot, and once more in each empty
+tab of a computer ("In an empty tab"). The view declares `Capability::Slot`, and only a view seated there is
+answered on `slot.*`:
 
 - `slot.windows`: every window and its panes, each pane as its program, its item and its title.
   The item is what the pane's view answers `host.item` for its `host.showing`, else that
@@ -105,6 +109,8 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   names in its manifest (`View::OVER_ALL`), for whoever fills the sidebar decides what a person of this
   network has at hand on every screen. A network whose sidebar names none, or names one that does not
   run, has nothing there.
+- What stands in an empty tab (level 142) is a page of this view, which it names in its manifest by its route
+  (`View::SPOTS`): "In an empty tab", below.
 - `slot.unread` (level 65): the items of this network with notices that show as new, which leaves out
   one of a message its conversation is read past, each with its program, its title, how many there are
   and when the newest was posted.
@@ -619,7 +625,7 @@ The device store keeps four kinds of key:
   of its borsh), `shape/desk-folded` while Desk is folded, `shape/desk-height` the height set for it
   and `shape/recent` the apps last opened
   from Resources. Each is written as the user changes
-  it. `shape/waited` is no choice of theirs: it stands while something waited on them as that line was drawn
+  it. `shape/lately` is what stood in front last ("In an empty tab"). `shape/waited` is no choice of theirs: it stands while something waited on them as that line was drawn
   last, and is written as what was read is drawn, never for a read that was refused. Nor is `shape/known`: for each entry of the levels Workspace shows, the title its
   program told last, or that it has none, or that it left every list and is not named to who asks, so
   that such a one is not drawn before its program answers either. It is written whole as one of
@@ -901,6 +907,9 @@ The draw only reads, and lowers again only the rows of which something shown mov
 - `titles.rs`: what each thing is called: the title a pane's view wrote, the one its program said or told last
   on this device, the labels asked where a program says nothing, what each app on Desk or in Workspace is
   called, and the icons. `local_titles.rs` keeps a title that is encrypted over the label everybody is shown.
+- `new_tab.rs`: what an empty tab shows, how much of it goes by the size of its pane, and which choice is
+  picked. `lately.rs` is what was in front on this device and when it was left. `find.rs` finds by name, for an
+  empty tab and for a phone's page (`phone/find.rs`).
 - `menu_bar.rs`: what the notifier has the computer's menu bar list of the notices this device holds.
 - `menu.rs`: what is over the lines, a menu, a name being written or what Tidy asks, which `asking.rs`
   holds and draws. `offered.rs` is who may tidy, as `agents` answers it. `carried.rs` is what the pointer holds, `picks.rs` the row picked and what a press or a key does to it.
@@ -917,6 +926,41 @@ When another account is seated, or this one on another network, the sidebar begi
 opening told before any key was seated is the first key's. While no account is told the rows are read
 again, and a name being typed, what Tidy asks and what is on its way or refused in Workspace wait for the
 account they are of.
+
+### In an empty tab
+
+On a computer an empty tab is a page of this view (`new_tab.rs`), which the app seats in the tab and tells the
+route `new-tab`. From then on that copy is this page alone. `slot.windows` names it no window (`here` is 0), so
+it never files a notice nor writes Desk, as the copy in the sidebar slot does.
+
+- The field on top has the keys, and keeps them through a press on what stands under it. What is typed is found as on
+  a phone's page (`find.rs`), and then only what was found stands under it. What was left lately is found at once,
+  by the title kept here, and where a word of it starts with what was typed it stands above what programs find: Enter
+  opens the same thing before they answer and after. The arrows move what is picked and Enter opens it, at first the
+  first one. The pointer picks nothing by passing over it.
+- Recently opened is what stood in front on this device, the last one left first (`lately.rs`, `shape/lately`,
+  48 at most). It is written down as something else comes before it in its window, by the copy that files for
+  this reader, with the chain's time then. Desk can't say it, since its rows keep no time and are the account's,
+  so each turn from one tab to another would be a write on the network. An app's own screen is written down too
+  and never a row here: the app is a row below, and it is in use.
+  What shows in a pane now is left out: to pick it would only bring that tab forward. So is what its program
+  says is gone, and whatever is in an app Resources doesn't offer.
+- Apps are the apps in use, and under them one line, All apps, that says how many there are and unfolds every
+  other one. Each is a row as those of Recently opened are, its icon and its name, and beside the name what it
+  says of itself as in Resources (`glances.rs`), or under it where the two don't fit: no name is cut. In use is
+  an app in no group of the rail that is in a pane now, then left lately, then opened from Resources, then by
+  how much of it stands in Workspace, then what makes things that go there (`slot.creatables`), such as Chat
+  and Pages on anybody's first day. They stand by name, in columns read down, and fill whole lines, as many as
+  those in use begin: the last one is filled up with the next apps by name. Where none is in use yet, any app is
+  as good as another and they fill what fits.
+- How much stands beside each other goes by the size of the pane, never the window's, in the smallest text's
+  pixels (`Fits`): apps to a line and lines of them, how far down Recently opened goes and whether it goes on in
+  a second column, each then over whole columns of apps. It follows each size as the pane is dragged. A title too
+  long for its row goes on in a second line before any of it is cut.
+- Nothing but the field is drawn until what the rail offers and what this device keeps are read, or the apps
+  would change places.
+- What is picked opens in this tab. Where it shows in another tab already, that one comes forward and this one
+  closes, which the app does.
 
 ### On a phone
 
@@ -951,7 +995,7 @@ app's dock.
 - Resources is the same apps, each as tall as a finger, with Put on Desk beside the place's name. An app on top
   shows the faces of up to three accounts its words count, too.
 - The magnifier beside the name of every place opens a page of its own (`phone/find.rs`), a field that
-  finds anything by its name. Until something is typed it holds every app, whatever group it is in and
+  finds anything by its name (`find.rs`). Until something is typed it holds every app, whatever group it is in and
   whatever stands on top. Then one list has the apps, the places inside them (`View::PLACES`), the app's
   own pages (`host.pages`) and what the network's programs hold, found as the notifier finds it for a
   computer's Search, the best fit first, an app and a place fitting by their English name too whatever

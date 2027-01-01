@@ -23,7 +23,7 @@ pub use gpui::{
 };
 pub use view_derive::IntoElement;
 pub use view_wire as wire;
-pub use wire::manifest::Tint;
+pub use wire::manifest::{Spot, Tint};
 pub mod renamed;
 mod theme;
 pub use theme::Theme;
@@ -250,6 +250,7 @@ pub struct Manifested {
     pub menu_cards: &'static [&'static str],
     pub help: &'static [HelpSection],
     pub over_all: &'static str,
+    pub spots: &'static [(Spot, &'static str)],
     /// The view's pack, whose `manifest` says each text above that a reader is shown. A notifier has none here: its name
     /// stands on what everyone reads alike.
     pub pack: Option<&'static sentence::Pack>,
@@ -304,6 +305,7 @@ impl Manifested {
             menu_cards: V::MENU_CARDS,
             help: V::HELP,
             over_all: V::OVER_ALL,
+            spots: V::SPOTS,
             pack: V::PACK,
         }
     }
@@ -334,6 +336,7 @@ impl Manifested {
             menu_cards: &[],
             help: &[],
             over_all: "",
+            spots: &[],
             pack: None,
         }
     }
@@ -447,7 +450,14 @@ impl Manifested {
         let line = line::Line { out: None, at: len };
         len = line.menus(self.menus, self.menu_cards) + 1;
         let line = line::Line { out: None, at: len };
-        line.help(self.help) + 1 + self.over_all.len() + 1
+        len = line.help(self.help) + 1 + self.over_all.len() + 1;
+        let mut i = 0;
+        while i < self.spots.len() {
+            let (at, route) = self.spots[i];
+            len += at.word().len() + 1 + route.len() + 1;
+            i += 1;
+        }
+        len + 1
     }
 
     pub const fn bytes<const N: usize>(&self) -> [u8; N] {
@@ -635,6 +645,20 @@ impl Manifested {
         );
         at = put(&mut out, at, self.over_all.as_bytes());
         at = put(&mut out, at, b"\n");
+        let mut i = 0;
+        while i < self.spots.len() {
+            let (spot, route) = self.spots[i];
+            assert!(
+                wire::manifest::is_route(route),
+                "SPOTS names each a route of this view's own with no space or comma (new-tab)"
+            );
+            at = put(&mut out, at, spot.word().as_bytes());
+            at = put(&mut out, at, b" ");
+            at = put(&mut out, at, route.as_bytes());
+            at = put(&mut out, at, b",");
+            i += 1;
+        }
+        at = put(&mut out, at, b"\n");
         assert!(at == N);
         out
     }
@@ -645,7 +669,7 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 30);
+const _: () = assert!(wire::manifest::LINES.len() == 31);
 
 pub const fn manifest_bytes<V: View, const N: usize>() -> [u8; N] {
     Manifested::of_view::<V>().bytes()

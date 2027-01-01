@@ -1,7 +1,8 @@
 //! The sidebar's own shape in the view's store, apart per device, network and account: the way picked,
 //! what was unfolded or folded in Workspace and Resources, Desk's fold and height and what it stood as,
 //! whether something waited on the reader, the apps last opened and what
-//! Workspace's entries were called. Read once as the view starts or a new account is seated.
+//! Workspace's entries were called. Read once as the view starts or a new account is seated. Beside it
+//! stands what was in front last (`lately.rs`), which only an empty tab reads.
 use std::collections::BTreeSet;
 
 use borsh::BorshSerialize;
@@ -9,6 +10,7 @@ use futures::join;
 use view::store::Store;
 
 use crate::coming::Stood;
+use crate::lately::Lately;
 use crate::recent::Recent;
 use crate::titles::Known;
 use crate::workspace::Holder;
@@ -21,6 +23,7 @@ const WAITED: &str = "shape/waited";
 const STOOD: &str = "shape/stood";
 const RECENT: &str = "shape/recent";
 const KNOWN: &str = "shape/known";
+pub(crate) const LATELY: &str = "shape/lately";
 const HELD: &str = "shape/held/";
 const CLOSED: &str = "shape/closed/";
 const NODE: &str = "shape/node/";
@@ -150,6 +153,10 @@ pub(crate) fn keep_stood(store: &Store, stood: &Stood) {
 
 pub(crate) fn keep_recent(store: &Store, recent: &Recent) {
     store.set(RECENT, recent);
+}
+
+pub(crate) fn keep_lately(store: &Store, lately: &Lately) {
+    store.set(LATELY, lately);
 }
 
 pub(crate) fn keep_known(store: &Store, known: &Known) {

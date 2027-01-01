@@ -96,7 +96,7 @@ impl Sidebar {
             }
             Step::Trails => vec![open, windows],
             Step::ReadPlaces => vec![self.slot.rail.stamp()],
-            Step::Things => vec![open, unread, said, levels, trails],
+            Step::Things => vec![open, unread, said, levels, trails, self.lately_stamp()],
             Step::Labels => [&names[..], &[levels, trails]].concat(),
             Step::Known => [&names[..], &[open, levels]].concat(),
             Step::Stood => vec![open, trails, self.desk.rows.folded_groups.len() as u64],

@@ -24,7 +24,10 @@ impl Sidebar {
         let on_desk = (rows.open.values()).map(|row| (row.program.clone(), row.item.clone()));
         let unread = (rows.lit_places()).map(|(program, item)| (program.into(), item.into()));
         let filed = (self.workspace_entries().into_iter()).chain(self.trail_entries());
-        let kept: BTreeSet<Id> = (on_desk.chain(unread).chain(filed))
+        let lately = self
+            .left_lately()
+            .map(|left| (left.program.clone(), left.item.clone()));
+        let kept: BTreeSet<Id> = (on_desk.chain(unread).chain(filed).chain(lately))
             .filter(|(_, item)| !names_an_app(item))
             .map(|(program, item)| (rows.current(&program).to_owned(), item))
             .collect();

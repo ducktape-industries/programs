@@ -80,6 +80,9 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     /// The link path of the view that stays over every screen, where this view is the network's
     /// sidebar (`wire::manifest::over_all`).
     const OVER_ALL: &'static str = "";
+    /// Where else than in the sidebar a page of this view stands, and its route there, where this view is
+    /// the network's sidebar (`wire::manifest::spot`).
+    const SPOTS: &'static [(crate::Spot, &'static str)] = &[];
     /// The rows that open this view's pages in the app's menus, in their order.
     const MENUS: &'static [crate::MenuRow] = &[];
     /// Routes of `MENUS` rows to open as cards. Earlier apps open the route in an ordinary pane.

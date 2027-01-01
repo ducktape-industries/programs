@@ -746,7 +746,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         std::str::from_utf8(&bytes).unwrap(),
         format!(
-            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,\n\n1\ndesk icons/house.svg Desk,\n{}\n\n\nfeed,\n\n\n\n\n",
+            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,\n\n1\ndesk icons/house.svg Desk,\n{}\n\n\nfeed,\n\n\n\n\n\n",
             wire::WIRE_LEVEL,
             r#"[{"act":"bold"},{"id":"pen","name":[["en","Pen"],["ko","펜"]],"keys":["d"],"typing":false}]"#
         )
@@ -848,6 +848,7 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
         menu_cards: &[],
         help: &[],
         over_all: "",
+        spots: &[],
         pack: None,
     }
 }
@@ -941,6 +942,7 @@ const OPENS_ON_CHAT: crate::Manifested = {
     manifested.starts = "@ducktape-industries/chat";
     manifested.notices = "@ducktape-industries/notices";
     manifested.over_all = "@ducktape-industries/quickchat";
+    manifested.spots = &[(crate::Spot::NewTab, "new-tab")];
     manifested
 };
 
@@ -983,6 +985,22 @@ fn a_view_names_the_one_that_stays_over_every_screen() {
     assert_eq!(wire::manifest::over_all(names_none), None);
     let built_before = names_none.strip_suffix('\n').unwrap();
     assert_eq!(wire::manifest::over_all(built_before), None);
+}
+
+#[test]
+fn a_view_names_its_page_for_an_empty_tab() {
+    let bytes = OPENS_ON_CHAT.bytes::<{ OPENS_ON_CHAT.encoded_len() }>();
+    let text = std::str::from_utf8(&bytes).unwrap();
+    let new_tab = |text: &str| wire::manifest::spot(text, crate::Spot::NewTab);
+    assert_eq!(new_tab(text).as_deref(), Some("new-tab"));
+    let a_later_one = text.replace("new_tab new-tab,", "porch veranda,new_tab new-tab,");
+    assert_eq!(new_tab(&a_later_one).as_deref(), Some("new-tab"));
+    let names_none = DESK.bytes::<{ DESK.encoded_len() }>();
+    let names_none = std::str::from_utf8(&names_none).unwrap();
+    assert_eq!(new_tab(names_none), None);
+    let built_before = names_none.strip_suffix('\n').unwrap();
+    let (built_before, _) = built_before.rsplit_once('\n').unwrap();
+    assert_eq!(new_tab(built_before), None);
 }
 
 #[test]

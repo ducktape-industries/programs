@@ -60,6 +60,13 @@ fn names_it_to_a_person(item: &str) -> bool {
     !(is_a_number | design::is_made_up(item))
 }
 
+impl Known {
+    /// How many of Workspace's entries are this program's.
+    pub(crate) fn entries_of(&self, program: &str) -> usize {
+        self.titles.keys().filter(|(of, _)| of == program).count()
+    }
+}
+
 impl Sidebar {
     /// The title its program says a thing has, with nothing in it where nobody named it. None where the
     /// program says nothing of it, of one that left every list unnamed, or where

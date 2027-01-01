@@ -107,7 +107,7 @@ impl Sidebar {
         self.go_to(link, cx);
     }
 
-    fn go_to(&mut self, link: Option<String>, cx: &mut Context<Self>) {
+    pub(crate) fn go_to(&mut self, link: Option<String>, cx: &mut Context<Self>) {
         self.close_preview(cx);
         if let Some(link) = link {
             cx.host().open_link(&link);

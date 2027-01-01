@@ -55,6 +55,10 @@
     "All",
     "전체"
   ],
+  "all_apps": [
+    "All apps",
+    "모든 앱"
+  ],
   "app": [
     "App",
     "앱"
@@ -227,6 +231,10 @@
     "Item",
     "항목"
   ],
+  "just_now": [
+    "now",
+    "방금"
+  ],
   "keep_it_in_personal_workspace": [
     "Keep it in Personal Workspace",
     "개인 작업 공간에 두기"
@@ -319,6 +327,10 @@
     "New Personal Workspace",
     "새 개인 작업 공간"
   ],
+  "new_tab": [
+    "New tab",
+    "새 탭"
+  ],
   "no_agent_by_that_name": [
     "No agent by that name",
     "이름이 일치하는 에이전트가 없습니다"
@@ -363,6 +375,10 @@
     "Open",
     "열기"
   ],
+  "open_app_room_page_task": [
+    "Open an app, a room, a page, a task",
+    "앱, 방, 페이지, 작업 열기"
+  ],
   "open_ducktape_on_one_of": [
     "Open Ducktape on one of them once, and it comes here in place of this one.",
     "다른 기기에서 Ducktape를 한 번 열면 이 데스크가 그 기기의 데스크로 바뀝니다."
@@ -370,6 +386,10 @@
   "open_ducktape_on_one_of_them": [
     "Open Ducktape on one of them once, and this one catches up.",
     "다른 기기에서 Ducktape를 한 번 열면 이 데스크도 동기화됩니다."
+  ],
+  "opened_lately": [
+    "Recently opened",
+    "최근에 연 것"
   ],
   "personal_workspace_name": [
     "Personal Workspace name",

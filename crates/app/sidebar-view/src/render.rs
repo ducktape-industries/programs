@@ -44,6 +44,9 @@ impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = window.ladder();
+        if let Some(tab) = &self.new_tab {
+            return self.new_tab_page(tab, &theme, &ladder, cx);
+        }
         if ladder.touch {
             return self.phone(&theme, &ladder, cx);
         }

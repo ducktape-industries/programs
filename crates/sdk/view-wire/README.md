@@ -699,7 +699,7 @@ stands in it. Only the app knows which windows and panes there are.
 
 | Name | What it does |
 |---|---|
-| `slot.windows` | Every window and what each of its panes shows. |
+| `slot.windows` | Every window and what each of its panes shows, and which of them this view is the sidebar of: none, 0, in an empty tab ("What a view declares"). |
 | `slot.showing_from` | Each item a pane comes to show, what it showed before, and which visit opened it. |
 | `slot.close` | Every pane that shows an item, closed. |
 | `slot.trails` | What items sit within, for the app to draw after the title of one a pane shows. The rows replace the ones handed before. |
@@ -839,6 +839,8 @@ a thing out has an app without it and nothing broken: the app offers only what i
   person's notices", above.
 - **Its view names what stays over every screen** (level 128), in its manifest (`over_all`): "Where the
   view stands", above.
+- **Its view says what stands in an empty tab** (level 142), in its manifest (`spots`), as a route of its own
+  page: "What a view declares", below.
 - **It says what the computer's menu bar lists** (level 119). It hears `notify.held` as that list does
   and answers with `notify.menu`: rows under headings, in the order they stand, each naming the notice a
   press opens. The app draws them, tells how long ago one came as the menu opens, and ends them with a
@@ -1585,6 +1587,18 @@ they change. What it leaves out, as every host before 112 leaves out all of them
 the view declares.
 
 ## What a view declares
+
+At wire level 142 the view of the program in the network's `sidebar` role may fill more of the app's screens
+than the sidebar: its manifest's `spots` line lists the places it does, each as the place's word, a space and
+the route of a page of its own, followed by a comma (`new_tab new-tab,`; `manifest::spot`). Never another
+program's, since such a page is drawn of `slot.*`, which the role's view alone is answered. A host reads past
+a place it does not know. The one place there is, `new_tab`, is an empty tab: in each one of a computer the
+app seats the view once more and tells that seat the route as it comes (`host.route`). The tab stays empty for
+everyone else: its seat is told `here` 0 by `slot.windows`, so it is no window's sidebar, writes nothing a
+sidebar writes and is in no list, and the title and the place it reports go on no tab. A link it opens `Here`
+opens in that tab, in its place. What the link names may show in another tab already; that one comes forward,
+and the empty tab closes. Where the line names no page for it, and before level 142, the app draws one of its
+own there, the network's programs by name.
 
 At wire level 128 the view of the program in the network's `sidebar` role names the view that stays over
 every screen of that network: its manifest's `over_all` line is a listed view's `@owner/name`

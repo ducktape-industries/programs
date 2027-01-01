@@ -49,6 +49,7 @@ mod made;
 mod names;
 mod network;
 mod new_code;
+mod new_tab;
 mod over;
 mod phone;
 mod previews;

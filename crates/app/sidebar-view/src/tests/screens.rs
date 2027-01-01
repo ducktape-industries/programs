@@ -135,7 +135,21 @@ fn said() -> Vec<(&'static str, Glance)> {
     ]
 }
 
-fn knows_who_works(cx: &TestAppContext) {
+pub(super) fn every_app() -> SlotRail {
+    SlotRail {
+        rows: (APPS.iter())
+            .map(|(program, label, _, _, group)| SlotRow {
+                program: (*program).into(),
+                label: (*label).into(),
+                group: (!group.is_empty()).then(|| (*group).into()),
+                badge: i64::from(matches!(*program, "chat" | "approvals")),
+                ..SlotRow::default()
+            })
+            .collect(),
+    }
+}
+
+pub(super) fn knows_who_works(cx: &TestAppContext) {
     let people = ["tech", "reviewer", "grace"].into_iter().zip(1..);
     let people: Vec<identity_role::Known> = people
         .map(|(name, number)| {
@@ -156,7 +170,7 @@ fn knows_who_works(cx: &TestAppContext) {
 
 /// The apps' own programs, each by code of its own: Chat, which keeps a list, and those that say
 /// something at a glance and keep none.
-fn answers_the_roster(cx: &TestAppContext) -> Network {
+pub(super) fn answers_the_roster(cx: &TestAppContext) -> Network {
     let running: Vec<programs_role::Entry> = (APPS.iter().zip(1u8..))
         .map(|((program, ..), code)| programs_role::Entry {
             program: (*program).into(),
@@ -236,17 +250,7 @@ fn team() -> TestAppContext {
         chain_id: "testnet#0a1b2c3d".into(),
         ..Session::default()
     });
-    rail.send(SlotRail {
-        rows: (APPS.iter())
-            .map(|(program, label, _, _, group)| SlotRow {
-                program: (*program).into(),
-                label: (*label).into(),
-                group: (!group.is_empty()).then(|| (*group).into()),
-                badge: i64::from(matches!(*program, "chat" | "approvals")),
-                ..SlotRow::default()
-            })
-            .collect(),
-    });
+    rail.send(every_app());
     for (program, item, title) in [
         ("chat", "QA", "#QA"),
         ("chat", "engineering", "#engineering"),

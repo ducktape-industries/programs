@@ -2,7 +2,7 @@
 //! What the host, the network or the person does changes only what the sidebar holds; `settle` then
 //! asks for what follows from that and tells the host what moved, before the draw, which only reads.
 
-#[macro_use(say)]
+#[macro_use(as_is, say)]
 extern crate view as _;
 
 mod acts;
@@ -16,17 +16,20 @@ mod coming;
 mod deleting;
 mod desk;
 mod errands;
+mod find;
 mod finding;
 mod glances;
 mod groups;
 mod help;
 mod involved;
+mod lately;
 mod lists;
 mod local_titles;
 mod made;
 mod menu;
 mod menu_bar;
 mod model;
+mod new_tab;
 mod notes;
 mod notices;
 mod notifier;
@@ -123,6 +126,11 @@ pub struct Sidebar {
     written: Stamped<BTreeMap<titles::Id, String>>,
     #[serde(skip)]
     finder: Finder,
+    #[serde(skip)]
+    find: Option<find::Find>,
+    /// What only an empty tab keeps: this view stands in one, and is none of the slot's.
+    #[serde(default)]
+    new_tab: Option<new_tab::NewTab>,
     #[serde(default)]
     reader: Reader,
     /// Whether no key opens here, so the workspace everyone shares is read and nobody arranges it.
@@ -178,6 +186,8 @@ pub struct Sidebar {
     phone: phone::Phone,
     #[serde(default)]
     recent: Recent,
+    #[serde(skip)]
+    front: lately::Front,
     #[serde(skip)]
     apps: Apps,
     #[serde(skip)]
@@ -382,11 +392,18 @@ impl View for Sidebar {
     const PLACES: &'static [view::Place] = phone::PLACES;
     const NOTICES: &'static str = "@ducktape-industries/notices";
     const OVER_ALL: &'static str = "@ducktape-industries/quickchat";
+    const SPOTS: &'static [(view::Spot, &'static str)] = &[(view::Spot::NewTab, new_tab::ROUTE)];
     const HELP: &'static [view::HelpSection] = help::SECTIONS;
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         view::acts::Acts::start(cx, |view| &mut view.acts, Self::ran);
+        // first, as it says whether this is the sidebar or an empty tab, which asks for less
+        cx.follow::<HostRoute>((), |view, route, cx| match route {
+            Ok(route) => view.turn_to(&route, cx),
+            Err(refusal) => cx.log_refused("the route", &refusal),
+        })
+        .detach();
         cx.follow::<HostSession>((), |view, session, cx| {
             if let Ok(session) = session {
                 view.seated(session, cx);
@@ -401,11 +418,6 @@ impl View for Sidebar {
             Err(refusal) => cx.log_refused("this device's key", &refusal),
         })
         .detach();
-        cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => view.turn_to(&route, cx),
-            Err(refusal) => cx.log_refused("the route", &refusal),
-        })
-        .detach();
         cx.follow::<HostVisible>((), |view, on_screen, cx| match on_screen {
             Ok(on_screen) => view.told_on_screen(on_screen, cx),
             Err(refusal) => cx.log_refused("whether the sidebar is on screen", &refusal),
@@ -413,6 +425,9 @@ impl View for Sidebar {
         .detach();
         cx.observe_drawn(|view, is_drawn, cx| {
             view.attended.is_undrawn = !is_drawn;
+            if view.new_tab.is_some() {
+                return;
+            }
             view.settle_waits(cx);
             view.once_moved(Step::Made, Self::settle_made, cx);
         })
@@ -429,7 +444,11 @@ impl View for Sidebar {
         self.follow_who_keeps_what_ends(cx);
         self.follow_who_tells_the_newest(cx);
         self.read_store(cx);
-        cx.observe_self(|view, _, cx| view.settle(cx)).detach();
+        cx.observe_self(|view, window, cx| match view.new_tab.is_some() {
+            true => view.settle_new_tab(window, cx),
+            false => view.settle(cx),
+        })
+        .detach();
         if self.reader.signer.is_some() {
             self.go_on(cx);
         }
@@ -440,6 +459,9 @@ impl Sidebar {
     /// New code draws what the code before it drew, before the host or the store has told it anything:
     /// it holds what those told last, and asks again what follows from that.
     fn go_on(&mut self, cx: &mut Context<Self>) {
+        if self.new_tab.is_some() {
+            return self.read_icons(cx);
+        }
         self.take_shared_rows();
         self.desk.rows.mark_unread();
         self.read_icons(cx);
@@ -455,6 +477,7 @@ impl Sidebar {
     fn settle(&mut self, cx: &mut Context<Self>) {
         self.tell_place(cx);
         self.take_openings(cx);
+        self.settle_lately(cx);
         self.once_moved(Step::Judging, Self::settle_rows_by_what_was_said, cx);
         self.settle_naming(cx);
         self.settle_ask();
@@ -522,7 +545,9 @@ impl Sidebar {
         if another {
             self.read_store(cx);
         }
-        self.follow_now(cx);
+        if self.new_tab.is_none() {
+            self.follow_now(cx);
+        }
         self.acts.moved();
         self.settled = Settled::default();
         cx.notify();
@@ -535,6 +560,7 @@ impl Sidebar {
         *self = Sidebar {
             mode: phone.mode().unwrap_or_default(),
             phone,
+            new_tab: before.new_tab.map(new_tab::NewTab::begun_again),
             attended: before.attended,
             slot: before.slot,
             shared: before.shared,
@@ -581,10 +607,13 @@ impl Sidebar {
             let _ = this.update(cx, |view, cx| {
                 match shape {
                     Read::Kept(shape) => view.shaped(shape),
-                    Read::Nothing => view.shape().keep(&store),
-                    Read::Refused => {}
+                    Read::Nothing if view.new_tab.is_none() => view.shape().keep(&store),
+                    Read::Nothing | Read::Refused => {}
                 }
                 view.shape_is_read = true;
+                if view.new_tab.is_some() {
+                    return cx.notify();
+                }
                 view.open_shared(cx);
                 view.offer_kept_rows(rows, cx);
                 view.desk.rows.noticed = noticed;
@@ -603,6 +632,9 @@ impl Sidebar {
     }
 
     fn reread(&mut self, key: String, cx: &mut Context<Self>) {
+        if self.new_tab.is_some() {
+            return self.lately_written(&key, cx);
+        }
         let shown = self.reader.account.map(notifier::shown_key);
         if shown.as_ref() == Some(&key) {
             return self.tell_received(cx);
@@ -665,7 +697,7 @@ impl Sidebar {
     }
 
     fn settle_finding(&mut self, cx: &mut Context<Self>) {
-        let looked_for = self.phone.find.as_ref().map(phone::Find::sought);
+        let looked_for = self.find.as_ref().map(find::Find::sought);
         if self.slot.asks_finders | looked_for.is_some() {
             self.finder.learn(cx);
         }
@@ -675,7 +707,7 @@ impl Sidebar {
             text: looked_for.unwrap_or_default(),
         };
         finding::look_for(self, sought, cx);
-        self.settle_phone_find();
+        self.settle_find();
     }
 
     fn findable(&self) -> SlotFindable {
@@ -705,7 +737,9 @@ impl Sidebar {
             let title = self.entry_title(&program, &item).name()?;
             of_a_row(title, &program, &item)
         });
-        (desk.chain(list).chain(entries))
+        let lately = (self.lately().into_iter())
+            .filter_map(|left| of_a_row(left.title, &left.program, &left.item));
+        (desk.chain(list).chain(entries).chain(lately))
             .filter_map(|(title, program, item)| {
                 let link = self.listed_link(&program, &item)?;
                 Some(Listed {

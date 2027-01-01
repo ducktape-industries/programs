@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use store::things::Thing;
 use view::design::Lands;
-use view::methods::{SlotShowing, SlotUnread, SlotUnreadItem, SlotWindows};
+use view::methods::{SlotPane, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindows};
 use view::stamped::Stamped;
 
 use notifier_trait::Filed;
@@ -236,12 +236,7 @@ impl Rows {
     }
 
     pub(crate) fn front(&self, windows: &SlotWindows) -> Option<String> {
-        let front = windows.front?;
-        let window = windows
-            .windows
-            .iter()
-            .find(|window| window.window == front)?;
-        let pane = window.panes.get(window.front_pane as usize)?;
+        let pane = in_front(windows)?;
         Some(self.key(&pane.program, &pane.item))
     }
 
@@ -805,6 +800,13 @@ impl Rows {
         }
         lines
     }
+}
+
+/// The pane in front in the window in front: none while that is an empty tab.
+pub(crate) fn in_front(windows: &SlotWindows) -> Option<&SlotPane> {
+    let front = windows.front?;
+    let window = (windows.windows.iter()).find(|window| window.window == front)?;
+    window.panes.get(window.front_pane as usize)
 }
 
 pub(crate) fn filer(windows: &SlotWindows) -> Option<u32> {

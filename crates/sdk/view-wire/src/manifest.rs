@@ -19,7 +19,7 @@ pub use program::view::{ANSWERS_MANIFEST_SECTION, MANIFEST_SECTION, NOTIFIER_MAN
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved shows there like any other shape. `targets`, `hosts`, `stills` and `acts`
 /// are places nothing is written in or read from any more: views built earlier wrote there.
-pub const LINES: [&str; 30] = [
+pub const LINES: [&str; 31] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -50,6 +50,7 @@ pub const LINES: [&str; 30] = [
     "menus",
     "help",
     "over_all",
+    "spots",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -295,6 +296,36 @@ pub fn notices(text: &str) -> Option<String> {
 pub fn over_all(text: &str) -> Option<String> {
     let line = text.split('\n').nth(29).unwrap_or_default();
     is_start(line).then(|| line.to_owned())
+}
+
+/// A place of the app's screens, beside the sidebar itself, that the view in a network's `sidebar` role
+/// fills with a page of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot {
+    /// An empty tab.
+    NewTab,
+}
+
+impl Spot {
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::NewTab => "new_tab",
+        }
+    }
+}
+
+/// The route of its own page that the view in a network's `sidebar` role shows at `at`. None leaves the
+/// place to the app. It names no program: the page is drawn of `slot.*`, which is the sidebar's alone.
+/// A place this build does not know is read past.
+pub fn spot(text: &str, at: Spot) -> Option<String> {
+    let listed = (text.split('\n').nth(30)).and_then(comma_terminated_items)?;
+    let mut named = listed.into_iter().filter_map(|spot| spot.split_once(' '));
+    let (_, route) = named.find(|(word, _)| *word == at.word())?;
+    is_place_word(route).then(|| route.to_owned())
+}
+
+pub const fn is_route(route: &str) -> bool {
+    is_place_word(route)
 }
 
 /// What a line that is a JSON list holds, an entry this build cannot read left out.
