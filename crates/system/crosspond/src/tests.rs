@@ -54,6 +54,7 @@ mod newer;
 mod reaching;
 mod send;
 mod standing;
+mod switch;
 mod tags;
 mod walk;
 mod who;

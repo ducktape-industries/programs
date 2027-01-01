@@ -43,7 +43,6 @@ const FOUNDER: [u8; 32] = [1; 32];
 const NODE: [u8; 32] = [2; 32];
 const HALO: [u8; 32] = [3; 32];
 const FOUNDER_ACCOUNT: u64 = 10;
-const RELEASES: u64 = 40;
 
 fn interface(program: &str) -> Interface {
     let name = program.rsplit('/').next().unwrap_or(program);
@@ -211,6 +210,8 @@ struct Fake {
     has_an_older_agents_page: bool,
     /// From before a network was found by its link.
     has_an_older_halo: bool,
+    /// The program from before it answered for a switch of its own, release or crosspond.
+    without_switches: Option<&'static str>,
 }
 
 /// How a program is put on a computer by the halo the network runs.
@@ -414,10 +415,6 @@ impl Fake {
                 }
                 identity::Query::OfKey { .. } => {
                     identity::Reply::Number(chain.voter_keyed.then_some(11))
-                }
-                identity::Query::OfProgram { program } => {
-                    assert_eq!(program, release::PROGRAM);
-                    identity::Reply::Number(Some(RELEASES))
                 }
                 identity::Query::Generation { .. } => identity::Reply::Generation(0),
                 identity::Query::Managed { by, .. } => {
@@ -685,7 +682,12 @@ impl Fake {
             "crosspond" => abi::encode(&match decoded::<crosspond::Query>(query) {
                 crosspond::Query::Halos => crosspond::Reply::Halos(chain.halos.clone()),
                 crosspond::Query::Home => crosspond::Reply::Home(first_day::HOME),
+                crosspond::Query::LinkActions { .. } => crosspond::Reply::LinkActions(Vec::new()),
                 other => panic!("unexpected crosspond query {other:?}"),
+            }),
+            release::PROGRAM => abi::encode(&match decoded::<release::Query>(query) {
+                release::Query::LinkActions { .. } => release::Reply::LinkActions(Vec::new()),
+                other => panic!("unexpected release query {other:?}"),
             }),
             "ownership" => abi::encode(&match decoded(query) {
                 ownership::Query::Owners => ownership::Reply::Owners(chain.owners),
@@ -1198,6 +1200,18 @@ impl Port for Fake {
                 if self.has_an_older_halo
                     && program == halo::PROGRAM
                     && matches!(decoded(&query), halo::Query::OpensByLink) =>
+            {
+                let refusal = Refusal::new(abi::reason::INVALID_INPUT, "no such query");
+                Answer::Queried(Err(refusal))
+            }
+            Request::Query { program, query }
+                if self.without_switches == Some(program.as_str())
+                    && match program.as_str() {
+                        release::PROGRAM => {
+                            matches!(decoded(&query), release::Query::LinkActions { .. })
+                        }
+                        _ => matches!(decoded(&query), crosspond::Query::LinkActions { .. }),
+                    } =>
             {
                 let refusal = Refusal::new(abi::reason::INVALID_INPUT, "no such query");
                 Answer::Queried(Err(refusal))

@@ -6,7 +6,9 @@ use moves::Move;
 use store::{MoveReached, REACHED};
 
 use crate::along::ask_each_channel_again;
-use crate::rules::{gather_kept, index_published, judge_what_waits, tell_no_more};
+use crate::rules::{
+    gather_kept, hear_for_what_is_wanted, index_published, judge_what_waits, tell_no_more,
+};
 use crate::state::{
     BREAKS, BUNDLED_TO, BUNDLES, CARRIES, CAUGHT_UP_TO, COMING, IDLE_FOLLOWERS, ISSUED, MEETS,
     NEWEST, NEXT_IN, Place, SAYS, SENT_TO, SUBSCRIBERS, TOLD_TO, TURNED_DOWN, Told, WAITED,
@@ -159,5 +161,6 @@ fn begin_those_who_wait(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<
 }
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
+    hear_for_what_is_wanted(ctx)?;
     moves::carry_on(ctx, MOVES, &Op::CarryOn)
 }

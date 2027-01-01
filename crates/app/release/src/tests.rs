@@ -109,6 +109,7 @@ thread_local! {
     /// Rules the validators decided on that begin later.
     static RULES_DECIDED: Cell<Option<u64>> = const { Cell::new(None) };
     static RULES_ASKED: RefCell<Option<VoteStands>> = const { RefCell::new(None) };
+    static VOTERS: RefCell<Vec<validators_role::Voter>> = const { RefCell::new(Vec::new()) };
     static SERVES: Cell<BlobId> = const { Cell::new(SERVED) };
     static HALO_CODE: Cell<Option<BlobId>> = const { Cell::new(None) };
     static DECIDED: Cell<u64> = const { Cell::new(DECISIONS) };
@@ -344,6 +345,7 @@ fn asks_validators(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
 fn validators_answer(query: validators_role::Query) -> Result<validators_role::Reply, Error> {
     use validators_role::{PageResponse, Query, Reply, WhichVotes};
     let mut network = Network::of(VALIDATORS.map(Vec::from));
+    network.voters = VOTERS.with_borrow(Clone::clone);
     let runs = RUNNING.with_borrow(Clone::clone);
     for (computer, runs) in network.computers.iter_mut().zip(runs) {
         computer.runs = runs;

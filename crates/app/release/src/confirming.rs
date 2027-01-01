@@ -88,7 +88,7 @@ fn beside_stable(channel: &str) -> Option<Fact> {
     (channel != STABLE).then(|| Fact::new(say!(channel), channel))
 }
 
-fn called_over(ctx: &QueryCtx, link: LinkId) -> Result<String, Error> {
+pub(crate) fn called_over(ctx: &QueryCtx, link: LinkId) -> Result<String, Error> {
     if let Some(called) = crosspond_trait::called(ctx, link)? {
         return Ok(called);
     }

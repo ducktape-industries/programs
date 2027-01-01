@@ -75,6 +75,7 @@ impl Pages {
             return cx.notify();
         }
         self.me = session.account;
+        self.settle_in_place(cx);
         let begun_as_another = self.opening.take_if(|_| somebody_else);
         self.open_page.present = Default::default();
         let kept = self.me.map(|me| format!("reader/{me}/fences-settled"));
@@ -191,6 +192,7 @@ impl Pages {
             cx,
             |pages: &mut Pages| &mut pages.labels,
         );
+        self.settle_in_place(cx);
     }
 
     pub(crate) fn title_of(&self, page: PageId) -> Option<String> {
@@ -562,6 +564,7 @@ mod tests {
     mod enter;
     mod folds;
     mod history;
+    mod in_place;
     mod korean;
     mod left;
     mod long;

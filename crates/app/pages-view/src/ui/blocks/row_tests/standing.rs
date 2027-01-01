@@ -17,6 +17,8 @@ const CELL: u64 = 13;
 const EMBED: u64 = 14;
 const HEADING: u64 = 15;
 const LAST: u64 = 16;
+const CANVAS: &str =
+    "duck://catnet-b5b6ea90/@ducktape-industries/files/shared/design/x.grida/frame-1";
 
 fn every_kind() -> Tree {
     let block = |id, parent, kind, text: &str| pages::PageBlock {
@@ -31,8 +33,7 @@ fn every_kind() -> Tree {
         by: 17,
     };
     let embed = pages::Kind::Embed {
-        link: "duck://catnet-b5b6ea90/@ducktape-industries/files/shared/design/x.grida/frame-1"
-            .into(),
+        link: CANVAS.into(),
         show: pages::Show::Picture,
     };
     let table = pages::Kind::Table {
@@ -142,6 +143,7 @@ const MOVES: &[fn(&mut Pages)] = &[
     |view| {
         view.embeds.insert((1, EMBED), true);
     },
+    |view| view.in_place.stands(CANVAS),
     |view| hears(view, 1, writes_in(LAST)),
     |view| hears(view, 2, writes_in(INSIDE)),
     |view| hears(view, 3, writes_in(NAME)),

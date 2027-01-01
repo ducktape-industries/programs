@@ -10,6 +10,8 @@ use abi::kernel::{Ask, programs::Entry};
 use abi::protocol::{Beginning, Founding};
 use abi::version::Version;
 use borsh::BorshSerialize;
+use crosspond::offered::{CHANNEL, MESSAGES, Offered, TURN_OFF, TURN_ON, by};
+use program::preview::LinkAction;
 use program::schema::WALKED;
 use program::{Ask as Question, HashKind, Interface, MockChain, MockHost, Origin, Roles, Rows};
 
@@ -855,22 +857,39 @@ validators = ["0505050505050505050505050505050505050505050505050505050505050505"
 ports = []
 "#;
 
-/// One press of a switch on the tutorials: the founder's vote for all of it, each part carried out by itself.
-/// Answers how many parts were done.
-fn press(chain: &MockChain, parts: &[(&str, Vec<u8>)]) -> usize {
-    let parts = parts.iter().map(|(role, op)| valset::Part::Role {
-        role: (*role).into(),
-        op: op.clone(),
-        with: Vec::new(),
-    });
-    let motion = valset::Motion::Together(parts.collect());
+/// The block by which every program heard what was announced in the first.
+const ALL_IS_HEARD: u64 = 10;
+
+/// One press of the only button a switch on the tutorials offers, `label`: what its program has the founder
+/// send, voted by their computer. Answers how many parts were done.
+fn press(chain: &MockChain, offers: Vec<LinkAction>, label: &str) -> usize {
+    let [offer] = offers.as_slice() else {
+        panic!("it offers {offers:?}, not {label} alone");
+    };
+    let [sent] = offer.sends.as_slice() else {
+        panic!("{label} sends {:?}", offer.sends);
+    };
+    assert_eq!(
+        (offer.label.as_str(), sent.program.as_str()),
+        (label, valset::PROGRAM)
+    );
+    let (valset::Op::Vote(motion) | valset::Op::Propose { motion, .. }) =
+        abi::decode(&sent.op).unwrap()
+    else {
+        panic!("{label} asks for no vote");
+    };
+    decided(chain, motion)
+}
+
+fn decided(chain: &MockChain, motion: valset::Motion) -> usize {
     let voted = valset::Op::Vote(motion.clone());
     chain
         .submit(Origin::Signed(NODE.to_vec()), valset::PROGRAM, &voted)
         .unwrap();
     let decided = asked(chain, valset::ask::Decision { motion }).unwrap();
-    let valset::Outcome::Each(outcomes) = decided.outcome else {
-        panic!("{:?} says nothing of each part", decided.outcome);
+    let outcomes = match decided.outcome {
+        valset::Outcome::Each(outcomes) => outcomes,
+        alone => vec![alone],
     };
     let done = outcomes.iter();
     done.filter(|outcome| matches!(outcome, valset::Outcome::Applied))
@@ -895,46 +914,24 @@ fn a_founder_turns_updates_and_chat_on_and_off_and_ends_the_link_before_it_ever_
     let network = [10; 32];
     let program = release::PROGRAM.to_owned();
     let installer = asked(&chain, identity::ask::OfProgram { program }).unwrap();
-    let crosspond = |op: crosspond::Op| (abi::role::CROSSPOND, abi::encode(&op));
-    let decides = |decision| crosspond(crosspond::Op::Decide { network, decision });
-    let takes = |role: &str, welcome| {
-        let role = role.to_owned();
-        decides(crosspond::Decision::Take { role, welcome })
+    let to_the_switch = |what: &str| {
+        let origin = "https://node.example.org".to_owned();
+        let path = Offered { network, origin }.path().unwrap();
+        std::iter::once(what.to_owned()).chain(path).collect()
     };
-    let reach = crosspond(crosspond::Op::Reach {
-        network,
-        origin: "https://node.example.org".into(),
-    });
-    let channel = release::STABLE.to_owned();
-    let follow = release::Op::FollowNetwork {
-        network,
-        channel: channel.clone(),
-        auto: true,
-        ring: Some(founder),
+    let updates = || {
+        let path = to_the_switch(release::FROM);
+        let reader = founder;
+        asked(&chain, release::ask::LinkActions { path, reader })
     };
-    let unfollow = release::Op::UnfollowNetwork {
-        network,
-        channel: channel.clone(),
+    let chat = || {
+        let path = to_the_switch(CHANNEL);
+        let reader = founder;
+        asked(&chain, crosspond::ask::LinkActions { path, reader })
     };
-    let unfollow = (release::ROLE, abi::encode(&unfollow));
-    let lets_it = programs::Op::LetUpdate {
-        account: installer,
-        may: true,
-    };
-    let updates_on = [
-        reach.clone(),
-        takes(release::ROLE, None),
-        (release::ROLE, abi::encode(&follow)),
-        (abi::role::PROGRAMS, abi::encode(&lets_it)),
-    ];
-    let messages = "crosspond/messaging";
-    let chat_on = [reach, takes(messages, Some(chat::pond_welcome(Vec::new())))];
-    let role = messages.to_owned();
-    let chat_off = [decides(crosspond::Decision::StopTaking { role })];
-    let end = [unfollow.clone(), decides(crosspond::Decision::Part)];
     let stands = || {
-        let role = messages.to_owned();
-        let channel = channel.clone();
+        let role = MESSAGES.to_owned();
+        let channel = release::STABLE.to_owned();
         let followed = asked(&chain, release::ask::Followed { network, channel });
         (
             asked(&chain, crosspond::ask::Reaching { network }).is_some(),
@@ -946,23 +943,30 @@ fn a_founder_turns_updates_and_chat_on_and_off_and_ends_the_link_before_it_ever_
     let nothing = (false, false, false, false);
     assert_eq!(stands(), nothing, "a founding leaves all of it off");
     for _ in 0..2 {
-        assert_eq!(press(&chain, &updates_on), 4);
+        assert_eq!(press(&chain, updates(), TURN_ON), 4);
         assert_eq!(stands(), (true, true, true, false));
-        assert_eq!(press(&chain, std::slice::from_ref(&unfollow)), 1);
+        assert_eq!(press(&chain, updates(), TURN_OFF), 1);
         assert_eq!(stands(), (true, false, false, false));
     }
-    press(&chain, &updates_on);
+    press(&chain, updates(), TURN_ON);
     for _ in 0..2 {
-        assert_eq!(press(&chain, &chat_on), 2);
+        assert_eq!(press(&chain, chat(), TURN_ON), 2);
         assert_eq!(stands(), (true, true, true, true));
-        assert_eq!(press(&chain, &chat_off), 1);
+        assert_eq!(press(&chain, chat(), TURN_OFF), 1);
         assert_eq!(stands(), (true, true, true, false));
     }
-    press(&chain, &chat_on);
-    assert_eq!(press(&chain, &end), 2);
+    press(&chain, chat(), TURN_ON);
+    let decision = crosspond::Decision::Part;
+    let part = crosspond::Op::Decide { network, decision };
+    assert_eq!(decided(&chain, by(abi::role::CROSSPOND, &part).motion()), 1);
+    chain.at(ALL_IS_HEARD, ALL_IS_HEARD * 1000);
     assert_eq!(stands(), nothing);
-    assert_eq!(press(&chain, &chat_on), 2);
-    assert_eq!(stands(), (true, false, false, true));
+    assert_eq!(press(&chain, chat(), TURN_ON), 2);
+    assert_eq!(
+        stands(),
+        (true, false, false, true),
+        "chat begins no updates"
+    );
 }
 
 #[test]

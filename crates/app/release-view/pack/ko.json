@@ -7,6 +7,10 @@
     "By hand",
     "직접"
   ],
+  "each_waits_in_software": [
+    "Each new version waits in Software until you approve it.",
+    "새 버전은 ‘소프트웨어’에서 승인해야 설치됩니다."
+  ],
   "follow": [
     "Follow",
     "업데이트 받기"
@@ -83,6 +87,10 @@
     "Sent: {does}",
     "보냄: {does}"
   ],
+  "they_install_by_themselves": [
+    "New versions, security fixes among them, install here by themselves.",
+    "보안 수정을 포함한 새 버전이 자동으로 설치됩니다."
+  ],
   "this_network_can_take_no": [
     "This network can take no updates from another yet.",
     "이 네트워크는 아직 다른 네트워크의 업데이트를 받을 수 없습니다."
@@ -94,6 +102,10 @@
   "try_again": [
     "Try again",
     "다시 시도"
+  ],
+  "turned_on_they_install": [
+    "Turn this on only if you trust {network} to change your apps. Updates can install for everyone without asking you first.",
+    "앱을 바꾸는 일을 {network} 워크스페이스에 맡겨도 될 때만 켜세요. 켜면 업데이트가 묻지 않고 모두에게 설치될 수 있습니다."
   ],
   "turning_automatic_on_starts_vote": [
     "Turning Automatic on has to be approved, since what waits now and what comes later is then installed with nobody here looking.",
@@ -110,6 +122,10 @@
   "updates_from": [
     "Updates from",
     "업데이트 출처"
+  ],
+  "updates_from_network": [
+    "Updates from {network}",
+    "{network} 워크스페이스의 업데이트"
   ],
   "updates_may_install_by_themselves": [
     "New versions may install here by themselves",

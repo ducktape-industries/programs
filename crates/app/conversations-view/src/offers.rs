@@ -5,14 +5,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use futures::future::join_all;
+use link_offers::{Unread, offers_something};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use view::Task;
 use view::methods::NamedChanges;
 use view::prelude::*;
 
 use crate::Conversation;
-use crate::program_schema::Failed;
 use crate::quoting::QUOTED_SOURCE;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -91,19 +90,19 @@ impl Conversation {
         }));
     }
 
-    fn offers_landed(&mut self, read: Vec<(String, Result<bool, Failed>)>, cx: &mut Context<Self>) {
+    fn offers_landed(&mut self, read: Vec<(String, Result<bool, Unread>)>, cx: &mut Context<Self>) {
         self.offers.reading = None;
         let is_in_a_card = self.is_in_a_card();
         let one_still_wants_its_answer = self.offers.reader.is_some_and(|reader| {
             let mut known = self.offers.known.keys();
             known.any(|link| self.offer_stands(link).open && self.waits_on(link, reader))
         });
-        let offer = |offered: Result<bool, Failed>| match offered {
+        let offer = |offered: Result<bool, Unread>| match offered {
             Ok(true) => Offer::Answer {
                 came_open: !is_in_a_card && !one_still_wants_its_answer,
             },
             Ok(false) => Offer::Nothing,
-            Err(Failed) => Offer::Unread,
+            Err(Unread) => Offer::Unread,
         };
         let read = read.into_iter().map(|(link, it)| (link, offer(it)));
         self.offers.known.extend(read);
@@ -172,17 +171,4 @@ fn is_quoted(key: &str) -> bool {
 
 fn program_of(link: &str) -> Option<String> {
     ducklink::Link::parse(link).ok().map(|link| link.program)
-}
-
-const ACTIONS: &str = "link_actions";
-
-async fn offers_something(host: &view::Host, link: &str, reader: u64) -> Result<bool, Failed> {
-    let Ok(link) = ducklink::Link::parse(link) else {
-        return Ok(false);
-    };
-    let asked = json!({"path": link.tail, "reader": reader});
-    let reply = crate::program_schema::ask(host, &link.program, ACTIONS, asked).await?;
-    let offered = reply.as_ref().and_then(|it| it.get(ACTIONS));
-    let offered = offered.and_then(serde_json::Value::as_array);
-    Ok(offered.is_some_and(|actions| !actions.is_empty()))
 }

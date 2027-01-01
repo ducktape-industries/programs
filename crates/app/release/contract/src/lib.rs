@@ -5,6 +5,7 @@ mod guards;
 
 use std::collections::BTreeSet;
 
+use ::program::preview::LinkAction;
 pub use ::program::{AccountNumber, ProgramId};
 pub use abi::{BlobId, NetworkId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -22,6 +23,10 @@ pub const STABLE: &str = "stable";
 
 pub const OBJECT: &str = "arrival";
 pub const UPDATES: &str = "updates";
+
+/// The first segment of the link to the switch for another network's updates, before the path of
+/// crosspond-contract's `Offered`.
+pub const FROM: &str = "from";
 
 /// A release this network published: by whom (null for the vote), what it replaced, and whether it was replaced.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -498,8 +503,17 @@ pub enum Query {
     #[tool_query(description = "The channels this network follows as soon as it is linked with their network, a page at a time, by network id. Why there is no link yet is crosspond's reaching.", example = crate::examples::wanted)]
     Wanted { page: PageRequest } = 16,
     #[ask(Reply::Followed(Option<Followed>))]
-    #[tool_query(description = "How this network follows channel of one network, named by its id: whether updates go in by themselves (auto), who is told (ring), and how it stands (state) as in follows, null while it waits for a link. Null where it does not follow that channel. Ask it after follow_network or unfollow_network, which name a network the same way.", example = crate::examples::followed)]
+    #[tool_query(description = "How this network follows channel of one network, named by its id: whether updates go in by themselves (auto), who is told (ring), and how it stands (state) as in follows, null while it waits for a link. Null where it does not follow that channel, or follows it while that network may send no releases here (crosspond's role_from), so nothing comes. Ask it after follow_network or unfollow_network, which name a network the same way.", example = crate::examples::followed)]
     Followed { network: NetworkId, channel: String } = 17,
+    #[ask(Reply::LinkPreviews(store::labels::Labels))]
+    #[tool_query(description = "What a link into release is called. It has one kind: [from, <id>, https, <its public node>], with that network's id in 64 hex digits, is the switch for its updates, for a network this one was offered as it was founded or a link is open to. Null for every other path.", example = crate::examples::link_previews)]
+    LinkPreviews(store::labels::LinkPreviews) = 18,
+    #[ask(Reply::LinkActions(Vec<LinkAction>))]
+    #[tool_query(description = "What reader may send from the switch for another network's updates, by its link as in link_previews: Turn on, which links the two networks where no link is open, follows that network's stable channel and lets its new versions install by themselves; Turn off, which takes nothing more from it and leaves the link; and Try again where the last try opened no link, which any account may. The first two are the reader's own vote where theirs is all it takes, else a request to everybody who votes. Empty for every path that link_previews calls nothing.", example = crate::examples::link_actions)]
+    LinkActions {
+        path: Vec<String>,
+        reader: AccountNumber,
+    } = 19,
 }
 
 /// How a file stands against a checksum copied from the network that issued it.
@@ -547,6 +561,8 @@ pub enum Reply {
     Compared(Compared),
     Wanted(PageResponse<Wanted>),
     Followed(Option<Followed>),
+    LinkPreviews(store::labels::Labels),
+    LinkActions(Vec<LinkAction>),
 }
 
 pub struct Contract;

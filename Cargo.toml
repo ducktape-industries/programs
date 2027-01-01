@@ -42,7 +42,9 @@
 #                   out, measured and written, for the view people edit it in and the
 #                   program agents draw on it by), conversation (what the
 #                   screen of a conversation and the views that embed it say to
-#                   each other), both-edits (one text out
+#                   each other), link-offers (whether a link's program offers the reader something to
+#                   do there, for the views that then show it in place), switch-card (the card of a
+#                   switch for what two networks do together), both-edits (one text out
 #                   of two people's edits, for the program that keeps it),
 #                   mail (a mail sealed, and one that came read, for
 #                   email's readers' devices and its carrier),

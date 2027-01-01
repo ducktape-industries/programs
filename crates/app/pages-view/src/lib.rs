@@ -24,6 +24,7 @@ mod fresh;
 mod frozen;
 mod hand;
 mod history;
+mod in_place;
 mod inline;
 mod keys;
 mod linking;
@@ -268,6 +269,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) embeds: BTreeMap<(pages_contract::PageId, u64), bool>,
     #[serde(skip)]
+    pub(crate) in_place: in_place::InPlace,
+    #[serde(skip)]
     pub(crate) toggles: BTreeMap<pages_contract::PageId, doc::Unfolded>,
     #[serde(skip)]
     pub(crate) fences: fence_view::Fences,
@@ -343,6 +346,7 @@ impl Default for Pages {
             aloud: Default::default(),
             labels: view::labels::Labels::default(),
             embeds: BTreeMap::new(),
+            in_place: Default::default(),
             toggles: BTreeMap::new(),
             fences: Default::default(),
             host_draws_found: false,

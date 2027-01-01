@@ -15,7 +15,9 @@ use crate::state::{
     NOTES, ORIGINS, PENDING, PUBLISHED, SAID_OF, SAYS, SENT_TO, SOURCES, SUBSCRIBERS, Sent,
     TOLD_GO, TOLD_TO, TURNED_DOWN, WANTED, WANTED_AUTO,
 };
-use crate::{Compared, Op, PROGRAM, Query, Reply, Ring, Wanted, bundles, coming, telling, wanted};
+use crate::{
+    Compared, Op, PROGRAM, Query, Reply, Ring, Wanted, bundles, coming, offered, telling, wanted,
+};
 
 pub struct Release;
 
@@ -334,6 +336,13 @@ impl Program for Release {
             Query::Followable { page } => Ok(Reply::Followable(rules::followable(ctx, &page)?)),
             Query::Coming { page } => Ok(Reply::Coming(coming::coming(ctx, &page)?)),
             Query::Latest { page, asker } => Ok(Reply::Latest(rules::latest(ctx, &page, asker)?)),
+            Query::LinkPreviews(ask) => {
+                let labels = store::labels::answer(ctx, ask, |path| offered::label(ctx, path))?;
+                Ok(Reply::LinkPreviews(labels))
+            }
+            Query::LinkActions { path, reader } => {
+                Ok(Reply::LinkActions(offered::actions(ctx, &path, reader)?))
+            }
         }
     }
 }

@@ -1,0 +1,82 @@
+{
+  "connecting_to_network": [
+    "Connecting to {network}…",
+    "{network} 워크스페이스에 연결하는 중입니다…"
+  ],
+  "could_not_connect_to_network": [
+    "Could not connect to {network}: {why}",
+    "{network} 워크스페이스에 연결하지 못했습니다: {why}"
+  ],
+  "it_changes_once_approved": [
+    "It changes once it is approved.",
+    "승인을 받으면 바뀝니다."
+  ],
+  "it_has_stopped": [
+    "Stopped, because the connection to {network} has ended.",
+    "{network} 워크스페이스와의 연결이 끊겨 멈췄습니다."
+  ],
+  "it_is_off": [
+    "Off.",
+    "꺼져 있습니다."
+  ],
+  "it_is_on": [
+    "On.",
+    "켜져 있습니다."
+  ],
+  "see_the_request": [
+    "See the request",
+    "요청 보기"
+  ],
+  "this_leads_to_no_network": [
+    "This switch is for a workspace that this one does not know.",
+    "이 워크스페이스가 모르는 워크스페이스의 스위치입니다."
+  ],
+  "try_again": [
+    "Try again",
+    "다시 시도"
+  ],
+  "trying_again": [
+    "Trying again: {title}",
+    "다시 시도하는 중: {title}"
+  ],
+  "turn_off": [
+    "Turn off",
+    "끄기"
+  ],
+  "turn_on": [
+    "Turn on",
+    "켜기"
+  ],
+  "turning_it_off": [
+    "Turning off: {title}",
+    "끄는 중: {title}"
+  ],
+  "turning_it_off_waits": [
+    "Turning it off waits for approval.",
+    "끄려면 승인을 받아야 해서 기다리는 중입니다."
+  ],
+  "turning_it_off_waits_for": [
+    "Turning it off waits for approval by {names}.",
+    "끄려면 {names}의 승인이 필요해 기다리는 중입니다."
+  ],
+  "turning_it_off_waits_for_you": [
+    "Turning it off waits for your approval.",
+    "끄려면 직접 승인해야 합니다."
+  ],
+  "turning_it_on": [
+    "Turning on: {title}",
+    "켜는 중: {title}"
+  ],
+  "turning_it_on_waits": [
+    "Turning it on waits for approval.",
+    "켜려면 승인을 받아야 해서 기다리는 중입니다."
+  ],
+  "turning_it_on_waits_for": [
+    "Turning it on waits for approval by {names}.",
+    "켜려면 {names}의 승인이 필요해 기다리는 중입니다."
+  ],
+  "turning_it_on_waits_for_you": [
+    "Turning it on waits for your approval.",
+    "켜려면 직접 승인해야 합니다."
+  ]
+}

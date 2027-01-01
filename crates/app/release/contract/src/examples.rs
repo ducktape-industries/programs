@@ -356,3 +356,26 @@ pub(crate) fn coming() -> Query {
         page: PageRequest::default(),
     }
 }
+
+fn a_switch() -> Vec<String> {
+    let network = abi::hex(&[7; 32]);
+    let node = ["https", "net.example.org"].map(str::to_owned);
+    [crate::FROM.to_owned(), network]
+        .into_iter()
+        .chain(node)
+        .collect()
+}
+
+pub(crate) fn link_previews() -> Query {
+    Query::LinkPreviews(store::labels::LinkPreviews {
+        paths: vec![a_switch()],
+        page: PageRequest::first(20),
+    })
+}
+
+pub(crate) fn link_actions() -> Query {
+    Query::LinkActions {
+        path: a_switch(),
+        reader: 7,
+    }
+}

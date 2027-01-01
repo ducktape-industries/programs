@@ -3,6 +3,7 @@
 use ducklink::on_chain;
 use validators_role::Motion;
 use view::design::{Kind, Ladder, Nav, space};
+use view::methods::FrameLayout;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 use vote_view::open::{self, Open, Vote};
@@ -184,15 +185,29 @@ pub fn screen<V: Keeps>(
 ) -> AnyElement {
     let setting = view.setting();
     let body = body(theme).children(problems(setting, ladder, theme));
-    if setting.is_framed {
-        return body
-            .max_h_full()
-            .gap(space::BLOCK)
-            .children(sections)
-            .child(setting.results.told(cx))
-            .into_any_element();
-    }
-    let body = on_its_own(body, setting, sections, theme, cx);
+    let framed = match setting.layout {
+        FrameLayout::Fill => return on_a_page(view, title, body, sections, ladder, theme, cx),
+        FrameLayout::Fit => body.max_h_full().overflow_y_scroll(),
+        // The page a flowing frame stands in scrolls it, so no edge is kept here for a bar that never comes.
+        FrameLayout::Flow => body,
+    };
+    framed
+        .gap(space::BLOCK)
+        .children(sections)
+        .child(setting.results.told(cx))
+        .into_any_element()
+}
+
+fn on_a_page<V: Keeps>(
+    view: &V,
+    title: &'static str,
+    body: Stateful<Div>,
+    sections: Vec<Div>,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<V>,
+) -> AnyElement {
+    let body = on_its_own(body, view.setting(), sections, theme, cx);
     let over = view.over_content(ladder, theme, cx);
     if ladder.touch {
         return design::page("setting-page", title, Nav::Child, ladder, theme)
@@ -237,7 +252,6 @@ fn body(theme: &Theme) -> Stateful<Div> {
         .w_full()
         .flex()
         .flex_col()
-        .overflow_y_scroll()
         .text_color(theme.foreground)
 }
 
@@ -253,6 +267,7 @@ fn on_its_own<V: Keeps>(
         .map(|section| design::section(theme).child(section));
     body.flex_1()
         .min_h_0()
+        .overflow_y_scroll()
         .bg(theme.background)
         .children(sections)
         .child(setting.results.told(cx))

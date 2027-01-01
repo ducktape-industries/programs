@@ -747,10 +747,10 @@ pub(crate) fn name_of_network(ctx: &QueryCtx, network: &NetworkId) -> Result<Str
     Ok(named.or(REFUSED.get(ctx, network)?).unwrap_or_default())
 }
 
-/// What a link to a network's page, or to what is on its way over one link, is called.
+/// What a link to a network's page, to what is on its way over one link or to a switch is called.
 pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
     let [kind, id] = path else {
-        return Ok(None);
+        return crate::switch::label(ctx, path);
     };
     let (says, name) = match kind.as_str() {
         "network" => match abi::unhex(id).and_then(|id| id.try_into().ok()) {

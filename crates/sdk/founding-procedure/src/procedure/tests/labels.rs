@@ -5,8 +5,12 @@
 
 use std::collections::BTreeMap;
 
-const SHOWN: [(&str, &[&str]); 12] = [
+const SHOWN: [(&str, &[&str]); 16] = [
     ("app/approvals-view", &["Approve", "Decline"]),
+    (
+        "app/chat-view",
+        &["Create channel", "Owner and members only", "Who may post"],
+    ),
     (
         "app/crosspond-view",
         &[
@@ -15,11 +19,26 @@ const SHOWN: [(&str, &[&str]); 12] = [
             "Copy it here",
             "Copy one here…",
             "Crosspond",
+            "Direct messages",
+            "Disconnect",
             "Disconnect…",
             "Get what’s new",
+            "Its name here",
+            "Its name there",
             "Messages",
+            "Open the channel",
             "Repositories",
             "Who can connect",
+        ],
+    ),
+    (
+        "app/files-view",
+        &[
+            "Files",
+            "New text file",
+            "Only me",
+            "Shared",
+            "Who can edit it",
         ],
     ),
     (
@@ -31,8 +50,8 @@ const SHOWN: [(&str, &[&str]); 12] = [
         &[
             "Members",
             "Copy invite link",
-            "Edit status",
-            "Clear status",
+            "Ask me again",
+            "Auto approvals",
             "Invite someone…",
             "Make invite",
             "Withdraw invite",
@@ -52,23 +71,26 @@ const SHOWN: [(&str, &[&str]); 12] = [
             "Your computers",
         ],
     ),
+    ("app/pages-view", &["New page"]),
     ("app/release-view", &["Automatic", "Follow"]),
     (
         "app/settings-view",
         &[
             "Add a device…",
+            "Approvals",
             "Change photo…",
             "Notifications",
             "Profile and keys",
         ],
     ),
-    ("app/sidebar-view", &["Resources"]),
+    ("app/sidebar-view", &["Copy link", "Desk"]),
     ("app/software-view", &["Choose where it runs", "Software"]),
     (
         "app/task-view",
         &["Brief", "Details", "Mark done", "Who does it"],
     ),
     ("sdk/json-render", &["Send as you"]),
+    ("sdk/policy-view", &["Change policy…", "Who can edit"]),
 ];
 
 fn worded(at: &str) -> Vec<[String; 2]> {

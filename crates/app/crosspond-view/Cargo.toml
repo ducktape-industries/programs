@@ -20,8 +20,10 @@ forge-sync-contract = { path = "../forge-sync/contract" }
 futures.workspace = true
 halo-role = { path = "../../roles/halo" }
 identity-role = { path = "../../roles/identity" }
+program = { path = "../../sdk/program" }
 serde.workspace = true
 setting-view = { path = "../../sdk/setting-view" }
+switch-card = { path = "../../lib/switch-card" }
 validators-role = { path = "../../roles/validators" }
 view = { path = "../../sdk/view" }
 vote-view = { path = "../../sdk/vote-view" }

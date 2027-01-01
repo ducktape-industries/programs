@@ -3379,6 +3379,7 @@ dependencies = [
  "identity",
  "identity-role",
  "image",
+ "link-offers",
  "markdown",
  "mention-view",
  "messaging-trait",
@@ -3859,6 +3860,7 @@ dependencies = [
  "program",
  "programs-role",
  "store",
+ "validators-role",
 ]
 
 [[package]]
@@ -3934,10 +3936,12 @@ dependencies = [
  "futures",
  "halo-role",
  "identity-role",
+ "program",
  "sentences",
  "serde",
  "setting-view",
  "software-trait",
+ "switch-card",
  "validators-role",
  "view",
  "vote-view",
@@ -8761,6 +8765,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "link-offers"
+version = "0.1.0"
+dependencies = [
+ "ducklink",
+ "program",
+ "serde_json",
+ "view",
+]
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10959,6 +10973,7 @@ dependencies = [
  "hierarchy-trait",
  "identity-role",
  "json-render-spec",
+ "link-offers",
  "markdown",
  "mention-view",
  "messaging-trait",
@@ -12646,6 +12661,7 @@ dependencies = [
  "borsh",
  "confirming-trait",
  "crosspond",
+ "crosspond-contract",
  "crosspond-rig",
  "crosspond-role",
  "crosspond-trait",
@@ -12725,10 +12741,13 @@ name = "release-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "crosspond-contract",
  "crosspond-role",
  "crosspond-trait",
+ "ducklink",
  "futures",
  "halo-role",
+ "program",
  "programs-role",
  "release-contract",
  "releaser",
@@ -12737,6 +12756,7 @@ dependencies = [
  "serde",
  "setting-view",
  "software-trait",
+ "switch-card",
  "updating",
  "validators-role",
  "view",
@@ -14912,6 +14932,21 @@ checksum = "68c7541fff44b35860c1a7a47a7cadf3e4a304c457b58f9870d9706ece028afc"
 dependencies = [
  "kurbo",
  "siphasher",
+]
+
+[[package]]
+name = "switch-card"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "crosspond-contract",
+ "ducklink",
+ "program",
+ "sentences",
+ "setting-view",
+ "validators-role",
+ "view",
+ "vote-view",
 ]
 
 [[package]]

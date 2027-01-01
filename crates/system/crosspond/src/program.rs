@@ -20,7 +20,7 @@ use crate::rules::{
     halos, hold, init, join, open, open_offered, period as set_period, relays as set_relays, repin,
     replied, send, send_for, take_genesis, take_header,
 };
-use crate::{Op, PROGRAM, Query, Reply, halos_key, meeting_key};
+use crate::{Op, PROGRAM, Query, Reply, halos_key, meeting_key, switch};
 use abi::carrier;
 
 pub struct Crosspond;
@@ -254,6 +254,9 @@ impl Program for Crosspond {
             Query::LinkPreviews(ask) => {
                 let labels = ::store::labels::answer(ctx, ask, |path| label(ctx, path))?;
                 Ok(Reply::LinkPreviews(labels))
+            }
+            Query::LinkActions { path, reader } => {
+                Ok(Reply::LinkActions(switch::actions(ctx, &path, reader)?))
             }
         }
     }

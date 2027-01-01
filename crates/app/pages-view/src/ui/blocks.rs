@@ -1153,7 +1153,31 @@ fn not_yet_struck(row: &Row, ground: Hsla, k: &Kit) -> Stateful<Div> {
     design::wipes_off(id, cover, design::STRIKE)
 }
 
+/// What an embedded link opens, whole in a box of its own, as its program's view draws it.
+fn in_place(row: u64, link: &str, k: &Kit) -> AnyElement {
+    let given = view::Given {
+        inline: true,
+        ..view::Given::default()
+    };
+    let shown = view::embed(format!("pages-embed-{row}"), link)
+        .given(given.to_bytes())
+        .flows()
+        .w_full();
+    let as_tall_as_one_row = div().min_h(k.ladder.row_tall);
+    div()
+        .flex_1()
+        .min_w_0()
+        .p(space::MD)
+        .border_1()
+        .border_color(k.theme.border)
+        .child(as_tall_as_one_row.child(shown))
+        .into_any_element()
+}
+
 fn embedded(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
+    if view.in_place.shows(link) {
+        return in_place(row, link, k);
+    }
     let folded = link.to_owned();
     let toggle = cx.listener(move |view: &mut Pages, event: &ClickEvent, window, cx| {
         view.toggle_embed(row, &folded, cx);
@@ -2463,6 +2487,7 @@ mod row_tests {
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<messaging_trait::Asked>>();
         host.never::<view::methods::Query<files_trait::Asked>>();
+        host.never::<view::methods::Query<programs_role::Contract>>();
         host.fills(files_trait::NAME, Some("ducktape-industries/files"));
         cx
     }

@@ -10,12 +10,12 @@ use super::screen::{
     Press, Whether, asked, button, column, fence, link, metric, quiet, read, table, text, when,
 };
 use super::switches::Switches;
-use super::{APPROVALS, CHAT, CONVERSATIONS, Day, LIST, Links, Page, Phone, TASK};
+use super::{CHAT, CONVERSATIONS, Day, LIST, Links, Page, Phone, TASK};
 
 const IDENTITY: &str = identity_contract::PROGRAM;
 
 const ASK: PageId = LIST + 1;
-pub const APPROVE: PageId = LIST + 2;
+const APPROVE: PageId = LIST + 2;
 pub const UPDATES: PageId = LIST + 3;
 pub const CONNECTING: PageId = LIST + 4;
 pub const PEOPLE: PageId = LIST + 5;
@@ -23,6 +23,7 @@ const COMPUTERS: PageId = LIST + 6;
 pub const LETTING_AGENTS_WORK: PageId = LIST + 7;
 pub const TASKS: PageId = LIST + 8;
 pub const PHONE: PageId = LIST + 9;
+const CHANNEL_AND_PAGE: PageId = LIST + 10;
 
 pub struct Task {
     pub title: String,
@@ -50,7 +51,11 @@ pub fn tasks(day: Day<'_>) -> [Task; 2] {
 pub fn pages(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> Vec<Page> {
     let phone = switches.zip(links.phone.as_ref());
     let phone = phone.map(|(switches, phone)| phone_notifications(day, links, switches, phone));
-    let first = [ask_an_agent(day, links), approve_a_request(day, links)];
+    let first = [
+        ask_an_agent(day, links),
+        create_a_channel_and_a_page(day),
+        approve_a_request(day),
+    ];
     let rest = [
         receiving_updates(day, links, switches),
         connecting(day, links, switches),
@@ -68,6 +73,11 @@ fn page(number: PageId, title: &str, parts: impl AsRef<[String]>) -> Page {
         title: title.to_owned(),
         text: parts.as_ref().join("\n\n"),
     }
+}
+
+/// A link alone on its line, which the page shows as the thing it leads to.
+fn alone(link: &str) -> String {
+    format!("<{link}>")
 }
 
 fn takes_agents(day: Day<'_>, links: &Links) -> String {
@@ -123,7 +133,7 @@ fn ask_an_agent(day: Day<'_>, links: &Links) -> Page {
         ASK,
         say!(ask_an_agent),
         [
-            say!(ask_an_agent_intro).to_owned(),
+            say!(ask_an_agent_intro, network = day.network),
             takes_agents(day, links),
             say!(write_what_you_want).to_owned(),
             say!(ask_for_one_of_these).to_owned(),
@@ -136,58 +146,28 @@ fn ask_an_agent(day: Day<'_>, links: &Links) -> Page {
     )
 }
 
-fn approve_a_request(day: Day<'_>, links: &Links) -> Page {
-    let Day { founder, .. } = day;
-    let status = say!(setting_things_up);
-    let sets = identity_contract::Op::SetStatus {
-        account: founder,
-        text: Some(status.to_owned()),
-    };
-    let why = [
-        say!(status_request, status),
-        say!(status_if_approved, network = day.network),
-        say!(status_if_declined).to_owned(),
-        say!(status_taken_back).to_owned(),
-    ];
-    let asks = json!({ "ask_from": {
-        "target": { "op": {
-            "program": IDENTITY,
-            "payload": abi::hex(&abi::encode(&sets)),
-        }},
-        "why": why.join("\n"),
-        "signers": [founder],
-        "from": links.approving,
-    }});
-    let sending = button(Press {
-        label: say!(send_me_the_request),
-        variant: "primary",
-        program: APPROVALS,
-        op: asks,
-        title: say!(send_yourself_the_request),
-        message: say!(sending_changes_nothing),
-    });
-    let queries = json!({
-        "/status": asked(IDENTITY, json!({ "status": { "account": founder } }), "/status"),
-    });
-    let set = Whether::there("/status/text");
-    let now = column(
-        "sm",
-        vec![
-            quiet(say!(your_status_now)),
-            when(set.so, text(read("/status/text"))),
-            when(set.not, text(say!(no_status_yet))),
+fn create_a_channel_and_a_page(day: Day<'_>) -> Page {
+    let Day { network, .. } = day;
+    page(
+        CHANNEL_AND_PAGE,
+        say!(channel_and_page),
+        [
+            say!(channel_and_page_intro).to_owned(),
+            say!(start_the_conversation, network),
+            say!(share_the_plan, network),
         ],
-    );
+    )
+}
+
+fn approve_a_request(day: Day<'_>) -> Page {
     page(
         APPROVE,
         say!(approve_a_request),
         [
             say!(approve_intro).to_owned(),
-            say!(what_a_request_says).to_owned(),
-            say!(try_a_small_request, status),
-            say!(request_steps, network = day.network, status),
-            fence(queries, vec![sending, now]),
-            say!(clearing_the_status, profile = links.profile),
+            say!(one_file_to_edit, network = day.network),
+            say!(take_the_permission_back).to_owned(),
+            say!(what_always_approve_covers).to_owned(),
         ],
     )
 }
@@ -230,19 +210,11 @@ fn receiving_updates(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>
             vec![
                 Some(say!(updates_come_from, network, linked)),
                 in_software(say!(updates_until_then, network)),
-                Some(say!(updates_take_trust, network, linked)),
-                Some(switches.updates()),
-                Some(say!(how_updates_stand, network, linked)),
-                in_software(say!(updates_that_still_wait).to_owned()),
+                Some(alone(&switches.updates)),
                 Some(say!(updates_bring_nothing_else, network, linked)),
+                in_software(say!(updates_that_still_wait).to_owned()),
                 in_software(say!(updates_to_review_first, network, linked)),
-                Some(say!(
-                    updates_when_off,
-                    network,
-                    linked,
-                    title,
-                    page = connecting
-                )),
+                Some(say!(updates_when_off, linked, title, page = connecting)),
             ]
         }
         None => vec![
@@ -264,7 +236,7 @@ fn connecting(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> P
     let Day { network, .. } = day;
     let updates = say!(receiving_updates);
     let mut parts = vec![
-        say!(connecting_intro).to_owned(),
+        say!(connecting_intro, network),
         say!(connecting_shares, title = updates, page = links.updates),
     ];
     if let Some((switches, phone)) = switches.zip(links.phone.as_ref()) {
@@ -275,17 +247,19 @@ fn connecting(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> P
     if let Some(switches) = switches {
         parts.extend([
             say!(ask_who_makes_your_apps, linked = switches.linked()),
-            switches.chat(),
-            say!(chat_when_on, linked = switches.linked()),
+            alone(&switches.chat),
+            say!(chat_when_on).to_owned(),
             say!(chat_when_off).to_owned(),
         ]);
     }
-    parts.push(say!(copy_code).to_owned());
-    parts.push(say!(connect_to_another, network));
-    parts.push(say!(end_a_connection).to_owned());
+    let crosspond = &links.crosspond;
+    parts.extend([
+        say!(copy_code, crosspond),
+        say!(connect_to_another, network, crosspond),
+        say!(end_a_connection, crosspond),
+    ]);
     if let Some(switches) = switches {
         parts.push(say!(end_the_first_one, linked = switches.linked()));
-        parts.push(switches.end());
     }
     page(CONNECTING, say!(connecting), parts)
 }
@@ -359,16 +333,15 @@ fn letting_agents_work(day: Day<'_>, links: &Links) -> Page {
 
 fn try_two_tasks(day: Day<'_>, links: &Links) -> Page {
     let Day { network, .. } = day;
-    let card = |link: &str| format!("<{link}>");
     page(
         TASKS,
         say!(try_two_tasks),
         [
-            say!(what_a_task_is, network),
+            say!(what_a_task_is).to_owned(),
             say!(first_task, network, task = say!(write_a_welcome)),
-            card(&links.welcome),
+            alone(&links.welcome),
             say!(second_task, task = say!(choose_your_picture)),
-            card(&links.picture),
+            alone(&links.picture),
         ],
     )
 }

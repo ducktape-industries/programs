@@ -74,6 +74,11 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
   line's own: it stays and closes the menu. A `/` typed there opens the one that searches. A search that
   finds nothing keeps its menu, so one Backspace takes a slip back. The menu goes once its sign is gone or
   a space follows the sign, as in `3 / 4`.
+- **An embed whose program offers the reader something to do** (`link_actions`, asked by `crates/lib/link-offers`) stands
+  as that thing itself, with no card around it (`in_place.rs`): the switch a tutorial links, a request that waits for a
+  yes. Every other embed is a folded card, whoever put it there. Each link is asked once while the page shows it, so what
+  the reader pressed doesn't fold under them as its program offers nothing more. A reader without an account is offered
+  nothing, and where the page itself stands in a card nothing is asked.
 - **A link in editable words** offers its destination and a copy button when the caret is inside it.
   `Pages::link_at_caret` reads the current words and selection of the focused field, including a cell
   on any line of a table. Its chip stands at that field and a Command or Control click there opens

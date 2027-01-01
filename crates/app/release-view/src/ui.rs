@@ -11,6 +11,7 @@ use vote_view::ui::NEEDS_AN_ACCOUNT;
 
 use crate::UpdatesFrom;
 use crate::following::{Act, Followed, Following, Network, Press, Stands, is_the_same};
+use crate::switch;
 
 const NONE: Words = crate::sentences::this_network_can_take_no;
 
@@ -235,7 +236,10 @@ impl Render for UpdatesFrom {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = window.ladder();
-        let sections = sections(self, &ladder, &theme, cx);
+        let sections = match self.switch {
+            Some(_) => vec![switch::drawn(self, &ladder, &theme, cx)],
+            None => sections(self, &ladder, &theme, cx),
+        };
         ui::screen(self, say!(updates_from), sections, &ladder, &theme, cx)
     }
 }

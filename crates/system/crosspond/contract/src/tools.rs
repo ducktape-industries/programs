@@ -1124,11 +1124,24 @@ impl Described for Queries {
             ),
             query(
                 "LinkPreviews",
-                "What links into crosspond are called, by the parts after the program: [network, <id>], the id in 64 hex digits, reads as that network's name, whether it is connected, asks to be or is kept out, and [link, <n>] as the name of the network that link leads to; null for one this network knows nothing of and for any other path. One unless page says more; go on with next.",
+                "What links into crosspond are called, by the parts after the program: [network, <id>], the id in 64 hex digits, reads as that network's name, whether it is connected, asks to be or is kept out, [link, <n>] as the name of the network that link leads to, and [channel, <id>, https, <its public node>] as the switch for the channel both networks share, for one this network was offered as it was founded or a link is open to; null for one this network knows nothing of and for any other path. One unless page says more; go on with next.",
                 Query::LinkPreviews(::store::labels::LinkPreviews {
                     paths: vec![vec!["network".into(), abi::hex(&NETWORK)]],
                     page: ::store::PageRequest::first(20),
                 }),
+            ),
+            query(
+                "LinkActions",
+                "What reader may send from the switch for the channel this network shares with another one, whose link is [channel, <id>, https, <its public node>] with the id in 64 hex digits: Turn on, which links the two networks where no link is open and lets that one's messages in here; Turn off, which lets them in no more and leaves the link; and Try again where the last try opened no link, which any account may. The first two are the reader's own vote where theirs is all it takes, else a request to everybody who votes. Empty for a network this one was neither offered as it was founded nor has a link open to, and for every other path.",
+                Query::LinkActions {
+                    path: vec![
+                        "channel".into(),
+                        abi::hex(&NETWORK),
+                        "https".into(),
+                        "net.example.org".into(),
+                    ],
+                    reader: 7,
+                },
             ),
             query(
                 "KeptOut",

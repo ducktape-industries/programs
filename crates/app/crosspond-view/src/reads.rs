@@ -12,7 +12,7 @@ use view::prelude::*;
 use crate::words;
 
 /// The role each app fills: what a network is let use is said of these.
-pub(crate) const MESSAGES: &str = "crosspond/messaging";
+pub(crate) const MESSAGES: &str = crosspond_contract::offered::MESSAGES;
 pub(crate) const REPOSITORIES: &str = "crosspond/forge-sync";
 const FORGE: &str = "forge";
 
@@ -221,7 +221,11 @@ pub(crate) async fn uses(
     })
 }
 
-async fn is_seated(host: &Host, role: &'static str, program: &str) -> Result<bool, Error> {
+pub(crate) async fn is_seated(
+    host: &Host,
+    role: &'static str,
+    program: &str,
+) -> Result<bool, Error> {
     Ok(host.seated(role).await?.as_deref() == Some(program))
 }
 

@@ -476,9 +476,11 @@ left to set up; a folder of tutorials, each a page or a task that works on that 
 a network, a request for phone notices that come through it, which a tutorial of its own explains. A line of the list is ticked by a
 query its page asks of the program that knows (`first_day/pages.rs`), so no agent and no program keeps the
 list, and one more line is one more such query. What the founder turns on and off with the recommended network
-(updates, chat, the end of the link) stands on two tutorials as buttons (`first_day/switches.rs`). Each sends the
-founder's own vote for a `Together`, whose parts valset carries out one by one, so a part that is done already is
-refused alone and the same press works again. What a switch says of itself is read live of release and crosspond. The first message carries the list's link. The list and tutorials get
+(updates, chat) stands on two tutorials as the link to a switch alone on its line (`first_day/switches.rs`), which
+the page shows as that program's own card: release's for updates, crosspond's for the channel. Each program answers
+what a press sends (`link_actions`, `crosspond-contract`'s `offered`): a `Together` in the founder's own vote, whose
+parts valset carries out one by one, so a part that is done already is refused alone and the same press works again.
+Where either program is from before its switch, the tutorials explain and offer nothing to press. The first message carries the list's link. The list and tutorials get
 their words from the crate's `pack/`, in every language the founding speaks. They hold the names and rooms of
 `onboarding.toml` and the labels of the buttons they send a founder to, which tests compare with the views' own
 packs. A network whose founding began on a pack without one of
@@ -540,8 +542,8 @@ repository names none, so a pack built without it offers nobody. The file is tom
 from its first block, both with `network` (its id), `name`, `epoch_length`, `epoch`, `validators`,
 the `ports` (roles) linked and any `[[….relays]]` (`key`, `at`). The one offer that also names
 `bootstrap`, the origin of a public node there, is the network the pack recommends: the tutorials name it and have
-the buttons that link with it (crosspond `Reach`), follow its `stable` channel and let release install
-what it sends by itself. The founding itself links with nobody and follows nobody, so a vote that is refused or a node
+the switches that link with it (crosspond `Reach`), follow its `stable` channel, let release install
+what it sends by itself and share a channel with it. The founding itself links with nobody and follows nobody, so a vote that is refused or a node
 that does not answer stops no founding, and whoever publishes changes nothing here before the founder said so.
 A pack that founds without crosspond, egress or release recommends nobody. Its `ports` are empty, or the pack
 does not build: the tutorials tell the founder that connecting alone opens nothing, and updates, messages and what

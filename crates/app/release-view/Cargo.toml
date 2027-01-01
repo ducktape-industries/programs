@@ -11,19 +11,24 @@ doctest = false
 
 [dependencies]
 abi.workspace = true
+ducklink.workspace = true
 futures.workspace = true
 serde.workspace = true
+# the switch for one network's updates, by the link to it
+crosspond-contract = { path = "../../system/crosspond/contract" }
 # why no link to a network is up, and another try at one
 crosspond-role = { path = "../../roles/crosspond" }
 # what a linked network is called here
 crosspond-trait = { path = "../../traits/crosspond" }
 halo-role = { path = "../../roles/halo" }
+program = { path = "../../sdk/program" }
 programs-role = { path = "../../roles/programs" }
 release-contract = { path = "../release/contract" }
 # release by whatever name it runs under here
 releaser = { path = "../../sdk/releaser" }
 schedule-view = { path = "../../sdk/schedule-view" }
 setting-view = { path = "../../sdk/setting-view" }
+switch-card = { path = "../../lib/switch-card" }
 # several changes as the one motion they are voted on
 updating = { path = "../../sdk/updating" }
 validators-role = { path = "../../roles/validators" }

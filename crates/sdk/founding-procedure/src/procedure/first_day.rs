@@ -24,6 +24,7 @@ use super::pack::Recommended;
 use super::part;
 use crate::port::{Port, Refused};
 use switches::Switches;
+pub(super) use switches::are_known as knows_switches;
 
 const APPROVALS: &str = approvals_contract::PROGRAM;
 const CHAT: &str = chat_contract::PROGRAM;
@@ -94,15 +95,14 @@ struct Made {
 /// Where the pages lead.
 struct Links {
     list: String,
-    approving: String,
     updates: String,
     connecting: String,
     people: String,
     letting_agents_work: String,
-    profile: String,
     models: String,
     agents: String,
     nodes: String,
+    crosspond: String,
     room: String,
     welcome: String,
     picture: String,
@@ -122,18 +122,17 @@ impl Links {
         let task = |number: TaskId| to(TASK, &[&number.to_string()]);
         Some(Self {
             list: page(LIST)?,
-            approving: page(tutorials::APPROVE)?,
             updates: page(tutorials::UPDATES)?,
             connecting: page(tutorials::CONNECTING)?,
             people: page(tutorials::PEOPLE)?,
             letting_agents_work: page(tutorials::LETTING_AGENTS_WORK)?,
-            profile: to(identity_contract::PROGRAM, &[&day.founder.to_string()])?,
             models: match day.accounts_in_agents {
                 true => to(HARNESS, &[harness_contract::AI_ACCOUNTS])?,
                 false => to(MODEL, &[])?,
             },
             agents: to(HARNESS, &[])?,
             nodes: to(halo_contract::PROGRAM, &[])?,
+            crosspond: to(CROSSPOND, &[])?,
             room: to(CHAT, &[super::team::room()])?,
             welcome: task(made.welcome)?,
             picture: task(made.picture)?,
@@ -166,7 +165,11 @@ pub async fn leave(port: &impl Port, day: Day<'_>) -> Result<String, Refused> {
     if !was_left(port).await? {
         let made = first_frame(port, day, &list).await?;
         let links = Links::of(&chain, day, made).ok_or_else(no_link)?;
-        let switches = Switches::of(port, day).await?;
+        let switches = day
+            .linked
+            .map(|linked| Switches::of(&chain, day.network, linked));
+        let switches = switches.map(|switches| switches.ok_or_else(no_link));
+        let switches = switches.transpose()?;
         second_frame(port, day, &links, switches.as_ref(), made).await?;
     }
     Ok(list)

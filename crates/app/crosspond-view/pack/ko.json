@@ -63,6 +63,10 @@
     "Change…",
     "바꾸기…"
   ],
+  "chat_with_network": [
+    "Chat with {network}",
+    "{network} 워크스페이스와 채팅"
+  ],
   "choose_a_computer": [
     "Choose a computer",
     "컴퓨터 고르기"
@@ -238,6 +242,10 @@
   "every_repository_is_shared": [
     "Shared: every repository",
     "공유 중: 모든 저장소"
+  ],
+  "everyone_in_both_reads_it": [
+    "Everyone in both workspaces can read and post messages in the channel.",
+    "두 워크스페이스의 모든 구성원이 채널에서 메시지를 읽고 올릴 수 있습니다."
   ],
   "everything_stops_both_ways": [
     "Messages, copies and updates stop both ways, and what was chosen for it is forgotten. It keeps what it copied.",
@@ -994,6 +1002,10 @@
   "turn_on_here_too": [
     "Turn on here too",
     "여기서도 켜기"
+  ],
+  "turned_on_both_share_a_channel": [
+    "Turn this on to share one channel. Everyone in both workspaces can read and post messages there.",
+    "켜면 두 워크스페이스가 채널 하나를 함께 씁니다. 두 워크스페이스의 모든 구성원이 그곳에서 메시지를 읽고 올릴 수 있습니다."
   ],
   "unticking_stops_new_versions": [
     "A copy can’t be taken back. Unticking one later only stops its new versions.",

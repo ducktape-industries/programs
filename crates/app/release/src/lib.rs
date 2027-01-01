@@ -14,6 +14,7 @@ mod composing;
 mod confirming;
 mod core_here;
 mod newer_rules;
+mod offered;
 mod program;
 mod rules;
 mod state;

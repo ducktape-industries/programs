@@ -41,6 +41,17 @@
       }
     ],
     [
+      "(Vec<String>, Option<String>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
       "(WorkWent, String)",
       {
         "tuple": {
@@ -839,6 +850,63 @@
               [
                 "len",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkAction",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "label",
+                "String"
+              ],
+              [
+                "sends",
+                "Vec<LinkOp>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkOp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -2752,6 +2820,29 @@
       }
     ],
     [
+      "PageResponse<(Vec<String>, Option<String>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<String>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Answered>",
       {
         "struct": {
@@ -3269,6 +3360,16 @@
               17,
               "Followed",
               "Query__Followed"
+            ],
+            [
+              18,
+              "LinkPreviews",
+              "Query__LinkPreviews"
+            ],
+            [
+              19,
+              "LinkActions",
+              "Query__LinkActions"
             ]
           ]
         }
@@ -3435,6 +3536,37 @@
                 "asker",
                 "Option<u64>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkActions",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "Vec<String>"
+              ],
+              [
+                "reader",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkPreviews"
             ]
           }
         }
@@ -3725,6 +3857,16 @@
               17,
               "Followed",
               "Reply__Followed"
+            ],
+            [
+              18,
+              "LinkPreviews",
+              "Reply__LinkPreviews"
+            ],
+            [
+              19,
+              "LinkActions",
+              "Reply__LinkActions"
             ]
           ]
         }
@@ -3845,6 +3987,30 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Newest>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkActions",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<LinkAction>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<String>)>"
             ]
           }
         }
@@ -4839,6 +5005,19 @@
       }
     ],
     [
+      "Vec<(Vec<String>, Option<String>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(WorkWent, String)>",
       {
         "sequence": {
@@ -4956,6 +5135,32 @@
       }
     ],
     [
+      "Vec<LinkAction>",
+      {
+        "sequence": {
+          "elements": "LinkAction",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<LinkOp>",
+      {
+        "sequence": {
+          "elements": "LinkOp",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Newest>",
       {
         "sequence": {
@@ -5051,6 +5256,19 @@
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<String>>",
+      {
+        "sequence": {
+          "elements": "Vec<String>",
           "length_range": {
             "end": 4294967295,
             "start": 0

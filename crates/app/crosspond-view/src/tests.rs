@@ -3,9 +3,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use ::program::preview::LinkAction;
 use crosspond_contract::{
     Allows, Answer, Asked, Connecting, Coordinators, Decision, Holder, Link, Op, Packet,
-    Query as Ask, Reply, Stage, Status, Usable,
+    Query as Ask, Reaching, Reply, RoleFrom, Stage, Status, Tie, Unlinked, Usable,
 };
 use ducklink::{Brings, ChainId, Computer, Lets, NetworkLink};
 use forge_sync_contract::{Mirror, Sharing, Syncing, Wish};
@@ -22,6 +23,7 @@ mod connected;
 mod connecting;
 mod door;
 mod moves;
+mod switch;
 mod way;
 
 const HOME: NetworkId = [0x72; 32];
@@ -60,6 +62,16 @@ struct World {
     newest_owed: u64,
     refuses_the_queue: bool,
     refuses_a_network: bool,
+    chat: Chatting,
+}
+
+/// How the channel with harbor stands, which the founding offered, and what crosspond offers from the link
+/// to the switch for it.
+#[derive(Clone, Default)]
+struct Chatting {
+    decided: bool,
+    reaching: Option<Reaching>,
+    offers: Vec<LinkAction>,
 }
 
 type Net = Rc<RefCell<World>>;
@@ -86,6 +98,7 @@ fn world(networks: Vec<Connection>) -> World {
         newest_owed: 1,
         refuses_the_queue: false,
         refuses_a_network: false,
+        chat: Chatting::default(),
     }
 }
 
@@ -279,6 +292,38 @@ impl World {
                 let mut networks = self.networks.iter();
                 let found = networks.find(|found| found.network == network);
                 Reply::Connection(found.cloned().map(Box::new))
+            }
+            Ask::RoleFrom { network, role } => {
+                assert_eq!(role, MESSAGES);
+                let mut networks = self.networks.iter();
+                let found = networks.find(|found| found.network == network);
+                let is_harbor = network == HARBOR;
+                let decided = is_harbor & self.chat.decided;
+                Reply::RoleFrom(RoleFrom {
+                    open: found.and_then(|found| found.link).filter(|_| decided),
+                    decided,
+                })
+            }
+            Ask::LinkedWith { network } => {
+                let mut networks = self.networks.iter();
+                let found = networks.find(|found| found.network == network);
+                Reply::LinkedWith(found.map(|found| Tie { open: found.link }))
+            }
+            Ask::Reaching { network } => {
+                let reaching = self.chat.reaching.clone();
+                Reply::Reaching(reaching.filter(|_| network == HARBOR))
+            }
+            Ask::Unlinked { network } => {
+                let reaching = self.chat.reaching.clone();
+                let harbor = Unlinked {
+                    name: "harbor".into(),
+                    why: reaching.and_then(|reaching| reaching.why),
+                };
+                Reply::Unlinked((network == HARBOR).then(|| abi::open::Open::of(&harbor)))
+            }
+            Ask::LinkActions { reader, .. } => {
+                assert_eq!(reader, READER);
+                Reply::LinkActions(self.chat.offers.clone())
             }
             Ask::Link { link } => {
                 let mut networks = self.networks.iter();

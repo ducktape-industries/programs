@@ -1,0 +1,25 @@
+{
+  "a_network_may_word": {},
+  "no_network_may_word": {
+    "connecting_to_network": "Connecting to {network}…",
+    "could_not_connect_to_network": "Could not connect to {network}: {why}",
+    "it_changes_once_approved": "It changes once it is approved.",
+    "it_has_stopped": "Stopped, because the connection to {network} has ended.",
+    "it_is_off": "Off.",
+    "it_is_on": "On.",
+    "see_the_request": "See the request",
+    "this_leads_to_no_network": "This switch is for a workspace that this one does not know.",
+    "try_again": "Try again",
+    "trying_again": "Trying again: {title}",
+    "turn_off": "Turn off",
+    "turn_on": "Turn on",
+    "turning_it_off": "Turning off: {title}",
+    "turning_it_off_waits": "Turning it off waits for approval.",
+    "turning_it_off_waits_for": "Turning it off waits for approval by {names}.",
+    "turning_it_off_waits_for_you": "Turning it off waits for your approval.",
+    "turning_it_on": "Turning on: {title}",
+    "turning_it_on_waits": "Turning it on waits for approval.",
+    "turning_it_on_waits_for": "Turning it on waits for approval by {names}.",
+    "turning_it_on_waits_for_you": "Turning it on waits for your approval."
+  }
+}

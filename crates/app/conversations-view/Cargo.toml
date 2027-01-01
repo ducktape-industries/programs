@@ -45,6 +45,8 @@ file-reads = { path = "../../lib/file-reads" }
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 # a canvas link's card: where the canvas view keeps each frame's picture and their index
 canvas-files = { path = "../../lib/canvas-files" }
+# whether a linked thing's program offers the reader an answer to give on its card
+link-offers = { path = "../../lib/link-offers" }
 # whether an edit no one answered for is in the message as it stands
 both-edits = { path = "../../lib/both-edits" }
 # how a file's bytes stand sealed: how many segments a size makes, and how much of it each opens to

@@ -291,7 +291,13 @@ fn a_card_still_shows_what_its_link_names_once_new_code_takes_it_over() {
     }
 }
 
-fn writes(chain: &Chain, at: u64, kind: pages::Kind, text: &str, marks: Vec<pages::Marked>) {
+pub(super) fn writes(
+    chain: &Chain,
+    at: u64,
+    kind: pages::Kind,
+    text: &str,
+    marks: Vec<pages::Marked>,
+) {
     let mut pages = chain.0.borrow_mut();
     let written = pages.get_mut(&PLANS).expect("the page read");
     let block = (written.blocks.iter_mut()).find(|held| held.id == line_id(at));

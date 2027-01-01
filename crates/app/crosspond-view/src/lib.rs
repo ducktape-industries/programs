@@ -9,6 +9,7 @@ mod crossing;
 mod link;
 mod press;
 mod reads;
+mod switch;
 #[cfg(test)]
 mod tests;
 mod ui;
@@ -27,6 +28,7 @@ use view::{Div, Paged, Visits};
 use link::OpenLink;
 use press::Of;
 use reads::{Known, Stands, Uses};
+use switch::Chat;
 
 /// The first part of each place's route, beside [`NETWORK`]. crosspond announces a link at this one too.
 const LINK: &str = "link";
@@ -70,6 +72,28 @@ impl Place {
             Self::List => 0,
             Self::Network(_) | Self::Door => 1,
             Self::Way(_) => 2,
+        }
+    }
+}
+
+/// What a link opens here.
+enum Opens {
+    Place(Place),
+    /// The switch of one network, by the route of its link (`switch.rs`).
+    Switch(String),
+}
+
+impl Default for Opens {
+    fn default() -> Self {
+        Self::Place(Place::default())
+    }
+}
+
+impl Opens {
+    fn of(route: &str) -> Option<Self> {
+        match switch::is_one(route) {
+            true => Some(Self::Switch(route.to_owned())),
+            false => Place::of(route).map(Self::Place),
         }
     }
 }
@@ -122,6 +146,10 @@ pub(crate) fn turns(words: &mut Vec<String>, word: &str) {
 #[serde(default)]
 pub struct Links {
     place: Place,
+    /// The route of the switch shown in place of everything else.
+    switch: Option<String>,
+    #[serde(skip)]
+    chat: Reread<Option<Chat>>,
     #[serde(skip)]
     over: Option<Over>,
     #[serde(skip)]
@@ -198,15 +226,15 @@ impl View for Links {
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
-        Visits::follow_links(cx, |view| &mut view.visits, Place::of, Self::goes);
+        Visits::follow_links(cx, |view| &mut view.visits, Opens::of, Self::leads);
         self.visits = Visits::follow(
             cx,
             self.where_it_stands(),
             |view| &mut view.visits,
             |view, place, cx| {
                 view.visits.returned();
-                let place = std::str::from_utf8(&place).ok().and_then(Place::of);
-                view.goes(place.unwrap_or_default(), cx);
+                let opens = std::str::from_utf8(&place).ok().and_then(Opens::of);
+                view.leads(opens.unwrap_or_default(), cx);
             },
         );
     }
@@ -224,6 +252,7 @@ impl Keeps for Links {
     fn forget(&mut self) {
         *self = Self {
             place: self.place,
+            switch: self.switch.take(),
             visits: std::mem::take(&mut self.visits),
             setting: std::mem::take(&mut self.setting),
             ..Self::default()
@@ -235,6 +264,9 @@ impl Keeps for Links {
     }
 
     fn read(&mut self, cx: &mut Context<Self>) {
+        if self.switch.is_some() {
+            return self.reads_chat(cx);
+        }
         self.reads_known(cx);
         self.reads_networks(cx);
         if let Some(open) = &self.open {
@@ -248,6 +280,39 @@ impl Keeps for Links {
 }
 
 impl Links {
+    fn leads(&mut self, opens: Opens, cx: &mut Context<Self>) {
+        match opens {
+            Opens::Place(place) => {
+                let left_a_switch = self.switch.take().is_some();
+                self.goes(place, cx);
+                if left_a_switch {
+                    self.read(cx);
+                }
+            }
+            Opens::Switch(route) => {
+                self.switch = Some(route);
+                self.chat = Reread::default();
+                self.over = None;
+                self.setting.stops();
+                self.visits.settle(self.where_it_stands(), cx);
+                self.reads_chat(cx);
+                cx.notify();
+            }
+        }
+    }
+
+    fn reads_chat(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.chat,
+            |view, reading| {
+                let route = view.switch.clone().unwrap_or_default();
+                switch::read(reading.host(), route, view.setting.reader.account)
+            },
+            Self::reads_chat,
+        );
+    }
+
     fn reads_known(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
@@ -454,7 +519,10 @@ impl Links {
     }
 
     fn where_it_stands(&self) -> view::Stands {
-        view::Stands::page(self.place.depth(), self.place.route())
+        match &self.switch {
+            Some(route) => view::Stands::page(0, route.clone()),
+            None => view::Stands::page(self.place.depth(), self.place.route()),
+        }
     }
 
     fn goes(&mut self, place: Place, cx: &mut Context<Self>) {

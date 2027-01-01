@@ -164,6 +164,7 @@ pub(super) struct Reads {
     reveal: Option<(BlockId, u64)>,
     sizing: Option<Sizing>,
     embeds: BTreeMap<BlockId, bool>,
+    in_place: BTreeSet<String>,
     renames: Option<Rc<Renames>>,
     files: Option<String>,
     labels: u64,
@@ -232,6 +233,7 @@ impl Reads {
             reveal: open.reveal,
             sizing: open.sizing.clone(),
             embeds: embeds.map(|((_, row), open)| (*row, *open)).collect(),
+            in_place: view.in_place.shown(),
             renames: view.renames.ready().cloned(),
             files: view.files.program().map(str::to_owned),
             labels: view.labels.moved(),
@@ -398,16 +400,17 @@ impl Reads {
         };
         let is_same_rename = is_same_rename & (was.files == self.files);
         let are_links_said_alike = is_same_rename & (was.labels == self.labels);
+        let are_links_shown_alike = are_links_said_alike & (was.in_place == self.in_place);
         if was.side_w != self.side_w {
             lines.at(self.said.keys().copied());
         }
         let read: BTreeSet<String> = apart(&was.pictures, &self.pictures).collect();
-        if are_links_said_alike & read.is_empty() {
+        if are_links_shown_alike & read.is_empty() {
             return;
         }
         for row in doc.drawn() {
             match &row.block.kind {
-                Kind::Embed { .. } if !are_links_said_alike => lines.at([row.id]),
+                Kind::Embed { .. } if !are_links_shown_alike => lines.at([row.id]),
                 Kind::Image { url } if read.contains(url) => lines.at([row.id]),
                 _ => {}
             }

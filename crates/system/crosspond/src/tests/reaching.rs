@@ -109,6 +109,12 @@ fn answers(chain: &MockChain, answer: Answer) {
     chain.submit(node, web(), &answer).unwrap();
 }
 
+/// The try under way ends without a link.
+pub(super) fn fails(chain: &MockChain, why: &str) {
+    after_the_next_block(chain);
+    answers(chain, Answer::Failed(why.into()));
+}
+
 fn said(status: u16, body: Vec<u8>) -> Answer {
     let response = http::Response {
         status,

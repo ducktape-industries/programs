@@ -15,3 +15,4 @@ crosspond-trait = { path = "../../../traits/crosspond" }
 ducklink = { workspace = true }
 programs-role = { path = "../../../roles/programs" }
 awaits-role = { path = "../../../roles/awaits" }
+validators-role = { path = "../../../roles/validators" }

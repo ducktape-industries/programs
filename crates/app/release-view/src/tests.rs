@@ -3,13 +3,14 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use ::program::preview::LinkAction;
 use abi::open::Open;
 use abi::role;
 use crosspond_role::{self as crosspond, Contract as Crosspond, Op as Links};
 use crosspond_trait::mock::{confirmed, linked};
 use halo_role::{self as halo, Contract as Halo};
 use programs_role::{self as programs, Contract as Programs};
-use release_contract::{Follow, Following as State, Op, STABLE, Wanted};
+use release_contract::{Follow, Followed, Following as State, Op, STABLE, Wanted};
 use setting_view::testing::{
     self, Cast, Held as Voting, READER, Votes, asked, has_none, hears, page, part, passes, press,
     reads, seated,
@@ -20,6 +21,8 @@ use view::prelude::*;
 use view::testing::{TestAppContext, applied};
 
 use crate::UpdatesFrom;
+
+mod switch;
 
 const RELEASER: &str = "wasabi/updates";
 const RELEASE: u64 = 55;
@@ -35,6 +38,9 @@ const UNFOLLOW: &str = "unfollow-3-stable";
 struct Releases {
     follows: Vec<Follow>,
     wanted: Vec<Wanted>,
+    /// How it follows harbor, and what it offers from the link to the switch for that.
+    followed: Option<Followed>,
+    offers: Vec<LinkAction>,
     linked: Vec<u64>,
     /// None where programs lets nobody install by itself.
     may_update: Option<bool>,
@@ -64,6 +70,8 @@ impl Releases {
         Self {
             follows: vec![follow(SEALPOND, false)],
             wanted: Vec::new(),
+            followed: None,
+            offers: Vec::new(),
             linked: vec![SEALPOND],
             may_update: Some(false),
             has_asked: false,
@@ -116,6 +124,14 @@ impl Releases {
             Ask::Follows { .. } => Reply::Follows(page(self.follows.clone())),
             Ask::Wanted { .. } => Reply::Wanted(page(self.wanted.clone())),
             Ask::Followable { .. } => Reply::Followable(page(self.linked.clone())),
+            Ask::Followed { network, channel } => {
+                let is_harbor = (network, channel.as_str()) == (HARBOR, STABLE);
+                Reply::Followed(self.followed.clone().filter(|_| is_harbor))
+            }
+            Ask::LinkActions { reader, .. } => {
+                assert_eq!(reader, READER);
+                Reply::LinkActions(self.offers.clone())
+            }
             other => panic!("unexpected query: {other:?}"),
         }
     }
@@ -650,13 +666,28 @@ fn a_network_with_nobody_to_follow_says_so_in_a_frame_as_on_its_own() {
     let none = crate::sentences::this_network_can_take_no.said();
     assert!(cx.find("setting-title").is_some(), "{:?}", cx.texts());
     reads(&cx, &[none]);
-    cx.host().stream::<FramingGiven>().send(Framing {
-        layout: FrameLayout::Fit,
-        ..Framing::default()
-    });
-    cx.run_until_parked();
-    has_none(&cx, &["setting-title"]);
-    reads(&cx, &[none]);
+    assert!(scrolls(&cx));
+    for (layout, in_itself) in [(FrameLayout::Fit, true), (FrameLayout::Flow, false)] {
+        cx.host().stream::<FramingGiven>().send(Framing {
+            layout,
+            ..Framing::default()
+        });
+        cx.run_until_parked();
+        has_none(&cx, &["setting-title"]);
+        reads(&cx, &[none]);
+        assert_eq!(scrolls(&cx), in_itself, "{layout:?}");
+    }
+}
+
+fn scrolls(cx: &TestAppContext) -> bool {
+    cx.style("setting").overflow.y == Some(view::wire::gpui::Overflow::Scroll)
+}
+
+#[test]
+fn a_link_that_names_no_switch_shows_every_network_and_says_it_opened_nothing() {
+    let mut cx = shows(Releases::follows_sealpond(), Votes::alone());
+    cx.simulate_link_to_nothing("nowhere");
+    assert!(cx.find(UNFOLLOW).is_some(), "{:?}", cx.texts());
 }
 
 #[test]

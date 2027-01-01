@@ -1578,6 +1578,44 @@
       }
     ],
     [
+      "LinkAction",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "label",
+                "String"
+              ],
+              [
+                "sends",
+                "Vec<LinkOp>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkOp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LinkPreviews",
       {
         "struct": {
@@ -5542,6 +5580,11 @@
               58,
               "LinkPreviews",
               "Query__LinkPreviews"
+            ],
+            [
+              59,
+              "LinkActions",
+              "Query__LinkActions"
             ]
           ]
         }
@@ -5865,6 +5908,25 @@
             "named_fields": [
               [
                 "link",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkActions",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "Vec<String>"
+              ],
+              [
+                "reader",
                 "u64"
               ]
             ]
@@ -6803,6 +6865,11 @@
               53,
               "LinkPreviews",
               "Reply__LinkPreviews"
+            ],
+            [
+              54,
+              "LinkActions",
+              "Reply__LinkActions"
             ]
           ]
         }
@@ -7078,6 +7145,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Link>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkActions",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<LinkAction>"
             ]
           }
         }
@@ -9152,6 +9231,32 @@
       {
         "sequence": {
           "elements": "Host",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<LinkAction>",
+      {
+        "sequence": {
+          "elements": "LinkAction",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<LinkOp>",
+      {
+        "sequence": {
+          "elements": "LinkOp",
           "length_range": {
             "end": 4294967295,
             "start": 0

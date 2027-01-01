@@ -5,9 +5,9 @@ app, a line on what it changes, and the address its source stands at. Every netw
 fetches the code once, holds it against what runs there, and puts it in or asks its people. What goes over is code that is
 built already. The source stays with whoever made it, and what an app keeps on one network never leaves it.
 
-A network follows nobody until its people say so. One that was founded from another's programs has the press for it on its
-tutorial "Receiving automatic updates", which links with that network, follows it and lets its versions in by one vote
-of the founder's. `followed` answers how one network's channel stands, and `follows` lists them all. Once it is on, most
+A network follows nobody until its people say so. One that was founded from another's programs has the switch for it on its
+tutorial "Receiving automatic updates". Its Turn on links with that network, follows it and lets its versions in, by one
+vote of the founder's. Its Turn off only stops following. `followed` answers how one network's channel stands, and `follows` lists them all. Once it is on, most
 new versions go in by themselves and nobody has to be asked anything.
 
 ## Turning updates on
@@ -36,7 +36,7 @@ validators' people asked for the rest, once, with valset `propose`:
   `who`, by its program).
 - Which network: the one its founding offered (crosspond `offered`), by the name it has there. `origin` is the address of a public
   node of it: `reaching` answers it, or `introduction` on a network an earlier build founded. Both are null where nobody here
-  has asked for that link yet. Then the button on the tutorial "Receiving automatic updates" has it, so give a founder that page
+  has asked for that link yet. Then the switch on the tutorial "Receiving automatic updates" has it, so give a founder that page
   instead of asking for a vote. Without that page no program here knows the address, and the people of that network have to say
   it, as they say the id too of a network that was never offered.
 - Leave out what stands: the first part where crosspond `to` names an open link to it, the second where its `role_from` has
@@ -145,6 +145,11 @@ What people see of all this is on the Software page, which updates' guide links 
 - `duck://example-0a1b2c3d/valset/settings` opens **About this network**, where **Updates from** shows whose new versions this
   network takes and whether they install by themselves, each with the button that asks for the vote that changes it. Send
   it to a person who wants to look or change that themselves.
+- `duck://example-0a1b2c3d/@ducktape-industries/release/from/<id>/https/harbor.example` is the switch for one network's updates
+  alone: whether they come, what that means, and the one press that fits. `<id>` is that network's id in 64 hex digits, and the
+  rest the public node of it that is asked for the link. Alone on a line of a page it stands there as that card. A network
+  that neither this one's founding offered nor an open link names has no switch. `link_actions` of this link answers the whole
+  op a press sends, as the account you name, with the vote ready made: what `## Turning updates on` puts together by hand.
 
 # Inside release
 
@@ -283,12 +288,16 @@ one that is not linked yet, as a new network is. Over an open link whose other e
 and where that network is linked more than once, over the link its channel is followed over already.
 Else the wish is kept (`WANTED`, read with `Wanted`) and release subscribes to what crosspond announces:
 as such a link is known (`Linked`) it follows over it, with `auto` and `ring` as they were said, and the
-wish is gone. The vote that turns a channel `auto` says so in the wish, so nobody is asked again, and a
+wish is gone. So it is as `crosspond/release` is shut to that network, by itself or with everything that network
+may do here (crosspond's `Decide`, `StopTaking` or `Part`): a link opened later for a shared channel alone
+starts no updates. The vote that turns a channel `auto` says so in the wish, so nobody is asked again, and a
 wish for an `auto` channel counts as one: release asks programs for its right as it is kept, and gives it
 back where `UnfollowNetwork` drops the last. Who opens the link is crosspond's (`Reach`), and so is why
 there is none yet (`Unlinked`). `Followed { network, channel }` answers how that stands under the same two
 names, so a reader needs no link's number: as `Follows` has it where a link carries it, `state` null while
-the wish waits for one, null once nothing follows. `UnfollowNetwork` ends the wish and every follow of the channel, over open
+the wish waits for one, null once nothing follows. It is null too while the role is shut here to a network
+still followed over an open link: nothing of it comes in, and `Follows` keeps the row for when the role opens
+again. `UnfollowNetwork` ends the wish and every follow of the channel, over open
 links to that network and closed ones.
 
 Two people may follow, stop following and answer at once, and a press may arrive twice. `Follow` of a

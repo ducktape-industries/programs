@@ -17,6 +17,7 @@ mod program;
 mod queries;
 mod rules;
 mod state;
+mod switch;
 #[cfg(test)]
 mod tests;
 mod upgrade;

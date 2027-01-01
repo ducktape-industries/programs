@@ -18,7 +18,7 @@ use view::{BackEvent, Div, Stateful};
 use crate::link::OpenLink;
 use crate::press::{Change, Of, Seen, asked_by};
 use crate::reads::{Decides, Known, Stands};
-use crate::{Links, Over, Place, asks_to_connect, crossing, words};
+use crate::{Links, Over, Place, asks_to_connect, crossing, switch, words};
 
 const PAGE: &str = "crosspond-page";
 const WAY: &str = "crosspond-way-page";
@@ -113,7 +113,7 @@ impl<'a> Look<'a> {
 }
 
 /// What a network goes by here.
-fn named(network: &Connection) -> String {
+pub(crate) fn named(network: &Connection) -> String {
     let named = network.called.as_ref().unwrap_or(&network.name);
     match named.is_empty() {
         true => words::short(&network.network),
@@ -533,6 +533,9 @@ fn shown(look: Look, is_one_page: bool, cx: &mut Context<Links>) -> AnyElement {
 pub(crate) fn render(view: &Links, window: &mut Window, cx: &mut Context<Links>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = window.ladder();
+    if view.switch.is_some() {
+        return switch::render(view, &ladder, &theme, cx);
+    }
     let is_one_page = design::one_page(design::widths::SIDE, cx);
     let told = (view.open.as_ref()).map(|open| open.get().results.told(cx));
     let root = div()

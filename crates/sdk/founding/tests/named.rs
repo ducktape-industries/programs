@@ -72,9 +72,14 @@ const PAIRS: &[Pairs] = &[
         "a mirror is a forge repository, moved ref by ref",
     ),
     (
-        &["chat", "forge-sync"],
+        &["chat", "forge-sync", "release"],
         &["crosspond"],
         "what it announces as it lets a network use their role or no longer does, and whose say that is",
+    ),
+    (
+        &["release", "release-view", "switch-card"],
+        &["crosspond"],
+        "the switch for another network's updates, whose press has crosspond link the two first, offered only where that is the program that runs",
     ),
     (
         &["crosspond", "forge-sync"],

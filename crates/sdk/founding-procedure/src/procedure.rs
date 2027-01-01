@@ -227,7 +227,8 @@ struct Runs {
     push: bool,
     updates: bool,
     team: bool,
-    releases: bool,
+    /// Whether updates and chat with another network have switches, which takes the programs of both.
+    switches: bool,
     egress: bool,
     found_through: Vec<Coordinator>,
 }
@@ -235,7 +236,7 @@ struct Runs {
 impl Runs {
     /// Not so on a network an earlier pack founded, whose founding this one goes on with.
     fn takes_updates(&self) -> bool {
-        self.crosspond & self.egress & self.releases
+        self.egress & self.switches
     }
 
     /// The programs of the network that run code on the founder's computer for all of it.
@@ -281,10 +282,16 @@ async fn runs(port: &impl Port, started_before: bool) -> Result<Runs, Refused> {
         true => first_day::accounts_in_agents(port).await?,
         false => false,
     };
+    let crosspond = entry(port, CROSSPOND).await?.is_some();
+    let releases = entry(port, RELEASE).await?.is_some();
+    let switches = match crosspond & releases {
+        true => first_day::knows_switches(port).await?,
+        false => false,
+    };
     Ok(Runs {
         accounts_in_agents,
         model: entry(port, MODEL).await?.is_some(),
-        crosspond: entry(port, CROSSPOND).await?.is_some(),
+        crosspond,
         metrics: entry(port, METRICS).await?.is_some(),
         ownership: entry(port, OWNERSHIP).await?.is_some(),
         rooms,
@@ -292,7 +299,7 @@ async fn runs(port: &impl Port, started_before: bool) -> Result<Runs, Refused> {
         push: entry(port, first_day::PUSH).await?.is_some(),
         updates: entry(port, first_day::UPDATES).await?.is_some(),
         team: entry(port, HARNESS).await?.is_some(),
-        releases: entry(port, RELEASE).await?.is_some(),
+        switches,
         egress: entry(port, EGRESS).await?.is_some(),
         found_through: by_link::through(port, started_before).await?,
     })

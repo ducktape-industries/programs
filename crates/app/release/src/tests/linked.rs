@@ -10,6 +10,8 @@ use protocol::{Delivered, Envelope};
 use super::*;
 use crate::{Followed, Following, PageRequest, Wanted};
 
+mod switch;
+
 const HERE_NETWORK: NetworkId = [0x11; 32];
 const THERE_NETWORK: NetworkId = [0x22; 32];
 const OPENED: u64 = 1;
@@ -740,6 +742,12 @@ fn takes_releases_from(network: NetworkId) -> crosspond::Op {
     crosspond::Op::Decide { network, decision }
 }
 
+fn takes_releases_no_more(network: NetworkId) -> crosspond::Op {
+    let role = <release_protocol::Op as Protocol>::ROLE.to_owned();
+    let decision = crosspond::Decision::StopTaking { role };
+    crosspond::Op::Decide { network, decision }
+}
+
 fn opens_to_the_far_network(chain: &MockChain, peer: Option<u64>) -> u64 {
     let open = crosspond::Op::Open {
         network: FAR_NETWORK,
@@ -774,9 +782,43 @@ fn a_channel_wanted_of_a_network_is_followed_as_a_link_whose_other_end_is_known_
     assert_eq!(followed_over(&chain, known), [(STABLE.to_owned(), true)]);
 }
 
+/// A link opened later, for a channel both networks share say, starts no updates by itself.
+#[test]
+fn what_was_wanted_of_a_network_is_gone_once_release_is_shut_to_it_by_itself_or_with_everything() {
+    let parts = crosspond::Op::Decide {
+        network: FAR_NETWORK,
+        decision: crosspond::Decision::Part,
+    };
+    for shuts in [takes_releases_no_more(FAR_NETWORK), parts] {
+        let chain = founded();
+        vote(&chain, CROSSPOND, &takes_releases_from(FAR_NETWORK));
+        vote(&chain, PROGRAM, &wants(FAR_NETWORK, STABLE));
+        all_is_heard(&chain);
+        assert_eq!(wanted(&chain).len(), 1);
+        vote(&chain, CROSSPOND, &shuts);
+        all_is_heard(&chain);
+        assert_eq!(wanted(&chain), []);
+        vote(&chain, CROSSPOND, &takes_releases_from(FAR_NETWORK));
+        let link = opens_to_the_far_network(&chain, Some(5));
+        assert_eq!(followed_over(&chain, link), []);
+    }
+}
+
+#[test]
+fn a_network_wanted_again_before_release_hears_that_it_was_shut_out_stays_wanted() {
+    let chain = founded();
+    vote(&chain, CROSSPOND, &takes_releases_from(FAR_NETWORK));
+    vote(&chain, CROSSPOND, &takes_releases_no_more(FAR_NETWORK));
+    vote(&chain, CROSSPOND, &takes_releases_from(FAR_NETWORK));
+    vote(&chain, PROGRAM, &wants(FAR_NETWORK, STABLE));
+    all_is_heard(&chain);
+    assert_eq!(wanted(&chain).len(), 1);
+}
+
 #[test]
 fn how_a_network_is_followed_reads_by_its_id_before_there_is_a_link_over_one_and_after_it_closed() {
     let chain = founded();
+    vote(&chain, CROSSPOND, &takes_releases_from(FAR_NETWORK));
     let automatic = |state| Followed {
         auto: true,
         ring: Some(RING),

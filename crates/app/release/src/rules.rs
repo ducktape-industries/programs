@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 use awaits_role::{Ending, Ends as _, Unhindered, WorkEnd, WorkWent};
 use borsh::BorshDeserialize;
+use crosspond_contract::lets::{LET_KIND, NETWORK, let_use};
 use crosspond_trait::{
     Carried, Carrying, Delivery, LINKED_KIND, LinkId, Which, by_the_links_keeper, is_open,
     needs_role_open,
@@ -1319,15 +1320,28 @@ pub(crate) fn hear(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
-/// Hears whichever program keeps the links say that one's other end is known.
-pub(crate) fn hear_of_links(ctx: &ExecCtx) -> Result<(), Error> {
+/// Hears whichever program keeps the links say that one's other end is known, and that a role opened to
+/// a network here or shut.
+pub(crate) fn hear_of_networks(ctx: &ExecCtx) -> Result<(), Error> {
     if subscriptions_trait::seated(ctx).is_none() {
         return Err(wrong_state(
             "nothing fills the subscriptions role here, so release would never hear that the network is linked: Follow its channel over the link once there is one",
         ));
     }
-    let links = Place::at_role::<crosspond_trait::Op>(vec![crosspond_trait::LINK.to_owned()]);
-    subscriptions_trait::subscribe(ctx, links, Hears::All).map(drop)
+    for below in [crosspond_trait::LINK, NETWORK] {
+        let at = Place::at_role::<crosspond_trait::Op>(vec![below.to_owned()]);
+        subscriptions_trait::subscribe(ctx, at, Hears::All)?;
+    }
+    Ok(())
+}
+
+/// Asked as new code comes in too: an earlier build that kept a wish heard of links alone.
+pub(crate) fn hear_for_what_is_wanted(ctx: &ExecCtx) -> Result<(), Error> {
+    let is_any_wanted = !WANTED.scan(ctx, WANTED.prefix_of(&()).limit(1))?.is_empty();
+    match is_any_wanted && subscriptions_trait::seated(ctx).is_some() {
+        true => hear_of_networks(ctx),
+        false => Ok(()),
+    }
 }
 
 pub(crate) fn begin_to_hear(ctx: &ExecCtx, after: Option<String>) -> Result<(), Error> {
@@ -1341,10 +1355,7 @@ pub(crate) fn begin_to_hear(ctx: &ExecCtx, after: Option<String>) -> Result<(), 
             .ok_or_else(|| invalid(format!("{announces} has no duck:// address")))?;
         subscriptions_trait::subscribe(ctx, address, Hears::All)?;
     }
-    let waits_for_a_link = !WANTED.scan(ctx, WANTED.prefix_of(&()).limit(1))?.is_empty();
-    if waits_for_a_link {
-        hear_of_links(ctx)?;
-    }
+    hear_for_what_is_wanted(ctx)?;
     let (newest, more) = newest_after(ctx, after)?;
     for unheard in newest {
         settle(ctx, unheard)?;
@@ -1367,10 +1378,18 @@ pub(crate) fn announced(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Er
     if fills(abi::role::VALIDATORS) && activity.kind == ADOPTED_KIND {
         return vote_adopted(ctx, &event_of(activity)?);
     }
-    if fills(abi::role::CROSSPOND) && activity.kind == LINKED_KIND {
-        return wanted::linked(ctx, crosspond_trait::known(&activity.event)?);
+    if fills(abi::role::CROSSPOND) {
+        return network_moved(ctx, activity);
     }
     Ok(())
+}
+
+fn network_moved(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
+    match activity.kind.as_str() {
+        LINKED_KIND => wanted::linked(ctx, crosspond_trait::known(&activity.event)?),
+        LET_KIND => wanted::what_is_let_changed(ctx, let_use(&activity.event)?),
+        _ => Ok(()),
+    }
 }
 
 fn event_of<T: BorshDeserialize>(activity: &Announcement) -> Result<T, Error> {

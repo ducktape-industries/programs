@@ -41,7 +41,8 @@ pub struct Setting {
     /// The program that shows what the network runs.
     software: Seat,
     problems: Vec<String>,
-    is_framed: bool,
+    /// How the screen that frames this one lays it out.
+    layout: FrameLayout,
     whose: Whose,
     /// The press that is on its way, by its id.
     busy: Option<String>,
@@ -105,7 +106,7 @@ impl Setting {
         let is_another = self.whose.changes(session);
         if is_another {
             *self = Self {
-                is_framed: self.is_framed,
+                layout: self.layout,
                 whose: std::mem::take(&mut self.whose),
                 ..Self::default()
             };
@@ -126,7 +127,7 @@ pub fn attach<V: Keeps>(cx: &mut Context<V>) {
     .detach();
     cx.follow_framing(|view, framing, cx| match framing {
         Ok(framing) => {
-            view.setting_mut().is_framed = framing.layout != FrameLayout::Fill;
+            view.setting_mut().layout = framing.layout;
             cx.notify();
         }
         Err(refusal) => cx.log_refused("the frame", &refusal),

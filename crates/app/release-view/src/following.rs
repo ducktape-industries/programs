@@ -379,7 +379,7 @@ fn unnamed(network: NetworkId) -> String {
 }
 
 /// The name of the link that leads to `network`, none where there is no such link.
-async fn linked(host: &Host, network: NetworkId) -> Result<Option<String>, Error> {
+pub async fn linked(host: &Host, network: NetworkId) -> Result<Option<String>, Error> {
     let to = To {
         network,
         after: None,
@@ -409,7 +409,7 @@ async fn unlinked(host: &Host, wanted: Wanted, egress: Option<&str>) -> Result<N
 }
 
 /// Whether a computer here runs `program` for whoever asks.
-async fn runs_for_anyone(host: &Host, program: Option<&str>) -> Result<bool, Error> {
+pub async fn runs_for_anyone(host: &Host, program: Option<&str>) -> Result<bool, Error> {
     let Some(program) = program else {
         return Ok(false);
     };
@@ -437,7 +437,7 @@ async fn runs_for_anyone(host: &Host, program: Option<&str>) -> Result<bool, Err
     }
 }
 
-async fn installer(host: &Host, program: &str) -> Result<Option<Installer>, Error> {
+pub async fn installer(host: &Host, program: &str) -> Result<Option<Installer>, Error> {
     let Some(account) = schedule_view::account_of(host, program).await? else {
         return Ok(None);
     };

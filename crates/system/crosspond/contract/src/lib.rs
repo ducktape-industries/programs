@@ -4,6 +4,7 @@
 mod card;
 pub mod connect;
 pub mod lets;
+pub mod offered;
 pub mod older;
 pub mod rows;
 pub mod tools;
@@ -1007,6 +1008,11 @@ pub enum Query {
     Connection { network: NetworkId } = 57,
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     LinkPreviews(::store::labels::LinkPreviews) = 58,
+    #[ask(Reply::LinkActions(Vec<::program::preview::LinkAction>))]
+    LinkActions {
+        path: Vec<String>,
+        reader: AccountNumber,
+    } = 59,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1101,6 +1107,7 @@ pub enum Reply {
     Usable(Vec<Usable>) = 51,
     Connection(Option<Box<Connection>>) = 52,
     LinkPreviews(::store::labels::Labels) = 53,
+    LinkActions(Vec<::program::preview::LinkAction>) = 54,
 }
 
 /// A protocol role that `program`, which fills it, takes from every linked network by its own code

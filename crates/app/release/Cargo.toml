@@ -13,6 +13,8 @@ awaits-role = { path = "../../roles/awaits" }
 borsh = { workspace = true }
 # what the card says of an op of this program before somebody sends it
 confirming-trait = { path = "../../traits/confirming" }
+# the links two networks are switched on and off by, for what one takes from the other
+crosspond-contract = { path = "../../system/crosspond/contract" }
 # what the founding called a network that no link is open to yet
 crosspond-role = { path = "../../roles/crosspond" }
 crosspond-trait = { path = "../../traits/crosspond" }

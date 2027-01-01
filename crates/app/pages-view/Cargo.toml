@@ -29,6 +29,8 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 files-trait = { path = "../../traits/files" }
 file-reads = { path = "../../lib/file-reads" }
+# whether an embed's program offers the reader something there
+link-offers = { path = "../../lib/link-offers" }
 # whether an embed names a canvas, which a page opens at first
 canvas-files = { path = "../../lib/canvas-files" }
 abi.workspace = true
