@@ -4,7 +4,7 @@ use ::program::Error;
 
 use identity_role::{AccountNumber, Standing};
 
-use super::{Answering, Hears, Place, Said, Turn, Who, passed};
+use super::{Answering, Hears, Place, Said, Turn, Who, left_to, passed};
 
 const PERSON: AccountNumber = 15;
 const OTHER_PERSON: AccountNumber = 18;
@@ -326,6 +326,21 @@ fn a_persons_untagged_top_level_message_passes_to_the_listener_that_answered_las
         .listens(CHIEF)
         .answered_last(CHIEF);
     assert_eq!(turn(top(PERSON), &place), Turn::One(CHIEF));
+}
+
+#[test]
+fn what_an_agent_cant_answer_goes_to_the_listener_an_untagged_word_goes_to_but_those_passed_over() {
+    let place = Fake::new()
+        .listens(CHIEF)
+        .listens(TECH)
+        .listens(GRACE)
+        .hears(REVIEWER, Hears::Mentions)
+        .answered_last(GRACE);
+    let to = |passed_over: &[AccountNumber]| left_to(Some(PERSON), &place, passed_over).unwrap();
+    assert_eq!(to(&[REVIEWER]), Some(GRACE), "the one that answered last");
+    assert_eq!(to(&[GRACE]), Some(CHIEF), "else the first to listen");
+    assert_eq!(to(&[GRACE, CHIEF, TECH]), None);
+    assert_eq!(left_to(Some(CHIEF), &place, &[GRACE]).unwrap(), Some(TECH));
 }
 
 #[test]

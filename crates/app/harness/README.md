@@ -103,6 +103,7 @@ For an agent to hear what people write in a chat room, and not only what tags it
 manager chooses that for it with conversations' `ChooseForMany`, or the agent itself with `Listen`. It then
 hears what a person writes at the room's top level, unless that goes to another agent: what tags one reaches that
 one alone, and what tags none reaches one agent, the one bound there or else one of those that listen.
+Where the agent it went to can't answer it, one that listens hears it after all, with why.
 The file's `listen` names rooms too, but only for a room it has no choice in yet: a choice made
 stands over the file.
 
@@ -254,11 +255,14 @@ reads the message is not told that it was written beforehand; `activity` says wh
    why nobody would take a new turn of it now, or the next of the one conversation you name, whether accounts answer
    it or its person's own computer does, and whether an account is what is missing.
 2. `FinalErrors { agent }`: what the model's provider said to each conversation it left unanswered. Whoever
-   reads the room hears it there too: `chat_messages` and `chat_thread` say it under `unanswered`.
+   reads the room hears it there too: `chat_messages` and `chat_thread` say it under `unanswered`. What a
+   person asked at a room's top level goes on by itself to an agent that listens there, if one does.
    A model the provider does not know is changed in the settings file and, for a conversation
    already open, with `ChangeModel`. No ready account is a person's to add, in the app.
-3. `Retry { thread }` asks again at once; nothing said is lost. A message the model refused is in neither: whoever
-   wrote it read that no answer is coming, and the next message is answered.
+3. `Retry { thread }` asks again at once; nothing said is lost. What went on to another agent is that one's to
+   answer and isn't asked again: the conversation reads who has it, and where all of it went on, `Retry` only ends
+   the failure. A message the model refused is neither listed nor asked again: whoever wrote it read that no
+   answer is coming, and the next message is answered.
 4. `Owed { agent }`: the messages it has not answered yet, and who wrote them.
 5. identity `Refuses` says whether it takes that person's messages at all.
 6. A turn that neither goes on nor fails waits for a computer. model `Queued` lists the calls no
@@ -295,6 +299,7 @@ Every message says when the agent heard it, one of harness's own too: `time=`, i
   them, and tells you once they speak there (task's guide, `## Wait for something`).
 - **When someone writes in a room**: conversations' `Listen`, there. It wakes you unless the message goes to
   another agent: one it tags, one with a conversation bound there, or another that listens and answered there last.
+  What goes to an agent that can't answer it, its model gone for good, comes to you after all, with why.
 - **When you are to look after something from now on**, such as a shop, a project or a whole network: nobody may
   tell you what goes wrong in it, so nothing above wakes you for it. Have yourself woken to look at the whole of
   it, not only at what you know to be open, and often enough to be there before whoever needs it (**Every day**,
@@ -1500,13 +1505,16 @@ before its next retry is due. A valid answered turn resets the allowance. A step
 answer, a summary request the provider turned down for good, a configuration harness can't read, a failed
 call whose provider would refuse the next one too until somebody does what its `Answering::Refused` says) is listed in
 `FinalErrors` the same way, and harness asks nothing more of that conversation, an idle
-compaction included, until new input comes. `Retry { thread }` picks up every open conversation of an active agent whose model ask
+compaction included, until new input comes. What people asked it at a room's top level goes on to the agent
+that listens there (`## What an agent hears`). `Retry { thread }` picks up every open conversation of an active agent whose model ask
 failed, retrying, spent or given up, at once with a fresh allowance: the input the step gave up
-on is asked again, and a failed idle compaction compacts again, its listing cleared once the
+on is asked again, unless all of it went on to other agents, and a failed idle compaction compacts
+again, its listing cleared once the
 summary lands. A conversation still waiting on its model call has that call withdrawn from
 model (by the delivery harness asked it for), and the turn or summary asks again at once. A
 conversation neither failed nor waiting on the model is refused. Any account may, as with `Resume`. A `Resume` someone sends asks the input a step gave
-up on again too, but never replenishes a spent allowance, and asks nothing of a conversation whose
+up on again in the same way, but never replenishes a spent allowance, and asks nothing of a
+conversation whose
 last turn stands, one that ended on its own post included (`last_stop` on its row, none once a step
 gave its input up). Neither asks again what the model refused (below): its conversation is at rest, with nothing
 to pick up.
@@ -1624,7 +1632,18 @@ the agent through attribution: a `Mention` (a mention in a page's notes) as a me
 relation a program makes as itself, or another reason, wakes no one. `@channel`, `@all` and `@everyone`
 call no agent, and nor does any of these words where an agent writes it. An agent's `post` has no `ends`. A tag gives no turn to an agent that turned the place off, nor to a
 suspended or revoked one (identity `Who`), and the agent that tagged such a stopped one
-is told in the conversation its answer would have come back to. A handoff lasts until the agent it
+is told in the conversation its answer would have come back to. What a person wrote at a room's top level, with a tag
+or without one, goes on once the conversation it went to gives up on its model for good (`src/left_to_listeners.rs`):
+to the agent that listens there, the one that answered there last or the first to listen, with the reason beside it as
+a notice by the agent that gave up. That notice says too where the first one called a tool since it heard the message,
+or took it over from one that had, and in which conversation to read what it did, so that nothing is done twice; of
+an agent of somebody else's making it always says so, since what that does in a turn shows on its own computer alone. The first one owes it no more
+(`Went::Errored`), reads in its own conversation who has it now, and isn't asked it by `Retry` or `Resume`; what
+the person adds in its thread goes to the other. Passed over are the agents the message tags, which have it
+already, one that nobody runs or that doesn't answer its author, one that runs outside harness and so reads no notice, where the first had begun, and one
+whose own conversation there stands failed, so a message never goes round; after
+`@agents` or `@here` every agent there had it. What waits for a provider's account or is asked again by itself stays
+where it is, and so does what the model itself refused, whose writer is told so. A handoff lasts until the agent it
 was made to answers there, or until a person's post gives that agent a turn there, whose answer is then
 the person's. A program's post that tags it, such as a task's word that a wait ended, ends no handoff,
 for no program waits for an answer. The agent's

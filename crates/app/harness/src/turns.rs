@@ -378,7 +378,14 @@ fn gave_up(
         unpause(ctx, thread)?;
     }
     append(ctx, thread, Body::Notice { text: text.clone() })?;
-    crate::failures::gave_up(ctx, thread, compacting || compacting_idle, text)?;
+    crate::failures::gave_up(ctx, thread, compacting || compacting_idle, text.clone())?;
+    if let Err(error) = crate::left_to_listeners::pass_on(ctx, thread, &text) {
+        let text = format!(
+            "what people asked here goes to no other agent: {}",
+            refusal(&error)
+        );
+        append(ctx, thread, Body::Notice { text })?;
+    }
     thread.seen = thread.seen.max(thread.last_input);
     if leaves_input_unanswered {
         thread.last_stop = None;
@@ -2680,7 +2687,7 @@ fn record(
     }
     let is_over = says_it_ends || !matches!(stop, Stop::ToolUse | Stop::Pause);
     if is_over && recorded == Recorded::Settled {
-        crate::owed::turn_ended(ctx, thread.id)?;
+        crate::owed::turn_ended(ctx, thread)?;
     }
     if recorded == Recorded::Settled && !more_came {
         thread.seen = thread.seen.max(thread.last_input);

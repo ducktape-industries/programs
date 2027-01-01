@@ -279,9 +279,27 @@ pub(crate) fn to_people(
         .collect())
 }
 
+/// What people asked at a room's top level that the conversation was told to answer and has ended no turn on
+/// since.
+pub(crate) fn asked_in_a_room(ctx: &QueryCtx, thread: u64) -> Result<Vec<Waiting>, Error> {
+    let mut asked = waited_for(ctx, thread)?;
+    asked.retain(|waiting| {
+        let was_told = ON_THEIR_WAY.has(ctx, &(thread, waiting.id));
+        was_told && waiting.person.is_some() && waiting.record.in_room
+    });
+    Ok(asked)
+}
+
 /// Notes the answers an input asks the model for, as it goes into the conversation.
 pub(crate) fn heard(ctx: &ExecCtx, thread: u64, body: &Body) {
-    let asked: Vec<u64> = match body {
+    for owed in asks_for(body) {
+        ON_THEIR_WAY.insert(ctx, &(thread, owed));
+    }
+}
+
+/// The answers an input asks the model for.
+pub(crate) fn asks_for(body: &Body) -> Vec<u64> {
+    match body {
         Body::Heard { items } => {
             let owed = items.iter().filter_map(|item| match item.via {
                 Via::Owed { owed, .. } => Some(owed),
@@ -293,16 +311,29 @@ pub(crate) fn heard(ctx: &ExecCtx, thread: u64, body: &Body) {
             notice: HarnessNotice::Unanswered { calls },
         } => calls.iter().map(|call| call.owed).collect(),
         _ => Vec::new(),
-    };
-    for owed in asked {
-        ON_THEIR_WAY.insert(ctx, &(thread, owed));
     }
 }
 
-/// What a turn read and left as it ended is owed an answer still, but none is on its way.
-pub(crate) fn turn_ended(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
-    for left in ON_THEIR_WAY.scan(ctx, ON_THEIR_WAY.prefix_of(&thread))? {
-        ON_THEIR_WAY.remove(ctx, &left);
+pub(crate) fn is_held_by(ctx: &QueryCtx, conversation: u64, owed: u64) -> Result<bool, Error> {
+    Ok(held(ctx, conversation, owed)?.is_some())
+}
+
+/// What a turn read and left as it ended is owed an answer still, but none is on its way. What came while it
+/// was being written is asked next.
+pub(crate) fn turn_ended(ctx: &ExecCtx, thread: &ThreadRow) -> Result<(), Error> {
+    let on_their_way = ON_THEIR_WAY.scan(ctx, ON_THEIR_WAY.prefix_of(&thread.id))?;
+    if on_their_way.is_empty() {
+        return Ok(());
+    }
+    let mut asked_next = BTreeSet::new();
+    let mut back = crate::state::FRAMES.back_from(thread.id, thread.frames);
+    while let Some(frame) = back.next(ctx)?.filter(|frame| frame.seq > thread.seen) {
+        asked_next.extend(asks_for(&frame.body));
+    }
+    for read in on_their_way {
+        if !asked_next.contains(&read.1) {
+            ON_THEIR_WAY.remove(ctx, &read);
+        }
     }
     Ok(())
 }

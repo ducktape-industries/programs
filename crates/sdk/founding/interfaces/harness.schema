@@ -6406,6 +6406,49 @@
       }
     ],
     [
+      "Left",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "room",
+                "String"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "begun",
+                "bool"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LeftOut",
       {
         "struct": {
@@ -24259,6 +24302,11 @@
               5,
               "Statuses",
               "Unheard__Statuses"
+            ],
+            [
+              6,
+              "Left",
+              "Unheard__Left"
             ]
           ]
         }
@@ -24294,6 +24342,18 @@
                 "by",
                 "u64"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unheard__Left",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Left"
             ]
           }
         }

@@ -10,6 +10,7 @@ use messaging_trait::Resource;
 use notifier_trait::Change;
 use store::Map;
 
+use crate::left_to_listeners::Left;
 use crate::posted::{Passed, Statuses};
 use crate::{Op, copies};
 
@@ -35,6 +36,7 @@ pub enum Unheard {
         resource: Resource,
     },
     Statuses(Box<Statuses>),
+    Left(Box<Left>),
 }
 
 impl Unheard {
@@ -48,13 +50,19 @@ impl Unheard {
             }
             Unheard::Over { .. } => BTreeSet::new(),
             Unheard::Statuses(statuses) => BTreeSet::from([statuses.hearer()]),
+            Unheard::Left(left) => BTreeSet::from([left.hearer()]),
         })
     }
 
     fn files(&self, ctx: &QueryCtx) -> Result<Vec<String>, Error> {
         let mut files = copies::settings(ctx, self.hearers(ctx)?)?;
-        if let Unheard::Post(post) = self {
-            files.extend(crate::room_rules::files(ctx, post.room()).unwrap_or_default());
+        let room = match self {
+            Unheard::Post(post) => Some(post.room()),
+            Unheard::Left(left) => Some(left.room()),
+            _ => None,
+        };
+        if let Some(room) = room {
+            files.extend(crate::room_rules::files(ctx, room).unwrap_or_default());
         }
         Ok(files)
     }
@@ -76,6 +84,7 @@ impl Unheard {
             Unheard::Rest { thread } => crate::at_work::rested(ctx, thread),
             Unheard::Over { resource } => crate::agents::over(ctx, resource).await,
             Unheard::Statuses(statuses) => statuses.reach(ctx).await,
+            Unheard::Left(left) => left.reach(ctx).await,
         }
     }
 }

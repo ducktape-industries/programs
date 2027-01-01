@@ -1,7 +1,8 @@
 //! A conversation's failed model asks (`FINAL_ERRORS`, by agent and thread) and their pickup: `Retry`
 //! or a person's `Resume` asks the input a step gave up on again, or compacts again after a failed idle
 //! compaction; an answered turn, a summary after a compaction that gave up, or a close clears them.
-//! What the model refused is never asked again, so it is reported and leaves nothing to pick up.
+//! What the model refused is never asked again, so it is reported and leaves nothing to pick up, and nor does
+//! what went on to another agent (`left_to_listeners.rs`).
 use ::program::{Error, ExecCtx, QueryCtx, Range};
 use identity_role::AccountNumber;
 use store::{PageRequest, PageResponse};
@@ -196,7 +197,8 @@ pub(crate) fn picked_up(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Err
     cleared(ctx, thread)
 }
 
-/// Whether its last input leaves nothing to ask: it was answered, or the model refused it for good.
+/// Whether its last input leaves nothing to ask: it was answered, the model refused it for good, or all of it
+/// went on to another agent.
 fn is_settled(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {
     let its_last_turn_stands = thread.last_stop.is_some();
     let nothing_to_answer = thread.last_input == 0 || its_last_turn_stands;
@@ -205,7 +207,8 @@ fn is_settled(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {
     }
     came_since_its_last_input(ctx, thread, |body| {
         let was_answered = matches!(body, Body::Turn { .. });
-        was_answered || crate::refusals::is_given_up(body)
+        let went_on = crate::left_to_listeners::leaves_nothing(body);
+        was_answered || went_on || crate::refusals::is_given_up(body)
     })
 }
 

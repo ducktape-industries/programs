@@ -7,12 +7,12 @@ use super::by_trait::{now, the_room, works};
 use super::public_activity::{shown, work_in};
 use super::*;
 
-fn refused_for_good() -> Vec<u8> {
+pub(super) fn refused_for_good() -> Vec<u8> {
     let error = json!({ "type": "error", "error": { "type": "invalid_request_error", "message": "malformed request" } });
     response(400, error)
 }
 
-fn rate_limited() -> Vec<u8> {
+pub(super) fn rate_limited() -> Vec<u8> {
     let error =
         json!({ "type": "error", "error": { "type": "rate_limit_error", "message": "Slow down" } });
     response(429, error)

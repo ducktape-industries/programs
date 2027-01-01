@@ -879,13 +879,16 @@ pub(crate) fn manual(
          them, set what will wake you for it: schedule_run for a time; for what people write in a \
          room, conversations' listen; for a file, a branch, a change, its checks or anything else \
          with a duck:// link, a task of your own and then task's await on it, with that link: the \
-         task alone watches nothing. Asked to stop, take back what you set up (cancel the task \
+         task alone watches nothing. What you were told to look after goes wrong without telling \
+         you, so book yourself a look at the whole of it too, and at each look the next one. \
+         Asked to stop, take back what you set up (cancel the task \
          or the booked run), since saying so stops nothing. Harness's guide has each \
          under ## Later, and when something happens (network_schema with that heading).\n\
          - Links: {links}\n\
          - Hearing: what reaches you from each chat room is what you chose there, sent as \
          yourself to conversations: listen (what people write at its top level that \
-         goes to no other agent), or set_notices with no notices (the default) or mentions \
+         goes to no other agent, or to one that can't answer it), or set_notices with no \
+         notices (the default) or mentions \
          (what tags or answers you), or with off (nothing). A message wakes \
          every agent it tags, at once, each with a turn and an answer of its own to give: where \
          it tags you beside others, answer your part and wait for none of them. A person's @agents \
@@ -1258,6 +1261,31 @@ pub(crate) fn posted(
         }
     }
     Ok(heard)
+}
+
+/// Has `to` hear a message that went to an agent that can't answer it: as it was said, and beside it why.
+pub(crate) fn left_to(
+    ctx: &ExecCtx,
+    said: &Message,
+    actor: &Principal,
+    to: AccountNumber,
+    why: Body,
+) -> Result<Vec<Hearing>, Error> {
+    let taker = Taker {
+        account: to,
+        heard_first_at: Vec::new(),
+    };
+    let heard = posted(ctx, said, actor, &[taker])?;
+    for conversation in heard.iter().filter_map(|hearing| hearing.told) {
+        let mut row = thread(ctx, conversation)?;
+        crate::turns::say(ctx, &mut row, why.clone())?;
+        THREADS.put(ctx, &conversation, &row);
+    }
+    Ok(heard)
+}
+
+pub(crate) fn notice_on(ctx: &QueryCtx, said: &Message, by: AccountNumber, text: String) -> Body {
+    notice_at(ctx, spot_of(said), &Principal::Account(by), text)
 }
 
 // harness asks nobody for an agent it doesn't run: the agent reads the answer it owes itself

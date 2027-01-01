@@ -117,10 +117,8 @@ pub(crate) fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
         if let Some(answerer) = first_answering(said, place, answering.at_its_part)? {
             return Ok(Turn::One(answerer));
         }
-        let listening = listening_agents(said, place)?;
-        if let Some(&earliest) = listening.first() {
-            let answered_last = last.filter(|account| listening.contains(account));
-            return Ok(Turn::One(answered_last.unwrap_or(earliest)));
+        if let Some(listener) = one_of(&listening_agents(said.author, place)?, last) {
+            return Ok(Turn::One(listener));
         }
         if let Some(last) = last
             && takes_a_rooms_word(place.who(last)?)
@@ -146,6 +144,24 @@ pub(crate) fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
         Some(owner) => Turn::One(owner),
         None => Turn::Nobody,
     })
+}
+
+/// Who takes over what `author` wrote at a room's top level from an agent that can't answer it: of those that
+/// listen there, but for the ones passed over, the one a word that calls nobody goes to.
+pub(crate) fn left_to(
+    author: Option<AccountNumber>,
+    place: &impl Place,
+    passed_over: &[AccountNumber],
+) -> Result<Option<AccountNumber>, Error> {
+    let mut listening = listening_agents(author, place)?;
+    listening.retain(|agent| !passed_over.contains(agent));
+    Ok(one_of(&listening, place.last_responder()?))
+}
+
+/// Of those that listen, in the order they chose to, the one that answered last, else the first.
+fn one_of(listening: &[AccountNumber], last: Option<AccountNumber>) -> Option<AccountNumber> {
+    let answered_last = last.filter(|account| listening.contains(account));
+    answered_last.or(listening.first().copied())
 }
 
 fn handed_back(said: &Said, place: &impl Place) -> Result<Turn, Error> {
@@ -215,10 +231,13 @@ fn first_answering(
     Ok(None)
 }
 
-fn listening_agents(said: &Said, place: &impl Place) -> Result<Vec<AccountNumber>, Error> {
+fn listening_agents(
+    author: Option<AccountNumber>,
+    place: &impl Place,
+) -> Result<Vec<AccountNumber>, Error> {
     let mut agents = Vec::new();
     for account in place.listening()? {
-        let is_author = Some(account) == said.author;
+        let is_author = Some(account) == author;
         if is_author {
             continue;
         }

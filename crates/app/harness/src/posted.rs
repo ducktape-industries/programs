@@ -17,7 +17,7 @@ use store::{Map, PageRequest, Set};
 use subscriber_trait::Announcement;
 
 use crate::agents::Taker;
-use crate::state::{POST_ORIGINS, RETRIES, THREADS};
+use crate::state::{FINAL_ERRORS, POST_ORIGINS, RETRIES, THREADS};
 use crate::turn::{Answering, Place as _, Said, Turn, Who};
 use crate::turns::say;
 use crate::unheard::{Unheard, hear};
@@ -320,6 +320,75 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
         takers,
         not_taken,
     }))
+}
+
+/// Who takes over what a person wrote at a room's top level from `by`, which can't answer it: none of the
+/// agents that took it themselves.
+pub(crate) fn who_takes_over(
+    ctx: &QueryCtx,
+    row: &Message,
+    by: AccountNumber,
+    begun: bool,
+) -> Result<Option<AccountNumber>, Error> {
+    if room_mentions(&row.blocks).any(RoomMention::calls_agents) {
+        return Ok(None);
+    }
+    let place = Gathered {
+        ctx,
+        row,
+        resource: &row.at.resource,
+        listening: RefCell::new(None),
+    };
+    let mut passed_over = crate::hearing::tagged(row);
+    passed_over.push(by);
+    for listener in place.listening()? {
+        if !can_take_over(ctx, listener, row, begun)? {
+            passed_over.push(listener);
+        }
+    }
+    crate::turn::left_to(row.author.account(), &place, &passed_over)
+}
+
+/// Whether somebody runs the agent, it answers the message's author, and its own conversation there doesn't
+/// stand failed. One that runs outside harness hears no notice, so it would do again what was begun already.
+fn can_take_over(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    row: &Message,
+    begun: bool,
+) -> Result<bool, Error> {
+    let is_told_why = crate::agents::running(ctx, agent)?.is_some();
+    let runs_outside = crate::external::open_one(ctx, agent)?.is_some();
+    let is_run = is_told_why || (runs_outside && !begun);
+    let heard = crate::hearing::Heard::Turn;
+    if !is_run || !crate::asked::is_its_to_hear(ctx, agent, Some(row), &row.author, heard, &[])? {
+        return Ok(false);
+    }
+    let discussion = discussion(row, row.takes_threads());
+    let hears = crate::wakes::hearing(ctx, agent, &row.root_key(), discussion)?;
+    let stands_failed = hears.is_some_and(|hears| FINAL_ERRORS.has(ctx, &(agent, hears.id)));
+    Ok(!stands_failed)
+}
+
+/// What its author adds under the message goes where the message went on to.
+pub(crate) fn went_on_to(
+    ctx: &ExecCtx,
+    row: &Message,
+    by: AccountNumber,
+    to: AccountNumber,
+) -> Result<(), Error> {
+    let part = (row.root_key(), discussion(row, row.takes_threads()));
+    match LAST_ANSWERED.get(ctx, &part)? {
+        Some((holder, seq)) if holder == by => LAST_ANSWERED.put(ctx, &part, &(to, seq)),
+        Some(_) => {}
+        None => {
+            let over_it = (row.root_key(), row.seq);
+            if let Some((_, author)) = WENT_TO.get(ctx, &over_it)? {
+                WENT_TO.put(ctx, &over_it, &(to, author));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn says_the_work_goes_on(row: &Message) -> bool {
