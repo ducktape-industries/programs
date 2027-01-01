@@ -66,6 +66,13 @@ fn the_largest_letters_leave_join_first_and_the_explanation_a_line_of_its_own() 
     let scroll = cx.style("chat-room-over").overflow.y;
     assert_eq!(format!("{scroll:?}"), "Some(Scroll)");
     assert!(button.top >= band.top && button.bottom <= band.bottom);
+    let frame = laid.place("chat-room-frame").unwrap();
+    assert_eq!(frame.top, band.bottom);
+    let body = frame.bottom - band.top;
+    assert!(
+        frame.height() >= (body * 0.65).floor(),
+        "{frame:?} {band:?}"
+    );
     assert!(explanation.drawn.top >= button.bottom);
     assert!(explanation.drawn.width() >= button.width());
     assert!(explanation.drawn.right <= 125.);

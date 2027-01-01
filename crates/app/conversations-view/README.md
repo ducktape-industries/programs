@@ -1036,10 +1036,11 @@ as they were:
 
 `Layout::ladder` is the pane's own (`window.ladder()`), and where it is `narrow`, as the largest letters
 make a phone, everything stays in reach (`src/tests/narrow.rs`). A phone lays its messages at their whole
-width, as above. The composer's field stands over its controls, and the composer scrolls in its own
-share of the screen rather than pushing the messages off it; so does why a message was not sent, once
-it is unfolded. The menu, the lifted message, the delete dialog, the picker of files and the gallery
-wrap, and scroll to what is left.
+width, as above. The composer's field stands over its controls. Where the timeline fills its room and
+its composer stands below it, the whole composer scrolls in at most half the room's height, not a share
+of the phone. That leaves messages in sight even under Join. In a fitting pane the field and controls
+scroll within a share of the pane. A refusal scrolls once unfolded. The menu, the lifted message, the
+delete dialog, the picker of files and the gallery wrap, and scroll to what is left.
 
 ## Debug mode
 

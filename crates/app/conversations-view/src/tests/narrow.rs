@@ -47,12 +47,32 @@ fn words_take_the_whole_width_of_a_narrow_phone_and_give_it_back() {
 #[test]
 fn a_composer_on_a_narrow_phone_scrolls_rather_than_leaving_the_screen() {
     let (mut cx, _, _) = opened();
-    let band = format!("draft-{}/band", place());
+    let composer = format!("draft-{}/composer", place());
     on_a_phone_of(&mut cx, USUAL);
-    assert!(!scrolls(&cx, &band));
+    assert!(!scrolls(&cx, &composer));
     on_a_phone_of(&mut cx, LARGEST);
-    assert!(scrolls(&cx, &band));
+    assert!(scrolls(&cx, &composer));
     assert!(cx.find("send").is_some());
+}
+
+#[test]
+fn the_list_keeps_half_a_short_room_when_join_stands_above_it() {
+    let (mut cx, _, _) = opened();
+    on_a_phone_of(&mut cx, LARGEST);
+    super::frame::framed(&mut cx, None, false);
+    let room = cx.node("chat-room-place");
+    let key = format!("draft-{}/composer", place());
+    // At 53 pt, the safe area is 245 tall. The title leaves 163 and Join leaves 106.
+    for height in [106., 163.] {
+        let drawn = view::testing::laid::laid_within(room, cx.styles(), (LARGEST.0, height));
+        let list = drawn.place("chat-timeline").unwrap();
+        let field = drawn.place(&key).unwrap();
+        assert!(list.height() >= (height / 2.).floor(), "{list:?}");
+        assert_eq!(list.bottom, field.top);
+        assert!(field.height() > 0. && field.bottom <= height, "{field:?}");
+    }
+    assert!(scrolls(&cx, &key));
+    assert!(!scrolls(&cx, &format!("draft-{}/band", place())));
 }
 
 #[test]

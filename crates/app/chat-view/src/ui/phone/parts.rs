@@ -83,13 +83,13 @@ pub(super) fn band(
     let held = div()
         .id(id)
         .flex_none()
+        .max_h(view::relative(BAND))
         .overflow_y_scroll()
         .role(Role::Group)
         .aria_label(words::NOTICES)
         .flex()
         .flex_col()
         .children(held);
-    let held = fitted(held, |size, style| style.max_h(size.height * BAND));
     vec![held.into_any_element()]
 }
 

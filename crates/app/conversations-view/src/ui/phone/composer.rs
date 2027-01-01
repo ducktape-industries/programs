@@ -24,6 +24,7 @@ use view::design::Ladder;
 const FIELD_LINES: f32 = 5.;
 const PENCIL: Rems = design::rem(18.);
 const TALLEST_BAND: f32 = 0.7;
+const HALF_THE_ROOM: f32 = 0.5;
 const TALLEST_REFUSAL: f32 = 0.4;
 
 /// What the one button at the end of the field does: it sends, or with nothing to send yet it begins
@@ -250,8 +251,12 @@ fn composed(
                 .px(design::space::MD)
                 .py(design::space::SM)
         }));
-    let scrolls_with_its_box = chat.list_fit(pane) == ListFit::Boxed;
-    let held = match chat.layout.narrow() && !scrolls_with_its_box {
+    // In a room of definite height the composer stands directly below the timeline. Divide
+    // that height between them, even before the host reports the new frame size.
+    let fit = chat.list_fit(pane);
+    let shares_room =
+        chat.layout.narrow() && pane == Pane::Timeline && fit == ListFit::Fill && !chat.floats;
+    let held = match chat.layout.narrow() && !shares_room && fit != ListFit::Boxed {
         true => fitted(held.overflow_y_scroll(), |screen, style| {
             style.max_h(screen.height * TALLEST_BAND)
         })
@@ -286,7 +291,11 @@ fn composed(
     };
     under_what_was_refused(&key, refused)
         .when(chat.fits_frame(), |band| band.flex_none())
-        .child(column)
+        .when(shares_room, |band| {
+            band.max_h(view::relative(HALF_THE_ROOM))
+                .overflow_y_scroll()
+        })
+        .child(column.when(shares_room, |column| column.flex_none()))
         .into_any_element()
 }
 
