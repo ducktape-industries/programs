@@ -19,7 +19,9 @@ const STEP: f32 = 8.;
 
 const INDENT: f32 = 16.;
 
-const DAY: u64 = 86_400_000;
+const MONTH: u64 = 30 * 86_400_000;
+
+const NAME_LINES: usize = 2;
 
 /// How many cards stand beside each other, and how wide each is, in the body's pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -67,11 +69,38 @@ struct Told {
     said: String,
 }
 
-fn when(changed: u64, now: u64) -> String {
+/// When a canvas changed: as short as the end of a line has room for, and in words for who hears it.
+fn when(changed: u64, now: u64) -> (String, String) {
     match now.saturating_sub(changed) {
-        ..DAY => design::ago_in_words(now, changed),
-        _ => design::day(changed),
+        ..MONTH => (
+            design::ago(now, changed),
+            design::ago_in_words(now, changed),
+        ),
+        _ => (design::day(changed), design::day(changed)),
     }
+}
+
+/// A canvas's name on two lines at most, all of it in a narrow window.
+fn name_lines(name: String, ladder: &design::Ladder) -> Div {
+    let words = div().min_w_0().whitespace_normal();
+    let words = words.when(!ladder.narrow, |words| words.line_clamp(NAME_LINES));
+    words.child(name)
+}
+
+/// A folder's path. Where its line has no room, what leads to the folder is cut and the folder it ends
+/// in stays whole.
+fn path_words(path: &str, ladder: &design::Ladder) -> Div {
+    if ladder.narrow {
+        return design::one_line(div(), ladder).child(path.to_owned());
+    }
+    let (leads, ends) = path.split_at(path.rfind('/').unwrap_or_default());
+    let leads = (!leads.is_empty()).then(|| div().min_w_0().truncate().child(leads.to_owned()));
+    let last = div().flex_none().max_w_full().truncate();
+    div()
+        .flex()
+        .min_w_0()
+        .children(leads)
+        .child(last.child(ends.to_owned()))
 }
 
 impl Told {
@@ -91,14 +120,10 @@ impl Told {
             }
             Line::Canvas { canvas, folder } => {
                 let changed = canvas.changed;
-                let end = changed.and_then(|changed| cx.timed(move |now| when(changed, now)));
-                let end = end.unwrap_or_default();
+                let told = changed.and_then(|changed| cx.timed(move |now| when(changed, now)));
+                let (end, heard) = told.unwrap_or_default();
                 let name = canvas.name().to_owned();
-                let said = [
-                    name.clone(),
-                    folder.clone().unwrap_or_default(),
-                    end.clone(),
-                ];
+                let said = [name.clone(), folder.clone().unwrap_or_default(), heard];
                 Told {
                     name,
                     folder: folder.clone(),
@@ -107,12 +132,6 @@ impl Told {
                 }
             }
         }
-    }
-
-    fn under(&self) -> String {
-        let parts = [self.folder.as_deref().unwrap_or_default(), &self.end];
-        let parts: Vec<&str> = parts.into_iter().filter(|part| !part.is_empty()).collect();
-        parts.join(" · ")
     }
 }
 
@@ -146,9 +165,15 @@ impl Look {
     fn row(&self, line: &Line, told: Told) -> Stateful<Div> {
         let Look { ladder, theme, .. } = self;
         let glyph = design::icon(glyph_of(line), ladder.icon_row).text_color(theme.muted);
-        let title = design::row_title(told.name, ladder, theme);
-        let folder = told.folder;
-        let folder = folder.map(|folder| design::row_caption(folder, ladder, theme));
+        let title = match line.is_a_folder() {
+            true => path_words(&told.name, ladder),
+            false => name_lines(told.name, ladder),
+        };
+        let title = title.text_type(ladder.body).text_color(theme.foreground);
+        let folder = told.folder.map(|folder| {
+            let words = path_words(&folder, ladder);
+            words.text_type(ladder.secondary).text_color(theme.muted)
+        });
         let is_tall = folder.is_some();
         let end = design::row_caption(told.end, ladder, theme).flex_none();
         let row = design::row(id_of(line), ladder, theme)
@@ -171,7 +196,12 @@ impl Look {
             count.flex_none().figures()
         });
         let glyph = design::icon(glyph_of(line), ladder.icon_row).text_color(theme.muted);
-        let name = design::row_title(told.name, ladder, theme).truncate();
+        let name = match line.is_a_folder() {
+            true => path_words(&told.name, ladder)
+                .text_type(ladder.body)
+                .text_color(theme.foreground),
+            false => design::row_title(told.name, ladder, theme).truncate(),
+        };
         let hovered = theme.surface;
         div()
             .id(id_of(line))
@@ -214,21 +244,29 @@ impl Look {
             .children(shown);
         picture.style().aspect_ratio = Some(WIDER);
         let hovered = theme.border_strong;
-        let under = told.under();
-        let name = design::one_line(div(), ladder)
+        let name = name_lines(told.name, ladder)
             .text_type(ladder.body)
             .font_weight(FontWeight::MEDIUM)
-            .text_color(theme.foreground)
-            .child(told.name);
+            .text_color(theme.foreground);
+        let folder = told.folder.map(|folder| path_words(&folder, ladder));
+        let end = match (&folder, told.end.is_empty()) {
+            (_, true) => None,
+            (Some(_), false) => Some(format!("· {}", told.end)),
+            (None, false) => Some(told.end),
+        };
+        let under = div()
+            .flex()
+            .gap(space::XXS)
+            .text_type(ladder.secondary)
+            .text_color(theme.muted)
+            .children(folder)
+            .children(end.map(|end| div().flex_none().child(end)));
         let words = div()
             .pt(space::XS)
             .flex()
             .flex_col()
             .child(name)
-            .child(design::one_line(
-                design::row_caption(under, ladder, theme),
-                ladder,
-            ));
+            .child(design::wraps(under, ladder));
         div()
             .id(ElementId::Name(
                 format!("canvas/card:{}", line.path()).into(),

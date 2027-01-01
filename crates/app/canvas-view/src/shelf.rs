@@ -10,6 +10,7 @@ use std::ops::Range;
 
 use futures::future::try_join_all;
 use view::design::space;
+use view::faces::Wearer;
 use view::methods::ChainHeads;
 use view::{FontWeight, ListScrollEvent, Reread};
 
@@ -323,7 +324,7 @@ impl Canvas {
         let Some(across) = across else {
             self.shelf.covers.want(&[]);
             let title = self.shelf.title();
-            let field = field.map(|field| field.px(space::BLOCK).pb(space::SM));
+            let field = field.map(|field| field.px(space::BLOCK).py(space::SM));
             let rows = instead.unwrap_or_else(|| self.list(&ladder, &theme, cx));
             return design::page("canvas/page", title, self.nav(cx), &ladder, &theme)
                 .over_content(nowhere)
@@ -358,7 +359,9 @@ impl Canvas {
     fn nav(&self, cx: &Context<Self>) -> design::Nav {
         let depth = depth(&self.shelf.folder);
         if depth == 0 {
-            return design::Nav::Child;
+            let faces = self.drew.accounts().faces();
+            let reader = self.reader.map_or_else(Wearer::unknown, |me| faces.of(me));
+            return design::Nav::root(reader);
         }
         let back =
             cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.leaves_the_folder(cx));
@@ -558,8 +561,8 @@ impl Canvas {
             (false, false) => (
                 "canvas/none-found",
                 "search",
-                say!(nothing_is_named_text, text = typed),
-                say!(any_part_of_name_finds).to_owned(),
+                say!(no_results_for_text, text = typed),
+                say!(try_part_of_a_name).to_owned(),
             ),
         };
         design::empty_state(id, glyph, title, detail, ladder, theme).into_any_element()

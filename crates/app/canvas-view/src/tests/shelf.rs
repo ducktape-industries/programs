@@ -309,7 +309,7 @@ fn a_search_finds_canvases_in_every_folder_and_clearing_it_shows_the_chosen_one(
     shelf.types("menu");
     assert_eq!(shelf.lines(GALLERY), [LUNCH, DINNER], "by their folder");
     shelf.types("nothing like it");
-    assert!(shelf.cx.has_text("Nothing is called “nothing like it”"));
+    assert!(shelf.cx.has_text("No results for “nothing like it”"));
     shelf.presses("canvas/find-clear");
     assert_eq!(shelf.lines(GALLERY), [TILL, LUNCH, DINNER]);
     assert_eq!(focused(&shelf.cx), Some("canvas/find"));
@@ -455,7 +455,7 @@ fn a_phone_has_the_list_alone_and_asks_for_no_first_screen() {
     assert_eq!(shelf.lines(LIST), [LUNCH]);
     shelf.types("plan");
     assert!(
-        shelf.cx.has_text("Nothing is called “plan”"),
+        shelf.cx.has_text("No results for “plan”"),
         "it is not in design"
     );
     assert_eq!(shelf.covers_asked(), [""; 0]);
@@ -488,6 +488,25 @@ fn back_on_a_phone_leads_from_a_folder_to_the_list_it_stood_in() {
     shelf.presses("canvas/page-back");
     assert!(shelf.cx.has_text("Canvases"));
     assert!(shelf.cx.find("canvas/recent").is_some());
+    // The first screen is the phone's root, so the phone slides a folder over it and back.
+    assert!(shelf.cx.find("canvas/page-account").is_some());
+    shelf.presses(&within(DESIGN));
+    assert!(shelf.cx.find("canvas/page-account").is_none());
+}
+
+#[test]
+fn a_long_folder_keeps_the_folder_it_ends_in_in_a_part_of_its_own() {
+    let files = Files::default();
+    files.has(
+        "/home/river/a/long/way/down/to/sketches/one.grida",
+        1,
+        Some(NOON),
+    );
+    for wide in [None, Some(1200.)] {
+        let shelf = shelved(&files, wide);
+        let texts = shelf.cx.texts();
+        assert!(texts.iter().any(|text| text == "/sketches"), "{texts:?}");
+    }
 }
 
 #[test]

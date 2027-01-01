@@ -56,6 +56,9 @@ pub struct Canvas {
     /// Whether it stands in a card of somebody else's screen, which says what it is and leads on.
     #[serde(skip)]
     inline: bool,
+    /// The account that reads, whose face heads a phone's first screen.
+    #[serde(skip)]
+    reader: Option<u64>,
     #[serde(default)]
     shelf: Shelf,
     #[serde(skip)]
@@ -127,6 +130,10 @@ impl View for Canvas {
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => {
                 view.is_seated(&session, cx);
+                if view.reader != session.account {
+                    view.reader = session.account;
+                    cx.notify();
+                }
                 if session.connected {
                     view.try_again(cx);
                     view.asks_refused_covers_again(cx);
@@ -474,6 +481,10 @@ impl Canvas {
         let previous = step("canvas/previous", "chevron-left", say!(previous_frame), -1);
         let next = step("canvas/next", "chevron-right", say!(next_frame), 1);
         let (said, take) = self.caption(said, &ladder, cx);
+        // A page's title row names the canvas, so the bar under it names only a frame or a draw.
+        let is_titled = ladder.touch & !self.inline;
+        let repeats = is_titled && at.is_none() && take.is_none();
+        let said = (!repeats).then_some(said);
         let acts = div()
             .flex()
             .items_center()
@@ -488,7 +499,7 @@ impl Canvas {
         let width = cx.measure(move |size| design::width_class(size.width, rem));
         let compact = ladder.touch || width == design::WidthClass::Compact;
         let bar = match (ladder.narrow, take) {
-            (true, take) => bar.child(said.h(ladder.control)).child(
+            (true, take) => bar.children(said.map(|said| said.h(ladder.control))).child(
                 acts.id("canvas/acts")
                     .overflow_x_scroll()
                     .children(take)
@@ -498,11 +509,21 @@ impl Canvas {
                     .children(edit.map(|edit| edit.flex_none()))
                     .children(list.map(|list| list.flex_none())),
             ),
-            (false, Some(take)) if compact => bar.child(acts.child(said.flex_1()).child(take)),
+            (false, Some(take)) if compact => {
+                bar.child(acts.children(said.map(|said| said.flex_1())).child(take))
+            }
+            // Side by side the two arrows read as steps, where one alone at the edge reads as Back.
+            (false, None) if repeats => bar.child(
+                acts.child(previous)
+                    .child(next)
+                    .child(div().flex_1())
+                    .child(talk_button)
+                    .child(whole),
+            ),
             (false, take) => bar.child(
                 acts.children(list)
                     .child(previous)
-                    .child(said.flex_1())
+                    .children(said.map(|said| said.flex_1()))
                     .children(take)
                     .child(talk_button)
                     .child(whole)
@@ -511,7 +532,7 @@ impl Canvas {
             ),
         };
         let viewer = self.with_talk(viewer, &ladder, cx);
-        if ladder.touch & !self.inline {
+        if is_titled {
             let back = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.leave(cx));
             let depth = self.depth();
             let nav = match self.visits.landed_on(depth) {
