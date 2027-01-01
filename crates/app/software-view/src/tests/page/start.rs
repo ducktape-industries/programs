@@ -6,7 +6,7 @@ use super::*;
 use crate::tests::REQUEST;
 
 const LATER: &str = "Chat goes after Programs: the Programs this workspace runs now may refuse a change made for the new one. Ask for Chat once Programs has changed.";
-const WAITS_FOR: &str = "The computers that keep this workspace take the new code first. Enough of them have to be on for this, and it can take a few minutes.";
+const WAITS_FOR: &str = "The servers take the new code first. Enough of them have to be on for this, and it can take a few minutes.";
 
 #[test]
 fn an_app_goes_to_the_vote_by_one_press_and_changes_by_itself_once_the_validators_agree() {

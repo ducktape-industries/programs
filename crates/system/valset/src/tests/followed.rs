@@ -373,7 +373,7 @@ fn a_vote_that_waits_for_an_epoch_can_be_taken_back_and_asks_for_no_other() {
     let id = abi::hex(&crate::rules::named(&ctx, &unseats(3)));
     let path = [crate::OBJECT.to_owned(), id];
     let stands = crate::links::standing(&ctx, &path).unwrap().unwrap();
-    let on = "an earlier change of validators to take effect".to_owned();
+    let on = "an earlier change to the list of servers to take effect".to_owned();
     let stage = Stage::Waiting { on: On::Words(on) };
     assert_eq!(stands.stage, stage);
     network.sends(1, &Op::Unvote(unseats(3))).unwrap();

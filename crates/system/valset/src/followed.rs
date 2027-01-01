@@ -50,7 +50,7 @@ pub(crate) fn may_leave(ctx: &QueryCtx, key: &[u8]) -> Result<(), Error> {
     let leaves = Motion::Remove { key: key.to_vec() };
     match waits_until(ctx, &leaves)? {
         Some(until) => Err(wrong_state(format!(
-            "other validators changed a moment ago, and without this one too no phone and no linked network could follow the network any more: keep this computer on, and send this again from block {until} on"
+            "the server list just changed. Removing this server now would prevent phones and linked workspaces from following changes here. Keep this computer on and try again from block {until} on"
         ))),
         None => Ok(()),
     }

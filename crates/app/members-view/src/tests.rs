@@ -510,7 +510,7 @@ fn choosing_a_person_shows_their_devices_the_agents_they_manage_and_their_activi
     for text in [
         "account 7",
         "1 device",
-        "Validator",
+        "Runs a server",
         "eddy's bio",
         "Devices",
         "laptop",
@@ -820,13 +820,13 @@ fn a_vote_that_moves_a_computers_seat_reaches_the_badge_of_whose_it_is() {
     let standing = cx.host().stand::<Validators>();
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
-    assert!(cx.has_text("Validator"), "{:?}", cx.texts());
+    assert!(cx.has_text("Runs a server"), "{:?}", cx.texts());
     cx.host()
         .handle::<Query<Validators>>(seats(Some(Seat::Resident)));
     standing.moved();
     cx.run_until_parked();
     assert!(
-        cx.has_text("Resident") && !cx.has_text("Validator"),
+        cx.has_text("Resident") && !cx.has_text("Runs a server"),
         "{:?}",
         cx.texts()
     );

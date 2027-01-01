@@ -1751,9 +1751,9 @@ fn came_to(
         Some(Why::Cancelled { .. }) => {
             WorkEnd::withdrawn(format!("the change of {name} was cancelled"))
         }
-        Some(Why::Overruled) => WorkEnd::withdrawn(format!(
-            "the change of {name} was overruled by the validators' vote"
-        )),
+        Some(Why::Overruled) => {
+            WorkEnd::withdrawn(format!("the change of {name} {}", announced::OVERRULED))
+        }
     };
     let runs_as = change.lands().unwrap_or(name);
     outcome.at(address_of(&ctx.env().program, runs_as))

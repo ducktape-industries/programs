@@ -171,7 +171,7 @@ fn one_beside_a_full_one_is_taken_out_with_nothing_lost() {
     press(&mut cx, "storage-row-r2");
     press(&mut cx, "storage-out");
     let nothing_lost = say!(who_has_every_file_so, who = "home");
-    let fewer = "Validators will delete a file once 1 storage has it, instead of 2.";
+    let fewer = "Servers will delete a file once 1 storage has it, instead of 2.";
     reads(&cx, &[&nothing_lost, fewer, say!(take_out)]);
     press(&mut cx, YES);
     let out = vec![
@@ -240,7 +240,7 @@ fn a_reader_without_an_account_reads_the_rule_and_changes_nothing() {
         ..Votes::alone()
     };
     let (mut cx, _, _) = opened(listing(1, 10, 10), nobody, |_| {});
-    reads(&cx, &["Validators delete a file once 1 storage has it."]);
+    reads(&cx, &["Servers delete a file once 1 storage has it."]);
     has_none(&cx, &["storage-copies", "storage-add"]);
     press(&mut cx, "storage-row-r2");
     has_none(&cx, &["storage-change", "storage-out"]);

@@ -228,8 +228,8 @@
     "연결됨"
   ],
   "connected_of_followers": [
-    "Computers connected here, excluding validators: {connected} of {followers}.",
-    "검증인이 아닌 컴퓨터 {followers}대 중 {connected}대가 현재 연결된 컴퓨터와 통신 중입니다."
+    "Computers connected here, excluding servers: {connected} of {followers}.",
+    "서버가 아닌 컴퓨터 {followers}대 중 {connected}대가 현재 연결된 컴퓨터와 통신 중입니다."
   ],
   "contract_version": [
     "Contract version",
@@ -264,8 +264,8 @@
     "상주 컴퓨터 {residents}대"
   ],
   "count_of_validators": [
-    "{validators, plural, one {# validator} other {# validators}}",
-    "검증인 {validators}개"
+    "{validators, plural, one {# server} other {# servers}}",
+    "서버 {validators}대"
   ],
   "count_on": [
     "{count, number} on",
@@ -344,8 +344,8 @@
     "적용됨"
   ],
   "enough_computers_joined": [
-    "Enough computers for {enough} validators",
-    "검증인을 {enough}대로 늘릴 수 있습니다"
+    "Enough computers for {enough} servers",
+    "서버를 {enough}대로 늘릴 수 있습니다"
   ],
   "enter_number_or_leave_empty": [
     "Enter a number like 16 or 19.5, or leave it empty.",
@@ -424,8 +424,8 @@
     "이 속도면 {lasts} 뒤 가득 참"
   ],
   "full_node_is_added_beside_a_validator": [
-    "On a computer that runs one of the workspace's validators, open Computers in the Ducktape app, press Add a computer, then Make full-copy invite.",
-    "이 워크스페이스의 검증인 컴퓨터에서 Ducktape 앱의 ‘컴퓨터’를 열고 ‘컴퓨터 추가’를 누른 다음 ‘전체 사본 초대 만들기’를 누르세요."
+    "On one of this workspace's servers, open Computers in the Ducktape app, press Add a computer, then Make full-copy invite.",
+    "이 워크스페이스의 서버에서 Ducktape 앱의 ‘컴퓨터’를 열고 ‘컴퓨터 추가’를 누른 다음 ‘전체 사본 초대 만들기’를 누르세요."
   ],
   "full_node_keeps_copy_of_everything": [
     "This computer keeps a full copy of {network} and can help run the workspace.",
@@ -536,20 +536,20 @@
     "컴퓨터가 이유를 알리지 않았습니다"
   ],
   "it_hasnt_answered_this_vote": [
-    "It hasn't answered this request yet. It becomes a validator only once it does.",
-    "아직 이 컴퓨터에서 응답이 없습니다. 응답해야 검증인이 됩니다."
+    "It hasn't answered this request yet. It becomes a server only once it does.",
+    "아직 이 컴퓨터에서 응답이 없습니다. 응답해야 서버가 됩니다."
   ],
   "it_is_on_but_does": [
     "It is on, but does not run: {why}.",
     "켜져 있지만 실행되지 않습니다: {why}."
   ],
   "it_is_on_but_no": [
-    "It is on, but no server has this workspace yet. That takes a server that finds workspaces by their links, and validators with the newest Core and Halo. If it has both and still does not work, the command ducktape link on a validator says what is missing.",
-    "켜져 있지만 아직 서버에 이 워크스페이스가 등록되지 않았습니다. 링크로 워크스페이스를 찾을 수 있는 서버와 검증인 컴퓨터의 최신 Core 및 Halo가 필요합니다. 조건을 모두 갖췄는데도 작동하지 않으면 검증인 컴퓨터에서 ducktape link 명령으로 원인을 확인하세요."
+    "It is on, but no directory server lists this workspace yet. You need a directory server that finds workspaces by link, and the workspace’s own servers must run the newest Core and Halo. If you have both, run ducktape link on a workspace server to see what is missing.",
+    "켜져 있지만 아직 링크로 워크스페이스를 찾는 서버에 등록되지 않았습니다. 링크를 조회할 서버가 있어야 하고 워크스페이스 자체 서버에서 최신 Core와 Halo를 실행해야 합니다. 두 조건을 모두 갖췄다면 워크스페이스 서버에서 ducktape link 명령으로 원인을 확인하세요."
   ],
   "it_keeps_copy_of_everything": [
-    "To keep a full copy of {network} on this computer, make two invites on a validator: the full-copy invite first, then the computer invite.",
-    "이 컴퓨터에 {network}의 전체 사본을 보관하려면 검증인 컴퓨터에서 먼저 전체 사본 초대를 만든 다음 컴퓨터 초대를 만드세요."
+    "To keep a full copy of {network} on this computer, make two invites on a server: the full-copy invite first, then the computer invite.",
+    "이 컴퓨터에 {network}의 전체 사본을 보관하려면 서버에서 먼저 전체 사본 초대를 만든 다음 컴퓨터 초대를 만드세요."
   ],
   "it_keeps_full_copy": [
     "It keeps a full copy of the workspace, and nothing more is needed of it.",
@@ -568,8 +568,8 @@
     "높이 {at, number}에서 가동 중이며 동기화를 마쳤다고 응답했습니다. 요청 시 다시 확인합니다."
   ],
   "it_votes_for_network": [
-    "It is a validator of {network}, and that ends too: {others, plural, one {# validator is} other {# validators are}} left.",
-    "{network}의 검증인 역할도 종료됩니다. 남은 검증인 컴퓨터는 {others}대입니다."
+    "This computer also stops being a server for {network}. That leaves {others, plural, one {# server} other {# servers}}.",
+    "이 컴퓨터는 {network}의 서버 역할도 중단합니다. 남은 서버는 {others}대입니다."
   ],
   "its_copy_of_network_stays": [
     "Its copy of {network} stays on it until it is removed there. To add it again, use a new line.",
@@ -580,8 +580,8 @@
     "이 컴퓨터의 키"
   ],
   "its_key_is_on_no": [
-    "Its key is on no account. Once it is a validator, nobody is asked to approve for it until someone takes that on, on this page.",
-    "이 컴퓨터의 키에 연결된 계정이 없습니다. 검증인이 되더라도 이 화면에서 승인을 담당할 계정을 지정하기 전까지는 승인 요청을 보낼 대상이 없습니다."
+    "Its key is on no account. Even after it becomes a server, nobody will get its approval requests until someone takes them on here.",
+    "이 컴퓨터의 키에 연결된 계정이 없습니다. 서버가 되더라도 이 화면에서 승인을 담당할 계정을 지정하기 전까지는 승인 요청을 보낼 대상이 없습니다."
   ],
   "its_owner": [
     "its owner",
@@ -660,8 +660,8 @@
     "허용"
   ],
   "line_is_made_in_the_app": [
-    "{network} names no server yet, so a browser can't make this line. Make it in the Ducktape app.",
-    "{network}에 지정된 서버가 없어 브라우저에서는 이 명령어를 만들 수 없습니다. Ducktape 앱에서 만드세요."
+    "{network} hasn't named a server to help new devices connect, so a browser can't make this line. Make it in the Ducktape app.",
+    "{network}에서 새 기기의 연결을 도울 서버를 지정하지 않아 브라우저에서는 이 명령어를 만들 수 없습니다. Ducktape 앱에서 만드세요."
   ],
   "line_works_once_for_3_days": [
     "This line works once, within 3 days of being made.",
@@ -868,16 +868,16 @@
     "워크스페이스 생성일"
   ],
   "network_has_few_validators": [
-    "This workspace has {validators} validators, so it stops whenever one of them is off.",
-    "검증인 컴퓨터 {validators}대 중 한 대만 꺼져도 워크스페이스가 멈춥니다."
+    "This workspace has {validators} servers, so it stops whenever one of them is off.",
+    "서버 {validators}대 중 한 대만 꺼져도 워크스페이스가 멈춥니다."
   ],
   "network_has_one_validator": [
-    "This workspace has 1 validator, so it stops whenever that computer is off.",
-    "검증인 컴퓨터가 한 대뿐입니다. 이 컴퓨터가 꺼지면 워크스페이스가 멈춥니다."
+    "This workspace has one server, so it stops whenever that computer is off.",
+    "서버가 한 대뿐입니다. 이 컴퓨터가 꺼지면 워크스페이스가 멈춥니다."
   ],
   "network_has_validators": [
-    "This workspace has {validators} validators.",
-    "이 워크스페이스의 검증인 컴퓨터는 {validators}대입니다."
+    "This workspace has {validators} servers.",
+    "이 워크스페이스의 서버는 {validators}대입니다."
   ],
   "network_has_yet_to_let_app": [
     "This workspace has yet to let {app} do what it needs on a computer. Update it in Software first, then come back.",
@@ -1020,8 +1020,8 @@
     "디스크 정보와 기록은 해당 컴퓨터에 직접 연결해야 볼 수 있습니다. 여기에는 현재 연결된 컴퓨터가 알고 있는 정보만 표시됩니다."
   ],
   "node_this_app_is_connected": [
-    "The connected computer isn’t signing right now, so it can’t see the validators’ signatures.",
-    "이 앱이 연결된 컴퓨터는 지금 서명하지 않아, 검증인의 서명을 볼 수 없습니다."
+    "The connected computer isn’t signing right now, so it can’t see the servers’ signatures.",
+    "이 앱이 연결된 컴퓨터는 지금 서명하지 않아, 서버의 서명을 볼 수 없습니다."
   ],
   "nodes": [
     "Computers",
@@ -1108,20 +1108,20 @@
     "워크스페이스의 허용도 필요한 권한: {powers}."
   ],
   "one_validator_is_enough": [
-    "One validator is enough until {enough} computers can be validators together.",
-    "컴퓨터 {enough}대가 함께 검증인이 될 수 있을 때까지는 검증인 하나로 충분합니다."
+    "One server is enough until {enough} computers can serve together.",
+    "컴퓨터 {enough}대가 함께 서버로 작동할 수 있을 때까지는 서버 한 대로 충분합니다."
   ],
   "only_validator_stays": [
-    "This is the only validator, so it can't be removed: the workspace would stop. Promote another computer first.",
-    "유일한 검증인은 워크스페이스가 멈추기 때문에 제거할 수 없습니다. 먼저 다른 컴퓨터를 검증인으로 지정하세요."
+    "This is the only server, so it can't be removed: the workspace would stop. Promote another computer first.",
+    "유일한 서버를 제거하면 워크스페이스가 멈춥니다. 먼저 다른 컴퓨터를 서버로 승격하세요."
   ],
   "only_you_see_the_log": [
     "{app} logged this on {name}. So far only you can see it.",
     "{name}에서 {app}가 남긴 로그입니다. 지금은 나에게만 보입니다."
   ],
   "open_each_to_vote": [
-    "Some of them may be off now. Turn on all that are to be validators before the first request, then open each in the list to approve it, and keep them on until the last one is in: with two or three validators the workspace stops whenever one is off.",
-    "지금 꺼져 있는 컴퓨터도 있을 수 있습니다. 검증인이 될 컴퓨터를 첫 요청 전에 모두 켜고, 목록에서 하나씩 열어 승인하세요. 마지막 컴퓨터가 검증인이 될 때까지 계속 켜 두세요. 검증인이 둘이나 셋이면 하나만 꺼져도 워크스페이스가 멈춥니다."
+    "Turn on every computer you want to make a server before the first request. Open each in the list to approve it. Keep them all on until the last one is in: with two or three servers the workspace stops whenever one is off.",
+    "첫 요청 전에 서버로 쓸 컴퓨터를 모두 켜고 목록에서 하나씩 열어 승인하세요. 마지막 컴퓨터가 서버가 될 때까지 모두 켜 두세요. 서버가 두세 대일 때는 한 대만 꺼져도 워크스페이스가 멈춥니다."
   ],
   "open_network_settings": [
     "About this workspace",
@@ -1168,8 +1168,8 @@
     "그 밖 / 반올림"
   ],
   "other_validators": [
-    "Other validators",
-    "다른 검증인"
+    "Other servers",
+    "다른 서버"
   ],
   "out": [
     "Out",
@@ -1244,8 +1244,8 @@
     "그래도 승격"
   ],
   "promote_named_to_validator": [
-    "Promote {named} to validator",
-    "{named, particle, 을/를} 검증인으로 승격"
+    "Promote {named} to server",
+    "{named, particle, 을/를} 서버로 승격"
   ],
   "publishing": [
     "Publishing",
@@ -1484,8 +1484,8 @@
     "{of, number}개 중 {synced, number}개 맞춰짐"
   ],
   "synced_of_validators_validators_in": [
-    "{synced, number} of {validators, number} validators in sync",
-    "검증인 {validators, number}개 중 {synced, number}개 맞춰짐"
+    "{synced, number} of {validators, plural, one {# server} other {# servers}} in sync",
+    "서버 {validators, number}대 중 {synced, number}대 동기화 완료"
   ],
   "take_back": [
     "Take back",
@@ -1528,8 +1528,8 @@
     "이 컴퓨터"
   ],
   "this_computer_votes_for_network": [
-    "This computer is a validator, but its key is on no account, so a request that needs its approval reaches nobody. Whoever has an account here and can run a command on it can approve for it from then on.",
-    "이 컴퓨터는 검증인이지만 키에 연결된 계정이 없어 승인 요청을 받을 수 없습니다. 이 워크스페이스에 계정이 있고 해당 컴퓨터에서 명령을 실행할 수 있는 사람이 승인을 맡을 수 있습니다."
+    "This computer is a server, but its key is on no account, so a request that needs its approval reaches nobody. Whoever has an account here and can run a command on it can approve for it from then on.",
+    "이 컴퓨터는 서버이지만 키에 연결된 계정이 없어 승인 요청을 받을 수 없습니다. 이 워크스페이스에 계정이 있고 해당 컴퓨터에서 명령을 실행할 수 있는 사람이 승인을 맡을 수 있습니다."
   ],
   "this_is_computer_you_are": [
     "This is the computer you are using now. It joined {network} and named you as its owner. Nothing runs on it until you make it yours.",
@@ -1544,8 +1544,8 @@
     "명령이 출력한 내용이 아닙니다. 첫 중괄호부터 마지막 중괄호까지 모두 복사하세요."
   ],
   "this_is_only_validator_so": [
-    "This is the only validator, so it can't be demoted or removed: the workspace would stop. Promote another computer first.",
-    "유일한 검증인이라 강등하거나 내보낼 수 없습니다. 그러면 워크스페이스가 멈춥니다. 먼저 다른 컴퓨터를 승격하세요."
+    "This is the only server, so it can't be demoted or removed: the workspace would stop. Promote another computer first.",
+    "유일한 서버라 강등하거나 내보낼 수 없습니다. 그러면 워크스페이스가 멈춥니다. 먼저 다른 컴퓨터를 승격하세요."
   ],
   "this_network": [
     "this workspace",
@@ -1572,8 +1572,8 @@
     "연결된 컴퓨터는 지연 기록을 제공하지 않습니다."
   ],
   "this_node_doesnt_report_its": [
-    "The connected computer doesn't report its validators' signatures.",
-    "연결된 컴퓨터는 검증인 서명 정보를 제공하지 않습니다."
+    "The connected computer doesn't report the servers' signatures.",
+    "연결된 컴퓨터는 서버 서명 정보를 제공하지 않습니다."
   ],
   "this_node_in_text": [
     "connected computer",
@@ -1652,24 +1652,24 @@
     "{total_bytes} 중 {used}"
   ],
   "validator": [
-    "Validator",
-    "검증인"
+    "Server",
+    "서버"
   ],
   "validator_computer": [
     "validator {computer}",
     "검증인 {computer}"
   ],
   "validator_in_text": [
-    "validator",
-    "검증인"
+    "server",
+    "서버"
   ],
   "validator_set_of_this_network": [
-    "The validator set of this workspace is empty.",
-    "이 워크스페이스의 검증인 집합이 비어 있습니다."
+    "This workspace has no servers.",
+    "이 워크스페이스에는 서버가 없습니다."
   ],
   "validators": [
-    "Validators",
-    "검증인"
+    "Servers",
+    "서버"
   ],
   "value_at_height": [
     "{value} at {height, number}",
@@ -1720,8 +1720,8 @@
     "컴퓨터에서 워크스페이스 복사를 마치면 몇 분 안에 자동으로 표시됩니다."
   ],
   "what_it_is": [
-    "The workspace this app talks to: its height and history, every member, with how far each validator's signature is from the newest, the reader's own computers, how one is added and what each may do, every other computer that works for the workspace, whose it is and what it runs, where one app runs, where a device meets the workspace from elsewhere, the connected computer's storage and traffic, and asking for one computer to be promoted, demoted or removed.",
-    "연결된 워크스페이스의 높이와 기록, 멤버 목록, 검증인별 서명 지연, 연결된 컴퓨터의 저장 공간과 트래픽을 확인합니다. 컴퓨터를 추가하고 권한을 설정하거나 승격, 강등, 제거를 요청할 수 있습니다. 다른 컴퓨터의 소유자와 실행 중인 작업, 앱별 실행 위치, 외부 기기의 연결 지점도 확인할 수 있습니다."
+    "The workspace this app talks to: its height and history, every member, with how far each server's signature is from the newest, the reader's own computers, how one is added and what each may do, every other computer that works for the workspace, whose it is and what it runs, where one app runs, where a device meets the workspace from elsewhere, the connected computer's storage and traffic, and asking for one computer to be promoted, demoted or removed.",
+    "연결된 워크스페이스의 높이와 기록, 멤버 목록, 서버별 서명 지연, 연결된 컴퓨터의 저장 공간과 트래픽을 확인합니다. 컴퓨터를 추가하고 권한을 설정하거나 승격, 강등, 제거를 요청할 수 있습니다. 다른 컴퓨터의 소유자와 실행 중인 작업, 앱별 실행 위치, 외부 기기의 연결 지점도 확인할 수 있습니다."
   ],
   "what_it_printed": [
     "What it printed",
@@ -1816,8 +1816,8 @@
     "내 컴퓨터"
   ],
   "your_vote_is_last_one": [
-    "Your approval is the last one it needs. The workspace then asks this computer, and it becomes a validator once it answers that it is on and has caught up. You can take the approval back until then.",
-    "본인이 승인하면 필요한 승인이 모두 모입니다. 이 컴퓨터가 켜져 있고 동기화를 마쳤다고 워크스페이스에 응답하면 검증인이 됩니다. 그전까지는 승인을 취소할 수 있습니다."
+    "Your approval is the last one it needs. The workspace then asks this computer, and it becomes a server once it answers that it is on and has caught up. You can take the approval back until then.",
+    "본인이 승인하면 필요한 승인이 모두 모입니다. 이 컴퓨터가 켜져 있고 동기화를 마쳤다고 워크스페이스에 응답하면 서버가 됩니다. 그전까지는 승인을 취소할 수 있습니다."
   ],
   "your_vote_is_taken_back": [
     "Your approval is taken back",

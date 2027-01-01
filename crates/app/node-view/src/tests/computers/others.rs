@@ -66,9 +66,9 @@ fn every_computer_is_listed_once_with_whose_it_is() {
     let (cx, _) = a_network();
     let shown = cx.texts();
     let own = texts_of(&cx, &row(SHED));
-    let seat = "Validator · In sync".to_owned();
+    let seat = "Server · In sync".to_owned();
     assert!(own.contains(&seat), "the reader's own says it: {own:?}");
-    assert_eq!(texts_of(&cx, "nodes-validators"), ["Other validators", "1"]);
+    assert_eq!(texts_of(&cx, "nodes-validators"), ["Other servers", "1"]);
     assert!(cx.find("nodes-row-0").is_none(), "{shown:?}");
     let hall = texts_of(&cx, "nodes-row-1");
     assert!(hall.contains(&"operated by guest".to_owned()), "{hall:?}");

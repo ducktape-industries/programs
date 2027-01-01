@@ -344,8 +344,8 @@
     "서명이 뒤처진 정도"
   ],
   "signed_behind_means": [
-    "How many saves behind the newest each validator last signed.",
-    "검증자마다 마지막으로 서명한 저장이 가장 새 저장보다 몇 번 뒤인지입니다."
+    "How many saves behind the newest each server last signed.",
+    "각 서버가 마지막으로 서명한 저장이 최신 저장보다 몇 번 뒤처져 있는지 나타냅니다."
   ],
   "silent_for": [
     "Time since last heard from",

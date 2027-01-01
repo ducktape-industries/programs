@@ -301,7 +301,7 @@ fn a_link_no_server_has_taken_yet_says_what_it_waits_for() {
         is_taken: false,
         ..Net::found_by_its_link()
     });
-    let waits = "It is on, but no server has this workspace yet.";
+    let waits = "It is on, but no directory server lists this workspace yet.";
     assert!(shows(&cx, waits), "{:?}", cx.texts());
     reads(&cx, &["Open Software", "Ask to turn it off"]);
 }

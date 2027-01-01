@@ -1255,7 +1255,7 @@ fn unseatable(ctx: &QueryCtx, held: &Membership) -> Result<(), Error> {
     let last = seated && validators(ctx)?.len() == 1;
     if last {
         return Err(wrong_state(
-            "the last validator cannot be unseated: seat another validator before unseating this one",
+            "removing the only server would stop the workspace: promote another computer first",
         ));
     }
     Ok(())
@@ -1405,7 +1405,7 @@ fn seats_agree_under(ctx: &QueryCtx, limits: Option<Limits>) -> Result<(), Error
     let seated = validators(ctx)?.len();
     if limits.is_none() && seated > 1 {
         return Err(wrong_state(format!(
-            "a network of {seated} validators runs with a memory limit: without one they could come to different results"
+            "a workspace with {seated} servers needs a memory limit: without one they could come to different results"
         )));
     }
     Ok(())

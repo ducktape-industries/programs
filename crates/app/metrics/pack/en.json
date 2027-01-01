@@ -86,7 +86,7 @@
     "rows_written": "Rows written",
     "rows_written_means": "Rows of each table written, new or changed.",
     "signed_behind": "Signatures behind",
-    "signed_behind_means": "How many saves behind the newest each validator last signed.",
+    "signed_behind_means": "How many saves behind the newest each server last signed.",
     "silent_for": "Time since last heard from",
     "silent_for_means": "How long ago each computer of the workspace last told what it counts, leaving out any time the workspace stood still. Five minutes is as it should be.",
     "speed": "Speed",

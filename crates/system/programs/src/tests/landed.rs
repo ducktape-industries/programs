@@ -819,7 +819,7 @@ fn what_an_account_or_the_vote_did_to_a_change_is_announced_as_theirs() {
     };
     let votes = over_what_runs(&store, &authority(1), votes);
     Programs::execute(&store.exec(with_a_listener(authority(1))), votes).unwrap();
-    let how = "was overruled by the validators' vote";
+    let how = "was overruled by the people who approve changes here";
     let overruled = ending(&at, ended(Why::Overruled), how, None);
     assert_eq!(announced(&store), [overruled, waits(5, None)]);
 }

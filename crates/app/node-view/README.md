@@ -5,7 +5,7 @@ What every view shares is in [Writing a view](../../sdk/view/README.md).
 Computers is laid out as Compute is: the list beside the one picked where both fit; under a finger and
 where they do not (`design::one_page`), the list as the root page and the one picked as its own page
 with Back (the phone's own Back too), which takes the keys and gives them back to its row. The page
-header names the view, how many validators are in sync, the residents and the block.
+header names the view, how many servers are in sync, the residents and the block.
 
 The view rides halo, the program of a network's computers, and is about computers alone. It asks halo by its
 whole contract and everybody else by the role they fill (crates/roles). What the whole network agrees on is in
@@ -23,12 +23,15 @@ Try again, which would be answered the same.
 
 ## The list
 
+A server on this screen is a computer that keeps the workspace running (a validator in the protocol).
+A computer can be listed without being a server. The servers that look up workspace links have a separate job.
+
 The network first (its chain id, Connected or Not live, the block, the block time
-and an epoch meter), then the reader's own computers, Validators and Residents with their counts, and last
+and an epoch meter), then the reader's own computers, Servers and Residents with their counts, and last
 every other computer. Each computer is one row, whatever it is to the network and however many keys it has: the
 node on it and its halo may each have one, and halo says that the two are one computer's (`Beside`). The reader's
 own stands under Your computers alone, with its seat said there, and the two groups are then named Other
-validators and Other residents, so that what they count is what they list. Whose a member is, is read and kept
+servers and Other residents, so that what they count is what they list. Whose a member is, is read and kept
 with the members (`queries::Listed`), so a row stands in its place from the first draw. A
 member's row says its key, its state (In sync, N behind, Quiet, or Doesn't sign for a
 resident), this node, where it is reached, the newest block it signed as the node tells it
@@ -38,7 +41,7 @@ is its owner in halo. Where it has none, or its owner is the account of the comp
 whoever manages the account its key is on (`Nodes::who_operates`, `src/others.rs`). A node the app
 is connected to may follow the network without being a member: it has no row among them, and its page (`here`) shows
 its storage and traffic all the same, says that it isn't a member and offers no vote on it. On a phone the network's height,
-block time, epoch and validators in sync come first. Rows are buttons; beside its pane the one shown
+block time, epoch and servers in sync come first. Rows are buttons; beside its pane the one shown
 reads as toggled.
 
 No row moves as what it says is read. The rows come once the members, the status and the votes are each
@@ -165,15 +168,15 @@ beside it, with the way to name a server below (meeting-view). A browser then po
 Make invite once there is a server. An older app or node may give a line that leads nowhere: the page says what to
 update instead of submitting it. A full node needs a server.
 
-A full node needs two invites. Only the app beside a validator can make both. **Make full node invite** asks that
-validator to sign for membership (`invite.create`). **Make computer invite** then sends `InviteNode`. Each has its own
+A full copy needs two invites. Only the app on a workspace server can make both. **Make full-copy invite** asks that
+server to sign for membership (`invite.create`). **Make computer invite** then sends `InviteNode`. Each has its own
 press. Declining the first leaves nothing to copy. Declining the second leaves the first signature standing and the
-second button ready, without asking the validator again. Where the app cannot make the first (`invite_unsupported`),
+second button ready, without asking the workspace server again. Where the app cannot make the first (`invite_unsupported`),
 the page says where to go. Other failures give a reason and a way to try again, starting at the step that failed.
 
-If the servers change before the computer invite is sent, the page drops the unfinished `invite.device` request
-or its unsent link and prepares another. It keeps any signature the validator already gave. If the last server
-goes, a full node waits until one is named again. Neither a server change nor a decline replaces a line that
+If the servers that introduce devices change before the computer invite is sent, the page drops the unfinished `invite.device` request
+or its unsent link and prepares another. It keeps any signature the workspace server already gave. If the last such
+server goes, a full node waits until one is named again. Neither a server change nor a decline replaces a line that
 identity already kept.
 
 The secret stays in this view's memory. Reopening shows the same line while identity's `NodeInvite` says it still
@@ -232,7 +235,7 @@ same way.
 ## The network
 
 Height (with the epoch and when the next starts), Save interval (the mean of the newest blocks'
-measured intervals), Transactions per second over them, and Validators in sync: all of now, whatever
+measured intervals), Transactions per second over them, and Servers in sync: all of now, whatever
 window History shows. History
 reads lightweight `chain.facts` pages for block intervals, transactions per block and per second.
 The window starts with the network's epoch length, includes a predecessor when available, and is
@@ -442,7 +445,8 @@ are: what proves that the computer is theirs is what its own key signs there.
 
 1. Approve for it from now on makes a program account the reader manages, named after the computer (identity
    `MakeAgent`), which identity tells as a computer's once the key is on it. One they made for it
-   before is taken up again, so a page left halfway goes on.
+   before is taken up again, so a page left halfway goes on. The name from `validator_computer` is how
+   the page finds that account again. It is a stored name, not the **Server** label.
 2. The page shows the command to run on that computer (`ducktape wallet consent --node-key --account N`)
    and a field for what it prints: the node's consent to come onto that account. Text around it and broken
    lines are read past. What another computer signed, or for another account, is told on the field and

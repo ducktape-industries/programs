@@ -32,7 +32,7 @@ fn named(keys: &[&Vec<u8>]) -> String {
 pub(crate) fn to_begin(ctx: &QueryCtx, version: u64) -> Result<(), Error> {
     if !turns::told_here(ctx)? {
         return Err(wrong_state(format!(
-            "no node says here whether it executes version {version}, and one that does not stops at it: each validator whose own node executes it votes upgrade_vouched instead"
+            "no node says here whether it executes version {version}, and one that does not stops at it: each server that runs it votes upgrade_vouched instead"
         )));
     }
     let seated = rules::validators(ctx)?;
@@ -41,7 +41,7 @@ pub(crate) fn to_begin(ctx: &QueryCtx, version: u64) -> Result<(), Error> {
     let needed = rules::quorum(seated.len());
     if ready < needed {
         return Err(wrong_state(format!(
-            "{ready} of {} validators run a core that executes version {version}, and it takes {needed}: {} move to it first",
+            "{ready} of {} servers run a core that executes version {version}, and it takes {needed}: {} move to it first",
             seated.len(),
             named(&behind)
         )));
@@ -61,7 +61,7 @@ pub(crate) fn to_vouch(ctx: &QueryCtx) -> Result<(), Error> {
 pub(crate) fn to_vouch_for_one(voices: &[Vec<u8>]) -> Result<(), Error> {
     if voices.len() > 1 {
         return Err(wrong_state(format!(
-            "this vote would count for {} validators, and upgrade_vouched says of one node that it executes the version: vote it on each with that node's own key (ducktape vote protocol upgrade)",
+            "this vote would count for {} servers, and upgrade_vouched says of one node that it executes the version: vote it on each with that node's own key (ducktape vote protocol upgrade)",
             voices.len()
         )));
     }
@@ -103,7 +103,7 @@ pub(crate) fn to_change_a_seat(
     let needed = rules::quorum(seated.len());
     if ready < needed {
         return Err(wrong_state(format!(
-            "version {} begins at block {}, and {ready} of the {} validators this leaves execute it, where it takes {needed}: {} do not",
+            "version {} begins at block {}, and {ready} of the {} servers after this change can run it. It takes {needed}. These cannot: {}",
             ahead.version,
             ahead.from,
             seated.len(),

@@ -324,7 +324,7 @@ fn a_press_starts_a_vote_and_the_setting_changes_once_enough_validators_agree() 
             "1 second",
             "From 3:40 PM",
             "0.5 seconds",
-            "The validators agreed. It changes for everyone at once.",
+            "This change has enough approvals. It takes effect for everyone at once.",
         ],
     );
     assert!(!cx.has_text(say!(in_vote)), "{:?}", cx.texts());
@@ -374,10 +374,7 @@ fn a_time_a_setting_changes_at_moves_with_blocks_that_come_late() {
 fn the_only_validator_approves_what_they_started_too() {
     let (mut cx, held) = settings_on_chain(Net::alone());
     press(&mut cx, "network-to-votes");
-    reads(
-        &cx,
-        &["1 validator · 3 computers · you approve its changes"],
-    );
+    reads(&cx, &["1 server · 3 computers · you approve its changes"]);
     press(&mut cx, "network-to-settings");
     press(&mut cx, "new-computers");
     press(&mut cx, "network-door-open");
@@ -689,7 +686,7 @@ fn whoever_has_an_account_starts_a_vote_and_a_reader_without_one_is_told_who_can
         ..Net::default()
     });
     press(&mut cx, "network-to-votes");
-    reads(&cx, &["5 validators · 11 computers"]);
+    reads(&cx, &["5 servers · 11 computers"]);
     press(&mut cx, "network-to-settings");
     press(&mut cx, "new-computers");
     press(&mut cx, "network-door-open");

@@ -238,7 +238,7 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
         ),
         Motion::UpgradeVouched(change) => (
             format!(
-                "adopt protocol {}, which this validator runs",
+                "adopt protocol {}, which this server runs",
                 change.next.version
             ),
             activation(change),

@@ -66,7 +66,12 @@ fn enough_computers_are_said_with_how_many_this_node_reaches_and_what_comes_befo
     let title = say!(enough_computers_joined, enough = ENOUGH);
     assert_eq!(texts_of(&cx, "nodes-together-title"), [title]);
     let says = texts_of(&cx, "nodes-together");
-    let connected = "Computers connected here, excluding validators: 1 of 5.";
+    let warning = "This workspace has one server, so it stops whenever that computer is off.";
+    assert!(
+        says.iter().any(|line| line.starts_with(warning)),
+        "{says:?}"
+    );
+    let connected = "Computers connected here, excluding servers: 1 of 5.";
     let stands = Candidates {
         validators: 1,
         caught_up: 5,

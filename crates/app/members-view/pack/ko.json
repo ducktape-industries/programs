@@ -540,8 +540,8 @@
     "사용자"
   ],
   "validator": [
-    "Validator",
-    "검증인"
+    "Runs a server",
+    "서버 운영"
   ],
   "what_is_done_without_asking": [
     "How you approve, and what is done without asking you.",

@@ -210,7 +210,13 @@ fn a_question_in_a_batch_runs_straight_into_its_condition() {
 fn a_seat_taken_says_when_so_few_computers_stop_the_network() {
     let chain = network();
     let demote = Motion::Demote { key: key(4) };
-    let words = said(&chain, &asks_for(&demote), ADA, "en");
-    let stops = "3 computers keep this workspace then, and it stops whenever one of them is off.";
+    let ask = asks_for(&demote);
+    let words = said(&chain, &ask, ADA, "en");
+    assert_eq!(words.title, "node-4 stops being a server");
+    let stops = "The workspace will have 3 servers. It stops whenever one is off.";
     assert_eq!(words.follows.last().map(String::as_str), Some(stops));
+    let korean = said(&chain, &ask, ADA, "ko");
+    assert!(korean.title.ends_with("서버 목록에서 제외할까요?"));
+    let stops = "변경 후에는 서버가 3대입니다. 한 대라도 꺼지면 워크스페이스가 멈춥니다.";
+    assert_eq!(korean.follows.last().map(String::as_str), Some(stops));
 }

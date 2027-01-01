@@ -64,24 +64,24 @@
     "요청이 거절됐습니다. 다른 스토리지가 이미 {name, particle, 이라는/라는} 이름을 사용 중이므로 다른 이름으로 추가하세요."
   ],
   "deleting_stays_as_copies_now": [
-    "This doesn't change when validators delete a file. As of this request, that is once {copies, plural, one {# storage has} other {# storages have}} it.",
-    "검증인의 파일 삭제 기준은 바뀌지 않습니다. 요청 시점에는 스토리지 {copies}곳에 파일이 저장되면 검증인이 해당 파일을 삭제합니다."
+    "This doesn't change when servers delete a file. As of this request, that is once {copies, plural, one {# storage has} other {# storages have}} it.",
+    "서버의 파일 삭제 기준은 바뀌지 않습니다. 요청 시점에는 스토리지 {copies}곳에 파일이 저장되면 서버가 해당 파일을 삭제합니다."
   ],
   "deleting_stays_as_none_now": [
-    "This doesn't change when validators delete a file. As of this request they keep every one, and letting them delete any takes a request of its own.",
-    "검증인의 파일 삭제 기준은 바뀌지 않습니다. 요청 시점에는 검증인이 모든 파일을 보관하며 삭제하려면 별도로 요청해야 합니다."
+    "This doesn't change when servers delete a file. As of this request they keep every one, and letting them delete any takes a request of its own.",
+    "서버의 파일 삭제 기준은 바뀌지 않습니다. 요청 시점에는 서버가 모든 파일을 보관하며 삭제하려면 별도로 요청해야 합니다."
   ],
   "dont_add_it": [
     "Don't add it",
     "추가하지 않기"
   ],
   "each_validator_fetches_back": [
-    "Each validator fetches back the files it let go of.",
-    "각 검증인이 스토리지로 옮긴 파일을 다시 가져옵니다."
+    "Each server fetches back the files it let go of.",
+    "각 서버가 스토리지로 옮긴 파일을 다시 가져옵니다."
   ],
   "each_validator_fetches_files_it": [
-    "Each validator fetches the files it let go of from the storage, {back} for the connected computer.",
-    "각 검증인이 스토리지로 옮긴 파일을 다시 가져옵니다. 연결된 컴퓨터에서 가져올 용량은 {back}입니다."
+    "Each server fetches the files it let go of from the storage, {back} for the connected computer.",
+    "각 서버가 스토리지로 옮긴 파일을 다시 가져옵니다. 연결된 컴퓨터에서 가져올 용량은 {back}입니다."
   ],
   "everything_works_as_usual_meanwhile": [
     "Everything works as usual meanwhile.",
@@ -136,8 +136,8 @@
     "본인의 컴퓨터에서 실행하기 전에 허가를 요청합니다."
   ],
   "keep_every_file_on_validators": [
-    "Keep every file on validators again?",
-    "모든 파일을 다시 검증인에 보관할까요?"
+    "Keep every file on servers again?",
+    "모든 파일을 다시 서버에 보관할까요?"
   ],
   "kind": [
     "Kind",
@@ -188,16 +188,16 @@
     "이 워크스페이스는 {app, particle, 이/가} 컴퓨터에서 필요한 일을 하도록 아직 허락하지 않았습니다. ‘소프트웨어’에서 먼저 업데이트한 뒤 돌아오세요."
   ],
   "network_keeps_running_and_new": [
-    "The workspace keeps running and new files still upload. They stay on validators until this works again. {older}",
-    "워크스페이스는 정상 작동하며 새 파일도 업로드할 수 있습니다. 복구될 때까지 검증인이 파일을 보관합니다. {older}"
+    "The workspace keeps running and new files still upload. They stay on servers until this works again. {older}",
+    "워크스페이스는 정상 작동하며 새 파일도 업로드할 수 있습니다. 복구될 때까지 서버가 파일을 보관합니다. {older}"
   ],
   "network_keeps_running_with_free": [
-    "The workspace keeps running and new files still upload. They stay on validators until this works again, and the connected computer has {free} free. {older}",
-    "워크스페이스는 정상 작동하며 새 파일도 업로드할 수 있습니다. 복구될 때까지 검증인이 파일을 보관합니다. 연결된 컴퓨터의 여유 공간은 {free}입니다. {older}"
+    "The workspace keeps running and new files still upload. They stay on servers until this works again, and the connected computer has {free} free. {older}",
+    "워크스페이스는 정상 작동하며 새 파일도 업로드할 수 있습니다. 복구될 때까지 서버가 파일을 보관합니다. 연결된 컴퓨터의 여유 공간은 {free}입니다. {older}"
   ],
   "never_validators_keep_every_file": [
-    "Never, validators keep every file",
-    "지우지 않음 · 검증인이 모든 파일 보관"
+    "Never, servers keep every file",
+    "지우지 않음 · 서버가 모든 파일 보관"
   ],
   "no_app_here_runs_storage": [
     "No app here runs a storage yet. Add one in Software, then come back.",
@@ -332,8 +332,8 @@
     "스토리지를 추가하려면 워크스페이스 변경 승인자의 동의가 필요합니다. 이 워크스페이스에서는 아직 승인을 요청할 수 없습니다."
   ],
   "storage_keeps_contents_of_files": [
-    "A storage keeps the contents of files, so a validator needs only a small disk. It can be a bucket such as R2 or S3, a folder on a NAS or another computer, or any other kind someone has made.",
-    "스토리지는 파일의 내용을 맡아서, 검증인이 작은 디스크만 있으면 되게 합니다. R2나 S3 같은 버킷, NAS나 다른 컴퓨터의 폴더, 또는 누군가 만든 다른 종류일 수 있습니다."
+    "A storage keeps the contents of files, so a server needs only a small disk. It can be a bucket such as R2 or S3, a folder on a NAS or another computer, or any other kind someone has made.",
+    "스토리지에 파일 내용을 보관하면 서버에는 작은 디스크만 있어도 됩니다. R2나 S3 같은 버킷, NAS나 다른 컴퓨터의 폴더, 또는 누군가 만든 다른 종류일 수 있습니다."
   ],
   "storage_name": [
     "Storage {name}",
@@ -364,8 +364,8 @@
     "파일을 받는 중"
   ],
   "this_network_has_none_every": [
-    "This workspace has none: every validator keeps every file.",
-    "이 워크스페이스에는 스토리지가 없습니다. 모든 검증인이 모든 파일을 보관합니다."
+    "This workspace has none: every server keeps every file.",
+    "이 워크스페이스에는 스토리지가 없습니다. 모든 서버가 모든 파일을 보관합니다."
   ],
   "this_node": [
     "The connected computer",
@@ -380,20 +380,20 @@
     "연결된 컴퓨터"
   ],
   "this_one_takes_disk_of": [
-    "This one takes the disk of a validator, so that validator frees none of it.",
-    "이 스토리지는 검증인의 디스크를 사용하므로 해당 검증인의 여유 공간은 늘어나지 않습니다."
+    "This one takes the disk of a server, so that server frees none of it.",
+    "이 스토리지는 서버의 디스크를 사용하므로 해당 서버의 여유 공간은 늘어나지 않습니다."
   ],
   "title_is_not_filled_in": [
     "{title} is not filled in.",
     "{title, particle, 이/가} 비어 있습니다."
   ],
   "to_keep_them_open": [
-    "To keep them open, bring every file back to the validators first.",
-    "계속 열 수 있게 하려면 먼저 모든 파일을 검증인에게 되돌리세요."
+    "To keep them open, bring every file back to the servers first.",
+    "계속 열 수 있게 하려면 먼저 모든 파일을 서버로 되돌리세요."
   ],
   "to_keep_them_open_wait": [
-    "To keep them open, wait until {other} has every file, or bring every file back to the validators first.",
-    "계속 열 수 있게 하려면 {other, particle, 이/가} 모든 파일을 가질 때까지 기다리거나, 먼저 모든 파일을 검증인에게 되돌리세요."
+    "To keep them open, wait until {other} has every file, or bring every file back to the servers first.",
+    "계속 열 수 있게 하려면 {other, particle, 이/가} 모든 파일을 가질 때까지 기다리거나, 먼저 모든 파일을 서버로 되돌리세요."
   ],
   "try_again": [
     "Try again",
@@ -404,20 +404,20 @@
     "최대 {alone, particle, 은/는} 이 스토리지에만 저장돼 있습니다. {name, particle, 을/를} 다시 추가할 때까지 해당 파일을 열 수 없습니다."
   ],
   "validators_delete_file_once": [
-    "{copies, plural, one {Validators delete a file once # storage has it} other {Validators delete a file once # storages have it}}",
-    "스토리지 {copies}곳에 파일이 저장되면 검증인이 해당 파일을 삭제합니다"
+    "{copies, plural, one {Servers delete a file once # storage has it} other {Servers delete a file once # storages have it}}",
+    "스토리지 {copies}곳에 파일이 저장되면 서버가 해당 파일을 삭제합니다"
   ],
   "validators_keep_every_file": [
-    "Validators keep every file",
-    "검증인이 모든 파일을 보관합니다"
+    "Servers keep every file",
+    "서버가 모든 파일을 보관합니다"
   ],
   "validators_keep_every_file_from": [
-    "Validators keep every file from then on.",
-    "이제부터 검증인이 모든 파일을 보관합니다."
+    "Servers keep every file from then on.",
+    "이제부터 서버가 모든 파일을 보관합니다."
   ],
   "validators_will_delete_file_once": [
-    "Validators will delete a file once {left, plural, one {# storage has it} other {# storages have it}}, instead of {now}.",
-    "검증인이 파일을 삭제하기 전에 사본을 보관해야 하는 스토리지 수가 {now}곳에서 {left}곳으로 바뀝니다."
+    "Servers will delete a file once {left, plural, one {# storage has it} other {# storages have it}}, instead of {now}.",
+    "서버가 파일을 삭제하기 전에 사본을 보관해야 하는 스토리지 수가 {now}곳에서 {left}곳으로 바뀝니다."
   ],
   "vote_gathering": [
     "Waiting for approval",
@@ -428,12 +428,12 @@
     "저장된 파일은 그대로 남습니다."
   ],
   "what_it_is": [
-    "Keep what this workspace’s files hold in a bucket or on another computer, so that a validator needs only a small disk.",
-    "이 워크스페이스의 파일 내용을 버킷이나 다른 컴퓨터에 두어, 검증인이 작은 디스크만 있으면 되게 합니다."
+    "Keep what this workspace’s files hold in a bucket or on another computer, so that a server needs only a small disk.",
+    "이 워크스페이스의 파일 내용을 버킷이나 다른 컴퓨터에 두면 서버에는 작은 디스크만 있어도 됩니다."
   ],
   "when_validators_delete_file": [
-    "When validators delete a file",
-    "검증인의 파일 삭제 기준"
+    "When servers delete a file",
+    "서버의 파일 삭제 기준"
   ],
   "who_declined_storage": [
     "{who} declined it, so no file goes there.",

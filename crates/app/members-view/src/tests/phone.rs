@@ -223,7 +223,7 @@ fn a_phone_row_opens_its_member_and_back_returns() {
         "eddy",
         "account 7",
         "User · 1 device",
-        "Validator",
+        "Runs a server",
         "eddy's bio",
         "Devices",
         "laptop",

@@ -31,7 +31,7 @@ type Place = (String, Vec<u8>);
 
 const PAGE: u64 = 20;
 const RESTARTS: &str = "Ducktape then restarts on each computer with the new version, and the workspace may pause for a moment. Its rules stay the same, so it can be taken back to the version before the same way.";
-const TAKES_ITS_SEAT: &str = "The computer then becomes a validator once it is on and has caught up. Until it is, the workspace runs as it does now.";
+const TAKES_ITS_SEAT: &str = "The computer then becomes a server once it is on and has caught up. Until it is, the workspace runs as it does now.";
 
 fn seat(ctx: &QueryCtx) -> Option<ProgramId> {
     filled_by::<Approvals>(ctx)
@@ -68,10 +68,10 @@ pub(crate) fn ask(
     if let Some(waits_for) = seating::waits_for(ctx, &motion)? {
         let then = match waits_for {
             WaitsFor::ItsComputer => {
-                "the computer becomes a validator once it is on and has caught up"
+                "the computer becomes a server once it is on and has caught up"
             }
             WaitsFor::Epoch => {
-                "it is done by itself once an earlier change of validators has taken effect"
+                "it is done by itself once an earlier change to the list of servers has taken effect"
             }
         };
         return Err(wrong_state(format!(
@@ -102,7 +102,7 @@ pub(crate) fn ask(
     let nobody_is_left = matches!(stands, Stands::Now) && left.is_empty();
     if nobody_is_left {
         return Err(wrong_state(
-            "nobody is left to ask: everybody whose account answers for a validator has approved, and any other validator approves with its node's own key (ducktape vote)",
+            "nobody is left to ask: everyone who can approve for a server here has done so. On each remaining server, approve with its own key (ducktape vote)",
         ));
     }
     if let Some(key) = seating::seats(&motion) {

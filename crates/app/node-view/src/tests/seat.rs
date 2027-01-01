@@ -113,7 +113,7 @@ fn what_its_node_said_stands_beside_the_press() {
         ),
         (
             follows(4100, Some(4150)),
-            "It hasn't answered this request yet. It becomes a validator only once it does.",
+            "It hasn't answered this request yet. It becomes a server only once it does.",
         ),
         (
             follows(4151, Some(4150)),

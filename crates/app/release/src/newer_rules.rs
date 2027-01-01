@@ -22,7 +22,7 @@ pub(crate) fn waits_for_rules(
     Ok(match codes.since(code.blob) {
         Ok(since) => since.filter(|since| *since > runs).map(|since| {
             judge::Reason::says(format!(
-                "It needs newer rules than this network runs: protocol {since}, where {runs} is in force. It is judged again as the validators begin them."
+                "This update needs protocol {since}. The workspace runs protocol {runs} and will check the update again when the servers start using the new rules."
             ))
         }),
         Err(why) => Some(judge::Reason::unchecked(why)),

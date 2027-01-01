@@ -4,8 +4,8 @@ Press the network's name to open **About this workspace**. Here a member can rea
 link, invite somebody, add a device and see what the network agrees on. **Operations**, the other screen of
 this view, shows the votes still open. Members, Computers and Software have their own screens.
 
-It is carried by valset on purpose. The page shows the validators what they are asked to agree to, so only
-the validators' vote may change the page. An app's name can be held by an account, and an account that
+The people who approve changes here rely on this page to tell them what they would approve. That is why
+valset carries it: only the validators' vote may change the page. An app's name can be held by an account, and an account that
 could change this page could hide a vote from those who would refuse it.
 
 Nobody votes here. Anyone with an account starts a vote (the validators' role's `Propose`), and each validator's person
@@ -75,8 +75,9 @@ does ("with 2 other changes"), and the pane has a line for each, because anyone 
 leaves something out. So the note stands under who wrote it.
 A vote of a kind the page is too old to read says that, and to update Operations before approving it.
 
-Beside that the pane says who agreed, who was asked, who declined, who was not asked and whom nobody can
-be asked for, each validator by its person. A validator whose key is on no account has no person to ask: the
+*Approvals by server* counts one row per server (a validator in the role), not one per person. A person
+may approve for several servers. Each row says who agreed, who was asked, who declined or who was not
+asked. A server whose key is on no account has no person to ask: the
 pane says so in a line of its own and leads to that computer's page in Computers, where whoever runs it takes
 its votes on (vote-view `ui::unasked`). It offers:
 

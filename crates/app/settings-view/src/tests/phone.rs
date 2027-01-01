@@ -58,7 +58,7 @@ fn a_person_reads_who_they_are_and_each_key() {
             "Keys",
             "Laptop key",
             "Added 1 Jan 1970 · Ed25519 · abcd",
-            "Validator",
+            "Server",
         ],
     );
     for pane in ["account", "notifications", "approvals", "policies"] {

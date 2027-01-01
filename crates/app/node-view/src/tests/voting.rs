@@ -399,7 +399,7 @@ fn a_press_that_brings_the_last_vote_says_what_happens_and_asks_once() {
     click(&mut cx, "nodes-row-3");
     click(&mut cx, "nodes-promote");
     let said = format!(
-        "Promote {} to validator",
+        "Promote {} to server",
         design::short_hex(&abi::hex(&RESIDENT))
     );
     let asks = texts_of(&cx, "nodes-confirm");

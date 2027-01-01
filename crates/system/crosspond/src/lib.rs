@@ -55,7 +55,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 Some(field("epoch length", Value::count(*epoch_length))),
                 Some(field("epoch", Value::count(*epoch))),
                 Some(kind(signing)),
-                Some(field("validators", Value::count(validators.len() as u64))),
+                Some(field("servers", Value::count(validators.len() as u64))),
             ]
             .into_iter()
             .flatten()
@@ -67,12 +67,12 @@ pub fn describe(op: &Op) -> describe::Description {
             kind: signing,
             validators,
         } => (
-            "Repin the validators a link trusts".to_owned(),
+            "Replace the list of servers a link trusts".to_owned(),
             vec![
                 link(id),
                 field("epoch", Value::count(*epoch)),
                 kind(signing),
-                field("validators", Value::count(validators.len() as u64)),
+                field("servers", Value::count(validators.len() as u64)),
             ],
         ),
         Op::Close { link: id } => ("Close a link".to_owned(), vec![link(id)]),
@@ -150,7 +150,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 link(id),
                 kind(&header.kind),
                 field("block", Value::bytes(&header.block)),
-                field("validators", Value::count(header.validators.len() as u64)),
+                field("servers", Value::count(header.validators.len() as u64)),
             ],
         ),
         Op::DeliverProven {
@@ -208,7 +208,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("its link", Value::count(*peer)),
                 field("epoch length", Value::count(*epoch_length)),
                 kind(&header.kind),
-                field("validators", Value::count(header.validators.len() as u64)),
+                field("servers", Value::count(header.validators.len() as u64)),
             ],
         ),
         Op::Door { door: None } => ("Shut the door to joins".to_owned(), Vec::new()),
@@ -496,14 +496,14 @@ pub fn describe(op: &Op) -> describe::Description {
             link: id,
             period: Some(period),
         } => (
-            "Bound how long a link trusts a validator set".to_owned(),
+            "Limit how long a link trusts a list of servers".to_owned(),
             vec![link(id), field("period (ms)", Value::count(*period))],
         ),
         Op::Period {
             link: id,
             period: None,
         } => (
-            "Let a link trust its validator set with no time bound".to_owned(),
+            "Let a link trust its list of servers indefinitely".to_owned(),
             vec![link(id)],
         ),
         Op::Meet => (

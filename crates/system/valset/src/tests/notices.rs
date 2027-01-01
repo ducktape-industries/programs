@@ -324,7 +324,7 @@ fn a_vote_on_a_validator_names_its_computer() {
     let said = words(&store, &first[0]).unwrap();
     assert_eq!(
         said.title,
-        "account 10 proposes taking node-4 out of the validators"
+        "account 10 proposes taking node-4 off the list of servers"
     );
     let stops = stops_with(Few::of(3).unwrap());
     assert_eq!(
@@ -341,15 +341,15 @@ fn whoever_votes_hears_what_one_computer_off_does_to_so_few_validators() {
     for (validators, says) in [
         (
             3,
-            "With 3 validators the workspace stops whenever one of them is off or can't be reached.",
+            "With 3 servers the workspace stops whenever one of them is off or can't be reached.",
         ),
         (
             4,
-            "With 4 validators the workspace goes on with one of them off, until 1 is lost for good and taken out: then the 3 left all have to be on.",
+            "With 4 servers the workspace goes on with one of them off, until 1 is lost for good and taken out: then the 3 left all have to be on.",
         ),
         (
             5,
-            "With 5 validators the workspace goes on with one of them off, until 2 are lost for good and taken out: then the 3 left all have to be on.",
+            "With 5 servers the workspace goes on with one of them off, until 2 are lost for good and taken out: then the 3 left all have to be on.",
         ),
     ] {
         let few = Few::of(validators).unwrap();

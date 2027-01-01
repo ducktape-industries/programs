@@ -28,12 +28,12 @@
     "{repo}의 {commit}"
   ],
   "computer_comes_to_keep_the_network": [
-    "{computer} becomes one of the computers that keep this workspace",
-    "{computer, particle, 을/를} 워크스페이스 검증에 참여시킬까요?"
+    "{computer} becomes a server",
+    "{computer, particle, 을/를} 이 워크스페이스의 서버로 지정할까요?"
   ],
   "computer_no_longer_keeps_the_network": [
-    "{computer} is no longer one of the computers that keep this workspace",
-    "{computer, particle, 을/를} 워크스페이스 검증에서 제외할까요?"
+    "{computer} stops being a server",
+    "{computer, particle, 을/를} 이 워크스페이스의 서버 목록에서 제외할까요?"
   ],
   "computers_join_by_invite_only": [
     "Computers join this workspace by invite only from now on",
@@ -56,8 +56,8 @@
     "워크스페이스가 한 번에 처리할 수 있는 작업량을 변경할까요?"
   ],
   "it_does_once_it_has_caught_up": [
-    "It does once it is on and has caught up. Until then the workspace runs as it does now.",
-    "컴퓨터를 켜고 최신 기록을 모두 받으면 검증에 참여합니다. 그때까지는 기존 컴퓨터들이 계속 검증합니다."
+    "It becomes a server once it is on and has caught up. Until then the workspace runs as it does now.",
+    "이 컴퓨터를 켜고 최신 기록을 모두 받으면 서버가 됩니다. 그때까지 워크스페이스는 현재 구성으로 작동합니다."
   ],
   "it_needs_no_other_approval": [
     "It needs no other approval.",
@@ -65,7 +65,7 @@
   ],
   "it_stays_as_an_ordinary_computer": [
     "It stays in the workspace as an ordinary computer.",
-    "검증은 중단하지만 워크스페이스에는 계속 연결됩니다."
+    "서버 역할만 중단하고 일반 컴퓨터로 워크스페이스에 남습니다."
   ],
   "it_takes_any_amount_of_work": [
     "This workspace takes on any amount of work at once, with no limit",
@@ -80,12 +80,12 @@
     "컴퓨터 {n}대"
   ],
   "n_computers_keep_it_and_none_may_be_off": [
-    "{n, plural, one {# computer keeps} other {# computers keep}} this workspace then, and it stops whenever one of them is off.",
-    "변경 후에는 컴퓨터 {n}대가 검증을 맡습니다. 한 대라도 꺼지면 워크스페이스가 멈춥니다."
+    "The workspace will have {n, plural, one {# server} other {# servers}}. It stops whenever one is off.",
+    "변경 후에는 서버가 {n}대입니다. 한 대라도 꺼지면 워크스페이스가 멈춥니다."
   ],
   "n_computers_keep_it_and_one_may_be_off": [
-    "{n, plural, one {# computer keeps} other {# computers keep}} this workspace then. It goes on with one of them off, until {spare, plural, one {# is} other {# are}} lost for good and taken out: then the {left} left all have to be on.",
-    "변경 후에는 컴퓨터 {n}대가 검증을 맡습니다. 한 대가 꺼져도 워크스페이스는 계속 작동합니다. 다만 복구할 수 없는 컴퓨터 {spare}대를 제외하면 남은 {left}대는 모두 켜져 있어야 합니다."
+    "The workspace will have {n, plural, one {# server} other {# servers}}. It can run with one off. If {spare, plural, one {# server is} other {# servers are}} lost for good and removed, all {left} remaining servers must be on.",
+    "변경 후에는 서버가 {n}대입니다. 한 대가 꺼져도 워크스페이스는 계속 작동합니다. 다만 복구할 수 없는 서버 {spare}대를 제외하면 남은 {left}대는 모두 켜져 있어야 합니다."
   ],
   "n_megabytes": [
     "{n} MB",

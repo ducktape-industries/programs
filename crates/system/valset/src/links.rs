@@ -11,7 +11,7 @@ use crate::seating::{self, WaitsFor};
 use crate::{Done, Motion, OBJECT};
 
 const CATCHES_UP: &str = "the computer to catch up";
-const SIGNS_FIRST: &str = "an earlier change of validators to take effect";
+const SIGNS_FIRST: &str = "an earlier change to the list of servers to take effect";
 
 fn linked(path: &[String]) -> Option<Vec<u8>> {
     match path {

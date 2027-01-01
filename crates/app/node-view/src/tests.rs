@@ -386,7 +386,7 @@ fn the_network_pane_reads_height_block_time_throughput_and_validators() {
         "200 at heights 4,101–4,200",
         "2 of 3 in sync",
         "1 quiet · 1 resident",
-        "2 of 3 validators in sync · 1 resident · height 4,200",
+        "2 of 3 servers in sync · 1 resident · height 4,200",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -396,7 +396,7 @@ fn the_network_pane_reads_height_block_time_throughput_and_validators() {
 #[test]
 fn every_key_is_one_row_validators_first() {
     let (cx, _) = ready();
-    assert_eq!(texts_of(&cx, "nodes-validators"), ["Validators", "3"]);
+    assert_eq!(texts_of(&cx, "nodes-validators"), ["Servers", "3"]);
     assert_eq!(texts_of(&cx, "nodes-residents"), ["Residents", "1"]);
     let rows: Vec<_> = (0..4)
         .map(|index| texts_of(&cx, &format!("nodes-row-{index}"))[0].clone())

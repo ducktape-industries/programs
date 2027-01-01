@@ -72,7 +72,7 @@ fn an_open_vote_says_what_changes_who_asked_and_where_the_reader_answers() {
             "1 of 4 approved",
             "Save interval: 2 seconds",
             "Now: 1 second",
-            "Nothing changes until 4 of the 5 validators agree. Leaving it alone keeps the workspace as it is.",
+            "Nothing changes until the request is approved for 4 of the 5 servers. Leaving it alone keeps the workspace as it is.",
             YOURS,
             "Kevin says",
             "Two seconds is easier on the disks.",
@@ -103,7 +103,7 @@ fn each_validator_stands_with_its_answer() {
         ["tech (you)", "node-1", "Asked"],
     ];
     let listed = [vec!["5"], answers.concat()].concat();
-    assert_eq!(under(&cx, "Validators"), listed);
+    assert_eq!(under(&cx, "Approvals by server"), listed);
     assert!(!cx.has_text("Kevin says"), "{:?}", cx.texts());
 }
 
@@ -120,7 +120,7 @@ fn a_vote_says_whose_answer_nobody_is_asked_for_and_leads_to_that_computer() {
         "Nobody is asked to approve for {short}: that computer is on no account. Whoever runs it can take that on in Computers."
     );
     reads(&cx, &[&said]);
-    let answers = under(&cx, "Validators");
+    let answers = under(&cx, "Approvals by server");
     assert!(answers.contains(&"Nobody to ask".to_owned()), "{answers:?}");
     press(&mut cx, &format!("vote-unasked-{}", id(&motion)));
     assert!(visited(&cx).ends_with(&format!("/halo/node/{key}")));
@@ -133,7 +133,7 @@ fn a_reader_not_told_whose_a_computer_is_is_not_told_that_nobody_is_asked() {
         tells_whose: false,
         ..asked_by_kevin(&motion, "")
     });
-    let answers = under(&cx, "Validators");
+    let answers = under(&cx, "Approvals by server");
     assert!(answers.contains(&"Agreed".to_owned()), "{answers:?}");
     assert!(
         !answers.contains(&"Nobody to ask".to_owned()),
@@ -260,8 +260,8 @@ fn a_vote_about_a_computer_names_it_and_whose_it_is() {
     reads(
         &cx,
         &[
-            "node-5 (Sam) becomes a validator",
-            "It then approves changes with the others.",
+            "node-5 (Sam) becomes a server",
+            "It then counts toward approvals along with the other servers.",
         ],
     );
 }
@@ -486,7 +486,7 @@ fn a_vote_that_waits_for_new_rules_says_when_its_people_are_asked() {
         &cx,
         &[
             "Update Core and Halo",
-            "The validators are asked once the workspace's new rules begin.",
+            "Whoever approves changes here gets a request once the workspace's new rules take effect.",
         ],
     );
     has_none(&cx, &[&named("ask", &motion)]);
@@ -497,11 +497,11 @@ fn a_vote_for_rules_says_whether_its_people_wait_for_their_computers_or_for_the_
     for (before, once) in [
         (
             HEIGHT,
-            "The validators are asked once enough of their computers run a version that knows these rules.",
+            "Whoever approves changes here gets a request once enough servers run a version that supports these rules.",
         ),
         (
             EPOCH,
-            "The validators are asked once the workspace's new rules begin.",
+            "Whoever approves changes here gets a request once the workspace's new rules take effect.",
         ),
     ] {
         let motion = Motion::Begin(Begin {

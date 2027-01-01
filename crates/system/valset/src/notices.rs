@@ -237,18 +237,18 @@ pub(crate) fn stops_with(few: Few) -> String {
     let enough = format!(
         "With {LOSES_TWO_AND_SPARES_ONE} it goes on with one off, even after two are lost for good and taken out."
     );
-    format!("With {validators} validators the workspace {stops} {enough}")
+    format!("With {validators} servers the workspace {stops} {enough}")
 }
 
 pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Error> {
     let called = |called: &str| (called.to_owned(), None);
     let (called, instead) = match motion {
-        Motion::Promote { key } => (format!("{} as a validator", computer(ctx, key)?), None),
+        Motion::Promote { key } => (format!("{} as a server", computer(ctx, key)?), None),
         Motion::Demote { key } => {
             let instead = "It stays in the workspace as an ordinary computer.";
             let computer = computer(ctx, key)?;
             (
-                format!("taking {computer} out of the validators"),
+                format!("taking {computer} off the list of servers"),
                 Some(instead.to_owned()),
             )
         }

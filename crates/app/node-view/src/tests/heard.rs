@@ -75,7 +75,7 @@ fn a_vote_that_would_enact_brings_the_keys_to_its_question_and_gives_them_back()
     click(&mut cx, "nodes-promote");
     assert!(has_the_keys(&cx, "nodes-confirm-no"));
     let asked = cx.heard();
-    let asks = asked.iter().any(|heard| heard.contains("to validator"));
+    let asks = asked.iter().any(|heard| heard.contains("to server"));
     assert!(asks, "{asked:?}");
     click(&mut cx, "nodes-confirm-no");
     assert!(has_the_keys(&cx, "nodes-promote"));

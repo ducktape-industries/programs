@@ -264,7 +264,12 @@ fn what_a_vote_was_allowed_under_is_judged_again_as_the_computer_says_its_word()
     assert!(!is_open(&store, &seats(2)));
     let stands = seating(&store, 2).unwrap();
     assert_eq!((stands.caught_up, stands.awaited), (Some(11), None));
-    assert!(stands.refused.unwrap().contains("no memory limit"));
+    assert!(
+        stands
+            .refused
+            .unwrap()
+            .contains("no memory limit, so two servers")
+    );
 }
 
 fn newer() -> Runs {
@@ -349,7 +354,7 @@ fn two_computers_validate_only_under_a_memory_limit() {
     assert!(is_seated(&store, 2));
     let unlimited = Motion::Setting(Setting::Limits(None));
     let why = why_refused(&store, 1, unlimited);
-    assert!(why.contains("2 validators"), "{why}");
+    assert!(why.contains("2 servers"), "{why}");
 }
 
 #[test]

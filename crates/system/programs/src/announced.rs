@@ -93,12 +93,14 @@ fn say(ctx: &ExecCtx, announced: Announced) {
     }
 }
 
+pub(crate) const OVERRULED: &str = "was overruled by the people who approve changes here";
+
 fn words(ended: &ChangeEnded) -> String {
     let how = match &ended.unlanded {
         None => "landed".to_owned(),
         Some(Why::Refused(refusal)) => format!("did not land: {}", refusal.sentence),
         Some(Why::Cancelled { .. }) => "was cancelled".to_owned(),
-        Some(Why::Overruled) => "was overruled by the validators' vote".to_owned(),
+        Some(Why::Overruled) => OVERRULED.to_owned(),
     };
     let ChangeEnded {
         height, program, ..

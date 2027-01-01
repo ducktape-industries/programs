@@ -364,8 +364,8 @@
     "등록되지 않은 키"
   ],
   "validator": [
-    "Validator",
-    "검증인"
+    "Server",
+    "서버"
   ],
   "what_it_is": [
     "Your profile, keys, blocked accounts and notifications.",

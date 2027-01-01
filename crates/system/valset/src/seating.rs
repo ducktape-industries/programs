@@ -131,13 +131,13 @@ pub(crate) fn fits(ctx: &QueryCtx, key: &Vec<u8>) -> Result<(), Error> {
 fn seats_anyone(ctx: &QueryCtx) -> Result<(), Error> {
     if !turns::told_here(ctx)? {
         return Err(wrong_state(
-            "no computer can say here that it follows this network, and a new validator has to: begin the network's newest rules first",
+            "a new server must confirm it has caught up, but computers here cannot do that yet: begin the workspace's newest rules first",
         ));
     }
     let limited = rules::spending(ctx)?.stands().is_some();
     if !limited {
         return Err(wrong_state(
-            "this workspace has no memory limit, so two validators could come to different results: set its work limits in “About this workspace” first",
+            "this workspace has no memory limit, so two servers could come to different results: set its work limits in “About this workspace” first",
         ));
     }
     Ok(())

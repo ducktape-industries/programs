@@ -124,8 +124,8 @@
     "링크를 다른 사람에게 전달할 수 있으며 누가 열어 봤는지 알 수 없습니다. 공유한 항목만 열 수 있고, 링크가 만료되거나 공유를 중단하면 더 이상 열 수 없습니다."
   ],
   "only_a_vote_can_give_it_back": [
-    "The agent manages itself. Only a vote of the validators can hand it back.",
-    "에이전트가 스스로 관리합니다. 검증자 투표로만 돌려받을 수 있습니다."
+    "The agent manages itself. Only whoever approves changes here can give you control again.",
+    "에이전트가 스스로 관리합니다. 이 워크스페이스의 변경을 승인하는 사람만 관리 권한을 돌려줄 수 있습니다."
   ],
   "only_keys_like_this_do_from_now_on": [
     "From now on each of these takes a key that checks that it’s you first, by your face, a fingerprint, the device’s passcode or a passkey: approving, voting, inviting somebody or a computer, adding or removing another device, letting somebody act as you or acting as somebody else, making an agent or changing what runs one, letting somebody or an app onto your computer, handing over what is yours, changing a team, sharing a secret, changing an app, publishing one to other workspaces and stopping an agent for good. A device without one has to ask on another device of yours. Your recovery words let a new device in.",

@@ -98,7 +98,7 @@
     "until_day": "Until {day}",
     "unused_invites_in_text": "unused invites",
     "user": "User",
-    "validator": "Validator",
+    "validator": "Runs a server",
     "works_until_once": "Works until {day} {clock} · one device, once",
     "you": "you"
   },

@@ -173,9 +173,7 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::NotAsked { link, channel, .. } => (
-            format!(
-                "The validators could not be asked for what {channel} brought over link {link}"
-            ),
+            format!("Could not ask for approval for what {channel} brought over link {link}"),
             Vec::new(),
         ),
         Op::AskToBeLet => (

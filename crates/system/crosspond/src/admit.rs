@@ -331,7 +331,7 @@ impl Proves {
                 let now = ctx.env().time;
                 unlapsed(&held.row, held.period, held.since, now).map_err(|_| {
                     wrong_state(
-                        "its link with your network trusts validators from too long ago to follow them by itself: its people repin that link first",
+                        "the other workspace has an outdated list of your servers and can no longer update it automatically: its people must repin that link first",
                     )
                 })?;
                 let row = beside(&held.row);

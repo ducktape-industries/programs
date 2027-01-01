@@ -307,7 +307,7 @@ fn a_vote_that_vouches_counts_for_one_validator_alone() {
     holds(&[(1, 11), (2, 12), (3, 13), (4, 15)]);
     let all_at_once = vouches(20).unwrap_err();
     assert!(
-        all_at_once.message.contains("4 validators"),
+        all_at_once.message.contains("4 servers"),
         "{}",
         all_at_once.message
     );

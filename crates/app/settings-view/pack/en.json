@@ -71,7 +71,7 @@
     "this_key": "this key",
     "this_key_belongs_to_name": "This key belongs to {name}, {note} by its manager.",
     "unregistered_key": "Unregistered key",
-    "validator": "Validator",
+    "validator": "Server",
     "working": "Working",
     "you_and_others_run": "{others, plural, one {You and # other run this workspace.} other {You and # others run this workspace.}}",
     "you_run_this_network": "You run this workspace.",

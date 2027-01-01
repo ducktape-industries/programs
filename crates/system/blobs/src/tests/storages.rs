@@ -285,12 +285,9 @@ fn an_upload_s_claim_on_a_body_no_program_holds_stays_until_it_is_released() {
 fn a_change_of_the_list_says_what_it_does_to_the_files() {
     let says = |op: Op| crate::describe(&op).title;
     let copies = |copies| says(Op::Copies { copies });
-    assert_eq!(copies(0), "Validators keep every file");
-    assert_eq!(copies(1), "Validators delete a file once 1 storage has it");
-    assert_eq!(
-        copies(2),
-        "Validators delete a file once 2 storages have it"
-    );
+    assert_eq!(copies(0), "Servers keep every file");
+    assert_eq!(copies(1), "Servers delete a file once 1 storage has it");
+    assert_eq!(copies(2), "Servers delete a file once 2 storages have it");
     let listed = says(Op::List {
         storage: storage("nas", NAS),
     });

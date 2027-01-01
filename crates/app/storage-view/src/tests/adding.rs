@@ -207,7 +207,7 @@ fn whoever_approves_nothing_has_the_others_asked_and_reads_the_rule() {
     let gets_it = format!("{APPROVER} gets a request in Approvals.");
     assert!(shows(&cx, &gets_it), "{:?}", cx.texts());
     has_none(&cx, &["storage-copies"]);
-    reads(&cx, &["Validators keep every file."]);
+    reads(&cx, &["Servers keep every file."]);
     press(&mut cx, SEND);
     assert_eq!(
         asks(&cx),

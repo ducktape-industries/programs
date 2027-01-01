@@ -1484,7 +1484,7 @@ fn where_no_server_leads_a_computer_here_a_browser_offers_to_make_the_line_once_
     let (mut cx, world) = opens_with_no_server();
     the_network_makes_the_line(&cx);
     click(&mut cx, "nodes-add-computer");
-    let in_the_app = "Workshop names no server yet, so a browser can't make this line. Make it in the Ducktape app.";
+    let in_the_app = "Workshop hasn't named a server to help new devices connect, so a browser can't make this line. Make it in the Ducktape app.";
     assert!(shows(&cx, in_the_app), "{:?}", cx.texts());
     assert!(shows(&cx, ELSEWHERE));
     let sent = cx.host().requests::<Submit<identity_role::Contract>>();
@@ -2462,7 +2462,7 @@ fn a_computer_is_removed_whole_after_a_yes() {
 
 #[test]
 fn removing_one_that_keeps_the_network_says_what_goes_and_what_stays() {
-    let ends = "It is a validator of Workshop, and that ends too: 1 validator is left.";
+    let ends = "This computer also stops being a server for Workshop. That leaves 1 server.";
     for (node, votes) in [(OTHER, true), (RESIDENT, false)] {
         let keeps = Machine {
             node: Some(node.to_vec()),

@@ -32,7 +32,7 @@
     "manager_decides_what_it_does": "{manager} manages that account, directly or through other agents, and decides what it does and whom it listens to.",
     "no_program_acts_for_it": "No program acts for it until it is given one again.",
     "nobody_here_sees_who_read": "The link can be passed on, and nobody here sees who reads it. It opens this alone, until its last day or until somebody closes it.",
-    "only_a_vote_can_give_it_back": "The agent manages itself. Only a vote of the validators can hand it back.",
+    "only_a_vote_can_give_it_back": "The agent manages itself. Only whoever approves changes here can give you control again.",
     "only_keys_like_this_do_from_now_on": "From now on each of these takes a key that checks that it’s you first, by your face, a fingerprint, the device’s passcode or a passkey: approving, voting, inviting somebody or a computer, adding or removing another device, letting somebody act as you or acting as somebody else, making an agent or changing what runs one, letting somebody or an app onto your computer, handing over what is yours, changing a team, sharing a secret, changing an app, publishing one to other workspaces and stopping an agent for good. A device without one has to ask on another device of yours. Your recovery words let a new device in.",
     "op_in_program": "{op} in {program}",
     "owners_can_do_this_as_you": "From now on whoever owns this workspace can do this as you, without asking you each time",

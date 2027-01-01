@@ -354,7 +354,7 @@ fn a_request_names_what_the_vote_is_for_in_one_sentence() {
         ),
         (
             Motion::Demote { key: key(NOBODYS) },
-            "taking node-4 out of the validators",
+            "taking node-4 off the list of servers",
         ),
     ] {
         asks(&chain, &motion);

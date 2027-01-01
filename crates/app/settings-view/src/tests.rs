@@ -263,7 +263,7 @@ fn four_states_are_honest() {
         "Keys",
         "Laptop key",
         "Added 1 Jan 1970 · Ed25519 · abcd",
-        "Validator",
+        "Server",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -491,7 +491,7 @@ fn unregistered_key_keeps_its_standing() {
         "Unregistered key",
         "Host key",
         "abcd · fingerprint 123D 4C7E",
-        "Validator",
+        "Server",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -724,7 +724,7 @@ fn long_host_key_is_truncated_and_non_validator_standing_is_quiet() {
         "{:?}",
         cx.texts()
     );
-    assert!(!cx.has_text("Validator"));
+    assert!(!cx.has_text("Server"));
 }
 
 #[test]

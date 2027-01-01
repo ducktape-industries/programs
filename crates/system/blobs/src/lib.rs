@@ -63,9 +63,9 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Copies { copies } => (
             match copies {
-                0 => "Validators keep every file".to_owned(),
-                1 => "Validators delete a file once 1 storage has it".to_owned(),
-                more => format!("Validators delete a file once {more} storages have it"),
+                0 => "Servers keep every file".to_owned(),
+                1 => "Servers delete a file once 1 storage has it".to_owned(),
+                more => format!("Servers delete a file once {more} storages have it"),
             },
             vec![field("storages", Value::Text(copies.to_string()))],
         ),

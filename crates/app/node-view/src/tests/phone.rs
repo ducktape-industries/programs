@@ -34,7 +34,7 @@ fn the_list_is_the_root_page_with_the_networks_numbers_and_every_member() {
         "1 / 100",
         "2 of 3",
         "Workshop",
-        "Validators",
+        "Servers",
         "Residents",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
@@ -54,7 +54,7 @@ fn a_row_opens_its_page_and_back_returns_to_the_list() {
     let (mut cx, _) = ready();
     phone(&mut cx);
     click(&mut cx, "nodes-row-1");
-    assert!(cx.has_text("9c1e") && cx.has_text("Validator"));
+    assert!(cx.has_text("9c1e") && cx.has_text("Server"));
     assert!(cx.find("nodes-peer").is_some() && cx.find("nodes-list").is_none());
     assert!(cx.back_handler().is_some());
     cx.simulate_back();
