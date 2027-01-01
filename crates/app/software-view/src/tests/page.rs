@@ -572,6 +572,17 @@ impl Chain {
 
     /// `program` runs `code`, which took the place of `before`.
     fn ran(&mut self, (program, code, before): (&str, u8, u8)) {
+        if let Some(view) = self.views.iter_mut().find(|view| view.name == program) {
+            view.view = blob(code);
+            self.before.push(programs::Before {
+                program: program.to_owned(),
+                code: blob(before),
+                height: HEIGHT - 1,
+                time: NOW_AT_3_40_PM - 60_000,
+                undone: false,
+            });
+            return;
+        }
         let mut runs = self.runs.iter();
         let entry = runs.find(|entry| entry.program == program);
         let entry = entry.expect("an app the network runs").clone();
@@ -1307,6 +1318,17 @@ fn to(program: &str, code: u8, params: u8) -> Step {
             program: program.into(),
             code: blob(code),
             params: vec![params],
+        }),
+        expected: Some(blob(LIVE)),
+        after: Vec::new(),
+    }
+}
+
+fn screen_to(name: &str, code: u8) -> Step {
+    Step {
+        change: Change::SetView(programs::View {
+            name: name.into(),
+            view: blob(code),
         }),
         expected: Some(blob(LIVE)),
         after: Vec::new(),

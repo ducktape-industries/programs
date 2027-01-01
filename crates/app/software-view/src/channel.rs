@@ -103,9 +103,8 @@ impl Brought {
         runs: &BTreeMap<String, Runs>,
         renames: &BTreeMap<String, String>,
     ) -> Vec<Offered> {
-        let is_here = |came: &&Came| self.channels.update(&came.id).is_some_and(|it| it.is_here);
         let (as_run, _) = names::as_run_here(offered.clone(), runs, renames);
-        for came in self.codes.iter().filter(is_here) {
+        for came in &self.codes {
             let at = as_run.iter().position(|app| app.id == came.id);
             let at = at.unwrap_or_else(|| {
                 offered.push(Offered {
@@ -259,18 +258,14 @@ impl Sent {
             name_as_it_runs(&mut newest.arrival.released.what, renames);
         }
         let rows = web_app(&latest);
-        let codes = latest.iter();
-        let codes = codes.filter_map(|newest| came(&newest.arrival.released.what));
-        let codes = codes.collect();
         let releases = releases(&latest, runs, origins);
-        let updates = latest.into_iter();
-        let updates = updates.filter_map(|newest| update(newest, runs, origins));
+        let (updates, codes) = updates(latest, runs, origins);
         Brought {
             channels: Channels {
                 releaser,
                 follows: !follows.is_empty() || !wanted.is_empty(),
                 awaits_a_link: follows.is_empty() && !wanted.is_empty(),
-                updates: updates.collect(),
+                updates,
                 releases,
             },
             rows,
@@ -339,6 +334,43 @@ fn order(arrived: &Arrival, origin: Option<&Origin>) -> Order {
         Some(_) => Order::Older,
         None => Order::Unknown,
     }
+}
+
+fn updates(
+    latest: Vec<release_contract::Newest>,
+    runs: &BTreeMap<String, Runs>,
+    origins: &Origins,
+) -> (Vec<Update>, Vec<Came>) {
+    let mut chosen = BTreeMap::new();
+    let mut choices = Vec::new();
+    for newest in latest {
+        let code = came(&newest.arrival.released.what);
+        let Some(update) = update(newest, runs, origins) else {
+            continue;
+        };
+        let live = runs.get(&update.app);
+        let same_kind = code.as_ref().zip(live);
+        let fits = same_kind.is_some_and(|(code, live)| code.is_view == live.is_view);
+        let place = chosen.entry(update.app.clone());
+        let (at, matched) = place.or_insert((choices.len(), fits));
+        let choice = (update, code);
+        let better = fits && !*matched;
+        if *at == choices.len() {
+            choices.push(choice);
+        } else if better {
+            choices[*at] = choice;
+            *matched = true;
+        }
+    }
+    let mut updates = Vec::new();
+    let mut codes = Vec::new();
+    for (update, code) in choices {
+        if update.is_here {
+            codes.extend(code);
+        }
+        updates.push(update);
+    }
+    (updates, codes)
 }
 
 fn update(

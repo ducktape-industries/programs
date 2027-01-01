@@ -370,12 +370,16 @@ impl Pack {
     }
 
     pub fn turn_back(&mut self, id: &str) {
-        let before = self.may_go_back(id).map(|before| before.code.clone());
-        let offer = self.offered.iter_mut().find(|app| app.id == id);
-        let Some((code, offer)) = before.zip(offer) else {
+        let before = self.may_go_back(id).zip(self.runs.get(id));
+        let Some((before, runs)) = before else {
+            return;
+        };
+        let (code, view) = (before.code.clone(), runs.is_view);
+        let Some(offer) = self.offered.iter_mut().find(|app| app.id == id) else {
             return;
         };
         offer.code = code;
+        offer.view = view;
         offer.roles.clear();
         offer.needs.clear();
         self.turned_back.insert(id.to_owned());
@@ -1555,6 +1559,11 @@ async fn judged(
         };
         if schedule_view::code_of(&app.code).is_none() {
             says(None, Reason::says(say!(this_nodes_catalog_names_no)));
+            continue;
+        }
+        let runs = pack.runs.get(&app.id);
+        if runs.is_some_and(|runs| runs.is_view != app.view) {
+            says(None, Reason::says(say!(it_may_not_open_what)));
             continue;
         }
         let lacks = |need: &&String| {

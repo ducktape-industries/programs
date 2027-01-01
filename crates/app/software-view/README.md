@@ -212,7 +212,11 @@ network does not run yet, to add.
 What a followed network sent stands in the place of the pack's code for that app (`channel.rs`
 `Brought::over`). It is found by the name this network runs the app by, whatever the release named it. What
 came from a channel no longer followed is left out, so nobody puts on what a network they stopped trusting
-sent. The pane says who sent it, by the name their link goes by, its release and its note.
+sent. An app that was a screen alone and became a program can have a newest release of each kind under one
+name. Of the releases that are updates, `channel::updates` takes the one of the kind the roster says runs
+here. Only where there is none does the other stand there, so the pane can say why it cannot go in. The
+pane, the list of codes here and the vote all take that same release. The pane says who sent it, by the
+name their link goes by, its release and its note.
 
 - What is not here yet, or failed to come, is fetched first (release `Go`), where release takes that from
   the reader. What is on its way is stopped by Stop fetching (`Withdraw`).
@@ -271,6 +275,9 @@ waiting with no refusal. So the pane says what it waits for from the start of a 
 The set is judged as the network will run it, by the judgment release's own check makes
 (`program::schema::judge`), over sections of the code read through the host (`blob.section`):
 
+- the new code is of the kind that runs: a screen alone, or a program. A name is one of the two, so programs
+  refuses either over the other, and the two share no interface that could tell whether what one made opens
+  in the other. How such an app is changed over stands in the guide agents read (updates README);
 - the new code reads the bytes of the code it replaces as that code did (`judge::breaks`). An answer
   that gained a kind earlier readers can't read (`Change::Outgrown`) is no reason to stay behind: the
   contract gate refuses it before a pack is made, and a network founded before such a change has only
@@ -414,7 +421,9 @@ and asks once more. The one vote for all names every app whose update cannot be 
 
 An undoing is a change like any other: the page offers the version before in place of what came for the app
 (`Pack::turn_back`), judges what that code calls, and it is voted for, waited for and taken back as an
-update is. A page opened later finds one under way by the code that is scheduled or voted for
+update is. The version before is of the kind that runs, not necessarily the kind the pack offers: taking
+an app off to change its kind leaves no version before. A page opened later finds an undo under way by the
+code that is scheduled or voted for
 (`Pack::goes_back`). Once it landed programs says the newer code was undone, and neither the pack's copy of
 it nor a release of the same code is offered again: the next other code is. The version before, where the
 pack still carries it, is never an update either; a release that brings it is one, since its network

@@ -92,6 +92,10 @@ Anything can have `opacity`, in hundredths. A look that a thing doesn't have ref
 
 `edits` lists the newest draws on a canvas, with who asked for each. `{"take_back": {"edit": 12}}` takes one back alone: what it added goes, what it removed comes back, and what it moved or changed is as it was, but for what somebody changed since. A person's own ⌘Z in the app takes back what they did with their own hands, never your draw, and this never takes back theirs.
 
+## A drawing from the Canvas before this one
+
+Until the end of 2026 Canvas kept its drawings as JSON, under the same `.grida` name, and this one can't open them. If `look` and the app both refuse a canvas and files reads it as text that begins with `{`, it is one of those. Nothing is broken and no op here turns it into a canvas. Leave the file as it is, since it may be the only copy of somebody's drawing, say so to whoever asked, and draw it again in a new file where they want that.
+
 ## When somebody writes on a canvas
 
 People take hold of a thing on a canvas, or draw round an area, and write there what they want: "again, please, and smaller". It reaches you as any message does, from the place `{"resource": {"program": "ducktape-industries/canvas", "kind": "canvas", "id": "%2Fshared%2Fdesign%2Ftill.grida"}, "anchor": [{"kind": "node", "id": "d4f1%2F2"}]}`. An anchor of the kind `area` has an id like `till:40,520,200,80`: the frame `till`, then x, y, width and height in it. With no anchor they speak of the canvas as a whole.

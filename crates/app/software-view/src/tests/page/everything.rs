@@ -113,6 +113,27 @@ fn an_app_that_does_not_fit_stays_behind_and_the_rest_go() {
 }
 
 #[test]
+fn a_program_never_goes_over_a_screen_of_its_name_nor_a_screen_over_a_program() {
+    let program_over_a_screen = Network {
+        screens: vec![BOARD],
+        offers: vec![offered(BOARD, "Board", NEW_VALSET)],
+        ..Network::default()
+    };
+    let screen_over_a_program = Network {
+        runs: [Network::default().runs, vec![(SHELF, 8)]].concat(),
+        offers: vec![shelf()],
+        ..Network::default()
+    };
+    for of_another_kind in [program_over_a_screen, screen_over_a_program] {
+        let mut cx = network(of_another_kind);
+        press(&mut cx, "apps-update-all");
+        reads(&cx, &[say!(it_may_not_open_what)]);
+        press(&mut cx, START);
+        assert_eq!(asked(&cx), [vote(both())]);
+    }
+}
+
+#[test]
 fn an_app_that_needs_newer_rules_says_where_they_begin_and_the_rest_go() {
     let mut cx = network(Network {
         accounts_offered: NEEDS_NEWER,

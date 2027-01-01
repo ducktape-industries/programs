@@ -431,6 +431,10 @@
     "It goes once {first} has changed.",
     "{first, particle, 이/가} 변경된 뒤에 적용됩니다."
   ],
+  "it_may_not_open_what": [
+    "It may not open what was made in the version that runs here, so it can't simply replace it. An agent here can tell you how to change over.",
+    "현재 버전에서 만든 내용을 열지 못할 수 있어 바로 교체할 수 없습니다. 바꾸는 방법은 이 네트워크의 에이전트에게 물어보세요."
+  ],
   "it_needs_id_which_this": [
     "It needs {id}, which this network runs as {here}. It waits until both names are the same.",
     "{id, particle, 이/가} 필요하지만 이 네트워크에서는 {here, particle, 으로/로} 실행 중입니다. 두 이름이 일치할 때까지 대기합니다."

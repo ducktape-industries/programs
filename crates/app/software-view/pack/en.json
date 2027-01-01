@@ -87,6 +87,7 @@
     "it_did_not_update_why": "It did not update: {why}",
     "it_does_not_fit_here": "It does not fit here either.",
     "it_goes_once_first_has": "It goes once {first} has changed.",
+    "it_may_not_open_what": "It may not open what was made in the version that runs here, so it can't simply replace it. An agent here can tell you how to change over.",
     "it_needs_id_which_this": "It needs {id}, which this network runs as {here}. It waits until both names are the same.",
     "it_needs_need_it_does": "It needs {need}. It does not fit here either.",
     "it_needs_newer_rules_than": "It needs newer rules than this network runs. Begin them under Core, after any new version that waits there.",

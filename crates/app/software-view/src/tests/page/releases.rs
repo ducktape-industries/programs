@@ -691,6 +691,53 @@ fn what_came_for_an_app_by_the_name_it_had_before_its_rename_updates_that_app() 
 }
 
 #[test]
+fn a_program_that_was_a_screen_before_is_updated_by_the_programs_release_alone() {
+    let screen = release::What::View {
+        name: CROSSPOND.into(),
+        code: code_sent(SCREEN_ALONE),
+    };
+    let program = new_code(CROSSPOND, NEW_CROSSPOND);
+    for state in [release::State::Landed, release::State::ReadyToSet] {
+        let mut cx = network(on_release(Releases {
+            arrivals: vec![
+                noted(2, program.clone(), NOTE),
+                arrival(1, screen.clone(), state),
+            ],
+            ..Releases::default()
+        }));
+        press(&mut cx, "app-ducktape-industries/crosspond");
+        reads(&cx, &["sealpond · release 42"]);
+        press(&mut cx, "apps-update");
+        assert_eq!(asked(&cx), [vote(vec![to(CROSSPOND, NEW_CROSSPOND, 6)])]);
+    }
+}
+
+#[test]
+fn a_screens_last_release_is_offered_while_the_program_is_ready_too() {
+    let screen = release::What::View {
+        name: BOARD.into(),
+        code: code_sent(NEW_VALSET),
+    };
+    let program = new_code(BOARD, NEW_CHAT);
+    let mut cx = network(Network {
+        screens: vec![BOARD],
+        offers: vec![offered(BOARD, "Board", NEW_CHAT)],
+        ..on_release(Releases {
+            arrivals: vec![
+                noted(2, program, "Draw together."),
+                noted(1, screen, "Open larger drawings."),
+            ],
+            ..Releases::default()
+        })
+    });
+    press(&mut cx, &format!("app-{BOARD}"));
+    reads(&cx, &["sealpond · release 41", "Open larger drawings."]);
+    assert!(!cx.has_text("Draw together."));
+    press(&mut cx, "apps-update");
+    assert_eq!(asked(&cx), [vote(vec![screen_to(BOARD, NEW_VALSET)])]);
+}
+
+#[test]
 fn what_came_here_is_judged_with_no_wait_for_a_put() {
     let mut cx = network(Network {
         holds_at_once: false,

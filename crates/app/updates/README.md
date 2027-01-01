@@ -46,12 +46,20 @@ stands. What a node offers by itself only the page shows. The words people quote
 | a vote is open | the validators' people have been asked | valset `asked` says who has yet to answer |
 | "Updates first" | other apps have to be updated before or with this one | its pane names them |
 | "Not updated" | this very version was tried and did not go in, and all runs as before | its pane has the reason, as programs `unlanded` has. Ask again once that is mended |
+| "It may not open what was made in the version that runs here" | one of the two is a screen alone and the other a program, and a name is only ever one of them | leave what runs in place. If the offer is a program in place of a screen, see below. If an older node offers the screen over the program, keep the program |
 | "Needs a node", "Not allowed yet" | the part of the app that works on a computer runs nowhere, or was not given what it asks for | the pane has the button, or the vote, for it |
 | "Made here" | the network made this app, and nobody outside sends it new versions | `## Look after the apps this network made` |
 | it fits nowhere | an app of that name was changed here | the network looks after that one itself (programs, `## Change an app that runs here`) |
 
-A new version changes an app for everyone at once and keeps what is in it. So read its note before you recommend it, say what
-will be different for the people here, and start with one app rather than all where they depend on it today.
+An update changes an app for everyone at once and keeps what is in it. Read its note where one came, say what will be
+different for the people here, and start with one app rather than all where they depend on it today.
+
+**Replacing a screen with a program is not an update.** A followed network's note is in release `latest`. A node's pack
+has no such note. Check the new app's guide too. If there is a way to move the work, keep the originals and check the
+copies with the people who made them. If there are no instructions or no way to convert it, tell them that the files stay
+as they are but the new app may not open them. Keep the screen until they agree to the change knowing that. Only then
+may whoever holds the name take the screen off (programs `schedule_over_in`, change `remove_view`, expecting the running
+screen's code). Once it is off, add the program as above.
 
 ## Look after the apps this network made
 

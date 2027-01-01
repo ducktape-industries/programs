@@ -76,6 +76,19 @@ fn the_last_update_is_undone_by_a_vote_one_press_starts_and_not_offered_again() 
 }
 
 #[test]
+fn a_screen_goes_back_to_the_screen_before_even_where_the_pack_offers_a_program() {
+    let mut cx = network(Network {
+        screens: vec![BOARD],
+        ran: vec![(BOARD, LIVE, NEW_VALSET)],
+        offers: vec![offered(BOARD, "Board", NEW_CHAT)],
+        ..Network::default()
+    });
+    press(&mut cx, &format!("app-{BOARD}"));
+    press(&mut cx, "apps-undo");
+    assert_eq!(asked(&cx), [vote(vec![screen_to(BOARD, NEW_VALSET)])]);
+}
+
+#[test]
 fn undo_in_korean_names_the_version_before_the_last_update_in_the_request() {
     for touch in [false, true] {
         let mut cx = TestAppContext::new();
