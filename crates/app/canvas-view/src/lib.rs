@@ -62,6 +62,9 @@ pub struct Canvas {
     files: BTreeMap<String, Held>,
     #[serde(skip)]
     stage: Stage,
+    /// Waits for the wheel that zooms the canvas to stand still.
+    #[serde(skip)]
+    turning: Option<Task<()>>,
     /// The ground under the paper, which a gesture on it scrolls.
     #[serde(skip)]
     scrolled: ScrollHandle,
@@ -95,6 +98,7 @@ impl View for Canvas {
         Capability::Program,
         Capability::Op,
         Capability::Blob,
+        Capability::Clock,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
     const OPENS: &'static [&'static str] = &[EXTENSION];

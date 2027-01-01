@@ -7,7 +7,7 @@ use grida::vectornetwork::{PiecewiseVectorNetworkGeometry, VectorNetwork};
 use path_geometry::{Area, Bordered, Operation, Side};
 use skia_safe::{Path, PathFillType};
 
-fn box_path(
+pub(super) fn box_path(
     area: Rectangle,
     corner_radius: RectangularCornerRadius,
     corner_smoothing: CornerSmoothing,
@@ -32,6 +32,25 @@ fn box_path(
 }
 
 impl Skin<'_> {
+    /// The line round the box, as wide on every side.
+    pub(super) fn line(&self) -> Line<'_> {
+        Line {
+            fills: None,
+            strokes: self.strokes,
+            width: match self.width {
+                StrokeWidth::Uniform(width) => *width,
+                _ => 0.,
+            },
+            align: self.style.stroke_align,
+            cap: self.style.stroke_cap,
+            join: self.style.stroke_join,
+            miter: self.style.stroke_miter_limit.value(),
+            dash: self.dashes(),
+            markers: [Mark::None; 2],
+            opacity: self.opacity,
+        }
+    }
+
     pub(super) fn traced(&self) -> bool {
         let stroke = matches!(self.width, StrokeWidth::Uniform(w) if *w > 0.);
         let dashed = self
@@ -76,6 +95,10 @@ pub(super) fn profile(node: &Node, path: &Path) -> Option<Path> {
 impl Painter<'_> {
     fn operand(&self, id: NodeId) -> Option<Area> {
         let node = self.drawing.scene.graph.get_node(&id).ok()?;
+        if matches!(node, Node::Tray(_)) {
+            // Grida combines none, though it has the shape of a box.
+            return None;
+        }
         let path = self.shape(id, node)?;
         if path.is_empty() {
             return Some(Area::default());
@@ -96,6 +119,9 @@ impl Painter<'_> {
         let rec = match node {
             Node::BooleanOperation(rec) => rec,
             Node::Container(rec) => {
+                return Some(box_path(area, rec.corner_radius, rec.corner_smoothing));
+            }
+            Node::Tray(rec) => {
                 return Some(box_path(area, rec.corner_radius, rec.corner_smoothing));
             }
             Node::Image(rec) => {
@@ -168,18 +194,7 @@ impl Painter<'_> {
         }
         let line = Line {
             fills: solid.then_some(skin.fills),
-            strokes: skin.strokes,
-            width: match skin.width {
-                StrokeWidth::Uniform(w) => *w,
-                _ => 0.,
-            },
-            align: skin.style.stroke_align,
-            cap: skin.style.stroke_cap,
-            join: skin.style.stroke_join,
-            miter: skin.style.stroke_miter_limit.value(),
-            dash: skin.dashes(),
-            markers: [Mark::None; 2],
-            opacity: skin.opacity,
+            ..skin.line()
         };
         let border = self.line(&path, line, &AffineTransform::identity(), None);
         let place = place.children(border);
@@ -236,35 +251,15 @@ impl Painter<'_> {
         let from = traced.from.map(|edge| (edge - reach).floor());
         let to = traced.to.map(|edge| (edge + reach).ceil());
         let segments = outline::moved(traced.segments, from.map(|edge| -edge));
-        let ends = match (marked, &stroke, hue) {
-            (true, Some(stroke), Some(color)) => outline::marked(
-                &segments,
-                line.markers,
-                line.width * self.scale,
-                stroke,
-                color,
-            ),
-            _ => None,
-        };
+        let ends = (marked && stroke.is_some())
+            .then(|| outline::marked(&segments, line.markers, line.width * self.scale))
+            .flatten();
         let draw = |segments, fill, stroke| CanvasCommand::Draw {
             shape: CanvasShape::Path(segments),
             fill,
             even_odd: path.fill_type() == skia_safe::PathFillType::EvenOdd,
             stroke,
         };
-        let hues = seen(line.strokes).and_then(gradient::hues).and_then(|hue| {
-            let back = placed.inverse()?;
-            let bounds = path.bounds();
-            Some(move |[x, y]: [f32; 2]| {
-                let at = [(x + from[0]) / self.scale, (y + from[1]) / self.scale];
-                let at = gradient::put(&back, at);
-                let of_the_box = [
-                    (at[0] - bounds.left) / bounds.width().max(f32::MIN_POSITIVE),
-                    (at[1] - bounds.top) / bounds.height().max(f32::MIN_POSITIVE),
-                ];
-                self::color(hue(of_the_box)).opacity(coverage)
-            })
-        });
         let shown = canvas().size_full();
         let align = match path.is_last_contour_closed() {
             true => line.align,
@@ -273,23 +268,30 @@ impl Painter<'_> {
         let even_odd = path.fill_type() == PathFillType::EvenOdd;
         let overlap = line.opacity < 1. && fill.is_some() && align != StrokeAlign::Outside;
         let miter = line.join == StrokeJoin::Miter && line.miter != StrokeMiterLimit::DEFAULT_VALUE;
-        let dashed_gradient = hues.is_some() && !line.dash.is_empty();
-        let needs_area = align != StrokeAlign::Center
-            || overlap
-            || miter
-            || variable.is_some()
-            || dashed_gradient;
-        let size = [to[0] - from[0], to[1] - from[1]];
-        let shown = match (ends, stroke, hues) {
-            (Some(ends), stroke, _) => {
+        let needs_area = align != StrokeAlign::Center || overlap || miter || variable.is_some();
+        let shown = match ends {
+            Some(ends) => {
                 let ground = fill.map(|color| draw(segments, Some(color), None));
-                let shaft = stroke.map(|mut stroke| {
-                    stroke.cap = CanvasLineCap::Butt;
-                    draw(ends.shaft, None, Some(stroke))
+                let stroke = CanvasStroke {
+                    cap: CanvasLineCap::Butt,
+                    ..stroke?
+                };
+                let tips = ends.tips.into_iter().map(|tip| match tip.is_open {
+                    true => {
+                        let lines = CanvasStroke {
+                            join: CanvasLineJoin::Miter,
+                            dash: Vec::new(),
+                            ..stroke.clone()
+                        };
+                        draw(tip.path, None, Some(lines))
+                    }
+                    false => draw(tip.path, Some(stroke.color), None),
                 });
-                shown.draw(ground.into_iter().chain(shaft).chain(ends.marks))
+                let shaft = draw(ends.shaft, None, Some(stroke.clone()));
+                shown.draw(ground.into_iter().chain([shaft]).chain(tips))
             }
-            (None, Some(stroke), hues) if needs_area => {
+            None if needs_area && stroke.is_some() => {
+                let stroke = stroke?;
                 let color = stroke.color;
                 let parts = match variable {
                     Some(edge) => {
@@ -305,21 +307,16 @@ impl Painter<'_> {
                         Bordered::stroke(segments, even_odd, stroke, line.miter, side, overlap)?
                     }
                 };
-                shown.draw(colored(parts, fill, color, hues, size)?)
+                shown.draw(colored(parts, fill, color))
             }
-            (None, Some(stroke), Some(hues)) => {
-                let edge = in_hues(&segments, &stroke, hues);
-                let ground = fill.map(|color| draw(segments, Some(color), None));
-                shown.draw(ground.into_iter().chain(edge))
-            }
-            (None, stroke, _) => shown.draw([draw(segments, fill, stroke)]),
+            None => shown.draw([draw(segments, fill, stroke)]),
         };
         let place = div()
             .absolute()
             .left(px(from[0]))
             .top(px(from[1]))
-            .w(px(size[0]))
-            .h(px(size[1]));
+            .w(px(to[0] - from[0]))
+            .h(px(to[1] - from[1]));
         Some(place.child(shown))
     }
 }
@@ -328,73 +325,22 @@ fn colored(
     parts: Bordered,
     fill: Option<Hsla>,
     stroke: Hsla,
-    hues: Option<impl Fn([f32; 2]) -> Hsla>,
-    size: [f32; 2],
-) -> Option<Vec<CanvasCommand>> {
-    let mut commands = Vec::new();
-    let mut paint = |path: Vec<CanvasSegment>, even_odd, color| {
-        if !path.is_empty() {
-            commands.push(CanvasCommand::Draw {
-                shape: CanvasShape::Path(path),
-                even_odd,
-                fill: Some(color),
-                stroke: None,
-            });
-        }
-    };
-    if let Some(color) = fill {
-        paint(parts.body, parts.even_odd, color);
-    }
-    for (path, under) in [(parts.both, fill), (parts.edge, None)] {
+) -> impl Iterator<Item = CanvasCommand> {
+    [
+        (parts.body, parts.even_odd, fill),
+        (parts.both, false, fill.map(|body| over(body, stroke))),
+        (parts.edge, false, Some(stroke)),
+    ]
+    .into_iter()
+    .filter_map(|(path, even_odd, paint)| {
         if path.is_empty() {
-            continue;
+            return None;
         }
-        let ink = |top| under.map_or(top, |body| over(body, top));
-        match &hues {
-            None => paint(path, false, ink(stroke)),
-            Some(hue) => {
-                let area = Area::of(&path, false)?;
-                samples(area, size, |piece, at| paint(piece, false, ink(hue(at))))?;
-            }
-        }
-    }
-    Some(commands)
-}
-
-/// Cut only where the stroke lies, at the resolution of a gradient picture or a piece of line.
-fn samples(
-    area: Area,
-    size: [f32; 2],
-    mut paint: impl FnMut(Vec<CanvasSegment>, [f32; 2]),
-) -> Option<()> {
-    let step = size.map(|length| PIECE.max(length / f32::from(gradient::SIDE)));
-    let mut pieces = vec![(area, [0.; 2], size)];
-    while let Some((area, from, to)) = pieces.pop() {
-        if area.is_empty() {
-            continue;
-        }
-        let middle = [f32::midpoint(from[0], to[0]), f32::midpoint(from[1], to[1])];
-        let axis = (0..2).find(|&i| to[i] - from[i] > step[i]);
-        let Some(i) = axis else {
-            paint(area.path(), middle);
-            continue;
-        };
-        let mut end = to;
-        let mut start = from;
-        end[i] = middle[i];
-        start[i] = middle[i];
-        let half = Area::of(
-            &[
-                CanvasSegment::Move(from),
-                CanvasSegment::Line([end[0], from[1]]),
-                CanvasSegment::Line(end),
-                CanvasSegment::Line([from[0], end[1]]),
-                CanvasSegment::Close,
-            ],
-            false,
-        )?;
-        pieces.push((area.combine(&half, Operation::Intersect), from, end));
-        pieces.push((area.combine(&half, Operation::Difference), start, to));
-    }
-    Some(())
+        Some(CanvasCommand::Draw {
+            shape: CanvasShape::Path(path),
+            even_odd,
+            fill: Some(paint?),
+            stroke: None,
+        })
+    })
 }

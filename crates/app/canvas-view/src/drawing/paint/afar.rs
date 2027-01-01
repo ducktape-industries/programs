@@ -159,8 +159,31 @@ impl Painter<'_> {
     }
 
     fn within(&self, id: NodeId, cuts: &[Cut], seen: &mut Seen) {
-        let children = self.drawing.scene.graph.get_children(&id);
-        for child in children.into_iter().flatten() {
+        let (graph, geometry) = (&self.drawing.scene.graph, &self.drawing.geometry);
+        let children = graph.get_children(&id).map_or(&[][..], Vec::as_slice);
+        let [left, top] = seen.from;
+        let placed = |child: &NodeId| {
+            let mut placed = geometry.get_world_transform(child)?;
+            placed.matrix[0][2] -= left;
+            placed.matrix[1][2] -= top;
+            Some((*child, placed))
+        };
+        let mut at = 0;
+        for (from, last) in self.masked(children) {
+            let run: Vec<_> = children[from..=last].iter().filter_map(placed).collect();
+            let Ok(run) = self.print(&run, Part::Masked, cuts) else {
+                continue;
+            };
+            for child in &children[at..from] {
+                self.adds(*child, cuts, seen);
+            }
+            if let Some(run) = run {
+                let area = run.area();
+                seen.element(self.shown(run, [0., 0.]), area);
+            }
+            at = last + 1;
+        }
+        for child in &children[at..] {
             self.adds(*child, cuts, seen);
         }
     }
@@ -193,7 +216,8 @@ impl Painter<'_> {
             return;
         }
         let is_level = placed.rotation().abs() < 1e-5;
-        let is_plain = is_level && node.effects().and_then(blur).is_none();
+        let is_whole = self.drawing.pictured.get(&id) == Some(&Part::Whole);
+        let is_plain = is_level && !is_whole && node.effects().and_then(blur).is_none();
         let is_drawn = match node {
             Node::Container(rec) if is_plain && (is_alone || rec.opacity >= 1.) => {
                 self.container(id, node, &placed, cuts, seen)
@@ -233,13 +257,13 @@ impl Painter<'_> {
             height: laid.height,
         };
         if !self.plain(&skin, area, cuts, seen) {
-            let element = self.boxed(area, &skin, cuts);
+            let element = self.box_of(id, area, &skin, cuts);
             seen.element(self.cut_to(element, area, cuts), area);
         }
         match node {
             Node::Container(rec) if rec.clip => {
                 let radii = corners(&skin.radius);
-                let own = std::iter::once(Cut { area, radii });
+                let own = std::iter::once(Cut::of(area, radii));
                 let cuts: Vec<Cut> = cuts.iter().copied().chain(own).collect();
                 self.within(id, &cuts, seen);
             }
@@ -427,6 +451,10 @@ impl Painter<'_> {
         let is_small = bounds.width.max(bounds.height) * self.scale < SPOT;
         let is_marked = line.markers.iter().any(Mark::has_marker);
         if !is_small && (!is_straight || is_marked || !line.dash.is_empty()) {
+            return false;
+        }
+        let fills = line.fills.into_iter().flat_map(Paints::iter);
+        if { fills }.any(|paint| paint.visible() && matches!(paint, Paint::Image(_))) {
             return false;
         }
         let stroke = layered(line.strokes).filter(|_| line.width > 0.);

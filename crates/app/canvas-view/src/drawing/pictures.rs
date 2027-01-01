@@ -1,12 +1,14 @@
 //! The pictures a canvas's nodes show, each made of the bytes its file has as it is first asked for.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use grida::cg::types::ResourceRef;
 use view::Image;
 use view::file_preview::{Shows, drawn_format};
 
+use super::paint::{Part, Print, Sight, Written};
 use crate::document::{self, Picture};
 use canvas_document::file::picture_named;
 
@@ -14,6 +16,8 @@ use canvas_document::file::picture_named;
 pub struct Pictures {
     kept: RefCell<BTreeMap<String, Picture>>,
     made: RefCell<BTreeMap<String, Option<Arc<Image>>>>,
+    /// The newest print of each node, by its name in the file.
+    pub(super) prints: RefCell<BTreeMap<(String, Part), Print>>,
 }
 
 impl Pictures {
@@ -48,6 +52,22 @@ impl Pictures {
         let made = picture.clone();
         self.made.borrow_mut().insert(name.to_owned(), made);
         picture
+    }
+
+    /// What is shown of the node `name` from now on, where its picture stands in `sight`: nothing of
+    /// one that is out of it.
+    pub fn print(
+        &self,
+        name: &str,
+        part: Part,
+        written: &Rc<Written>,
+        sight: Option<Sight>,
+    ) -> Option<Print> {
+        let mut all = self.prints.borrow_mut();
+        let name = (name.to_owned(), part);
+        let print = Print::of(written, sight, all.get(&name))?;
+        all.insert(name, print.clone());
+        Some(print)
     }
 
     fn make(&self, name: &str) -> Option<Arc<Image>> {

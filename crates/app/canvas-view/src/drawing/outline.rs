@@ -5,9 +5,7 @@ use grida::math2::bezier::{CubicBezierWithTangents as Curve, subdivide};
 use grida::math2::transform::AffineTransform;
 use grida::math2::vector2::{add, distance, is_zero, normalize, sub};
 use skia_safe::{Path, Point, path::Verb};
-use view::wire::{
-    CanvasCommand, CanvasLineCap, CanvasLineJoin, CanvasSegment, CanvasShape, CanvasStroke,
-};
+use view::wire::CanvasSegment;
 
 /// The outline, and the box it stands in: its left and top edge, its right and bottom one.
 pub struct Outline {
@@ -82,53 +80,6 @@ pub fn moved(segments: Vec<CanvasSegment>, by: [f32; 2]) -> Vec<CanvasSegment> {
     segments.into_iter().map(moved).collect()
 }
 
-/// The contours of an outline in pieces no longer than `long`, each a stretch of it with the bend
-/// between two of its lines or curves inside, never at an end, and the middle of each.
-pub fn pieces(path: &[CanvasSegment], long: f32) -> Vec<(Vec<CanvasSegment>, [f32; 2])> {
-    let mut pieces = Vec::new();
-    let starts = |segment: &CanvasSegment| matches!(segment, CanvasSegment::Move(_));
-    for path in path.chunk_by(|_, next| !starts(next)) {
-        let mut halves = Vec::new();
-        for curve in contour(path) {
-            let count = (distance(curve.a, curve.b) / long).ceil().max(1.) as usize * 2;
-            let mut left = curve;
-            for at in (1..=count).rev() {
-                let (half, rest) = subdivide(&left, 1. / at as f32);
-                halves.push(half);
-                left = rest;
-            }
-        }
-        let is_closed = path.contains(&CanvasSegment::Close);
-        match is_closed {
-            true => {
-                let first = halves.len().min(1);
-                halves.rotate_left(first);
-            }
-            false => {
-                // A half by itself at each end leaves the bends inside.
-                let last = halves.len().saturating_sub(1);
-                let ends = halves.iter().take(1).chain(halves.iter().skip(last.max(1)));
-                pieces.extend(ends.map(|half| (stretch(&[*half]), half.b)));
-                halves = halves
-                    .drain(..)
-                    .skip(1)
-                    .take(last.saturating_sub(1))
-                    .collect();
-            }
-        }
-        pieces.extend(halves.chunks(2).map(|two| (stretch(two), two[0].b)));
-    }
-    pieces
-}
-
-fn stretch(curves: &[Curve]) -> Vec<CanvasSegment> {
-    let start = curves
-        .iter()
-        .take(1)
-        .map(|curve| CanvasSegment::Move(curve.a));
-    start.chain(curves.iter().copied().map(segment)).collect()
-}
-
 fn segment(c: Curve) -> CanvasSegment {
     let straight = is_zero(c.ta) && is_zero(c.tb);
     match straight {
@@ -141,92 +92,34 @@ fn segment(c: Curve) -> CanvasSegment {
     }
 }
 
-/// A box with round corners, from its top left one on.
-pub fn boxed(
-    [left, top]: [f32; 2],
-    [width, height]: [f32; 2],
-    radii: [f32; 4],
-) -> Vec<CanvasSegment> {
-    use CanvasSegment::{Bezier, Close, Line, Move};
-    /// How far a curve's handle stands out for a quarter of a circle of one.
-    const ROUND: f32 = 0.552_284_8;
-    let (right, bottom) = (left + width, top + height);
-    let [top_left, top_right, bottom_right, bottom_left] = radii;
-    let corner = |from: [f32; 2], at: [f32; 2], end: [f32; 2]| {
-        let towards =
-            |from: [f32; 2]| [0, 1].map(|axis| from[axis] + (at[axis] - from[axis]) * ROUND);
-        let round = Bezier {
-            a: towards(from),
-            b: towards(end),
-            end,
-        };
-        let is_round = from != at;
-        [Some(Line(from)), is_round.then_some(round)]
-            .into_iter()
-            .flatten()
-    };
-    let start = Move([left + top_left, top]);
-    let corners = [
-        corner(
-            [right - top_right, top],
-            [right, top],
-            [right, top + top_right],
-        ),
-        corner(
-            [right, bottom - bottom_right],
-            [right, bottom],
-            [right - bottom_right, bottom],
-        ),
-        corner(
-            [left + bottom_left, bottom],
-            [left, bottom],
-            [left, bottom - bottom_left],
-        ),
-        corner([left, top + top_left], [left, top], [left + top_left, top]),
-    ];
-    std::iter::once(start)
-        .chain(corners.into_iter().flatten())
-        .chain([Close])
-        .collect()
-}
-
 /// Grida's terminal markers (`shape/marker.rs`), in screen points. The tip and its
 /// direction belong to the original path, not to the shaft cut short below it.
 pub struct Ends {
     pub shaft: Vec<CanvasSegment>,
-    pub marks: Vec<CanvasCommand>,
+    pub tips: Vec<Tip>,
 }
 
-pub fn marked(
-    path: &[CanvasSegment],
-    presets: [Mark; 2],
-    width: f32,
-    stroke: &CanvasStroke,
-    color: gpui::Hsla,
-) -> Option<Ends> {
+/// What stands at one end of a line.
+pub struct Tip {
+    pub path: Vec<CanvasSegment>,
+    /// Whether it is lines as wide as the shaft, undashed, and not a shape that is filled.
+    pub is_open: bool,
+}
+
+pub fn marked(path: &[CanvasSegment], presets: [Mark; 2], width: f32) -> Option<Ends> {
     let mut curves = contour(path);
     let first = *curves.first()?;
     let last = *curves.last()?;
-    let mut marks = Vec::new();
+    let mut tips = Vec::new();
     let mut cuts = [0.; 2];
     for (i, end) in [first, reversed(last)].into_iter().enumerate() {
         if !presets[i].has_marker() {
             continue;
         }
-        let (shape, cut) = terminal(end, presets[i], width)?;
+        let (path, cut) = terminal(end, presets[i], width)?;
         cuts[i] = cut;
-        let open = presets[i].is_open();
-        marks.push(CanvasCommand::Draw {
-            shape: CanvasShape::Path(shape),
-            even_odd: false,
-            fill: (!open).then_some(color),
-            stroke: open.then(|| CanvasStroke {
-                cap: CanvasLineCap::Butt,
-                join: CanvasLineJoin::Miter,
-                dash: Vec::new(),
-                ..stroke.clone()
-            }),
-        });
+        let is_open = presets[i].is_open();
+        tips.push(Tip { path, is_open });
     }
     for cut in cuts {
         trim(&mut curves, cut);
@@ -241,7 +134,7 @@ pub fn marked(
             .chain(curves.into_iter().map(segment))
             .collect(),
     };
-    Some(Ends { shaft, marks })
+    Some(Ends { shaft, tips })
 }
 
 fn terminal(end: Curve, preset: Mark, width: f32) -> Option<(Vec<CanvasSegment>, f32)> {

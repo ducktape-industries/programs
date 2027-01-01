@@ -276,8 +276,8 @@
     "{name} 안의 레이어"
   ],
   "left_out_axes": [
-    "font width and variation settings",
-    "글꼴 너비와 가변 글꼴 설정"
+    "width and weight settings of some fonts",
+    "일부 글꼴의 너비와 굵기 설정"
   ],
   "left_out_backdrops": [
     "background blur",
@@ -288,32 +288,24 @@
     "혼합 모드"
   ],
   "left_out_blur": [
-    "exact layer blur",
-    "정확한 레이어 흐림"
+    "some blurs",
+    "일부 흐림 효과"
   ],
   "left_out_clips": [
-    "some rounded or rotated cuts",
-    "일부 둥글거나 기울어진 모양대로 자르기"
+    "rounded or rotated cuts of some text",
+    "둥글거나 돌아간 상자에 잘린 일부 글자"
   ],
   "left_out_documents": [
     "embedded Markdown or HTML",
     "삽입된 Markdown과 HTML"
   ],
   "left_out_edges": [
-    "text outlines",
-    "글자 테두리"
+    "outlines of some text",
+    "일부 글자의 테두리"
   ],
   "left_out_glass": [
     "glass",
     "유리 효과"
-  ],
-  "left_out_gradients": [
-    "exact gradient colours and angles",
-    "정확한 그라데이션 색과 각도"
-  ],
-  "left_out_hues": [
-    "smooth gradient strokes",
-    "매끄러운 그라데이션 선"
   ],
   "left_out_ink": [
     "underlines that skip letters",
@@ -324,32 +316,32 @@
     "그룹 전체의 투명도"
   ],
   "left_out_masks": [
-    "masks",
-    "마스크"
+    "masks over some text",
+    "일부 글자에 씌운 마스크"
   ],
   "left_out_noise": [
     "noise",
     "노이즈"
   ],
   "left_out_paint": [
-    "picture fills on shapes, lines or text",
-    "도형·선·글자에 채운 사진"
+    "pictures that fill some text or shapes",
+    "일부 글자나 도형을 채운 사진"
   ],
   "left_out_pictures": [
-    "how some pictures are turned, tiled or toned",
-    "일부 사진의 회전, 타일, 색 보정"
+    "how some pictures are toned",
+    "일부 사진의 색 보정"
   ],
   "left_out_shading": [
-    "gradient fills on shapes or text",
-    "도형·글자에 채운 그라데이션"
+    "gradients in some text or shapes",
+    "일부 글자나 도형의 그라데이션"
   ],
   "left_out_shadows": [
-    "some shadows",
-    "일부 그림자"
+    "shadows of some text",
+    "일부 글자의 그림자"
   ],
   "left_out_transforms": [
-    "skew and reflection",
-    "기울이기와 뒤집기"
+    "skew and reflection of some text",
+    "일부 글자의 기울임과 뒤집기"
   ],
   "left_out_unread": [
     "parts that can't be read",

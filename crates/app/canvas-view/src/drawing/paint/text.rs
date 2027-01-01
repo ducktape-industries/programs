@@ -270,75 +270,20 @@ impl Painter<'_> {
         aligned(row.flex().children(pieces), align)
     }
 
-    fn decorated(&self, place: Div, style: &TextStyleRec, ink: Hsla, row: &Row<'_>) -> Div {
-        let Some(rec) = &style.text_decoration else {
+    fn decorated(&self, place: Div, style: &TextStyleRec, color: Hsla, row: &Row<'_>) -> Div {
+        let Some(rule) = rule(style, row, self.scale, ink) else {
             return place;
         };
-        let (ascent, under, strike, thick) = letters::rules(style);
-        let offset = match rec.text_decoration_line {
-            TextDecorationLine::None => return place,
-            TextDecorationLine::Overline => -ascent,
-            TextDecorationLine::Underline => under,
-            TextDecorationLine::LineThrough => -strike,
-        };
-        let width = thick * rec.text_decoration_thickness.unwrap_or(1.) * self.scale;
-        let long = row.wide * self.scale;
-        let visible = width.is_finite() && width > 0. && long.is_finite() && long > 0.;
-        if !visible {
-            return place;
-        }
-        let (width, coverage) = super::ink(width);
-        let at = (row.baseline + offset) * self.scale;
-        let start = row.left * self.scale;
-        let kind = rec.text_decoration_style.unwrap_or_default();
-        let interval = style.font_size * self.scale / 14.;
-        let dash = match kind {
-            TextDecorationStyle::Dotted => vec![interval, interval * 1.5],
-            TextDecorationStyle::Dashed => vec![interval * 4., interval * 2.],
-            _ => Vec::new(),
-        };
-        let mut path = vec![CanvasSegment::Move([start, at])];
-        if kind == TextDecorationStyle::Wavy {
-            let ems = (row.range.len() + row.suffix.len()).max(1) as f32;
-            let em = (long / ems).max(style.font_size * self.scale);
-            let step = (2. * width).max(2. * em * (thick / style.font_size));
-            let mut direction = -1.;
-            for i in 0..(long / step).ceil() as usize {
-                let x = i as f32 * step;
-                let next = (x + step).min(long);
-                let t = (next - x) / step;
-                let rise = direction * width * t;
-                path.push(CanvasSegment::Quadratic {
-                    control: [start + (x + next) / 2., at + rise],
-                    end: [start + next, at + 2. * rise * (1. - t)],
-                });
-                direction = -direction;
-            }
-        } else {
-            path.push(CanvasSegment::Line([start + long, at]));
-            if kind == TextDecorationStyle::Double {
-                let y = at + self.scale * 3.;
-                path.extend([
-                    CanvasSegment::Move([start, y]),
-                    CanvasSegment::Line([start + long, y]),
-                ]);
-            }
-        }
         let stroke = CanvasStroke {
-            width,
-            color: rec
-                .text_decoration_color
-                .filter(|ink| ink.r != 0 || ink.g != 0 || ink.b != 0 || ink.a != 0)
-                .map(color)
-                .unwrap_or(ink)
-                .opacity(coverage),
+            width: rule.width,
+            color: rule.color.unwrap_or(color).opacity(rule.coverage),
             cap: CanvasLineCap::Butt,
             join: CanvasLineJoin::Round,
-            dash,
+            dash: rule.dash,
             dash_offset: 0,
         };
         let line = CanvasCommand::Draw {
-            shape: CanvasShape::Path(path),
+            shape: CanvasShape::Path(rule.path),
             fill: None,
             even_odd: false,
             stroke: Some(stroke),
@@ -352,6 +297,87 @@ impl Painter<'_> {
                 .draw([line]),
         )
     }
+}
+
+/// A line drawn along words: under, over or through them.
+pub struct Rule {
+    pub path: Vec<CanvasSegment>,
+    pub width: f32,
+    /// How much of its colour is seen.
+    pub coverage: f32,
+    pub dash: Vec<f32>,
+    /// Its own, where it has not that of the words.
+    pub color: Option<Hsla>,
+}
+
+/// The line `style` draws along `row`, at `scale`. `ink` says how thick a line that should be as
+/// thick as it is asked can be drawn, and how much of its colour is seen.
+pub fn rule(
+    style: &TextStyleRec,
+    row: &Row<'_>,
+    scale: f32,
+    ink: impl Fn(f32) -> (f32, f32),
+) -> Option<Rule> {
+    let rec = style.text_decoration.as_ref()?;
+    let (ascent, under, strike, thick) = letters::rules(style);
+    let offset = match rec.text_decoration_line {
+        TextDecorationLine::None => return None,
+        TextDecorationLine::Overline => -ascent,
+        TextDecorationLine::Underline => under,
+        TextDecorationLine::LineThrough => -strike,
+    };
+    let width = thick * rec.text_decoration_thickness.unwrap_or(1.) * scale;
+    let long = row.wide * scale;
+    let visible = width.is_finite() && width > 0. && long.is_finite() && long > 0.;
+    if !visible {
+        return None;
+    }
+    let (width, coverage) = ink(width);
+    let at = (row.baseline + offset) * scale;
+    let start = row.left * scale;
+    let kind = rec.text_decoration_style.unwrap_or_default();
+    let interval = style.font_size * scale / 14.;
+    let dash = match kind {
+        TextDecorationStyle::Dotted => vec![interval, interval * 1.5],
+        TextDecorationStyle::Dashed => vec![interval * 4., interval * 2.],
+        _ => Vec::new(),
+    };
+    let mut path = vec![CanvasSegment::Move([start, at])];
+    if kind == TextDecorationStyle::Wavy {
+        let ems = (row.range.len() + row.suffix.len()).max(1) as f32;
+        let em = (long / ems).max(style.font_size * scale);
+        let step = (2. * width).max(2. * em * (thick / style.font_size));
+        let mut direction = -1.;
+        for i in 0..(long / step).ceil() as usize {
+            let x = i as f32 * step;
+            let next = (x + step).min(long);
+            let t = (next - x) / step;
+            let rise = direction * width * t;
+            path.push(CanvasSegment::Quadratic {
+                control: [start + (x + next) / 2., at + rise],
+                end: [start + next, at + 2. * rise * (1. - t)],
+            });
+            direction = -direction;
+        }
+    } else {
+        path.push(CanvasSegment::Line([start + long, at]));
+        if kind == TextDecorationStyle::Double {
+            let y = at + scale * 3.;
+            path.extend([
+                CanvasSegment::Move([start, y]),
+                CanvasSegment::Line([start + long, y]),
+            ]);
+        }
+    }
+    let own = rec.text_decoration_color;
+    let own = own.filter(|ink| ink.r != 0 || ink.g != 0 || ink.b != 0 || ink.a != 0);
+    Some(Rule {
+        path,
+        width,
+        coverage,
+        dash,
+        color: own.map(color),
+    })
 }
 
 fn alignment(place: Div, align: TextAlign) -> Div {

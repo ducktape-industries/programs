@@ -16,7 +16,7 @@ use grida::cg::types::{
 use grida::math2::box_fit::BoxFit;
 use grida::math2::rect::Rectangle;
 use grida::math2::transform::AffineTransform;
-use grida::node::schema::{Node, NodeId, NodeTrait, StrokeStyle};
+use grida::node::schema::{EllipseNodeRec, Node, NodeId, NodeTrait, StrokeStyle};
 use grida::painter::compile::build_shape;
 use grida_editor::paint_session::gradient::ops::color_at;
 use view::motion::{Follows, Motion, Pose, Scroll};
@@ -30,9 +30,22 @@ use super::{Laid, gradient, letters, outline};
 
 mod afar;
 mod path;
+mod pictured;
+mod print;
+mod svg;
 #[cfg(test)]
 mod tests;
 mod text;
+
+use pictured::is_rounded_off;
+pub(super) use pictured::{
+    Part, Pictured, can_be_written, is_beyond, is_opaque, loses_corner, loses_cut, masked, photos,
+    pictured, strokes,
+};
+pub(super) use print::{Print, Printed, Sight, is_small};
+use svg::Reach;
+pub(super) use svg::Written;
+pub(super) use text::{Rule, rule};
 
 /// The thickness gpui can put on the screen, and the fraction covered in ink.
 fn ink(points: f32) -> (f32, f32) {
@@ -47,9 +60,19 @@ const REACH: f32 = 2.;
 
 /// A box round whose corners what stands in it is cut, in the space of the node that draws.
 #[derive(Clone, Copy)]
-struct Cut {
+pub struct Cut {
     area: Rectangle,
     radii: [f32; 4],
+}
+
+impl Cut {
+    /// What a box cuts off round its corners, of which gpui lets none reach past the middle of a
+    /// side: a pill is asked for with more.
+    pub fn of(area: Rectangle, radii: [f32; 4]) -> Self {
+        let most = area.width.min(area.height) / 2.;
+        let radii = radii.map(|radius| radius.min(most));
+        Cut { area, radii }
+    }
 }
 
 /// A fill is sampled over `shown` in the original box. `printed` is the
@@ -142,19 +165,19 @@ struct Line<'a> {
 }
 
 /// Where a text stands and how it is set.
-struct Lettering<'a> {
-    width: Option<f32>,
-    height: Option<f32>,
-    align: TextAlign,
-    upright: TextAlignVertical,
+pub(super) struct Lettering<'a> {
+    pub(super) width: Option<f32>,
+    pub(super) height: Option<f32>,
+    pub(super) align: TextAlign,
+    pub(super) upright: TextAlignVertical,
     lines: Option<usize>,
-    style: &'a TextStyleRec,
+    pub(super) style: &'a TextStyleRec,
     fills: &'a Paints,
     opacity: f32,
 }
 
 impl<'a> Lettering<'a> {
-    fn of(node: &'a Node) -> Option<Self> {
+    pub(super) fn of(node: &'a Node) -> Option<Self> {
         Some(match node {
             Node::TextSpan(rec) => Lettering {
                 width: rec.width,
@@ -182,12 +205,14 @@ impl<'a> Lettering<'a> {
 }
 
 impl Laid {
-    /// The frame, `scale` screen pixels to one of the canvas's, without the node `hides` names.
-    pub(super) fn paint(&self, scale: f32, hides: Option<&str>) -> Div {
+    /// The frame, `scale` screen pixels to one of the canvas's, without the node `hides` names, where
+    /// `seen` of it is seen.
+    pub(super) fn paint(&self, scale: f32, hides: Option<&str>, seen: Option<Rectangle>) -> Div {
         let painter = Painter {
             drawing: self,
             scale,
             hides: hides.and_then(|name| self.by_name.get(name).copied()),
+            seen,
             blur: None,
             is_level: true,
         };
@@ -220,6 +245,7 @@ impl Laid {
             drawing: self,
             scale,
             hides: None,
+            seen: None,
             blur: None,
             is_level: true,
         };
@@ -239,6 +265,8 @@ struct Painter<'a> {
     drawing: &'a Laid,
     scale: f32,
     hides: Option<NodeId>,
+    /// What is seen of where the frame is laid out, if that matters to its pictures.
+    seen: Option<Rectangle>,
     /// How far what is drawn melts into what is round it, on the canvas.
     blur: Option<f32>,
     /// Whether nothing round what is drawn is turned.
@@ -256,6 +284,18 @@ impl Painter<'_> {
         if !node.active() || self.hides == Some(id) {
             return None;
         }
+        let is_a_box = line_of(node).is_none() && Lettering::of(node).is_none();
+        let turns = placed.rotation() / std::f32::consts::TAU;
+        let is_turned = turns.abs() > 1e-5;
+        let whole = self.drawing.pictured.get(&id) == Some(&Part::Whole)
+            || (!cuts.is_empty() && (!is_a_box || is_turned) && {
+                let lines = self.drawing.lines(id);
+                let layout = &self.drawing.layout;
+                loses_corner(layout, (id, node), lines.as_deref(), placed, cuts)
+            });
+        if whole && let Ok(print) = self.print(&[(id, *placed)], Part::Whole, cuts) {
+            return print.map(|print| self.shown(print, [0., 0.]));
+        }
         if let Some(line) = line_of(node) {
             let path = self.shape(id, node)?;
             let profile = path::profile(node, &path);
@@ -264,8 +304,6 @@ impl Painter<'_> {
                 .line(&path, line, placed, profile.as_ref())
                 .map(|shown| shown.opacity(opacity));
         }
-        let turns = placed.rotation() / std::f32::consts::TAU;
-        let is_turned = turns.abs() > 1e-5;
         let painter = Painter {
             blur: self.blur.or(node.effects().and_then(blur)),
             is_level: self.is_level && !is_turned,
@@ -285,47 +323,27 @@ impl Painter<'_> {
         let shown = match node {
             Node::Container(rec) => {
                 let skin = Skin::of(node)?;
-                painter.boxed(area, &skin, &cuts).child(painter.children(
-                    id,
-                    area,
-                    rec.clip.then_some(corners(&skin.radius)),
-                    &cuts,
-                ))
-            }
-            Node::Tray(rec) => {
-                let skin = Skin {
-                    fills: &rec.fills,
-                    strokes: &rec.strokes,
-                    width: &rec.stroke_width,
-                    style: &rec.stroke_style,
-                    radius: rec.corner_radius,
-                    smoothing: rec.corner_smoothing,
-                    effects: &LayerEffects::new(),
-                    opacity: rec.opacity,
-                };
                 painter
-                    .boxed(area, &skin, &cuts)
-                    .child(painter.children(id, area, None, &cuts))
+                    .box_of(id, area, &skin, &cuts)
+                    .child(painter.children(
+                        id,
+                        area,
+                        rec.clip.then_some(corners(&skin.radius)),
+                        &cuts,
+                    ))
             }
+            Node::Tray(_) => with_skin(node, |skin| {
+                painter
+                    .box_of(id, area, skin, &cuts)
+                    .child(painter.children(id, area, None, &cuts))
+            })?,
             Node::Group(rec) => {
                 let place = painter.place(area).opacity(rec.opacity);
                 place.child(painter.children(id, area, None, &cuts))
             }
-            Node::Rectangle(_) => painter.boxed(area, &Skin::of(node)?, &cuts),
-            Node::Image(rec) => painter.boxed(
-                area,
-                &Skin {
-                    fills: &Paints::new([Paint::Image(rec.fill.clone())]),
-                    strokes: &rec.strokes,
-                    width: &rec.stroke_width,
-                    style: &rec.stroke_style,
-                    radius: rec.corner_radius,
-                    smoothing: rec.corner_smoothing,
-                    effects: &rec.effects,
-                    opacity: rec.opacity,
-                },
-                &cuts,
-            ),
+            Node::Rectangle(_) | Node::Image(_) | Node::Ellipse(_) => {
+                with_skin(node, |skin| painter.box_of(id, area, skin, &cuts))?
+            }
             Node::TextSpan(_) | Node::AttributedText(_) => painter.text(id, node, at, None)?,
             _ => return None,
         };
@@ -364,14 +382,12 @@ impl Painter<'_> {
             },
             radii: cut.radii,
         });
-        let own = round.map(|radii| Cut {
-            area: Rectangle {
-                x: 0.,
-                y: 0.,
-                ..area
-            },
-            radii,
-        });
+        let here = Rectangle {
+            x: 0.,
+            y: 0.,
+            ..area
+        };
+        let own = round.map(|radii| Cut::of(here, radii));
         // gpui itself cuts to a box without round corners, but the blurred edge of one it would cut
         // off sharp.
         let is_afar = self.is_afar();
@@ -381,8 +397,6 @@ impl Painter<'_> {
                 is_afar || self.blur.is_some() || is_round
             })
             .collect();
-        let children = self.drawing.scene.graph.get_children(&id);
-        let children = children.into_iter().flatten();
         let below = div().absolute().inset_0();
         let below = match round {
             Some(_) if self.blur.is_none() => below.overflow_hidden(),
@@ -393,9 +407,26 @@ impl Painter<'_> {
             return below.into_any_element();
         }
         let geometry = &self.drawing.geometry;
-        let below = below.children(
-            children.filter_map(|child| self.node(*child, &geometry.get_transform(child)?, &cuts)),
-        );
+        let children = self.drawing.scene.graph.get_children(&id);
+        let children = children.map_or(&[][..], Vec::as_slice);
+        let placed = |child: &NodeId| Some((*child, geometry.get_transform(child)?));
+        let mut masked = self.masked(children).into_iter().peekable();
+        let mut drawn = Vec::new();
+        let mut at = 0;
+        while let Some(child) = children.get(at) {
+            if let Some((_, last)) = masked.next_if(|(from, _)| *from == at) {
+                let run: Vec<_> = children[at..=last].iter().filter_map(placed).collect();
+                if let Ok(run) = self.print(&run, Part::Masked, &cuts) {
+                    drawn.extend(run.map(|run| self.shown(run, [0., 0.])));
+                    at = last + 1;
+                    continue;
+                }
+            }
+            let node = placed(child).and_then(|(child, at)| self.node(child, &at, &cuts));
+            drawn.extend(node);
+            at += 1;
+        }
+        let below = below.children(drawn);
         // With an id the app keeps the drawing of these by itself, so a frame that an edge cuts
         // otherwise at each step of a pan draws no more of itself again than what the edge is in.
         match self.drawing.parts.contains(&id) {
@@ -420,6 +451,25 @@ impl Painter<'_> {
             height,
         };
         (larger, coverage)
+    }
+
+    /// The box of a node, which may be a picture by itself.
+    fn box_of(&self, id: NodeId, area: Rectangle, skin: &Skin<'_>, cuts: &[Cut]) -> Div {
+        let is_stretched = |paint: &Paint| {
+            !matches!(paint, Paint::Solid(_) | Paint::Image(_)) && !gradient::is_plain(paint)
+        };
+        let mut fills = skin.fills.iter().filter(|paint| paint.visible());
+        let own = self.drawing.pictured.get(&id) == Some(&Part::Own)
+            || (fills.any(is_stretched) && is_rounded_off(area, cuts));
+        let at = AffineTransform::new(area.x, area.y, 0.);
+        let print = own.then(|| self.print(&[(id, at)], Part::Own, cuts));
+        match print {
+            Some(Ok(print)) => {
+                let print = print.map(|print| self.shown(print, [area.x, area.y]));
+                self.place(area).opacity(skin.opacity).children(print)
+            }
+            _ => self.boxed(area, skin, cuts),
+        }
     }
 
     /// A box with its shadows, its fills and the line round it.
@@ -524,12 +574,24 @@ impl Painter<'_> {
             let place = self.rounded(self.place(printed), radii);
             return Some(place.bg(ground.opacity(coverage)).into_any_element());
         }
-        let picture = self.drawing.gradient(paint, area, shown)?;
-        Some(
-            self.picture(picture, printed, radii)
-                .opacity(coverage)
-                .into_any_element(),
-        )
+        // The screen mixes the outermost points of a picture with what lies beside it in the
+        // app's memory, so the box shows none of them.
+        let points = f32::from(gradient::side(paint)) - 2.;
+        let wider = |area: Rectangle| Rectangle {
+            x: area.x - area.width / points,
+            y: area.y - area.height / points,
+            width: area.width * (1. + 2. / points),
+            height: area.height * (1. + 2. / points),
+        };
+        let picture = self.drawing.gradient(paint, area, wider(shown))?;
+        let whole = Rectangle {
+            x: 0.,
+            y: 0.,
+            ..printed
+        };
+        let picture = self.picture(picture, wider(whole), [0.; 4]);
+        let part = self.place(printed).overflow_hidden();
+        Some(part.child(picture.opacity(coverage)).into_any_element())
     }
 
     fn picture(&self, picture: Arc<Image>, area: Rectangle, radii: [f32; 4]) -> Img {
@@ -597,11 +659,7 @@ impl Painter<'_> {
         let dashed = !dash.is_empty();
         let (round, _) = self.footprint(round);
         let uniform = [right, bottom, left].iter().all(|side| *side == top);
-        let hue = seen(skin.strokes)
-            .and_then(gradient::hues)
-            .filter(|_| !dashed);
-        let trace = uniform && (dashed || hue.is_some());
-        if trace {
+        if uniform && dashed {
             let (width, alpha) = sides[0];
             let inset = width * 0.5;
             let size = [round.width, round.height].map(|side| (side * self.scale - width).max(0.));
@@ -615,29 +673,16 @@ impl Painter<'_> {
                 dash: dash.iter().map(|n| n * self.scale).collect(),
                 dash_offset: 0,
             };
-            let shown = canvas().size_full();
-            let shown = match hue {
-                Some(hue) => {
-                    let edge = outline::boxed([inset; 2], size, radius);
-                    shown.draw(in_hues(&edge, &stroke, |[x, y]| {
-                        let hue = hue([
-                            (round.x + x / self.scale) / area.width,
-                            (round.y + y / self.scale) / area.height,
-                        ]);
-                        self::color(hue).opacity(alpha)
-                    }))
-                }
-                None => shown.draw([CanvasCommand::Draw {
-                    shape: CanvasShape::Rectangle {
-                        position: [inset; 2],
-                        size,
-                        radius,
-                    },
-                    fill: None,
-                    even_odd: false,
-                    stroke: Some(stroke),
-                }]),
-            };
+            let shown = canvas().size_full().draw([CanvasCommand::Draw {
+                shape: CanvasShape::Rectangle {
+                    position: [inset; 2],
+                    size,
+                    radius,
+                },
+                fill: None,
+                even_odd: false,
+                stroke: Some(stroke),
+            }]);
             return Some(self.place(round).child(shown));
         }
         let layers = sides
@@ -727,59 +772,6 @@ fn over(under: Hsla, top: Hsla) -> Hsla {
     .into()
 }
 
-/// The paint a stroke is seen in, the one that lies over the others.
-fn seen(strokes: &Paints) -> Option<&Paint> {
-    (strokes.iter().rev()).find(|paint| color_of(paint).is_some())
-}
-
-/// How far along a line, in screen points, no change of colour is seen.
-const PIECE: f32 = 6.;
-
-/// A line in the colour `hue` gives each place of it, where gpui draws one in one colour alone.
-fn in_hues(
-    path: &[CanvasSegment],
-    stroke: &CanvasStroke,
-    hue: impl Fn([f32; 2]) -> Hsla,
-) -> Vec<CanvasCommand> {
-    let pieces = outline::pieces(path, PIECE).into_iter();
-    let drawn = pieces.map(|(piece, middle)| CanvasCommand::Draw {
-        shape: CanvasShape::Path(piece),
-        fill: None,
-        even_odd: false,
-        stroke: Some(CanvasStroke {
-            color: hue(middle),
-            cap: CanvasLineCap::Butt,
-            ..stroke.clone()
-        }),
-    });
-    let mut drawn: Vec<_> = drawn.collect();
-    if stroke.cap == CanvasLineCap::Round {
-        for contour in path.chunk_by(|_, next| !matches!(next, CanvasSegment::Move(_))) {
-            let Some(CanvasSegment::Move(start)) = contour.first() else {
-                continue;
-            };
-            let end = match contour.last() {
-                Some(
-                    CanvasSegment::Line(end)
-                    | CanvasSegment::Quadratic { end, .. }
-                    | CanvasSegment::Bezier { end, .. },
-                ) => end,
-                _ => continue,
-            };
-            drawn.extend([*start, *end].map(|center| CanvasCommand::Draw {
-                shape: CanvasShape::Circle {
-                    center,
-                    radius: stroke.width / 2.,
-                },
-                fill: Some(hue(center)),
-                even_odd: false,
-                stroke: None,
-            }));
-        }
-    }
-    drawn
-}
-
 /// The motion that holds what it is given to in `pose`, for good.
 pub fn posed(pose: Pose) -> Motion {
     Motion {
@@ -806,6 +798,65 @@ pub fn turned(id: ElementId, at: [Pixels; 2], turns: f32, shown: Div) -> Div {
     let pin = div().id(id).size_0().motion(posed(pose));
     let place = div().absolute().size_0().left(at[0]).top(at[1]);
     place.child(pin.child(shown))
+}
+
+/// Whether a round shape is a box with round corners, as gpui cuts a photo and a line between two
+/// colours to one and to no other outline. One colour stays an outline.
+fn is_a_disc(rec: &EllipseNodeRec) -> bool {
+    let is_round = (rec.size.width - rec.size.height).abs() < 0.01;
+    let is_full = rec.inner_radius.is_none_or(|radius| radius <= 0.)
+        && rec.angle.is_none_or(|angle| angle.abs() >= 360.)
+        && rec.corner_radius.is_none_or(|radius| radius <= 0.);
+    let is_dashed = rec.stroke_style.stroke_dash_array.is_some();
+    is_round && is_full && !is_dashed && !solid_stack(&rec.fills)
+}
+
+/// Whether gpui draws the node as a box.
+pub(super) fn is_a_box(node: &Node) -> bool {
+    match node {
+        Node::Container(_) | Node::Rectangle(_) | Node::Image(_) | Node::Tray(_) => true,
+        Node::Ellipse(rec) => is_a_disc(rec),
+        _ => false,
+    }
+}
+
+/// What a box, or what is drawn as one, looks like.
+fn with_skin<R>(node: &Node, then: impl FnOnce(&Skin<'_>) -> R) -> Option<R> {
+    let none = LayerEffects::new();
+    Some(match node {
+        Node::Container(_) | Node::Rectangle(_) => then(&Skin::of(node)?),
+        Node::Tray(rec) => then(&Skin {
+            fills: &rec.fills,
+            strokes: &rec.strokes,
+            width: &rec.stroke_width,
+            style: &rec.stroke_style,
+            radius: rec.corner_radius,
+            smoothing: rec.corner_smoothing,
+            effects: &none,
+            opacity: rec.opacity,
+        }),
+        Node::Image(rec) => then(&Skin {
+            fills: &Paints::new([Paint::Image(rec.fill.clone())]),
+            strokes: &rec.strokes,
+            width: &rec.stroke_width,
+            style: &rec.stroke_style,
+            radius: rec.corner_radius,
+            smoothing: rec.corner_smoothing,
+            effects: &rec.effects,
+            opacity: rec.opacity,
+        }),
+        Node::Ellipse(rec) if is_a_disc(rec) => then(&Skin {
+            fills: &rec.fills,
+            strokes: &rec.strokes,
+            width: &StrokeWidth::Uniform(rec.stroke_width.value_or_zero()),
+            style: &rec.stroke_style,
+            radius: RectangularCornerRadius::circular(rec.size.width / 2.),
+            smoothing: CornerSmoothing::default(),
+            effects: &rec.effects,
+            opacity: rec.opacity,
+        }),
+        _ => return None,
+    })
 }
 
 /// What a node that is an outline and no box is drawn with.
@@ -861,7 +912,7 @@ fn line_of(node: &Node) -> Option<Line<'_>> {
         Node::Polygon(rec) => styled!(rec, rec.stroke_style.stroke_align),
         Node::RegularPolygon(rec) => styled!(rec, rec.stroke_style.stroke_align),
         Node::RegularStarPolygon(rec) => styled!(rec, rec.stroke_style.stroke_align),
-        Node::Ellipse(rec) => styled!(rec, rec.stroke_style.stroke_align),
+        Node::Ellipse(rec) if !is_a_disc(rec) => styled!(rec, rec.stroke_style.stroke_align),
         _ => return None,
     })
 }
@@ -889,7 +940,7 @@ fn join(value: StrokeJoin) -> CanvasLineJoin {
     }
 }
 
-fn corners(radius: &RectangularCornerRadius) -> [f32; 4] {
+pub fn corners(radius: &RectangularCornerRadius) -> [f32; 4] {
     [radius.tl.rx, radius.tr.rx, radius.br.rx, radius.bl.rx]
 }
 
@@ -970,7 +1021,7 @@ fn color_of(paint: &Paint) -> Option<Hsla> {
 /// a line between two.
 fn ground(paint: &Paint, area: Rectangle, shown: Rectangle) -> Option<Background> {
     let paint = match paint {
-        Paint::LinearGradient(paint) => paint,
+        Paint::LinearGradient(line) if gradient::is_plain(paint) => line,
         Paint::Solid(_) => return color_of(paint).map(Background::from),
         _ => return None,
     };

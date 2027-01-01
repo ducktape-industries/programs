@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Writes what Canvas kerns by when it measures words, from the app's Instrument Sans.
+"""Writes what Canvas measures words by, from the app's Instrument Sans and the narrowest cut of it.
 
-    tools/kern-table.py <app>/assets/fonts crates/lib/canvas-document/src/kern.bin
+    fonts=crates/app/canvas-view/src/drawing/fonts
+    for w in Regular=400 Medium=500 SemiBold=600 Bold=700; do
+        fonttools varLib.instancer $fonts/InstrumentSans.ttf wdth=75 wght=${w#*=} -o narrow/InstrumentSans-${w%=*}.ttf
+    done
+    tools/kern-table.py <app>/assets/fonts narrow crates/lib/canvas-document/src/kern.bin
 
-For each weight, one row of advances, then a row of `kern` adjustments for each left glyph, all
+For each folder and each weight in it, one row of advances, then a row of `kern` adjustments for each left glyph, all
 in thousandths of the letter size as big-endian i16s. A row has the glyphs from a space to a
 tilde, then the standard ligatures in LIGATURES order. Run it again when the app carries another cut of the face.
 """
@@ -154,11 +158,12 @@ def kerns(path):
 
 
 def main():
-    fonts, out = sys.argv[1:]
+    *folders, out = sys.argv[1:]
     with open(out, "wb") as table:
-        for weight in WEIGHTS:
-            values = list(kerns(f"{fonts}/InstrumentSans-{weight}.ttf"))
-            table.write(struct.pack(f">{len(values)}h", *values))
+        for fonts in folders:
+            for weight in WEIGHTS:
+                values = list(kerns(f"{fonts}/InstrumentSans-{weight}.ttf"))
+                table.write(struct.pack(f">{len(values)}h", *values))
 
 
 if __name__ == "__main__":

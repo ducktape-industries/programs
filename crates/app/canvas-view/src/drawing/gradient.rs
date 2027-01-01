@@ -5,17 +5,57 @@ use std::f32::consts::TAU;
 use std::sync::Arc;
 
 use grida::cg::CGColor;
-use grida::cg::types::Paint;
+use grida::cg::types::{GradientStop, Paint};
 use grida::math2::rect::Rectangle;
 use grida::math2::transform::AffineTransform;
 use grida_editor::paint_session::gradient::ops::color_at;
 use view::{Image, ImageFormat};
 
-/// How many points the picture is wide and high. Between them the screen mixes the colours itself.
-pub(super) const SIDE: u16 = 64;
+/// How many points the picture of a box is wide and high. Between them the screen mixes the colours
+/// itself.
+pub const SIDE: u16 = 64;
+
+/// The same for a gradient that turns from one colour to another at once.
+pub const FINE: u16 = 256;
+
+/// Whether gpui fills a box with `paint` by itself: two colours, from one side to the one across.
+pub fn is_plain(paint: &Paint) -> bool {
+    let Paint::LinearGradient(paint) = paint else {
+        return false;
+    };
+    let from = put(&paint.transform, [paint.xy1.x(), paint.xy1.y()]);
+    let to = put(&paint.transform, [paint.xy2.x(), paint.xy2.y()]);
+    let is_upright = { from.iter().zip(to) }.any(|(from, to)| (to - from).abs() < 1e-4);
+    paint.stops.len() == 2 && is_upright
+}
+
+/// How many points show `paint` as it is.
+pub fn side(paint: &Paint) -> u16 {
+    let stops = match paint {
+        Paint::LinearGradient(paint) => &paint.stops,
+        Paint::RadialGradient(paint) => &paint.stops,
+        Paint::DiamondGradient(paint) => &paint.stops,
+        Paint::SweepGradient(paint) => {
+            let ends = paint.stops.first().zip(paint.stops.last());
+            let has_a_seam = ends.is_some_and(|(first, last)| first.color != last.color);
+            if has_a_seam {
+                return FINE;
+            }
+            &paint.stops
+        }
+        _ => return SIDE,
+    };
+    let is_sharp = |[from, to]: &[GradientStop; 2]| {
+        from.color != to.color && (to.offset - from.offset) * f32::from(SIDE) < 4.
+    };
+    match stops.array_windows().any(is_sharp) {
+        true => FINE,
+        false => SIDE,
+    }
+}
 
 /// The colour `paint` has at each point of its box, which is one wide and one high.
-pub fn hues(paint: &Paint) -> Option<impl Fn([f32; 2]) -> CGColor> {
+fn hues(paint: &Paint) -> Option<impl Fn([f32; 2]) -> CGColor> {
     let (transform, stops, opacity) = match paint {
         Paint::LinearGradient(paint) => (&paint.transform, &paint.stops, paint.opacity),
         Paint::RadialGradient(paint) => (&paint.transform, &paint.stops, paint.opacity),
@@ -31,13 +71,13 @@ pub fn hues(paint: &Paint) -> Option<impl Fn([f32; 2]) -> CGColor> {
     })
 }
 
-/// The part `shown` of what `paint` looks like over the box `area`.
-pub fn picture(paint: &Paint, area: Rectangle, shown: Rectangle) -> Option<Arc<Image>> {
+/// The part `shown` of what `paint` looks like over the box `area`, in `side` points each way.
+pub fn picture(paint: &Paint, area: Rectangle, shown: Rectangle, side: u16) -> Option<Arc<Image>> {
     let hue = hues(paint)?;
-    let middle = |step: u16| (f32::from(step) + 0.5) / f32::from(SIDE);
-    let mut colors = Vec::with_capacity(usize::from(SIDE) * usize::from(SIDE) * 4);
-    for down in 0..SIDE {
-        for across in 0..SIDE {
+    let middle = |step: u16| (f32::from(step) + 0.5) / f32::from(side);
+    let mut colors = Vec::with_capacity(usize::from(side) * usize::from(side) * 4);
+    for down in 0..side {
+        for across in 0..side {
             let at = [
                 (shown.x - area.x + shown.width * middle(across)) / area.width,
                 (shown.y - area.y + shown.height * middle(down)) / area.height,
@@ -47,7 +87,7 @@ pub fn picture(paint: &Paint, area: Rectangle, shown: Rectangle) -> Option<Arc<I
         }
     }
     let mut file = Vec::new();
-    let mut encoder = png::Encoder::new(&mut file, SIDE.into(), SIDE.into());
+    let mut encoder = png::Encoder::new(&mut file, side.into(), side.into());
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_compression(png::Compression::Fastest);
     let mut writer = encoder.write_header().ok()?;
@@ -82,7 +122,7 @@ pub fn put(transform: &AffineTransform, [x, y]: [f32; 2]) -> [f32; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use grida::cg::prelude::{GradientStop, LinearGradientPaint, RadialGradientPaint};
+    use grida::cg::prelude::{LinearGradientPaint, RadialGradientPaint};
 
     fn stops() -> Vec<GradientStop> {
         let stop = |offset, color: CGColor| GradientStop {
@@ -104,7 +144,7 @@ mod tests {
             width: 200.,
             height: 100.,
         };
-        let picture = picture(paint, area, shown).unwrap();
+        let picture = picture(paint, area, shown, SIDE).unwrap();
         let mut reader = png::Decoder::new(std::io::Cursor::new(picture.bytes().to_vec()))
             .read_info()
             .unwrap();

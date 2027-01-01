@@ -1,13 +1,18 @@
 //! A frame from a file, at the screen scale, as the host receives it.
 use std::rc::Rc;
+use std::sync::Arc;
 
-use canvas_document::testing::{Stands, canvas, container, rectangle, solid, text};
+use base64::Engine as _;
+use base64::prelude::BASE64_STANDARD;
+use canvas_document::document::keep_picture;
+use canvas_document::testing::{Stands, canvas, container, photo, rectangle, solid, text};
 use grida::cg::prelude::{
     AttributedString, CGColor, FeShadow, FilterShadowEffect, FontWeight, GradientStop,
     LinearGradientPaint, Paint, Paints, RectangularCornerRadius, RectangularStrokeWidth,
     SingularStrokeWidth, StrokeAlign, StrokeCap, StrokeDashArray, StrokeJoin, StrokeMarkerPreset,
     StrokeWidth, StyledTextRun, TextAlign, TextLineHeight, TextStyleRec,
 };
+use grida::math2::transform::AffineTransform;
 use grida::node::factory::NodeFactory;
 use grida::node::schema::{
     AttributedTextNodeRec, LineNodeRec, Node, TextSpanNodeRec, VectorNodeRec,
@@ -93,7 +98,7 @@ fn runs(words: &str, size: f32, width: f32, faces: &[(u32, &str)]) -> Stands {
 
 fn paint(node: Stands, scale: f32) -> (wire::Node, wire::Styles) {
     let drawing = drawing(node);
-    let (tree, styles, _) = view::testing::lower::<(), _>(|_| drawing.paint(scale, None));
+    let (tree, styles, _) = view::testing::lower::<(), _>(|_| drawing.paint(scale, None, None));
     (tree, styles)
 }
 
@@ -318,20 +323,23 @@ fn the_default_overline_uses_the_letters_ink_at_its_own_thickness() {
 fn the_paper_says_which_parts_of_a_text_it_cannot_draw() {
     use crate::drawing::LeftOut;
     use grida::cg::types::{TextDecorationLine, TextDecorationRec};
-    let paper = drawing(words("underlined", |text| {
-        text.text_style.font_width = Some(80.);
-        text.strokes = solid(INK);
-        text.stroke_width = 1.;
-        text.text_style.text_decoration = Some(TextDecorationRec {
-            text_decoration_line: TextDecorationLine::Underline,
-            text_decoration_skip_ink: Some(true),
-            ..TextDecorationRec::none()
-        });
-    }));
-    assert_eq!(
-        paper.left_out(),
-        &std::collections::BTreeSet::from([LeftOut::Axes, LeftOut::Edges, LeftOut::Ink])
-    );
+    let without = |face: &str| {
+        let paper = drawing(words("underlined", |text| {
+            text.text_style = TextStyleRec::from_font(face, 14.);
+            text.text_style.font_width = Some(80.);
+            text.strokes = solid(INK);
+            text.stroke_width = 1.;
+            text.text_style.text_decoration = Some(TextDecorationRec {
+                text_decoration_line: TextDecorationLine::Underline,
+                text_decoration_skip_ink: Some(true),
+                ..TextDecorationRec::none()
+            });
+        }));
+        Vec::from_iter(paper.left_out().iter().copied())
+    };
+    assert_eq!(without("Instrument Sans"), [LeftOut::Ink]);
+    let of_the_app_alone = [LeftOut::Axes, LeftOut::Edges, LeftOut::Ink];
+    assert_eq!(without("Geist Mono"), of_the_app_alone);
 }
 
 #[test]
@@ -786,36 +794,432 @@ fn a_line_with_a_gradient_goes_through_its_colours_round_a_box_and_along_a_curve
         edge.stroke_style.stroke_align = align;
         Stands::of("n", Node::Ellipse(edge))
     };
-    for (node, span) in [
-        (edged, None),
-        (ellipse(StrokeAlign::Inside), Some([200., 100.])),
-        (ellipse(StrokeAlign::Outside), Some([208., 108.])),
+    // The half of a wider line that lies on the other side is cut off.
+    for (node, side) in [
+        (edged, ""),
+        (ellipse(StrokeAlign::Inside), "<g clip-path="),
+        (ellipse(StrokeAlign::Outside), "<g mask="),
     ] {
-        let (tree, _) = paint(node, 1.);
-        let mut hues = std::collections::BTreeSet::new();
-        let mut edge = Vec::new();
-        for command in commands(&tree) {
-            if let CanvasCommand::Draw {
-                shape: wire::CanvasShape::Path(path),
-                fill,
-                stroke,
-                ..
-            } = command
-            {
-                let ink = stroke.as_ref().map(|line| line.color).or(*fill).unwrap();
-                hues.insert(format!("{ink:?}"));
-                edge.extend_from_slice(path);
-            }
+        let file = picture(node).unwrap();
+        assert!(file.contains("<linearGradient"), "{file}");
+        assert!(file.contains("stroke=\"url(#"), "{file}");
+        assert!(file.contains(side), "{file}");
+    }
+}
+
+/// The SVG a node is drawn as, or nothing where the app paints it by itself.
+fn picture(node: Stands) -> Option<String> {
+    picture_at(node, 1.)
+}
+
+fn picture_at(node: Stands, scale: f32) -> Option<String> {
+    let (tree, _) = paint(node, scale);
+    let mut files = nodes(&tree).into_iter().filter_map(|node| match node {
+        wire::Node::Image {
+            data: Some(wire::ImageData::Encoded(bytes)),
+            ..
+        } => String::from_utf8(bytes.clone()).ok(),
+        _ => None,
+    });
+    let file = files.next();
+    assert!(files.next().is_none());
+    file
+}
+
+fn oval(is: impl FnOnce(&mut grida::node::schema::EllipseNodeRec)) -> Stands {
+    let mut oval = NodeFactory::new().create_ellipse_node();
+    oval.size.width = 200.;
+    oval.size.height = 100.;
+    is(&mut oval);
+    Stands::of("oval", Node::Ellipse(oval))
+}
+
+/// Colours from left to right, one each step of the way.
+fn across(colors: &[CGColor]) -> Paints {
+    let last = colors.len().saturating_sub(1).max(1) as f32;
+    let stops = { colors.iter().enumerate() }.map(|(at, color)| GradientStop {
+        offset: at as f32 / last,
+        color: (*color).into(),
+    });
+    let paint = LinearGradientPaint::from_stops(stops.collect::<Vec<_>>());
+    Paints::new([Paint::LinearGradient(paint)])
+}
+
+#[test]
+fn only_what_the_app_has_no_paint_for_is_a_picture() {
+    let two = across(&[CGColor::RED, CGColor::BLUE]);
+    let three = across(&[CGColor::RED, CGColor::GREEN, CGColor::BLUE]);
+    let filled = |fills: &Paints, radius: f32| {
+        rectangle("n", [0., 0., 200., 100.], |it| {
+            it.fills = fills.clone();
+            it.corner_radius = RectangularCornerRadius::circular(radius);
+        })
+    };
+    let title = |face: &str, words_: &str| {
+        words(words_, |text| {
+            text.text_style = TextStyleRec::from_font(face, 20.);
+            text.fills = two.clone();
+        })
+    };
+    let by_the_app = [
+        ("a plain box", filled(&solid(INK), 8.)),
+        ("two colours across a round box", filled(&two, 8.)),
+        ("three colours across a box", filled(&three, 0.)),
+        ("a plain oval", oval(|oval| oval.fills = solid(INK))),
+        (
+            "two colours across a circle",
+            oval(|oval| {
+                oval.size.height = 200.;
+                oval.fills = two.clone();
+            }),
+        ),
+        ("plain letters", words("Title", |_| {})),
+        (
+            "letters this has no outlines of",
+            title("Geist Mono", "Title"),
+        ),
+        (
+            "a letter this has no outline of",
+            title("Instrument Sans", "제목"),
+        ),
+    ];
+    for (what, node) in by_the_app {
+        assert_eq!(picture(node), None, "{what}");
+    }
+    let pictures = [
+        ("three colours across a round box", filled(&three, 8.)),
+        (
+            "two colours across an oval",
+            oval(|oval| oval.fills = two.clone()),
+        ),
+        ("letters in two colours", title("Instrument Sans", "Title")),
+    ];
+    for (what, node) in pictures {
+        let file = picture(node).expect(what);
+        assert!(file.starts_with("<svg "), "{what}: {file}");
+        assert!(file.contains("<linearGradient"), "{what}: {file}");
+    }
+}
+
+#[test]
+fn a_mask_and_what_it_is_laid_over_are_one_picture_and_what_follows_is_not_in_it() {
+    use grida::cg::types::LayerMaskType;
+    let plain = |id: &str, at: f32| rectangle(id, [at, 0., 50., 50.], |it| it.fills = solid(INK));
+    let mask = oval(|oval| oval.mask = Some(LayerMaskType::Geometry));
+    let frame = |over: Stands| {
+        let under = [plain("a", 0.), over, mask.clone(), plain("after", 300.)];
+        drawing_of(container("f", [0., 0., 1200., 800.], |_| {}).with(under))
+    };
+    let pictures = |drawing: &Drawing| {
+        let (tree, _, _) = view::testing::lower::<(), _>(|_| drawing.paint(1., None, None));
+        let is_picture = |node: &&wire::Node| matches!(node, wire::Node::Image { .. });
+        nodes(&tree).into_iter().filter(is_picture).count()
+    };
+    let masked = frame(plain("b", 60.));
+    assert_eq!(pictures(&masked), 1);
+    assert!(masked.left_out().is_empty());
+
+    let korean = frame(words("제목", |_| {}));
+    assert_eq!(pictures(&korean), 0);
+    let without = Vec::from_iter(korean.left_out().iter().copied());
+    assert_eq!(without, [crate::drawing::LeftOut::Masks]);
+}
+
+/// How many pictures and how many outlines a frame is drawn with.
+fn shown(drawing: &Drawing, scale: f32) -> [usize; 2] {
+    let (tree, _, _) = view::testing::lower::<(), _>(|_| drawing.paint(scale, None, None));
+    let count = |is: fn(&wire::Node) -> bool| nodes(&tree).into_iter().filter(|it| is(it)).count();
+    [
+        count(|node| matches!(node, wire::Node::Image { .. })),
+        count(|node| matches!(node, wire::Node::Canvas { .. })),
+    ]
+}
+
+#[test]
+fn what_a_mask_or_a_turned_box_hides_altogether_is_not_shown() {
+    use grida::cg::types::{ImageMaskType, LayerMaskType};
+    let masks = |kind: LayerMaskType, at: f32, fills: Paints| {
+        oval(|oval| {
+            oval.mask = Some(kind);
+            oval.fills = fills;
+            oval.transform = AffineTransform::new(at, 0., 0.);
+        })
+    };
+    let under = || {
+        let node = oval(|oval| oval.fills = solid(INK));
+        Stands {
+            id: "under".into(),
+            ..node
         }
-        assert!(hues.len() > 20, "{hues:?}");
-        if let Some([width, height]) = span {
-            let [w, h] = span_of(&edge);
-            assert!(
-                (w - width).abs() < 0.1 && (h - height).abs() < 0.1,
-                "{w} x {h}"
-            );
+    };
+    let turned = |inside: f32| {
+        let card = container("card", [100., 100., 200., 100.], |card| {
+            card.rotation = 20.;
+            card.clip = true;
+        });
+        card.with([rectangle("in", [inside, 0., 50., 50.], |it| {
+            it.fills = across(&[CGColor::RED, CGColor::BLUE]);
+            it.corner_radius = RectangularCornerRadius::circular(8.);
+        })])
+    };
+    let of =
+        |nodes: Vec<Stands>| drawing_of(container("f", [0., 0., 1200., 800.], |_| {}).with(nodes));
+    let by_shape = LayerMaskType::Geometry;
+    let by_ink = LayerMaskType::Image(ImageMaskType::Alpha);
+    let frames = [
+        (
+            "a shape over it",
+            vec![under(), masks(by_shape, 10., solid(INK))],
+            1,
+        ),
+        (
+            "a shape beside it",
+            vec![under(), masks(by_shape, 500., solid(INK))],
+            0,
+        ),
+        (
+            "ink beside it",
+            vec![under(), masks(by_ink, 500., solid(INK))],
+            0,
+        ),
+        (
+            "no ink at all",
+            vec![under(), masks(by_ink, 10., Paints::default())],
+            0,
+        ),
+        (
+            "nothing under it",
+            vec![masks(by_shape, 10., solid(INK))],
+            0,
+        ),
+        ("half out of a turned box", vec![turned(180.)], 1),
+        ("all out of a turned box", vec![turned(300.)], 0),
+    ];
+    for (what, nodes, pictures) in frames {
+        let drawing = of(nodes);
+        for scale in [1., 0.1] {
+            assert_eq!(shown(&drawing, scale), [pictures, 0], "{what} at {scale}");
+        }
+        assert!(drawing.left_out().is_empty(), "{what}");
+    }
+}
+
+#[test]
+fn words_no_picture_can_be_made_of_stay_in_a_turned_box_at_a_round_corner() {
+    let frame = |words_: &str| {
+        let frame = container("f", [0., 0., 400., 300.], |frame| {
+            frame.clip = true;
+            frame.corner_radius = RectangularCornerRadius::circular(60.);
+        });
+        let card = container("card", [0., 0., 200., 100.], |card| {
+            card.rotation = 5.;
+            card.fills = solid(INK);
+        });
+        drawing_of(frame.with([card.with([words(words_, |_| {})])]))
+    };
+    let (korean, latin) = (frame("제목"), frame("Title"));
+    assert_eq!([shown(&korean, 1.)[0], shown(&latin, 1.)[0]], [0, 1]);
+    let (tree, _, _) = view::testing::lower::<(), _>(|_| korean.paint(1., None, None));
+    assert!(format!("{tree:?}").contains("제목"));
+    assert!(korean.left_out().contains(&crate::drawing::LeftOut::Clips));
+}
+
+#[test]
+fn a_text_is_cut_round_where_its_lines_are() {
+    let pictures = |radius, at, width, words_: &str, align| {
+        let frame = container("f", [0., 0., 140., 110.], |frame| {
+            frame.clip = true;
+            frame.corner_radius = RectangularCornerRadius::circular(radius);
+        });
+        let words = text("words", at, words_, |words| {
+            words.fills = solid(INK);
+            words.text_style = TextStyleRec::from_font("Instrument Sans", 40.);
+            words.text_style.line_height = TextLineHeight::Factor(1.);
+            words.text_align = align;
+            words.width = Some(width);
+        });
+        shown(&drawing_of(frame.with([words])), 1.)[0]
+    };
+    let run_out = "Clipped words run out";
+    assert_eq!(
+        pictures(36., [-8., -14.], 200., run_out, TextAlign::Left),
+        1
+    );
+    // A box that is round all the way is asked to be rounder than it can be.
+    assert_eq!(pictures(999., [50., 35.], 60., "A", TextAlign::Left), 0);
+    // The box reaches every corner, and the letter none.
+    assert_eq!(pictures(36., [0., 0.], 140., "A", TextAlign::Left), 1);
+    assert_eq!(pictures(36., [0., 0.], 140., "A", TextAlign::Center), 0);
+}
+
+#[test]
+fn an_arrow_keeps_its_heads_in_a_picture() {
+    let arrow = |strokes: Paints, heads: [StrokeMarkerPreset; 2]| {
+        picture(line(|line| {
+            line.size.width = 64.;
+            line.stroke_width = 4.;
+            line.strokes = strokes;
+            [line.marker_start_shape, line.marker_end_shape] = heads;
+        }))
+    };
+    let (none, open) = (
+        StrokeMarkerPreset::None,
+        StrokeMarkerPreset::RightTriangleOpen,
+    );
+    let two = across(&[CGColor::RED, CGColor::BLUE]);
+    assert_eq!(arrow(solid(INK), [none, open]), None);
+    let outlines = |heads| arrow(two.clone(), heads).unwrap();
+    // Cut short under the head, and the head at the tip.
+    let pointed = outlines([none, open]);
+    assert!(pointed.contains("M0 0 L62 0 "), "{pointed}");
+    assert!(pointed.contains("M52 -12 L64 0 L52 12 "), "{pointed}");
+    assert!(outlines([none, none]).contains("M0 0 L64 0 "));
+    let round = outlines([StrokeMarkerPreset::Circle, none]);
+    assert!(round.contains("M14.4 0 C"), "{round}");
+}
+
+#[test]
+fn a_photo_the_app_opens_in_no_picture_is_left_to_the_app() {
+    use crate::drawing::LeftOut;
+    const DRAWN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>"#;
+    let mut kept = Default::default();
+    let shown = photo(keep_picture(&mut kept, "svg", DRAWN.as_bytes()));
+    let pictures = Rc::new(Pictures::of(&kept));
+    let of = |node: Stands| {
+        let frame = container("f", [0., 0., 1200., 800.], |_| {}).with([node]);
+        Drawing::of(&canvas([("s", vec![frame])]), "f", pictures.clone()).unwrap()
+    };
+    let lined = |radius: f32| {
+        rectangle("n", [0., 0., 200., 100.], |it| {
+            it.fills = shown.clone();
+            it.corner_radius = RectangularCornerRadius::circular(radius);
+            it.strokes = across(&[CGColor::RED, CGColor::BLUE]);
+            it.stroke_width = StrokeWidth::Uniform(2.);
+        })
+    };
+    // The photo itself is the one picture of the box.
+    let card = of(lined(8.));
+    assert_eq!(self::shown(&card, 1.)[0], 1);
+    assert!(card.left_out().contains(&LeftOut::Shading));
+    let oval = of(oval(|oval| oval.fills = shown.clone()));
+    assert!(oval.left_out().contains(&LeftOut::Paint));
+}
+
+#[test]
+fn a_node_that_moves_is_the_same_picture_and_so_it_is_from_afar() {
+    let at = |x: f32, scale: f32| {
+        let node = oval(|oval| {
+            oval.fills = across(&[CGColor::RED, CGColor::BLUE]);
+            oval.transform = AffineTransform::new(x, 7., 0.);
+        });
+        picture_at(node, scale)
+    };
+    assert!(at(10., 1.).is_some());
+    assert_eq!(at(10., 1.), at(210.5, 1.));
+    assert_eq!(at(10., 1.), at(10., 0.2));
+}
+
+#[test]
+fn of_a_shape_zoomed_into_only_what_is_near_is_a_picture() {
+    use grida::math2::rect::Rectangle;
+    let pictures = Rc::new(Pictures::default());
+    // What is made of an oval of 1000 by 400 that stands so far into its frame, where this is seen.
+    let made = |left: f32, seen: [f32; 4]| {
+        let node = oval(|oval| {
+            (oval.size.width, oval.size.height) = (1000., 400.);
+            oval.fills = across(&[CGColor::RED, CGColor::BLUE]);
+            oval.transform = AffineTransform::new(left, 100., 0.);
+        });
+        let frame = container("f", [50., 50., 2400., 800.], |_| {}).with([node]);
+        let document = canvas([("s", vec![frame])]);
+        let drawing = Drawing::of(&document, "f", pictures.clone()).unwrap();
+        let [x, y, width, height] = seen;
+        let seen = drawing.seen(Rectangle::from_xywh(x + 50., y + 50., width, height));
+        let (tree, _, _) = view::testing::lower::<(), _>(|_| drawing.paint(1., None, seen));
+        let mut all = nodes(&tree).into_iter();
+        let is_shown = all.any(|it| matches!(it, wire::Node::Image { .. }));
+        let prints = pictures.prints.borrow();
+        let image = prints.values().next().map(|print| print.image.clone());
+        image.filter(|_| is_shown).map(|image| {
+            let file = String::from_utf8(image.bytes().to_vec()).unwrap();
+            let (_, view_box) = file.split_once("viewBox=\"").unwrap();
+            let (view_box, _) = view_box.split_once('"').unwrap();
+            let view_box = Vec::from_iter(view_box.split(' ').map(|at| at.parse().unwrap()));
+            (image, <[f32; 4]>::try_from(view_box).unwrap())
+        })
+    };
+    let (whole, [_, _, wide, high]) = made(100., [0., 0., 2400., 800.]).unwrap();
+    assert!(wide >= 1000. && high >= 400.);
+
+    // Zoomed into, no more of it than is near, and all of that which is seen.
+    let (zoomed, [left, top, wide, high]) = made(100., [500., 200., 160., 120.]).unwrap();
+    assert!(!Arc::ptr_eq(&whole, &zoomed));
+    assert!(wide < 200. && high < 200., "{wide} by {high}");
+    assert!(left <= 400. && left + wide >= 560.);
+    assert!(top <= 100. && top + high >= 220.);
+
+    // A pan that leaves it makes another, with room to go on. That one stays while it shows all that
+    // is seen, whatever moved.
+    let (panned, _) = made(100., [540., 200., 160., 120.]).unwrap();
+    assert!(!Arc::ptr_eq(&zoomed, &panned));
+    let is_it = |made: Option<(Arc<view::Image>, [f32; 4])>| Arc::ptr_eq(&made.unwrap().0, &panned);
+    assert!(is_it(made(100., [560., 190., 160., 120.])));
+    assert!(is_it(made(120., [560., 200., 160., 120.])));
+    assert!(is_it(made(100., [550., 210., 152., 114.])));
+    assert!(!is_it(made(100., [700., 200., 160., 120.])));
+
+    // Out of sight it is not there, and small beside what is seen it always is.
+    assert!(made(100., [1600., 200., 160., 120.]).is_none());
+    let (_, [_, _, wide, _]) = made(100., [1600., 0., 2400., 1800.]).unwrap();
+    assert!(wide >= 1000.);
+}
+
+#[test]
+fn a_picture_before_the_newest_is_made_no_finer() {
+    use grida::math2::rect::Rectangle;
+    use std::collections::HashMap;
+    let star = container("f", [0., 0., 1200., 1200.], |_| {}).with([oval(|oval| {
+        (oval.size.width, oval.size.height) = (1000., 900.);
+        oval.fills = across(&[CGColor::RED, CGColor::BLUE]);
+    })]);
+    let drawing = drawing_of(star);
+    let pixels = |area: Rectangle, scale: f32| area.width.max(area.height) * scale;
+    let mut made: HashMap<*const view::Image, f32> = HashMap::new();
+    let mut befores = 0;
+    for step in 0..40 {
+        let scale = 1.08_f32.powi(step);
+        let (wide, high) = (1170. / scale, 820. / scale);
+        let seen = Rectangle::from_xywh(300. - wide / 2., 400. - high / 2., wide, high);
+        let seen = drawing.seen(seen);
+        view::testing::lower::<(), _>(|_| drawing.paint(scale, None, seen));
+        let prints = drawing.laid.pictures.prints.borrow();
+        let mut print = prints.values().next().unwrap();
+        let newest = pixels(print.area(), scale).log2().ceil().exp2();
+        made.insert(Arc::as_ptr(&print.image), newest);
+        assert!(newest <= 2048., "{newest} at {scale}");
+        while let Some(before) = print.before.as_deref() {
+            let now = pixels(before.under(print, scale), scale);
+            assert!(now <= made[&Arc::as_ptr(&before.image)] * 1.001, "{now}");
+            (print, befores) = (before, befores + 1);
         }
     }
+    assert!(befores > 20, "{befores}");
+}
+
+#[test]
+fn a_turned_box_cuts_off_what_sticks_out_of_it() {
+    let card = |inside: f32| {
+        let card = container("card", [100., 100., 200., 100.], |card| {
+            card.rotation = 20.;
+            card.clip = true;
+        });
+        card.with([rectangle("in", [0., 0., inside, 50.], |it| {
+            it.fills = solid(INK)
+        })])
+    };
+    assert_eq!(picture(card(150.)), None);
+    let file = picture(card(250.)).unwrap();
+    assert!(file.contains("<clipPath"), "{file}");
 }
 
 #[test]
@@ -850,7 +1254,7 @@ fn from_afar_a_screen_is_a_few_canvases_and_what_nobody_could_read_is_bars() {
         shape("beside", [20., 300., 50., 50.]),
     ]);
     let drawing = drawing_of(container("f", [0., 0., 1200., 800.], |_| {}).with([card]));
-    let shown = |scale| view::testing::lower::<(), _>(|_| drawing.paint(scale, None)).0;
+    let shown = |scale| view::testing::lower::<(), _>(|_| drawing.paint(scale, None, None)).0;
     let tree = shown(0.125);
     let canvases: Vec<Vec<[f32; 2]>> = nodes(&tree)
         .into_iter()
@@ -1017,21 +1421,29 @@ fn a_stars_fill_never_moves_with_its_border() {
 }
 
 #[test]
-fn only_the_text_that_reaches_past_a_rounded_corner_needs_a_cut() {
+fn only_text_no_picture_can_be_made_of_is_not_cut_round() {
     use crate::drawing::LeftOut;
-    let paper = |at| {
+    let paper = |at, width| {
         let frame = container("f", [0., 0., 400., 300.], |frame| {
             frame.clip = true;
             frame.corner_radius = RectangularCornerRadius::circular(40.);
         });
-        let box_at_corner = container("box", [0., 0., 200., 100.], |child| {
+        let box_at_corner = container("box", [0., 0., 400., 100.], |child| {
             child.fills = solid(INK)
         });
-        let label = text("label", at, "Title", |words| words.fills = solid(INK));
+        let label = text("label", at, "Title", |words| {
+            words.fills = solid(INK);
+            words.text_style = TextStyleRec::from_font("Geist Mono", 14.);
+            words.text_align = TextAlign::Center;
+            words.width = width;
+        });
         drawing_of(frame.with([box_at_corner.with([label])]))
     };
-    assert!(!paper([24., 24.]).left_out().contains(&LeftOut::Clips));
-    assert!(paper([0., 0.]).left_out().contains(&LeftOut::Clips));
+    let is_named = |at, width| paper(at, width).left_out().contains(&LeftOut::Clips);
+    assert!(!is_named([24., 24.], None));
+    assert!(is_named([0., 0.], None));
+    // The box of this one reaches both corners and its letters neither.
+    assert!(!is_named([0., 0.], Some(400.)));
 }
 
 #[test]
@@ -1066,4 +1478,54 @@ fn a_faded_box_lays_its_colors_over_one_another_before_it_fades() {
         panic!()
     };
     assert!((color.a - 0.5).abs() < 0.01);
+}
+
+#[test]
+fn an_edit_makes_no_picture_but_those_it_changes() {
+    const DOT: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+    let dot = BASE64_STANDARD.decode(DOT).unwrap();
+    let mut kept = Default::default();
+    let shown = photo(keep_picture(&mut kept, "png", &dot));
+    let pictures = Rc::new(Pictures::of(&kept));
+    // What the two ovals of a frame are drawn with, the second of them this wide.
+    let drawn = |wide: f32| {
+        let inked = |id: &str, width: f32| {
+            let node = oval(|oval| {
+                oval.size.width = width;
+                oval.fills = shown.clone();
+                oval.strokes = shown.clone();
+                oval.stroke_width = SingularStrokeWidth(Some(4.));
+            });
+            Stands {
+                id: id.into(),
+                ..node
+            }
+        };
+        let under = [inked("still", 200.), inked("wider", wide)];
+        let frame = container("f", [0., 0., 1200., 800.], |_| {}).with(under);
+        let document = canvas([("s", vec![frame])]);
+        let drawing = Drawing::of(&document, "f", pictures.clone()).unwrap();
+        view::testing::lower::<(), _>(|_| drawing.paint(1., None, None));
+        let prints = pictures.prints.borrow();
+        let prints = prints.values().map(|print| {
+            let earlier = std::iter::successors(Some(print), |print| print.before.as_deref());
+            (print.image.clone(), earlier.count() - 1)
+        });
+        Vec::from_iter(prints)
+    };
+    let (before, after) = (drawn(120.), drawn(121.));
+    assert_eq!([before.len(), after.len()], [2, 2]);
+    assert!(Arc::ptr_eq(&before[0].0, &after[0].0));
+    assert!(!Arc::ptr_eq(&before[1].0, &after[1].0));
+    // However often a shape shows a photo, its picture carries it once.
+    let file = String::from_utf8(before[0].0.bytes().to_vec()).unwrap();
+    assert_eq!(file.matches("data:image").count(), 1, "{file}");
+    assert!(file.matches("<use ").count() >= 2, "{file}");
+    // The pictures before the newest are let go of again as the app goes on.
+    let earlier = |wide: f32| drawn(wide)[1].1;
+    assert_eq!([before[1].1, after[1].1], [0, 1]);
+    let edits = Vec::from_iter((122..132).map(|wide| earlier(wide as f32)));
+    assert_eq!(edits, [2, 3, 4, 5, 6, 7, 8, 8, 8, 8]);
+    let quiet = Vec::from_iter((0..8).map(|_| earlier(131.)));
+    assert_eq!(quiet, [7, 6, 5, 4, 3, 2, 1, 0]);
 }

@@ -1,15 +1,18 @@
 //! Every frame of a folder of canvases as the host receives it, written out so that two builds can be
 //! set side by side (crates/vendor/grida/README.ducktape.md, Taking a newer Grida):
 //!   CANVASES=<folder> DRAWN=<folder> cargo test --release -p canvas-view -- --ignored of_a_folder
-//! writes <DRAWN>/frames, one line a frame: its canvas, id and name, where it stands, what it is shown
-//! without, and a number that is the same only while every part drawn is the same.
+//! writes <DRAWN>/frames, one line a frame: its canvas, id and name, where it stands, which of its
+//! nodes are pictures, what it is shown without, and a number that is the same only while every part
+//! drawn is the same.
 //! FRAMES="<id> <id>" writes those frames' parts out whole as well, a file each.
+use std::collections::BTreeMap;
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use canvas_document::testing::{Stands, canvas, container, rectangle, solid};
+use grida::math2::rect::Rectangle;
 use grida::math2::transform::AffineTransform;
 
 use crate::document::Document;
@@ -29,7 +32,7 @@ fn canvases(folder: &Path, found: &mut Vec<PathBuf>) {
 /// What the host is told to draw for a frame, but for the numbers a read gives its nodes: they differ
 /// from one read to the next and show nowhere.
 fn parts(drawing: &Drawing) -> String {
-    let (tree, styles, _) = view::testing::lower::<(), _>(|_| drawing.paint(1.0, None));
+    let (tree, styles, _) = view::testing::lower::<(), _>(|_| drawing.paint(1.0, None, None));
     let mut parts = format!("{tree:?}\n{styles:?}\n");
     for key in ["\"within\", ", "\"turned\", "] {
         let mut pieces = parts.split(key);
@@ -41,6 +44,29 @@ fn parts(drawing: &Drawing) -> String {
         parts = unnumbered;
     }
     parts
+}
+
+/// How many of a frame's nodes are pictures, which ones, and how many bytes those are.
+fn printed(drawing: &Drawing) -> String {
+    let laid = &drawing.laid;
+    let prints = laid.prints.borrow();
+    let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
+    for (id, part) in &laid.pictured {
+        let node = laid.scene.graph.get_node(id).unwrap();
+        let name = format!("{node:?}");
+        let name = name.split(['(', ' ']).next().unwrap_or_default();
+        *kinds.entry(format!("{part:?} {name}")).or_default() += 1;
+    }
+    let prints = || prints.values().flatten().flatten();
+    let bytes = prints().map(|written| written.file(written.reach).len());
+    let bytes: usize = bytes.sum();
+    let areas = prints().map(|written| written.reach.area());
+    let by_size = |one: &Rectangle, other: &Rectangle| {
+        (one.width * one.height).total_cmp(&(other.width * other.height))
+    };
+    let [wide, high] = { areas.max_by(by_size) }.map_or([0.; 2], |area| [area.width, area.height]);
+    let count = prints().count();
+    format!("{count} pictures of {bytes} bytes, the largest {wide:.0}x{high:.0}, {kinds:?}")
 }
 
 /// The lines of the canvas `name`, one a frame.
@@ -59,10 +85,11 @@ fn frames(document: &Document, name: &str, whole: &[&str], into: &Path) -> Strin
         let mut number = DefaultHasher::new();
         parts.hash(&mut number);
         format!(
-            "{name}\t{}\t{}\t{:?}\twithout {:?}\t{:016x}\n",
+            "{name}\t{}\t{}\t{:?}\t{}\twithout {:?}\t{:016x}\n",
             frame.id,
             frame.name,
             drawing.area(),
+            printed(&drawing),
             drawing.left_out(),
             number.finish()
         )

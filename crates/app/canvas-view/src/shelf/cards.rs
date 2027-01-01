@@ -251,7 +251,7 @@ fn shrunk(path: &str, screen: &Drawing, across: Across, zoom: f32) -> Option<Any
         return None;
     }
     let [width, height] = size.map(|side| px(side * scale));
-    let shown = put_at([0., 0.], shown_at(path, screen, scale, None));
+    let shown = put_at([0., 0.], shown_at(path, screen, scale, None, None));
     let shown = div().relative().flex_none().w(width).h(height).child(shown);
     Some(shown.into_any_element())
 }

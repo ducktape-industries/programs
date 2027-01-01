@@ -19,6 +19,7 @@ path-geometry = { path = "../../lib/path-geometry" }
 canvas-files = { path = "../../lib/canvas-files" }
 conversation = { path = "../../lib/conversation" }
 messaging-trait = { path = "../../traits/messaging" }
+model-wire = { path = "../../lib/model-wire" }
 words = { path = "../../lib/words" }
 grida = { path = "../../vendor/grida/model" }
 grida_editor = { path = "../../vendor/grida/editor" }
@@ -28,6 +29,7 @@ skia-safe = { path = "../../vendor/grida/skia" }
 serde.workspace = true
 base64.workspace = true
 png = "0.18"
+ttf-parser = { version = "0.25", default-features = false, features = ["opentype-layout", "std", "variable-fonts"] }
 
 [dev-dependencies]
 canvas-document = { path = "../../lib/canvas-document", features = ["testing"] }

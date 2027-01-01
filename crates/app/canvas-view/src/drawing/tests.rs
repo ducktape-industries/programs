@@ -127,7 +127,7 @@ fn another_picture_under_the_same_name_is_drawn_and_one_more_changes_nothing() {
     };
     let shown = |drawn: &mut Drawn| {
         let drawing = drawn.frame("one").unwrap();
-        drawing.paint(1., None);
+        drawing.paint(1., None, None);
         drawing.key()
     };
     let mut drawn = Drawn::of(painted(&[("sky", b"day")]));

@@ -3,6 +3,7 @@
 //! on the screen in the order Grida's painter does: a node's fills, its strokes, then its children
 //! over them. The same geometry says what lies under a pointer.
 mod drawn;
+mod glyphs;
 mod gradient;
 mod left_out;
 mod outline;
@@ -29,7 +30,9 @@ use grida_editor::document::Fragment;
 use crate::document::Document;
 
 pub use drawn::Drawn;
+use left_out::Around;
 pub use left_out::LeftOut;
+use paint::{Lettering, Pictured, Printed, is_small};
 pub use paint::{Typed, color, posed, turned};
 pub use pictures::Pictures;
 
@@ -57,6 +60,11 @@ struct Laid {
     lines: RefCell<HashMap<NodeId, Rc<Lines>>>,
     /// The pictures of the gradients met so far, by the paint and the part of its box.
     gradients: RefCell<HashMap<PartOf, Option<Arc<Image>>>>,
+    /// The nodes that are drawn as pictures, and those pictures, by what is in each and how.
+    pictured: Pictured,
+    prints: RefCell<HashMap<Vec<u32>, Printed>>,
+    /// How wide the widest of those nodes is, and how high the highest.
+    largest: [f32; 2],
 }
 
 impl Deref for Laid {
@@ -85,8 +93,23 @@ impl Drawing {
         unread: Option<LeftOut>,
     ) -> Option<Drawing> {
         let mut left_out = BTreeSet::from_iter(unread);
+        let pictured = paint::pictured(&layout, &pictures);
         let mut parts = HashSet::new();
-        part(&layout, &layout.frame, None, &mut parts, &mut left_out);
+        let around = Around::default();
+        part(
+            &layout,
+            (&pictures, &pictured),
+            layout.frame,
+            around,
+            &mut parts,
+            &mut left_out,
+        );
+        let boxes = pictured
+            .keys()
+            .filter_map(|id| layout.geometry.get_world_bounds(id));
+        let largest = boxes.fold([0., 0.], |[wide, high]: [f32; 2], area| {
+            [wide.max(area.width), high.max(area.height)]
+        });
         let laid = Laid {
             number: LAID.fetch_add(1, Ordering::Relaxed),
             layout,
@@ -95,6 +118,9 @@ impl Drawing {
             parts,
             lines: RefCell::default(),
             gradients: RefCell::default(),
+            pictured,
+            prints: RefCell::default(),
+            largest,
         };
         Some(Drawing {
             laid: Rc::new(laid),
@@ -110,9 +136,32 @@ impl Drawing {
     }
 
     /// The frame as it looks, `scale` screen pixels to one of the canvas's, without the node `hides`
-    /// names.
-    pub fn paint(&self, scale: f32, hides: Option<&str>) -> Div {
-        self.laid.paint(scale, hides)
+    /// names, where `seen` of it is seen ([`Drawing::seen`]).
+    pub fn paint(&self, scale: f32, hides: Option<&str>, seen: Option<Rectangle>) -> Div {
+        self.laid.paint(scale, hides, seen)
+    }
+
+    /// What its pictures are made for where `seen` of the canvas is seen: that, where the frame is
+    /// laid out and in steps, so a pan draws it anew only now and then. Nothing where each of them
+    /// is small beside it, and so always there.
+    pub fn seen(&self, seen: Rectangle) -> Option<Rectangle> {
+        const STEPS: f32 = 16.;
+        let laid = &self.laid;
+        let far = seen.width.max(seen.height);
+        if far <= 0. || is_small(laid.largest, [seen.width, seen.height]) {
+            return None;
+        }
+        let frame = laid.geometry.get_world_bounds(&laid.frame)?;
+        let step = far / STEPS;
+        let along = |from: f32, long: f32, begins: f32, moved: f32| {
+            let from = from - moved - begins;
+            let first = (from / step).floor() * step;
+            let last = ((from + long) / step).ceil() * step;
+            (begins + first, last - first)
+        };
+        let (x, width) = along(seen.x, seen.width, frame.x, self.moved[0]);
+        let (y, height) = along(seen.y, seen.height, frame.y, self.moved[1]);
+        Some(Rectangle::from_xywh(x, y, width, height))
     }
 
     /// Where and as the text `name` stands in the frame, with what is typed in the place of its own.
@@ -213,46 +262,45 @@ impl Laid {
         let mut gradients = self.gradients.borrow_mut();
         let picture = gradients.entry((std::ptr::from_ref(paint), part));
         picture
-            .or_insert_with(|| gradient::picture(paint, area, shown))
+            .or_insert_with(|| gradient::picture(paint, area, shown, gradient::side(paint)))
             .clone()
     }
+}
+
+/// A length as it is written down: no screen shows less of one than this, and nought has no sign.
+fn short(length: f32) -> f32 {
+    (length * 1000.).round() / 1000. + 0.
 }
 
 /// Parts what is under `id` so that each part has some nodes of its own, and answers how many are in
 /// none yet.
 fn part(
     layout: &Layout,
-    id: &NodeId,
-    corners: Option<&left_out::Corners<'_>>,
+    pictured: (&Pictures, &Pictured),
+    id: NodeId,
+    around: Around<'_>,
     parts: &mut HashSet<NodeId>,
     left_out: &mut BTreeSet<LeftOut>,
 ) -> usize {
     /// Fewer than these cost less to draw than to keep apart.
     const MANY: usize = 24;
     let graph = &layout.scene.graph;
-    let Ok(node) = graph.get_node(id) else {
+    let Some(node) = graph.get_node(&id).ok().filter(|node| node.active()) else {
         return 0;
     };
-    if !node.active() {
-        return 0;
-    }
-    let children = graph
-        .get_children(id)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    let own = left_out::of(layout, id, node, !children.is_empty(), corners, left_out);
+    let children = graph.get_children(&id).map_or(&[][..], Vec::as_slice);
+    let within = left_out::of(layout, pictured, (id, node), children, around, left_out);
     if matches!(node, Node::BooleanOperation(_)) {
         return 1;
     }
-    let corners = own.as_ref().or(corners);
+    let children = children.iter().enumerate();
     let within: usize = children
-        .iter()
-        .map(|child| part(layout, child, corners, parts, left_out))
+        .map(|(at, child)| part(layout, pictured, *child, within.around(at), parts, left_out))
         .sum();
     if within < MANY {
         return within + 1;
     }
-    parts.insert(*id);
+    parts.insert(id);
     1
 }
 

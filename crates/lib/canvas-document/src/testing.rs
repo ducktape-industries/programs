@@ -80,18 +80,21 @@ pub fn rectangle(
 
 /// A box filled with a picture its canvas has.
 pub fn pictured(id: &str, area: [f32; 4], picture: ResourceRef) -> Stands {
-    rectangle(id, area, |node| {
-        node.fills = Paints::new([Paint::Image(ImagePaint {
-            active: true,
-            image: picture,
-            quarter_turns: 0,
-            alignement: Alignment::CENTER,
-            fit: ImagePaintFit::Fit(BoxFit::Cover),
-            opacity: 1.,
-            blend_mode: BlendMode::default(),
-            filters: ImageFilters::default(),
-        })]);
-    })
+    rectangle(id, area, |node| node.fills = photo(picture))
+}
+
+/// A picture its canvas has, over the whole of what it fills.
+pub fn photo(picture: ResourceRef) -> Paints {
+    Paints::new([Paint::Image(ImagePaint {
+        active: true,
+        image: picture,
+        quarter_turns: 0,
+        alignement: Alignment::CENTER,
+        fit: ImagePaintFit::Fit(BoxFit::Cover),
+        opacity: 1.,
+        blend_mode: BlendMode::default(),
+        filters: ImageFilters::default(),
+    })])
 }
 
 pub fn text(id: &str, at: [f32; 2], words: &str, is: impl FnOnce(&mut TextSpanNodeRec)) -> Stands {

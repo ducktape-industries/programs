@@ -549,11 +549,12 @@ fn a_gesture_on_a_canvas_moves_the_canvas_in_a_pane_and_in_a_page() {
 
 /// Every size of a text is set and drawn anew, which is what a zoom costs. So while fingers zoom,
 /// what was drawn is shown larger, and drawn anew as they leave, wherever that is heard. A wheel with
-/// notches never says that it is done.
+/// notches never says that it is done, so it is once it stands still.
 #[test]
-fn a_canvas_is_drawn_anew_once_the_fingers_that_zoomed_it_leave() {
+fn a_canvas_is_drawn_anew_once_the_hand_that_zoomed_it_is_done() {
     use view::TouchPhase::{Ended, Moved, Started};
     let mut cx = opened(Some(framed()));
+    let clock = cx.host().stream::<view::methods::ClockTicks>();
     let drawn = |cx: &TestAppContext| format!("{:?}", cx.style("canvas/frame:f1").size);
     let is_stretched = |cx: &TestAppContext| cx.interactivity("canvas/shown").motion.is_some();
     let hears_the_end = |cx: &TestAppContext| cx.interactivity(PAPER).capture_pinch.is_some();
@@ -594,11 +595,26 @@ fn a_canvas_is_drawn_anew_once_the_fingers_that_zoomed_it_leave() {
         turned(&mut cx, Ended, 0.);
         assert_ne!(drawn(&cx), before);
         assert!(!is_stretched(&cx) && !hears_the_end(&cx));
+        assert!(!clock.subscribed(), "fingers say when they are done");
     }
     let before = drawn(&cx);
-    wheeled(&mut cx, Moved);
+    for _ in 0..2 {
+        wheeled(&mut cx, Moved);
+        assert_eq!(drawn(&cx), before);
+        assert!(is_stretched(&cx));
+        assert_eq!(clock.subscriptions(), 1, "each turn is waited for anew");
+    }
+    clock.send(());
+    cx.run_until_parked();
     assert_ne!(drawn(&cx), before);
-    assert!(!is_stretched(&cx));
+    assert!(!is_stretched(&cx) && !clock.subscribed());
+    wheeled(&mut cx, Moved);
+    clock.refuse("undeclared_capability", "this view follows no clock");
+    cx.run_until_parked();
+    assert!(
+        !is_stretched(&cx),
+        "it is not left as it was drawn for ever"
+    );
 }
 
 #[test]

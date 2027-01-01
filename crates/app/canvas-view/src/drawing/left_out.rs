@@ -1,13 +1,13 @@
 //! What of a frame Grida would draw and gpui is not asked to, for whoever looks to be told of it.
 use std::collections::BTreeSet;
 
-use super::Layout;
-use grida::cg::alignment::Alignment;
-use grida::cg::types::{
-    BlendMode, ImageFilters, ImagePaint, ImagePaintFit, LayerBlendMode, Paint, Paints, Radius,
-    RectangularCornerRadius, TextStyleRec,
+use super::paint::{
+    Cut, Part, Pictured, can_be_written, corners, is_a_box, is_beyond, is_opaque, loses_corner,
+    loses_cut, masked, photos, shaped, strokes,
 };
-use grida::math2::rect::Rectangle;
+use super::{Layout, Pictures, letters};
+use grida::cg::fe::{FeBlur, FeLayerBlur, LayerEffects};
+use grida::cg::types::{BlendMode, ImageFilters, LayerBlendMode, Paint, Paints, TextStyleRec};
 use grida::node::schema::{Node, NodeId};
 
 /// Something a frame has and is shown without.
@@ -19,8 +19,6 @@ pub enum LeftOut {
     Clips,
     Documents,
     Edges,
-    Gradients,
-    Hues,
     Ink,
     Layers,
     Paint,
@@ -44,8 +42,6 @@ impl LeftOut {
             LeftOut::Clips => say!(left_out_clips),
             LeftOut::Documents => say!(left_out_documents),
             LeftOut::Edges => say!(left_out_edges),
-            LeftOut::Gradients => say!(left_out_gradients),
-            LeftOut::Hues => say!(left_out_hues),
             LeftOut::Ink => say!(left_out_ink),
             LeftOut::Layers => say!(left_out_layers),
             LeftOut::Paint => say!(left_out_paint),
@@ -62,67 +58,82 @@ impl LeftOut {
     }
 }
 
-/// Notes what the paper leaves out of this node and passes its rounded cut to its children.
-pub(super) fn of<'a>(
+/// What a node is drawn in.
+#[derive(Clone, Copy, Default)]
+pub struct Around<'a> {
+    /// Whether it is part of a picture of more than itself, in which an SVG says all that it can.
+    is_picture: bool,
+    /// The boxes round whose corners it is cut, where they stand on the canvas.
+    cuts: &'a [Cut],
+}
+
+/// What the children of a node are drawn in.
+pub struct Within<'a> {
+    around: Around<'a>,
+    cuts: Vec<Cut>,
+    /// The runs of them that are one picture with the mask at the end of each.
+    masked: Vec<(usize, usize)>,
+}
+
+impl Within<'_> {
+    pub fn around(&self, at: usize) -> Around<'_> {
+        let mut runs = self.masked.iter();
+        let is_masked = runs.any(|(from, mask)| (*from..=*mask).contains(&at));
+        let is_picture = self.around.is_picture || is_masked;
+        Around {
+            is_picture,
+            cuts: if is_picture { &[] } else { &self.cuts },
+        }
+    }
+}
+
+/// Notes what the paper leaves out of this node, and answers what its children stand in.
+pub fn of<'a>(
     layout: &Layout,
-    id: &NodeId,
-    node: &Node,
-    has_children: bool,
-    corners: Option<&'a Corners<'a>>,
+    (pictures, pictured): (&Pictures, &Pictured),
+    (id, node): (NodeId, &Node),
+    children: &[NodeId],
+    around: Around<'a>,
     found: &mut BTreeSet<LeftOut>,
-) -> Option<Corners<'a>> {
+) -> Within<'a> {
+    let graph = &layout.scene.graph;
+    let geometry = layout.geometry.get_entry(&id);
+    let part = pictured.get(&id);
+    let is_whole = around.is_picture || part == Some(&Part::Whole);
+    let is_drawn = is_whole || part == Some(&Part::Own);
     let is_blended = !matches!(
         node.blend_mode(),
         LayerBlendMode::PassThrough | LayerBlendMode::Blend(BlendMode::Normal)
     );
-    let is_a_box = matches!(
-        node,
-        Node::Container(_) | Node::Rectangle(_) | Node::Image(_) | Node::Tray(_)
-    );
-    let shaped = match node {
-        Node::Rectangle(r) => super::paint::shaped(r.corner_radius, r.corner_smoothing),
-        Node::Container(r) => super::paint::shaped(r.corner_radius, r.corner_smoothing),
-        Node::Image(r) => super::paint::shaped(r.corner_radius, r.corner_smoothing),
-        Node::Tray(r) => super::paint::shaped(r.corner_radius, r.corner_smoothing),
-        _ => false,
-    };
-    if let Node::Image(image) = node {
-        if is_changed(&image.fill) {
-            found.insert(LeftOut::Pictures);
-        }
-        if shaped {
-            found.insert(LeftOut::Clips);
-        }
+    let none = LayerEffects::new();
+    let effects = node.effects().unwrap_or(&none);
+    let is_a_box = is_a_box(node);
+    if photos(node).any(|photo| is_toned(&photo.filters)) {
+        found.insert(LeftOut::Pictures);
     }
-    if let Some(fills) = node.fills() {
-        paints(
-            fills.as_slice(),
-            if is_a_box {
-                Surface::Box { shaped }
-            } else {
-                Surface::Shape
-            },
-            found,
-        );
-    }
-    if let Some(lines) = strokes(node) {
-        paints(lines.as_slice(), Surface::Stroke, found);
+    if !is_drawn && (!is_a_box || is_beyond(node)) {
+        let paints = { node.fills().into_iter() }.chain(strokes(node));
+        found.extend(paints.flat_map(Paints::iter).filter_map(missing));
     }
     match node {
         Node::TextSpan(text) => {
-            typeface(&text.text_style, found);
-            edges(&text.strokes, text.stroke_width, found);
+            typeface(&text.text_style, is_drawn, found);
+            if !is_drawn {
+                edges(&text.strokes, text.stroke_width, found);
+            }
         }
         Node::AttributedText(text) => {
-            typeface(&text.default_style, found);
-            edges(&text.strokes, text.stroke_width, found);
+            typeface(&text.default_style, is_drawn, found);
             for run in &text.attributed_string.runs {
-                typeface(&run.style, found);
-                if let Some(fill) = &run.fills {
-                    paints(fill, Surface::Shape, found);
-                }
-                if let Some(stroke) = &run.strokes {
-                    edges(stroke, run.stroke_width.unwrap_or(text.stroke_width), found);
+                typeface(&run.style, is_drawn, found);
+            }
+            if !is_drawn {
+                edges(&text.strokes, text.stroke_width, found);
+                for run in &text.attributed_string.runs {
+                    found.extend(run.fills.iter().flatten().filter_map(missing));
+                    if let Some(stroke) = &run.strokes {
+                        edges(stroke, run.stroke_width.unwrap_or(text.stroke_width), found);
+                    }
                 }
             }
         }
@@ -135,14 +146,13 @@ pub(super) fn of<'a>(
         _ => {}
     }
     let frame = matches!(node, Node::Container(_) | Node::Group(_) | Node::Tray(_));
-    let grouped = frame && has_children;
-    let geometry = layout.geometry.get_entry(id);
+    let grouped = frame && !children.is_empty();
     let rigid_only = is_a_box
         || matches!(
             node,
             Node::Group(_) | Node::TextSpan(_) | Node::AttributedText(_)
         );
-    if let Some(at) = geometry.filter(|_| rigid_only) {
+    if let Some(at) = geometry.filter(|_| rigid_only && !is_whole) {
         let [[a, c, _], [b, d, _]] = at.transform.matrix;
         let distorted = (a - d).abs() > f32::EPSILON
             || (b + c).abs() > f32::EPSILON
@@ -151,121 +161,100 @@ pub(super) fn of<'a>(
             found.insert(LeftOut::Transforms);
         }
     }
-    let mut shadow = false;
-    if let Some(effects) = node.effects() {
-        shadow = effects.shadows.iter().any(|shadow| shadow.active());
-        if effects.blur.as_ref().is_some_and(|b| b.active) {
-            found.insert(LeftOut::Blur);
+    // An effect of a box is one of all that stands in it.
+    let is_all_drawn = is_whole || (is_drawn && !grouped);
+    let shadow = effects.shadows.iter().any(|shadow| shadow.active()) && !is_all_drawn;
+    let blurs = |blur: &FeLayerBlur| {
+        let grows = matches!(blur.blur, FeBlur::Progressive(_));
+        blur.active && (grows || !(is_all_drawn || (is_a_box && !grouped)))
+    };
+    let has = [
+        (LeftOut::Blur, effects.blur.as_ref().is_some_and(blurs)),
+        (LeftOut::Layers, shadow && node.opacity() < 1.),
+        (
+            LeftOut::Masks,
+            node.mask().is_some() && !around.is_picture && part != Some(&Part::Masked),
+        ),
+        (LeftOut::Blends, is_blended && !around.is_picture),
+        (
+            LeftOut::Backdrops,
+            effects
+                .backdrop_blur
+                .as_ref()
+                .is_some_and(|blur| blur.active),
+        ),
+        (
+            LeftOut::Glass,
+            effects.glass.as_ref().is_some_and(|glass| glass.active),
+        ),
+        (
+            LeftOut::Noise,
+            effects.noises.iter().any(|noise| noise.active),
+        ),
+        (
+            LeftOut::Shadows,
+            shadow && (!is_a_box || (grouped && !node.fills().is_some_and(is_opaque))),
+        ),
+    ];
+    found.extend(
+        has.into_iter()
+            .filter(|(_, has)| *has)
+            .map(|(what, _)| what),
+    );
+    let mut cuts = around.cuts.to_vec();
+    if let Node::Container(frame) = node
+        && grouped
+        && frame.clip
+        && !is_whole
+    {
+        let is_shaped = shaped(frame.corner_radius, frame.corner_smoothing);
+        if is_shaped || loses_cut(layout, id) {
+            found.insert(LeftOut::Clips);
         }
-        if effects.backdrop_blur.as_ref().is_some_and(|b| b.active) {
-            found.insert(LeftOut::Backdrops);
-        }
-        if effects.glass.as_ref().is_some_and(|g| g.active) {
-            found.insert(LeftOut::Glass);
-        }
-        if effects.noises.iter().any(|noise| noise.active) {
-            found.insert(LeftOut::Noise);
-        }
+        let is_round = !frame.corner_radius.is_zero();
+        cuts.extend(
+            { geometry.filter(|_| is_round) }
+                .map(|at| Cut::of(at.absolute_bounding_box, corners(&frame.corner_radius))),
+        );
     }
-    let missed_shadow = shadow && (!is_a_box || grouped);
-    if missed_shadow {
-        found.insert(LeftOut::Shadows);
-    }
-    let layers = (grouped || shadow) && node.opacity() < 1.;
-    if layers {
-        found.insert(LeftOut::Layers);
-    }
-    if node.mask().is_some() {
-        found.insert(LeftOut::Masks);
-    }
-    if is_blended {
-        found.insert(LeftOut::Blends);
-    }
-    let at = geometry?;
-    if let Some(cut) = corners {
-        let box_or_group = is_a_box || matches!(node, Node::Group(_));
-        let cut_by_painter = box_or_group && at.transform.rotation() == 0.;
-        let missed = !cut_by_painter && cut.crosses(at.absolute_render_bounds);
+    if let Some(at) = geometry.filter(|_| !around.cuts.is_empty()) {
+        // An upright box is cut round by itself, and what can be written is a picture there.
+        let is_a_place = is_a_box || matches!(node, Node::Group(_));
+        let is_cut = is_a_place && at.transform.rotation() == 0.;
+        let (lines, placed) = (layout.lines(id), &at.absolute_transform);
+        let missed = !is_cut
+            && loses_corner(layout, (id, node), lines.as_ref(), placed, around.cuts)
+            && !can_be_written(graph, pictures, id, Part::Whole);
         if missed {
             found.insert(LeftOut::Clips);
         }
     }
-    let Node::Container(frame) = node else {
-        return None;
-    };
-    let clipping = grouped && frame.clip;
-    if !clipping {
-        return None;
+    let mut runs = masked(graph, children);
+    runs.retain(|(_, mask)| pictured.get(&children[*mask]) == Some(&Part::Masked));
+    Within {
+        around: Around {
+            is_picture: is_whole,
+            ..around
+        },
+        cuts,
+        masked: runs,
     }
-    let missed_cut = at.absolute_transform.rotation() != 0. || shaped;
-    if missed_cut {
-        found.insert(LeftOut::Clips);
-    }
-    let radii = frame.corner_radius;
-    (!radii.is_zero()).then_some(Corners {
-        area: at.absolute_bounding_box,
-        radii,
-        outer: corners,
+}
+
+/// Whether a picture is asked to be toned in a way no SVG says.
+fn is_toned(filters: &ImageFilters) -> bool {
+    filters.highlights != 0. || filters.shadows != 0.
+}
+
+/// What of a paint is not seen on a node that is no picture.
+fn missing(paint: &Paint) -> Option<LeftOut> {
+    Some(match paint {
+        _ if !paint.visible() => return None,
+        _ if paint.blend_mode() != BlendMode::Normal => LeftOut::Blends,
+        Paint::Solid(_) => return None,
+        Paint::Image(_) => LeftOut::Paint,
+        _ => LeftOut::Shading,
     })
-}
-
-/// Whether a picture is asked to look another way than as it is, fit into its box.
-fn is_changed(picture: &ImagePaint) -> bool {
-    !matches!(picture.fit, ImagePaintFit::Fit(_))
-        || !picture.quarter_turns.is_multiple_of(4)
-        || picture.alignement != Alignment::CENTER
-        || picture.filters != ImageFilters::default()
-}
-
-fn strokes(node: &Node) -> Option<&Paints> {
-    Some(match node {
-        Node::Tray(node) => &node.strokes,
-        Node::Container(node) => &node.strokes,
-        Node::Rectangle(node) => &node.strokes,
-        Node::Image(node) => &node.strokes,
-        Node::Ellipse(node) => &node.strokes,
-        Node::Polygon(node) => &node.strokes,
-        Node::RegularPolygon(node) => &node.strokes,
-        Node::RegularStarPolygon(node) => &node.strokes,
-        Node::Line(node) => &node.strokes,
-        Node::Path(node) => &node.strokes,
-        Node::Vector(node) => &node.strokes,
-        Node::BooleanOperation(node) => &node.strokes,
-        _ => return None,
-    })
-}
-
-enum Surface {
-    Box { shaped: bool },
-    Shape,
-    Stroke,
-}
-
-fn paints(paints: &[Paint], surface: Surface, found: &mut BTreeSet<LeftOut>) {
-    for paint in paints.iter().filter(|paint| paint.visible()) {
-        if paint.blend_mode() != BlendMode::Normal {
-            found.insert(LeftOut::Blends);
-        }
-        let missed_corner =
-            matches!(surface, Surface::Box { shaped: true }) && !matches!(paint, Paint::Solid(_));
-        if missed_corner {
-            found.insert(LeftOut::Clips);
-        }
-        let missing = match paint {
-            Paint::Solid(_) => continue,
-            Paint::Image(picture) => match surface {
-                Surface::Box { .. } if is_changed(picture) => LeftOut::Pictures,
-                Surface::Box { .. } => continue,
-                _ => LeftOut::Paint,
-            },
-            _ => match surface {
-                Surface::Box { .. } => LeftOut::Gradients,
-                Surface::Shape => LeftOut::Shading,
-                Surface::Stroke => LeftOut::Hues,
-            },
-        };
-        found.insert(missing);
-    }
 }
 
 fn edges(strokes: &Paints, width: f32, found: &mut BTreeSet<LeftOut>) {
@@ -275,13 +264,8 @@ fn edges(strokes: &Paints, width: f32, found: &mut BTreeSet<LeftOut>) {
     }
 }
 
-fn typeface(style: &TextStyleRec, found: &mut BTreeSet<LeftOut>) {
-    let changed = style.font_width.is_some_and(|width| width != 100.)
-        || style
-            .font_variations
-            .as_ref()
-            .is_some_and(|axes| !axes.is_empty());
-    if changed {
+fn typeface(style: &TextStyleRec, is_drawn: bool, found: &mut BTreeSet<LeftOut>) {
+    if letters::is_varied(style) && !is_drawn {
         found.insert(LeftOut::Axes);
     }
     if style.text_decoration.as_ref().is_some_and(|d| {
@@ -289,42 +273,5 @@ fn typeface(style: &TextStyleRec, found: &mut BTreeSet<LeftOut>) {
             && d.text_decoration_skip_ink.unwrap_or(true)
     }) {
         found.insert(LeftOut::Ink);
-    }
-}
-
-/// The rounded corners `Painter::children` passes through boxes to their descendants.
-pub(super) struct Corners<'a> {
-    area: Rectangle,
-    radii: RectangularCornerRadius,
-    outer: Option<&'a Self>,
-}
-
-impl Corners<'_> {
-    fn crosses(&self, child: Rectangle) -> bool {
-        let left = child.x - self.area.x;
-        let top = child.y - self.area.y;
-        let right = self.area.width - left - child.width;
-        let bottom = self.area.height - top - child.height;
-        let outside = left >= self.area.width
-            || top >= self.area.height
-            || right >= self.area.width
-            || bottom >= self.area.height;
-        if outside {
-            return false;
-        }
-        let cut = |x: f32, y: f32, r: Radius| {
-            let clear = x >= r.rx || y >= r.ry || r.rx <= 0. || r.ry <= 0.;
-            if clear {
-                return false;
-            }
-            let dx = 1. - x.max(0.) / r.rx;
-            let dy = 1. - y.max(0.) / r.ry;
-            dx * dx + dy * dy > 1.
-        };
-        cut(left, top, self.radii.tl)
-            || cut(right, top, self.radii.tr)
-            || cut(right, bottom, self.radii.br)
-            || cut(left, bottom, self.radii.bl)
-            || self.outer.is_some_and(|outer| outer.crosses(child))
     }
 }

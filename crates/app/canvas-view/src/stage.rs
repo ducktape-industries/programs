@@ -63,11 +63,12 @@ pub struct Stage {
     has_margin: bool,
     /// Whether what it goes to is read from the top down: fitted by its width alone.
     reads_down: bool,
-    /// The zoom what is seen was drawn at, while a hand goes on zooming. Every size of a text has its
-    /// lines set and its letters drawn anew, which is nearly all that a step of a zoom costs, so till
-    /// the hand is done the words are those drawn before, larger.
-    drawn_at: Option<f32>,
-    /// Whether a hand that zooms will say when it is done.
+    /// The zoom what is seen was drawn at and what it was drawn for, while a hand goes on zooming. Every
+    /// size of a text has its lines set and its letters drawn anew and every picture its pixels made,
+    /// which is nearly all that a step of a zoom costs, so till the hand is done they are those drawn
+    /// before, larger.
+    drawn_at: Option<(f32, Rectangle)>,
+    /// Whether a hand zooms that is not done yet.
     is_held: bool,
     /// Where the ground under the paper begins, on the paper.
     ground: Option<[f32; 2]>,
@@ -245,6 +246,29 @@ impl Stage {
         Rectangle::from_xywh(at[0], at[1], size[0], size[1])
     }
 
+    /// What of the canvas is drawn for: what it was drawn for last while a hand zooms in and sees no
+    /// more than that, and else as much as is seen at the zoom it is drawn at, round the middle of what
+    /// is seen.
+    pub fn drawn_box(&self) -> Rectangle {
+        if let Some((_, drawn)) = self.drawn_at.filter(|(_, drawn)| self.sees_within(drawn)) {
+            return drawn;
+        }
+        let [x, y] = self.on_canvas(self.size.map(|side| side / 2.));
+        let [width, height] = self.size.map(|side| side / self.drawn_scale());
+        Rectangle::from_xywh(x - width / 2., y - height / 2., width, height)
+    }
+
+    /// Whether all that is seen is in `drawn`, but for what was rounded.
+    fn sees_within(&self, drawn: &Rectangle) -> bool {
+        let seen = self.seen_box();
+        let within = |from: f32, side: f32, at: f32, seen: f32| {
+            let rounded = side * 1e-3;
+            at >= from - rounded && at + seen <= from + side + rounded
+        };
+        within(drawn.x, drawn.width, seen.x, seen.width)
+            && within(drawn.y, drawn.height, seen.y, seen.height)
+    }
+
     /// Moves no further than it takes to have `area` in sight, or its beginning.
     pub fn reveal(&mut self, area: Area) {
         let scale = self.scale();
@@ -275,8 +299,8 @@ impl Stage {
         self.goes_to = None;
     }
 
-    /// Takes whether a hand zooms from here on that says when it is done. Once it is, what is seen
-    /// is drawn anew.
+    /// Takes whether a hand zooms from here on, till it is said to be done. Once it is, what is seen is
+    /// drawn anew.
     pub fn held(&mut self, is_held: bool) {
         self.is_held = is_held;
         if !is_held {
@@ -290,17 +314,17 @@ impl Stage {
 
     /// Zooms by `factor` round `at`, a point of the window, as a hand does.
     pub fn zoom(&mut self, at: view::Point<Pixels>, factor: f32) {
-        let drawn_at = self.drawn_scale();
+        let drawn = (self.drawn_scale(), self.drawn_box());
         self.zoom_at(self.on_paper(at), factor);
-        let stretch = self.scale() / drawn_at;
+        let stretch = self.scale() / drawn.0;
         if self.is_held && (1. ..STRETCH).contains(&stretch) {
-            self.drawn_at = Some(drawn_at);
+            self.drawn_at = Some(drawn);
         }
     }
 
     /// The zoom the canvas is drawn at.
     pub fn drawn_scale(&self) -> f32 {
-        self.drawn_at.unwrap_or(self.scale())
+        self.drawn_at.map_or(self.scale(), |(scale, _)| scale)
     }
 
     /// Where what is drawn begins on the paper, and how many times larger than drawn it is shown.
@@ -452,6 +476,9 @@ mod tests {
                 "it stands where the camera has it"
             );
             assert_eq!(stage.drawn_scale(), drawn);
+            let is_for = stage.drawn_box();
+            assert_eq!(is_for.width, 100. / drawn);
+            assert!(stage.sees_within(&is_for));
         };
         stage.zoom(middle, 2.);
         is_shown_drawn_at(&stage, 2.);
@@ -470,6 +497,23 @@ mod tests {
         is_shown_drawn_at(&stage, 6.75);
         stage.held(false);
         is_shown_drawn_at(&stage, 13.5);
+    }
+
+    /// A picture is made of what the canvas is drawn for, so another at each step would be made anew.
+    #[test]
+    fn what_a_canvas_is_drawn_for_stays_while_a_hand_zooms_in_on_any_part_of_it() {
+        let corners = [(10., 20.), (110., 20.), (110., 120.), (10., 120.)];
+        for (x, y) in corners {
+            let mut stage = laid();
+            stage.held(true);
+            let drawn = stage.drawn_box();
+            for _ in 0..6 {
+                stage.zoom(view::Point { x: px(x), y: px(y) }, 1.2);
+                assert_eq!(stage.drawn_box(), drawn);
+            }
+            stage.pan([-500., 0.]);
+            assert!(stage.sees_within(&stage.drawn_box()));
+        }
     }
 
     #[test]

@@ -307,7 +307,11 @@ impl Canvas {
                 words = over.map(|over| put_at(at, over));
             }
             let hides = typed.map(|(id, _)| id.clone());
-            shown.push(put_at(stands, shown_at(&root, &drawing, scale, hides)));
+            let seen = Some(self.stage.drawn_box());
+            shown.push(put_at(
+                stands,
+                shown_at(&root, &drawing, scale, hides, seen),
+            ));
             drawings.push(drawing);
         }
         let left_out = shown_without(drawings.iter().map(Some), &theme);

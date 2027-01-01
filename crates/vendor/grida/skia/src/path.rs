@@ -111,8 +111,30 @@ impl Path {
             Rect::new(r.left.min(p.x), r.top.min(p.y), r.right.max(p.x), r.bottom.max(p.y))
         })
     }
+    /// The box the outline itself stands in, which the points that bend it may stand out of.
     pub fn compute_tight_bounds(&self) -> Rect {
-        self.bounds()
+        let mut reach: Option<Rect> = None;
+        let mut meets = |p: Point| {
+            let at = Rect::new(p.x, p.y, p.x, p.y);
+            reach = Some(reach.map_or(at, |r| {
+                Rect::new(r.left.min(p.x), r.top.min(p.y), r.right.max(p.x), r.bottom.max(p.y))
+            }));
+        };
+        let mut steps = self.iter();
+        while let Some((verb, points)) = steps.next() {
+            match (verb, points.as_slice()) {
+                (Verb::Conic, &[start, bend, end]) => {
+                    let mut quads = [Point::default(); 9];
+                    let weight = steps.conic_weight().unwrap_or(1.);
+                    Self::convert_conic_to_quads(start, bend, end, weight, &mut quads, 2);
+                    for at in (0..8).step_by(2) {
+                        turns(&quads[at..at + 3]).for_each(&mut meets);
+                    }
+                }
+                (_, points) => turns(points).for_each(&mut meets),
+            }
+        }
+        reach.unwrap_or_default()
     }
     pub fn move_to(&mut self, p: impl Into<Point>) -> &mut Self {
         self.verbs.push(Verb::Move);
@@ -177,6 +199,39 @@ impl Path {
         }
         Some(quads.len())
     }
+}
+
+/// Both ends of a line or a curve, and where between them it turns back across or down.
+fn turns(points: &[Point]) -> impl Iterator<Item = Point> + '_ {
+    let along = |axis: fn(&Point) -> f32| {
+        let p: Vec<f32> = points.iter().map(axis).collect();
+        // The curve's slope is a t² + b t + c.
+        let (a, b, c) = match p.as_slice() {
+            [p0, p1, p2] => (0., p0 - 2. * p1 + p2, p1 - p0),
+            [p0, p1, p2, p3] => {
+                (p3 - 3. * p2 + 3. * p1 - p0, 2. * (p2 - 2. * p1 + p0), p1 - p0)
+            }
+            _ => (0., 0., 0.),
+        };
+        let root = (b * b - 4. * a * c).max(0.).sqrt();
+        match a.abs() > 1e-6 {
+            true => [(-b - root) / (2. * a), (-b + root) / (2. * a)],
+            false => [-c / b, f32::NAN],
+        }
+    };
+    let stops = along(|p| p.x).into_iter().chain(along(|p| p.y)).filter(|t| *t > 0. && *t < 1.);
+    let mix = |t: f32, from: Point, to: Point| {
+        Point::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t)
+    };
+    let at = move |t: f32| {
+        let mut left = points.to_vec();
+        while left.len() > 1 {
+            left = left.windows(2).map(|two| mix(t, two[0], two[1])).collect();
+        }
+        left.first().copied()
+    };
+    let ends = points.first().into_iter().chain(points.last()).copied();
+    ends.chain(stops.filter_map(at))
 }
 
 fn chop((p0, p1, p2, w): (Point, Point, Point, f32)) -> [(Point, Point, Point, f32); 2] {

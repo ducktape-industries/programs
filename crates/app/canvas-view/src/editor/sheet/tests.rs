@@ -53,7 +53,7 @@ fn a_frame_keeps_to_no_picture_that_is_another_now() {
     let shown = |sheet: &Sheet| {
         let document = editor.document();
         let drawing = Scene { sheet, document }.drawing(&"f".to_owned()).unwrap();
-        drawing.paint(1., None);
+        drawing.paint(1., None, None);
         drawing.key()
     };
     let day = shown(&sheet);

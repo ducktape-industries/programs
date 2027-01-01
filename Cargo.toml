@@ -238,6 +238,8 @@ opt-level = 3
 
 # Every crate with more than fifty source files, beside program, view and view-wire above: a part for each module
 # (docs/development.md, "What a round compiles").
+[profile.dev.package.canvas-view]
+codegen-units = 4096
 [profile.dev.package.chat]
 codegen-units = 4096
 [profile.dev.package.chat-view]

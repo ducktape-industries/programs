@@ -12,7 +12,9 @@ use grida::cg::types::{
 
 const PRINTABLE: usize = 95;
 const N: usize = PRINTABLE + 7;
-const METRICS: &[u8; 4 * (N + 1) * N * 2] = include_bytes!("kern.bin");
+/// The four weights at the full width of the face, then at the narrowest it goes.
+const METRICS: &[u8; 2 * 4 * (N + 1) * N * 2] = include_bytes!("kern.bin");
+const NARROWEST: f32 = 75.;
 const MONO: f32 = 0.6;
 /// Hangul and the other letters of East Asia, which the app sets in Pretendard.
 const WIDE: f32 = 0.864;
@@ -108,7 +110,12 @@ pub struct Letters;
 struct Set<'a> {
     family: &'a str,
     mono: bool,
+    /// The heaviest of the four weights that is no heavier than the one asked for, and how far
+    /// towards the next that one is.
     weight: usize,
+    heavier: f32,
+    /// How wide the face is set: nought at its narrowest, one at its full width.
+    width: f32,
     join: bool,
     size: f32,
     spacing: f32,
@@ -131,15 +138,13 @@ impl Set<'_> {
         };
         let family = face(&style.font_family);
         let spacing = spacing(style);
+        let weight = (weight(style) - 400.) / 100.;
         Set {
             family,
             mono: family == PLEX_MONO,
-            weight: match style.font_weight.0 {
-                ..450 => 0,
-                450..550 => 1,
-                550..650 => 2,
-                _ => 3,
-            },
+            width: (width(style) - NARROWEST) / (100. - NARROWEST),
+            weight: weight as usize,
+            heavier: weight.fract(),
             size: style.font_size,
             spacing,
             between: word_spacing(style),
@@ -150,9 +155,25 @@ impl Set<'_> {
     }
 
     fn metric(&self, row: usize, glyph: usize) -> f32 {
-        let at = ((self.weight * (N + 1) + row) * N + glyph) * 2;
-        let units = i16::from_be_bytes([METRICS[at], METRICS[at + 1]]);
-        f32::from(units) / 1000.
+        self.cut(|face| {
+            let at = ((face * (N + 1) + row) * N + glyph) * 2;
+            i16::from_be_bytes([METRICS[at], METRICS[at + 1]])
+        })
+    }
+
+    /// A measure of the face as it is set, in ems, from that of each cut of it: the four weights at
+    /// its full width, then at its narrowest. Between two it moves as far as the face does.
+    fn cut(&self, of: impl Fn(usize) -> i16) -> f32 {
+        let between = |from: f32, to: &dyn Fn() -> f32, by: f32| match by {
+            0. => from,
+            by => from + (to() - from) * by,
+        };
+        let said = |face: usize| f32::from(of(face));
+        let at_width = |narrow: usize| {
+            let face = narrow * 4 + self.weight;
+            between(said(face), &|| said(face + 1), self.heavier)
+        };
+        between(at_width(0), &|| at_width(1), 1. - self.width) / 1000.
     }
 
     fn next(
@@ -165,7 +186,6 @@ impl Set<'_> {
         let mut kern = 0.;
         let wide = matches!(c, '\u{1100}'..='\u{11ff}' | '\u{2e80}'..='\u{d7ff}' | '\u{f900}'..='\u{faff}' | '\u{ff00}'..='\u{ff60}');
         let prev = before.take();
-        let weight = self.weight;
         let ems = match (self.mono, c) {
             _ if wide => Some(WIDE),
             (true, _) => Some(MONO),
@@ -184,17 +204,17 @@ impl Set<'_> {
             }
             (_, '·' | '•' | '’' | '‘' | '…' | '“' | '”' | '–' | '—' | '→' | '←') =>
             {
-                let advance: u16 = match c {
-                    '·' => [103, 124, 144, 165][weight],
-                    '•' => [306, 321, 336, 351][weight],
-                    '’' | '‘' => [255, 265, 275, 285][weight],
-                    '…' => [655, 692, 728, 765][weight],
-                    '“' | '”' => [409, 440, 471, 502][weight],
-                    '–' => [586, 593, 599, 606][weight],
-                    '—' => [886, 893, 899, 906][weight],
-                    _ => [850, 857, 863, 870][weight],
+                let advance: [i16; 8] = match c {
+                    '·' => [103, 124, 144, 165, 91, 113, 136, 158],
+                    '•' => [306, 321, 336, 351, 258, 274, 289, 305],
+                    '’' | '‘' => [255, 265, 275, 285, 213, 223, 232, 242],
+                    '…' => [655, 692, 728, 765, 533, 569, 606, 642],
+                    '“' | '”' => [409, 440, 471, 502, 363, 389, 416, 442],
+                    '–' => [586, 593, 599, 606, 444, 447, 451, 454],
+                    '—' => [886, 893, 899, 906, 644, 647, 651, 654],
+                    _ => [850, 857, 863, 870, 690, 699, 709, 718],
                 };
-                Some(f32::from(advance) / 1000.)
+                Some(self.cut(|face| advance[face]))
             }
             _ if glyph(self.family, c).is_some() => Some(1.),
             _ => None,
@@ -242,6 +262,30 @@ fn lengths<'a>(
             kern + own.unwrap_or(OTHER * set.size + set.spacing),
         ))
     })
+}
+
+/// Whether a style asks for what only the variable face has: a width, or another axis.
+pub fn is_varied(style: &TextStyleRec) -> bool {
+    let axes = style.font_variations.as_ref();
+    style.font_width.is_some_and(|width| width != 100.) || axes.is_some_and(|all| !all.is_empty())
+}
+
+/// The weight words are set in. The app has the face in four, and a text it sets is in the one
+/// nearest to what it asks for.
+pub fn weight(style: &TextStyleRec) -> f32 {
+    let asked = style.font_weight.0.clamp(400, 700) as f32;
+    match is_varied(style) {
+        true => asked,
+        false => (asked / 100.).round() * 100.,
+    }
+}
+
+/// How wide a style asks its face to be, in hundredths of its full width, as far as the face goes.
+fn width(style: &TextStyleRec) -> f32 {
+    let mut axes = style.font_variations.iter().flatten();
+    let axis = axes.rfind(|axis| axis.axis == "wdth");
+    let asked = axis.map(|axis| axis.value).or(style.font_width);
+    asked.unwrap_or(100.).clamp(NARROWEST, 100.)
 }
 
 /// How much further apart letters stand than their face sets them.
@@ -473,10 +517,10 @@ pub fn attributed(words: &AttributedString, width: Option<f32>, limit: Option<us
 }
 
 pub fn parts<'a>(
-    text: &'a str,
+    text: &str,
     runs: &'a [StyledTextRun],
     range: Range<usize>,
-) -> impl Iterator<Item = (Range<usize>, &'a StyledTextRun)> + 'a {
+) -> impl Iterator<Item = (Range<usize>, &'a StyledTextRun)> {
     let first = runs.partition_point(|run| run.end as usize <= range.start);
     let mut from = range.start;
     runs[first..]

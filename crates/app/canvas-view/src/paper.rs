@@ -9,7 +9,9 @@ use super::*;
 use crate::drawing::{LeftOut, color, posed};
 use crate::stage::ROOM;
 use grida::cg::CGColor;
+use grida::math2::rect::Rectangle;
 use view::TouchPhase;
+use view::methods::ClockTicks;
 use view::motion::Pose;
 
 const GROUND: &str = "canvas/ground";
@@ -106,7 +108,8 @@ impl Canvas {
         let shown = self.areas.iter().filter_map(|(id, area)| {
             let drawing = drawn(id)?.as_ref()?;
             let at = self.stage.stands(*area)?;
-            Some(put_at(at, shown_at(id, drawing, scale, None)))
+            let seen = Some(self.stage.drawn_box());
+            Some(put_at(at, shown_at(id, drawing, scale, None, seen)))
         });
         let shown = shown.collect();
         let seen = self
@@ -183,6 +186,7 @@ impl Canvas {
             .child(ground.child(whole.on_bounds(grounded)))
             .child(self.seen_through(shown))
             .on_pinch(cx.listener(|view: &mut Self, event: &PinchEvent, _, cx| {
+                view.turning = None;
                 view.stage.held(!is_over(event.phase));
                 view.stage.zoom(event.position, 1. + event.delta);
                 view.looks(cx);
@@ -212,17 +216,23 @@ impl Canvas {
     }
 
     fn lets_go(&mut self, cx: &mut Context<Self>) {
+        self.turning = None;
         self.stage.held(false);
         cx.notify();
     }
 
     /// With the key of the shortcuts held, a wheel zooms. Any other turn of it is the ground's. One
-    /// that fingers turn says when they lie down on it and leave it, one with notches never does.
+    /// that fingers turn says when they lie down on it and leave it. One with notches never does, nor
+    /// does any in a browser, so such a one is done once it stands still.
     fn wheeled(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let zooms = window.secondary_held(event.modifiers) || event.modifiers.control;
         self.stage.wheeled(zooms);
         match event.touch_phase {
-            TouchPhase::Started if zooms => self.stage.held(true),
+            TouchPhase::Started if zooms => {
+                self.turning = None;
+                self.stage.held(true);
+            }
+            TouchPhase::Moved if zooms => self.turns(cx),
             phase if is_over(phase) && self.stage.is_held() => self.lets_go(cx),
             _ => (),
         }
@@ -231,6 +241,26 @@ impl Canvas {
             self.stage.wheel_zoom(event.position, f32::from(delta.y));
             self.looks(cx);
         }
+    }
+}
+
+/// How long a wheel that zooms has to stand still to be done, in milliseconds: longer than from one
+/// notch to the next of one that is being turned.
+const STILL: i64 = 200;
+
+impl Canvas {
+    /// Takes another turn of a wheel that zooms, unless fingers turn it, who say when they are done.
+    fn turns(&mut self, cx: &mut Context<Self>) {
+        if self.stage.is_held() && self.turning.is_none() {
+            return;
+        }
+        self.stage.held(true);
+        let mut clock = cx.host().subscribe::<ClockTicks>(STILL);
+        self.turning = Some(cx.spawn(async move |view, cx| {
+            // With no clock there is no telling when it is done, so it is at once.
+            let _still = clock.next().await;
+            let _gone = view.update(cx, |view, cx| view.lets_go(cx));
+        }));
     }
 }
 
@@ -273,13 +303,21 @@ pub fn put_at(at: [f32; 2], shown: impl IntoElement) -> Div {
     place.child(shown)
 }
 
-/// A frame as it looks at `scale`, without the text `hides` names, drawn again only as one of these
-/// is another.
-pub fn shown_at(id: &str, drawing: &Drawing, scale: f32, hides: Option<String>) -> Memo {
-    let deps = (drawing.key(), scale.to_bits(), hides.clone());
+/// A frame as it looks at `scale`, without the text `hides` names, where `seen` of the canvas is
+/// seen, if not all that is shown is. It is drawn again only as one of these is another to it.
+pub fn shown_at(
+    id: &str,
+    drawing: &Drawing,
+    scale: f32,
+    hides: Option<String>,
+    seen: Option<Rectangle>,
+) -> Memo {
+    let seen = seen.and_then(|seen| drawing.seen(seen));
+    let part = seen.map(|seen| [seen.x, seen.y, seen.width, seen.height].map(f32::to_bits));
+    let deps = (drawing.key(), scale.to_bits(), hides.clone(), part);
     let drawn = drawing.clone();
     let id = ElementId::Name(format!("canvas/frame:{id}").into());
     memo(id.clone(), deps, move |_: &mut Window, _: &mut App| {
-        drawn.paint(scale, hides.as_deref()).id(id.clone())
+        drawn.paint(scale, hides.as_deref(), seen).id(id.clone())
     })
 }
