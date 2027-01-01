@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use super::*;
 use crate::drawing::{LeftOut, color, posed};
-use crate::stage::ROOM;
+use crate::stage::{ROOM, Shown};
 use grida::cg::CGColor;
 use grida::math2::rect::Rectangle;
 use view::TouchPhase;
@@ -103,14 +103,14 @@ impl Canvas {
     }
 
     pub fn paper(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let scale = self.stage.drawn_scale();
         let drawn = |id: &str| self.drawn.as_ref()?.frames.get(id);
-        let shown = self.areas.iter().filter_map(|(id, area)| {
-            let drawing = drawn(id)?.as_ref()?;
-            let at = self.stage.stands(*area)?;
-            let seen = Some(self.stage.drawn_box());
-            Some(put_at(at, shown_at(id, drawing, scale, None, seen)))
-        });
+        let frames: Vec<_> = (self.areas.iter())
+            .filter(|(id, _)| drawn(id).is_some_and(Option::is_some))
+            .map(|(id, area)| (id.as_str(), *area))
+            .collect();
+        let shown = self.stage.shows(&frames).into_iter().zip(&frames);
+        let shown = shown
+            .filter_map(|(shown, (id, _))| Some(stands(id, drawn(id)?.as_ref()?, shown?, None)));
         let shown = shown.collect();
         let seen = self
             .areas
@@ -142,13 +142,13 @@ impl Canvas {
         store.document()?.scenes.get(&frame.scene)?.ground
     }
 
-    /// A paper with `shown` on it, as it stands in what is drawn ([`Stage::stands`]), that two
+    /// A paper with `shown` on it, each as it stands in what is drawn ([`stands`]), that two
     /// fingers zoom, and a wheel or one finger moves. It says where it lies before its ground does,
     /// which is told from there.
     pub fn under_the_hand(
         &self,
         id: &'static str,
-        shown: Vec<Div>,
+        shown: Vec<Stateful<Div>>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let placed = cx.listener(|view: &mut Self, bounds: &Bounds<Pixels>, _, cx| {
@@ -207,17 +207,17 @@ impl Canvas {
             .on_scroll_wheel(cx.listener(Self::wheeled))
     }
 
-    /// What is drawn, where the camera has it and as large.
-    fn seen_through(&self, shown: Vec<Div>) -> Div {
-        let (at, stretch) = self.stage.shows_drawn();
-        let mut drawn = div().id("canvas/shown").size_0().children(shown);
-        if stretch != 1. {
-            drawn = drawn.motion(posed(Pose {
-                scale: Some(stretch),
-                ..Default::default()
-            }));
-        }
-        put_at(at, drawn).size_0()
+    /// All that is seen, where the camera has it and as large. It is posed at rest too, for the app
+    /// draws all that is in a box anew that is posed only now, as a hand begins to zoom.
+    fn seen_through(&self, shown: Vec<Stateful<Div>>) -> Div {
+        let (by, stretch) = self.stage.moved();
+        let pose = posed(Pose {
+            scale: Some(stretch),
+            translate: Some(by),
+            ..Default::default()
+        });
+        let seen = div().id("canvas/shown").size_0().children(shown);
+        put_at(self.stage.laid().pan, seen.motion(pose)).size_0()
     }
 
     fn lets_go(&mut self, cx: &mut Context<Self>) {
@@ -306,6 +306,21 @@ pub fn shown_without<'a>(
 pub fn put_at(at: [f32; 2], shown: impl IntoElement) -> Div {
     let place = div().absolute().left(px(at[0])).top(px(at[1]));
     place.child(shown)
+}
+
+/// A frame as `shown` has it, without the text `hides` names, in a box with the frame's name: boxes
+/// with none are told apart by their order, so each frame that came in sight or left it would have
+/// every frame after it sent and drawn again.
+pub fn stands(id: &str, drawing: &Drawing, shown: Shown, hides: Option<String>) -> Stateful<Div> {
+    let place = ElementId::Name(format!("canvas/place:{id}").into());
+    let frame = shown_at(id, drawing, shown.scale, hides, Some(shown.area));
+    let place = put_at(shown.at, frame).size_0().id(place);
+    place.when(shown.stretch != 1., |place| {
+        place.motion(posed(Pose {
+            scale: Some(shown.stretch),
+            ..Default::default()
+        }))
+    })
 }
 
 /// A frame as it looks at `scale`, without the text `hides` names, where `seen` of the canvas is

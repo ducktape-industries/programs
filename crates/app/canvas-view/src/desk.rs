@@ -14,7 +14,7 @@ use view::methods::{ClipboardFiles, ClipboardWrite, HostRandom};
 use super::*;
 use crate::drawing::Typed;
 use crate::editor::{Asks, Editing};
-use crate::paper::{put_at, shown_at, shown_without};
+use crate::paper::{put_at, shown_without, stands};
 
 const PAPER: &str = "canvas/desk-paper";
 const WORDS: &str = "canvas/words";
@@ -294,24 +294,28 @@ impl Canvas {
     /// The frames in sight with what is drawn over them, and the text being typed where it stands.
     fn desk_paper(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let theme = *cx.global::<Theme>();
-        let scale = self.stage.drawn_scale();
         let Some(desk) = &mut self.desk else {
             return Vec::new();
         };
         let typed = desk.editing.words.as_ref();
         let typed = typed.map(|words| (words.id.clone(), words.field.clone()));
-        let mut shown = Vec::new();
-        let mut drawings = Vec::new();
         let mut words = None;
         let scene = desk.editing.scene();
-        for root in scene.roots_seen(&self.stage) {
-            let Some(drawing) = scene.drawing(&root) else {
-                continue;
-            };
-            let Some(area) = drawing.area() else {
-                continue;
-            };
-            let Some((at, stands)) = self.stage.seen(area).zip(self.stage.stands(area)) else {
+        let roots = scene.roots_seen(&self.stage);
+        let drawings: Vec<_> = (roots.iter())
+            .filter_map(|root| {
+                let drawing = scene.drawing(root)?;
+                let area = drawing.area()?;
+                Some((root.as_str(), drawing, area))
+            })
+            .collect();
+        let frames: Vec<_> = (drawings.iter())
+            .map(|(root, _, area)| (*root, *area))
+            .collect();
+        let stands_as = self.stage.shows(&frames);
+        let mut shown = Vec::new();
+        for ((root, drawing, area), stands_as) in drawings.iter().zip(stands_as) {
+            let Some((stands_as, at)) = stands_as.zip(self.stage.seen(*area)) else {
                 continue;
             };
             let typed = typed.as_ref().filter(|(id, _)| drawing.holds(id));
@@ -324,14 +328,9 @@ impl Canvas {
                 words = over.map(|over| put_at(at, over));
             }
             let hides = typed.map(|(id, _)| id.clone());
-            let seen = Some(self.stage.drawn_box());
-            shown.push(put_at(
-                stands,
-                shown_at(&root, &drawing, scale, hides, seen),
-            ));
-            drawings.push(drawing);
+            shown.push(stands(root, drawing, stands_as, hides));
         }
-        let left_out = shown_without(drawings.iter().map(Some), &theme);
+        let left_out = shown_without(drawings.iter().map(|(_, drawing, _)| Some(drawing)), &theme);
         let background = desk.editing.editor.background_color();
         let cursor = hands::pointer(desk.editing.cursor());
         let has_any = !desk.editing.editor.selection().is_empty();

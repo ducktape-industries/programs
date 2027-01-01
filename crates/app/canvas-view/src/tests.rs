@@ -372,6 +372,35 @@ fn only_the_frames_in_sight_are_drawn() {
     assert_eq!(frames_drawn(&cx), ["f2"]);
 }
 
+/// A pan and a zoom take frames into sight and out of it at many of their steps.
+#[test]
+fn a_frame_that_leaves_sight_has_no_other_sent_again() {
+    const TEXTS: usize = 200;
+    let frame = |at: usize| {
+        let says = (0..TEXTS).map(|text_at| {
+            let place = [(text_at % 20) as f32 * 20., (text_at / 20) as f32 * 20.];
+            text(&format!("t{at}x{text_at}"), place, "Welcome", |_| {})
+        });
+        let area = [at as f32 * 500., 0., 400., 200.];
+        container(&format!("f{at}"), area, |_| {}).with(says)
+    };
+    let three = canvas([("s", (0..3).map(frame).collect())]);
+    let mut cx = opened(Some(file(&three)));
+    let lies = |cx: &mut TestAppContext, x: f32| {
+        let side = stage::ROOM * 2.;
+        let at = (x - stage::ROOM, -stage::ROOM);
+        cx.simulate_bounds("canvas/ground-bounds", at, (side, side));
+        cx.run_until_parked();
+    };
+    lies(&mut cx, stage::ROOM);
+    lies(&mut cx, 0.);
+    assert_eq!(frames_drawn(&cx), ["f0", "f1", "f2"]);
+    lies(&mut cx, -250.);
+    let sent: usize = cx.reports().iter().map(|tick| tick.bytes).sum();
+    assert_eq!(frames_drawn(&cx), ["f1", "f2"]);
+    assert!(sent < TEXTS * 10, "{sent} bytes");
+}
+
 /// Under a finger a canvas is read as its screens, so the one a press asks for stands by itself,
 /// though a pointer's paper would show the screen under it too.
 #[test]
@@ -494,8 +523,16 @@ fn point(x: f32, y: f32) -> view::Point<view::Pixels> {
     view::Point { x: px(x), y: px(y) }
 }
 
+/// How many times as large as it is laid out all that is seen is shown, and how far from there.
+fn shown_as(cx: &TestAppContext) -> (Option<f32>, Option<[f32; 2]>) {
+    let motion = cx.interactivity("canvas/shown").motion.as_ref();
+    let follows = motion.and_then(|motion| motion.follows.as_ref());
+    let pose = &follows.expect("it is posed at rest too").pose;
+    (pose.scale, pose.translate)
+}
+
 fn scale_and_place(cx: &TestAppContext) -> String {
-    format!("{:?}", cx.styles())
+    format!("{:?} {:?}", shown_as(cx), cx.styles())
 }
 
 /// What a gesture that begins on a canvas moves is the canvas and nothing it stands in: the ground
@@ -549,15 +586,15 @@ fn a_gesture_on_a_canvas_moves_the_canvas_in_a_pane_and_in_a_page() {
 }
 
 /// Every size of a text is set and drawn anew, which is what a zoom costs. So while fingers zoom,
-/// what was drawn is shown larger, and drawn anew as they leave, wherever that is heard. A wheel with
-/// notches never says that it is done, so it is once it stands still.
+/// what was drawn is shown larger or smaller, and drawn anew as they leave, wherever that is heard. A
+/// wheel with notches never says that it is done, so it is once it stands still.
 #[test]
 fn a_canvas_is_drawn_anew_once_the_hand_that_zoomed_it_is_done() {
     use view::TouchPhase::{Ended, Moved, Started};
     let mut cx = opened(Some(framed()));
     let clock = cx.host().stream::<view::methods::ClockTicks>();
     let drawn = |cx: &TestAppContext| format!("{:?}", cx.style("canvas/frame:f1").size);
-    let is_stretched = |cx: &TestAppContext| cx.interactivity("canvas/shown").motion.is_some();
+    let is_stretched = |cx: &TestAppContext| shown_as(cx).0 != Some(1.);
     let hears_the_end = |cx: &TestAppContext| cx.interactivity(PAPER).capture_pinch.is_some();
     let pinched = |cx: &mut TestAppContext, phase, delta| {
         let pinch = view::PinchEvent {
@@ -569,10 +606,10 @@ fn a_canvas_is_drawn_anew_once_the_hand_that_zoomed_it_is_done() {
         cx.simulate_pinch(PAPER, pinch);
         cx.run_until_parked();
     };
-    let wheeled = |cx: &mut TestAppContext, touch_phase| {
+    let wheeled = |cx: &mut TestAppContext, touch_phase, delta| {
         let wheel = view::ScrollEvent {
             position: point(200., 100.),
-            delta: view::ScrollDelta::Pixels(point(0., 40.)),
+            delta: view::ScrollDelta::Pixels(point(0., delta * 80.)),
             modifiers: view::Modifiers {
                 control: true,
                 ..Default::default()
@@ -583,14 +620,14 @@ fn a_canvas_is_drawn_anew_once_the_hand_that_zoomed_it_is_done() {
         cx.simulate_scroll_wheel(PAPER, wheel);
         cx.run_until_parked();
     };
-    for by_wheel in [false, true] {
+    for (by_wheel, by) in [(false, 0.5), (true, 0.5), (false, -0.25), (true, -0.25)] {
         let turned = |cx: &mut TestAppContext, phase, delta| match by_wheel {
-            true => wheeled(cx, phase),
+            true => wheeled(cx, phase, delta),
             false => pinched(cx, phase, delta),
         };
         let before = drawn(&cx);
         turned(&mut cx, Started, 0.);
-        turned(&mut cx, Moved, 0.5);
+        turned(&mut cx, Moved, by);
         assert_eq!(drawn(&cx), before);
         assert!(is_stretched(&cx) && hears_the_end(&cx));
         turned(&mut cx, Ended, 0.);
@@ -600,7 +637,7 @@ fn a_canvas_is_drawn_anew_once_the_hand_that_zoomed_it_is_done() {
     }
     let before = drawn(&cx);
     for _ in 0..2 {
-        wheeled(&mut cx, Moved);
+        wheeled(&mut cx, Moved, 0.5);
         assert_eq!(drawn(&cx), before);
         assert!(is_stretched(&cx));
         assert_eq!(clock.subscriptions(), 1, "each turn is waited for anew");
@@ -609,7 +646,7 @@ fn a_canvas_is_drawn_anew_once_the_hand_that_zoomed_it_is_done() {
     cx.run_until_parked();
     assert_ne!(drawn(&cx), before);
     assert!(!is_stretched(&cx) && !clock.subscribed());
-    wheeled(&mut cx, Moved);
+    wheeled(&mut cx, Moved, 0.5);
     clock.refuse("undeclared_capability", "this view follows no clock");
     cx.run_until_parked();
     assert!(

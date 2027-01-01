@@ -3,6 +3,8 @@
 use canvas_document::Area;
 use grida::math2::rect::Rectangle;
 use grida::math2::transform::AffineTransform;
+use std::collections::BTreeMap;
+use std::ops::Range;
 use view::prelude::*;
 
 /// Room left round what the camera goes to, where it is not alone on the paper.
@@ -10,10 +12,10 @@ const MARGIN: f32 = 24.;
 const LEAST_SCALE: f32 = 0.01;
 const MOST_SCALE: f32 = 64.;
 
-/// How many times larger than it was drawn a canvas is shown, before it is drawn anew under the hand
-/// that still zooms. It is never shown smaller: what comes in sight on the way out would be drawn as
-/// large as what was there, every letter of it, and cost more than drawing all anew.
-const STRETCH: f32 = 4.;
+/// How many times as large as it was drawn a frame is shown, before it is drawn anew under the hand
+/// that still zooms. Larger it is no likeness any more, and smaller each letter is a picture with too
+/// few of its points left, which flickers as it moves.
+const STRETCHES: Range<f32> = 0.5..4.;
 
 /// How far from the edge of the ground under the paper the paper is laid down on it.
 pub const ROOM: f32 = 50_000.;
@@ -52,6 +54,25 @@ const ALL_OF_IT: Camera = Camera {
     scale: 1.,
 };
 
+/// What a frame was drawn for.
+#[derive(Clone, Copy)]
+struct Drawn {
+    scale: f32,
+    /// What of the canvas its pictures were made for.
+    area: Rectangle,
+}
+
+/// How a frame in sight is shown in what is laid out ([`Stage::laid`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shown {
+    pub at: [f32; 2],
+    /// The zoom it is drawn at, and how many times as large as that it is laid out.
+    pub scale: f32,
+    pub stretch: f32,
+    /// What of the canvas its pictures are made for.
+    pub area: Rectangle,
+}
+
 #[derive(Default)]
 pub struct Stage {
     origin: [f32; 2],
@@ -63,13 +84,12 @@ pub struct Stage {
     has_margin: bool,
     /// Whether what it goes to is read from the top down: fitted by its width alone.
     reads_down: bool,
-    /// The zoom what is seen was drawn at and what it was drawn for, while a hand goes on zooming. Every
-    /// size of a text has its lines set and its letters drawn anew and every picture its pixels made,
-    /// which is nearly all that a step of a zoom costs, so till the hand is done they are those drawn
-    /// before, larger.
-    drawn_at: Option<(f32, Rectangle)>,
-    /// Whether a hand zooms that is not done yet.
-    is_held: bool,
+    /// What each frame in sight was drawn for. Every size of a text has its lines set and its letters
+    /// drawn anew and every picture its pixels made, which is nearly all that a step of a zoom costs,
+    /// so till the hand is done they are those drawn before, larger or smaller.
+    drawn: BTreeMap<String, Drawn>,
+    /// Where the camera stood as a hand began to zoom that is not done yet.
+    held: Option<Camera>,
     /// Where the ground under the paper begins, on the paper.
     ground: Option<[f32; 2]>,
     /// Whether what moved the ground last was meant to zoom.
@@ -173,9 +193,8 @@ impl Stage {
         self.stands_at(Camera { pan, scale })
     }
 
-    /// Stands at `camera` with all drawn for it, and says whether it stood elsewhere.
+    /// Stands at `camera`, and says whether it stood elsewhere.
     fn stands_at(&mut self, camera: Camera) -> bool {
-        self.drawn_at = None;
         self.camera.replace(camera) != Some(camera)
     }
 
@@ -246,18 +265,6 @@ impl Stage {
         Rectangle::from_xywh(at[0], at[1], size[0], size[1])
     }
 
-    /// What of the canvas is drawn for: what it was drawn for last while a hand zooms in and sees no
-    /// more than that, and else as much as is seen at the zoom it is drawn at, round the middle of what
-    /// is seen.
-    pub fn drawn_box(&self) -> Rectangle {
-        if let Some((_, drawn)) = self.drawn_at.filter(|(_, drawn)| self.sees_within(drawn)) {
-            return drawn;
-        }
-        let [x, y] = self.on_canvas(self.size.map(|side| side / 2.));
-        let [width, height] = self.size.map(|side| side / self.drawn_scale());
-        Rectangle::from_xywh(x - width / 2., y - height / 2., width, height)
-    }
-
     /// Whether all that is seen is in `drawn`, but for what was rounded.
     fn sees_within(&self, drawn: &Rectangle) -> bool {
         let seen = self.seen_box();
@@ -302,41 +309,90 @@ impl Stage {
     /// Takes whether a hand zooms from here on, till it is said to be done. Once it is, what is seen is
     /// drawn anew.
     pub fn held(&mut self, is_held: bool) {
-        self.is_held = is_held;
-        if !is_held {
-            self.drawn_at = None;
-        }
+        self.held = is_held.then(|| self.laid());
     }
 
     pub fn is_held(&self) -> bool {
-        self.is_held
+        self.held.is_some()
+    }
+
+    /// The camera all that is seen is laid out for. While a hand zooms it stays the one there was, and
+    /// all is only shown elsewhere, for what is laid out a part of a point further has every edge
+    /// rounded anew.
+    pub fn laid(&self) -> Camera {
+        self.held.or(self.camera).unwrap_or(ALL_OF_IT)
+    }
+
+    /// How far from where it is laid out all that is seen is shown, and how many times as large.
+    pub fn moved(&self) -> ([f32; 2], f32) {
+        let (camera, laid) = (self.camera.unwrap_or(ALL_OF_IT), self.laid());
+        let by = std::array::from_fn(|axis| camera.pan[axis] - laid.pan[axis]);
+        (by, camera.scale / laid.scale)
+    }
+
+    /// How each of `frames` is shown that is in sight. While a hand zooms it is as it was drawn before,
+    /// as long as that is a likeness. Past it a frame is drawn anew, but one of them at a step, the
+    /// furthest past it first: those seen together get there together, and all at once they would
+    /// halt the hand.
+    pub fn shows(&mut self, frames: &[(&str, Area)]) -> Vec<Option<Shown>> {
+        let mut before = std::mem::take(&mut self.drawn);
+        if !self.is_held() {
+            before.clear();
+        }
+        let (now, laid) = (self.scale(), self.laid());
+        let anew = Drawn {
+            scale: now,
+            area: self.made_for(now),
+        };
+        let mut drawn = BTreeMap::new();
+        for (id, _) in frames.iter().filter(|(_, area)| self.seen(*area).is_some()) {
+            drawn.insert(id.to_string(), before.remove(*id).unwrap_or(anew));
+        }
+        let past = |drawn: &Drawn| {
+            let stretch = now / drawn.scale;
+            (STRETCHES.start / stretch).max(stretch / STRETCHES.end)
+        };
+        let furthest = drawn
+            .values_mut()
+            .max_by(|one, other| past(one).total_cmp(&past(other)));
+        if let Some(furthest) = furthest.filter(|drawn| past(drawn) >= 1.) {
+            *furthest = anew;
+        }
+        for drawn in drawn.values_mut() {
+            if !self.sees_within(&drawn.area) {
+                drawn.area = self.made_for(drawn.scale);
+            }
+        }
+        let shown = frames.iter().map(|(id, area)| {
+            let drawn = drawn.get(*id)?;
+            Some(Shown {
+                at: area.at.map(|at| at * laid.scale),
+                scale: drawn.scale,
+                stretch: laid.scale / drawn.scale,
+                area: drawn.area,
+            })
+        });
+        let shown = shown.collect();
+        self.drawn = drawn;
+        shown
+    }
+
+    /// What of the canvas the pictures of a frame drawn at `drawn` are made for: as much as is seen at
+    /// that zoom, round the middle of what is, and on the way out as much as is seen by when it is
+    /// drawn anew.
+    fn made_for(&self, drawn: f32) -> Rectangle {
+        let scale = match self.scale() < drawn {
+            true => (drawn * STRETCHES.start).min(self.scale()),
+            false => drawn,
+        };
+        let [x, y] = self.on_canvas(self.size.map(|side| side / 2.));
+        let [width, height] = self.size.map(|side| side / scale);
+        Rectangle::from_xywh(x - width / 2., y - height / 2., width, height)
     }
 
     /// Zooms by `factor` round `at`, a point of the window, as a hand does.
     pub fn zoom(&mut self, at: view::Point<Pixels>, factor: f32) {
-        let drawn = (self.drawn_scale(), self.drawn_box());
         self.zoom_at(self.on_paper(at), factor);
-        let stretch = self.scale() / drawn.0;
-        if self.is_held && (1. ..STRETCH).contains(&stretch) {
-            self.drawn_at = Some(drawn);
-        }
-    }
-
-    /// The zoom the canvas is drawn at.
-    pub fn drawn_scale(&self) -> f32 {
-        self.drawn_at.map_or(self.scale(), |(scale, _)| scale)
-    }
-
-    /// Where what is drawn begins on the paper, and how many times larger than drawn it is shown.
-    pub fn shows_drawn(&self) -> ([f32; 2], f32) {
-        let camera = self.camera.unwrap_or(ALL_OF_IT);
-        (camera.pan, camera.scale / self.drawn_scale())
-    }
-
-    /// Where `area` stands in what is drawn, where any of it is seen.
-    pub fn stands(&self, area: Area) -> Option<[f32; 2]> {
-        let scale = self.drawn_scale();
-        self.seen(area).map(|_| area.at.map(|at| at * scale))
     }
 
     /// Zooms by `factor` round `at`, a point of the paper.
@@ -466,54 +522,131 @@ mod tests {
             at: [45., 45.],
             size: [10., 10.],
         };
-        let is_shown_drawn_at = |stage: &Stage, drawn: f32| {
-            let (from, stretch) = stage.shows_drawn();
-            let at = stage.stands(area).unwrap();
-            let at = std::array::from_fn(|axis| from[axis] + at[axis] * stretch);
-            assert_eq!(
-                Some(at),
-                stage.seen(area),
-                "it stands where the camera has it"
-            );
-            assert_eq!(stage.drawn_scale(), drawn);
-            let is_for = stage.drawn_box();
-            assert_eq!(is_for.width, 100. / drawn);
-            assert!(stage.sees_within(&is_for));
+        let is_shown_drawn_at = |stage: &mut Stage, drawn: f32| {
+            let shown = stage.shows(&[("a", area)])[0].unwrap();
+            let (laid, (by, stretch)) = (stage.laid(), stage.moved());
+            let at: [f32; 2] =
+                std::array::from_fn(|axis| laid.pan[axis] + by[axis] + shown.at[axis] * stretch);
+            let seen = stage.seen(area).unwrap();
+            let is_there = |axis: usize| (at[axis] - seen[axis]).abs() < 1e-3;
+            assert!(is_there(0) && is_there(1), "{at:?} is not {seen:?}");
+            assert_eq!(shown.scale, drawn);
+            let large = shown.scale * shown.stretch * stretch;
+            assert!((large / stage.scale() - 1.).abs() < 1e-6, "{large}");
+            let least = if stage.scale() < drawn {
+                STRETCHES.start
+            } else {
+                1.
+            };
+            assert_eq!(shown.area.width, 100. / (drawn * least));
+            assert!(stage.sees_within(&shown.area));
         };
         stage.zoom(middle, 2.);
-        is_shown_drawn_at(&stage, 2.);
+        is_shown_drawn_at(&mut stage, 2.);
         stage.held(true);
         stage.zoom(middle, 1.5);
-        is_shown_drawn_at(&stage, 2.);
+        is_shown_drawn_at(&mut stage, 2.);
         stage.zoom(middle, 3.);
-        is_shown_drawn_at(&stage, 9.);
+        is_shown_drawn_at(&mut stage, 9.);
         stage.zoom(middle, 2.);
-        is_shown_drawn_at(&stage, 9.);
+        is_shown_drawn_at(&mut stage, 9.);
         stage.zoom(middle, 0.75);
-        is_shown_drawn_at(&stage, 9.);
+        is_shown_drawn_at(&mut stage, 9.);
         stage.zoom(middle, 0.5);
-        is_shown_drawn_at(&stage, 6.75);
+        is_shown_drawn_at(&mut stage, 9.);
+        stage.zoom(middle, 0.5);
+        is_shown_drawn_at(&mut stage, 3.375);
         stage.zoom(middle, 2.);
-        is_shown_drawn_at(&stage, 6.75);
+        is_shown_drawn_at(&mut stage, 3.375);
         stage.held(false);
-        is_shown_drawn_at(&stage, 13.5);
+        is_shown_drawn_at(&mut stage, 6.75);
     }
+
+    /// A frame that is in sight wherever the camera goes.
+    const WIDE: Area = Area {
+        at: [-1e4, -1e4],
+        size: [2e4, 2e4],
+    };
 
     /// A picture is made of what the canvas is drawn for, so another at each step would be made anew.
     #[test]
-    fn what_a_canvas_is_drawn_for_stays_while_a_hand_zooms_in_on_any_part_of_it() {
+    fn what_a_frame_is_drawn_for_stays_while_a_hand_zooms_in_on_any_part_of_it() {
         let corners = [(10., 20.), (110., 20.), (110., 120.), (10., 120.)];
         for (x, y) in corners {
             let mut stage = laid();
+            let drawn = stage.shows(&[("wide", WIDE)])[0].unwrap().area;
             stage.held(true);
-            let drawn = stage.drawn_box();
             for _ in 0..6 {
                 stage.zoom(view::Point { x: px(x), y: px(y) }, 1.2);
-                assert_eq!(stage.drawn_box(), drawn);
+                assert_eq!(stage.shows(&[("wide", WIDE)])[0].unwrap().area, drawn);
             }
             stage.pan([-500., 0.]);
-            assert!(stage.sees_within(&stage.drawn_box()));
+            let made_for = stage.shows(&[("wide", WIDE)])[0].unwrap().area;
+            assert!(stage.sees_within(&made_for));
         }
+    }
+
+    /// What is laid out elsewhere or for another part of the canvas is drawn anew, all of it.
+    #[test]
+    fn a_hand_that_zooms_out_is_shown_what_was_drawn_where_that_was_laid_out() {
+        for (x, y) in [(60., 70.), (10., 20.), (110., 120.)] {
+            let mut stage = laid();
+            stage.pan([7., 0.]);
+            let drawn = stage.shows(&[("wide", WIDE)])[0].unwrap();
+            let laid = stage.laid();
+            let mut made_for = vec![drawn.area];
+            stage.held(true);
+            for _ in 0..16 {
+                stage.zoom(view::Point { x: px(x), y: px(y) }, 0.96);
+                let now = stage.shows(&[("wide", WIDE)])[0].unwrap();
+                assert_eq!(
+                    (stage.laid(), now.at, now.scale),
+                    (laid, drawn.at, drawn.scale)
+                );
+                assert!(stage.sees_within(&now.area));
+                if made_for.last() != Some(&now.area) {
+                    made_for.push(now.area);
+                }
+            }
+            assert!(made_for.len() < 5, "{made_for:?}");
+        }
+    }
+
+    /// Frames seen together are no likeness any more at the same step.
+    #[test]
+    fn of_the_frames_to_be_drawn_anew_under_a_hand_each_step_draws_one() {
+        let mut stage = laid();
+        let middle = view::Point {
+            x: px(60.),
+            y: px(70.),
+        };
+        let far = Area {
+            at: [120., 0.],
+            size: [10., 10.],
+        };
+        let frames = [("a", WIDE), ("b", WIDE), ("c", WIDE), ("far", far)];
+        let scales = |stage: &mut Stage| -> Vec<Option<f32>> {
+            let shown = stage.shows(&frames).into_iter();
+            shown.map(|shown| shown.map(|shown| shown.scale)).collect()
+        };
+        let drawn_anew = |scales: &[Option<f32>], now: f32| {
+            scales[..3]
+                .iter()
+                .filter(|scale| **scale == Some(now))
+                .count()
+        };
+        assert_eq!(scales(&mut stage), [Some(1.), Some(1.), Some(1.), None]);
+        stage.held(true);
+        stage.zoom(middle, 0.25);
+        for step in 1..=4 {
+            let scales = scales(&mut stage);
+            assert_eq!(drawn_anew(&scales, 0.25), step.min(3));
+            assert_eq!(scales[3], Some(0.25), "it came in sight");
+        }
+        stage.zoom(middle, 1.5);
+        assert_eq!(drawn_anew(&scales(&mut stage), 0.25), 3);
+        stage.held(false);
+        assert_eq!(drawn_anew(&scales(&mut stage), 0.375), 3);
     }
 
     #[test]
