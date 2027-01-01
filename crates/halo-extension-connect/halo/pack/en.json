@@ -1,6 +1,8 @@
 {
   "a_network_may_word": {},
   "no_network_may_word": {
+    "another_request_is_sent": "Another request is being sent right now. Press Connect again.",
+    "another_request_waits": "Your ducktape app shows an earlier request. Answer it there, and decline it if you didn't start it. Then press Connect.",
     "approve_in_your_app": "Approve it in your ducktape app",
     "approve_only_the_same_number": "Approve only if the request there shows this same number.",
     "approved_go_on": "I approved it, go on",

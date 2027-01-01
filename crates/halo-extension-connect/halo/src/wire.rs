@@ -2,7 +2,18 @@
 //! forms and links in it, read and written.
 use abi::role::halo::HttpAsked;
 use halo_http::percent_decoded;
-pub(crate) use halo_http::{Answer, body, finish, write};
+pub(crate) use halo_http::{Answer, body, body_within, finish, write};
+use serde_json::json;
+
+/// What anybody may send or have fetched: what the address of `/authorize` can carry, 16 KiB at the proxies
+/// that lead to a door, since a form repeats that address and a registration comes back in it.
+pub(crate) const FORM_BYTES: usize = 16 << 10;
+
+pub(crate) fn too_long() -> Answer {
+    let why = format!("the body is longer than {FORM_BYTES} bytes");
+    let body = json!({ "error": "invalid_request", "error_description": why });
+    Answer::json(413, &body)
+}
 
 pub(crate) struct Asked {
     pub(crate) method: String,
@@ -13,7 +24,7 @@ pub(crate) struct Asked {
 }
 
 impl Asked {
-    pub(crate) fn of(asked: &HttpAsked, body: Vec<u8>) -> Asked {
+    pub(crate) fn of(asked: &HttpAsked) -> Asked {
         let path = match asked.path.is_empty() {
             true => "/".to_owned(),
             false => asked.path.clone(),
@@ -23,7 +34,7 @@ impl Asked {
             path,
             query: decoded(&asked.query),
             headers: asked.headers.clone(),
-            body,
+            body: Vec::new(),
         }
     }
 

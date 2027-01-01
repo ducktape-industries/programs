@@ -1,4 +1,12 @@
 {
+  "another_request_is_sent": [
+    "Another request is being sent right now. Press Connect again.",
+    "지금 다른 요청을 보내고 있습니다. 연결을 다시 누르세요."
+  ],
+  "another_request_waits": [
+    "Your ducktape app shows an earlier request. Answer it there, and decline it if you didn't start it. Then press Connect.",
+    "ducktape 앱에 먼저 온 요청이 있습니다. 앱에서 답하고, 직접 시작한 요청이 아니면 거절하세요. 그런 다음 연결을 누르세요."
+  ],
   "approve_in_your_app": [
     "Approve it in your ducktape app",
     "ducktape 앱에서 승인하세요"

@@ -1,6 +1,7 @@
 //! The two pages a person passes in their browser: the name the product takes here, asked again as a
-//! choice where several of their accounts share it, then the number to compare with the request in
-//! their app, which goes on by itself once they answered it there.
+//! choice where several of their accounts share it and as it stands while another request is ahead of
+//! it, then the number to compare with the request in their app, which goes on by itself once they
+//! answered it there.
 use design::sentence::{Speech, spoken};
 use design::type_scale;
 use design::{Color, DARK, LIGHT, Palette, height, spacing};
@@ -144,6 +145,28 @@ pub(crate) fn choosing(
     Speech::brought(language).saying(|| {
         let several = say!(several_have_this_name);
         form(base, shown, &format!("<p>{several}</p>{ones}"))
+    })
+}
+
+/// What is ahead of the request a page would make.
+pub(crate) enum Ahead {
+    /// Another one waits for its person's answer.
+    Waits,
+    /// Another page is being taken right now, this very one where it was sent twice.
+    Lands,
+}
+
+pub(crate) fn again(language: &str, base: &str, shown: &Naming, ahead: Ahead) -> Answer {
+    Speech::brought(language).saying(|| {
+        let asks = format!(
+            "<p>{another}</p><button>{go}</button>",
+            another = match ahead {
+                Ahead::Waits => say!(another_request_waits),
+                Ahead::Lands => say!(another_request_is_sent),
+            },
+            go = say!(connect),
+        );
+        form(base, shown, &asks)
     })
 }
 

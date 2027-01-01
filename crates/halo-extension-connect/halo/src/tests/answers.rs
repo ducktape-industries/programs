@@ -4,7 +4,7 @@
 use abi::open::Open;
 use abi::role::halo::{QUERY_AT, QueryAt};
 use awaits_role::WorkEnd;
-use connect::{CallGlance, CallRow, PageRows, Query, Reply, Stands, TokenView};
+use connect::{CallGlance, CallRow, PageRows, Stands, TokenView};
 use program::implements::Called;
 use program::kernel::refusal_from;
 use program::{Error, Program, QueryCtx, code, invalid, schema};
@@ -12,7 +12,6 @@ use programs_role::Section;
 use workspace::{Answered, Response};
 
 use super::*;
-use crate::oauth::hashed;
 
 // A program the door never met, whose tools work on computers.
 const COMPUTERS: &str = "acme/shed";

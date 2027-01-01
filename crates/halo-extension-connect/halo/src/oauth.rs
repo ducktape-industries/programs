@@ -1,18 +1,20 @@
 //! OAuth for an outside agent product (RFC 6749, 7591, 8414, 9728): the metadata a client finds the
 //! door by, dynamic registration, the page where a person names the agent account and gets the code
-//! to confirm in their app, the approval's outcome sent back, and the code and refresh grants.
+//! to confirm in their app, the approval's outcome sent back, and the code and refresh grants. Anybody
+//! reaches these, so each asks connect at this node first and lands only what connect would take.
+use abi::role::halo::Lock;
 use borsh::BorshDeserialize;
 use connect::{
     Agent, Asking, Client, ClientRow, Issuing, Op, Query, Reply, RequestRow, RequestState, host_of,
     redirects,
 };
-use program::{Ctx, Error};
+use program::{Ctx, Error, unexpected_reply};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::hosted::{self, said};
-use crate::pages::{Naming, Waiting, choosing, language, naming, stopped, waiting};
-use crate::wire::{Answer, Asked, encoded, field};
+use crate::pages::{Ahead, Naming, Waiting, again, choosing, language, naming, stopped, waiting};
+use crate::wire::{Answer, Asked, FORM_BYTES, encoded, field};
 
 type Served = Result<Answer, Answer>;
 
@@ -123,8 +125,9 @@ pub(crate) fn register(door: &Asked) -> Served {
         name,
         redirect_uris: uris(&asked),
     };
-    if client.redirect_uris.is_empty() {
-        let why = "a client names at least one redirect URI";
+    let sends_back = |uri: &String| host_of(uri).is_some();
+    if !client.redirect_uris.iter().any(sends_back) {
+        let why = "a client names at least one redirect URI that has a host";
         return Err(failed("invalid_redirect_uri", why));
     }
     let registered = json!({
@@ -138,12 +141,24 @@ pub(crate) fn register(door: &Asked) -> Served {
     Ok(Answer::json(201, &registered))
 }
 
+/// The host a client is known by, without which connect takes no request of it.
+fn hosts(client: &str, url: &str) -> Result<String, String> {
+    let host = host_of(url).ok_or_else(|| format!("client {client} names no host"))?;
+    Ok(host.to_owned())
+}
+
 async fn documented(ctx: &Ctx, url: &str) -> Result<Found, String> {
+    let host = hosts(url, url)?;
     let response = hosted::fetched(ctx, url).await.map_err(said)?;
     if response.status != 200 {
         return Err(format!(
             "client {url}'s metadata document answered {}",
             response.status
+        ));
+    }
+    if response.body.len() > FORM_BYTES {
+        return Err(format!(
+            "client {url}'s metadata document is longer than {FORM_BYTES} bytes"
         ));
     }
     let document: Value = serde_json::from_slice(&response.body)
@@ -153,7 +168,6 @@ async fn documented(ctx: &Ctx, url: &str) -> Result<Found, String> {
             "client {url}'s metadata document names another client_id"
         ));
     }
-    let host = host_of(url).unwrap_or_default().to_owned();
     let name = document["client_name"].as_str().unwrap_or(&host).to_owned();
     let redirect_uris = uris(&document);
     let client = Client::Document {
@@ -169,7 +183,7 @@ async fn registered(ctx: &Ctx, id: &str, redirect_uri: &str) -> Result<Found, St
     let Reply::Client(Some(row)) = hosted::connect(ctx, &asked).await.map_err(said)? else {
         return Err(format!("no client {id} is registered here"));
     };
-    let host = host_of(redirect_uri).unwrap_or_default().to_owned();
+    let host = hosts(id, redirect_uri)?;
     let client = Client::Registered { id: id.to_owned() };
     Ok((client, row.name, row.redirect_uris, host))
 }
@@ -301,6 +315,36 @@ async fn named(ctx: &Ctx, user: u64, form: &[(String, String)]) -> Result<Meant,
     meant(name, held, field(form, "account"))
 }
 
+/// Which request the sent page goes on with.
+enum Taken {
+    /// Its own, made just now or by the same page sent before.
+    Own(u64),
+    /// None: another one is ahead of it.
+    After(Ahead),
+}
+
+/// One page at a time asks what waits and lands its request, since the node's head shows nobody what
+/// another page is landing.
+async fn take(ctx: &Ctx, node: Vec<u8>, asking: Asking) -> Result<Taken, String> {
+    if hosted::lock(ctx).await.map_err(said)? == Lock::Busy {
+        return Ok(Taken::After(Ahead::Lands));
+    }
+    let taken = next(ctx, node, asking).await;
+    hosted::unlock(ctx).await.map_err(said)?;
+    taken
+}
+
+async fn next(ctx: &Ctx, node: Vec<u8>, asking: Asking) -> Result<Taken, String> {
+    let Some(id) = waits(ctx, node).await.map_err(said)? else {
+        return landed(ctx, &Op::Request(asking)).await.map(Taken::Own);
+    };
+    let row = kept(ctx, id).await.map_err(said)?;
+    Ok(match row.is_some_and(|row| row.code == asking.code) {
+        true => Taken::Own(id),
+        false => Taken::After(Ahead::Waits),
+    })
+}
+
 pub(crate) async fn asked(ctx: &Ctx, door: &Asked) -> Served {
     let language = language(door);
     let wrong = |why: String| stopped(language, &why);
@@ -319,20 +363,22 @@ pub(crate) async fn asked(ctx: &Ctx, door: &Asked) -> Served {
     let known = known(ctx, get("client_id"), get("redirect_uri"))
         .await
         .map_err(wrong)?;
-    let owner = hosted::owner(ctx).await.map_err(server_error)?;
+    let node = hosted::node(ctx).await.map_err(server_error)?;
+    let owner = hosted::owner(ctx, &node).await.map_err(server_error)?;
     let user = owner.ok_or_else(|| wrong("no account owns this node".to_owned()))?;
-    let agent = match named(ctx, user, &form).await.map_err(wrong)? {
+    let agent = named(ctx, user, &form).await.map_err(wrong)?;
+    let carried: Vec<(&str, &str)> = CARRIED
+        .into_iter()
+        .filter_map(|name| Some((name, field(&form, name)?)))
+        .collect();
+    let shown = Naming {
+        product: &known.name,
+        host: &known.host,
+        carried: &carried,
+    };
+    let agent = match agent {
         Meant::One(agent) => agent,
         Meant::Several(accounts) => {
-            let carried: Vec<(&str, &str)> = CARRIED
-                .into_iter()
-                .filter_map(|name| Some((name, field(&form, name)?)))
-                .collect();
-            let shown = Naming {
-                product: &known.name,
-                host: &known.host,
-                carried: &carried,
-            };
             return Ok(choosing(language, &base, &shown, get("name"), &accounts));
         }
     };
@@ -349,7 +395,10 @@ pub(crate) async fn asked(ctx: &Ctx, door: &Asked) -> Served {
         confirm: confirm.clone(),
         resource: get("resource").to_owned(),
     };
-    let id: u64 = landed(ctx, &Op::Request(asking)).await.map_err(wrong)?;
+    let id = match take(ctx, node, asking).await.map_err(wrong)? {
+        Taken::Own(id) => id,
+        Taken::After(ahead) => return Ok(again(language, &base, &shown, ahead)),
+    };
     let code = format!("{id}.{secret}");
     let asked = Waiting {
         request: id,
@@ -361,16 +410,42 @@ pub(crate) async fn asked(ctx: &Ctx, door: &Asked) -> Served {
     Ok(waiting(language, &base, &asked, &confirm))
 }
 
+async fn waits(ctx: &Ctx, door: Vec<u8>) -> Result<Option<u64>, Error> {
+    match hosted::connect(ctx, &Query::Waits { door }).await? {
+        Reply::Waits(id) => Ok(id),
+        other => Err(unexpected_reply(connect::PROGRAM, "Waits", &other)),
+    }
+}
+
+async fn holds(ctx: &Ctx, token: &[u8]) -> Result<bool, Error> {
+    let token = token.to_vec();
+    match hosted::connect(ctx, &Query::Holds { token }).await? {
+        Reply::Holds(held) => Ok(held),
+        other => Err(unexpected_reply(connect::PROGRAM, "Holds", &other)),
+    }
+}
+
+async fn granted(ctx: &Ctx, request: u64, code: &[u8]) -> Result<bool, Error> {
+    let row = kept(ctx, request).await?;
+    Ok(row.is_some_and(|row| {
+        let approved = matches!(row.state, RequestState::Approved { .. });
+        approved & (row.code == code)
+    }))
+}
+
+async fn kept(ctx: &Ctx, id: u64) -> Result<Option<Box<RequestRow>>, Error> {
+    match hosted::connect(ctx, &Query::Request { id }).await? {
+        Reply::Request(row) => Ok(row),
+        other => Err(unexpected_reply(connect::PROGRAM, "Request", &other)),
+    }
+}
+
 async fn row(ctx: &Ctx, door: &Asked) -> Result<(u64, Option<Box<RequestRow>>), Answer> {
     let language = language(door);
     let unnamed = || stopped(language, "this link names no connection request");
     let request = field(&door.query, "request").unwrap_or_default();
     let id: u64 = request.parse().map_err(|_| unnamed())?;
-    let asked = Query::Request { id };
-    match hosted::connect(ctx, &asked).await.map_err(server_error)? {
-        Reply::Request(row) => Ok((id, row)),
-        _ => Err(unnamed()),
-    }
+    Ok((id, kept(ctx, id).await.map_err(server_error)?))
 }
 
 pub(crate) async fn told(ctx: &Ctx, door: &Asked) -> Served {
@@ -453,9 +528,14 @@ pub(crate) async fn token(ctx: &Ctx, door: &Asked) -> Served {
             let unread = || failed("invalid_grant", "the code does not read");
             let (request, secret) = get("code").split_once('.').ok_or_else(unread)?;
             let request: u64 = request.parse().map_err(|_| unread())?;
+            let code = hashed(secret);
+            if !granted(ctx, request, &code).await.map_err(server_error)? {
+                let why = "this door granted no such code, or it is used already";
+                return Err(failed("invalid_grant", why));
+            }
             Op::Issue(Issuing {
                 request,
-                code: hashed(secret),
+                code,
                 client: client.to_owned(),
                 redirect_uri: get("redirect_uri").to_owned(),
                 verifier: get("code_verifier").to_owned(),
@@ -463,12 +543,19 @@ pub(crate) async fn token(ctx: &Ctx, door: &Asked) -> Served {
                 refresh: hashed(&refresh),
             })
         }
-        _ => Op::Refresh {
-            refresh: hashed(get("refresh_token")),
-            client: client.to_owned(),
-            access: hashed(&access),
-            new_refresh: hashed(&refresh),
-        },
+        _ => {
+            let held = hashed(get("refresh_token"));
+            if !holds(ctx, &held).await.map_err(server_error)? {
+                let why = "this door holds no such refresh token";
+                return Err(failed("invalid_grant", why));
+            }
+            Op::Refresh {
+                refresh: held,
+                client: client.to_owned(),
+                access: hashed(&access),
+                new_refresh: hashed(&refresh),
+            }
+        }
     };
     hosted::land(ctx, &op)
         .await
@@ -483,10 +570,10 @@ pub(crate) async fn token(ctx: &Ctx, door: &Asked) -> Served {
 
 pub(crate) async fn revoke(ctx: &Ctx, door: &Asked) -> Served {
     let form = door.form();
-    let token = field(&form, "token").unwrap_or_default();
-    let op = Op::Revoke {
-        token: hashed(token),
-    };
-    hosted::land(ctx, &op).await.map_err(server_error)?;
+    let token = hashed(field(&form, "token").unwrap_or_default());
+    if holds(ctx, &token).await.map_err(server_error)? {
+        let revoked = Op::Revoke { token };
+        hosted::land(ctx, &revoked).await.map_err(server_error)?;
+    }
     Ok(Answer::empty(200))
 }

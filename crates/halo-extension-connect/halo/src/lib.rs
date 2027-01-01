@@ -13,7 +13,7 @@ mod pages;
 mod tests;
 mod wire;
 
-use abi::role::halo::{Arrived, Event, Heads};
+use abi::role::halo::{Arrived, Event, Heads, StreamId};
 use connect::{LANE, PROGRAM};
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 use serde_json::json;
@@ -53,9 +53,7 @@ impl Awaiting for Door {
                 lane,
                 arrived: Arrived::Http { stream, asked },
             } if lane == LANE => {
-                let body = wire::body(&ctx, stream).await?;
-                let door = Asked::of(&asked, body);
-                let (answer, handed) = served(&ctx, &door).await;
+                let (answer, handed) = served(&ctx, stream, Asked::of(&asked)).await?;
                 wire::write(&ctx, stream, answer).await?;
                 let kept_no_more = match handed {
                     Some(op) => hosted::submit(&ctx, &op).await,
@@ -75,7 +73,27 @@ impl Awaiting for Door {
     }
 }
 
-async fn served(ctx: &Ctx, door: &Asked) -> mcp::Served {
+/// A product's own call is read whole, once its token is known. Everything else is asked by whoever reaches
+/// the door, so it is read up to `wire::FORM_BYTES`.
+async fn served(ctx: &Ctx, stream: StreamId, mut door: Asked) -> Result<mcp::Served, Error> {
+    if (door.method.as_str(), door.path.as_str()) == ("POST", "/mcp") {
+        let Some(session) = mcp::session(ctx, &door).await else {
+            return Ok((mcp::unauthorized(&door), None));
+        };
+        door.body = wire::body(ctx, stream).await?;
+        return Ok(mcp::answered(ctx, &door, &session).await);
+    }
+    let answer = match wire::body_within(ctx, stream, wire::FORM_BYTES).await? {
+        Some(body) => {
+            door.body = body;
+            open_to_anyone(ctx, &door).await
+        }
+        None => wire::too_long(),
+    };
+    Ok((answer, None))
+}
+
+async fn open_to_anyone(ctx: &Ctx, door: &Asked) -> Answer {
     let served = match (door.method.as_str(), door.path.as_str()) {
         ("GET", RESOURCE | RESOURCE_OF_MCP) => Ok(oauth::resource(door)),
         ("GET", SERVER | OPENID) => Ok(oauth::server(door)),
@@ -87,12 +105,11 @@ async fn served(ctx: &Ctx, door: &Asked) -> mcp::Served {
         ("GET", "/authorize/standing") => oauth::told(ctx, door).await,
         ("POST", "/token") => oauth::token(ctx, door).await,
         ("POST", "/revoke") => oauth::revoke(ctx, door).await,
-        ("POST", "/mcp") => return mcp::answered(ctx, door).await,
         (_, "/mcp") => Ok(Answer::empty(405).with("allow", "POST")),
         _ => Ok(Answer::json(404, &json!({ "error": "not_found" }))),
     };
     match served {
-        Ok(answer) | Err(answer) => (answer, None),
+        Ok(answer) | Err(answer) => answer,
     }
 }
 

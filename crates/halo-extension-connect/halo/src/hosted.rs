@@ -2,8 +2,8 @@
 //! ops landed as its node, randomness, keys, a client's metadata document.
 use abi::role::halo::http::{Head, Method, Response};
 use abi::role::halo::{
-    LAND, PLACEMENT, Placement, QUERY, QUERY_AS, QUERY_AT, QueryAs, QueryAsk, QueryAt, SECRETS,
-    SUBMIT, SecretAsk,
+    LAND, LOCK, Lock, LockAsk, PLACEMENT, Placement, QUERY, QUERY_AS, QUERY_AT, QueryAs, QueryAsk,
+    QueryAt, SECRETS, SUBMIT, SecretAsk,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 use identity_role::{PageRequest, Which};
@@ -80,6 +80,23 @@ pub(crate) async fn submit(ctx: &Ctx, op: &connect::Op) -> Result<(), Error> {
     ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
 }
 
+/// The lock under which one run at a time has connect take a request.
+const REQUESTS: &[u8] = b"requests";
+
+pub(crate) async fn lock(ctx: &Ctx) -> Result<Lock, Error> {
+    let name = REQUESTS.to_vec();
+    decoded(
+        &ctx.call_raw(LOCK, abi::encode(&LockAsk::Take { name }))
+            .await?,
+    )
+}
+
+pub(crate) async fn unlock(ctx: &Ctx) -> Result<(), Error> {
+    let name = REQUESTS.to_vec();
+    let release = abi::encode(&LockAsk::Release { name });
+    ctx.call_raw(LOCK, release).await.map(drop)
+}
+
 pub(crate) async fn random(ctx: &Ctx) -> Result<String, Error> {
     let ask = SecretAsk::Random { len: 32 };
     let bytes: Vec<u8> = decoded(&ctx.call_raw(SECRETS, abi::encode(&ask)).await?)?;
@@ -142,9 +159,13 @@ pub(crate) async fn said_by_a_computer(
     serde_json::from_str(&said?).ok()
 }
 
-pub(crate) async fn owner(ctx: &Ctx) -> Result<Option<u64>, Error> {
+pub(crate) async fn node(ctx: &Ctx) -> Result<Vec<u8>, Error> {
     let placed: Placement = decoded(&ctx.call_raw(PLACEMENT, Vec::new()).await?)?;
-    let listed = halo_role::placed_listed(ctx, &placed.node).await?;
+    Ok(placed.node)
+}
+
+pub(crate) async fn owner(ctx: &Ctx, node: &[u8]) -> Result<Option<u64>, Error> {
+    let listed = halo_role::placed_listed(ctx, node).await?;
     Ok(listed.and_then(|computer| computer.owner))
 }
 

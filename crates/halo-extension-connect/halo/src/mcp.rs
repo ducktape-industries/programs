@@ -31,7 +31,8 @@ pub(crate) struct Session {
     pub(crate) began: u64,
 }
 
-async fn session(ctx: &Ctx, door: &Asked, resource: String) -> Option<Session> {
+pub(crate) async fn session(ctx: &Ctx, door: &Asked) -> Option<Session> {
+    let resource = connect::resource(&door.base());
     let bearer = door.header("authorization")?;
     let token = hashed(bearer.strip_prefix("Bearer ")?.trim());
     let asked = Query::Token {
@@ -48,7 +49,7 @@ async fn session(ctx: &Ctx, door: &Asked, resource: String) -> Option<Session> {
     })
 }
 
-fn unauthorized(door: &Asked) -> Answer {
+pub(crate) fn unauthorized(door: &Asked) -> Answer {
     let metadata = format!(
         "Bearer resource_metadata=\"{}/.well-known/oauth-protected-resource\"",
         door.base()
@@ -63,11 +64,7 @@ fn error(id: Value, code: i64, why: String) -> Value {
 /// The answer, and the op that tells connect it was written, where nothing more of the call comes.
 pub(crate) type Served = (Answer, Option<Op>);
 
-pub(crate) async fn answered(ctx: &Ctx, door: &Asked) -> Served {
-    let resource = format!("{}/mcp", door.base());
-    let Some(session) = session(ctx, door, resource).await else {
-        return (unauthorized(door), None);
-    };
+pub(crate) async fn answered(ctx: &Ctx, door: &Asked, session: &Session) -> Served {
     let message: Value = match serde_json::from_slice(&door.body) {
         Ok(message) => message,
         Err(fault) => {
@@ -92,10 +89,10 @@ pub(crate) async fn answered(ctx: &Ctx, door: &Asked) -> Served {
     };
     let params = message.get("params").cloned().unwrap_or(Value::Null);
     let answered = match method {
-        "initialize" => Ok((initialize(&session, &params), None)),
+        "initialize" => Ok((initialize(session, &params), None)),
         "ping" => Ok((json!({}), None)),
         "tools/list" => Ok((json!({ "tools": tools() }), None)),
-        "tools/call" => call(ctx, &session, params).await,
+        "tools/call" => call(ctx, session, params).await,
         other => Err((METHOD_NOT_FOUND, format!("there is no method {other}"))),
     };
     let (reply, handed) = match answered {

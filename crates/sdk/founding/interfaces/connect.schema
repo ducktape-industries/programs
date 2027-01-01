@@ -1081,6 +1081,16 @@
               5,
               "Calls",
               "Query__Calls"
+            ],
+            [
+              6,
+              "Waits",
+              "Query__Waits"
+            ],
+            [
+              7,
+              "Holds",
+              "Query__Holds"
             ]
           ]
         }
@@ -1159,6 +1169,21 @@
       }
     ],
     [
+      "Query__Holds",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "token",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Request",
       {
         "struct": {
@@ -1181,6 +1206,21 @@
             "named_fields": [
               [
                 "hash",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Waits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "door",
                 "Vec<u8>"
               ]
             ]
@@ -1242,6 +1282,16 @@
               5,
               "Calls",
               "Reply__Calls"
+            ],
+            [
+              6,
+              "Waits",
+              "Reply__Waits"
+            ],
+            [
+              7,
+              "Holds",
+              "Reply__Holds"
             ]
           ]
         }
@@ -1296,6 +1346,18 @@
       }
     ],
     [
+      "Reply__Holds",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Request",
       {
         "struct": {
@@ -1314,6 +1376,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<TokenView>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Waits",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
             ]
           }
         }
@@ -1624,6 +1698,10 @@
               ],
               [
                 "b/",
+                "u64"
+              ],
+              [
+                "n/",
                 "u64"
               ],
               [

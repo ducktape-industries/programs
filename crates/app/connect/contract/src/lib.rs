@@ -200,7 +200,7 @@ pub struct CallGlance {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "From a node that places connect only, one the user owns: a person asks, on the door's page, to connect a product as a new agent account or one they manage that connect already runs. The redirect URI is one the client registered or its metadata document names. It asks the user through approvals to Approve or Decline. A request never changes once made: the very same asking sent again answers the request it made while that waits, and is refused once it is approved. Returns the request's number.", returns = u64, example = crate::examples::request)]
+    #[tool_op(ends = at_once, description = "From a node that places connect only, one the user owns: a person asks, on the door's page, to connect a product as a new agent account or one they manage that connect already runs. The redirect URI is one the client registered or its metadata document names. It asks the user through approvals to Approve or Decline, and until they did, the node takes no other request: whoever reaches the door can cause one. A request never changes once made: the very same asking sent again answers the request it made while that waits, and is refused once it is approved. Returns the request's number.", returns = u64, example = crate::examples::request)]
     Request(Asking) = 1,
     #[tool_op(ends = at_once, description = "The person a connection request names, from their card in approvals, which sends this: let that product work here as an agent account they manage. A new name makes the account; where they manage one active account of that name that connect runs, the product goes on as it, and where they manage several it is refused. Approved already, as from another device, it answers the same account and changes nothing. Returns the agent account.", returns = AccountNumber, example = crate::examples::approve)]
     Approve { id: u64 } = 2,
@@ -294,6 +294,12 @@ pub enum Query {
     #[ask(Reply::Calls(PageRows<Open<CallGlance>>))]
     #[tool_query(description = "The calls kept for a connection, those still open and those the product has not read, by number and without what they answered: asked as Called is.", example = crate::examples::calls)]
     Calls { token: Vec<u8>, page: PageRequest } = 5,
+    #[ask(Reply::Waits(Option<u64>))]
+    #[tool_query(description = "The connection request that waits for its person's answer at a computer, by that node's key: until they approve or decline it, the door there takes no other. Null where none waits.", example = crate::examples::waits)]
+    Waits { door: Vec<u8> } = 6,
+    #[ask(Reply::Holds(bool))]
+    #[tool_query(description = "Whether the node that asks holds a token with this SHA-256 hash, an access or a refresh one, so that its door lands no op for a token nobody was given. False for a token another node holds and for an unsigned query.", example = crate::examples::holds)]
+    Holds { token: Vec<u8> } = 7,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -306,6 +312,8 @@ pub enum Reply {
     Connected(PageRows<Open<Connection>>) = 3,
     Called(Option<Open<CallRow>>) = 4,
     Calls(PageRows<Open<CallGlance>>) = 5,
+    Waits(Option<u64>) = 6,
+    Holds(bool) = 7,
 }
 
 pub struct Contract;

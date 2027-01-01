@@ -4,21 +4,22 @@
 use abi::open::Open;
 use abi::role::halo::http::Opened;
 use abi::role::halo::{
-    Arrived, Class, Event, HTTP_NEXT, HTTP_OPEN, HttpAnswer, HttpAsked, LAND, LANE as STREAM, Lane,
-    LaneAsk, PLACEMENT, Placement, QUERY, QueryAsk, SECRETS, SUBMIT,
+    Arrived, Class, Event, HTTP_NEXT, HTTP_OPEN, HttpAnswer, HttpAsked, LAND, LANE as STREAM, LOCK,
+    Lane, LaneAsk, Lock, LockAsk, PLACEMENT, Placement, QUERY, QueryAsk, SECRETS, SUBMIT,
 };
 use abi::{BLOCK_BYTES, BlobId};
-use connect::{Agent, ClientRow, LANE, Op};
+use connect::{Agent, ClientRow, LANE, Op, Query, Reply, RequestRow, RequestState};
 use halo_role::{Computer, Later, Lent, Share};
 use identity_role::{Category, Kind, Known, KnownPage, PageRows, Profile, Script, Standing};
 use program::MockHost;
 use serde_json::{Value, json};
 
 use crate::oauth::{
-    Meant, confirm_code, drawn, keys, meant, own_page, register, sent_back, server, standing,
+    Meant, confirm_code, drawn, hashed, keys, meant, own_page, register, sent_back, server,
+    standing,
 };
 use crate::pages::{Naming, Waiting, language, naming, stopped, waiting};
-use crate::wire::{Answer, Asked, decoded, encoded, escaped};
+use crate::wire::{Answer, Asked, FORM_BYTES, decoded, encoded, escaped};
 use halo_http::framed;
 
 mod answers;
@@ -47,7 +48,7 @@ fn door(headers: &[(&str, &str)]) -> Asked {
             .map(|(name, value)| (name.to_string(), value.as_bytes().to_vec()))
             .collect(),
     };
-    Asked::of(&asked, Vec::new())
+    Asked::of(&asked)
 }
 
 #[test]
@@ -281,9 +282,62 @@ fn computer() -> Computer {
     }
 }
 
-fn answered(client: &ClientRow, held: &[Known], ask: QueryAsk) -> Vec<u8> {
+const REQUEST: u64 = 7;
+const HELD: &str = "held";
+const HOST: &str = "127.0.0.1:53211";
+const ORIGIN: &str = "http://127.0.0.1:53211";
+
+fn claude() -> ClientRow {
+    ClientRow {
+        name: "Claude".into(),
+        redirect_uris: vec!["https://claude.ai/callback".into()],
+    }
+}
+
+fn resource() -> String {
+    connect::resource(&connect::issuer(ORIGIN))
+}
+
+/// A request of this code, which a stranger may have caused as well as the owner.
+fn kept(code: Vec<u8>, state: RequestState) -> RequestRow {
+    RequestRow {
+        client: claude().id(),
+        name: "Claude".into(),
+        host: "claude.ai".into(),
+        redirect_uri: claude().redirect_uris[0].clone(),
+        user: EDDY,
+        agent: Agent::Existing { account: 184 },
+        challenge: "c1".into(),
+        code,
+        confirm: "428913".into(),
+        resource: resource(),
+        approval: 1,
+        door: NODE.into(),
+        state,
+    }
+}
+
+fn connect_tells(query: Query, stands: Option<&RequestRow>) -> Reply {
+    match query {
+        Query::Client { id } => Reply::Client(ClientRow::carried(&id)),
+        Query::Waits { door } => {
+            assert_eq!(door, NODE);
+            let waits = stands.filter(|row| row.state == RequestState::Pending);
+            Reply::Waits(waits.map(|_| REQUEST))
+        }
+        Query::Request { id } => {
+            let row = stands.filter(|_| id == REQUEST);
+            Reply::Request(row.cloned().map(Box::new))
+        }
+        Query::Holds { token } => Reply::Holds(token == hashed(HELD)),
+        Query::Token { .. } => Reply::Token(None),
+        other => panic!("the page asks connect no {other:?}"),
+    }
+}
+
+fn answered(held: &[Known], stands: Option<&RequestRow>, ask: QueryAsk) -> Vec<u8> {
     match ask.program.as_str() {
-        connect::PROGRAM => abi::encode(&connect::Reply::Client(Some(client.clone()))),
+        connect::PROGRAM => abi::encode(&connect_tells(abi::decode(&ask.query).unwrap(), stands)),
         abi::role::HALO => abi::encode(&halo_role::Reply::Computers {
             computers: vec![Open::of(&computer())],
             next: None,
@@ -302,28 +356,57 @@ fn answered(client: &ClientRow, held: &[Known], ask: QueryAsk) -> Vec<u8> {
     }
 }
 
-fn sent(held: &[Known], chosen: &str) -> (String, Vec<Agent>) {
-    let host = "127.0.0.1:53211";
-    let origin = format!("http://{host}");
-    let client = ClientRow {
-        name: "Claude".into(),
-        redirect_uris: vec!["https://claude.ai/callback".into()],
-    };
-    let resource = connect::resource(&connect::issuer(&origin));
-    let form = format!(
-        "client_id={}&redirect_uri={}&state=s1&code_challenge=c1&resource={}&page=p1&name=Duet{chosen}",
-        client.id(),
-        encoded(&client.redirect_uris[0]),
-        encoded(&resource),
-    );
-    let headers = [("host", host), ("origin", origin.as_str())];
+/// What the door wrote to whoever sent it a body, what it landed for them, how often it read on, and the
+/// steps by which it took a request.
+struct Took {
+    status: u16,
+    page: String,
+    landed: Vec<Op>,
+    reads: usize,
+    steps: Vec<&'static str>,
+}
+
+fn step(target: &str, payload: &[u8]) -> Option<&'static str> {
+    match target {
+        LOCK => Some(match abi::decode(payload).unwrap() {
+            LockAsk::Take { .. } => "takes",
+            LockAsk::Release { .. } => "gives back",
+        }),
+        QUERY => {
+            let ask: QueryAsk = abi::decode(payload).unwrap();
+            let waits = ask.query == abi::encode(&Query::Waits { door: NODE.into() });
+            waits.then_some("asks")
+        }
+        LAND => Some("lands"),
+        _ => None,
+    }
+}
+
+fn posted(
+    path: &str,
+    held: &[Known],
+    stands: Option<&RequestRow>,
+    piece: impl FnMut() -> Vec<u8>,
+) -> Took {
+    posted_beside(Lock::Taken, path, held, stands, piece)
+}
+
+/// As `posted`, where the lock on requests answers as `lock`: `Busy` while another page is taken.
+fn posted_beside(
+    lock: Lock,
+    path: &str,
+    held: &[Known],
+    stands: Option<&RequestRow>,
+    mut piece: impl FnMut() -> Vec<u8>,
+) -> Took {
+    let headers = [("host", HOST), ("origin", ORIGIN)];
     let posted = Event::Lane {
         lane: LANE.into(),
         arrived: Arrived::Http {
             stream: 1,
             asked: HttpAsked {
                 method: "POST".into(),
-                path: "/authorize".into(),
+                path: path.into(),
                 query: String::new(),
                 headers: headers
                     .iter()
@@ -332,20 +415,27 @@ fn sent(held: &[Known], chosen: &str) -> (String, Vec<Agent>) {
             },
         },
     };
-    let mut body = vec![Vec::new(), form.into_bytes()];
-    let mut page = Vec::new();
-    let mut agents = Vec::new();
-    let (ran, _) = MockHost::default().run_placed::<crate::Door>(&posted, |call| {
+    let mut written = Vec::new();
+    let mut landed = Vec::new();
+    let mut reads = 0;
+    let (ran, calls) = MockHost::default().run_placed::<crate::Door>(&posted, |call| {
         Ok(match call.target.as_str() {
+            LOCK => match abi::decode(&call.payload).unwrap() {
+                LockAsk::Take { .. } => abi::encode(&lock),
+                LockAsk::Release { .. } => Vec::new(),
+            },
             STREAM => match abi::decode(&call.payload).unwrap() {
-                LaneAsk::Read { .. } => body.pop().unwrap(),
+                LaneAsk::Read { .. } => {
+                    reads += 1;
+                    piece()
+                }
                 LaneAsk::Write { bytes, .. } => {
-                    page = bytes;
+                    written = bytes;
                     Vec::new()
                 }
                 _ => Vec::new(),
             },
-            QUERY => answered(&client, held, abi::decode(&call.payload).unwrap()),
+            QUERY => answered(held, stands, abi::decode(&call.payload).unwrap()),
             PLACEMENT => abi::encode(&Placement {
                 id: 4,
                 node: NODE.into(),
@@ -359,17 +449,145 @@ fn sent(held: &[Known], chosen: &str) -> (String, Vec<Agent>) {
             SECRETS => abi::encode(&vec![9u8; 32]),
             LAND => {
                 let (_, op): (String, Vec<u8>) = abi::decode(&call.payload).unwrap();
-                match abi::decode(&op).unwrap() {
-                    Op::Request(asking) => agents.push(asking.agent),
-                    _ => panic!("the page lands a request alone"),
-                }
-                abi::encode(&7u64)
+                landed.push(abi::decode(&op).unwrap());
+                abi::encode(&REQUEST)
             }
             other => panic!("the page calls nothing of {other}"),
         })
     });
     ran.unwrap();
-    (String::from_utf8_lossy(&page).into_owned(), agents)
+    let (length, rest) = written.split_first_chunk().unwrap();
+    let (head, body) = rest.split_at(u32::from_le_bytes(*length) as usize);
+    let head: HttpAnswer = abi::decode(head).unwrap();
+    Took {
+        status: head.status,
+        page: String::from_utf8_lossy(body).into_owned(),
+        landed,
+        reads,
+        steps: (calls.iter())
+            .filter_map(|call| step(&call.target, &call.payload))
+            .collect(),
+    }
+}
+
+fn form(path: &str, stands: Option<&RequestRow>, form: &str) -> Took {
+    let mut body = vec![Vec::new(), form.as_bytes().to_vec()];
+    posted(path, &[], stands, || body.pop().unwrap())
+}
+
+fn named_duet(chosen: &str) -> String {
+    format!(
+        "client_id={}&redirect_uri={}&state=s1&code_challenge=c1&resource={}&page=p1&name=Duet{chosen}",
+        claude().id(),
+        encoded(&claude().redirect_uris[0]),
+        encoded(&resource()),
+    )
+}
+
+fn sent(held: &[Known], chosen: &str) -> (String, Vec<Agent>) {
+    let mut body = vec![Vec::new(), named_duet(chosen).into_bytes()];
+    let took = posted("/authorize", held, None, || body.pop().unwrap());
+    let agents = took.landed.into_iter().map(|op| match op {
+        Op::Request(asking) => asking.agent,
+        _ => panic!("the page lands a request alone"),
+    });
+    (took.page, agents.collect())
+}
+
+#[test]
+fn whoever_asks_while_a_request_waits_lands_nothing_and_is_told_to_answer_that_one() {
+    let first = form("/authorize", None, &named_duet(""));
+    let [Op::Request(asking)] = first.landed.as_slice() else {
+        panic!("the page lands its request");
+    };
+    let theirs = kept(vec![1; 32], RequestState::Pending);
+    let told = form("/authorize", Some(&theirs), &named_duet(""));
+    assert!(told.landed.is_empty());
+    assert!(told.page.contains("Answer it there, and decline it if you"));
+    assert!(told.page.contains("name=\"page\" value=\"p1\""));
+    assert!(!told.page.contains("<output>"));
+
+    let own = kept(asking.code.clone(), RequestState::Pending);
+    let again = form("/authorize", Some(&own), &named_duet(""));
+    assert!(again.landed.is_empty());
+    assert!(again.page.contains("<output>"));
+}
+
+#[test]
+fn of_pages_sent_side_by_side_one_asks_what_waits_and_lands_before_the_next_asks() {
+    let first = form("/authorize", None, &named_duet(""));
+    assert_eq!(first.steps, ["takes", "asks", "lands", "gives back"]);
+    let mut body = vec![Vec::new(), named_duet("").into_bytes()];
+    let piece = || body.pop().unwrap();
+    let beside = posted_beside(Lock::Busy, "/authorize", &[], None, piece);
+    assert_eq!(beside.steps, ["takes"]);
+    assert!(beside.page.contains("Press Connect again."));
+    assert!(beside.page.contains("name=\"page\" value=\"p1\""));
+}
+
+#[test]
+fn a_client_connect_would_refuse_for_its_missing_host_lands_nothing() {
+    let hostless = ClientRow {
+        name: "Claude".into(),
+        redirect_uris: vec!["x".into(), claude().redirect_uris[0].clone()],
+    };
+    let asking = |client: &str, uri: &str| {
+        let (client, uri, resource) = (encoded(client), encoded(uri), encoded(&resource()));
+        format!(
+            "client_id={client}&redirect_uri={uri}&code_challenge=c1&resource={resource}&page=p1&name=Duet"
+        )
+    };
+    for sent in [
+        asking(&hostless.id(), "x"),
+        asking("https:///oauth.json", "x"),
+    ] {
+        let took = form("/authorize", None, &sent);
+        assert_eq!((took.status, took.landed), (400, Vec::new()), "{sent}");
+    }
+}
+
+#[test]
+fn a_code_or_token_nobody_was_given_lands_nothing() {
+    let waits = kept(hashed("secret"), RequestState::Pending);
+    let code = "client_id=dcr.1&grant_type=authorization_code&code_verifier=v&code=";
+    let token = "client_id=dcr.1&grant_type=refresh_token&refresh_token=";
+    for (path, sent, status) in [
+        ("/token", format!("{code}7.secret"), 400),
+        ("/token", format!("{code}8.secret"), 400),
+        ("/token", format!("{token}guessed"), 400),
+        ("/revoke", "token=guessed".to_owned(), 200),
+        ("/revoke", String::new(), 200),
+    ] {
+        let took = form(path, Some(&waits), &sent);
+        assert_eq!((took.status, took.landed), (status, Vec::new()), "{sent}");
+    }
+    let state = RequestState::Approved {
+        account: 184,
+        generation: 0,
+    };
+    let granted = kept(hashed("secret"), state);
+    let guessed = form("/token", Some(&granted), &format!("{code}7.guessed"));
+    assert!(guessed.landed.is_empty());
+    for (path, sent) in [
+        ("/token", format!("{code}7.secret")),
+        ("/token", format!("{token}{HELD}")),
+        ("/revoke", format!("token={HELD}")),
+    ] {
+        let took = form(path, Some(&granted), &sent);
+        assert_eq!((took.status, took.landed.len()), (200, 1), "{sent}");
+    }
+}
+
+#[test]
+fn a_body_without_end_is_read_no_further_than_a_form_goes() {
+    const PIECE: usize = 1 << 10;
+    for path in ["/register", "/authorize", "/token", "/revoke", "/elsewhere"] {
+        let took = posted(path, &[], None, || vec![b'a'; PIECE]);
+        assert_eq!((took.status, took.landed), (413, Vec::new()), "{path}");
+        assert_eq!(took.reads, FORM_BYTES / PIECE + 1, "{path}");
+    }
+    let unknown = posted("/mcp", &[], None, || vec![b'a'; PIECE]);
+    assert_eq!((unknown.status, unknown.reads), (401, 0));
 }
 
 #[test]
@@ -457,6 +675,8 @@ fn registering_answers_an_id_that_reads_back_as_the_registration() {
     let row = ClientRow::carried(answered["client_id"].as_str().unwrap()).unwrap();
     assert_eq!(row.name, "Claude");
     assert_eq!(row.redirect_uris, ["https://claude.ai/callback"]);
-    asked.body = "{}".into();
-    assert!(register(&asked).is_err());
+    for nobody_to_send_back_to in ["{}", r#"{"redirect_uris":["x"]}"#] {
+        asked.body = nobody_to_send_back_to.into();
+        assert!(register(&asked).is_err());
+    }
 }

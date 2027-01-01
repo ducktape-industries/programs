@@ -8,8 +8,8 @@ use halo_role::Class;
 
 use crate::calls::{brought, called, calls, handed, send};
 use crate::rules::{
-    act, approve, connected, decline, disconnect, issue, live, reader, registered, renew, request,
-    revoke, used,
+    act, approve, connected, decline, disconnect, holds, issue, live, reader, registered, renew,
+    request, revoke, used, waits_at,
 };
 use crate::state::{REQUESTS, TABLES};
 use crate::upgrade::{MOVES, carry_on};
@@ -92,6 +92,8 @@ impl Program for Connect {
             Query::Connected { by, page } => Ok(Reply::Connected(connected(ctx, by, page)?)),
             Query::Called { token, call } => Ok(Reply::Called(called(ctx, token, call)?)),
             Query::Calls { token, page } => Ok(Reply::Calls(calls(ctx, token, &page)?)),
+            Query::Waits { door } => Ok(Reply::Waits(waits_at(ctx, &door)?)),
+            Query::Holds { token } => Ok(Reply::Holds(holds(ctx, &token)?)),
         }
     }
 }

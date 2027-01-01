@@ -431,15 +431,78 @@ fn cards(chain: &MockChain) -> Vec<String> {
 }
 
 #[test]
-fn a_page_opened_twice_and_approved_twice_connects_one_account() {
+fn a_page_opened_again_and_approved_again_connects_one_account() {
     let chain = chain();
     let eddy = account_of(&chain, EDDY);
     let first = request(&chain, asking(eddy, duet(), 1)).unwrap();
+    let agent = approve(&chain, EDDY, first).unwrap();
     let second = request(&chain, asking(eddy, duet(), 6)).unwrap();
     assert_ne!(first, second);
     assert!(cards(&chain)[1].contains("or the one of that name you have by then"));
-    let agent = approve(&chain, EDDY, first).unwrap();
     assert_eq!(approve(&chain, EDDY, second).unwrap(), agent);
+}
+
+fn waits_at(chain: &MockChain, door: &[u8]) -> Option<u64> {
+    let door = door.to_vec();
+    match chain.query(PROGRAM, &Query::Waits { door }).unwrap() {
+        Reply::Waits(id) => id,
+        other => panic!("connect answers Waits with a request, not {other:?}"),
+    }
+}
+
+#[test]
+fn a_door_anyone_can_ask_at_keeps_one_request_and_one_card_until_its_person_answers() {
+    let chain = chain();
+    let eddy = account_of(&chain, EDDY);
+    assert_eq!(waits_at(&chain, &NODE), None);
+    let first = request(&chain, asking(eddy, duet(), 1)).unwrap();
+    assert_eq!(waits_at(&chain, &NODE), Some(first));
+    let kept = (rows(&chain), cards(&chain));
+    for code in 2..40 {
+        let another = request(&chain, asking(eddy, duet(), code));
+        assert_eq!(refused(another), code::WRONG_STATE);
+    }
+    assert_eq!((rows(&chain), cards(&chain)), kept);
+    assert_eq!(waits_at(&chain, &OTHER_DOOR), None);
+    let orthory = account_of(&chain, ORTHORY);
+    let elsewhere = Op::Request(asking(orthory, duet(), 50));
+    let elsewhere: u64 = sent(&chain, &OTHER_DOOR, &elsewhere).unwrap();
+    assert_eq!(waits_at(&chain, &OTHER_DOOR), Some(elsewhere));
+
+    decline(&chain, EDDY, first).unwrap();
+    assert_eq!(waits_at(&chain, &NODE), None);
+    let second = request(&chain, asking(eddy, duet(), 2)).unwrap();
+    approve(&chain, EDDY, second).unwrap();
+    assert_eq!(waits_at(&chain, &NODE), None);
+    request(&chain, asking(eddy, duet(), 3)).unwrap();
+}
+
+fn held_at(chain: &MockChain, by: &[u8], token: u8) -> bool {
+    let asked = Query::Holds { token: hash(token) };
+    let origin = Origin::Signed(by.to_vec());
+    match chain.query_as(origin, PROGRAM, &asked).unwrap() {
+        Reply::Holds(held) => held,
+        other => panic!("connect answers Holds with yes or no, not {other:?}"),
+    }
+}
+
+#[test]
+fn a_door_knows_each_token_it_gave_and_no_other_door_learns_of_it() {
+    let chain = chain();
+    connected(&chain);
+    assert_eq!(
+        [2, 3, 4].map(|token| held_at(&chain, &NODE, token)),
+        [true, true, false]
+    );
+    assert_eq!(
+        [2, 3].map(|token| held_at(&chain, &OTHER_DOOR, token)),
+        [false; 2]
+    );
+    done(&chain, &NODE, &Op::Revoke { token: hash(3) }).unwrap();
+    assert_eq!(
+        [2, 3].map(|token| held_at(&chain, &NODE, token)),
+        [false; 2]
+    );
 }
 
 fn made(chain: &MockChain, by: &[u8], name: &str) -> AccountNumber {
@@ -466,6 +529,7 @@ fn a_name_several_accounts_share_names_none_until_the_person_chose_one() {
     let accounts = [made(&chain, EDDY, "Duet"), made(&chain, EDDY, "Duet")];
     let unchosen = request(&chain, asking(eddy, duet(), 1)).unwrap();
     assert_eq!(refused(approve(&chain, EDDY, unchosen)), code::WRONG_STATE);
+    decline(&chain, EDDY, unchosen).unwrap();
     let account = accounts[1];
     let chosen = asking(eddy, Agent::Existing { account }, 6);
     let chosen = request(&chain, chosen).unwrap();
@@ -580,20 +644,15 @@ fn a_stranger_who_repeats_a_sign_in_changes_nothing_of_the_request_that_waits() 
     };
     let mut theirs = asking(eddy, taking, 6);
     theirs.confirm = "268875".into();
-    let their_id = request(&chain, theirs).unwrap();
-    assert_ne!(their_id, id);
+    assert_eq!(refused(request(&chain, theirs)), code::WRONG_STATE);
     assert_eq!(row(id), waiting);
-    let whys: Vec<String> = chain.query(approvals::PROGRAM, &()).unwrap();
+    let whys = cards(&chain);
+    assert_eq!(whys.len(), 1);
     assert!(whys[0].contains("428913"));
-    assert!(whys[1].contains("268875"));
     approve(&chain, EDDY, id).unwrap();
     assert_eq!(
         refused(issue(&chain, issuing(id, 6, 2, 3))),
         code::UNAUTHORIZED
-    );
-    assert_eq!(
-        refused(issue(&chain, issuing(their_id, 6, 2, 3))),
-        code::WRONG_STATE
     );
     issue(&chain, issuing(id, 1, 2, 3)).unwrap();
 }
@@ -1011,9 +1070,11 @@ fn a_tag_once_used_is_never_another_op() {
         crate::examples::connected(),
         crate::examples::called(),
         crate::examples::calls(),
+        crate::examples::waits(),
+        crate::examples::holds(),
     ];
     let tags: Vec<u8> = queries.iter().map(|query| abi::encode(query)[0]).collect();
-    assert_eq!(tags, [0, 1, 2, 3, 4, 5]);
+    assert_eq!(tags, [0, 1, 2, 3, 4, 5, 6, 7]);
     let nothing = PageRows {
         items: Vec::new(),
         next: None,
@@ -1029,7 +1090,9 @@ fn a_tag_once_used_is_never_another_op() {
         Reply::Connected(nothing),
         Reply::Called(None),
         Reply::Calls(no_calls),
+        Reply::Waits(None),
+        Reply::Holds(false),
     ];
     let tags: Vec<u8> = replies.iter().map(|reply| abi::encode(reply)[0]).collect();
-    assert_eq!(tags, [0, 1, 2, 3, 4, 5]);
+    assert_eq!(tags, [0, 1, 2, 3, 4, 5, 6, 7]);
 }

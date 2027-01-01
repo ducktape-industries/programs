@@ -148,3 +148,11 @@ pub fn calls() -> Query {
         page: PageRequest::first(20),
     }
 }
+
+pub fn waits() -> Query {
+    Query::Waits { door: vec![7; 32] }
+}
+
+pub fn holds() -> Query {
+    Query::Holds { token: hash(3) }
+}

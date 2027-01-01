@@ -14,7 +14,7 @@ use identity_role::{CallsAccount as _, Change, Kind, Known, Script, Standing, Wh
 
 use crate::calls;
 use crate::state::{
-    ASKED, CLIENTS, GENERATION, ISSUED, NEXT_REQUEST, READERS, REQUESTS, TOKENS, UNTRADED,
+    ASKED, CLIENTS, GENERATION, ISSUED, NEWEST, NEXT_REQUEST, READERS, REQUESTS, TOKENS, UNTRADED,
 };
 use crate::{
     Agent, Asking, Client, ClientRow, Connection, Issuing, Op, PageRequest, PageRows, Product,
@@ -139,6 +139,14 @@ pub(crate) fn live(ctx: &QueryCtx, hash: &[u8], door: &[u8]) -> Result<Option<To
     }
     let (manager, _) = managed(ctx, row.account)?;
     issued(ctx, hash, manager)
+}
+
+/// Whether the node that asks holds a token of this hash, of either kind, so that its door lands nothing
+/// for one nobody was given.
+pub(crate) fn holds(ctx: &QueryCtx, hash: &[u8]) -> Result<bool, Error> {
+    let door = ctx.env().signer().unwrap_or_default();
+    let row = TOKENS.get(ctx, &hash.to_vec())?;
+    Ok(row.is_some_and(|row| row.door == door))
 }
 
 pub(crate) fn connected(
@@ -278,6 +286,20 @@ pub(crate) fn registered(ctx: &QueryCtx, id: &str) -> Result<Option<ClientRow>, 
     }
 }
 
+/// The request that waits at a door for the account that owns it: the newest one it took, since it takes
+/// no other before that one is answered.
+pub(crate) fn waits_at(ctx: &QueryCtx, door: &[u8]) -> Result<Option<u64>, Error> {
+    let Some(id) = NEWEST.get(ctx, &door.to_vec())? else {
+        return Ok(None);
+    };
+    let Some(row) = REQUESTS.get(ctx, &id)? else {
+        return Ok(None);
+    };
+    let owners = owner_of(ctx, door)? == Some(row.user);
+    let pending = row.state == RequestState::Pending;
+    Ok((owners & pending).then_some(id))
+}
+
 pub(crate) async fn request(ctx: Ctx, asking: Asking) -> Result<(), Error> {
     let door = placed(&ctx)?;
     let Asking {
@@ -342,8 +364,14 @@ pub(crate) async fn request(ctx: Ctx, asking: Asking) -> Result<(), Error> {
         ctx.set_return_data(abi::encode(&id));
         return Ok(());
     }
+    if let Some(id) = waits_at(&ctx, &row.door)? {
+        return Err(wrong_state(format!(
+            "connection request {id} waits at this node, which takes the next one once account {user} approved or declined it"
+        )));
+    }
     let id = NEXT_REQUEST.get(&ctx)?.unwrap_or(0) + 1;
     NEXT_REQUEST.put(&ctx, &id);
+    NEWEST.put(&ctx, &row.door, &id);
     ASKED.put(&ctx, &row.code, &id);
     let whom = match &row.agent {
         Agent::New { name, .. } => format!(
@@ -446,7 +474,7 @@ pub(crate) async fn approve(ctx: Ctx, id: u64) -> Result<(), Error> {
             [one] => *one,
             _ => {
                 return Err(wrong_state(format!(
-                    "several of your agent accounts are named {name}: start again from your agent product and choose one"
+                    "several of your agent accounts are named {name}: decline this request, start again from your agent product and choose one"
                 )));
             }
         },
@@ -505,13 +533,13 @@ fn reused(
     let (manager, runs) = managed(ctx, number)?;
     if manager != user {
         return Err(unauthorized(format!(
-            "account {user} does not manage agent account {number}: start again from your agent product and pick one of yours"
+            "account {user} does not manage agent account {number}: decline this request, start again from your agent product and pick one of yours"
         )));
     }
     match runs {
         true => Ok(number),
         false => Err(invalid(format!(
-            "agent account {number}'s script does not call connect, so no product works as it: start again from your agent product under a new name"
+            "agent account {number}'s script does not call connect, so no product works as it: decline this request and start again from your agent product under a new name"
         ))),
     }
 }
