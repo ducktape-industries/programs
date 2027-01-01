@@ -5,12 +5,8 @@
 
 use std::collections::BTreeMap;
 
-const SHOWN: [(&str, &[&str]); 14] = [
+const SHOWN: [(&str, &[&str]); 12] = [
     ("app/approvals-view", &["Approve"]),
-    (
-        "app/chat-view",
-        &["Anyone", "Create channel", "Who may post"],
-    ),
     ("app/conversations-view", &["Open thread"]),
     (
         "app/crosspond-view",
@@ -66,17 +62,10 @@ const SHOWN: [(&str, &[&str]); 14] = [
     ),
     ("app/network-view", &["Members", "Updates from"]),
     ("app/node-view", &["Nodes", "Your computers"]),
-    ("app/pages-view", &["New page"]),
     ("app/release-view", &["Automatic", "Follow"]),
     (
         "app/sidebar-view",
-        &[
-            "Copy link",
-            "Desk",
-            "Direct Messages",
-            "New folder",
-            "Resources",
-        ],
+        &["Desk", "Direct Messages", "New folder", "Resources"],
     ),
     ("app/software-view", &["Choose where it runs", "Software"]),
     ("sdk/vote-view", &["Open Approvals"]),

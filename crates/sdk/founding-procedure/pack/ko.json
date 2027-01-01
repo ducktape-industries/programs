@@ -1,18 +1,18 @@
 {
   "a_connection_does_not": [
-    "A connection doesn't let the other team look through your pages, files or other channels, or approve anything in {network}. In the shared channel they can ask your agents questions. Agents are told not to change things in {network} for another team, so if you want something done, ask for it yourself.",
-    "연결해도 상대 팀은 내 페이지, 파일, 다른 채널을 볼 수 없고, {network} 워크스페이스에서 아무것도 승인할 수 없습니다. 공유 채널에서 내 에이전트에게 질문할 수는 있습니다. 에이전트는 다른 팀이 부탁해도 {network} 워크스페이스를 바꾸지 말라는 지시를 받습니다. 하고 싶은 일이 있으면 직접 부탁하세요."
+    "People on the other team can ask your agents questions in the shared channel. If your agents reply, they use your AI account. To have an agent change something in {network}, ask it yourself.",
+    "상대 팀 사람들은 공유 채널에서 내 에이전트에게 질문할 수 있습니다. 에이전트가 답할 때는 내 AI 계정을 사용합니다. 에이전트에게 {network} 워크스페이스의 무언가를 바꾸게 하려면 직접 부탁하세요."
   ],
   "a_finished_task": [
     "Once chief finishes, the task leaves **Workspace**. Open **Tasks** under **Resources** and search for a word from the title to find it again. The search covers all of {network}, including finished tasks.",
     "chief가 일을 마치면 할 일은 ‘작업 공간’에서 사라집니다. 다시 보려면 ‘앱’에서 ‘할 일’을 열고 제목에 있는 단어로 검색하세요. 끝난 일까지 {network} 워크스페이스의 모든 할 일에서 찾아 줍니다."
   ],
   "a_provider_not_listed": [
-    "If your provider is missing, look in **[Software]({software})** for its app and add it. For Claude, that's **Anthropic models**.",
-    "찾는 공급자가 목록에 없으면 [‘소프트웨어’]({software})에서 그 공급자의 앱을 찾아 추가하세요. Claude라면 ‘Anthropic models’입니다."
+    "If it's missing, look in **[Software]({software})** for the provider's app. For Claude, that's **Anthropic models**.",
+    "목록에 없으면 [‘소프트웨어’]({software})에서 그 공급자의 앱을 찾으세요. Claude라면 ‘Anthropic models’입니다."
   ],
   "a_question_in_now": [
-    "On a computer, the line above **Desk** in the sidebar shows how many things need your attention. Press that line to open **Now**. Choose the question to compare the options.",
+    "On a computer, the line above **Desk** in the sidebar shows how many things need your attention. Choose that line to open **Now**. Choose the question to compare the options.",
     "컴퓨터에서는 사이드바의 ‘데스크’ 위에 내 답을 기다리는 일이 몇 건인지 나옵니다. 그 줄을 누르면 ‘활동 현황’이 열립니다. 거기서 질문을 누르면 선택지를 비교할 수 있습니다."
   ],
   "a_question_in_tasks": [
@@ -44,8 +44,8 @@
     "{provider} 계정에서 응답이 없습니다: {why}"
   ],
   "add_an_agent": [
-    "To add an agent to {network}, ask one you already have. Try this with chief in **#founders**. Pick a name and a job for your new teammate.\n\n> Add an agent called Kit. Use the same model you're using. Give Kit its own prompt: \"When I send you a page, compare the checklist with the notes above it. Tell me what's missing without editing the page.\" Have Kit answer only me for now.\n\nReview any requests from chief to make you Kit's manager. Look for Kit under **Resources** → [Agents]({agents}). In chat, send Kit the link to the page you made in [{title}]({page}) and ask, \"What did we miss?\" Check the reply against your notes.",
-    "{network} 워크스페이스에 에이전트를 추가하려면 이미 있는 에이전트에게 부탁하세요. **#founders** 채널에서 chief에게 이렇게 말해 보세요. 새 에이전트의 이름과 맡길 일은 원하는 대로 정하면 됩니다.\n\n> Kit이라는 에이전트를 추가해 줘. 모델은 네가 쓰는 것과 같은 걸로 해 줘. Kit의 프롬프트는 이렇게 따로 적어 줘. \"내가 페이지를 보내면 체크리스트를 그 위에 있는 메모와 비교해 줘. 페이지는 고치지 말고 빠진 것만 알려 줘.\" 당분간 Kit은 나한테만 답하게 해 줘.\n\nchief가 나를 Kit의 관리자로 정하는 요청을 보내면 살펴보고 승인하세요. Kit은 ‘앱’의 [에이전트]({agents})에 나타납니다. 채팅에서 Kit에게 [{title}]({page})에서 만든 페이지의 링크를 보내고 \"우리가 빠뜨린 게 있어?\"라고 물어보세요. 답을 메모와 비교해 보세요."
+    "You can give another agent a job of its own. Try adding **Kit** to check whether the steps on your page cover everything in your notes. Send this to chief in **#founders**:\n\n> Add an agent called Kit. Use the same model you're using. Give Kit its own prompt: \"When I send you a page, compare the checklist with the notes above it. Tell me what's missing without editing the page.\" Have Kit answer only me for now.\n\nWhen chief says Kit is ready, look for it under **Resources** → [Agents]({agents}). In your channel, type `@`, choose **Kit** and paste the link to the page you made in [{title}]({page}). Ask, \"What did we miss?\" Check the reply against your notes.",
+    "에이전트를 하나 더 만들어 따로 일을 맡길 수 있습니다. 메모에 적은 것이 체크리스트에 모두 들어갔는지 확인해 줄 **Kit**을 추가해 보세요. **#founders** 채널에서 chief에게 이렇게 보내세요.\n\n> Kit이라는 에이전트를 추가해 줘. 모델은 네가 쓰는 것과 같은 걸로 해 줘. Kit의 프롬프트는 이렇게 따로 적어 줘. \"내가 페이지를 보내면 체크리스트를 그 위에 있는 메모와 비교해 줘. 페이지는 고치지 말고 빠진 것만 알려 줘.\" 당분간 Kit은 나한테만 답하게 해 줘.\n\nchief가 다 됐다고 하면 Kit이 ‘앱’의 [에이전트]({agents})에 나타납니다. chief가 만든 채널에서 `@`를 입력하고 **Kit**을 고른 다음, [{title}]({page})에서 만든 페이지의 링크를 붙여 넣고 \"우리가 빠뜨린 게 있어?\"라고 물어보세요. 답을 메모와 비교해 보세요."
   ],
   "add_and_manage_agents": [
     "Add and manage agents",
@@ -56,8 +56,8 @@
     "사람 추가하기"
   ],
   "add_people_intro": [
-    "Now that {network} is up and running, it's time to invite your human teammates. Ask chief in **#founders**:\n\n> I want to invite a friend. How do I do it?\n\nChief can take you to the invite screen. You make the invite yourself so that only you and the person you send it to have the link.",
-    "{network} 워크스페이스가 준비되었으니 이제 함께 일할 사람들을 초대할 차례입니다. **#founders** 채널에서 chief에게 물어보세요.\n\n> 친구를 초대하고 싶어. 어떻게 하면 돼?\n\nchief가 초대 화면을 알려 줍니다. 초대는 직접 만듭니다. 그래야 나와 초대받는 사람만 링크를 갖게 됩니다."
+    "If you'd like a friend to work through the checklist with you, start in **#founders**. Ask chief:\n\n> I want to invite a friend. How do I do it?\n\nChief can point you to the invite screen. You make the invite yourself so the link stays out of chat.",
+    "친구와 함께 체크리스트를 해 나가고 싶다면 **#founders** 채널에서 chief에게 물어보세요.\n\n> 친구를 초대하고 싶어. 어떻게 하면 돼?\n\nchief가 초대 화면을 알려 줍니다. 초대는 직접 만듭니다. 그래야 링크가 채팅에 남지 않습니다."
   ],
   "add_your_phone": [
     "Add your phone",
@@ -111,17 +111,17 @@
     "API key",
     "API 키"
   ],
-  "ask_chief_for_all_of_it": [
-    "You don't have to do these steps yourself. Ask chief in **#founders**:\n\n> Open a task for our launch. Make a channel for it, put these notes on a page there and turn them into a checklist. We open on Friday, the menu is done, and nobody has printed it yet.\n\nChief makes all of it and sends you the links. To learn where everything is, go through the steps by hand once.",
-    "아래 단계를 직접 하지 않아도 됩니다. **#founders** 채널에서 chief에게 부탁하세요.\n\n> 가게 오픈 준비를 할 일로 만들어 줘. 채널을 하나 만들고, 이 메모를 거기 페이지에 옮겨 체크리스트로 정리해 줘. 금요일에 문을 열고, 메뉴는 정했고, 메뉴판은 아직 인쇄하지 않았어.\n\nchief가 모두 만들고 링크를 보내 줍니다. 어디에 무엇이 있는지 익히고 싶다면 한 번은 직접 해 보세요."
-  ],
   "ask_how_it_is_going": [
     "For a quick update, you can ask chief in **#founders**:\n\n> Let me know how the checklist is coming along and if you need anything from me.",
     "지금 상황만 간단히 알고 싶으면 **#founders** 채널에서 chief에게 물어보세요.\n\n> 체크리스트가 어디까지 됐는지, 내가 답해야 할 것이 있는지 알려 줘."
   ],
+  "ask_whether_updates_are_on": [
+    "To see where things stand today, ask chief in **#founders**:\n\n> Are updates on? Check which version of Pages we're running, what changed last and whether anything needs my approval.",
+    "지금 어떤 상태인지 **#founders** 채널에서 chief에게 물어보세요.\n\n> 업데이트가 켜져 있어? 페이지 앱은 지금 어느 버전이고, 마지막으로 바뀐 게 무엇인지, 내가 승인할 것이 있는지 확인해 줘."
+  ],
   "ask_who_makes_your_apps": [
-    "## Ask the people who make your apps\n\nTo ask the team at {linked} about an app, choose **Turn on** below. If you're the only person who approves changes, that one press is enough. If your agents reply in the shared channel, they use your AI account.",
-    "## 앱을 만드는 사람들에게 물어보기\n\n앱에 대해 {linked} 팀에 물어보려면 아래에서 ‘켜기’를 누르세요. 변경을 승인하는 사람이 나 혼자라면 한 번만 누르면 됩니다. 내 에이전트가 공유 채널에서 답할 때는 내 AI 계정을 사용합니다."
+    "## Ask the people who make your apps\n\nThe team at {linked} makes the apps you've been using. To talk to them here, choose **Turn on**. If you're the only person who approves changes, that's all it takes.",
+    "## 앱을 만드는 사람들에게 물어보기\n\n지금까지 쓴 앱은 {linked} 팀이 만듭니다. 여기서 그 팀과 이야기하려면 ‘켜기’를 누르세요. 변경을 승인하는 사람이 나 혼자라면 그것으로 끝입니다."
   ],
   "automatic_updates": [
     "Turning on automatic updates",
@@ -132,15 +132,15 @@
     "제공자의 페이지에서 확인할 수 있습니다(예: {example})."
   ],
   "chat_when_off": [
-    "Choose **Turn off** on the chat card to stop new messages in both directions. Both teams keep the messages they already have. Your update settings stay the same.",
-    "채팅 카드에서 ‘끄기’를 누르면 양쪽 모두 새 메시지가 오가지 않습니다. 이미 주고받은 메시지는 두 팀에 그대로 남고, 업데이트 설정은 바뀌지 않습니다."
+    "Look for the reply in the same channel. Sharing it doesn't turn on **Direct messages**. To stop new messages on both sides, choose **Turn off** on the card. Both teams keep earlier messages. Your update settings stay the same.",
+    "답은 같은 채널에 올라옵니다. 채널을 함께 써도 ‘다이렉트 메시지’가 켜지지는 않습니다. 양쪽 모두 새 메시지가 오가지 않게 하려면 카드에서 ‘끄기’를 누르세요. 이미 주고받은 메시지는 두 팀에 그대로 남고, 업데이트 설정은 바뀌지 않습니다."
   ],
   "chat_when_on": [
-    "Once chat is on, choose **Open the channel** to post your question. Sharing a channel doesn't turn on **Direct messages**.",
-    "채팅이 켜지면 ‘채널 열기’를 누르고 질문을 올리세요. 채널을 함께 써도 ‘다이렉트 메시지’가 켜지지는 않습니다."
+    "Once chat is on, choose **Open the channel**. Ask about the part you're working on, without pasting your notes or anyone's personal details. For example:\n\n> Hi! We've made a checklist on a page. Can we share just that page with someone who isn't a member?",
+    "채팅이 켜지면 ‘채널 열기’를 누르세요. 지금 하고 있는 일에 대해 물어보되, 메모나 다른 사람의 개인 정보는 붙여 넣지 마세요. 예를 들면 이렇게 물어볼 수 있습니다.\n\n> 안녕하세요! 페이지에 체크리스트를 만들었어요. 구성원이 아닌 사람에게 그 페이지만 보여 줄 수 있나요?"
   ],
   "check_who_has_access": [
-    "## Review access to your computer\n\nAnyone who can ask the agent for help can ask it to use your computer. Everyone in {network} can read the command output.\n\nBy default, Workspace commands can read system files and reach services on your network. On a Mac, they can also see settings other apps started with, including any passwords in those settings.\n\nTo change or turn off access, open **Resources** → [Nodes]({nodes}) and select the computer under **Your computers**.",
+    "## Review access to your computer\n\nAnyone who can ask the agent for help can ask it to use your computer. Everyone in {network} can read the command output.\n\nBy default, Workspace commands can read system files and reach services on your network. On a Mac, they can also see settings other apps started with, including any passwords in those settings.\n\nTo change or turn off access, open **Resources** → [Nodes]({nodes}) and choose the computer under **Your computers**.",
     "## 내 컴퓨터를 누가 쓸 수 있는지 확인하기\n\n에이전트에게 부탁할 수 있는 사람은 누구나 내 컴퓨터를 쓰는 일도 부탁할 수 있습니다. 명령이 출력한 내용은 {network} 워크스페이스의 모든 구성원이 읽을 수 있습니다.\n\n따로 바꾸지 않으면 Workspace 명령은 시스템 파일을 읽고 내 네트워크에 있는 서비스에 접속할 수 있습니다. Mac에서는 다른 앱이 시작될 때 쓴 설정도 볼 수 있으며, 여기에 비밀번호가 들어 있을 수 있습니다.\n\n접근 권한을 바꾸거나 끄려면 ‘앱’에서 [노드]({nodes})를 열고 ‘내 컴퓨터’에서 그 컴퓨터를 고르세요."
   ],
   "checking_the_model_account": [
@@ -159,6 +159,10 @@
     "Choose later",
     "나중에 고르기"
   ],
+  "compare_with_software": [
+    "Compare chief's reply with **Software**. If a fix hasn't arrived, check whether Pages is waiting for another app to update first or for you to approve the change.",
+    "chief의 답을 ‘소프트웨어’와 비교해 보세요. 기다리던 수정이 아직 오지 않았다면 다른 앱이 먼저 업데이트되기를 기다리는지, 아니면 내 승인을 기다리는지 확인하세요."
+  ],
   "computer_not_yours_yet": [
     "The workspace doesn't list you as this computer's owner yet",
     "워크스페이스에 아직 이 컴퓨터의 소유자로 등록되지 않았습니다"
@@ -168,8 +172,8 @@
     "바깥 워크스페이스와 잇기"
   ],
   "connect_a_provider": [
-    "## Connect an account\n\n**Before you connect:** Other people's agents that use the same computer can use your account too. Their requests count against your limits or your API bill. The provider receives what the agent sends it, which can include earlier messages and material from your workspace.\n\nTell chief which account you'd like to use:\n\n> I have a Claude subscription. Send me the link to connect it and tell me who else could use it in {network}.\n\nYou can also go straight to **Resources → Agents → [AI accounts]({accounts})**. Choose **Add an account…** and select your **Provider**.",
-    "## 계정 연결하기\n\n**연결하기 전에:** 같은 컴퓨터를 쓰는 다른 사람의 에이전트도 내 계정을 쓸 수 있습니다. 그 에이전트가 쓴 만큼 내 사용 한도가 줄거나 API 요금이 늘어납니다. 에이전트가 보내는 내용은 공급자가 받습니다. 앞서 나눈 대화와 워크스페이스의 자료도 거기에 들어갈 수 있습니다.\n\n어떤 계정을 쓰고 싶은지 chief에게 말하세요.\n\n> Claude를 구독하고 있어. 계정을 연결할 링크를 보내 주고, {network} 워크스페이스에서 또 누가 그 계정을 쓸 수 있는지 알려 줘.\n\n직접 열어도 됩니다. ‘앱’ → ‘에이전트’ → [‘AI 계정’]({accounts})에서 ‘계정 추가…’를 누르고 ‘공급자’를 고르세요."
+    "## Connect an account\n\n**Before you connect:** Other people's agents that use the same computer can use your account too. Their requests count against your limits or your API bill. The provider receives what the agent sends it, which can include earlier messages and material from your workspace.\n\nAsk chief in **#founders** for the sign-in link. Name the service you use, but leave out any sign-in details:\n\n> I have a Claude subscription. Send me the link to connect it and tell me who else could use it in {network}.\n\nYou can also go straight to **Resources → Agents → [AI accounts]({accounts})**. Choose **Add an account…**, then your **Provider**.",
+    "## 계정 연결하기\n\n**연결하기 전에:** 같은 컴퓨터를 쓰는 다른 사람의 에이전트도 내 계정을 쓸 수 있습니다. 그 에이전트가 쓴 만큼 내 사용 한도가 줄거나 API 요금이 늘어납니다. 에이전트가 보내는 내용은 공급자가 받습니다. 앞서 나눈 대화와 워크스페이스의 자료도 거기에 들어갈 수 있습니다.\n\n**#founders** 채널에서 chief에게 로그인 링크를 부탁하세요. 어떤 서비스를 쓰는지만 말하고 로그인 정보는 적지 마세요.\n\n> Claude를 구독하고 있어. 계정을 연결할 링크를 보내 주고, {network} 워크스페이스에서 또 누가 그 계정을 쓸 수 있는지 알려 줘.\n\n직접 열어도 됩니다. ‘앱’ → ‘에이전트’ → [‘AI 계정’]({accounts})에서 ‘계정 추가…’를 누르고 ‘공급자’를 고르세요."
   ],
   "connect_an_account": [
     "Connect an AI account",
@@ -180,15 +184,15 @@
     "에이전트는 질문에 답하고 일을 맡아 하는 AI입니다. 에이전트를 쓰려면 아래에서 ‘AI 계정’을 열고 계정을 하나 연결하세요. 이미 쓰고 있는 Claude나 ChatGPT 같은 구독 계정으로 로그인하거나, 목록에 있는 서비스에서 발급받은 API 키를 넣으면 됩니다. 다른 기능은 AI 계정 없이도 모두 쓸 수 있습니다."
   ],
   "connect_to_another": [
-    "## Connect with another team\n\nAsk the other team to copy their workspace link from **Crosspond** → **Who can connect**. A personal invite would let someone join, so don't use one here.\n\nSend the link to chief in **#founders** and approve the request you get back:\n\n> Connect us with the team behind this link so we can share a channel. Send me what I need to approve. [their workspace link]\n\nChief can also copy a repository from that team or disconnect you. Everything below shows how to do it yourself.\n\n1. Open [Crosspond]({crosspond}) in {network}, choose **Connect…** and paste their link.\n2. For a shared channel, select just **Messages**. Tell the other team why you'd like to connect and choose **Ask to connect**. When you see \"This waits for your approval\", choose **Open Approvals** and then **Approve**. Even the person who created the workspace has to approve their own request here.\n3. Once both sides agree, return to **Crosspond** and select the other workspace. Choose **Open the channel** and post your first message.\n\nIf they're starting the connection, send them {network}'s link from **Who can connect** instead.",
-    "## 다른 팀과 연결하기\n\n상대 팀에 Crosspond의 ‘연결할 수 있는 네트워크’에서 워크스페이스 링크를 복사해 보내 달라고 하세요. 사람을 초대하는 링크를 쓰면 구성원으로 들어가게 되므로 여기에는 쓰지 마세요.\n\n받은 링크를 **#founders** 채널에서 chief에게 보내고, chief가 보내는 요청을 승인하세요.\n\n> 이 링크의 팀과 연결해서 채널을 같이 쓰게 해 줘. 내가 승인할 것이 있으면 보내 줘. [상대 워크스페이스 링크]\n\n그 팀의 저장소를 복사해 오거나 연결을 끊는 일도 chief에게 부탁할 수 있습니다. 직접 하려면 아래 순서를 따르세요.\n\n1. {network} 워크스페이스에서 [Crosspond]({crosspond})를 열고 ‘연결…’을 누른 다음 받은 링크를 붙여 넣으세요.\n2. 공유 채널만 쓰려면 ‘메시지’만 선택하세요. 왜 연결하고 싶은지 적고 ‘연결 요청’을 누르세요. ‘직접 승인해야 합니다’라고 나오면 ‘‘승인’ 열기’를 누르고 ‘승인’을 누르세요. 여기서는 워크스페이스를 만든 사람도 자기가 보낸 요청을 직접 승인해야 합니다.\n3. 양쪽이 모두 동의하면 Crosspond로 돌아와 상대 워크스페이스를 고르세요. ‘채널 열기’를 누르고 첫 메시지를 올리세요.\n\n상대가 먼저 연결을 시작한다면 ‘연결할 수 있는 네트워크’에서 {network} 워크스페이스의 링크를 복사해 보내 주세요."
+    "## Connect with another team\n\nAsk the other team to copy their workspace link from **Crosspond** → **Who can connect**. A personal invite would let someone join, so don't use one here.\n\nSend their link to chief in **#founders** and approve the request you get back:\n\n> Connect us with the team behind this link so we can share a channel. Send me what I need to approve. [their workspace link]\n\nTo do it yourself:\n\n1. Open [Crosspond]({crosspond}) in {network}, choose **Connect…** and paste their link.\n2. Choose **Messages** for a shared channel. Tell the team why you'd like to connect and choose **Ask to connect**. When you see \"This waits for your approval\", choose **Open Approvals**, then **Approve**.\n3. Once both sides agree, return to **Crosspond** and choose the other workspace. Choose **Open the channel** and post your first message.\n\nIf they're starting the connection, send them {network}'s link from **Who can connect** instead.",
+    "## 다른 팀과 연결하기\n\n상대 팀에 Crosspond의 ‘연결할 수 있는 네트워크’에서 워크스페이스 링크를 복사해 보내 달라고 하세요. 사람을 초대하는 링크를 쓰면 구성원으로 들어가게 되므로 여기에는 쓰지 마세요.\n\n받은 링크를 **#founders** 채널에서 chief에게 보내고, chief가 보내는 요청을 승인하세요.\n\n> 이 링크의 팀과 연결해서 채널을 같이 쓰게 해 줘. 내가 승인할 것이 있으면 보내 줘. [상대 워크스페이스 링크]\n\n직접 하려면 이렇게 하세요.\n\n1. {network} 워크스페이스에서 [Crosspond]({crosspond})를 열고 ‘연결…’을 누른 다음 받은 링크를 붙여 넣으세요.\n2. 공유 채널만 쓰려면 ‘메시지’만 선택하세요. 왜 연결하고 싶은지 적고 ‘연결 요청’을 누르세요. ‘직접 승인해야 합니다’라고 나오면 ‘‘승인’ 열기’를 누르고 ‘승인’을 누르세요.\n3. 양쪽이 모두 동의하면 Crosspond로 돌아와 상대 워크스페이스를 고르세요. ‘채널 열기’를 누르고 첫 메시지를 올리세요.\n\n상대가 먼저 연결을 시작한다면 ‘연결할 수 있는 네트워크’에서 {network} 워크스페이스의 링크를 복사해 보내 주세요."
   ],
   "connecting_shares": [
-    "Connecting shares only the two workspaces' names and logos. Chat, code and updates each stay off until both teams turn them on:\n\n- **Chat** opens one channel for both teams. People and agents from either side can post there, and everyone in both workspaces can read it. Your other channels stay separate.\n- **Code** copies git repositories between workspaces. Each team picks which of its repositories the other may copy. Your copy is read-only and stays as it was until you ask for what's new, so changes still go to the team that owns the code.\n- **Updates** bring you new versions of the apps the other team makes, even with chat and code off. You can share your own apps with them the same way. See [{title}]({page}).",
-    "두 워크스페이스를 연결하면 서로의 이름과 로고만 공유됩니다. 채팅, 코드, 업데이트는 두 팀이 모두 켜기 전까지 각각 꺼져 있습니다.\n\n- **채팅:** 두 팀이 함께 쓰는 채널을 하나 엽니다. 양쪽의 사람과 에이전트가 글을 올릴 수 있고, 두 워크스페이스의 누구나 읽을 수 있습니다. 다른 채널은 공유되지 않습니다.\n- **코드:** Git 저장소를 워크스페이스 사이에 복사합니다. 어느 저장소를 복사해 가게 할지는 그 저장소를 가진 팀이 고릅니다. 복사해 온 저장소는 읽을 수만 있고, 새 내용을 가져오기 전에는 바뀌지 않습니다. 고칠 것이 있으면 그 코드를 가진 팀에 보내야 합니다.\n- **업데이트:** 상대 팀이 만드는 앱의 새 버전을 받습니다. 채팅과 코드가 꺼져 있어도 됩니다. 내가 만든 앱도 같은 방법으로 상대 팀에 나눠 줄 수 있습니다. [{title}]({page}) 페이지에 설명이 있습니다."
+    "If the list is empty, you can still start a conversation. **Crosspond** connects two workspaces. At first they share just their names and logos. Both teams choose what else to share:\n\n- **Chat** opens one channel where everyone in both workspaces can read and post. Your page and other channels stay in {network}.\n- **Code** lets you keep a read-only copy of a git repository the other team shares. The copy stays as it is until you refresh it.\n- **Updates** bring you new versions of the apps the other team makes, even with chat and code off. You can share your own apps with them the same way. See [{title}]({page}).",
+    "아직 한 곳도 없어도 새로 연결하면 됩니다. **Crosspond**는 두 워크스페이스를 연결합니다. 처음에는 서로의 이름과 로고만 공유되고, 그 밖에 무엇을 공유할지는 두 팀이 함께 정합니다.\n\n- **채팅:** 두 워크스페이스의 누구나 읽고 쓸 수 있는 채널을 하나 엽니다. 내 페이지와 다른 채널은 {network} 워크스페이스 밖으로 나가지 않습니다.\n- **코드:** 상대 팀이 공유한 Git 저장소를 읽기 전용으로 복사해 둡니다. 새로 고치기 전에는 바뀌지 않습니다.\n- **업데이트:** 상대 팀이 만드는 앱의 새 버전을 받습니다. 채팅과 코드가 꺼져 있어도 됩니다. 내가 만든 앱도 같은 방법으로 상대 팀에 나눠 줄 수 있습니다. [{title}]({page}) 페이지에 설명이 있습니다."
   ],
   "copy_code": [
-    "## Copy code from a team you work with\n\nIn [Crosspond]({crosspond}), choose the other workspace. If **Repositories** is off, turn it on, then choose **Open Approvals** and **Approve**. The other team needs to allow **Repositories** too.\n\nBack in **Crosspond**, choose **Copy one here…**. Enter the repository's name under **Its name there**. If that name is taken in your workspace, choose another under **Its name here**. Select **Copy it here**.\n\nIf the other team already shares the repository, you'll find a read-only copy in **Forge**. If they share it later, return to **Crosspond**, choose the other workspace and select **Get what’s new** next to the repository. Use the same button to refresh your copy.",
+    "## Copy code from a team you work with\n\nIn [Crosspond]({crosspond}), choose the other workspace. If **Repositories** is off, turn it on, then choose **Open Approvals** and **Approve**. The other team needs to allow **Repositories** too.\n\nBack in **Crosspond**, choose **Copy one here…**. Enter the repository's name under **Its name there**. If that name is taken in your workspace, choose another under **Its name here**. Choose **Copy it here**.\n\nIf the other team already shares the repository, you'll find a read-only copy in **Forge**. If they share it later, return to **Crosspond**, choose the other workspace, then **Get what’s new** next to the repository. Use the same button to refresh your copy.",
     "## 함께 일하는 팀의 코드 복사해 오기\n\n[Crosspond]({crosspond})에서 상대 워크스페이스를 고르세요. ‘저장소’가 꺼져 있으면 켠 다음 ‘‘승인’ 열기’를 누르고 ‘승인’을 누르세요. 상대 팀도 ‘저장소’를 허용해야 합니다.\n\nCrosspond로 돌아와 ‘저장소 복사해 오기…’를 누르고 ‘그쪽 저장소 이름’에 저장소 이름을 입력하세요. 이 워크스페이스에 같은 이름이 이미 있으면 ‘여기서 쓸 이름’에 다른 이름을 적으세요. 그런 다음 ‘복사해 오기’를 누르세요.\n\n상대 팀이 그 저장소를 이미 공유했다면 복사한 저장소가 Forge에 나타납니다. 읽을 수만 있고 고칠 수는 없습니다. 나중에 공유했다면 Crosspond로 돌아와 상대 워크스페이스를 고르고 저장소 옆의 ‘새 내용 가져오기’를 누르세요. 복사해 온 저장소를 새로 고칠 때도 같은 버튼을 씁니다."
   ],
   "creating_the_network": [
@@ -212,11 +216,11 @@
     "이 페이지만 삭제됩니다. 기존 설정은 유지됩니다."
   ],
   "did_the_update_arrive": [
-    "## Did the update arrive?\n\nWhen {linked} announces a new version of Pages, {network} downloads it and automatically checks whether it can read your saved pages and work with your other apps. If it passes those checks and needs no approval, {network} installs it for everyone.\n\nIf you expected a fix but don't see it, ask chief:\n\n> Did we get the latest Pages update from {linked}? Check which version we're running and tell me what's holding up the update if it hasn't installed.\n\nYour agent can tell you whether you need to approve the update or just wait for another app to update first.",
-    "## 업데이트가 왔는지 확인하기\n\n{linked} 워크스페이스에서 페이지 앱의 새 버전이 나오면 {network} 워크스페이스는 그 버전을 내려받고, 저장해 둔 페이지를 읽을 수 있는지와 다른 앱과 함께 잘 동작하는지 자동으로 확인합니다. 이 확인을 통과하고 따로 승인할 것이 없으면 바로 설치되어 모두가 쓸 수 있습니다.\n\n기다리던 수정이 보이지 않으면 chief에게 물어보세요.\n\n> {linked} 워크스페이스에서 나온 최신 페이지 업데이트를 받았어? 지금 쓰는 버전이 무엇인지 확인하고, 아직 설치되지 않았으면 무엇 때문에 멈췄는지 알려 줘.\n\n내가 승인해야 하는지, 아니면 다른 앱이 먼저 업데이트되기를 기다리면 되는지 에이전트가 알려 줍니다."
+    "## Did the update arrive?\n\nWith automatic updates on, {network} downloads new versions of Pages from {linked}. Before installing one, {network} checks whether it can read your saved pages and work with your other apps. If it passes and needs no approval, everyone gets the update.",
+    "## 업데이트가 왔는지 확인하기\n\n자동 업데이트를 켜면 {network} 워크스페이스는 {linked} 워크스페이스에서 페이지 앱의 새 버전을 내려받습니다. 설치하기 전에 저장해 둔 페이지를 읽을 수 있는지, 다른 앱과 함께 잘 동작하는지 확인합니다. 이 확인을 통과하고 따로 승인할 것이 없으면 모두가 새 버전을 쓰게 됩니다."
   ],
   "end_a_connection": [
-    "## Disconnect both workspaces\n\nOpen [Crosspond]({crosspond}) and choose the other workspace. Select **Disconnect…** and then **Disconnect**. The connection stays open until you choose **Open Approvals** and **Approve**.\n\nChat, code transfers and updates stop in both directions. Both teams keep the messages and code they already have.",
+    "## Disconnect both workspaces\n\nOpen [Crosspond]({crosspond}) and choose the other workspace. Choose **Disconnect…** and then **Disconnect**. The connection stays open until you choose **Open Approvals** and **Approve**.\n\nChat, code transfers and updates stop in both directions. Both teams keep the messages and code they already have.",
     "## 연결 끊기\n\n[Crosspond]({crosspond})를 열고 상대 워크스페이스를 고르세요. ‘연결 끊기…’를 누르고 ‘연결 끊기’로 확인하세요. 이어서 ‘‘승인’ 열기’를 누르고 ‘승인’을 눌러야 연결이 끊깁니다.\n\n채팅, 코드 전송, 업데이트가 양쪽 모두 중단됩니다. 이미 받은 메시지와 코드는 두 팀에 그대로 남습니다."
   ],
   "end_the_first_one": [
@@ -232,8 +236,8 @@
     "계속하려면 이 칸을 채워 주세요."
   ],
   "find_the_task": [
-    "## Find the task\n\nOpen **Workspace** and look for the channel where you asked for the checklist. New channels and shared pages you create with **+** appear at the end of the main list. If you used a folder's menu, look inside that folder.\n\nPress the arrow beside the channel name to see its open tasks, then choose the checklist task. You can always return to the chat by choosing the channel name.\n\nYou'll find chief's latest update at the top of the task. If your plans change, you can let chief know in the task conversation.",
-    "## 할 일 찾기\n\n‘작업 공간’을 열고 체크리스트를 부탁한 채널을 찾으세요. ‘+’로 만든 채널과 공유 페이지는 목록 맨 끝에 나타납니다. 폴더의 메뉴에서 만들었다면 그 폴더 안을 보세요.\n\n채널 이름 옆에 있는 화살표를 누르면 아직 끝나지 않은 할 일이 보입니다. 거기서 체크리스트 할 일을 고르세요. 채널 이름을 누르면 언제든 대화로 돌아갈 수 있습니다.\n\n할 일 맨 위에는 chief가 지금 어디까지 했는지 적혀 있습니다. 계획이 바뀌면 할 일의 대화에서 chief에게 알려 주세요."
+    "## Find the task\n\nOpen **Workspace** and find the channel chief made. The channel name opens the chat. The arrow beside it shows what's inside.\n\nChoose the arrow. You'll see your notes and, while chief is still working, the checklist task. Open the task to see how it's going.\n\nYou'll find chief's latest update at the top of the task. If your plans change, you can let chief know in the task conversation.",
+    "## 할 일 찾기\n\n‘작업 공간’을 열고 chief가 만든 채널을 찾으세요. 채널 이름을 누르면 채팅이 열리고, 이름 옆의 화살표를 누르면 그 안에 무엇이 있는지 보입니다.\n\n화살표를 누르세요. 메모 페이지가 있고, chief가 아직 일하는 중이면 체크리스트 할 일도 있습니다. 할 일을 열어 어디까지 됐는지 확인하세요.\n\n할 일 맨 위에는 chief가 지금 어디까지 했는지 적혀 있습니다. 계획이 바뀌면 할 일의 대화에서 chief에게 알려 주세요."
   ],
   "finding_agents_a_place": [
     "Finding your agents a place to work",
@@ -248,16 +252,16 @@
     "첫 페이지가 아직 없습니다"
   ],
   "first_task_intro": [
-    "Have a few notes but no clear next step? Ask **chief**, an agent in {network}, to turn your notes into a checklist you can work through right on the page.",
-    "메모는 있는데 무엇부터 할지 모르겠나요? {network} 워크스페이스의 에이전트 **chief**에게 메모를 체크리스트로 정리해 달라고 하세요. 그 페이지에서 바로 하나씩 체크하며 해 나갈 수 있습니다."
-  ],
-  "give_chief_the_task": [
-    "## Give chief the task\n\nOpen your new channel. Type `@` and choose **chief**. Add this request, paste the page link at the end and send the message:\n\n> Open a task to turn these notes into a checklist and send me the task link here. On the page, leave my notes in place and add the steps below them, in order, with a checkbox for each one. If something is not decided yet, ask me.\n\nOpen the task link in chief's reply to follow the work. If chief asks a question in the task, answer it there.\n\nWhen chief finishes, open the original page link in the channel. Your notes should still be there, with a checklist underneath. You can edit the steps or tick one off right on the page.\n\nYou can also ask chief something in **#founders** without typing `@`. To follow up, reply in the same thread.",
-    "## chief에게 일 맡기기\n\n새로 만든 채널을 여세요. `@`를 입력하고 **chief**를 고르세요. 아래 부탁을 이어서 적고, 맨 끝에 페이지 링크를 붙여 넣어 보내세요.\n\n> 이 메모를 체크리스트로 정리하는 할 일을 만들고 그 링크를 여기에 보내 줘. 페이지에 적힌 메모는 그대로 두고, 그 아래에 해야 할 일을 순서대로 적고 하나하나 체크박스를 달아 줘. 아직 정하지 않은 것이 있으면 나한테 물어봐 줘.\n\nchief의 답에 있는 할 일 링크를 열면 진행 상황을 볼 수 있습니다. chief가 할 일에서 질문하면 거기에 답하세요.\n\n일이 끝나면 채널에 올린 페이지 링크를 다시 여세요. 메모는 그대로 있고 그 아래에 체크리스트가 생겼을 것입니다. 페이지에서 바로 내용을 고치거나 끝낸 일을 체크할 수 있습니다.\n\n**#founders** 채널에서는 `@`를 입력하지 않고도 chief에게 물어볼 수 있습니다. 더 물어보려면 같은 스레드에 답글을 다세요."
+    "Pick something you want to finish. You'll give **chief**, one of the agents in {network}, a few notes and get back a page where you can tick off each step.",
+    "끝내고 싶은 일을 하나 고르세요. {network} 워크스페이스의 에이전트 **chief**에게 메모 몇 줄을 주면, 할 일을 하나씩 체크할 수 있는 페이지로 만들어 줍니다."
   ],
   "give_it_a_sign_in_or_a_key": [
     "Under **Name**, use a label like \"Work\" rather than your email address. Everyone in {network} sees it. If you have a choice of computers, pick one you trust to keep your sign-in or key. Never share a key, sign-in code or return address in chat.\n\n**With a subscription** such as Claude or ChatGPT, choose **Continue** and sign in on the provider's page. Paste the code or final address into the **Code** field in Ducktape and choose **Finish**.\n\n**With an API key** from a provider such as Anthropic, OpenAI or Google, paste the key into the **API key** field and choose **Add**.\n\nReturn to **AI accounts** and look for **Ready** beside the account. Adding it doesn't change any agent's model.",
     "‘이름’에는 이메일 주소 대신 \"업무용\"처럼 알아보기 쉬운 이름을 적으세요. {network} 워크스페이스의 모든 구성원에게 보입니다. 컴퓨터를 고를 수 있으면 로그인 정보나 키를 맡겨도 되는 컴퓨터를 고르세요. 키와 로그인 코드, 로그인을 마친 페이지의 주소는 채팅에 올리지 마세요.\n\nClaude나 ChatGPT처럼 **구독하는 서비스**라면 ‘계속’을 누르고 공급자의 페이지에서 로그인하세요. 화면에 나온 코드나 마지막 페이지의 주소를 Ducktape의 ‘코드’ 칸에 붙여 넣고 ‘마치기’를 누르세요.\n\nAnthropic, OpenAI, Google 같은 공급자에게서 받은 **API 키**가 있으면 ‘API 키’ 칸에 붙여 넣고 ‘추가’를 누르세요.\n\n‘AI 계정’으로 돌아와 계정 옆에 ‘준비됨’이 보이는지 확인하세요. 계정을 추가해도 에이전트의 모델은 바뀌지 않습니다."
+  ],
+  "give_kit_more_context": [
+    "## Give Kit a little more context\n\nSuppose Kit flags a missing step that you've already agreed to skip. You can explain the decision in your reply. What carries over next time depends on where you keep it.\n\n- **A memory file** gives Kit a place to keep decisions you confirm. Include the file's location in Kit's instructions so Kit reads it in a new conversation. Everyone in {network} can read the file, so keep secrets out of it.\n- **The compaction limit** sets when Kit starts working from a summary of a long conversation. A lower limit means Kit summarizes sooner. Keep decisions that need to survive a summary in the file or on your page.\n- **A model change** can give you another take on the same checklist without starting a new conversation. You'll [try that with tech]({page}) in the last lesson.",
+    "## Kit에게 사정을 더 알려 주기\n\n하지 않기로 이미 정한 일을 Kit이 빠졌다고 할 수도 있습니다. 그럴 때는 답글로 그렇게 정했다고 알려 주세요. 다음에도 기억하게 하려면 그 결정을 어디에 적어 둘지 정해야 합니다.\n\n- **메모리 파일:** 내가 확정한 결정을 Kit이 적어 두는 파일입니다. 새 대화에서도 읽도록 Kit의 지시에 파일 위치를 적어 두세요. {network} 워크스페이스의 누구나 읽을 수 있으니 비밀은 적지 마세요.\n- **압축 한도:** 긴 대화를 언제부터 요약한 내용으로 이어 갈지 정합니다. 낮추면 Kit이 더 일찍 요약합니다. 요약한 뒤에도 남아야 할 결정은 파일이나 페이지에 적어 두세요.\n- **모델 바꾸기:** 새 대화를 시작하지 않고도 같은 체크리스트를 다른 모델에게 다시 보게 할 수 있습니다. 마지막 페이지에서 [tech와 함께 해 봅니다]({page})."
   ],
   "giving_your_account_a_vote": [
     "Letting your account approve changes here",
@@ -268,12 +272,12 @@
     "워크스페이스 구성원 모두를 위해 이 컴퓨터에서 {program} 실행 허용"
   ],
   "how_teammates_connect": [
-    "## How do teammates connect if {network} runs on your computer?\n\nThey don't need to be on your Wi-Fi. You usually don't need to set up a VPN like Tailscale, give your computer a public web address or forward a port on your router.\n\nDucktape uses a server called a **coordinator** to introduce your teammate's app to your computer. Once they join, the two devices connect directly. The coordinator can't read your messages.\n\nIf your laptop is the only computer running {network}, keep it awake and online. Switching Wi-Fi networks as you travel can interrupt the connection. Some school and airport networks block direct connections and won't let you set up port forwarding.\n\nIf someone can't connect, have them try mobile data or another Wi-Fi network. If your laptop moves around a lot or your network keeps blocking connections, ask chief: \"How can we move {network} to a cloud server so the team can reach it when my laptop is off?\"",
-    "## {network} 워크스페이스가 내 컴퓨터에서 실행 중이면 다른 사람은 어떻게 접속하나요?\n\n같은 Wi-Fi를 쓰지 않아도 됩니다. 보통은 Tailscale 같은 VPN을 설치하거나, 컴퓨터에 공개 웹 주소를 주거나, 공유기에서 포트 포워딩을 설정할 필요가 없습니다.\n\nDucktape는 코디네이터라는 서버를 써서 초대받은 사람의 앱이 내 컴퓨터를 찾게 해 줍니다. 그 사람이 들어온 뒤에는 두 기기가 직접 연결됩니다. 코디네이터는 메시지를 읽을 수 없습니다.\n\n{network} 워크스페이스를 실행하는 컴퓨터가 내 노트북뿐이라면 잠자기 상태가 되거나 인터넷이 끊기지 않게 하세요. 이동하면서 Wi-Fi가 바뀌면 연결이 끊길 수 있습니다. 학교나 공항의 네트워크 중에는 직접 연결을 막고 포트 포워딩도 할 수 없는 곳이 있습니다.\n\n접속하지 못하는 사람이 있으면 모바일 데이터나 다른 Wi-Fi로 해 보라고 하세요. 노트북을 자주 옮겨 다니거나 네트워크에서 연결이 계속 막히면 chief에게 물어보세요. \"내 노트북이 꺼져 있어도 모두가 들어올 수 있게 {network} 워크스페이스를 클라우드 서버로 옮기려면 어떻게 해야 해?\""
+    "## How do teammates connect if {network} runs on your computer?\n\nThey don't need to be on your Wi-Fi. You usually don't need to set up a VPN like Tailscale, give your computer a public web address or forward a port on your router.\n\nDucktape uses a server called a **coordinator** to introduce your teammate's app to your computer. Once they join, the two devices connect directly. The coordinator can't read your messages.\n\nIf your laptop is the only computer running {network}, keep it awake and online. Switching Wi-Fi networks as you travel can interrupt the connection. Some school and airport networks block direct connections and won't let you set up port forwarding.\n\nIf someone can't connect, have them try mobile data or another Wi-Fi network. If your team needs {network} while your laptop is off, chief can help you plan a move to a cloud server.",
+    "## {network} 워크스페이스가 내 컴퓨터에서 실행 중이면 다른 사람은 어떻게 접속하나요?\n\n같은 Wi-Fi를 쓰지 않아도 됩니다. 보통은 Tailscale 같은 VPN을 설치하거나, 컴퓨터에 공개 웹 주소를 주거나, 공유기에서 포트 포워딩을 설정할 필요가 없습니다.\n\nDucktape는 코디네이터라는 서버를 써서 초대받은 사람의 앱이 내 컴퓨터를 찾게 해 줍니다. 그 사람이 들어온 뒤에는 두 기기가 직접 연결됩니다. 코디네이터는 메시지를 읽을 수 없습니다.\n\n{network} 워크스페이스를 실행하는 컴퓨터가 내 노트북뿐이라면 잠자기 상태가 되거나 인터넷이 끊기지 않게 하세요. 이동하면서 Wi-Fi가 바뀌면 연결이 끊길 수 있습니다. 학교나 공항의 네트워크 중에는 직접 연결을 막고 포트 포워딩도 할 수 없는 곳이 있습니다.\n\n접속하지 못하는 사람이 있으면 모바일 데이터나 다른 Wi-Fi로 해 보라고 하세요. 노트북이 꺼져 있을 때도 {network} 워크스페이스를 써야 한다면 클라우드 서버로 옮기는 계획을 chief와 함께 세울 수 있습니다."
   ],
   "how_to_invite": [
-    "## Make an invite\n\nNew members can read open channels, shared pages and unsealed files in {network}, including anything posted before they joined. Check what's there before you send the invite.\n\nTo open the invite screen yourself, select your name at the bottom of the sidebar or open **Settings** on your phone. Choose **Invite someone…** and set an expiry of up to three days. Select **Make invite** and confirm.",
-    "## 초대 만들기\n\n새 구성원은 {network} 워크스페이스의 공개 채널과 공유 페이지, 봉인하지 않은 파일을 읽을 수 있고, 들어오기 전에 올라온 내용도 볼 수 있습니다. 초대를 보내기 전에 무엇이 있는지 확인하세요.\n\n초대 화면을 직접 열려면 사이드바 맨 아래에서 본인 이름을 누르거나, 휴대폰에서 ‘설정’을 여세요. ‘사람 초대…’를 누르고 사용 기간을 최대 3일까지 정한 다음 ‘초대 만들기’를 누르고 확인하세요."
+    "## Make an invite\n\nBefore you invite someone, check what you've shared. They can read open channels, shared pages and unsealed files in {network}, including anything posted before they joined.\n\nThey can also ask agents for help on your AI account. That can include [running commands on a computer]({page}) you've let an agent use. An invite doesn't give them your right to approve changes like adding an app.\n\nOn a computer, choose your name at the bottom of the sidebar. On a phone, open **Settings**. Choose **Invite someone…**, set an expiry of up to three days, then choose **Make invite** and confirm.",
+    "## 초대 만들기\n\n초대하기 전에 무엇을 공유해 두었는지 확인하세요. 새 구성원은 {network} 워크스페이스의 공개 채널과 공유 페이지, 봉인하지 않은 파일을 읽을 수 있고, 들어오기 전에 올라온 내용도 볼 수 있습니다.\n\n새 구성원은 에이전트에게 일을 부탁할 수 있고, 그때 내 AI 계정을 사용합니다. 에이전트에게 열어 준 [컴퓨터에서 명령을 실행하는 일]({page})도 부탁할 수 있습니다. 하지만 앱 추가 같은 변경을 승인할 권한까지 생기지는 않습니다.\n\n컴퓨터에서는 사이드바 맨 아래에서 본인 이름을 누르고, 휴대폰에서는 ‘설정’을 여세요. ‘사람 초대…’를 누르고 사용 기간을 최대 3일까지 정한 다음 ‘초대 만들기’를 누르고 확인하세요."
   ],
   "invite_someone": [
     "Invite someone",
@@ -284,12 +288,16 @@
     "사이드바 하단에서 본인 이름을 누르고 ‘사람 초대…’를 선택하세요. 한 명을 초대할 수 있는 링크나 QR 코드가 표시됩니다."
   ],
   "keep_the_page_with_the_conversation": [
-    "## Keep the page with the conversation\n\nSharing a page link in chat leaves the page in its original spot. To make your notes easy to find later, you can ask chief to move the page under the channel. Type `@` in the channel, choose **chief** and send this message with the page link:\n\n> Please move this page under this channel in Workspace and leave everything else where it is.\n\nWhen chief replies, expand the channel in **Workspace**. Choose the page title to open your notes. The original link in chat still works.",
-    "## 페이지를 대화 곁에 두기\n\n채팅에 페이지 링크를 올려도 페이지는 원래 자리에 그대로 있습니다. 나중에 메모를 쉽게 찾고 싶으면 chief에게 페이지를 채널 아래로 옮겨 달라고 하세요. 채널에서 `@`를 입력하고 **chief**를 고른 다음 페이지 링크와 함께 이렇게 보내면 됩니다.\n\n> ‘작업 공간’에서 이 페이지를 이 채널 아래로 옮겨 줘. 다른 것은 그대로 둬.\n\nchief가 답하면 ‘작업 공간’에서 그 채널을 펼치세요. 페이지 제목을 누르면 메모가 열립니다. 채팅에 올린 링크도 그대로 쓸 수 있습니다."
+    "## Keep the page with the conversation\n\nChief put your notes under the channel because you asked. Sharing a link in chat on its own doesn't move a page. New pages and channels you create with **+** in **Workspace** go at the end of the main list. Use a folder's menu to create them inside it instead.\n\nOn a computer, you can move the whole group. Choose **+** in **Workspace**, then **New folder**. Name the folder and drag the channel onto the middle of its name. The page and any open tasks go with it. Your original links still work.",
+    "## 페이지를 대화 곁에 두기\n\n메모가 채널 아래에 있는 것은 그렇게 부탁했기 때문입니다. 채팅에 링크를 올리는 것만으로는 페이지가 옮겨지지 않습니다. ‘작업 공간’의 ‘+’로 만든 페이지와 채널은 목록 맨 끝에 생깁니다. 폴더 안에 만들려면 그 폴더의 메뉴를 쓰세요.\n\n컴퓨터에서는 한꺼번에 옮길 수도 있습니다. ‘작업 공간’에서 ‘+’를 누르고 ‘새 폴더’를 고르세요. 폴더 이름을 정하고, 채널을 그 이름 한가운데로 끌어다 놓으세요. 페이지와 아직 끝나지 않은 할 일도 함께 옮겨집니다. 원래 링크는 그대로 쓸 수 있습니다."
+  ],
+  "let_updates_install": [
+    "## Let updates install for everyone\n\nChoose **Turn on** only if you trust {linked} to update your apps without asking you first. If you're the only person who approves changes, there's no second confirmation.",
+    "## 업데이트를 바로 설치하게 하기\n\n{linked} 팀이 먼저 묻지 않고 앱을 업데이트해도 될 만큼 믿을 때만 ‘켜기’를 누르세요. 변경을 승인하는 사람이 나 혼자라면 한 번 더 확인하지 않습니다."
   ],
   "letting_agents_intro": [
-    "You've seen how to follow a task as chief turns your notes into a checklist. If your next task involves writing code, the agent will need somewhere to build and run it.\n\nYour workspace can coordinate that work across laptops, sandboxes and cloud servers. Tell chief what to run and where. Chief handles the setup and asks for permission when needed.",
-    "chief가 메모를 체크리스트로 정리하는 동안 할 일에서 진행 상황을 보는 법을 살펴봤습니다. 다음에 맡길 일이 코드를 작성하는 일이라면 에이전트가 그 코드를 빌드하고 실행할 곳이 필요합니다.\n\n그런 일은 노트북, 샌드박스, 클라우드 서버 어디에서든 하게 할 수 있습니다. 무엇을 어디에서 실행할지 chief에게 말하세요. 준비는 chief가 하고, 허락이 필요하면 물어봅니다."
+    "Chief could make your checklist right on the page. If a step calls for building or testing code, your agent also needs a computer to run it on.\n\nMeet **tech**, the agent in {network} that builds and tests software. Tech can use your laptop or help you connect another computer. Start with a small job you can check yourself.",
+    "체크리스트는 chief가 페이지에 바로 만들 수 있었습니다. 코드를 빌드하거나 테스트하는 일이라면 그것을 실행할 컴퓨터도 필요합니다.\n\n**tech**는 {network} 워크스페이스에서 소프트웨어를 만들고 테스트하는 에이전트입니다. 내 노트북을 쓸 수도 있고, 다른 컴퓨터를 연결하도록 도와줄 수도 있습니다. 결과를 직접 확인할 수 있는 작은 일부터 맡겨 보세요."
   ],
   "letting_agents_work": [
     "Letting agents work on your computer and sandboxes",
@@ -306,6 +314,10 @@
   "limited_until": [
     "All {provider} accounts are limited until {reset}.",
     "모든 {provider} 계정의 사용 한도에 도달했습니다. {reset}에 초기화됩니다."
+  ],
+  "make_a_channel_and_a_page": [
+    "Open **#founders**. Chief reads every message there. Send this request with a few lines below it about what you're working on, what's done and what's still open. Everyone in {network} can read the channel and edit the shared page, so use notes you're happy to share.\n\n> Make a channel for this work and a shared page with my notes below, as I wrote them. Put the page under the channel in Workspace. Send me both links here.\n\nOpen the page link in chief's reply and check your notes. Then open the channel link. This is where you and your teammates can talk about the work.",
+    "**#founders** 채널을 여세요. 여기에 올린 메시지는 chief가 모두 읽습니다. 아래 부탁을 적고, 그 밑에 무슨 일을 하고 있는지, 무엇이 끝났고 무엇이 남았는지 몇 줄 덧붙여 보내세요. 채널은 {network} 워크스페이스의 누구나 읽을 수 있고 공유 페이지는 누구나 고칠 수 있으니, 함께 봐도 괜찮은 내용으로 해 보세요.\n\n> 이 일로 채널을 하나 만들고, 아래 메모를 공유 페이지에 내가 적은 그대로 옮겨 줘. 페이지는 ‘작업 공간’에서 그 채널 아래에 둬. 링크를 둘 다 여기로 보내 줘.\n\nchief가 답하면 페이지 링크를 열어 메모가 맞게 들어갔는지 확인하세요. 그다음 채널 링크를 여세요. 이 일에 대한 이야기는 여기서 팀원들과 나누면 됩니다."
   ],
   "making_each_agent_a_folder": [
     "Creating a folder for each agent on this computer",
@@ -346,6 +358,10 @@
   "network_not_running_yet": [
     "The workspace isn't running yet",
     "워크스페이스가 아직 실행되지 않았습니다"
+  ],
+  "next_find_the_task": [
+    "Next, [find the task in Workspace]({page}) and see where to look when chief needs you.",
+    "이제 [‘작업 공간’에서 그 할 일을 찾아보고]({page}), chief가 내 답을 기다릴 때 어디를 보면 되는지 알아보세요."
   ],
   "no_account_for_this_key": [
     "No account was created for this device's key",
@@ -415,17 +431,13 @@
     "Your workspace will open without agents. You can connect an AI account and set up a team later.",
     "에이전트 없이 워크스페이스를 엽니다. 나중에 AI 계정을 연결하고 팀을 만들 수 있습니다."
   ],
-  "organize_several_channels": [
-    "## Organize several channels\n\nIn **Workspace**, press **+**, choose **New folder** and name it. On a computer, drag each channel onto the middle of the folder name. Pages and tasks under a channel move with it.\n\nYou can also ask chief to organize a folder by topic. Everyone in {network} sees the new arrangement, so if you want to check it first, say \"Show me what you'd move before you move anything.\"",
-    "## 여러 채널 정리하기\n\n‘작업 공간’에서 ‘+’를 누르고 ‘새 폴더’를 고른 다음 이름을 정하세요. 컴퓨터에서는 채널을 폴더 이름 한가운데로 끌어다 놓으면 됩니다. 채널 아래에 있는 페이지와 할 일도 함께 옮겨집니다.\n\nchief에게 폴더를 주제별로 정리해 달라고 해도 됩니다. 정리한 모습은 {network} 워크스페이스의 모든 구성원에게 똑같이 보입니다. 먼저 확인하고 싶다면 \"옮기기 전에 무엇을 옮길지 먼저 보여 줘\"라고 덧붙이세요."
-  ],
   "other_providers": [
     "Setting up other AI providers",
     "다른 AI 공급자 연결하기"
   ],
   "other_providers_intro": [
-    "If you already use Claude, you can let tech answer you with a Claude model in {network}. Sign in with your **Claude subscription** to use your plan, or add an **API key** to spend API credits instead. API usage is billed separately from your subscription.",
-    "이미 Claude를 쓰고 있다면 {network} 워크스페이스에서 tech가 Claude 모델로 답하게 할 수 있습니다. **Claude 구독**으로 로그인하면 쓰던 요금제를 그대로 씁니다. **API 키**를 추가하면 요금제 대신 API 크레딧을 씁니다. API 사용료는 구독료와 따로 청구됩니다."
+    "Kit checked your notes for missing steps. Now try a different model with tech and see which step it would start with. You can do that in one conversation without changing the model for anyone else.\n\nIf you already use Claude, sign in with your **Claude subscription** to use your plan, or add an **API key** to spend API credits. API usage is billed separately from your subscription.",
+    "Kit은 메모에서 빠뜨린 것이 없는지 봐 주었습니다. 이번에는 tech에게 다른 모델을 쓰게 하고 무엇부터 하겠다고 하는지 보세요. 대화 하나에서만 바꾸므로 다른 사람이 쓰는 모델은 그대로입니다.\n\n이미 Claude를 쓰고 있다면 **Claude 구독**으로 로그인해 쓰던 요금제를 그대로 쓸 수 있습니다. **API 키**를 추가하면 API 크레딧을 씁니다. API 사용료는 구독료와 따로 청구됩니다."
   ],
   "paste_the_code": [
     "Paste the code the sign-in page showed.",
@@ -547,6 +559,10 @@
     "Pictures of the tutorials",
     "튜토리얼에 들어가는 그림"
   ],
+  "plan_a_change_together": [
+    "## Plan a change together\n\nAs your team starts more work, ask chief in **#founders** to suggest an arrangement:\n\n> Show me how you'd group our channels and pages by topic. Leave everything where it is for now.\n\nEveryone in {network} sees the same **Workspace**. Check chief's suggestions with your teammates before asking chief to make any moves.",
+    "## 바꾸기 전에 함께 정하기\n\n팀에서 하는 일이 늘어나면 **#founders** 채널에서 chief에게 정리할 방법을 제안해 달라고 하세요.\n\n> 채널과 페이지를 주제별로 묶는다면 어떻게 할지 보여 줘. 지금은 아무것도 옮기지 마.\n\n‘작업 공간’은 {network} 워크스페이스의 모든 구성원에게 똑같이 보입니다. chief에게 옮겨 달라고 하기 전에 제안한 내용을 팀원들과 함께 확인하세요."
+  ],
   "program_answered_another_question": [
     "{program} answered another question than {asked}",
     "{program} 프로그램의 응답이 요청과 일치하지 않습니다. 요청: {asked}"
@@ -554,10 +570,6 @@
   "program_refused": [
     "{program} refused this: {why}",
     "{program} 프로그램이 받아들이지 않았습니다: {why}"
-  ],
-  "put_your_notes_on_a_page": [
-    "## Put your notes on a page\n\nGo back to **Workspace**, press **+** and choose **New page**. Give it a title. Write down what you want to finish and what you already know. A few lines are enough.\n\nOn **Desk**, right-click the page title, or press and hold it on a phone. Choose **Copy link**.",
-    "## 메모를 페이지에 적기\n\n‘작업 공간’으로 돌아가 ‘+’를 누르고 ‘새 페이지’를 고르세요. 제목을 정하고, 끝내고 싶은 일과 지금까지 아는 것을 적으세요. 몇 줄이면 충분합니다.\n\n‘데스크’에서 페이지 제목을 마우스 오른쪽 버튼으로 누르세요. 휴대폰에서는 길게 누르세요. ‘링크 복사’를 고르세요."
   ],
   "recovery_words": [
     "Write down your recovery words",
@@ -580,8 +592,8 @@
     "{rooms} 방이 아직 열리지 않았습니다"
   ],
   "run_builds_and_tests": [
-    "## Run builds and tests\n\nFor longer builds, you can keep your laptop free by asking chief to use a sandbox or a cloud virtual machine (VM):\n\n> Please set up our Linux VM to run our tests and let me know what I need to approve.\n\nThe first time, you'll get a line to paste into the VM's terminal, which connects it to {network}. If you have a guide or a skill for connecting to the VM, point chief to it. Keep passwords and private keys out of chat.\n\nChief checks whether the VM supports **Compute**, which runs builds and tests and saves the results. You can ask chief to test every code change automatically, too.",
-    "## 빌드와 테스트 실행하기\n\n오래 걸리는 빌드는 노트북 대신 샌드박스나 클라우드 가상 머신(VM)에서 하도록 chief에게 부탁할 수 있습니다.\n\n> 우리 Linux VM에서 테스트를 돌릴 수 있게 준비해 줘. 내가 승인할 것이 있으면 알려 줘.\n\n처음에는 VM의 터미널에 붙여 넣을 명령 한 줄을 받게 됩니다. 그 명령을 실행하면 VM이 {network} 워크스페이스에 연결됩니다. VM에 접속하는 안내서나 스킬이 있으면 어디에 있는지 chief에게 알려 주세요. 비밀번호나 개인 키는 채팅에 올리지 마세요.\n\nchief는 그 VM에서 Compute를 쓸 수 있는지 확인합니다. Compute는 빌드와 테스트를 실행하고 결과를 남깁니다. 코드를 바꿀 때마다 자동으로 테스트해 달라고 할 수도 있습니다."
+    "## Run builds and tests\n\nIf your laptop is the only computer running {network}, keep it awake. To find out what you'd need to run a build elsewhere, ask tech in the same thread:\n\n> Which computers in {network} could run our tests while my laptop is off? Tell me what's missing if none can.\n\nTech can check which computers support **Compute**. It runs builds and tests and saves the results. Once you have one ready, tech can set up tests to run on every code change.\n\nA **sandbox** gives a job a place to run apart from your other work. If you already have one or rent a cloud server, point tech to your setup guide or skill. You may need to paste a line into the server's terminal to connect it. Keep passwords and private keys out of chat.",
+    "## 빌드와 테스트 실행하기\n\n{network} 워크스페이스를 실행하는 컴퓨터가 노트북뿐이라면 잠자기 상태가 되지 않게 하세요. 다른 곳에서 빌드하려면 무엇이 필요한지 같은 스레드에서 tech에게 물어보세요.\n\n> 내 노트북이 꺼져 있을 때도 우리 테스트를 돌릴 수 있는 컴퓨터가 {network} 워크스페이스에 있어? 없으면 무엇이 필요한지 알려 줘.\n\ntech는 어느 컴퓨터에서 **Compute**를 쓸 수 있는지 확인해 줍니다. Compute는 빌드와 테스트를 실행하고 결과를 남깁니다. 준비된 컴퓨터가 생기면 코드를 바꿀 때마다 테스트하도록 tech에게 맡길 수 있습니다.\n\n**샌드박스**는 맡긴 작업을 내 다른 일과 떼어 놓고 실행하는 공간입니다. 이미 쓰는 샌드박스나 빌린 클라우드 서버가 있으면 거기에 연결하는 안내서나 스킬이 어디 있는지 tech에게 알려 주세요. 서버의 터미널에 명령 한 줄을 붙여 넣어야 할 수도 있습니다. 비밀번호와 개인 키는 채팅에 올리지 마세요."
   ],
   "say_what_you_want": [
     "Say what you want to make",
@@ -595,8 +607,12 @@
     "See the request",
     "요청 보기"
   ],
+  "see_what_waits_in_software": [
+    "Open **Software** to see what's waiting for you.",
+    "무엇이 기다리고 있는지는 ‘소프트웨어’에서 볼 수 있습니다."
+  ],
   "sent_to_the_wrong_person": [
-    "If you sent it to the wrong person and the invite hasn't been used yet, select {network}'s name, open **Members** and choose **Withdraw invite**.",
+    "If you sent it to the wrong person and the invite hasn't been used yet, choose {network}'s name, open **Members** and choose **Withdraw invite**.",
     "다른 사람에게 잘못 보냈는데 아직 아무도 쓰지 않았다면 {network} 워크스페이스 이름을 누르고 ‘멤버’에서 ‘초대 취소’를 누르세요."
   ],
   "serve_the_web_app": [
@@ -639,10 +655,6 @@
     "Sign in to {product}",
     "{product}에 로그인하세요"
   ],
-  "start_a_channel": [
-    "## Start a channel\n\nIn **Workspace**, press **+** and choose **New chat**. Name the channel after what you're working on. Under **Who may post**, choose **Anyone** so chief can reply. Choose **Create channel** (**Create** on a phone).\n\nEveryone in {network} can read this new channel and edit the page you're about to make. Use notes you're happy to share.",
-    "## 채널 만들기\n\n‘작업 공간’에서 ‘+’를 누르고 ‘새 채팅’을 고르세요. 지금 하고 있는 일로 채널 이름을 지으세요. chief가 답할 수 있도록 ‘글을 쓸 수 있는 사람’에서 ‘누구나’를 고르세요. ‘채널 만들기’(휴대폰에서는 ‘만들기’)를 누르세요.\n\n이 채널은 {network} 워크스페이스의 모든 구성원이 읽을 수 있고, 이어서 만들 페이지는 모두가 고칠 수 있습니다. 함께 봐도 괜찮은 메모로 해 보세요."
-  ],
   "starting_what_the_network_runs_on": [
     "Starting the apps the workspace needs",
     "워크스페이스에 필요한 앱 시작 중"
@@ -668,8 +680,8 @@
     "아직 AI 계정을 연결하고 에이전트를 만들지 않았다면 [{title}]({list}) 페이지를 먼저 여세요."
   ],
   "talking_intro": [
-    "**Crosspond** connects {network} to another team's workspace. You can chat with them, copy their code and get the apps they make. Nobody has to join the other workspace or make a second account.",
-    "**Crosspond**는 {network} 워크스페이스를 다른 팀의 워크스페이스와 연결합니다. 그 팀과 채팅하고, 그 팀의 코드를 복사해 오고, 그 팀이 만든 앱을 받을 수 있습니다. 상대 워크스페이스에 들어가거나 계정을 하나 더 만들지 않아도 됩니다."
+    "You can ask another team a question about your checklist without inviting them into {network}. Start by asking chief in **#founders**:\n\n> Which workspaces can we chat with? Tell me what they can see of our checklist.",
+    "{network} 워크스페이스에 초대하지 않고도 다른 팀에 체크리스트에 대해 물어볼 수 있습니다. 먼저 **#founders** 채널에서 chief에게 물어보세요.\n\n> 우리가 채팅할 수 있는 워크스페이스가 어디야? 그쪽에서 우리 체크리스트를 볼 수 있는지도 알려 줘."
   ],
   "talking_to_another": [
     "Talking to another workspace",
@@ -720,8 +732,8 @@
     "다시 해 보기"
   ],
   "try_it_in_one_conversation": [
-    "## Try it in one conversation\n\nPick a conversation with tech that you're comfortable sharing with the provider. Ask tech there:\n\n> Which Claude models can we use? Show me the list, then switch just this conversation to the one I pick.\n\nChoose a model and send your next question. You can continue where you left off. The agent's other conversations keep their models.",
-    "## 대화 하나에서 써 보기\n\ntech와 나눈 대화 가운데 공급자가 읽어도 괜찮은 것을 고르고, 거기서 tech에게 물어보세요.\n\n> 우리가 쓸 수 있는 Claude 모델이 뭐야? 목록을 보여 주고, 내가 하나 고르면 이 대화만 그 모델로 바꿔 줘.\n\n모델을 고르고 다음 질문을 보내세요. 하던 이야기를 그대로 이어 갈 수 있습니다. tech의 다른 대화는 쓰던 모델을 그대로 씁니다."
+    "## Try it in one conversation\n\nPick a conversation with tech that you're comfortable sharing with the provider. If you'd rather start fresh, open a **Quickchat** with tech. Ask there:\n\n> Which Claude models can we use? Show me the list, then switch just this conversation to the one I pick.\n\nChoose a model. Once tech confirms the switch, send the page link with this question, as long as you're happy to share the page with the provider:\n\n> Read this checklist. Which step would you do first, and why?\n\nCompare tech's suggestion with the order on your page. You can ask a follow-up in the same conversation. Tech's other conversations keep their models.",
+    "## 대화 하나에서 써 보기\n\ntech와 나눈 대화 가운데 공급자가 읽어도 괜찮은 것을 고르세요. 새로 시작하고 싶으면 tech와 **퀵챗**을 여세요. 거기서 이렇게 물어보세요.\n\n> 우리가 쓸 수 있는 Claude 모델이 뭐야? 목록을 보여 주고, 내가 하나 고르면 이 대화만 그 모델로 바꿔 줘.\n\n모델을 고르세요. tech가 바꿨다고 하면, 그 페이지를 공급자가 읽어도 괜찮을 때 페이지 링크와 함께 이렇게 물어보세요.\n\n> 이 체크리스트를 읽어 줘. 너라면 무엇부터 하겠어? 이유도 알려 줘.\n\ntech의 답을 페이지의 순서와 비교해 보세요. 같은 대화에서 더 물어볼 수 있습니다. tech의 다른 대화는 쓰던 모델을 그대로 씁니다."
   ],
   "turn_on_updates": [
     "Turn on updates",
@@ -730,6 +742,10 @@
   "turn_on_updates_about": [
     "Until you do, new versions of your apps don't come by themselves, not even a fix for a security hole.",
     "켜기 전에는 앱의 새 버전이 자동으로 오지 않으며, 보안 문제를 고친 버전도 마찬가지입니다."
+  ],
+  "turn_your_notes_into_a_checklist": [
+    "## Turn your notes into a checklist\n\nIn the new channel, type `@` and choose **chief** so your message reaches the right agent. Send this request with the page link from chief's reply:\n\n> Open a task to turn these notes into a checklist and send me the task link here. On the page, leave my notes in place and add the steps below them, in order, with a checkbox for each one. If something is not decided yet, ask me.\n\nOpen the task link in chief's reply to follow the work. If chief needs a decision, answer the question there.\n\nWhen chief finishes, open the page again. You'll see the checklist below your notes. Try editing a step or ticking off one you've already done.",
+    "## 메모를 체크리스트로 바꾸기\n\n새로 만든 채널에서 `@`를 입력하고 **chief**를 고르세요. 그래야 chief에게 메시지가 갑니다. chief가 보내 준 페이지 링크와 함께 이렇게 보내세요.\n\n> 이 메모를 체크리스트로 정리하는 할 일을 만들고 그 링크를 여기에 보내 줘. 페이지에 적힌 메모는 그대로 두고, 그 아래에 해야 할 일을 순서대로 적고 하나하나 체크박스를 달아 줘. 아직 정하지 않은 것이 있으면 나한테 물어봐 줘.\n\nchief의 답에 있는 할 일 링크를 열면 진행 상황을 볼 수 있습니다. chief가 정해 달라고 하는 것이 있으면 거기에 답하세요.\n\n일이 끝나면 페이지를 다시 여세요. 메모 아래에 체크리스트가 생겼을 것입니다. 내용을 고쳐 보거나 이미 끝낸 일을 체크해 보세요."
   ],
   "turned_off_in_network_settings": [
     "To turn this off, press the workspace name.",
@@ -744,12 +760,12 @@
     "직접 눌러 보며 익히는 짧은 안내 페이지입니다. 더 이상 필요 없으면 폴더를 삭제하세요. 안에 있는 항목도 함께 삭제할지 선택할 수 있습니다."
   ],
   "updates_bring_nothing_else": [
-    "If you're the only person who approves changes, **Turn on** starts updates without a second confirmation. It also connects {network} to {linked} if they aren't already connected. The two workspaces can see each other's names and logos. This doesn't open a chat or give anyone in {linked} access to {network}'s channels, pages or files.",
-    "변경을 승인하는 사람이 나 혼자라면 ‘켜기’를 누르는 즉시 업데이트가 시작되고 다시 묻지 않습니다. 아직 연결되어 있지 않으면 {network} 워크스페이스와 {linked} 워크스페이스도 연결됩니다. 두 워크스페이스는 서로의 이름과 로고를 볼 수 있습니다. 채팅은 열리지 않으며, {linked} 워크스페이스에서는 {network} 워크스페이스의 채널, 페이지, 파일을 볼 수 없습니다."
+    "This connects {network} to {linked} if needed. The two workspaces can see each other's names and logos. It doesn't open a chat or give anyone in {linked} access to your checklist.",
+    "{network} 워크스페이스와 {linked} 워크스페이스가 아직 연결되어 있지 않으면 이때 연결됩니다. 두 워크스페이스는 서로의 이름과 로고를 볼 수 있습니다. 채팅은 열리지 않으며, {linked} 워크스페이스에서는 내 체크리스트를 볼 수 없습니다."
   ],
   "updates_come_from": [
-    "When the team at {linked} publishes a fix for Pages or Tasks, {network} can install it for everyone. **Automatic updates are off by default**, even for security fixes.",
-    "{linked} 팀이 페이지나 할 일 앱을 고쳐 새 버전을 내면 {network} 워크스페이스에 설치되어 모두가 쓸 수 있습니다. **자동 업데이트는 처음에 꺼져 있습니다.** 보안 문제를 고친 버전도 켜기 전에는 자동으로 오지 않습니다."
+    "When {linked} fixes a problem in **Pages**, one update to {network} gives everyone who works on your checklist the fix.",
+    "{linked} 팀이 **페이지** 앱의 문제를 고치면, {network} 워크스페이스를 한 번 업데이트하는 것으로 체크리스트를 함께 쓰는 모두가 고친 앱을 쓰게 됩니다."
   ],
   "updates_from_are_on": [
     "Updates from {linked} are on.",
@@ -760,32 +776,36 @@
     "앱의 새 버전을 받을 곳이 아직 정해져 있지 않습니다. 보안 문제를 고친 버전도 자동으로 오지 않습니다."
   ],
   "updates_from_one_you_connect": [
-    "If you know who makes your apps, see [{title}]({page}). Select {network}'s name → **Updates from** → **Follow** beside that workspace. Turn on **Automatic** only if you trust that team to install updates without asking.",
+    "If you know who makes your apps, see [{title}]({page}). Choose {network}'s name → **Updates from** → **Follow** beside that workspace. Turn on **Automatic** only if you trust that team to install updates without asking.",
     "앱을 누가 만드는지 안다면 [{title}]({page}) 페이지를 보고 그 워크스페이스와 연결하세요. 그런 다음 {network} 워크스페이스의 이름을 누르고 ‘업데이트 출처’에서 그곳 옆의 ‘업데이트 받기’를 누르세요. ‘자동’은 그 팀이 묻지 않고 업데이트를 설치해도 될 만큼 믿을 때만 켜세요."
   ],
+  "updates_start_off": [
+    "A new workspace starts with **automatic updates off**, even for security fixes. If this is your first day, there may be no changes to report.",
+    "새 워크스페이스는 **자동 업데이트가 꺼진 채로** 시작합니다. 보안 문제를 고친 버전도 마찬가지입니다. 오늘 처음 만들었다면 아직 바뀐 것이 없을 수도 있습니다."
+  ],
+  "updates_that_come_with_ducktape": [
+    "After updating Ducktape on the computer running {network}, check **Software** for any updates that came with it. Update Ducktape itself on each phone and computer.",
+    "{network} 워크스페이스를 실행하는 컴퓨터에서 Ducktape를 업데이트했다면 함께 들어온 앱 업데이트가 있는지 ‘소프트웨어’를 확인하세요. Ducktape 앱 자체는 휴대폰과 컴퓨터마다 따로 업데이트해야 합니다."
+  ],
   "updates_that_still_wait": [
-    "## What still needs your approval\n\nCheck **Software** for updates that still need your approval. These include new apps, changes to an app's settings and versions that might not be able to read your saved work. You'll still need to update Ducktape itself on each phone and computer.",
-    "## 그래도 내 승인이 필요한 것\n\n‘소프트웨어’에 내 승인을 기다리는 업데이트가 있는지 확인하세요. 새 앱, 앱 설정 변경, 저장한 내용을 읽지 못할 수 있는 버전이 여기에 해당합니다. Ducktape 앱 자체는 휴대폰과 컴퓨터마다 따로 업데이트해야 합니다."
+    "## What still needs your approval\n\nYou still decide whether to add a new app, change an app's settings or install a version that might not read your saved work.",
+    "## 그래도 내 승인이 필요한 것\n\n새 앱을 추가하거나, 앱 설정을 바꾸거나, 저장한 내용을 읽지 못할 수 있는 버전을 설치할지는 여전히 내가 정합니다."
   ],
   "updates_to_review_first": [
-    "## Review updates before they install\n\nAsk chief in **#founders** and approve the request you get back:\n\n> Get us updates from {linked}, but let me review them before they install.\n\nTo set it yourself, select {network}'s name and choose **Updates from**. Switch off **Automatic** next to {linked}. Either way, new versions wait in **Software** for your approval.",
-    "## 업데이트를 설치하기 전에 살펴보기\n\n**#founders** 채널에서 chief에게 부탁하고, chief가 보내는 요청을 승인하세요.\n\n> {linked}에서 업데이트를 받되, 설치하기 전에 내가 먼저 살펴보게 해 줘.\n\n직접 하려면 {network} 워크스페이스 이름을 누르고 ‘업데이트 출처’에서 {linked} 옆의 ‘자동’을 끄세요. 어느 쪽이든 새 버전은 ‘소프트웨어’에서 내 승인을 기다립니다."
-  ],
-  "updates_until_then": [
-    "When you update Ducktape on the computer running {network}, open **Software** to review and approve any app updates that came with it.",
-    "{network} 워크스페이스를 실행하는 컴퓨터에서 Ducktape를 업데이트했다면 ‘소프트웨어’를 열어 함께 들어온 앱 업데이트를 살펴보고 승인하세요."
+    "## Review updates before they install\n\nAsk chief in **#founders** and approve the request you get back:\n\n> Get us updates from {linked}, but let me review them before they install.\n\nTo set it yourself, choose {network}'s name, then **Updates from**. Switch off **Automatic** next to {linked}. New versions will wait in **Software** for your approval.",
+    "## 업데이트를 설치하기 전에 살펴보기\n\n**#founders** 채널에서 chief에게 부탁하고, chief가 보내는 요청을 승인하세요.\n\n> {linked}에서 업데이트를 받되, 설치하기 전에 내가 먼저 살펴보게 해 줘.\n\n직접 하려면 {network} 워크스페이스 이름을 누르고 ‘업데이트 출처’를 여세요. {linked} 옆의 ‘자동’을 끄면 새 버전은 ‘소프트웨어’에서 내 승인을 기다립니다."
   ],
   "updates_when_off": [
     "## Stop receiving updates\n\nTo stop receiving new versions from {linked}, choose **Turn off** on the card above. You keep the versions you have. The two workspaces stay connected, so you can still use any channel you share. To end the connection too, see [{title}]({page}).\n\nIf the card says \"Stopped, because the connection to {linked} has ended\", choose **Turn on** to reconnect and restart automatic updates. This won't turn chat back on.",
     "## 업데이트 그만 받기\n\n{linked} 워크스페이스에서 새 버전을 그만 받으려면 위 카드에서 ‘끄기’를 누르세요. 앱은 지금 버전 그대로입니다. 두 워크스페이스는 계속 연결되어 있으므로 공유 채널이 있으면 그대로 쓸 수 있습니다. 연결까지 끊는 방법은 [{title}]({page}) 페이지에 있습니다.\n\n카드에 ‘{linked} 워크스페이스와의 연결이 끊겨 멈췄습니다’라고 나오면 ‘켜기’를 눌러 다시 연결하고 자동 업데이트를 시작하세요. 채팅은 다시 켜지지 않습니다."
   ],
   "use_it_for_new_conversations": [
-    "## Use it for new conversations\n\nIf you like the model you tried, tell chief which agent should keep using it. Include the model's name:\n\n> Use [Claude model name] for tech's new conversations from now on. Leave the ones that are already open as they are.\n\nTo set it yourself, open **[Agents]({agents})** on a computer and select an agent you manage. Choose **Edit…**, set **Provider** and **Model**, then choose **Save**.",
+    "## Use it for new conversations\n\nIf you like the model you tried, tell chief which agent should keep using it. Include the model's name:\n\n> Use [Claude model name] for tech's new conversations from now on. Leave the ones that are already open as they are.\n\nTo set it yourself, open **[Agents]({agents})** on a computer and choose an agent you manage. Choose **Edit…**, set **Provider** and **Model**, then choose **Save**.",
     "## 새 대화에서 쓰기\n\n써 본 모델이 마음에 들면 어느 에이전트가 계속 쓰게 할지 chief에게 말하세요. 모델 이름도 함께 적으세요.\n\n> 앞으로 tech가 새로 시작하는 대화는 [Claude 모델 이름]으로 하게 해 줘. 이미 열려 있는 대화는 그대로 둬.\n\n직접 하려면 컴퓨터에서 [‘에이전트’]({agents})를 열고 내가 관리하는 에이전트를 고르세요. ‘편집…’을 누르고 ‘공급자’와 ‘모델’을 정한 다음 ‘저장’을 누르세요."
   ],
   "use_your_own_computer": [
-    "## Try it on your laptop\n\nFor a quick check, ask chief in **#founders**:\n\n> Please check how much disk space is free on this laptop. Connect it to {network} if needed, without opening my personal folders.\n\nThe Ducktape app connects your laptop to {network}. To check the free space, chief may ask for permission to run commands through **Workspace**.\n\nBefore approving, check which agents will have access to which computer. Chief can report the free space right in chat without reading your files.",
-    "## 노트북에서 해 보기\n\n간단한 확인부터 맡겨 보세요. **#founders** 채널에서 chief에게 이렇게 부탁합니다.\n\n> 이 노트북에 디스크 공간이 얼마나 남았는지 확인해 줘. 필요하면 {network} 워크스페이스에 연결하고, 내 개인 폴더는 열지 마.\n\n노트북은 Ducktape 앱을 통해 {network} 워크스페이스와 연결됩니다. 남은 공간을 확인하기 위해 Workspace로 명령을 실행해도 되는지 chief가 물어볼 수 있습니다.\n\n승인하기 전에 어떤 에이전트가 어느 컴퓨터를 쓰게 되는지 확인하세요. chief는 내 파일을 읽지 않고도 남은 공간을 채팅에서 바로 알려 줄 수 있습니다."
+    "## Try it on your laptop\n\nIn the channel chief made, type `@` and choose **tech**. Send this from the laptop you want to use:\n\n> Check how much disk space is free on this laptop. Connect it to {network} if needed, without opening my personal folders.\n\nThe Ducktape app connects your laptop to {network}. If tech needs permission to run commands through **Workspace**, check which agents will get access to which computer before you approve.\n\nIf {network} knows more than one computer, tech may ask which one is your laptop. Then look for the free space in tech's reply. For this check, tech doesn't need to open any of your documents.",
+    "## 노트북에서 해 보기\n\n쓰고 싶은 노트북에서 chief가 만든 채널을 열고, `@`를 입력해 **tech**를 고른 다음 이렇게 보내세요.\n\n> 이 노트북에 디스크 공간이 얼마나 남았는지 확인해 줘. 필요하면 {network} 워크스페이스에 연결하고, 내 개인 폴더는 열지 마.\n\n노트북은 Ducktape 앱을 통해 {network} 워크스페이스와 연결됩니다. tech가 Workspace로 명령을 실행할 권한이 필요하다고 하면, 승인하기 전에 어떤 에이전트가 어느 컴퓨터를 쓰게 되는지 확인하세요.\n\n{network} 워크스페이스에 컴퓨터가 여러 대 있으면 어느 것이 노트북인지 tech가 물어볼 수 있습니다. tech의 답에서 남은 공간을 확인하세요. 내 문서는 하나도 열지 않고 알 수 있는 일입니다."
   ],
   "vote_is_counted": [
     "You approved “{about}”, {votes, number} of the {needed, number} approvals it needs: it holds once the others approve it too.",
@@ -807,10 +827,6 @@
     "## What does an agent remember when you change channels?\n\nBy default, an agent has one main conversation for the messages it receives across channels and pages, including page comments. If you mention tech in one channel and follow up in another, you're talking to the same tech, with the earlier discussion in mind.\n\nAssign a task to tech and it gets a separate conversation that ends when the task is done. Each new **Quickchat** with tech also starts a separate conversation.\n\nIt's the same agent, with the same instructions and access to the same files. The new conversation doesn't automatically include the earlier discussion. Give it the decisions it needs or a link to the notes.",
     "## 채널을 바꾸면 에이전트는 무엇을 기억하나요?\n\n따로 정하지 않으면 에이전트는 여러 채널과 페이지에서 받는 메시지를 한 대화에서 다룹니다. 페이지 댓글도 마찬가지입니다. 한 채널에서 tech를 멘션하고 다른 채널에서 이어서 물어보면, 앞서 나눈 이야기를 기억하는 같은 tech가 답합니다.\n\ntech에게 할 일을 맡기면 그 일만 다루는 대화가 따로 생기고, 일이 끝나면 그 대화도 끝납니다. tech와 **퀵챗**을 새로 시작할 때도 대화가 따로 생깁니다.\n\n대화가 달라도 같은 에이전트입니다. 같은 지시를 따르고 같은 파일을 볼 수 있습니다. 하지만 새 대화는 앞서 나눈 이야기를 알지 못합니다. 필요한 결정을 알려 주거나 메모 링크를 보내세요."
   ],
-  "what_else_to_ask_of_an_agent": [
-    "## What else can you ask for?\n\nYou can change how Kit works without starting over. Here are three things to try:\n\n- **Give Kit a memory of its own.** \"Keep the decisions I confirm in your own notes file and read it when you start a new conversation.\" Everyone in {network} can read that file, so keep secrets out of it.\n- **Set a compaction limit.** A long conversation continues from a summary. To change when Kit summarizes, ask: \"What's your current compaction limit? Set it lower so you summarize sooner. Keep the decisions and open questions.\"\n- **Switch models mid-conversation.** \"Which other models can we use? Show me the choices, then switch this conversation to the one I pick. Keep what we've discussed.\"",
-    "## 또 무엇을 부탁할 수 있나요?\n\n에이전트를 새로 만들지 않아도 Kit이 일하는 방식을 바꿀 수 있습니다. 세 가지를 해 보세요.\n\n- **기억을 따로 갖게 하기.** \"내가 확정한 결정은 네 메모 파일에 적어 두고, 새 대화를 시작할 때 읽어 줘.\" 그 파일은 {network} 워크스페이스의 누구나 읽을 수 있으니 비밀은 적지 마세요.\n- **압축 한도 정하기.** 대화가 길어지면 요약한 내용에서 이어 갑니다. Kit이 언제 요약할지 바꾸려면 이렇게 부탁하세요. \"지금 압축 한도가 얼마야? 더 일찍 요약하게 낮춰 줘. 정한 것과 아직 답이 없는 질문은 남겨 둬.\"\n- **대화 중에 모델 바꾸기.** \"쓸 수 있는 다른 모델은 뭐가 있어? 목록을 보여 주고, 내가 고르면 이 대화를 그 모델로 바꿔 줘. 지금까지 이야기한 내용은 그대로 이어 가.\""
-  ],
   "what_the_network_runs_is_not_known": [
     "Ducktape can't tell which apps the workspace runs yet",
     "아직 워크스페이스에서 어떤 앱을 실행하는지 확인할 수 없습니다"
@@ -828,16 +844,16 @@
     "## chief가 내 결정을 기다릴 때\n\nchief의 질문은 할 일이나 채팅에서 볼 수 있습니다. 채널에서는 내가 보낸 부탁 아래의 ‘스레드 열기’를 누르면 chief의 답을 읽을 수 있습니다."
   ],
   "when_they_arrive": [
-    "## When they arrive\n\nOnce your teammate opens the invite in the Ducktape app and chooses a name, you'll see them in **Members**. To open it, select {network}'s name. If the link doesn't open the app, they can choose **Join with an invite** in Ducktape and paste the link there.\n\nSelect your teammate's name in **Members** and choose **Open DM** to send them a direct message. Try saying hello:\n\n> Welcome to {network}! What should we work on together first?\n\nThey'll find your message under **Direct Messages** in the sidebar, or in **Chat** on a phone. When they reply, you can send them the link to your checklist and pick a first step together.\n\nIf you have agents, new members can ask them for help on your AI account. That can include [running commands on a computer]({page}) you've let an agent use.\n\nAn invitation doesn't give someone your right to approve changes to {network}, like adding an app.",
-    "## 새 구성원이 들어오면\n\n초대받은 사람이 Ducktape 앱에서 초대를 열고 이름을 정하면 ‘멤버’에 그 이름이 나타납니다. ‘멤버’는 {network} 워크스페이스 이름을 누르면 열 수 있습니다. 링크를 눌러도 앱이 열리지 않으면 Ducktape에서 ‘초대받아 참여하기’를 고르고 링크를 붙여 넣으면 됩니다.\n\n‘멤버’에서 그 이름을 고르고 ‘DM 열기’를 누르면 다이렉트 메시지를 보낼 수 있습니다. 먼저 인사를 건네 보세요.\n\n> {network} 워크스페이스에 온 걸 환영해요! 무엇부터 같이 해 볼까요?\n\n상대방은 사이드바의 ‘다이렉트 메시지’에서 내 메시지를 볼 수 있습니다. 휴대폰에서는 ‘채팅’에 있습니다. 답이 오면 체크리스트 링크를 보내고 무엇부터 할지 함께 정해 보세요.\n\n에이전트가 있으면 새 구성원도 일을 부탁할 수 있고, 그때 내 AI 계정을 사용합니다. 에이전트에게 열어 준 [컴퓨터에서 명령을 실행하는 일]({page})도 부탁할 수 있습니다.\n\n초대받은 사람에게 앱 추가처럼 {network} 워크스페이스를 바꾸는 일을 승인할 권한까지 생기지는 않습니다."
+    "## When they arrive\n\nOnce your teammate opens the invite in the Ducktape app and chooses a name, you'll see them in **Members**. To open it, choose {network}'s name. If the link doesn't open the app, they can choose **Join with an invite** in Ducktape and paste the link there.\n\nChoose your teammate's name in **Members** and choose **Open DM** to send them a direct message. Try saying hello:\n\n> Welcome to {network}! What should we work on together first?\n\nThey'll find your message under **Direct Messages** in the sidebar, or in **Chat** on a phone. When they reply, you can send them the link to your checklist and pick a first step together.",
+    "## 새 구성원이 들어오면\n\n초대받은 사람이 Ducktape 앱에서 초대를 열고 이름을 정하면 ‘멤버’에 그 이름이 나타납니다. ‘멤버’는 {network} 워크스페이스 이름을 누르면 열 수 있습니다. 링크를 눌러도 앱이 열리지 않으면 Ducktape에서 ‘초대받아 참여하기’를 고르고 링크를 붙여 넣으면 됩니다.\n\n‘멤버’에서 그 이름을 고르고 ‘DM 열기’를 누르면 다이렉트 메시지를 보낼 수 있습니다. 먼저 인사를 건네 보세요.\n\n> {network} 워크스페이스에 온 걸 환영해요! 무엇부터 같이 해 볼까요?\n\n상대방은 사이드바의 ‘다이렉트 메시지’에서 내 메시지를 볼 수 있습니다. 휴대폰에서는 ‘채팅’에 있습니다. 답이 오면 체크리스트 링크를 보내고 무엇부터 할지 함께 정해 보세요."
   ],
   "which_ai": [
     "Choose an AI for your agents",
     "에이전트가 쓸 AI를 고르세요"
   ],
   "which_conversations_to_keep": [
-    "You can tell tech which conversations to keep together. Ask in the place where you want the change:\n\n- In a channel: \"Keep a separate conversation for this channel.\"\n- In a page comment: \"Use a separate conversation for this page.\"\n- Before assigning a task: \"Handle this task in the conversation we're in now.\"\n\n**Chief is the exception.** In a new workspace, chief keeps one conversation across channels, pages, tasks and Quickchats. You can pick up with chief where you left off, but you can't ask chief to open a separate conversation.\n\nOpen **Resources** → [Agents]({agents}), select an agent and look under **Conversations** to see which discussions it's keeping separate.",
-    "어떤 이야기를 한 대화에서 다룰지 tech에게 정해 줄 수 있습니다. 바꾸고 싶은 곳에서 부탁하세요.\n\n- 채널에서: \"이 채널은 대화를 따로 써 줘.\"\n- 페이지 댓글에서: \"이 페이지는 대화를 따로 써 줘.\"\n- 할 일을 맡기기 전에: \"이 일은 지금 이 대화에서 해 줘.\"\n\n**chief는 예외입니다.** 새 워크스페이스에서 chief는 채널, 페이지, 할 일, 퀵챗을 모두 한 대화에서 다룹니다. 어디서든 하던 이야기를 이어 갈 수 있지만, 대화를 따로 열어 달라고 할 수는 없습니다.\n\n‘앱’의 [에이전트]({agents})에서 에이전트를 고르고 ‘대화’를 보면 어떤 이야기를 따로 다루는지 볼 수 있습니다."
+    "When a discussion needs its own space, tech can keep it separate. You can see how the conversations are grouped under **Resources** → [Agents]({agents}) → **tech** → **Conversations**.\n\n- **A channel** can have its own conversation, so the discussion stays with the team's work there.\n- **A page** can have one too, so tech follows the comments on that page together.\n- **A task** can stay in the current conversation if you arrange that with tech before assigning it.\n\n**Chief is the exception.** In a new workspace, chief keeps one conversation across channels, pages, tasks and Quickchats. You can pick up with chief where you left off, but you can't ask chief to open a separate conversation.",
+    "따로 다루고 싶은 이야기가 있으면 tech에게 대화를 나눠 달라고 하세요. 대화가 어떻게 나뉘어 있는지는 ‘앱’ → [에이전트]({agents}) → **tech** → ‘대화’에서 볼 수 있습니다.\n\n- **채널:** 그 채널의 이야기만 다루는 대화를 따로 둘 수 있습니다.\n- **페이지:** 그 페이지의 댓글만 이어서 다루는 대화도 따로 둘 수 있습니다.\n- **할 일:** 지금 대화에서 그대로 하게 할 수도 있습니다. 맡기기 전에 tech에게 말해 두세요.\n\n**chief는 예외입니다.** 새 워크스페이스에서 chief는 채널, 페이지, 할 일, 퀵챗을 모두 한 대화에서 다룹니다. 어디서든 하던 이야기를 이어 갈 수 있지만, 대화를 따로 열어 달라고 할 수는 없습니다."
   ],
   "with_the_account_it_has": [
     "Use this workspace's existing account",

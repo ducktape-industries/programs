@@ -418,7 +418,12 @@ fn names_nobody_to_link_with(fake: &Fake) {
 
 #[test]
 fn where_nobody_is_recommended_the_pages_explain_and_press_nothing() {
-    names_nobody_to_link_with(&founded("en", None));
+    let fake = founded("en", None);
+    names_nobody_to_link_with(&fake);
+    let desk = &fake.chain.borrow().desk;
+    let (_, receiving) = desk.page(RECEIVING);
+    let only_way = "After updating Ducktape on the computer running";
+    assert!(receiving.contains(only_way), "versions come with Ducktape");
 }
 
 #[test]

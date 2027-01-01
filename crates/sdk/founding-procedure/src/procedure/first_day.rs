@@ -89,10 +89,12 @@ struct Page {
 struct Links {
     list: String,
     first_task: String,
+    track_tasks: String,
     letting_agents_work: String,
     people: String,
     talking: String,
     updates: String,
+    other_providers: String,
     models: String,
     agents: String,
     nodes: String,
@@ -111,10 +113,12 @@ impl Links {
         Some(Self {
             list: page(LIST)?,
             first_task: page(tutorials::FIRST_TASK)?,
+            track_tasks: page(tutorials::TRACK_TASKS)?,
             letting_agents_work: page(tutorials::LETTING_AGENTS_WORK)?,
             people: page(tutorials::PEOPLE)?,
             talking: page(tutorials::TALKING)?,
             updates: page(tutorials::UPDATES)?,
+            other_providers: page(tutorials::OTHER_PROVIDERS)?,
             models: match day.accounts_in_agents {
                 true => to(HARNESS, &[harness_contract::AI_ACCOUNTS])?,
                 false => to(MODEL, &[])?,

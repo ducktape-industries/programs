@@ -14,13 +14,13 @@ use super::{Day, LIST, Links, Page};
 const IDENTITY: &str = identity_contract::PROGRAM;
 
 pub const FIRST_TASK: PageId = LIST + 1;
-const TRACK_TASKS: PageId = LIST + 2;
+pub const TRACK_TASKS: PageId = LIST + 2;
 pub const LETTING_AGENTS_WORK: PageId = LIST + 3;
 pub const PEOPLE: PageId = LIST + 4;
 const MORE_AGENTS: PageId = LIST + 5;
 pub const TALKING: PageId = LIST + 6;
 pub const UPDATES: PageId = LIST + 7;
-const OTHER_PROVIDERS: PageId = LIST + 8;
+pub const OTHER_PROVIDERS: PageId = LIST + 8;
 
 pub fn pages(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> [Page; 8] {
     [
@@ -48,6 +48,11 @@ fn alone(link: &str) -> String {
     format!("<{link}>")
 }
 
+/// One paragraph of those of `said` that hold here.
+fn sentences<const N: usize>(said: [Option<String>; N]) -> String {
+    said.into_iter().flatten().collect::<Vec<_>>().join(" ")
+}
+
 fn your_first_task(day: Day<'_>, links: &Links) -> Page {
     let Day { network, .. } = day;
     let set_up = say!(set_up, network);
@@ -61,10 +66,9 @@ fn your_first_task(day: Day<'_>, links: &Links) -> Page {
                 title = set_up,
                 list = links.list
             ),
-            say!(ask_chief_for_all_of_it).to_owned(),
-            say!(start_a_channel, network),
-            say!(put_your_notes_on_a_page).to_owned(),
-            say!(give_chief_the_task).to_owned(),
+            say!(make_a_channel_and_a_page, network),
+            say!(turn_your_notes_into_a_checklist).to_owned(),
+            say!(next_find_the_task, page = links.track_tasks),
         ],
     )
 }
@@ -89,7 +93,7 @@ fn track_tasks(day: Day<'_>, links: &Links) -> Page {
             pictures::WAITING.shown(say!(picture_of_a_waiting_task)),
             say!(answer_the_question).to_owned(),
             say!(keep_the_page_with_the_conversation).to_owned(),
-            say!(organize_several_channels, network),
+            say!(plan_a_change_together, network),
         ],
     )
 }
@@ -100,7 +104,7 @@ fn letting_agents_work(day: Day<'_>, links: &Links) -> Page {
         LETTING_AGENTS_WORK,
         say!(letting_agents_work),
         [
-            say!(letting_agents_intro).to_owned(),
+            say!(letting_agents_intro, network),
             say!(use_your_own_computer, network),
             say!(run_builds_and_tests, network),
             say!(check_who_has_access, network, nodes = links.nodes),
@@ -116,13 +120,13 @@ fn add_people(day: Day<'_>, links: &Links) -> Page {
     let download = Publisher::unless_named().download();
     let message = say!(message_for_them, network, download);
     let mut parts = vec![
-        say!(add_people_intro, network),
+        say!(add_people_intro).to_owned(),
         fence(queries, vec![people]),
-        say!(how_to_invite, network),
+        say!(how_to_invite, network, page = links.letting_agents_work),
         say!(what_to_tell_them).to_owned(),
         as_is!("```\n{}\n```", message),
         say!(sent_to_the_wrong_person, network),
-        say!(when_they_arrive, network, page = links.letting_agents_work),
+        say!(when_they_arrive, network),
     ];
     if day.opens_from_anywhere {
         parts.push(say!(how_teammates_connect, network));
@@ -137,14 +141,8 @@ fn add_and_manage_agents(day: Day<'_>, links: &Links) -> Page {
         MORE_AGENTS,
         say!(add_and_manage_agents),
         [
-            say!(
-                add_an_agent,
-                network,
-                agents,
-                title = first,
-                page = links.first_task
-            ),
-            say!(what_else_to_ask_of_an_agent, network),
+            say!(add_an_agent, agents, title = first, page = links.first_task),
+            say!(give_kit_more_context, network, page = links.other_providers),
             say!(what_an_agent_remembers).to_owned(),
             say!(which_conversations_to_keep, agents),
         ],
@@ -156,7 +154,12 @@ fn talking_to_another(day: Day<'_>, links: &Links, switches: Option<&Switches<'_
     let (updates, crosspond) = (say!(automatic_updates), &links.crosspond);
     let mut parts = vec![
         say!(talking_intro, network),
-        say!(connecting_shares, title = updates, page = links.updates),
+        say!(
+            connecting_shares,
+            network,
+            title = updates,
+            page = links.updates
+        ),
     ];
     if day.runs_push {
         parts.push(say!(notifications_through_a_connection).to_owned());
@@ -185,23 +188,36 @@ fn automatic_updates(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>
     let Day { network, .. } = day;
     let in_software = |words: String| day.runs_updates.then_some(words);
     let (title, talking) = (say!(talking_to_another), &links.talking);
+    let ask = Some(say!(ask_whether_updates_are_on).to_owned());
+    let waits = in_software(say!(see_what_waits_in_software).to_owned());
+    let with_ducktape = say!(updates_that_come_with_ducktape, network);
+    let starts_off = sentences([Some(say!(updates_start_off).to_owned()), waits]);
     let parts = match switches {
         Some(switches) => {
             let linked = switches.linked();
             vec![
-                Some(say!(updates_come_from, network, linked)),
-                in_software(say!(updates_until_then, network)),
+                Some(sentences([
+                    Some(say!(updates_come_from, network, linked)),
+                    ask,
+                ])),
+                Some(starts_off),
+                Some(say!(let_updates_install, linked)),
                 Some(alone(&switches.updates)),
                 Some(say!(updates_bring_nothing_else, network, linked)),
                 Some(say!(did_the_update_arrive, network, linked)),
-                in_software(say!(updates_that_still_wait).to_owned()),
+                in_software(say!(compare_with_software).to_owned()),
+                in_software(sentences([
+                    Some(say!(updates_that_still_wait).to_owned()),
+                    Some(with_ducktape),
+                ])),
                 in_software(say!(updates_to_review_first, network, linked)),
                 Some(say!(updates_when_off, linked, title, page = talking)),
             ]
         }
         None => vec![
-            Some(say!(updates_from_nobody).to_owned()),
-            in_software(say!(updates_until_then, network)),
+            Some(sentences([Some(say!(updates_from_nobody).to_owned()), ask])),
+            Some(starts_off),
+            in_software(with_ducktape),
             Some(say!(
                 updates_from_one_you_connect,
                 network,
@@ -216,13 +232,15 @@ fn automatic_updates(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>
 
 fn other_providers(day: Day<'_>, links: &Links) -> Page {
     let Day { network, .. } = day;
+    let software = links.software.as_ref();
+    let not_listed = software.map(|software| say!(a_provider_not_listed, software));
     let mut parts = vec![
-        say!(other_providers_intro, network),
-        say!(connect_a_provider, network, accounts = links.models),
+        say!(other_providers_intro).to_owned(),
+        sentences([
+            Some(say!(connect_a_provider, network, accounts = links.models)),
+            not_listed,
+        ]),
     ];
-    if let Some(software) = &links.software {
-        parts.push(say!(a_provider_not_listed, software));
-    }
     parts.extend([
         say!(give_it_a_sign_in_or_a_key, network),
         say!(try_it_in_one_conversation).to_owned(),
