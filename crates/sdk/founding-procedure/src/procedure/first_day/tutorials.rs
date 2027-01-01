@@ -121,7 +121,7 @@ fn add_people(day: Day<'_>, links: &Links) -> Page {
         say!(how_to_invite, network),
         say!(what_to_tell_them).to_owned(),
         as_is!("```\n{}\n```", message),
-        say!(sent_to_the_wrong_person).to_owned(),
+        say!(sent_to_the_wrong_person, network),
         say!(when_they_arrive, network, page = links.letting_agents_work),
     ];
     if day.opens_from_anywhere {
@@ -218,7 +218,7 @@ fn other_providers(day: Day<'_>, links: &Links) -> Page {
     let Day { network, .. } = day;
     let mut parts = vec![
         say!(other_providers_intro, network),
-        say!(connect_a_provider, accounts = links.models),
+        say!(connect_a_provider, network, accounts = links.models),
     ];
     if let Some(software) = &links.software {
         parts.push(say!(a_provider_not_listed, software));

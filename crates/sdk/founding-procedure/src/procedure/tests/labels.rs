@@ -50,6 +50,7 @@ const SHOWN: [(&str, &[&str]); 14] = [
             "Invite someone…",
             "Make invite",
             "Members",
+            "Open DM",
             "Withdraw invite",
         ],
     ),
@@ -69,7 +70,13 @@ const SHOWN: [(&str, &[&str]); 14] = [
     ("app/release-view", &["Automatic", "Follow"]),
     (
         "app/sidebar-view",
-        &["Copy link", "Desk", "New folder", "Resources"],
+        &[
+            "Copy link",
+            "Desk",
+            "Direct Messages",
+            "New folder",
+            "Resources",
+        ],
     ),
     ("app/software-view", &["Choose where it runs", "Software"]),
     ("sdk/vote-view", &["Open Approvals"]),
