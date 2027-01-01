@@ -720,5 +720,10 @@ fn who_asks_never_gives_up_room_to_the_rest_of_the_line() {
     let waits = Waits::of(vec![a_task(1)]);
     let asker = waits.cx.node(&action(TASK, 1, "who"));
     let style = asker.style().map(|id| &waits.cx.styles()[id]);
-    assert_eq!(style.and_then(|style| style.flex_shrink), Some(0.));
+    let style = style.expect("the asker's box is styled");
+    assert_eq!(style.flex_shrink, Some(0.));
+    // Where too long it is cut on one line. A `line_clamp` also cuts a name that just fits.
+    let mut cut = div().truncate();
+    assert_eq!(style.text.white_space, cut.style().text.white_space);
+    assert_eq!(style.text.line_clamp, None);
 }

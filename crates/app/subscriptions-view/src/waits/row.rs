@@ -190,7 +190,7 @@ impl Now {
         // Who asks never gives up room to the rest of the line, which is cut instead.
         let asker = who.as_ref().map(|name| {
             let asker = div().id(format!("wait-{id}-who")).flex_none();
-            asker.max_w(relative(0.4)).line_clamp(1).child(name.clone())
+            asker.max_w(relative(0.4)).truncate().child(name.clone())
         });
         let caption = caption
             .children(asker)
@@ -199,7 +199,7 @@ impl Now {
                 d.child(
                     div()
                         .min_w_0()
-                        .when(!told, |line| line.line_clamp(1))
+                        .when(!told, |line| line.truncate())
                         .child(caption_line.to_owned()),
                 )
             })
