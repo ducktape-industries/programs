@@ -578,7 +578,8 @@ fn even_an_agent_without_tools_is_told_how_to_answer_about_personal_records() {
         let told = manual(&world.chain);
         for words in [
             "deleting a post can't take that back",
-            "say in your first lines who can read the message and the file",
+            "when somebody hands you one, say in your first lines who can read the message and the file",
+            "Most other work needs no word on who can read it",
             "including people who join later, can read unsealed files",
             "open or unsealed members-only rooms",
             "app shows a direct room with an agent to just the two in it",
@@ -592,8 +593,8 @@ fn even_an_agent_without_tools_is_told_how_to_answer_about_personal_records() {
             "people who gave one person their details for that person's work",
             "such as clients, patients, pupils or tenants",
             "invites or plans something with, such as a family's guests, are no such list",
-            "A change they ask for is made where the thing stands, in such a list too",
-            "what they ask you to write has its names and numbers",
+            "a change they ask for in such a list is such work too: make it where the thing stands",
+            "What they ask you to write has its names and numbers",
             "who comes, who does what and who works when in a plan",
         ] {
             assert!(told.contains(words), "light={light}, missing: {words}");
