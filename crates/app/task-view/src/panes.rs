@@ -52,8 +52,13 @@ impl Panes {
         self.opened.is_some()
     }
 
+    /// Whether the list may be on the screen at all: a task a link opened stands in its place at any width.
+    pub(crate) fn have_a_list(self) -> bool {
+        self.opened != Some(Opening::Linked)
+    }
+
     pub(crate) fn beside(self, width: Pixels) -> bool {
-        self.opened != Some(Opening::Linked) && self.list.docks(width)
+        self.have_a_list() && self.list.docks(width)
     }
 
     pub(crate) fn single_column(self, width: Pixels) -> bool {

@@ -246,6 +246,7 @@ impl Conversation {
         self.said_alone = given.said_alone;
         self.writes_to = given.writes_to;
         self.hosted.given(given.rows);
+        self.hosted.come_first = given.rows_come_first;
         self.framing = Some(framing);
         self.ask_next_post(cx);
         self.sighted(false, cx);

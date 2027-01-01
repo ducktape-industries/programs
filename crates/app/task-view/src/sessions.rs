@@ -108,6 +108,7 @@ impl Sessions {
         Some((conversations, self.goes_on()))
     }
 
+    /// What the owner rests on, with nothing said while that is still to be read.
     pub(crate) fn idle(&self, owner: u64, faces: &Faces) -> Option<Rests> {
         let incomplete = self
             .pages()
@@ -115,8 +116,10 @@ impl Sessions {
         if incomplete {
             return None;
         }
-        let rows = self.pages().flat_map(|pages| pages.rows());
-        let idle = self.waits.idle(owner, rows)?;
+        let rows: Vec<&Session> = self.pages().flat_map(|pages| pages.rows()).collect();
+        let Some(idle) = self.waits.idle(owner, rows.iter().copied()) else {
+            return self.is_learning(owner, &rows).then(Rests::default);
+        };
         Some(Rests {
             said: said(idle.hold(), idle.since, faces, &self.waits),
             since: idle.since,
@@ -125,6 +128,16 @@ impl Sessions {
                 _ => None,
             },
         })
+    }
+
+    /// Whether something will be said of the owner that isn't known here yet: what it is at, or how the
+    /// thing one of its sessions is held for stands.
+    fn is_learning(&self, owner: u64, rows: &[&Session]) -> bool {
+        let mut its = rows.iter().copied().filter(|row| row.agent == owner);
+        if rows.iter().any(|row| row.is_at_work) {
+            return its.any(|row| row.is_at_work);
+        }
+        its.any(|row| self.waits.is_reading(row))
     }
 
     fn read_more(&mut self, cx: &mut Context<Self>) {

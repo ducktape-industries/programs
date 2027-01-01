@@ -314,46 +314,48 @@ pub(crate) async fn read_numbered(
 
 /// A task's links, each with the block it was written in. A link written in the block the task was
 /// opened in is one the task was opened from.
-pub(crate) async fn read_links(host: &Host, task: u32) -> Vec<(String, u64)> {
+async fn read_links(host: &Host, task: u32) -> Result<Vec<(String, u64)>, Error> {
     let stamps = host.query_all(|page| ::task_contract::ask::LinkStamps { task, page });
-    let stamps = stamps.await.unwrap_or_default().into_iter();
-    let written = stamps.filter_map(|(link, stamp)| Some((link, stamp?.height)));
-    written.collect()
+    let written = stamps.await?.into_iter();
+    let written = written.filter_map(|(link, stamp)| Some((link, stamp?.height)));
+    Ok(written.collect())
 }
 
-async fn asking_message(
-    host: &Host,
-    chain: &str,
-    task: &TaskRow,
-    links: Vec<(String, u64)>,
-) -> Result<Option<(String, Message)>, Error> {
-    let opening = (links.into_iter()).filter(|(_, height)| *height == task.created.height);
-    for (link, _) in opening {
-        if let Some(message) = message_at(host, chain, &link).await? {
-            return Ok(Some((link, message)));
-        }
-    }
-    Ok(None)
-}
-
+/// The message a link of this network names: the link's own program says where it stands, and whoever
+/// keeps what is said there finds it in whichever thread it is.
 async fn message_at(host: &Host, chain: &str, link: &str) -> Result<Option<Message>, Error> {
-    let Some((at, Some(seq))) = talk::named(host, chain, link).await? else {
+    let Some(link) = on_this_chain(link, chain) else {
         return Ok(None);
     };
-    talk::message(host, at, seq).await
+    let what = resource_trait::What::Link { tail: link.tail };
+    let named = talk::described(host, &link.program, what).await?;
+    match named.and_then(|named| Some((named.at, named.seq?))) {
+        Some((at, seq)) => talk::message(host, at, seq).await,
+        None => Ok(None),
+    }
 }
 
+/// The message a task was asked for in, with the link that names it.
 pub(crate) async fn read_asked(
     host: &Host,
     chain: &str,
-    task: &TaskRow,
-    links: Vec<(String, u64)>,
-) -> Option<(String, Message)> {
-    let read = asking_message(host, chain, task, links)
-        .await
-        .ok()
-        .flatten();
-    read.filter(|(_, message)| !message.deleted && !plain_text(&message.blocks).trim().is_empty())
+    task: u32,
+) -> Result<Option<(String, Message)>, Error> {
+    let read = futures::future::try_join(read_links(host, task), read_task(host, task));
+    let (links, Some(task)) = read.await? else {
+        return Ok(None);
+    };
+    let opening = (links.into_iter()).filter(|(_, height)| *height == task.created.height);
+    let opening: Vec<String> = opening.map(|(link, _)| link).collect();
+    let named = opening.iter().map(|link| message_at(host, chain, link));
+    let named = futures::future::join_all(named).await;
+    for (link, message) in opening.into_iter().zip(named) {
+        if let Some(message) = message? {
+            let says_something = !message.deleted && !plain_text(&message.blocks).trim().is_empty();
+            return Ok(says_something.then_some((link, message)));
+        }
+    }
+    Ok(None)
 }
 
 pub(crate) async fn is_left_out_of_the_flow(

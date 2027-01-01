@@ -105,6 +105,9 @@ pub struct Given {
     /// Work belonging to this conversation even where it happens elsewhere. The frame asks the agents
     /// what they do, and tells the steps that led to each answer, even under `said_alone`.
     pub at_the_end: Option<AtTheEnd>,
+    /// Every row behind `rows` stands before the first message and none between two: words wait for them
+    /// only where the first message is in sight.
+    pub rows_come_first: bool,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Clone, Debug, Default, PartialEq, Eq)]
@@ -120,6 +123,8 @@ pub struct AtTheEnd {
 #[derive(BorshSerialize, BorshDeserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct First {
     pub agent: u64,
+    /// What it rests on while none of its sessions runs, none where it has no line then. Where nothing is
+    /// `said`, that isn't known yet: its line is laid empty, and what comes to stand there pushes no words.
     pub rests: Option<Rests>,
 }
 
@@ -237,6 +242,7 @@ impl BorshDeserialize for Given {
         let floats_on = Option::<Ground>::deserialize(&mut rest).unwrap_or_default();
         let start = u64::deserialize(&mut rest).unwrap_or_default();
         let at_the_end = Option::<AtTheEnd>::deserialize(&mut rest).unwrap_or_default();
+        let rows_come_first = bool::deserialize(&mut rest).unwrap_or_default();
         Ok(Given {
             entry,
             rows,
@@ -269,6 +275,7 @@ impl BorshDeserialize for Given {
             floats_on,
             start,
             at_the_end,
+            rows_come_first,
         })
     }
 }
@@ -692,6 +699,7 @@ mod tests {
             floats_on: None,
             start: 0,
             at_the_end: None,
+            rows_come_first: false,
         };
         let handed = Given {
             root_row: vec![1, 2, 3],
@@ -725,12 +733,15 @@ mod tests {
                 conversations: vec![41, 42],
                 ..AtTheEnd::default()
             }),
+            rows_come_first: true,
             ..now.clone()
         };
         assert_eq!(decode::<Given>(&encode(&handed)), Some(handed));
         let mut previous = encode(&now);
-        previous.pop();
-        assert_eq!(decode::<Given>(&previous), Some(now.clone()));
+        for _rows_come_first_then_at_the_end in 0..2 {
+            previous.pop();
+            assert_eq!(decode::<Given>(&previous), Some(now.clone()));
+        }
         previous.truncate(previous.len() - 8);
         assert_eq!(decode::<Given>(&previous), Some(now.clone()));
         for _floats_on_then_floats_then_files_then_writes_to_then_topics_then_followed_beside_then_in_a_card in
@@ -839,6 +850,7 @@ mod tests {
             floats_on: Some(Ground::default()),
             start: 7,
             at_the_end: Some(AtTheEnd::default()),
+            rows_come_first: true,
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }

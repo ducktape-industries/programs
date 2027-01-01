@@ -742,6 +742,88 @@ fn opened_where_it_stood(talk: &Talk, seq: u64, touch: bool) -> Reading {
     Reading { cx, view, reader }
 }
 
+/// Its embedder's rows all come first, and it has yet to answer them.
+fn opened_under_rows_that_come_first(
+    talk: &Talk,
+    tall: f32,
+    touch: bool,
+    as_a_flow: bool,
+) -> Reading {
+    let mut cx = TestAppContext::new();
+    a_reader_of(&mut cx, talk);
+    cx.host().never::<view::methods::FrameAsk>();
+    cx.simulate_touch(touch);
+    let view = cx.open::<Conversation>();
+    cx.memo_checks(false);
+    cx.host().stream::<HostSession>().send(session());
+    cx.host().stream::<HostVisible>().send(true);
+    cx.simulate_resize(800., HEIGHT);
+    let under_rows = Given {
+        rows: Some(1),
+        rows_come_first: true,
+        latest: true,
+        at_the_end: as_a_flow.then(Default::default),
+        ..visit(1)
+    };
+    given(&mut cx, under_rows, true);
+    routes(&mut cx, &room(), None);
+    let reader = Reader::at("chat-timeline", tall);
+    Reading { cx, view, reader }.settled()
+}
+
+fn are_unseen(reading: &Reading) -> bool {
+    reading.cx.find("chat-rows-to-come").is_some()
+}
+
+#[test]
+fn words_wait_for_a_row_that_comes_first_only_where_it_would_push_them() {
+    for touch in [false, true] {
+        for (messages, tall, as_a_flow, waits) in [
+            (3, 140., true, true),
+            (4, 160., true, false),
+            (60, 44., true, false),
+            (3, 140., false, true),
+            (60, 44., false, false),
+        ] {
+            let case = format!("{messages} of {tall}, touch: {touch}, flow: {as_a_flow}");
+            let talk = talk_of(messages, 0);
+            let mut reading = opened_under_rows_that_come_first(&talk, tall, touch, as_a_flow);
+            assert_eq!(are_unseen(&reading), waits, "{case}");
+            let stood = reading.top();
+            let rows = Rows {
+                items: vec![super::frame::hosted_row("first", 0)],
+                ..Rows::default()
+            };
+            let rows = borsh::to_vec(&rows).expect("rows encode");
+            let host = reading.cx.host();
+            host.handle::<view::methods::FrameAsk>(move |_| Ok(rows.clone()));
+            host.answer_held::<view::methods::FrameAsk>();
+            reading.reader.settles(&mut reading.cx, FRAMES);
+            assert!(!are_unseen(&reading), "{case}");
+            match waits {
+                true => assert_eq!(reading.top().0.as_deref(), Some("hosted-first"), "{case}"),
+                false => reading.holds("the row that comes first", &stood),
+            }
+        }
+    }
+}
+
+#[test]
+fn words_that_wait_for_a_row_show_as_they_grow_past_their_pane() {
+    let mut reading = opened_under_rows_that_come_first(&talk_of(4, 0), 140., true, true);
+    assert!(are_unseen(&reading));
+    let shown = reading
+        .view
+        .read(|chat| chat.timeline_drawn.borrow().shown.clone());
+    reading.reader.tall = 160.;
+    let reading = reading.settled();
+    let still = reading
+        .view
+        .read(|chat| chat.timeline_drawn.borrow().shown.clone());
+    assert_eq!(shown, still, "the same rows are in sight");
+    assert!(!are_unseen(&reading));
+}
+
 #[test]
 fn an_account_known_after_its_rows_leaves_the_reader_at_the_row_they_left() {
     for (touch, replies_each) in [(false, 0), (true, 0), (false, 4)] {

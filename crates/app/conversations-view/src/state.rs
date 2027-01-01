@@ -385,6 +385,8 @@ pub struct Drawn {
     pub(crate) shown: std::ops::Range<usize>,
     pub(crate) first_shown_unless_at_foot: Option<String>,
     pub(crate) last_shown: Option<String>,
+    /// The list was heard to rest with its first row, or some of it, out of sight: it is taller than its pane.
+    pub(crate) rested_past_its_top: bool,
     pub(crate) folded: Option<Folded>,
     pub(crate) projected: Option<crate::bursts::Projected>,
     pub(crate) stood: design::Stood,
@@ -465,10 +467,13 @@ impl Drawn {
         (!run.expanded).then_some(*run.held.end())
     }
 
-    /// The list came to rest on these rows: whether the post that came there left it. A list that hangs
-    /// from its foot and rests there names no row, and its newest is in sight.
+    /// The list came to rest on these rows: whether that changes what is drawn, since the post that came
+    /// there left it or its first row was not known to be out of sight. A list that hangs from its foot and
+    /// rests there names no row, and its newest is in sight.
     pub(crate) fn rested(&mut self, event: &view::ListScrollEvent) -> bool {
         let of_these_rows = self.holds_the_rows_of(event);
+        let is_past_its_top = of_these_rows && self.rests_past_its_top();
+        let is_first_heard_past_it = is_past_its_top && !self.rested_past_its_top;
         if of_these_rows {
             self.first_shown_unless_at_foot = self.keys.get(event.visible_range.start).cloned();
             let shown = self.keys.get(event.visible_range.clone());
@@ -476,13 +481,23 @@ impl Drawn {
             let short = self.short_of_rows_below.take();
             self.short_of_rows_below = short.and_then(|short| self.still_short(short, event));
             self.stayed = std::mem::take(&mut self.stayed).heard(self.stood_at());
+            self.rested_past_its_top |= is_past_its_top;
         }
         let rests_at_foot = event.visible_range.start >= event.count;
         let shown = (self.keys.get(event.visible_range.clone())).unwrap_or_default();
         let left = |id: &String| of_these_rows && !rests_at_foot && !shown.contains(id);
         let has_arrived = self.arriving.take_if(|post| left(&post.id)).is_some();
         let has_come = self.first_post.take_if(|post| left(&post.id)).is_some();
-        has_arrived | has_come
+        has_arrived | has_come | is_first_heard_past_it
+    }
+
+    /// A list that hangs from its foot and rests there names no row, and so tells nothing of its first.
+    fn rests_past_its_top(&self) -> bool {
+        self.list.as_ref().is_some_and(|(_, state)| {
+            let top = state.logical_scroll_top();
+            let is_past = top.item_ix > 0 || top.offset_in_item > px(0.);
+            is_past && top.item_ix < state.item_count()
+        })
     }
 
     fn still_short(

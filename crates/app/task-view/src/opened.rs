@@ -164,6 +164,7 @@ impl Tasks {
         ));
         self.read_how_it_went(task, cx);
         self.read_sessions(cx);
+        self.read_asked_in(cx);
         if let Some(link) = self.link_of(task) {
             days_view::read(self, link, self.account(), cx);
         }

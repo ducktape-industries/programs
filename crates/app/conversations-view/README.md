@@ -286,6 +286,11 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   still lands on it. Left false, the frame enters as a room does: where the reader stood, else
   the newest. A card is no room: where a reader stands belongs to the pane that opens the place, so
   an `inline` frame opens at its newest whatever this says and keeps nowhere it was scrolled to.
+- `Given { rows, rows_come_first: true, .. }`: every row the embedder answers stands before the first message, as the
+  message a task was asked for in does. Messages and rows otherwise show together, so that no row pushes words a
+  reader has begun on. Here the messages are laid as soon as they are read, behind the placeholders, and show at once
+  where the list rests past its first row or older messages are unread: a row above that moves nothing in sight. Only
+  a conversation short enough to be seen from its first word waits for the rows (`Conversation::is_laid_unseen`).
 - `Given { hidden: true, .. }`: the embedder puts the frame away and keeps it in its tree. The
   frame stands as it was for as long as the host has it on the screen, as in the page that slides off
   a phone, and leaves its conversation once `host.visible` says that it is not (`sight.rs`): what it
@@ -1115,6 +1120,9 @@ says who stands there, from the marks of this place and the conversations the em
 - The one named `first`, a task's owner, comes first and stays while it rests, with what the embedder says it
   waits for. At work it shows its latest steps, the one under way last. It says when this stretch of work
   began, from its last words here or the message here that asked it. With neither in view it gives no time.
+  Until its sessions and whether the conversation is sealed are read, and where the embedder says nothing yet
+  (`Rests::said`), its line stands empty under its name, as tall as with what it rests on, so that no word over
+  it moves when that comes.
 - Two more have a line each, in the order their conversations began, with what they do and for how long. The
   rest are faces in one line that opens to such lines.
 - A press on an agent with one conversation opens that. One with several lists them right under its name, those at

@@ -119,6 +119,22 @@ impl Waits {
         self.owners.said(link)
     }
 
+    /// Whether it is still on its way how the thing `row` is held for stands. An answer ends that, also one
+    /// with no link or no standing in it, and so does a refusal: nothing will stand there then.
+    pub fn is_reading(&self, row: &Work) -> bool {
+        let Some(resource) = held_for(row) else {
+            return false;
+        };
+        let Some(link) = self.links.get(resource) else {
+            return true;
+        };
+        match link.ready() {
+            Some(Some(link)) => self.owners.heard(link).is_none(),
+            Some(None) => false,
+            None => link.failed().is_none(),
+        }
+    }
+
     pub fn session(&self, row: &Work, turns: &Turns) -> Option<Stood> {
         Stood::of(self.owner(row).flatten(), Some(&[row]), turns)
     }

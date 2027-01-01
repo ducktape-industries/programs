@@ -499,12 +499,15 @@ impl Conversation {
             let rows = queries::once(cx.host(), newest, held);
             let stored = (stood && matches!(landing, Landing::Stood))
                 .then(|| view::scroll::get(&cx.host(), &id));
-            let read = async move {
-                let stored = match stored {
+            let stored = async move {
+                match stored {
                     Some(stored) => stored.await,
                     None => Ok(None),
-                };
-                let page = rows.await?;
+                }
+            };
+            let read = async move {
+                let (stored, page) = futures::future::join(stored, rows).await;
+                let page = page?;
                 Ok((stored, (page.rows, page.next.is_some())))
             };
             room.messages = Loadable::Loading(cx.land(read, move |chat, read, cx| {

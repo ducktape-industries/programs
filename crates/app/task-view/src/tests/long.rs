@@ -143,19 +143,35 @@ fn what_keeps_the_code_is_asked_for_once_for_every_change_an_answer_names() {
 }
 
 #[test]
-fn what_a_task_was_opened_from_is_asked_without_waiting_for_its_steps() {
-    let mut cx = routed(false, "1111");
+fn what_a_task_was_asked_for_in_is_read_from_the_press_on_and_once() {
+    let mut cx = opened_with(false, false);
     cx.host()
         .handle_or_hold::<Asked<::task::Task>>(|query| match query {
             Query::NewestSteps { .. } => None,
             query => Some(answer(query, false)),
         });
-    let ask = RowsAsk {
-        since: None,
-        after: None,
-        limit: 20,
+    cx.host().stream::<HostRoute>().send("1111".into());
+    cx.run_until_parked();
+    let read = |cx: &TestAppContext| {
+        let messages = cx.host().requests::<Asked<messaging_trait::Asked>>();
+        let asking = |query: &&messaging_trait::Query| {
+            use messaging_trait::Query::Messages;
+            matches!(
+                query,
+                Messages {
+                    around: Some(7),
+                    ..
+                }
+            )
+        };
+        let links = reads_of(cx, |query| matches!(query, Query::LinkStamps { .. }));
+        (links, messages.iter().filter(asking).count())
     };
-    ask_for_rows(&mut cx, 1, &ask);
-    let asks = reads_of(&cx, |query| matches!(query, Query::LinkStamps { .. }));
-    assert_eq!(asks, 1);
+    assert_eq!(read(&cx), (1, 1), "before its conversation asks for a row");
+    steps_of(&cx, 2, |_| What::Title("Op cards".into()));
+    cx.host().answer_held::<Asked<::task::Task>>();
+    for ask in 1..=2 {
+        assert_eq!(rows_asked(&mut cx, ask, None).items.len(), 1);
+    }
+    assert_eq!(read(&cx), (1, 1));
 }

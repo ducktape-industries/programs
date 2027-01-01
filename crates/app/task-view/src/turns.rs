@@ -1,5 +1,6 @@
 //! The task keeps the reader's next action at its head and names the agents at the foot of its flow.
 use conversation::frame::{AtTheEnd, First, Helped, Rests};
+use view::accounts::Read;
 use view::design::{Kind, Rim, Stirs, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
@@ -7,6 +8,7 @@ use working_view::AtWork;
 
 use crate::hands;
 use crate::measures::OpenedLook;
+use crate::sessions::Sessions;
 use crate::waits::{NOTHING_SAID, held, untold};
 use crate::{Head, Tasks, Wait, Word, steer, words};
 
@@ -145,12 +147,16 @@ fn in_the_flow(turn: &Turn) -> bool {
     matches!(turn.stands, Stands::Waits | Stands::Rests)
 }
 
+fn is_read(view: &Tasks, account: u64) -> bool {
+    !matches!(view.accounts.names().read(account), Read::Coming)
+}
+
 fn helped(view: &Tasks, task: &Head) -> Vec<Helped> {
     let mut helpers = Vec::new();
-    let mut add = |agent, said: &str, opens| {
+    let mut add = |agent, said: &str, opens, is_coming: bool| {
         let shown =
             task.owner == Some(agent) || helpers.iter().any(|row: &Helped| row.agent == agent);
-        let helps = !shown && view.is_agent(agent);
+        let helps = !shown && (is_coming || view.is_agent(agent));
         if helps {
             helpers.push(Helped {
                 agent,
@@ -160,17 +166,50 @@ fn helped(view: &Tasks, task: &Head) -> Vec<Helped> {
         }
     };
     for (account, link) in view.open.flow.reviewers() {
-        add(account, say!(reviewed), link.to_owned());
+        // who reviewed stands before it is known what account it is: the line's room moves no words later
+        add(
+            account,
+            say!(reviewed),
+            link.to_owned(),
+            !is_read(view, account),
+        );
     }
     for speaker in view.open.speakers.ready().into_iter().flatten() {
         let Some(account) = speaker.who.account() else {
             continue;
         };
         if let Some(link) = view.talk_link(Some(speaker.first)) {
-            add(account, say!(wrote_here), link);
+            add(account, say!(wrote_here), link, false);
         }
     }
     helpers
+}
+
+/// Whether the owner stands at the end of the flow: in a task under way with what it does or rests on,
+/// else with what the task itself says of it.
+fn has_a_line(view: &Tasks, task: &Head) -> bool {
+    task.status == Word::Active || in_the_flow(&owner(view, task))
+}
+
+/// What the owner rests on. Nothing is said where it is at work or that isn't read yet: its line is laid
+/// all the same, or what comes to stand there pushes up the words somebody reads already.
+fn rests(view: &Tasks, task: &Head, agent: u64, running: &[(u64, u64)]) -> Option<Rests> {
+    if task.status == Word::Active {
+        if !running.is_empty() {
+            let is_at_work = running.iter().any(|(at_work, _)| *at_work == agent);
+            return is_at_work.then(Rests::default);
+        }
+        let faces = view.faces().clone();
+        let sessions = view.open.sessions.as_ref()?;
+        return sessions.tells(move |read| read.idle(agent, &faces));
+    }
+    let turn = owner(view, task);
+    let since = task.waits.iter().find(|wait| !wait.unwoken);
+    in_the_flow(&turn).then(|| Rests {
+        said: turn.said,
+        since: since.map(|wait| wait.since),
+        opens: turn.opens,
+    })
 }
 
 pub(crate) fn at_the_end(view: &Tasks, task: &Head) -> AtTheEnd {
@@ -181,42 +220,28 @@ pub(crate) fn at_the_end(view: &Tasks, task: &Head) -> AtTheEnd {
             ..AtTheEnd::default()
         };
     }
-    let Some(sessions) = &view.open.sessions else {
-        return AtTheEnd::default();
-    };
-    let flow = sessions.tells(crate::sessions::Sessions::for_the_flow);
-    let Some((mut conversations, more)) = flow else {
-        return AtTheEnd::default();
-    };
     let id = task.id;
     let running = view.hands().tells(move |hands| {
-        hands
-            .at(id)
-            .iter()
-            .map(|at| at.conversation)
-            .collect::<Vec<_>>()
+        let at = hands.at(id).iter();
+        at.map(|at| (at.agent, at.conversation)).collect::<Vec<_>>()
     });
-    let first = agent(view, task).map(|agent| {
-        if task.status == Word::Active {
-            let faces = view.faces().clone();
-            let rests = match running.is_empty() {
-                true => sessions.tells(move |read| read.idle(agent, &faces)),
-                false => None,
-            };
-            return First { agent, rests };
-        }
-        let turn = owner(view, task);
-        let rests = in_the_flow(&turn).then(|| Rests {
-            said: turn.said,
-            since: task
-                .waits
-                .iter()
-                .find(|wait| !wait.unwoken)
-                .map(|wait| wait.since),
-            opens: turn.opens,
-        });
-        First { agent, rests }
+    let sessions = view.open.sessions.as_ref();
+    let flow = sessions.and_then(|sessions| sessions.tells(Sessions::for_the_flow));
+    let unread = task.owner.filter(|owner| !is_read(view, *owner));
+    let first = unread.or_else(|| agent(view, task)).map(|agent| First {
+        agent,
+        rests: match flow.is_some() && is_read(view, agent) {
+            true => rests(view, task, agent, &running),
+            false => has_a_line(view, task).then(Rests::default),
+        },
     });
+    let Some((mut conversations, more)) = flow else {
+        return AtTheEnd {
+            first,
+            ..AtTheEnd::default()
+        };
+    };
+    let running = running.into_iter().map(|(_, conversation)| conversation);
     conversations.extend(running);
     for wait in &task.waits {
         conversations.extend(

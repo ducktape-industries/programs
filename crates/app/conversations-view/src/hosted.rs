@@ -11,6 +11,7 @@ use view::methods::{FrameAsk, FrameAsking};
 use view::prelude::*;
 
 use crate::listing::Listing;
+use crate::threads_open::ListFit;
 use crate::{Conversation, Pane};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -53,6 +54,8 @@ pub(crate) struct Hosted {
     top: Option<Option<Vec<u8>>>,
     asking: bool,
     refused: bool,
+    /// Its embedder said that each row stands before the first message (`Given::rows_come_first`).
+    pub(crate) come_first: bool,
     /// The room is known not to be sealed, so its rows may lie in the view's snapshot.
     is_open: bool,
 }
@@ -180,7 +183,7 @@ impl Hosted {
 
     /// Whether a row that stands below a place of `time` may be on its way.
     pub(crate) fn may_bring_a_row_below(&self, time: Option<u64>) -> bool {
-        self.reads_on() && !self.has_every_row_under_a_place_of(time)
+        self.reads_on() && !self.come_first && !self.has_every_row_under_a_place_of(time)
     }
 
     fn wants(
@@ -314,7 +317,7 @@ impl Conversation {
 
     /// The embedder's rows stand between the messages, so a timeline shows none of either before the
     /// first of both are read, nor before the thread it opens with. One that shows messages already
-    /// goes on showing them.
+    /// goes on showing them, and one whose rows all come first is laid meanwhile (`is_laid_unseen`).
     pub(crate) fn has_yet_to_show_a_row(&self, pane: Pane) -> bool {
         if pane == Pane::Timeline && self.waits_for_its_thread() {
             return true;
@@ -331,9 +334,30 @@ impl Conversation {
         }
         let messages = self.messages(pane);
         if self.hosted.read == Read::Unread {
-            return messages.is_empty() || self.timeline_drawn.borrow().listing.is_none();
+            let goes_on = self.timeline_drawn.borrow().listing.is_some();
+            return messages.is_empty() || !(goes_on || self.lays_before_its_first_rows());
         }
         messages.is_empty() && self.has_places_for_rows(&messages) && self.nothing_beside_rows(pane)
+    }
+
+    /// Whether the timeline is laid before its embedder's rows are read, since all of them come first. Only
+    /// a list that scrolls in its pane can keep a row out of sight above its others.
+    pub(crate) fn lays_before_its_first_rows(&self) -> bool {
+        let scrolls = self.list_fit(Pane::Timeline) == ListFit::Fill;
+        self.hosted.come_first && scrolls && !self.floats
+    }
+
+    /// The timeline is laid and lies behind its placeholders still: a row over the first message would push
+    /// down the words a reader began on. It moves nothing in sight, and they wait no longer for it, once the
+    /// list was heard to rest past its top or older messages are known to come between.
+    pub(crate) fn is_laid_unseen(&self, pane: Pane) -> bool {
+        let waits = pane == Pane::Timeline
+            && self.hosted.reads_on()
+            && self.hosted.read == Read::Unread
+            && self.lays_before_its_first_rows();
+        let has_older = self.room.as_ref().is_some_and(|room| room.has_older);
+        let drawn = self.timeline_drawn.borrow();
+        waits && !has_older && drawn.listing.is_some() && !drawn.rested_past_its_top
     }
 
     pub(crate) fn nothing_beside_rows(&self, pane: Pane) -> bool {

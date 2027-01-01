@@ -421,6 +421,7 @@ impl Tasks {
         }
         if !was_told_one {
             self.read_sessions(cx);
+            self.read_asked_in(cx);
         }
         cx.notify();
     }
@@ -585,12 +586,14 @@ impl Tasks {
     }
 
     fn tell_the_list(&mut self, cx: &mut Context<Self>) {
+        let panes = Panes::of(self);
+        let stands = self.framing_heard && panes.have_a_list();
         let around = Around {
-            in_summary: self.framing_heard.then(|| self.is_summary()),
+            in_summary: stands.then(|| self.is_summary()),
             chain: self.chain.clone(),
             account: self.account,
             has_no_reader: self.has_no_reader(),
-            panes: Panes::of(self),
+            panes,
             opened: self.shown(),
             nowhere: self.visits.nowhere().map(str::to_owned),
             kinds: self.kinds().clone(),

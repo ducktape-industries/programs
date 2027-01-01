@@ -243,6 +243,7 @@ impl Chat {
             floats: None,
             floats_on: None,
             at_the_end: None,
+            rows_come_first: false,
             said_alone: false,
             write: room.and_then(|room| room.to_write.clone()),
             root_row: (room.filter(|room| root.is_some() && room.thread == root))

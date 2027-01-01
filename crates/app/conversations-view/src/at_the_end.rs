@@ -41,10 +41,12 @@ impl Conversation {
         pane == Pane::Timeline && self.at_the_end.is_some()
     }
 
+    /// What the embedder says of the end, none in a sealed conversation. While it is still being read whether
+    /// this one is, only the owner's empty line stands there (`at_foot`).
     pub(crate) fn task_end(&self, pane: Pane) -> Option<&AtTheEnd> {
         let end = self.at_the_end.as_ref()?;
         let here = pane == Pane::Timeline
-            && self.room_unsealed()
+            && (self.room_unsealed() || self.room_seal_is_coming())
             && self.room.as_ref()?.filter.is_none()
             && !self.is_short_of_its_newest(pane);
         here.then_some(end)
@@ -63,9 +65,13 @@ impl Conversation {
         }
         let (end, here) = (end.clone(), crate::working::drawn(self, pane));
         let written = self.written_by(pane);
+        let is_read = !self.room_seal_is_coming();
         let (more, agents) = self.work().tells(move |work| {
-            let agents = work.agents(&end, &here, &written).into_iter();
-            let agents: Vec<u64> = agents.map(|agent| agent.account).collect();
+            let agents = match is_read {
+                true => work.agents(&end, &here, &written),
+                false => the_owner_alone(&end),
+            };
+            let agents: Vec<u64> = agents.iter().map(|agent| agent.account).collect();
             (end.more || work.more(), agents)
         });
         match agent {
@@ -75,6 +81,9 @@ impl Conversation {
     }
 
     pub(crate) fn at_foot<'a>(&self, end: &AtTheEnd, work: &'a Working) -> Vec<Agent<'a>> {
+        if self.room_seal_is_coming() {
+            return the_owner_alone(end);
+        }
         let here = crate::working::drawn(self, Pane::Timeline);
         work.agents(end, here, &self.written_by(Pane::Timeline))
     }
@@ -123,6 +132,17 @@ impl Conversation {
     }
 }
 
+fn the_owner_alone<'a>(end: &AtTheEnd) -> Vec<Agent<'a>> {
+    let first = end.first.iter().filter(|first| first.rests.is_some());
+    let alone = first.map(|first| Agent {
+        account: first.agent,
+        first: true,
+        sessions: Vec::new(),
+        running: None,
+    });
+    alone.collect()
+}
+
 pub(crate) fn shows_steps(doing: &Doing) -> bool {
     doing.under_way() && !matches!(doing, Doing::Held | Doing::Reaching { .. } | Doing::Waiting)
 }
@@ -148,7 +168,7 @@ impl Working {
             !mark.is_held && working_view::spot(mark, None, &here) == Some(Spot::End)
         });
         let first = end.first.as_ref();
-        let stays = first.filter(|first| first.rests.is_some() && !self.is_asking_of_related());
+        let stays = first.filter(|first| first.rests.is_some());
         let stays = stays.map(|first| first.agent);
         let mut sessions = BTreeMap::<u64, Vec<&Work>>::new();
         sessions.extend(stays.map(|agent| (agent, Vec::new())));

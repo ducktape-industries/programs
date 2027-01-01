@@ -701,6 +701,44 @@ fn a_link_stands_alone_on_a_wide_screen_and_the_list_leads_back_to_browsing() {
 }
 
 #[test]
+fn a_task_a_link_opens_reads_nothing_of_the_list_before_the_list_is_shown() {
+    let of_the_list = |cx: &TestAppContext| {
+        reads_of(cx, |query| {
+            matches!(
+                query,
+                Query::AwaitedBy { .. }
+                    | Query::Counts
+                    | Query::FinishedBetween { .. }
+                    | Query::NewestInStatus { .. }
+            )
+        })
+    };
+    for touch in [false, true] {
+        let mut cx = hosted(false);
+        let before = cx.host().stream::<view::methods::HostBefore>();
+        let framing = cx.host().stream::<view::methods::FramingGiven>();
+        cx.open::<Tasks>();
+        // a pane a link opens has its route as it starts, before it is told what frames it
+        cx.host().stream::<HostRoute>().send("1111".into());
+        framing.send(view::methods::Framing::default());
+        in_session(&mut cx, touch);
+        before.send(true);
+        cx.run_until_parked();
+        assert!(shows_task(&cx));
+        assert_eq!(of_the_list(&cx), 0);
+        press(&mut cx, "task-page-list");
+        assert!(cx.find("tasks-list").is_some());
+        assert_eq!(unseen::holds_the_keys(&cx), Some("tasks-list"));
+        let read = of_the_list(&cx);
+        assert!(read > 0);
+        route(&mut cx, "1111");
+        assert!(cx.find("tasks-list").is_none());
+        press(&mut cx, "task-page-list");
+        assert_eq!(of_the_list(&cx), read, "what it read stands");
+    }
+}
+
+#[test]
 fn a_link_to_a_message_and_the_row_before_it_each_return_as_they_stood() {
     let mut cx = picked_in_a_window(false);
     route(&mut cx, "task:1111/620");

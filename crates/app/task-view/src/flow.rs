@@ -28,6 +28,7 @@ pub(crate) enum Landing {
 
 struct Asked {
     refused: bool,
+    page: Option<Page>,
     _read: Task<()>,
 }
 
@@ -36,7 +37,10 @@ pub(crate) struct Flow {
     asks: BTreeMap<u64, Asked>,
     /// How many steps the task had when the conversation last heard of them.
     counted: Option<u32>,
-    asked_in: Option<Row>,
+    /// The message the task was asked for in, none where it was asked for nowhere.
+    asked_in: Reread<Option<Row>>,
+    /// What the conversation was last told that it begins with.
+    began_with: Option<Option<Row>>,
     reviewers: BTreeMap<u64, String>,
 }
 
@@ -45,6 +49,12 @@ impl Flow {
         self.reviewers
             .iter()
             .map(|(agent, link)| (*agent, link.as_str()))
+    }
+
+    /// The message the task was asked for in, once that is known: none too where it can't be read.
+    fn asked_in(&self) -> Option<Option<Row>> {
+        let refused = self.asked_in.failed().map(|_| None);
+        self.asked_in.ready().cloned().or(refused)
     }
 }
 
@@ -124,20 +134,41 @@ impl Tasks {
         }
     }
 
+    /// The conversation of a task whose beginning is in sight shows no word before the message the
+    /// task was asked for in, so that one is read from the press on and not once rows are asked for.
+    pub(crate) fn read_asked_in(&mut self, cx: &mut Context<Self>) {
+        let (Some(task), Some(chain)) = (self.opened, self.chain.clone()) else {
+            return;
+        };
+        cx.reread_then(
+            self,
+            |view| &mut view.open.flow.asked_in,
+            move |_, reading| story::asked_in(reading.host(), chain, task),
+            Self::read_asked_in,
+            Self::asked_in_read,
+        );
+    }
+
+    fn asked_in_read(&mut self, cx: &mut Context<Self>) {
+        let flow = &self.open.flow;
+        let says_another = flow.began_with.is_some() && flow.began_with != flow.asked_in();
+        self.answer_what_is_read(cx);
+        if says_another {
+            self.ask_rows_again(cx);
+        }
+    }
+
     fn rows_asked(&mut self, ask: u64, wanted: RowsAsk, cx: &mut Context<Self>) {
         let Some(task) = self.opened else {
             return answer(ask, Vec::new(), cx);
         };
         let read = cx.keep(
-            move |view: &mut Tasks, reading| {
-                let asked_in = view.open.flow.asked_in.clone();
-                let chain = view.chain.clone();
-                story::read(reading.host(), chain, task, wanted.clone(), asked_in)
-            },
+            move |_, reading| story::read(reading.host(), task, wanted.clone()),
             move |view, page, cx| view.rows_read(ask, page, cx),
         );
         let asked = Asked {
             refused: false,
+            page: None,
             _read: read,
         };
         self.open.flow.asks.insert(ask, asked);
@@ -148,10 +179,11 @@ impl Tasks {
         let was_refused = flow.asks.get(&ask).is_some_and(|asked| asked.refused);
         match (page, was_refused) {
             (Ok(page), false) => {
-                flow.asks.remove(&ask);
-                flow.asked_in = page.asked_in.or(flow.asked_in.take());
-                flow.reviewers.extend(page.reviewers);
-                answer(ask, frame::encode(&page.rows), cx);
+                flow.reviewers.extend(page.reviewers.iter().cloned());
+                if let Some(asked) = flow.asks.get_mut(&ask) {
+                    asked.page = Some(page);
+                }
+                self.answer_what_is_read(cx);
                 cx.notify();
             }
             (Ok(_), true) => self.ask_rows_again(cx),
@@ -163,6 +195,23 @@ impl Tasks {
                 answer(ask, Vec::new(), cx);
             }
             (Err(_), true) => {}
+        }
+    }
+
+    fn answer_what_is_read(&mut self, cx: &mut Context<Self>) {
+        let flow = &mut self.open.flow;
+        let asked_in = flow.asked_in();
+        let is_read = |page: &mut Page| !page.reaches_the_first() || asked_in.is_some();
+        let read = (flow.asks.iter_mut())
+            .filter_map(|(ask, asked)| Some((*ask, asked.page.take_if(is_read)?)))
+            .collect::<Vec<_>>();
+        for (ask, page) in read {
+            flow.asks.remove(&ask);
+            if page.reaches_the_first() {
+                flow.began_with = asked_in.clone();
+            }
+            let rows = page.rows(asked_in.clone().flatten());
+            answer(ask, frame::encode(&rows), cx);
         }
     }
 
@@ -211,6 +260,7 @@ fn embedded(
 fn with_its_rows(view: &Tasks) -> Given {
     Given {
         rows: Some(view.rows_rev),
+        rows_come_first: true,
         latest: true,
         visit: view.visit.shown(),
         said_alone: true,
@@ -239,11 +289,11 @@ pub(crate) fn frame(
     look: &OpenedLook,
     cx: &mut Context<Tasks>,
 ) -> AnyElement {
+    let head = view.open.head();
+    let end = head.map(|task| crate::turns::at_the_end(view, task));
     let given = Given {
-        at_the_end: view
-            .open
-            .head()
-            .map(|task| crate::turns::at_the_end(view, task)),
+        // also before the task is read: who stands there decides where the first words do
+        at_the_end: Some(end.unwrap_or_default()),
         ..with_its_rows(view)
     };
     let Some(frame) = embedded(view, view.landing_at(), &given, cx) else {

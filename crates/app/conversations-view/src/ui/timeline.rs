@@ -88,6 +88,8 @@ fn drawn(
         false => beneath,
     };
     let edits_in_its_box = chat.hangs(pane);
+    let unseen = chat.is_laid_unseen(pane);
+    let over = unseen.then(|| super::placeholders::messages(chat, pane, theme, ladder));
     content
         .when(selecting, |el| el.pb(beneath))
         .when_some(listing, |el, listing| {
@@ -117,6 +119,7 @@ fn drawn(
         .when(!edits_in_its_box, |el| {
             el.child(edited(chat, pane, inset, cx, theme, ladder))
         })
+        .children(over.map(|over| over.pb(beneath)))
 }
 
 /// The field a message of `pane` is edited in, under its rows. It unfolds under rows that rest at their

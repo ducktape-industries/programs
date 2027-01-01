@@ -6,18 +6,42 @@ use messaging_trait::{Message, Principal, plain_text};
 use view::prelude::*;
 use view::renamed::Names;
 
-use crate::read::{read_asked, read_links, read_task, steps_down};
+use crate::read::{read_asked, read_task, steps_down};
 
 const STEPS_IN_A_PAGE: u64 = 100;
 const ASKED: &str = "asked";
 
-/// The rows one ask is answered with, and what the view keeps of them: the message the task was asked
-/// for in, once it was read, and who reviewed.
+/// The steps one ask reached down to, and who reviewed among them. Where it reached the first,
+/// `opened` says who opened the task.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Page {
-    pub(crate) rows: Rows,
-    pub(crate) asked_in: Option<Row>,
+    next: Option<Vec<u8>>,
+    oldest: Option<(u32, u64)>,
+    opened: Option<Row>,
     pub(crate) reviewers: Vec<(u64, String)>,
+}
+
+impl Page {
+    pub(crate) fn reaches_the_first(&self) -> bool {
+        self.opened.is_some()
+    }
+
+    /// What the ask is answered with: the flow begins with the message the task was asked for in, or
+    /// with who opened it where none can be read.
+    pub(crate) fn rows(self, asked_in: Option<Row>) -> Rows {
+        let began = self.opened.map(|opened| asked_in.unwrap_or(opened));
+        let time = [
+            self.oldest.map(|(_, time)| time),
+            began.as_ref().map(|row| row.time),
+        ];
+        Rows {
+            items: began.into_iter().collect(),
+            next: self.next,
+            reached: self.oldest.map(|(seq, _)| u64::from(seq)),
+            time: time.into_iter().flatten().min(),
+            ..Rows::default()
+        }
+    }
 }
 
 fn reviewer(step: &Step, owner: Option<u64>) -> Option<(u64, String)> {
@@ -31,7 +55,12 @@ fn reviewer(step: &Step, owner: Option<u64>) -> Option<(u64, String)> {
     (owner != Some(step.at.by)).then(|| (step.at.by, link.clone()))
 }
 
-fn asked_in((link, message): (String, Message)) -> Option<Row> {
+pub(crate) async fn asked_in(host: Host, chain: String, task: u32) -> Result<Option<Row>, Error> {
+    let asked = read_asked(&host, &chain, task).await?;
+    Ok(asked.and_then(said_in))
+}
+
+fn said_in((link, message): (String, Message)) -> Option<Row> {
     let Principal::Account(author) = message.author else {
         return None;
     };
@@ -56,62 +85,25 @@ fn opened(task: &TaskRow) -> Row {
     }
 }
 
-pub(crate) async fn read(
-    host: Host,
-    chain: Option<String>,
-    task: u32,
-    wanted: RowsAsk,
-    asked_in_before: Option<Row>,
-) -> Result<Page, Error> {
+pub(crate) async fn read(host: Host, task: u32, wanted: RowsAsk) -> Result<Page, Error> {
     let mut names = Names::default();
     let wanted = RowsAsk {
         limit: wanted.limit.max(STEPS_IN_A_PAGE),
         ..wanted
     };
-    // The links are asked beside the task: asked after it, they would be one more trip before the
-    // first rows.
-    let links = async {
-        match &asked_in_before {
-            None => read_links(&host, task).await,
-            Some(_) => Vec::new(),
-        }
-    };
-    let read = futures::future::try_join(
+    let ((steps, next), task) = futures::future::try_join(
         steps_down(&host, &mut names, task, wanted),
         read_task(&host, task),
-    );
-    let (links, read) = futures::future::join(links, read).await;
-    let ((steps, next), task) = read?;
+    )
+    .await?;
     let owner = task.as_ref().and_then(|task| task.owner);
-    let ends_here = next.is_none();
-    let asked_in = match (&task, asked_in_before) {
-        (Some(task), None) if ends_here => {
-            let chain = chain.as_deref().unwrap_or_default();
-            read_asked(&host, chain, task, links)
-                .await
-                .and_then(asked_in)
-        }
-        (_, before) => before,
-    };
-    let began = task.filter(|_| ends_here);
-    let began = began.map(|task| asked_in.clone().unwrap_or_else(|| opened(&task)));
-    let oldest = steps.last();
-    let time = [
-        oldest.map(|step| step.at.time),
-        began.as_ref().map(|row| row.time),
-    ];
     Ok(Page {
-        rows: Rows {
-            items: began.into_iter().collect(),
-            next,
-            reached: oldest.map(|step| u64::from(step.seq)),
-            time: time.into_iter().flatten().min(),
-            ..Rows::default()
-        },
-        asked_in,
+        opened: task.filter(|_| next.is_none()).as_ref().map(opened),
+        oldest: steps.last().map(|step| (step.seq, step.at.time)),
         reviewers: (steps.iter())
             .filter_map(|step| reviewer(step, owner))
             .collect(),
+        next,
     })
 }
 

@@ -1,5 +1,6 @@
 //! The action kept at the head and what the frame is told of each session, wait and helper.
 use ::task::{Wait, WaitState};
+use conversation::frame::Rests;
 use view::prelude::Role;
 
 use super::*;
@@ -374,6 +375,42 @@ fn a_task_wait_comes_before_a_booking_and_one_working_session_rules_out_a_stop()
     assert_eq!(rests.said, "Waits for reviewer");
     assert_eq!(rests.opens.as_deref(), Some(CHANGE));
     assert!(first(Stands::default()).is_none());
+}
+
+#[test]
+fn the_owner_has_its_line_before_it_is_known_what_to_say_there() {
+    for touch in [false, true] {
+        let mut cx = opened(Stands::default(), touch);
+        route(&mut cx, "");
+        cx.host()
+            .handle_or_hold::<Asked<agents_trait::Asked>>(|_| None);
+        route(&mut cx, &TASK.to_string());
+        let first = end(&cx).first.expect("whose work it is stands in the task");
+        assert_eq!(first.agent, 21);
+        assert_eq!(first.rests, Some(Rests::default()));
+        at_work(&cx, Vec::new(), vec![booked()]);
+        cx.host().answer_held::<Asked<agents_trait::Asked>>();
+        cx.run_until_parked();
+        let rests = end(&cx).first.unwrap().rests.unwrap();
+        assert_eq!(rests.said, "Waiting until 5:50 PM");
+    }
+    let page = messaging_trait::Resource::new("ducktape-industries/pages", "page", "7");
+    let on_a_page = Stands {
+        sessions: vec![Work {
+            is_at_work: false,
+            rests_since: Some(NOW),
+            ..works_at(11, 21, page)
+        }],
+        ..Stands::default()
+    };
+    let first = end(&opened(on_a_page, true)).first.unwrap();
+    assert_eq!(first.rests, None, "a page has no standing to wait for");
+    let works = Stands {
+        works: vec![(21, ::task::resource(TASK))],
+        ..Stands::default()
+    };
+    let first = end(&opened(works, true)).first.unwrap();
+    assert_eq!(first.rests, Some(Rests::default()));
 }
 
 #[test]

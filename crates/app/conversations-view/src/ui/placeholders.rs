@@ -54,7 +54,7 @@ pub(crate) fn messages(
             )
             .into_any_element()
     }));
-    held(pane, fit, shapes, theme)
+    over_rows_to_come(chat, pane, held(pane, fit, shapes, theme), theme)
 }
 
 pub(crate) fn phone_messages(
@@ -103,7 +103,7 @@ pub(crate) fn phone_messages(
                     .child(placeholder::line(ladder.body, caption_at(at), fill)),
             )
     }));
-    held(pane, fit, shapes, theme)
+    over_rows_to_come(chat, pane, held(pane, fit, shapes, theme), theme)
 }
 
 // A card is as tall as what it shows, and how tall its message is stands once it is read: until
@@ -111,6 +111,26 @@ pub(crate) fn phone_messages(
 pub(crate) fn card() -> Stateful<Div> {
     let (id, label) = loading(Pane::Timeline);
     placeholder::region(id, label, div())
+}
+
+/// A timeline that is laid behind its placeholders (`Conversation::is_laid_unseen`) keeps the ones that
+/// stood before it was, in the same box: as others they would come in once more.
+fn over_rows_to_come(
+    chat: &Conversation,
+    pane: Pane,
+    shapes: Stateful<Div>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let goes_on_over_them = pane == Pane::Timeline && chat.lays_before_its_first_rows();
+    if !goes_on_over_them {
+        return shapes;
+    }
+    let stands = div().id("chat-rows-to-come").flex().flex_col();
+    let stands = stands.min_h(px(0.)).child(shapes);
+    match chat.is_laid_unseen(pane) {
+        true => stands.absolute().inset_0().bg(theme.background).occlude(),
+        false => stands.flex_1(),
+    }
 }
 
 fn held(pane: Pane, fit: ListFit, shapes: Div, theme: &Theme) -> Stateful<Div> {

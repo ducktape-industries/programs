@@ -67,6 +67,8 @@ fn drawn(
     let timeline = pane == Pane::Timeline;
     let count = listing.as_ref().map_or(0, |listing| listing.messages.len());
     let list = frame.role(Role::Feed).aria_label(full::held_in(pane));
+    let unseen = chat.is_laid_unseen(pane);
+    let over = unseen.then(|| crate::ui::placeholders::phone_messages(chat, pane, theme, ladder));
     chat.holding(pane, count, list)
         .when_some(
             room.older_failed
@@ -103,6 +105,7 @@ fn drawn(
         })
         .children(latest(chat, pane, cx, theme, ladder))
         .children(lifted::list_heard_after_its_rows(chat, pane, cx))
+        .children(over)
         .into_any_element()
 }
 

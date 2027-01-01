@@ -15,12 +15,21 @@ use crate::{Control, Conversation, words};
 
 const WITH_WORDS_BESIDE_THE_OWNER: usize = 2;
 
+/// What is said of an owner who isn't at work.
+#[derive(Clone, Copy)]
+enum Resting<'a> {
+    /// Whether it rests at all isn't known yet, so its line says nothing, as tall as it will be.
+    Unread,
+    On(&'a Rests),
+}
+
 struct Flow<'a> {
     chat: &'a Conversation,
     work: &'a Working,
     theme: &'a Theme,
     ladder: &'a Ladder,
     more: bool,
+    rests: Option<Resting<'a>>,
 }
 
 pub(crate) fn draw(
@@ -32,12 +41,19 @@ pub(crate) fn draw(
 ) -> Div {
     let work = chat.work().get();
     let more = end.more || work.more();
+    let rests = end.first.as_ref().and_then(|first| first.rests.as_ref());
+    let is_reading = chat.room_seal_is_coming() || work.is_asking_of_related();
+    let rests = rests.map(|rests| match is_reading || rests.said.is_empty() {
+        true => Resting::Unread,
+        false => Resting::On(rests),
+    });
     let flow = Flow {
         chat,
         work: &work,
         theme,
         ladder,
         more,
+        rests,
     };
     let body = div()
         .flex()
@@ -52,15 +68,14 @@ pub(crate) fn draw(
     let owner = agents.first().is_some_and(|agent| agent.first);
     let full = WITH_WORDS_BESIDE_THE_OWNER + usize::from(owner);
     let (shown, others) = agents.split_at(agents.len().min(full));
-    let rests = end.first.as_ref().and_then(|first| first.rests.as_ref());
-    let shown = shown.iter().map(|agent| flow.line(agent, rests, false, cx));
+    let shown = shown.iter().map(|agent| flow.line(agent, false, cx));
     let body = body.children(shown);
     let body = body.when(!others.is_empty(), |body| {
         let key = "others-at-work";
         let said = say!(count_more_at_work, count = others.len());
         let who: Vec<u64> = others.iter().map(|agent| agent.account).collect();
         let held = chat.opened(key).then(|| {
-            let others = others.iter().map(|agent| flow.line(agent, None, true, cx));
+            let others = others.iter().map(|agent| flow.line(agent, true, cx));
             div().flex().flex_col().gap(space::MD).children(others)
         });
         body.child(flow.fold(key, &who, said, held, cx))
@@ -106,13 +121,24 @@ impl Flow<'_> {
         }
     }
 
-    fn face(&self, account: u64, doing: Option<&Doing>) -> Stateful<Div> {
+    fn resting(&self, agent: &Agent) -> Option<Resting<'_>> {
+        self.rests
+            .filter(|_| agent.first && agent.running.is_none())
+    }
+
+    fn face(&self, agent: &Agent, doing: Option<&Doing>) -> Stateful<Div> {
+        let account = agent.account;
         let (stirs, rim) = match doing {
-            Some(Doing::Stopped) => (Stirs::Stuck, Some(Rim::Stopped)),
-            Some(doing) if shows_steps(doing) => (Stirs::AtWork { called: false }, Some(Rim::Runs)),
-            _ => (Stirs::Asleep { nods_off: None }, None),
+            Some(Doing::Stopped) => (Some(Stirs::Stuck), Some(Rim::Stopped)),
+            Some(doing) if shows_steps(doing) => {
+                (Some(Stirs::AtWork { called: false }), Some(Rim::Runs))
+            }
+            _ => match self.resting(agent) {
+                Some(Resting::Unread) => (None, None),
+                _ => (Some(Stirs::Asleep { nods_off: None }), None),
+            },
         };
-        let worn = self.chat.faces().stirring(account, Some(stirs));
+        let worn = self.chat.faces().stirring(account, stirs);
         let size = self.size();
         let face = design::stirring(worn, size, self.theme);
         design::rimmed(format!("work-face-{account}"), face, size, rim, self.theme).flex_none()
@@ -121,7 +147,6 @@ impl Flow<'_> {
     fn line(
         &self,
         agent: &Agent,
-        rests: Option<&Rests>,
         is_folded_in: bool,
         cx: &mut Context<Conversation>,
     ) -> Stateful<Div> {
@@ -144,9 +169,7 @@ impl Flow<'_> {
             .flex_col()
             .gap(space::XXS)
             .children(status)
-            .when(agent.first && agent.running.is_none(), |lines| {
-                lines.children(rests.map(|rests| self.rests(rests, cx)))
-            });
+            .children(self.resting(agent).map(|rests| self.rests(rests, cx)));
         let sessions = open.then(|| {
             let sessions = agent.sessions.iter().map(|row| self.session(row, cx));
             div().flex().flex_col().children(sessions)
@@ -203,7 +226,7 @@ impl Flow<'_> {
             .gap(space::MD)
             .text_type(ladder.secondary)
             .text_color(theme.muted)
-            .child(self.face(agent.account, doing))
+            .child(self.face(agent, doing))
             .child(
                 design::one_line(div().min_w_0(), ladder)
                     .text_type(ladder.body)
@@ -280,7 +303,11 @@ impl Flow<'_> {
         Some((said, status))
     }
 
-    fn rests(&self, rests: &Rests, cx: &mut Context<Conversation>) -> Stateful<Div> {
+    fn rests(&self, rests: Resting, cx: &mut Context<Conversation>) -> Stateful<Div> {
+        let line = div().id("work-rests").min_h(self.ladder.hit);
+        let Resting::On(rests) = rests else {
+            return line;
+        };
         let said = match rests.since {
             Some(time) => say!(
                 said_since_time,
@@ -289,8 +316,9 @@ impl Flow<'_> {
             ),
             None => rests.said.clone(),
         };
-        let line = div()
-            .id("work-rests")
+        let line = line
+            .flex()
+            .items_center()
             .text_type(self.ladder.secondary)
             .text_color(self.theme.muted)
             .child(said);

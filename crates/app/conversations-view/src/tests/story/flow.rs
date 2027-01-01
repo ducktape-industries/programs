@@ -221,6 +221,84 @@ fn nobody_stands_at_the_end_before_the_embedder_knows_whose_work_it_is() {
 }
 
 #[test]
+fn the_owners_line_is_laid_before_its_words_are_known_and_as_tall_as_with_them() {
+    for phone in [false, true] {
+        let unread = AtTheEnd {
+            first: Some(First {
+                agent: 8,
+                rests: Some(Rests::default()),
+            }),
+            ..AtTheEnd::default()
+        };
+        let mut stops = here(&[41]);
+        let first = stops.first.as_mut().and_then(|first| first.rests.as_mut());
+        first.unwrap().opens = None;
+        let agent = builds();
+        {
+            let mut works = agent.0.borrow_mut();
+            works.sessions.clear();
+            works.turns.clear();
+        }
+        let mut seen = agent.seen_in(asked(), phone, false);
+        let height = |seen: &Seen| {
+            let style = seen.cx.node("work-rests").style();
+            seen.cx.styles()[style.expect("the line has its height")]
+                .min_size
+                .height
+        };
+        seen.flow(unread, phone);
+        assert!(seen.shows("work-of-8"));
+        seen.never_says("Waiting on review");
+        let laid = height(&seen);
+        assert!(laid.is_some());
+        for known in [here(&[41]), stops] {
+            seen.flow(known, phone);
+            seen.says("Waiting on review since 8:03 AM");
+            assert_eq!(height(&seen), laid);
+        }
+    }
+}
+
+#[test]
+fn the_owner_stands_with_nothing_said_while_it_is_read_whether_the_conversation_is_sealed() {
+    let talk = Talk::new();
+    talk.rows.replace(asked());
+    let agent = builds();
+    agent.0.borrow_mut().state = Some(ActivityState::Tools);
+    let is_out = std::rc::Rc::new(std::cell::Cell::new(true));
+    let (held, answering, works) = (is_out.clone(), talk.clone(), agent.0.clone());
+    let (cx, view, talk) = open_on(talk, move |cx| {
+        linked::Works::default().serve(cx);
+        debug::with_agent(cx);
+        cx.host()
+            .handle::<Ask<agents_trait::Asked>>(move |asked| works.borrow_mut().answer(asked));
+        cx.host()
+            .handle_or_hold::<Ask<::conversations::Conversations>>(move |query| {
+                let asks_the_seal = matches!(query, conversations::Query::Sealing { .. });
+                let answers = !(held.get() && asks_the_seal);
+                answers.then(|| Ok(answering.answer(query)))
+            });
+    });
+    let mut seen = Seen {
+        cx,
+        view,
+        talk,
+        agent,
+    };
+    seen.flow(here(&[41]), false);
+    assert!(seen.shows("work-of-8") & seen.shows("work-rests"));
+    seen.never_says("Waiting on review");
+    seen.never_says("Running a build");
+    is_out.set(false);
+    seen.cx
+        .host()
+        .answer_held::<Ask<::conversations::Conversations>>();
+    seen.cx.run_until_parked();
+    seen.says("Running a build");
+    assert!(!seen.shows("work-rests"));
+}
+
+#[test]
 fn an_answer_being_written_stands_for_its_own_session_and_for_no_other_of_that_agent() {
     for phone in [false, true] {
         let agent = builds();

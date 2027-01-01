@@ -27,6 +27,8 @@ use crate::{PAGE, Row, Word, words};
 /// does, how the panes stand, the task opened beside it and the link that led to no task.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Around {
+    /// Whether the list is the summary another view frames, none while nothing shows it. It reads nothing
+    /// before it is shown once: whoever follows a link to one task waits for no other.
     pub(crate) in_summary: Option<bool>,
     pub(crate) chain: Option<String>,
     pub(crate) account: Option<u64>,
@@ -176,7 +178,9 @@ impl List {
         self.learn_whether_the_app_reads_colours(cx);
     }
 
-    pub(crate) fn stand(&mut self, around: Around, faces: &Faces, cx: &mut Context<Self>) {
+    pub(crate) fn stand(&mut self, mut around: Around, faces: &Faces, cx: &mut Context<Self>) {
+        // what it read goes on while a task stands in its place, so that Back finds it there
+        around.in_summary = around.in_summary.or(self.around.in_summary);
         if self.around == around && self.faces.same_as(faces) {
             return;
         }
