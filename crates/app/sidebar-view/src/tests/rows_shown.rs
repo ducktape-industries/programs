@@ -31,8 +31,8 @@ fn each_place_holds_a_message(cx: &TestAppContext) {
     });
 }
 
-/// A room's label is its id, that of a talk on a time the event before its first `-`. A bed goes by an id
-/// that says nothing of its link, `roses`.
+/// A room's label is its id, that of a talk on a time the event before its first `-`. The bed `r8f2` goes
+/// by an id that says nothing of its link, `roses`.
 fn reading(tree: Tree) -> Reading {
     let mut cx = TestAppContext::new();
     workspace_host(&cx, &Rc::new(tree));
@@ -44,7 +44,7 @@ fn reading(tree: Tree) -> Reading {
         } => {
             let thing = match kind.as_str() {
                 "time" => id.split('-').next().unwrap_or_default().to_owned(),
-                "bed" => "roses".to_owned(),
+                "bed" if id == "r8f2" => "roses".to_owned(),
                 _ => id.clone(),
             };
             Ok(resource_trait::Reply::Described(Some(Described {
@@ -122,6 +122,19 @@ impl Reading {
                 _ => None,
             })
             .collect()
+    }
+
+    fn links_asked(&self) -> usize {
+        let asked = self.cx.host().requests::<Asked<resource_trait::Asked>>();
+        let links = asked.iter().filter(|asked| {
+            matches!(
+                asked,
+                resource_trait::Query::Describe {
+                    what: What::Link { .. }
+                }
+            )
+        });
+        links.count()
     }
 
     fn is_unread(&self, program: &str, item: &str) -> bool {
@@ -214,8 +227,9 @@ fn a_place_whose_id_says_nothing_of_its_row_is_found_by_the_link_of_the_row() {
     for row in ["roses", "tulips"] {
         sidebar.opens("garden", row);
     }
-    sidebar.told([read("garden", "bed", "k3d9", 1)]);
+    sidebar.told((0..40).map(|bed| read("garden", "bed", &format!("k{bed}"), 1)));
     assert!(sidebar.asked().is_empty());
+    assert_eq!(sidebar.links_asked(), 2);
 
     sidebar.told([read("garden", "bed", "r8f2", 1)]);
     assert_eq!(sidebar.asked(), [["r8f2"]]);
@@ -225,6 +239,32 @@ fn a_place_whose_id_says_nothing_of_its_row_is_found_by_the_link_of_the_row() {
     sidebar.presses(&format!("remove-{}", open_key("garden", "roses")));
     sidebar.opens("garden", "roses");
     assert_eq!(sidebar.asked(), [["r8f2"], ["r8f2"]]);
+    assert!(sidebar.is_unread("garden", "roses"));
+}
+
+#[test]
+fn a_desk_full_of_what_was_never_opened_asks_about_the_few_places_and_no_link() {
+    let mut sidebar = reading(Tree::default());
+    sidebar.opens("garden", "roses");
+    for row in 0..30 {
+        sidebar.opens("garden", &format!("never-opened-{row}"));
+        sidebar.opens("chat", &format!("never-opened-{row}"));
+    }
+    sidebar.opens("chat", "notes");
+    sidebar.told([read("chat", "room", "notes", 1)]);
+    assert_eq!(sidebar.asked(), [["notes"]]);
+
+    sidebar.told([read("garden", "bed", "r8f2", 1)]);
+    assert_eq!(sidebar.asked()[1..], [["notes", "r8f2"]]);
+    assert!(sidebar.is_unread("garden", "roses"));
+    assert!(!sidebar.is_unread("garden", "never-opened-0"));
+    assert_eq!(sidebar.links_asked(), 0);
+
+    // three pages, but a label for each bed unread too: the links are fewer questions
+    sidebar.told((0..40).map(|bed| read("garden", "bed", &format!("k{bed}"), 1)));
+    assert_eq!(sidebar.links_asked(), 31);
+    let beds = sidebar.asked().into_iter().flatten();
+    assert_eq!(beds.filter(|bed| bed.starts_with('k')).count(), 0);
     assert!(sidebar.is_unread("garden", "roses"));
 }
 

@@ -22,7 +22,7 @@ use crate::titles::Id;
 /// every place told, by its conversation's name. A reader takes part in thousands of places over the
 /// years and the screen holds some dozens of rows, so only a place that goes with one of the rows, by its
 /// name or as the row's link leads to it, is asked about: it stands on a page with others asked at once,
-/// and leaves it once its row has left.
+/// and leaves it once its row has left. The places of a program in `whole` are all asked about.
 #[derive(Default)]
 pub(crate) struct Involved {
     following: BTreeMap<String, Task<()>>,
@@ -30,6 +30,7 @@ pub(crate) struct Involved {
     places: BTreeMap<String, Place>,
     rows: RowsShown,
     links: BTreeMap<Id, Link>,
+    whole: BTreeSet<String>,
     pages: BTreeMap<usize, Page>,
     page_at: BTreeMap<Address, usize>,
 }
@@ -58,42 +59,35 @@ struct Page {
 }
 
 impl Involved {
-    /// Takes how far a place was read, and answers the page to ask anew. New code is told its places
-    /// before every row is back, so one that `stood` lit is asked about with a row or without.
-    fn read(
-        &mut self,
-        conversation: String,
-        mut read: ReadTo,
-        stood: &BTreeSet<&Address>,
-    ) -> Option<usize> {
-        match self.places.entry(conversation.clone()) {
-            Entry::Occupied(mut place) => {
-                let place = place.get_mut();
+    /// Takes how far a place was read, and answers the page to ask anew.
+    fn read(&mut self, conversation: String, mut read: ReadTo) -> Option<usize> {
+        let place = match self.places.entry(conversation) {
+            Entry::Occupied(place) => {
+                let place = place.into_mut();
                 read.since = read.since.max(place.read.since);
                 if place.read == read {
                     return None;
                 }
                 place.read = read;
+                place
             }
             Entry::Vacant(first_told) => {
                 let at = address_of(first_told.key())?;
                 let words = Words::of(&at.resource.id);
-                first_told.insert(Place { at, words, read });
+                first_told.insert(Place { at, words, read })
             }
-        }
-        let place = self.places.get(&conversation)?;
-        if let Some(page) = self.page_at.get(&place.at) {
-            return Some(*page);
-        }
-        let is_asked = self.has_a_row(place) || stood.contains(&place.at);
-        is_asked.then(|| self.put(conversation))
+        };
+        self.page_at.get(&place.at).copied()
     }
 
     fn has_a_row(&self, place: &Place) -> bool {
         let by_its_name = (self.rows.named_by(&place.at, &place.words))
             .next()
             .is_some();
-        by_its_name || self.links.values().any(|link| self.leads_to(link, place))
+        let program = self.rows.runs_as(&place.at.resource.program);
+        by_its_name
+            || self.whole.contains(program)
+            || self.links.values().any(|link| self.leads_to(link, place))
     }
 
     fn leads_to(&self, link: &Link, place: &Place) -> bool {
@@ -105,21 +99,37 @@ impl Involved {
         })
     }
 
-    /// The rows that no place told goes with by name, of the programs a place was told of.
-    fn rows_without_a_place(&self) -> BTreeSet<Id> {
-        let programs: BTreeSet<&str> = (self.places.values())
-            .map(|place| self.rows.runs_as(&place.at.resource.program))
-            .collect();
-        let mut without: BTreeSet<Id> = (self.rows.rows.iter())
-            .filter(|(program, _)| programs.contains(program.as_str()))
-            .cloned()
-            .collect();
+    /// A row that no place told goes with by name may still have one. Of each program, what can take fewer
+    /// questions finds it: the link of each such row, or every place, which is one for its page and one
+    /// for its label where it is unread. Answers the rows whose link is to be asked.
+    fn weigh(&mut self) -> BTreeSet<Id> {
+        let mut rows = self.rows.rows.clone();
+        let mut places: BTreeMap<&str, usize> = BTreeMap::new();
         for place in self.places.values() {
-            for row in self.rows.named_by(&place.at, &place.words) {
-                without.remove(row);
+            let mut named = (self.rows.named_by(&place.at, &place.words)).peekable();
+            if named.peek().is_none() {
+                let program = self.rows.runs_as(&place.at.resource.program);
+                *places.entry(program).or_default() += 1;
+            }
+            for row in named {
+                rows.remove(row);
             }
         }
-        without
+        let by_places = |program: &str| {
+            let places = places.get(program).copied().unwrap_or_default();
+            places.div_ceil(PLACES_A_PAGE) + places
+        };
+        let mut rows_of: BTreeMap<&str, usize> = BTreeMap::new();
+        for (program, _) in &rows {
+            *rows_of.entry(program).or_default() += 1;
+        }
+        let whole: BTreeSet<String> = (rows_of.into_iter())
+            .filter(|(program, rows)| *rows > by_places(program))
+            .map(|(program, _)| program.to_owned())
+            .collect();
+        rows.retain(|(program, _)| !whole.contains(program));
+        self.whole = whole;
+        rows
     }
 
     /// Lets go of the places whose row has left and takes up those that have one now. Answers the pages
@@ -131,9 +141,15 @@ impl Involved {
             self.let_go_of_what_has_no_row(page);
         }
         self.pages.retain(|_, page| !page.places.is_empty());
+        self.take_up(&BTreeSet::new())
+    }
+
+    /// Puts each place that has a row and no page yet on one. Answers the pages to ask. New code is told
+    /// its places before every row is back, so one that `stood` lit is asked about with a row or without.
+    fn take_up(&mut self, stood: &BTreeSet<&Address>) -> BTreeSet<usize> {
         let came: Vec<String> = (self.places.iter())
             .filter(|(_, place)| !self.page_at.contains_key(&place.at))
-            .filter(|(_, place)| self.has_a_row(place))
+            .filter(|(_, place)| stood.contains(&place.at) || self.has_a_row(place))
             .map(|(conversation, _)| conversation.clone())
             .collect();
         came.into_iter().map(|place| self.put(place)).collect()
@@ -281,11 +297,14 @@ impl Sidebar {
         }
     }
 
-    /// Asks where the link of each row leads that no place told goes with by name.
+    /// Asks where the links lead that are worth a question.
     fn follow_links(&mut self, cx: &mut Context<Self>) {
-        let shown = &self.involved.rows.rows;
-        self.involved.links.retain(|row, _| shown.contains(row));
-        for row in self.involved.rows_without_a_place() {
+        let to_ask = self.involved.weigh();
+        let Involved {
+            rows, whole, links, ..
+        } = &mut self.involved;
+        links.retain(|row, _| rows.rows.contains(row) & !whole.contains(&row.0));
+        for row in to_ask {
             if self.involved.links.contains_key(&row) {
                 continue;
             }
@@ -313,9 +332,6 @@ impl Sidebar {
     }
 
     fn places_read(&mut self, places: ReadPlaces, cx: &mut Context<Self>) {
-        let stood = (self.desk.rows.involved.iter())
-            .map(|lit| &lit.at)
-            .collect();
         let known = self.involved.places.len();
         let mut moved = BTreeSet::new();
         for place in places.places {
@@ -324,13 +340,15 @@ impl Sidebar {
                 timeline: place.read_to,
                 threads: place.threads.into_iter().collect(),
             };
-            moved.extend(self.involved.read(place.conversation, read, &stood));
-        }
-        for page in moved {
-            self.position_moved(page, cx);
+            moved.extend(self.involved.read(place.conversation, read));
         }
         if self.involved.places.len() > known {
             self.follow_links(cx);
+            let stood = self.desk.rows.involved.iter().map(|lit| &lit.at);
+            moved.extend(self.involved.take_up(&stood.collect()));
+        }
+        for page in moved {
+            self.position_moved(page, cx);
         }
     }
 
@@ -477,8 +495,8 @@ mod tests {
             ..Involved::default()
         };
         let read = ReadTo::default();
-        let on = involved.read(conversation.clone(), read, &BTreeSet::new());
-        assert_eq!(on, Some(0));
+        assert_eq!(involved.read(conversation.clone(), read), None);
+        assert_eq!(involved.take_up(&BTreeSet::new()), BTreeSet::from([0]));
         let asked = [conversation];
         let started = || {
             vec![PartRead {

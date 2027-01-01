@@ -164,7 +164,10 @@ answered on `slot.*`:
   names, which costs no question (`rows_shown.rs`): each word of the place's id stands in the row's
   item, or each word of the item in the id, in one program by the name it runs under now. A row that
   no place goes with so has its program asked which conversation its link is about (the trait
-  `resource`'s `Describe`), and that one is asked about with the rest.
+  `resource`'s `Describe`), and that one is asked about with the rest. That is a question a row, and
+  a Desk full of what the reader never opened has many such rows. Every place of the program is asked about
+  in place of the links where that takes fewer questions even with each of them unread, which is one more
+  for its label: neither many rows nor many places alone make a start ask much.
   The places are asked about on pages of twenty. A page first asks `host.read_parts` where this
   device began showing activity, and follows any starts not yet given.
   For that question alone, `since` is the later of that start (`display_after`)

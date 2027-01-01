@@ -9,7 +9,7 @@ use super::phone::tap;
 use super::*;
 use crate::involved::reads::READ;
 
-const ROOMS: [&str; 3] = ["notes", "general", "everyone"];
+const ROOMS: [&str; 3] = ["notes", "general", "watercooler"];
 const FACE: &str = "icons/messages-square.svg";
 const NOTHING: &str = "Nothing on Desk yet";
 
@@ -39,10 +39,11 @@ fn icons(cx: &TestAppContext) -> usize {
     format!("{:?}", cx.root()).matches(FACE).count()
 }
 
-/// Twenty-five rooms the reader takes part in: `notes` stands on their first page, `everyone` on the second.
+/// Twenty-five rooms the reader takes part in, asked about in the order of their names: `notes` stands on
+/// the first page, `watercooler` on the second.
 fn rooms_read() -> impl Iterator<Item = String> {
     let others = (0..23).map(|at| format!("room-{at}"));
-    (std::iter::once("notes".to_owned()).chain(others)).chain(["everyone".to_owned()])
+    (std::iter::once("notes".to_owned()).chain(others)).chain(["watercooler".to_owned()])
 }
 
 fn read_in(rooms: impl Iterator<Item = String>) -> ReadPlaces {
@@ -89,7 +90,7 @@ fn new_code_draws_the_sidebar_that_stood_before_it_is_told_anything() {
     for touch in [false, true] {
         let mut cx = three_rooms_on_desk(touch);
         let (texts, faces) = (cx.texts(), icons(&cx));
-        for said in ["#notes", "#general", "#everyone"] {
+        for said in ["#notes", "#general", "#watercooler"] {
             assert!(cx.has_text(said), "{said}, touch {touch}: {texts:?}");
         }
         assert_eq!(cx.has_text("App"), !touch, "a phone names the app instead");
@@ -108,7 +109,7 @@ fn a_room_the_reader_takes_part_in_keeps_its_dot_until_its_own_page_is_read_by_n
     let mut cx = TestAppContext::new();
     workspace_host(&cx, &Rc::new(Tree::default()));
     desk_dots::without_origins(&cx);
-    conversations_find(&cx, &["notes", "everyone"], None);
+    conversations_find(&cx, &["notes", "watercooler"], None);
     let rail = cx.host().stream::<WatchSlotRail>();
     let places = cx.host().stream::<WatchReadPlaces>();
     let openings = seated(&mut cx);

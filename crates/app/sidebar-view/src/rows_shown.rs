@@ -1,5 +1,5 @@
 //! Which of the places the reader takes part in go with a row on the screen by their names, which saves a
-//! question: a row that none goes with has its program asked where its link leads (`involved.rs`).
+//! question: how a row that none goes with finds the one it may have is for `involved.rs`.
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
