@@ -14,7 +14,7 @@ optional = true
 type = "string"
 
 [input.glob]
-description = "read only the files this path pattern names, like *.rs or app/*/src/**: * is any run of characters but /, ** any run of folders, ? one character but /; matched against a path's last name when it holds no /, else against the whole path"
+description = "read only the files this path pattern names, like *.rs, *.{rs,toml} or app/*/src/**: * is any run of characters but /, ** any run of folders, ? one character but /, {a,b} either a or b; matched against a path's last name when it holds no /, else against the whole path. One that names no file is refused"
 optional = true
 type = "string"
 

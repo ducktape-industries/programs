@@ -826,6 +826,7 @@ struct Resume {
     commit: String,
     path: String,
     place: Place,
+    picked_a_file: bool,
 }
 
 fn resumed(cursor: &Option<String>) -> Result<Option<Resume>, Error> {
@@ -835,7 +836,7 @@ fn resumed(cursor: &Option<String>) -> Result<Option<Resume>, Error> {
     let unread = || invalid("a forge_grep cursor is the `next` of a forge_grep page");
     let text = String::from_utf8(after).map_err(|_| unread())?;
     let parts: Vec<&str> = text.split('\0').collect();
-    let [commit, path, offset, line] = parts[..] else {
+    let [commit, path, offset, line, picked_a_file] = parts[..] else {
         return Err(unread());
     };
     if !is_oid(commit) {
@@ -846,16 +847,22 @@ fn resumed(cursor: &Option<String>) -> Result<Option<Resume>, Error> {
         line => Some(line.parse().map_err(|_| unread())?),
     };
     let offset = offset.parse().map_err(|_| unread())?;
+    let picked_a_file = picked_a_file.parse().map_err(|_| unread())?;
     Ok(Some(Resume {
         commit: commit.into(),
         path: path.into(),
         place: Place { offset, line },
+        picked_a_file,
     }))
 }
 
-fn cursor(commit: &str, path: &str, place: Place) -> Vec<u8> {
+fn cursor(commit: &str, path: &str, place: Place, picked_a_file: bool) -> Vec<u8> {
     let line = place.line.map(|line| line.to_string()).unwrap_or_default();
-    format!("{commit}\0{path}\0{}\0{line}", place.offset).into_bytes()
+    format!(
+        "{commit}\0{path}\0{}\0{line}\0{picked_a_file}",
+        place.offset
+    )
+    .into_bytes()
 }
 
 fn stopped_at(cursor: &[u8]) -> Option<&str> {
@@ -892,6 +899,7 @@ impl Grep {
             mode: args.mode.unwrap_or_default(),
             limit,
             counted: 0,
+            picked_a_file: resume.as_ref().is_some_and(|resume| resume.picked_a_file),
             from: resume.map(|resume| (resume.path, resume.place)),
             read: 0,
             hits: Vec::new(),
@@ -909,6 +917,22 @@ impl Grep {
             let rev = args.rev.as_deref().unwrap_or(&at);
             return Err(not_found(format!(
                 "no such path at {rev}: {prefix}. forge_find with a shorter prefix lists what is there"
+            )));
+        }
+        let walked_to_the_end = search.next.is_none();
+        let picked_none = !search.picked_a_file;
+        let nothing_to_search = walked_to_the_end && picked_none;
+        if let Some(glob) = args.glob.as_deref().filter(|_| nothing_to_search) {
+            let rev = args.rev.as_deref().unwrap_or(&at);
+            let under = match prefix {
+                "" => String::new(),
+                prefix => format!(" under {prefix}"),
+            };
+            let left = args.exclude.as_deref().map_or_else(String::new, |exclude| {
+                format!(" that exclude {exclude} leaves")
+            });
+            return Err(not_found(format!(
+                "nothing was searched: glob {glob} names no file at {rev}{under}{left}. forge_find lists what is there"
             )));
         }
         let key = match search.mode {
@@ -955,10 +979,38 @@ fn wild(pattern: &[char], text: &[char]) -> bool {
         ['?', rest @ ..] => {
             matches!(text.split_first(), Some((&c, tail)) if c != '/' && wild(rest, tail))
         }
+        ['{', inner @ ..] => match brace_group(inner) {
+            Some((alternatives, rest)) => alternatives
+                .iter()
+                .any(|&alternative| wild(&[alternative, rest].concat(), text)),
+            None => matches!(text.split_first(), Some((&'{', tail)) if wild(inner, tail)),
+        },
         [c, rest @ ..] => {
             matches!(text.split_first(), Some((first, tail)) if first == c && wild(rest, tail))
         }
     }
+}
+
+fn brace_group(inner: &[char]) -> Option<(Vec<&[char]>, &[char])> {
+    let mut alternatives = Vec::new();
+    let (mut depth, mut start) = (0, 0);
+    for (at, c) in inner.iter().enumerate() {
+        match c {
+            '{' => depth += 1,
+            '}' if depth > 0 => depth -= 1,
+            '}' => {
+                alternatives.push(&inner[start..at]);
+                let parted_by_a_comma = alternatives.len() > 1;
+                return parted_by_a_comma.then(|| (alternatives, &inner[at + 1..]));
+            }
+            ',' if depth == 0 => {
+                alternatives.push(&inner[start..at]);
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 struct Search<'a> {
@@ -973,6 +1025,7 @@ struct Search<'a> {
     mode: Mode,
     limit: usize,
     counted: u64,
+    picked_a_file: bool,
     from: Option<(String, Place)>,
     read: u64,
     hits: Vec<Value>,
@@ -995,6 +1048,7 @@ impl Search<'_> {
             self.named |= matches;
             match kind {
                 EntryKind::File | EntryKind::Executable if matches && self.wanted(&path) => {
+                    self.picked_a_file = true;
                     if let Some(from) = self.start_of(&path) {
                         self.file(&path, &id, from)?;
                     }
@@ -1059,7 +1113,7 @@ impl Search<'_> {
     ) -> Result<Option<T>, Error> {
         let unread = read.is_err() && self.r.store.is_spent();
         if unread && self.moved_to(path, place) {
-            self.next = Some(cursor(self.at, path, place));
+            self.next = Some(cursor(self.at, path, place, self.picked_a_file));
             return Ok(None);
         }
         read.map(Some)
@@ -1068,7 +1122,7 @@ impl Search<'_> {
     fn stops_at(&mut self, path: &str, place: Place) -> bool {
         let spent = self.read >= GREP_BYTES && self.moved_to(path, place);
         if spent {
-            self.next = Some(cursor(self.at, path, place));
+            self.next = Some(cursor(self.at, path, place, self.picked_a_file));
         }
         self.next.is_some()
     }
@@ -1202,7 +1256,8 @@ impl Search<'_> {
                 Mode::Files | Mode::Count => self.counted == 0 && self.hits.len() >= self.limit,
             };
             if full {
-                self.next = Some(cursor(self.at, path, Place { offset, line }));
+                let place = Place { offset, line };
+                self.next = Some(cursor(self.at, path, place, self.picked_a_file));
                 return;
             }
             prev = Some(each.at);

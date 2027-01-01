@@ -23,6 +23,7 @@ mod file_limit;
 mod finding;
 mod fixtures;
 mod folder;
+mod grep;
 mod held;
 mod kept_turn;
 mod large_commit;
