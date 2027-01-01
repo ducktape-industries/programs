@@ -322,3 +322,20 @@ fn a_frame_named_by_a_count_is_edited_under_its_name() {
     assert_eq!(corner_of(&saved, "f1"), [1., 0.]);
     assert_eq!(saved.nodes.len(), 1, "{saved:?}");
 }
+
+/// Snapped to what nobody sees, a thing would stand off for no reason anybody could find. And Grida
+/// tries every pair of what it is given against every other.
+#[test]
+fn a_thing_snaps_to_what_is_in_sight_and_to_nothing_else() {
+    let comes_to = |across: f32| {
+        let inner = rectangle("r", [100., 70., 200., 100.], |_| {});
+        let other = rectangle("other", [across, 82., 20., 100.], |_| {});
+        let one = container("one", [0., 0., 400., 200.], |_| {});
+        let (mut cx, put) = desk(&canvas([("s", vec![one.with([inner, other])])]));
+        // At the zoom that shows the frame whole that is not quite eleven down.
+        drags(&mut cx, MIDDLE, (60., 20.));
+        let saved = put.borrow();
+        corner_of(&saved[0], "r")[1]
+    };
+    assert_eq!([comes_to(350.), comes_to(900.)], [82., 81.]);
+}

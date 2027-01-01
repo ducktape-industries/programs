@@ -342,6 +342,42 @@ fn a_screen_nobody_touched_goes_into_the_next_file_as_it_is() {
     assert_eq!(again(&document), document);
 }
 
+/// The frames whose insides `now` has for itself and not from `was`.
+fn packed_anew(was: &Document, now: &Document) -> Vec<String> {
+    let is_kept = |now: &Arc<Inside>| was.filed.insides.iter().any(|was| Arc::ptr_eq(was, now));
+    let anew = now.filed.insides.iter().filter(|now| !is_kept(now));
+    anew.map(|inside| inside.frame.clone()).collect()
+}
+
+#[test]
+fn whoever_goes_on_from_what_was_written_packs_only_what_was_edited_since() {
+    let (_, written) = screens().written().unwrap();
+    assert_eq!(packed_anew(&screens(), &written), ["home", "till", "days"]);
+    let mut document = written.clone();
+    let words = text("till row 3", [0., 60.], "Two flat whites", |_| {}).node;
+    document.nodes.insert("till row 3".to_owned(), words);
+    let (file, next) = document.written().unwrap();
+    assert_eq!(packed_anew(&written, &next), ["till"]);
+    assert_eq!(
+        Document::read(&file, &Document::default()).unwrap(),
+        document
+    );
+}
+
+#[test]
+fn whoever_reads_what_another_saved_decodes_only_the_screens_that_are_others() {
+    let file = screens().write().unwrap();
+    let known = Document::read(&file, &Document::default()).unwrap();
+    let mut document = Document::read(&file, &Document::default()).unwrap();
+    let words = text("till row 3", [0., 60.], "Two flat whites", |_| {}).node;
+    document.nodes.insert("till row 3".to_owned(), words);
+    let read = Document::read(&document.write().unwrap(), &known).unwrap();
+    assert_eq!(packed_anew(&known, &read), ["till"]);
+    let asked = |id: &str| format!("{:?}", known.nodes[id]).contains("TextSpan");
+    assert!(asked("till row 4") && !asked("home row 4") && !asked("days row 4"));
+    assert_eq!(read, document);
+}
+
 #[test]
 fn grida_itself_reads_the_parts_as_one_document() {
     let mut document = screens();

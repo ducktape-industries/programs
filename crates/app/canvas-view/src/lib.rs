@@ -32,7 +32,7 @@ use view::{Div, Paged, Stateful};
 
 use crate::desk::Desk;
 use crate::document::{Document, Frame};
-use crate::drawing::Drawing;
+use crate::drawing::{Drawing, Drawn};
 use crate::drew::Drew;
 use crate::saving::Held;
 use crate::stage::Stage;
@@ -51,6 +51,9 @@ pub struct Canvas {
     frame: Option<String>,
     #[serde(skip)]
     in_place: bool,
+    /// Whether it stands in a card of somebody else's screen, which says what it is and leads on.
+    #[serde(skip)]
+    inline: bool,
     #[serde(skip)]
     shelf: Option<Paged<EntryInfo, Canvas>>,
     #[serde(skip)]
@@ -63,11 +66,8 @@ pub struct Canvas {
     /// Where each frame of the scene on the paper stands.
     #[serde(skip)]
     areas: Vec<(String, Area)>,
-    /// The frames read so far, none for one there is nothing of to draw.
     #[serde(skip)]
-    drawings: BTreeMap<String, Option<Drawing>>,
-    #[serde(skip)]
-    reading: Option<paper::Reading>,
+    drawn: Option<Drawn>,
     /// What the canvas is edited on, while it is.
     #[serde(skip)]
     desk: Option<Desk>,
@@ -396,6 +396,7 @@ impl Canvas {
     }
 
     fn placed(&mut self, framing: view::methods::Framing, cx: &mut Context<Self>) {
+        self.inline = view::Given::of(&framing.given).inline;
         let was = std::mem::replace(&mut self.in_place, framing.hears);
         if was != self.in_place {
             self.goes_to_the_frame(cx);
@@ -593,7 +594,7 @@ impl Canvas {
             ),
         };
         let viewer = self.with_talk(viewer, &ladder, cx);
-        if ladder.touch {
+        if ladder.touch & !self.inline {
             let back = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.leave(cx));
             let nav = match self.visits.landed_on(1) {
                 true => {
@@ -674,7 +675,7 @@ impl Canvas {
     fn focus(&mut self, cx: &mut Context<Self>) {
         let path = self.path.clone();
         self.step(&path, Input::Looked, cx);
-        if self.reading.is_none() {
+        if self.drawn.is_none() {
             self.lay_out(cx);
         }
         self.read_aloud();

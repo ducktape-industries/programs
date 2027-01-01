@@ -967,15 +967,11 @@ fn in_hues(
     drawn.collect()
 }
 
-/// `shown` turned round the point `at`, where its own space begins: a box of no size stands there and
-/// is turned round its middle, which is that point.
-pub fn turned(id: ElementId, at: [Pixels; 2], turns: f32, shown: Div) -> Div {
-    let motion = Motion {
+/// The motion that holds what it is given to in `pose`, for good.
+pub fn posed(pose: Pose) -> Motion {
+    Motion {
         follows: Some(Follows {
-            pose: Pose {
-                rotate_turns: Some(turns),
-                ..Default::default()
-            },
+            pose,
             scroll: Some(Scroll {
                 of: None,
                 distance: Some(1e9),
@@ -984,8 +980,17 @@ pub fn turned(id: ElementId, at: [Pixels; 2], turns: f32, shown: Div) -> Div {
             ..Default::default()
         }),
         ..Default::default()
+    }
+}
+
+/// `shown` turned round the point `at`, where its own space begins: a box of no size stands there and
+/// is turned round its middle, which is that point.
+pub fn turned(id: ElementId, at: [Pixels; 2], turns: f32, shown: Div) -> Div {
+    let pose = Pose {
+        rotate_turns: Some(turns),
+        ..Default::default()
     };
-    let pin = div().id(id).size_0().motion(motion);
+    let pin = div().id(id).size_0().motion(posed(pose));
     let place = div().absolute().size_0().left(at[0]).top(at[1]);
     place.child(pin.child(shown))
 }

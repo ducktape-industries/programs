@@ -57,7 +57,7 @@ fn canvas(document: Document, size: [f32; 2]) -> Canvas {
 fn paper(canvas: &mut Canvas, frame: &str, touch: bool) -> Option<wire::Frame> {
     canvas.frame = Some(frame.to_owned());
     let (mut paper, held, _) = view::testing::lower(|cx| {
-        if canvas.reading.is_none() {
+        if canvas.drawn.is_none() {
             canvas.lay_out(cx);
         }
         canvas.goes_to_the_frame(cx);

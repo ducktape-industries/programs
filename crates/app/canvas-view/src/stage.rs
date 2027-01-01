@@ -1,6 +1,7 @@
 //! What is seen of a canvas: where the paper it is drawn on lies in the window, and the camera over
 //! it, which goes to a frame or to all of them and is then moved by hand.
 use canvas_document::Area;
+use grida::math2::rect::Rectangle;
 use grida::math2::transform::AffineTransform;
 use view::prelude::*;
 
@@ -8,6 +9,11 @@ use view::prelude::*;
 const MARGIN: f32 = 24.;
 const LEAST_SCALE: f32 = 0.01;
 const MOST_SCALE: f32 = 64.;
+
+/// How many times larger than it was drawn a canvas is shown, before it is drawn anew under the hand
+/// that still zooms. It is never shown smaller: what comes in sight on the way out would be drawn as
+/// large as what was there, every letter of it, and cost more than drawing all anew.
+const STRETCH: f32 = 4.;
 
 /// How far from the edge of the ground under the paper the paper is laid down on it.
 pub const ROOM: f32 = 50_000.;
@@ -57,6 +63,12 @@ pub struct Stage {
     has_margin: bool,
     /// Whether what it goes to is read from the top down: fitted by its width alone.
     reads_down: bool,
+    /// The zoom what is seen was drawn at, while a hand goes on zooming. Every size of a text has its
+    /// lines set and its letters drawn anew, which is nearly all that a step of a zoom costs, so till
+    /// the hand is done the words are those drawn before, larger.
+    drawn_at: Option<f32>,
+    /// Whether a hand that zooms will say when it is done.
+    is_held: bool,
     /// Where the ground under the paper begins, on the paper.
     ground: Option<[f32; 2]>,
     /// Whether what moved the ground last was meant to zoom.
@@ -125,6 +137,7 @@ impl Stage {
     /// Goes to `area`, and says whether what is seen moved. With none to go to it is sent nowhere yet,
     /// and what it saw of the canvas before is not where a hand moved it on the next.
     pub fn go_to(&mut self, area: Option<Area>) -> bool {
+        self.held(false);
         self.goes_to = area;
         match area {
             Some(_) => self.settle(),
@@ -156,10 +169,13 @@ impl Stage {
             };
             spare / 2. - area.at[axis] * scale
         });
-        let camera = Some(Camera { pan, scale });
-        let is_moved = self.camera != camera;
-        self.camera = camera;
-        is_moved
+        self.stands_at(Camera { pan, scale })
+    }
+
+    /// Stands at `camera` with all drawn for it, and says whether it stood elsewhere.
+    fn stands_at(&mut self, camera: Camera) -> bool {
+        self.drawn_at = None;
+        self.camera.replace(camera) != Some(camera)
     }
 
     /// Moves what is seen by whole points of the screen, and keeps the rest for the next move: moved by
@@ -223,6 +239,12 @@ impl Stage {
         }
     }
 
+    /// What of the canvas is seen, as Grida has a box.
+    pub fn seen_box(&self) -> Rectangle {
+        let Area { at, size } = self.seen_area();
+        Rectangle::from_xywh(at[0], at[1], size[0], size[1])
+    }
+
     /// Moves no further than it takes to have `area` in sight, or its beginning.
     pub fn reveal(&mut self, area: Area) {
         let scale = self.scale();
@@ -249,18 +271,53 @@ impl Stage {
         let pan = std::array::from_fn(|axis| {
             self.size[axis] / 2. - (area.at[axis] + area.size[axis] / 2.) * scale
         });
-        self.camera = Some(Camera { pan, scale });
+        self.stands_at(Camera { pan, scale });
         self.goes_to = None;
     }
 
-    /// Zooms by `factor` round `at`, a point of the window.
+    /// Takes whether a hand zooms from here on that says when it is done. Once it is, what is seen
+    /// is drawn anew.
+    pub fn held(&mut self, is_held: bool) {
+        self.is_held = is_held;
+        if !is_held {
+            self.drawn_at = None;
+        }
+    }
+
+    pub fn is_held(&self) -> bool {
+        self.is_held
+    }
+
+    /// Zooms by `factor` round `at`, a point of the window, as a hand does.
     pub fn zoom(&mut self, at: view::Point<Pixels>, factor: f32) {
+        let drawn_at = self.drawn_scale();
         self.zoom_at(self.on_paper(at), factor);
+        let stretch = self.scale() / drawn_at;
+        if self.is_held && (1. ..STRETCH).contains(&stretch) {
+            self.drawn_at = Some(drawn_at);
+        }
+    }
+
+    /// The zoom the canvas is drawn at.
+    pub fn drawn_scale(&self) -> f32 {
+        self.drawn_at.unwrap_or(self.scale())
+    }
+
+    /// Where what is drawn begins on the paper, and how many times larger than drawn it is shown.
+    pub fn shows_drawn(&self) -> ([f32; 2], f32) {
+        let camera = self.camera.unwrap_or(ALL_OF_IT);
+        (camera.pan, camera.scale / self.drawn_scale())
+    }
+
+    /// Where `area` stands in what is drawn, where any of it is seen.
+    pub fn stands(&self, area: Area) -> Option<[f32; 2]> {
+        let scale = self.drawn_scale();
+        self.seen(area).map(|_| area.at.map(|at| at * scale))
     }
 
     /// Zooms by `factor` round `at`, a point of the paper.
     pub fn zoom_at(&mut self, at: [f32; 2], factor: f32) {
-        let Some(camera) = &mut self.camera else {
+        let Some(camera) = self.camera else {
             return;
         };
         let scale = (camera.scale * factor).clamp(LEAST_SCALE, MOST_SCALE);
@@ -268,8 +325,8 @@ impl Stage {
         if !factor.is_finite() {
             return;
         }
-        camera.pan = std::array::from_fn(|axis| at[axis] - (at[axis] - camera.pan[axis]) * factor);
-        camera.scale = scale;
+        let pan = std::array::from_fn(|axis| at[axis] - (at[axis] - camera.pan[axis]) * factor);
+        self.stands_at(Camera { pan, scale });
         self.goes_to = None;
     }
 
@@ -372,6 +429,47 @@ mod tests {
         stage.wheeled(false);
         assert!(!ground(&mut stage, 10. - ROOM, 50. - ROOM));
         assert_eq!(stage.on_canvas([0., 0.]), [0., 10.]);
+    }
+
+    #[test]
+    fn a_hand_that_zooms_is_shown_what_was_drawn_till_it_is_done_or_that_is_no_likeness() {
+        let mut stage = laid();
+        let middle = view::Point {
+            x: px(60.),
+            y: px(70.),
+        };
+        let area = Area {
+            at: [45., 45.],
+            size: [10., 10.],
+        };
+        let is_shown_drawn_at = |stage: &Stage, drawn: f32| {
+            let (from, stretch) = stage.shows_drawn();
+            let at = stage.stands(area).unwrap();
+            let at = std::array::from_fn(|axis| from[axis] + at[axis] * stretch);
+            assert_eq!(
+                Some(at),
+                stage.seen(area),
+                "it stands where the camera has it"
+            );
+            assert_eq!(stage.drawn_scale(), drawn);
+        };
+        stage.zoom(middle, 2.);
+        is_shown_drawn_at(&stage, 2.);
+        stage.held(true);
+        stage.zoom(middle, 1.5);
+        is_shown_drawn_at(&stage, 2.);
+        stage.zoom(middle, 3.);
+        is_shown_drawn_at(&stage, 9.);
+        stage.zoom(middle, 2.);
+        is_shown_drawn_at(&stage, 9.);
+        stage.zoom(middle, 0.75);
+        is_shown_drawn_at(&stage, 9.);
+        stage.zoom(middle, 0.5);
+        is_shown_drawn_at(&stage, 6.75);
+        stage.zoom(middle, 2.);
+        is_shown_drawn_at(&stage, 6.75);
+        stage.held(false);
+        is_shown_drawn_at(&stage, 13.5);
     }
 
     #[test]

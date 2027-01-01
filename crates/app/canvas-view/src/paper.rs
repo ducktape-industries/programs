@@ -6,30 +6,26 @@
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::drawing::{LeftOut, Pictures, color};
+use crate::drawing::{LeftOut, color, posed};
 use crate::stage::ROOM;
 use grida::cg::CGColor;
+use view::TouchPhase;
+use view::motion::Pose;
 
 const GROUND: &str = "canvas/ground";
 
 /// How far the ground goes past the paper, whose edge cuts the bars of it off.
 const PAST: Pixels = px(24.);
 
-/// What the frames of one document are read with.
-#[derive(Default)]
-pub struct Reading {
-    pub pictures: Rc<Pictures>,
-}
-
 impl Canvas {
-    /// Lays the frames out anew, as the document has them now. What a hand moved the camera to stays
-    /// in sight.
+    /// Shows the frames as the document has them now, and lays out anew those in which something is
+    /// another than it was. What a hand moved the camera to stays in sight.
     pub fn lay_out(&mut self, cx: &mut Context<Self>) {
-        self.drawings.clear();
         self.areas.clear();
-        let document = self.on_screen().and_then(Store::document);
-        self.reading = document.map(|document| Reading {
-            pictures: Rc::new(Pictures::of(document)),
+        let document = self.on_screen().and_then(Store::document).cloned();
+        self.drawn = document.map(|document| match self.drawn.take() {
+            Some(drawn) => drawn.goes_on(document),
+            None => Drawn::of(document),
         });
         let goes_to = self.areas_with_the_frame(cx.touch());
         if !self.stage.is_moved() {
@@ -50,19 +46,12 @@ impl Canvas {
     /// screens: the one asked for by itself, or all of them one under the other.
     fn areas_with_the_frame(&mut self, by_finger: bool) -> Option<Area> {
         self.leads_to_what_is_talked_about();
-        let store = &self.files.get(&self.path)?.store;
-        let document = store.document()?;
-        let reading = self.reading.as_ref()?;
-        let frames = store.frames();
+        let frames = self.files.get(&self.path)?.store.frames();
+        let drawn = self.drawn.as_mut()?;
         // A text standing by itself is as long as its words, so it is read to know its place.
-        let drawings = &mut self.drawings;
         let mut area = |id: &str| {
-            document.frame_area(id).or_else(|| {
-                let drawing = drawings
-                    .entry(id.to_owned())
-                    .or_insert_with(|| reading.drawing(document, id));
-                drawing.as_ref()?.area()
-            })
+            let says = drawn.document.frame_area(id);
+            says.or_else(|| drawn.frame(id)?.area())
         };
         let wanted = (self.frame.as_ref()).and_then(|id| frames.iter().find(|f| f.id == *id));
         let scene = wanted.or(frames.first()).map(|frame| frame.scene.as_str());
@@ -101,25 +90,22 @@ impl Canvas {
     }
 
     fn reads_what_is_seen(&mut self) {
-        let held = self.files.get(&self.path);
-        let document = held.and_then(|held| held.store.document());
-        let (Some(document), Some(reading)) = (document, &self.reading) else {
+        let Some(drawn) = &mut self.drawn else {
             return;
         };
         for (id, area) in &self.areas {
-            let is_new = !self.drawings.contains_key(id);
-            if is_new && self.stage.seen(*area).is_some() {
-                let drawing = reading.drawing(document, id);
-                self.drawings.insert(id.clone(), drawing);
+            if self.stage.seen(*area).is_some() {
+                drawn.frame(id);
             }
         }
     }
 
     pub fn paper(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let scale = self.stage.scale();
+        let scale = self.stage.drawn_scale();
+        let drawn = |id: &str| self.drawn.as_ref()?.frames.get(id);
         let shown = self.areas.iter().filter_map(|(id, area)| {
-            let drawing = self.drawings.get(id)?.as_ref()?;
-            let at = self.stage.seen(*area)?;
+            let drawing = drawn(id)?.as_ref()?;
+            let at = self.stage.stands(*area)?;
             Some(put_at(at, shown_at(id, drawing, scale, None)))
         });
         let shown = shown.collect();
@@ -127,7 +113,7 @@ impl Canvas {
             .areas
             .iter()
             .filter(|(_, area)| self.stage.seen(*area).is_some());
-        let drawings = seen.filter_map(|(id, _)| self.drawings.get(id));
+        let drawings = seen.filter_map(|(id, _)| drawn(id));
         let left_out = shown_without(drawings.map(Option::as_ref), cx.global::<Theme>());
         let talked_over = self.talked_over(cx);
         let paper = self.under_the_hand("canvas/paper", shown, cx);
@@ -148,8 +134,9 @@ impl Canvas {
         store.document()?.scenes.get(&frame.scene)?.ground
     }
 
-    /// A paper with `shown` on it that two fingers zoom, and a wheel or one finger moves. It says
-    /// where it lies before its ground does, which is told from there.
+    /// A paper with `shown` on it, as it stands in what is drawn ([`Stage::stands`]), that two
+    /// fingers zoom, and a wheel or one finger moves. It says where it lies before its ground does,
+    /// which is told from there.
     pub fn under_the_hand(
         &self,
         id: &'static str,
@@ -194,18 +181,51 @@ impl Canvas {
             .overflow_hidden()
             .child(lies)
             .child(ground.child(whole.on_bounds(grounded)))
-            .children(shown)
+            .child(self.seen_through(shown))
             .on_pinch(cx.listener(|view: &mut Self, event: &PinchEvent, _, cx| {
+                view.stage.held(!is_over(event.phase));
                 view.stage.zoom(event.position, 1. + event.delta);
                 view.looks(cx);
             }))
+            // Two fingers may leave the glass past the paper's edge.
+            .when(self.stage.is_held(), |paper| {
+                paper.capture_pinch(cx.listener(|view: &mut Self, event: &PinchEvent, _, cx| {
+                    if is_over(event.phase) {
+                        view.lets_go(cx);
+                    }
+                }))
+            })
             .on_scroll_wheel(cx.listener(Self::wheeled))
     }
 
-    /// With the key of the shortcuts held, a wheel zooms. Any other turn of it is the ground's.
+    /// What is drawn, where the camera has it and as large.
+    fn seen_through(&self, shown: Vec<Div>) -> Div {
+        let (at, stretch) = self.stage.shows_drawn();
+        let mut drawn = div().id("canvas/shown").size_0().children(shown);
+        if stretch != 1. {
+            drawn = drawn.motion(posed(Pose {
+                scale: Some(stretch),
+                ..Default::default()
+            }));
+        }
+        put_at(at, drawn).size_0()
+    }
+
+    fn lets_go(&mut self, cx: &mut Context<Self>) {
+        self.stage.held(false);
+        cx.notify();
+    }
+
+    /// With the key of the shortcuts held, a wheel zooms. Any other turn of it is the ground's. One
+    /// that fingers turn says when they lie down on it and leave it, one with notches never does.
     fn wheeled(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let zooms = window.secondary_held(event.modifiers) || event.modifiers.control;
         self.stage.wheeled(zooms);
+        match event.touch_phase {
+            TouchPhase::Started if zooms => self.stage.held(true),
+            phase if is_over(phase) && self.stage.is_held() => self.lets_go(cx),
+            _ => (),
+        }
         if zooms {
             let delta = event.delta.pixel_delta(window.rem_size());
             self.stage.wheel_zoom(event.position, f32::from(delta.y));
@@ -214,10 +234,8 @@ impl Canvas {
     }
 }
 
-impl Reading {
-    fn drawing(&self, document: &Document, id: &str) -> Option<Drawing> {
-        Drawing::of(document, id, Rc::clone(&self.pictures))
-    }
+fn is_over(phase: TouchPhase) -> bool {
+    matches!(phase, TouchPhase::Ended | TouchPhase::Cancelled)
 }
 
 /// A line on the paper that says what these frames are shown without, and nothing where that is

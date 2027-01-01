@@ -11,6 +11,7 @@ use grida_editor::document::{ChangeSummary, Id, WorkingCopy};
 use grida_editor::hud::{HudScene, SelectionShape};
 use grida_editor::interpret::InterpretScene;
 
+use crate::document;
 use crate::drawing::{Drawing, Pictures};
 use crate::stage::Stage;
 
@@ -20,6 +21,9 @@ pub struct Sheet {
     pictures: Rc<Pictures>,
     /// What no press reaches.
     locked: HashSet<Id>,
+    /// What each node asked about so far stands in, and those beside it: to tell it of one, Grida's
+    /// editor goes through all there are, and a drag asks of everything there is to snap to.
+    parents: RefCell<HashMap<Id, Option<Id>>>,
 }
 
 /// A frame laid out, and where it stood and how it was turned then.
@@ -62,19 +66,34 @@ impl Sheet {
             frames: RefCell::new(frames.collect()),
             pictures,
             locked,
+            parents: RefCell::default(),
         }
     }
 
-    /// Takes others' pictures and locks, which are no part of what Grida's editor edits.
-    pub fn furnish(&mut self, pictures: Rc<Pictures>, locked: HashSet<Id>) {
-        self.pictures = pictures;
+    /// The frames laid out so far as they stand now, and the pictures they are drawn with.
+    pub fn drawn(self) -> (impl Iterator<Item = (Id, Option<Drawing>)>, Rc<Pictures>) {
+        let frames = self.frames.into_inner().into_iter();
+        let frames = frames.map(|(id, frame)| (id, frame.drawing));
+        (frames, self.pictures)
+    }
+
+    /// Takes others' pictures and locks, which are no part of what Grida's editor edits. Where a
+    /// picture shown already is another now, every frame is laid out anew.
+    pub fn furnish(&mut self, pictures: &document::Pictures, locked: HashSet<Id>) {
+        if !self.pictures.goes_on(pictures) {
+            self.pictures = Rc::new(Pictures::of(pictures));
+            self.frames.get_mut().clear();
+        }
         self.locked = locked;
     }
 
     /// Forgets the frames `damage` reaches. One that was only moved whole is moved.
     pub fn touch(&mut self, document: &WorkingCopy, damage: &ChangeSummary) {
-        let frames = self.frames.get_mut();
+        if damage.structural {
+            self.parents.get_mut().clear();
+        }
         for (id, _) in &damage.nodes {
+            let frames = self.frames.get_mut();
             let is_moved = !damage.structural
                 && frames.get_mut(id).is_some_and(|frame| {
                     let is_alone = damage.nodes.iter().all(|(other, _)| {
@@ -88,7 +107,9 @@ impl Sheet {
                     let drawing = frame.drawing.as_ref();
                     root != id && !drawing.is_some_and(|drawing| drawing.holds(id))
                 });
-                frames.remove(&root_of(document, id));
+                let sheet = &*self;
+                let root = Scene { sheet, document }.root(id);
+                self.frames.get_mut().remove(&root);
             }
         }
     }
@@ -117,15 +138,27 @@ impl Frame {
     }
 }
 
-fn root_of(document: &WorkingCopy, id: &Id) -> Id {
-    let mut root = id.clone();
-    while let Some(Some(parent)) = document.node_parent(&root) {
-        root = parent;
-    }
-    root
-}
-
 impl Scene<'_> {
+    /// What a node stands in, where it is there: none for one on the canvas alone.
+    fn stands_in(&self, id: &Id) -> Option<Option<Id>> {
+        if let Some(parent) = self.sheet.parents.borrow().get(id) {
+            return Some(parent.clone());
+        }
+        let parent = self.document.node_parent(id)?;
+        let beside = self.document.children(parent.as_ref()).into_iter();
+        let beside = beside.map(|child| (child, parent.clone()));
+        self.sheet.parents.borrow_mut().extend(beside);
+        Some(parent)
+    }
+
+    fn root(&self, id: &Id) -> Id {
+        let mut root = id.clone();
+        while let Some(Some(parent)) = self.stands_in(&root) {
+            root = parent;
+        }
+        root
+    }
+
     pub fn drawing(&self, root: &Id) -> Option<Drawing> {
         if let Some(frame) = self.sheet.frames.borrow().get(root) {
             return frame.drawing.clone();
@@ -176,9 +209,7 @@ impl Scene<'_> {
 
     /// The top-level nodes in sight, the lowest first.
     pub fn roots_seen(&self, stage: &Stage) -> Vec<Id> {
-        let seen = stage.seen_area();
-        let [x, y] = seen.at;
-        self.roots_in(&Rectangle::from_xywh(x, y, seen.size[0], seen.size[1]))
+        self.roots_in(&stage.seen_box())
     }
 
     fn is_locked(&self, id: &Id) -> bool {
@@ -187,14 +218,14 @@ impl Scene<'_> {
             if self.sheet.locked.contains(&id) {
                 return true;
             }
-            at = self.document.node_parent(&id).flatten();
+            at = self.stands_in(&id).flatten();
         }
         false
     }
 }
 
 /// Whether two boxes meet, one with no width or height among them.
-fn meets(a: &Rectangle, b: &Rectangle) -> bool {
+pub fn meets(a: &Rectangle, b: &Rectangle) -> bool {
     a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height
 }
 
@@ -234,9 +265,9 @@ impl InterpretScene for Scene<'_> {
     }
 
     fn world_bounds(&self, id: &Id) -> Option<Rectangle> {
-        match self.document.node_parent(id)? {
+        match self.stands_in(id)? {
             None => self.root_bounds(id),
-            Some(_) => self.drawing(&root_of(self.document, id))?.bounds(id),
+            Some(_) => self.drawing(&self.root(id))?.bounds(id),
         }
     }
 
@@ -244,7 +275,7 @@ impl InterpretScene for Scene<'_> {
         let mut seen: HashSet<Id> = moving.iter().cloned().collect();
         let mut anchors = Vec::new();
         for id in moving {
-            let Some(parent) = self.document.node_parent(id) else {
+            let Some(parent) = self.stands_in(id) else {
                 continue;
             };
             let siblings = self.document.children(parent.as_ref());
@@ -273,10 +304,13 @@ impl InterpretScene for Scene<'_> {
     }
 
     fn parent_of(&self, id: &Id) -> Option<Id> {
-        self.document.node_parent(id).flatten()
+        self.stands_in(id).flatten()
     }
 
     fn frame_origin(&self, id: &Id) -> Option<[f32; 2]> {
-        self.drawing(&root_of(self.document, id))?.origin(id)
+        self.drawing(&self.root(id))?.origin(id)
     }
 }
+
+#[cfg(test)]
+mod tests;

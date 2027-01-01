@@ -1,5 +1,7 @@
 //! A canvas's file as it is here: its document as files hold it, what was edited here and is not
 //! saved yet laid over that, and what each edit, read and write outcome asks of the view next.
+use std::rc::Rc;
+
 use files_trait::BlobId;
 
 use crate::document::{Document, Edit, Frame};
@@ -154,7 +156,7 @@ pub struct Store {
     unsaved: Vec<Edit>,
     writing: Option<Writing>,
     /// The document read with every edit made here laid over it.
-    shown: Option<Document>,
+    shown: Option<Rc<Document>>,
     frames: Vec<Frame>,
     /// How often what is shown became another.
     turn: u64,
@@ -212,7 +214,7 @@ impl Store {
     }
 
     /// The canvas as it is with what was edited here, where its path holds one.
-    pub fn document(&self) -> Option<&Document> {
+    pub fn document(&self) -> Option<&Rc<Document>> {
         let shown = self.shown.as_ref()?;
         (self.holding == Holding::Canvas).then_some(shown)
     }
@@ -279,11 +281,11 @@ impl Store {
         for edit in written.chain(&self.unsaved) {
             shown = shown.laid(edit);
         }
-        if self.shown.as_ref() != Some(&shown) {
+        if self.shown.as_deref() != Some(&shown) {
             self.frames = shown.frames();
             self.turn += 1;
         }
-        self.shown = Some(shown);
+        self.shown = Some(Rc::new(shown));
     }
 
     fn lost(&mut self, by: Unshown, commands: &mut Vec<Command>) {
@@ -395,7 +397,7 @@ impl Store {
         self.writes += 1;
         commands.push(Command::Write {
             write: self.writes,
-            document: shown.clone(),
+            document: Document::clone(shown),
             over: known.object,
         });
         self.writing = Some(Writing {

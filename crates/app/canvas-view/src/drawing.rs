@@ -2,6 +2,7 @@
 //! layout and geometry say what the frame holds and where each part of it stands; `paint` puts it
 //! on the screen in the order Grida's painter does: a node's fills, its strokes, then its children
 //! over them. The same geometry says what lies under a pointer.
+mod drawn;
 mod gradient;
 mod left_out;
 mod outline;
@@ -28,8 +29,9 @@ use grida_editor::document::Fragment;
 
 use crate::document::Document;
 
+pub use drawn::Drawn;
 pub use left_out::LeftOut;
-pub use paint::{Typed, color, turned};
+pub use paint::{Typed, color, posed, turned};
 pub use pictures::Pictures;
 
 /// One frame, read and laid out: a node that stands in a scene by itself, and all under it.

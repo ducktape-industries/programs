@@ -57,11 +57,12 @@ struct Listed {
     crc: u32,
 }
 
-/// The insides of a document's frames as its file has them, and the tree they stood in.
+/// The insides of a document's frames as its file has them, and the tree they stood in. What is the
+/// same in the next file is shared with it.
 #[derive(Debug, Default)]
 pub(crate) struct Filed {
     pub(super) tree: Arc<Links>,
-    pub(super) insides: Vec<Inside>,
+    pub(super) insides: Vec<Arc<Inside>>,
 }
 
 /// All that stands in a frame, and the part of the file that has it.
@@ -73,8 +74,8 @@ pub(super) struct Inside {
 }
 
 impl Filed {
-    /// The parts of the frames in which nothing of `document` is another than in the file.
-    pub fn stand_in(&self, document: &Document) -> HashMap<&str, &Part> {
+    /// Those of the frames in which nothing of `document` is another than in the file.
+    pub(super) fn stand_in(&self, document: &Document) -> HashMap<&str, &Arc<Inside>> {
         let nodes = self.insides.iter().map(|inside| inside.nodes.len());
         let mut inside_of = HashMap::with_capacity(nodes.sum());
         for (index, inside) in self.insides.iter().enumerate() {
@@ -91,9 +92,9 @@ impl Filed {
                 left[*index] -= 1;
             }
         }
-        let mut stand: HashMap<&str, &Part> = (self.insides.iter().zip(&left))
+        let mut stand: HashMap<&str, &Arc<Inside>> = (self.insides.iter().zip(&left))
             .filter(|(_, left)| **left == 0)
-            .map(|(inside, _)| (inside.frame.as_str(), &inside.part))
+            .map(|(inside, _)| (inside.frame.as_str(), inside))
             .collect();
         if !Arc::ptr_eq(&self.tree, &document.tree) {
             let both = beside(&self.tree, &document.tree);
@@ -107,6 +108,26 @@ impl Filed {
             }
         }
         stand
+    }
+}
+
+impl Inside {
+    /// What stands in `frame` of `document` now, which `part` has.
+    pub fn of(document: &Document, frame: &str, part: Part) -> Inside {
+        let mut nodes = Vec::new();
+        let mut unread = vec![frame];
+        while let Some(parent) = unread.pop() {
+            for id in document.children(parent) {
+                let node = document.nodes.get(id);
+                nodes.extend(node.map(|node| (id.clone(), node.clone())));
+                unread.push(id);
+            }
+        }
+        Inside {
+            frame: frame.to_owned(),
+            nodes,
+            part,
+        }
     }
 }
 
@@ -168,6 +189,11 @@ impl Part {
         let slots = slots(&canvas, is_inside);
         let packed = Packed::of(&canvas)?;
         Ok(Part { packed, slots })
+    }
+
+    /// Whether it is the very same bytes.
+    pub fn is_the_same(&self, other: &Part) -> bool {
+        self.packed.crc == other.packed.crc && self.packed.bytes == other.packed.bytes
     }
 
     #[cfg(test)]

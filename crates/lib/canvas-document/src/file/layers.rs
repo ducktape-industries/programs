@@ -114,10 +114,32 @@ impl Document {
             ..Document::default()
         };
         let (layers, frames) = read.tree_of(&sources)?;
-        let mut insides: Vec<_> = frames.into_iter().map(|id| (id, Vec::new())).collect();
+        // A part that the file of `known` has too is known with its nodes: none is decoded to compare.
+        let insides = known.filed.insides.iter();
+        let knows: HashMap<&str, _> = insides.map(|one| (one.frame.as_str(), one)).collect();
+        let mut stand = HashMap::new();
+        let insides = frames.into_iter().zip(parts.into_iter().skip(1));
+        let insides = insides.map(|(frame, part)| {
+            let same = knows.get(frame.as_str());
+            match same.filter(|same| same.part.is_the_same(&part)) {
+                Some(same) => {
+                    stand.extend(same.nodes.iter().map(|(id, node)| (id.as_str(), node)));
+                    Ok(Arc::clone(same))
+                }
+                None => Err(Inside {
+                    frame,
+                    nodes: Vec::new(),
+                    part,
+                }),
+            }
+        });
+        let mut insides: Vec<Result<Arc<Inside>, Inside>> = insides.collect();
         let sources = sources.into_iter().map(|one| Arc::new(Mutex::new(one)));
         let sources: Vec<_> = sources.collect();
         let nodes = layers.into_iter().map(|layer| {
+            if let Some(same) = stand.get(layer.id.as_str()) {
+                return (layer.id, Node::clone(same));
+            }
             let (source, slot) = (Arc::clone(&sources[layer.part]), layer.slot);
             let decodes = move || {
                 // Whoever failed in here left the bytes as they were.
@@ -128,18 +150,16 @@ impl Document {
             let same = known.nodes.get(&layer.id).filter(|known| **known == node);
             let node = same.cloned().unwrap_or(node);
             let inside = layer.part.checked_sub(1);
-            if let Some((_, nodes)) = inside.and_then(|index| insides.get_mut(index)) {
-                nodes.push((layer.id.clone(), node.clone()));
+            if let Some(Err(inside)) = inside.and_then(|index| insides.get_mut(index)) {
+                inside.nodes.push((layer.id.clone(), node.clone()));
             }
             (layer.id, node)
         });
         read.nodes = nodes.collect();
-        let insides = insides.into_iter().zip(parts.into_iter().skip(1));
+        let insides = insides.into_iter();
         read.filed = Arc::new(Filed {
             tree: Arc::clone(&read.tree),
-            insides: insides
-                .map(|((frame, nodes), part)| Inside { frame, nodes, part })
-                .collect(),
+            insides: insides.map(|one| one.unwrap_or_else(Arc::new)).collect(),
         });
         Ok(read)
     }

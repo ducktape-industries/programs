@@ -135,13 +135,13 @@ impl Canvas {
         cx: &mut Context<Self>,
     ) {
         let named = path.to_owned();
-        let taking = take(cx.host(), named.clone(), document.clone());
+        let taking = take(cx.host(), named.clone(), document);
         let task = cx.land(taking, move |view: &mut Canvas, taken, cx| {
             let why = match taken {
-                Ok(Some((size, chunks))) => {
+                Ok(Some((size, sent))) => {
+                    let chunks = sent.chunks.clone();
                     if let Some(held) = view.files.get_mut(&named) {
-                        let chunks = chunks.clone();
-                        held.sent = Some(Sent { chunks, document });
+                        held.sent = Some(sent);
                     }
                     return view.save(&named, write, (size, chunks), over, cx);
                 }
@@ -210,12 +210,8 @@ async fn read_file(host: Host, path: String, known: Known) -> Result<Option<Foun
     }))
 }
 
-async fn take(
-    host: Host,
-    path: String,
-    document: Document,
-) -> Result<Option<(u64, Vec<BlobId>)>, Error> {
-    let bytes = (document.write())
+async fn take(host: Host, path: String, document: Document) -> Result<Option<(u64, Sent)>, Error> {
+    let (bytes, document) = (document.written())
         .map_err(|_| view::host::malformed(say!(path_document_did_not_encode, path)))?;
     let blobs = (bytes.chunks(BLOB_SIZE as usize))
         .map(|chunk| NewBlob {
@@ -233,7 +229,7 @@ async fn take(
         }
     };
     let chunks = chunks.into_iter().map(BlobId::Sha256).collect();
-    Ok(Some((bytes.len() as u64, chunks)))
+    Ok(Some((bytes.len() as u64, Sent { chunks, document })))
 }
 
 async fn commit(

@@ -28,7 +28,7 @@ use grida_editor::vector::ops::Mirroring;
 use view::TextField;
 
 use crate::document::{Document, Edit};
-use crate::drawing::{Drawing, Pictures};
+use crate::drawing::{Drawing, Drawn};
 use crate::stage::Stage;
 use sheet::{Scene, Sheet};
 
@@ -54,6 +54,13 @@ pub enum Button {
 enum Hold {
     Hand,
     Zoom,
+}
+
+/// Whether all in a frame goes by the same id in the editor as in the document, so that a drawing of
+/// the one is a drawing of the other.
+fn goes_by_one_id((id, drawing): &(Id, Option<Drawing>)) -> bool {
+    let holds = drawing.iter().flat_map(Drawing::names);
+    holds.chain([id]).all(|name| given(name) == *name)
 }
 
 /// The words of one text, being typed.
@@ -102,20 +109,15 @@ pub struct Editing {
 }
 
 impl Editing {
-    pub fn open(
-        document: &Document,
-        scene: &str,
-        drawn: impl IntoIterator<Item = (Id, Option<Drawing>)>,
-        pictures: Rc<Pictures>,
-    ) -> Option<Editing> {
-        let (mut editor, changes) = Changes::open(document, scene)?;
-        // One that holds a node by another id than the editor's is laid out anew.
-        let goes_by_its_ids = |(id, drawing): &(Id, Option<Drawing>)| {
-            let holds = drawing.iter().flat_map(Drawing::names);
-            holds.chain([id]).all(|name| given(name) == *name)
-        };
-        let drawn = drawn.into_iter().filter(goes_by_its_ids);
-        let sheet = Sheet::new(editor.document(), drawn, pictures, changes.locked());
+    /// One scene of the document `drawn` is of, which begins with the frames of it drawn already.
+    pub fn open(drawn: &Drawn, scene: &str) -> Option<Editing> {
+        let (mut editor, changes) = Changes::open(&drawn.document, scene)?;
+        let stand = drawn.document.children(scene).iter();
+        let frames = stand.filter_map(|id| drawn.frames.get_key_value(id));
+        let frames = frames.map(|(id, frame)| (id.clone(), frame.clone()));
+        let frames = frames.filter(goes_by_one_id);
+        let pictures = Rc::clone(&drawn.pictures);
+        let sheet = Sheet::new(editor.document(), frames, pictures, changes.locked());
         let _ = editor.take_damage();
         Some(Editing {
             editor,
@@ -140,6 +142,18 @@ impl Editing {
             held: Held::default(),
             clock: 0,
             asks: Vec::new(),
+        })
+    }
+
+    /// The document as it was edited here with the frames drawn of it, and none where something
+    /// was edited that the document has not been told.
+    pub fn drawn(self) -> Option<Drawn> {
+        let document = Rc::new(self.changes.draft().clone());
+        let (frames, pictures) = self.sheet.drawn();
+        self.changes.is_empty().then(|| Drawn {
+            document,
+            pictures,
+            frames: frames.filter(goes_by_one_id).collect(),
         })
     }
 
@@ -182,7 +196,7 @@ impl Editing {
             return true;
         }
         self.changes.take_in(shown, &mut self.editor);
-        let pictures = Rc::new(Pictures::of(shown));
+        let pictures = self.changes.pictures();
         self.sheet.furnish(pictures, self.changes.locked());
         self.settle();
         true
@@ -295,6 +309,11 @@ impl Editing {
         };
         for intent in &response.intents {
             let mut facts = interpret::facts_for(intent, &self.scene());
+            // What a thing may snap to is what the hand that moves it sees. Grida tries every pair of
+            // them against every other, for distances that are the same.
+            facts
+                .snap_anchors
+                .retain(|anchor| sheet::meets(anchor, &stage.seen_box()));
             facts.zoom = stage.scale();
             facts.snap_disabled = self.held.control;
             if self.has_ruler {
@@ -762,6 +781,10 @@ impl Editing {
             let set = Box::new(set);
             batch.push(Mutation::Patch { id, set });
             index += 1;
+        }
+        if !copied.pictures.is_empty() {
+            let pictures = self.changes.pictures();
+            self.sheet.furnish(pictures, self.changes.locked());
         }
         if !batch.is_empty() && self.does(batch, "paste") {
             self.editor.set_selection(chosen);

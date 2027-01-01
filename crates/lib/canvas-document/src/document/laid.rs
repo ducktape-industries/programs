@@ -140,6 +140,18 @@ fn made<T: Clone>(
 }
 
 impl Document {
+    /// The nodes that are others in `after`, and those, the scenes among them, in which others stand
+    /// there or in another order.
+    pub fn unlike<'d>(&'d self, after: &'d Document) -> BTreeSet<&'d str> {
+        let nodes = beside(&self.nodes, &after.nodes);
+        let nodes = nodes.filter(|(_, [was, is])| was != is).map(|(id, _)| id);
+        let is_one_tree = Arc::ptr_eq(&self.tree, &after.tree);
+        let links = (!is_one_tree).then(|| beside(&self.tree, &after.tree));
+        let links = links.into_iter().flatten();
+        let links = links.filter(|(_, [was, is])| was != is).map(|(id, _)| id);
+        nodes.chain(links).map(String::as_str).collect()
+    }
+
     /// What takes this one to `after`.
     pub fn edit_to(&self, after: &Document) -> Edit {
         let mut moved = BTreeSet::new();

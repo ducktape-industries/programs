@@ -26,7 +26,7 @@ fn drawing(node: Stands) -> Drawing {
 
 fn drawing_of(frame: Stands) -> Drawing {
     let document = canvas([("s", vec![frame])]);
-    let pictures = Rc::new(Pictures::of(&document));
+    let pictures = Rc::new(Pictures::of(&document.pictures));
     Drawing::of(&document, "f", pictures).unwrap()
 }
 

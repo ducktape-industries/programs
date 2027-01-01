@@ -249,6 +249,11 @@ impl Changes {
         keep_picture(&mut self.pictures, ext, bytes)
     }
 
+    /// Every picture that can be painted with here.
+    pub fn pictures(&self) -> &Pictures {
+        &self.pictures
+    }
+
     /// What was edited since the last time.
     pub fn take(&mut self, editor: &Editor) -> Option<Edit> {
         let was = Arc::clone(&self.draft.tree);

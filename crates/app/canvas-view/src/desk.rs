@@ -48,24 +48,18 @@ impl Canvas {
         let Some(store) = self.files.get(&self.path).map(|held| &held.store) else {
             return;
         };
-        let Some(document) = store.document() else {
+        let Some(drawn) = &self.drawn else {
             return;
         };
         let frames = store.frames();
         let wanted = self.frame.as_ref();
         let wanted = wanted.and_then(|id| frames.iter().find(|frame| frame.id == *id));
         let scene = wanted.or(frames.first()).map(|frame| &frame.scene);
-        let Some(scene) = scene.or(document.scene_ids().first()) else {
+        let Some(scene) = scene.or(drawn.document.scene_ids().first()) else {
             return;
         };
-        let here: std::collections::BTreeSet<&String> =
-            self.areas.iter().map(|(id, _)| id).collect();
-        let mut drawn = std::mem::take(&mut self.drawings);
-        drawn.retain(|id, _| here.contains(id));
-        let pictures = self.reading.as_ref().map(|reading| &reading.pictures);
-        let pictures = pictures.cloned().unwrap_or_default();
-        let Some(editing) = Editing::open(document, scene, drawn, pictures) else {
-            return self.lay_out(cx);
+        let Some(editing) = Editing::open(drawn, scene) else {
+            return;
         };
         let random = cx.host().ask::<HostRandom>(STEM);
         let stemmed = cx.land(random, |view: &mut Canvas, drawn, cx| match drawn {
@@ -104,7 +98,8 @@ impl Canvas {
         desk.takes_typed();
         desk.editing.lets_go(&self.stage);
         self.saves(cx);
-        self.desk = None;
+        let drawn = self.desk.take().and_then(|desk| desk.editing.drawn());
+        self.drawn = drawn.or(self.drawn.take());
         self.lay_out(cx);
         cx.notify();
     }
@@ -282,7 +277,7 @@ impl Canvas {
     /// The frames in sight with what is drawn over them, and the text being typed where it stands.
     fn desk_paper(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let theme = *cx.global::<Theme>();
-        let scale = self.stage.scale();
+        let scale = self.stage.drawn_scale();
         let Some(desk) = &mut self.desk else {
             return Vec::new();
         };
@@ -296,8 +291,10 @@ impl Canvas {
             let Some(drawing) = scene.drawing(&root) else {
                 continue;
             };
-            let at = drawing.area().and_then(|area| self.stage.seen(area));
-            let Some(at) = at else {
+            let Some(area) = drawing.area() else {
+                continue;
+            };
+            let Some((at, stands)) = self.stage.seen(area).zip(self.stage.stands(area)) else {
                 continue;
             };
             let typed = typed.as_ref().filter(|(id, _)| drawing.holds(id));
@@ -306,11 +303,11 @@ impl Canvas {
                     words: &field.text(),
                     field: Textarea::new(WORDS, field, say!(text)).into_any_element(),
                 };
-                let over = drawing.lettered(id, scale, typed);
+                let over = drawing.lettered(id, self.stage.scale(), typed);
                 words = over.map(|over| put_at(at, over));
             }
             let hides = typed.map(|(id, _)| id.clone());
-            shown.push(put_at(at, shown_at(&root, &drawing, scale, hides)));
+            shown.push(put_at(stands, shown_at(&root, &drawing, scale, hides)));
             drawings.push(drawing);
         }
         let left_out = shown_without(drawings.iter().map(Some), &theme);

@@ -189,6 +189,12 @@ fn a_phone_gives_the_bar_to_the_draw_and_the_whole_reason_it_must_stand() {
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
     assert!(cx.find("canvas/next").is_some());
+    let name = view::testing::cut(cx.node("canvas/name"), cx.styles());
+    assert_eq!(
+        name.len(),
+        1,
+        "a long name ends on its line, and no line of it is hidden"
+    );
     lands(&mut cx, &newest, button(7));
     let readable = |cx: &TestAppContext, id: &str| {
         let drawn = view::testing::laid::laid_within(cx.root(), cx.styles(), (390., 844.));

@@ -57,7 +57,7 @@ fn holding(found: Found) -> Store {
 }
 
 fn shows(store: &Store, document: &Document) -> bool {
-    store.document() == Some(document)
+    store.document().is_some_and(|shown| **shown == *document)
 }
 
 #[test]

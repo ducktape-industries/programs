@@ -429,6 +429,29 @@ fn a_frame_drawn_in_a_page_that_hears_it_shows_that_frame_alone_at_its_shape() {
 }
 
 #[test]
+fn a_canvas_in_a_card_leaves_its_name_and_the_way_back_to_the_card() {
+    let (mut cx, framed) = in_a_page("/shared/grida/plan.grida/f1");
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    for (inline, page) in [(false, true), (true, false)] {
+        let given = view::Given {
+            inline,
+            ..view::Given::default()
+        };
+        framed.send(Framing {
+            given: given.to_bytes(),
+            ..Framing::default()
+        });
+        cx.run_until_parked();
+        assert_eq!(cx.find("canvas/page").is_some(), page);
+        assert!(
+            cx.find("canvas/next").is_some(),
+            "its frames are stepped through"
+        );
+    }
+}
+
+#[test]
 fn a_new_version_of_the_canvas_goes_on_with_the_frame_a_page_shows() {
     let (mut cx, framed) = in_a_page("/shared/grida/plan.grida/f1");
     let state = cx.snapshot().unwrap();
@@ -723,6 +746,60 @@ fn a_gesture_on_a_canvas_moves_the_canvas_in_a_pane_and_in_a_page() {
             "a wheel that zooms moves nothing"
         );
     }
+}
+
+/// Every size of a text is set and drawn anew, which is what a zoom costs. So while fingers zoom,
+/// what was drawn is shown larger, and drawn anew as they leave, wherever that is heard. A wheel with
+/// notches never says that it is done.
+#[test]
+fn a_canvas_is_drawn_anew_once_the_fingers_that_zoomed_it_leave() {
+    use view::TouchPhase::{Ended, Moved, Started};
+    let mut cx = opened(Some(framed()));
+    let drawn = |cx: &TestAppContext| format!("{:?}", cx.style("canvas/frame:f1").size);
+    let is_stretched = |cx: &TestAppContext| cx.interactivity("canvas/shown").motion.is_some();
+    let hears_the_end = |cx: &TestAppContext| cx.interactivity(PAPER).capture_pinch.is_some();
+    let pinched = |cx: &mut TestAppContext, phase, delta| {
+        let pinch = view::PinchEvent {
+            position: point(200., 100.),
+            delta,
+            phase,
+            ..Default::default()
+        };
+        cx.simulate_pinch(PAPER, pinch);
+        cx.run_until_parked();
+    };
+    let wheeled = |cx: &mut TestAppContext, touch_phase| {
+        let wheel = view::ScrollEvent {
+            position: point(200., 100.),
+            delta: view::ScrollDelta::Pixels(point(0., 40.)),
+            modifiers: view::Modifiers {
+                control: true,
+                ..Default::default()
+            },
+            touch_phase,
+            ..Default::default()
+        };
+        cx.simulate_scroll_wheel(PAPER, wheel);
+        cx.run_until_parked();
+    };
+    for by_wheel in [false, true] {
+        let turned = |cx: &mut TestAppContext, phase, delta| match by_wheel {
+            true => wheeled(cx, phase),
+            false => pinched(cx, phase, delta),
+        };
+        let before = drawn(&cx);
+        turned(&mut cx, Started, 0.);
+        turned(&mut cx, Moved, 0.5);
+        assert_eq!(drawn(&cx), before);
+        assert!(is_stretched(&cx) && hears_the_end(&cx));
+        turned(&mut cx, Ended, 0.);
+        assert_ne!(drawn(&cx), before);
+        assert!(!is_stretched(&cx) && !hears_the_end(&cx));
+    }
+    let before = drawn(&cx);
+    wheeled(&mut cx, Moved);
+    assert_ne!(drawn(&cx), before);
+    assert!(!is_stretched(&cx));
 }
 
 #[test]

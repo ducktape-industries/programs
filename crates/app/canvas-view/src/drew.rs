@@ -100,19 +100,20 @@ impl Canvas {
         cx: &mut Context<Self>,
     ) -> (Stateful<Div>, Option<Stateful<Div>>) {
         let theme = *cx.global::<Theme>();
-        let caption = |id: &'static str, words: String| {
+        let caption = |id: &'static str, words: Div| {
             div()
                 .id(id)
                 .min_w_0()
                 .max_h(ladder.control)
                 .overflow_y_scroll()
-                .child(design::quiet(words, &theme).whitespace_normal())
+                .child(words)
         };
+        let called = design::one_line(design::quiet(name, &theme), ladder);
         let Some(edit) = self.drew.told() else {
-            return (caption("canvas/name", name), None);
+            return (caption("canvas/name", called), None);
         };
         let Some(name) = self.drew.accounts.names().called_or_number(edit.by) else {
-            return (caption("canvas/name", name), None);
+            return (caption("canvas/name", called), None);
         };
         let id = match self.drew.refused {
             Some(_) => "canvas/refusal",
@@ -142,6 +143,7 @@ impl Canvas {
             .gap(design::space::XS)
             .child(undo.enabled(self.drew.taking.is_none()))
             .child(shut);
+        let said = design::quiet(said, &theme).whitespace_normal();
         (caption(id, said), Some(take))
     }
 }

@@ -8,7 +8,6 @@ mod layers;
 mod parts;
 mod rounded;
 mod tables;
-use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::{Display, Formatter};
 use std::io::{self, Cursor, Read as _};
@@ -28,7 +27,7 @@ use zip::{CompressionMethod, ZipArchive};
 
 use self::archive::Archive;
 use self::layers::Source;
-use self::parts::Part;
+use self::parts::{Inside, Part};
 use crate::document::{Document, Node, Picture, Pictures, SCENES, Scene};
 use crate::read::{self, Read};
 
@@ -83,6 +82,12 @@ type Unpacked = (Vec<Source>, Vec<Part>, Pictures);
 impl Document {
     /// The file that holds it, and none where its own file has more than this knows of.
     pub fn write(&self) -> io::Result<Vec<u8>> {
+        self.written().map(|(file, _)| file)
+    }
+
+    /// The file that holds it, and the document as it is once that is its file: whoever goes on from
+    /// that one packs only what becomes another.
+    pub fn written(&self) -> io::Result<(Vec<u8>, Document)> {
         if self.unknown > 0 {
             return Err(io::Error::other(format!(
                 "{} nodes of it are of a newer Grida, and would be lost",
@@ -91,8 +96,12 @@ impl Document {
         }
         let scenes = self.scene_ids().iter().map(String::as_str);
         let scenes: Vec<&str> = scenes.filter(|id| self.scenes.contains_key(*id)).collect();
-        let parts = self.parts(&scenes)?;
-        let parts: Vec<&Part> = parts.iter().map(Cow::as_ref).collect();
+        let alone = scenes.iter();
+        let alone = alone.filter_map(|id| Some((*id, read::frames(self, id)?)));
+        let alone = Part::of(self.labelled(&alone.collect::<Vec<_>>())?, false)?;
+        let insides = self.insides(&scenes)?;
+        let parts = insides.iter().map(|inside| &inside.part);
+        let parts: Vec<&Part> = std::iter::once(&alone).chain(parts).collect();
         let (document, listed) = parts::packed(&scenes, &parts)?;
         let pictures = self.shown();
         let manifest = Manifest {
@@ -112,7 +121,15 @@ impl Document {
         for (name, Picture { ext, bytes }) in pictures {
             file.keeps(&format!("{PICTURES}{name}.{ext}"), bytes)?;
         }
-        file.finish()
+        let filed = Filed {
+            tree: Arc::clone(&self.tree),
+            insides,
+        };
+        let written = Document {
+            filed: Arc::new(filed),
+            ..self.clone()
+        };
+        Ok((file.finish()?, written))
     }
 
     /// The pictures its nodes show. To know them takes every node, so none is asked where there is
@@ -128,26 +145,20 @@ impl Document {
         shown.collect()
     }
 
-    /// The scenes with what stands in them, then the inside of each frame, from the file it was read
-    /// from where that has it as it is.
-    fn parts(&self, scenes: &[&str]) -> Result<Vec<Cow<'_, Part>>, Unread> {
+    /// The inside of each frame, from the file the document is of where that has it as it is.
+    fn insides(&self, scenes: &[&str]) -> Result<Vec<Arc<Inside>>, Unread> {
         let stand = self.filed.stand_in(self);
         let frames = scenes.iter().flat_map(|scene| self.children(scene));
         let insides = frames.filter(|frame| !self.children(frame).is_empty());
-        let insides = insides.map(|frame| match stand.get(frame.as_str()) {
-            Some(part) => Ok(Cow::Borrowed(*part)),
-            None => {
-                let inside = [(frame.as_str(), read::inside(self, frame))];
-                Part::of(self.labelled(&inside)?, true).map(Cow::Owned)
+        let insides = insides.map(|frame| {
+            if let Some(stands) = stand.get(frame.as_str()) {
+                return Ok(Arc::clone(stands));
             }
+            let inside = [(frame.as_str(), read::inside(self, frame))];
+            let part = Part::of(self.labelled(&inside)?, true)?;
+            Ok(Arc::new(Inside::of(self, frame, part)))
         });
-        let scenes = scenes
-            .iter()
-            .filter_map(|id| Some((*id, read::frames(self, id)?)));
-        let first = Part::of(self.labelled(&scenes.collect::<Vec<_>>())?, false);
-        std::iter::once(first.map(Cow::Owned))
-            .chain(insides)
-            .collect()
+        insides.collect()
     }
 
     /// Its FlatBuffers document alone, in one part.

@@ -45,7 +45,7 @@ fn parts(drawing: &Drawing) -> String {
 
 /// The lines of the canvas `name`, one a frame.
 fn frames(document: &Document, name: &str, whole: &[&str], into: &Path) -> String {
-    let pictures = Rc::new(Pictures::of(document));
+    let pictures = Rc::new(Pictures::of(&document.pictures));
     let line = |frame: crate::document::Frame| {
         let drawn = Drawing::of(document, &frame.id, Rc::clone(&pictures));
         let Some(drawing) = drawn else {
@@ -111,7 +111,7 @@ fn a_canvas_read_again_is_written_out_the_same() {
     let file = canvas([("s", vec![frame.with(boxes)])]).write().unwrap();
     let read = || {
         let document = Document::read(&file, &Document::default()).unwrap();
-        let pictures = Rc::new(Pictures::of(&document));
+        let pictures = Rc::new(Pictures::of(&document.pictures));
         parts(&Drawing::of(&document, "f", pictures).unwrap())
     };
     let first = read();

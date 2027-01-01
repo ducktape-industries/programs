@@ -163,7 +163,7 @@ impl Canvas {
 
     /// Where a spot is on the canvas, while its frame is drawn.
     fn stands(&self, spot: &Spot) -> Option<Rectangle> {
-        let mut drawings = self.drawings.values().flatten();
+        let mut drawings = self.drawn.iter().flat_map(Drawn::drawings);
         match spot {
             Spot::Node(id) => drawings.find_map(|drawing| drawing.bounds(id)),
             Spot::Area {
@@ -188,7 +188,7 @@ impl Canvas {
     /// already, so that another press goes on from a button's words to the button.
     fn thing_at(&self, at: [f32; 2]) -> Option<Spot> {
         let hits = |drawing: &Drawing| Some(drawing.hits(at)).filter(|hits| !hits.is_empty());
-        let hits = self.drawings.values().flatten().find_map(hits)?;
+        let hits = self.drawn.as_ref()?.drawings().find_map(hits)?;
         let held = match &self.talks.about {
             Some(Spot::Node(id)) => hits.iter().position(|hit| hit == id),
             _ => None,
