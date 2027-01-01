@@ -147,39 +147,152 @@ fn listened_to(chain: &MockChain, agent: AccountNumber) -> Vec<String> {
         .collect()
 }
 
+fn opens(chain: &MockChain, id: &str) {
+    let create = chat::Op::CreateChannel {
+        channel_id: id.into(),
+        name: id.into(),
+        post_policy: chat::PostPolicy::Open,
+    };
+    chain.submit(signed(ADA), chat::PROGRAM, &create).unwrap();
+}
+
+fn hears_of(listen: &[&str]) -> String {
+    md(&Config {
+        listen: listen.iter().map(|&entry| entry.into()).collect(),
+        ..scout()
+    })
+}
+
 #[test]
-fn a_listen_pattern_seeds_every_open_room_it_names_as_it_appears() {
+fn a_listen_pattern_names_every_open_room_there_is_and_a_later_one_from_the_first_word_in_it() {
     let world = world();
     let chain = &world.chain;
-    let open = |id: &str| {
-        let create = chat::Op::CreateChannel {
-            channel_id: id.into(),
-            name: id.into(),
-            post_policy: chat::PostPolicy::Open,
-        };
-        chain.submit(signed(ADA), chat::PROGRAM, &create).unwrap();
-    };
     for id in ["j-1", "j-2", "jobs", "k-1"] {
-        open(id);
+        opens(chain, id);
     }
     let archive = chat::Op::SetChannelArchived {
         channel_id: "j-2".into(),
         archived: true,
     };
     chain.submit(signed(ADA), chat::PROGRAM, &archive).unwrap();
-    let hears = Config {
-        listen: vec!["j-*".into()],
-        ..scout()
-    };
-    commit(chain, ADA, CONFIG, &md(&hears));
+    commit(chain, ADA, CONFIG, &hears_of(&["j-*"]));
     world.opened("m1", "hello", Some(WINDOW));
     assert_eq!(listened_to(chain, world.agent), ["j-1"]);
     chain.at(3, 0);
     model_says(chain, says("Hi."), "end_turn");
-    open("j-3");
-    chain.at(4, 0);
-    world.mention("m2", "a new room");
+    for id in ["j-3", "k-2"] {
+        opens(chain, id);
+    }
+    block(chain, 4);
+    world.post(BO, "k-2", "k1", "no room of its");
+    assert!(called(chain).is_empty());
+    world.post(BO, "j-3", "j1", "is anybody there?");
     assert_eq!(listened_to(chain, world.agent), ["j-1", "j-3"]);
+    assert_eq!(called(chain).len(), 1);
+    assert!(last_said(chain).ends_with("is anybody there?"));
+}
+
+#[test]
+fn a_pattern_its_settings_file_no_longer_has_brings_no_room() {
+    let world = world();
+    let chain = &world.chain;
+    commit(chain, ADA, CONFIG, &hears_of(&["j-*"]));
+    world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(chain, says("Hi."), "end_turn");
+    commit(chain, ADA, CONFIG, &hears_of(&[]));
+    opens(chain, "j-1");
+    block(chain, 4);
+    world.post_owing(BO, "j-1", "j1", "is anybody there?");
+    super::copies::files_answer(chain);
+    assert!(called(chain).is_empty());
+    assert!(listened_to(chain, world.agent).is_empty());
+}
+
+#[test]
+fn a_paused_agents_pattern_keeps_no_word_from_the_others_and_brings_the_room_once_it_acts_again() {
+    let world = world();
+    let chain = &world.chain;
+    let scribe = super::buried::another_agent(&world, "Scribe");
+    commit(chain, ADA, CONFIG, &hears_of(&["j-*"]));
+    world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(chain, says("Hi."), "end_turn");
+    let suspend = identity::Op::Suspend {
+        account: world.agent,
+    };
+    identity_op(chain, ADA, suspend).unwrap();
+    opens(chain, "j-1");
+    block(chain, 4);
+    world.post_owing(ADA, "j-1", "j1", &format!("<@{scribe}> is this yours?"));
+    assert_eq!(called(chain).len(), 1);
+    assert!(last_said(chain).ends_with("is this yours?"));
+    assert!(listened_to(chain, world.agent).is_empty());
+    let resume = identity::Op::Resume {
+        account: world.agent,
+    };
+    identity_op(chain, ADA, resume).unwrap();
+    world.post_owing(ADA, "j-1", "j2", "and this, whoever hears it");
+    assert_eq!(listened_to(chain, world.agent), ["j-1"]);
+}
+
+#[test]
+fn the_first_words_in_a_room_are_heard_in_the_order_they_were_said() {
+    let world = world();
+    let chain = &world.chain;
+    commit(chain, ADA, CONFIG, &hears_of(&["j-*"]));
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(chain, says("Hi."), "end_turn");
+    opens(chain, "j-1");
+    block(chain, 4);
+    world.post_owing(BO, "j-1", "j1", "the first");
+    world.post_owing(BO, "j-1", "j2", "the second");
+    let heard = posts(chain, thread);
+    let at = |said: &str| heard.iter().position(|text| text.ends_with(said)).unwrap();
+    assert!(at("the first") < at("the second"), "{heard:?}");
+}
+
+#[test]
+fn a_room_named_before_it_is_there_is_heard_from_the_first_word_in_it() {
+    let world = world();
+    let chain = &world.chain;
+    commit(chain, ADA, CONFIG, &hears_of(&["orders"]));
+    world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(chain, says("Hi."), "end_turn");
+    opens(chain, "orders");
+    block(chain, 4);
+    world.post(BO, "orders", "o1", "two loaves, please");
+    assert_eq!(called(chain).len(), 1);
+    assert!(last_said(chain).ends_with("two loaves, please"));
+}
+
+#[test]
+fn a_direct_room_is_under_no_pattern() {
+    let world = world();
+    let chain = &world.chain;
+    let scribe = super::buried::another_agent(&world, "Scribe");
+    let adas_with = |counterpart: AccountNumber| {
+        let open = chat::Op::CreateDmChannel {
+            counterpart,
+            name: "direct".into(),
+        };
+        chain.submit(signed(ADA), chat::PROGRAM, &open).unwrap();
+        chat::dm_channel_id(world.ada, counterpart)
+    };
+    let there_already = adas_with(world.bo);
+    commit(chain, ADA, CONFIG, &hears_of(&["*"]));
+    world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(chain, says("Hi."), "end_turn");
+    let opened_since = adas_with(scribe);
+    block(chain, 4);
+    world.post_owing(ADA, &opened_since, "d1", "between the two of us");
+    let listened_to = listened_to(chain, world.agent);
+    assert!(listened_to.contains(&"general".to_owned()));
+    assert!(!listened_to.contains(&there_already));
+    assert!(!listened_to.contains(&opened_since));
 }
 
 const LINK: LinkId = 1;

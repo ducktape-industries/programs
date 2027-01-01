@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, Reply, all};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_role::AccountNumber;
-use messaging_trait::Resource;
+use messaging_trait::{Posted, Resource};
 use notifier_trait::Change;
 use store::Map;
 
@@ -37,6 +37,8 @@ pub enum Unheard {
     },
     Statuses(Box<Statuses>),
     Left(Box<Left>),
+    /// A post in a room that the settings of an agent name and it listens in from now on.
+    Unsettled(Box<Posted>),
 }
 
 impl Unheard {
@@ -51,6 +53,11 @@ impl Unheard {
             Unheard::Over { .. } => BTreeSet::new(),
             Unheard::Statuses(statuses) => BTreeSet::from([statuses.hearer()]),
             Unheard::Left(left) => BTreeSet::from([left.hearer()]),
+            Unheard::Unsettled(posted) => {
+                let place = crate::place_names::resource(ctx, posted.resource.clone())?;
+                let unsettled = crate::listening::unsettled(ctx, &place)?;
+                unsettled.into_iter().map(|(agent, _)| agent).collect()
+            }
         })
     }
 
@@ -85,6 +92,11 @@ impl Unheard {
             Unheard::Over { resource } => crate::agents::over(ctx, resource).await,
             Unheard::Statuses(statuses) => statuses.reach(ctx).await,
             Unheard::Left(left) => left.reach(ctx).await,
+            Unheard::Unsettled(posted) => {
+                let place = crate::place_names::resource(ctx, posted.resource.clone())?;
+                crate::listening::settle(ctx, &place).await?;
+                crate::posted::goes_to_who_hears(ctx, *posted)
+            }
         }
     }
 }

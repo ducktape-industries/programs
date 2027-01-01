@@ -66,6 +66,14 @@ pub(crate) fn announced(ctx: &ExecCtx, activity: Announcement) -> Result<(), Err
     }
     let posted: Posted = borsh::from_slice(&activity.event)
         .map_err(|_| invalid("a post's activity carries the messaging trait's borsh Posted"))?;
+    let place = crate::place_names::resource(ctx, posted.resource.clone())?;
+    match crate::listening::unsettled(ctx, &place)?.is_empty() {
+        true => goes_to_who_hears(ctx, posted),
+        false => hear(ctx, Unheard::Unsettled(Box::new(posted))),
+    }
+}
+
+pub(crate) fn goes_to_who_hears(ctx: &ExecCtx, posted: Posted) -> Result<(), Error> {
     match passed(ctx, posted)? {
         Some(passed) => hear(ctx, Unheard::Post(Box::new(passed))),
         None => Ok(()),

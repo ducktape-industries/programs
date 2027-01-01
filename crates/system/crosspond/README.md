@@ -75,7 +75,7 @@ A connected network that lets this one use an app it can't use here yet is asked
 
 A network that came in through an open door keeps what the door gave it when the door is moved later, so read `Connections` to see who may use what. The door and a name are two things: what `Connection` calls `door` is given to anybody, and an app may give more to a network somebody here named (`{"opened_by": {"link": 3, "role": "crosspond/messaging"}}` answers which it is). A network founded before protocol version 21 comes through no door: its id does not say who speaks for it.
 
-`greeting` is an op that goes to a program as each newcomer comes, such as chat's `Pond`, which opens the shared room and says the first words there. With `null` a stranger comes into a room no agent has been in, and a question there that tags nobody reaches none. So where an agent is to answer, as at a help desk, let the greeting tag it: chat's guide has the steps, under `## Have an agent answer whoever comes through the door`. The op is written whole, and ends with a link, given as 0, where each newcomer's own is put.
+`greeting` is an op that goes to a program as each newcomer comes, such as chat's `Pond`, which opens the shared room and says the first words there. With `null` the room opens with the newcomer's own first message. Who answers it is no matter of the greeting: a question that tags nobody reaches an agent only where one's settings have it listen in such rooms. Where one is to answer, as at a help desk, chat's guide has the steps, under `## Have an agent answer whoever comes through the door`. The op is written whole, and ends with a link, given as 0, where each newcomer's own is put.
 
 valset's `Door` is another one: it lets computers into this network.
 

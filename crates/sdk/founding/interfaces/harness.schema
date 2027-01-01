@@ -13808,6 +13808,45 @@
       }
     ],
     [
+      "Posted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ],
+              [
+                "mentions",
+                "Vec<u64>"
+              ],
+              [
+                "notice",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PostedWith",
       {
         "struct": {
@@ -22443,6 +22482,10 @@
                 "()"
               ],
               [
+                "listens-later/",
+                "()"
+              ],
+              [
                 "wait-watched/",
                 "()"
               ],
@@ -24307,6 +24350,11 @@
               6,
               "Left",
               "Unheard__Left"
+            ],
+            [
+              7,
+              "Unsettled",
+              "Unheard__Unsettled"
             ]
           ]
         }
@@ -24408,6 +24456,18 @@
           "fields": {
             "unnamed_fields": [
               "Statuses"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unheard__Unsettled",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Posted"
             ]
           }
         }

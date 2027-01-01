@@ -375,10 +375,10 @@ manager narrows that with the change `answers` of identity's `SetAccount`: to on
   runs itself that the model is offered. A name given twice counts once.
 - `listen` (a list of room ids; default empty): rooms of the program at the `rooms` role where the agent
   hears what people write at the top level, unless that goes to another agent. Harness sets that as the
-  agent's hearing choice in each named room that has none yet (`help-*` names every open room whose id starts with `help-`, which that program lists by the
+  agent's hearing choice in each named room that has none yet (`help-*` names every open room whose id starts with `help-`, a direct room never, which that program lists by the
   trait's `Named`; none where no program fills the role); from then on the choice made there, with
-  conversations' `Listen`, stands. It is read as each turn of the agent begins, so a room opened later
-  is heard from its next turn on: tag it there once to give it that turn.
+  conversations' `Listen`, stands. It is read as each turn of the agent begins: from then on it hears the
+  rooms there are, and one opened later from the first word said in it.
 - `tool_continuation` (`async` or `sync`; default `async`): when the model is asked again while
   tool calls are outstanding. A result that is in before the next model call answers its call in
   place; a call still running is answered `sent and under way: its result arrives by itself, and calling again would do it twice`, and its
@@ -1136,7 +1136,9 @@ run off as it does any other, and the new code goes on with it: a conversation's
 (`looking/`), which wakes it. What an agent is to hear and nobody tells it twice (a change, a post,
 work it was given or that is over, that it has room for more) is taken down (`unheard/`,
 `src/unheard.rs`), and whoever brings it waits for no more than that: harness hears it in a run of its
-own (`HearKept`, from harness alone), a post as it stands by then. Were the turn to run in the delivery
+own (`HearKept`, from harness alone), a post as it stands by then. A post in a room opened since, which an
+agent's `listen` names, has such a run ahead of the one that passes it on: it has that agent listen there
+and waits until this has landed, so that who hears the post is asked after it (`listening::settle`). Were the turn to run in the delivery
 itself, an update in the middle of it would have subscriptions list as refused what the agent did hear.
 Where harness has no copy yet of a file that hearing reads, `HearOnceRead` takes it first, and what an
 update cuts off there the new code hears. A refusal after a wait undoes only what came after it, so a

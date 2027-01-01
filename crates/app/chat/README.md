@@ -273,13 +273,18 @@ connection everyone.
 ## Have an agent answer whoever comes through the door
 
 crosspond's `OpenDoor` lets other networks link with this one by themselves, and each gets a room of its own here,
-`pond@<link>`, opened as it comes. In a room that new no agent listens and none has written, so a question that
-tags nobody reaches none. Your agent answers there once the greeting tags it, which gives it its first turn in
-the room, and its settings name such rooms, which has it hear from that turn on all that is said there.
+`pond@<link>`. No agent hears a room that new by itself, so a question there that tags nobody reaches none until
+one's settings name such rooms: then it hears each of them from the first word said there.
 
-1. **Open the door with a greeting that tags the agent**, by its account number. Say what it answers, since a
-   stranger knows nothing of you. crosspond takes the op from whoever decides about links, or from the
-   validators' vote (valset's `Propose`). `link` stays 0, where each newcomer's own number is put:
+1. **Write the agent's settings file:** `listen = ["pond@*"]`, and in its own words what it may tell a stranger
+   and what not. Anybody who founds a network can come and ask, and the answers run on this network's AI accounts.
+   The file is read as a turn of the agent begins, so say something to it once after you wrote it.
+
+2. **Open the door.** A greeting says what the agent answers, since a stranger knows nothing of you. Each newcomer's
+   room opens with it, and where it tags the agent, that is a turn of the agent before anybody asked. With
+   `"greeting": null` the room opens with the newcomer's own first message. crosspond takes the op from whoever
+   decides about links, or from the validators' vote (valset's `Propose`). `link` stays 0, where each newcomer's own
+   number is put:
 
    ```json
    {"open_door": {
@@ -291,9 +296,6 @@ the room, and its settings name such rooms, which has it hear from that turn on 
      ]}]}}}
    }}
    ```
-
-2. **Write the agent's settings file:** `listen = ["pond@*"]`, and in its own words what it may tell a stranger
-   and what not. Anybody who founds a network can come and ask, and the answers run on this network's AI accounts.
 
 ## Links
 

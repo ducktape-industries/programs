@@ -1,7 +1,8 @@
 //! What harness asks whoever keeps the network's conversations (`messaging`), and each program of a
 //! resource of its own that is talked about (`resource`). A place goes out by its program's name of
 //! now and comes back as harness's rows spell it (place_names.rs).
-use ::program::{AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, wrong_state};
+use ::program::within::wait_as;
+use ::program::{AccountNumber, Ctx, Error, ExecCtx, Principal, ProgramId, QueryCtx, wrong_state};
 use messaging_trait::{
     Address, Block, Hears, Message, Notice, PageRequest, PageResponse, Post, Resource, Said, Which,
 };
@@ -191,6 +192,19 @@ pub(crate) fn listen(
     listening: bool,
 ) -> Result<(), Error> {
     messaging_trait::listen_as(ctx, agent, now_named(ctx, resource)?, listening).map(drop)
+}
+
+/// The same, once it has landed there.
+pub(crate) async fn listens(
+    ctx: &Ctx,
+    agent: AccountNumber,
+    resource: &Resource,
+) -> Result<(), Error> {
+    let listen = messaging_trait::Op::Listen {
+        resource: now_named(ctx, resource)?,
+        listening: true,
+    };
+    wait_as(ctx, agent, &listen).await.map(drop)
 }
 
 pub(crate) fn notice(

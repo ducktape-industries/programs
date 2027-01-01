@@ -83,7 +83,7 @@ fn what_a_settings_file_names_to_no_effect_is_said_as_it_is_written() {
 }
 
 #[test]
-fn rooms_named_by_how_their_ids_start_are_said_to_be_heard_from_the_next_turn_on() {
+fn rooms_named_by_how_their_ids_start_are_said_to_be_heard_from_their_first_word_on() {
     let world = schemed();
     let config = Config {
         listen: vec!["pond@*".into()],
@@ -93,7 +93,7 @@ fn rooms_named_by_how_their_ids_start_are_said_to_be_heard_from_the_next_turn_on
     let thread = world.opened("m1", RULE, Some(WINDOW));
     let note = adds_a_rule(&world, 3, thread);
     for said in [
-        "listen names pond@*, which is read as each turn of the agent begins",
+        "listen names pond@*, which is read as each turn of the agent begins: from its next turn on it hears the rooms there are, and one opened after that from the first word in it",
         "where you listen: pond@*.",
     ] {
         assert!(note.contains(said), "{said}: {note}");

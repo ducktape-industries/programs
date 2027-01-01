@@ -156,6 +156,9 @@ pub const ANSWERED: Map<(u64, u64), crate::Answerer> =
     Map::packed("answered/", "answerers/").brought_by("answerers in packs");
 // the rooms harness seeded from an agent's `listen` (`listening::seed`): chat's choice stands after
 pub const SEEDED: Set<(AccountNumber, String)> = Set::new("seeded/");
+// what each agent's `listen` names beyond the rooms there were as its turn last began: `help-*`, or a room
+// not there yet (`listening::unsettled`)
+pub const LISTENS_LATER: Set<(AccountNumber, String)> = Set::new("listens-later/");
 // message waits that watch their room (`Op::Watch`); one armed before that listened instead
 pub const WATCHED: Set<u64> = Set::new("wait-watched/");
 // what each conversation was last told of each chat room's rules (`room_rules.rs`)
@@ -619,6 +622,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     MESSAGE_WAITS.table(),
     MESSAGE_WAITS_AT.table(),
     SEEDED.table(),
+    LISTENS_LATER.table(),
     WATCHED.table(),
     crate::under_way::UNDER_WAY_IN.table(),
     crate::under_way::UNDER_WAY_OF.pairs_table(),

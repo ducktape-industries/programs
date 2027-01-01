@@ -1,9 +1,13 @@
 //! What an agent hears of each room is its choice there, kept by whoever keeps the conversations:
 //! its `listen` has it listen in each room it names, once (`help-*` in every open room whose id starts
-//! `help-`). Whoever writes an agent's settings file is told what the agent hears so.
+//! `help-`). Rooms there already are settled as the agent's turn begins (`seed`), one opened later as
+//! something is first said in it, in a run before the one that settles who hears that (`settle`).
+//! Whoever writes an agent's settings file is told what the agent hears so.
+use std::collections::BTreeSet;
+
 use ::program::within::{ask, filled_by, filler};
-use ::program::{Error, ExecCtx, QueryCtx, unexpected_reply};
-use harness_contract::rooms::room;
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, unexpected_reply};
+use harness_contract::rooms::{self, room};
 use identity_role::AccountNumber;
 use messaging_trait::{Address, Hears, Op, Resource, Which};
 
@@ -14,7 +18,7 @@ use store::PageRequest;
 use crate::agents::Agent;
 use crate::calls::refusal;
 use crate::place_names::room_named;
-use crate::state::SEEDED;
+use crate::state::{LISTENS_LATER, SEEDED};
 use crate::turns::append;
 use crate::{Body, ThreadRow};
 
@@ -41,34 +45,104 @@ fn seed_unset_listening_choices(
     agent: AccountNumber,
     listen: &[String],
 ) -> Result<(), Error> {
-    let unseeded = |channel: &String| !SEEDED.has(ctx, &(agent, channel.clone()));
+    let kept = LISTENS_LATER.scan(ctx, LISTENS_LATER.prefix_of(&agent))?;
+    let kept: BTreeSet<String> = kept.into_iter().map(|(_, entry)| entry).collect();
     let mut rooms = Vec::new();
-    for entry in listen.iter().filter(|entry| !entry.ends_with('*')) {
-        let channel = room_named(ctx, entry)?;
-        if unseeded(&channel)
-            && crate::messages::is_there(ctx, &crate::timelines::address_of(&channel)?.resource)?
-        {
-            rooms.push(channel);
+    let mut later = BTreeSet::new();
+    for entry in listen {
+        if let Some(starts) = entry.strip_suffix('*') {
+            if !kept.contains(entry) {
+                rooms.extend(rooms_under(ctx, starts)?);
+            }
+            later.insert(entry.clone());
+            continue;
         }
-    }
-    for starts in listen.iter().filter_map(|entry| entry.strip_suffix('*')) {
-        for id in rooms_under(ctx, starts)? {
-            let unlisted = !rooms.contains(&id) && unseeded(&id);
-            if unlisted {
-                rooms.push(id);
+        let channel = room_named(ctx, entry)?;
+        match crate::messages::is_there(ctx, &crate::timelines::address_of(&channel)?.resource)? {
+            true => rooms.push(channel),
+            false => {
+                later.insert(entry.clone());
             }
         }
     }
+    for gone in kept.difference(&later) {
+        LISTENS_LATER.remove(ctx, &(agent, gone.clone()));
+    }
+    for new in later.difference(&kept) {
+        LISTENS_LATER.insert(ctx, &(agent, new.clone()));
+    }
     for channel in rooms {
-        if hears(ctx, agent, &channel)? == Hears::Unchosen {
-            tell(ctx, agent, &channel, true)?;
-        }
-        SEEDED.insert(ctx, &(agent, channel));
+        listens_unless_it_chose(ctx, agent, channel)?;
     }
     Ok(())
 }
 
-/// The open rooms whose id begins so, none where no program keeps rooms.
+/// The agents that act whose `listen`, as it was last read, names the room while neither it nor the agent's
+/// own choice has settled yet what the agent hears there, each with the entry that names it. `place` as the
+/// rows name it.
+pub(crate) fn unsettled(
+    ctx: &QueryCtx,
+    place: &Resource,
+) -> Result<Vec<(AccountNumber, String)>, Error> {
+    let channel = rooms::of(&Address::of(place.clone()));
+    if rooms_trait::direct::is_direct(&channel) {
+        return Ok(Vec::new());
+    }
+    let mut unsettled = Vec::new();
+    for (agent, entry) in LISTENS_LATER.all(ctx)? {
+        let names_it = match entry.strip_suffix('*') {
+            Some(starts) => rooms::id_of(place).is_some_and(|id| id.starts_with(starts)),
+            None => room_named(ctx, &entry)? == channel,
+        };
+        let is_open = names_it && !SEEDED.has(ctx, &(agent, channel.clone()));
+        if is_open && crate::agents::running(ctx, agent)?.is_some() {
+            unsettled.push((agent, entry));
+        }
+    }
+    Ok(unsettled)
+}
+
+/// Has each of them listen in the room, by a call of its own that has landed as this ends, so that whoever
+/// asks next who hears the room is told of it. One refused leaves that agent alone as it was. The settings
+/// files are read as they are now, so their caller has taken those that changed (`copies::ready`).
+pub(crate) async fn settle(ctx: &Ctx, place: &Resource) -> Result<(), Error> {
+    let channel = rooms::of(&Address::of(place.clone()));
+    for (agent, entry) in unsettled(ctx, place)? {
+        let Some(settings) = crate::agents::settings_of(ctx, agent)? else {
+            continue;
+        };
+        if !settings.listen.contains(&entry) {
+            LISTENS_LATER.remove(ctx, &(agent, entry));
+            continue;
+        }
+        let listens = match hears(ctx, agent, &channel)? {
+            Hears::Unchosen => crate::messages::listens(ctx, agent, place).await,
+            Hears::Listens | Hears::Whole | Hears::Mentions | Hears::Off => Ok(()),
+        };
+        if listens.is_ok() {
+            SEEDED.insert(ctx, &(agent, channel.clone()));
+        }
+    }
+    Ok(())
+}
+
+fn listens_unless_it_chose(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    channel: String,
+) -> Result<(), Error> {
+    let row = (agent, channel);
+    if SEEDED.has(ctx, &row) {
+        return Ok(());
+    }
+    if hears(ctx, agent, &row.1)? == Hears::Unchosen {
+        tell(ctx, agent, &row.1, true)?;
+    }
+    SEEDED.insert(ctx, &row);
+    Ok(())
+}
+
+/// The open rooms whose id begins so but for direct ones, none where no program keeps rooms.
 fn rooms_under(ctx: &QueryCtx, starts: &str) -> Result<Vec<String>, Error> {
     let mut rooms = Vec::new();
     if filled_by::<rooms_trait::Op>(ctx).is_none() {
@@ -85,7 +159,8 @@ fn rooms_under(ctx: &QueryCtx, starts: &str) -> Result<Vec<String>, Error> {
             Reply::Rooms(found) => found,
             other => return Err(unexpected_reply(rooms_trait::NAME, "Named", &other)),
         };
-        rooms.extend(found.items.into_iter().map(|room| room.id));
+        let ids = found.items.into_iter().map(|room| room.id);
+        rooms.extend(ids.filter(|id| !rooms_trait::direct::is_direct(id)));
         if found.next.is_none() {
             return Ok(rooms);
         }
@@ -132,7 +207,7 @@ pub(crate) fn of_a_file(
     }
     said.extend(heard.iter().filter(|entry| entry.ends_with('*')).map(|entry| {
         format!(
-            "listen names {entry}, which is read as each turn of the agent begins: a room opened later is heard from its next turn on, and until then only what tags the agent there reaches it"
+            "listen names {entry}, which is read as each turn of the agent begins: from its next turn on it hears the rooms there are, and one opened after that from the first word in it"
         )
     }));
     said.push(match writer {
@@ -211,7 +286,7 @@ fn does_nothing(
     let resource = crate::timelines::address_of(&channel)?.resource;
     if !crate::messages::is_there(ctx, &resource)? {
         return Ok(Some(
-            "no room has that id yet, and here a room goes by its id, not its name (network_search answers a room's link, which ends in its id)"
+            "no room has that id yet, so nothing is heard by it until one opens under it. Here a room goes by its id, not its name (network_search answers a room's link, which ends in its id)"
                 .to_owned(),
         ));
     }
