@@ -1002,8 +1002,8 @@ way than its links write it: `07` beside `7` would be a second conversation abou
  
 --- a/tally/README.md
 +++ b/tally/README.md
-@@ -11,6 +11,11 @@ name, a note and a count, and stands in a list that everybody here reads and cha
-   it.
+@@ -10,6 +10,11 @@ name, a note and a count, and stands in a list that everybody here reads and cha
+   more than 100 at once takes the person being checked, where their account asks for it.
  - `Change { id, name, note }` changes what it is called and its note, and `Remove { id }` takes it away
    with its count, for good. Either is refused `not_found` for a thing that is not there.
 -- `Things { page }` lists them, the first added first, and `Thing { id }` answers one.
