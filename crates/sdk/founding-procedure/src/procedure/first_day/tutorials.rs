@@ -189,7 +189,8 @@ fn automatic_updates(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>
     let in_software = |words: String| day.runs_updates.then_some(words);
     let (title, talking) = (say!(talking_to_another), &links.talking);
     let ask = Some(say!(ask_whether_updates_are_on).to_owned());
-    let waits = in_software(say!(see_what_waits_in_software).to_owned());
+    let software = links.software.as_ref();
+    let waits = software.map(|software| say!(see_what_waits_in_software, software));
     let with_ducktape = say!(updates_that_come_with_ducktape, network);
     let starts_off = sentences([Some(say!(updates_start_off).to_owned()), waits]);
     let parts = match switches {

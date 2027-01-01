@@ -153,7 +153,7 @@
     "say_what_you_want": "Say what you want to make",
     "say_what_you_want_about": "Once you have an AI account and your team, write it in #founders. chief reads every message there and answers.",
     "see_the_request": "See the request",
-    "see_what_waits_in_software": "Open **Software** to see what's waiting for you.",
+    "see_what_waits_in_software": "Open **[Software]({software})** to see what's waiting for you.",
     "sent_to_the_wrong_person": "If you sent it to the wrong person and the invite hasn't been used yet, choose {network}'s name, open **Members** and choose **Withdraw invite**.",
     "serve_the_web_app": "make the web app available",
     "set_up": "Set up {network}",

@@ -608,8 +608,8 @@
     "요청 보기"
   ],
   "see_what_waits_in_software": [
-    "Open **Software** to see what's waiting for you.",
-    "무엇이 기다리고 있는지는 ‘소프트웨어’에서 볼 수 있습니다."
+    "Open **[Software]({software})** to see what's waiting for you.",
+    "무엇이 기다리고 있는지는 [‘소프트웨어’]({software})에서 볼 수 있습니다."
   ],
   "sent_to_the_wrong_person": [
     "If you sent it to the wrong person and the invite hasn't been used yet, choose {network}'s name, open **Members** and choose **Withdraw invite**.",
