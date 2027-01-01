@@ -293,7 +293,7 @@ fn wants(ctx: &QueryCtx, (node, _): &At, reading: &Reading) -> Result<String, Er
     ))
 }
 
-fn its_title(ctx: &QueryCtx, program: &str) -> Result<String, Error> {
+pub(crate) fn its_title(ctx: &QueryCtx, program: &str) -> Result<String, Error> {
     let title = stated(ctx, program)?.and_then(|stated| Some(stated.on_a_computer?.title));
     Ok(title.unwrap_or_else(|| program.to_owned()))
 }

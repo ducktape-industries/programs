@@ -1,0 +1,62 @@
+{
+  "added": [
+    "Added",
+    "추가"
+  ],
+  "app_may_do_more_on_computers": [
+    "{app} may do more on computers",
+    "{app}의 컴퓨터 권한을 추가할까요?"
+  ],
+  "computer_also_gets_the_work_of_app": [
+    "{computer} also gets {app} work that is not aimed at one computer",
+    "특정 컴퓨터를 지정하지 않은 {app} 작업도 {computer}에 보낼까요?"
+  ],
+  "computer_no_longer_gets_the_work_of_app": [
+    "{computer} no longer gets {app} work that is not aimed at one computer",
+    "특정 컴퓨터를 지정하지 않은 {app} 작업을 {computer}에 더는 보내지 않을까요?"
+  ],
+  "computer_of_key": [
+    "computer {key}",
+    "컴퓨터 {key}"
+  ],
+  "it_may": [
+    "It may",
+    "권한"
+  ],
+  "meeting_servers_change": [
+    "The servers this network's computers meet at change",
+    "네트워크의 컴퓨터가 만나는 서버를 바꿀까요?"
+  ],
+  "network_is_found_by_link": [
+    "This network can be found by its link",
+    "링크로 이 네트워크를 찾을 수 있게 할까요?"
+  ],
+  "network_no_longer_found_by_link": [
+    "This network can no longer be found by its link",
+    "링크로 이 네트워크를 찾는 기능을 끌까요?"
+  ],
+  "only_where_the_owner_allows_it": [
+    "It does so only on a computer whose owner allows it.",
+    "컴퓨터 주인이 허용한 컴퓨터에서만 합니다."
+  ],
+  "public_links_may_show_the_address": [
+    "While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this network runs on. That includes links made before. It is not so while public links are read at the network's web address.",
+    "사용 중에는 페이지나 파일의 공개 링크를 여는 사람에게 이 네트워크를 실행하는 컴퓨터의 인터넷 주소가 공개됩니다. 기존 링크도 마찬가지입니다. 공개 링크를 네트워크의 웹 주소에서 여는 동안에는 공개되지 않습니다."
+  ],
+  "removed": [
+    "Removed",
+    "제거"
+  ],
+  "servers_forget_it": [
+    "Each server that kept it forgets it once one of this network's computers connects to it again.",
+    "링크를 보관하던 서버는 이 네트워크의 컴퓨터가 다시 연결되면 기록을 지웁니다."
+  ],
+  "whoever_runs_it_reads_that_work": [
+    "Whoever runs that computer can read that work and could send back false results.",
+    "그 컴퓨터를 운영하는 사람은 작업 내용을 볼 수 있고 거짓 결과를 보낼 수도 있습니다."
+  ],
+  "work_aimed_at_it_still_goes_there": [
+    "Work aimed at that computer still goes there.",
+    "그 컴퓨터를 지정한 작업은 계속 보냅니다."
+  ]
+}

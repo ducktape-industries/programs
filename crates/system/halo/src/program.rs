@@ -47,9 +47,9 @@ impl Program for Halo {
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
     const ASKS: ::program::implements::Traits = ::program::asks!();
-    const IMPLEMENTS: Option<::program::implements::Implements> = Some(
-        ::program::implements!(Halo: ahead_trait, followed_trait, notifier_trait, subscriber_trait),
-    );
+    const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
+        Halo: ahead_trait, confirming_trait, followed_trait, notifier_trait, subscriber_trait
+    ));
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()

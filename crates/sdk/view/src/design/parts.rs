@@ -86,7 +86,8 @@ pub fn figure(
 /// read the shapes of the two stand, and its note says what is read to a screen
 /// reader alone; a note that is still read under a number that is not is its own shape
 /// ([`Figure::note_to_come`]); one that changes while it is watched rolls
-/// ([`rolling`](super::rolling)).
+/// ([`rolling`](super::rolling)). A note's digits are of one width, so one that counts
+/// on keeps to its lines.
 pub struct Figure {
     id: ElementId,
     label: SharedString,
@@ -170,6 +171,7 @@ impl IntoElement for Figure {
                     false => div()
                         .id("note")
                         .text_type(ladder.secondary)
+                        .figures()
                         .min_h(ladder.secondary.line_h())
                         .text_color(theme.muted)
                         .child(note)
@@ -481,6 +483,18 @@ mod tests {
         let mut words = Vec::new();
         texts(&node, &mut words);
         assert_eq!(words, ["Next out", "42"]);
+    }
+
+    #[test]
+    fn a_figures_note_asks_for_digits_of_one_width_so_a_count_keeps_its_lines() {
+        let theme = Theme::light();
+        let figure = figure("save", "Save interval", "5 s", &POINTER, &theme);
+        let (node, styles) = lower_styled(figure.note("mean of heights 2,354-2,417"));
+        let [_, _, note] = node.children() else {
+            panic!("a label, a value and a note: {node:?}");
+        };
+        let features = look(note, &styles).text.font_features;
+        assert_eq!(features.expect("features").0[..], [("tnum".to_owned(), 1)]);
     }
 
     fn texts(node: &wire::Node, into: &mut Vec<String>) {

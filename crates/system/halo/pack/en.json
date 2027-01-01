@@ -1,0 +1,20 @@
+{
+  "a_network_may_word": {},
+  "no_network_may_word": {
+    "added": "Added",
+    "app_may_do_more_on_computers": "{app} may do more on computers",
+    "computer_also_gets_the_work_of_app": "{computer} also gets {app} work that is not aimed at one computer",
+    "computer_no_longer_gets_the_work_of_app": "{computer} no longer gets {app} work that is not aimed at one computer",
+    "computer_of_key": "computer {key}",
+    "it_may": "It may",
+    "meeting_servers_change": "The servers this network's computers meet at change",
+    "network_is_found_by_link": "This network can be found by its link",
+    "network_no_longer_found_by_link": "This network can no longer be found by its link",
+    "only_where_the_owner_allows_it": "It does so only on a computer whose owner allows it.",
+    "public_links_may_show_the_address": "While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this network runs on. That includes links made before. It is not so while public links are read at the network's web address.",
+    "removed": "Removed",
+    "servers_forget_it": "Each server that kept it forgets it once one of this network's computers connects to it again.",
+    "whoever_runs_it_reads_that_work": "Whoever runs that computer can read that work and could send back false results.",
+    "work_aimed_at_it_still_goes_there": "Work aimed at that computer still goes there."
+  }
+}

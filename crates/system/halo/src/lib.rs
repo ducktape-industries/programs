@@ -1,7 +1,11 @@
 //! The `halo` program: the lanes halo carries, the nodes that list themselves, and the programs each one's
 //! owner placed there, each running its live code and answering whom that owner lets in.
+#[macro_use(say)]
+extern crate sentence as _;
+
 mod changed;
 mod commands;
+mod confirming;
 mod coordinators;
 mod counts;
 mod does;
@@ -626,3 +630,5 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     describe::Description { title, fields }
 }
+
+sentence::sentences!();

@@ -32,8 +32,16 @@ ducklink = { workspace = true }
 moves = { path = "../../sdk/moves" }
 # what an answer is read from, for code on a computer that follows it
 followed-trait = { path = "../../traits/followed" }
+# what the card says of an op of this program that the network votes on (`src/confirming.rs`)
+confirming-trait = { path = "../../traits/confirming" }
+sentence = { path = "../../sdk/sentence" }
+# the words for what a program may do on a computer, and for a network found by its link
+design = { path = "../../sdk/design" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 approvals = { path = "../../app/approvals" }
