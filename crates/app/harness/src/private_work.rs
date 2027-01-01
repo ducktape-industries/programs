@@ -260,8 +260,8 @@ fn note_each(
         let mut here = work_at(origins, &mut work, frame, brings)?;
         here.extend(before.iter().cloned());
         note(ctx, owner.id, frame, &here)?;
-        if let Body::Turn { said, .. } = &frame.body {
-            work.rests_since = match toolbox.ends(said) {
+        if let Body::Turn { said, stop, .. } = &frame.body {
+            work.rests_since = match toolbox.ends(said, *stop) {
                 true => Some(height_before(ctx, owner.id, frames, at)?),
                 false => None,
             };

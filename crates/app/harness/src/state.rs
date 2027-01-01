@@ -519,6 +519,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::whole_turns::HAD.table(),
     crate::whole_turns::ASKED_ON.table(),
     crate::whole_turns::FITS.table(),
+    crate::turn_pages::BEFORE.table(),
     crate::prepared::PREPARED.table(),
     crate::prepared::PREPARED_READS.table(),
     crate::prepared::PREPARED_CONTEXT.table(),

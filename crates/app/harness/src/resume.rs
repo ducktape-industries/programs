@@ -591,7 +591,11 @@ pub(crate) enum Rejoin {
     },
 }
 
-fn asked_config(ctx: &QueryCtx, asked: Option<ModelAsk>, row: &ThreadRow) -> Result<BlobId, Error> {
+pub(crate) fn asked_config(
+    ctx: &QueryCtx,
+    asked: Option<ModelAsk>,
+    row: &ThreadRow,
+) -> Result<BlobId, Error> {
     match asked.and_then(|asked| asked.config) {
         Some(config) => Ok(config),
         None => configured_now(ctx, row),

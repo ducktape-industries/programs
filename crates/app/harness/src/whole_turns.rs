@@ -16,7 +16,7 @@ use crate::agents::{Agent, name_of, running, thread};
 use crate::config::{Pin, ToolContinuation};
 use crate::conversations::Opening;
 use crate::model_program;
-use crate::state::{FRAMES, LIVE, MODEL_ASKS, PASSES, THREADS};
+use crate::state::{FRAMES, LIVE, Live, MODEL_ASKS, PASSES, THREADS};
 use crate::threads::Lasting;
 use crate::tools::Answer;
 use crate::tools::turn_end::ByTool;
@@ -368,7 +368,7 @@ pub(crate) fn news(ctx: &ExecCtx, thread: &ThreadRow, known: Known) -> Result<Ve
     Ok(news)
 }
 
-fn as_news(body: Body) -> Option<Body> {
+pub(crate) fn as_news(body: Body) -> Option<Body> {
     match body {
         Body::Refused {
             call,
@@ -653,18 +653,30 @@ pub(crate) fn had_enough(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     let Some(partial) = crate::replies::read(ctx, id)? else {
         return Ok(true);
     };
-    let is_waited_for = |said: &Said| match said {
-        Said::ToolUse { input, .. } => !is_detached(input),
-        _ => false,
-    };
-    let mut live = LIVE.of(ctx, id)?.into_iter();
-    let waits = live.any(|(index, _)| {
-        let made = usize::try_from(index)
-            .ok()
-            .and_then(|at| partial.said.get(at));
-        !had(ctx, id, index) && made.is_some_and(is_waited_for)
-    });
-    Ok(!waits)
+    for (_, live) in untaken(ctx, id)? {
+        let input = match input_of(&partial.said, &live.call) {
+            Some(input) => Some(input),
+            None => crate::calls::in_its_turn(ctx, id, &live.call)?,
+        };
+        let is_waited_for = input.is_some_and(|input| !is_detached(&input));
+        if is_waited_for {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn untaken(ctx: &QueryCtx, id: u64) -> Result<Vec<(u64, Live)>, Error> {
+    let mut live = LIVE.of(ctx, id)?;
+    live.retain(|(index, _)| !had(ctx, id, *index));
+    Ok(live)
+}
+
+fn input_of(said: &[Said], made: &str) -> Option<String> {
+    said.iter().find_map(|said| match said {
+        Said::ToolUse { id, input, .. } if id == made => Some(input.clone()),
+        _ => None,
+    })
 }
 
 /// Hands what came of a call to the turn that made it, while that goes on. Until the turn says that its
@@ -682,7 +694,7 @@ pub(crate) async fn returned(
     let Some(parts) = crate::turns::result_parts(ctx, id, index, result).await? else {
         return Ok(());
     };
-    let is_of_this_call = |live: crate::state::Live| live.call == call;
+    let is_of_this_call = |live: Live| live.call == call;
     if !LIVE.get(ctx, &(id, index))?.is_some_and(is_of_this_call) {
         return over(ctx, id, index);
     }
@@ -698,20 +710,20 @@ pub(crate) async fn returned(
 }
 
 /// Notes the calls whose results the turn says that its agent took.
-pub(crate) fn answered(ctx: &ExecCtx, id: u64, said: &[Said], events: &[Event]) {
+pub(crate) fn answered(ctx: &ExecCtx, id: u64, events: &[Event]) -> Result<(), Error> {
     if !asks(ctx, id) {
-        return;
+        return Ok(());
     }
     let had = events
         .iter()
         .filter_map(|event| model_wire::event_data(&event.data))
         .filter_map(|data| crate::wire::harness::had(&data));
     for call in had {
-        let is_it = |said: &Said| matches!(said, Said::ToolUse { id, .. } if *id == call);
-        if let Some(index) = said.iter().position(is_it) {
-            HAD.insert(ctx, &(id, index as u64));
+        if let Some(index) = LIVE.index_of(ctx, id, &call)? {
+            HAD.insert(ctx, &(id, index));
         }
     }
+    Ok(())
 }
 
 pub(crate) fn had(ctx: &QueryCtx, id: u64, index: u64) -> bool {

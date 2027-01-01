@@ -35,6 +35,7 @@ async fn newest(host: Host, thread: u64, frames: u64) -> Result<Newest, Error> {
     for frame in read {
         match frame.body {
             Body::Post { .. } | Body::Heard { .. } | Body::Harness { .. } => since = Some(0),
+            _ if frame.body.is_a_turn_that_goes_on_in_a_later_frame() => {}
             Body::Turn { .. } => {
                 since = since.map(|count| count + 1);
                 turns.push(frame);

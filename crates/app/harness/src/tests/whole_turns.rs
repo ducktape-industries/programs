@@ -19,6 +19,8 @@ use super::*;
 use crate::schema::tests::packed;
 use crate::{Draft, DraftHeld, PostFate, PostHeard};
 
+mod long;
+
 const COMMAND: &str = "coder";
 /// A file no adapter knows.
 const CODER: &str = "/home/ada/.local/bin/coder";

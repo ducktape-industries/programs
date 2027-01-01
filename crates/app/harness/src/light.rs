@@ -280,32 +280,55 @@ impl Destination {
         if crate::whole_turns::had_answered(ctx, thread.id)? {
             return Ok(None);
         }
-        let origin = ANSWERING_AT.get(ctx, &thread.id)?;
-        let Some(place) =
-            origin.or_else(|| crate::channels::opened_bound(&thread.place, &thread.title))
-        else {
+        let Some(place) = begun_at(ctx, thread)? else {
             return Ok(None);
         };
-        for said in said {
-            let Said::ToolUse { id, name, input } = said else {
-                continue;
-            };
-            let Some((at, text)) = posting(name, input) else {
-                continue;
-            };
-            if was_refused(ctx, thread.id, id)? {
-                continue;
-            }
-            let at = crate::place_names::place_named(ctx, at)?;
-            if is_said_in(ctx, thread, &place, &at, &text)? {
-                return Ok(None);
-            }
-        }
-        Ok(Some(Destination {
+        let before = crate::turn_pages::before(ctx, thread.id)?.posts;
+        let posts = posts_where_it_answers(ctx, thread, before, said)?;
+        Ok(posts.is_empty().then(|| Destination {
             at: place.address(),
             thread: place.root(),
         }))
     }
+}
+
+fn begun_at(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Option<Place>, Error> {
+    let origin = ANSWERING_AT.get(ctx, &thread.id)?;
+    Ok(origin.or_else(|| crate::channels::opened_bound(&thread.place, &thread.title)))
+}
+
+pub(crate) fn posts_where_it_answers(
+    ctx: &QueryCtx,
+    thread: &ThreadRow,
+    before: Vec<String>,
+    said: &[Said],
+) -> Result<Vec<String>, Error> {
+    let Some(place) = begun_at(ctx, thread)? else {
+        return Ok(Vec::new());
+    };
+    let mut posts = before;
+    for said in said {
+        let Said::ToolUse { id, name, input } = said else {
+            continue;
+        };
+        let Some((at, text)) = posting(name, input) else {
+            continue;
+        };
+        let at = crate::place_names::place_named(ctx, at)?;
+        if is_said_in(ctx, thread, &place, &at, &text)? {
+            posts.push(id.clone());
+        }
+    }
+    let mut may_stand = Vec::new();
+    for call in posts {
+        let made = CALLS.get(ctx, &(thread.id, call.clone()))?;
+        match made.map(|made| made.state) {
+            Some(CallState::Done { failed: true, .. }) => {}
+            Some(CallState::Done { failed: false, .. }) => return Ok(vec![call]),
+            _ => may_stand.push(call),
+        }
+    }
+    Ok(may_stand)
 }
 
 fn is_said_in(
@@ -323,11 +346,6 @@ fn is_said_in(
     let spoken_for = crate::buried::spoken_for(ctx, thread.agent, &at, &links, None);
     let mut spoken_for = spoken_for.into_iter();
     Ok(spoken_for.any(|thread| Place::of(thread.clone(), thread.thread()) == *place))
-}
-
-fn was_refused(ctx: &QueryCtx, thread: u64, call: &str) -> Result<bool, Error> {
-    let call = CALLS.get(ctx, &(thread, call.to_owned()))?;
-    Ok(call.is_some_and(|call| matches!(call.state, CallState::Done { failed: true, .. })))
 }
 
 // a person's message in their direct room is answered as the talk goes on, at its top level, and any

@@ -160,6 +160,27 @@ pub(crate) fn place_answer(
     Ok(placed)
 }
 
+pub(crate) fn stand_in_the_next_frame(
+    ctx: &ExecCtx,
+    thread: &ThreadRow,
+    said: &[Said],
+) -> Result<(), Error> {
+    for (block, said) in (0u64..).zip(said) {
+        let Said::ToolUse { id: call, .. } = said else {
+            continue;
+        };
+        let mut calls = crate::gather::calls_within(ctx, thread.id, call)?;
+        calls.push(call.clone());
+        for call in calls {
+            let key = (thread.id, call);
+            if CALL_POSITIONS.has(ctx, &key) {
+                CALL_POSITIONS.put(ctx, &key, &(thread.frames + 1, block));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn placed(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
@@ -640,7 +661,8 @@ fn said_at(ctx: &ExecCtx, id: u64, index: u64) -> Result<Option<(String, String,
     let Some(partial) = crate::replies::read(ctx, id)? else {
         return Ok(None);
     };
-    Ok(tool_use(&partial, index))
+    let block = index.checked_sub(crate::turn_pages::before(ctx, id)?.blocks);
+    Ok(block.and_then(|block| tool_use(&partial, block)))
 }
 
 fn tool_use(partial: &crate::Partial, index: u64) -> Option<(String, String, String)> {
@@ -678,7 +700,8 @@ pub(crate) async fn dispatch(ctx: &Ctx, id: u64, index: u64) -> Result<Settled, 
         return Ok(Settled::default());
     }
     let mut owner = thread(ctx, id)?;
-    let position = (owner.frames + 1, index);
+    let before = crate::turn_pages::before(ctx, id)?.blocks;
+    let position = (owner.frames + 1, index.saturating_sub(before));
     let placed = place(ctx, &mut owner, &call, &tool, &input, position)?;
     THREADS.put(ctx, &id, &owner);
     match placed {

@@ -287,7 +287,27 @@ pub(crate) async fn events(ctx: &Ctx, events: Vec<Event>) -> Result<(), Error> {
         }
         FIRST_WORDS.remove(ctx, &id);
     }
+    for event in &events {
+        if let Some(call) = took_the_result_of(event) {
+            let_go_of_a_call(ctx, event.id, call);
+        }
+    }
     halo_queue::events_untimed(ctx, events).await
+}
+
+fn took_the_result_of(event: &Event) -> Option<String> {
+    let said = model_wire::event_data(&event.data)?;
+    match serde_json::from_str(&said).ok()? {
+        model_wire::Event::Had { call } => Some(call),
+        _ => None,
+    }
+}
+
+fn let_go_of_a_call(ctx: &ExecCtx, id: u64, call: String) {
+    halo_queue::let_go_of_a_part(ctx, id, &call);
+    let of_the_turn = (id, call);
+    RETURNED.remove(ctx, &of_the_turn);
+    UNDER_WAY.remove(ctx, &of_the_turn);
 }
 
 pub(crate) fn returned(
@@ -297,7 +317,7 @@ pub(crate) fn returned(
     result: Vec<BlobId>,
 ) -> Result<(), Error> {
     let id = halo_queue::open_call(ctx, delivery)?;
-    halo_queue::hold(ctx, id, &result)?;
+    halo_queue::hold_for_a_part(ctx, id, &call, &result)?;
     RETURNED.put(ctx, &(id, call), &result);
     Ok(())
 }

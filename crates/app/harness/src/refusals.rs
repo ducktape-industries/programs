@@ -222,7 +222,7 @@ pub(crate) fn leave_out(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Err
 /// and what a person says next often speaks of it.
 fn goes_on_from_its_calls(ctx: &QueryCtx, thread: &ThreadRow, turn: &Body) -> bool {
     match turn {
-        Body::Turn { said, .. } => !Toolbox::of_agent(ctx, thread).ends(said),
+        Body::Turn { said, stop, .. } => !Toolbox::of_agent(ctx, thread).ends(said, *stop),
         _ => false,
     }
 }

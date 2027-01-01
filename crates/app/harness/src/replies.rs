@@ -158,6 +158,10 @@ pub(crate) fn clear(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
 
 pub(crate) fn fresh(ctx: &ExecCtx, thread: u64, partial: &Partial) -> Result<(), Error> {
     crate::public_activity::unformed(ctx, thread)?;
+    go_on(ctx, thread, partial)
+}
+
+pub(crate) fn go_on(ctx: &ExecCtx, thread: u64, partial: &Partial) -> Result<(), Error> {
     clear(ctx, thread)?;
     begun(ctx, thread)?;
     let empty = Partial {

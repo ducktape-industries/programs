@@ -1266,6 +1266,29 @@
       }
     ],
     [
+      "Before",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blocks",
+                "u64"
+              ],
+              [
+                "newest_words",
+                "Option<u64>"
+              ],
+              [
+                "posts",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Begun",
       {
         "struct": {
@@ -22068,6 +22091,10 @@
               [
                 "whole-turns-fits/",
                 "u64"
+              ],
+              [
+                "whole-turns-before/",
+                "Before"
               ],
               [
                 "prepared-opening/",

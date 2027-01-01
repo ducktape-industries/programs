@@ -30,7 +30,7 @@ use state::{
 };
 
 pub use first::{First, given_first, this_op_after};
-pub use holds::hold;
+pub use holds::{hold, hold_for_a_part, let_go_of_a_part};
 pub use state::TABLES;
 
 pub const EXPIRED: &str = "queue_expired";

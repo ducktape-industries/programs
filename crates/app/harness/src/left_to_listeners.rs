@@ -166,8 +166,8 @@ fn since_it_rested(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Vec<Frame>, Err
         }
         let comes_to_rest = match &frame.body {
             Body::Turn { stop, said, .. } => match stop {
-                Stop::Pause | Stop::Refusal | Stop::MaxTokens => false,
-                Stop::ToolUse => toolbox.ends(said),
+                Stop::Refusal | Stop::MaxTokens => false,
+                Stop::Pause | Stop::ToolUse => toolbox.ends(said, *stop),
                 Stop::EndTurn | Stop::StopSequence => true,
             },
             body => leaves_nothing(body),

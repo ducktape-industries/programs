@@ -2197,7 +2197,8 @@ it comes to rest, those that are over and still to be told of, what a conversati
 asking (`held/`), of which the model is asked once all is taken in, the places that hear that the model refused,
 the conversations that wait for a provider, what was said to an agent while it heard nothing, and the
 conversations an upgrade cut off. Of a conversation's frames, any one of which may be long, a page is
-bounded in bytes as well (What is stored). What may be too much by itself, or may be refused by another program, has
+bounded in bytes as well (What is stored). A turn that goes on for hundreds of steps is written down a page at
+a time while it goes on ("An agent whose turns are whole"). What may be too much by itself, or may be refused by another program, has
 a run to itself: each conversation that a message, an answer or a change wakes, so a post stands whatever
 comes of who hears it; each tool call; each answer that never came; each program's line in the list of
 programs. A run still reads every row of what one conversation or one place is owed, which is a small
@@ -2470,6 +2471,23 @@ editing a file.
   turn (`Returned`). Once the turn says that its agent took it (the wire's `had`), it is in the transcript and told no
   more (`whole-turns-had/`). Every other one is told with what comes next, a post's too: a turn may end between the
   two, and an agent that never hears that something was done does it again.
+- **It is written down while it goes on** (`src/turn_pages.rs`), since a turn may take hundreds of steps and one run
+  takes in only so much ("What one run does"). As it takes a step and its reply is over a page (50 blocks, or 64 KB of text),
+  all before the step its agent is at becomes a turn in the transcript, which stops at `pause` and counts no usage, and
+  the reply goes on with the rest. So it reads like an agent asked reply by reply, and the run that takes in the end
+  takes in no more than a page.
+  - The thoughts and words that lead up to a step go with that step. So what stands behind the last step, which may be
+    the answer, is in no page before the turn ends.
+  - A page ends where no step of the agent's own runs, so that a step and its result stand together, and not right
+    behind a post, whose next part may follow it. Where no such place comes within a second page, as beside a command
+    left in the background, it ends at a step all the same.
+  - Behind a page stands what came of each call whose result the agent took by then. Any other call has its receipt
+    there, and what comes of it stands behind the page in whose time the agent takes it, or is told with the next turn.
+  - `whole-turns-before/` keeps how many blocks stand in pages, so that a call keeps its place in the turn
+    (`whole-turns-had/`, the calls that run), in which page the newest words stand, and which calls there posted the
+    answer.
+  - What the turn used is said as it ends and stands with its last words. So the details of a post made in an earlier
+    page name no model and no usage.
 - **It waits for a call as `tool_continuation` says.** Its own loop waits for every call it makes, and many such agents
   make one after another, so harness says as a call starts that the turn may go on without it (`Returned` with no result):
   of each under `async`, and under `sync` of one with `detach: true` alone. It says so of no nil tool and of none that

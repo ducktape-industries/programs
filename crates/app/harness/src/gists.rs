@@ -19,7 +19,7 @@ use crate::tools::turn_end::{self, After, ENDS_TURN, ends_turn};
 use crate::tools::{self, Answer, Known, file};
 use crate::{
     Asked, Body, CallSaid, CallState, Envelope, Frame, Gist, GistPart, GistTold, HarnessNotice,
-    HeardAs, PageRequest, PageResponse, PageRows, Place, RefusedCall, Said, Since, Stretch,
+    HeardAs, PageRequest, PageResponse, PageRows, Place, RefusedCall, Said, Since, Stop, Stretch,
     ThreadRow, ToolKind, Via,
 };
 use crate::{moments, post_input};
@@ -419,7 +419,7 @@ impl<'a> Toolbox<'a> {
                     heard: Later(None),
                 })]
             }
-            Body::Turn { said, .. } => self.turn(said),
+            Body::Turn { said, stop, .. } => self.turn(said, stop),
             Body::Refused { call, .. } => vec![GistTold::Refused {
                 call,
                 parts: Vec::new(),
@@ -494,8 +494,8 @@ impl<'a> Toolbox<'a> {
         })
     }
 
-    fn turn(&mut self, said: Vec<Said>) -> Vec<GistTold> {
-        let end = self.ends(&said).then(|| GistTold::end_of(&said));
+    fn turn(&mut self, said: Vec<Said>, stop: Stop) -> Vec<GistTold> {
+        let end = self.ends(&said, stop).then(|| GistTold::end_of(&said));
         let mut told = Vec::new();
         for said in said {
             match said {
@@ -522,7 +522,10 @@ impl<'a> Toolbox<'a> {
 
     /// Whether a turn that said this ends its agent's work. A post that says neither is from when each
     /// ended its turn.
-    pub(crate) fn ends(&mut self, said: &[Said]) -> bool {
+    pub(crate) fn ends(&mut self, said: &[Said], stop: Stop) -> bool {
+        if stop == Stop::Pause {
+            return false;
+        }
         let calls = said.iter().filter_map(|said| match said {
             Said::ToolUse { name, input, .. } => {
                 let mut input: Value = serde_json::from_str(input).unwrap_or_default();

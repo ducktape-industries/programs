@@ -23,6 +23,7 @@ pub(crate) const COMPLETE: Item<bool> = Item::new("usage-complete");
 
 fn kind(ctx: &QueryCtx, row: &ThreadRow, frame: &Frame) -> Result<Option<UsageKind>, Error> {
     Ok(Some(match &frame.body {
+        turn if turn.is_a_turn_that_goes_on_in_a_later_frame() => return Ok(None),
         Body::Turn {
             model, usage, said, ..
         } => UsageKind::Model {

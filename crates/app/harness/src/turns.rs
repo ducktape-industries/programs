@@ -24,19 +24,20 @@ use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
 use crate::state::{
-    ANSWERED, ASKED, ASKED_BY, FRAMES, HELD, LANES, LIVE, Lane, Live, MODEL_ASKS,
+    ANSWERED, ASKED, ASKED_BY, CALLS, FRAMES, HELD, LANES, LIVE, Lane, Live, MODEL_ASKS,
     PAIRED_WITH_SETTLED_RECEIPTS, PASSES, READ_LATER, RETRIES, Requested, SEALED, SEALED_PARTS,
     SHOWN, SPLICES_CHECKED, THREADS, WITHHELD,
 };
 use crate::talks;
 use crate::tallies;
 use crate::tools::turn_end::{self, After, ByTool, ends_turn};
+use crate::turn_pages::BEFORE;
 use crate::voices::{self, Unwritten};
 use crate::whole_turns::{self, Known};
 use crate::wire::{self, Answered, Beside, Lanes, Summarized, Summary};
 use crate::{
     Asking, Body, Configured, Context, Forming, Frame, HarnessNotice, PART, Partial, Role, Said,
-    Sealed, Stop, ThreadRow, Window, Wire, streamed_as,
+    Sealed, Stop, ThreadRow, Usage, Window, Wire, streamed_as,
 };
 
 struct Asked {
@@ -2286,14 +2287,10 @@ fn turned(
             }
         },
     };
-    for (index, live) in LIVE.of(ctx, id)? {
-        if live.outcome.is_some() {
-            crate::gather::forget(ctx, id, &live.call)?;
-            SHOWN.remove(ctx, &(id, live.call));
-        }
-        LIVE.remove(ctx, &(id, index));
-        whole_turns::over(ctx, id, index)?;
+    for (block, live) in LIVE.of(ctx, id)? {
+        let_go_of_a_call(ctx, id, block, live)?;
     }
+    BEFORE.remove(ctx, &id);
     THREADS.put(ctx, &id, &thread);
     Ok(Turned {
         calls,
@@ -2343,6 +2340,7 @@ pub(crate) async fn broke_off(ctx: &Ctx, id: u64, text: String) -> Result<(), Er
             whole_turns::over(ctx, id, index)?;
         }
         crate::calls::void_reply(ctx, id, "harness could not take the model's reply in").await?;
+        BEFORE.remove(ctx, &id);
         crate::replies::clear(ctx, id)?;
     }
     stopped(ctx, id, text)?;
@@ -2468,8 +2466,18 @@ enum Recorded {
     Due,
 }
 
+impl Recorded {
+    fn or(self, other: Recorded) -> Recorded {
+        match self {
+            Recorded::Settled => other,
+            Recorded::Due => Recorded::Due,
+        }
+    }
+}
+
 struct Made {
     at: (u64, u64),
+    block_of_the_turn: u64,
     call: String,
     tool: String,
     input: String,
@@ -2488,6 +2496,7 @@ fn recorded_call(
 ) -> Result<(Recorded, Option<(u64, String)>), Error> {
     let Made {
         at,
+        block_of_the_turn,
         call,
         tool,
         input,
@@ -2503,7 +2512,7 @@ fn recorded_call(
         true => Recorded::Due,
         false => Recorded::Settled,
     };
-    let outcome = match LIVE.get(ctx, &(thread.id, at.1))? {
+    let outcome = match LIVE.get(ctx, &(thread.id, block_of_the_turn))? {
         Some(Live { outcome, .. }) => outcome,
         None => match place(ctx, thread, &call, &tool, &input, at)? {
             Placed::Refused { problem } => Some(Body::Refused {
@@ -2513,7 +2522,7 @@ fn recorded_call(
             }),
             Placed::Relaying => {
                 acknowledge(ctx, thread, &call, &tool, &input, answer)?;
-                return Ok((acknowledged, Some((at.1, call))));
+                return Ok((acknowledged, Some((block_of_the_turn, call))));
             }
         },
     };
@@ -2522,9 +2531,21 @@ fn recorded_call(
         return Ok((Recorded::Due, None));
     }
     let quiet = acknowledge(ctx, thread, &call, &tool, &input, answer)?;
-    let Some(body) = outcome else {
-        return Ok((acknowledged, None));
+    let left = match outcome {
+        Some(body) => came_of(ctx, thread, call, quiet, body, was_had)?,
+        None => Recorded::Settled,
     };
+    Ok((left.or(acknowledged), None))
+}
+
+fn came_of(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    call: String,
+    quiet: bool,
+    body: Body,
+    was_had: bool,
+) -> Result<Recorded, Error> {
     let key = (thread.id, call);
     crate::calls::QUIET.remove(ctx, &key);
     let rests = crate::calls::rests(ctx, &key);
@@ -2538,11 +2559,135 @@ fn recorded_call(
         }
         (false, false) => say_with(ctx, thread, body, pictures)?,
     }
-    let left = match settled || rests {
-        true => acknowledged,
+    Ok(match settled || rests {
+        true => Recorded::Settled,
         false => Recorded::Due,
+    })
+}
+
+/// What a whole turn said up to a step of its, as it goes on.
+pub(crate) struct Page {
+    pub(crate) upto: u64,
+    pub(crate) blocks_before: u64,
+    pub(crate) model: String,
+    pub(crate) said: Vec<Said>,
+}
+
+pub(crate) fn write_page(ctx: &ExecCtx, thread: &mut ThreadRow, page: Page) -> Result<u64, Error> {
+    let Page {
+        upto,
+        blocks_before,
+        model,
+        said,
+    } = page;
+    let id = thread.id;
+    let seen = thread.seen.max(upto);
+    let only_it_came_since = thread.last_input <= seen;
+    let asked = calls_in(&said);
+    let lane = ASKED.get(ctx, &id)?;
+    let model = match &lane {
+        Some(lane) if model.is_empty() => lane.model.clone(),
+        _ => model,
     };
-    Ok((left, None))
+    let turn = Body::Turn {
+        model,
+        config: resume::asked_config(ctx, MODEL_ASKS.get(ctx, &id)?, thread)?,
+        said,
+        stop: Stop::Pause,
+        usage: Usage::default(),
+    };
+    append(ctx, thread, turn)?;
+    let frame = thread.frames;
+    if let Some(lane) = lane {
+        LANES.put(ctx, &(id, frame), &lane);
+    }
+    if !asked.is_empty() {
+        crate::light::called(ctx, id, frame)?;
+    }
+    let by_tool = ByTool::of(ctx, thread.agent);
+    let earlier = LIVE.of(ctx, id)?.into_iter();
+    let earlier: Vec<_> = earlier
+        .filter(|(block, _)| *block < blocks_before && whole_turns::had(ctx, id, *block))
+        .collect();
+    for (index, call, tool, input) in asked {
+        let block_of_the_turn = blocks_before + index;
+        let answer = by_tool.answer(&tool);
+        if !whole_turns::had(ctx, id, block_of_the_turn) {
+            acknowledge(ctx, thread, &call, &tool, &input, answer)?;
+            crate::calls::QUIET.remove(ctx, &(id, call));
+            continue;
+        }
+        let made = Made {
+            at: (frame, index),
+            block_of_the_turn,
+            call,
+            tool,
+            input,
+            answer,
+            carries_on: false,
+            was_had: true,
+        };
+        recorded_call(ctx, thread, made)?;
+        if let Some(live) = LIVE.get(ctx, &(id, block_of_the_turn))? {
+            crate::public_activity::uncalled(ctx, &(id, live.call.clone()));
+            let_go_of_a_call(ctx, id, block_of_the_turn, live)?;
+        }
+    }
+    for (block, live) in earlier {
+        came_of_an_earlier_page(ctx, thread, &live, true)?;
+        crate::public_activity::uncalled(ctx, &(id, live.call.clone()));
+        let_go_of_a_call(ctx, id, block, live)?;
+    }
+    whole_turns::told(ctx, thread)?;
+    thread.seen = match only_it_came_since {
+        true => seen.max(thread.last_input),
+        false => seen,
+    };
+    Ok(frame)
+}
+
+fn came_of_an_earlier_page(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    live: &Live,
+    was_had: bool,
+) -> Result<Recorded, Error> {
+    let key = (thread.id, live.call.clone());
+    let made = CALLS.get(ctx, &key)?;
+    let by_tool = ByTool::of(ctx, thread.agent);
+    let quiet = made.is_some_and(|made| by_tool.answer(&made.tool) == crate::tools::Answer::Nil);
+    match live.outcome.clone().and_then(whole_turns::as_news) {
+        Some(body) => came_of(ctx, thread, key.1, quiet, body, was_had),
+        None => {
+            if quiet {
+                crate::calls::QUIET.insert(ctx, &key);
+            }
+            Ok(Recorded::Settled)
+        }
+    }
+}
+
+fn let_go_of_a_call(ctx: &ExecCtx, id: u64, block: u64, live: Live) -> Result<(), Error> {
+    let key = (id, live.call);
+    if live.outcome.is_some() {
+        crate::gather::forget(ctx, id, &key.1)?;
+        SHOWN.remove(ctx, &key);
+    }
+    LIVE.remove(ctx, &(id, block));
+    whole_turns::over(ctx, id, block)
+}
+
+fn calls_in(said: &[Said]) -> Vec<(u64, String, String, String)> {
+    let calls = (0u64..).zip(said).filter_map(|(index, said)| match said {
+        Said::ToolUse { id, name, input } => Some((index, id.clone(), name.clone(), input.clone())),
+        Said::Text(_)
+        | Said::Thinking { .. }
+        | Said::RedactedThinking(_)
+        | Said::ServerToolUse { .. }
+        | Said::ServerToolResult(_)
+        | Said::Cited { .. } => None,
+    });
+    calls.collect()
 }
 
 fn record(
@@ -2553,8 +2698,10 @@ fn record(
     mut reply: wire::Reply,
 ) -> Result<Vec<(u64, String)>, Error> {
     let goes_on = whole_turns::goes_on(ctx, thread, &mut reply);
-    let may_not_have_heard = goes_on & whole_turns::may_not_have_heard(&reply.said);
-    thread.seen = upto;
+    let blocks_before = crate::turn_pages::before(ctx, thread.id)?.blocks;
+    let says_nothing = blocks_before == 0 && whole_turns::may_not_have_heard(&reply.said);
+    let may_not_have_heard = goes_on && says_nothing;
+    thread.seen = thread.seen.max(upto);
     let stop = reply.stop;
     thread.last_stop = Some(stop);
     crate::failures::cleared(ctx, thread)?;
@@ -2567,20 +2714,7 @@ fn record(
     let tokens = PASSES.get(ctx, &thread.id)?.unwrap_or(summed);
     PASSES.remove(ctx, &thread.id);
     thread.context = Context::Measured(tokens);
-    let asked: Vec<(u64, String, String, String)> = (0u64..)
-        .zip(&reply.said)
-        .filter_map(|(index, said)| match said {
-            Said::ToolUse { id, name, input } => {
-                Some((index, id.clone(), name.clone(), input.clone()))
-            }
-            Said::Text(_)
-            | Said::Thinking { .. }
-            | Said::RedactedThinking(_)
-            | Said::ServerToolUse { .. }
-            | Said::ServerToolResult(_)
-            | Said::Cited { .. } => None,
-        })
-        .collect();
+    let asked = calls_in(&reply.said);
     let answer = match (stop, goes_on) {
         (Stop::MaxTokens, _) => None,
         (_, true) => crate::light::asked_on(ctx, thread, &reply.said)?,
@@ -2645,31 +2779,40 @@ fn record(
     if made_calls {
         crate::light::called(ctx, thread.id, turn_frame)?;
     }
-    let more_came = thread.last_input > upto;
+    let more_came = thread.last_input > thread.seen;
     let mut recorded = Recorded::Settled;
     let made = asked.into_iter().zip(answers);
     let made = made.map(|((index, call, tool, input), answer)| Made {
         at: (turn_frame, index),
+        block_of_the_turn: blocks_before + index,
         call,
         tool,
         input,
         answer,
         carries_on: answers_carry_on,
-        was_had: whole_turns::had(ctx, thread.id, index),
+        was_had: whole_turns::had(ctx, thread.id, blocks_before + index),
     });
     let (had, untold): (Vec<Made>, Vec<Made>) = made.partition(|made| made.was_had);
+    let mut earlier = LIVE.of(ctx, thread.id)?;
+    earlier.retain(|(block, _)| *block < blocks_before);
+    let was_had = |(block, _): &(u64, Live)| whole_turns::had(ctx, thread.id, *block);
+    let (had_earlier, untold_earlier): (Vec<_>, Vec<_>) = earlier.into_iter().partition(was_had);
     for made in had {
         recorded_call(ctx, thread, made)?;
+    }
+    for (_, live) in had_earlier {
+        came_of_an_earlier_page(ctx, thread, &live, true)?;
     }
     if !may_not_have_heard {
         whole_turns::told(ctx, thread)?;
     }
+    for (_, live) in untold_earlier {
+        recorded = recorded.or(came_of_an_earlier_page(ctx, thread, &live, false)?);
+    }
     let mut calls = Vec::new();
     for made in untold {
         let (left, to_run) = recorded_call(ctx, thread, made)?;
-        if left == Recorded::Due {
-            recorded = Recorded::Due;
-        }
+        recorded = recorded.or(left);
         calls.extend(to_run);
     }
     match answer {

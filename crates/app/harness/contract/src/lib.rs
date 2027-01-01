@@ -1005,6 +1005,13 @@ impl Body {
         }
     }
 
+    pub fn is_a_turn_that_goes_on_in_a_later_frame(&self) -> bool {
+        match self {
+            Body::Turn { stop, usage, .. } => *stop == Stop::Pause && !usage.is_counted(),
+            _ => false,
+        }
+    }
+
     /// The call whose end this says.
     pub fn ends(&self) -> Option<&str> {
         match self {

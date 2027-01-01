@@ -132,6 +132,31 @@ fn a_result_is_there_for_the_turn_whether_it_waits_for_it_or_goes_on_without_it(
 }
 
 #[test]
+fn a_result_its_agent_took_is_let_go_of_while_the_turn_goes_on() {
+    let world = world();
+    let id = world.begun();
+    let result = world.chain.put_blob("part", b"a list".to_vec()).unwrap();
+    let times_held = || {
+        let host = world.chain.host(PROGRAM).borrow();
+        host.lines.values().filter(|held| **held == result).count()
+    };
+    world.goes_on_without(&["a"]);
+    for call in ["a", "b"] {
+        world.told(call, Some(vec![result]));
+    }
+    assert_eq!(times_held(), 2);
+    let had = model_wire::Event::Had { call: "a".into() };
+    let had = Op::Events(vec![crate::event(id, 1, &had)]);
+    world.says(NODE, &had).unwrap();
+    let of_b = ((id, "b".to_owned()), vec![result]);
+    assert_eq!(RETURNED.all(&world.reads()).unwrap(), [of_b]);
+    assert_eq!(UNDER_WAY.all(&world.reads()).unwrap(), []);
+    assert_eq!(times_held(), 1, "what came of the other call is the same");
+    world.withdraws();
+    assert_eq!(times_held(), 0);
+}
+
+#[test]
 fn a_turn_taken_back_is_stopped_on_its_computer_and_can_be_asked_again() {
     let world = world();
     let id = world.begun();

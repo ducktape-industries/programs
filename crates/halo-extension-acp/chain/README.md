@@ -517,9 +517,9 @@ on the path of what it starts, and it does nothing but hand each line to acp's c
 agent has no key, no door on a port and nothing it could reach the network with by itself.
 
 The tools it offers are those in the request. A call becomes a `tool_use` in the answer, which harness runs at once and
-whose result it hands back (`Returned`, kept in `returned/` until the turn ends). That the result is on the chain
+whose result it hands back (`Returned`, kept in `returned/`). That the result is on the chain
 doesn't say that the agent has it, which only the computer knows: once the agent took it, the answer says so (`had`),
-and harness tells every other result with the next turn. In one place only is a `tool_use` made (`Answer::call`), from a
+which lets go of the result here, and harness tells every other result with the next turn. In one place only is a `tool_use` made (`Answer::call`), from a
 call the agent made of this server; whatever it does by itself is a `server_tool_use`, which harness runs never.
 
 The agent waits for each call it makes, as its own client has it, until one of three things is there. A result goes
@@ -639,7 +639,8 @@ no program that does approvals' work nobody can be asked, so the turn's failure 
 - `first-words/` turn → the talk it began, until its agent says something there.
 - `turns/` turn → the agent and the stage.
 - `returned/`, `under-way/` (turn, call): the blobs a call's result is in, and the calls the turn goes on without. One
-  that was let go stands in both once its result is there. Both go with the turn.
+  that was let go stands in both once its result is there. Both go, and with them what holds the blobs, as the answer
+  says that the agent took the result, or with the turn.
 - `staying/` (computer, agent, talk) → the command that is open for the talk: the turn that started it, the turn that
   goes on in it or none, by whose approval it runs, since when, and what the next turn goes on from. One whose talk is
   over stands there until it is stopped, and no turn begins in it.

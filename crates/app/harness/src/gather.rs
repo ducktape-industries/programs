@@ -446,6 +446,20 @@ pub(crate) fn answer(ctx: &QueryCtx, id: u64, call: &str) -> Result<serde_json::
     Ok(serde_json::json!({ "results": results }))
 }
 
+pub(crate) fn calls_within(ctx: &QueryCtx, id: u64, parent: &str) -> Result<Vec<String>, Error> {
+    let mut within = Vec::new();
+    let mut to_open = vec![parent.to_owned()];
+    while let Some(parent) = to_open.pop() {
+        let Some(group) = GROUPS.get(ctx, &(id, parent))? else {
+            continue;
+        };
+        let children: Vec<String> = group.children.into_iter().map(|child| child.call).collect();
+        to_open.extend(children.iter().cloned());
+        within.extend(children);
+    }
+    Ok(within)
+}
+
 pub(crate) fn children(
     ctx: &ExecCtx,
     id: u64,

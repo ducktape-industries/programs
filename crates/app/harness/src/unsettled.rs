@@ -244,6 +244,27 @@ pub(crate) fn reply_is_over(ctx: &ExecCtx, conversation: u64, text: String) -> R
     Ok(())
 }
 
+pub(crate) fn go_on_in_the_next_reply(
+    ctx: &ExecCtx,
+    conversation: u64,
+    from: u64,
+) -> Result<(), Error> {
+    let reply = crate::replies::number(ctx, conversation)?;
+    let Some(words) = UNSETTLED.get(ctx, &conversation)? else {
+        return Ok(());
+    };
+    let goes_on = words.reply == reply && words.block >= from;
+    if goes_on {
+        let words = Unsettled {
+            reply: reply + 1,
+            block: words.block - from,
+            ..words
+        };
+        UNSETTLED.put(ctx, &conversation, &words);
+    }
+    Ok(())
+}
+
 /// Another reply, or another attempt at one, is written from here.
 pub(crate) fn begins_anew(ctx: &ExecCtx, conversation: u64) -> Result<(), Error> {
     let partial = crate::replies::read(ctx, conversation)?;
@@ -265,11 +286,19 @@ pub(crate) fn broke_off(
     said: &[Said],
 ) -> Result<(), Error> {
     let before = said.split_last().map_or(said, |(_, before)| before);
-    let Some(stretch) = crate::light::last_stretch(ctx, conversation, before) else {
-        UNSETTLED.remove(ctx, &conversation);
-        return Ok(());
+    let reply = crate::replies::number(ctx, conversation)?;
+    let in_this_reply = crate::light::last_stretch(ctx, conversation, before);
+    let (reply, stretch) = match in_this_reply {
+        Some(stretch) => (reply, stretch),
+        None => match crate::turn_pages::words_before(ctx, conversation)? {
+            Some(stretch) => (reply - 1, stretch),
+            None => {
+                UNSETTLED.remove(ctx, &conversation);
+                return Ok(());
+            }
+        },
     };
-    let at = (crate::replies::number(ctx, conversation)?, stretch.block);
+    let at = (reply, stretch.block);
     let held = UNSETTLED.get(ctx, &conversation)?;
     let words = match held.filter(|held| (held.reply, held.block) == at) {
         Some(held) => held,

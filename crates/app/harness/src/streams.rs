@@ -27,17 +27,22 @@ pub(crate) async fn batch(ctx: &Ctx, thread: u64, events: Vec<Event>) -> Result<
     }
     let mut remaining = events.as_slice();
     let mut pending = Vec::new();
+    let mut takes_another_step = false;
     while !remaining.is_empty() {
         let Some(segment) = segment(ctx, thread, remaining)? else {
             remaining = &remaining[1..];
             continue;
         };
         remaining = &remaining[segment.used..];
+        takes_another_step |= segment.takes_another_step();
         let mut action = Box::pin(settle(ctx, thread, segment));
         match poll_fn(|context| Poll::Ready(action.as_mut().poll(context))).await {
             Poll::Ready(result) => result?,
             Poll::Pending => pending.push(action),
         }
+    }
+    if takes_another_step {
+        crate::turn_pages::keep_up(ctx, thread)?;
     }
     while !pending.is_empty() {
         let completed = poll_fn(|context| {
@@ -67,6 +72,13 @@ struct Segment {
     before: Partial,
     after: Partial,
     step: Step,
+}
+
+impl Segment {
+    fn takes_another_step(&self) -> bool {
+        let more = self.after.said.iter().skip(self.before.said.len());
+        more.into_iter().any(crate::turn_pages::opens_a_step)
+    }
 }
 
 fn segment(ctx: &Ctx, thread: u64, events: &[Event]) -> Result<Option<Segment>, Error> {
@@ -102,9 +114,14 @@ fn segment(ctx: &Ctx, thread: u64, events: &[Event]) -> Result<Option<Segment>, 
         crate::refusals::stopped(ctx, thread, &event.data);
     }
     crate::replies::keep(ctx, thread, event.seq, &partial, &folded, restarted)?;
-    crate::whole_turns::answered(ctx, thread, &folded.said, &events[..used]);
+    crate::whole_turns::answered(ctx, thread, &events[..used])?;
     crate::whole_turns::fills(ctx, thread, &events[..used]);
-    let stepped = step(&partial, &folded, restarted);
+    let stepped = match step(&partial, &folded, restarted) {
+        Step::Formed { index } => Step::Formed {
+            index: crate::turn_pages::before(ctx, thread)?.blocks + index,
+        },
+        stepped => stepped,
+    };
     Ok(Some(Segment {
         used,
         before: partial,
