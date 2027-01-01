@@ -21,8 +21,7 @@ else
     cp "$1" "$1.unoptimized"
 fi
 # The bytes cargo produced, kept beside the optimized artifact for a size
-# comparison (`wasm-tools objdump`); names are stripped in both, so
-# `make wasm-why` builds `--profile why` for twiggy instead.
+# comparison (`wasm-tools objdump`).
 # shellcheck disable=SC2086 # one argument per feature in the shared list
 preserved_cargo_input_for_script_or_feature_reoptimization=$1.unoptimized
 "$optimizer" "$preserved_cargo_input_for_script_or_feature_reoptimization" -Oz --flatten --rereloop -Oz \

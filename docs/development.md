@@ -620,8 +620,8 @@ artifact as `<name>.wasm.unoptimized`. `WASM_OPT=/path/to/wasm-opt` can
 select the pinned optimizer. It preserves the view manifest and never
 supplies imports or removes capabilities. `make wasm-why V=<view>` builds the
 view with `--profile why` (release plus names, its own output dir) and runs
-`twiggy top -n 25` over it; the release profile strips names, which is why
-twiggy cannot read the shipped bytes.
+`twiggy top -n 25` over it; a view's gate leaves no names in it, which is
+why twiggy cannot read the shipped bytes.
 
 A view links gpui's data types alone: the workspace's `gpui` is `crates/vendor/view-gpui`, which
 says what it took (its `README.ducktape.md`). view-wire takes MessagePack from

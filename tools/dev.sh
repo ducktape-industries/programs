@@ -102,7 +102,8 @@ fi
 for v in $views; do
     a=$(artifact "$v")
     # Fresh, and for release bytes the artifact is the optimized one a
-    # finished gate left (the gate leaves fast bytes as cargo wrote them).
+    # finished gate left (of fast bytes the gate only drops the names, and
+    # leaves no .optimized to compare with).
     if ! rebuilt "$v" && [ -f "$a" ] && { [ -n "$fast" ] || cmp -s "$a" "$a.optimized"; }; then
         echo "$v  unchanged"
         continue
