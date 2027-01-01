@@ -62,6 +62,7 @@ name.
 | sees in Resources how it stands | `link_glances`, for the program's own address |
 | gets its questions in what waits on them | a list registered with attribution (`RegisterAsks`) |
 | finds a row on Desk when it concerns them | a notice through attribution (`ReportWorded`) |
+| sees a dot on a thing's row while a conversation there has something new for them | the trait `resource`'s `Describe`: of the conversation its `Label`, whose path is the row's link, and of that link the conversation. A conversation whose id shares its words with a row's link, as `12-0-3` and `12` do, is taken for that row's without the second, and so alone one row stands for several conversations: give no conversation the words of another thing's link |
 
 An app in Resources is a program whose view has a screen of its own.
 
@@ -153,11 +154,20 @@ answered on `slot.*`:
   A pane showing that place is the same item: its view answers `host.item` with that path for
   any route to the place, so a place, its notices and its panes are one row.
   The view dots each row whose item is here, and each row whose place the reader is involved in
-  holds something new, tagged or not (`involved.rs`): for every place the centre keeps a read
-  position of (`host.read_places`, per rail program), it asks `messaging`'s `Heads` (`Places::Unread`) as that
-  position moves or the place's head does, and files a lit place under the item its `Label` names.
-  A page first asks `host.read_parts` where this device began showing activity, and follows any
-  starts not yet given. For that question alone, `since` is the later of that start (`display_after`)
+  holds something new, tagged or not (`involved.rs`). The centre keeps a read position of every place
+  the reader ever took part in (`host.read_places`, per rail program), thousands over the years, so the view
+  asks `messaging`'s `Heads` (`Places::Unread`) only about those under a row on the screen: Desk's rows, the
+  entries of the Workspace levels unfolded and the list of the app a finger is in. A place is asked
+  about from when its row comes until it leaves, as its position moves or its head does, so a row that
+  has just come wears its dot once that is answered. A lit place is filed under the item its `Label`
+  names: only its program knows which row that is. Which places go with a row is first told by their
+  names, which costs no question (`rows_shown.rs`): each word of the place's id stands in the row's
+  item, or each word of the item in the id, in one program by the name it runs under now. A row that
+  no place goes with so has its program asked which conversation its link is about (the trait
+  `resource`'s `Describe`), and that one is asked about with the rest.
+  The places are asked about on pages of twenty. A page first asks `host.read_parts` where this
+  device began showing activity, and follows any starts not yet given.
+  For that question alone, `since` is the later of that start (`display_after`)
   and the reader's `since`. Without a start the read position alone counts. An old reply thus
   stays old on a first visit, without passing a single post or hiding a notice. A new position
   replaces the question for that page without waiting for an answer at the old position. The
@@ -388,7 +398,8 @@ not an entry filed in Workspace.
 ### What a program says of its things
 
 Which thing a link belongs to, what a line calls it and whether the line stands are its program's to
-say, never the sidebar's: it cuts no address and matches no title. It asks the program itself, by a
+say, never the sidebar's: it cuts no address and matches no title. By the names of places it only saves
+questions (`rows_shown.rs`, above). It asks the program itself, by a
 question any program may answer (`link_things`, the contract `store::things`), of every row of Desk, every
 entry of Workspace and of a trail, every address with something unread, and each thing those were
 said to be in (`said.rs`). Whether a program answers is read off the schema its code carries
@@ -913,7 +924,8 @@ The draw only reads, and lowers again only the rows of which something shown mov
 - `menu_bar.rs`: what the notifier has the computer's menu bar list of the notices this device holds.
 - `menu.rs`: what is over the lines, a menu, a name being written or what Tidy asks, which `asking.rs`
   holds and draws. `offered.rs` is who may tidy, as `agents` answers it. `carried.rs` is what the pointer holds, `picks.rs` the row picked and what a press or a key does to it.
-- `read.rs`: each item pressed until what it holds is read. `involved.rs`: where each place was read.
+- `read.rs`: each item pressed until what it holds is read. `involved.rs`: where each place was read, and
+  what is unread of those with a row; `rows_shown.rs` tells by name which have one.
 - `choices.rs`: settles what the app says the person chose (`slot.choices`, held in `slot.rs`) with
   the account's settings, as either is told and only once the seated reader's Desk is read. None of
   it is drawn, so it asks for no draw.

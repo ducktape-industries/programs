@@ -55,6 +55,7 @@ mod phone;
 mod previews;
 mod pulling;
 mod row_menu;
+mod rows_shown;
 mod screens;
 mod tidy_line;
 mod tree;
@@ -2276,16 +2277,19 @@ fn are_at(places: impl Iterator<Item = messaging_trait::Address>) -> messaging_t
 }
 
 /// Whichever thing is asked about, its program calls it by `title` of its id, and says nothing of one
-/// that has none.
+/// that has none, nor of what a link leads to.
 fn called(cx: &TestAppContext, title: impl Fn(&str) -> Option<String> + 'static) {
     use resource_trait::{Address, Described, Label, Query, Reply, Resource, What};
     cx.host()
         .handle::<Asked<resource_trait::Asked>>(move |query| {
-            let Query::Describe {
-                what: What::Object { kind, id, .. },
-            } = query
-            else {
-                panic!("the sidebar asked a thing's program {query:?}");
+            let (kind, id) = match query {
+                Query::Describe {
+                    what: What::Object { kind, id, .. },
+                } => (kind, id),
+                Query::Describe {
+                    what: What::Link { .. },
+                } => return Ok(Reply::Described(None)),
+                query => panic!("the sidebar asked a thing's program {query:?}"),
             };
             Ok(Reply::Described(title(&id).map(|title| Described {
                 at: Address::of(Resource::new("", &kind, &id)),
@@ -5435,6 +5439,7 @@ fn a_place_the_reader_takes_part_in_lights_as_its_answer_moves_and_one_read_asks
     let mut cx = TestAppContext::new();
     desk_dots::without_origins(&cx);
     shared(&cx, &Rc::new(Tree::default()));
+    let openings = openings(&cx);
     let unread: Rc<std::cell::RefCell<BTreeSet<String>>> = Rc::default();
     let holding = unread.clone();
     cx.host()
@@ -5458,6 +5463,9 @@ fn a_place_the_reader_takes_part_in_lights_as_its_answer_moves_and_one_read_asks
     let view = cx.open::<Sidebar>();
     cx.run_until_parked();
     rail.send(chat_on_the_rail());
+    for at in 0..25 {
+        openings.send(opened(0, "chat", &format!("room-{at}"), &format!("#{at}")));
+    }
     cx.run_until_parked();
     let read = |at: usize, through: u64| {
         let room = Address {

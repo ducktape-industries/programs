@@ -42,6 +42,7 @@ mod recent;
 mod render;
 mod resources;
 mod rows;
+mod rows_shown;
 mod said;
 mod settled;
 mod shape;
@@ -493,6 +494,7 @@ impl Sidebar {
         self.once_moved(Step::Made, Self::settle_made, cx);
         self.once_moved(Step::Trails, Self::follow_trails, cx);
         self.once_moved(Step::ReadPlaces, Self::follow_read_places, cx);
+        self.once_moved(Step::RowsShown, Self::follow_rows_shown, cx);
         self.once_moved(Step::Things, Self::ask_of_things, cx);
         self.once_moved(Step::Labels, Self::ask_labels_of_what_no_program_titles, cx);
         self.once_moved(Step::Known, Self::remember_what_workspace_was_told, cx);

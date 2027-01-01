@@ -64,7 +64,7 @@ impl Sidebar {
             pressed.walked = Some(held.clone());
             pressed.awaiting = None;
             let host = cx.host();
-            let renames: Renames = self.desk.rows.names.clone().into_iter().collect();
+            let renames: Renames = (*self.desk.rows.names).clone().into_iter().collect();
             let walk = async move { read_through(&host, &renames, held).await };
             pressed.walking =
                 Some(cx.land(walk, move |view, walked, cx| view.walked(&key, walked, cx)));

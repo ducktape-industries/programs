@@ -329,11 +329,15 @@ fn a_place_whose_label_is_refused_leaves_the_others_lit() {
             }))),
             other => panic!("the sidebar asked a room's program {other:?}"),
         });
+    let openings = openings(&cx);
     let rail = cx.host().stream::<WatchSlotRail>();
     let places = cx.host().stream::<WatchReadPlaces>();
     let view = cx.open::<Sidebar>();
     cx.run_until_parked();
     rail.send(chat_on_the_rail());
+    for room in ["room-0", "room-1", "room-2"] {
+        openings.send(opened(0, "chat", room, room));
+    }
     cx.run_until_parked();
     let read = |at: usize| {
         let room = Address {

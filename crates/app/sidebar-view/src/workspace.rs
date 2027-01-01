@@ -818,6 +818,16 @@ impl Sidebar {
             .collect()
     }
 
+    /// The entries let go in the tree, drawn before any level that holds them is read.
+    pub(crate) fn entries_let_go(&self) -> Vec<(String, String)> {
+        (self.workspace.moved.iter())
+            .filter_map(|moved| match &moved.row {
+                Listed::Resource(address) => resource(address),
+                Listed::Folder(_) => None,
+            })
+            .collect()
+    }
+
     pub(crate) fn file_last(
         &mut self,
         address: String,

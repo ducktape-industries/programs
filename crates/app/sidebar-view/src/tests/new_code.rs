@@ -40,10 +40,9 @@ fn icons(cx: &TestAppContext) -> usize {
 }
 
 /// Twenty-five rooms the reader takes part in: `notes` stands on their first page, `everyone` on the second.
-fn rooms_read() -> ReadPlaces {
+fn rooms_read() -> impl Iterator<Item = String> {
     let others = (0..23).map(|at| format!("room-{at}"));
-    let rooms = (std::iter::once("notes".to_owned()).chain(others)).chain(["everyone".to_owned()]);
-    read_in(rooms)
+    (std::iter::once("notes".to_owned()).chain(others)).chain(["everyone".to_owned()])
 }
 
 fn read_in(rooms: impl Iterator<Item = String>) -> ReadPlaces {
@@ -114,11 +113,11 @@ fn a_room_the_reader_takes_part_in_keeps_its_dot_until_its_own_page_is_read_by_n
     let places = cx.host().stream::<WatchReadPlaces>();
     let openings = seated(&mut cx);
     rail.send(wearing(&[("chat", FACE)]));
-    for room in ROOMS {
-        openings.send(opened(0, "chat", room, &format!("#{room}")));
+    for room in ROOMS.map(str::to_owned).into_iter().chain(rooms_read()) {
+        openings.send(opened(0, "chat", &room, &format!("#{room}")));
     }
     cx.run_until_parked();
-    places.send(rooms_read());
+    places.send(read_in(rooms_read()));
     cx.run_until_parked();
     let dots = |cx: &TestAppContext| ROOMS.map(|room| has_a_dot(cx, room));
     assert_eq!(dots(&cx), [true, false, true]);
@@ -128,13 +127,13 @@ fn a_room_the_reader_takes_part_in_keeps_its_dot_until_its_own_page_is_read_by_n
 
     conversations_find(&cx, &[], Some(5));
     cx.run_until_parked();
-    places.send(rooms_read());
+    places.send(read_in(rooms_read()));
     cx.run_until_parked();
     assert_eq!(dots(&cx), [false, false, true], "the first page was read");
 }
 
 #[test]
-fn new_code_reads_each_place_the_reader_takes_part_in_a_few_times_however_many_there_are() {
+fn new_code_reads_the_name_of_each_place_the_reader_takes_part_in_once() {
     const PLACES: usize = 800;
     let rooms = || (0..PLACES).map(|at| format!("room-{at}"));
     let mut cx = TestAppContext::new();
@@ -165,8 +164,7 @@ fn new_code_reads_each_place_the_reader_takes_part_in_a_few_times_however_many_t
     places.send(read_in(rooms()));
     cx.run_until_parked();
     assert!(has_a_dot(&cx, "room-799"));
-    let read = READ.get();
-    assert!(read <= 4 * PLACES, "{read} reads of {PLACES} places");
+    assert_eq!(READ.get(), PLACES);
 }
 
 #[test]

@@ -27,6 +27,7 @@ hierarchy-trait = { path = "../../traits/hierarchy" }
 notifications-trait = { path = "../../traits/notifications" }
 notifier-trait = { path = "../../traits/notifier" }
 messaging-trait = { path = "../../traits/messaging" }
+resource-trait = { path = "../../traits/resource" }
 rooms-trait = { path = "../../traits/rooms" }
 # Now: the newest activity of each account in words, and the program whose screen shows them all
 newest-view = { path = "../../sdk/newest-view" }
@@ -57,7 +58,6 @@ subscriptions = { path = "../subscriptions" }
 program = { path = "../../sdk/program" }
 identity = { path = "../../system/identity" }
 identity-role = { path = "../../roles/identity" }
-resource-trait = { path = "../../traits/resource" }
 # Why no AI account answers the agent that tidies
 harness-provider-trait = { path = "../../traits/harness-provider" }
 # Desk on two devices, over the rig's real files, ownership and identity

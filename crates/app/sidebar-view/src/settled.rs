@@ -16,6 +16,7 @@ pub(crate) enum Step {
     Made,
     Trails,
     ReadPlaces,
+    RowsShown,
     Things,
     Labels,
     Known,
@@ -96,6 +97,7 @@ impl Sidebar {
             }
             Step::Trails => vec![open, windows],
             Step::ReadPlaces => vec![self.slot.rail.stamp()],
+            Step::RowsShown => vec![open, levels, moved, list, self.desk.rows.names.stamp()],
             Step::Things => vec![open, unread, said, levels, trails, self.lately_stamp()],
             Step::Labels => [&names[..], &[levels, trails]].concat(),
             Step::Known => [&names[..], &[open, levels]].concat(),

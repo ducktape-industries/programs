@@ -155,7 +155,7 @@ pub(crate) struct Rows {
     pub(crate) involved: Vec<Lit>,
     pub(crate) said: Said,
     #[serde(skip)]
-    pub(crate) names: BTreeMap<String, String>,
+    pub(crate) names: Stamped<BTreeMap<String, String>>,
     #[serde(skip)]
     pub(crate) heard_renames: bool,
 }
@@ -230,7 +230,7 @@ impl Rows {
     }
 
     pub(crate) fn renames_heard(&mut self, names: BTreeMap<String, String>) {
-        self.names = names;
+        *self.names = names;
         self.heard_renames = true;
         self.mark_unread();
     }
