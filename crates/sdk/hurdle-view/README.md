@@ -21,17 +21,18 @@ the view would call that app old over a network that is only away.
   screen), so a pane left open costs nothing. The game never starts itself.
 - **A round is one state machine** (`run.rs`): `press` and `step` alone move it, and what is drawn
   (`draw.rs`) is read from it. Nothing is kept: the count is the round's own and goes with it.
-- **The duck is a white shape that moves under black letters that stand still** (`draw.rs`), so it
-  is printed in whatever stands where it is. The panel is black in the light and the dark theme, and
-  black letters on it are not seen where the duck isn't. The letters are `art/print.txt`, and they
-  reach as far as any pose does at the top of a jump, which a test holds them to. What is too narrow
-  for a letter, a leg or a bill, lies over them in plain white, and the outline is drawn over them
-  once more, so no letter cuts the edge. Only a cattail carries its own few letters along: its head
-  is no wider than three of them.
+- **The duck runs across a moonlit pond** (`draw.rs`). It stands 63 points across, left of a
+  distant bank. The moon follows the width of the pane, never the duck. The panel stays black in
+  both themes. Fine black type from `art/print.txt` stands still as the white body moves under it.
+  The outline, bill and legs lie above the type. The duck falls in front of the cattails.
+- **What touches is what the round draws.** The pose and the wind come from `run.rs`. Each plant
+  bends about its root with a phase set by where it grows, only as the round runs. `shapes.rs`
+  reads the filled spans of each outline once, every half point down. Contact means two spans on
+  the same row overlap after the jump and the same lean that the drawing uses.
 - **A pose is an outline, not a picture** (`art/*.svg`, read by `shapes.rs`), so it is sharp at
-  every density. Each was traced from a photograph, counts in tenths of a point, and has 0,0 where
-  the thing stands on the ground; `lit` holds letters, `thin` does not, and `eye` is where the eye
-  is. Another pose is another such file: draw it at the size of the others, over the same 0,0.
+  every density. Each was traced from a photograph, counts in tenths of a point at twice the size
+  shown, and has 0,0 where the thing stands on the ground. `lit` holds letters, `thin` does not,
+  and `eye` is where the eye is. Another pose is another such file: draw it at the size of the others, over the same 0,0.
 - A press is a pointer or a finger, Space or Up as it goes down where the panel has the keyboard, or
   Enter as it comes up. The host makes a click of Enter then, and sends a screen reader's own press
   as that same click, so the two are one listener. It makes one of Space too, which presses nothing:

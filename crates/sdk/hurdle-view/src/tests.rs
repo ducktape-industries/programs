@@ -295,3 +295,79 @@ fn what_the_app_found_out_of_the_network_is_said_in_its_words_until_the_pane_has
         assert!(played.cx.has_text(line), "{:?}", played.cx.texts());
     }
 }
+
+fn paths(cx: &TestAppContext) -> Vec<Vec<[f32; 2]>> {
+    cx.node("hurdles")
+        .children()
+        .iter()
+        .flat_map(wire::Node::children)
+        .filter_map(|node| match node {
+            wire::Node::Canvas { commands, .. } => Some(commands),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|command| match command {
+            wire::CanvasCommand::Draw {
+                shape: wire::CanvasShape::Path(path),
+                fill: Some(_),
+                ..
+            } => Some(
+                path.iter()
+                    .filter_map(|segment| match segment {
+                        wire::CanvasSegment::Move(point) | wire::CanvasSegment::Line(point) => {
+                            Some(*point)
+                        }
+                        _ => None,
+                    })
+                    .collect(),
+            ),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_pond_leaves_room_ahead_and_the_reeds_sway_from_their_roots() {
+    for (touch, wide) in [(true, 320.), (true, 390.), (false, 900.)] {
+        let mut cx = TestAppContext::new();
+        cx.simulate_touch(touch);
+        cx.simulate_resize(wide, 844.);
+        let mut played = opened_in(cx);
+        let ready = paths(&played.cx);
+        let body = ready
+            .iter()
+            .find(|path| path.iter().any(|[x, _]| *x < wide / 6.))
+            .expect("printed duck");
+        let (left, right) = body
+            .iter()
+            .fold((wide, 0_f32), |(l, r), [x, _]| (l.min(*x), r.max(*x)));
+        assert!(left > 0. && right < wide / 3. && (60. ..66.).contains(&(right - left)));
+        let tip_from_root = |cx: &TestAppContext| {
+            let paths = paths(cx);
+            let reeds = paths
+                .iter()
+                .find(|path| path.iter().any(|[x, y]| *x > right && *y == 156.))
+                .expect("first double reed");
+            let tip = reeds.iter().min_by(|a, b| a[1].total_cmp(&b[1])).unwrap();
+            let root = reeds.iter().max_by(|a, b| a[1].total_cmp(&b[1])).unwrap();
+            assert_eq!(root[1], 156.);
+            assert!((34. ..37.).contains(&(root[1] - tip[1])));
+            tip[0] - root[0]
+        };
+        let before = tip_from_root(&played.cx);
+        played.cx.simulate_press("hurdles");
+        played.cx.run_until_parked();
+        played.ticks(36);
+        assert!((tip_from_root(&played.cx) - before).abs() > 3.);
+        played.ticks(24);
+        played.cx.simulate_press("hurdles");
+        played.cx.run_until_parked();
+        played.ticks(25);
+        assert!(played.is_aloft());
+        played.ticks(25);
+        assert!(!played.is_aloft());
+        assert!(played.cx.has_text("00039"));
+        assert!(played.ticks.subscribed());
+        assert!(played.cx.has_text("It opens by itself once it connects."));
+    }
+}

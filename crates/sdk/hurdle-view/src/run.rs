@@ -3,6 +3,8 @@
 use std::collections::VecDeque;
 use std::f32::consts::PI;
 
+use crate::shapes::{CATTAIL, CATTAILS, Drawing, FLIES, LIES, RUNS, STANDS, STUMBLES, Wind};
+
 /// How long a step is, in milliseconds: the clock's period while a round moves.
 pub const STEP_MS: i64 = 16;
 
@@ -11,24 +13,20 @@ const BEHIND_EVERY_PANE: f32 = 240.;
 const FIRST_IN_SIGHT_ON_THE_NARROWEST_PANE: f32 = 230.;
 
 /// The field's pace in px a step: at the start, what each step adds, and at most.
-const PACE: f32 = 4.6;
-const PACE_UP: f32 = 0.0006;
-const PACE_MOST: f32 = 6.8;
+const PACE: f32 = 3.1;
+const PACE_UP: f32 = 0.0004;
+const PACE_MOST: f32 = 4.6;
 
 const SHARE_OF_ITS_PACE_IT_SETS_OFF_WITH: f32 = 0.3;
 const STEPS_TO_ITS_WHOLE_PACE: f32 = 30.;
 
 /// A jump: how high, and how many steps from the ground to the ground.
-pub const JUMP: f32 = 104.;
-const JUMP_STEPS: u32 = 48;
+pub const JUMP: f32 = 74.;
+const JUMP_STEPS: u32 = 50;
 
 /// The steps between one hurdle and the next: at least a jump and time to see the next one.
-const APART_LEAST: u32 = JUMP_STEPS + 24;
-const APART_SPREAD: u32 = 40;
-
-const BODY_BEHIND_ITS_FEET: f32 = 20.;
-const BODY_AHEAD_OF_ITS_FEET: f32 = 42.;
-const BELLY_OVER_ITS_FEET: f32 = 18.;
+const APART_LEAST: u32 = JUMP_STEPS + 30;
+const APART_SPREAD: u32 = 32;
 
 /// How long the duck takes to lie down. A press meant for the jump it missed lands in here.
 const FALL_STEPS: u32 = 26;
@@ -45,17 +43,10 @@ pub enum Cattails {
 }
 
 impl Cattails {
-    fn reach_to_either_side(self) -> f32 {
+    pub fn drawing(self) -> &'static Drawing {
         match self {
-            Self::One => 6.,
-            Self::Two => 13.,
-        }
-    }
-
-    fn tall(self) -> f32 {
-        match self {
-            Self::One => 57.,
-            Self::Two => 66.,
+            Self::One => &CATTAIL,
+            Self::Two => &CATTAILS,
         }
     }
 }
@@ -232,12 +223,30 @@ impl Round {
         }
     }
 
+    pub fn pose(&self) -> &'static Drawing {
+        const FLAP: [usize; 5] = [0, 1, 2, 1, 0];
+        const STRIDE: f32 = 17.;
+        match (self.stands(), self.share_of_a_jump_flown()) {
+            (Stands::Ready, _) => &STANDS,
+            (Stands::Running, Some(flown)) => &FLIES[FLAP[(flown * FLAP.len() as f32) as usize]],
+            (Stands::Running, None) => &RUNS[(self.gone / STRIDE) as usize % RUNS.len()],
+            (Stands::Falling(_), _) if self.is_dropping() => &STUMBLES,
+            (Stands::Falling(_) | Stands::Over, _) => &LIES,
+        }
+    }
+
+    pub fn wind(&self, ahead: f32) -> Wind {
+        let planted = self.gone + ahead;
+        let phase = self.steps as f32 * 0.083 - planted / 109.;
+        Wind(0.085 * phase.sin())
+    }
+
     fn meets(&self) -> bool {
-        let belly = self.height() + BELLY_OVER_ITS_FEET;
+        let duck = self.pose().shape();
+        let height = self.height();
         self.hurdles_by_how_far_ahead_they_are()
             .any(|(ahead, cattails)| {
-                let body = -BODY_BEHIND_ITS_FEET..BODY_AHEAD_OF_ITS_FEET;
-                body.contains(&nearest_part(ahead, cattails)) && belly < cattails.tall()
+                duck.meets(cattails.drawing().shape(), ahead, height, self.wind(ahead))
             })
     }
 
@@ -248,14 +257,6 @@ impl Round {
         drawn = (drawn ^ (drawn >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
         drawn = (drawn ^ (drawn >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
         (drawn ^ (drawn >> 31)) % among
-    }
-}
-
-fn nearest_part(ahead: f32, cattails: Cattails) -> f32 {
-    let beside = cattails.reach_to_either_side();
-    match ahead > 0. {
-        true => (ahead - beside).max(0.),
-        false => (ahead + beside).min(0.),
     }
 }
 
@@ -281,16 +282,16 @@ mod tests {
 
     fn nearest_yet_to_pass(round: &Round) -> f32 {
         (round.hurdles_by_how_far_ahead_they_are())
-            .map(|(ahead, cattails)| nearest_part(ahead, cattails))
-            .find(|nearest| *nearest > -BODY_BEHIND_ITS_FEET)
+            .map(|(ahead, _)| ahead)
+            .find(|nearest| *nearest > 0.)
             .unwrap_or(f32::MAX)
     }
 
     fn played_by_someone_who_watches_the_nearest_hurdle(seed: u64, steps: u32) -> Round {
         let mut round = started(seed);
         for _ in 0..steps {
-            let lead = round.pace() * 12.;
-            if nearest_yet_to_pass(&round) < BODY_AHEAD_OF_ITS_FEET + lead {
+            let lead = round.pace() * (JUMP_STEPS / 2) as f32;
+            if nearest_yet_to_pass(&round) < lead {
                 round.press();
             }
             round.step();
@@ -339,7 +340,7 @@ mod tests {
         }
         assert_eq!(round.stands(), Stands::Over);
         assert!(
-            nearest_yet_to_pass(&round) < BODY_AHEAD_OF_ITS_FEET,
+            nearest_yet_to_pass(&round) < 56.,
             "{}",
             nearest_yet_to_pass(&round)
         );
@@ -351,7 +352,7 @@ mod tests {
     #[test]
     fn a_duck_caught_in_the_air_comes_down_and_never_rises_again() {
         let mut round = started(7);
-        while nearest_yet_to_pass(&round) > BODY_AHEAD_OF_ITS_FEET + round.pace() * 4. {
+        while nearest_yet_to_pass(&round) > 120. {
             round.step();
         }
         round.press();

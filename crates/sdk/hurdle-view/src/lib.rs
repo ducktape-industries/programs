@@ -2,7 +2,7 @@
 //! and a press jumps the cattails, over why nothing is here. It stands still before the first press
 //! and after the last one, so nothing moves, and no clock is followed, for someone who does not play.
 
-#[macro_use(as_is, say)]
+#[macro_use(say)]
 extern crate view as _;
 
 mod draw;
@@ -22,7 +22,7 @@ use run::{Round, STEP_MS, Stands};
 const KEYS: [&str; 2] = ["space", "up"];
 
 /// Where what a press does is written, and where the count takes its place.
-const HINT_AT: Pixels = px(24.);
+const HINT_AT: Pixels = px(20.);
 const COUNT_AT: Pixels = px(12.);
 
 pub struct Hurdles {
@@ -108,13 +108,13 @@ impl Render for Hurdles {
         let theme = *cx.global::<Theme>();
         let ladder = window.ladder();
         let ended = self.ended().map(Said::polite);
-        let duck_at = cx.measure(|pane| draw::duck_at(pane.width));
+        let wide = cx.measure(|pane| f32::from(pane.width));
         div()
             .id("hurdles-card")
             .relative()
             .w_full()
             .child(self.told.tells("hurdles-ended", ended, cx))
-            .child(self.panel(&ladder, duck_at, cx))
+            .child(self.panel(&ladder, wide, cx))
             .child(self.why(&ladder, &theme))
     }
 }
@@ -123,7 +123,7 @@ impl Hurdles {
     fn panel(
         &self,
         ladder: &Ladder,
-        duck_at: f32,
+        wide: f32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let pressed = cx.listener(|game, _: &MouseDownEvent, _, cx| game.press(cx));
@@ -154,7 +154,7 @@ impl Hurdles {
             .h(draw::TALL)
             .overflow_hidden()
             .bg(rgb(draw::GROUND))
-            .child(draw::scene(&self.round, duck_at))
+            .child(draw::scene(&self.round, wide))
             .child(self.says(ladder))
     }
 
