@@ -387,6 +387,42 @@ fn a_table_leaves_room_for_the_comments_beside_it_so_its_last_column_is_whole() 
     }
 }
 
+#[test]
+fn on_a_phone_a_commented_table_keeps_its_width_and_its_count_stands_over_it() {
+    let drawn = |comments: u64| {
+        let (cx, _) = paged(390., true, |view| {
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
+            let heard = (comments > 0).then(|| heard(TABLE, comments));
+            *view.open_page.talk.parts = Loadable::Ready(heard.into_iter().collect());
+        });
+        cx
+    };
+    let (bare, said) = (drawn(0), drawn(2));
+    let margin = |cx: &TestAppContext| cx.style("pages-row-6-7").margin.right;
+    assert_eq!(margin(&said), margin(&bare));
+    assert!(said.find("pages-row-6-7-lane").is_none());
+    let count = "pages-row-6-comments";
+    let whole = said.node("pages-row-6-7-whole");
+    assert!(drawn_deferred(whole, false, count).is_some());
+    let band = said.node("pages-row-6-7-band");
+    assert!(drawn_deferred(band, false, count).is_none());
+    assert!(bare.find(count).is_none());
+}
+
+#[test]
+fn a_commented_table_keeps_its_lines_in_step_as_a_touch_pane_narrows() {
+    let (mut cx, _) = paged(1000., true, |view| {
+        view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
+        *view.open_page.talk.parts = Loadable::Ready([heard(TABLE, 2)].into_iter().collect());
+    });
+    assert!(cx.find("pages-row-6-7-lane").is_some());
+    cx.simulate_resize(390., 1000.);
+    cx.run_until_parked();
+    assert!(cx.find("pages-row-6-7-lane").is_none());
+    let margin = |line: &str| cx.style(line).margin.right;
+    assert_eq!(margin("pages-row-6-7"), margin("pages-row-6-10"));
+}
+
 /// A line may have fewer cells than the others, as one written short in markdown has.
 #[test]
 fn a_column_is_as_wide_where_a_line_has_no_cell_as_where_one_holds_words() {

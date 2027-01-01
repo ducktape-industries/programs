@@ -576,6 +576,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     line = line.children(link_chip(view, Place::Block(id), kind, cx, k));
     let beside = lane_and_the_least_it_keeps(view, row, 0, marks, cx, k);
     let line = band(view, named_by_line(row, 0, "-band"), line, beside, k);
+    let line = under_its_count(view, row, line, marks, cx, k);
     let line = over_its_box(view, row, 0, line, marks, cx, k);
     let open = !row.is_folded();
     let has_lines_after_it = row.block.kind.is_table() & (depth == 0);
@@ -817,6 +818,43 @@ fn least_lane_of(view: &Pages, id: u64, (comments, agents): (usize, usize), k: &
     least_lane(held, k.ladder.touch)
 }
 
+/// A phone has no room beside a table that its columns don't need, so the count of the comments on
+/// the whole table stands over it there.
+fn counts_over(row: &Row, k: &Kit) -> bool {
+    row.block.kind.is_table() & k.ladder.touch & !k.margins_hold_faces
+}
+
+fn most_beside(row: &Row, marks: &Marks, k: &Kit) -> (usize, usize) {
+    let over = counts_over(row, k).then_some(row.id);
+    marks.most_beside_a_line_of(row.id, over)
+}
+
+fn under_its_count(
+    view: &Pages,
+    row: &Row,
+    drawn: AnyElement,
+    marks: &Marks,
+    cx: Cx,
+    k: &Kit,
+) -> AnyElement {
+    let count = marks.comments_on(row.id, (row.id, 0));
+    if !(counts_over(row, k) & (count > 0)) {
+        return drawn;
+    }
+    let mark = comments(view, (row.id, row.id), count, marks, cx, k);
+    let over = under_the_words(view, k)
+        .flex()
+        .justify_end()
+        .pb(space::XXS)
+        .child(mark);
+    div()
+        .flex()
+        .flex_col()
+        .child(over)
+        .child(drawn)
+        .into_any_element()
+}
+
 fn is_all_commented_on(row: &Row, line: usize, marks: &Marks) -> bool {
     let on_the_block = marks.comments_on(row.id, (row.id, 0));
     let on_the_line = marks.comments_on(row.line_id(line), (row.id, line));
@@ -838,14 +876,16 @@ fn lane_and_the_least_it_keeps(
     k: &Kit,
 ) -> (Option<Stateful<Div>>, view::Rems) {
     let (id, at) = (row.id, (row.id, line));
-    let least = least_lane_of(view, id, marks.most_beside_a_line_of(id), k);
+    let least = least_lane_of(view, id, most_beside(row, marks, k), k);
     let is_first = line == 0;
     let (mut beside, mut blocks_beside) = (Vec::new(), Vec::new());
     for block in blocks_on_line(row, line) {
         let byline = marks.bylines.get(&block);
         let byline = byline.into_iter().flat_map(|by| faces(view, block, by, k));
         let count = marks.comments_on(block, at);
-        let said = (count > 0).then(|| comments(view, (id, block), count, marks, cx, k));
+        let stands_over = counts_over(row, k) & (block == id);
+        let said =
+            ((count > 0) & !stands_over).then(|| comments(view, (id, block), count, marks, cx, k));
         let stood = beside.len();
         beside.extend(byline.map(IntoElement::into_any_element));
         beside.extend(said);
@@ -1521,8 +1561,9 @@ fn tables_past_the_page(
     cx: &App,
 ) -> BTreeMap<u64, Slid> {
     let tables = laid.tables.iter().filter_map(|(id, depth)| {
-        let least = least_lane_of(view, *id, marks.most_beside_a_line_of(*id), k);
-        let table = table_of(view, doc.row(*id)?, (*depth, least), k);
+        let row = doc.row(*id)?;
+        let least = least_lane_of(view, *id, most_beside(row, marks, k), k);
+        let table = table_of(view, row, (*depth, least), k);
         Some((*id, table, view.slid_to(*id)))
     });
     let tables: Vec<_> = tables.collect();
@@ -1637,7 +1678,7 @@ fn table_head(
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
-    let least = least_lane_of(view, row.id, marks.most_beside_a_line_of(row.id), k);
+    let least = least_lane_of(view, row.id, most_beside(row, marks, k), k);
     let table = Rc::new(table_of(view, row, (depth, least), k));
     let edges = column_edges(view, row.id, &table, cx, k);
     table_line(view, row, 0, (table, Some(edges)), marks, cx, k)

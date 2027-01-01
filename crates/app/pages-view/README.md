@@ -110,15 +110,19 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
   every line of the table leaves the same room for it. The face takes the same room whatever its agent
   does, so a narrow lane never cuts it and it stays where it is as the turn goes on. What the agent does
   is the face's tooltip and its name to a screen reader, and a press opens the agent's conversation.
-- **Four things on a page go by the pane's width**, and each is sent for its own lines alone. The
+- **Five things on a page go by the pane's width**, and each is sent for its own lines alone. The
   faces of who wrote, changed and commented on a block stand only where the margins have room for them
   (`margins_hold_faces`): in a narrower lane they would go on to a next line and make their block
   taller. What an agent alone on a block does is said beside its face only where the margin has room for
-  the words (`margin_holds_what_an_agent_does`). The others are a bubble of what was just said, for where
-  it stands, and a table wider than the page, for how far it can slide. The paper asks the last once for
-  all tables (`Marks::slid`), with the room the app keeps beside the page for its scroll bar taken away (`of_the_page`).
+  the words (`margin_holds_what_an_agent_does`). On a finger's screen the count of the comments on a
+  whole table stands over it where the margins hold no faces (`counts_over`), and the lines of the table
+  then keep another room beside them, so every line of a commented block is sent. The others are a bubble
+  of what was just said, for where it stands, and a table wider than the page, for how far it can slide.
+  The paper asks the last once for all tables (`Marks::slid`), with the room the app keeps beside the
+  page for its scroll bar taken away (`of_the_page`).
 - **The box of a whole table's comments** stands under its last line (`Row::foot`), so its rows stay
-  together, and opening it turns the page to that line.
+  together, and opening it turns the page to that line. On a phone the count of those comments stands
+  on a line of its own over the table, at its end: beside the table it would take a column's room.
 - **A table wider than the page** slides to the column the keys come to or that is written in
   (`columns.rs`), and with large letters most tables are. A cell under a hand stays where it is.
 

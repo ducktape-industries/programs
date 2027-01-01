@@ -93,10 +93,17 @@ impl Marks {
         count.copied().unwrap_or_default()
     }
 
-    pub(super) fn most_beside_a_line_of(&self, row: BlockId) -> (usize, usize) {
+    /// The most comments and agents at work beside any one line of `row`, the comments of `but` aside.
+    pub(super) fn most_beside_a_line_of(
+        &self,
+        row: BlockId,
+        but: Option<BlockId>,
+    ) -> (usize, usize) {
         let lines = (row, 0)..=(row, usize::MAX);
         let comments = self.comments.range(lines.clone());
-        let comments = comments.flat_map(|(_, there)| there.values().copied());
+        let comments = comments.flat_map(|(_, there)| there.iter());
+        let comments = comments.filter(|(block, _)| Some(**block) != but);
+        let comments = comments.map(|(_, count)| *count);
         let agents = self.working.range(lines);
         let agents = agents.map(|(_, there)| there.len());
         (
@@ -108,7 +115,7 @@ impl Marks {
     fn agents_at_work(&self) -> BTreeMap<BlockId, usize> {
         let blocks = self.working.keys();
         blocks
-            .map(|(block, _)| (*block, self.most_beside_a_line_of(*block).1))
+            .map(|(block, _)| (*block, self.most_beside_a_line_of(*block, None).1))
             .collect()
     }
 
@@ -292,6 +299,7 @@ impl Reads {
             lines.at(marks.sections.keys().copied());
             lines.beside(marks.here.keys().copied());
             lines.whole(self.under_a_finger);
+            lines.whole(marks.comments.keys().map(|(row, _)| *row));
         }
         let commented = apart(&stood.comments, &marks.comments);
         lines.whole(commented.map(|(row, _)| row));
