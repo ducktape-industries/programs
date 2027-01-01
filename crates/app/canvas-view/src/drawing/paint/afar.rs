@@ -256,7 +256,17 @@ impl Painter<'_> {
             width: laid.width,
             height: laid.height,
         };
-        if !self.plain(&skin, area, cuts, seen) {
+        let is_own = self.drawing.pictured.get(&id) == Some(&Part::Own);
+        let is_small = area.width.max(area.height) * self.scale < SPOT;
+        let has_children = { self.drawing.scene.graph.get_children(&id) }
+            .is_some_and(|children| !children.is_empty());
+        let shows_more = is_own && (sees(node, has_children).is_some() || is_grainy(node));
+        let is_otherwise = || {
+            let rounding = rounding(area, corners(&skin.radius), cuts);
+            !matches!(rounding, Rounding::Near)
+        };
+        let is_picture = !is_small && (shows_more || is_otherwise());
+        if is_picture || !self.plain(&skin, area, cuts, seen) {
             let element = self.box_of(id, area, &skin, cuts);
             seen.element(self.cut_to(element, area, cuts), area);
         }
@@ -298,7 +308,7 @@ impl Painter<'_> {
             return false;
         }
         let (printed, coverage) = self.footprint(shown);
-        let coverage = coverage * skin.opacity;
+        let coverage = coverage * skin.opacity * self.faint;
         if coverage == 0. {
             return true;
         }
@@ -341,7 +351,7 @@ impl Painter<'_> {
             (sum.0 + drawn, sum.1 + *long)
         });
         let share = if all > 0. { drawn / all } else { 1. };
-        let color = color.opacity(skin.opacity * share);
+        let color = color.opacity(skin.opacity * self.faint * share);
         if sides.iter().all(|side| *side == top) {
             let (width, coverage) = ink(top * self.scale);
             let inset = width / 2. / self.scale;
@@ -389,10 +399,10 @@ impl Painter<'_> {
         if size * self.scale >= READ {
             return false;
         }
-        let Some(color) = layered(set.fills) else {
+        let Some(color) = one_color(set.fills.iter()) else {
             return true;
         };
-        let color = color.opacity(set.opacity * INK);
+        let color = color.opacity(set.opacity * self.faint * INK);
         let mut bar = |area: Rectangle| {
             let (shown, radii) = cut(area, [0.; 4], cuts);
             let (printed, coverage) = self.footprint(shown);
@@ -449,7 +459,7 @@ impl Painter<'_> {
         let has_none = |long: f32| long < 0.01;
         let is_straight = has_none(bounds.width) || has_none(bounds.height);
         let is_small = bounds.width.max(bounds.height) * self.scale < SPOT;
-        let is_marked = line.markers.iter().any(Mark::has_marker);
+        let is_marked = line.markers.iter().any(Mark::has_marker) || sees(node, false).is_some();
         if !is_small && (!is_straight || is_marked || !line.dash.is_empty()) {
             return false;
         }
@@ -483,7 +493,7 @@ impl Painter<'_> {
         let (shown, radii) = cut(area, radii, cuts);
         let (printed, coverage) = self.footprint(shown);
         if coverage > 0. {
-            let color = color.opacity(coverage * line.opacity);
+            let color = color.opacity(coverage * line.opacity * self.faint);
             seen.rectangle(printed, radii, Some(color), None);
         }
         true

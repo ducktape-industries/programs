@@ -1442,6 +1442,14 @@ picture in its own colours, and hands an SVG item of `file.preview` to its
 native viewer as the picture it drew. Views give a host below it no SVG
 picture: they show such a file as any other file.
 
+From wire level 143 (`SVG_LETTERS_LEVEL`) the letters of such an SVG, its `<text>`, are set in the faces
+the app carries, as the words of a view are: in the family the SVG names, and where that lacks a letter in
+the face the app itself would take for it. So they look alike on every computer, and a face the app carries
+later counts too. A letter none of them has is set in a face of the reader's computer, and is left out where
+there is none, as in a web page. Ask `cx.host().is_at_level(SVG_LETTERS_LEVEL)` while drawing before you put
+words in a picture that has to have them: a host below it has only what its computer has for them, and a web
+page nothing.
+
 At wire level 96 (`SOUND_LEVEL`) a view can keep a voice, on a device whose `host.methods` lists
 `mic/Take` (`Hosted::records_takes`). A `Node::Microphone` told
 `MicCommand::Take`, in a frame a press or key brought, records until `MicCommand::Keep`; the host

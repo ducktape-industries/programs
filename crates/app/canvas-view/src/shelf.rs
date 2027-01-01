@@ -73,6 +73,11 @@ impl Shelf {
         &self.folder
     }
 
+    /// Has those covers drawn again that are there.
+    pub fn draws_covers_anew(&mut self) {
+        self.covers.forget();
+    }
+
     fn typed(&self) -> String {
         self.typed.text().trim().to_owned()
     }

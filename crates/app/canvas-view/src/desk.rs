@@ -9,6 +9,8 @@ mod pictures;
 mod properties;
 mod tools;
 
+use std::collections::BTreeSet;
+
 use view::methods::{ClipboardFiles, ClipboardWrite, HostRandom};
 
 use super::*;
@@ -45,6 +47,13 @@ enum Popup {
     Choices(properties::Choices),
     Colour(colour::Picker),
     Picture(Box<chooser::Chooser>),
+}
+
+impl Desk {
+    /// Draws what is edited as an app shows it that sets the letters of a picture, or doesn't.
+    pub fn sets_letters(&mut self, sets_letters: bool) {
+        self.editing.sets_letters(sets_letters);
+    }
 }
 
 impl Canvas {
@@ -299,6 +308,7 @@ impl Canvas {
         };
         let typed = desk.editing.words.as_ref();
         let typed = typed.map(|words| (words.id.clone(), words.field.clone()));
+        let background = desk.editing.editor.background_color();
         let mut words = None;
         let scene = desk.editing.scene();
         let roots = scene.roots_seen(&self.stage);
@@ -314,7 +324,9 @@ impl Canvas {
             .collect();
         let stands_as = self.stage.shows(&frames);
         let mut shown = Vec::new();
-        for ((root, drawing, area), stands_as) in drawings.iter().zip(stands_as) {
+        let mut left_out = BTreeSet::new();
+        for (index, stands_as) in stands_as.into_iter().enumerate() {
+            let (root, drawing, area) = &drawings[index];
             let Some((stands_as, at)) = stands_as.zip(self.stage.seen(*area)) else {
                 continue;
             };
@@ -328,10 +340,12 @@ impl Canvas {
                 words = over.map(|over| put_at(at, over));
             }
             let hides = typed.map(|(id, _)| id.clone());
-            shown.push(stands(root, drawing, stands_as, hides));
+            let before = drawings[..index].iter().map(|(_, drawing, _)| drawing);
+            let beneath = drawing.lies_on(background, before);
+            left_out.extend(drawing.left_out(&beneath));
+            shown.push(stands(root, drawing, stands_as, hides, beneath));
         }
-        let left_out = shown_without(drawings.iter().map(|(_, drawing, _)| Some(drawing)), &theme);
-        let background = desk.editing.editor.background_color();
+        let left_out = shown_without(left_out, &theme);
         let cursor = hands::pointer(desk.editing.cursor());
         let has_any = !desk.editing.editor.selection().is_empty();
         let chrome = desk.editing.chrome(&self.stage, &theme);

@@ -1,6 +1,8 @@
 //! One frame laid out by Grida's own layout and geometry, with words measured by `letters`: where
 //! each of its nodes stands and how large it is, and what lies under a point or a box.
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use grida::cache::geometry::GeometryCache;
 use grida::cache::paragraph::ParagraphCache;
@@ -24,6 +26,8 @@ pub struct Layout {
     pub frame: NodeId,
     pub ids: HashMap<NodeId, String>,
     pub by_name: HashMap<String, NodeId>,
+    /// The lines each text is broken into, once they were asked for.
+    lines: RefCell<HashMap<NodeId, Rc<Lines>>>,
 }
 
 /// What a walk over a frame's nodes is asked of each.
@@ -72,6 +76,7 @@ impl Layout {
             frame,
             ids,
             by_name,
+            lines: RefCell::default(),
         })
     }
 
@@ -105,19 +110,25 @@ impl Layout {
     }
 
     /// The lines the text `id` is broken into, which are the same at every scale.
-    pub fn lines(&self, id: NodeId) -> Option<Lines> {
-        match self.scene.graph.get_node(&id).ok()? {
+    pub fn lines(&self, id: NodeId) -> Option<Rc<Lines>> {
+        if let Some(lines) = self.lines.borrow().get(&id) {
+            return Some(Rc::clone(lines));
+        }
+        let lines = match self.scene.graph.get_node(&id).ok()? {
             Node::TextSpan(rec) => {
                 let words = letters::cased(&rec.text, rec.text_style.text_transform);
                 let style = &rec.text_style;
-                Some(letters::lines(&words, style, rec.width, rec.max_lines))
+                letters::lines(&words, style, rec.width, rec.max_lines)
             }
             Node::AttributedText(rec) => {
                 let words = &rec.attributed_string;
-                Some(letters::attributed(words, rec.width, rec.max_lines))
+                letters::attributed(words, rec.width, rec.max_lines)
             }
-            _ => None,
-        }
+            _ => return None,
+        };
+        let lines = Rc::new(lines);
+        self.lines.borrow_mut().insert(id, Rc::clone(&lines));
+        Some(lines)
     }
 
     /// The names of what is drawn under `under` in the order it is drawn; under a box, the outermost

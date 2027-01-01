@@ -12,7 +12,7 @@ mod folder;
 fn drawn(frame: Stands) -> Drawing {
     let id = frame.id.clone();
     let document = canvas([("s", vec![frame])]);
-    let pictures = Rc::new(Pictures::of(&document.pictures));
+    let pictures = Rc::new(Pictures::of(&document.pictures, true));
     Drawing::of(&document, &id, pictures).unwrap()
 }
 
@@ -64,11 +64,11 @@ fn three(across: [f32; 3]) -> Rc<Document> {
 
 #[test]
 fn a_document_that_goes_on_is_drawn_anew_only_where_it_is_another() {
-    let mut drawn = Drawn::of(three([0., 0., 0.]));
+    let mut drawn = Drawn::of(three([0., 0., 0.]), true);
     let keys =
         |drawn: &mut Drawn| ["one", "two", "three"].map(|id| drawn.frame(id).map(Drawing::key));
     let was = keys(&mut drawn);
-    let mut drawn = drawn.goes_on(three([0., 5., 0.]));
+    let mut drawn = drawn.goes_on(three([0., 5., 0.]), true);
     let is = keys(&mut drawn);
     assert_eq!([is[0], is[2]], [was[0], was[2]]);
     assert_ne!(is[1], was[1]);
@@ -84,7 +84,7 @@ fn a_document_that_goes_on_is_drawn_anew_only_where_it_is_another() {
         "two",
         [rectangle("new", [0., 0., 9., 9.], |_| {})],
     );
-    let mut drawn = drawn.goes_on(Rc::new(taken));
+    let mut drawn = drawn.goes_on(Rc::new(taken), true);
     let last = keys(&mut drawn);
     assert!(last[0] != is[0] && last[1] != is[1] && last[2] == is[2]);
     assert!(!drawn.frame("one").unwrap().holds("box of one"));
@@ -93,7 +93,7 @@ fn a_document_that_goes_on_is_drawn_anew_only_where_it_is_another() {
 
 #[test]
 fn a_frame_put_in_another_is_not_found_where_it_stood() {
-    let mut drawn = Drawn::of(three([0., 0., 0.]));
+    let mut drawn = Drawn::of(three([0., 0., 0.]), true);
     for id in ["one", "two", "three"] {
         drawn.frame(id);
     }
@@ -103,7 +103,7 @@ fn a_frame_put_in_another_is_not_found_where_it_stood() {
         ("s".to_owned(), ids(&["one", "three"])),
         ("one".to_owned(), ids(&["box of one", "two"])),
     ]);
-    let mut drawn = drawn.goes_on(Rc::new(moved));
+    let mut drawn = drawn.goes_on(Rc::new(moved), true);
     assert!(drawn.frame("one").unwrap().holds("two"));
     let holds_it = |drawing: &&Drawing| drawing.holds("box of two");
     assert_eq!(drawn.drawings().filter(holds_it).count(), 1);
@@ -127,20 +127,20 @@ fn another_picture_under_the_same_name_is_drawn_and_one_more_changes_nothing() {
     };
     let shown = |drawn: &mut Drawn| {
         let drawing = drawn.frame("one").unwrap();
-        drawing.paint(1., None, None);
+        drawing.paint(1., None, None, &Beneath::default());
         drawing.key()
     };
-    let mut drawn = Drawn::of(painted(&[("sky", b"day")]));
+    let mut drawn = Drawn::of(painted(&[("sky", b"day")]), true);
     let day = shown(&mut drawn);
-    let mut drawn = drawn.goes_on(painted(&[("sky", b"day"), ("sea", b"calm")]));
+    let mut drawn = drawn.goes_on(painted(&[("sky", b"day"), ("sea", b"calm")]), true);
     assert_eq!(shown(&mut drawn), day);
-    let mut drawn = drawn.goes_on(painted(&[("sky", b"night")]));
+    let mut drawn = drawn.goes_on(painted(&[("sky", b"night")]), true);
     let night = shown(&mut drawn);
     assert_ne!(night, day);
-    let mut drawn = drawn.goes_on(painted(&[]));
+    let mut drawn = drawn.goes_on(painted(&[]), true);
     let gone = shown(&mut drawn);
     assert_ne!(gone, night);
-    let mut drawn = drawn.goes_on(painted(&[("sky", b"day")]));
+    let mut drawn = drawn.goes_on(painted(&[("sky", b"day")]), true);
     assert_ne!(shown(&mut drawn), gone);
 }
 

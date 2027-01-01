@@ -80,11 +80,16 @@ impl Sheet {
     /// Takes others' pictures and locks, which are no part of what Grida's editor edits. Where a
     /// picture shown already is another now, every frame is laid out anew.
     pub fn furnish(&mut self, pictures: &document::Pictures, locked: HashSet<Id>) {
-        if !self.pictures.goes_on(pictures) {
-            self.pictures = Rc::new(Pictures::of(pictures));
+        self.takes(pictures, self.pictures.sets_letters);
+        self.locked = locked;
+    }
+
+    /// Goes on with `pictures`, in an app that sets the letters of its own or not.
+    pub fn takes(&mut self, pictures: &document::Pictures, sets_letters: bool) {
+        if !self.pictures.goes_on(pictures, sets_letters) {
+            self.pictures = Rc::new(Pictures::of(pictures, sets_letters));
             self.frames.get_mut().clear();
         }
-        self.locked = locked;
     }
 
     /// Forgets the frames `damage` reaches. One that was only moved whole is moved.

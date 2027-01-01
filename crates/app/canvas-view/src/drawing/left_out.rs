@@ -1,13 +1,14 @@
 //! What of a frame Grida would draw and gpui is not asked to, for whoever looks to be told of it.
 use std::collections::BTreeSet;
 
+use super::glyphs::{self, Told};
 use super::paint::{
-    Cut, Part, Pictured, can_be_written, corners, is_a_box, is_beyond, is_opaque, loses_corner,
-    loses_cut, masked, photos, shaped, strokes,
+    Cut, Part, Pictured, can_be_written, corners, is_a_box, is_beyond, is_grainy, is_opaque,
+    is_surface, loses_corner, loses_cut, masked, mix, mixes_paint, photos, sees, shaped, strokes,
 };
 use super::{Layout, Pictures, letters};
 use grida::cg::fe::{FeBlur, FeLayerBlur, LayerEffects};
-use grida::cg::types::{BlendMode, ImageFilters, LayerBlendMode, Paint, Paints, TextStyleRec};
+use grida::cg::types::{BlendMode, ImageFilters, Paint, Paints, TextStyleRec};
 use grida::node::schema::{Node, NodeId};
 
 /// Something a frame has and is shown without.
@@ -19,7 +20,6 @@ pub enum LeftOut {
     Clips,
     Documents,
     Edges,
-    Ink,
     Layers,
     Paint,
     Shading,
@@ -42,7 +42,6 @@ impl LeftOut {
             LeftOut::Clips => say!(left_out_clips),
             LeftOut::Documents => say!(left_out_documents),
             LeftOut::Edges => say!(left_out_edges),
-            LeftOut::Ink => say!(left_out_ink),
             LeftOut::Layers => say!(left_out_layers),
             LeftOut::Paint => say!(left_out_paint),
             LeftOut::Shading => say!(left_out_shading),
@@ -100,11 +99,9 @@ pub fn of<'a>(
     let geometry = layout.geometry.get_entry(&id);
     let part = pictured.get(&id);
     let is_whole = around.is_picture || part == Some(&Part::Whole);
+    // A few letters of a text may stand over its picture as they are.
+    let is_whole = is_whole && glyphs::told(node, pictures.sets_letters) == Told::All;
     let is_drawn = is_whole || part == Some(&Part::Own);
-    let is_blended = !matches!(
-        node.blend_mode(),
-        LayerBlendMode::PassThrough | LayerBlendMode::Blend(BlendMode::Normal)
-    );
     let none = LayerEffects::new();
     let effects = node.effects().unwrap_or(&none);
     let is_a_box = is_a_box(node);
@@ -166,8 +163,14 @@ pub fn of<'a>(
     let shadow = effects.shadows.iter().any(|shadow| shadow.active()) && !is_all_drawn;
     let blurs = |blur: &FeLayerBlur| {
         let grows = matches!(blur.blur, FeBlur::Progressive(_));
-        blur.active && (grows || !(is_all_drawn || (is_a_box && !grouped)))
+        blur.active && !is_all_drawn && (grows || !is_a_box || grouped)
     };
+    let is_text = matches!(node, Node::TextSpan(_) | Node::AttributedText(_));
+    // How a node shows what is under it is its own box's, but for what has an effect of them all.
+    let is_told = is_whole || (is_drawn && !(grouped && is_surface(node)));
+    if sees(node, grouped).is_some() && (!is_told || pictured.is_untold(id)) {
+        found.insert(shows(node));
+    }
     let has = [
         (LeftOut::Blur, effects.blur.as_ref().is_some_and(blurs)),
         (LeftOut::Layers, shadow && node.opacity() < 1.),
@@ -175,22 +178,7 @@ pub fn of<'a>(
             LeftOut::Masks,
             node.mask().is_some() && !around.is_picture && part != Some(&Part::Masked),
         ),
-        (LeftOut::Blends, is_blended && !around.is_picture),
-        (
-            LeftOut::Backdrops,
-            effects
-                .backdrop_blur
-                .as_ref()
-                .is_some_and(|blur| blur.active),
-        ),
-        (
-            LeftOut::Glass,
-            effects.glass.as_ref().is_some_and(|glass| glass.active),
-        ),
-        (
-            LeftOut::Noise,
-            effects.noises.iter().any(|noise| noise.active),
-        ),
+        (LeftOut::Noise, is_grainy(node) && !is_text && !is_drawn),
         (
             LeftOut::Shadows,
             shadow && (!is_a_box || (grouped && !node.fills().is_some_and(is_opaque))),
@@ -223,7 +211,7 @@ pub fn of<'a>(
         let is_cut = is_a_place && at.transform.rotation() == 0.;
         let (lines, placed) = (layout.lines(id), &at.absolute_transform);
         let missed = !is_cut
-            && loses_corner(layout, (id, node), lines.as_ref(), placed, around.cuts)
+            && loses_corner(layout, (id, node), lines.as_deref(), placed, around.cuts)
             && !can_be_written(graph, pictures, id, Part::Whole);
         if missed {
             found.insert(LeftOut::Clips);
@@ -238,6 +226,22 @@ pub fn of<'a>(
         },
         cuts,
         masked: runs,
+    }
+}
+
+/// How a node that shows what is under it does.
+pub fn shows(node: &Node) -> LeftOut {
+    let effects = node.effects();
+    let is_text = matches!(node, Node::TextSpan(_) | Node::AttributedText(_));
+    let has_glass = { effects.and_then(|effects| effects.glass.as_ref()) }
+        .is_some_and(|glass| glass.active && !is_text);
+    let has_backdrop = { effects.and_then(|effects| effects.backdrop_blur.as_ref()) }
+        .is_some_and(|blur| blur.active);
+    match mix(node).is_some() {
+        false if has_glass => LeftOut::Glass,
+        false if has_backdrop => LeftOut::Backdrops,
+        false if !mixes_paint(node) => LeftOut::Noise,
+        _ => LeftOut::Blends,
     }
 }
 
@@ -267,11 +271,5 @@ fn edges(strokes: &Paints, width: f32, found: &mut BTreeSet<LeftOut>) {
 fn typeface(style: &TextStyleRec, is_drawn: bool, found: &mut BTreeSet<LeftOut>) {
     if letters::is_varied(style) && !is_drawn {
         found.insert(LeftOut::Axes);
-    }
-    if style.text_decoration.as_ref().is_some_and(|d| {
-        d.text_decoration_line == grida::cg::types::TextDecorationLine::Underline
-            && d.text_decoration_skip_ink.unwrap_or(true)
-    }) {
-        found.insert(LeftOut::Ink);
     }
 }

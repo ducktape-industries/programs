@@ -16,7 +16,7 @@ use grida::math2::rect::Rectangle;
 use grida::math2::transform::AffineTransform;
 
 use crate::document::Document;
-use crate::drawing::{Drawing, Pictures};
+use crate::drawing::{Beneath, Drawing, Pictures};
 
 fn canvases(folder: &Path, found: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(folder).unwrap() {
@@ -32,9 +32,10 @@ fn canvases(folder: &Path, found: &mut Vec<PathBuf>) {
 /// What the host is told to draw for a frame, but for the numbers a read gives its nodes: they differ
 /// from one read to the next and show nowhere.
 fn parts(drawing: &Drawing) -> String {
-    let (tree, styles, _) = view::testing::lower::<(), _>(|_| drawing.paint(1.0, None, None));
+    let (tree, styles, _) =
+        view::testing::lower::<(), _>(|_| drawing.paint(1.0, None, None, &Beneath::default()));
     let mut parts = format!("{tree:?}\n{styles:?}\n");
-    for key in ["\"within\", ", "\"turned\", "] {
+    for key in ["\"within\", ", "\"turned\", ", "\"rest\", "] {
         let mut pieces = parts.split(key);
         let mut unnumbered = pieces.next().unwrap_or_default().to_owned();
         for piece in pieces {
@@ -51,14 +52,14 @@ fn printed(drawing: &Drawing) -> String {
     let laid = &drawing.laid;
     let prints = laid.prints.borrow();
     let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
-    for (id, part) in &laid.pictured {
+    for (id, part) in laid.pictured.iter() {
         let node = laid.scene.graph.get_node(id).unwrap();
         let name = format!("{node:?}");
         let name = name.split(['(', ' ']).next().unwrap_or_default();
         *kinds.entry(format!("{part:?} {name}")).or_default() += 1;
     }
-    let prints = || prints.values().flatten().flatten();
-    let bytes = prints().map(|written| written.file(written.reach).len());
+    let prints = || { prints.values() }.flat_map(|kept| &kept.written).flatten();
+    let bytes = prints().map(|written| written.file(written.reach, 1.).len());
     let bytes: usize = bytes.sum();
     let areas = prints().map(|written| written.reach.area());
     let by_size = |one: &Rectangle, other: &Rectangle| {
@@ -71,7 +72,7 @@ fn printed(drawing: &Drawing) -> String {
 
 /// The lines of the canvas `name`, one a frame.
 fn frames(document: &Document, name: &str, whole: &[&str], into: &Path) -> String {
-    let pictures = Rc::new(Pictures::of(&document.pictures));
+    let pictures = Rc::new(Pictures::of(&document.pictures, true));
     let line = |frame: crate::document::Frame| {
         let drawn = Drawing::of(document, &frame.id, Rc::clone(&pictures));
         let Some(drawing) = drawn else {
@@ -90,7 +91,7 @@ fn frames(document: &Document, name: &str, whole: &[&str], into: &Path) -> Strin
             frame.name,
             drawing.area(),
             printed(&drawing),
-            drawing.left_out(),
+            drawing.left_out(&Beneath::default()),
             number.finish()
         )
     };
@@ -138,7 +139,7 @@ fn a_canvas_read_again_is_written_out_the_same() {
     let file = canvas([("s", vec![frame.with(boxes)])]).write().unwrap();
     let read = || {
         let document = Document::read(&file, &Document::default()).unwrap();
-        let pictures = Rc::new(Pictures::of(&document.pictures));
+        let pictures = Rc::new(Pictures::of(&document.pictures, true));
         parts(&Drawing::of(&document, "f", pictures).unwrap())
     };
     let first = read();

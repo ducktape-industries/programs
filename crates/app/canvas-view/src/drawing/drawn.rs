@@ -14,20 +14,20 @@ pub struct Drawn {
 }
 
 impl Drawn {
-    pub fn of(document: Rc<Document>) -> Drawn {
+    pub fn of(document: Rc<Document>, sets_letters: bool) -> Drawn {
         Drawn {
-            pictures: Rc::new(Pictures::of(&document.pictures)),
+            pictures: Rc::new(Pictures::of(&document.pictures, sets_letters)),
             document,
             frames: BTreeMap::new(),
         }
     }
 
-    pub fn goes_on(mut self, document: Rc<Document>) -> Drawn {
+    pub fn goes_on(mut self, document: Rc<Document>, sets_letters: bool) -> Drawn {
         let was = &self.document;
         // A drawing says itself that some of the document cannot be read.
         let is_read_alike = was.unknown == document.unknown;
-        if !is_read_alike || !self.pictures.goes_on(&document.pictures) {
-            return Drawn::of(document);
+        if !is_read_alike || !self.pictures.goes_on(&document.pictures, sets_letters) {
+            return Drawn::of(document, sets_letters);
         }
         let others = was.unlike(&document);
         // One put in another frame is no other node for that.

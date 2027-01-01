@@ -70,14 +70,27 @@ impl RRect {
         Self { rect: *rect.as_ref(), radii: [Point::default(); 4] }
     }
     pub fn new_rect_xy(rect: impl AsRef<Rect>, rx: f32, ry: f32) -> Self {
-        Self { rect: *rect.as_ref(), radii: [Point::new(rx, ry); 4] }
+        Self::new_rect_radii(rect, &[Point::new(rx, ry); 4])
     }
     pub fn new_oval(rect: impl AsRef<Rect>) -> Self {
         let r = *rect.as_ref();
         Self::new_rect_xy(r, r.width() / 2., r.height() / 2.)
     }
+    /// Where two corners of a side ask for more than it is long, as those of a pill do, every corner
+    /// gets less by one and the same factor (Skia's `SkRRect::scaleRadii`).
     pub fn new_rect_radii(rect: impl AsRef<Rect>, radii: &[Point; 4]) -> Self {
-        Self { rect: *rect.as_ref(), radii: *radii }
+        let rect = *rect.as_ref();
+        let [tl, tr, br, bl] = *radii;
+        let sides = [
+            (rect.width(), tl.x + tr.x),
+            (rect.width(), bl.x + br.x),
+            (rect.height(), tl.y + bl.y),
+            (rect.height(), tr.y + br.y),
+        ];
+        let asked_for = sides.iter().filter(|(long, asked)| asked > long);
+        let fits = asked_for.fold(1_f32, |fits, (long, asked)| fits.min(long / asked));
+        let radii = radii.map(|radius| Point::new(radius.x * fits, radius.y * fits));
+        Self { rect, radii }
     }
     pub fn rect(&self) -> &Rect {
         &self.rect

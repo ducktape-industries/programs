@@ -1,14 +1,16 @@
 //! Grida's paragraph measurements and line positions in the faces the app carries. Layout and
 //! painting take advances and kerning from the same glyph stream, including joined letters.
-//! `tools/kern-table.py` puts printable ASCII before `joined`, advances before pair adjustments.
+//! `tools/kern-table.py` puts printable ASCII before `joined`, advances before pair adjustments;
+//! `tools/letters-table.py` says which face has each letter past that, and how wide.
 use std::borrow::Cow;
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use grida::cache::paragraph::{LayoutMeasurements, TextMeasure};
 use grida::cg::types::{
     AttributedString, StyledTextRun, TextAlign, TextLetterSpacing, TextLineHeight, TextStyleRec,
     TextTransform, TextWordSpacing,
 };
+use unicode_normalization::char::{compose, is_combining_mark};
 
 const PRINTABLE: usize = 95;
 const N: usize = PRINTABLE + 7;
@@ -16,9 +18,21 @@ const N: usize = PRINTABLE + 7;
 const METRICS: &[u8; 2 * 4 * (N + 1) * N * 2] = include_bytes!("kern.bin");
 const NARROWEST: f32 = 75.;
 const MONO: f32 = 0.6;
-/// Hangul and the other letters of East Asia, which the app sets in Pretendard.
-const WIDE: f32 = 0.864;
+/// How wide a letter is taken to be that no face of the app has.
 const OTHER: f32 = 0.6;
+
+/// The letters past ASCII each face of the app has.
+const CARRIED: &[u8] = include_bytes!("faces.bin");
+/// The faces in there a letter is looked for in, the first that has it setting it: of the UI's words,
+/// and of code.
+const OF_UI: &[usize] = &[0, 1, 3];
+const OF_CODE: &[usize] = &[2, 3];
+/// How much closer letters of the face that helps the UI's out stand, past ASCII.
+const PAIRS: &[u8] = include_bytes!("pairs.bin");
+/// Hangul, which both look for in the next of theirs: a page of it is not to look up each letter.
+const HANGUL: RangeInclusive<char> = '\u{ac00}'..='\u{d7a3}';
+const HANGUL_OF_UI: f32 = 0.864;
+const HANGUL_OF_CODE: f32 = 1.;
 
 /// The app's face for code, all of whose letters are as wide.
 const PLEX_MONO: &str = "IBM Plex Mono";
@@ -26,6 +40,8 @@ const PLEX_MONO: &str = "IBM Plex Mono";
 /// than they are measured in run over what stands beside them.
 const UI: &str = "Instrument Sans";
 const EMOJI: &str = "Noto Color Emoji";
+/// The face of the app that has [`Held::Sign`].
+pub const SIGNS: &str = "D2Coding";
 
 /// The face of the app a canvas's words are set in.
 pub fn face(family: &str) -> &str {
@@ -34,6 +50,11 @@ pub fn face(family: &str) -> &str {
         SYMBOLS | NOTO_SIGNS | NOTO_SIGNS_2 | NOTO_MATH | EMOJI => family,
         _ => UI,
     }
+}
+
+/// Whether words are set in the app's face for code.
+pub fn is_code(style: &TextStyleRec) -> bool {
+    face(&style.font_family) == PLEX_MONO
 }
 
 /// Standalone symbols without glyphs in the bundled faces. Only the named
@@ -176,70 +197,265 @@ impl Set<'_> {
         between(at_width(0), &|| at_width(1), 1. - self.width) / 1000.
     }
 
-    fn next(
-        &self,
-        rest: &str,
-        before: &mut Option<usize>,
-    ) -> Option<(usize, char, f32, Option<f32>)> {
-        let c = rest.chars().next()?;
-        let mut len = c.len_utf8();
+    /// The letter `rest` begins with, told what stood before it where the two may be moved closer.
+    fn next<'a>(&self, rest: &'a str, before: &mut Option<Before>) -> Option<Letter<'a>> {
+        let first = Whole::of(rest)?;
+        let Whole {
+            letter, mut len, ..
+        } = first;
         let mut kern = 0.;
-        let wide = matches!(c, '\u{1100}'..='\u{11ff}' | '\u{2e80}'..='\u{d7ff}' | '\u{f900}'..='\u{faff}' | '\u{ff00}'..='\u{ff60}');
         let prev = before.take();
-        let ems = match (self.mono, c) {
-            _ if wide => Some(WIDE),
-            (true, _) => Some(MONO),
-            (_, '0'..='9') if self.tabular => Some(0.6),
-            (_, ' '..='~') => {
-                let mut index = c as usize - ' ' as usize;
+        let (held, ems) = match letter {
+            ' '..='~' if len > 1 || first.is_picture => self.held(rest, &first),
+            ' '..='~' if self.mono => (Held::Face, Some(MONO)),
+            '0'..='9' if self.tabular => (Held::Face, Some(0.6)),
+            ' '..='~' => {
+                let mut index = letter as usize - ' ' as usize;
                 if let Some((i, bytes)) = self.join.then(|| joined(rest)).flatten() {
                     index = PRINTABLE + i;
                     len = bytes;
                 }
-                if let Some(left) = prev.filter(|_| self.kerns) {
+                if let Some(Before::Face(left)) = prev.filter(|_| self.kerns) {
                     kern = self.metric(left + 1, index) * self.size;
                 }
-                *before = Some(index);
-                Some(self.metric(0, index))
+                *before = Some(Before::Face(index));
+                (Held::Face, Some(self.metric(0, index)))
             }
-            (_, '·' | '•' | '’' | '‘' | '…' | '“' | '”' | '–' | '—' | '→' | '←') =>
-            {
-                let advance: [i16; 8] = match c {
-                    '·' => [103, 124, 144, 165, 91, 113, 136, 158],
-                    '•' => [306, 321, 336, 351, 258, 274, 289, 305],
-                    '’' | '‘' => [255, 265, 275, 285, 213, 223, 232, 242],
-                    '…' => [655, 692, 728, 765, 533, 569, 606, 642],
-                    '“' | '”' => [409, 440, 471, 502, 363, 389, 416, 442],
-                    '–' => [586, 593, 599, 606, 444, 447, 451, 454],
-                    '—' => [886, 893, 899, 906, 644, 647, 651, 654],
-                    _ => [850, 857, 863, 870, 690, 699, 709, 718],
-                };
-                Some(self.cut(|face| advance[face]))
+            _ => {
+                let (held, ems) = self.held(rest, &first);
+                let is_paired = held == Held::Helper && first.is_one && !self.mono;
+                if let Some(right) = is_paired.then(|| paired(letter)).flatten() {
+                    if let Some(Before::Helper(left)) = prev.filter(|_| self.kerns) {
+                        kern = moved(left, right) * self.size;
+                    }
+                    *before = Some(Before::Helper(right));
+                }
+                (held, ems)
             }
-            _ if glyph(self.family, c).is_some() => Some(1.),
-            _ => None,
         };
-        let space = if c == ' ' { self.between } else { 0. };
-        Some((
-            len,
-            c,
+        let space = if letter == ' ' { self.between } else { 0. };
+        Some(Letter {
+            words: &rest[..len],
+            letter,
             kern,
-            ems.map(|ems| ems * self.size + self.spacing + space),
-        ))
+            wide: ems.map(|ems| ems * self.size + self.spacing + space),
+            held,
+        })
     }
+
+    /// Where the letter at the start of `words` is, and how wide that has it, in ems. One in no face
+    /// of the app is as wide as letters of its kind are on every computer, where there is such a width.
+    fn held(&self, words: &str, first: &Whole) -> (Held, Option<f32>) {
+        let Whole { letter, len, .. } = *first;
+        if first.is_picture {
+            return (Held::Nowhere, Some(PICTURE));
+        }
+        let (held, wide) = match (HANGUL.contains(&letter), self.mono) {
+            (true, true) => (Held::Helper, Some(HANGUL_OF_CODE)),
+            (true, false) => (Held::Helper, Some(HANGUL_OF_UI)),
+            (_, true) if (' '..='~').contains(&letter) => (Held::Face, Some(MONO)),
+            _ if (' '..='~').contains(&letter) => (
+                Held::Face,
+                Some(self.metric(0, letter as usize - ' ' as usize)),
+            ),
+            _ if glyph(self.family, letter).is_some() => (Held::Face, Some(1.)),
+            _ => self.carried(letter),
+        };
+        if first.is_one || held == Held::Nowhere {
+            return (held, wide);
+        }
+        let marks = words[..len].chars().skip(1);
+        match { marks }.all(|mark| self.carried(mark).0 != Held::Nowhere) {
+            true => (Held::Helper, wide),
+            false => (Held::Nowhere, None),
+        }
+    }
+
+    fn carried(&self, letter: char) -> (Held, Option<f32>) {
+        let faces = if self.mono { OF_CODE } else { OF_UI };
+        let found = faces.iter().enumerate();
+        let found = { found }.find_map(|(at, face)| Some((at, widths(*face, letter)?)));
+        let Some((at, cuts)) = found else {
+            let wide = match letter {
+                '\u{1f000}'..='\u{1faff}' => Some(PICTURE),
+                _ if is_square(letter) => Some(1.),
+                // A tab, or one of the spaces a face seldom has: nothing is drawn of them.
+                _ if letter.is_whitespace() => return (Held::Face, Some(self.metric(0, 0))),
+                '\u{200b}' | '\u{200c}' | '\u{2060}' | '\u{feff}' => return (Held::Face, Some(0.)),
+                _ => None,
+            };
+            return (Held::Nowhere, wide);
+        };
+        let of = |cut: usize| i16::from_be_bytes(cuts[cut]);
+        let wide = match cuts.len() {
+            8 => self.cut(of),
+            4 => f32::from(of(self.weight + usize::from(self.heavier >= 0.5))) / 1000.,
+            _ => f32::from(of(0)) / 1000.,
+        };
+        let held = match at {
+            0 => Held::Face,
+            2 if !is_square(letter) => Held::Sign,
+            _ => Held::Helper,
+        };
+        (held, Some(wide))
+    }
+}
+
+/// Whether a letter is as wide as it is high on every computer, as those of East Asia are.
+fn is_square(letter: char) -> bool {
+    matches!(
+        letter,
+        '\u{2e80}'..='\u{a4cf}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{3ffff}'
+    )
+}
+
+/// What a letter may be moved closer to: its place among those of its face that are.
+enum Before {
+    Face(usize),
+    Helper(usize),
+}
+
+fn short(table: &[u8], at: usize) -> usize {
+    usize::from(table[at]) << 8 | usize::from(table[at + 1])
+}
+
+/// The place of `letter` in [`PAIRS`], where it is one of a pair.
+fn paired(letter: char) -> Option<usize> {
+    let count = short(PAIRS, 0);
+    let (letters, _) = PAIRS[2..2 + count * 2].as_chunks::<2>();
+    let letter = u16::try_from(letter as u32).ok()?;
+    { letters }
+        .binary_search_by_key(&letter, |letter| u16::from_be_bytes(*letter))
+        .ok()
+}
+
+/// How far the second of two letters in there is moved by the first, in ems.
+fn moved(left: usize, right: usize) -> f32 {
+    let count = short(PAIRS, 0);
+    let kinds = &PAIRS[2 + count * 2..];
+    let [left, right] = [left, count + right].map(|at| usize::from(kinds[at]));
+    let rights = usize::from(kinds[count * 2]);
+    let by = kinds[count * 2 + 1 + left * rights + right].cast_signed();
+    f32::from(by) / 500.
+}
+
+/// How wide a face has a letter past ASCII in each of its cuts, in thousandths of the letter size.
+fn widths(face: usize, letter: char) -> Option<&'static [[u8; 2]]> {
+    let word = |at: usize| u32::from_be_bytes([0, 1, 2, 3].map(|by| CARRIED[at + by])) as usize;
+    let [cuts, many, few] = [0, 1, 2].map(|by| usize::from(CARRIED[face * 7 + by]));
+    let listed = word(face * 7 + 3);
+    let (pages, _) = CARRIED[listed..listed + (many << 8 | few) * 6].as_chunks::<6>();
+    let letter = letter as u32 as usize;
+    let page = { pages }.binary_search_by_key(&(letter >> 8), |page| {
+        usize::from(page[0]) << 8 | usize::from(page[1])
+    });
+    let at = word(listed + page.ok()? * 6 + 2);
+    let (bits, rest) = CARRIED[at..].split_at(32);
+    let (byte, bit) = ((letter & 255) >> 3, letter & 7);
+    if bits[byte] >> bit & 1 == 0 {
+        return None;
+    }
+    let (kinds, rest) = rest.split_first()?;
+    let kinds = usize::from(*kinds);
+    let (all, _) = rest.as_chunks::<2>();
+    let kind = match kinds {
+        1 => 0,
+        _ => {
+            let before = bits[..byte]
+                .iter()
+                .map(|bits| bits.count_ones())
+                .sum::<u32>()
+                + (bits[byte] & ((1 << bit) - 1)).count_ones();
+            usize::from(rest[kinds * cuts * 2 + before as usize])
+        }
+    };
+    Some(&all[kind * cuts..][..cuts])
+}
+
+/// The first letter of some words, with all that stands on it or is joined to it.
+struct Whole {
+    /// The one letter that is, where there is one, and else the one the rest stands on.
+    letter: char,
+    /// How many bytes of the words it is.
+    len: usize,
+    is_one: bool,
+    /// Whether it asks to be drawn as a picture.
+    is_picture: bool,
+}
+
+impl Whole {
+    fn of(words: &str) -> Option<Whole> {
+        let mut letters = words.chars();
+        let letter = letters.next()?;
+        let mut whole = Whole {
+            letter,
+            len: letter.len_utf8(),
+            is_one: true,
+            is_picture: false,
+        };
+        let is_flag = |letter: char| matches!(letter, '\u{1f1e6}'..='\u{1f1ff}');
+        let mut is_joined = false;
+        for (at, next) in letters.enumerate() {
+            match next {
+                ..'\u{300}' | '\u{3400}'..'\u{a000}' | '\u{ac00}'..='\u{d7a3}' => break,
+                '\u{200d}' | '\u{fe0f}' | '\u{1f3fb}'..='\u{1f3ff}' => whole.is_picture = true,
+                // Says to draw the letter as one, as all are drawn that don't ask for a picture.
+                '\u{fe0e}' => {}
+                '\u{e0020}'..='\u{e007f}' if whole.is_picture || at > 0 => {}
+                _ if is_joined => {}
+                _ if at == 0 && is_flag(letter) && is_flag(next) => whole.is_picture = true,
+                _ if is_combining_mark(next) || matches!(next, '\u{1160}'..='\u{11ff}') => {
+                    let made = compose(whole.letter, next).filter(|_| whole.is_one);
+                    whole.is_one = made.is_some();
+                    whole.letter = made.unwrap_or(whole.letter);
+                }
+                _ => break,
+            }
+            is_joined = next == '\u{200d}';
+            whole.len += next.len_utf8();
+        }
+        Some(whole)
+    }
+}
+
+/// How wide a picture is that stands among letters.
+const PICTURE: f32 = 1.25;
+
+/// Where the app has a letter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Held {
+    /// In the face the words are set in.
+    Face,
+    /// In another it carries, or in several pieces.
+    Helper,
+    /// In [`SIGNS`] alone, such as an arrow or a box. Among the UI's words the app asks the computer for one
+    /// first, which is as wide as it likes.
+    Sign,
+    /// In none: whoever reads the words sees it in a face of their computer.
+    Nowhere,
+}
+
+/// A letter as it is set, or several that are drawn as one.
+pub struct Letter<'a> {
+    pub words: &'a str,
+    pub letter: char,
+    /// How much closer it stands to the one before.
+    pub kern: f32,
+    /// How much of the line it takes, where that is known before it is drawn.
+    pub wide: Option<f32>,
+    pub held: Held,
 }
 
 pub fn places<'a>(
     mut words: &'a str,
     style: &'a TextStyleRec,
-) -> impl Iterator<Item = (&'a str, f32, Option<f32>)> + 'a {
+) -> impl Iterator<Item = Letter<'a>> + 'a {
     let set = Set::of(style);
     let mut before = None;
     std::iter::from_fn(move || {
-        let (len, _, kern, own) = set.next(words, &mut before)?;
-        let (shown, rest) = words.split_at(len);
-        words = rest;
-        Some((shown, kern, own))
+        let letter = set.next(words, &mut before)?;
+        words = &words[letter.words.len()..];
+        Some(letter)
     })
 }
 
@@ -248,19 +464,12 @@ fn lengths<'a>(
     style: &'a TextStyleRec,
     mut at: usize,
 ) -> impl Iterator<Item = (Range<usize>, char, f32)> + 'a {
-    let set = Set::of(style);
-    let mut rest = text;
-    let mut before = None;
-    std::iter::from_fn(move || {
-        let (len, c, kern, own) = set.next(rest, &mut before)?;
+    let other = OTHER * style.font_size + spacing(style);
+    places(text, style).map(move |letter| {
         let start = at;
-        at += len;
-        rest = &rest[len..];
-        Some((
-            start..at,
-            c,
-            kern + own.unwrap_or(OTHER * set.size + set.spacing),
-        ))
+        at += letter.words.len();
+        let wide = letter.wide.unwrap_or(other);
+        (start..at, letter.letter, letter.kern + wide)
     })
 }
 
@@ -303,12 +512,30 @@ pub fn word_spacing(style: &TextStyleRec) -> f32 {
     }
 }
 
-pub fn baseline(style: &TextStyleRec) -> f32 {
-    let middle = match face(&style.font_family) {
+/// How far over its baseline the middle of a style's face stands, of its size.
+fn middle(style: &TextStyleRec) -> f32 {
+    match face(&style.font_family) {
         PLEX_MONO => (1.025 - 0.275) / 2.,
         _ => (0.970 - 0.250) / 2.,
+    }
+}
+
+/// The same of the face that helps both out.
+const MIDDLE_OF_HELPER: f32 = (0.952 - 0.241) / 2.;
+
+pub fn baseline(style: &TextStyleRec) -> f32 {
+    line_height(style) / 2. + middle(style) * style.font_size
+}
+
+/// Where Grida sets the letters of a line whose baseline is at `base`: on a whole unit, and where the
+/// face of `style` has none of them, by the middle of the one that does.
+pub fn stands_on(base: f32, letters: &str, style: &TextStyleRec) -> f32 {
+    let is_helped = places(letters, style).all(|letter| letter.held == Held::Helper);
+    let down = match is_helped {
+        true => (middle(style) - MIDDLE_OF_HELPER) * style.font_size,
+        false => 0.,
     };
-    line_height(style) / 2. + middle * style.font_size
+    (base - down + 0.5).floor()
 }
 
 pub fn rules(style: &TextStyleRec) -> (f32, f32, f32, f32) {
@@ -335,14 +562,15 @@ pub fn pieces<'a>(
     let mut end = 0;
     std::iter::from_fn(move || {
         let start = end;
-        let (c, kern, mut wide) = letters.next()?;
-        end += c.len();
-        if c == " " {
+        let first = letters.next()?;
+        let (kern, mut wide) = (first.kern, first.wide);
+        end += first.words.len();
+        if first.words == " " {
             wide = wide.map(|w| w + extra);
         } else if by == 0. {
-            while let Some((c, kern, own)) = letters.next_if(|(c, _, _)| *c != " ") {
-                end += c.len();
-                wide = wide.zip(own).map(|(w, own)| w + kern + own);
+            while let Some(next) = letters.next_if(|next| next.words != " ") {
+                end += next.words.len();
+                wide = wide.zip(next.wide).map(|(w, own)| w + next.kern + own);
             }
         }
         Some(Piece {
@@ -361,9 +589,27 @@ pub fn line_height(style: &TextStyleRec) -> f32 {
     }
 }
 
+/// Whether a line may end after `letter` with no space there: in the scripts of East and South East
+/// Asia, and after a picture or a dash.
+fn may_end_line(letter: char) -> bool {
+    matches!(
+        letter,
+        '–' | '—'
+            | '\u{e00}'..='\u{eff}'
+            | '\u{1000}'..='\u{109f}'
+            | '\u{1100}'..='\u{11ff}'
+            | '\u{1780}'..='\u{17ff}'
+            | '\u{2e80}'..='\u{d7ff}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{fe30}'..='\u{fe4f}'
+            | '\u{ff00}'..='\u{ffef}'
+            | '\u{1f000}'..='\u{3ffff}'
+    )
+}
+
 /// Where each line but the first begins where `letters`, each with its place in the words, stand in
-/// lines `width` long, and how long each is. A line is broken after a space, or between wide
-/// letters, and within a word longer than a line.
+/// lines `width` long, and how long each is. A line is broken after a space, where a script puts
+/// none between its words, and within a word longer than a line.
 fn breaks(
     letters: impl Iterator<Item = (Range<usize>, char, f32)>,
     width: Option<f32>,
@@ -408,8 +654,7 @@ fn breaks(
             spaces = 0.;
         }
         word += long;
-        let wide = long > 0. && !letter.is_ascii();
-        if wide {
+        if may_end_line(letter) {
             line += std::mem::take(&mut spaces) + std::mem::take(&mut word);
         }
     }
@@ -773,12 +1018,12 @@ mod tests {
         let mut style = styled(100.);
         style.letter_spacing = TextLetterSpacing::Fixed(-1.);
         let taken: f32 = places("AVa", &style)
-            .map(|(_, kern, own)| kern + own.expect("a letter of the face"))
+            .map(|letter| letter.kern + letter.wide.expect("a letter of the face"))
             .sum();
         // The line itself: the size measured is rounded up to a whole pixel.
         let measured = lines("AVa", &style, None, None).long[0];
         assert!((taken - measured).abs() < 0.01, "{taken} {measured}");
-        assert!(places("AV", &style).nth(1).expect("the second").1 < 0.);
+        assert!(places("AV", &style).nth(1).expect("the second").kern < 0.);
     }
 
     /// A box made for its words as the face sets them holds them on one line.
@@ -789,5 +1034,95 @@ mod tests {
         assert_eq!(count(&style), 1);
         style.font_kerning = false;
         assert_eq!(count(&style), 2);
+    }
+
+    /// What stands at each letter of `words`: itself, where the app has it and how wide, in ems.
+    fn held(words: &str, style: &TextStyleRec) -> Vec<(String, Held, Option<f32>)> {
+        let ems = |wide: f32| (wide / style.font_size * 1000.).round() / 1000.;
+        places(words, style)
+            .map(|letter| (letter.words.to_owned(), letter.held, letter.wide.map(ems)))
+            .collect()
+    }
+
+    #[test]
+    fn a_letter_is_as_wide_as_the_face_of_the_app_that_has_it() {
+        let said = |words: &str, family: &str| {
+            let style = TextStyleRec::from_font(family, 100.);
+            let all = held(words, &style);
+            all.into_iter()
+                .map(|(_, held, wide)| (held, wide))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            said("é가あ漢Д", UI),
+            [
+                (Held::Face, Some(0.564)),
+                (Held::Helper, Some(0.864)),
+                (Held::Helper, Some(0.938)),
+                (Held::Helper, Some(1.)),
+                (Held::Helper, Some(0.714)),
+            ]
+        );
+        assert_eq!(
+            said("éД가漢", PLEX_MONO),
+            [
+                (Held::Face, Some(0.6)),
+                (Held::Face, Some(0.6)),
+                (Held::Helper, Some(1.)),
+                (Held::Helper, Some(1.)),
+            ]
+        );
+        assert_eq!(said("▤", UI), [(Held::Sign, Some(0.5))]);
+        assert_eq!(said("▤", PLEX_MONO), [(Held::Helper, Some(0.5))]);
+        assert_eq!(said("א", UI), [(Held::Nowhere, None)]);
+        assert_eq!(said("🎉", UI), [(Held::Nowhere, Some(1.25))]);
+    }
+
+    #[test]
+    fn letters_of_another_face_stand_as_close_as_it_sets_them() {
+        let mut style = styled(100.);
+        let moved = |words: &str, style: &TextStyleRec| {
+            let all: Vec<f32> = places(words, style).map(|letter| letter.kern).collect();
+            all.iter().map(|by| by.round()).collect::<Vec<_>>()
+        };
+        assert_eq!(moved("Γειά", &style), [0., -13., 0., 0.]);
+        assert_eq!(moved("Γ ε", &style), [0., 0., 0.]);
+        assert_eq!(moved("가나", &style), [0., 0.]);
+        style.font_kerning = false;
+        assert_eq!(moved("Γε", &style), [0., 0.]);
+    }
+
+    #[test]
+    fn what_stands_on_a_letter_is_set_with_it() {
+        let style = styled(10.);
+        let count = |words: &str| held(words, &style).len();
+        let one = |words: &str| {
+            let all = held(words, &style);
+            assert_eq!(all.len(), 1, "{words}");
+            (all[0].1, all[0].2)
+        };
+        assert_eq!(one("e\u{301}"), one("é"));
+        assert_eq!(one("\u{1112}\u{1161}\u{11ab}"), one("한"));
+        assert_eq!(one("x\u{304}").0, Held::Helper);
+        assert_eq!(one("x\u{304}").1, one("x").1);
+        for picture in ["👩\u{200d}💻", "👍🏽", "🇰🇷", "1\u{fe0f}\u{20e3}", "❤\u{fe0f}"]
+        {
+            assert_eq!(one(picture), (Held::Nowhere, Some(1.25)), "{picture}");
+        }
+        assert_eq!(count("👍👍"), 2);
+        assert_eq!(count("🇰🇷🇰🇷"), 2);
+        assert_eq!(count("한국"), 2);
+    }
+
+    /// A line once ended after every letter past ASCII, in the middle of a word with an accent.
+    #[test]
+    fn a_word_with_an_accent_stays_whole() {
+        let style = styled(10.);
+        let words = "a cafés";
+        let lines = lines(words, &style, Some(advance("a caf", &style) + 7.), None);
+        let rows: Vec<&str> = (0..lines.count)
+            .map(|line| &words[lines.range(words, line)])
+            .collect();
+        assert_eq!(rows, ["a", "cafés"]);
     }
 }

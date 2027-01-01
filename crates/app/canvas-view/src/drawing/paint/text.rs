@@ -1,5 +1,6 @@
 //! Keep a word together for the host to shape. Only where Grida specifies the position of a
 //! word, run or individual letter does it need a place of its own.
+use super::svg::Rest;
 use super::*;
 use grida::cg::types::{StyledTextRun, TextDecorationStyle};
 use letters::{Paragraph, Row};
@@ -17,7 +18,7 @@ impl Painter<'_> {
             .map(|typed| (div().child(typed.field), typed.words))
             .unzip();
         let lettering = Lettering::of(node)?;
-        let color = layered(lettering.fills)
+        let color = one_color(lettering.fills.iter())
             .or_else(|| typed.map(|_| gpui::black()))
             .or_else(|| match node {
                 Node::AttributedText(rec)
@@ -98,7 +99,7 @@ impl Painter<'_> {
             .absolute()
             .left(self.long(at[0]))
             .top(self.long(at[1]))
-            .opacity(set.opacity);
+            .opacity(set.opacity * self.faint);
         let place = self.styled(place, style, color);
         let place = match typed
             .and(style.text_decoration.as_ref())
@@ -134,6 +135,44 @@ impl Painter<'_> {
         };
         Some(place.child(words.flex_none()))
     }
+
+    /// The letters a text has in no face of the app, over the picture of its others: each computer
+    /// has a face of its own for them.
+    pub(super) fn rest(
+        &self,
+        (id, node): (NodeId, &Node),
+        placed: &AffineTransform,
+        rest: &[Rest],
+    ) -> Option<Div> {
+        let set = Lettering::of(node).filter(|_| !rest.is_empty())?;
+        let runs = match node {
+            Node::AttributedText(rec) => &rec.attributed_string.runs[..],
+            _ => &[],
+        };
+        let letters = rest.iter().filter_map(|Rest { run, letters }| {
+            let run = run.and_then(|run| runs.get(run));
+            let style = run.map_or(set.style, |run| &run.style);
+            let color = run.and_then(painted);
+            let color = color.or_else(|| one_color(set.fills.iter()))?;
+            let [x, base] = letters.at;
+            let place = div()
+                .absolute()
+                .left(self.long(x))
+                .top(self.long(base - letters::baseline(style)))
+                .whitespace_nowrap();
+            let place = self.styled(place, style, color);
+            Some(place.child(letters.letters.clone()))
+        });
+        let over = div().absolute().opacity(set.opacity * self.faint);
+        let over = over.children(letters);
+        let at = [self.long(placed.x()), self.long(placed.y())];
+        let turns = placed.rotation() / std::f32::consts::TAU;
+        Some(match turns.abs() > 1e-5 {
+            true => turned(("rest", id).into(), at, turns, over),
+            false => over.left(at[0]).top(at[1]),
+        })
+    }
+
     fn styled(&self, place: Div, style: &TextStyleRec, color: Hsla) -> Div {
         #[expect(
             clippy::disallowed_methods,
@@ -401,7 +440,7 @@ fn uniform(style: &TextStyleRec, default: &TextStyleRec) -> bool {
 }
 
 fn painted(run: &StyledTextRun) -> Option<Hsla> {
-    run.fills.iter().flatten().filter_map(color_of).reduce(over)
+    one_color(run.fills.iter().flatten())
 }
 
 fn in_parts(words: &Paragraph<'_>, range: Range<usize>) -> StyledText {

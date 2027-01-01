@@ -90,6 +90,9 @@ pub struct Canvas {
     drew: Drew,
     #[serde(skip)]
     talks: Talks,
+    /// Whether the app sets the letters of a picture in its own faces.
+    #[serde(skip)]
+    sets_letters: bool,
 }
 
 impl View for Canvas {
@@ -147,6 +150,7 @@ impl View for Canvas {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
+        self.learns_who_sets_letters(cx);
         self.follows_the_shelf(cx);
         self.drew = Drew::follow(cx);
         self.follows_who_keeps_what_is_said(cx);

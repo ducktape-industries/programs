@@ -2,14 +2,16 @@
 //! faces, an outline is a canvas's path. Every measure is the canvas's own times the scale the
 //! frame is shown at. gpui rounds absolute sizes before layout. Only the paragraph's height is
 //! absolute: proportional shares keep the rounding of each line from moving all the lines below it.
+use std::f32::consts::{FRAC_1_SQRT_2, SQRT_2};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{Background, Rgba, linear_color_stop, linear_gradient};
 use grida::cg::CGColor;
-use grida::cg::fe::{FeBlur, FilterShadowEffect, LayerEffects};
+use grida::cg::fe::{FeBlur, FeLayerBlur, FilterShadowEffect, LayerEffects};
 use grida::cg::stroke_width::StrokeWidth;
 use grida::cg::types::{
-    CornerSmoothing, ImagePaint, ImagePaintFit, Paint, Paints, RectangularCornerRadius,
+    BlendMode, CornerSmoothing, ImagePaint, ImagePaintFit, Paint, Paints, RectangularCornerRadius,
     StrokeAlign, StrokeCap, StrokeJoin, StrokeMarkerPreset as Mark, TextAlign, TextAlignVertical,
     TextDecorationLine, TextStyleRec,
 };
@@ -29,6 +31,7 @@ use view::{BoxShadow, Div, FontStyle, FontWeight, HighlightStyle, Img, Point};
 use super::{Laid, gradient, letters, outline};
 
 mod afar;
+mod lens;
 mod path;
 mod pictured;
 mod print;
@@ -36,16 +39,19 @@ mod svg;
 #[cfg(test)]
 mod tests;
 mod text;
+mod under;
 
+pub use lens::{Lens, lens};
 use pictured::is_rounded_off;
 pub(super) use pictured::{
-    Part, Pictured, can_be_written, is_beyond, is_opaque, loses_corner, loses_cut, masked, photos,
-    pictured, strokes,
+    Part, Pictured, can_be_written, is_beyond, is_grainy, is_opaque, is_told_but_for_a_few,
+    loses_corner, loses_cut, masked, mixes_paint, photos, pictured, strokes,
 };
-pub(super) use print::{Print, Printed, Sight, is_small};
-use svg::Reach;
-pub(super) use svg::Written;
+pub(super) use print::{Kept, Print, Sight, is_small};
+pub(super) use svg::{Reach, Written, is_surface, mix};
 pub(super) use text::{Rule, rule};
+pub use under::Beneath;
+pub(super) use under::{hidden, sees};
 
 /// The thickness gpui can put on the screen, and the fraction covered in ink.
 fn ink(points: f32) -> (f32, f32) {
@@ -72,6 +78,65 @@ impl Cut {
         let most = area.width.min(area.height) / 2.;
         let radii = radii.map(|radius| radius.min(most));
         Cut { area, radii }
+    }
+
+    /// Its corners as the corners of `shown` lie to them, which stands in it.
+    fn corners(&self, shown: Rectangle) -> [Corner; 4] {
+        let left = shown.x - self.area.x;
+        let top = shown.y - self.area.y;
+        let right = self.area.x + self.area.width - (shown.x + shown.width);
+        let bottom = self.area.y + self.area.height - (shown.y + shown.height);
+        let [top_left, top_right, bottom_right, bottom_left] = self.radii;
+        [
+            (left, top, top_left),
+            (right, top, top_right),
+            (right, bottom, bottom_right),
+            (left, bottom, bottom_left),
+        ]
+        .map(|(across, down, radius)| Corner {
+            across,
+            down,
+            radius,
+        })
+    }
+}
+
+/// A round corner of a cut, and how far in from it the corner of a box lies that it may take away.
+#[derive(Clone, Copy)]
+struct Corner {
+    across: f32,
+    down: f32,
+    radius: f32,
+}
+
+impl Corner {
+    /// How round the box's own corner takes as much away half way between its sides.
+    fn round(&self) -> f32 {
+        match self.across == 0. && self.down == 0. {
+            true => self.radius,
+            false => self.taken([FRAC_1_SQRT_2; 2]) / (SQRT_2 - 1.),
+        }
+    }
+
+    /// How much of the box it takes away, from the box's own corner on along `slope`, a way into
+    /// the box of length 1.
+    fn taken(&self, slope: [f32; 2]) -> f32 {
+        let middle = [self.radius - self.across, self.radius - self.down];
+        if middle.iter().any(|far| *far <= 0.) {
+            return 0.;
+        }
+        let along = middle[0] * slope[0] + middle[1] * slope[1];
+        let beyond = middle[0].hypot(middle[1]).powi(2) - self.radius.powi(2);
+        if beyond <= 0. {
+            return 0.;
+        }
+        // Past its middle, either way, the corner is over.
+        let over = (middle[0] / slope[0]).min(middle[1] / slope[1]);
+        let apart = along.powi(2) - beyond;
+        match apart > 0. {
+            true => over.min(along - apart.sqrt()),
+            false => over,
+        }
     }
 }
 
@@ -206,15 +271,23 @@ impl<'a> Lettering<'a> {
 
 impl Laid {
     /// The frame, `scale` screen pixels to one of the canvas's, without the node `hides` names, where
-    /// `seen` of it is seen.
-    pub(super) fn paint(&self, scale: f32, hides: Option<&str>, seen: Option<Rectangle>) -> Div {
+    /// `seen` of it is seen and it lies on `beneath`.
+    pub(super) fn paint(
+        &self,
+        scale: f32,
+        hides: Option<&str>,
+        seen: Option<Rectangle>,
+        beneath: &Beneath,
+    ) -> Div {
         let painter = Painter {
             drawing: self,
             scale,
             hides: hides.and_then(|name| self.by_name.get(name).copied()),
             seen,
             blur: None,
+            faint: 1.,
             is_level: true,
+            beneath,
         };
         let bounds = self.geometry.get_world_bounds(&self.frame);
         let stands = bounds.zip(self.geometry.get_transform(&self.frame));
@@ -247,7 +320,9 @@ impl Laid {
             hides: None,
             seen: None,
             blur: None,
+            faint: 1.,
             is_level: true,
+            beneath: &Beneath::default(),
         };
         let at = [placed.x() - frame.x, placed.y() - frame.y];
         painter.text(*id, node, at, Some(typed))
@@ -269,6 +344,10 @@ struct Painter<'a> {
     seen: Option<Rectangle>,
     /// How far what is drawn melts into what is round it, on the canvas.
     blur: Option<f32>,
+    /// How much is seen of any paint for what it stands in.
+    faint: f32,
+    /// What the frame lies on.
+    beneath: &'a Beneath,
     /// Whether nothing round what is drawn is turned.
     is_level: bool,
 }
@@ -294,12 +373,15 @@ impl Painter<'_> {
                 loses_corner(layout, (id, node), lines.as_deref(), placed, cuts)
             });
         if whole && let Ok(print) = self.print(&[(id, *placed)], Part::Whole, cuts) {
-            return print.map(|print| self.shown(print, [0., 0.]));
+            return print.map(|print| {
+                let rest = self.rest((id, node), placed, print.rest());
+                self.shown(print, [0., 0.]).children(rest)
+            });
         }
         if let Some(line) = line_of(node) {
             let path = self.shape(id, node)?;
             let profile = path::profile(node, &path);
-            let opacity = line.opacity;
+            let opacity = line.opacity * self.faint;
             return self
                 .line(&path, line, placed, profile.as_ref())
                 .map(|shown| shown.opacity(opacity));
@@ -321,24 +403,23 @@ impl Painter<'_> {
             height: laid.map_or(0., |laid| laid.height),
         };
         let shown = match node {
-            Node::Container(rec) => {
-                let skin = Skin::of(node)?;
-                painter
-                    .box_of(id, area, &skin, &cuts)
-                    .child(painter.children(
-                        id,
-                        area,
-                        rec.clip.then_some(corners(&skin.radius)),
-                        &cuts,
-                    ))
-            }
-            Node::Tray(_) => with_skin(node, |skin| {
-                painter
-                    .box_of(id, area, skin, &cuts)
-                    .child(painter.children(id, area, None, &cuts))
+            Node::Container(_) | Node::Tray(_) => with_skin(node, |skin| {
+                let own = painter.box_of(id, area, skin, &cuts);
+                let cuts_off = matches!(node, Node::Container(rec) if rec.clip);
+                let round = cuts_off.then_some(corners(&skin.radius));
+                let below = painter.faded(skin.opacity).children(id, area, round, &cuts);
+                // What stands in it is as faint by itself, and not by standing in this.
+                match skin.opacity * painter.faint < 1. {
+                    true => painter
+                        .place(area)
+                        .child(own.left(px(0.)).top(px(0.)))
+                        .child(below),
+                    false => own.child(below),
+                }
             })?,
             Node::Group(rec) => {
-                let place = painter.place(area).opacity(rec.opacity);
+                let painter = painter.faded(rec.opacity);
+                let place = painter.place(area);
                 place.child(painter.children(id, area, None, &cuts))
             }
             Node::Rectangle(_) | Node::Image(_) | Node::Ellipse(_) => {
@@ -354,6 +435,14 @@ impl Painter<'_> {
             }
             false => shown,
         })
+    }
+
+    /// The same in something as faint as `opacity`.
+    fn faded(&self, opacity: f32) -> Self {
+        Painter {
+            faint: self.faint * opacity,
+            ..*self
+        }
     }
 
     fn place(&self, area: Rectangle) -> Div {
@@ -459,22 +548,61 @@ impl Painter<'_> {
             !matches!(paint, Paint::Solid(_) | Paint::Image(_)) && !gradient::is_plain(paint)
         };
         let mut fills = skin.fills.iter().filter(|paint| paint.visible());
-        let own = self.drawing.pictured.get(&id) == Some(&Part::Own)
+        let mut own = self.drawing.pictured.get(&id) == Some(&Part::Own)
             || (fills.any(is_stretched) && is_rounded_off(area, cuts));
+        let rounding = rounding(area, corners(&skin.radius), cuts);
+        if !own && self.blur.is_none() && !matches!(rounding, Rounding::Near) {
+            if let Rounding::Of(round) = rounding
+                && let Some(shown) = self.cut_box(area, skin, cuts, round)
+            {
+                return shown;
+            }
+            own = true;
+        }
         let at = AffineTransform::new(area.x, area.y, 0.);
         let print = own.then(|| self.print(&[(id, at)], Part::Own, cuts));
         match print {
             Some(Ok(print)) => {
                 let print = print.map(|print| self.shown(print, [area.x, area.y]));
-                self.place(area).opacity(skin.opacity).children(print)
+                self.place(area).children(print)
             }
             _ => self.boxed(area, skin, cuts),
         }
     }
 
+    /// A box of whose corners only those of `round` are to be seen, which is itself or one of `cuts`:
+    /// gpui cuts what stands in a box to a rectangle, so it is that one in such a box.
+    fn cut_box(&self, area: Rectangle, skin: &Skin<'_>, cuts: &[Cut], round: Cut) -> Option<Div> {
+        let is_lined = !skin.strokes.is_empty() && skin.sides().iter().any(|side| *side > 0.);
+        let stands_out = !self.shadows(skin.effects).is_empty() || is_lined && skin.outside() > 0.;
+        if stands_out {
+            return None;
+        }
+        let (shown, _) = cut(area, [0.; 4], cuts);
+        let from = |to: Rectangle, at: Rectangle| Rectangle {
+            x: at.x - to.x,
+            y: at.y - to.y,
+            ..at
+        };
+        let (window, within) = if round.area == area {
+            (shown, self.boxed(from(shown, area), skin, &[]))
+        } else {
+            if is_lined || !solid_stack(skin.fills) {
+                return None;
+            }
+            let (printed, coverage) = self.footprint(shown);
+            let disc = self.rounded(self.place(from(printed, round.area)), round.radii);
+            let color = layered(skin.fills);
+            let color = color.map(|color| color.opacity(coverage * skin.opacity * self.faint));
+            (printed, disc.when_some(color, |disc, color| disc.bg(color)))
+        };
+        let window = self.place(from(area, window)).overflow_hidden();
+        Some(self.place(area).child(window.child(within)))
+    }
+
     /// A box with its shadows, its fills and the line round it.
     fn boxed(&self, area: Rectangle, skin: &Skin<'_>, cuts: &[Cut]) -> Div {
-        let place = self.place(area).opacity(skin.opacity);
+        let place = self.place(area).opacity(skin.opacity * self.faint);
         let own = corners(&skin.radius);
         let (shown, radii) = cut(area, own, cuts);
         let is_whole = shown == area;
@@ -755,6 +883,16 @@ fn layered(paints: &Paints) -> Option<Hsla> {
     paints.iter().filter_map(color_of).reduce(over)
 }
 
+/// The one colour of letters that are no picture. Of a photo alone it is a grey that is seen on a
+/// light ground and on a dark one: letters in it say more than none.
+fn one_color<'p>(paints: impl Iterator<Item = &'p Paint> + Clone) -> Option<Hsla> {
+    let photos = paints.clone().filter_map(|paint| match paint {
+        Paint::Image(photo) if paint.visible() => Some(gpui::hsla(0., 0., 0.5, photo.opacity)),
+        _ => None,
+    });
+    { paints.filter_map(color_of).reduce(over) }.or_else(|| photos.reduce(over))
+}
+
 fn over(under: Hsla, top: Hsla) -> Hsla {
     let (under, top) = (under.to_rgb(), top.to_rgb());
     let visible = under.a * (1. - top.a);
@@ -945,7 +1083,8 @@ pub fn corners(radius: &RectangularCornerRadius) -> [f32; 4] {
 }
 
 /// The part of `area` that stands in every one of `cuts`, and how round its corners are for none to
-/// stand out past theirs. gpui cuts what stands in a box to a rectangle alone.
+/// stand out past theirs, as near as gpui's own corners come to it: quarters of a circle that begin
+/// where its sides meet. Where that is not near enough is for `rounding` to say.
 fn cut(area: Rectangle, radii: [f32; 4], cuts: &[Cut]) -> (Rectangle, [f32; 4]) {
     let mut left = area.x;
     let mut top = area.y;
@@ -957,27 +1096,71 @@ fn cut(area: Rectangle, radii: [f32; 4], cuts: &[Cut]) -> (Rectangle, [f32; 4]) 
         right = right.min(cut.area.x + cut.area.width);
         bottom = bottom.min(cut.area.y + cut.area.height);
     }
-    let mut round = radii;
-    for cut in cuts {
-        let cut_right = cut.area.x + cut.area.width;
-        let cut_bottom = cut.area.y + cut.area.height;
-        let from_edges = [
-            [left - cut.area.x, top - cut.area.y],
-            [cut_right - right, top - cut.area.y],
-            [cut_right - right, cut_bottom - bottom],
-            [left - cut.area.x, cut_bottom - bottom],
-        ];
-        for ((round, radius), [across, down]) in round.iter_mut().zip(cut.radii).zip(from_edges) {
-            *round = round.max(radius - across.max(down));
-        }
-    }
-    let cut = Rectangle {
+    let shown = Rectangle {
         x: left,
         y: top,
         width: (right - left).max(0.),
         height: (bottom - top).max(0.),
     };
-    (cut, round)
+    let own = match shown == area {
+        true => Cut { area, radii },
+        false => Cut::of(area, radii),
+    };
+    let mut round = [0_f32; 4];
+    for cut in cuts.iter().chain([&own]) {
+        for (round, corner) in round.iter_mut().zip(cut.corners(shown)) {
+            *round = round.max(corner.round());
+        }
+    }
+    (shown, round)
+}
+
+/// Which round corners there are on what `cuts` leave of a box.
+#[derive(Clone, Copy)]
+enum Rounding {
+    /// Those `cut` says, or so near them that nobody sees it.
+    Near,
+    /// Those of this one of them, or of the box itself, where the rest is cut straight: a line
+    /// across a round picture ends in a slant, and a disc that stands out past its frame in a sharp
+    /// corner.
+    Of(Cut),
+    /// Of several, none of which has all.
+    Mixed,
+}
+
+fn rounding(area: Rectangle, radii: [f32; 4], cuts: &[Cut]) -> Rounding {
+    /// By how much a corner may be off.
+    const NEAR: f32 = 0.15;
+    /// Ways into a box from its corner, of length 1.
+    const STEEP: [[f32; 2]; 3] = [[0.894, 0.447], [FRAC_1_SQRT_2; 2], [0.447, 0.894]];
+    let (shown, round) = cut(area, radii, cuts);
+    if cuts.is_empty() || shown.width <= 0. || shown.height <= 0. {
+        return Rounding::Near;
+    }
+    let taken = |cut: &Cut| {
+        let corners = cut.corners(shown);
+        let along = |corner: Corner| STEEP.map(|slope| corner.taken(slope));
+        corners.map(along)
+    };
+    let own = Cut::of(area, radii);
+    let each = cuts.iter().chain([&own]);
+    let mut all = [[0_f32; 3]; 4];
+    for cut in each.clone() {
+        for (all, cut) in { all.iter_mut().flatten() }.zip(taken(cut).as_flattened()) {
+            *all = all.max(*cut);
+        }
+    }
+    let is_all = |cut: &Cut| {
+        let taken = taken(cut);
+        let mut pairs = all.as_flattened().iter().zip(taken.as_flattened());
+        pairs.all(|(all, cut)| (all - cut).abs() <= NEAR)
+    };
+    if is_all(&Cut::of(shown, round)) {
+        return Rounding::Near;
+    }
+    { each.copied() }
+        .find(is_all)
+        .map_or(Rounding::Mixed, Rounding::Of)
 }
 
 /// The canvas's colour as the screen takes one.

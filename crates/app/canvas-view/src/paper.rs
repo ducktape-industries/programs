@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::drawing::{LeftOut, color, posed};
+use crate::drawing::{Beneath, LeftOut, color, posed};
 use crate::stage::{ROOM, Shown};
 use grida::cg::CGColor;
 use grida::math2::rect::Rectangle;
@@ -26,14 +26,35 @@ impl Canvas {
         self.areas.clear();
         let document = self.on_screen().and_then(Store::document).cloned();
         self.drawn = document.map(|document| match self.drawn.take() {
-            Some(drawn) => drawn.goes_on(document),
-            None => Drawn::of(document),
+            Some(drawn) => drawn.goes_on(document, self.sets_letters),
+            None => Drawn::of(document, self.sets_letters),
         });
         let goes_to = self.areas_with_the_frame(cx.touch());
         if !self.stage.is_moved() {
             self.stage.go_to(goes_to);
         }
         self.looks(cx);
+    }
+
+    /// Asks the app whether it sets the letters of a picture, and draws everything anew where it
+    /// does.
+    pub fn learns_who_sets_letters(&self, cx: &mut Context<Self>) {
+        let hosted = cx.host().hosted();
+        cx.spawn(async move |view, cx| {
+            let is_told = hosted.await.map(|hosted| hosted.level);
+            if is_told < Some(view::wire::SVG_LETTERS_LEVEL) {
+                return;
+            }
+            _ = view.update(cx, |view, cx| {
+                view.sets_letters = true;
+                view.shelf.draws_covers_anew();
+                if let Some(desk) = &mut view.desk {
+                    desk.sets_letters(true);
+                }
+                view.lay_out(cx);
+            });
+        })
+        .detach();
     }
 
     pub fn goes_to_the_frame(&mut self, cx: &mut Context<Self>) {
@@ -104,30 +125,40 @@ impl Canvas {
 
     pub fn paper(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let drawn = |id: &str| self.drawn.as_ref()?.frames.get(id);
+        // Under a finger each frame is a screen by itself, which lies on no other.
+        let is_laid_out = !cx.touch();
+        let ground = self.ground().filter(|_| is_laid_out);
         let frames: Vec<_> = (self.areas.iter())
-            .filter(|(id, _)| drawn(id).is_some_and(Option::is_some))
-            .map(|(id, area)| (id.as_str(), *area))
+            .filter_map(|(id, area)| Some((id.as_str(), *area, drawn(id)?.as_ref()?)))
             .collect();
-        let shown = self.stage.shows(&frames).into_iter().zip(&frames);
-        let shown = shown
-            .filter_map(|(shown, (id, _))| Some(stands(id, drawn(id)?.as_ref()?, shown?, None)));
-        let shown = shown.collect();
-        let seen = self
-            .areas
-            .iter()
-            .filter(|(_, area)| self.stage.seen(*area).is_some());
-        let drawings = seen.filter_map(|(id, _)| drawn(id));
-        let left_out = shown_without(drawings.map(Option::as_ref), cx.global::<Theme>());
+        let areas: Vec<_> = frames.iter().map(|(id, area, _)| (*id, *area)).collect();
+        let stands_as = self.stage.shows(&areas);
+        let mut shown = Vec::new();
+        let mut before: Vec<&Drawing> = Vec::new();
+        let mut left_out = BTreeSet::new();
+        for ((id, _, drawing), stands_as) in frames.into_iter().zip(stands_as) {
+            if let Some(stands_as) = stands_as {
+                let beneath = drawing.lies_on(ground, before.iter().copied());
+                left_out.extend(drawing.left_out(&beneath));
+                shown.push(stands(id, drawing, stands_as, None, beneath));
+            }
+            if is_laid_out {
+                before.push(drawing);
+            }
+        }
+        let is_unread = self.areas.iter().any(|(id, area)| {
+            drawn(id).is_some_and(Option::is_none) && self.stage.seen(*area).is_some()
+        });
+        left_out.extend(is_unread.then_some(LeftOut::Unread));
+        let left_out = shown_without(left_out, cx.global::<Theme>());
         let talked_over = self.talked_over(cx);
         let paper = self.under_the_hand("canvas/paper", shown, cx);
         let paper = self
             .takes_hold(paper, cx)
             .children(talked_over)
             .children(left_out)
-            .when_some(self.ground().filter(|_| !cx.touch()), |paper, ground| {
-                paper.bg(color(ground))
-            });
-        let is_edited_here = !cx.touch() & !self.in_place & self.can_be_edited();
+            .when_some(ground, |paper, ground| paper.bg(color(ground)));
+        let is_edited_here = is_laid_out & !self.in_place & self.can_be_edited();
         match is_edited_here {
             true => self.takes_files(paper, cx).into_any_element(),
             false => paper.into_any_element(),
@@ -273,19 +304,9 @@ fn is_over(phase: TouchPhase) -> bool {
     matches!(phase, TouchPhase::Ended | TouchPhase::Cancelled)
 }
 
-/// A line on the paper that says what these frames are shown without, and nothing where that is
-/// nothing. A frame that is none was not read at all.
-pub fn shown_without<'a>(
-    drawings: impl Iterator<Item = Option<&'a Drawing>>,
-    theme: &Theme,
-) -> Option<Stateful<Div>> {
-    let mut left_out = BTreeSet::new();
-    for drawing in drawings {
-        match drawing {
-            Some(drawing) => left_out.extend(drawing.left_out()),
-            None => left_out.extend([LeftOut::Unread]),
-        }
-    }
+/// A line on the paper that says what is `left_out` of the frames on it, and nothing where that is
+/// nothing.
+pub fn shown_without(left_out: BTreeSet<LeftOut>, theme: &Theme) -> Option<Stateful<Div>> {
     if left_out.is_empty() {
         return None;
     }
@@ -308,12 +329,18 @@ pub fn put_at(at: [f32; 2], shown: impl IntoElement) -> Div {
     place.child(shown)
 }
 
-/// A frame as `shown` has it, without the text `hides` names, in a box with the frame's name: boxes
-/// with none are told apart by their order, so each frame that came in sight or left it would have
-/// every frame after it sent and drawn again.
-pub fn stands(id: &str, drawing: &Drawing, shown: Shown, hides: Option<String>) -> Stateful<Div> {
+/// A frame as `shown` has it, without the text `hides` names and on `beneath`, in a box with the
+/// frame's name: boxes with none are told apart by their order, so each frame that came in sight or
+/// left it would have every frame after it sent and drawn again.
+pub fn stands(
+    id: &str,
+    drawing: &Drawing,
+    shown: Shown,
+    hides: Option<String>,
+    beneath: Beneath,
+) -> Stateful<Div> {
     let place = ElementId::Name(format!("canvas/place:{id}").into());
-    let frame = shown_at(id, drawing, shown.scale, hides, Some(shown.area));
+    let frame = shown_at(id, drawing, shown.scale, hides, Some(shown.area), beneath);
     let place = put_at(shown.at, frame).size_0().id(place);
     place.when(shown.stretch != 1., |place| {
         place.motion(posed(Pose {
@@ -324,20 +351,24 @@ pub fn stands(id: &str, drawing: &Drawing, shown: Shown, hides: Option<String>) 
 }
 
 /// A frame as it looks at `scale`, without the text `hides` names, where `seen` of the canvas is
-/// seen, if not all that is shown is. It is drawn again only as one of these is another to it.
+/// seen, if not all that is shown is, and it lies on `beneath`. It is drawn again only as one of
+/// these is another to it.
 pub fn shown_at(
     id: &str,
     drawing: &Drawing,
     scale: f32,
     hides: Option<String>,
     seen: Option<Rectangle>,
+    beneath: Beneath,
 ) -> Memo {
     let seen = seen.and_then(|seen| drawing.seen(seen));
     let part = seen.map(|seen| [seen.x, seen.y, seen.width, seen.height].map(f32::to_bits));
-    let deps = (drawing.key(), scale.to_bits(), hides.clone(), part);
+    let lies_on = beneath.key();
+    let deps = (drawing.key(), scale.to_bits(), hides.clone(), part, lies_on);
     let drawn = drawing.clone();
     let id = ElementId::Name(format!("canvas/frame:{id}").into());
     memo(id.clone(), deps, move |_: &mut Window, _: &mut App| {
-        drawn.paint(scale, hides.as_deref(), seen).id(id.clone())
+        let drawn = drawn.paint(scale, hides.as_deref(), seen, &beneath);
+        drawn.id(id.clone())
     })
 }

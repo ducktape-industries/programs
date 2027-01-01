@@ -86,14 +86,20 @@ pub fn picture(paint: &Paint, area: Rectangle, shown: Rectangle, side: u16) -> O
             colors.extend([color.r, color.g, color.b, color.a]);
         }
     }
+    let file = file(&colors, [side.into(); 2], png::ColorType::Rgba)?;
+    Some(Arc::new(Image::from_bytes(ImageFormat::Png, file)))
+}
+
+/// A picture of `colors`, a row after the other, as a file.
+pub fn file(colors: &[u8], [wide, high]: [u32; 2], kind: png::ColorType) -> Option<Vec<u8>> {
     let mut file = Vec::new();
-    let mut encoder = png::Encoder::new(&mut file, side.into(), side.into());
-    encoder.set_color(png::ColorType::Rgba);
+    let mut encoder = png::Encoder::new(&mut file, wide, high);
+    encoder.set_color(kind);
     encoder.set_compression(png::Compression::Fastest);
     let mut writer = encoder.write_header().ok()?;
-    writer.write_image_data(&colors).ok()?;
+    writer.write_image_data(colors).ok()?;
     writer.finish().ok()?;
-    Some(Arc::new(Image::from_bytes(ImageFormat::Png, file)))
+    Some(file)
 }
 
 /// How far along its colours a gradient is at a point of its own space, where the box it fills is

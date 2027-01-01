@@ -5,7 +5,7 @@ use grida::cg::types::{BooleanPathOperation, StrokeMiterLimit};
 use grida::shape::{self, OrthogonalSmoothRRectShape, RRectShape, RectShape};
 use grida::vectornetwork::{PiecewiseVectorNetworkGeometry, VectorNetwork};
 use path_geometry::{Area, Bordered, Operation, Side};
-use skia_safe::{Path, PathFillType};
+use skia_safe::{Path, PathFillType, RRect};
 
 pub(super) fn box_path(
     area: Rectangle,
@@ -28,6 +28,19 @@ pub(super) fn box_path(
         height,
         corner_radius,
         corner_smoothing,
+    })
+}
+
+/// The box of a node whose corners are arcs, as Grida has it.
+pub(super) fn round_box(area: Rectangle, skin: &Skin<'_>) -> Option<RRect> {
+    let Rectangle { width, height, .. } = area;
+    let is_round = skin.radius.is_zero() || skin.smoothing.is_zero();
+    is_round.then(|| {
+        shape::build_rrect(&RRectShape {
+            width,
+            height,
+            corner_radius: skin.radius,
+        })
     })
 }
 

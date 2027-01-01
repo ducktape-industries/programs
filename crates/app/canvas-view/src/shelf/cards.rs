@@ -4,6 +4,7 @@ use super::covers::Shows;
 use super::folders::Line;
 use super::lanes::{Lane, Lanes, Part};
 use super::*;
+use crate::drawing::Beneath;
 use crate::paper::{put_at, shown_at};
 
 const LEAST: f32 = 200.;
@@ -289,7 +290,8 @@ fn shrunk(path: &str, screen: &Drawing, across: Across, zoom: f32) -> Option<Any
         return None;
     }
     let [width, height] = size.map(|side| px(side * scale));
-    let shown = put_at([0., 0.], shown_at(path, screen, scale, None, None));
+    let alone = Beneath::default();
+    let shown = put_at([0., 0.], shown_at(path, screen, scale, None, None, alone));
     let shown = div().relative().flex_none().w(width).h(height).child(shown);
     Some(shown.into_any_element())
 }

@@ -7,7 +7,9 @@ use abi::open::Open;
 use canvas_document::testing::{canvas, container, rectangle, text};
 use files_trait::{BlobId, EntryInfo, Held, Node, PageResponse, Piece, Reply};
 use grida::cg::types::{BlendMode, LayerBlendMode};
-use view::methods::{BlobGet, Framing, HostNavigate, HostRandom, Navigation, OpPut, Putting};
+use view::methods::{
+    BlobGet, Framing, HostMethods, HostNavigate, HostRandom, Hosted, Navigation, OpPut, Putting,
+};
 use view::testing::{StreamSender, TestAppContext};
 use view::wire;
 
@@ -133,7 +135,10 @@ fn laid_out(cx: &mut TestAppContext) {
 
 /// The canvas at `MAIN` on the screen, whose file is `file`.
 fn opened(file: Option<&'static [u8]>) -> TestAppContext {
-    let mut cx = TestAppContext::new();
+    opened_in(TestAppContext::new(), file)
+}
+
+fn opened_in(mut cx: TestAppContext, file: Option<&'static [u8]>) -> TestAppContext {
     holds(&mut cx, MAIN, file);
     let routes = cx.host().stream::<HostRoute>();
     cx.open::<Canvas>();
@@ -659,15 +664,41 @@ fn a_canvas_is_drawn_anew_once_the_hand_that_zoomed_it_is_done() {
 fn a_canvas_says_what_it_is_shown_without() {
     let cx = opened(Some(framed()));
     assert!(cx.find("canvas/left-out").is_none());
-    let blends = container("f1", [0., 0., 400., 200.], |blends| {
-        blends.blend_mode = LayerBlendMode::Blend(BlendMode::Multiply);
+    // No face of the app has these letters, so no picture can be made of them.
+    let words = text("t", [0., 0.], "שלום", |words| {
+        words.blend_mode = LayerBlendMode::Blend(BlendMode::Multiply);
     });
+    let blends = container("f1", [0., 0., 400., 200.], |_| {}).with([words]);
     let cx = opened(Some(file(&canvas([("s", vec![blends])]))));
     assert!(
-        cx.has_text("Shown without: blend modes"),
+        cx.has_text("Shown without: some blend modes"),
         "{:?}",
         cx.texts()
     );
+}
+
+#[test]
+fn korean_words_blend_once_the_app_says_that_it_sets_the_letters_of_a_picture() {
+    let words = text("t", [0., 0.], "안녕", |words| {
+        words.blend_mode = LayerBlendMode::Blend(BlendMode::Multiply);
+    });
+    let blends = container("f1", [0., 0., 400., 200.], |_| {}).with([words]);
+    let file = file(&canvas([("s", vec![blends])]));
+    let is_left_out = |level: u32| {
+        let cx = TestAppContext::new();
+        cx.host().handle::<HostMethods>(move |()| {
+            let kinds = view::methods::ALL.iter().map(|kind| (*kind).to_owned());
+            Ok(Hosted {
+                level,
+                kinds: kinds.collect(),
+            })
+        });
+        let cx = opened_in(cx, Some(file));
+        cx.find("canvas/left-out").is_some()
+    };
+    let level = wire::SVG_LETTERS_LEVEL;
+    assert!(is_left_out(level - 1));
+    assert!(!is_left_out(level));
 }
 
 #[test]

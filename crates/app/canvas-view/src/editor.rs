@@ -203,6 +203,11 @@ impl Editing {
         true
     }
 
+    /// Draws anew what an app that sets the letters of a picture, or doesn't, shows otherwise.
+    pub fn sets_letters(&mut self, sets_letters: bool) {
+        self.sheet.takes(self.changes.pictures(), sets_letters);
+    }
+
     /// What Grida's editor left to be shown anew is.
     pub fn settle(&mut self) {
         let damage = self.editor.take_damage();

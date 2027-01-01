@@ -1,14 +1,16 @@
 //! Which nodes of a frame gpui has no paint for, and so are drawn as pictures: a node, or the
 //! smallest group that has to be put together before anyone sees it. All else stays a box, a path or
 //! text of gpui's, which the graphics card draws anew at no cost.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use grida::cg::types::{BlendMode, ImageFilters};
 use grida::node::scene_graph::SceneGraph;
 
-use super::svg::Reach;
+use super::svg::{Reach, is_surface, mix, opacity, paint_mix};
+use super::under::{Under, needed, sees};
 use super::*;
-use crate::drawing::{Pictures, glyphs};
+use crate::drawing::Pictures;
+use crate::drawing::glyphs::{self, Told};
 use canvas_document::layout::Layout;
 use canvas_document::letters::Lines;
 
@@ -23,16 +25,61 @@ pub enum Part {
     Masked,
 }
 
-pub type Pictured = HashMap<NodeId, Part>;
+#[derive(Default)]
+pub struct Pictured {
+    parts: HashMap<NodeId, Part>,
+    /// Those that show what is under them where some of that can't be told in a picture.
+    untold: HashSet<NodeId>,
+    /// Those that show what the frame lies on, and how much of the canvas each needs.
+    pub open: Vec<(NodeId, Reach)>,
+}
+
+impl Pictured {
+    pub fn get(&self, id: &NodeId) -> Option<&Part> {
+        self.parts.get(id)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&NodeId, &Part)> {
+        self.parts.iter()
+    }
+
+    pub fn is_untold(&self, id: NodeId) -> bool {
+        self.untold.contains(&id)
+    }
+}
 
 /// Every node of a frame that has to be a picture and can be one.
 pub fn pictured(layout: &Layout, pictures: &Pictures) -> Pictured {
-    let mut found = Pictured::new();
-    find(layout, pictures, layout.frame, &mut found);
+    let mut found = Pictured::default();
+    find(layout, pictures, layout.frame, 1., &mut found);
     found
 }
 
-fn find(layout: &Layout, pictures: &Pictures, id: NodeId, found: &mut Pictured) {
+/// Whether what is no paint of gpui's is asked of the node itself: to mix it into what is under it or
+/// show that another way, grain, or a blur that grows.
+fn is_filtered(node: &Node, has_children: bool) -> bool {
+    let Some(effects) = node.effects() else {
+        return mix(node).is_some();
+    };
+    let is_text = Lettering::of(node).is_some();
+    let grows = |blur: &FeLayerBlur| blur.active && matches!(blur.blur, FeBlur::Progressive(_));
+    sees(node, has_children).is_some()
+        || effects.blur.as_ref().is_some_and(grows)
+        || (!is_text && is_grainy(node))
+}
+
+/// Whether there is grain on the paint of a node.
+pub fn is_grainy(node: &Node) -> bool {
+    let is_painted = node.fills().is_some_and(Paints::is_visible) || matches!(node, Node::Image(_));
+    let mut grains = node
+        .effects()
+        .into_iter()
+        .flat_map(|effects| &effects.noises);
+    is_painted && grains.any(|grain| grain.active)
+}
+
+/// Finds them in `id`, which is as `faint` as all round it make it.
+fn find(layout: &Layout, pictures: &Pictures, id: NodeId, faint: f32, found: &mut Pictured) {
     let graph = &layout.scene.graph;
     let Some(node) = graph.get_node(&id).ok().filter(|node| node.active()) else {
         return;
@@ -40,27 +87,52 @@ fn find(layout: &Layout, pictures: &Pictures, id: NodeId, found: &mut Pictured) 
     let children = graph.get_children(&id).map_or(&[][..], Vec::as_slice);
     let is_box = is_a_box(node);
     let placed = layout.geometry.get_transform(&id).unwrap_or_default();
-    let can_be = |part: &Part| can_be_written(graph, pictures, id, *part);
-    let is_put_together = (!is_box && is_beyond(node))
+    let can_be = |part: &Part| {
+        can_be_written(graph, pictures, id, *part)
+            || (*part == Part::Whole && is_told_but_for_a_few(node, pictures, &placed))
+    };
+    let has_children = !children.is_empty() && !matches!(node, Node::BooleanOperation(_));
+    let faint = faint * opacity(node);
+    // A shadow is as dark under something faint as under anything else.
+    let is_shaded = faint < 1. && {
+        let mut shadows = node
+            .effects()
+            .into_iter()
+            .flat_map(|effects| &effects.shadows);
+        shadows.any(FilterShadowEffect::active)
+    };
+    let is_beyond = is_beyond(node) || is_shaded || is_filtered(node, has_children);
+    let is_a_whole =
+        is_seen_as_one(node) || (is_surface(node) && (faint < 1. || mix(node).is_some()));
+    let is_put_together = (!is_box && is_beyond)
         || (line_of(node).is_none() && is_bent(&placed))
-        || (!children.is_empty() && is_seen_as_one(node))
+        || (has_children && is_a_whole)
         || loses_cut(layout, id);
     let whole = is_put_together.then_some(Part::Whole);
-    let own = (is_box && is_beyond(node)).then_some(Part::Own);
+    let own = (is_box && is_beyond).then_some(Part::Own);
     if let Some(part) = whole.filter(can_be).or_else(|| own.filter(can_be)) {
-        found.insert(id, part);
+        found.parts.insert(id, part);
+    }
+    let area = sees(node, has_children).and_then(|looks| needed(layout, id, looks));
+    if let Some(area) = area {
+        let under = Under::of(layout, id, area);
+        if !under.can_be_told(layout, pictures) {
+            found.untold.insert(id);
+        } else if under.is_open {
+            found.open.push((id, under.area));
+        }
     }
     if matches!(node, Node::BooleanOperation(_)) {
         // What stands in it is the shape it has, and is not seen by itself.
         return;
     }
     for child in children {
-        find(layout, pictures, *child, found);
+        find(layout, pictures, *child, faint, found);
     }
     for (from, at) in masked(graph, children) {
         let mut run = children[from..=at].iter();
         if run.all(|child| can_be_written(graph, pictures, *child, Part::Masked)) {
-            found.insert(children[at], Part::Masked);
+            found.parts.insert(children[at], Part::Masked);
         }
     }
 }
@@ -75,21 +147,33 @@ pub fn masked(graph: &SceneGraph, children: &[NodeId]) -> Vec<(usize, usize)> {
     masks.collect()
 }
 
-/// Whether `part` of a node can be told in an SVG: every letter is in a face carried here, and every
+/// Whether `part` of a node can be told in an SVG: every letter is in a face of the app's, and every
 /// photo of a kind the app opens in an SVG, which another SVG is not.
 pub fn can_be_written(graph: &SceneGraph, pictures: &Pictures, id: NodeId, part: Part) -> bool {
     let Some(node) = graph.get_node(&id).ok().filter(|node| node.active()) else {
         return true;
     };
-    let is_open = |photo: &ImagePaint| {
-        let photo = pictures.get(&photo.image);
-        photo.is_none_or(|photo| svg::read(&photo).is_some())
-    };
     let is_alone = part == Part::Own || matches!(node, Node::BooleanOperation(_));
     let mut children = graph.get_children(&id).into_iter().flatten();
-    glyphs::can_be_written(node)
-        && photos(node).all(is_open)
+    glyphs::told(node, pictures.sets_letters) == Told::All
+        && is_open(node, pictures)
         && (is_alone || children.all(|child| can_be_written(graph, pictures, *child, part)))
+}
+
+/// Whether a text that is `placed` so can be a picture by itself but for letters that no face of the
+/// app has, which then stand over it: there they look as they are, and the others as they are asked to.
+pub fn is_told_but_for_a_few(node: &Node, pictures: &Pictures, placed: &AffineTransform) -> bool {
+    glyphs::told(node, pictures.sets_letters) == Told::Most
+        && is_open(node, pictures)
+        && !is_bent(placed)
+}
+
+/// Whether the app opens every photo of a node in an SVG.
+fn is_open(node: &Node, pictures: &Pictures) -> bool {
+    photos(node).all(|photo| {
+        let photo = pictures.get(&photo.image);
+        photo.is_none_or(|photo| svg::read(&photo).is_some())
+    })
 }
 
 /// Every photo a node is painted with.
@@ -109,6 +193,19 @@ pub fn photos(node: &Node) -> impl Iterator<Item = &ImagePaint> {
         _ => None,
     });
     photos.chain(own)
+}
+
+/// Whether something a node is painted with is mixed into what is under it.
+pub fn mixes_paint(node: &Node) -> bool {
+    let runs = match node {
+        Node::AttributedText(node) => &node.attributed_string.runs[..],
+        _ => &[],
+    };
+    let fills = runs.iter().filter_map(|run| run.fills.as_deref());
+    let lines = runs.iter().filter_map(|run| run.strokes.as_deref());
+    let own = node.fills().into_iter().chain(strokes(node));
+    let mut all = own.map(|paints| &paints[..]).chain(fills).chain(lines);
+    all.any(|paints| paint_mix(paints).is_some())
 }
 
 /// What a node is lined with.
@@ -166,14 +263,16 @@ fn is_turned(placed: &AffineTransform) -> bool {
     placed.rotation().abs() > 1e-4
 }
 
+/// Whether nothing is seen through a box so filled.
 pub fn is_opaque(fills: &Paints) -> bool {
-    fills.iter().any(
-        |paint| matches!(paint, Paint::Solid(solid) if paint.visible() && solid.color.a == 255),
-    )
+    paint_mix(fills.iter()).is_none()
+        && fills.iter().any(
+            |paint| matches!(paint, Paint::Solid(solid) if paint.visible() && solid.color.a == 255),
+        )
 }
 
 /// Whether a node is more than moved and turned where it stands.
-fn is_bent(placed: &AffineTransform) -> bool {
+pub fn is_bent(placed: &AffineTransform) -> bool {
     let [[a, c, _], [b, d, _]] = placed.matrix;
     (a - d).abs() > 1e-4 || (b + c).abs() > 1e-4 || (a.hypot(b) - 1.).abs() > 1e-4
 }
@@ -221,16 +320,15 @@ pub fn is_rounded_off(area: Rectangle, cuts: &[Cut]) -> bool {
             return false;
         }
         let (shown, _) = self::cut(area, [0.; 4], &[*cut]);
-        let left = shown.x - cut.area.x;
-        let top = shown.y - cut.area.y;
-        let right = cut.area.width - left - shown.width;
-        let bottom = cut.area.height - top - shown.height;
-        let corners = [[left, top], [right, top], [right, bottom], [left, bottom]];
-        { corners.into_iter().zip(cut.radii) }.any(|([across, down], radius)| {
-            let [across, down] = [radius - across, radius - down];
-            across > 0. && down > 0. && across.hypot(down) > radius + 0.1
-        })
+        let takes = |corner: Corner| corner.taken([FRAC_1_SQRT_2; 2]) > 0.1;
+        cut.corners(shown).into_iter().any(takes)
     })
+}
+
+/// Whether a shadow begins further in than the edge it falls in from. Its corners are then as round
+/// as the box's, and gpui has them less round.
+fn falls_in_wide(shadow: &FilterShadowEffect) -> bool {
+    matches!(shadow, FilterShadowEffect::InnerShadow(shadow) if shadow.active && shadow.spread != 0.)
 }
 
 /// Whether gpui has no way to paint the node itself.
@@ -279,6 +377,7 @@ pub fn is_beyond(node: &Node) -> bool {
                     || !skin.strokes.iter().all(is_plain)
                     || (is_shaped && !solid_stack(skin.fills))
                     || (blurs && lined)
+                    || (is_round && effects.shadows.iter().any(falls_in_wide))
             });
             if let Some(is_beyond) = skin {
                 return is_beyond;

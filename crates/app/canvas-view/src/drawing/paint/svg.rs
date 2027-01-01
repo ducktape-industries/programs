@@ -11,11 +11,20 @@ use grida::cg::types::{
     LayerMaskType,
 };
 use model_wire::picture;
-use skia_safe::{Path, PathFillType};
+use skia_safe::{Path, PathFillType, RRect, Rect};
 
+use super::under::{Beneath, Under, Within, drawn_in, hidden, spread};
 use super::*;
-use crate::drawing::{glyphs, short};
+use crate::drawing::glyphs::{self, Stretch};
+use crate::drawing::short;
 use canvas_document::layout::Layout;
+
+mod effect;
+mod layer;
+
+use effect::{Filter, Grain};
+pub use effect::{SPREAD, bends, cast_far, spreads};
+use layer::Piece;
 
 /// A combined shape is put together this many times as large as it is, for its bends to be as
 /// fine as they are seen close up.
@@ -30,13 +39,27 @@ const MARGIN: f32 = 2.;
 pub struct Written {
     words: String,
     photos: Vec<Arc<Image>>,
+    /// What is made for what is seen of it alone.
+    filters: Vec<Filter>,
+    grains: Vec<Grain>,
+    /// How far off a part of it may be shown once more.
+    beyond: f32,
     /// The box it draws.
     pub reach: Reach,
+    /// What of it stands over the picture.
+    pub rest: Vec<Rest>,
+}
+
+/// Letters of a text that no face of the app has, by the run of it they are of.
+#[derive(PartialEq)]
+pub struct Rest {
+    pub run: Option<usize>,
+    pub letters: Stretch,
 }
 
 impl Written {
-    /// The file of what of it is in `shows`.
-    pub fn file(&self, shows: Reach) -> Vec<u8> {
+    /// The file of what of it is in `shows`, for a unit that is `scale` pixels on the screen.
+    pub fn file(&self, shows: Reach, scale: f32) -> Vec<u8> {
         let [left, top, ..] = shows.0;
         let [width, height] = shows.size();
         let head = format!(
@@ -60,6 +83,12 @@ impl Written {
             BASE64_STANDARD.encode_string(photo.bytes(), &mut file);
             file.push_str(r#""/>"#);
         }
+        for filter in &self.filters {
+            filter.write(shows, self.beyond, &mut file);
+        }
+        for grain in &self.grains {
+            grain.write(shows, scale, &mut file);
+        }
         file.push_str(&self.words);
         file.into_bytes()
     }
@@ -76,13 +105,14 @@ pub fn read(photo: &Image) -> Option<(picture::Format, [u32; 2])> {
     Some((format, [wide, high]))
 }
 
-/// `nodes` where they stand, with what each of `cuts` takes off.
+/// `nodes` where they stand, with what each of `cuts` takes off, and as they look on what is under
+/// them, and whether what the frame itself lies on was asked for that.
 pub fn written(
     painter: &Painter<'_>,
     nodes: &[(NodeId, AffineTransform)],
     part: Part,
     cuts: &[Cut],
-) -> Option<Written> {
+) -> (Option<Written>, bool) {
     let mut page = Page {
         painter: Painter {
             scale: FINE,
@@ -90,34 +120,36 @@ pub fn written(
         },
         defs: String::new(),
         photos: Vec::new(),
+        filters: Vec::new(),
+        grains: Vec::new(),
         made: 0,
+        space: AffineTransform::identity(),
+        around: 0.,
+        beyond: 0.,
+        needs: None,
+        rest: Vec::new(),
+        lies_on: false,
     };
-    let mut piece = match (nodes, part) {
-        (nodes, Part::Masked) => page.beside(nodes, 1.),
-        ([(id, placed)], part) => page.node(*id, placed, 1., part),
-        _ => return None,
-    }?;
-    for cut in cuts {
-        let area = Rectangle {
-            x: 0.,
-            y: 0.,
-            ..cut.area
-        };
-        let [tl, tr, br, bl] = cut.radii.map(grida::cg::types::Radius::circular);
-        let round = RectangularCornerRadius { tl, tr, br, bl };
-        let path = path::box_path(area, round, CornerSmoothing::default());
-        let at = AffineTransform::new(cut.area.x, cut.area.y, 0.);
-        piece = page.cut(piece, &Edge::of(&path, &at)?)?;
-    }
-    Some(Written {
-        words: format!("{}</defs>{}</svg>", page.defs, piece.markup),
-        photos: page.photos,
-        reach: piece.reach.out(MARGIN),
-    })
+    let piece = page.whole(nodes, part, cuts);
+    let lies_on = page.lies_on;
+    let written = piece.map(|piece| {
+        let reach = piece.reach().out(MARGIN);
+        let markup = page.laid(piece);
+        Written {
+            words: format!("{}</defs>{markup}</svg>", page.defs),
+            photos: page.photos,
+            filters: page.filters,
+            grains: page.grains,
+            beyond: page.beyond,
+            reach,
+            rest: page.rest,
+        }
+    });
+    (written, lies_on)
 }
 
 /// Whether what stands in a node is seen through one effect of it, all together.
-fn is_surface(node: &Node) -> bool {
+pub fn is_surface(node: &Node) -> bool {
     let has = |effects: &LayerEffects| {
         effects.blur.as_ref().is_some_and(|blur| blur.active)
             || effects.shadows.iter().any(FilterShadowEffect::active)
@@ -137,13 +169,33 @@ impl From<Rectangle> for Reach {
 }
 
 impl Reach {
+    /// What holds nothing, to which others are added.
+    const NONE: Self = Reach([
+        f32::INFINITY,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::NEG_INFINITY,
+    ]);
+
+    /// The same, moved by `by`.
+    pub fn moved(self, [x, y]: [f32; 2]) -> Self {
+        let [left, top, right, bottom] = self.0;
+        Reach([left + x, top + y, right + x, bottom + y])
+    }
+
+    /// How far it goes past `other` where it goes furthest.
+    pub fn past(self, other: Self) -> f32 {
+        let ([a, b, c, d], [e, f, g, h]) = (self.0, other.0);
+        (e - a).max(f - b).max(c - g).max(d - h).max(0.)
+    }
+
     /// The box of a node in its own space.
     pub fn of(layout: &Layout, id: NodeId) -> Self {
         let laid = layout.laid.get(&id);
         Reach(laid.map_or([0.; 4], |laid| [0., 0., laid.width, laid.height]))
     }
 
-    fn out(self, by: f32) -> Self {
+    pub fn out(self, by: f32) -> Self {
         let [left, top, right, bottom] = self.0;
         Reach([left - by, top - by, right + by, bottom + by])
     }
@@ -161,7 +213,7 @@ impl Reach {
         e >= a && f >= b && g <= c && h <= d
     }
 
-    fn or(self, other: Self) -> Self {
+    pub fn or(self, other: Self) -> Self {
         let ([a, b, c, d], [e, f, g, h]) = (self.0, other.0);
         Reach([a.min(e), b.min(f), c.max(g), d.max(h)])
     }
@@ -219,37 +271,16 @@ impl Reach {
     }
 }
 
-/// Markup, and where it draws.
-struct Piece {
-    markup: String,
-    reach: Reach,
-}
-
-impl Piece {
-    fn over(under: Option<Self>, top: Option<Self>) -> Option<Self> {
-        match (under, top) {
-            (Some(under), Some(top)) => Some(Piece {
-                markup: under.markup + &top.markup,
-                reach: under.reach.or(top.reach),
-            }),
-            (under, top) => under.or(top),
-        }
-    }
-
-    fn within(self, element: &str) -> Self {
-        Piece {
-            markup: format!("<g {element}>{}</g>", self.markup),
-            ..self
-        }
-    }
-}
-
 /// The boundary of a shape.
 struct Edge {
     steps: String,
+    /// Letters that are part of it, as the app is to set them.
+    words: String,
     even_odd: bool,
     is_closed: bool,
     reach: Reach,
+    /// The box it is, where it is one.
+    is_box: Option<RRect>,
 }
 
 impl Edge {
@@ -259,10 +290,53 @@ impl Edge {
         let [right, bottom] = outline.to;
         Some(Edge {
             steps: steps(&outline.segments),
+            words: String::new(),
             even_odd: path.fill_type() == PathFillType::EvenOdd,
             is_closed: path.is_last_contour_closed(),
             reach: Reach([left, top, right, bottom]),
+            is_box: None,
         })
+    }
+
+    /// The same box as much larger on every side, or smaller where `by` is less than nothing, its
+    /// corners as round as they were: what a square as wide each way covers that goes round the edge,
+    /// which is how Grida spreads a shadow. That is no box where its corners would no longer fit.
+    fn grown(&self, by: f32) -> Option<Self> {
+        let round = self.is_box?;
+        let Rect {
+            left,
+            top,
+            right,
+            bottom,
+        } = *round.rect();
+        let size = Rect::new(left - by, top - by, right + by, bottom + by);
+        let grown = RRect::new_rect_radii(size, round.radii());
+        if size.is_empty() || grown.radii() != round.radii() {
+            return None;
+        }
+        let edge = Self::of(&Path::rrect(grown, None), &AffineTransform::identity())?;
+        Some(Self {
+            is_box: Some(grown),
+            ..edge
+        })
+    }
+
+    /// Letters as one shape.
+    fn lettered(all: &[glyphs::Written<'_>]) -> Self {
+        let mut edge = Edge {
+            steps: String::new(),
+            words: String::new(),
+            even_odd: false,
+            is_closed: true,
+            reach: Reach::NONE,
+            is_box: None,
+        };
+        for letters in all {
+            edge.steps.push_str(&letters.steps);
+            edge.words.push_str(&letters.markup());
+            edge.reach = edge.reach.or(Reach(letters.reach));
+        }
+        edge
     }
 
     /// A line by itself.
@@ -278,17 +352,14 @@ impl Edge {
                 _ => return None,
             })
         });
-        let none = Reach([
-            f32::INFINITY,
-            f32::INFINITY,
-            f32::NEG_INFINITY,
-            f32::NEG_INFINITY,
-        ]);
         Edge {
             steps: steps(path),
+            words: String::new(),
             even_odd: false,
             is_closed: false,
-            reach: (ends.flatten()).fold(none, |reach, [x, y]| reach.or(Reach([x, y, x, y]))),
+            reach: (ends.flatten())
+                .fold(Reach::NONE, |reach, [x, y]| reach.or(Reach([x, y, x, y]))),
+            is_box: None,
         }
     }
 
@@ -298,7 +369,19 @@ impl Edge {
         } else {
             ""
         };
-        format!(r#"<path d="{}"{rule} {more}/>"#, self.steps)
+        match self.words.is_empty() {
+            true => format!(r#"<path d="{}"{rule} {more}/>"#, self.steps),
+            false => format!("<g {more}>{}</g>", self.shapes("")),
+        }
+    }
+
+    /// Each shape it is made of, which are not to stand in a group where they cut something.
+    fn shapes(&self, more: &str) -> String {
+        let Edge { steps, words, .. } = self;
+        match steps.is_empty() {
+            true => words.clone(),
+            false => format!(r#"<path d="{steps}"{more}/>{words}"#),
+        }
     }
 }
 
@@ -396,17 +479,47 @@ fn mode(mode: BlendMode) -> Option<&'static str> {
     })
 }
 
+/// How a few paints over each other are mixed into what is under them: as the lowest of them says.
+/// Each other is mixed into those below it.
+pub fn paint_mix<'p>(paints: impl IntoIterator<Item = &'p Paint>) -> Option<&'static str> {
+    let mut paints = paints.into_iter().filter(|paint| paint.visible());
+    mode(paints.next()?.blend_mode())
+}
+
 fn mixed(how: BlendMode) -> String {
     mode(how).map_or_else(String::new, |mode| {
         format!(r#" style="mix-blend-mode:{mode}""#)
     })
 }
 
+/// How a node is mixed into what is under it, where it is not simply over that. Grida mixes a group
+/// as the group's own nodes say.
+pub fn mix(node: &Node) -> Option<&'static str> {
+    match node.blend_mode() {
+        LayerBlendMode::Blend(how) if !matches!(node, Node::Group(_)) => mode(how),
+        _ => None,
+    }
+}
+
 struct Page<'a> {
     painter: Painter<'a>,
     defs: String,
     photos: Vec<Arc<Image>>,
+    filters: Vec<Filter>,
+    grains: Vec<Grain>,
     made: usize,
+    /// The space that is written in, as it stands in the picture.
+    space: AffineTransform,
+    /// How far what is round that looks past what of it is seen.
+    around: f32,
+    /// The same of all that shows what is under it.
+    beyond: f32,
+    /// What of the canvas is asked for, where it is not all.
+    needs: Option<Reach>,
+    /// What stands over the picture of what is written.
+    rest: Vec<Rest>,
+    /// Whether what the frame lies on was asked for.
+    lies_on: bool,
 }
 
 impl Page<'_> {
@@ -581,24 +694,20 @@ impl Page<'_> {
             )),
             inks => {
                 let covers = self.covers(inks, over);
-                let rule = if edge.even_odd {
-                    r#" clip-rule="evenodd""#
-                } else {
-                    ""
-                };
-                let name = self.define(|name| {
-                    format!(
-                        r#"<clipPath id="{name}"><path d="{}"{rule}/></clipPath>"#,
-                        edge.steps
-                    )
-                });
-                format!(r#"<g clip-path="url(#{name})" style="isolation:isolate">{covers}</g>"#)
+                let clip = self.clip(edge);
+                format!(r#"<g {clip} style="isolation:isolate">{covers}</g>"#)
             }
         };
-        Some(Piece {
-            markup,
-            reach: edge.reach,
-        })
+        let piece = Piece::new(markup, edge.reach);
+        Some(self.painted(piece, paints))
+    }
+
+    /// What is painted with `paints`, mixed into what is under it as they say.
+    fn painted(&mut self, piece: Piece, paints: &Paints) -> Piece {
+        match paint_mix(paints.iter()) {
+            Some(mode) => self.mixed(piece, mode),
+            None => piece,
+        }
     }
 
     fn lined(&mut self, edge: &Edge, round: &Round<'_>, area: Rectangle) -> Option<Piece> {
@@ -646,18 +755,8 @@ impl Page<'_> {
         let markup = match align {
             StrokeAlign::Center => markup,
             StrokeAlign::Inside => {
-                let rule = if edge.even_odd {
-                    r#" clip-rule="evenodd""#
-                } else {
-                    ""
-                };
-                let name = self.define(|name| {
-                    format!(
-                        r#"<clipPath id="{name}"><path d="{}"{rule}/></clipPath>"#,
-                        edge.steps
-                    )
-                });
-                format!(r#"<g clip-path="url(#{name})">{markup}</g>"#)
+                let clip = self.clip(edge);
+                format!("<g {clip}>{markup}</g>")
             }
             StrokeAlign::Outside => {
                 let all = reach.said();
@@ -670,128 +769,71 @@ impl Page<'_> {
                 format!(r#"<g mask="url(#{name})">{markup}</g>"#)
             }
         };
-        Some(Piece { markup, reach })
+        let piece = Piece::new(markup, reach);
+        Some(self.painted(piece, round.paints))
     }
 
-    fn filter(&mut self, over: Reach, what: &str) -> String {
-        self.define(|name| {
-            format!(
-                r#"<filter id="{name}" filterUnits="userSpaceOnUse" {} color-interpolation-filters="sRGB">{what}</filter>"#,
-                over.said()
-            )
-        })
-    }
-
-    /// The shape of what `input` names, as the shadow has it: wider or narrower, melted and moved.
-    fn cast(shadow: &FeShadow, input: &str) -> String {
-        let mut cast = String::new();
-        let mut input = format!(r#" in="{input}""#);
-        if shadow.spread != 0. {
-            let operator = if shadow.spread > 0. {
-                "dilate"
-            } else {
-                "erode"
-            };
-            let radius = shadow.spread.abs();
-            let _ = write!(
-                cast,
-                r#"<feMorphology{input} operator="{operator}" radius="{radius}"/>"#
-            );
-            input.clear();
-        }
-        let (color, seen) = hue(shadow.color);
-        let _ = write!(
-            cast,
-            r#"<feGaussianBlur{input} stdDeviation="{}"/><feOffset dx="{}" dy="{}" result="cast"/><feFlood flood-color="{color}" flood-opacity="{seen}"/><feComposite operator="in" in2="cast"/>"#,
-            shadow.blur, shadow.dx, shadow.dy
-        );
-        cast
-    }
-
-    fn cast_reach(shadow: &FeShadow, own: Reach) -> Reach {
-        let [left, top, right, bottom] = own.out(shadow.blur * 3. + shadow.spread.max(0.)).0;
-        Reach([
-            left + shadow.dx,
-            top + shadow.dy,
-            right + shadow.dx,
-            bottom + shadow.dy,
-        ])
-    }
-
-    fn dropped(&mut self, edge: &Edge, shadow: &FeShadow) -> Piece {
-        let reach = Self::cast_reach(shadow, edge.reach);
-        let name = self.filter(reach.or(edge.reach), &Self::cast(shadow, "SourceAlpha"));
-        Piece {
-            markup: edge.element(&as_is!(
-                r##"fill="#fff" filter="url(#{name})""##,
-                name = name
-            )),
-            reach,
-        }
-    }
-
-    fn inner(&mut self, edge: &Edge, shadow: &FeShadow) -> Piece {
-        let far = shadow.blur * 3. + shadow.spread.abs() + shadow.dx.abs() + shadow.dy.abs();
-        let what = format!(
-            r#"<feComponentTransfer in="SourceAlpha" result="hole"><feFuncA type="linear" slope="-1" intercept="1"/></feComponentTransfer>{}<feComposite operator="in" in2="SourceAlpha"/>"#,
-            Self::cast(shadow, "hole")
-        );
-        let name = self.filter(edge.reach.out(far), &what);
-        Piece {
-            markup: edge.element(&as_is!(
-                r##"fill="#fff" filter="url(#{name})""##,
-                name = name
-            )),
-            reach: edge.reach,
-        }
-    }
-
-    fn blurred(&mut self, piece: Piece, radius: f32) -> Piece {
-        let reach = piece.reach.out(radius * 3.);
-        let name = self.filter(
-            reach,
-            &format!(r#"<feGaussianBlur stdDeviation="{radius}"/>"#),
-        );
-        Piece {
-            markup: format!(r#"<g filter="url(#{name})">{}</g>"#, piece.markup),
-            reach,
-        }
-    }
-
-    /// A shape with its shadows, its fills and the line round it, in its own space.
+    /// A shape with what lies behind it as it shows that, its shadows, its fills and the line round
+    /// it, in its own space. `faint` is how much is seen of the paint, and of nothing else.
     fn shape(
         &mut self,
         edge: &Edge,
         fills: &Paints,
-        rounds: &[Piece],
-        effects: &LayerEffects,
+        rounds: Option<Piece>,
+        set: &Set<'_>,
         area: Rectangle,
     ) -> Option<Piece> {
-        let mut all = None;
-        let shadows = || effects.shadows.iter().filter(|shadow| shadow.active());
-        for shadow in shadows() {
-            if let FilterShadowEffect::DropShadow(shadow) = shadow {
-                all = Piece::over(all, Some(self.dropped(edge, shadow)));
+        let Set { effects, faint, .. } = *set;
+        let mut all = self.shadows(edge, effects);
+        if let Some(radii) = set.radii {
+            all = Piece::over(
+                all,
+                self.seen_through(edge, effects, set.bounds, Some(radii)),
+            );
+        }
+        let mut paint = self.filled(edge, fills, area);
+        let mut grains = effects
+            .noises
+            .iter()
+            .filter(|grain| grain.active)
+            .peekable();
+        if set.radii.is_some() && paint.is_some() && grains.peek().is_some() {
+            for grain in grains {
+                paint = Piece::over(paint, Some(self.grain(edge, grain)));
+            }
+            if is_opaque(fills) {
+                // What is under the paint is not seen, whatever the grain is mixed into.
+                paint = paint.map(|paint| self.within(paint, r#"style="isolation:isolate""#));
             }
         }
-        all = Piece::over(all, self.filled(edge, fills, area));
-        for round in rounds {
-            let round = Piece {
-                markup: round.markup.clone(),
-                reach: round.reach,
-            };
-            all = Piece::over(all, Some(round));
-        }
-        for shadow in shadows() {
-            if let FilterShadowEffect::InnerShadow(shadow) = shadow {
-                all = Piece::over(all, Some(self.inner(edge, shadow)));
+        // Grida fades each paint by itself where nothing else is asked of the node.
+        let is_one = effects.needs_opacity_isolation() || !effects.noises.is_empty();
+        let paint = Piece::over(paint, rounds).map(|paint| match is_one {
+            true => self.faded(paint, faint),
+            false => paint.faded(faint),
+        });
+        Piece::over(Piece::over(all, paint), self.inner_shadows(edge, effects))
+    }
+
+    /// `piece` as a whole as `faint` as that.
+    fn faded(&mut self, piece: Piece, faint: f32) -> Piece {
+        match piece.is_plain() || faint >= 1. {
+            true => piece.faded(faint),
+            false => {
+                let reach = piece.reach();
+                Piece::new(self.laid(piece), reach).faded(faint)
             }
         }
-        all
     }
 
     /// The node by itself, in its own space.
-    fn own(&mut self, id: NodeId, node: &Node, effects: &LayerEffects) -> Option<Piece> {
+    fn own(
+        &mut self,
+        id: NodeId,
+        node: &Node,
+        effects: &LayerEffects,
+        faint: f32,
+    ) -> Option<Piece> {
         let laid = self.painter.drawing.laid.get(&id);
         let area = Rectangle {
             x: 0.,
@@ -800,9 +842,16 @@ impl Page<'_> {
             height: laid.map_or(0., |laid| laid.height),
         };
         let here = AffineTransform::identity();
+        let mut set = Set {
+            effects,
+            faint,
+            bounds: area,
+            radii: None,
+        };
         if Lettering::of(node).is_some() {
-            return self.letters(id, node, effects);
+            return self.letters(id, node, &set);
         }
+        set.radii = Some([0.; 4]);
         let path = self.painter.shape(id, node)?;
         let edge = Edge::of(&path, &here)?;
         if let Some(line) = line_of(node) {
@@ -860,7 +909,8 @@ impl Page<'_> {
             });
             let none = Paints::default();
             let fills = line.fills.unwrap_or(&none);
-            return self.shape(&edge, fills, round.as_slice(), effects, area);
+            set.bounds = edge.reach.area();
+            return self.shape(&edge, fills, round, &set, area);
         }
         with_skin(node, |skin| {
             let round = match skin.width {
@@ -870,12 +920,17 @@ impl Page<'_> {
                 }
                 _ => self.lined(&edge, &round(&skin.line()), area),
             };
-            self.shape(&edge, skin.fills, round.as_slice(), effects, area)
+            set.radii = Some(corners(&skin.radius));
+            let edge = Edge {
+                is_box: path::round_box(area, skin),
+                ..edge
+            };
+            self.shape(&edge, skin.fills, round, &set, area)
         })?
     }
 
-    fn letters(&mut self, id: NodeId, node: &Node, effects: &LayerEffects) -> Option<Piece> {
-        let written = glyphs::written(self.painter.drawing, id, node)?;
+    fn letters(&mut self, id: NodeId, node: &Node, looks: &Set<'_>) -> Option<Piece> {
+        let mut written = glyphs::written(self.painter.drawing, id, node)?;
         let lines = self.painter.drawing.lines(id)?;
         let set = Lettering::of(node)?;
         let area = Rectangle {
@@ -891,15 +946,25 @@ impl Page<'_> {
             }
             _ => return None,
         };
-        let mut all = None;
+        let runs = match node {
+            Node::AttributedText(rec) => &rec.attributed_string.runs[..],
+            _ => &[],
+        };
+        for letters in &mut written {
+            let run = { letters.run }
+                .and_then(|run| runs.iter().position(|other| std::ptr::eq(other, run)));
+            let rest = std::mem::take(&mut letters.rest).into_iter();
+            self.rest.extend(rest.map(|letters| Rest { run, letters }));
+        }
+        written.retain(|letters| letters.reach[0] <= letters.reach[2]);
+        let whole = Edge::lettered(&written);
+        let mut all = match written.is_empty() {
+            true => return None,
+            false => self.seen_through(&whole, looks.effects, whole.reach.area(), None),
+        };
         for letters in written {
             let run = letters.run;
-            let edge = Edge {
-                steps: letters.steps,
-                even_odd: false,
-                is_closed: true,
-                reach: Reach(letters.reach),
-            };
+            let edge = Edge::lettered(std::slice::from_ref(&letters));
             let own = run.and_then(|run| run.fills.clone()).map(Paints::new);
             let fills = own.as_ref().unwrap_or(fills);
             let round = Round {
@@ -915,7 +980,7 @@ impl Page<'_> {
                 _ => edge.reach.out(round.out(true)).area(),
             };
             let round = self.lined(&edge, &round, lined);
-            let piece = self.shape(&edge, fills, round.as_slice(), effects, area);
+            let piece = self.shape(&edge, fills, round, looks, area);
             all = Piece::over(all, piece);
             for rule in &letters.rules {
                 let own = rule.color.map(|color| {
@@ -931,13 +996,13 @@ impl Page<'_> {
                     words: format!(r#"stroke-dasharray="{}""#, dash.join(" ")),
                 };
                 let line = self.lined(&Edge::along(&rule.path), &round, area);
-                all = Piece::over(all, line);
+                all = Piece::over(all, line.map(|line| self.faded(line, looks.faint)));
             }
         }
         all
     }
 
-    /// A node as it stands in the space it is `placed` in, as faint as all round it make it.
+    /// A node as it stands in the space it is `placed` in, as `faint` as all round it make it.
     fn node(
         &mut self,
         id: NodeId,
@@ -950,90 +1015,155 @@ impl Page<'_> {
         if !node.active() || self.painter.hides == Some(id) {
             return None;
         }
+        let piece = self.placed(placed, |page| page.in_place(id, node, faint, part));
+        Some(piece?.placed(placed))
+    }
+
+    /// What `write` writes in the space that is `placed` in this one.
+    fn placed<T>(&mut self, placed: &AffineTransform, write: impl FnOnce(&mut Self) -> T) -> T {
+        let inner = self.space.compose(placed);
+        let space = std::mem::replace(&mut self.space, inner);
+        let written = write(self);
+        self.space = space;
+        written
+    }
+
+    /// A node in its own space.
+    fn in_place(&mut self, id: NodeId, node: &Node, faint: f32, part: Part) -> Option<Piece> {
         let none = LayerEffects::new();
         let effects = node.effects().unwrap_or(&none);
         let children = match part {
             Part::Own => &[],
-            _ => graph.get_children(&id).map_or(&[][..], Vec::as_slice),
+            _ => {
+                let graph = &self.painter.drawing.scene.graph;
+                graph.get_children(&id).map_or(&[][..], Vec::as_slice)
+            }
         };
         let has_children = !children.is_empty() && !matches!(node, Node::BooleanOperation(_));
-        let is_surface = has_children && is_surface(node);
-        let opacity = match part {
-            Part::Own => 1.,
-            _ => opacity(node),
-        };
-        let faint = faint * opacity;
-        let (own_faint, below_faint) = if is_surface { (1., 1.) } else { (faint, faint) };
-        let own = match is_surface {
-            true => self.own(id, node, &none),
-            false => self.own(id, node, effects),
-        };
-        let seen = |piece: Piece, faint: f32| match faint < 1. {
-            true => piece.within(&format!(r#"opacity="{faint}""#)),
-            false => piece,
-        };
-        let mut all = own.map(|own| seen(own, own_faint));
-        if has_children {
-            let mut below = self.children(children, below_faint);
-            if matches!(node, Node::Container(rec) if rec.clip) {
-                let edge = self
-                    .painter
-                    .shape(id, node)
-                    .and_then(|path| Edge::of(&path, &AffineTransform::identity()));
-                below = below
-                    .zip(edge)
-                    .and_then(|(below, edge)| self.cut(below, &edge));
+        let seen = faint * opacity(node);
+        if !has_children || !is_surface(node) {
+            let own = self.own_of(id, node, effects, seen);
+            let below = (has_children)
+                .then(|| self.children(children, seen))
+                .flatten();
+            return Piece::over(own, self.boxed(id, node, below));
+        }
+        // All of it is seen through its effects, and then as faint as it is. Grida has what is in it
+        // as faint as what is round it besides.
+        let needs = self.needs;
+        self.needs = needs.map(|needs| needs.out(spread(node)));
+        let blur = effects.blur.as_ref().filter(|blur| blur.active);
+        let whole = |page: &mut Self| {
+            let mut all = page.casting(effects, |page| {
+                let own = page.itself(id, node, effects, faint);
+                let below = page.children(children, faint);
+                Piece::over(own, page.boxed(id, node, below))
+            });
+            // Grida has what falls into all of it stand within its box, however round that is.
+            let bounds = page.bounds(id);
+            let path = path::box_path(
+                bounds,
+                RectangularCornerRadius::default(),
+                CornerSmoothing::default(),
+            );
+            if let Some(edge) = Edge::of(&path, &AffineTransform::identity()) {
+                all = Piece::over(all, page.inner_shadows(&edge, effects));
             }
-            all = Piece::over(all, below);
-        }
-        let mut all = all?;
-        if is_surface {
-            for shadow in effects.shadows.iter().rev() {
-                if let FilterShadowEffect::DropShadow(shadow) = shadow
-                    && shadow.active
-                {
-                    let reach = Self::cast_reach(shadow, all.reach).or(all.reach);
-                    let what = as_is!(
-                        r#"{}<feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>"#,
-                        Self::cast(shadow, "SourceAlpha")
-                    );
-                    let name = self.filter(reach, &what);
-                    all = Piece {
-                        markup: format!(r#"<g filter="url(#{name})">{}</g>"#, all.markup),
-                        reach,
-                    };
-                }
-            }
-            let path = self.painter.shape(id, node);
-            let edge = path.and_then(|path| Edge::of(&path, &AffineTransform::identity()));
-            for shadow in &effects.shadows {
-                if let FilterShadowEffect::InnerShadow(shadow) = shadow
-                    && shadow.active
-                    && let Some(edge) = &edge
-                {
-                    let inner = self.inner(edge, shadow);
-                    all = Piece::over(Some(all), Some(inner))?;
-                }
-            }
-        }
-        if let Some(radius) = blur(effects).filter(|radius| *radius > 0.) {
-            all = self.blurred(all, radius);
-        }
-        if is_surface {
-            all = seen(all, faint);
-        }
-        let mixed = match node.blend_mode() {
-            LayerBlendMode::Blend(mode) => mixed(mode),
-            LayerBlendMode::PassThrough => String::new(),
+            all
         };
-        Some(Piece {
-            markup: format!(
-                r#"<g transform="{}"{mixed}>{}</g>"#,
-                matrix(placed),
-                all.markup
-            ),
-            reach: all.reach.placed(placed),
+        let all = match blur {
+            Some(blur) => self.melted(&blur.blur, self.bounds(id), whole),
+            None => whole(self),
+        };
+        self.needs = needs;
+        let all = all.map(|all| self.faded(all, seen))?;
+        Some(match mix(node) {
+            Some(mode) => self.mixed(all, mode),
+            None => all,
         })
+    }
+
+    /// The box of a node in its own space, and of a text the one its lines are set in.
+    fn bounds(&self, id: NodeId) -> Rectangle {
+        let drawing = self.painter.drawing;
+        let lines = drawing.lines(id);
+        let node = drawing.scene.graph.get_node(&id).ok();
+        let set = lines.zip(node.and_then(Lettering::of));
+        set.map_or_else(
+            || Reach::of(&drawing.layout, id).area(),
+            |(lines, set)| {
+                let [left, top] = [0., glyphs::down(&lines, &set)];
+                Rectangle {
+                    x: left,
+                    y: top,
+                    width: lines.size.max_width,
+                    height: set.height.unwrap_or(lines.size.height),
+                }
+            },
+        )
+    }
+
+    /// A node without what stands in it and without the effects that has a part in.
+    fn itself(
+        &mut self,
+        id: NodeId,
+        node: &Node,
+        effects: &LayerEffects,
+        faint: f32,
+    ) -> Option<Piece> {
+        if !self.is_needed(id) {
+            return None;
+        }
+        let alone = LayerEffects {
+            shadows: Vec::new(),
+            blur: None,
+            ..effects.clone()
+        };
+        self.own(id, node, &alone, faint)
+    }
+
+    /// A node that has its effects for itself, without what stands in it.
+    fn own_of(
+        &mut self,
+        id: NodeId,
+        node: &Node,
+        effects: &LayerEffects,
+        faint: f32,
+    ) -> Option<Piece> {
+        if !self.is_needed(id) {
+            return None;
+        }
+        let blur = effects.blur.as_ref().filter(|blur| blur.active);
+        let own = match blur {
+            Some(blur) => self.melted(&blur.blur, self.bounds(id), |page| {
+                page.own(id, node, effects, faint)
+            }),
+            None => self.own(id, node, effects, faint),
+        }?;
+        Some(match mix(node) {
+            Some(mode) => self.mixed(own, mode),
+            None => own,
+        })
+    }
+
+    /// Whether any of a node by itself is asked for.
+    fn is_needed(&self, id: NodeId) -> bool {
+        self.needs.is_none_or(|needs| {
+            let drawn = drawn_in(&self.painter.drawing.layout, id);
+            drawn.is_some_and(|drawn| drawn.and(needs).is_some())
+        })
+    }
+
+    /// What stands in a node, as far as the node lets it out.
+    fn boxed(&mut self, id: NodeId, node: &Node, below: Option<Piece>) -> Option<Piece> {
+        if !matches!(node, Node::Container(rec) if rec.clip) {
+            return below;
+        }
+        let path = self.painter.shape(id, node);
+        let edge = path.and_then(|path| Edge::of(&path, &AffineTransform::identity()));
+        below
+            .zip(edge)
+            .and_then(|(below, edge)| self.cut(below, &edge))
     }
 
     /// Nodes that stand beside each other, each that masks over those before it.
@@ -1067,21 +1197,21 @@ impl Page<'_> {
                 LayerMaskType::Image(kind) => {
                     let mask = self.node(*id, placed, faint, Part::Whole);
                     mask.and_then(|mask| {
-                        let reach = behind.reach.and(mask.reach)?;
+                        let reach = behind.reach().and(mask.reach())?;
                         let kind = match kind {
                             ImageMaskType::Alpha => "alpha",
                             ImageMaskType::Luminance => "luminance",
                         };
+                        let mask = self.laid(mask);
                         let name = self.define(|name| {
                             format!(
-                                r#"<mask id="{name}" maskUnits="userSpaceOnUse" {} style="mask-type:{kind}">{}</mask>"#,
-                                reach.said(),
-                                mask.markup
+                                r#"<mask id="{name}" maskUnits="userSpaceOnUse" {} style="mask-type:{kind}">{mask}</mask>"#,
+                                reach.said()
                             )
                         });
-                        let markup =
-                            format!(r#"<g mask="url(#{name})">{}</g>"#, behind.markup);
-                        Some(Piece { markup, reach })
+                        let behind = self.laid(behind);
+                        let markup = format!(r#"<g mask="url(#{name})">{behind}</g>"#);
+                        Some(Piece::new(markup, reach))
                     })
                 }
             };
@@ -1091,26 +1221,173 @@ impl Page<'_> {
     }
 
     fn cut(&mut self, piece: Piece, edge: &Edge) -> Option<Piece> {
-        let reach = piece.reach.and(edge.reach)?;
+        let clip = self.clip(edge);
+        piece.cut(&clip, edge.reach)
+    }
+
+    /// What cuts an element to a shape, in the element's own words.
+    fn clip(&mut self, edge: &Edge) -> String {
         let rule = if edge.even_odd {
             r#" clip-rule="evenodd""#
         } else {
             ""
         };
-        let name = self.define(|name| {
-            format!(
-                r#"<clipPath id="{name}"><path d="{}"{rule}/></clipPath>"#,
-                edge.steps
-            )
+        let shapes = edge.shapes(rule);
+        let name = self.define(|name| format!(r#"<clipPath id="{name}">{shapes}</clipPath>"#));
+        format!(r#"clip-path="url(#{name})""#)
+    }
+
+    /// All of the picture `nodes` are.
+    fn whole(
+        &mut self,
+        nodes: &[(NodeId, AffineTransform)],
+        part: Part,
+        cuts: &[Cut],
+    ) -> Option<Piece> {
+        let faint = self.painter.faint;
+        let mut piece = match (nodes, part) {
+            (nodes, Part::Masked) => self.beside(nodes, faint),
+            ([(id, placed)], part) => self.node(*id, placed, faint, part),
+            _ => return None,
+        }?;
+        for cut in cuts {
+            let area = Rectangle {
+                x: 0.,
+                y: 0.,
+                ..cut.area
+            };
+            let [tl, tr, br, bl] = cut.radii.map(grida::cg::types::Radius::circular);
+            let round = RectangularCornerRadius { tl, tr, br, bl };
+            let path = path::box_path(area, round, CornerSmoothing::default());
+            let at = AffineTransform::new(cut.area.x, cut.area.y, 0.);
+            piece = self.cut(piece, &Edge::of(&path, &at)?)?;
+        }
+        if piece.is_plain() {
+            return Some(piece);
+        }
+        match self.under(nodes.first()?, piece.reach()) {
+            Some(under) => Some(self.with_what_is_under(under, piece)),
+            // What can't be told would be hidden by a picture with the rest of it.
+            None => piece.without_what_is_under(),
+        }
+    }
+
+    /// What lies under a node that is `placed` in the picture, as far as `reach` of that, and nothing
+    /// if some of it can't be told.
+    fn under(
+        &mut self,
+        (id, placed): &(NodeId, AffineTransform),
+        reach: Reach,
+    ) -> Option<Option<Piece>> {
+        let Laid {
+            layout, pictures, ..
+        } = self.painter.drawing;
+        let stands = layout.geometry.get_world_transform(id)?;
+        let canvas = placed.compose(&stands.inverse()?);
+        let area = reach.placed(&canvas.inverse()?);
+        let under = Under::of(layout, *id, area);
+        if !under.can_be_told(layout, pictures) {
+            return None;
+        }
+        let beneath = match under.is_open {
+            true => self.beneath(&canvas, under.area)?,
+            false => None,
+        };
+        self.needs = Some(under.area);
+        let within = self.stood_in(&under.within, &canvas, 1.);
+        self.needs = None;
+        Some(Piece::over(beneath, within))
+    }
+
+    /// What is seen of what a node stands in, the outermost of that first.
+    fn stood_in(
+        &mut self,
+        within: &[Within],
+        canvas: &AffineTransform,
+        faint: f32,
+    ) -> Option<Piece> {
+        let (step, inner) = within.split_first()?;
+        let Laid { layout, .. } = self.painter.drawing;
+        let node = layout.scene.graph.get_node(&step.id).ok()?;
+        let stands = canvas.compose(&layout.geometry.get_world_transform(&step.id)?);
+        let none = LayerEffects::new();
+        let effects = node.effects().unwrap_or(&none);
+        let seen = faint * opacity(node);
+        let all = layout.scene.graph.get_children(&step.id)?;
+        let (own, below) = self.placed(&stands, |page| {
+            let own = (step.is_seen)
+                .then(|| page.itself(step.id, node, effects, seen))
+                .flatten();
+            let own = own.map(|own| match mix(node) {
+                Some(mode) => page.mixed(own, mode),
+                None => own,
+            });
+            (own, page.children(&all[step.children.clone()], seen))
         });
-        Some(Piece {
-            markup: format!(r#"<g clip-path="url(#{name})">{}</g>"#, piece.markup),
-            reach,
-        })
+        let below = below.map(|below| below.placed(&stands));
+        let mut below = Piece::over(below, self.stood_in(inner, canvas, seen));
+        if matches!(node, Node::Container(rec) if rec.clip) {
+            let path = self.painter.shape(step.id, node);
+            let edge = path.and_then(|path| Edge::of(&path, &stands));
+            below = below
+                .zip(edge)
+                .and_then(|(below, edge)| self.cut(below, &edge));
+        }
+        Piece::over(own.map(|own| own.placed(&stands)), below)
+    }
+
+    /// What the frame itself lies on.
+    fn beneath(&mut self, canvas: &AffineTransform, area: Reach) -> Option<Option<Piece>> {
+        self.lies_on = true;
+        let Beneath { ground, frames } = self.painter.beneath;
+        if !self.painter.beneath.can_be_told(area) {
+            return None;
+        }
+        let cover = hidden(frames, area);
+        let frames = &frames[cover.unwrap_or(0)..];
+        let ground = ground.filter(|_| cover.is_none()).map(|ground| {
+            let (color, seen) = hue(ground);
+            let over = area.placed(canvas);
+            let markup = format!(
+                r#"<rect {} fill="{color}" fill-opacity="{seen}"/>"#,
+                over.said()
+            );
+            Piece::new(markup, over)
+        });
+        let own = self.painter;
+        let mut all = ground;
+        for (laid, by) in frames {
+            let Laid { layout, .. } = &**laid;
+            self.painter = Painter {
+                drawing: laid,
+                hides: None,
+                ..own
+            };
+            self.needs = Some(area.moved(by.map(|by| -by)));
+            let moved = canvas.compose(&AffineTransform::new(by[0], by[1], 0.));
+            let stands = layout.geometry.get_world_transform(&layout.frame);
+            let piece = stands.and_then(|stands| {
+                self.node(layout.frame, &moved.compose(&stands), 1., Part::Whole)
+            });
+            all = Piece::over(all, piece);
+        }
+        self.painter = own;
+        self.needs = None;
+        Some(all)
     }
 }
 
-fn opacity(node: &Node) -> f32 {
+/// What a shape is drawn with past its paint.
+struct Set<'a> {
+    effects: &'a LayerEffects,
+    faint: f32,
+    /// The box its effects are told for.
+    bounds: Rectangle,
+    /// How round its corners are to glass. None for letters, which have neither glass nor grain.
+    radii: Option<[f32; 4]>,
+}
+
+pub fn opacity(node: &Node) -> f32 {
     match node {
         Node::Container(rec) => rec.opacity,
         Node::Tray(rec) => rec.opacity,

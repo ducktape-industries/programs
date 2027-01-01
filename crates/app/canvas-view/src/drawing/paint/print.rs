@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use view::{Image, ImageFormat};
 
+use super::svg::Rest;
 use super::*;
 use crate::drawing::short;
 
@@ -28,7 +29,14 @@ pub struct Print {
 pub struct Untold;
 
 /// What nodes that are to be a picture are written as, or nothing where none of them is left to see.
-pub type Printed = Result<Option<Rc<Written>>, Untold>;
+type Printed = Result<Option<Rc<Written>>, Untold>;
+
+/// That, for as long as the frame lies on what it lay on then, where any of it shows that. So as
+/// something is dragged, each picture that shows more of it is written in the place of the last.
+pub struct Kept {
+    pub written: Printed,
+    lies_on: Option<Vec<u32>>,
+}
 
 /// How many drawings a print stays after the one it was last the newest in: an edit under the pointer
 /// makes a new one with every picture of the screen, and the app may be that many behind. Each stands
@@ -110,6 +118,7 @@ impl Print {
             None => whole,
         };
         let finest = sight.map_or(f32::INFINITY, |sight| sight.finest(shows));
+        let scale = sight.map_or(1., |sight| sight.scale);
         if let Some(last) = alike.filter(|last| last.shows == shows) {
             let stood = last.stood + 1;
             let before = last.before.as_deref();
@@ -121,7 +130,10 @@ impl Print {
             });
         }
         Some(Print {
-            image: Arc::new(Image::from_bytes(ImageFormat::Svg, written.file(shows))),
+            image: Arc::new(Image::from_bytes(
+                ImageFormat::Svg,
+                written.file(shows, scale),
+            )),
             written: Rc::clone(written),
             shows,
             finest,
@@ -158,6 +170,11 @@ pub struct Stands {
 }
 
 impl Stands {
+    /// What is not in the picture and stands over it.
+    pub fn rest(&self) -> &[Rest] {
+        &self.print.written.rest
+    }
+
     pub fn area(&self) -> Rectangle {
         shifted(self.print.area(), self.at)
     }
@@ -232,7 +249,7 @@ impl Painter<'_> {
 
     fn written(&self, nodes: &[(NodeId, AffineTransform)], part: Part, cuts: &[Cut]) -> Printed {
         let named = |id: NodeId| [id as u32, (id >> 32) as u32];
-        let mut key = vec![part as u32];
+        let mut key = vec![part as u32, self.faint.to_bits()];
         key.extend(named(self.hides.unwrap_or(NodeId::MAX)));
         for (id, placed) in nodes {
             key.extend(named(*id));
@@ -248,19 +265,33 @@ impl Painter<'_> {
             let area = [cut.area.x, cut.area.y, cut.area.width, cut.area.height];
             key.extend(area.iter().chain(&cut.radii).map(|part| part.to_bits()));
         }
-        if let Some(written) = self.drawing.prints.borrow().get(&key) {
-            return written.clone();
+        let is_still = |kept: &&Kept| {
+            let on = kept.lies_on.as_ref();
+            on.is_none_or(|on| *on == self.beneath.key())
+        };
+        if let Some(kept) = self.drawing.prints.borrow().get(&key).filter(is_still) {
+            return kept.written.clone();
         }
         let (graph, pictures) = (&self.drawing.scene.graph, &self.drawing.pictures);
-        let can_be_written = nodes
-            .iter()
-            .all(|(id, _)| can_be_written(graph, pictures, *id, part));
-        let written = match can_be_written {
-            true => Ok(svg::written(self, nodes, part, cuts).map(Rc::new)),
-            false => Err(Untold),
+        let is_mostly_told = match (nodes, part) {
+            ([(id, placed)], Part::Whole) => { graph.get_node(id) }
+                .is_ok_and(|node| is_told_but_for_a_few(node, pictures, placed)),
+            _ => false,
         };
-        let kept = &self.drawing.prints;
-        kept.borrow_mut().insert(key, written.clone());
+        let can_be_written =
+            { nodes.iter() }.all(|(id, _)| can_be_written(graph, pictures, *id, part));
+        let (written, lies_on) = match can_be_written || is_mostly_told {
+            true => {
+                let (written, lies_on) = svg::written(self, nodes, part, cuts);
+                (Ok(written.map(Rc::new)), lies_on)
+            }
+            false => (Err(Untold), false),
+        };
+        let kept = Kept {
+            written: written.clone(),
+            lies_on: lies_on.then(|| self.beneath.key()),
+        };
+        self.drawing.prints.borrow_mut().insert(key, kept);
         written
     }
 

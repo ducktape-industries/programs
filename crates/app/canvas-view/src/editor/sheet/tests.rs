@@ -9,6 +9,7 @@ use grida_editor::editor::{Editor, Recording};
 use grida_editor::history::Origin;
 
 use super::*;
+use crate::drawing::Beneath;
 
 #[test]
 fn a_node_put_in_another_frame_stands_there_for_whoever_asked_before() {
@@ -16,7 +17,7 @@ fn a_node_put_in_another_frame_stands_there_for_whoever_asked_before() {
     let node = rectangle("node", [10., 10., 20., 20.], |_| {});
     let frames = vec![frame("one", 0.).with([node]), frame("two", 500.)];
     let (mut editor, _): (Editor, Changes) = Changes::open(&canvas([("s", frames)]), "s").unwrap();
-    let pictures = Rc::new(Pictures::of(&Default::default()));
+    let pictures = Rc::new(Pictures::of(&Default::default(), true));
     let mut sheet = Sheet::new(editor.document(), [], pictures, HashSet::new());
     let id = "node".to_owned();
     let stands = |sheet: &Sheet, editor: &Editor| {
@@ -48,12 +49,12 @@ fn a_frame_keeps_to_no_picture_that_is_another_now() {
     let frame = container("f", [0., 0., 100., 100.], |_| {});
     let frame = frame.with([pictured("sky", [0., 0., 50., 50.], sky)]);
     let (editor, _) = Changes::open(&canvas([("s", vec![frame])]), "s").unwrap();
-    let kept = Rc::new(Pictures::of(&pictures));
+    let kept = Rc::new(Pictures::of(&pictures, true));
     let mut sheet = Sheet::new(editor.document(), [], kept, HashSet::new());
     let shown = |sheet: &Sheet| {
         let document = editor.document();
         let drawing = Scene { sheet, document }.drawing(&"f".to_owned()).unwrap();
-        drawing.paint(1., None, None);
+        drawing.paint(1., None, None, &Beneath::default());
         drawing.key()
     };
     let day = shown(&sheet);

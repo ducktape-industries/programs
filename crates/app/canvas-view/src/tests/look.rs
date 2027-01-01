@@ -42,6 +42,8 @@ fn canvas(document: Document, size: [f32; 2]) -> Canvas {
     let mut canvas = Canvas {
         path: MAIN.to_owned(),
         files: BTreeMap::from([(MAIN.to_owned(), held)]),
+        // What draws this is of today, and no frame of it is drawn to ask.
+        sets_letters: true,
         ..Canvas::default()
     };
     let [width, height] = size.map(px);

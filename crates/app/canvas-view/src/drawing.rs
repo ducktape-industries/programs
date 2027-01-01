@@ -20,8 +20,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use view::{Div, Image};
 
 use canvas_document::layout::{Layout, Under};
-use canvas_document::letters::{self, Lines};
+use canvas_document::letters;
 use canvas_document::{Area, read};
+use grida::cg::CGColor;
 use grida::cg::types::Paint;
 use grida::math2::rect::Rectangle;
 use grida::node::schema::{Node, NodeId, NodeTrait};
@@ -32,8 +33,8 @@ use crate::document::Document;
 pub use drawn::Drawn;
 use left_out::Around;
 pub use left_out::LeftOut;
-use paint::{Lettering, Pictured, Printed, is_small};
-pub use paint::{Typed, color, posed, turned};
+pub use paint::{Beneath, Typed, color, posed, turned};
+use paint::{Kept, Lettering, Pictured, Reach, is_small};
 pub use pictures::Pictures;
 
 /// One frame, read and laid out: a node that stands in a scene by itself, and all under it.
@@ -56,15 +57,15 @@ struct Laid {
     left_out: BTreeSet<LeftOut>,
     /// The nodes whose drawing is kept apart from that of the rest.
     parts: HashSet<NodeId>,
-    /// The lines each text is broken into, which are the same at every scale.
-    lines: RefCell<HashMap<NodeId, Rc<Lines>>>,
     /// The pictures of the gradients met so far, by the paint and the part of its box.
     gradients: RefCell<HashMap<PartOf, Option<Arc<Image>>>>,
     /// The nodes that are drawn as pictures, and those pictures, by what is in each and how.
     pictured: Pictured,
-    prints: RefCell<HashMap<Vec<u32>, Printed>>,
+    prints: RefCell<HashMap<Vec<u32>, Kept>>,
     /// How wide the widest of those nodes is, and how high the highest.
     largest: [f32; 2],
+    /// The box round all that is drawn, where it is laid out.
+    reach: Option<Reach>,
 }
 
 impl Deref for Laid {
@@ -105,22 +106,25 @@ impl Drawing {
             &mut left_out,
         );
         let boxes = pictured
-            .keys()
-            .filter_map(|id| layout.geometry.get_world_bounds(id));
+            .iter()
+            .filter_map(|(id, _)| layout.geometry.get_world_bounds(id));
         let largest = boxes.fold([0., 0.], |[wide, high]: [f32; 2], area| {
             [wide.max(area.width), high.max(area.height)]
         });
+        let drawn = layout.ids.keys();
+        let drawn = drawn.filter_map(|id| layout.geometry.get_render_bounds(id));
+        let reach = drawn.map(Reach::from).reduce(Reach::or);
         let laid = Laid {
             number: LAID.fetch_add(1, Ordering::Relaxed),
             layout,
             pictures,
             left_out,
             parts,
-            lines: RefCell::default(),
             gradients: RefCell::default(),
             pictured,
             prints: RefCell::default(),
             largest,
+            reach,
         };
         Some(Drawing {
             laid: Rc::new(laid),
@@ -136,9 +140,43 @@ impl Drawing {
     }
 
     /// The frame as it looks, `scale` screen pixels to one of the canvas's, without the node `hides`
-    /// names, where `seen` of it is seen ([`Drawing::seen`]).
-    pub fn paint(&self, scale: f32, hides: Option<&str>, seen: Option<Rectangle>) -> Div {
-        self.laid.paint(scale, hides, seen)
+    /// names, where `seen` of it is seen ([`Drawing::seen`]) and it lies on `beneath`.
+    pub fn paint(
+        &self,
+        scale: f32,
+        hides: Option<&str>,
+        seen: Option<Rectangle>,
+        beneath: &Beneath,
+    ) -> Div {
+        self.laid.paint(scale, hides, seen, beneath)
+    }
+
+    /// What it lies on, of the `ground` and of what is drawn `before` it, as far as anything in it
+    /// shows that: most show none of it.
+    pub fn lies_on<'a>(
+        &self,
+        ground: Option<CGColor>,
+        before: impl IntoIterator<Item = &'a Drawing>,
+    ) -> Beneath {
+        let areas = self.laid.pictured.open.iter().map(|(_, area)| *area);
+        let Some(area) = areas.reduce(Reach::or) else {
+            return Beneath::default();
+        };
+        let before = before.into_iter().filter_map(|other| {
+            let by = [0, 1].map(|axis| other.moved[axis] - self.moved[axis]);
+            let reach = other.laid.reach?.moved(by);
+            let is_near = reach.and(area).is_some();
+            is_near.then(|| (Rc::clone(&other.laid), by))
+        });
+        let mut frames: Vec<_> = before.collect();
+        let cover = paint::hidden(&frames, area);
+        if let Some(cover) = cover {
+            frames.drain(..cover);
+        }
+        Beneath {
+            ground: ground.filter(|_| cover.is_none()),
+            frames,
+        }
     }
 
     /// What its pictures are made for where `seen` of the canvas is seen: that, where the frame is
@@ -174,9 +212,17 @@ impl Drawing {
         self.laid.number
     }
 
-    /// What it is shown without.
-    pub fn left_out(&self) -> &BTreeSet<LeftOut> {
-        &self.laid.left_out
+    /// What it is shown without where it lies on `beneath`.
+    pub fn left_out(&self, beneath: &Beneath) -> BTreeSet<LeftOut> {
+        let mut left_out = self.laid.left_out.clone();
+        for (id, area) in &self.laid.pictured.open {
+            if !beneath.can_be_told(*area)
+                && let Ok(node) = self.laid.scene.graph.get_node(id)
+            {
+                left_out.insert(left_out::shows(node));
+            }
+        }
+        left_out
     }
 
     /// What the nodes drawn are called.
@@ -234,16 +280,6 @@ impl Drawing {
 }
 
 impl Laid {
-    /// The lines of the text `id`.
-    fn lines(&self, id: NodeId) -> Option<Rc<Lines>> {
-        if let Some(lines) = self.lines.borrow().get(&id) {
-            return Some(Rc::clone(lines));
-        }
-        let lines = Rc::new(self.layout.lines(id)?);
-        self.lines.borrow_mut().insert(id, Rc::clone(&lines));
-        Some(lines)
-    }
-
     /// The part `shown` of what the gradient `paint` of one of the nodes looks like over `area`.
     fn gradient(&self, paint: &Paint, area: Rectangle, shown: Rectangle) -> Option<Arc<Image>> {
         let of = |part: Rectangle| [part.x, part.y, part.width, part.height].map(f32::to_bits);

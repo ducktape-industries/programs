@@ -12,6 +12,7 @@ use grida::cg::prelude::{
     SingularStrokeWidth, StrokeAlign, StrokeCap, StrokeDashArray, StrokeJoin, StrokeMarkerPreset,
     StrokeWidth, StyledTextRun, TextAlign, TextLineHeight, TextStyleRec,
 };
+use grida::math2::rect::Rectangle;
 use grida::math2::transform::AffineTransform;
 use grida::node::factory::NodeFactory;
 use grida::node::schema::{
@@ -21,7 +22,10 @@ use grida::vectornetwork::{VectorNetwork, VectorNetworkSegment};
 use view::wire::{self, CanvasCommand};
 use view::{IntoElement as _, px};
 
-use crate::drawing::{Drawing, Pictures, Typed};
+use super::{Cut, Rounding, rounding};
+use crate::drawing::{Beneath, Drawing, Pictures, Typed};
+
+mod effects;
 
 const INK: u32 = 0x1a804dff;
 
@@ -30,8 +34,13 @@ fn drawing(node: Stands) -> Drawing {
 }
 
 fn drawing_of(frame: Stands) -> Drawing {
+    drawing_in(true, frame)
+}
+
+/// The same in an app that sets the letters of a picture, or in one before it.
+fn drawing_in(sets_letters: bool, frame: Stands) -> Drawing {
     let document = canvas([("s", vec![frame])]);
-    let pictures = Rc::new(Pictures::of(&document.pictures));
+    let pictures = Rc::new(Pictures::of(&document.pictures, sets_letters));
     Drawing::of(&document, "f", pictures).unwrap()
 }
 
@@ -98,7 +107,8 @@ fn runs(words: &str, size: f32, width: f32, faces: &[(u32, &str)]) -> Stands {
 
 fn paint(node: Stands, scale: f32) -> (wire::Node, wire::Styles) {
     let drawing = drawing(node);
-    let (tree, styles, _) = view::testing::lower::<(), _>(|_| drawing.paint(scale, None, None));
+    let (tree, styles, _) =
+        view::testing::lower::<(), _>(|_| drawing.paint(scale, None, None, &Beneath::default()));
     (tree, styles)
 }
 
@@ -335,10 +345,11 @@ fn the_paper_says_which_parts_of_a_text_it_cannot_draw() {
                 ..TextDecorationRec::none()
             });
         }));
-        Vec::from_iter(paper.left_out().iter().copied())
+        Vec::from_iter(paper.left_out(&Beneath::default()).iter().copied())
     };
-    assert_eq!(without("Instrument Sans"), [LeftOut::Ink]);
-    let of_the_app_alone = [LeftOut::Axes, LeftOut::Edges, LeftOut::Ink];
+    // Grida reads that an underline is to skip the letters that cross it, and draws it through them.
+    assert_eq!(without("Instrument Sans"), []);
+    let of_the_app_alone = [LeftOut::Axes, LeftOut::Edges];
     assert_eq!(without("Geist Mono"), of_the_app_alone);
 }
 
@@ -875,12 +886,8 @@ fn only_what_the_app_has_no_paint_for_is_a_picture() {
         ),
         ("plain letters", words("Title", |_| {})),
         (
-            "letters this has no outlines of",
-            title("Geist Mono", "Title"),
-        ),
-        (
-            "a letter this has no outline of",
-            title("Instrument Sans", "제목"),
+            "letters no face of the app has",
+            title("Instrument Sans", "כותרת"),
         ),
     ];
     for (what, node) in by_the_app {
@@ -901,6 +908,20 @@ fn only_what_the_app_has_no_paint_for_is_a_picture() {
     }
 }
 
+/// Asked for with far more than half its height, a pill once had its picture drawn outside of its box.
+#[test]
+fn a_pill_is_as_round_as_its_height_lets_it_be() {
+    let pill = |radius: f32| {
+        picture(rectangle("pill", [0., 0., 100., 20.], |it| {
+            it.fills = across(&[CGColor::RED, CGColor::GREEN, CGColor::BLUE]);
+            it.corner_radius = RectangularCornerRadius::circular(radius);
+        }))
+    };
+    let round = pill(10.);
+    assert!(round.is_some());
+    assert_eq!(pill(999.), round);
+}
+
 #[test]
 fn a_mask_and_what_it_is_laid_over_are_one_picture_and_what_follows_is_not_in_it() {
     use grida::cg::types::LayerMaskType;
@@ -911,23 +932,25 @@ fn a_mask_and_what_it_is_laid_over_are_one_picture_and_what_follows_is_not_in_it
         drawing_of(container("f", [0., 0., 1200., 800.], |_| {}).with(under))
     };
     let pictures = |drawing: &Drawing| {
-        let (tree, _, _) = view::testing::lower::<(), _>(|_| drawing.paint(1., None, None));
+        let (tree, _, _) =
+            view::testing::lower::<(), _>(|_| drawing.paint(1., None, None, &Beneath::default()));
         let is_picture = |node: &&wire::Node| matches!(node, wire::Node::Image { .. });
         nodes(&tree).into_iter().filter(is_picture).count()
     };
     let masked = frame(plain("b", 60.));
     assert_eq!(pictures(&masked), 1);
-    assert!(masked.left_out().is_empty());
+    assert!(masked.left_out(&Beneath::default()).is_empty());
 
-    let korean = frame(words("제목", |_| {}));
-    assert_eq!(pictures(&korean), 0);
-    let without = Vec::from_iter(korean.left_out().iter().copied());
+    let hebrew = frame(words("כותרת", |_| {}));
+    assert_eq!(pictures(&hebrew), 0);
+    let without = Vec::from_iter(hebrew.left_out(&Beneath::default()).iter().copied());
     assert_eq!(without, [crate::drawing::LeftOut::Masks]);
 }
 
 /// How many pictures and how many outlines a frame is drawn with.
 fn shown(drawing: &Drawing, scale: f32) -> [usize; 2] {
-    let (tree, _, _) = view::testing::lower::<(), _>(|_| drawing.paint(scale, None, None));
+    let (tree, _, _) =
+        view::testing::lower::<(), _>(|_| drawing.paint(scale, None, None, &Beneath::default()));
     let count = |is: fn(&wire::Node) -> bool| nodes(&tree).into_iter().filter(|it| is(it)).count();
     [
         count(|node| matches!(node, wire::Node::Image { .. })),
@@ -1000,7 +1023,7 @@ fn what_a_mask_or_a_turned_box_hides_altogether_is_not_shown() {
         for scale in [1., 0.1] {
             assert_eq!(shown(&drawing, scale), [pictures, 0], "{what} at {scale}");
         }
-        assert!(drawing.left_out().is_empty(), "{what}");
+        assert!(drawing.left_out(&Beneath::default()).is_empty(), "{what}");
     }
 }
 
@@ -1017,11 +1040,16 @@ fn words_no_picture_can_be_made_of_stay_in_a_turned_box_at_a_round_corner() {
         });
         drawing_of(frame.with([card.with([words(words_, |_| {})])]))
     };
-    let (korean, latin) = (frame("제목"), frame("Title"));
-    assert_eq!([shown(&korean, 1.)[0], shown(&latin, 1.)[0]], [0, 1]);
-    let (tree, _, _) = view::testing::lower::<(), _>(|_| korean.paint(1., None, None));
-    assert!(format!("{tree:?}").contains("제목"));
-    assert!(korean.left_out().contains(&crate::drawing::LeftOut::Clips));
+    let (hebrew, latin) = (frame("כותרת"), frame("Title"));
+    assert_eq!([shown(&hebrew, 1.)[0], shown(&latin, 1.)[0]], [0, 1]);
+    let (tree, _, _) =
+        view::testing::lower::<(), _>(|_| hebrew.paint(1., None, None, &Beneath::default()));
+    assert!(format!("{tree:?}").contains("כותרת"));
+    assert!(
+        hebrew
+            .left_out(&Beneath::default())
+            .contains(&crate::drawing::LeftOut::Clips)
+    );
 }
 
 #[test]
@@ -1050,6 +1078,68 @@ fn a_text_is_cut_round_where_its_lines_are() {
     // The box reaches every corner, and the letter none.
     assert_eq!(pictures(36., [0., 0.], 140., "A", TextAlign::Left), 1);
     assert_eq!(pictures(36., [0., 0.], 140., "A", TextAlign::Center), 0);
+}
+
+/// The app's own boxes have corners that begin where their sides meet, and no others.
+#[test]
+fn a_box_a_round_corner_cuts_through_is_cut_by_that_very_corner() {
+    let rect = |[x, y, wide, high]: [f32; 4]| Rectangle::from_xywh(x, y, wide, high);
+    let card = Cut::of(rect([0., 0., 300., 200.]), [24.; 4]);
+    let rounding = |at, own| rounding(rect(at), [own; 4], &[card]);
+    let near = [
+        ("all of the card", [0., 0., 300., 200.], 0.),
+        ("its head", [0., 0., 300., 48.], 0.),
+        ("what is as round, further in", [4., 4., 292., 192.], 20.),
+        ("a square one within its edge", [1., 1., 298., 198.], 0.),
+        ("a line across its middle", [0., 90., 300., 1.], 0.),
+        ("a disc within it", [30., 30., 50., 50.], 25.),
+    ];
+    for (what, at, own) in near {
+        assert!(matches!(rounding(at, own), Rounding::Near), "{what}");
+    }
+    let of_one = [
+        (
+            "a line across its corners",
+            [0., 4., 300., 1.],
+            0.,
+            card.area,
+        ),
+        ("a low head", [0., 0., 300., 12.], 0., card.area),
+        (
+            "a disc that hangs over its side",
+            [-40., 50., 100., 100.],
+            50.,
+            rect([-40., 50., 100., 100.]),
+        ),
+    ];
+    for (what, at, own, round) in of_one {
+        let found = rounding(at, own);
+        assert!(
+            matches!(found, Rounding::Of(cut) if cut.area == round),
+            "{what}"
+        );
+    }
+    let of_both = rounding([-20., 0., 100., 100.], 50.);
+    assert!(matches!(of_both, Rounding::Mixed));
+}
+
+#[test]
+fn a_box_is_a_picture_only_where_a_corner_cuts_its_edge_line() {
+    let pictures = |is_lined: bool| {
+        let frame = container("f", [0., 0., 300., 200.], |frame| {
+            frame.clip = true;
+            frame.corner_radius = RectangularCornerRadius::circular(24.);
+        });
+        let head = rectangle("head", [0., 0., 300., 12.], |head| {
+            head.fills = solid(INK);
+            if is_lined {
+                head.strokes = solid(INK);
+                head.stroke_width = StrokeWidth::Uniform(1.);
+            }
+        });
+        shown(&drawing_of(frame.with([head])), 1.)[0]
+    };
+    assert_eq!([pictures(false), pictures(true)], [0, 1]);
 }
 
 #[test]
@@ -1084,7 +1174,7 @@ fn a_photo_the_app_opens_in_no_picture_is_left_to_the_app() {
     const DRAWN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>"#;
     let mut kept = Default::default();
     let shown = photo(keep_picture(&mut kept, "svg", DRAWN.as_bytes()));
-    let pictures = Rc::new(Pictures::of(&kept));
+    let pictures = Rc::new(Pictures::of(&kept, true));
     let of = |node: Stands| {
         let frame = container("f", [0., 0., 1200., 800.], |_| {}).with([node]);
         Drawing::of(&canvas([("s", vec![frame])]), "f", pictures.clone()).unwrap()
@@ -1100,9 +1190,12 @@ fn a_photo_the_app_opens_in_no_picture_is_left_to_the_app() {
     // The photo itself is the one picture of the box.
     let card = of(lined(8.));
     assert_eq!(self::shown(&card, 1.)[0], 1);
-    assert!(card.left_out().contains(&LeftOut::Shading));
+    assert!(
+        card.left_out(&Beneath::default())
+            .contains(&LeftOut::Shading)
+    );
     let oval = of(oval(|oval| oval.fills = shown.clone()));
-    assert!(oval.left_out().contains(&LeftOut::Paint));
+    assert!(oval.left_out(&Beneath::default()).contains(&LeftOut::Paint));
 }
 
 #[test]
@@ -1135,7 +1228,8 @@ fn of_a_shape_zoomed_into_only_what_is_near_is_a_picture() {
         let drawing = Drawing::of(&document, "f", pictures.clone()).unwrap();
         let [x, y, width, height] = seen;
         let seen = drawing.seen(Rectangle::from_xywh(x + 50., y + 50., width, height));
-        let (tree, _, _) = view::testing::lower::<(), _>(|_| drawing.paint(1., None, seen));
+        let (tree, _, _) =
+            view::testing::lower::<(), _>(|_| drawing.paint(1., None, seen, &Beneath::default()));
         let mut all = nodes(&tree).into_iter();
         let is_shown = all.any(|it| matches!(it, wire::Node::Image { .. }));
         let prints = pictures.prints.borrow();
@@ -1191,7 +1285,7 @@ fn a_picture_before_the_newest_is_made_no_finer() {
         let (wide, high) = (1170. / scale, 820. / scale);
         let seen = Rectangle::from_xywh(300. - wide / 2., 400. - high / 2., wide, high);
         let seen = drawing.seen(seen);
-        view::testing::lower::<(), _>(|_| drawing.paint(scale, None, seen));
+        view::testing::lower::<(), _>(|_| drawing.paint(scale, None, seen, &Beneath::default()));
         let prints = drawing.laid.pictures.prints.borrow();
         let mut print = prints.values().next().unwrap();
         let newest = pixels(print.area(), scale).log2().ceil().exp2();
@@ -1254,7 +1348,9 @@ fn from_afar_a_screen_is_a_few_canvases_and_what_nobody_could_read_is_bars() {
         shape("beside", [20., 300., 50., 50.]),
     ]);
     let drawing = drawing_of(container("f", [0., 0., 1200., 800.], |_| {}).with([card]));
-    let shown = |scale| view::testing::lower::<(), _>(|_| drawing.paint(scale, None, None)).0;
+    let shown = |scale| {
+        view::testing::lower::<(), _>(|_| drawing.paint(scale, None, None, &Beneath::default())).0
+    };
     let tree = shown(0.125);
     let canvases: Vec<Vec<[f32; 2]>> = nodes(&tree)
         .into_iter()
@@ -1431,15 +1527,18 @@ fn only_text_no_picture_can_be_made_of_is_not_cut_round() {
         let box_at_corner = container("box", [0., 0., 400., 100.], |child| {
             child.fills = solid(INK)
         });
-        let label = text("label", at, "Title", |words| {
+        let label = text("label", at, "כותרת", |words| {
             words.fills = solid(INK);
-            words.text_style = TextStyleRec::from_font("Geist Mono", 14.);
             words.text_align = TextAlign::Center;
             words.width = width;
         });
         drawing_of(frame.with([box_at_corner.with([label])]))
     };
-    let is_named = |at, width| paper(at, width).left_out().contains(&LeftOut::Clips);
+    let is_named = |at, width| {
+        paper(at, width)
+            .left_out(&Beneath::default())
+            .contains(&LeftOut::Clips)
+    };
     assert!(!is_named([24., 24.], None));
     assert!(is_named([0., 0.], None));
     // The box of this one reaches both corners and its letters neither.
@@ -1486,7 +1585,7 @@ fn an_edit_makes_no_picture_but_those_it_changes() {
     let dot = BASE64_STANDARD.decode(DOT).unwrap();
     let mut kept = Default::default();
     let shown = photo(keep_picture(&mut kept, "png", &dot));
-    let pictures = Rc::new(Pictures::of(&kept));
+    let pictures = Rc::new(Pictures::of(&kept, true));
     // What the two ovals of a frame are drawn with, the second of them this wide.
     let drawn = |wide: f32| {
         let inked = |id: &str, width: f32| {
@@ -1505,7 +1604,7 @@ fn an_edit_makes_no_picture_but_those_it_changes() {
         let frame = container("f", [0., 0., 1200., 800.], |_| {}).with(under);
         let document = canvas([("s", vec![frame])]);
         let drawing = Drawing::of(&document, "f", pictures.clone()).unwrap();
-        view::testing::lower::<(), _>(|_| drawing.paint(1., None, None));
+        view::testing::lower::<(), _>(|_| drawing.paint(1., None, None, &Beneath::default()));
         let prints = pictures.prints.borrow();
         let prints = prints.values().map(|print| {
             let earlier = std::iter::successors(Some(print), |print| print.before.as_deref());

@@ -1965,6 +1965,7 @@ dependencies = [
  "seahash",
  "serde",
  "serde_json",
+ "unicode-normalization",
  "zip",
 ]
 

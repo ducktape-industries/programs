@@ -65,6 +65,11 @@ impl Covers {
         }
     }
 
+    /// Forgets those drawn so far, for them to be asked for and drawn anew.
+    pub fn forget(&mut self) {
+        self.held.retain(|_, cover| cover.asking.is_some());
+    }
+
     pub fn leave(&mut self) {
         self.held.retain(|_, cover| cover.asking.is_none());
     }
@@ -87,22 +92,27 @@ impl Covers {
         }
     }
 
-    fn came(&mut self, canvas: &Listed, answer: Result<Option<Vec<u8>>, Error>) {
+    fn came(
+        &mut self,
+        canvas: &Listed,
+        answer: Result<Option<Vec<u8>>, Error>,
+        sets_letters: bool,
+    ) {
         let is_of_it = |cover: &&mut Cover| cover.file == canvas.file;
         let Some(cover) = self.held.get_mut(&canvas.path).filter(is_of_it) else {
             return;
         };
         cover.asking = None;
         match answer {
-            Ok(file) => cover.shown = file.and_then(|file| drawn(&file)),
+            Ok(file) => cover.shown = file.and_then(|file| drawn(&file, sets_letters)),
             Err(_) => cover.is_refused = true,
         }
     }
 }
 
-fn drawn(file: &[u8]) -> Option<Drawing> {
+fn drawn(file: &[u8], sets_letters: bool) -> Option<Drawing> {
     let document = Document::read(file, &Document::default()).ok()?;
-    let pictures = Rc::new(Pictures::of(&document.pictures));
+    let pictures = Rc::new(Pictures::of(&document.pictures, sets_letters));
     Drawing::of(&document, &document.cover()?, pictures)
 }
 
@@ -141,7 +151,8 @@ impl Canvas {
                 if let Err(refusal) = &answer {
                     cx.log_refused("a canvas's first screen", refusal);
                 }
-                view.shelf.covers.came(&asked_of, answer);
+                let covers = &mut view.shelf.covers;
+                covers.came(&asked_of, answer, view.sets_letters);
                 cx.notify();
             });
             let covers = &mut self.shelf.covers;
