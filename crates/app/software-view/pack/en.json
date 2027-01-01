@@ -132,6 +132,7 @@
     "new_code_title": "New code",
     "new_name_comes_only_at": "new names can only be added during setup",
     "new_name_without_namespace_has": "A new name without a namespace needs an owner, so you can only add one when you create a workspace.",
+    "new_page_looks_again": "Once {page} has changed, look here again: its new version may take what does not fit now.",
     "new_rules_begin_at": "The new rules begin {at}.",
     "new_rules_waiting": "New rules waiting",
     "new_version": "New version",

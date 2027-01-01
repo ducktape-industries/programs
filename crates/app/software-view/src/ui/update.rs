@@ -312,7 +312,10 @@ pub fn notes(on: On, checked: Option<&Checked>, apps: &[&str], app: Option<&str>
         let every_link = judged.or(shown.map(|shown| &shown.every_link));
         linked::words(pack, &every_link.cloned().unwrap_or_default(), app)
     });
-    let quiet = as_one.chain(gives);
+    let looks_again = checked.and_then(|checked| pack.looks_again(checked));
+    let looks_again = looks_again.map(|page| on.shelf.title(&page.id));
+    let looks_again = looks_again.map(|page| say!(new_page_looks_again, page));
+    let quiet = as_one.chain(gives).chain(looks_again);
     let quiet = quiet.chain(for_good_words(on, checked, app));
     let quiet = quiet.map(|words| design::quiet(words, on.theme));
     older.into_iter().chain(quiet).collect()

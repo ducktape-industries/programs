@@ -58,6 +58,7 @@ mod routed;
 mod screens;
 mod split_off;
 mod start;
+mod this_page;
 mod tried;
 mod undo;
 mod web;
@@ -107,6 +108,8 @@ const WITH_CHARTS: u8 = 49;
 const READS_TIDES: u8 = 50;
 /// Code that cannot run without an app that fills `NEW_ROLE`.
 const REQUIRES_A_ROLE: u8 = 53;
+/// Code whose records are not those of the code that runs.
+const KEEPS_OTHERWISE: u8 = 54;
 const NEW_ROLE: &str = "notifications";
 const RANK: &str = "ducktape-industries/rank";
 const CHAT: &str = "ducktape-industries/chat";
@@ -174,6 +177,10 @@ fn walks_its_records() -> Vec<u8> {
     let keeps = keeping::<new::Op>(&[table::<u64>("records/")]);
     let walks = program::schema::walking(keeps, "fake", &["records apart"]);
     borsh::to_vec(&walks).unwrap()
+}
+
+fn keeps_otherwise() -> Vec<u8> {
+    borsh::to_vec(&keeping::<new::Op>(&[table::<String>("records/")])).unwrap()
 }
 
 fn names_no_walk() -> Vec<u8> {
@@ -339,6 +346,7 @@ fn section(
             true => interface::<old::Op>(),
             false if code_asked == code(MOVES_RECORDS) => walks_its_records(),
             false if code_asked == code(NAMES_NO_WALK) => names_no_walk(),
+            false if code_asked == code(KEEPS_OTHERWISE) => keeps_otherwise(),
             false if has_more_answers => answers_more(),
             false => interface::<new::Op>(),
         });

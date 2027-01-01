@@ -651,6 +651,10 @@
     "New workspace rules. They cannot be undone, so they are asked for by themselves, under Core.",
     "새 워크스페이스 규칙은 적용한 뒤 되돌릴 수 없으므로 Core에서 별도로 요청해야 합니다."
   ],
+  "new_page_looks_again": [
+    "Once {page} has changed, look here again: its new version may take what does not fit now.",
+    "{page, particle, 이/가} 업데이트되면 여기를 다시 확인하세요. 지금 호환되지 않는 앱도 새 버전에서는 업데이트할 수 있습니다."
+  ],
   "new_rules_begin_at": [
     "The new rules begin {at}.",
     "새 규칙은 {at} 시작됩니다."

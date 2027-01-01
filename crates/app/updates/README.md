@@ -49,10 +49,22 @@ stands. What a node offers by itself only the page shows. The words people quote
 | "It may not open what was made in the version that runs here" | one of the two is a screen alone and the other a program, and a name is only ever one of them | leave what runs in place. If the offer is a program in place of a screen, see below. If an older node offers the screen over the program, keep the program |
 | "Needs a node", "Not allowed yet" | the part of the app that works on a computer runs nowhere, or was not given what it asks for | the pane has the button, or the vote, for it |
 | "Made here" | the network made this app, and nobody outside sends it new versions | `## Look after the apps this network made` |
+| "It cannot read all that the version running here wrote" of several apps at once, and no button | most often the page is older than what it judges, and misreads it | bring the page alone, as below. Look again once it has changed |
 | it fits nowhere | an app of that name was changed here | the network looks after that one itself (programs, `## Change an app that runs here`) |
 
 An update changes an app for everyone at once and keeps what is in it. Read its note where one came, say what will be
 different for the people here, and start with one app rather than all where they depend on it today.
+
+**A page too old to judge what is new is brought alone.** A newer page comes by itself even where much else does not
+fit, but one from before January 2027 can hold itself back, most often on a network that took only a part of a large
+update. Nobody can press anything there, so you ask for it, and one approval brings it:
+
+1. Programs `{"program": "ducktape-industries/updates"}` answers the code that runs. The newer one is on Software's pane
+   for itself, under Code, or in release `latest` where another network sent it. Blobs `{"held": {"blob": {"sha256":
+   "<the newer code>"}}}` says whether it is here: a press on "Ask to update all" brought it along with the rest.
+2. Ask valset for it, and say in the note that the rest of the update follows:
+   `{"propose": {"motion": {"role": {"role": "programs", "op": {"schedule_over_in": {"blocks": 60, "change": {"publish": {"entry": {"program": "ducktape-industries/updates", "code": {"sha256": "<the newer code>"}, "params": ""}, "roles": ["software"]}}, "expected": {"sha256": "<the code that runs>"}}}}}, "note": "<in the person's own language>"}}`.
+3. Once it runs, they open Software again and ask for the rest there, in one vote or two.
 
 **Replacing a screen with a program is not an update.** A followed network's note is in release `latest`. A node's pack
 has no such note. Check the new app's guide too. If there is a way to move the work, keep the originals and check the

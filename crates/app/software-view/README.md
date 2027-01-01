@@ -320,6 +320,20 @@ one"). The page says so of each such set before the vote starts and while its ch
 (`Pack::as_one`), only where programs says that it lands them so (`as_one` beside `Changes`). What only one side
 needs stands as "It changes once Forge has".
 
+### The page's own newer version
+
+What does not fit is this page's judgment, and one built before codes said a thing of themselves reads what it
+does not know as a break. A page from before 29 December 2026 took each new trait of a program for one, held back
+Programs and six others for it, and with them its own update, which waited for Programs: nothing was left to ask
+for, and only the page that was held back could have told. So two judgments of this page hold back no newer version
+of it (`Pack::this_page`): what it finds in that version's interface, and that the pack's programs, which the version
+would land after, does not fit. All else holds for it as for any app. Where the pack's programs fits, it goes after
+that one ("The pack's programs goes first"). It stays where it could not run here, and where it would ask what runs
+here for something that does not know it, since a page with an empty list tells nobody more than the one before it.
+
+Where it goes and something else stays behind, the pane says to look here again once it has changed
+(`Pack::looks_again`). Its role is how it is known among what is offered, whatever name the network runs it by.
+
 ### One that was not updated
 
 Where the version offered was sent before and did not go in, the app's row says "Not updated", and its pane

@@ -422,6 +422,25 @@ impl Pack {
         [runs, self.code(id)].contains(&Some(code))
     }
 
+    /// The newer version of this page: what is offered for the app that shows what a network runs. What does
+    /// not fit is the judgment of the page that runs, which can misread a code newer than it, and only a newer
+    /// page can tell. So that judgment of its interface, or of the programs it would land after, holds it back
+    /// from nothing.
+    fn this_page(&self) -> Option<&Offered> {
+        let is_this_page = |app: &&Offered| {
+            let shows_what_runs = app.roles.iter().any(|role| role == software_trait::NAME);
+            shows_what_runs && self.runs.contains_key(&app.id) && !self.goes_back(&app.id)
+        };
+        let page = self.offered.iter().find(is_this_page);
+        page.filter(|page| self.differs(page))
+    }
+
+    /// This page, where a newer version of it comes with `checked` and may judge otherwise what does not fit.
+    pub fn looks_again(&self, checked: &Checked) -> Option<&Offered> {
+        let page = self.this_page().filter(|_| !checked.unfit.is_empty());
+        page.filter(|page| checked.apps.contains(&page.id))
+    }
+
     /// The open vote that brings the code offered for `id`, the one furthest along.
     pub fn vote_for(&self, id: &str) -> Option<&Vote> {
         let app = self.offer(id)?;
@@ -1116,7 +1135,8 @@ pub async fn check(host: &Host, pack: &Pack, asked: Asked, puts: Puts) -> Result
         let set = judge.fitting(&with_the_first).await?;
         if judge.unfit.contains_key(&first) {
             judge.leaves_screens_for_later = false;
-            for app in &waiting {
+            let this_page = pack.this_page().map(|page| &page.id);
+            for app in waiting.iter().filter(|app| Some(*app) != this_page) {
                 judge.waits_for(app, &first);
             }
             goes = judge.fitting(&now).await?;
@@ -1548,6 +1568,7 @@ async fn judged(
         let new = new.filter(|code| schedule_view::code_of(code).is_some());
         codes.read_at_once(new, asks::SECTION).await;
     }
+    let this_page = pack.this_page().map(|page| &page.id);
     for app in each {
         let mut says = |callee: Option<&str>, why: Reason| {
             found.push(Found {
@@ -1607,7 +1628,7 @@ async fn judged(
             for why in undo::judged(codes, pack, set, app, newer).await {
                 says(None, why);
             }
-        } else if let Some(replaced) = replaced {
+        } else if let Some(replaced) = replaced.filter(|_| this_page != Some(&app.id)) {
             let was = codes.section(replaced, SECTION).await;
             let is = codes.section(&app.code, SECTION).await;
             match judge::breaking(was, is, say!(new_code)) {

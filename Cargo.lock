@@ -14399,6 +14399,7 @@ dependencies = [
  "schedule-view",
  "sentences",
  "serde",
+ "software-trait",
  "updating",
  "validators-role",
  "view",

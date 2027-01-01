@@ -39,6 +39,8 @@ programs-role = { path = "../../roles/programs" }
 validators-role = { path = "../../roles/validators" }
 halo-role = { path = "../../roles/halo" }
 crosspond-role = { path = "../../roles/crosspond" }
+# by the role it fills, which of the apps offered is the next version of this page
+software-trait = { path = "../../traits/software" }
 # the name each linked network goes by
 crosspond-trait = { path = "../../traits/crosspond" }
 release-contract = { path = "../release/contract" }
