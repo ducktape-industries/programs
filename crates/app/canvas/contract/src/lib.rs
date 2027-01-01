@@ -5,9 +5,9 @@ mod spot;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use model::*;
-use program::Interface;
 use program::schema::Return;
 use program::tools::Described;
+use program::{BlobId, Interface};
 pub use spot::*;
 pub use store::{PageRequest, PageResponse};
 
@@ -73,6 +73,12 @@ pub enum Query {
         example = examples::work
     )]
     Work { asked: Asked },
+    #[ask(Reply::Cover(Option<Vec<u8>>))]
+    #[tool_query(
+        description = "The screen a canvas is known by among others, which is the first on it that has the shape of one, as a small canvas of its own with the pictures it shows. Null where nothing stands on the canvas. Give the file id in on to refuse a screen from another version. The app draws its list of canvases by it. It is a file and no text: an agent reads look.",
+        example = examples::cover
+    )]
+    Cover { canvas: String, on: Option<BlobId> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -80,6 +86,7 @@ pub enum Reply {
     Look(Stands),
     Edits(PageResponse<Edit>),
     Work(Work),
+    Cover(Option<Vec<u8>>),
 }
 
 pub struct Contract;

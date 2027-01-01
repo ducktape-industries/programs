@@ -883,8 +883,32 @@
               2,
               "Work",
               "Query__Work"
+            ],
+            [
+              3,
+              "Cover",
+              "Query__Cover"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Cover",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "canvas",
+                "String"
+              ],
+              [
+                "on",
+                "Option<BlobId>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -969,8 +993,25 @@
               2,
               "Work",
               "Reply__Work"
+            ],
+            [
+              3,
+              "Cover",
+              "Reply__Cover"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Cover",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<u8>>"
+            ]
+          }
         }
       }
     ],

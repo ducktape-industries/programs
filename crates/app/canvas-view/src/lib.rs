@@ -1,5 +1,5 @@
-//! Canvas: the .grida canvases in files, newest created first, one of them drawn as its file has it
-//! (`paper`), and edited with Grida's own editor (`desk`), whose edits `saving` writes to the file.
+//! Canvas: the .grida canvases in files by folder and by name (`shelf`), one of them drawn as its file
+//! has it (`paper`), and edited with Grida's own editor (`desk`), whose edits `saving` writes to the file.
 
 #[macro_use(as_is, say)]
 extern crate view as _;
@@ -11,6 +11,7 @@ mod drew;
 mod editor;
 mod paper;
 mod saving;
+mod shelf;
 mod stage;
 mod store;
 mod talks;
@@ -22,19 +23,20 @@ use canvas_contract::{At, Spot, canvas_at};
 use canvas_document::{Area, document};
 use canvas_files::EXTENSION;
 use files_trait::{
-    BLOB_KIND, BLOB_SIZE, BlobId, Change, Commit, EntryInfo, Node, PageRequest, Snapshot, Which,
+    BLOB_KIND, BLOB_SIZE, BlobId, Change, Commit, Node, PageRequest, Snapshot, Which,
 };
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
-use view::host::{Ended, Page};
+use view::host::Ended;
 use view::prelude::*;
-use view::{Div, Paged, Stateful};
+use view::{Div, Stateful};
 
 use crate::desk::Desk;
 use crate::document::{Document, Frame};
 use crate::drawing::{Drawing, Drawn};
 use crate::drew::Drew;
 use crate::saving::Held;
+use crate::shelf::Shelf;
 use crate::stage::Stage;
 use crate::store::{Found, Holding, Input, Kept, Store, Unshown};
 use crate::talks::Talks;
@@ -54,8 +56,8 @@ pub struct Canvas {
     /// Whether it stands in a card of somebody else's screen, which says what it is and leads on.
     #[serde(skip)]
     inline: bool,
-    #[serde(skip)]
-    shelf: Option<Paged<EntryInfo, Canvas>>,
+    #[serde(default)]
+    shelf: Shelf,
     #[serde(skip)]
     files: BTreeMap<String, Held>,
     #[serde(skip)]
@@ -71,8 +73,6 @@ pub struct Canvas {
     /// What the canvas is edited on, while it is.
     #[serde(skip)]
     desk: Option<Desk>,
-    #[serde(skip)]
-    stand: design::Stand,
     #[serde(skip)]
     words: String,
     #[serde(skip)]
@@ -103,8 +103,11 @@ impl View for Canvas {
         view::Visits::follow_links(
             cx,
             |view| &mut view.visits,
-            |route| canvas_at(route).map(Some),
-            Self::go_to,
+            place_of,
+            |view, place, cx| {
+                view.shelf.turns_to(String::new());
+                view.go_to(place, cx);
+            },
         );
         self.visits = view::Visits::follow(
             cx,
@@ -122,11 +125,13 @@ impl View for Canvas {
                 view.is_seated(&session, cx);
                 if session.connected {
                     view.try_again(cx);
+                    view.asks_refused_covers_again(cx);
                 }
             }
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
+        self.follows_the_shelf(cx);
         self.drew = Drew::follow(cx);
         self.follows_who_keeps_what_is_said(cx);
         match self.path.is_empty() {
@@ -186,40 +191,42 @@ fn file_of(path: &str) -> String {
     path.rsplit('/').next().unwrap_or_default().to_owned()
 }
 
-fn canvas_row(entry: &EntryInfo, ladder: &design::Ladder, theme: &Theme) -> Stateful<Div> {
-    let (folder, name) = entry.path.rsplit_once('/').unwrap_or_default();
-    let folder = match folder {
-        "" => "/",
-        folder => folder,
-    };
-    let weight = match &entry.node {
-        Node::File { size, .. } => Some(design::byte_size(*size)),
-        _ => None,
-    };
-    let said = [name, folder, weight.as_deref().unwrap_or_default()];
-    let said = design::heard(said.map(str::to_owned));
-    let hovered = theme.surface;
-    let glyph = design::icon("pen-tool", ladder.icon_row).text_color(theme.muted);
-    let words = design::row_words(design::row_title(name.to_owned(), ladder, theme))
-        .child(design::row_caption(folder.to_owned(), ladder, theme));
-    design::row(canvas_id(&entry.path), ladder, theme)
-        .min_h(ladder.row_tall)
-        .hover(move |style| style.bg(hovered))
-        .aria_label(said)
-        .child(design::lead(glyph))
-        .child(words)
-        .children(weight.map(|weight| design::row_caption(weight, ladder, theme).flex_none()))
-        .child(design::chevron(ladder, theme))
+/// What a link, or a step of the window's history, opens.
+enum Place {
+    /// The list of the canvases in a folder, or the first screen for none.
+    Folder(String),
+    Canvas(String, Option<At>),
 }
 
-fn canvas_id(path: &str) -> ElementId {
-    ElementId::Name(format!("canvas/at:{path}").into())
+impl Default for Place {
+    fn default() -> Place {
+        Place::Folder(String::new())
+    }
+}
+
+fn place_of(route: &str) -> Option<Place> {
+    if let Some((path, at)) = canvas_at(route) {
+        return Some(Place::Canvas(path, at));
+    }
+    let path = route.trim_start_matches('/');
+    let folder = path.strip_prefix("folder/")?.trim_matches('/');
+    let folder = folder.replace("%2E", ".").replace("%25", "%");
+    (!folder.is_empty()).then(|| Place::Folder(format!("/{folder}/")))
+}
+
+fn folder_route(folder: &str) -> String {
+    let folder = folder.replace('%', "%25").replace('.', "%2E");
+    format!("folder/{folder}")
 }
 
 impl Canvas {
-    fn go_to(&mut self, canvas: Option<(String, Option<At>)>, cx: &mut Context<Self>) {
-        let Some((path, at)) = canvas else {
-            return self.shelve(cx);
+    fn go_to(&mut self, place: Place, cx: &mut Context<Self>) {
+        let (path, at) = match place {
+            Place::Canvas(path, at) => (path, at),
+            Place::Folder(folder) => {
+                self.shelf.turns_to(folder);
+                return self.shelve(cx);
+            }
         };
         self.closes_the_desk(cx);
         let is_another = path != self.path;
@@ -231,9 +238,7 @@ impl Canvas {
             self.follows_what_is_drawn(cx);
             self.follows_what_is_said(cx);
         }
-        if let Some(shelf) = &mut self.shelf {
-            shelf.rest();
-        }
+        self.shelf.rest();
         self.opens_at(at);
         self.focus(cx);
         self.name_place(cx);
@@ -246,7 +251,7 @@ impl Canvas {
     }
 
     fn leave(&mut self, cx: &mut Context<Self>) {
-        match self.visits.pops(1) {
+        match self.visits.pops(self.depth()) {
             true => self.shelve(cx),
             false => self.visits.back(cx),
         }
@@ -259,7 +264,9 @@ impl Canvas {
 
     fn shelve(&mut self, cx: &mut Context<Self>) {
         self.closes_the_desk(cx);
-        self.stand = self.stand.goes_to(self.path.clone(), self.stand.at());
+        if !self.path.is_empty() {
+            self.shelf.stands_on(&self.path);
+        }
         self.leaves_the_file(cx);
         self.frame = None;
         self.refresh(cx);
@@ -270,129 +277,35 @@ impl Canvas {
 
     fn return_to(&mut self, place: &[u8], cx: &mut Context<Self>) {
         self.visits.returned();
-        self.go_to(std::str::from_utf8(place).ok().and_then(canvas_at), cx);
+        let place = std::str::from_utf8(place).ok().and_then(place_of);
+        match place.unwrap_or_default() {
+            Place::Folder(folder) if folder == self.shelf.folder() => self.shelve(cx),
+            place => self.go_to(place, cx),
+        }
     }
 
     fn name_place(&mut self, cx: &mut Context<Self>) {
         self.visits.settle(self.where_it_stands(), cx);
     }
 
+    fn depth(&self) -> usize {
+        shelf::depth(self.shelf.folder()) + usize::from(!self.path.is_empty())
+    }
+
     fn where_it_stands(&self) -> view::Stands {
-        let path = &self.path;
-        if path.is_empty() {
-            return view::Stands::root();
+        if self.path.is_empty() {
+            let folder = self.shelf.folder().trim_matches('/');
+            return match folder.is_empty() {
+                true => view::Stands::root(),
+                false => view::Stands::page(self.depth(), folder_route(folder)),
+            };
         }
-        let canvas = view::Stands::page(1, path.as_str());
+        let path = self.path.as_str();
+        let canvas = view::Stands::page(self.depth(), path);
         match &self.frame {
             Some(frame) => canvas.on(format!("{path}/{frame}")),
             None => canvas,
         }
-    }
-
-    fn refresh(&mut self, cx: &mut Context<Self>) {
-        match &mut self.shelf {
-            Some(shelf) => shelf.reread(cx),
-            None => {
-                self.shelf = Some(Paged::new(
-                    |reading, after| canvases(reading.host(), after),
-                    |view: &mut Canvas| view.shelf.as_mut(),
-                    cx,
-                ))
-            }
-        }
-    }
-
-    fn more(&mut self, cx: &mut Context<Self>) {
-        if let Some(shelf) = &mut self.shelf {
-            shelf.more(cx);
-        }
-    }
-
-    fn shelf(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let theme = *cx.global::<Theme>();
-        let ladder = window.ladder();
-        let failed = self.shelf.as_ref().and_then(Paged::failed);
-        let shelf = self.shelf.as_ref().filter(|shelf| !shelf.is_loading());
-        let body = match (failed, shelf) {
-            (None, None) => {
-                let reading = say!(reading_canvases_in_files);
-                let reading = design::coming("canvas-reading", reading, &ladder, &theme);
-                let reading = reading.rows(design::Lead::Icon, design::placeholder::PAGE);
-                let (list, _) = self.canvases_list(&[], cx);
-                list.child(reading.build()).into_any_element()
-            }
-            (Some(refusal), _) => {
-                let retry =
-                    cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.refresh(cx));
-                design::refused(
-                    "canvas/canvases",
-                    design::sentence(refusal),
-                    &ladder,
-                    &theme,
-                    retry,
-                )
-                .into_any_element()
-            }
-            (None, Some(shelf)) if shelf.rows().is_empty() => design::empty_state(
-                "canvas/none",
-                "pen-tool",
-                say!(no_canvases_yet),
-                say!(file_made_in_files, extension = EXTENSION),
-                &ladder,
-                &theme,
-            )
-            .into_any_element(),
-            (None, Some(shelf)) => {
-                let (list, made) = self.canvases_list(shelf.rows(), cx);
-                let rows = shelf.rows().iter().enumerate().map(|(at, entry)| {
-                    let row = canvas_row(entry, &ladder, &theme)
-                        .when(made.is_lit(at), |row| row.bg(theme.surface));
-                    made.option(at, row, false)
-                });
-                let rows: Vec<Stateful<Div>> = rows.collect();
-                let press = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.more(cx));
-                let names = ("canvas/more", say!(canvases_in_text));
-                let more = design::show_more(shelf.further(), names, &ladder, &theme, press);
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(list.flex().flex_col().children(rows))
-                    .children(more)
-                    .into_any_element()
-            }
-        };
-        let rows = div()
-            .id("canvas/rows")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .child(body);
-        let nowhere = self
-            .visits
-            .led_nowhere(|view| &mut view.visits, &ladder, &theme, cx);
-        if ladder.touch {
-            let nav = design::Nav::Child;
-            return design::page("canvas/page", say!(canvases), nav, &ladder, &theme)
-                .over_content(nowhere)
-                .child(rows)
-                .into_any_element();
-        }
-        let head = div()
-            .flex_none()
-            .px(design::space::BLOCK)
-            .py(design::space::MD)
-            .border_b_1()
-            .border_color(theme.border)
-            .child(design::heading("canvas/heading", say!(canvases), 1, &theme));
-        div()
-            .id("canvas/canvases")
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(head)
-            .children(nowhere)
-            .child(rows)
-            .into_any_element()
     }
 
     fn placed(&mut self, framing: view::methods::Framing, cx: &mut Context<Self>) {
@@ -515,7 +428,7 @@ impl Canvas {
             let shelve = cx.listener(|view: &mut Canvas, event: &ClickEvent, window, cx| {
                 view.shelve(cx);
                 if matches!(event, ClickEvent::Keyboard(_)) {
-                    view.keys_go_to_the_list(window);
+                    view.keys_go_back(window);
                 }
             });
             design::icon_button(
@@ -596,14 +509,15 @@ impl Canvas {
         let viewer = self.with_talk(viewer, &ladder, cx);
         if ladder.touch & !self.inline {
             let back = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.leave(cx));
-            let nav = match self.visits.landed_on(1) {
+            let depth = self.depth();
+            let nav = match self.visits.landed_on(depth) {
                 true => {
                     let show = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
                         view.show_canvases(cx)
                     });
-                    design::Nav::landed(1, back, say!(canvases), show)
+                    design::Nav::landed(depth, back, say!(canvases), show)
                 }
-                false => design::Nav::back(1, back),
+                false => design::Nav::back(depth, back),
             };
             let file = file_of(&self.path);
             return design::page("canvas/page", file, nav, &ladder, &theme)
@@ -691,16 +605,6 @@ impl Canvas {
             false => self.lay_out(cx),
         }
     }
-}
-
-async fn canvases(host: Host, after: Option<Vec<u8>>) -> Result<Page<EntryInfo>, Error> {
-    let asked = files_trait::ask::List {
-        which: Which::WithExtension(EXTENSION.to_owned()),
-        at: None,
-        page: PageRequest { after, limit: None },
-    };
-    let page = host.query(asked).await?;
-    Ok((page.items, page.next))
 }
 
 export_view!(Canvas);

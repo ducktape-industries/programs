@@ -116,6 +116,15 @@ fn drawing(steps: Vec<Step>) -> Drawing {
     }
 }
 
+fn frame(name: &str) -> Step {
+    Step::Frame {
+        name: name.into(),
+        width: 375,
+        height: 700,
+        dark: Some(true),
+    }
+}
+
 /// A phone's screen: a card with a title and a line of words in it, a button under the card and a line
 /// under that.
 fn a_screen(name: &str) -> Vec<Step> {
@@ -130,12 +139,7 @@ fn a_screen(name: &str) -> Vec<Step> {
         }),
     };
     vec![
-        Step::Frame {
-            name: name.into(),
-            width: 375,
-            height: 700,
-            dark: Some(true),
-        },
+        frame(name),
         add("card", card, within(name, 16, 80)),
         add(
             "title",
@@ -1208,6 +1212,30 @@ fn a_draw_that_costs_more_than_one_read_may_says_what_to_do_instead() {
     let refused = answer(&chain, AGENT).unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT);
     assert!(refused.message.contains("ask for fewer"), "{refused:?}");
+}
+
+#[test]
+fn a_cover_is_a_canvas_of_its_own_with_the_first_screen() {
+    let chain = chain();
+    let cover = |canvas: &str, on| {
+        let canvas = canvas.into();
+        match chain.query(PROGRAM, &Query::Cover { canvas, on })? {
+            Reply::Cover(cover) => Ok::<_, Error>(cover),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(cover(TILL, None).unwrap_err().code, code::NOT_FOUND);
+    let steps = [a_screen("till"), vec![frame("later")]].concat();
+    answered(&chain, &Op::Draw(drawing(steps))).unwrap();
+    let listed = BlobId::Sha256([1; 32]);
+    let changed = cover(TILL, Some(listed)).unwrap_err();
+    assert_eq!(changed.code, code::WRONG_STATE);
+    let file = cover(TILL, None).unwrap().expect("a screen");
+    assert!(told(&file, "till").contains("Count the till"));
+    assert_eq!(seen(&file).document.frames().len(), 1);
+    let empty = Document::begun("nothing", grida::cg::CGColor::WHITE);
+    put(&chain, KIT, empty.write().unwrap());
+    assert_eq!(cover(KIT, None).unwrap(), None);
 }
 
 #[test]

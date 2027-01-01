@@ -1089,6 +1089,20 @@ pub(crate) fn last_changes(ctx: &QueryCtx, paths: &[String]) -> Result<Vec<Optio
     paths.iter().map(id_of).collect()
 }
 
+pub(crate) fn changed_at(ctx: &QueryCtx, paths: &[String]) -> Result<Vec<Option<u64>>, Error> {
+    let sight = Sight::of(ctx);
+    let time_of = |path: &String| {
+        let path = segments(path)?;
+        let changed = match sight.hides(&path)? {
+            true => None,
+            false => changed_after(ctx, &path, 0)?,
+        };
+        let row = changed.map(|(seq, _)| committed(ctx, seq)).transpose()?;
+        Ok(row.map(|row| row.time))
+    };
+    paths.iter().map(time_of).collect()
+}
+
 fn committed(ctx: &QueryCtx, seq: u64) -> Result<SnapshotRow, Error> {
     HISTORY.get(ctx, &newest_first(seq))?.ok_or_else(|| {
         corrupt(

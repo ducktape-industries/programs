@@ -106,11 +106,17 @@ An untagged word reaches whoever drew on the canvas last. Where nobody did, it r
 
 ## Links
 
+`duck://<network>/@ducktape-industries/canvas` opens Canvas. On a computer the canvases changed last and the folders stand beside a gallery. Choose a folder to see the canvases in it and its folders, or type part of a name to find one anywhere. On a phone, the list stands alone and a search looks in the folder you opened. `duck://<network>/@ducktape-industries/canvas/folder/shared/design` opens that folder. Give its full path after `folder`, without a slash at either end. In a folder path write `%` as `%25` and `.` as `%2E` before the link is put in URL spelling, so that a folder called `draft.grida` is not taken for a canvas.
+
 `duck://<network>/@ducktape-industries/canvas/<the file's path without its first slash>` opens a canvas in the app, and `/<a frame's id>` after it opens it at that screen. The `link` each draw answers is what follows `duck://<network>/` in the link of the screen it drew in. A link to the talk puts the kind before the path: `node/shared/design/till.grida/d4f1/2` names the node `d4f1/2`, even when it is a frame. `area/shared/design/till.grida/till:40,520,200,80` names an area. These are the parts before a link writes each in URL spelling.
 
 # Inside canvas
 
 ## Who owns what
+
+Files lists the `.grida` files and says when each path last changed. Where it keeps no such record, the list keeps those files in creation order and shows no date. A computer asks `cover` for each canvas in sight, with the file id it saw in `on`. If the file changed, the node refuses and the card waits for the new listing rather than showing another version. The node reads the file and sends back a `.grida` with just one frame and the pictures it uses, not a saved preview. The app draws it as it draws the canvas itself. A phone lists names without asking for covers.
+
+A cover starts at the first top-level container or tray whose longer side is at most three times the shorter, so a heading over the screens need not stand for the canvas. Where none has that shape, it takes the first container or tray, or the first object of a canvas that has neither. Canvas reads the same layer tree as when opening the file, even where several screens share a compressed part. It decodes nodes as it needs them and unpacks only the pictures that the cover names.
 
 The file is files' own, at its path, with its history of who wrote it. canvas keeps no copy. Each draw has a row with who asked and which nodes it touched, and a blob with what takes it back, held until it is taken back. An index by path and descending edit number lets the view follow the newest draw, and `edits` read as many as it asks for. The view that people edit in and this program read, change, measure and write a document by the same crate, `canvas-document`, so that both have one answer to where a thing stands.
 

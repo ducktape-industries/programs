@@ -19,6 +19,7 @@ path-geometry = { path = "../../lib/path-geometry" }
 canvas-files = { path = "../../lib/canvas-files" }
 conversation = { path = "../../lib/conversation" }
 messaging-trait = { path = "../../traits/messaging" }
+words = { path = "../../lib/words" }
 grida = { path = "../../vendor/grida/model" }
 grida_editor = { path = "../../vendor/grida/editor" }
 futures.workspace = true

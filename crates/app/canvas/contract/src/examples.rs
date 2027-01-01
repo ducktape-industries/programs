@@ -42,6 +42,13 @@ pub(crate) fn look() -> Query {
     }
 }
 
+pub(crate) fn cover() -> Query {
+    Query::Cover {
+        canvas: CANVAS.into(),
+        on: None,
+    }
+}
+
 pub(crate) fn edits() -> Query {
     Query::Edits {
         canvas: CANVAS.into(),

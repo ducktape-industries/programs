@@ -77,9 +77,29 @@ struct Entry<'m> {
 }
 
 /// A file's document and its pictures: the bytes of each part, or of all of it where it has none.
-type Unpacked = (Vec<Source>, Vec<Part>, Pictures);
+type Unpacked<'a> = (Vec<Source>, Vec<Part>, Images<'a>);
+type Images<'a> = Option<ZipArchive<Cursor<&'a [u8]>>>;
 
 impl Document {
+    pub fn cover_in(file: &[u8]) -> Result<Option<Document>, Unread> {
+        let none = Document::default();
+        let (document, images) = Document::layers_in(file, &none)?;
+        let Some(cover) = document.cover() else {
+            return Ok(None);
+        };
+        let mut taken = document.taken_out(&[(&cover, [0., 0.])]);
+        let shown = taken.picture_names();
+        taken.pictures = pictures(images, &none, |name| shown.contains(name))?;
+        Ok(Some(taken))
+    }
+
+    fn picture_names(&self) -> HashSet<&str> {
+        self.nodes
+            .values()
+            .flat_map(|node| named(node.record()))
+            .collect()
+    }
+
     /// The file that holds it, and none where its own file has more than this knows of.
     pub fn write(&self) -> io::Result<Vec<u8>> {
         self.written().map(|(file, _)| file)
@@ -138,8 +158,7 @@ impl Document {
         if self.pictures.is_empty() {
             return Vec::new();
         }
-        let named = self.nodes.values().flat_map(|node| named(node.record()));
-        let named: HashSet<&str> = named.collect();
+        let named = self.picture_names();
         let pictures = self.pictures.iter();
         let shown = pictures.filter(|(name, _)| named.contains(name.as_str()));
         shown.collect()
@@ -305,14 +324,14 @@ fn field(table: &Table<'_>, field: VOffsetT) -> usize {
     table.loc() + usize::from(table.vtable().get(field))
 }
 
-fn unpacked(file: &[u8], known: &Document) -> Result<Unpacked, Unread> {
+fn unpacked(file: &[u8]) -> Result<Unpacked<'_>, Unread> {
     match detect(file) {
         Format::RawFbs => {
             let whole = Source::of(|into| {
                 into.extend_from_slice(file);
                 Ok(())
             });
-            return Ok((vec![whole?], Vec::new(), Pictures::new()));
+            return Ok((vec![whole?], Vec::new(), None));
         }
         Format::Unknown => return Err(unread("it is no .grida file")),
         Format::Zip => {}
@@ -328,7 +347,7 @@ fn unpacked(file: &[u8], known: &Document) -> Result<Unpacked, Unread> {
             (vec![whole?], Vec::new())
         }
     };
-    Ok((sources, parts, pictures(archive, known)?))
+    Ok((sources, parts, Some(archive)))
 }
 
 /// The document of a file in the parts it was written in, and none where it was not or is another
@@ -346,8 +365,15 @@ fn parted(file: &[u8], archive: &mut ZipArchive<Cursor<&[u8]>>) -> Option<Vec<(S
     is_packed.then(|| parts::unpacked(packed, document.crc32(), &listed))?
 }
 
-fn pictures(mut file: ZipArchive<Cursor<&[u8]>>, known: &Document) -> Result<Pictures, Unread> {
+fn pictures(
+    images: Images<'_>,
+    known: &Document,
+    wanted: impl Fn(&str) -> bool,
+) -> Result<Pictures, Unread> {
     let mut pictures = BTreeMap::new();
+    let Some(mut file) = images else {
+        return Ok(pictures);
+    };
     for index in 0..file.len() {
         let mut entry = file.by_index(index).map_err(unread)?;
         let path = entry.name().map_err(unread)?;
@@ -355,6 +381,9 @@ fn pictures(mut file: ZipArchive<Cursor<&[u8]>>, known: &Document) -> Result<Pic
         let Some((name, ext)) = named.and_then(|name| name.rsplit_once('.')) else {
             continue;
         };
+        if !wanted(name) {
+            continue;
+        }
         let (name, ext) = (name.to_owned(), ext.to_owned());
         // A name in a file brought from another editor need not be a digest. Only share
         // a picture when it is the same one, even if the name has not changed.

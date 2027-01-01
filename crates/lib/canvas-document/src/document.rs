@@ -28,6 +28,8 @@ pub type Links = BTreeMap<String, Vec<String>>;
 
 pub const SCENES: &str = "";
 
+const FLAT: f32 = 3.;
+
 /// Two are equal that show the same. Count the pictures their nodes name, not any held for undo:
 /// another editor may have changed the image under a name without changing the node.
 #[derive(Clone, Debug, Default)]
@@ -318,6 +320,25 @@ impl Document {
         let at = [position.x()?, position.y()?];
         let size = [sides.layout_target_width?, sides.layout_target_height?];
         Some(Area { at, size })
+    }
+
+    pub fn cover(&self) -> Option<String> {
+        let frames = || {
+            let scenes = self.scene_ids().iter();
+            scenes.flat_map(|scene| self.children(scene))
+        };
+        let holds = |id: &&String| {
+            let node = self.nodes.get(*id);
+            let record = node.map(|node| node.record());
+            matches!(record, Some(Record::Container(_) | Record::Tray(_)))
+        };
+        let is_a_screen = |id: &&String| {
+            let ratio = self.frame_ratio(id);
+            ratio.is_some_and(|ratio| (1. / FLAT..=FLAT).contains(&ratio))
+        };
+        let screen = frames().filter(holds).find(is_a_screen);
+        let first = screen.or_else(|| frames().find(holds));
+        first.or_else(|| frames().next()).cloned()
     }
 
     pub fn frame_ratio(&self, id: &str) -> Option<f32> {

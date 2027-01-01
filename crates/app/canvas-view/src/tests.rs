@@ -16,6 +16,7 @@ mod drew;
 mod edits;
 mod look;
 mod saves;
+mod shelf;
 mod talks;
 mod two_writers;
 
@@ -50,6 +51,7 @@ fn nothing_stands() -> Reply {
 fn answered(query: files_trait::Query, at: &str, text: Option<&[u8]>) -> Reply {
     match query {
         files_trait::Query::List { .. } => listing(&[], None),
+        files_trait::Query::ChangedAt { paths } => Reply::ChangedAt(vec![None; paths.len()]),
         files_trait::Query::Stands { path } | files_trait::Query::Stat { path, .. } => {
             Reply::Stood(files_trait::Stood {
                 snapshot: None,
@@ -73,13 +75,19 @@ fn answered(query: files_trait::Query, at: &str, text: Option<&[u8]>) -> Reply {
 }
 
 fn nothing_is_drawn(cx: &TestAppContext) {
-    cx.host().handle::<Query<canvas_contract::Contract>>(|_| {
-        Ok(canvas_contract::Reply::Edits(PageResponse {
-            height: 1,
-            items: Vec::new(),
-            next: None,
-        }))
-    });
+    cx.host()
+        .handle::<Query<canvas_contract::Contract>>(|query| match query {
+            canvas_contract::Query::Cover { .. } => Ok(canvas_contract::Reply::Cover(None)),
+            _ => Ok(no_edits()),
+        });
+}
+
+fn no_edits() -> canvas_contract::Reply {
+    canvas_contract::Reply::Edits(PageResponse {
+        height: 1,
+        items: Vec::new(),
+        next: None,
+    })
 }
 
 fn holds(cx: &mut TestAppContext, path: &str, text: Option<&'static [u8]>) {
@@ -100,17 +108,6 @@ const PAPER: &str = "canvas/paper";
 const DESK: &str = "canvas/desk-paper";
 
 const PLAN: &str = "/shared/grida/plan.grida";
-
-const OLDER: &str = "/home/eddy/a.grida";
-
-const OLDEST: &str = "/shared/design/b.grida";
-
-const NEWCOMER: &str = "/shared/design/c.grida";
-
-const FIRST: PageRequest = PageRequest {
-    after: None,
-    limit: None,
-};
 
 fn listing(paths: &[&str], next: Option<Vec<u8>>) -> Reply {
     let items = (paths.iter())
@@ -159,136 +156,6 @@ fn frames_drawn(cx: &TestAppContext) -> Vec<String> {
     found
 }
 
-type Asked = Rc<RefCell<Vec<PageRequest>>>;
-
-fn shelved(
-    answer: impl Fn(&PageRequest) -> Result<Reply, Error> + 'static,
-) -> (TestAppContext, Asked, StreamSender<HostRoute>) {
-    let asked = Asked::default();
-    let seen = asked.clone();
-    let mut cx = TestAppContext::new();
-    nothing_is_drawn(&cx);
-    cx.host()
-        .handle::<Query<files_trait::Asked>>(move |query| match query {
-            files_trait::Query::List { which, page, .. } => {
-                assert_eq!(which, Which::WithExtension(EXTENSION.to_owned()));
-                seen.borrow_mut().push(page.clone());
-                answer(&page)
-            }
-            other => Ok(answered(other, "", None)),
-        });
-    let routes = cx.host().stream::<HostRoute>();
-    cx.open::<Canvas>();
-    cx.run_until_parked();
-    (cx, asked, routes)
-}
-
-fn two_pages(page: &PageRequest) -> Result<Reply, Error> {
-    match page.after {
-        None => Ok(listing(&[PLAN, OLDER], Some(b"older".to_vec()))),
-        Some(_) => Ok(listing(&[OLDEST], None)),
-    }
-}
-
-fn row(path: &str) -> String {
-    format!("canvas/at:{path}")
-}
-
-fn shown_before(cx: &TestAppContext, first: &str, then: &str) -> bool {
-    let tree = format!("{:?}", cx.root());
-    let at = |path: &str| tree.find(&row(path));
-    matches!((at(first), at(then)), (Some(first), Some(then)) if first < then)
-}
-
-#[test]
-fn with_no_canvas_opened_the_app_lists_the_canvases_files_holds_newest_first() {
-    let (cx, asked, _routes) = shelved(two_pages);
-    assert_eq!(*asked.borrow(), [FIRST]);
-    assert!(cx.find("canvas/heading").is_some());
-    assert!(
-        cx.find("canvas/viewer").is_none(),
-        "no canvas opens by itself"
-    );
-    assert!(shown_before(&cx, PLAN, OLDER), "rows keep files' order");
-    assert!(cx.find(&row(OLDEST)).is_none());
-}
-
-#[test]
-fn more_asks_for_the_page_after_the_last_and_shows_it_under_the_first() {
-    let (mut cx, asked, _routes) = shelved(two_pages);
-    cx.simulate_click("canvas/more");
-    cx.run_until_parked();
-    assert_eq!(
-        asked.borrow().last().unwrap().after,
-        Some(b"older".to_vec())
-    );
-    assert!(shown_before(&cx, OLDER, OLDEST));
-    assert!(shown_before(&cx, PLAN, OLDER));
-    assert!(
-        cx.find("canvas/more").is_none(),
-        "the last page asks no more"
-    );
-}
-
-#[test]
-fn a_row_opens_its_canvas_and_the_bar_goes_back_to_the_list() {
-    let (mut cx, asked, _routes) = shelved(two_pages);
-    cx.simulate_click(&row(PLAN));
-    cx.run_until_parked();
-    let over_the_list = Navigation::Visit(PLAN.as_bytes().to_vec());
-    assert_eq!(cx.host().requests::<HostNavigate>(), [over_the_list]);
-    assert!(cx.find("canvas/viewer").is_some());
-    assert!(cx.find("canvas/heading").is_none());
-    cx.simulate_click("canvas/list");
-    cx.run_until_parked();
-    assert!(cx.find("canvas/viewer").is_none());
-    assert!(cx.find("canvas/heading").is_some());
-    assert_eq!(asked.borrow().len(), 2, "the list is asked again");
-    assert_eq!(asked.borrow()[1], FIRST);
-}
-
-#[test]
-fn a_canvas_made_elsewhere_joins_the_list_and_an_opened_one_follows_none() {
-    let made = Rc::new(Cell::new(false));
-    let now = made.clone();
-    let (mut cx, asked, routes) = shelved(move |page| match (&page.after, now.get()) {
-        (None, true) => Ok(listing(&[OLDEST, PLAN, OLDER], None)),
-        _ => two_pages(page),
-    });
-    made.set(true);
-    cx.host().stand::<files_trait::Asked>().moved();
-    cx.run_until_parked();
-    assert!(shown_before(&cx, OLDEST, PLAN));
-    routes.send(PLAN.to_owned());
-    cx.run_until_parked();
-    let before = asked.borrow().len();
-    cx.host().stand::<files_trait::Asked>().moved();
-    cx.run_until_parked();
-    assert_eq!(
-        asked.borrow().len(),
-        before,
-        "an opened canvas follows no list"
-    );
-}
-
-#[test]
-fn a_change_in_files_keeps_the_pages_more_loaded() {
-    let made = Rc::new(Cell::new(false));
-    let now = made.clone();
-    let (mut cx, _asked, _routes) = shelved(move |page| match (&page.after, now.get()) {
-        (Some(_), true) => Ok(listing(&[OLDEST, NEWCOMER], None)),
-        _ => two_pages(page),
-    });
-    cx.simulate_click("canvas/more");
-    cx.run_until_parked();
-    made.set(true);
-    cx.host().stand::<files_trait::Asked>().moved();
-    cx.run_until_parked();
-    assert!(shown_before(&cx, PLAN, OLDER));
-    assert!(shown_before(&cx, OLDER, OLDEST));
-    assert!(shown_before(&cx, OLDEST, NEWCOMER));
-}
-
 fn focused(cx: &TestAppContext) -> Option<&str> {
     cx.focused().and_then(wire::Node::key)
 }
@@ -296,24 +163,6 @@ fn focused(cx: &TestAppContext) -> Option<&str> {
 fn heard<'c>(cx: &'c TestAppContext, key: &str) -> &'c str {
     let label = cx.interactivity(key).aria.label.as_deref();
     label.unwrap_or_else(|| panic!("{key} says nothing"))
-}
-
-#[test]
-fn the_arrows_walk_the_canvases_enter_opens_one_and_escape_comes_back_to_it() {
-    let (mut cx, _asked, _routes) = shelved(two_pages);
-    cx.simulate_tab(true);
-    assert_eq!(focused(&cx), Some(aloud::LIST));
-    assert_eq!(heard(&cx, &row(OLDER)), "a.grida. /home/eddy. 2 bytes");
-    for key in ["down", "enter"] {
-        cx.simulate_key_down(aloud::LIST, key);
-        cx.run_until_parked();
-    }
-    assert_eq!(focused(&cx), Some(aloud::DRAWN));
-    assert_eq!(heard(&cx, aloud::DRAWN), "a.grida");
-    cx.simulate_key_down(aloud::DRAWN, "escape");
-    cx.run_until_parked();
-    assert_eq!(focused(&cx), Some(aloud::LIST));
-    assert!(cx.interactivity(&row(OLDER)).aria.active_descendant);
 }
 
 #[test]
@@ -337,20 +186,6 @@ fn a_drawing_says_the_words_on_its_frame_and_the_arrows_step_to_the_next_which_i
 }
 
 #[test]
-fn a_link_that_names_no_canvas_says_so_over_the_list_until_one_is_opened() {
-    for touch in [false, true] {
-        let (mut cx, _asked, routes) = shelved(two_pages);
-        cx.simulate_touch(touch);
-        routes.send(PLAN.to_owned());
-        cx.simulate_link_to_nothing("nowhere");
-        assert!(cx.find(&row(PLAN)).is_some(), "not the canvas open before");
-        cx.simulate_click(&row(PLAN));
-        cx.run_until_parked();
-        assert!(cx.find(design::OPENS_NOTHING).is_none(), "touch {touch}");
-    }
-}
-
-#[test]
 fn a_link_to_a_canvas_gives_its_path_without_the_first_slash() {
     let at = |route: &str| canvas_at(route);
     let plan =
@@ -359,14 +194,6 @@ fn a_link_to_a_canvas_gives_its_path_without_the_first_slash() {
     assert_eq!(at("shared/grida/plan.grida/one"), plan(Some("one")));
     assert_eq!(at(PLAN), plan(None));
     assert_eq!(at("shared/grida/plan.json"), None);
-}
-
-#[test]
-fn no_canvases_and_a_refused_list_each_say_so() {
-    let (cx, _asked, _routes) = shelved(|_| Ok(listing(&[], None)));
-    assert!(cx.find("canvas/none").is_some());
-    let (cx, _asked, _routes) = shelved(|_| Err(view::host::malformed("no files".to_owned())));
-    assert!(cx.find("canvas/canvases-refused").is_some());
 }
 
 /// Two frames, one of which says something.
@@ -493,7 +320,7 @@ fn a_canvas_link_the_app_opens_shows_that_canvas_and_only_one_who_may_draw_edits
     cx.simulate_click("canvas/done");
     cx.run_until_parked();
     assert!(cx.find(DESK).is_none() && cx.find(PAPER).is_some());
-    routes.send(OLDER.to_owned());
+    routes.send("/home/river/a.grida".to_owned());
     cx.run_until_parked();
     assert_eq!(frames_drawn(&cx), Vec::<String>::new(), "another file");
 }
@@ -656,38 +483,6 @@ fn a_canvas_read_before_says_under_it_that_the_next_read_failed() {
     cx.simulate_click("canvas/kept-retry");
     cx.run_until_parked();
     assert!(cx.find("canvas/kept-refused").is_none());
-}
-
-#[test]
-fn a_finger_only_looks_and_the_title_row_leads_back() {
-    let (mut cx, _asked, routes) = shelved(|_| Ok(listing(&[], None)));
-    cx.simulate_touch(true);
-    routes.send(PLAN.to_owned());
-    cx.run_until_parked();
-    assert!(cx.find("canvas/edit").is_none(), "a finger only views");
-    let next = cx.interactivity("canvas/next");
-    assert_eq!(next.aria.disabled, Some(true), "it holds no frame yet");
-    assert!(
-        cx.find("canvas/list").is_none(),
-        "the title row leads to them"
-    );
-    assert!(cx.has_text("plan.grida"), "{:?}", cx.texts());
-    assert!(cx.find("canvas/page-title").is_some());
-    cx.simulate_click("canvas/page-back");
-    cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<HostNavigate>().last(),
-        Some(&Navigation::Back),
-        "the canvas a link landed on is the phone's to leave"
-    );
-    cx.simulate_click("canvas/page-list");
-    cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<HostNavigate>().last(),
-        Some(&Navigation::Visit(Vec::new())),
-        "and the canvases are one press away"
-    );
-    assert!(cx.has_text("Canvases"), "{:?}", cx.texts());
 }
 
 fn point(x: f32, y: f32) -> view::Point<view::Pixels> {

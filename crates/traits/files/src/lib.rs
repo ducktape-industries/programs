@@ -249,6 +249,9 @@ pub enum Query {
     /// it. None where no account did, where nothing stands, or where the tree keeps no such record.
     #[ask(Reply::Maker(Option<AccountNumber>))]
     Maker { path: String } = 11,
+    /// Last change in milliseconds, in path order as asked. None where there is no record.
+    #[ask(Reply::ChangedAt(Vec<Option<u64>>))]
+    ChangedAt { paths: Vec<String> } = 12,
 }
 
 /// What an op leaves at a path, past any link it writes through.
@@ -335,6 +338,7 @@ pub enum Reply {
     ReadsContents(bool) = 7,
     Home(Option<String>) = 8,
     Maker(Option<AccountNumber>) = 9,
+    ChangedAt(Vec<Option<u64>>) = 10,
 }
 
 pub trait Files {
@@ -383,6 +387,10 @@ pub trait Files {
     fn maker(_: &QueryCtx, _: &str) -> Result<Option<AccountNumber>, Error> {
         Ok(None)
     }
+
+    fn changed_at(_: &QueryCtx, paths: &[String]) -> Result<Vec<Option<u64>>, Error> {
+        Ok(vec![None; paths.len()])
+    }
 }
 
 pub fn take<F: Files>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -413,6 +421,7 @@ pub fn answer<F: Files>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
             F::read(ctx, &path, at, 0, len.min(PART)).map(Reply::Contents)
         }
         Query::Maker { path } => F::maker(ctx, &path).map(Reply::Maker),
+        Query::ChangedAt { paths } => F::changed_at(ctx, &paths).map(Reply::ChangedAt),
     }
 }
 

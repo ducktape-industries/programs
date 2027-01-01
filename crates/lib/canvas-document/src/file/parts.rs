@@ -159,7 +159,7 @@ impl Packed {
     fn unpacked(bytes: &[u8], listed: &Listed, into: &mut Vec<u8>) -> Option<Packed> {
         let size = listed.bytes;
         // One more than there is, or the unpacking ends before what closes the part.
-        into.try_reserve_exact(size + 1).ok()?;
+        into.try_reserve_exact(size.checked_add(1)?).ok()?;
         let start = into.len();
         let mut unpacks = Decompress::new(false);
         let ended = unpacks.decompress_vec(bytes, into, FlushDecompress::Sync);

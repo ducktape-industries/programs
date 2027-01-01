@@ -2006,6 +2006,7 @@ dependencies = [
  "skia-safe",
  "view",
  "view-gpui",
+ "words",
 ]
 
 [[package]]

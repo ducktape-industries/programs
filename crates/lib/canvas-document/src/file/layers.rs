@@ -15,7 +15,7 @@ use grida_editor::document::Guide;
 
 use super::parts::{Filed, Inside, front, lead};
 use super::tables::{Unsure, is_sound, nodes};
-use super::{Unread, fbs, sure, unpacked, unread};
+use super::{Images, Unread, fbs, pictures, sure, unpacked, unread};
 use crate::document::{Document, Node, SCENES, Scene};
 use crate::turned;
 
@@ -108,11 +108,17 @@ impl Source {
 impl Document {
     /// What `file` holds. A node and a picture that `known` has as well are shared with it.
     pub fn read(file: &[u8], known: &Document) -> Result<Document, Unread> {
-        let (sources, parts, pictures) = unpacked(file, known)?;
-        let mut read = Document {
-            pictures,
-            ..Document::default()
-        };
+        let (mut read, images) = Document::layers_in(file, known)?;
+        read.pictures = pictures(images, known, |_| true)?;
+        Ok(read)
+    }
+
+    pub(super) fn layers_in<'a>(
+        file: &'a [u8],
+        known: &Document,
+    ) -> Result<(Document, Images<'a>), Unread> {
+        let (sources, parts, images) = unpacked(file)?;
+        let mut read = Document::default();
         let (layers, frames) = read.tree_of(&sources)?;
         // A part that the file of `known` has too is known with its nodes: none is decoded to compare.
         let insides = known.filed.insides.iter();
@@ -161,7 +167,7 @@ impl Document {
             tree: Arc::clone(&read.tree),
             insides: insides.map(|one| one.unwrap_or_else(Arc::new)).collect(),
         });
-        Ok(read)
+        Ok((read, images))
     }
 
     /// The scenes, then the nodes that stand in them in the order Grida draws them (by their

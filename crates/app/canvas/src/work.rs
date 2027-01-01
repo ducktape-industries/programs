@@ -1,5 +1,7 @@
 //! A canvas's file worked out anew: what a draw or a take_back makes of the file as it stands, with
 //! what is said of that and what takes it back. No block runs this.
+use std::fmt::Display;
+
 use canvas_document::document::{Back, Document, Restored};
 use grida::cg::color::CGColor;
 use program::{Error, invalid, not_found, wrong_state};
@@ -23,11 +25,19 @@ pub struct Worked {
 }
 
 pub fn read(canvas: &str, file: &[u8]) -> Result<Document, Error> {
-    Document::read(file, &Document::default()).map_err(|error| {
-        invalid(format!(
-            "{canvas} is no canvas this program reads ({error}): it was left as it is"
-        ))
-    })
+    Document::read(file, &Document::default()).map_err(|error| unread(canvas, error))
+}
+
+fn unread(canvas: &str, error: impl Display) -> Error {
+    invalid(format!(
+        "{canvas} is no canvas this program reads ({error}): it was left as it is"
+    ))
+}
+
+pub fn cover(canvas: &str, file: &[u8]) -> Result<Option<Vec<u8>>, Error> {
+    let cover = Document::cover_in(file).map_err(|error| unread(canvas, error))?;
+    let written = cover.map(|cover| cover.write()).transpose();
+    written.map_err(|error| unread(canvas, error))
 }
 
 pub fn look(seen: &Seen, node: Option<&str>, deep: Option<u32>) -> Result<Vec<String>, Error> {

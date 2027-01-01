@@ -148,13 +148,32 @@ fn the_files_trait_names_the_account_that_made_a_path() {
     assert_eq!(maker(&chain, "/docs/c"), None);
 }
 
-fn maker(chain: &MockChain, path: &str) -> Option<AccountNumber> {
-    let asked = files_trait::Query::Maker { path: path.into() };
+fn asked_by_trait(chain: &MockChain, asked: files_trait::Query) -> files_trait::Reply {
     let asked = ::program::within::Sealed::of::<files_trait::Op>(&asked);
-    match chain.query(PROGRAM, &asked).unwrap() {
+    chain.query(PROGRAM, &asked).unwrap()
+}
+
+fn maker(chain: &MockChain, path: &str) -> Option<AccountNumber> {
+    match asked_by_trait(chain, files_trait::Query::Maker { path: path.into() }) {
         files_trait::Reply::Maker(maker) => maker,
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn the_files_trait_says_when_each_path_last_changed_in_the_order_asked() {
+    let chain = chain();
+    let written = [(ADA, "/docs/a"), (ADA, "/docs/b"), (BO, "/docs/a")];
+    for (at, (by, path)) in (2..).zip(written) {
+        chain.at(at, at * 1_000);
+        write(&chain, by, path).unwrap();
+    }
+    let paths = ["/docs/b", "/docs/c", "/docs/a"].map(str::to_owned);
+    let paths = paths.to_vec();
+    assert_eq!(
+        asked_by_trait(&chain, files_trait::Query::ChangedAt { paths }),
+        files_trait::Reply::ChangedAt(vec![Some(3_000), None, Some(4_000)])
+    );
 }
 
 fn guarded(chain: &MockChain, path: &str) -> Option<String> {

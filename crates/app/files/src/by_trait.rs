@@ -231,4 +231,8 @@ impl files_trait::Files for Files {
             Some(Party::Program(_)) | None => None,
         })
     }
+
+    fn changed_at(ctx: &QueryCtx, paths: &[String]) -> Result<Vec<Option<u64>>, Error> {
+        queries::changed_at(ctx, paths)
+    }
 }

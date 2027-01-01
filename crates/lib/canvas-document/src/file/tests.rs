@@ -484,6 +484,55 @@ fn a_picture_stays_while_a_screen_nobody_touched_shows_it() {
     assert_eq!(&*again(&read).picture(&shown).unwrap().bytes, b"shown");
 }
 
+fn cover(document: &Document) -> Option<Document> {
+    let in_parts = Document::cover_in(&document.write().unwrap()).unwrap();
+    let whole = Document::cover_in(&document.canvas().unwrap()).unwrap();
+    let links = |cover: &Option<Document>| cover.as_ref().map(|cover| cover.links().clone());
+    assert_eq!(links(&in_parts), links(&whole));
+    in_parts
+}
+
+#[test]
+fn a_cover_is_the_first_screen_with_all_that_stands_in_it_and_no_other() {
+    let document = screens();
+    let cover = cover(&document).unwrap();
+    let [scene] = cover.scene_ids() else { panic!() };
+    assert_eq!(cover.children(scene), ["home"]);
+    assert_eq!(cover.children("home list"), document.children("home list"));
+    assert_eq!(cover.nodes.len(), 42);
+    assert_eq!(cover.words_on("home"), document.words_on("home"));
+    assert_eq!(again(&cover), cover);
+}
+
+#[test]
+fn words_and_flat_headings_over_the_screens_are_no_cover() {
+    let caption = || text("caption", [0., 0.], "How the till counts", |_| {});
+    let boxed = |id: &str, size: [f32; 2]| container(id, [0., 40., size[0], size[1]], |_| {});
+    let known = |stands: Vec<Stands>| {
+        let cover = cover(&canvas([("one", Vec::new()), ("two", stands)]))?;
+        Some(cover.children(cover.scene_ids().first()?)[0].clone())
+    };
+    let heading = || boxed("heading", [900., 60.]);
+    let desk = || boxed("desk", [900., 640.]);
+    assert_eq!(known(vec![caption(), heading(), desk()]).unwrap(), "desk");
+    assert_eq!(known(vec![caption(), heading()]).unwrap(), "heading");
+    assert_eq!(known(vec![caption()]).unwrap(), "caption");
+    assert_eq!(known(Vec::new()), None);
+}
+
+#[test]
+fn a_cover_has_the_pictures_it_shows_and_no_other() {
+    let mut document = screens();
+    let shown = keep_picture(&mut document.pictures, "png", b"shown");
+    let other = keep_picture(&mut document.pictures, "png", b"on another screen");
+    let photo = |id: &str, name: &ResourceRef| pictured(id, [0., 0., 9., 9.], name.clone());
+    crate::testing::put(&mut document, "home list", [photo("photo", &shown)]);
+    crate::testing::put(&mut document, "till list", [photo("another", &other)]);
+    let cover = cover(&document).unwrap();
+    assert_eq!(cover.pictures.len(), 1);
+    assert_eq!(&*cover.picture(&shown).unwrap().bytes, b"shown");
+}
+
 #[test]
 fn a_list_of_parts_that_is_not_so_is_let_go() {
     let document = screens();
@@ -493,8 +542,8 @@ fn a_list_of_parts_that_is_not_so_is_let_go() {
     let mut list = archive.by_name(parts::LISTED).unwrap();
     list.read_to_end(&mut listed).unwrap();
     let mut other = again(&document);
-    let words = text("till row 3", [0., 60.], "Two flat whites", |_| {}).node;
-    other.nodes.insert("till row 3".to_owned(), words);
+    let words = text("home row 3", [0., 60.], "Two flat whites", |_| {}).node;
+    other.nodes.insert("home row 3".to_owned(), words);
     // As somebody has it who took the archive apart, drew elsewhere and put it together again.
     let mut put_together = ZipWriter::new(Cursor::new(Vec::new()));
     let packed = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
@@ -510,6 +559,7 @@ fn a_list_of_parts_that_is_not_so_is_let_go() {
     assert!(read.filed.insides.is_empty());
     assert_eq!(read, other);
     assert_eq!(again(&read), other);
+    assert_eq!(Document::cover_in(&theirs).unwrap(), cover(&other));
 }
 
 #[test]
@@ -535,4 +585,5 @@ fn parts_that_are_no_screens_insides_are_read_and_written_anew() {
     assert!(read.filed.insides.is_empty());
     assert_eq!(read, document);
     assert_eq!(again(&read), document);
+    assert_eq!(Document::cover_in(&file).unwrap(), cover(&document));
 }

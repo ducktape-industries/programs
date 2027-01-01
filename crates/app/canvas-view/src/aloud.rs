@@ -1,8 +1,7 @@
-//! The canvases by keys and by ear: the list the arrows walk, the drawing the arrows step through,
-//! and what a screen reader hears of a drawing that is only pixels, the words written on it.
+//! A canvas by keys and by ear: the drawing the arrows step through, and what a screen reader hears of
+//! a drawing that is only pixels, the words written on it.
 use super::*;
 
-pub const LIST: &str = "canvas/list-of";
 pub const DRAWN: &str = "canvas/drawn";
 
 pub fn place_of(at: usize, frames: &[Frame]) -> String {
@@ -42,42 +41,6 @@ impl Canvas {
         };
     }
 
-    pub fn canvases_list(
-        &self,
-        canvases: &[EntryInfo],
-        cx: &mut Context<Self>,
-    ) -> (Stateful<Div>, design::Rows) {
-        let held = canvases.iter().map(|entry| {
-            let path = entry.path.clone();
-            let open = cx.listener(move |view: &mut Self, event: &ClickEvent, window, cx| {
-                view.go_to(crate::canvas_at(&path), cx);
-                let opened = !view.path.is_empty();
-                if opened & matches!(event, ClickEvent::Keyboard(_)) {
-                    window.focus(DRAWN);
-                }
-            });
-            design::Presses::of(entry.path.clone()).press(open)
-        });
-        let held: Vec<_> = held.collect();
-        let stands = cx.processor(|view: &mut Self, stand: design::Stand, _, cx| {
-            view.stand = stand;
-            cx.notify();
-        });
-        let list = design::options(LIST, say!(canvases), &self.stand, held, stands);
-        design::partly(list, self.shelf.as_ref().is_some_and(Paged::goes_on))
-    }
-
-    pub fn keys_go_to_the_list(&self, window: &mut Window) {
-        let shelf = self.shelf.as_ref();
-        let is_drawn = shelf.is_some_and(|shelf| {
-            let has_rows = shelf.is_loading() | !shelf.rows().is_empty();
-            shelf.failed().is_none() & has_rows
-        });
-        if is_drawn {
-            window.focus(LIST);
-        }
-    }
-
     pub fn drawn(&self, viewer: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         let keys = cx.listener(|view: &mut Self, event: &KeyDownEvent, window, cx| {
             if event.keystroke.modifiers.modified() {
@@ -88,7 +51,7 @@ impl Canvas {
                 "right" => view.step_frame(1, cx),
                 "escape" => {
                     view.shelve(cx);
-                    view.keys_go_to_the_list(window);
+                    view.keys_go_back(window);
                 }
                 _ => {}
             }

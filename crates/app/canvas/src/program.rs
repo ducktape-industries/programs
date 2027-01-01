@@ -63,6 +63,7 @@ impl Program for Canvas {
                 page.unwrap_or_default(),
             )
             .map(Reply::Look),
+            Query::Cover { canvas, on } => cover(ctx, &canvas, on).map(Reply::Cover),
             Query::Edits { canvas, page } => edits(ctx, &canvas, &page).map(Reply::Edits),
             Query::Work { asked } => work(ctx, &asked).map(Reply::Work),
         }
@@ -128,6 +129,14 @@ fn look(
         lines: page.items.join("\n"),
         next: page.next,
     })
+}
+
+fn cover(ctx: &QueryCtx, canvas: &str, on: Option<BlobId>) -> Result<Option<Vec<u8>>, Error> {
+    let (id, file) = canvas_file(ctx, canvas)?.ok_or_else(|| nothing_at(canvas))?;
+    if on.is_some_and(|listed| listed != id) {
+        return Err(wrong_state(format!("{canvas} changed since it was listed")));
+    }
+    work::cover(canvas, &file)
 }
 
 pub(crate) fn edits(

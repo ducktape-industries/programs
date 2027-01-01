@@ -43,9 +43,17 @@
     "Top",
     "위"
   ],
+  "all_canvases": [
+    "All canvases",
+    "모든 캔버스"
+  ],
   "an_area_of": [
     "An area of {frame}",
     "{frame}의 한 영역"
+  ],
+  "any_part_of_name_finds": [
+    "Any part of a canvas's name, or of its folder's, finds it.",
+    "캔버스나 폴더 이름의 일부만 써도 찾을 수 있습니다."
   ],
   "at_of_frames_name": [
     "{at} of {frames} · {name}",
@@ -75,10 +83,6 @@
     "Canvases",
     "캔버스"
   ],
-  "canvases_in_text": [
-    "canvases",
-    "캔버스"
-  ],
   "cap_butt": [
     "Butt",
     "끊기"
@@ -102,6 +106,10 @@
   "choose_a_colour": [
     "Choose a colour",
     "색 고르기"
+  ],
+  "clear_search": [
+    "Clear the search",
+    "검색어 지우기"
   ],
   "clip": [
     "Clip content",
@@ -147,6 +155,10 @@
     "Corner radius",
     "모서리 반경"
   ],
+  "count_canvases": [
+    "{count} canvases",
+    "캔버스 {count}개"
+  ],
   "count_frames": [
     "{count} frames",
     "프레임 {count}개"
@@ -180,8 +192,8 @@
     "‘파일’에서 {file} 파일을 찾을 수 없습니다"
   ],
   "file_made_in_files": [
-    "A .{extension} file made in files shows here, newest first.",
-    "‘파일’에서 .{extension} 파일을 만들면 최신순으로 표시됩니다."
+    "A .{extension} file made in files shows here.",
+    "‘파일’에서 .{extension} 파일을 만들면 여기에 표시됩니다."
   ],
   "file_was_moved_renamed_or": [
     "{file} was moved, renamed or removed.",
@@ -194,6 +206,10 @@
   "flatten": [
     "Flatten",
     "패스로 합치기"
+  ],
+  "folders": [
+    "Folders",
+    "폴더"
   ],
   "group": [
     "Group",
@@ -347,6 +363,10 @@
     "Line height",
     "줄 높이"
   ],
+  "n1_canvas": [
+    "1 canvas",
+    "캔버스 1개"
+  ],
   "n1_frame": [
     "1 frame",
     "프레임 1개"
@@ -359,6 +379,10 @@
     "Next frame",
     "다음 프레임"
   ],
+  "no_canvases_in_folder": [
+    "No canvases in {folder}",
+    "{folder}에 캔버스가 없습니다"
+  ],
   "no_canvases_yet": [
     "No canvases yet",
     "아직 캔버스가 없습니다"
@@ -366,6 +390,10 @@
   "node_took_none_of_it": [
     "The node took none of it.",
     "노드가 하나도 받지 않았습니다."
+  ],
+  "nothing_is_named_text": [
+    "Nothing is called “{text}”",
+    "“{text}” 이름은 없습니다"
   ],
   "opacity": [
     "Opacity",
@@ -435,6 +463,10 @@
     "Reading {file}",
     "{file} 읽는 중"
   ],
+  "recent": [
+    "Recent",
+    "최근"
+  ],
   "redo": [
     "Redo",
     "다시 실행"
@@ -450,6 +482,14 @@
   "scene": [
     "Scene",
     "장면"
+  ],
+  "search_canvases": [
+    "Search canvases",
+    "캔버스 검색"
+  ],
+  "search_in_folder": [
+    "Search in {folder}",
+    "{folder}에서 검색"
   ],
   "send_to_back": [
     "Send to back",
@@ -550,6 +590,10 @@
   "text": [
     "Text",
     "텍스트"
+  ],
+  "they_were_moved_or_removed": [
+    "They were moved or removed.",
+    "옮겨졌거나 지워졌습니다."
   ],
   "this_canvas_couldnt_be_read": [
     "This canvas couldn't be read. {why}",
