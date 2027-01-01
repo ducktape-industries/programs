@@ -1,6 +1,7 @@
 //! `blob_put`: an agent puts its own text as a part blob and names it as an egress request's
 //! body, puts a file of files whole at a snapshot or at its head, and gives content or source,
-//! never both or neither; the hash and the kind are the network's.
+//! never both or neither; the hash and the kind are the network's. A file goes out as a request's
+//! body with no put.
 use ::program::HashKind;
 use programs::Programs;
 
@@ -146,6 +147,57 @@ fn a_file_is_put_whole_as_files_holds_it_at_a_snapshot_or_at_its_head() {
     assert_eq!(json_of(chain, thread, "s_head")["blob"], named(newer));
     let (missing, failed) = result_of(chain, thread, "s_none");
     assert!(failed && missing.starts_with(code::NOT_FOUND), "{missing}");
+}
+
+#[test]
+fn a_file_is_a_requests_body_by_the_blobs_it_stands_in_and_nothing_is_put_for_it() {
+    let world = pods();
+    let chain = &world.chain;
+    let path = "/shared/pod.json";
+    let spec = json!({ "image": "toolchain", "command": ["sleep", "infinity"] });
+    commit(chain, ADA, path, &spec.to_string());
+    let stat = files::Query::Stat {
+        path: path.into(),
+        at: None,
+    };
+    let files::Reply::Stat { entry, .. } = chain.query(files::PROGRAM, &stat).unwrap() else {
+        panic!("stat answers Stat");
+    };
+    let files::Node::File { file, size, .. } = entry.unwrap().node else {
+        panic!("{path} is a file");
+    };
+    let spans = files::Query::Spans {
+        file,
+        offset: 0,
+        len: size,
+    };
+    let files::Reply::Spans(Some(stands_in)) = chain.query(files::PROGRAM, &spans).unwrap() else {
+        panic!("files holds {path}");
+    };
+    let body: Vec<BlobId> = stands_in.spans.iter().map(|span| span.blob).collect();
+    let named: Vec<Value> = body
+        .iter()
+        .map(|blob| json!({ "sha256": abi::hex(blob.digest()) }))
+        .collect();
+
+    world.opened("m1", "start a pod", Some(WINDOW));
+    let request = json!({ "program": egress::PROGRAM, "op": { "request": {
+        "request": { "http": {
+            "service": PODS,
+            "head": {
+                "method": "post",
+                "target": "/v1/pods",
+                "headers": [["content-type", "application/json"]],
+            },
+            "body": named,
+        } },
+        "delivery": "whole",
+        "wait": null,
+    } } });
+    ran(chain, 3, &[("c1", "network_call", request)]);
+    let [row] = assigned(chain, PODS).try_into().expect("one pods request");
+    assert_eq!(row.request.parts(), body);
+    assert_eq!(provider_body(chain, &row), spec);
 }
 
 #[test]

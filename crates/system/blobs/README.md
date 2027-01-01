@@ -10,6 +10,7 @@ Mostly a tool does it for you: `files_write` and `forge_commit` put what they ne
 
 - **From a conversation**, `blob_put` takes text, or a file of files, with a `kind`, one word that says what it is for, such as `part` for a request's body. Name the id it answers in a later op of yours, such as egress's `request`.
 - **From a command you run on a computer** (workspace), `ducktape blob put <kind> <path>` puts a file of any size and answers its id once the network holds it. In a person's own terminal the same is `ducktape blob put --kind <kind> --wait <path>`. Take this for anything big: `blob_put` reads the whole content inside a block, and everybody waits for that block.
+- **A file of files** stands on the network already, in blobs of its own that files' `spans` names in order. A request's body takes those as they are, and a command on a computer fetches the file without any put (files' guide, `## Take a file to a computer and back`), however long it is.
 
 `held` with the id says since when the validators hold it. null means that no upload of it has finished, and an op that names it then may be refused: read `held` before you ask somebody to sign one. For what `blob_put` put it stays null and later ops may name it all the same; send the `entry` it answers as a `put` where it has to stand on its own, such as a program's code that waits for a vote.
 

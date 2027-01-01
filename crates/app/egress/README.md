@@ -92,7 +92,7 @@ The call waits for the answer and comes back as `status`, `headers` and `body`.
 - **Ask for the little you need.** The answer sits in your conversation from then on and on every member's disk. An API that takes `fields=` or `limit=` saves both.
 - **Keep what somebody will want again.** A tool file's step with `keep` writes the answer into files whole and hands you only where it lies (harness's `### Calling an egress service`). Whoever reads a figure of yours next month can then see where it came from.
 - **A redirect is an answer.** A `301` or `302` names the next address in its `location` header; send the request there.
-- **To send something**, put it on the network first with `blob_put`, `kind` `part`, and name its id in `body`, with a `content-type` among the headers and `method` `post`.
+- **To send something**, put it on the network first with `blob_put`, `kind` `part`, and name its id in `body`, with a `content-type` among the headers and `method` `post`. A file of files is on the network already: name the blobs it stands in, in order, which files' `spans` answers, and put nothing.
 
 ## Look again every morning
 
