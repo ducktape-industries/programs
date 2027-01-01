@@ -146,7 +146,7 @@ fn a_refused_public_start_never_opens_an_empty_window() {
     line.cx.run_until_parked();
     assert!(disabled(&line.cx, "huddle-copy-link"));
     assert!(line.cx.host().requests::<HostFloat>().is_empty());
-    assert!(line.cx.find("huddle-pin").is_none());
+    assert!(disabled(&line.cx, "huddle-pin"));
     line.cx
         .host()
         .refuse::<Submit<Calls>>("unavailable", "the node is away");
@@ -759,6 +759,10 @@ fn a_call_on_its_way_is_not_offered_to_be_started() {
         joined_in_the_lobby(&mut line);
         assert!(line.cx.find("huddle-start").is_none());
         assert!(disabled(&line.cx, "huddle-copy-link"), "it has no link yet");
+        if !touch {
+            assert!(disabled(&line.cx, "huddle-pin"));
+            assert!(line.cx.host().requests::<HostFloat>().is_empty());
+        }
         assert!(line.cx.find("huddle-solo").is_none(), "not yet known");
     }
 }

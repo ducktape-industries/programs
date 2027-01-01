@@ -112,7 +112,7 @@ pub(super) fn invite(
 }
 
 pub(super) fn link_control(view: &Huddle) -> (&'static str, &'static str, &'static str) {
-    match view.call.is_some() | view.is_starting_a_call() {
+    match view.has_call_or_start() {
         true => (COPY_LINK, LINK, say!(copy_link)),
         false => ("huddle-start", START, say!(start_call)),
     }

@@ -1748,7 +1748,8 @@ fn pin_back(
             glassy,
             false,
             theme,
-            cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.pin(cx)),
+            view.can_float_call()
+                .then(|| cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.pin(cx))),
         )
         .aria_toggled(on_top.into())
     });
@@ -1759,7 +1760,7 @@ fn pin_back(
             glassy,
             false,
             theme,
-            cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.back(cx)),
+            Some(cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.back(cx))),
         )
     });
     pin.into_iter().chain(back).collect()
@@ -1767,7 +1768,7 @@ fn pin_back(
 
 fn pin_and_back_shown(view: &Huddle) -> (bool, bool) {
     let floating = view.stands().floating;
-    let pin = view.can_float_call() && (!floating || !view.no_keep_on_top);
+    let pin = !view.no_float && view.has_call_or_start() && (!floating || !view.no_keep_on_top);
     (pin, floating)
 }
 
@@ -1781,7 +1782,7 @@ fn small(
     glassy: bool,
     off: bool,
     theme: &Theme,
-    click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    click: Option<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static>,
 ) -> Stateful<Div> {
     let theme = *theme;
     div()
@@ -1800,12 +1801,16 @@ fn small(
                 .border_1()
                 .border_color(theme.border_strong)
                 .text_color(theme.foreground)
-                .hover(move |style| style.bg(theme.surface)),
+                .when(click.is_some(), |button| {
+                    button.hover(move |style| style.bg(theme.surface))
+                }),
         })
         .role(Role::Button)
         .aria_label(name)
-        .focusable()
-        .on_click(click)
+        .map(|button| match click {
+            Some(click) => button.focusable().on_click(click),
+            None => button.opacity(0.5).aria_disabled(true),
+        })
         .motion(design::eases(design::CHANGE))
         .child(glyph)
 }
@@ -1869,7 +1874,7 @@ fn float_strip(
                 true,
                 mic_off,
                 &theme_,
-                cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx)),
+                Some(cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx))),
             )
             .when_some(MICROPHONE.said(cx), |mic, key| mic.aria_keyshortcuts(key))
             .tooltip(tip(view, Device::Microphone, &theme_, cx))
@@ -1885,7 +1890,9 @@ fn float_strip(
                 true,
                 camera_off,
                 &theme_,
-                cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx)),
+                Some(
+                    cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx)),
+                ),
             )
             .when_some(CAMERA.said(cx), |camera, key| camera.aria_keyshortcuts(key))
             .tooltip(tip(view, Device::Camera, &theme_, cx))
@@ -1898,7 +1905,9 @@ fn float_strip(
                 true,
                 sharing::is_on(view),
                 &theme_,
-                cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_sharing(cx)),
+                Some(
+                    cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_sharing(cx)),
+                ),
             )
             .aria_toggled(sharing::is_on(view).into())
         }))
@@ -1908,7 +1917,11 @@ fn float_strip(
             true,
             true,
             &theme_,
-            cx.listener(|view: &mut Huddle, _: &ClickEvent, window, cx| leave(view, window, cx)),
+            Some(
+                cx.listener(|view: &mut Huddle, _: &ClickEvent, window, cx| {
+                    leave(view, window, cx)
+                }),
+            ),
         ));
     keys_stay_in_room(div().id("huddle-float-strip"), cx)
         .absolute()

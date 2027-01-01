@@ -25,7 +25,7 @@ use crate::{DoorStage, Huddle, Screen, said};
 pub(crate) struct StartRequest {
     session: Session,
     token: std::rc::Rc<()>,
-    pub(crate) spot: Option<Spot>,
+    spot: Option<Spot>,
 }
 
 impl StartRequest {
@@ -821,10 +821,7 @@ impl Huddle {
 
     /// In a call, or on the way into one: starting it, arriving at it or at its door.
     pub(crate) fn on_a_call(&self) -> bool {
-        self.call.is_some()
-            || self.door.is_some()
-            || self.starting.is_some()
-            || self.arriving.is_some()
+        self.has_call_or_start() || self.door.is_some() || self.arriving.is_some()
     }
 
     fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
@@ -852,6 +849,7 @@ impl Huddle {
             self.entry.leaving.clear();
             if owned_activity {
                 self.screen = Screen::Entry;
+                cx.host().notify::<HostTitle>(say!(huddle).into());
                 self.monitor = false;
                 self.menu = None;
             }
@@ -1206,7 +1204,7 @@ impl Huddle {
         let Named { call: id, window } = match named {
             Ok(named) => named,
             Err(refusal) => {
-                self.starting = None;
+                self.discard_start(cx);
                 return self.call_failed(&design::sentence(&refusal), cx);
             }
         };
@@ -1228,6 +1226,14 @@ impl Huddle {
         });
     }
 
+    fn discard_start(&mut self, cx: &mut Context<Self>) {
+        let named = self.call_spot().and_then(Spot::title).is_some();
+        self.starting = None;
+        if named {
+            self.titles_the_room(cx);
+        }
+    }
+
     pub(crate) fn start_finished(
         &mut self,
         request: StartRequest,
@@ -1236,15 +1242,9 @@ impl Huddle {
         cx: &mut Context<Self>,
     ) {
         let current = request.current(self);
-        if current {
-            self.starting = None;
-        }
-        let taken = matches!(
-            &started,
-            Ended::Refused(refusal) if refusal.code == ::program::code::ALREADY_EXISTS
-        );
         match refused(&started) {
             None if current => {
+                self.starting = None;
                 let known = Known::started_at(request.spot.clone());
                 self.enter_call(id.clone(), known, cx);
                 self.join_row(cx);
@@ -1253,14 +1253,15 @@ impl Huddle {
                 }
             }
             None if request.same_principal(&self.session) => self.out_of(id, cx),
-            Some(_)
-                if current
-                    && taken
-                    && let Some(spot) = request.spot.clone() =>
-            {
-                self.arrive_at(spot, cx)
-            }
             Some(why) if current => {
+                self.discard_start(cx);
+                let taken = matches!(
+                    &started,
+                    Ended::Refused(refusal) if refusal.code == ::program::code::ALREADY_EXISTS
+                );
+                if let Some(spot) = request.spot.filter(|_| taken) {
+                    return self.arrive_at(spot, cx);
+                }
                 if started.did_not_go() {
                     cx.host().failed();
                 }
@@ -1741,6 +1742,17 @@ impl Huddle {
     /// Who is in the room, you among them.
     pub(crate) fn people_here(&self) -> usize {
         1 + self.call.as_ref().map_or(0, |call| call.order().len())
+    }
+
+    pub(crate) fn call_spot(&self) -> Option<&Spot> {
+        match &self.call {
+            Some(call) => call.spot.as_ref(),
+            None => self.starting.as_ref()?.spot.as_ref(),
+        }
+    }
+
+    pub(crate) fn has_call_or_start(&self) -> bool {
+        self.call.is_some() || self.starting.is_some()
     }
 
     pub(crate) fn is_starting_a_call(&self) -> bool {

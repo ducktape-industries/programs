@@ -115,13 +115,8 @@ pub(crate) fn agents(
     cx: &mut Context<Huddle>,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
+    view.call_spot().and_then(Spot::room)?;
     let call = view.call.as_ref();
-    let spot = match (call, &view.starting) {
-        (Some(call), _) => call.spot.as_ref(),
-        (None, Some(starting)) => starting.spot.as_ref(),
-        (None, None) => None,
-    };
-    spot.and_then(Spot::room)?;
     let voices = call.into_iter().flat_map(|call| {
         let words = &call.words;
         call.voices

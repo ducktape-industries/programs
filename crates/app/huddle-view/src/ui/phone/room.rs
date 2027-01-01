@@ -148,7 +148,7 @@ fn link_or_start(
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
-    let (id, glyph, name) = match view.call.is_some() | view.is_starting_a_call() {
+    let (id, glyph, name) = match view.has_call_or_start() {
         true => (COPY_LINK, LINK, say!(copy_link)),
         false => ("huddle-start", START, say!(start_call)),
     };

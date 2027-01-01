@@ -215,11 +215,10 @@ impl Huddle {
 
     /// What the huddle is held on, its title, or whose it is; none for one you started on nothing.
     pub(crate) fn goes_by(&self) -> Option<String> {
-        let call = self.call.as_ref()?;
-        if let Some(thing) = call.spot.as_ref().and_then(Spot::title) {
+        if let Some(thing) = self.call_spot().and_then(Spot::title) {
             return Some(thing.to_owned());
         }
-        let held = call.held.as_ref()?;
+        let held = self.call.as_ref()?.held.as_ref()?;
         let someone = held
             .named()
             .filter(|who| Some(*who) != self.session.account)?;
@@ -259,7 +258,7 @@ impl Huddle {
 
     /// What the huddle is held on and the link that opens it: somebody rung has it open nowhere yet.
     pub(crate) fn held_on(&self) -> Option<(String, String)> {
-        let spot = self.call.as_ref()?.spot.as_ref()?;
+        let spot = self.call_spot()?;
         let link = spot.link(&self.session.chain_id)?;
         Some((spot.title()?.to_owned(), link))
     }

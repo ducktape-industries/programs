@@ -5,6 +5,7 @@ use resource_trait::{Address, Label, Resource};
 use view::methods::{HostTitle, LinkVisit};
 
 use super::*;
+use crate::tests::{disabled, mic_key, status};
 
 const SHOP: &str = "garage/orders";
 const LINK: &str = "at/@garage/orders/order/482";
@@ -85,6 +86,59 @@ fn a_things_link_starts_a_huddle_on_it_that_rings_nobody_and_posts_nothing() {
         let name = "Winter tyres \u{b7} just you";
         assert_eq!(title(&line).as_deref(), Some(name));
     }
+}
+
+#[test]
+fn the_thing_and_the_controls_are_in_place_before_the_call_has_an_id() {
+    for touch in [false, true] {
+        let mut line = shop(touch);
+        line.route.send(LINK.into());
+        line.cx.run_until_parked();
+        line.cx.host().never::<HostRandom>();
+        if touch {
+            line.cx.simulate_click("huddle-join");
+        } else {
+            let mic = mic_key(&line.cx);
+            line.cx
+                .simulate_media_state(mic, status(MediaStatus::NoDevice));
+            line.cx.simulate_click("huddle-microphone-without");
+        }
+        line.cx.run_until_parked();
+        let check = |line: &Line, pending| {
+            assert!(line.cx.has_text("Winter tyres"), "{:?}", line.cx.texts());
+            assert!(line.cx.find("huddle-held-on").is_some());
+            assert_eq!(title(line).as_deref(), Some("Winter tyres · just you"));
+            assert_eq!(disabled(&line.cx, "huddle-copy-link"), pending);
+            if !touch {
+                assert_eq!(disabled(&line.cx, "huddle-pin"), pending);
+            }
+        };
+        check(&line, true);
+        line.cx.host().mints(1);
+        line.cx.host().answer_held::<HostRandom>();
+        line.cx.run_until_parked();
+        check(&line, false);
+    }
+}
+
+#[test]
+fn a_refused_start_takes_the_name_and_the_pin_back() {
+    let mut line = shop(false);
+    line.route.send(LINK.into());
+    line.cx.run_until_parked();
+    line.cx.host().never::<Submit<Calls>>();
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    assert!(line.cx.find("huddle-held-on").is_some());
+    assert!(disabled(&line.cx, "huddle-pin"));
+    line.cx
+        .host()
+        .refuse::<Submit<Calls>>("unavailable", "the node is away");
+    line.cx.host().answer_held::<Submit<Calls>>();
+    line.cx.run_until_parked();
+    assert!(line.cx.find("huddle-held-on").is_none());
+    assert!(line.cx.find("huddle-pin").is_none());
+    assert_eq!(title(&line).as_deref(), Some("Just you"));
 }
 
 #[test]
