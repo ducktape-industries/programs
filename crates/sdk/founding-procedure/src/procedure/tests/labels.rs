@@ -39,6 +39,7 @@ const SHOWN: [(&str, &[&str]); 14] = [
             "AI accounts",
             "Conversations",
             "Edit…",
+            "Save",
             "Set up the team",
         ],
     ),
@@ -63,10 +64,7 @@ const SHOWN: [(&str, &[&str]); 14] = [
         ],
     ),
     ("app/network-view", &["Members", "Updates from"]),
-    (
-        "app/node-view",
-        &["Change", "Nodes", "Save", "What it runs", "Your computers"],
-    ),
+    ("app/node-view", &["Nodes", "Your computers"]),
     ("app/pages-view", &["New page"]),
     ("app/release-view", &["Automatic", "Follow"]),
     (

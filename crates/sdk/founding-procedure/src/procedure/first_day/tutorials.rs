@@ -100,9 +100,9 @@ fn letting_agents_work(day: Day<'_>, links: &Links) -> Page {
         LETTING_AGENTS_WORK,
         say!(letting_agents_work),
         [
-            say!(letting_agents_intro, network),
+            say!(letting_agents_intro).to_owned(),
             say!(use_your_own_computer, network),
-            say!(run_builds_and_tests).to_owned(),
+            say!(run_builds_and_tests, network),
             say!(check_who_has_access, network, nodes = links.nodes),
         ],
     )
