@@ -166,9 +166,9 @@ fn since_it_rested(ctx: &QueryCtx, thread: &ThreadRow) -> Result<Vec<Frame>, Err
         }
         let comes_to_rest = match &frame.body {
             Body::Turn { stop, said, .. } => match stop {
-                Stop::Pause | Stop::Refusal => false,
+                Stop::Pause | Stop::Refusal | Stop::MaxTokens => false,
                 Stop::ToolUse => toolbox.ends(said),
-                Stop::EndTurn | Stop::MaxTokens | Stop::StopSequence => true,
+                Stop::EndTurn | Stop::StopSequence => true,
             },
             body => leaves_nothing(body),
         };
@@ -210,7 +210,7 @@ fn is_asked_more(ctx: &QueryCtx, thread: u64, since: &[Frame]) -> Result<bool, E
             }
         }
         let asks_for_no_answer = match &frame.body {
-            Body::Post { .. } => true,
+            body @ Body::Post { .. } => !crate::output_limit::is_notice(ctx, body)?,
             Body::Heard { items } => items
                 .iter()
                 .any(|told| !matches!(told.via, Via::Owed { .. })),

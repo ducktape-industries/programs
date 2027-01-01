@@ -223,6 +223,32 @@ fn once_its_model_answers_again_the_first_one_leaves_what_went_on_alone() {
 }
 
 #[test]
+fn a_cutoff_is_no_new_task_once_the_listener_takes_over() {
+    let world = world();
+    let chain = &world.chain;
+    let kit = another_agent(&world, "Kit");
+    listens(&world, kit);
+    begun(&world);
+    for height in [5, 6] {
+        chain.at(height, 0);
+        model_says(chain, json!([{"type":"text", "text":"Twel"}]), "max_tokens");
+    }
+    let heard = heard_by(chain, kit);
+    assert!(
+        heard
+            .last()
+            .unwrap()
+            .contains("Scout may have done part of it")
+    );
+    answered_by(chain, kit);
+    chain.at(7, 0);
+    says_hi(chain);
+    retried(&world);
+    assert!(called(chain).is_empty());
+    assert!(super::final_errors::final_errors(&world).is_empty());
+}
+
+#[test]
 fn what_went_on_to_nobody_is_asked_again_and_the_rest_reads_as_gone() {
     let world = world();
     let chain = &world.chain;

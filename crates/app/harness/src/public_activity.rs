@@ -82,15 +82,19 @@ pub(crate) fn input(
     source: Option<&str>,
     continuation: bool,
 ) -> Result<(), Error> {
+    let origin = crate::state::ACTIVITY_ORIGINS.get(ctx, &row.id)?;
     let heard = match continuation {
-        true => crate::state::ACTIVITY_ORIGINS.get(ctx, &row.id)?,
+        true => crate::state::ACTIVITY_INPUTS
+            .get(ctx, &row.id)?
+            .filter(|(frame, _)| *frame > row.seen && *frame <= row.last_input)
+            .map(|(_, place)| place)
+            .or_else(|| origin.clone()),
         false => input_place(source),
     };
     let place = match heard {
         Some(place) => Some(place),
         None => answered_where_bound(ctx, row)?,
     };
-    let origin = crate::state::ACTIVITY_ORIGINS.get(ctx, &row.id)?;
     let changed = origin
         .as_ref()
         .is_some_and(|origin| Some(origin) != place.as_ref());

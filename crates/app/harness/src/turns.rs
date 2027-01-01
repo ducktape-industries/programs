@@ -88,7 +88,9 @@ pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Resul
     if asks_the_model {
         thread.last_input = seq;
     }
-    crate::given::heard(ctx, thread.id, &body);
+    if !crate::output_limit::is_notice(ctx, &body)? {
+        crate::given::heard(ctx, thread.id, &body);
+    }
     crate::owed::heard(ctx, thread.id, &body);
     if let Some(asked) = asked_in(&body) {
         crate::state::ASKED_IN.put(ctx, &thread.id, &asked);
@@ -171,8 +173,8 @@ pub(crate) fn continue_turn(
     say_from_input(ctx, thread, body, pictures, None, true)
 }
 
-/// Harness's own word on what a request runs on goes into that very request, as it is made. Only the
-/// continuation of a paused turn has no room for it.
+/// What harness tells the model about its request goes into that request, even where more input
+/// is held. Only the continuation of a paused turn has no room for it.
 pub(crate) fn goes_with_the_request(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
@@ -2093,10 +2095,18 @@ pub(crate) async fn conclude(
     copies::ready(ctx, written).await?;
     let last_words = crate::unsettled::text_of_the_last(ctx, id, partial.as_ref());
     crate::replies::clear(ctx, id)?;
-    let Turned { calls, again, told } = turned(ctx, id, upto, config, answered, partial)?;
+    let Turned {
+        calls,
+        again,
+        told,
+        cut,
+    } = turned(ctx, id, upto, config, answered, partial)?;
     crate::unsettled::reply_is_over(ctx, id, last_words)?;
     let mut thread = thread(ctx, id)?;
     settle(ctx, &mut thread)?;
+    if let Some(cut) = cut {
+        cut.settled(ctx, &mut thread)?;
+    }
     THREADS.put(ctx, &id, &thread);
     retried(ctx, id, again).await?;
     crate::refusals::tell(ctx, id, told).await;
@@ -2181,6 +2191,7 @@ struct Turned {
     calls: Vec<(u64, String)>,
     again: Option<Failure>,
     told: Option<crate::refusals::Told>,
+    cut: Option<crate::output_limit::Cut>,
 }
 
 fn turned(
@@ -2195,11 +2206,16 @@ fn turned(
     thread.asking = Asking::Running;
     let mut again = None;
     let mut told = None;
+    let mut cut = None;
     let calls = match ending(thread.closed, answered) {
         Ending::Closed => match what_stands(ctx, id, partial) {
             Some(reply) => record(ctx, &mut thread, upto, config, reply)?,
             None => Vec::new(),
         },
+        Ending::Reply(reply) if reply.stop == Stop::MaxTokens => {
+            cut = Some(crate::output_limit::Cut::of(ctx, &thread, &reply)?);
+            record(ctx, &mut thread, upto, config, reply)?
+        }
         Ending::Reply(reply) => {
             let was_cut = whole_turns::was_cut(ctx, id, &reply);
             let calls = record(ctx, &mut thread, upto, config, reply)?;
@@ -2279,7 +2295,12 @@ fn turned(
         whole_turns::over(ctx, id, index)?;
     }
     THREADS.put(ctx, &id, &thread);
-    Ok(Turned { calls, again, told })
+    Ok(Turned {
+        calls,
+        again,
+        told,
+        cut,
+    })
 }
 
 async fn stall(ctx: &Ctx, id: u64, error: &Error) {
@@ -2560,9 +2581,10 @@ fn record(
             | Said::Cited { .. } => None,
         })
         .collect();
-    let answer = match goes_on {
-        true => crate::light::asked_on(ctx, thread, &reply.said)?,
-        false => crate::light::answer(ctx, thread, &reply)?,
+    let answer = match (stop, goes_on) {
+        (Stop::MaxTokens, _) => None,
+        (_, true) => crate::light::asked_on(ctx, thread, &reply.said)?,
+        (_, false) => crate::light::answer(ctx, thread, &reply)?,
     };
     whole_turns::ASKED_ON.remove(ctx, &thread.id);
     let answers_from = reply.said.len() as u64;
@@ -2685,11 +2707,18 @@ fn record(
         }
         None => {}
     }
-    let is_over = says_it_ends || !matches!(stop, Stop::ToolUse | Stop::Pause);
-    if is_over && recorded == Recorded::Settled {
+    let is_over = match stop {
+        Stop::MaxTokens => false,
+        Stop::ToolUse | Stop::Pause => says_it_ends,
+        _ => true,
+    };
+    let ended = is_over && recorded == Recorded::Settled;
+    if ended {
         crate::owed::turn_ended(ctx, thread)?;
     }
-    if recorded == Recorded::Settled && !more_came {
+    let settled = recorded == Recorded::Settled || stop == Stop::MaxTokens;
+    let seen = settled && !more_came;
+    if seen {
         thread.seen = thread.seen.max(thread.last_input);
     }
     Ok(calls)

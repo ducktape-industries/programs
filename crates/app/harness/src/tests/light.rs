@@ -255,6 +255,34 @@ fn asked_twice_and_elsewhere(world: &World) -> (u64, String) {
 }
 
 #[test]
+fn a_cut_text_is_not_posted_and_the_complete_answer_goes_to_its_original_room() {
+    let world = light();
+    let chain = &world.chain;
+    let room = direct_room(&world);
+    world.post_owing(ADA, &room, "d1", LUNCH);
+    let thread = world.threads()[0].id;
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    chain.at(3, 0);
+    let elsewhere = format!("<@{}> Where is Bo?", world.agent);
+    world.post_owing(ADA, "general", "m1", &elsewhere);
+    model_says(
+        chain,
+        json!([{"type":"text", "text":"At no"}]),
+        "max_tokens",
+    );
+    assert_eq!(answers_made(chain), 0);
+    writes(chain, 5, AT_NOON);
+    let answer = posted(chain, thread, 6);
+    assert!(is_posted_in(&answer, &room));
+    reads(&answer, AT_NOON);
+    writes(chain, 8, "In the garden.");
+    let answer = posted(chain, thread, 9);
+    assert!(is_posted_in(&answer, "general"));
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
 fn a_text_written_again_goes_where_the_first_was_to_go_whatever_is_heard_elsewhere() {
     let world = light();
     let chain = &world.chain;

@@ -602,6 +602,25 @@ pub(crate) fn answer(
     }))
 }
 
+pub(crate) fn cut_off(
+    ctx: &ExecCtx,
+    thread: &ThreadRow,
+    said: &[Said],
+    again: bool,
+) -> Result<bool, Error> {
+    let Some(ask) = ASKED.get(ctx, &thread.id)? else {
+        return Ok(false);
+    };
+    crate::unsettled::let_go(ctx, thread.id);
+    if !again {
+        WRITES_AGAIN.remove(ctx, &thread.id);
+        return Ok(false);
+    }
+    let there = Destination::of_the_text(ctx, thread, &ask, said)?;
+    WRITES_AGAIN.put(ctx, &thread.id, &ask.answers);
+    Ok(there.is_none())
+}
+
 /// What becomes of the text of a turn that broke off and is asked on.
 pub(crate) fn asked_on(
     ctx: &ExecCtx,

@@ -305,6 +305,148 @@ fn model_usage_outcomes_follow_the_actual_failure_decision_not_error_prose() {
     }
 }
 
+fn out_of_tokens(chain: &MockChain) {
+    let thought = json!({ "type": "thinking", "thinking": "unfinished", "signature": "signed" });
+    model_says(chain, json!([thought]), "max_tokens");
+}
+
+#[test]
+fn thinking_alone_at_the_output_limit_is_asked_on_once_and_then_fails() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "Which train?", Some(WINDOW));
+    let (first, _) = open_request(chain);
+    let limit = provider_body(chain, &first)["max_tokens"].clone();
+    chain.at(3, 0);
+    out_of_tokens(chain);
+    let bodies = frames(chain, thread);
+    let [
+        ..,
+        Body::Turn {
+            stop: Stop::MaxTokens,
+            said,
+            ..
+        },
+        Body::Post { text, .. },
+    ] = &bodies[..]
+    else {
+        panic!("the turn and the word that asks it on: {bodies:?}");
+    };
+    assert!(matches!(said.as_slice(), [Said::Thinking { .. }]));
+    assert!(text.contains(&format!("{limit} tokens")), "{text}");
+    assert!(text.contains("not written or called is lost"));
+    assert!(text.contains("smaller pieces"));
+    let (next, _) = open_request(chain);
+    let sent = provider_body(chain, &next);
+    assert_eq!(sent["max_tokens"], limit);
+    assert_eq!(
+        sent["messages"].to_string().matches(text.as_str()).count(),
+        1
+    );
+    assert!(final_errors(&world).is_empty());
+    chain.at(4, 0);
+    out_of_tokens(chain);
+    assert!(called(chain).is_empty());
+    let error = only(&world);
+    assert_eq!(error.thread, thread);
+    assert!(error.text.contains("max_tokens twice"));
+    assert_eq!(notice_at(chain, thread, error.frame), error.text);
+    chain.at(5, 0);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    let (retried, _) = open_request(chain);
+    let sent = provider_body(chain, &retried)["messages"].to_string();
+    assert!(sent.contains("twice in a row"), "{sent}");
+    chain.at(6, 0);
+    out_of_tokens(chain);
+    assert!(final_errors(&world).is_empty());
+    chain.at(7, 0);
+    model_says(
+        chain,
+        json!([{"type":"text", "text":"The express."}]),
+        "end_turn",
+    );
+    assert!(called(chain).is_empty());
+}
+
+#[test]
+fn the_room_that_asked_shows_the_continuation_and_the_stop_unless_another_input_took_its_place() {
+    for another in [false, true] {
+        let world = world();
+        let chain = &world.chain;
+        let thread = world.opened_owing("m1", "Which train?", Some(WINDOW));
+        let room = chat::dm_channel_id(world.ada, world.agent);
+        if another {
+            let open = chat::Op::CreateDmChannel {
+                counterpart: world.agent,
+                name: "private".into(),
+            };
+            chain.submit(signed(ADA), chat::PROGRAM, &open).unwrap();
+            world.post_owing(ADA, &room, "direct", "From Central.");
+        }
+        assert_eq!(shown(chain)[0].conversation, thread);
+        for (height, expected) in [(3, ActivityState::Preparing), (4, ActivityState::Stopped)] {
+            chain.at(height, 0);
+            out_of_tokens(chain);
+            let marks = if another {
+                assert!(shown(chain).is_empty());
+                let at = ::conversations::Address::of(chat::room(&room));
+                super::public_activity::marked(chain, at)
+            } else {
+                shown(chain)
+            };
+            let [mark] = &marks[..] else {
+                panic!("one mark in the room that asked: {marks:?}");
+            };
+            assert_eq!(mark.conversation, thread);
+            assert_eq!(mark.state, expected);
+        }
+        assert!(called(chain).is_empty());
+    }
+}
+
+#[test]
+fn input_that_arrives_during_either_cut_still_reaches_the_model_once() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "Which train?", Some(WINDOW));
+    for (height, id, words) in [(3, "m2", "A morning one."), (4, "m3", "From Central.")] {
+        chain.at(height, 0);
+        assert_eq!(world.mention(id, words), thread);
+        out_of_tokens(chain);
+        let (next, _) = open_request(chain);
+        let sent = provider_body(chain, &next)["messages"].to_string();
+        assert_eq!(sent.matches(words).count(), 1);
+        assert_eq!(sent.matches("Continue in smaller pieces").count(), 1);
+    }
+    chain.at(5, 0);
+    model_says(
+        chain,
+        json!([{"type":"text", "text":"The express."}]),
+        "end_turn",
+    );
+    assert!(called(chain).is_empty());
+    let Reply::Usage(page) = chain
+        .query(
+            PROGRAM,
+            &Query::Usage {
+                agent: world.agent,
+                from: 0,
+                to: 1,
+                page: PageRequest::every(),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    let failures = page.records.items.iter().filter(|record| {
+        matches!(&record.kind, UsageKind::ModelFailure { reason } if reason.contains("max_tokens twice"))
+    });
+    assert_eq!(failures.count(), 1);
+}
+
 #[test]
 fn a_turn_that_gave_up_is_asked_again_by_retry() {
     let world = world();

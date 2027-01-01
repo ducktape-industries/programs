@@ -797,6 +797,30 @@ fn the_model_is_asked_again_once_every_result_of_its_turn_is_in_so_it_answers_on
 }
 
 #[test]
+fn an_encrypted_answer_cut_at_the_limit_is_not_sent_in_pieces() {
+    let talk = talk();
+    let asked = talk.begun("m-1", "Which train?");
+    talk.replied(vec![asked.writes(0, "The ex")], Stopped::MaxTokens, 10);
+    assert_eq!(talk.said(), ["Which train?"]);
+    assert!(talk.asked().says("max_tokens"));
+    talk.answered("The express.");
+    assert!(talk.asks_nothing());
+    assert_eq!(talk.said(), ["Which train?", "The express."]);
+}
+
+#[test]
+fn a_second_cut_in_an_encrypted_talk_is_a_failure_not_silence_or_a_partial_answer() {
+    let talk = talk();
+    let asked = talk.begun("m-1", "Which train?");
+    talk.replied(vec![asked.writes(0, "The ex")], Stopped::MaxTokens, 10);
+    let next = talk.asked();
+    talk.replied(vec![next.writes(0, "The exp")], Stopped::MaxTokens, 10);
+    assert!(talk.asks_nothing());
+    assert_eq!(talk.said(), ["Which train?"]);
+    assert!(talk.failed().contains("max_tokens twice"));
+}
+
+#[test]
 fn an_agent_that_ends_on_no_words_is_asked_once_more_and_then_said_to_be_silent() {
     let talk = talk();
     talk.begun("m-1", "are you there?");

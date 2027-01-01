@@ -185,6 +185,39 @@ fn a_call_runs_once_its_block_is_whole_and_its_result_rides_the_ask_after_its_tu
 }
 
 #[test]
+fn a_result_that_came_during_the_cut_turn_and_the_limit_notice_share_one_ask() {
+    let world = world();
+    let chain = &world.chain;
+    let (thread, request) = asked(&world);
+    let events = [
+        vec![
+            began(),
+            calls(0, "toolu_c", "network_accounts"),
+            input(0, "{}"),
+            stops(0),
+        ],
+        ended("max_tokens").to_vec(),
+    ]
+    .concat();
+    through(chain, &request, &events, 4);
+    ran(chain, "toolu_c");
+    from(chain, &request, &events, 4);
+    end(chain, &request, events.len() as u64);
+    let (next, _) = open_request(chain);
+    let sent = provider_body(chain, &next)["messages"].to_string();
+    assert_eq!(sent.matches("harness max_tokens:").count(), 1);
+    assert_eq!(sent.matches("tool_result").count(), 1);
+    let bodies = frames(chain, thread);
+    let results = bodies
+        .iter()
+        .filter(|body| matches!(body, Body::Arrived { call, .. } if call == "toolu_c"));
+    assert_eq!(results.count(), 1);
+    chain.at(5, 0);
+    model_says(chain, json!([{"type":"text", "text":"Done."}]), "end_turn");
+    assert!(called(chain).is_empty());
+}
+
+#[test]
 fn a_call_still_running_when_the_turn_ends_is_receipted_and_asks_nothing_until_a_post_comes() {
     let world = world();
     let chain = &world.chain;
@@ -788,11 +821,13 @@ fn a_call_cut_off_mid_input_is_refused_with_its_input_as_written_and_the_model_i
             tool,
             problem,
         },
+        Body::Post { text, .. },
     ] = &bodies[..]
     else {
         panic!("the turn, then its call refused: {bodies:?}");
     };
     assert_eq!(*stop, Stop::MaxTokens);
+    assert!(text.contains("max_tokens"));
     assert_eq!((call.as_str(), tool.as_str()), ("toolu_1", "forge_commit"));
     assert_eq!(problem, &refusal);
     assert!(notices(chain, thread).is_empty());
@@ -810,6 +845,24 @@ fn a_call_cut_off_mid_input_is_refused_with_its_input_as_written_and_the_model_i
     assert_eq!(answered["content"][0]["type"], "tool_result");
     assert_eq!(answered["content"][0]["is_error"], true);
     assert_eq!(answered["content"][0]["content"], refusal);
+    assert!(answered["content"].to_string().contains(text.as_str()));
+
+    chain.at(4, 0);
+    let second = [
+        vec![
+            began(),
+            calls(0, "toolu_2", "forge_commit"),
+            input(0, "{"),
+            stops(0),
+        ],
+        ended("max_tokens").to_vec(),
+    ]
+    .concat();
+    from(chain, &next, &second, 0);
+    end(chain, &next, second.len() as u64);
+    assert!(called(chain).is_empty());
+    assert!(assigned(chain, RELAY).is_empty());
+    assert_eq!(crate::tests::final_errors::final_errors(&world).len(), 1);
 }
 
 fn call_row(chain: &MockChain, thread: u64, call: &str) -> CallRow {

@@ -255,7 +255,8 @@ pub(crate) fn goes_on(ctx: &QueryCtx, thread: &ThreadRow, reply: &mut wire::Repl
     if !broke_off {
         return false;
     }
-    let goes_on = !(ASKED_ON.has(ctx, &thread.id) | thread.closed);
+    let paused_before = thread.last_stop == Some(Stop::ToolUse) && ASKED_ON.has(ctx, &thread.id);
+    let goes_on = !(paused_before || thread.closed);
     reply.stop = match goes_on {
         true => Stop::ToolUse,
         false => Stop::EndTurn,

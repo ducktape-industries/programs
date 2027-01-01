@@ -141,6 +141,26 @@ fn a_person_is_answered_though_a_run_is_booked_and_the_booking_ends_nothing_unan
 }
 
 #[test]
+fn the_output_limit_does_not_also_ask_for_the_answer_still_owed() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", "Which train?", Some(WINDOW));
+    let lines = owed_lines(chain, world.agent);
+    for height in [3, 4] {
+        chain.at(height, 0);
+        model_says(
+            chain,
+            json!([{"type":"text", "text":"The ex"}]),
+            "max_tokens",
+        );
+        assert!(asked_again(chain, thread).is_empty());
+        assert_eq!(owed_lines(chain, world.agent), lines);
+    }
+    assert!(called(chain).is_empty());
+    assert_eq!(super::final_errors::final_errors(&world).len(), 1);
+}
+
+#[test]
 fn a_refused_end_still_lets_its_record_go() {
     let world = world();
     let chain = &world.chain;

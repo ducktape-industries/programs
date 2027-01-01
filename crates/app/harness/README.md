@@ -1521,6 +1521,20 @@ conversation whose
 last turn stands, one that ended on its own post included (`last_stop` on its row, none once a step
 gave its input up). Neither asks again what the model refused (below): its conversation is at rest, with nothing
 to pick up.
+
+When the model stops at `max_tokens`, harness keeps the turn and its calls but does not post
+its unfinished text as an answer. Even if all the model did was think, harness asks it to go on
+once, in smaller pieces. A word from harness in the conversation (`Body::Post`, not a post to a
+room) says what limit it hit and that what it had not written or called is lost. That input goes
+with any messages and tool results waiting for the next ask. It starts no separate retry, and an
+answer still owed gets no reminder in between. The model and its settings stay the same.
+
+A second `max_tokens` in a row ends the attempt. Both turns count in usage, with a separate
+`ModelFailure` for the second cut. If new input is waiting, the conversation goes on for that
+input alone. Otherwise the failure stands in `FinalErrors` for pickup as above. A result that
+comes later is new input as usual. A new attempt can continue once again. Neither a long answer
+without that stop reason nor a broken connection asks for this continuation.
+
 A turn the model refuses (stop reason `refusal`) is not kept: what it said leaves the
 conversation, as the provider asks, and harness asks the model once more at once, with a notice
 in the conversation. Each notice there carries what the provider said of the refusal: the stop
@@ -2255,9 +2269,10 @@ where its answer goes: a direct room, a place its bound resource covers or a pag
 much as any other. Where harness posts a conversation's text, the words being written show where
 they will be posted, also in a thread under a top-level message that asked. Input with no place cannot establish this origin, and
 consuming input from a different place clears the active origin rather than moving its work. Incidental reactions
-and tool destinations never grant visibility in another room. Lifecycle continuations
-retain only the origin active when consumed; a held wake cannot revive an origin that
-later input has cleared.
+and tool destinations never grant visibility in another room. A continuation, including a notice
+of an output limit, keeps the place of the unread input it accompanies, otherwise the active
+origin. A held wake cannot revive an origin that later input has cleared. The same place shows
+where the agent stopped after a second cut.
 A settled
 turn discards its projected tool history, including while work it started goes on.
 An unread tool-result continuation is still the same turn, including while gathering
@@ -2759,7 +2774,9 @@ An agent whose settings say `light` answers with the text its turn ends on. harn
 call of its own, `answer-<frame>-<height>` for the newest frame the model was asked with and the height the
 words came at (`answer-<frame>` for a reply that was not heard as it was written), so a restart, a refusal
 and the facts kept of a post are as for any other. The transcript keeps the text as the model wrote it.
-Text beside a tool call is no answer, nor what comes before a tool its provider ran. For a light agent
+Text cut off at `max_tokens` is no answer, even in an encrypted talk. The next complete text goes
+where the first was to go (see “A model call that fails”). Text beside a tool call is no answer,
+nor what comes before a tool its provider ran. For a light agent
 asked reply by reply, a post by a tool on the way leaves the message waiting for the text. For whole
 turns a tool post can itself be the answer ("The text its turn ends on is its answer").
 
