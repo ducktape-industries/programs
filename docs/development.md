@@ -288,7 +288,7 @@ rots unrun:
 
 | Workflow | When | What |
 |---|---|---|
-| `lint` | each head of a change, whose word stands for its squash, a push to main, and the merge line where that head has none | rustfmt, the license every crate states (`tools/check-licenses.py`), a name of its own for every binary and example (`tools/check-target-names.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), the same languages in every pack and none named in view or program code (`tools/check-sentences.py`), no program, view or guide that writes itself where people get Ducktape (`tools/check-publisher.py`), what tells whether a crate is made of the same in two checkouts (`tools/made-of-test.py`), no test that names a hosted network's node, Grida's files as Grida published them (`tools/check-grida.py`), the `Cargo.lock` of `examples` and `fuzz` up to date, and clippy over every crate, as its tests build it and as it ships, and over the examples; and one view (`example-view`) compiled for wasm32, with the crates every view stands on; and, but for what `deny.toml` carries with its reason, no library the change adds to a lock has a known hole and none a crate here newly takes is unmaintained (tools `known-holes.py --since`) |
+| `lint` | each head of a change, whose word stands for its squash, a push to main, and the merge line where that head has none | rustfmt, the license every crate states (`tools/check-licenses.py`), a name of its own for every binary and example (`tools/check-target-names.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), the same languages in every pack and none named in view or program code (`tools/check-sentences.py`), no program, view or guide that writes itself where people get Ducktape (`tools/check-publisher.py`), what tells whether a crate is made of the same in two checkouts (`tools/made-of-test.py`), that the fast view gate drops only the `name` section of a view with no private exports (`tools/view-gate-test.py`), no test that names a hosted network's node, Grida's files as Grida published them (`tools/check-grida.py`), the `Cargo.lock` of `examples` and `fuzz` up to date, and clippy over every crate, as its tests build it and as it ships, and over the examples; and one view (`example-view`) compiled for wasm32, with the crates every view stands on; and, but for what `deny.toml` carries with its reason, no library the change adds to a lock has a known hole and none a crate here newly takes is unmaintained (tools `known-holes.py --since`) |
 | `gates` | the merge line, once on each change's squash | every crate's tests, each test program as soon as it is built, eight at once, until one fails, but for one that passed before with all it looks at as it is now (the rust toolchain's `beside`, core's `ops/README.md`), every program's interface as committed and view-wire's samples among them, one for each variant and method and each read as the commit it stands on wrote it |
 | `vendored` | a publish to other networks (a `stable` dispatch), one run at a time, then the newest that waited | the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`) |
 | `reproducible` | a publish to other networks (a `stable` dispatch), one run at a time, then the newest that waited | every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`), then every artifact built a second time to the same bytes (`make wasm-reproducible`) |
@@ -342,8 +342,8 @@ Core takes no crate from another ducktape repository: that one clone and crates.
 Every wasm artifact is a build output: `make wasm-modules` builds every
 program and every view, and writes every program's schema, under `$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/`;
 nothing built is committed. `make dev` and a view's `<name>-live` example build
-with the `fast` profile instead (`Cargo.toml`): no LTO, sixteen codegen
-units and no wasm-opt, into `wasm32-unknown-unknown/fast/`, for the edit
+with the `fast` profile instead (`Cargo.toml`): sixteen codegen units,
+no cross-crate LTO and no wasm-opt optimization, into `wasm32-unknown-unknown/fast/`, for the edit
 loop; a founding, and every program a hosted network runs, is always the
 release profile's bytes. What a hosted network's deploy ships is `make wasm-program P=<program>`: `tools/pack.sh`
 builds that program's crates and the view that rides it with nothing beside them, as it packs a program kept in
@@ -362,7 +362,11 @@ its forge's `main`, and the builder puts it as a blob.
 `WASM_PROFILE=fast` on a wasm target's command line asks for it
 (`make dev WASM_PROFILE=release` for the bytes that ship), and in the
 environment of a `<name>-live` example it picks the rig's profile.
-`make wasm-reproducible` proves the bytes do not depend on the checkout. They do depend on the host triple (the
+With `lto = false` rustc can still run ThinLTO between the codegen units of one crate.
+The names it gives local functions can differ from build to build even when the instructions are
+identical. Cargo can leave those names in a view with its own profile override despite `strip = true`.
+So `tools/view-gate.sh --fast` drops the `name` section, not the view's own custom sections.
+`make wasm-reproducible` compares the complete artifacts from two target directories. They do depend on the host triple (the
 Makefile says why at `WASM_RUSTFLAGS`), and the reference host is Linux x86_64:
 a founding is packed from a build made there, and a Mac's build
 is a development build.
@@ -588,7 +592,7 @@ names when git sees no change there, and prints its code id
 (the id the blobs contract gives the code framed as a
 `program` blob, never the file's own sha256). `parts` (`crates/sdk/parts`) is a
 dev-dependency of the crate, and its workspace's `[profile.release]` is this one's. `--fast` leaves
-out LTO and wasm-opt, as the `fast` profile does here, for a check of the packing whose code never
+out cross-crate LTO and wasm-opt optimization, as the `fast` profile does here, for a check whose code never
 ships. `crates/sdk/pack` itself is built in a folder of the target directory named after the checkout
 it stands in: cargo tells a checkout's crates apart by their path within it, so in one folder for all, those
 of the SDK pinned before would stand for this one's.

@@ -44,7 +44,6 @@ contract() {
     exit 1
 }
 artifact() { echo "$WASM_OUT/$(echo "$1" | tr - _).wasm"; }
-# The gate optimizes release bytes and leaves fast ones as cargo wrote them.
 fast=
 [ "$WASM_PROFILE" = release ] || fast=yes
 commas() {

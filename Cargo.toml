@@ -483,11 +483,6 @@ opt-level = 3
 lto = "thin"
 codegen-units = 16
 
-# `WASM_PROFILE=fast` (`make dev`, a view's `<name>-live` example): the release
-# profile without what makes a release slow to build, LTO; wasm-opt skips its
-# bytes too (`tools/view-gate.sh`). The opt-levels above stay, so a view's fuel stays
-# close to what ships. Its own output dir; nothing ships from it: a release,
-# a founding and a network's code are the release profile's.
 [profile.fast]
 inherits = "release"
 lto = false
