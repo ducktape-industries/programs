@@ -305,7 +305,7 @@ fn fills(layout: &Layout, id: NodeId, node: &Node, area: Reach) -> bool {
         shaped(skin.radius, skin.smoothing) || is_rounded_off(area.area(), &[cut])
     });
     is_shaped == Some(false)
-        && Reach::from(stands).holds(area)
+        && Reach::from(stands).holds(area, 0.5)
         && !is_bent(&entry.absolute_transform)
 }
 

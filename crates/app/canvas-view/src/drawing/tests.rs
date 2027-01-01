@@ -36,6 +36,27 @@ fn what_stands_under_a_point_is_told_the_topmost_first_and_nothing_a_card_cuts_o
 }
 
 #[test]
+fn a_few_nodes_that_stand_together_are_a_part_of_their_own() {
+    let parts = |rows: usize| {
+        let cards = (0..4).map(|card| {
+            let rows = (0..rows).map(|row| {
+                let area = [10., 10. + row as f32 * 30., 180., 20.];
+                rectangle(&format!("row-{card}-{row}"), area, |_| {})
+            });
+            let area = [card as f32 * 220., 0., 200., 300.];
+            container(&format!("card-{card}"), area, |_| {}).with(rows.collect::<Vec<_>>())
+        });
+        let frame = container("f", [0., 0., 900., 300.], |_| {});
+        drawn(frame.with(cards.collect::<Vec<_>>()))
+            .laid
+            .parts
+            .len()
+    };
+    // The frame alone, and then each of its four cards too.
+    assert_eq!([parts(1), parts(3)], [1, 5]);
+}
+
+#[test]
 fn a_frame_moved_whole_says_where_its_nodes_are_now() {
     let still = cards(true);
     let moved = still.moved([-1000., 5.]);

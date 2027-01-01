@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{Background, Rgba, linear_color_stop, linear_gradient};
+use grida::cache::geometry::GeometryEntry;
 use grida::cg::CGColor;
 use grida::cg::fe::{FeBlur, FeLayerBlur, FilterShadowEffect, LayerEffects};
 use grida::cg::stroke_width::StrokeWidth;
@@ -44,8 +45,8 @@ mod under;
 pub use lens::{Lens, lens};
 use pictured::is_rounded_off;
 pub(super) use pictured::{
-    Part, Pictured, can_be_written, is_beyond, is_grainy, is_opaque, is_told_but_for_a_few,
-    loses_corner, loses_cut, masked, mixes_paint, photos, pictured, strokes,
+    Part, Pictured, can_be_written, is_beyond, is_grainy, is_opaque, is_painted_past,
+    is_told_but_for_a_few, loses_corner, loses_cut, masked, mixes_paint, photos, pictured, strokes,
 };
 pub(super) use print::{Kept, Print, Sight, is_small};
 pub(super) use svg::{Reach, Written, is_surface, mix};
@@ -61,7 +62,7 @@ fn ink(points: f32) -> (f32, f32) {
     }
 }
 
-/// How far an outline's corners may reach past its points, in stroke widths.
+/// How far past an outline's points its canvas reaches at least, in stroke widths.
 const REACH: f32 = 2.;
 
 /// A box round whose corners what stands in it is cut, in the space of the node that draws.
@@ -227,6 +228,53 @@ struct Line<'a> {
     dash: Vec<f32>,
     markers: [Mark; 2],
     opacity: f32,
+}
+
+impl Line<'_> {
+    /// How far past its path any of it is painted, in widths of its own: to the tips of its markers,
+    /// of a corner that comes to a point and of an end cut square.
+    fn spread(&self) -> f32 {
+        if self.markers.iter().any(Mark::has_marker) {
+            return 3. * 0.85 * 2.;
+        }
+        let point = match self.join {
+            StrokeJoin::Miter => self.miter,
+            _ => 1.,
+        };
+        let point = point.max(std::f32::consts::SQRT_2);
+        match self.align {
+            StrokeAlign::Outside => point,
+            _ => point / 2.,
+        }
+    }
+
+    /// The box round all that is painted of the `node` it is of, which stands `at` its place on the
+    /// canvas.
+    fn reach(&self, node: &Node, at: &GeometryEntry) -> Reach {
+        let is_seen = self.strokes.iter().any(Paint::visible);
+        let width = if is_seen { self.width } else { 0. };
+        match node {
+            // A straight one has no corner, and ends where the file has it unless its cap is longer.
+            Node::Line(rec) if !self.markers.iter().any(Mark::has_marker) => {
+                let along = match self.cap {
+                    StrokeCap::Butt => 0.,
+                    _ => width / 2.,
+                };
+                let line = Rectangle {
+                    x: -along,
+                    y: -width / 2.,
+                    width: rec.size.width + 2. * along,
+                    height: width,
+                };
+                Reach::from(line).placed(&at.absolute_transform)
+            }
+            // How wide such a line gets is only known once it is traced.
+            Node::Vector(rec) if rec.stroke_width_profile.is_some() => {
+                Reach::from(at.absolute_bounding_box).out(f32::INFINITY)
+            }
+            _ => Reach::from(at.absolute_bounding_box).out(width * self.spread()),
+        }
+    }
 }
 
 /// Where a text stands and how it is set.
@@ -487,9 +535,13 @@ impl Painter<'_> {
             })
             .collect();
         let below = div().absolute().inset_0();
-        let below = match round {
-            Some(_) if self.blur.is_none() => below.overflow_hidden(),
-            _ => below,
+        // What an edge cuts the app draws again at each step of a pan, and in a box that cuts, all
+        // that is larger than the strip of it in sight. So one that takes nothing away cuts nothing.
+        let is_cut =
+            round.is_some() && self.blur.is_none() && (is_afar || self.drawing.is_painted_past(id));
+        let below = match is_cut {
+            true => below.overflow_hidden(),
+            false => below,
         };
         if is_afar {
             let below = below.children(self.seen_afar(id, &cuts));

@@ -207,9 +207,9 @@ impl Reach {
         Reach([x, y, x + side, y + side])
     }
 
-    /// Whether `other` stands in it, give or take half a point.
-    pub fn holds(self, other: Self) -> bool {
-        let ([a, b, c, d], [e, f, g, h]) = (self.out(0.5).0, other.0);
+    /// Whether `other` stands in it, give or take `by`.
+    pub fn holds(self, other: Self, by: f32) -> bool {
+        let ([a, b, c, d], [e, f, g, h]) = (self.out(by).0, other.0);
         e >= a && f >= b && g <= c && h <= d
     }
 

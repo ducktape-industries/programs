@@ -6,6 +6,7 @@ use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
 use canvas_document::document::keep_picture;
 use canvas_document::testing::{Stands, canvas, container, photo, rectangle, solid, text};
+use grida::cg::fe::{FeBlur, FeGaussianBlur, FeLayerBlur};
 use grida::cg::prelude::{
     AttributedString, CGColor, FeShadow, FilterShadowEffect, FontWeight, GradientStop,
     LinearGradientPaint, Paint, Paints, RectangularCornerRadius, RectangularStrokeWidth,
@@ -16,7 +17,8 @@ use grida::math2::rect::Rectangle;
 use grida::math2::transform::AffineTransform;
 use grida::node::factory::NodeFactory;
 use grida::node::schema::{
-    AttributedTextNodeRec, LineNodeRec, Node, TextSpanNodeRec, VectorNodeRec,
+    AttributedTextNodeRec, ContainerNodeRec, LineNodeRec, Node, RectangleNodeRec, TextSpanNodeRec,
+    VectorNodeRec,
 };
 use grida::vectornetwork::{VectorNetwork, VectorNetworkSegment};
 use view::wire::{self, CanvasCommand};
@@ -1314,6 +1316,112 @@ fn a_turned_box_cuts_off_what_sticks_out_of_it() {
     assert_eq!(picture(card(150.)), None);
     let file = picture(card(250.)).unwrap();
     assert!(file.contains("<clipPath"), "{file}");
+}
+
+#[test]
+fn a_box_cuts_only_where_its_edge_takes_something_away() {
+    let card = || container("card", [20., 20., 100., 100.], |card| card.clip = true);
+    let shape = |area: [f32; 4], is: fn(&mut RectangleNodeRec)| {
+        rectangle("in", area, |shape| {
+            shape.fills = solid(INK);
+            is(shape);
+        })
+    };
+    fn lined(shape: &mut RectangleNodeRec, align: StrokeAlign) {
+        shape.strokes = solid(INK);
+        shape.stroke_width = StrokeWidth::Uniform(2.);
+        shape.stroke_style.stroke_align = align;
+    }
+    let lit = |lit: &mut RectangleNodeRec| {
+        lit.effects.shadows = vec![FilterShadowEffect::DropShadow(FeShadow {
+            dx: 0.,
+            dy: 10.,
+            blur: 40.,
+            spread: 0.,
+            color: CGColor::from_rgba(0, 0, 0, 128),
+            active: true,
+        })];
+    };
+    // Its box is less than a line high.
+    let lines = |at: f32| {
+        text("words", [20., at], "Welcome\nback", |words| {
+            words.fills = solid(INK);
+            words.text_style.font_size = 12.;
+            words.width = Some(70.);
+            words.height = Some(10.);
+        })
+    };
+    let along = |[x, y, long]: [f32; 3], head: StrokeMarkerPreset| {
+        line(|line| {
+            line.transform = AffineTransform::new(x, y, 0.);
+            line.size.width = long;
+            line.stroke_cap = StrokeCap::Butt;
+            line.marker_end_shape = head;
+        })
+    };
+    let plain = StrokeMarkerPreset::None;
+    let arrow = StrokeMarkerPreset::RightTriangleOpen;
+    let hangs = || shape([60., 10., 60., 20.], |_| {});
+    let group = |cuts: bool| container("group", [0., 50., 100., 50.], |group| group.clip = cuts);
+    // A box no SVG can show, as its letters are in no face of the app, with words in it that go on
+    // past the card.
+    let holds_words = |is: fn(&mut ContainerNodeRec)| {
+        let tile = container("tile", [30., 30., 40., 40.], |tile| {
+            tile.clip = true;
+            is(tile);
+        });
+        tile.with([text("words", [5., 5.], &"כותרת ".repeat(4), |words| {
+            words.fills = solid(INK);
+            words.width = Some(400.);
+        })])
+    };
+    let melts = |tile: &mut ContainerNodeRec| {
+        let blur = FeBlur::Gaussian(FeGaussianBlur { radius: 1. });
+        tile.effects.blur = Some(FeLayerBlur { blur, active: true });
+    };
+    let boxes = [
+        ("all of it", shape([0., 0., 100., 100.], |_| {}), 0),
+        ("a part over the edge", hangs(), 1),
+        (
+            "one that is hidden",
+            shape([60., 10., 60., 20.], |shape| shape.active = false),
+            0,
+        ),
+        (
+            "a line inside",
+            shape([0., 0., 100., 100.], |it| lined(it, StrokeAlign::Inside)),
+            0,
+        ),
+        (
+            "a line outside",
+            shape([0., 0., 100., 100.], |it| lined(it, StrokeAlign::Outside)),
+            1,
+        ),
+        ("a shadow", shape([30., 30., 40., 40.], lit), 1),
+        ("lines in the middle", lines(30.), 0),
+        ("a line under its text's box", lines(85.), 1),
+        ("one in a group", group(false).with([hangs()]), 1),
+        ("one the group cuts", group(true).with([hangs()]), 1),
+        ("words their box cuts", holds_words(|_| {}), 1),
+        // What is turned or melts cuts nothing by itself, so the card has to.
+        (
+            "words in a turned box",
+            holds_words(|tile| tile.rotation = 20.),
+            2,
+        ),
+        ("words in a box that melts", holds_words(melts), 1),
+        ("a divider", along([0., 50., 100.], plain), 0),
+        ("one by the edge", along([10., 4., 80.], plain), 0),
+        ("an arrow there", along([10., 4., 80.], arrow), 1),
+    ];
+    for (name, stands, cut) in boxes {
+        let (tree, styles) = paint(card().with([stands]), 1.);
+        let hidden = Some(wire::gpui::Overflow::Hidden);
+        let cuts = nodes(&tree).into_iter().filter(|node| {
+            { node.style() }.is_some_and(|style| styles[style].overflow.x == hidden)
+        });
+        assert_eq!(cuts.count(), cut, "{name}");
+    }
 }
 
 #[test]

@@ -229,26 +229,85 @@ pub fn strokes(node: &Node) -> Option<&Paints> {
     })
 }
 
-/// Whether the box of `id` cuts off some of what stands in it.
-fn cuts_off(layout: &Layout, id: NodeId, node: &Node) -> bool {
-    fn sticks_out(layout: &Layout, id: NodeId, at: &AffineTransform, room: Reach) -> bool {
-        let graph = &layout.scene.graph;
-        let children = graph.get_children(&id).into_iter().flatten();
-        { children }.any(|child| {
-            let placed = layout.geometry.get_transform(child).unwrap_or_default();
-            let placed = at.compose(&placed);
-            let is_in = room.holds(Reach::of(layout, *child).placed(&placed));
-            let cuts = matches!(graph.get_node(child), Ok(Node::Container(rec)) if rec.clip);
-            !is_in || (!cuts && sticks_out(layout, *child, &placed, room))
+/// Whether some of what stands in `id` is not `held`, looked for down to the boxes that cut by
+/// themselves, as `cuts` has it.
+fn sticks_out(
+    graph: &SceneGraph,
+    id: NodeId,
+    held: &impl Fn(NodeId, &Node) -> bool,
+    cuts: &impl Fn(NodeId) -> bool,
+) -> bool {
+    let children = graph.get_children(&id).into_iter().flatten();
+    { children }.any(|child| {
+        let node = graph.get_node(child).ok().filter(|node| node.active());
+        node.is_some_and(|node| {
+            let ends_here = matches!(node, Node::Container(rec) if rec.clip) && cuts(*child);
+            !held(*child, node) || (!ends_here && sticks_out(graph, *child, held, cuts))
         })
-    }
+    })
+}
+
+/// Whether the box of `id` cuts off some of what stands in it, by more than half a point.
+fn cuts_off(layout: &Layout, id: NodeId, node: &Node) -> bool {
+    let world = |id: NodeId| layout.geometry.get_world_transform(&id).unwrap_or_default();
+    let Some(own) = world(id).inverse() else {
+        return false;
+    };
+    let room = Reach::of(layout, id);
+    let held = |child: NodeId, _: &Node| {
+        let placed = own.compose(&world(child));
+        room.holds(Reach::of(layout, child).placed(&placed), 0.5)
+    };
     matches!(node, Node::Container(rec) if rec.clip)
-        && sticks_out(
-            layout,
-            id,
-            &AffineTransform::identity(),
-            Reach::of(layout, id),
-        )
+        && sticks_out(&layout.scene.graph, id, &held, &|_| true)
+}
+
+/// Whether anything of what is painted in the box of `id` shows past its edge, or may: the lines
+/// round nodes, their shadows and the letters that hang out of their line too.
+pub fn is_painted_past(laid: &Laid, id: NodeId) -> bool {
+    /// Less than any screen shows, and more than two sums of the same lengths differ by.
+    const NOTHING: f32 = 0.01;
+    let (graph, geometry) = (&laid.scene.graph, &laid.geometry);
+    let Some(own) = geometry.get_entry(&id) else {
+        return true;
+    };
+    let room = Reach::from(own.absolute_bounding_box);
+    let pictured = &laid.pictured;
+    let is_picture = |id| matches!(pictured.get(&id), Some(Part::Whole | Part::Masked));
+    let held = |child: NodeId, node: &Node| {
+        let Some(at) = geometry.get_entry(&child) else {
+            return false;
+        };
+        let holds = |reach: Reach| room.holds(reach, NOTHING);
+        // What melts or casts a shadow as one does so from wherever it reaches. Where that is no
+        // picture, all in it melts by itself, and no box in it cuts.
+        let inner = graph.get_children(&child).map_or(0, Vec::len);
+        let spreads = inner > 0
+            && match is_picture(child) {
+                true => is_surface(node) && laid.is_painted_past(child),
+                false => node.effects().and_then(blur).is_some(),
+            };
+        let drawn = Reach::from(at.absolute_render_bounds);
+        let past = drawn.past(at.absolute_bounding_box.into());
+        let is_in = if let Some(line) = line_of(node) {
+            let is_plain = node.effects().is_none_or(LayerEffects::is_empty);
+            holds(line.reach(node, at).out(if is_plain { 0. } else { past }))
+        } else if let Some(lines) = laid.lines(child) {
+            glyphs::stand(&lines, node).all(|line| {
+                let letters = Reach::from(line).out(line.height / 2.);
+                holds(letters.placed(&at.absolute_transform).out(past))
+            })
+        } else {
+            holds(drawn)
+        };
+        is_in && !spreads
+    };
+    // gpui cuts to a box that stands upright on the screen, and a picture to any.
+    let cuts = |child: NodeId| {
+        let world = geometry.get_world_transform(&child).unwrap_or_default();
+        is_picture(child) || !is_turned(&world)
+    };
+    is_turned(&own.absolute_transform) || sticks_out(graph, id, &held, &cuts)
 }
 
 /// Whether what the box of `id` cuts off would show all the same. gpui cuts to a box that stands

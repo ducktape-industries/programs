@@ -251,16 +251,8 @@ impl Painter<'_> {
             return None;
         }
         let marked = line.markers.iter().any(Mark::has_marker);
-        let reach = match marked {
-            true => 3. * 0.85 * 2.,
-            false if line.join == StrokeJoin::Miter => match line.align {
-                StrokeAlign::Outside => REACH.max(line.miter),
-                StrokeAlign::Center => REACH.max(line.miter / 2.),
-                StrokeAlign::Inside => REACH,
-            },
-            false => REACH,
-        };
-        let reach = stroke.as_ref().map_or(1., |s| 1. + s.width * reach);
+        let spread = line.spread().max(REACH);
+        let reach = stroke.as_ref().map_or(1., |s| 1. + s.width * spread);
         let from = traced.from.map(|edge| (edge - reach).floor());
         let to = traced.to.map(|edge| (edge + reach).ceil());
         let segments = outline::moved(traced.segments, from.map(|edge| -edge));

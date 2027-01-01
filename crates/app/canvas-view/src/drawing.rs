@@ -57,6 +57,8 @@ struct Laid {
     left_out: BTreeSet<LeftOut>,
     /// The nodes whose drawing is kept apart from that of the rest.
     parts: HashSet<NodeId>,
+    /// Whether anything is painted past the edge of each box met so far.
+    painted_past: RefCell<HashMap<NodeId, bool>>,
     /// The pictures of the gradients met so far, by the paint and the part of its box.
     gradients: RefCell<HashMap<PartOf, Option<Arc<Image>>>>,
     /// The nodes that are drawn as pictures, and those pictures, by what is in each and how.
@@ -120,6 +122,7 @@ impl Drawing {
             pictures,
             left_out,
             parts,
+            painted_past: RefCell::default(),
             gradients: RefCell::default(),
             pictured,
             prints: RefCell::default(),
@@ -280,6 +283,16 @@ impl Drawing {
 }
 
 impl Laid {
+    /// Whether the box of `id` takes anything away where it cuts.
+    fn is_painted_past(&self, id: NodeId) -> bool {
+        if let Some(is_past) = self.painted_past.borrow().get(&id) {
+            return *is_past;
+        }
+        let is_past = paint::is_painted_past(self, id);
+        self.painted_past.borrow_mut().insert(id, is_past);
+        is_past
+    }
+
     /// The part `shown` of what the gradient `paint` of one of the nodes looks like over `area`.
     fn gradient(&self, paint: &Paint, area: Rectangle, shown: Rectangle) -> Option<Arc<Image>> {
         let of = |part: Rectangle| [part.x, part.y, part.width, part.height].map(f32::to_bits);
@@ -318,8 +331,9 @@ fn part(
     parts: &mut HashSet<NodeId>,
     left_out: &mut BTreeSet<LeftOut>,
 ) -> usize {
-    /// Fewer than these cost less to draw than to keep apart.
-    const MANY: usize = 24;
+    /// An edge that cuts a part has all the nodes that part has of its own drawn again, and a part
+    /// of fewer than these takes as long to ask after as to draw.
+    const MANY: usize = 3;
     let graph = &layout.scene.graph;
     let Some(node) = graph.get_node(&id).ok().filter(|node| node.active()) else {
         return 0;
