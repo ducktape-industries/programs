@@ -136,7 +136,8 @@ fn turns_the_web(op: &[u8]) -> Option<bool> {
     }
 }
 
-/// What an open vote does to the switch, none for one that does nothing to it.
+/// The heading of an open vote that turns the switch, none for one that does nothing to it. It names what is
+/// asked and never how the switch stands, which the vote has not changed.
 pub fn says(web: &Web, vote: &open::Vote) -> Option<String> {
     let motions = vote.motions();
     let turned = motions.iter().find_map(|motion| match motion {
@@ -147,8 +148,8 @@ pub fn says(web: &Web, vote: &open::Vote) -> Option<String> {
     let is_this_turn = turn.as_ref() == Some(&vote.motion);
     let turned = turned.or(is_this_turn.then_some(!web.is_on()))?;
     let title = match turned {
-        true => say!(web_access_on),
-        false => say!(web_access_off),
+        true => say!(request_to_turn_web_access_on),
+        false => say!(request_to_turn_web_access_off),
     };
     Some(match motions.len() {
         ..=1 => title.to_owned(),

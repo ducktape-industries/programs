@@ -194,7 +194,7 @@ fn web_access_is_turned_off_and_on_again_by_a_vote_each() {
     let off = switched(Servers::Nobody).motion();
     assert_eq!(asked(&cx), std::slice::from_ref(&off));
     hears(&cx, "Asked for approval: Web access");
-    reads(&cx, &["Web access: Off", "0 of 1 approved"]);
+    reads(&cx, &["Request to turn web access off", "0 of 1 approved"]);
     has_none(&cx, &[TURN]);
     passes(&mut cx, &votes, &off, || held.borrow_mut().takes(&off));
     reads(
@@ -223,7 +223,10 @@ fn turning_it_on_gives_egress_what_its_code_asks_a_node_for_and_says_so_to_who_a
         ..Web::on()
     };
     let both = Motion::Together(vec![offers_http(), switched(Servers::Anyone)]);
-    for (web, motion) in [(unoffered, both), (chosen_alone, offers_http().motion())] {
+    let one = "Request to turn web access on";
+    let more = "Request to turn web access on, with 1 other change";
+    let offered = offers_http().motion();
+    for (web, motion, title) in [(unoffered, both, more), (chosen_alone, offered, one)] {
         let (mut cx, held, votes) = shows(web, Votes::alone());
         reads(&cx, &[ALLOWS, "Ask to turn it on"]);
         press(&mut cx, TURN);
@@ -233,7 +236,7 @@ fn turning_it_on_gives_egress_what_its_code_asks_a_node_for_and_says_so_to_who_a
             from: None,
         };
         assert_eq!(cx.host().requests::<Submit<Validators>>(), [ask]);
-        reads(&cx, &["0 of 1 approved"]);
+        reads(&cx, &[title, "0 of 1 approved"]);
         has_none(&cx, &[TURN]);
         passes(&mut cx, &votes, &motion, || {
             let mut web = held.borrow_mut();
@@ -251,7 +254,7 @@ fn a_vote_others_opened_to_turn_it_off_stands_in_place_of_the_press() {
     reads(
         &cx,
         &[
-            "Web access: Off",
+            "Request to turn web access off",
             "1 of 4 approved",
             "This waits for your approval.",
         ],
@@ -276,11 +279,11 @@ fn web_access_no_computer_answers_for_says_so_until_one_does() {
         served: false,
         ..Web::on()
     };
-    let nobody = "Web access is on, but no computer here answers for it yet. One that runs egress with the web permission, and not for its owner alone, does.";
+    let nobody = "Web access is on, but no computer here answers for it yet. One that runs Web access with the web permission, and not for its owner alone, does.";
     let (mut cx, held, _) = shows(unserved, Votes::alone());
     reads(
         &cx,
-        &[nobody, "Open Egress in Software", "Ask to turn it off"],
+        &[nobody, "Open Web access in Software", "Ask to turn it off"],
     );
     *held.borrow_mut() = Web::on();
     cx.host().stand::<Egress>().moved();
@@ -296,11 +299,11 @@ fn an_egress_too_old_or_too_new_for_the_page_names_what_to_update() {
     for (states, says) in [
         (
             older,
-            "Egress, which opens web pages for agents here, is too old for this. Update it in Software first.",
+            "Web access, which opens web pages for agents here, is too old for this. Update it in Software first.",
         ),
         (
             newer,
-            "Egress asks for something this page is too old to name, so web access cannot be turned on from here. Update it in Software first.",
+            "Web access asks for something this page is too old to name, so it cannot be turned on from here. Update it in Software first.",
         ),
     ] {
         let web = Web {

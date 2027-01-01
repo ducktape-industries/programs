@@ -2,24 +2,24 @@
   "a_network_may_word": {
     "agents_own_web_search_is": "An agent’s own web search is separate: open the agent in Agents, then Setup, Server tools.",
     "commands_agent_runs_on_computer": "Commands an agent runs on a computer still reach the web through that computer.",
-    "egress_asks_for_something_this": "Egress asks for something this page is too old to name, so web access cannot be turned on from here. Update it in Software first.",
-    "egress_which_opens_web_pages": "Egress, which opens web pages for agents here, is too old for this. Update it in Software first.",
-    "egress_which_opens_web_pages_for": "Egress, which opens web pages for agents, does not run here.",
-    "open_egress_in_software": "Open Egress in Software",
-    "web_access_is_on_but": "Web access is on, but no computer here answers for it yet. One that runs egress with the web permission, and not for its owner alone, does.",
+    "egress_asks_for_something_this": "Web access asks for something this page is too old to name, so it cannot be turned on from here. Update it in Software first.",
+    "egress_which_opens_web_pages": "Web access, which opens web pages for agents here, is too old for this. Update it in Software first.",
+    "egress_which_opens_web_pages_for": "Web access, which opens web pages for agents, does not run here.",
+    "open_egress_in_software": "Open Web access in Software",
+    "web_access_is_on_but": "Web access is on, but no computer here answers for it yet. One that runs Web access with the web permission, and not for its owner alone, does.",
     "what_this_does_not_reach": "What this does not reach"
   },
   "no_network_may_word": {
     "agents_here_can_open_public": "Agents here can open public web pages.",
     "agents_here_cannot_open_public": "Agents here cannot open public web pages.",
     "other_changes": "{more, plural, one {# other change} other {# other changes}}",
+    "request_to_turn_web_access_off": "Request to turn web access off",
+    "request_to_turn_web_access_on": "Request to turn web access on",
     "services_someone_registered_still_reach": "Services someone registered still reach the web. Taking a computer’s web permission away on the Nodes page stops them there.",
     "start_vote_to_turn_it": "Ask to turn it off",
     "start_vote_to_turn_it_on": "Ask to turn it on",
-    "they_go_through_every_computer": "They go through every computer that runs egress with the web permission, and not for its owner alone, other people’s among them.",
-    "title_with_more": "{title}, with {more}",
-    "web_access_off": "Web access: Off",
-    "web_access_on": "Web access: On"
+    "they_go_through_every_computer": "They go through every computer that runs Web access with the web permission, and not for its owner alone, other people’s among them.",
+    "title_with_more": "{title}, with {more}"
   },
   "the_manifest_says": {
     "web_access": "Web access",

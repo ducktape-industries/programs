@@ -170,7 +170,7 @@ fn a_try_that_failed_says_why_and_is_made_again_or_given_up() {
         ..releases
     };
     let cx = opens(unserved, Votes::alone(), HARBOR);
-    says(&cx, "Not linked yet: no computer here runs Egress");
+    says(&cx, "Not linked yet: no computer here runs Web access");
 }
 
 #[test]

@@ -16,24 +16,32 @@
     "에이전트가 컴퓨터에서 실행하는 명령은 계속 해당 컴퓨터를 통해 웹에 접속할 수 있습니다."
   ],
   "egress_asks_for_something_this": [
-    "Egress asks for something this page is too old to name, so web access cannot be turned on from here. Update it in Software first.",
-    "현재 버전에서 확인할 수 없는 권한을 Egress가 요청해 웹 접근을 켤 수 없습니다. 먼저 ‘소프트웨어’에서 Egress를 업데이트하세요."
+    "Web access asks for something this page is too old to name, so it cannot be turned on from here. Update it in Software first.",
+    "현재 버전에서 확인할 수 없는 권한을 ‘웹 접근’ 앱이 요청해 웹 접근을 켤 수 없습니다. 먼저 ‘소프트웨어’에서 ‘웹 접근’을 업데이트하세요."
   ],
   "egress_which_opens_web_pages": [
-    "Egress, which opens web pages for agents here, is too old for this. Update it in Software first.",
-    "에이전트의 웹 접근을 담당하는 Egress가 오래된 버전입니다. 먼저 ‘소프트웨어’에서 업데이트하세요."
+    "Web access, which opens web pages for agents here, is too old for this. Update it in Software first.",
+    "에이전트의 웹 접근을 담당하는 ‘웹 접근’ 앱이 오래된 버전입니다. 먼저 ‘소프트웨어’에서 업데이트하세요."
   ],
   "egress_which_opens_web_pages_for": [
-    "Egress, which opens web pages for agents, does not run here.",
-    "이 네트워크에서는 에이전트의 웹 접근을 담당하는 Egress가 실행되지 않습니다."
+    "Web access, which opens web pages for agents, does not run here.",
+    "이 네트워크에서는 에이전트의 웹 접근을 담당하는 ‘웹 접근’ 앱이 실행되지 않습니다."
   ],
   "open_egress_in_software": [
-    "Open Egress in Software",
-    "소프트웨어에서 Egress 열기"
+    "Open Web access in Software",
+    "소프트웨어에서 ‘웹 접근’ 열기"
   ],
   "other_changes": [
     "{more, plural, one {# other change} other {# other changes}}",
     "다른 변경 {more}개"
+  ],
+  "request_to_turn_web_access_off": [
+    "Request to turn web access off",
+    "웹 접근 끄기 요청"
+  ],
+  "request_to_turn_web_access_on": [
+    "Request to turn web access on",
+    "웹 접근 켜기 요청"
   ],
   "services_someone_registered_still_reach": [
     "Services someone registered still reach the web. Taking a computer’s web permission away on the Nodes page stops them there.",
@@ -48,8 +56,8 @@
     "켜기 요청"
   ],
   "they_go_through_every_computer": [
-    "They go through every computer that runs egress with the web permission, and not for its owner alone, other people’s among them.",
-    "웹 권한으로 Egress를 실행하며 소유자 외에도 사용을 허용한 모든 컴퓨터를 거칩니다. 다른 사람의 컴퓨터도 포함됩니다."
+    "They go through every computer that runs Web access with the web permission, and not for its owner alone, other people’s among them.",
+    "웹 권한으로 ‘웹 접근’ 앱을 실행하며 소유자 외에도 사용을 허용한 모든 컴퓨터를 거칩니다. 다른 사람의 컴퓨터도 포함됩니다."
   ],
   "title_with_more": [
     "{title}, with {more}",
@@ -60,16 +68,8 @@
     "웹 접근"
   ],
   "web_access_is_on_but": [
-    "Web access is on, but no computer here answers for it yet. One that runs egress with the web permission, and not for its owner alone, does.",
-    "웹 접근은 켜져 있지만 아직 응답하는 컴퓨터가 없습니다. 웹 권한으로 Egress를 실행하며 소유자 외에도 사용을 허용한 컴퓨터가 필요합니다."
-  ],
-  "web_access_off": [
-    "Web access: Off",
-    "웹 접근: 꺼짐"
-  ],
-  "web_access_on": [
-    "Web access: On",
-    "웹 접근: 켜짐"
+    "Web access is on, but no computer here answers for it yet. One that runs Web access with the web permission, and not for its owner alone, does.",
+    "웹 접근은 켜져 있지만 아직 응답하는 컴퓨터가 없습니다. 웹 권한으로 ‘웹 접근’ 앱을 실행하며 소유자 외에도 사용을 허용한 컴퓨터가 필요합니다."
   ],
   "what_it_is": [
     "Choose whether agents here open web pages.",

@@ -8,9 +8,9 @@
     "new_versions_of_this_networks": "New versions of this network’s software and apps come from the networks it follows, and wait for approval in Software. An automatic one installs new versions of apps that fit by itself.",
     "no_longer_linked_so_nothing": "No longer linked, so nothing comes from here",
     "not_followed": "Not followed",
-    "not_linked_yet_no_egress": "Not linked yet: no computer here runs Egress for this network, which reaches the other one over the internet. Run it on yours from its page in Software, then try again.",
+    "not_linked_yet_no_egress": "Not linked yet: no computer here runs Web access for this network, which reaches the other one over the internet. Run it on yours from its page in Software, then try again.",
     "not_linked_yet_why": "Not linked yet. The last try failed: {why}",
-    "open_egress_in_software": "Open Egress in Software",
+    "open_egress_in_software": "Open Web access in Software",
     "this_network_can_take_no": "This network can take no updates from another yet.",
     "try_again": "Try again",
     "updates_from": "Updates from"

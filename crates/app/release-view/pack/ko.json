@@ -64,16 +64,16 @@
     "업데이트 받지 않음"
   ],
   "not_linked_yet_no_egress": [
-    "Not linked yet: no computer here runs Egress for this network, which reaches the other one over the internet. Run it on yours from its page in Software, then try again.",
-    "다른 네트워크에 연결하려면 인터넷에 접속할 수 있는 Egress가 필요합니다. 이 네트워크에서 Egress를 실행하는 컴퓨터가 없습니다. ‘소프트웨어’의 Egress 화면에서 본인의 노드에 Egress를 실행한 뒤 다시 시도하세요."
+    "Not linked yet: no computer here runs Web access for this network, which reaches the other one over the internet. Run it on yours from its page in Software, then try again.",
+    "다른 네트워크에 연결하려면 인터넷에 접속하는 ‘웹 접근’ 앱이 필요합니다. 이 네트워크에서 ‘웹 접근’을 실행하는 컴퓨터가 없습니다. ‘소프트웨어’의 ‘웹 접근’ 화면에서 본인의 노드에 ‘웹 접근’을 실행한 뒤 다시 시도하세요."
   ],
   "not_linked_yet_why": [
     "Not linked yet. The last try failed: {why}",
     "아직 연결되지 않았습니다. 이전 연결 실패 사유: {why}"
   ],
   "open_egress_in_software": [
-    "Open Egress in Software",
-    "소프트웨어에서 Egress 열기"
+    "Open Web access in Software",
+    "소프트웨어에서 ‘웹 접근’ 열기"
   ],
   "other_changes": [
     "{more, plural, one {# other change} other {# other changes}}",
