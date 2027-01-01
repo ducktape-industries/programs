@@ -57,7 +57,9 @@ passes over it. A folder or a file is its path without the leading slash, and Pl
 is empty. A name that starts with a slash is then free for the others: `/` is Everything, `/history`
 the history under a finger, `/snapshot/<id>` a snapshot and `/beside/<path>` a file opened from a list,
 which returns beside its folder's and not as the page a link to it opens. A new page takes such a name
-too, and `Route::visited` reads it back as the pages it stands on.
+too, and `Route::visited` reads it back as the pages it stands on. On a phone a file fills the screen
+however it was opened, so there it is one page under its path, and what it was opened from is how it
+stands (`Stands::visit`).
 
 Under a pointer the history is the other tab of the first page, and a tab is no step. So it is only how
 that page stands there (`Files::where_it_stands`), and the first page is returned to on the tab it was

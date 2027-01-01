@@ -1043,6 +1043,17 @@ fn a_link_that_names_no_lines_marks_none_in_a_file_marked_before() {
 }
 
 #[test]
+fn a_file_is_one_page_under_a_finger_whichever_of_its_lines_a_link_marked() {
+    for (touch, (mut cx, _view)) in [(false, desktop()), (true, phone())] {
+        let [whole, marked] = ["", "/L2-L3"].map(|lines| {
+            follow(&mut cx, &format!("project/blob/{COMMIT}/src/lib.rs{lines}"));
+            place(&cx)
+        });
+        assert_eq!(whole == marked, touch);
+    }
+}
+
+#[test]
 fn back_to_a_link_whose_branch_is_gone_says_so_again() {
     for (mut cx, _view) in [desktop(), phone()] {
         let gone = "Branch j-9/gone doesn’t exist; it may have merged.";

@@ -290,7 +290,7 @@ impl Chat {
         match self.details.take() {
             Some(_) => {}
             None => {
-                self.reader_opened_a_page_of_the_room();
+                self.reader_opened_a_page_of_the_room(cx);
                 let info = self.room_info();
                 let name = info
                     .map(|info| info.channel.name.clone())

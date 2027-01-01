@@ -158,8 +158,11 @@ fn where_the_lists_do_not_fit_the_page_names_them_and_back_leaves_for_where_the_
         press(&mut cx, "approval-page-list");
         assert!(shows(&cx, "approval-row-3"), "{:?}", cx.texts());
         assert!(!shows(&cx, "approval-verb-0"));
-        let visit = Navigation::Visit(Vec::new());
-        assert_eq!(last_step(&cx), Some(visit), "Back returns to the request");
+        let lists = match touch {
+            true => Navigation::Replace(Vec::new()),
+            false => Navigation::Visit(Vec::new()),
+        };
+        assert_eq!(last_step(&cx), Some(lists), "a finger closes the request");
         cx.host().stream::<HostReturn>().send(b"7".to_vec());
         cx.run_until_parked();
         assert!(shows(&cx, "approval-verb-0"), "{:?}", cx.texts());

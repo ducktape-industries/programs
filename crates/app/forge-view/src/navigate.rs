@@ -126,18 +126,17 @@ impl Forge {
         }
     }
 
-    pub(crate) fn place(&self) -> Vec<u8> {
-        match self.nav.repo {
-            None => Vec::new(),
-            Some(_) => serde_json::to_vec(&self.nav.place()).unwrap_or_default(),
-        }
+    /// The page over the root, one visit for each file's lines that a link marked.
+    pub(crate) fn where_it_stands(&self) -> view::Stands {
+        let (page, visit) = (self.page_name(), written(&self.nav.named()));
+        view::Stands::visit(self.nav.depth(), page, visit).on(written(&self.nav.place()))
     }
 
     pub(crate) fn page_name(&self) -> Vec<u8> {
-        match self.nav.repo {
-            None => Vec::new(),
-            Some(_) => serde_json::to_vec(&self.nav.named()).unwrap_or_default(),
-        }
+        written(&Nav {
+            marked: None,
+            ..self.nav.named()
+        })
     }
 
     pub(crate) fn return_to(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
@@ -823,6 +822,13 @@ impl Forge {
             change_key(self.nav().repo.as_deref()?, self.nav().change?),
             String::from_utf8_lossy(path)
         ))
+    }
+}
+
+fn written(nav: &Nav) -> Vec<u8> {
+    match nav.repo {
+        None => Vec::new(),
+        Some(_) => serde_json::to_vec(nav).unwrap_or_default(),
     }
 }
 

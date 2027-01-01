@@ -720,7 +720,7 @@ impl Software {
         }
     }
 
-    /// From a page a link or a return landed on to the shelf, as a visit of its own: Back returns here.
+    /// From a page a link or a return landed on to the shelf.
     fn step_under(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.visits.steps_under();
         self.back(cx);

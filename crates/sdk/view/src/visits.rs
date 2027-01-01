@@ -4,7 +4,9 @@
 //! visit over the one it was taken in, so that one is before it from the drawing that shows the step,
 //! ahead of the host's word. How a page stands, such as on which of its tabs, is no step and the host
 //! never hears of it: it is kept here for the return to that page. A link the app opens here that
-//! names no place of the view is said until the reader goes on.
+//! names no place of the view is said until the reader goes on. Under a finger one page fills the
+//! screen, so there a page is one visit whatever on it a link led to, and the page a step up left is
+//! closed: a phone's Back never shows one screen twice.
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -20,6 +22,7 @@ use crate::{ClickEvent, Context, Div, View, Window};
 pub struct Stands {
     depth: usize,
     page: Vec<u8>,
+    visit: Option<Vec<u8>>,
     on: Option<Vec<u8>>,
 }
 
@@ -36,7 +39,31 @@ impl Stands {
         Self {
             depth,
             page: page.into(),
-            on: None,
+            ..Self::default()
+        }
+    }
+
+    /// One of several visits to a page, which `visit` tells from the others by its number
+    /// ([`VisitNumber`]) or by what on the page a link led to. Under a pointer it is the name, since Back
+    /// walks each of them. Under a finger they are one screen: `page` names it there, and `visit` is how
+    /// it stands.
+    #[must_use]
+    pub fn visit(depth: usize, page: impl Into<Vec<u8>>, visit: impl Into<Vec<u8>>) -> Self {
+        Self {
+            visit: Some(visit.into()),
+            ..Self::page(depth, page)
+        }
+    }
+
+    /// The name the host hears, and how that page stands.
+    fn named(self, touch: bool) -> (Vec<u8>, Option<Vec<u8>>) {
+        let Self {
+            page, visit, on, ..
+        } = self;
+        match (visit, touch) {
+            (Some(visit), true) => (page, on.or(Some(visit))),
+            (Some(visit), false) => (visit, on),
+            (None, _) => (page, on),
         }
     }
 
@@ -62,6 +89,8 @@ pub struct Visits {
     /// How each page stands, or stood as the reader left it, by the page's name.
     stood: BTreeMap<Vec<u8>, Vec<u8>>,
     arriving: Option<Arriving>,
+    /// Where the view opened, until the first tick has told it whether a finger points.
+    opened_on: Option<Stands>,
     unsent: Vec<Navigation>,
     nowhere: Option<String>,
 }
@@ -117,17 +146,24 @@ impl Visits {
             });
         })
         .detach();
-        let Stands { depth, page, on } = stands;
-        let is_its_root = page.is_empty();
-        let opens = (!is_its_root).then(|| Navigation::Replace(page.clone()));
-        let mut visits = Self {
-            depth,
-            named: page.clone(),
-            unsent: opens.into_iter().collect(),
+        Self {
+            depth: stands.depth,
+            opened_on: Some(stands),
             ..Self::default()
+        }
+    }
+
+    fn names_where_it_opened(&mut self, touch: bool) {
+        let Some(stands) = self.opened_on.take() else {
+            return;
         };
-        visits.keeps(page, on);
-        visits
+        let (page, on) = stands.named(touch);
+        let is_its_root = page.is_empty();
+        if !is_its_root {
+            self.unsent.push(Navigation::Replace(page.clone()));
+        }
+        self.named.clone_from(&page);
+        self.keeps(page, on);
     }
 
     /// Keeps how a page stands, and says whether it stood otherwise.
@@ -144,6 +180,7 @@ impl Visits {
     }
 
     fn answered<V: 'static>(&mut self, serves: bool, cx: &mut Context<V>) {
+        self.names_where_it_opened(cx.touch());
         self.served = Some(serves);
         let unsent = std::mem::take(&mut self.unsent);
         for step in unsent.into_iter().filter(|_| serves) {
@@ -226,12 +263,16 @@ impl Visits {
         self.arriving.get_or_insert(Arriving::Replacing);
     }
 
+    /// The reader leaves a landed page for the one under it: a visit over it under a pointer, while
+    /// under a finger the page is closed, as by the view's own Back.
     pub fn steps_under(&mut self) {
         self.arriving = Some(Arriving::SteppingUnder);
     }
 
     pub fn settle<V: 'static>(&mut self, stands: Stands, cx: &mut Context<V>) {
-        let Stands { depth, page, on } = stands;
+        self.names_where_it_opened(cx.touch());
+        let depth = stands.depth;
+        let (page, on) = stands.named(cx.touch());
         let turned = self.keeps(page.clone(), on);
         let moved = std::mem::replace(&mut self.named, page.clone()) != page;
         let left = std::mem::replace(&mut self.depth, depth);
@@ -240,7 +281,11 @@ impl Visits {
         if (moved || turned) && !is_the_links_own {
             self.nowhere = None;
         }
-        let step = match self.arriving.take() {
+        let arriving = match self.arriving.take() {
+            Some(Arriving::SteppingUnder) if cx.touch() => Some(Arriving::Replacing),
+            arriving => arriving,
+        };
+        let step = match arriving {
             Some(Arriving::Routed) => {
                 self.landed = depth;
                 Some(Navigation::Visit(page))
@@ -293,7 +338,8 @@ impl Visits {
     }
 }
 
-/// Which visit a view shows: in the place it names, it tells two visits to one place apart.
+/// Which visit a view shows: with the place it names, it tells two visits to one place apart
+/// ([`Stands::visit`]).
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VisitNumber {
@@ -340,6 +386,7 @@ mod tests {
     struct Shelf {
         open: Vec<String>,
         tab: Option<String>,
+        line: Option<String>,
         #[serde(skip)]
         visits: Visits,
     }
@@ -365,7 +412,10 @@ mod tests {
     impl Shelf {
         fn where_it_stands(&self) -> Stands {
             let page = self.open.join("/");
-            let stands = Stands::page(self.open.len(), page.as_str());
+            let stands = match &self.line {
+                Some(line) => Stands::visit(self.open.len(), &*page, format!("{page}#{line}")),
+                None => Stands::page(self.open.len(), &*page),
+            };
             match &self.tab {
                 Some(tab) => stands.on(format!("{page}?{tab}")),
                 None => stands,
@@ -378,15 +428,19 @@ mod tests {
                 Some((page, tab)) => (page, Some(tab.to_owned())),
                 None => (place.as_str(), None),
             };
+            let (page, line) = match page.split_once('#') {
+                Some((page, line)) => (page, Some(line.to_owned())),
+                None => (page, None),
+            };
             let pages = page.split('/').filter(|page| !page.is_empty());
             self.open = pages.map(str::to_owned).collect();
-            self.tab = tab;
+            (self.tab, self.line) = (tab, line);
             self.settle(cx);
         }
 
         fn enter(&mut self, page: &str, cx: &mut Context<Self>) {
             self.open.push(page.to_owned());
-            self.tab = None;
+            (self.tab, self.line) = (None, None);
             self.settle(cx);
         }
 
@@ -397,7 +451,7 @@ mod tests {
 
         fn pop(&mut self, cx: &mut Context<Self>) {
             self.open.pop();
-            self.tab = None;
+            (self.tab, self.line) = (None, None);
             self.visits.replaces();
             self.settle(cx);
         }
@@ -687,6 +741,52 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(steps(&cx).last(), Some(&Navigation::Visit(Vec::new())));
         assert!(!is_landed(&view), "nothing is under the root");
+    }
+
+    #[test]
+    fn under_a_finger_the_step_from_a_landed_page_to_the_one_under_it_closes_the_landed_page() {
+        let (mut cx, view) = opened();
+        cx.simulate_touch(true);
+        a_visit_is_before(&mut cx, true);
+        route(&mut cx, "a/b");
+        for under in ["a", ""] {
+            view.read(|shelf| assert!(shelf.visits.landed_on(shelf.open.len()), "{under:?}"));
+            assert_eq!(cx.back_handler(), None, "Back there is the window's");
+            cx.update(&view, |shelf, _, cx| shelf.step_under(cx));
+            cx.run_until_parked();
+            assert_eq!(steps(&cx).last(), Some(&Navigation::Replace(place(under))));
+        }
+        enter(&mut cx, &view, "c");
+        assert!(cx.back_handler().is_some(), "the view pops what it pushed");
+    }
+
+    #[test]
+    fn what_on_a_page_a_link_led_to_is_a_visit_under_a_pointer_and_under_a_finger_how_it_stands() {
+        for touch in [false, true] {
+            let (mut cx, view) = opened();
+            cx.simulate_touch(touch);
+            route(&mut cx, "a");
+            route(&mut cx, "a#7");
+            let at_the_line = if touch { "a" } else { "a#7" };
+            let visits = ["a", at_the_line].map(|page| Navigation::Visit(place(page)));
+            assert_eq!(steps(&cx), visits);
+            enter(&mut cx, &view, "b");
+            back_to(&mut cx, &view, at_the_line);
+            view.read(|shelf| assert_eq!(shelf.line.as_deref(), Some("7")));
+        }
+    }
+
+    #[test]
+    fn a_view_restored_under_a_finger_names_the_page_alone_from_the_first() {
+        let (mut cx, _view) = opened();
+        route(&mut cx, "a#7");
+        let kept = cx.snapshot().unwrap();
+        let mut restored = TestAppContext::new();
+        restored.simulate_touch(true);
+        let view = restored.restore::<Shelf>(&kept).unwrap();
+        restored.update(&view, |shelf, _, cx| shelf.settle(cx));
+        restored.run_until_parked();
+        assert_eq!(steps(&restored), [Navigation::Replace(place("a"))]);
     }
 
     #[test]

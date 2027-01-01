@@ -156,12 +156,12 @@ fn on_a_phone_back_from_an_app_a_link_opened_is_the_windows_and_the_shelf_is_one
     assert_eq!(steps(&cx), [visit(CROSSPOND), Navigation::Back]);
     press(&mut cx, "apps-app-page-list");
     has_none(&cx, &["apps-app-page"]);
-    assert_eq!(steps(&cx).last(), Some(&visit("")), "a visit of its own");
+    let shelf = Navigation::Replace(Vec::new());
+    assert_eq!(steps(&cx).last(), Some(&shelf), "in the app's place");
     press(&mut cx, "app-identity");
     has_none(&cx, &["apps-app-page-list"]);
     goes_back(&mut cx);
     has_none(&cx, &["apps-app-page"]);
-    let shelf = Navigation::Replace(Vec::new());
     assert_eq!(steps(&cx).last(), Some(&shelf));
 }
 

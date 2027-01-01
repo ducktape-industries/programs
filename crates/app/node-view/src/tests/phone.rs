@@ -163,13 +163,13 @@ fn back_from_a_computer_a_link_opened_is_the_windows_and_the_list_is_one_press_a
     assert_eq!(steps(&cx), [visit(&other()), Navigation::Back]);
     click(&mut cx, "nodes-picked-list");
     assert!(cx.find("nodes-list").is_some(), "{:?}", cx.texts());
-    assert_eq!(steps(&cx).last(), Some(&visit("")), "a visit of its own");
+    let list = Navigation::Replace(Vec::new());
+    assert_eq!(steps(&cx).last(), Some(&list), "in the computer's place");
     click(&mut cx, "nodes-network");
     assert!(cx.find("nodes-picked-list").is_none(), "Back leads there");
     cx.simulate_back();
     cx.run_until_parked();
     assert!(cx.find("nodes-list").is_some(), "{:?}", cx.texts());
-    let list = Navigation::Replace(Vec::new());
     assert_eq!(steps(&cx).last(), Some(&list));
 }
 

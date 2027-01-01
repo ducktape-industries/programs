@@ -610,7 +610,7 @@ impl Links {
         }
     }
 
-    /// From a page a link landed on to the one under it, as a visit of its own.
+    /// From a page a link landed on to the one under it.
     fn steps_under(&mut self, cx: &mut Context<Self>) {
         self.visits.steps_under();
         self.goes(self.under(), cx);

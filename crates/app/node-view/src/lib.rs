@@ -566,7 +566,7 @@ impl Nodes {
         }
     }
 
-    /// From a page a link or a return landed on to the list, as a visit of its own: Back returns here.
+    /// From a page a link or a return landed on to the list.
     pub(crate) fn step_under(&mut self, cx: &mut Context<Self>) {
         self.visits.steps_under();
         self.close(cx);

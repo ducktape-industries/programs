@@ -480,7 +480,7 @@ impl Tasks {
         }
     }
 
-    /// From a task a link or a return landed on to the list, as a visit of its own: Back returns here.
+    /// From a task a link or a return landed on to the list.
     pub(crate) fn step_under(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.visits.steps_under();
         self.back(cx);

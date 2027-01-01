@@ -472,7 +472,7 @@ impl Operations {
         }
     }
 
-    /// From a page a link or a return landed on to its list, as a visit of its own: Back returns here.
+    /// From a page a link or a return landed on to its list.
     fn step_under(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.visits.steps_under();
         self.back(cx);

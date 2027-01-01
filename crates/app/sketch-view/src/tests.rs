@@ -310,8 +310,8 @@ fn a_board_filling_a_phone_has_its_name_and_back_in_a_title_row_and_a_framed_one
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<HostNavigate>().last(),
-        Some(&Navigation::Visit(Vec::new())),
-        "and My boards is one press away, with Back to the board"
+        Some(&Navigation::Replace(Vec::new())),
+        "and My boards is one press away"
     );
     assert!(cx.has_text("My boards"), "{:?}", cx.texts());
     let (mut framed, _) = open(true, true);

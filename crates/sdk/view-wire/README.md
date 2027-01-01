@@ -311,6 +311,8 @@ shows a place, `Replace(place)` when the place it showed is gone or it stepped u
 host looks through the view's unbroken run of visits in the window: where the view named
 `place` earlier there, the host returns to that visit, past every visit made after it, however
 many; otherwise it rewrites the current visit. Either way Back never returns to the place left.
+On a phone the history holds each screen once, where it was seen last, by the bytes alone: a view
+there names a page the same way whatever on it a link led to.
 A window may have a Forward of its own, which leads to what Back or such a return left until the
 reader goes somewhere new. A place is bytes only the view that names it reads, and the empty
 place is the view's root, where a view that has named no place stands; the host never reads one.

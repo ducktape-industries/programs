@@ -1,6 +1,7 @@
 //! Where the reader stood at each visit to a page (`view::VisitNumber`), a link that lands in the page
 //! shown being one of its own: the line at its top and what was open beside it, kept as the visit is
-//! left and stood at again as the window's history returns to it.
+//! left and stood at again as the window's history returns to it. Under a finger that history has a
+//! page once, and returns to the visit it was left in.
 use pages_contract::{BlockId, PageId};
 use view::prelude::*;
 
@@ -16,6 +17,10 @@ pub(crate) struct Visit {
 }
 
 impl Visit {
+    pub(crate) fn stands(self) -> view::Stands {
+        view::Stands::visit(1, self.page.to_string(), self.place())
+    }
+
     pub(crate) fn place(self) -> Vec<u8> {
         format!("{} {}", self.page, self.number).into_bytes()
     }

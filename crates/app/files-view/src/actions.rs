@@ -199,7 +199,7 @@ impl Files {
         }
     }
 
-    /// From a page a link or a return landed on to the one under it, as a visit of its own: Back returns here.
+    /// From a page a link or a return landed on to the one under it.
     pub(crate) fn step_under(&mut self, cx: &mut Context<Self>) {
         self.visits.steps_under();
         self.back(cx);
@@ -398,7 +398,7 @@ impl Files {
         let visit = self.page().visit(self.is_from_a_list());
         match self.page() {
             Route::History if !cx.touch() => view::Stands::root().on(visit),
-            _ => view::Stands::page(self.pages.depth(), visit),
+            page => view::Stands::visit(self.pages.depth(), page.visit(false), visit),
         }
     }
 

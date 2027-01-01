@@ -145,10 +145,16 @@ impl Chat {
         self.open_thread_beside(id, root, reply, root_row, cx);
     }
 
-    pub(crate) fn reader_opened_a_page_of_the_room(&mut self) {
+    /// The page stands over the room, so a visit that has yet to name the room names it first.
+    pub(crate) fn reader_opened_a_page_of_the_room(&mut self, cx: &mut Context<Self>) {
+        let was_still_led = self.is_still_led();
         self.visit.reader_moved_on();
         if let Some(room) = &mut self.room {
             room.landing_untaken = None;
+        }
+        if was_still_led {
+            self.visits.replaces();
+            self.settle_visit(cx);
         }
     }
 

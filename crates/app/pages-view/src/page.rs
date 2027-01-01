@@ -142,7 +142,7 @@ impl Pages {
         }
     }
 
-    /// From a page a link or a return landed on to the pages it is among, as a visit of its own: Back returns here.
+    /// From a page a link or a return landed on to the pages it is among.
     pub(crate) fn step_under(&mut self, cx: &mut Context<Self>) {
         self.visits.steps_under();
         self.close(cx);
@@ -152,8 +152,7 @@ impl Pages {
         let number = self.visit.shown();
         let page = self.page_stood_at();
         let visit = page.map(|page| Visit { page, number });
-        let depth = usize::from(visit.is_some());
-        view::Stands::page(depth, visit.map(Visit::place).unwrap_or_default())
+        visit.map_or_else(view::Stands::root, Visit::stands)
     }
 
     pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
@@ -1251,6 +1250,11 @@ mod tests {
         view::methods::Navigation::Visit(visit.place())
     }
 
+    /// What a step to the page under a finger names.
+    fn page(page: PageId) -> view::methods::Navigation {
+        view::methods::Navigation::Visit(page.to_string().into_bytes())
+    }
+
     fn replaced(place: &str) -> view::methods::Navigation {
         view::methods::Navigation::Replace(place.as_bytes().to_vec())
     }
@@ -1318,12 +1322,12 @@ mod tests {
         routes.send("1".to_owned());
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
-        assert_eq!(steps(&cx).last(), Some(&visit(1, 1)));
+        assert_eq!(steps(&cx).last(), Some(&page(1)));
         assert_eq!(cx.back_handler(), None, "Back from it is the host's");
         cx.update(&pages, |view, _, cx| view.follow(link_to(2), cx));
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(2)));
-        assert_eq!(steps(&cx).last(), Some(&visit(2, 2)));
+        assert_eq!(steps(&cx).last(), Some(&page(2)));
         assert_eq!(cx.back_handler(), None, "and from a page its link opened");
         cx.simulate_click("pages-page-back");
         cx.run_until_parked();
@@ -1358,7 +1362,7 @@ mod tests {
         cx.run_until_parked();
         let gone = Some(words::GONE.to_owned());
         assert_eq!(shown(&mut cx, &pages), (gone, Some(1)));
-        assert_eq!(steps(&cx).last(), Some(&visit(1, 1)));
+        assert_eq!(steps(&cx).last(), Some(&page(1)));
     }
 
     #[test]
@@ -1376,8 +1380,8 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(3)));
-        assert!(!steps(&cx).contains(&visit(2, 2)));
-        assert_eq!(steps(&cx).last(), Some(&visit(3, 2)));
+        assert!(!steps(&cx).contains(&page(2)));
+        assert_eq!(steps(&cx).last(), Some(&page(3)));
     }
 
     #[test]
@@ -1395,7 +1399,7 @@ mod tests {
         returns.send(b"1 1".to_vec());
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
-        assert_eq!(steps(&cx).last(), Some(&replaced("1 1")));
+        assert_eq!(steps(&cx).last(), Some(&replaced("1")));
         returns.send(Vec::new());
         cx.run_until_parked();
         let left = shown(&mut cx, &pages).1;
@@ -1413,7 +1417,7 @@ mod tests {
         cx.update(&pages, |view, _, cx| view.open(1, cx));
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
-        assert_eq!(steps(&cx).last(), Some(&visit(1, 1)));
+        assert_eq!(steps(&cx).last(), Some(&page(1)));
         cx.simulate_back();
         cx.run_until_parked();
         let left = shown(&mut cx, &pages).1;

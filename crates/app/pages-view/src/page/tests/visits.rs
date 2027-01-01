@@ -168,13 +168,14 @@ fn who_only_reads_opens_a_link_to_another_page_in_a_pane_of_its_own_too() {
 
 #[test]
 fn a_link_to_a_page_of_another_network_is_never_the_page_of_that_number_here() {
-    let page = ["1", "40"];
-    let link = ducklink::mint("harbor#0a1b2c3d", pages::PROGRAM, &page).expect("a link");
+    let block = ["1", "40"];
+    let link = ducklink::mint("harbor#0a1b2c3d", pages::PROGRAM, &block).expect("a link");
     for touch in [false, true] {
         let (mut cx, pages) = reading(link.clone(), touch);
         press_link(&mut cx);
         assert_eq!(cx.host().visited(LinkPlace::Beside), [link.as_str()]);
-        assert_eq!(steps(&cx), [visit(1, 1)], "touch {touch}");
+        let read = if touch { page(1) } else { visit(1, 1) };
+        assert_eq!(steps(&cx), [read], "touch {touch}");
         assert_eq!(stands_at(&pages), (9, 4.), "touch {touch}");
     }
 }
@@ -184,9 +185,9 @@ fn under_a_finger_a_link_to_another_page_is_one_visit_and_back_stands_where_it_w
     let (mut cx, pages) = reading(link_to(2), true);
     press_link(&mut cx);
     assert_eq!(shown(&mut cx, &pages), (None, Some(2)));
-    assert_eq!(steps(&cx), [visit(1, 1), visit(2, 2)]);
+    assert_eq!(steps(&cx), [page(1), page(2)]);
     assert_eq!(stands_at(&pages), (0, 0.));
-    back_to(&mut cx, visit(1, 1));
+    back_to(&mut cx, page(1));
     assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
     assert_eq!(stands_at(&pages), (9, 4.));
 }
@@ -233,6 +234,20 @@ fn under_a_finger_a_link_to_a_block_in_sight_stands_it_at_the_top_since_no_caret
     cx.host().stream::<HostRoute>().send("1/21".to_owned());
     cx.run_until_parked();
     assert_eq!(stands_at(&pages), (12, 0.));
+}
+
+#[test]
+fn under_a_finger_a_page_is_one_visit_whatever_in_it_links_led_to_and_stands_as_it_was_left() {
+    let (mut cx, pages) = reading(link_to(2), true);
+    cx.host().stream::<HostRoute>().send("1/21".to_owned());
+    cx.run_until_parked();
+    assert_eq!(steps(&cx), [page(1), page(1)]);
+    scrolls_to(&mut cx, 25, 0.);
+    cx.host().stream::<HostRoute>().send("2".to_owned());
+    cx.run_until_parked();
+    back_to(&mut cx, page(1));
+    assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
+    assert_eq!(stands_at(&pages), (25, 0.));
 }
 
 #[test]

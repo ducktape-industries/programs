@@ -211,6 +211,21 @@ fn a_file_returns_beside_its_list_or_alone_as_it_was_opened() {
 }
 
 #[test]
+fn under_a_finger_a_file_is_one_page_however_it_was_opened() {
+    let net = seeded();
+    let mut cx = phone(&net);
+    press(&mut cx, "files/place/shared");
+    press(&mut cx, "files/entry/readme.txt");
+    let file = b"shared/readme.txt".to_vec();
+    assert_eq!(last_step(&cx), Some(Navigation::Visit(file.clone())));
+    let routes = cx.host().stream::<HostRoute>();
+    routes.send("shared/readme.txt".into());
+    cx.run_until_parked();
+    let shown = Navigation::Replace(file);
+    assert_eq!(last_step(&cx), Some(shown), "the page they are on");
+}
+
+#[test]
 fn a_folder_called_as_a_page_is_still_opened_by_its_path() {
     for path in ["/history", "/snapshot", "/beside", "/shared"] {
         let visit = Route::Folder(path.to_owned()).visit(false);

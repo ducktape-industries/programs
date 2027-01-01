@@ -1,8 +1,9 @@
 //! Every view that follows the chain's heads hears one in its own tests, where the test host refuses
 //! a draw that shows nothing new (`crates/sdk/view/README.md`, "When a view renders"), and every view
 //! that shares settings declares the blocks an unanswered pass goes on at, every
-//! view that opens links says in its tests what one that opens nothing there shows, and every view
-//! with tabs turns one in its tests, where the test host refuses it as a step of the window's history.
+//! view that opens links says in its tests what one that opens nothing there shows, every view
+//! with tabs turns one in its tests, where the test host refuses it as a step of the window's history,
+//! and every view that numbers its visits names the page alone to a phone.
 use std::path::Path;
 
 fn source(folder: &Path, text: &mut String) {
@@ -101,6 +102,22 @@ fn every_view_with_tabs_turns_one_in_its_tests_and_adds_no_step_by_it() {
         }
     }
     assert!(tabbed > 0, "the views moved: this test reads none");
+}
+
+#[test]
+fn every_view_that_numbers_its_visits_names_the_page_alone_under_a_finger() {
+    let mut numbered = 0;
+    for (view, text) in views() {
+        if text.contains("VisitNumber") {
+            numbered += 1;
+            assert!(
+                text.contains("Stands::visit("),
+                "{view} tells two visits to a page apart and never says which page it is, so Back \
+                 on a phone shows it twice (crates/sdk/view/README.md, \"The window's history\")"
+            );
+        }
+    }
+    assert!(numbered > 0, "the views moved: this test reads none");
 }
 
 #[test]

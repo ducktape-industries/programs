@@ -1065,8 +1065,8 @@ fn under_a_finger_a_quickchat_a_link_opened_shows_the_way_to_the_list() {
     cx.simulate_click("quickchat-open-list");
     cx.run_until_parked();
     let steps = cx.host().requests::<view::methods::HostNavigate>();
-    let list = view::methods::Navigation::Visit(Vec::new());
-    assert_eq!(steps.last(), Some(&list), "a visit of its own");
+    let list = view::methods::Navigation::Replace(Vec::new());
+    assert_eq!(steps.last(), Some(&list), "in the quickchat's place");
     cx.simulate_click("quickchat-row-7");
     cx.run_until_parked();
     assert!(cx.find("quickchat-open-back").is_some());

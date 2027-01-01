@@ -469,7 +469,7 @@ impl Chat {
                 match open.landing {
                     true => self.landing_led_to_a_thread(place, root, seq, row, cx),
                     false => {
-                        self.reader_opened_a_page_of_the_room();
+                        self.reader_opened_a_page_of_the_room(cx);
                         self.open_thread_beside(place, root, seq, row, cx);
                         self.thread_takes_the_keys(open.root, open.reply, window, cx);
                     }

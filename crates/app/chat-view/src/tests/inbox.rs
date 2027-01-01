@@ -84,7 +84,8 @@ fn back_from_a_message_opened_in_the_inbox_shows_the_inbox_and_then_the_rooms() 
         cx.run_until_parked();
         assert_eq!(top(&mut cx, &view), Page::Room);
         view.read(|chat| assert!(!chat.inbox_open));
-        let Some(Navigation::Visit(room)) = last_step(&cx) else {
+        super::back::tell_landed(&mut cx, "general", 2);
+        let Some(Navigation::Visit(room) | Navigation::Replace(room)) = last_step(&cx) else {
             panic!("the message is a step from the Inbox");
         };
         let rooms = Vec::new();

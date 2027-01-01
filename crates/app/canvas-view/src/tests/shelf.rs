@@ -643,7 +643,7 @@ fn a_finger_only_looks_and_the_title_row_leads_back() {
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<HostNavigate>().last(),
-        Some(&Navigation::Visit(Vec::new())),
+        Some(&Navigation::Replace(Vec::new())),
         "and the canvases are one press away"
     );
     assert!(cx.has_text("Canvases"), "{:?}", cx.texts());

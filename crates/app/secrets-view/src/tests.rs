@@ -655,7 +655,7 @@ fn on_a_phone_back_from_a_notices_secret_is_the_phones_and_the_list_is_named_bes
     assert_eq!(screen.last_visit(), Some(Navigation::Back));
     assert!(!screen.draws("secrets-list"), "{:?}", screen.cx.texts());
     screen.presses("secrets-page-list");
-    assert_eq!(screen.last_visit(), Some(Navigation::Visit(Vec::new())));
+    assert_eq!(screen.last_visit(), Some(Navigation::Replace(Vec::new())));
     assert!(screen.draws("secrets-list"), "{:?}", screen.cx.texts());
 }
 

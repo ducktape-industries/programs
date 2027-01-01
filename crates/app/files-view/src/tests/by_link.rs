@@ -83,7 +83,7 @@ fn a_file_a_link_opened_shows_the_way_to_the_places_and_one_opened_from_there_do
     cx.run_until_parked();
     assert_eq!(drawn(&cx), ("files-places", Some(0)));
     let file = Navigation::Visit(b"shared/readme.txt".to_vec());
-    assert_eq!(steps(&cx), [file, Navigation::Visit(Vec::new())]);
+    assert_eq!(steps(&cx), [file, Navigation::Replace(Vec::new())]);
     cx.simulate_click("files/place/shared");
     cx.run_until_parked();
     assert_eq!(drawn(&cx), ("files-folder", Some(1)));

@@ -57,13 +57,13 @@ fn back_from_a_vote_a_link_opened_is_the_windows_and_its_list_is_one_press_away(
     assert_eq!(steps(&cx), [visit(&vote()), Navigation::Back]);
     press(&mut cx, LIST);
     has_none(&cx, &[PAGE]);
-    assert_eq!(steps(&cx).last(), Some(&visit("")), "a visit of its own");
+    let list = Navigation::Replace(Vec::new());
+    assert_eq!(steps(&cx).last(), Some(&list), "in the vote's place");
     press(&mut cx, &row());
     assert!(cx.find(PAGE).is_some(), "{:?}", cx.texts());
     has_none(&cx, &[LIST]);
     goes_back(&mut cx);
     has_none(&cx, &[PAGE]);
-    let list = Navigation::Replace(Vec::new());
     assert_eq!(steps(&cx).last(), Some(&list));
 }
 

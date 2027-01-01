@@ -86,11 +86,11 @@ impl Visit {
     const LINKED: &str = " linked";
 
     pub(crate) fn stands(self) -> view::Stands {
-        let page = format!("{} {}", self.task, self.number);
-        let stands = view::Stands::page(1, page.as_bytes());
+        let visit = format!("{} {}", self.task, self.number);
+        let stands = view::Stands::visit(1, self.task.to_string(), visit.as_bytes());
         match self.opening {
             Opening::Browsing => stands,
-            Opening::Linked => stands.on(format!("{page}{}", Self::LINKED)),
+            Opening::Linked => stands.on(format!("{visit}{}", Self::LINKED)),
         }
     }
 

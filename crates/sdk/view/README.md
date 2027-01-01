@@ -2717,13 +2717,21 @@ part is `view::Visits`, one field of its state:
 - **Name the page.** Each time the reader settles somewhere, call
   `visits.settle(Stands::page(depth, name), cx)`: `name` is bytes only this view reads, `depth` how
   many pages it draws over its first one, which is `Stands::root()`. The name holds everything that
-  makes the page that page and no other: the commit, file or folder open on it, the lines a link
-  marked. It opens the page by itself, and two pages of one name are one page to the host, so a link
+  makes the page that page and no other: the commit, file or folder open on it. It opens the page by
+  itself, and two pages of one name are one page to the host, so a link
   from one to the other adds no step. It names a thing that changes by its name, never by the version
   that stood there (a file by its ref and path, not its blob): what the name holds by the return is
   its program's to say. A return enters the page with no press, so what the reader wrote there and has
   not sent is kept under what it is about, never as the page's one form that the way in resets.
   `Visits` sends `host.navigate` a `Visit` when the page moved.
+- **On a phone a page is one screen.** What a link led to on a page, such as the lines it marked or
+  the message it landed on, is a visit of its own under a pointer, where Back leads to what was read
+  before it on the same page. Under a finger the history holds each screen once, where it was seen
+  last, so that Back never shows one twice (app ARCHITECTURE.md, "Back"), and it can only do so by
+  the page's name. `Stands::visit(depth, page, visit)` names both: `page` is the page alone, `visit`
+  the page with what the link led to or with the visit's number, and the SDK takes the one that fits
+  the pointer. Under a finger `visit` is then how the page stands, as a tab is. `sdk/conformance`
+  holds that every view that numbers its visits says so.
 - **A tab is no step.** One Back always leads to another page than the one on the screen, from
   whichever of its tabs. So the tab a page is on, the range it is read over, the branch or the folders
   open in it never go into its name: `Stands::page(..).on(place)` (or `Stands::root().on(place)`, whose
@@ -2762,7 +2770,10 @@ part is `view::Visits`, one field of its state:
   names the place at once, marked `routed()`, and marks `replaces()` when the read shows a page
   further on (a message that turns out to stand in a thread): the visit is rewritten and that
   page is where the link landed. Named without the mark it is a second visit, and every link
-  followed from there adds two. What it draws meanwhile has the depth of the page to come, or none
+  followed from there adds two. On a phone, where a page is one screen, a page named for the meantime
+  would be taken for the one the window holds already. Where that may be, as in chat with a room and its
+  threads, the name it has meanwhile is the visit's, which no page has: `Stands::visit` with that visit for
+  the page too. What it draws meanwhile has the depth of the page to come, or none
   (`Nav::arriving`) where that is what it reads: the app slides one page over another only where
   both have a depth and the two differ, so what was read is put where its reading stood.
 - **Return.** `Visits::follow` hands its last argument, `|view, place, cx| ..`, what the window's
@@ -2796,8 +2807,10 @@ part is `view::Visits`, one field of its state:
   once), and the page is then drawn with `Nav::landed`, which puts that list's name in the
   title row: its press marks `visits.steps_under()` and shows the page under this one. Nothing that
   only a landed page has is drawn by `!visits.pops(depth)`, which holds before the host has said: it
-  would stand there for a moment and go. The step is a visit of its own, so Back
-  from the list returns to the thing, and a page opened from the list is the view's to pop. Under a
+  would stand there for a moment and go. Under a pointer the step is a visit of its own, so Back
+  from the list returns to the thing. Under a finger it closes the thing, as a step out of it: Back
+  from the list leads where Back from the thing did. Either way a page opened from the list is the
+  view's to pop. Under a
   finger every landed page has it, since one page fills the screen and Back leads past the list. Under
   a pointer a page with its list beside it needs none, and neither does a view whose things the app
   lists in its sidebar, which stands beside every page (its program answers `links_listed`, the contract
@@ -2826,9 +2839,10 @@ true for every page over the root: Back is the view's page stack alone. A host f
 101 does not say whether a visit is before, so a landed page is always the window's to leave there,
 and such a host returns a window's only visit to its view's root.
 
-The host reads equal bytes as one page, so a link that lands on something in the page already
-shown (a message of the open room or task, a block of the open page) needs the visits told apart in
-those bytes: `view::VisitNumber`, a second field of the view's state. `opens(here, landing)`, called as
+The host reads equal bytes as one page, so under a pointer a link that lands on something in the page
+already shown (a message of the open room or task, a block of the open page) needs the visits told
+apart in those bytes: `view::VisitNumber`, a second field of the view's state, handed to
+`Stands::visit` in the place that is the visit's. `opens(here, landing)`, called as
 a place is opened, begins a visit where that moves the reader and none where it does not (the place
 shown opened again, or the link that led here followed again); `returned(visit)` takes the number
 back from the place the host returned; `reader_moved_on()` says the reader opened something there

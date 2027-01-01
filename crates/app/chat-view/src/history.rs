@@ -1,6 +1,6 @@
 //! Chat's part in its window's history, which the host keeps: the place chat names (the open room,
-//! the thread beside it and which visit it is, or the Inbox; none is its root, the room list), a link
-//! followed, and the place the host returns it to.
+//! the thread beside it and, under a pointer, which visit it is, or the Inbox; none is its root, the
+//! room list), a link followed, and the place the host returns it to.
 use borsh::{BorshDeserialize, BorshSerialize};
 use view::prelude::*;
 
@@ -111,13 +111,29 @@ impl Chat {
         self.visits.settle(self.where_it_stands(cx), cx);
     }
 
+    /// Whether the room's frame has yet to tell if the message a link named stands in the room or in a
+    /// thread.
+    pub(crate) fn is_still_led(&self) -> bool {
+        self.room.as_ref().is_some_and(|room| {
+            let has_no_thread = room.thread.or(room.thread_named).is_none();
+            room.landing_untaken.is_some() & has_no_thread
+        })
+    }
+
+    /// A phone hears of the visit by its number for as long as it isn't known which page it is, since the
+    /// window may hold that page already and would take the one named meanwhile for it.
     pub(crate) fn where_it_stands(&self, cx: &App) -> view::Stands {
-        let place = match &self.room {
-            Some(room) => place_of(&room.id, room.thread, self.visit.shown()),
-            None if self.inbox_open => INBOX.to_vec(),
-            None => Vec::new(),
+        let depth = self.pages(cx).depth();
+        let Some(room) = &self.room else {
+            let place = if self.inbox_open { INBOX } else { &[] };
+            return view::Stands::page(depth, place);
         };
-        view::Stands::page(self.pages(cx).depth(), place)
+        let visit = place_of(&room.id, room.thread, self.visit.shown());
+        let page = match self.is_still_led() {
+            true => visit.clone(),
+            false => place_of(&room.id, room.thread, 0),
+        };
+        view::Stands::visit(depth, page, visit)
     }
 
     pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
@@ -127,7 +143,7 @@ impl Chat {
         }
     }
 
-    /// From a page a link or a return landed on to the one under it, as a visit of its own: Back returns here.
+    /// From a page a link or a return landed on to the one under it.
     pub(crate) fn step_under(&mut self, cx: &mut Context<Self>) {
         self.visits.steps_under();
         self.back(cx);

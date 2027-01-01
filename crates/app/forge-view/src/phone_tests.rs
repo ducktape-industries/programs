@@ -1758,7 +1758,7 @@ fn a_check_that_ends_while_shown_closes_its_ring_and_one_ended_before_stands_clo
 }
 
 #[test]
-fn a_change_a_link_landed_on_names_its_repository_and_opens_it_in_a_visit_of_its_own() {
+fn a_change_a_link_landed_on_names_its_repository_and_opens_it_in_its_place() {
     use view::methods::{HostNavigate, HostRoute, Navigation};
     let (mut cx, view) = phone_view("default");
     let link = "project/change/1".to_owned();
@@ -1774,5 +1774,5 @@ fn a_change_a_link_landed_on_names_its_repository_and_opens_it_in_a_visit_of_its
     });
     assert!(cx.find("forge-page-repo").is_some(), "{:?}", cx.texts());
     let steps = cx.host().requests::<HostNavigate>();
-    assert_eq!(steps.last(), Some(&Navigation::Visit(place)));
+    assert_eq!(steps.last(), Some(&Navigation::Replace(place)));
 }

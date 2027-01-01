@@ -814,8 +814,8 @@ fn on_a_phone_a_task_a_link_opened_shows_the_way_to_the_list() {
     cx.simulate_click("task-page-list");
     cx.run_until_parked();
     assert!(!shows_task(&cx));
-    let list = view::methods::Navigation::Visit(Vec::new());
-    assert_eq!(last_step(&cx), Some(list), "a visit of its own");
+    let list = view::methods::Navigation::Replace(Vec::new());
+    assert_eq!(last_step(&cx), Some(list), "in the task's place");
     cx.simulate_click("task-1111");
     cx.run_until_parked();
     assert!(shows_task(&cx));
@@ -1000,6 +1000,31 @@ fn a_link_from_a_task_is_one_visit_be_it_to_another_task_or_to_a_message_of_its_
     assert_eq!(talk_given(&cx).visit, 2);
     follow(&mut cx, "1111");
     assert_eq!(steps(&cx).last(), Some(&Visit(b"1111 3".to_vec())));
+}
+
+#[test]
+fn under_a_finger_a_task_is_one_page_whatever_in_it_a_link_led_to_and_returned_to_as_it_was_left() {
+    use view::methods::Navigation::{Replace, Visit};
+    let mut cx = on_a_phone("1188");
+    let of_the_link = steps(&cx).len();
+    for link in ["task:1188/620", "1188"] {
+        cx.host().stream::<HostRoute>().send(link.into());
+        cx.run_until_parked();
+    }
+    let task = b"1188".to_vec();
+    let named = steps(&cx);
+    let mut of_the_task = named[of_the_link - 1..].iter();
+    let is_one_page = of_the_task.all(|step| *step == Visit(task.clone()));
+    assert!(is_one_page, "{named:?}");
+    assert_eq!(talk_given(&cx).visit, 2);
+    cx.host().stream::<HostRoute>().send("1111".into());
+    cx.run_until_parked();
+    assert_eq!(steps(&cx).last(), Some(&Visit(b"1111".to_vec())));
+    let returns = cx.host().stream::<view::methods::HostReturn>();
+    returns.send(task.clone());
+    cx.run_until_parked();
+    assert_eq!(steps(&cx).last(), Some(&Replace(task)));
+    assert_eq!(talk_given(&cx).visit, 2, "where the reader stood in it");
 }
 
 #[test]

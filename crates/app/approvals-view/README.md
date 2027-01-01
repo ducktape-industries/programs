@@ -119,8 +119,9 @@ once the card is read and unless the reader has picked a tab by then. Answering 
 moves no tab.
 
 Where both do not fit, on a narrow pane and a phone, the request stands alone under a title row.
-Back leaves for where the link was, and Approvals beside the title opens the lists in a visit of
-their own (`Nav::landed`, "The window's history" in the view crate's README).
+Back leaves for where the link was, and Approvals beside the title opens the lists: in a visit of
+their own on a narrow pane, in the request's place on a phone (`Nav::landed`, "The window's history"
+in the view crate's README).
 
 The view names the request it shows to the app and names nothing on its lists
 (`cx.set_showing`), so its row in the sidebar opens the lists though another pane stands on a

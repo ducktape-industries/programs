@@ -527,9 +527,13 @@ fn a_page_opened_by_its_address_is_said_to_be_read_and_not_called_untitled() {
 }
 
 fn a_link_opens(cx: &mut TestAppContext) -> Entity<Pages> {
+    a_link_opens_under(cx, true)
+}
+
+fn a_link_opens_under(cx: &mut TestAppContext, touch: bool) -> Entity<Pages> {
     let routes = cx.host().stream::<HostRoute>();
     let pages = cx.open::<Pages>();
-    cx.simulate_touch(true);
+    cx.simulate_touch(touch);
     follows(cx, &routes, PLANS);
     pages
 }
@@ -551,7 +555,7 @@ fn on_the_phone_a_page_a_link_opens_comes_in_once_and_is_read_where_it_stands() 
     assert_eq!(drawn_depth(&cx), Some(1), "{:?}", cx.texts());
     assert!(cx.find("pages-reading").is_some());
     assert!(cx.has_text(&words::READING_PAGE));
-    assert_eq!(steps(&cx), [visit(PLANS, 1)], "Back leads to the link");
+    assert_eq!(steps(&cx), [page(PLANS)], "Back leads to the link");
     assert_eq!(cx.back_handler(), None);
     lists_one(&cx);
     cx.host().answer_held::<Asked>();
@@ -559,7 +563,7 @@ fn on_the_phone_a_page_a_link_opens_comes_in_once_and_is_read_where_it_stands() 
     assert_eq!(shown(&mut cx, &pages), (None, Some(PLANS)));
     assert!(cx.find("pages-reading").is_none());
     assert_eq!(drawn_depth(&cx), Some(1));
-    assert_eq!(steps(&cx), [visit(PLANS, 1)], "one press is one visit");
+    assert_eq!(steps(&cx), [page(PLANS)], "one press is one visit");
 }
 
 #[test]
@@ -592,8 +596,8 @@ fn on_the_phone_a_page_a_link_opened_shows_the_way_to_the_pages_and_one_picked_t
     cx.run_until_parked();
     assert_eq!(shown(&mut cx, &pages), (None, None));
     assert_eq!(drawn_depth(&cx), Some(0));
-    let the_pages = Navigation::Visit(Vec::new());
-    assert_eq!(steps(&cx), [visit(PLANS, 1), the_pages]);
+    let the_pages = Navigation::Replace(Vec::new());
+    assert_eq!(steps(&cx), [page(PLANS), the_pages]);
     cx.simulate_click("pages-tree-3");
     cx.run_until_parked();
     assert_eq!(shown(&mut cx, &pages), (None, Some(PLANS)));
@@ -625,13 +629,12 @@ fn a_page_a_link_opens_that_is_gone_says_so_where_it_would_stand() {
     for touch in [true, false] {
         let mut cx = TestAppContext::new();
         answer(&cx, Rc::new(Cell::new(false)));
-        let pages = a_link_opens(&mut cx);
-        cx.simulate_touch(touch);
-        cx.run_until_parked();
+        let pages = a_link_opens_under(&mut cx, touch);
         assert_eq!(shown(&mut cx, &pages), (None, None));
         assert!(cx.has_text(&words::GONE), "{:?}", cx.texts());
         assert!(!cx.has_text(&words::PAGES) & !cx.is_reading(&words::READING_PAGE));
-        assert_eq!(steps(&cx), [visit(PLANS, 1)]);
+        let gone = if touch { page(PLANS) } else { visit(PLANS, 1) };
+        assert_eq!(steps(&cx), [gone]);
     }
 }
 

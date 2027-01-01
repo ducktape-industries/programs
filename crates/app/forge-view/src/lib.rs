@@ -239,10 +239,6 @@ impl Forge {
         self.visits.settle(self.where_it_stands(), cx);
         cx.set_showing(showing);
     }
-
-    fn where_it_stands(&self) -> view::Stands {
-        view::Stands::page(self.nav.depth(), self.page_name()).on(self.place())
-    }
 }
 
 export_view!(Forge);

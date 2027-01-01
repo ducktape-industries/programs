@@ -614,7 +614,7 @@ fn a_linked_member_is_the_windows_to_leave_and_the_roster_is_returned_to() {
     assert_eq!(last(&cx), Some(Navigation::Back));
     cx.simulate_click("members-member-list");
     cx.run_until_parked();
-    assert_eq!(last(&cx), Some(Navigation::Visit(Vec::new())));
+    assert_eq!(last(&cx), Some(Navigation::Replace(Vec::new())));
     assert!(cx.find("members-row-7").is_some(), "{:?}", cx.texts());
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
