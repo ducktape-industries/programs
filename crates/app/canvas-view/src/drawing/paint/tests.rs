@@ -6,6 +6,7 @@ use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
 use canvas_document::document::keep_picture;
 use canvas_document::testing::{Stands, canvas, container, photo, rectangle, solid, text};
+use gpui::{AbsoluteLength, DefiniteLength};
 use grida::cg::fe::{FeBlur, FeGaussianBlur, FeLayerBlur};
 use grida::cg::prelude::{
     AttributedString, CGColor, FeShadow, FilterShadowEffect, FontWeight, GradientStop,
@@ -148,8 +149,10 @@ fn a_divider_fades_instead_of_vanishing_without_widening_its_container() {
             .find_map(|s| Some((s, s.background.as_ref()?.color()?.as_solid()?)))
             .unwrap();
         let (style, color) = painted;
-        assert_eq!(style.size.width, Some(px(across).into()));
-        assert_eq!(style.size.height, Some(px(down).into()));
+        // One that ends where its container does is no longer than up to there.
+        let (size, most) = (&style.size, &style.max_size);
+        assert_eq!(size.width.or(most.width), Some(px(across).into()));
+        assert_eq!(size.height.or(most.height), Some(px(down).into()));
         assert_eq!(style.corner_radii.top_left, Some(px(1.125).into()));
         assert_eq!(color.a, alpha / 255.);
         assert!(
@@ -1398,6 +1401,14 @@ fn a_box_cuts_only_where_its_edge_takes_something_away() {
             1,
         ),
         ("a shadow", shape([30., 30., 40., 40.], lit), 1),
+        // The app rounds what stands by itself, and a thin one is drawn a pixel wide.
+        (
+            "a line outside close to the edge",
+            shape([10., 10., 86., 80.], |it| lined(it, StrokeAlign::Outside)),
+            1,
+        ),
+        ("a hairline inside", shape([0., 50., 100., 1.], |_| {}), 0),
+        ("one along the edge", shape([0., 99., 100., 1.], |_| {}), 1),
         ("lines in the middle", lines(30.), 0),
         ("a line under its text's box", lines(85.), 1),
         ("one in a group", group(false).with([hangs()]), 1),
@@ -1421,6 +1432,62 @@ fn a_box_cuts_only_where_its_edge_takes_something_away() {
             { node.style() }.is_some_and(|style| styles[style].overflow.x == hidden)
         });
         assert_eq!(cuts.count(), cut, "{name}");
+    }
+}
+
+/// Lays out what stands in a box of `room` as gpui does, which puts each length on whole pixels by
+/// itself, and has each box be in the one it stands in.
+fn is_in_its_box(tree: &wire::Node, styles: &wire::Styles, room: [f32; 2], scale: f32) {
+    let whole = |length: Option<view::Length>| match length? {
+        view::Length::Definite(DefiniteLength::Absolute(AbsoluteLength::Pixels(length))) => {
+            let length = f32::from(length);
+            Some((length.abs() - 0.5).ceil().max(0.).copysign(length))
+        }
+        other => panic!("{other:?}"),
+    };
+    let along = |[from, long, most, to]: [Option<view::Length>; 4], room: f32| {
+        let [from, long, most, to] = [from, long, most, to].map(whole);
+        let from = from.unwrap();
+        let up_to = || (room - from - to.unwrap()).min(most.unwrap_or(f32::INFINITY));
+        let long = long.unwrap_or_else(up_to);
+        assert!(
+            from >= 0. && from + long <= room,
+            "{from} {long} in {room} at {scale}"
+        );
+        long
+    };
+    for child in tree.children() {
+        let style = &styles[child.style().unwrap()];
+        let (at, size, most) = (&style.inset, &style.size, &style.max_size);
+        let wide = along([at.left, size.width, most.width, at.right], room[0]);
+        let high = along([at.top, size.height, most.height, at.bottom], room[1]);
+        is_in_its_box(child, styles, [wide, high], scale);
+    }
+}
+
+#[test]
+fn what_is_in_a_box_is_in_it_on_the_screen_at_every_scale() {
+    let filled = |id: &str, area| container(id, area, |it| it.fills = solid(INK));
+    // A window with a line round it, which is the ground that shows: a bar with a rule under it, two
+    // columns with one between them, a narrow one along its end, and a button near its corner.
+    let window = filled("window", [1., 1., 958., 638.]).with([
+        filled("bar", [0., 0., 958., 36.]),
+        filled("rule", [0., 36., 958., 1.]),
+        filled("left", [0., 37., 300., 601.]),
+        filled("between", [300., 37., 1., 601.]),
+        filled("right", [301., 37., 657., 601.]).with([
+            filled("end", [652., 0., 5., 601.]),
+            filled("button", [633., 577., 23., 23.]).with([filled("in_it", [0.5, 0.5, 22., 22.])]),
+        ]),
+    ]);
+    let drawing = drawing_of(filled("f", [0., 0., 960., 640.]).with([window]));
+    for step in 0..200 {
+        let scale = 1. + step as f32 * 0.0127;
+        let (tree, styles, _) = view::testing::lower::<(), _>(|_| {
+            drawing.paint(scale, None, None, &Beneath::default())
+        });
+        let whole = [960. * scale, 640. * scale].map(f32::round);
+        is_in_its_box(&tree, &styles, whole, scale);
     }
 }
 

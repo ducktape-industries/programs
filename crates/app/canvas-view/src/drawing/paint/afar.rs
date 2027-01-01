@@ -5,7 +5,7 @@
 use super::*;
 
 /// The scale up to which a frame is drawn so.
-const AFAR: f32 = 0.35;
+pub(super) const AFAR: f32 = 0.35;
 
 /// Words set lower than this, in points of the screen, are not read.
 const READ: f32 = 3.;

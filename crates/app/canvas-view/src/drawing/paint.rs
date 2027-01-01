@@ -1,7 +1,9 @@
 //! What a frame's nodes look like in gpui: a box is a `div`, words are text the app sets in its own
 //! faces, an outline is a canvas's path. Every measure is the canvas's own times the scale the
-//! frame is shown at. gpui rounds absolute sizes before layout. Only the paragraph's height is
-//! absolute: proportional shares keep the rounding of each line from moving all the lines below it.
+//! frame is shown at. gpui rounds absolute sizes before layout, each by itself, so a box that ends
+//! where the one it stands in does is no longer than up to there (`Painter::place`). Only the
+//! paragraph's height is absolute: proportional shares keep the rounding of each line from moving all
+//! the lines below it.
 use std::f32::consts::{FRAC_1_SQRT_2, SQRT_2};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -252,7 +254,12 @@ impl Line<'_> {
     /// canvas.
     fn reach(&self, node: &Node, at: &GeometryEntry) -> Reach {
         let is_seen = self.strokes.iter().any(Paint::visible);
-        let width = if is_seen { self.width } else { 0. };
+        // No line on the screen is thinner than a pixel (`ink`).
+        let width = if is_seen {
+            self.width.max(1. / afar::AFAR)
+        } else {
+            0.
+        };
         match node {
             // A straight one has no corner, and ends where the file has it unless its cap is longer.
             Node::Line(rec) if !self.markers.iter().any(Mark::has_marker) => {
@@ -335,6 +342,7 @@ impl Laid {
             blur: None,
             faint: 1.,
             is_level: true,
+            room: ENDLESS,
             beneath,
         };
         let bounds = self.geometry.get_world_bounds(&self.frame);
@@ -370,6 +378,7 @@ impl Laid {
             blur: None,
             faint: 1.,
             is_level: true,
+            room: ENDLESS,
             beneath: &Beneath::default(),
         };
         let at = [placed.x() - frame.x, placed.y() - frame.y];
@@ -398,11 +407,31 @@ struct Painter<'a> {
     beneath: &'a Beneath,
     /// Whether nothing round what is drawn is turned.
     is_level: bool,
+    /// How wide and high the box is that what is drawn stands in, if that matters to where it ends.
+    room: [f32; 2],
 }
+
+/// By how many screen pixels the place of a box, its length and the length of the one it stands in can
+/// be off together, as the app rounds each to whole pixels by itself.
+const OFF: Pixels = px(1.5);
+
+/// The same on the canvas, from as far as a box of the app's is drawn for a node.
+const OFF_AFAR: f32 = 1.5 / afar::AFAR;
+
+/// The room of what is held to no end.
+const ENDLESS: [f32; 2] = [f32::INFINITY; 2];
 
 impl Painter<'_> {
     fn long(&self, length: f32) -> Pixels {
         px(length * self.scale)
+    }
+
+    /// The same for what stands in the box over `area`.
+    fn inside(&self, area: Rectangle) -> Self {
+        Painter {
+            room: [area.width, area.height],
+            ..*self
+        }
     }
 
     /// A node and all in it, `placed` where its own space begins in what it is drawn in.
@@ -437,6 +466,8 @@ impl Painter<'_> {
         let painter = Painter {
             blur: self.blur.or(node.effects().and_then(blur)),
             is_level: self.is_level && !is_turned,
+            // What is turned stands on a point.
+            room: if is_turned { ENDLESS } else { self.room },
             ..*self
         };
         let (at, cuts) = match is_turned {
@@ -458,10 +489,7 @@ impl Painter<'_> {
                 let below = painter.faded(skin.opacity).children(id, area, round, &cuts);
                 // What stands in it is as faint by itself, and not by standing in this.
                 match skin.opacity * painter.faint < 1. {
-                    true => painter
-                        .place(area)
-                        .child(own.left(px(0.)).top(px(0.)))
-                        .child(below),
+                    true => painter.place(area).child(own.inset_0()).child(below),
                     false => own.child(below),
                 }
             })?,
@@ -493,13 +521,28 @@ impl Painter<'_> {
         }
     }
 
+    /// A box over `area` of the one it stands in. Where it ends about where that one does, it is as
+    /// long as the app makes it and no longer than up to that end: what is in a box on the canvas is
+    /// in it on the screen too, whether or not that box cuts.
     fn place(&self, area: Rectangle) -> Div {
-        div()
+        // What is shorter than the app can be off could be left with no length.
+        let held = |from: f32, long: f32, room: f32| {
+            let to = self.long(room - from - long);
+            (to.abs() < OFF && self.long(long) >= OFF).then_some(to)
+        };
+        let [wide, high] = [area.width, area.height].map(|long| self.long(long));
+        let place = div()
             .absolute()
             .left(self.long(area.x))
-            .top(self.long(area.y))
-            .w(self.long(area.width))
-            .h(self.long(area.height))
+            .top(self.long(area.y));
+        let place = match held(area.x, area.width, self.room[0]) {
+            Some(to) => place.right(to).max_w(wide),
+            None => place.w(wide),
+        };
+        match held(area.y, area.height, self.room[1]) {
+            Some(to) => place.bottom(to).max_h(high),
+            None => place.h(high),
+        }
     }
 
     /// The nodes in `id`, whose box is `area`. `round` is given where the box cuts them, and how
@@ -544,9 +587,15 @@ impl Painter<'_> {
             false => below,
         };
         if is_afar {
-            let below = below.children(self.seen_afar(id, &cuts));
+            // These stand by what is asked of the whole box, and that box cuts.
+            let free = Painter {
+                room: ENDLESS,
+                ..*self
+            };
+            let below = below.children(free.seen_afar(id, &cuts));
             return below.into_any_element();
         }
+        let inside = self.inside(area);
         let geometry = &self.drawing.geometry;
         let children = self.drawing.scene.graph.get_children(&id);
         let children = children.map_or(&[][..], Vec::as_slice);
@@ -563,7 +612,7 @@ impl Painter<'_> {
                     continue;
                 }
             }
-            let node = placed(child).and_then(|(child, at)| self.node(child, &at, &cuts));
+            let node = placed(child).and_then(|(child, at)| inside.node(child, &at, &cuts));
             drawn.extend(node);
             at += 1;
         }
@@ -637,24 +686,28 @@ impl Painter<'_> {
             ..at
         };
         let (window, within) = if round.area == area {
-            (shown, self.boxed(from(shown, area), skin, &[]))
+            let within = self.inside(shown).boxed(from(shown, area), skin, &[]);
+            (shown, within)
         } else {
             if is_lined || !solid_stack(skin.fills) {
                 return None;
             }
             let (printed, coverage) = self.footprint(shown);
-            let disc = self.rounded(self.place(from(printed, round.area)), round.radii);
+            let disc = self.inside(printed).place(from(printed, round.area));
+            let disc = self.rounded(disc, round.radii);
             let color = layered(skin.fills);
             let color = color.map(|color| color.opacity(coverage * skin.opacity * self.faint));
             (printed, disc.when_some(color, |disc, color| disc.bg(color)))
         };
-        let window = self.place(from(area, window)).overflow_hidden();
+        let window = self.inside(area).place(from(area, window));
+        let window = window.overflow_hidden();
         Some(self.place(area).child(window.child(within)))
     }
 
     /// A box with its shadows, its fills and the line round it.
     fn boxed(&self, area: Rectangle, skin: &Skin<'_>, cuts: &[Cut]) -> Div {
         let place = self.place(area).opacity(skin.opacity * self.faint);
+        let inside = self.inside(area);
         let own = corners(&skin.radius);
         let (shown, radii) = cut(area, own, cuts);
         let is_whole = shown == area;
@@ -681,7 +734,7 @@ impl Painter<'_> {
                     spread_radius: px(0.),
                     inset: false,
                 });
-            let melted = self.place(printed).shadow(melted.collect());
+            let melted = inside.place(printed).shadow(melted.collect());
             return place.child(self.rounded(melted, radii));
         }
         let shadows = self.shadows(skin.effects);
@@ -691,14 +744,14 @@ impl Painter<'_> {
         };
         let special = is_whole && radii == own && coverage > 0. && skin.traced();
         if special {
-            return self.traced_box(place, area, skin);
+            return inside.traced_box(place, area, skin);
         }
         let many_colors = skin.fills.len() > 1 && solid_stack(skin.fills);
         if let Some(color) = many_colors.then(|| layered(skin.fills)).flatten() {
             let fill = self
-                .rounded(self.place(printed), radii)
+                .rounded(inside.place(printed), radii)
                 .bg(color.opacity(coverage));
-            return place.child(fill).children(self.stroke(area, radii, skin));
+            return place.child(fill).children(inside.stroke(area, radii, skin));
         }
         let mut fills = skin.fills.iter().filter(|paint| paint.visible()).peekable();
         let fills_box = is_whole && coverage == 1.;
@@ -720,10 +773,10 @@ impl Painter<'_> {
             printed,
             coverage,
         };
-        let layers = fills.filter_map(|paint| self.layer(paint, &fill));
+        let layers = fills.filter_map(|paint| inside.layer(paint, &fill));
         place
             .children(layers)
-            .children(self.stroke(area, radii, skin))
+            .children(inside.stroke(area, radii, skin))
     }
 
     fn rounded(&self, shown: Div, radii: [f32; 4]) -> Div {

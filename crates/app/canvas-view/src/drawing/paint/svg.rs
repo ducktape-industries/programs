@@ -196,8 +196,13 @@ impl Reach {
     }
 
     pub fn out(self, by: f32) -> Self {
+        self.longer([by; 2])
+    }
+
+    /// The same, going so much further to the left and the right, and up and down.
+    pub fn longer(self, [x, y]: [f32; 2]) -> Self {
         let [left, top, right, bottom] = self.0;
-        Reach([left - by, top - by, right + by, bottom + by])
+        Reach([left - x, top - y, right + x, bottom + y])
     }
 
     /// A square of `side` round its middle.

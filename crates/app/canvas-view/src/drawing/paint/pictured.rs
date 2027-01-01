@@ -274,6 +274,25 @@ pub fn is_painted_past(laid: &Laid, id: NodeId) -> bool {
     let room = Reach::from(own.absolute_bounding_box);
     let pictured = &laid.pictured;
     let is_picture = |id| matches!(pictured.get(&id), Some(Part::Whole | Part::Masked));
+    // Whether what is `drawn` for a node `at` its place ends on the screen where the box it stands in
+    // does, as `Painter::place` has it: a box that stands upright in that one, with no line or shadow
+    // round it. A picture stands by itself, and all in it.
+    let is_held = |child: NodeId, at: &GeometryEntry, drawn: Reach| {
+        let around = graph.get_parent(&child);
+        let holds_it = |at: &GeometryEntry| {
+            let box_of_it = Reach::from(at.absolute_bounding_box);
+            box_of_it.holds(drawn, NOTHING)
+        };
+        let is_in = { around }.and_then(|around| geometry.get_entry(&around));
+        let within = std::iter::successors(around, |id| graph.get_parent(id));
+        let is_printed = pictured.get(&child).is_some() || { within }
+            .take_while(|around| *around != id)
+            .any(is_picture);
+        holds_it(at)
+            && is_in.is_some_and(holds_it)
+            && !is_turned(&at.absolute_transform)
+            && !is_printed
+    };
     let held = |child: NodeId, node: &Node| {
         let Some(at) = geometry.get_entry(&child) else {
             return false;
@@ -298,7 +317,13 @@ pub fn is_painted_past(laid: &Laid, id: NodeId) -> bool {
                 holds(letters.placed(&at.absolute_transform).out(past))
             })
         } else {
-            holds(drawn)
+            let is_held = is_held(child, at, drawn);
+            holds(
+                drawn.longer(drawn.size().map(|long| match is_held && long >= OFF_AFAR {
+                    true => 0.,
+                    false => OFF_AFAR,
+                })),
+            )
         };
         is_in && !spreads
     };
