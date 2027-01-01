@@ -171,6 +171,19 @@ fn a_phone_that_recovery_words_let_in_takes_the_lost_phones_guard_off_alone() {
 }
 
 #[test]
+fn words_that_are_a_guard_agree_with_a_phone_they_let_in_before_they_were_published() {
+    let (store, alice) = guarded();
+    run(&store, &signed(&store, FACE), guard(alice, WORDS)).unwrap();
+    let words = signed_at(&store, WORDS, 130).unwrap();
+    run(&store, &words, guard(alice, b"alice-new-face")).unwrap();
+    super::agreement::publishes_its_words(&store, WORDS, 131);
+
+    let new_phone = signed_at(&store, b"alice-new-face", 140).unwrap();
+    run(&store, &new_phone, remove(alice, FACE)).unwrap();
+    assert!(!get(&store, alice).holds(FACE));
+}
+
+#[test]
 fn an_everyday_key_takes_itself_off_and_the_last_guard_leaves_the_account_as_it_was() {
     let (store, alice) = guarded();
     let second = consented_by(FACE, alice, SECOND, 0);

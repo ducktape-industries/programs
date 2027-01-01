@@ -742,7 +742,7 @@ pub enum Query {
     #[tool_query(description = "An account's status line and who set it, or null.", example = examples::status)]
     Status { account: AccountNumber },
     #[ask(Reply::RemovalAgreements(Vec<RemovalAgreement>))]
-    #[tool_query(description = "The removals of a senior key an account's keys have agreed to and that have not happened yet: each the key to remove and the key that agreed. Signed by a device that the account's recovery words or a passkey let in, it also names that key for each key older than the device, since it agrees with whatever the device removes.", example = examples::removal_agreements)]
+    #[tool_query(description = "The removals of a senior key an account's keys have agreed to and that have not happened yet: each the key to remove and the key that agreed. Signed by a device that a passkey or the account's recovery words let in, it also names that key for each key older than the device, since it agrees with whatever the device removes. Words count from PublishRecoveryKey, even if they let the device in earlier.", example = examples::removal_agreements)]
     RemovalAgreements { account: AccountNumber },
     #[ask(Reply::Number(Option<AccountNumber>))]
     #[tool_query(role = identity_role::Query)]

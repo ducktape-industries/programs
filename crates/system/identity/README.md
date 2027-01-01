@@ -250,9 +250,10 @@ Somebody whose devices are all gone comes back only with a key that needs none o
 paper, or a passkey. They use it on a new device and then take each lost one off from there, with one press. Words and a
 passkey have no device to ask from, so the one that let the new device in counts as the second key, as long as it is
 still on the account. So the lost devices go first. Words that somebody else may know go last, once new ones are written
-down. Where the new device shows `Agree to remove`, as one does that came on before the network had this rule, they sign
-it out and let it in once more by the words or the passkey. Without either the account cannot be opened by anybody, and
-they are invited as a new one.
+down. The words a terminal printed with the account's first key count too, from when a client publishes them
+("Coming back by the words", below), which the app does as they are typed. Where the new device shows `Agree to remove`,
+as one does that came on before the network had this rule, they sign it out and let it in once more by the words or the
+passkey. Without either the account cannot be opened by anybody, and they are invited as a new one.
 
 A passkey is told from the key of a phone's own chip, which signs under the same scheme, by its label alone. So whoever
 writes another client adds one with `label: "Passkey"` (`PASSKEY_LABEL`) and nothing else under that name: a passkey
@@ -1059,9 +1060,18 @@ New words leave older ones as they are: each set is a key of its own, and works 
 A device whose key is on no account comes onto the one the words are of with the roles turned round. `OfKey` of the
 words' key names the account, the words' key signs the consent for the device's key, and the device's key signs `AddKey`,
 labelled as a person would know the device by. Nobody else has to be there. The rest is conversations' guide, "The recovery
-words": which seals the device opens, and how it goes on from them. A paper from before ML-DSA-65 keys may stand on its account as
-the Ed25519 key of the same secret; where `OfKey` of the first is null, that one consents as well. If it published no sealing
-key, nothing is sealed to it: the device is back on the account, and what was said before stays shut.
+words": which seals the device opens, and how it goes on from them.
+
+The first key a terminal made when it founded the network can let a device in without ever having published a
+sealing key. If `RecoveryKeys` does not list it, send step 4 above, signed by that key. Do this before `AddKey` so
+that even a network that checks only at admission counts the words as agreeing with the new device. This identity
+counts them even if they publish later. Nothing was sealed to an unpublished key, so the device is back on the account
+but the messages from before stay shut.
+
+If `OfKey` finds no account for the words' ML-DSA-65 key, ask it for the Ed25519 key of the same secret. If that
+names the account, add the ML-DSA-65 key first, by step 3 with the Ed25519 key's consent, or by `AddGuard` signed
+with the Ed25519 key where it is a guard. Publish the ML-DSA-65 key and have it let the device in. Then the Ed25519
+key takes itself off. A device that the Ed25519 key let in would lose its second agreement as that key left.
 
 ### What is sealed to one, byte by byte
 

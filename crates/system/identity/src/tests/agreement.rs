@@ -61,11 +61,15 @@ fn lets_in(store: &MockHost, consenting: &[u8], key: &[u8], generation: u64, tim
 
 pub(super) fn puts_its_words_on(store: &MockHost, generation: u64, time: u64) {
     lets_in(store, ALICE, PAPER, generation, time);
+    publishes_its_words(store, PAPER, time);
+}
+
+pub(super) fn publishes_its_words(store: &MockHost, words: &[u8], time: u64) {
     let publish = Op::PublishRecoveryKey {
         scheme: "scheme".into(),
         sealing_key: b"public".to_vec(),
     };
-    run(store, &at(store, PAPER, time), publish).unwrap();
+    run(store, &at(store, words, time), publish).unwrap();
 }
 
 fn puts_a_passkey_on(store: &MockHost, time: u64) {
@@ -112,6 +116,63 @@ fn a_device_the_recovery_words_let_in_takes_the_lost_one_off_with_one_press() {
     run(&store, &at(&store, SECOND, 170), remove(ALICE)).unwrap();
     assert_eq!(keys_of(&get(&store, 1)), [PAPER.to_vec(), SECOND.to_vec()]);
     assert!(agreements(&store).is_empty(), "both went with the key");
+}
+
+#[test]
+fn words_published_only_after_they_let_a_device_in_agree_with_it_from_then_on() {
+    use crate::Removal;
+    let store = memory();
+    create(&store, ALICE, "Alice");
+    let (words_of_the_first_key, lost, new) = (ALICE, SECOND, THIRD);
+    lets_in(&store, words_of_the_first_key, lost, 0, 150);
+    lets_in(&store, words_of_the_first_key, new, 0, 160);
+    let ctx = store.query(signed(&store, new));
+    let admission = (1, new.to_vec());
+    assert!(
+        !crate::let_in::LET_IN.has(&ctx, &admission),
+        "no agreement for older readers"
+    );
+    assert_eq!(
+        a_press_does(&store, new, lost),
+        Removal::Agrees {
+            agreed: 1,
+            needed: 2
+        },
+        "a key nobody published as words is a device's"
+    );
+    publishes_its_words(&store, words_of_the_first_key, 162);
+    assert_eq!(a_press_does(&store, new, lost), Removal::Now);
+    run(&store, &at(&store, new, 170), remove(lost)).unwrap();
+    assert_eq!(keys_of(&get(&store, 1)), [ALICE.to_vec(), THIRD.to_vec()]);
+    let ctx = store.query(signed(&store, new));
+    assert!(!crate::let_in::CONSENTED_BY.has(&ctx, &(1, lost.to_vec())));
+    assert!(agreements(&store).is_empty(), "both went with the key");
+}
+
+#[test]
+fn a_consent_left_behind_by_an_older_writer_agrees_for_neither_keys_next_stay() {
+    use crate::Removal;
+    use crate::let_in::CONSENTED_BY;
+    for gone in [PAPER, SECOND] {
+        let store = memory();
+        alice_with_newer_keys(&store, &[PAPER, THIRD]);
+        lets_in(&store, PAPER, SECOND, 0, 160);
+        let at = (1, SECOND.to_vec());
+        let ctx = store.exec(signed(&store, ALICE));
+        let consent = CONSENTED_BY.get(&ctx, &at).unwrap().unwrap();
+        run(&store, &signed(&store, gone), remove(gone)).unwrap();
+        assert!(!CONSENTED_BY.has(&ctx, &at));
+        lets_in(&store, THIRD, gone, 1, 170);
+        CONSENTED_BY.put(&ctx, &at, &consent);
+        publishes_its_words(&store, PAPER, 171);
+        assert_eq!(
+            a_press_does(&store, SECOND, ALICE),
+            Removal::Agrees {
+                agreed: 1,
+                needed: 2
+            }
+        );
+    }
 }
 
 #[test]

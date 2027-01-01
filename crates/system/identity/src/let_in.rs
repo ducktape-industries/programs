@@ -1,22 +1,36 @@
-//! Which key let a key in, kept where nobody could press for that one: recovery words and a passkey let
-//! a device in and act through none. So they agree with whatever that device takes off, for as long as
-//! both are on the account.
+//! A passkey or published recovery key agrees with whatever its device takes off. Older readers count every
+//! entry of LET_IN as that agreement. An ordinary consent stays separate: only if the consenting key publishes
+//! later does it agree, and only for the same stay of both keys on the account.
 use ::program::{Error, ExecCtx, QueryCtx};
 use store::Map;
 
+use crate::rules::generation;
 use crate::{AccountNumber, Key};
 
-pub(crate) const LET_IN: Map<(AccountNumber, Vec<u8>), Vec<u8>> = Map::new("let-in-by/");
+type Admission = (AccountNumber, Vec<u8>);
+type Consent = (Vec<u8>, u64, u64);
 
-fn acts_through_no_device(ctx: &QueryCtx, account: AccountNumber, held: &Key) -> bool {
-    crate::is_a_passkey(held.scheme, held.label.as_deref())
-        || crate::recovery::KEYS.has(ctx, &(account, held.key.clone()))
-}
+pub(crate) const LET_IN: Map<Admission, Vec<u8>> = Map::new("let-in-by/");
+pub(crate) const CONSENTED_BY: Map<Admission, Consent> = Map::new("consented-by/");
 
-pub(crate) fn note(ctx: &ExecCtx, account: AccountNumber, key: &[u8], consenting: &Key) {
-    if acts_through_no_device(ctx, account, consenting) {
-        LET_IN.put(ctx, &(account, key.to_vec()), &consenting.key);
+pub(crate) fn note(
+    ctx: &ExecCtx,
+    account: AccountNumber,
+    key: &Vec<u8>,
+    consenting: &Key,
+) -> Result<(), Error> {
+    let at = (account, key.clone());
+    let by = &consenting.key;
+    let passkey = crate::is_a_passkey(consenting.scheme, consenting.label.as_deref());
+    let published = crate::recovery::KEYS.has(ctx, &(account, by.clone()));
+    let agrees = passkey || published;
+    if agrees {
+        LET_IN.put(ctx, &at, by);
+    } else {
+        let consent = (by.clone(), generation(ctx, by)?, generation(ctx, key)?);
+        CONSENTED_BY.put(ctx, &at, &consent);
     }
+    Ok(())
 }
 
 pub(crate) fn agrees_with(
@@ -24,7 +38,18 @@ pub(crate) fn agrees_with(
     account: AccountNumber,
     key: &[u8],
 ) -> Result<Option<Vec<u8>>, Error> {
-    LET_IN.get(ctx, &(account, key.to_vec()))
+    let at = (account, key.to_vec());
+    if let Some(by) = LET_IN.get(ctx, &at)? {
+        return Ok(Some(by));
+    }
+    let Some((by, consenting, admitted)) = CONSENTED_BY.get(ctx, &at)? else {
+        return Ok(None);
+    };
+    if !crate::recovery::KEYS.has(ctx, &(account, by.clone())) {
+        return Ok(None);
+    }
+    let same_stay = generation(ctx, &by)? == consenting && generation(ctx, &at.1)? == admitted;
+    Ok(same_stay.then_some(by))
 }
 
 pub(crate) fn forget(ctx: &ExecCtx, account: AccountNumber, gone: &[u8]) -> Result<(), Error> {
@@ -32,6 +57,12 @@ pub(crate) fn forget(ctx: &ExecCtx, account: AccountNumber, gone: &[u8]) -> Resu
         let is_over = at.1 == gone || by == gone;
         if is_over {
             LET_IN.remove(ctx, &at);
+        }
+    }
+    for (at, (by, _, _)) in CONSENTED_BY.scan(ctx, CONSENTED_BY.prefix_of(&account))? {
+        let is_over = at.1 == gone || by == gone;
+        if is_over {
+            CONSENTED_BY.remove(ctx, &at);
         }
     }
     Ok(())

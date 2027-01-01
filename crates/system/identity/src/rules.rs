@@ -1358,7 +1358,7 @@ pub(crate) fn add_key(
     admit_key(ctx, &key, number)?;
     crate::groups::let_in_by_words(ctx, &key, sealed_to_the_consenting);
     if let Some(consenting) = keys.iter().find(|held| held.key == consenting) {
-        crate::let_in::note(ctx, number, &key, consenting);
+        crate::let_in::note(ctx, number, &key, consenting)?;
     }
     keys.push(Key {
         scheme,
@@ -1435,7 +1435,7 @@ pub(crate) fn add_guard(
         admit_key(ctx, &key, number)?;
         let lets_it_in = ctx.env().signer()?;
         if let Some(lets_it_in) = keys.iter().find(|held| held.key == lets_it_in) {
-            crate::let_in::note(ctx, number, &key, lets_it_in);
+            crate::let_in::note(ctx, number, &key, lets_it_in)?;
         }
         keys.push(Key {
             scheme,
