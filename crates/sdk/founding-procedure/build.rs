@@ -6,8 +6,6 @@ use std::path::Path;
 
 const CATALOG: &str = "../founding/catalog.toml";
 const FOUNDING: &str = "../founding/founding.toml";
-const UPDATES: &str = "crosspond/release";
-const MESSAGING: &str = "crosspond/messaging";
 
 fn rows<'a>(table: &'a toml::Table, key: &str) -> Vec<&'a toml::Table> {
     table
@@ -71,16 +69,9 @@ fn recommended(out: &mut String, anchors: &toml::Table) {
     let recommended = match marked.next() {
         Some(offer) => {
             let ports = offer.get("ports").and_then(toml::Value::as_array);
-            let ports: Vec<&str> = (ports.into_iter().flatten())
-                .filter_map(toml::Value::as_str)
-                .collect();
             assert!(
-                ports.contains(&UPDATES),
-                "the network a pack recommends is offered with {UPDATES}, by which its updates come"
-            );
-            assert!(
-                !ports.contains(&MESSAGING),
-                "the network a pack recommends is offered without {MESSAGING}: it lets everyone there write here and ask agents at the founder's cost, so the founder turns it on by itself"
+                ports.is_none_or(Vec::is_empty),
+                "the network a pack recommends is offered with no `ports`: the tutorials say that connecting alone opens nothing, and each of their switches takes the role it needs"
             );
             format!(
                 "Some(Recommended {{ network: {:?}, name: {:?}, origin: {:?} }})",

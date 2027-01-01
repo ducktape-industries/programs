@@ -2661,9 +2661,15 @@ impl Draw<'_> {
             Shows::Told(said) => self.told(said),
             Shows::Unasked | Shows::Asked | Shows::Written => Vec::new(),
         };
-        let said_of_it = told.iter().map(|(label, value)| match label.is_empty() {
-            true => format!("{value}."),
-            false => format!("{label}: {value}."),
+        let said_of_it = told.iter().map(|(label, value)| {
+            let stop = match value.ends_with(['.', '?', '!']) {
+                true => "",
+                false => ".",
+            };
+            match label.is_empty() {
+                true => format!("{value}{stop}"),
+                false => format!("{label}: {value}{stop}"),
+            }
         });
         let about = [message.clone(), as_whom.clone()].into_iter().flatten();
         let about: Vec<String> = about.chain(said_of_it).collect();

@@ -262,6 +262,8 @@ fn a_rename_approved(answer: impl Fn() -> Result<Submitted, Error> + 'static) ->
         }))
     });
     cx.host().handle::<ProgramDescribe>(|_| Ok(None));
+    cx.host()
+        .handle::<Ask<confirming_trait::Asked>>(|_| Ok(confirming_trait::Reply::Words(Vec::new())));
     cx.host().handle::<NamedSubmit>(move |_: Call| answer());
     let _changes = cx.host().stream::<NamedChanges>();
     clicked(&mut cx, "chat-message-m4-block-0-send");

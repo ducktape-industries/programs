@@ -64,7 +64,12 @@ fn a_caller_reads_the_links_and_this_network_without_knowing_what_keeps_them() {
         .called
         .clone()
         .expect("a linked network is called something here");
-    assert_eq!(told.link, link);
+    assert!(link.refused.is_some(), "no computer carries it");
+    let kept = Link {
+        refused: None,
+        ..link.clone()
+    };
+    assert_eq!(told.link, kept);
     for which in [Which::Called(called), Which::To(link.network)] {
         let ask = Ask::Links {
             which,

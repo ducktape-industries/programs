@@ -12,8 +12,8 @@ use egress_trait::{Request, WEB};
 use pending_trait::Delivery;
 use scheduler_role::run_apart;
 
-use super::ends::{Work, ends, starts};
-use super::{keep_anchored, offered_link, proven, standing, steward, unopened_offer};
+use super::ends::{Work, at_once, ends, starts};
+use super::{keep_anchored, offered_link, open_to, proven, standing, steward, unopened_offer};
 use crate::admit::{dialed, hex};
 use crate::light;
 use crate::state::{INTRODUCTION, LinkRow, REACHING};
@@ -28,6 +28,9 @@ const PROOFS: &str = "proof/";
 
 pub(crate) fn reach(ctx: &ExecCtx, network: NetworkId, origin: String) -> Result<(), Error> {
     steward(ctx)?;
+    if open_to(ctx, network)?.is_some() {
+        return at_once(ctx);
+    }
     unopened_offer(ctx, network)?;
     asking(&origin).check().map_err(error_from)?;
     let newest = REACHING.get(ctx, &network)?.map_or(0, |held| held.attempt);

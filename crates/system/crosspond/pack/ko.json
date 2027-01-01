@@ -47,6 +47,10 @@
     "It can't connect or ask until someone here lets it.",
     "여기서 허락할 때까지 연결하거나 요청하지 못합니다."
   ],
+  "it_is_open_already": [
+    "It is open already.",
+    "이미 열려 있습니다."
+  ],
   "its_id": [
     "Its id",
     "ID"
@@ -54,6 +58,10 @@
   "keeps_network_out": [
     "Keeps {network} out",
     "{network, particle, 을/를} 막을까요?"
+  ],
+  "leaves_the_connection": [
+    "Leaves the connection with {network} as it is",
+    "{network, particle, 과/와} 이어진 연결을 그대로 둘까요?"
   ],
   "lets_network_use_what": [
     "Lets {network} use {what} here",

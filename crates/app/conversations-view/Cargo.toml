@@ -105,6 +105,8 @@ rig = { path = "../../sdk/rig" }
 encryption-role = { path = "../../roles/encryption" }
 mls-role = { path = "../../roles/mls" }
 chat = { path = "../chat" }
+# what a program answers of an op held for its reader's yes
+confirming-trait = { path = "../../traits/confirming" }
 conversations = { path = "../conversations", features = ["document"] }
 messaging-trait = { path = "../../traits/messaging" }
 # a message laid out as the app lays it

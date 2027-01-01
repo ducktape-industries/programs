@@ -543,10 +543,9 @@ the `ports` (roles) linked and any `[[….relays]]` (`key`, `at`). The one offer
 the buttons that link with it (crosspond `Reach`), follow its `stable` channel and let release install
 what it sends by itself. The founding itself links with nobody and follows nobody, so a vote that is refused or a node
 that does not answer stops no founding, and whoever publishes changes nothing here before the founder said so.
-A pack that founds without crosspond, egress or release recommends nobody. Its `ports` hold `crosspond/release`
-and leave out `crosspond/messaging`, or the pack does not build: over messaging everyone of the recommended network could
-write in the new one, whose agents answer at its founder's cost, so that is a switch of its own
-(crosspond `Decide`). Where halo lists coordinators once the network is made (whoever releases the pack
+A pack that founds without crosspond, egress or release recommends nobody. Its `ports` are empty, or the pack
+does not build: the tutorials tell the founder that connecting alone opens nothing, and updates, messages and what
+comes after them are a switch each, which takes the role it needs (crosspond `Decide`). Where halo lists coordinators once the network is made (whoever releases the pack
 names them, never this repository), the founder's votes have it found by its network link through each of them
 (halo `OpenByLink`), and the founding tells them so; with none listed, no server knows of the network.
 

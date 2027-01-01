@@ -13,7 +13,10 @@ json-render-spec = { path = "../json-render-spec" }
 view = { path = "../view" }
 typed-link = { path = "../../lib/typed-link" }
 error = { path = "../error" }
+# what a program says of an op that somebody is about to send it
+confirming-trait = { path = "../../traits/confirming" }
 borsh.workspace = true
+futures.workspace = true
 gpui.workspace = true
 serde_json.workspace = true
 regex = "1"

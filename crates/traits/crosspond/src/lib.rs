@@ -217,6 +217,8 @@ abi::words! {
 /// A link, and what the program there has shown it understands.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Linked {
+    /// Its `refused` names what the program itself keeps of letters that did not get through. That no computer
+    /// carries them at all is told to people alone, by that program's own screen and queries.
     pub link: Link,
     /// What this network calls that one, by which its accounts are told from everyone else's: no
     /// other goes by it here, whatever name each gave itself. None where nothing is said of it.

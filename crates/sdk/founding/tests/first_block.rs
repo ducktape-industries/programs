@@ -852,7 +852,7 @@ name = "example"
 epoch_length = 64
 epoch = 3
 validators = ["0505050505050505050505050505050505050505050505050505050505050505"]
-ports = ["crosspond/release"]
+ports = []
 "#;
 
 /// One press of a switch on the tutorials: the founder's vote for all of it, each part carried out by itself.

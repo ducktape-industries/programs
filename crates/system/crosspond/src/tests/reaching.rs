@@ -265,8 +265,10 @@ fn a_vote_opens_an_offered_link_with_what_that_network_proves_of_itself() {
     assert_eq!(reaching(&chain), None);
     let again = submit(&chain, STRANGER, &Op::Seek { network: THERE });
     assert_eq!(code_of(again), code::NOT_FOUND);
-    let again = vote(&chain, &reach(THERE));
-    assert_eq!(code_of(again), code::ALREADY_EXISTS);
+    vote(&chain, &reach(THERE)).unwrap();
+    after_the_next_block(&chain);
+    assert_eq!(reaching(&chain), None, "the link stands already");
+    assert!(link_of(&chain, LINK + 1).is_none());
 }
 
 #[test]

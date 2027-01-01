@@ -338,6 +338,16 @@ pub(crate) fn link_row(ctx: &QueryCtx, link: LinkId) -> Result<Option<Link>, Err
     Ok(LINKS.get(ctx, &link)?.map(link_of))
 }
 
+/// What crosspond keeps of a link itself. Which computers carry one is halo's to say, and a program that asks
+/// for a link may be answering halo or whatever halo asks, which can't be asked back.
+pub(crate) fn link_kept(ctx: &QueryCtx, link: LinkId) -> Result<Option<Link>, Error> {
+    let Some(mut row) = link_row(ctx, link)? else {
+        return Ok(None);
+    };
+    row.refused = refused(ctx, link, None)?;
+    Ok(Some(row))
+}
+
 pub(crate) fn link_told(ctx: &QueryCtx, link: LinkId) -> Result<Option<Link>, Error> {
     let Some(mut row) = link_row(ctx, link)? else {
         return Ok(None);

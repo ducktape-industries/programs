@@ -1,6 +1,7 @@
 //! A screen that asks, against a host whose program answers by its own schema: what each reader
 //! sees and is told, while what is asked stands, and that nothing an answer says leaves by it.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use confirming_trait::Words;
 use json_render_spec::{CATALOG, Prop, PropKind};
 use view::Toggled;
 use view::methods::{
@@ -903,12 +904,39 @@ fn an_op_under_what_reads_an_answer_is_never_held_for_approval() {
 }
 
 fn ping_held(said: Option<Description>) -> Shown {
+    ping_worded(None, said)
+}
+
+fn from_ada() -> Description {
+    let from = Field {
+        label: "from".to_owned(),
+        value: Said::Account(ADA),
+    };
+    Description {
+        title: "Ping the board".to_owned(),
+        fields: vec![from],
+    }
+}
+
+/// The op held, with what its program says it changes now and what its describe module says it holds.
+fn ping_worded(words: Option<Words>, said: Option<Description>) -> Shown {
     let screen = json!({"root": "go", "elements": {
         "go": {"type": "Button", "props": {"label": "Go"}, "on": {"press": pings()}},
     }});
     let mut shown = Shown::new(&screen, |_| Ok(open(1)));
     let host = shown.cx.host();
     host.handle::<ProgramDescribe>(move |_| Ok(said.clone()));
+    host.handle::<Ask<confirming_trait::Asked>>(move |asked| {
+        let confirming_trait::Query::Words(sending) = asked else {
+            panic!("only the words are read here: {asked:?}")
+        };
+        assert_eq!(sending.by, Some(ADA));
+        let worded = words.iter().map(|words| confirming_trait::Said {
+            language: "en".to_owned(),
+            words: words.clone(),
+        });
+        Ok(confirming_trait::Reply::Words(worded.collect()))
+    });
     shown.cx.simulate_click("doc-go");
     shown.cx.run_until_parked();
     shown
@@ -916,14 +944,7 @@ fn ping_held(said: Option<Description>) -> Shown {
 
 #[test]
 fn a_card_says_what_its_op_does_as_its_program_puts_it_and_shows_it_as_written_on_a_press() {
-    let from = Field {
-        label: "from".to_owned(),
-        value: Said::Account(ADA),
-    };
-    let mut shown = ping_held(Some(Description {
-        title: "Ping the board".to_owned(),
-        fields: vec![from],
-    }));
+    let mut shown = ping_held(Some(from_ada()));
     shown.says("Ping the board");
     shown.says("from");
     shown.says("account 7");
@@ -935,6 +956,24 @@ fn a_card_says_what_its_op_does_as_its_program_puts_it_and_shows_it_as_written_o
     shown.cx.simulate_click("doc-approval-detail-head");
     shown.cx.run_until_parked();
     shown.says("\"ping\"");
+}
+
+#[test]
+fn a_card_says_what_its_op_changes_now_where_its_program_has_words_for_that() {
+    let words = Words::of("Rings at the harbor board")
+        .follows("It needs no other approval.")
+        .fact("Heard by", "Bo");
+    let heard = |shown: &Shown| {
+        let card = shown.cx.interactivity("doc-approval");
+        card.aria.description.clone()
+    };
+    let whole = "This is sent to board in your name. Rings at the harbor board. \
+                 It needs no other approval. Heard by: Bo.";
+    let shown = ping_worded(Some(words.clone()), Some(from_ada()));
+    assert_eq!(heard(&shown).as_deref(), Some(whole));
+    let in_part = ping_worded(Some(words.in_part()), Some(from_ada()));
+    let with_what_it_holds = format!("{whole} from: account 7.");
+    assert_eq!(heard(&in_part).as_deref(), Some(&*with_what_it_holds));
 }
 
 #[test]

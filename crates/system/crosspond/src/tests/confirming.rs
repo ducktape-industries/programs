@@ -54,6 +54,16 @@ fn a_network_the_founding_offered_is_named_before_any_link_to_it_stands() {
 }
 
 #[test]
+fn opening_a_link_that_is_open_already_says_that_it_changes_nothing() {
+    let chain = offered();
+    vote(&chain, &Op::Link { network: THERE }).unwrap();
+    let words = said(&chain, &reach(THERE));
+    assert_eq!(words.title, "Leaves the connection with there as it is");
+    assert_eq!(words.follows, ["It is open already."]);
+    assert_eq!(rows(&words), []);
+}
+
+#[test]
 fn a_network_known_by_its_own_word_alone_has_its_id_beside_its_name() {
     let chain = offered();
     let network = network_of(&[1, 2, 3]);

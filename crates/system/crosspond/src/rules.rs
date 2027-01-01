@@ -223,7 +223,7 @@ pub(crate) fn note_open_links(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> 
     })
 }
 
-fn open_to(ctx: &QueryCtx, network: NetworkId) -> Result<Option<LinkId>, Error> {
+pub(crate) fn open_to(ctx: &QueryCtx, network: NetworkId) -> Result<Option<LinkId>, Error> {
     Ok(open_links(ctx, network)?.first().copied())
 }
 

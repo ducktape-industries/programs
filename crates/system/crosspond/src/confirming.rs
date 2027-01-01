@@ -10,6 +10,7 @@ use crate::program::Crosspond;
 use crate::queries::{name_of_network, newest_confirmed};
 use crate::rules::connecting::Address;
 use crate::rules::deciding::opened_as;
+use crate::rules::open_to;
 use crate::sentences::PACK;
 use crate::state::{CALLED_HERE, KNOCKS, LINKS, OFFERED, REQUESTS};
 use crate::{Decision, Greeting, LinkId, NetworkId, Op, Position};
@@ -20,6 +21,13 @@ impl Confirming for Crosspond {
             return Ok(Vec::new());
         };
         Ok(match op {
+            Op::Reach { network, .. } if open_to(ctx, network)?.is_some() => {
+                let other = Other::of(ctx, &network)?;
+                in_each(&PACK, || {
+                    let title = say!(leaves_the_connection, network = other.name);
+                    other.named(title).follows(say!(it_is_open_already))
+                })
+            }
             // Whoever answers at `origin`, only what that network's own validators signed opens the link.
             Op::Reach { network, .. } | Op::Link { network } => {
                 let other = Other::of(ctx, &network)?;

@@ -77,7 +77,7 @@ impl crosspond_trait::Crosspond for Crosspond {
     }
 
     fn link(ctx: &QueryCtx, id: LinkId, role: Option<String>) -> Result<Option<Linked>, Error> {
-        let Some(link) = queries::link_told(ctx, id)? else {
+        let Some(link) = queries::link_kept(ctx, id)? else {
             return Ok(None);
         };
         let (opened_by, speaks) = match role {

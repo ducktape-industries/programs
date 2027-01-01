@@ -136,6 +136,7 @@ trait `confirming` (`crates/traits/confirming`): given the op, it answers in eac
 what changes, a sentence for each thing that follows, and the facts that tell a right request from a wrong one, each
 under its label. The app shows those first and folds the description's fields under them, whole, so nothing the op holds
 goes unshown. A program without the trait, or without words for this op, leaves the card with the description.
+The panel under a button of a `json-render` block, which asks before the op goes to the app, says the same.
 
 - **Say what the person gets or loses, in their words.** `Pages goes back to an earlier version`, never the op's name, a
   height or a count of blocks: `in_blocks`, `takes_effect` and `utc_day` turn those into a length of time and a day.

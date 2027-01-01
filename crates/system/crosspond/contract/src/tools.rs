@@ -455,7 +455,7 @@ impl Described for Ops {
             ),
             op(
                 "Reach",
-                "Link with a network that this one's founding offered (Offered), with nobody copying a key or an address: crosspond asks that network's public node at origin who carries its links now, and believes only what its own validators signed. It ends with the link open, or with why this try opened none, which Reaching keeps: once that is mended, Seek tries again. It goes over the public web, so egress must have that on. Whoever decides about links (Holder), or the validators' vote. Refused not_found for a network no offer names, already_exists while a link to it is open, invalid_input for an origin that is no web address.",
+                "Link with a network that this one's founding offered (Offered), with nobody copying a key or an address: crosspond asks that network's public node at origin who carries its links now, and believes only what its own validators signed. It ends with the link open, or with why this try opened none, which Reaching keeps: once that is mended, Seek tries again. It goes over the public web, so egress must have that on. Whoever decides about links (Holder), or the validators' vote. While a link to that network is open it does nothing and ends at once. Refused not_found for a network no offer names, invalid_input for an origin that is no web address.",
                 Op::Reach {
                     network: NETWORK,
                     origin: "https://harbor.example".into(),

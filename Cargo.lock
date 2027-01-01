@@ -3358,6 +3358,7 @@ dependencies = [
  "both-edits",
  "canvas-files",
  "chat",
+ "confirming-trait",
  "conversations",
  "conversations-contract",
  "conversations-sealed",
@@ -8280,7 +8281,9 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "confirming-trait",
  "error",
+ "futures",
  "identity-role",
  "json-render-spec",
  "programs-role",

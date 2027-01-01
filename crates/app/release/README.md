@@ -24,12 +24,14 @@ validators' people asked for the rest, once, with valset `propose`:
 ```json
 {"propose": {"note": "<what it brings, in the person's own language>", "motion": {"together": [
   {"role": {"role": "crosspond", "with": [], "op": {"reach": {"network": "<its id>", "origin": "https://<its public node>"}}}},
+  {"role": {"role": "crosspond", "with": [], "op": {"decide": {"network": "<its id>", "decision": {"take": {"role": "crosspond/release", "welcome": null}}}}}},
   {"role": {"role": "crosspond/release", "with": [], "op": {"follow_network": {"network": "<its id>", "channel": "stable", "auto": true, "ring": 0}}}},
   {"role": {"role": "programs", "with": [], "op": {"let_update": {"account": 0, "may": true}}}}
 ]}}}
 ```
 
-- The order is the one above: programs refuses the right while release does not ask for it, which it does as it follows.
+- The order is the one above: release refuses to follow while its role is shut to that network, and programs refuses the
+  right while release does not ask for it, which it does as it follows.
   `ring` is the account told of a release that needs a person, most often who asked; `account` is release's own (identity
   `who`, by its program).
 - Which network: the one its founding offered (crosspond `offered`), by the name it has there. `origin` is the address of a public
@@ -37,11 +39,9 @@ validators' people asked for the rest, once, with valset `propose`:
   has asked for that link yet. Then the button on the tutorial "Receiving automatic updates" has it, so give a founder that page
   instead of asking for a vote. Without that page no program here knows the address, and the people of that network have to say
   it, as they say the id too of a network that was never offered.
-- Leave out what stands: the first part where crosspond `to` names an open link to it, the second where `follows` has the
-  channel with `auto` on, or `wanted` does, the third where programs `may_update` of release's account says true. A link opened
-  by hand may not carry `crosspond/release`, and `follow_network` is refused until it does. Then crosspond's
-  `{"decide": {"network": "<its id>", "decision": {"take": {"role": "crosspond/release", "welcome": null}}}}` takes the first
-  part's place.
+- Leave out what stands: the first part where crosspond `to` names an open link to it, the second where its `role_from` has
+  `crosspond/release` open to that network, the third where `follows` has the channel with `auto` on, or `wanted` does, the
+  fourth where programs `may_update` of release's account says true.
 - Nothing more is asked. Where the link does not come up, crosspond `unlinked` says why, and `seek`, which any account sends,
   tries once more after the cause is gone. Never have a person copy keys.
 - Where it says that no node runs egress, a founder kept that off their computer, which is theirs to change: halo's request for
