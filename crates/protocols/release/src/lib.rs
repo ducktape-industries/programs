@@ -118,7 +118,7 @@ pub struct Bundled {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum What {
-    /// New code for a program, and whether the publisher's own Set of it changed its params.
+    /// New code for a program, and whether a follower has to set other params with it.
     Program {
         name: String,
         code: Code,
@@ -154,9 +154,9 @@ pub struct Platform {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Params {
-    /// The publisher's Set kept the program's params.
+    /// It runs on any params a follower may have.
     Kept = 0,
-    /// The publisher's Set changed them: code that may need params this network does not have.
+    /// It needs params a follower may not have, whatever the publisher set for its own.
     Changed = 1,
 }
 

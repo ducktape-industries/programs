@@ -2541,7 +2541,7 @@ fn someone_elses_set(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<String>
             params: Params::Changed,
         } => (
             name,
-            "Set, with params of your own since the publisher changed theirs,",
+            "Set, with other params, since this release says its code needs them and its note says which,",
             code,
         ),
         What::Program { name, code, .. } => (name, "Set", code),

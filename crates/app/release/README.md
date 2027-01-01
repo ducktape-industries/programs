@@ -161,8 +161,9 @@ protocol role `crosspond/release` by implementing the `release-protocol` crate's
 `Publish { channel, what, note, source, tag }` makes a release the channel's newest of its
 subject: `program:<name>`, `view:<name>`, `core` or `web`. A program or view release names code this
 network holds as a `program` blob, and is written with the length it is held at, whatever length the
-op gave; `params` says whether the publisher's own
-Set of it changed the program's params. A core release names each platform's node and halo
+op gave; `params` says `changed` where a follower has to set other params
+with this code, which it does by hand and is asked for in no vote, else `kept`, whatever the publisher
+set for its own. A core release names each platform's node and halo
 binaries, and a web release the archive of the web app a network's nodes serve, a blob of kind
 `web`: one of another kind is refused here, since no network's vote would take it. release holds each blob it publishes until a newer release of the same subject replaces
 it, and offers it to each following link for as long as it holds it.
@@ -490,7 +491,7 @@ stateDiagram-v2
   may read codes otherwise. One a newer release
   replaced before its judging ends `Superseded` there. A go said to one that is `Held` is kept, and its
   judging reads it.
-- release Sets a program release whose publisher kept params over the code that will run there with
+- release Sets a program release that says `kept` of its params over the code that will run there with
   its params kept byte for byte (`Schedule`, `NOTICE` blocks ahead, expecting that code), and a
   view release as `SetView`, each only where it may Set that name itself: the release came by an `auto`
   channel, the vote let release update what runs, and the program does not send as other accounts,
@@ -498,7 +499,7 @@ stateDiagram-v2
   `Held` is not superseded as a newer one comes: its judging, or programs' answer to a Set in flight,
   ends it.
 - What release does not Set ends `ReadyToSet` and waits for the validators: every release with `auto`
-  off, one whose publisher changed params, a name release may not Set, an app new here, code that fills a role
+  off, one that says `changed` of its params, a name release may not Set, an app new here, code that fills a role
   (`Stated::fills`) no program here fills, and every core and web release, whatever `auto` says: the
   page runs with the keys of whoever opens it. A role is the network's to
   give, and release's own Set keeps the roles as they are, so the vote gives that one with the code; one
@@ -535,7 +536,7 @@ stateDiagram-v2
   nothing here. A release that waits for the vote is told by the request the validators' program sends
   each of them, never here. Everything else is told of its own arrival, object `arrival/<n>`, since each
   asks for something else: `Failed`, `SetRefused`, `NotLanded`, `Review`, and the `ReadyToSet` of a
-  program whose publisher changed its params, which no request holds, alert; `Scheduled` and `Landed` are
+  program whose release says `changed` of its params, which no request holds, alert; `Scheduled` and `Landed` are
   present where the channel is `auto`, since otherwise whoever voted knows. None rings: nobody is
   waiting on the other end. A core's `Review` tells nobody ("A newer core"). Any other tells nobody where each
   of its reasons ends with an update: newer rules, a program it calls that runs an older version, or a newer version of its own
@@ -594,7 +595,7 @@ stateDiagram-v2
   that will run where the vote's changes land, and against each program it calls twice: as that program
   runs, and as this update would leave it. What does not fit is left out, then what needs it, until all
   that stays fits together. Left out too is one that needs newer rules, until those begin ("Newer rules"),
-  one whose publisher changed params, of which the ring account heard as it came, a core that is older
+  one that says `changed` of its params, of which the ring account heard as it came, a core that is older
   than the rules in force, which no vote takes, and one that may be older than what the validators run
   ("A newer core").
 - A release that may be older than what runs is asked for all the same, in a vote of its own beside the one
