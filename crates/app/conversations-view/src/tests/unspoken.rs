@@ -43,6 +43,22 @@ fn someone_who_may_not_speak_is_not_asked_to() {
 }
 
 #[test]
+fn a_pane_too_short_for_the_scene_keeps_its_words_over_the_message_box() {
+    for touch in [false, true] {
+        let (cx, _) = silent(touch, Access::OPEN);
+        let laid = view::testing::laid::laid_within(cx.root(), cx.styles(), (390., 200.));
+        let pane = laid.place("unspoken").expect("the scene's pane");
+        let said = laid.said();
+        for words in [words::NO_MESSAGES, words::SAY_THE_FIRST_THING] {
+            let line = said.iter().find(|line| line.says == words.said());
+            let drawn = line.expect("the scene's words").drawn;
+            assert!(drawn.top >= pane.top, "{drawn:?} {pane:?}");
+            assert!(drawn.bottom <= pane.bottom, "{drawn:?} {pane:?}");
+        }
+    }
+}
+
+#[test]
 fn a_silent_conversation_in_anothers_page_shows_no_scene() {
     let (mut cx, _) = silent(false, Access::OPEN);
     super::frame::framed_whole(&mut cx);

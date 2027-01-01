@@ -105,7 +105,9 @@ A room read to its start that holds no message shows a scene in its pane (`scene
 there, that nobody has said anything. It leaves for the list as soon as there is a row to draw: a
 message, a post on its way, an embedder's row or an agent at work. Where a place's program gave an
 intro the list stands from the start with the intro alone in it, at its end over the composer, and the
-first message comes in under it. A conversation framed in another's page draws no scene.
+first message comes in under it. A conversation framed in another's page draws no scene. In a pane
+too short for the scene, as over a message box grown with a file or above a keyboard, the air goes
+first and then the picture from its top, so the words stay whole over the box.
 
 ## Framed or in a pane of its own
 
@@ -1514,15 +1516,18 @@ veil in the room's own colour lies over all the rest, so its words stay sharp wh
 reactions and what is done with it float apart from it, in strips on a raised ground, with the rest under
 More.
 
-They are placed by where the host last laid the message, its list and the room (`stand`), and stay in the
-room, short of the field. Where the room under the message holds what is done with it and some of More,
+They are placed by where the host last laid the message, its list, the room and all the veil covers
+(`stand`), and stay in the room, short of the field. A conversation that stands as a box in a page, such as
+a comment box under a block, is only as tall as what it holds: what floats there takes all the veil covers,
+and so it does in a room dragged lower than the folded panel.
+Where the room under the message holds what is done with it and some of More,
 the reactions stand over the message and the rest under it. Otherwise all of it is one panel, over the
 message or under it, whichever has room for the folded panel and some of More. Beside a message that
 leaves neither, the panel stands at the end of the room where it hides less of the message, the foot for
 one that fills the room. It takes at most three quarters of the room or what the folded panel needs, and
 the message stays sharp up to the panel.
-The folded panel is cut, and scrolls, only in a room lower than it is. More unfolds in place and never
-turns what floats to another side.
+The folded panel is cut, and scrolls, only where all the veil covers is lower than it is. More unfolds in
+place and never turns what floats to another side.
 
 The host tells the rows a list shows before the list itself, so a message still unheard when the list is
 told is out of sight, as one a new message pushed up may be, and the list is asked to bring it back

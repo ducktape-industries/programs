@@ -881,14 +881,18 @@ fn a_frame_handed_no_rows_asks_for_none() {
     assert!(asked.borrow().is_empty());
 }
 
-fn flowing(cx: &mut TestAppContext) {
+pub(super) fn framed_as(cx: &mut TestAppContext, layout: FrameLayout) {
     let given = borsh::to_vec(&Given::default()).expect("a given encodes");
     cx.host().stream::<FramingGiven>().send(Framing {
         given,
         hears: false,
-        layout: FrameLayout::Flow,
+        layout,
     });
     cx.run_until_parked();
+}
+
+fn flowing(cx: &mut TestAppContext) {
+    framed_as(cx, FrameLayout::Flow);
 }
 
 fn first_list(node: &view::wire::Node) -> Option<&view::wire::Node> {

@@ -34,7 +34,8 @@ pub(crate) struct Lift {
     row: Option<Bounds<Pixels>>,
     list: Option<Bounds<Pixels>>,
     room: Option<Bounds<Pixels>>,
-    layer: Option<Point<Pixels>>,
+    /// A hairline down the side of all the modal lies over: what floats is placed from its head.
+    over: Option<Bounds<Pixels>>,
     dragged: Option<Point<Pixels>>,
 }
 
@@ -47,11 +48,14 @@ impl Lift {
     }
 }
 
-/// What the room shows of the pressed message: none where the list has it out of sight.
+/// What the room shows of the pressed message: none where the list has it out of sight. What floats
+/// stands in `room`, or in `covered`, all the modal lies over in that width, where the room is lower
+/// than its folded panel.
 #[derive(Clone, Copy)]
 struct Laid {
     message: Option<Bounds<Pixels>>,
     room: Bounds<Pixels>,
+    covered: Bounds<Pixels>,
     layer: Point<Pixels>,
 }
 
@@ -227,7 +231,7 @@ impl Conversation {
     }
 
     fn laid(&self) -> Option<Laid> {
-        let (room, layer) = self.lift.room.zip(self.lift.layer)?;
+        let (room, over) = self.lift.room.zip(self.lift.over)?;
         let (wide, tall) = self.layout.window;
         let window = Bounds {
             origin: Point::default(),
@@ -236,16 +240,32 @@ impl Conversation {
                 height: px(tall),
             },
         };
-        let room = match self.laid_out_as() {
-            FrameLayout::Flow => room.intersect(&window),
-            FrameLayout::Fill | FrameLayout::Fit => room,
+        let laid_out = self.laid_out_as();
+        let on_screen = |bounds: Bounds<Pixels>| match laid_out {
+            FrameLayout::Flow => bounds.intersect(&window),
+            FrameLayout::Fill | FrameLayout::Fit => bounds,
         };
+        let covered = on_screen(Bounds {
+            origin: Point {
+                x: room.origin.x,
+                y: over.origin.y,
+            },
+            size: Size {
+                width: room.size.width,
+                height: over.size.height,
+            },
+        });
+        let room = on_screen(room);
         let list = self.lift.list.unwrap_or(room).intersect(&room);
         let shown = self.lift.row.map(|row| row.intersect(&list));
         Some(Laid {
             message: shown.filter(|shown| !shown.is_empty()),
-            room,
-            layer,
+            room: match laid_out {
+                FrameLayout::Fill => room,
+                FrameLayout::Fit | FrameLayout::Flow => covered,
+            },
+            covered,
+            layer: over.origin,
         })
     }
 
@@ -400,22 +420,30 @@ fn layer(
     let messages = chat.messages(pane);
     let message = messages.iter().find(|message| message.seq == seq)?;
     let heard = cx.listener(|chat, bounds: &Bounds<Pixels>, _, cx| {
-        chat.lift.layer = Some(bounds.origin);
+        chat.lift.over = Some(*bounds);
         cx.notify();
     });
-    let corner = hears(chat)
+    let side = hears(chat)
         .absolute()
         .top_0()
+        .bottom_0()
         .left_0()
-        .child(sensor("chat-lifted-corner", div().size(HAIRLINE)).on_bounds(heard));
+        .w(HAIRLINE)
+        .child(
+            sensor("chat-lifted-side", div().size_full())
+                .absolute()
+                .inset_0()
+                .on_bounds(heard),
+        );
     let laid = chat.laid();
     let opened = laid.map(|laid| opened(chat, message, pane, laid, cx, theme, ladder));
     Some(
         div()
             .id("chat-lifted")
             .relative()
-            .size(px(0.))
-            .child(corner)
+            .w(px(0.))
+            .flex_1()
+            .child(side)
             .children(opened.into_iter().flatten()),
     )
 }
@@ -458,7 +486,9 @@ fn opened(
         more_under_it: pixels(ABOUT) + pixels(ladder.sheet_row) * ROWS_OF_MORE_UNDER_IT,
         more: pixels(LEAST_MORE),
     };
-    let room = Span::down(laid.room).within(pixels(GAP));
+    let inside = |room: Bounds<Pixels>| Span::down(room).within(pixels(GAP));
+    let room = Some(inside(laid.room)).filter(|room| room.tall() >= parts.together());
+    let room = room.unwrap_or_else(|| inside(laid.covered));
     let pressed = laid.message.map_or(room.foot(), Span::down);
     let stands = stand(pressed, room, parts, keeps);
     let left = across.left() - laid.layer.x;

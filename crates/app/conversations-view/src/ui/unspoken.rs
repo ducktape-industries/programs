@@ -48,8 +48,8 @@ pub(super) fn scene(
         ladder,
         theme,
     );
-    let scene = scene.h_auto().min_h_full().flex_none();
+    let scene = scene.h_auto().min_h_full().flex_none().py_0();
     let pane = div().id("unspoken").flex_1().min_h_0();
-    let pane = pane.flex().flex_col().overflow_y_scroll();
+    let pane = pane.flex().flex_col().justify_end().overflow_hidden();
     Some(pane.child(scene).into_any_element())
 }

@@ -18,7 +18,7 @@ fn lifts(cx: &mut TestAppContext, post: &str, (wide, tall): (f32, f32)) {
     cx.run_until_parked();
     cx.simulate_bounds("chat-lifted-row", (0., tall / 2.), (wide, 60.));
     cx.simulate_bounds("chat-lifted-room", (0., 0.), (wide, tall));
-    cx.simulate_bounds("chat-lifted-corner", (0., 0.), (1., 1.));
+    cx.simulate_bounds("chat-lifted-side", (0., 0.), (1., tall));
     cx.run_until_parked();
 }
 

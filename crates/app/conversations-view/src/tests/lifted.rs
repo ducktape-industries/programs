@@ -1,6 +1,7 @@
 //! A message held on a phone stays where its list has it and is lit there. What is done with it opens
 //! apart from it once the host has said where it stands, and every way out puts it away.
 use super::*;
+use view::methods::FrameLayout;
 use view::testing::drawn_px;
 use view::wire::gpui::{MouseClickEvent, MouseDownEvent, MouseUpEvent};
 use view::wire::{Event, ListCommand, Node};
@@ -49,7 +50,7 @@ fn laid_as_tall(cx: &mut TestAppContext, top: f32, tall: f32) {
 
 fn laid_around_it(cx: &mut TestAppContext) {
     cx.simulate_bounds("chat-lifted-room", (0., HEAD), (390., ROOM));
-    cx.simulate_bounds("chat-lifted-corner", (0., 0.), (1., 1.));
+    cx.simulate_bounds("chat-lifted-side", (0., 0.), (1., 640.));
     cx.run_until_parked();
 }
 
@@ -153,6 +154,33 @@ fn a_held_message_right_over_the_field_has_all_of_it_in_one_panel_over_it() {
     assert_eq!(lit(&cx), (570., 630.));
 }
 
+/// Where the reactions and the panel stand for a message at `row` in a list laid at `list`.
+fn stands_at(cx: &mut TestAppContext, row: f32, list: (f32, f32)) -> (f32, f32) {
+    cx.simulate_bounds("chat-lifted-row", (0., row), (390., 60.));
+    cx.simulate_bounds("chat-lifted-room", (0., list.0), (390., list.1));
+    cx.simulate_bounds("chat-lifted-side", (0., 0.), (1., 640.));
+    cx.run_until_parked();
+    let reactions = top(cx, "chat-lifted-reactions");
+    (reactions, top(cx, "chat-lifted-card"))
+}
+
+#[test]
+fn a_message_held_in_a_box_as_tall_as_its_words_opens_over_what_the_veil_covers() {
+    let (mut cx, _view, _) = opened();
+    super::frame::framed_as(&mut cx, FrameLayout::Fit);
+    held(&mut cx, "m3");
+    let stands = stands_at(&mut cx, 220., (100., 200.));
+    assert_eq!(stands, (220. - 8. - 50., 280. + 8.));
+}
+
+#[test]
+fn a_message_held_in_a_room_lower_than_the_panel_opens_it_whole() {
+    let (mut cx, _view, _) = opened();
+    held(&mut cx, "m3");
+    let stands = stands_at(&mut cx, 240., (200., 100.));
+    assert_eq!(stands, (240. - 8. - 50., 300. + 8.));
+}
+
 fn brings_a_row_back(cx: &mut TestAppContext) -> bool {
     let Node::Sensor {
         on_bounds: Some(handler),
@@ -180,7 +208,7 @@ fn a_held_message_out_of_sight_is_brought_back_and_opens_by_where_it_comes() {
     let (mut cx, _view, _) = opened();
     held(&mut cx, "m3");
     assert!(brings_a_row_back(&mut cx));
-    cx.simulate_bounds("chat-lifted-corner", (0., 0.), (1., 1.));
+    cx.simulate_bounds("chat-lifted-side", (0., 0.), (1., 640.));
     cx.simulate_bounds("chat-lifted-row", (0., 300.), (390., 60.));
     cx.run_until_parked();
     assert_eq!(top(&cx, "chat-lifted-card"), 368.);
