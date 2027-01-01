@@ -1,6 +1,7 @@
 //! What chat does as crosspond announces what this network lets another use, and who says whether that
 //! network's people write to people here directly.
 use ::program::{Blob, BlobId, interface_code};
+use confirming_trait::{Confirming as _, Fact, Sending, in_language};
 use crosspond_contract::lets::{LET_KIND, Let};
 use crosspond_trait::OpenedBy;
 use subscriber_trait::Announcement;
@@ -296,4 +297,33 @@ fn an_upgrade_lets_networks_named_for_messages_go_on_writing_directly_and_no_oth
     let_in_by_the_door(&by_the_door);
     upgraded(&by_the_door);
     assert!(!writes_directly(&by_the_door));
+}
+
+#[test]
+fn whoever_lets_a_network_use_messages_reads_what_is_said_there_first() {
+    let chain = told_of_networks();
+    let greeting = "This channel is shared by pond and harbor.";
+    let takes = crosspond::Op::Decide {
+        network: THERE,
+        decision: crosspond::Decision::Take {
+            role: "crosspond/messaging".into(),
+            welcome: Some(crate::pond_welcome(conversations_contract::parse_message(
+                greeting,
+            ))),
+        },
+    };
+    let ctx = chain
+        .host(crosspond::PROGRAM)
+        .query(chain.env(crosspond::PROGRAM));
+    let sending = Sending {
+        op: abi::encode(&takes),
+        by: Some(1),
+        once_approved: false,
+        block_time: None,
+    };
+    let said = crosspond::Crosspond::words(&ctx, sending).unwrap();
+    let words = in_language(&said, "en").unwrap();
+    assert_eq!(words.follows, ["Opens a channel that both networks share."]);
+    let first = Fact::new("Its first message", greeting);
+    assert!(words.is_whole & words.facts.contains(&first), "{words:?}");
 }

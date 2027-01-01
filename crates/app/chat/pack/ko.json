@@ -2,5 +2,13 @@
   "chat_channels": [
     "Chat channels",
     "채팅 채널"
+  ],
+  "first_message": [
+    "Its first message",
+    "첫 메시지"
+  ],
+  "opens_a_shared_channel": [
+    "Opens a channel that both networks share",
+    "두 네트워크가 함께 쓰는 채널을 열까요?"
   ]
 }

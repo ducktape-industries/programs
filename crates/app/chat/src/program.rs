@@ -27,7 +27,7 @@ impl Program for Chat {
     const NAME: &'static str = crate::PROGRAM;
     const FILLS: &'static [&'static str] = &[crate::ROLE];
     const IMPLEMENTS: Option<::program::implements::Implements> = Some(
-        ::program::implements!(Chat: rooms_trait, deeds_trait, subscriber_trait, resource_trait, written_trait),
+        ::program::implements!(Chat: confirming_trait, rooms_trait, deeds_trait, subscriber_trait, resource_trait, written_trait),
     );
     const ASKS: ::program::implements::Traits = ::program::asks!(messaging: 2);
     type Op = Op;

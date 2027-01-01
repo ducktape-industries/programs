@@ -1,9 +1,13 @@
 //! The `chat` program: rooms, direct rooms, their seats and the names the sidebar shows. What is said
 //! in a room is kept by whichever program keeps the network's conversations (`messaging`), which asks
 //! chat who reads and posts there and tells it each write.
+#[macro_use(say)]
+extern crate sentence as _;
+
 mod arrivals;
 mod arriving;
 mod by_trait;
+mod confirming;
 mod deeds;
 mod delivery;
 mod description;

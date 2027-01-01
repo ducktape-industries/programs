@@ -72,7 +72,7 @@ impl release_protocol::Release for Release {
 impl Program for Release {
     const NAME: &'static str = PROGRAM;
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Release: notifier_trait, subscriber_trait));
+        Some(::program::implements!(Release: confirming_trait, notifier_trait, subscriber_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;

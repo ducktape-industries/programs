@@ -1,0 +1,30 @@
+{
+  "apps_stay_as_they_are": [
+    "The apps here stay as they are.",
+    "지금 쓰는 앱은 그대로입니다."
+  ],
+  "channel": [
+    "Channel",
+    "채널"
+  ],
+  "each_goes_in_once_approved": [
+    "Each goes in once it is approved here.",
+    "각 버전은 여기서 승인해야 설치됩니다."
+  ],
+  "hears_when_one_needs_a_person": [
+    "Told when one needs a person",
+    "사람이 확인해야 할 때 알림받는 사람"
+  ],
+  "network_sends_no_more_versions": [
+    "No new versions of apps come from {network} any more",
+    "{network}에서 앱의 새 버전을 그만 받을까요?"
+  ],
+  "new_versions_come_from_network": [
+    "New versions of apps come here from {network}",
+    "{network}에서 앱의 새 버전을 받을까요?"
+  ],
+  "new_versions_go_in_by_themselves": [
+    "New versions of apps from {network} go in here by themselves",
+    "{network}에서 나온 앱의 새 버전을 자동으로 설치할까요?"
+  ]
+}

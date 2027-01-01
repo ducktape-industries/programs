@@ -40,6 +40,7 @@ use crate::{
 
 mod chain;
 mod checksums;
+mod confirming;
 mod guards;
 mod linked;
 mod telling;
@@ -295,7 +296,9 @@ fn asks_programs(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
 
 fn asks_crosspond(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
     use crosspond_trait::{Links, Query, Reply};
-    let asked = mock::asked(request).expect("the crosspond trait's question");
+    let Some(asked) = mock::asked(request) else {
+        return confirming::offers(decoded(request)?);
+    };
     let reply = match asked {
         Query::Link { link, .. } => {
             let versions = release_protocol::Op::VERSIONS;

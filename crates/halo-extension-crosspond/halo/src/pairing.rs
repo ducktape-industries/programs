@@ -9,7 +9,7 @@ use crosspond::placed;
 use crosspond::walk::Sought;
 use crosspond_contract::connect::answers;
 use crosspond_contract::{
-    Beginning, Connecting, Header, LONGEST_WHY, Link, LinkId, Op, Relay, Stage, StateProof,
+    Asks, Beginning, Connecting, Header, LONGEST_WHY, Link, LinkId, Op, Relay, Stage, StateProof,
     asks_key, halos_key, opened_key, refused_key,
 };
 use program::awaiting::all;
@@ -186,14 +186,9 @@ pub(crate) async fn confirm(
             let landed = hosted::land(ctx, &Op::Unpaired { link }).await;
             landed.map(|()| Went::Said).map_err(Failed::from)
         }
-        Ok(paired) if paired.is_empty() => match asked(ctx, &mut there, link, ours.network).await {
-            Ok(Some(went)) => Ok(went),
-            Ok(None) => {
-                there = reached(ctx, link, &pairing, relays).await?;
-                join(ctx, &mut there, link).await
-            }
-            Err(failed) => Err(failed),
-        },
+        Ok(paired) if paired.is_empty() => {
+            joins(ctx, &mut there, link, ours.network, &pairing, relays).await
+        }
         Ok(paired) => confirmed(ctx, &mut there, link, paired).await,
         Err(error) => Err(error.into()),
     };
@@ -424,18 +419,37 @@ fn opened(ctx: &Ctx, link: LinkId) -> Result<Sought, Error> {
     Ok(Sought::holding(opened_key(link), abi::encode(&opened)))
 }
 
-/// Joins as a network that says what it asks for, where this one connects with it by its address. None
-/// where it asks for nothing, and where the other end reads no such join.
+/// Joins on the stream the other end is answering on, since its relay serves one such stream of a halo at a
+/// time and finishes another unread. A second is opened only where that end let go of the first as it read
+/// a join that asks, which one built before those does.
+async fn joins(
+    ctx: &Ctx,
+    there: &mut Stream,
+    link: LinkId,
+    network: NetworkId,
+    pairing: &Meta,
+    relays: &[Relay],
+) -> Result<Went, Failed> {
+    let Some(asks) = placed::asks(ctx, &hosted::crosspond(ctx)?, network)? else {
+        return join(ctx, there, link).await;
+    };
+    if let Some(went) = asked(ctx, there, link, network, asks).await? {
+        return Ok(went);
+    }
+    *there = reached(ctx, link, pairing, relays).await?;
+    join(ctx, there, link).await
+}
+
+/// Joins as a network that says what it asks for, as one does that connects by an address. None where the
+/// other end reads no such join.
 async fn asked(
     ctx: &Ctx,
     there: &mut Stream,
     link: LinkId,
     network: NetworkId,
+    asks: Asks,
 ) -> Result<Option<Went>, Failed> {
     let crosspond = hosted::crosspond(ctx)?;
-    let Some(asks) = placed::asks(ctx, &crosspond, network)? else {
-        return Ok(None);
-    };
     let row = Sought::holding(asks_key(&network), abi::encode(&asks));
     let mut introduced = introduced(ctx, vec![opened(ctx, link)?, row]).await?;
     let beginning = introduced.beginning();

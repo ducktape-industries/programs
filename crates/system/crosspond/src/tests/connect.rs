@@ -14,7 +14,7 @@ use ::program::requires::{self, Stated};
 pub(super) const OTHER: &str = "crosspond/other";
 pub(super) const WHY: &str = "We publish forge with you.";
 const HALO: &[u8] = &[0x0f; 32];
-const FOUNDERS: &[u64] = &[1, 2, 3];
+pub(super) const FOUNDERS: &[u64] = &[1, 2, 3];
 const OTHERS: &[u64] = &[4, 5, 6];
 
 pub(super) fn two_protocols() -> Roles {
@@ -60,7 +60,7 @@ fn a_role_is_offered_in_its_words_a_protocol_without_any_by_its_name_and_no_othe
     assert_eq!(said, offered);
 }
 
-fn asks_first() -> MockChain {
+pub(super) fn asks_first() -> MockChain {
     let chain = standing();
     stands(&chain, Position::Ask);
     chain
@@ -165,7 +165,7 @@ fn position(chain: &MockChain) -> Position {
     })
 }
 
-fn accept(network: NetworkId, roles: &[&str], asked: Option<u64>) -> Op {
+pub(super) fn accept(network: NetworkId, roles: &[&str], asked: Option<u64>) -> Op {
     Op::Accept {
         network,
         roles: owned(roles),
@@ -473,11 +473,11 @@ fn goes_by(seats: &[u64]) -> [u8; 16] {
     trust.set()
 }
 
-fn address_of(network: NetworkId) -> String {
+pub(super) fn address_of(network: NetworkId) -> String {
     network_link(network, goes_by(FOUNDERS), Lets::OwnDevice).to_string()
 }
 
-fn connects(address: String) -> Op {
+pub(super) fn connects(address: String) -> Op {
     Op::ConnectWith {
         address,
         roles: owned(&[PROTOCOL]),

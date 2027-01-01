@@ -353,6 +353,12 @@ impl Side {
             epoch_length: Some(EPOCH_LENGTH),
         };
         self.keeps_row(store::Item::<()>::new("genesis").key(), &genesis);
+        let beginning = crosspond::Beginning {
+            version: 0,
+            epoch_length: EPOCH_LENGTH,
+            validators: Vec::new(),
+        };
+        self.keeps_row(store::Item::<()>::new("beginning").key(), &beginning);
     }
 
     fn address(&self) -> String {
@@ -2248,6 +2254,21 @@ fn two_networks_given_each_others_address_meet_though_the_first_looks_reach_nobo
             let connected = rig.sides[side].connection(rig.sides[other].id);
             assert!(connected.link.is_some(), "{connected:?}");
             assert_eq!((connected.connecting, connected.stuck), (None, None));
+        }
+    });
+}
+
+/// As the vote opens it with `Open` or `Reach`, which ask the other network for nothing.
+#[test]
+fn a_network_linked_with_no_ask_joins_on_the_stream_the_other_end_holds_for_it() {
+    apart(async |mut rig: Rig| {
+        let links = [(HERE, FAR), (FAR, HERE)].map(|(from, to)| (from, rig.links(from, to, None)));
+        rig.beats(6).await;
+        rig.round().await;
+        rig.beats(6).await;
+        for (side, link) in links {
+            let stands = rig.sides[side].link(link);
+            assert!(stands.peer.is_some(), "{stands:?}");
         }
     });
 }

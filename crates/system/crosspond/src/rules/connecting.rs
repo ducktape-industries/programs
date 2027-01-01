@@ -21,9 +21,9 @@ use crate::{
 };
 
 /// What an address says of the network it leads to.
-struct Address {
-    network: NetworkId,
-    name: String,
+pub(crate) struct Address {
+    pub(crate) network: NetworkId,
+    pub(crate) name: String,
     relays: Vec<Relay>,
     meeting: Coordinators,
     set: [u8; 16],
@@ -32,7 +32,7 @@ struct Address {
 const COPY_IT: &str = "copy the whole address from the other network's Crosspond screen";
 
 impl Address {
-    fn read(text: &str) -> Result<Address, Error> {
+    pub(crate) fn read(text: &str) -> Result<Address, Error> {
         let link = NetworkLink::read(text).map_err(|refused| invalid(refused.to_string()))?;
         let Some(brings) = link.brings else {
             return Err(invalid(format!(

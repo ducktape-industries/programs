@@ -4716,6 +4716,21 @@
           "tag_width": 8,
           "variants": [
             [
+              997054733433966068,
+              "confirming",
+              "()"
+            ],
+            [
+              2363049064254416354,
+              "confirming/query/Words",
+              "()"
+            ],
+            [
+              5213413149171536291,
+              "confirming/query/Sheet",
+              "()"
+            ],
+            [
               7656384791027928253,
               "notifier",
               "()"

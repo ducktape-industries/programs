@@ -292,12 +292,12 @@
     "우리 컴퓨터에서 명령을 실행해서 디스크 공간이 얼마나 남았는지 알려 줘."
   ],
   "how_to_add_a_computer": [
-    "## Add a computer\n\n1. Open [Nodes]({nodes}), press Add a computer and then Make invite. You get one line of text.\n2. Paste that line in a terminal on the other computer, a Mac or a Linux computer. It works once, within 3 days.\n3. The computer appears in Nodes under Your computers, with nothing turned on. Choose there what it may do.\n\nIf the Ducktape app is already on that computer, you don't need the line. Open Ducktape there, go to Settings, then Networks, and turn on the switch for that computer.",
-    "## 컴퓨터 추가하기\n\n1. [노드]({nodes})를 열고 ‘컴퓨터 추가’를 누른 다음 ‘초대 만들기’를 누르세요. 한 줄짜리 명령어가 나옵니다.\n2. 추가할 Mac이나 Linux 컴퓨터에서 터미널을 열고 그 줄을 붙여 넣으세요. 3일 안에 한 번만 쓸 수 있습니다.\n3. 컴퓨터가 ‘노드’의 ‘내 컴퓨터’에 나타나며, 켜진 것은 아무것도 없습니다. 그곳에서 무엇을 허용할지 고르세요.\n\n그 컴퓨터에 이미 Ducktape 앱이 있다면 명령어가 필요 없습니다. 그곳에서 Ducktape를 열고 ‘설정’의 ‘네트워크’에서 그 컴퓨터의 스위치를 켜세요."
+    "## Add a computer\n\n1. Open [Nodes]({nodes}), press Add a computer, then Make invite and Confirm. You get one line of text.\n2. Paste that line in a terminal on the other computer, a Mac or a Linux computer. It works once, within 3 days.\n3. The computer appears in Nodes under Your computers, with nothing turned on. Choose there what it may do.\n\nIf the Ducktape app is already on that computer, you don't need the line. Open Ducktape there, go to Settings, then Networks, and turn on the switch for that computer.",
+    "## 컴퓨터 추가하기\n\n1. [노드]({nodes})를 열고 ‘컴퓨터 추가’를 누른 다음 ‘초대 만들기’와 ‘확인’을 차례로 누르세요. 한 줄짜리 명령어가 나옵니다.\n2. 추가할 Mac이나 Linux 컴퓨터에서 터미널을 열고 그 줄을 붙여 넣으세요. 3일 안에 한 번만 쓸 수 있습니다.\n3. 컴퓨터가 ‘노드’의 ‘내 컴퓨터’에 나타나며, 켜진 것은 아무것도 없습니다. 그곳에서 무엇을 허용할지 고르세요.\n\n그 컴퓨터에 이미 Ducktape 앱이 있다면 명령어가 필요 없습니다. 그곳에서 Ducktape를 열고 ‘설정’의 ‘네트워크’에서 그 컴퓨터의 스위치를 켜세요."
   ],
   "how_to_invite": [
-    "## Invite someone\n\nPress your name at the bottom of the sidebar, choose Invite someone… and press Make invite. You get a link and a QR code.\n\nAn invite lets one person in, once, and works for 3 days at most. Whoever opens it first comes in, so send it only to the person you mean, and make a new one for the next.",
-    "## 초대하기\n\n사이드바 하단에서 본인 이름을 누르고 ‘사람 초대…’를 선택한 다음 ‘초대 만들기’를 누르세요. 링크와 QR 코드가 나옵니다.\n\n초대 하나로 한 사람만 한 번 들어올 수 있고, 최대 3일 동안 쓸 수 있습니다. 먼저 연 사람이 들어오게 되므로 초대할 사람에게만 보내고, 다음 사람에게는 새 초대를 만들어 주세요."
+    "## Invite someone\n\nPress your name at the bottom of the sidebar, choose Invite someone…, then press Make invite and Confirm. You get a link and a QR code.\n\nAn invite lets one person in, once, and works for 3 days at most. Whoever opens it first comes in, so send it only to the person you mean, and make a new one for the next.",
+    "## 초대하기\n\n사이드바 하단에서 본인 이름을 누르고 ‘사람 초대…’를 선택한 다음 ‘초대 만들기’와 ‘확인’을 차례로 누르세요. 링크와 QR 코드가 나옵니다.\n\n초대 하나로 한 사람만 한 번 들어올 수 있고, 최대 3일 동안 쓸 수 있습니다. 먼저 연 사람이 들어오게 되므로 초대할 사람에게만 보내고, 다음 사람에게는 새 초대를 만들어 주세요."
   ],
   "if_the_first_breaks": [
     "**If the first computer breaks:** everything in {network} is kept on it, so without a second full copy it would be lost. To have one, open Nodes on the first computer, press Add a computer, then Make full node invite, and use that on a second computer that is mostly on. Then save the first computer's key when Ducktape offers it, and keep it somewhere safe. With the copy and the key, {network} can go on from the second computer.",
@@ -356,8 +356,8 @@
     "팀을 만들고 있습니다"
   ],
   "message_for_them": [
-    "Hi! We use a workspace called {network} for [what you do there]. We talk, write pages and keep track of tasks there, and AI agents do part of the work.\n\n1. Install Ducktape: {download}\n2. Open this link: [your invite link]\n   It works once and runs out after 3 days, so tell me if you need a new one.\n3. Choose your name. You start in the channel #founders.\n\nSay hello there, and write what you'd like to get done first. chief, one of our agents, reads along and answers.",
-    "안녕하세요! 저희는 [하는 일]에 {network} 워크스페이스를 쓰고 있습니다. 여기에서 대화하고, 페이지를 쓰고, 할 일을 관리하며, AI 에이전트가 일의 일부를 맡습니다.\n\n1. Ducktape를 설치하세요: {download}\n2. 이 링크를 여세요: [초대 링크]\n   한 번만 쓸 수 있고 3일이 지나면 만료되니, 새 링크가 필요하면 말씀해 주세요.\n3. 이름을 정하세요. #founders 채널에서 시작합니다.\n\n채널에 인사를 남기고, 먼저 하고 싶은 일을 적어 주세요. 에이전트인 chief가 글을 읽고 답합니다."
+    "Hi! We use a workspace called {network} for [what you do there].\nWe talk, write pages and keep track of tasks there, and AI agents do part of the work.\n\n1. Install Ducktape: {download}\n2. Open this link: [your invite link]\n   It works once and runs out after 3 days, so tell me if you need a new one.\n3. Choose your name. You start in the channel #founders.\n\nSay hello there, and write what you'd like to get done first.\nchief, one of our agents, reads along and answers.",
+    "안녕하세요! 저희는 [하는 일]에 {network} 워크스페이스를 쓰고 있습니다.\n여기에서 대화하고, 페이지를 쓰고, 할 일을 관리하며, AI 에이전트가 일의 일부를 맡습니다.\n\n1. Ducktape를 설치하세요: {download}\n2. 이 링크를 여세요: [초대 링크]\n   한 번만 쓸 수 있고 3일이 지나면 만료되니, 새 링크가 필요하면 말씀해 주세요.\n3. 이름을 정하세요. #founders 채널에서 시작합니다.\n\n채널에 인사를 남기고, 먼저 하고 싶은 일을 적어 주세요.\n에이전트인 chief가 글을 읽고 답합니다."
   ],
   "model_offers_no_sign_in": [
     "model offers no sign-in called {way}",

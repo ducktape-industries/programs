@@ -32,6 +32,7 @@ mod called;
 mod cards;
 mod carriage;
 mod close;
+mod confirming;
 mod connect;
 mod decided;
 mod delegation;

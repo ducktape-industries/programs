@@ -11,8 +11,13 @@ release-contract = { path = "contract" }
 abi = { workspace = true }
 awaits-role = { path = "../../roles/awaits" }
 borsh = { workspace = true }
+# what the card says of an op of this program before somebody sends it
+confirming-trait = { path = "../../traits/confirming" }
+# what the founding called a network that no link is open to yet
+crosspond-role = { path = "../../roles/crosspond" }
 crosspond-trait = { path = "../../traits/crosspond" }
 describe = { path = "../../sdk/describe" }
+design = { path = "../../sdk/design" }
 ducklink = { workspace = true }
 halo-role = { path = "../../roles/halo" }
 identity-role = { path = "../../roles/identity" }
@@ -22,11 +27,15 @@ programs-role = { path = "../../roles/programs" }
 protocol = { path = "../../sdk/protocol" }
 release-protocol = { path = "../../protocols/release" }
 scheduler-role = { path = "../../roles/scheduler" }
+sentence = { path = "../../sdk/sentence" }
 store = { path = "../../sdk/store" }
 subscriber-trait = { path = "../../traits/subscriber" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
 updating = { path = "../../sdk/updating" }
 validators-role = { path = "../../roles/validators" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 programs = { path = "../../system/programs" }

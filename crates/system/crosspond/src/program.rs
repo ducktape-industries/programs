@@ -34,7 +34,7 @@ fn numbered(ctx: &ExecCtx, number: u64) -> Result<(), Error> {
 impl Program for Crosspond {
     const NAME: &'static str = PROGRAM;
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Crosspond: crosspond_trait));
+        Some(::program::implements!(Crosspond: confirming_trait, crosspond_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
     type Op = Op;
     type Query = Query;

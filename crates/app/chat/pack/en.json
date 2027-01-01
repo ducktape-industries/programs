@@ -1,6 +1,8 @@
 {
   "a_network_may_word": {},
   "no_network_may_word": {
-    "chat_channels": "Chat channels"
+    "chat_channels": "Chat channels",
+    "first_message": "Its first message",
+    "opens_a_shared_channel": "Opens a channel that both networks share"
   }
 }

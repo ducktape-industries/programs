@@ -1,0 +1,33 @@
+{
+  "a_network_may_word": {},
+  "no_network_may_word": {
+    "any_network_connects_by_itself": "Any network can connect by itself from now on",
+    "any_network_may_ask": "Any network can ask to connect from now on",
+    "app_updates": "App updates",
+    "asks_for": "It asks for",
+    "closes_a_link": "Closes link {n} with {network}",
+    "connected_ones_stay": "Networks that are connected already stay as they are.",
+    "connects_with_network": "Connects this network with {network}",
+    "ends_every_connection": "Ends every connection with another network",
+    "ends_the_connection": "Ends the connection with {network}",
+    "everything_stops_both_ways": "Messages, copies and updates stop both ways, and what was chosen for it is forgotten. It keeps what it copied.",
+    "it_connects_once_they_say_yes": "The two are connected once its people say yes too.",
+    "it_is_kept_out": "It can't connect or ask until someone here lets it.",
+    "its_id": "Its id",
+    "keeps_network_out": "Keeps {network} out",
+    "lets_network_use_what": "Lets {network} use {what} here",
+    "logo": "Logo",
+    "may_use_here": "It may use here",
+    "messages": "Messages",
+    "no_network_connects_by_itself": "No network connects or asks to by itself from now on",
+    "nothing_goes_over_it": "Nothing goes over it from then on.",
+    "nothing_yet": "nothing yet",
+    "phone_notifications": "Phone notifications",
+    "repositories": "Repositories",
+    "turns_down_more": "Turns down what else {network} asks to use here",
+    "turns_down_network": "Turns down {network}, which asks to connect",
+    "turns_off_what": "Turns off {what} with {network}",
+    "turns_on_what": "Turns on {what} with {network}",
+    "what_its_people_read": "What its people read"
+  }
+}

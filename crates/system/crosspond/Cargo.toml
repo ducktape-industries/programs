@@ -9,6 +9,8 @@ crosspond-role = { path = "../../roles/crosspond" }
 halo-role = { path = "../../roles/halo" }
 light = { workspace = true }
 crosspond-contract = { path = "contract" }
+# what the card says of an op of this program before somebody sends it
+confirming-trait = { path = "../../traits/confirming" }
 crosspond-trait = { path = "../../traits/crosspond" }
 validators-role = { path = "../../roles/validators" }
 identity-role = { path = "../../roles/identity" }
@@ -21,13 +23,18 @@ awaits-role = { path = "../../roles/awaits" }
 ducklink = { workspace = true }
 egress-trait = { path = "../../traits/egress" }
 describe = { path = "../../sdk/describe" }
+design = { path = "../../sdk/design" }
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program", features = ["light"] }
 scheduler-role = { path = "../../roles/scheduler" }
+sentence = { path = "../../sdk/sentence" }
 state-proof = { workspace = true }
 store = { path = "../../sdk/store" }
 pending-trait = { path = "../../traits/pending" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 # `conformance::answers`: what the role is asked

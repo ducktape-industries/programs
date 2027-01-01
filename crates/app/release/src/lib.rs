@@ -1,6 +1,9 @@
 //! The `release` program: a network publishes prebuilt program, view, core and web releases in named
 //! channels, and the networks that follow a channel take each release, fetch its bytes once and
 //! apply it themselves or ring the account they named (README: the release's state machine).
+#[macro_use(say)]
+extern crate sentence as _;
+
 mod along;
 mod bundles;
 mod by_trait;
@@ -8,6 +11,7 @@ mod checksum;
 mod codes;
 mod coming;
 mod composing;
+mod confirming;
 mod core_here;
 mod newer_rules;
 mod program;
@@ -21,6 +25,8 @@ mod wanted;
 
 pub use program::Release;
 pub use release_contract::*;
+
+sentence::sentences!();
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};

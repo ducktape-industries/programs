@@ -8,6 +8,8 @@ license.workspace = true
 rooms-trait = { path = "../../traits/rooms" }
 deeds-trait = { path = "../../traits/deeds" }
 chat-contract = { path = "contract" }
+# what the card says of an op of this program before somebody sends it
+confirming-trait = { path = "../../traits/confirming" }
 scheduler-role = { path = "../../roles/scheduler" }
 programs-role = { path = "../../roles/programs" }
 crosspond-contract = { path = "../../system/crosspond/contract" }

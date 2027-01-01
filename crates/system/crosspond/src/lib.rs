@@ -1,10 +1,14 @@
 //! The `crosspond` program, bound to the crosspond role (`crosspond_contract`): links to other
 //! networks, the packets this network's accounts send over them and the relay that carries them,
 //! and the light client that checks each packet another network delivers before it runs.
+#[macro_use(say)]
+extern crate sentence as _;
+
 mod admit;
 mod announced;
 mod by_trait;
 mod called;
+mod confirming;
 mod hosts;
 mod kept;
 mod light;
@@ -21,6 +25,8 @@ pub mod walk;
 pub use crosspond_contract::*;
 pub use program::Crosspond;
 pub use queries::{Links, Relays};
+
+sentence::sentences!();
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
