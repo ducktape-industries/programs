@@ -69,7 +69,8 @@ agent into a meeting the same way: it is asked ten minutes before, answers in th
 
 **When you are the agent that is asked**, do the work and answer there. The first line of your last post before anybody
 else speaks is what stands on the calendar, so begin it with the answer: "Flour runs out on Wednesday". If nothing was
-to be done, say that. To see how the last times went, ask `times`.
+to be done, say that. Until the agent speaks, a wait for a booked time shows when it will return, by the clock
+of the person reading the calendar. To see how the last times went, ask `times`.
 
 `do_now` has it done at once, beside its days. After the network stood still, only the newest time that went by is
 done.
@@ -346,5 +347,7 @@ read as the one an hour later, and of one that comes twice the first is meant.
 ## Whom it asks
 
 calendar names no other program. It asks how a thing stands and what it is called by the thing's own address, dates by
-the trait `dated`, and whoever keeps conversations by the role `messaging`. In the other direction, whoever wants to
-know a thing's days asks the role `calendar`, which this program fills.
+the trait `dated`, and whoever keeps conversations by the role `messaging`. Until an agent answers, calendar asks
+`agents` for its work at the link of that time. For a booked wait, `Came` carries `Work.booked_for` beside the
+words in `why`, so the view can use the calendar's clock at that instant. With only words it shows those words.
+In the other direction, whoever wants to know a thing's days asks the role `calendar`, which this program fills.

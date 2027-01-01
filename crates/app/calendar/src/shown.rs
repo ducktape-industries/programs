@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use ::program::{AccountNumber, Error, QueryCtx};
-use abi::open::Open;
-use agents_trait::{PageRequest, Which};
+use abi::open::{Later, Open};
+use agents_trait::{PageRequest, Which, Work};
 use program::within::ask_where_known;
 use recurring::{Clock, Zone};
 use store::standings::{On, Stage, Standing, Tone};
@@ -147,24 +147,12 @@ fn read(one: &Occasion, zone: &Zone) -> Read_ {
     }
 }
 
-fn waits(on: On) -> String {
-    match on {
-        On::Words(words) => words,
-        On::Account(_) | On::Accounts(_) => "somebody's answer".to_owned(),
-        On::Link(link) => link,
-    }
-}
-
 const STOOD_STILL: &str = "the network stood still as this time came";
 const WENT_ON: &str = "it said nothing before the next time came";
 const SAID_NOTHING: &str = "it stopped and said nothing";
 
 /// How far each agent is that is at work at a time, or rests there with something to come.
-fn at_work(
-    ctx: &QueryCtx,
-    event: EventId,
-    one: &Occasion,
-) -> BTreeMap<AccountNumber, (Far, Option<String>)> {
+fn at_work(ctx: &QueryCtx, event: EventId, one: &Occasion) -> BTreeMap<AccountNumber, Work> {
     let Some(link) = telling::link(ctx, event, Some(one.time)) else {
         return BTreeMap::new();
     };
@@ -179,25 +167,16 @@ fn at_work(
         return BTreeMap::new();
     };
     let work = work.items.into_iter().filter_map(|work| work.read());
-    work.map(|work| {
-        let far = match (work.waits_on, work.is_at_work, work.rests_since) {
-            (Some(on), _, _) => (Far::Waits, Some(waits(on))),
-            (None, true, _) => (Far::Works, None),
-            (None, false, Some(_)) => (Far::NotDone, Some(SAID_NOTHING.to_owned())),
-            (None, false, None) => (Far::Asked, None),
-        };
-        (work.agent, far)
-    })
-    .collect()
+    work.map(|work| (work.agent, work)).collect()
 }
 
 /// What came of an agent's work at one time. None before it is to be asked.
 fn came(
-    ctx: &QueryCtx,
     event: &Timed,
     one: &Occasion,
-    (agent, seat): &(AccountNumber, SeatRow),
+    seat: &SeatRow,
     row: Option<CameRow>,
+    current: impl FnOnce() -> Option<Work>,
 ) -> Option<Came> {
     let nothing = |asked: u64, why: &str| Came {
         asked,
@@ -205,6 +184,7 @@ fn came(
         said: None,
         seq: None,
         why: Some(why.to_owned()),
+        booked_for: Later(None),
     };
     let Some(row) = row else {
         let was_to_come = one.is_on()
@@ -223,19 +203,38 @@ fn came(
             said: Some(line.text),
             seq: Some(line.seq),
             why: None,
+            booked_for: Later(None),
         });
     }
     if talked::is_over(event, one) {
         return Some(nothing(row.asked, WENT_ON));
     }
-    let works = at_work(ctx, event.id, one).remove(agent);
-    let (far, why) = works.unwrap_or((Far::Asked, None));
+    let (far, why, booked_for) = match current() {
+        Some(Work {
+            waits_on: Some(on),
+            booked_for,
+            ..
+        }) => {
+            let (why, time) = match on {
+                On::Words(words) => (words, booked_for.0),
+                On::Account(_) | On::Accounts(_) => ("somebody's answer".to_owned(), None),
+                On::Link(link) => (link, None),
+            };
+            (Far::Waits, Some(why), time)
+        }
+        Some(work) if work.is_at_work => (Far::Works, None, None),
+        Some(work) if work.rests_since.is_some() => {
+            (Far::NotDone, Some(SAID_NOTHING.to_owned()), None)
+        }
+        _ => (Far::Asked, None, None),
+    };
     Some(Came {
         asked: row.asked,
         far,
         said: None,
         seq: None,
         why,
+        booked_for: Later(booked_for),
     })
 }
 
@@ -250,13 +249,18 @@ fn there(
     let mut seats = seats(ctx, event.id)?;
     seats.sort_by_key(|(account, _)| !of.contains(account));
     let mut there = Vec::new();
+    let mut works = None;
     for seat in seats.into_iter().take(most) {
         let (id, rule, n) = of_time(event.id, one.time);
         let key = (id, rule, n, seat.0);
         let said = ANSWERS.get(ctx, &key)?;
         let work = seat.1.work();
         let came = match work {
-            Some(_) => came(ctx, event, one, &seat, CAME.get(ctx, &key)?),
+            Some(_) => came(event, one, &seat.1, CAME.get(ctx, &key)?, || {
+                works
+                    .get_or_insert_with(|| at_work(ctx, event.id, one))
+                    .remove(&seat.0)
+            }),
             None => None,
         };
         there.push(Open::from(There {

@@ -206,13 +206,33 @@ fn of_twelve(minute: Minute) -> (Minute, String) {
 
 /// `10 AM`, `10:30 AM`, `Noon`.
 pub(crate) fn clock(minute: Minute) -> String {
+    clock_to_second(minute, 0)
+}
+
+fn clock_to_second(minute: Minute, second: u64) -> String {
     let (hour, past) = of_twelve(minute);
     let half = half(minute).to_owned();
-    match minute % HOUR {
-        0 if minute == 12 * HOUR => say!(noon).to_owned(),
-        0 => say!(hour_half, hour, half),
+    let past = if second == 0 {
+        past
+    } else {
+        format!("{past}:{second:02}")
+    };
+    match (minute % HOUR, second) {
+        (0, 0) if minute == 12 * HOUR => say!(noon).to_owned(),
+        (0, 0) => say!(hour_half, hour, half),
         _ => say!(hour_minute_half, hour, minute = past, half),
     }
+}
+
+/// Unlike an event's own hours, an agent's booking can be to the second.
+pub(crate) fn waits_until(day: Day, minute: Minute, second: u64, today: Day) -> String {
+    let clock = clock_to_second(minute, second);
+    let day = if date(day).year == date(today).year {
+        day_from(day, today)
+    } else {
+        say!(day_with_year, day = day_beside(day), year = date(day).year)
+    };
+    say!(waits_until, clock, day)
 }
 
 /// `10:00 – 11:30 AM`, with the half of the day at each where they differ.

@@ -240,6 +240,8 @@ pub struct Came {
     /// The number of that post at the time's conversation.
     pub seq: Option<u64>,
     pub why: Option<String>,
+    /// The instant (Unix ms) named by `why` for a wait until a booked time.
+    pub booked_for: Later<Option<u64>>,
 }
 
 /// Somebody in one time of an event.

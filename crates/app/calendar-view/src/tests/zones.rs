@@ -69,6 +69,42 @@ fn any_city_is_found_and_the_days_go_by_its_clock() {
 }
 
 #[test]
+fn a_booked_wait_follows_the_clock_of_the_days_even_into_tomorrow() {
+    let utc = "2027-02-03 17:50:07 UTC";
+    let booked = NOW + 368 * 60_000 + 7_000;
+    let check = made::waiting(utc, Some(booked));
+    let mut cx = opened(Net::of(vec![check]), "");
+    says(&cx, "Waits until 5:50:07 PM · Today");
+    says_no(&cx, utc);
+    press(&mut cx, "calendar-clock");
+    types(&mut cx, "calendar-look-for-place", "서울");
+    press(&mut cx, "calendar-zone-Asia/Seoul-Seoul");
+    let expected = "Waits until 2:50:07 AM · Tomorrow";
+    says(&cx, expected);
+    let button = cx.interactivity("calendar-1-1-1");
+    assert!(button.aria.label.as_deref().unwrap().contains(expected));
+    says_no(&cx, "5:50:07 PM");
+}
+
+#[test]
+fn a_summer_booking_uses_the_summer_clock_even_in_february() {
+    let check = made::waiting("2027-07-01 12:00 UTC", Some(1_814_443_200_000));
+    let cx = opened(Net::of(vec![check]), "");
+    says(&cx, "Waits until 1 PM · Thu 1 Jul");
+}
+
+#[test]
+fn the_words_of_an_older_calendar_are_not_a_clock_to_parse() {
+    let utc = "2027-02-03 17:50 UTC";
+    let mut cx = handled(Net::of(vec![made::waiting(utc, None)]));
+    cx.simulate_resize(1440., 900.);
+    cx.open::<Calendar>();
+    cx.simulate_offset(540);
+    seat(&mut cx, "");
+    says(&cx, utc);
+}
+
+#[test]
 fn nothing_that_was_read_by_the_old_clock_stands_under_the_new_one() {
     let review = shown("Review call", "2027-02-05 10:00", "2027-02-05 11:00");
     let net = Net {

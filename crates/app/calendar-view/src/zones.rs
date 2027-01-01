@@ -93,18 +93,22 @@ impl Calendar {
     /// What a place's clock says now.
     pub(crate) fn hour_in(&self, zone: &str) -> Option<Minute> {
         let zone = Zone::named(zone).ok()?;
-        Some(self.clock_in(&zone).1)
+        Some(Self::clock_in(&zone, self.now)?.1)
     }
 
-    /// The day and the minute it is by a place's clock.
-    fn clock_in(&self, zone: &Zone) -> (Day, Minute) {
-        let now = self.now as i64;
-        let minutes = now / 60_000 + i64::from(zone.ahead(now));
+    /// The day and minute by the reader's clock, using the offset then, not today's.
+    pub(crate) fn clock_at(&self, at: u64) -> Option<(Day, Minute)> {
+        Self::clock_in(self.clocks.zone()?, at)
+    }
+
+    fn clock_in(zone: &Zone, at: u64) -> Option<(Day, Minute)> {
+        let at = i64::try_from(at).ok()?;
+        let minutes = at / 60_000 + i64::from(zone.ahead(at));
         let full = i64::from(FULL);
-        (
-            minutes.div_euclid(full) as Day,
+        Some((
+            Day::try_from(minutes.div_euclid(full)).ok()?,
             minutes.rem_euclid(full) as Minute,
-        )
+        ))
     }
 
     /// The device's clock is so many minutes ahead. Whether that is another than before: somebody
@@ -124,8 +128,8 @@ impl Calendar {
 
     /// Reads the day and the minute off the clock the reader goes by.
     pub(crate) fn reads_the_clock(&mut self) {
-        if let Some(zone) = self.clocks.zone() {
-            (self.today, self.minute) = self.clock_in(zone);
+        if let Some(now) = self.clock_at(self.now) {
+            (self.today, self.minute) = now;
         }
     }
 

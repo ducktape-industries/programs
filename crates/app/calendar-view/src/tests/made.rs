@@ -56,6 +56,30 @@ pub(crate) fn shown(title: &str, starts: &str, ends: &str) -> Thing {
     Thing::Event(of(title, starts, ends))
 }
 
+/// An agent has not answered yet. An older calendar tells only `why`.
+pub(crate) fn waiting(why: &str, booked_for: Option<u64>) -> Thing {
+    use abi::open::Later;
+    use calendar_contract::{Came, Far};
+
+    let mut check = of("Stock check", "2027-02-03 11:30", "2027-02-03 12:30");
+    let came = Came {
+        asked: check.from,
+        far: Far::Waits,
+        said: None,
+        seq: None,
+        why: Some(why.into()),
+        booked_for: Later(booked_for),
+    };
+    check.people.push(Open::from(There {
+        account: super::JUN,
+        answer: None,
+        does: Some("Count the bags of flour".into()),
+        came: Some(Open::from(came)),
+    }));
+    check.in_it = 1;
+    Thing::Event(check)
+}
+
 pub(crate) fn due(title: &str, day: &str) -> Thing {
     Thing::Event(Shown {
         due: Some(Open::from(Due {

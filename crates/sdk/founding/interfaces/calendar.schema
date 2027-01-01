@@ -218,6 +218,10 @@
               [
                 "why",
                 "Option<String>"
+              ],
+              [
+                "booked_for",
+                "Later<Option<u64>>"
               ]
             ]
           }
@@ -864,6 +868,16 @@
         "tuple": {
           "elements": [
             "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<u64>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<u64>"
           ]
         }
       }

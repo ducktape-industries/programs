@@ -33,6 +33,22 @@ fn scrolls_to(cx: &mut TestAppContext, first: &str) {
 }
 
 #[test]
+fn a_booked_wait_on_the_phone_follows_the_device_clock() {
+    let utc = "2027-02-03 17:50 UTC";
+    let check = made::waiting(utc, Some(NOW + 368 * 60_000));
+    let mut cx = handled(Net::of(vec![check]));
+    cx.simulate_locale(&["ko-KR"]);
+    cx.simulate_resize(PHONE.0, PHONE.1);
+    cx.open::<Calendar>();
+    cx.simulate_touch(true);
+    // A view reads the device's offset with a head, so it is there before the first one.
+    cx.simulate_offset(540);
+    seat(&mut cx, "");
+    says(&cx, "내일 오전 2:50까지 대기");
+    says_no(&cx, utc);
+}
+
+#[test]
 fn a_phone_lists_every_day_with_what_it_holds() {
     let mut cx = on_a_phone(Net::of(week()), "");
     says(&cx, "Wed 3 Feb");

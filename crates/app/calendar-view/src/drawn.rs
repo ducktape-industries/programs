@@ -175,10 +175,21 @@ impl Calendar {
                     Some(why.unwrap_or_else(|| say!(not_done).to_owned())),
                 )
             }
-            Far::Waits => (
-                Tone::Works,
-                came.why.or_else(|| Some(say!(waits).to_owned())),
-            ),
+            Far::Waits => {
+                let until = came.booked_for.0.and_then(|at| {
+                    let (day, minute) = self.clock_at(at)?;
+                    Some(crate::words::waits_until(
+                        day,
+                        minute,
+                        at / 1_000 % 60,
+                        self.today,
+                    ))
+                });
+                (
+                    Tone::Works,
+                    until.or(came.why).or_else(|| Some(say!(waits).to_owned())),
+                )
+            }
             _ => (Tone::Works, Some(say!(working).to_owned())),
         }
     }

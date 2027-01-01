@@ -59,6 +59,59 @@ fn an_agent_is_asked_as_its_time_begins_and_not_again_for_it() {
 }
 
 #[test]
+fn a_booking_stands_beside_the_words_until_the_agent_speaks() {
+    use ::program::implements::Called;
+    use abi::open::Later;
+    use agents_trait::{Query as Asked, Which, Work};
+    use store::standings::On;
+
+    let mut world = world();
+    let event = mondays(&world);
+    let starts = START + 7 * DAY;
+    world.at(starts);
+    let booked = starts + 20 * MINUTE;
+    let words = "2027-02-08 00:20 UTC";
+    let work = Work {
+        is_at_work: false,
+        rests_since: Some(starts),
+        waits_on: Some(On::Words(words.to_owned())),
+        booked_for: Later(Some(booked)),
+        ..Work::of(world.ada, 1)
+    };
+    world.chain.give_role(agents_trait::NAME, HARNESS);
+    world.chain.host(PROGRAM).borrow_mut().siblings.insert(
+        HARNESS.into(),
+        Box::new(move |_, bytes| {
+            let asked = Called::opened::<agents_trait::Op, Asked>(bytes).unwrap();
+            let Asked::At {
+                which: Which::Link(link),
+                ..
+            } = asked
+            else {
+                panic!("calendar asks about work at the time's link");
+            };
+            assert!(
+                link.ends_with(&format!("/@{PROGRAM}/{event}/1/1")),
+                "{link}"
+            );
+            let works = agents_trait::PageRows {
+                items: vec![Open::of(&work)],
+                next: None,
+            };
+            Ok(abi::encode(&agents_trait::Reply::At(works)))
+        }),
+    );
+    let wait = world.came(event, time(1, 1)).unwrap();
+    assert_eq!(wait.far, Far::Waits);
+    assert_eq!(wait.why.as_deref(), Some(words));
+    assert_eq!(wait.booked_for.0, Some(booked));
+    world.says(world.ada, "1-1-1", "Plenty in stock.");
+    let said = world.came(event, time(1, 1)).unwrap();
+    assert_eq!(said.far, Far::Said);
+    assert_eq!(said.booked_for.0, None);
+}
+
+#[test]
 fn what_it_says_first_stands_on_the_calendar_until_somebody_else_speaks() {
     let world = world();
     let event = mondays(&world);

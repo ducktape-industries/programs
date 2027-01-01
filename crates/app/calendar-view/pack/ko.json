@@ -955,6 +955,10 @@
     "Waits",
     "기다리는 중"
   ],
+  "waits_until": [
+    "Waits until {clock} · {day}",
+    "{day} {clock}까지 대기"
+  ],
   "was_due": [
     "{name} was due {day}",
     "{name, particle, 은/는} {day}까지였습니다"
