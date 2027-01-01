@@ -239,6 +239,10 @@
     "Copied",
     "복사됨"
   ],
+  "copy_for_a_nas": [
+    "Copy for a NAS",
+    "NAS용 텍스트 복사"
+  ],
   "copy_line": [
     "Copy the line",
     "명령어 복사"
@@ -726,10 +730,10 @@
   "logs_stay_on_this_computer": [
     "What each app here logs stays on this computer alone, up to 50 MB an app.",
     "앱이 남기는 로그는 이 컴퓨터에만 앱마다 50 MB까지 보관됩니다."
-    ],
+  ],
   "invite_linux_or_mac": [
-    "Make an invite for a Linux computer or a Mac without the Ducktape app.",
-    "Ducktape 앱이 없는 리눅스 컴퓨터나 Mac을 초대합니다."
+    "Make an invite for a Linux computer, a Mac without the Ducktape app, or a NAS.",
+    "리눅스 컴퓨터, Ducktape 앱이 없는 Mac, NAS를 초대합니다."
   ],
   "make_invite": [
     "Make invite",
@@ -846,6 +850,10 @@
   "naming_server": [
     "naming a server",
     "서버 정하기"
+  ],
+  "nas_takes_a_project": [
+    "Make a new project in its container app, such as Container Manager on a Synology or Container Station on a QNAP, and paste this text in place of the line.",
+    "NAS의 컨테이너 앱(시놀로지는 Container Manager, QNAP은 Container Station)에서 새 프로젝트를 만들고, 명령어 대신 이 텍스트를 붙여 넣으세요."
   ],
   "network": [
     "Network",
@@ -1078,6 +1086,10 @@
   "older": [
     "Older",
     "이전 기록"
+  ],
+  "on_a_nas": [
+    "On a NAS",
+    "NAS에 추가"
   ],
   "on_computers": [
     "{count, plural, =0 {No computer} one {# computer} other {# computers}}",

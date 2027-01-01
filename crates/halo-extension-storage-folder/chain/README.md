@@ -1,7 +1,7 @@
 # storage-folder
 
 Files take room, and as a network begins every validator keeps all of them. This program lets a computer with a
-big disk keep their contents instead: somebody's desktop, the external disk beside it, a NAS mounted on it. The
+big disk keep their contents instead: a NAS, somebody's desktop, the external disk beside it. The
 validators still decide what stands at each path and who writes it, and only the contents move.
 
 When a person says the disk is full, the photo archive is coming, or "can't it use the disk I have at home?",
@@ -16,7 +16,9 @@ approves changes here asked to list it.
 
 1. **Choose the computer.** One that is always on, since a file that lies there alone can't be read while it
    sleeps. On a validator's own disk it frees none of that validator's room. halo's `computers` lists a person's
-   computers with their keys, so don't ask them for a key.
+   computers with their keys, so don't ask them for a key. A NAS is a computer of theirs once it is brought in, and
+   then needs no other one that stays on: halo's guide, `## Bring a computer in`, has the text its container app
+   takes.
 2. **Put this program on it.** halo's guide, `## Put a program to work on a computer`, says how: its owner sends
    one `place_within`, with `callers` `"everyone"`, since the whole network calls it.
 3. **Name the folder.** The computer's owner alone sends it:

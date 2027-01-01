@@ -157,6 +157,9 @@ says to make the invite there, and nothing is sent.
 identity answers a public line. A browser that answers `invite_unsupported` to `invite.device` uses that way too.
 The computer then asks its owner here. The page opens the computer that joins while it is open.
 
+**Copy for a NAS** copies the same line as a NAS's container app takes it (`halo_contract::in_a_container`, which
+halo's guide holds too). A full node's line has none: the container would end with the line, which leaves its node behind.
+
 With no server to lead a computer here the line works only on the same Wi-Fi or a private network. The page says so
 beside it, with the way to name a server below (meeting-view). A browser then points to the app instead, and offers
 Make invite once there is a server. An older app or node may give a line that leads nowhere: the page says what to

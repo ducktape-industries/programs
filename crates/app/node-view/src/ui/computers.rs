@@ -13,6 +13,7 @@ use crate::whom::Whom;
 use crate::{Nodes, Pick, words};
 
 const COPY: &str = "nodes-line-copy";
+const COPY_FOR_A_NAS: &str = "nodes-line-copy-nas";
 const SHOWN_OF_A_TEXT: usize = 18;
 const ENDS_OF_A_TEXT: usize = 4;
 
@@ -316,6 +317,27 @@ fn made(
     ]
 }
 
+/// The same line for a computer whose person has no terminal there, only an app that runs containers.
+fn on_a_nas(
+    view: &Nodes,
+    line: &str,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Div {
+    let file = halo_contract::in_a_container(line);
+    let copies = cx.listener(move |_: &mut Nodes, _: &ClickEvent, _, cx| {
+        design::copies(file.clone(), COPY_FOR_A_NAS, |view| &mut view.answers, cx);
+    });
+    let copy = design::button(COPY_FOR_A_NAS, say!(copy_for_a_nas), ladder, theme, copies)
+        .kind(Kind::Outline)
+        .result(say!(copied), view.answers.of(COPY_FOR_A_NAS, cx));
+    design::section(theme)
+        .child(head("nodes-line-nas", say!(on_a_nas), ladder))
+        .child(design::quiet(say!(nas_takes_a_project), theme))
+        .child(verbs([copy.into_any_element()]))
+}
+
 pub(super) fn adding(
     view: &Nodes,
     one_page: bool,
@@ -474,6 +496,7 @@ fn line_page(
         false => say!(open_terminal_on_computer_you),
     };
     let nearby = nearby.then(|| design::quiet(meeting_view::ui::nearby(Some(network)), theme));
+    let on_a_nas = (!is_full).then(|| on_a_nas(view, &line, ladder, theme, cx));
     let lead = lead
         .child(quiet(paste))
         .children(nearby)
@@ -483,7 +506,10 @@ fn line_page(
         .child(quiet(say!(nothing_runs_on_that_computer)))
         .child(quiet(words::whose_it_becomes(asks)))
         .children(needs_none);
-    page.child(lead).child(notes).children(instead)
+    page.child(lead)
+        .children(on_a_nas)
+        .child(notes)
+        .children(instead)
 }
 
 pub(super) fn adding_title(view: &Nodes) -> &'static str {

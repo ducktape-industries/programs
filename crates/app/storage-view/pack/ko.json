@@ -332,16 +332,16 @@
     "스토리지를 추가하려면 네트워크 변경 승인자의 동의가 필요합니다. 이 네트워크에서는 아직 승인을 요청할 수 없습니다."
   ],
   "storage_keeps_contents_of_files": [
-    "A storage keeps the contents of files, so a validator needs only a small disk. It can be a bucket such as R2 or S3, a folder on another computer, or any other kind someone has made.",
-    "스토리지는 파일의 내용을 맡아서, 검증인이 작은 디스크만 있으면 되게 합니다. R2나 S3 같은 버킷, 다른 컴퓨터의 폴더, 또는 누군가 만든 다른 종류일 수 있습니다."
+    "A storage keeps the contents of files, so a validator needs only a small disk. It can be a bucket such as R2 or S3, a folder on a NAS or another computer, or any other kind someone has made.",
+    "스토리지는 파일의 내용을 맡아서, 검증인이 작은 디스크만 있으면 되게 합니다. R2나 S3 같은 버킷, NAS나 다른 컴퓨터의 폴더, 또는 누군가 만든 다른 종류일 수 있습니다."
   ],
   "storage_name": [
     "Storage {name}",
     "스토리지 {name}"
   ],
   "storage_runs_on_your_computer": [
-    "A storage runs on a computer of yours, and you have none here yet. Add a computer first, then come back.",
-    "스토리지를 실행할 본인의 컴퓨터가 없습니다. 먼저 컴퓨터를 추가하세요."
+    "A storage runs on a computer of yours, and you have none here yet. Add a computer or a NAS first, then come back.",
+    "스토리지를 실행할 본인의 컴퓨터가 없습니다. 먼저 컴퓨터나 NAS를 추가하세요."
   ],
   "take_out": [
     "Take out",

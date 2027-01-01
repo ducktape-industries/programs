@@ -1,6 +1,7 @@
 //! The halo program's interface: what the halo role is asked (`halo_role`), at the role's tags, and beside
 //! it how lanes, computers and slots are kept and ruled, as halo's own screen, the vote and a computer's
 //! owner speak to it.
+mod container;
 mod guards;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mock;
@@ -14,6 +15,7 @@ pub use abi::role::halo::{
 };
 use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use container::in_a_container;
 pub use guards::counts;
 pub use halo_role::{
     ApprovedCommand, Call, Callers, Command, Computer, Founded, Genesis, Lent, Node, Permitted,

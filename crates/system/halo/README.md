@@ -106,6 +106,31 @@ Send the person [the page that adds a computer](duck://example-0a1b2c3d/halo/add
 
 Where they can't open the app, you can make the line: identity's guide, `## Add a computer`. A computer that comes by a line of yours, and one that asks from the app that runs on it, waits for its owner's yes: `asking` with their account lists it, their `claim` takes it, and `unlist` turns away one that isn't theirs.
 
+A NAS, such as a Synology or a QNAP, runs no line that outlives its terminal, but keeps what its container app runs. There its owner makes a new project (QNAP says application) in Container Manager, Container Station or whatever app it has, and pastes this, with the line in the place that names it. On the page above **Copy for a NAS** has it whole:
+
+```yaml
+services:
+  ducktape:
+    image: buildpack-deps:trixie-curl@sha256:0ef1f7985094f84de459839374fcab108f9d03dd4b324b68bdc6daf7a7905f4c
+    network_mode: host
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      HOME: /ducktape
+    volumes:
+      - ducktape:/ducktape
+    command:
+      - sh
+      - -c
+      - |
+        test -x ~/.local/bin/halo && ~/.local/bin/halo join; <the line>
+volumes:
+  ducktape:
+```
+
+The NAS is then a computer like any other: it starts again with the NAS and takes the network's updates by itself. A model with no container app, or with a 32-bit processor, can't be one. What programs keep there lies in the volume `ducktape`, on the NAS's own disks, so it is the place for storage-folder. Once a NAS is taken out of the network, its owner deletes the project, and the volume too where the app lists volumes. To bring it back they put a new text into the same project instead, and what lies in the volume is still there.
+
 Nothing runs on it yet, whichever line it came by. Its page opens as it joins, with a switch for each program and one that lets everyone in the network use the computer, so somebody who sits at it presses what they want there. Else read `does` once it is in, tell the person what the computer lacks for what they wanted it for, and ask for the programs as above.
 
 ## Read what a program said on a computer
@@ -170,7 +195,7 @@ What happens to the network itself when the computer that keeps it breaks, and w
 
 # Inside halo
 
-halo fills the `halo` role. What whoever fills it is asked stands in `crates/roles/halo`, and `tests/role.rs` holds this program to it, so another program can take its place. `contract/` has those ops and queries with halo's own beside them: what its screen, the vote and a computer's owner send. Three answer whole what other programs ask (`src/read.rs`): `slots`, where a program runs and whose calls it takes there, `permits`, what the network lets programs do on computers and what a `place_within` names of one on a computer, and `computers`, whose each is and how it stands.
+halo fills the `halo` role. What whoever fills it is asked stands in `crates/roles/halo`, and `tests/role.rs` holds this program to it, so another program can take its place. `contract/` has those ops and queries with halo's own beside them: what its screen, the vote and a computer's owner send. It makes the text a NAS's container app takes too (`in_a_container`), for the screen and any other client, and a test holds the guide's copy of it to that. Three answer whole what other programs ask (`src/read.rs`): `slots`, where a program runs and whose calls it takes there, `permits`, what the network lets programs do on computers and what a `place_within` names of one on a computer, and `computers`, whose each is and how it stands.
 
 ## What is kept
 

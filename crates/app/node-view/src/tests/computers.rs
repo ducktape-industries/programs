@@ -1167,6 +1167,17 @@ fn the_line_is_made_once_copied_whole_and_shown_with_its_secret_cut() {
 }
 
 #[test]
+fn a_nas_gets_the_same_line_as_its_container_app_takes_it() {
+    let (mut cx, _) = opens(&THIS, Vec::new());
+    click(&mut cx, "nodes-add-computer");
+    assert!(cx.find("nodes-line-copy-nas").is_none(), "no line yet");
+    make_line(&mut cx);
+    click(&mut cx, "nodes-line-copy-nas");
+    let file = halo_contract::in_a_container(LINE);
+    assert_eq!(copied(&cx), Some(file));
+}
+
+#[test]
 fn a_line_that_brings_nothing_in_any_more_needs_another_press() {
     let (mut cx, _) = opens(&THIS, Vec::new());
     click(&mut cx, "nodes-add-computer");

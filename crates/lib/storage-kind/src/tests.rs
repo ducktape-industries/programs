@@ -34,6 +34,8 @@ pub(crate) struct Room {
     /// Why it takes no body, or not this one.
     full: RefCell<Option<String>>,
     refuses: Cell<Option<BlobId>>,
+    /// The disk under it goes away as the next body comes, and its folder stays.
+    unmounts: Cell<bool>,
 }
 
 impl Bodies for &Room {
@@ -45,6 +47,9 @@ impl Bodies for &Room {
         let full = self.full.borrow().clone();
         if let Some(why) = full.filter(|_| name.contains("bodies")) {
             return Err(Trouble::Place(why));
+        }
+        if self.unmounts.take() {
+            self.objects.borrow_mut().clear();
         }
         self.objects.borrow_mut().insert(name.to_owned(), bytes);
         Ok(())
@@ -361,6 +366,16 @@ fn a_full_place_stops_and_one_without_its_label_takes_gives_and_deletes_nothing(
     assert!(net.room.objects.borrow().is_empty());
     *net.room.objects.borrow_mut() = unplugged;
     assert!(net.body(&blob).is_some());
+}
+
+#[test]
+fn a_disk_that_goes_away_while_bodies_come_is_answered_for_none_of_them() {
+    let net = Net::listed();
+    let (duck, pond) = (net.stow(b"duck"), net.stow(b"pond"));
+    net.room.unmounts.set(true);
+    let answer = net.have(&[duck, pond]);
+    assert!(net.body(&duck).is_some(), "the folder left behind takes it");
+    assert!(matches!(answer, Answer::Stopped(_)), "{answer:?}");
 }
 
 #[test]

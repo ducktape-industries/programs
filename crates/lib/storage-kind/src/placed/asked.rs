@@ -69,6 +69,8 @@ async fn given<S: Seat>(seat: &S, blob: &Kept) -> Result<Answer, String> {
     }
 }
 
+/// The label is read again once the bodies are in. A disk that goes away leaves the folder it stood in, which takes
+/// bodies too, and the validators delete theirs of what this answers for.
 async fn done<S: Seat>(
     seat: &S,
     blobs: &[Kept],
@@ -89,6 +91,7 @@ async fn done<S: Seat>(
     if takes {
         why_not.extend(over.into_iter().map(|blob| (blob, OVER.to_owned())));
         place.take(standing, &mut why_not).await?;
+        place.is_ours().await?;
     } else {
         let standing = standing.into_iter();
         why_not.extend(standing.map(|(blob, _)| (blob, STANDS.to_owned())));

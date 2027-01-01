@@ -12,7 +12,7 @@ pub type StorageFolder = Keeps<Folder>;
 
 impl Kind for Folder {
     const PROGRAM: &'static str = PROGRAM;
-    const ABOUT: &'static str = "Room for the network's files on a computer somebody has: a desktop's big disk, an external one, a mounted NAS. Reach for it when the validators' disks fill up or a big archive is coming, since every validator keeps every file whole until a storage does. Nothing of it is secret or typed on a screen: an agent sends Place, Set and List itself, and where one is the owner's or the vote's to sign, the refusal says whom to ask. halo's Computers answers a person's computers with their keys, so nobody is asked for one. Set names the folder by a plain name such as archive, never a path; Place says whether it works; then the blobs program lists it, and says when validators let go of their own copies. With one storage, losing that disk loses the files. For a bucket somebody rents, take storage-bucket. Guide: ## Keep the network's files in a folder, ## When it stops.";
+    const ABOUT: &'static str = "Room for the network's files on a computer somebody has: a NAS, a desktop's big disk, an external one. A NAS becomes a computer of the network by a text pasted into its container app (halo's guide, ## Bring a computer in). Reach for it when the validators' disks fill up or a big archive is coming, since every validator keeps every file whole until a storage does. Nothing of it is secret or typed on a screen: an agent sends Place, Set and List itself, and where one is the owner's or the vote's to sign, the refusal says whom to ask. halo's Computers answers a person's computers with their keys, so nobody is asked for one. Set names the folder by a plain name such as archive, never a path; Place says whether it works; then the blobs program lists it, and says when validators let go of their own copies. With one storage, losing that disk loses the files. For a bucket somebody rents, take storage-bucket. Guide: ## Keep the network's files in a folder, ## When it stops.";
     const ON_A_COMPUTER: OnAComputer = OnAComputer {
         title: "Storage in a folder",
         says: "Keeps the contents of files in a folder on that computer.",
@@ -36,7 +36,7 @@ impl Kind for Folder {
         };
         Form {
             title: "Folder on a computer".into(),
-            note: "A disk at home, an external disk, a mounted NAS.".into(),
+            note: "A NAS, a desktop's disk or an external one. Add a NAS in Nodes first, as a computer.".into(),
             lane: LANE.into(),
             on_the_node: true,
             fields: vec![Open::of(&folder)],
