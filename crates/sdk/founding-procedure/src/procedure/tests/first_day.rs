@@ -22,6 +22,7 @@ const CHAIN: &str = "pond-06060606";
 
 const RECEIVING: &str = "Receiving automatic updates";
 const CONNECTING: &str = "Connecting to other workspaces";
+const PHONE: &str = "Get notifications on your phone";
 
 #[derive(Clone, Default)]
 pub(super) struct Desk {
@@ -53,6 +54,10 @@ impl Desk {
     pub(super) fn within(&self, folder: &str) -> Vec<String> {
         let held = self.in_folders.iter().filter(|(named, _)| named == folder);
         held.map(|(_, address)| address.clone()).collect()
+    }
+
+    fn has(&self, title: &str) -> bool {
+        self.pages.iter().any(|(_, titled, _)| titled == title)
     }
 
     fn page(&self, title: &str) -> (u64, &str) {
@@ -402,7 +407,7 @@ fn each_request_is_an_op_its_program_reads_and_says_first_what_changes() {
         let read = interface(&program).decode_op(&op);
         assert!(read.is_ok(), "{program}: {read:?}");
     }
-    let (_, page) = desk.page(CONNECTING);
+    let (_, page) = desk.page(PHONE);
     for request in &desk.requests {
         let link = format!("duck://{CHAIN}/@{}/{}", approvals::PROGRAM, request.n);
         assert!(page.contains(&link), "{link}");
@@ -431,6 +436,7 @@ fn names_nobody_to_link_with(fake: &Fake) {
         let (_, text) = desk.page(title);
         assert!(screens(text).is_empty(), "{title} has nothing to press");
     }
+    assert!(!desk.has(PHONE));
     assert!(desk.requests.is_empty());
 }
 
@@ -455,10 +461,11 @@ fn a_pack_without_phone_notices_or_the_software_page_loses_what_is_said_of_it_al
         let fake = without(missing);
         recommending(Some(RECOMMENDED), &fake, new()).unwrap();
         let desk = &fake.chain.borrow().desk;
-        assert_eq!(desk.pages.len(), 9, "without {missing}");
-        let (_, connecting) = desk.page(CONNECTING);
-        let notifies = connecting.contains("## Get phone notifications while Ducktape is closed");
-        assert_eq!(notifies, missing != push);
+        assert_eq!(desk.has(PHONE), missing != push);
+        for title in ["Set up pond", CONNECTING] {
+            let (_, text) = desk.page(title);
+            assert_eq!(text.contains(PHONE), missing != push, "{title}");
+        }
         let (_, receiving) = desk.page(RECEIVING);
         assert_eq!(receiving.contains("Software"), missing != UPDATES);
         let asked = usize::from(missing != push);
@@ -676,6 +683,48 @@ fn the_switch_for_chat_says_one_thing_whatever_crosspond_answers() {
         let state = json!({ "chat": chat, "tie": tie, "reaching": reaching });
         let said = said(desk, CONNECTING, "/chat", &state);
         assert_eq!(said, expected, "{state}");
+    }
+}
+
+#[test]
+fn the_page_about_phones_says_how_notices_stand_whatever_push_and_crosspond_answer() {
+    let fake = founded("en", Some(RECOMMENDED));
+    let desk = &fake.chain.borrow().desk;
+    let harbor = abi::hex(&RECOMMENDED.network);
+    let through = |network: &str| json!({ "waking": { "through": network }, "route": {} });
+    let after_the_yes = |stands: Value| json!({ "asked": { "stands": stands } });
+    let (open, failed) = (
+        json!({ "open": "07" }),
+        json!({ "why": "it does not answer" }),
+    );
+    let switched_off = json!({ "route": {}, "tie": open });
+    let mut not_made = after_the_yes(json!("for_a_link"));
+    not_made["reaching"] = failed;
+    let by_harbor = "Notifications reach your phone even when Ducktape is closed. They go through harbor, which can't read what they say.";
+    let by_another = "Notifications reach your phone even when Ducktape is closed.";
+    let while_open = "Notifications now reach your phone only while Ducktape is open.";
+    let start_again = "To get them when it is closed too, open Phone notices in Software and press Choose where it runs. Then switch it on for the computer that ran it before.";
+    let waits = "You approved this. Notifications start once pond and harbor are connected. You don't have to approve it again.";
+    let no_link = "Your workspace could not connect to harbor, so no notifications come yet. To try again, turn on chat with harbor or its updates. The reason was:";
+    let asked = "You approved this. Your workspace has asked harbor to pass your notifications on and is waiting for its answer. You don't have to approve it again.";
+    let not_started = "Notifications for when Ducktape is closed could not be started. If you have your team of agents, tell chief in #founders what it says below.";
+    let ended = json!({ "ended": { "why": "nobody passes them on" } });
+    let cases: [(Value, &[&str]); 9] = [
+        (json!({}), &[while_open]),
+        (through(&harbor), &[by_harbor]),
+        (through("06"), &[by_another]),
+        (json!({ "route": {} }), &[while_open]),
+        (switched_off, &[while_open, start_again]),
+        (after_the_yes(json!("for_a_link")), &[waits]),
+        (not_made, &[no_link, "it does not answer"]),
+        (after_the_yes(json!({ "for_its_answer": {} })), &[asked]),
+        (
+            after_the_yes(ended),
+            &[not_started, "nobody passes them on"],
+        ),
+    ];
+    for (state, expected) in cases {
+        assert_eq!(said(desk, PHONE, "/waking", &state), expected, "{state}");
     }
 }
 

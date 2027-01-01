@@ -10,7 +10,7 @@ use super::screen::{
     Press, Whether, asked, button, column, fence, link, metric, quiet, read, table, text, when,
 };
 use super::switches::Switches;
-use super::{APPROVALS, CHAT, CONVERSATIONS, Day, LIST, Links, Page, TASK};
+use super::{APPROVALS, CHAT, CONVERSATIONS, Day, LIST, Links, Page, Phone, TASK};
 
 const IDENTITY: &str = identity_contract::PROGRAM;
 
@@ -22,6 +22,7 @@ pub const PEOPLE: PageId = LIST + 5;
 const COMPUTERS: PageId = LIST + 6;
 pub const LETTING_AGENTS_WORK: PageId = LIST + 7;
 pub const TASKS: PageId = LIST + 8;
+pub const PHONE: PageId = LIST + 9;
 
 pub struct Task {
     pub title: String,
@@ -46,17 +47,19 @@ pub fn tasks(day: Day<'_>) -> [Task; 2] {
     ]
 }
 
-pub fn pages(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> [Page; 8] {
-    [
-        ask_an_agent(day, links),
-        approve_a_request(day, links),
+pub fn pages(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> Vec<Page> {
+    let phone = switches.zip(links.phone.as_ref());
+    let phone = phone.map(|(switches, phone)| phone_notifications(day, links, switches, phone));
+    let first = [ask_an_agent(day, links), approve_a_request(day, links)];
+    let rest = [
         receiving_updates(day, links, switches),
         connecting(day, links, switches),
         add_people(day, links),
         computers(day, links),
         letting_agents_work(day, links),
         try_two_tasks(day, links),
-    ]
+    ];
+    first.into_iter().chain(phone).chain(rest).collect()
 }
 
 fn page(number: PageId, title: &str, parts: impl AsRef<[String]>) -> Page {
@@ -189,6 +192,34 @@ fn approve_a_request(day: Day<'_>, links: &Links) -> Page {
     )
 }
 
+fn phone_notifications(
+    day: Day<'_>,
+    links: &Links,
+    switches: &Switches<'_>,
+    phone: &Phone,
+) -> Page {
+    let (network, linked) = (day.network, switches.linked());
+    let set_up = say!(set_up, network);
+    page(
+        PHONE,
+        say!(phone_notifications),
+        [
+            say!(phone_notifications_intro).to_owned(),
+            say!(phone_notifications_for_everyone, network, linked),
+            switches.phone_notices(&phone.request),
+            say!(
+                allow_them_on_your_phone,
+                network,
+                title = set_up,
+                list = links.list
+            ),
+            say!(try_a_phone_notification).to_owned(),
+            say!(what_reaches_a_phone).to_owned(),
+            say!(when_a_phone_stays_quiet, network),
+        ],
+    )
+}
+
 fn receiving_updates(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> Page {
     let Day { network, .. } = day;
     let in_software = |words: String| day.runs_updates.then_some(words);
@@ -236,6 +267,11 @@ fn connecting(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> P
         say!(connecting_intro).to_owned(),
         say!(connecting_shares, title = updates, page = links.updates),
     ];
+    if let Some((switches, phone)) = switches.zip(links.phone.as_ref()) {
+        let (linked, title) = (switches.linked(), say!(phone_notifications));
+        let page = &phone.page;
+        parts.push(say!(phone_notices_come_through, linked, title, page));
+    }
     if let Some(switches) = switches {
         parts.extend([
             say!(ask_who_makes_your_apps, linked = switches.linked()),
@@ -245,11 +281,6 @@ fn connecting(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> P
         ]);
     }
     parts.push(say!(copy_code).to_owned());
-    if let Some((switches, request)) = switches.zip(links.phone_request.as_deref()) {
-        let linked = switches.linked();
-        parts.push(say!(phone_notices_come_through, network, linked));
-        parts.push(switches.phone_notices(request));
-    }
     parts.push(say!(connect_to_another, network));
     parts.push(say!(end_a_connection).to_owned());
     if let Some(switches) = switches {

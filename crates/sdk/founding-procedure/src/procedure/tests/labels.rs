@@ -55,7 +55,12 @@ const SHOWN: [(&str, &[&str]); 12] = [
     ("app/release-view", &["Automatic", "Follow"]),
     (
         "app/settings-view",
-        &["Add a device…", "Change photo…", "Profile and keys"],
+        &[
+            "Add a device…",
+            "Change photo…",
+            "Notifications",
+            "Profile and keys",
+        ],
     ),
     ("app/sidebar-view", &["Resources"]),
     ("app/software-view", &["Choose where it runs", "Software"]),

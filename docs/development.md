@@ -473,7 +473,7 @@ if they were being written (`crates/app/conversations-view/README.md`).
 Between the rooms and the team it leaves the founder a first day (`procedure/first_day.rs`), made by
 frames they sign themselves, so all of it is theirs to delete: a shared page, first in Workspace, that lists what is
 left to set up; a folder of tutorials, each a page or a task that works on that network; and, where the pack recommends
-a network, a request for phone notices that come through it. A line of the list is ticked by a
+a network, a request for phone notices that come through it, which a tutorial of its own explains. A line of the list is ticked by a
 query its page asks of the program that knows (`first_day/pages.rs`), so no agent and no program keeps the
 list, and one more line is one more such query. What the founder turns on and off with the recommended network
 (updates, chat, the end of the link) stands on two tutorials as buttons (`first_day/switches.rs`). Each sends the

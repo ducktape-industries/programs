@@ -269,7 +269,7 @@ impl<'a> Switches<'a> {
     }
 
     /// Somebody who switched the sender off leaves the route behind it, which is how a stop is told from
-    /// what was never asked for.
+    /// what was never approved.
     pub fn phone_notices(&self, request: &str) -> String {
         let (network, linked) = (self.network, self.linked.name);
         let queries = json!({
@@ -285,9 +285,10 @@ impl<'a> Switches<'a> {
         let for_a_link = Whether::is("/asked/stands", "for_a_link").so;
         let for_its_answer = Whether::there("/asked/stands/for_its_answer").so;
         let ended = Whether::there("/asked/stands/ended").so;
-        let stopped = vec![on.not, routed.so];
-        let mut switched_off = stopped.clone();
-        switched_off.push(Whether::answered("/tie/open").so);
+        let unasked = Whether::answered("/asked").not;
+        let nothing_comes = json!({ "$or": [routed.so.clone(), unasked] });
+        let while_open = vec![on.not.clone(), nothing_comes];
+        let switched_off = vec![on.not, routed.so, Whether::answered("/tie/open").so];
         let not_made = vec![for_a_link.clone(), failed.so];
         let parts = vec![
             when(by_linked.so, text(say!(phone_notices_on, linked))),
@@ -295,7 +296,7 @@ impl<'a> Switches<'a> {
                 vec![on.so, by_linked.not],
                 text(say!(phone_notices_on_already)),
             ),
-            when(stopped, text(say!(phone_notices_stopped))),
+            when(while_open, text(say!(phone_notices_stopped))),
             when(switched_off, text(say!(phone_notices_start_again))),
             when(
                 vec![for_a_link, failed.not],

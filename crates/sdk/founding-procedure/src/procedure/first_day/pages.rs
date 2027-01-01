@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::screen::{Press, Whether, asked, button, fence, line, link, text, when};
 use super::switches::Switches;
-use super::{CHAT, CONVERSATIONS, Day, HARNESS, LIST, Links, MODEL, PAGES, Page};
+use super::{CHAT, CONVERSATIONS, Day, HARNESS, LIST, Links, MODEL, PAGES, Page, Phone};
 
 const IDENTITY: &str = identity_contract::PROGRAM;
 
@@ -98,7 +98,7 @@ fn here(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> String 
                 link(say!(add_people), &links.people),
             ],
         ),
-        phone(day.network),
+        phone(day.network, links.phone.as_ref()),
         line(
             &words,
             say!(recovery_words),
@@ -125,7 +125,7 @@ fn updates(linked: &str, links: &Links) -> Value {
     )
 }
 
-fn phone(network: &str) -> Value {
+fn phone(network: &str, notifies: Option<&Phone>) -> Value {
     let another = Whether::holds_above("/keys", 1);
     let steps = [
         say!(phone_has_ducktape).to_owned(),
@@ -135,7 +135,8 @@ fn phone(network: &str) -> Value {
     ];
     let steps = steps.map(|step| when(another.not.clone(), text(step)));
     let there = when(another.so.clone(), text(say!(another_device_is_there)));
-    let parts = steps.into_iter().chain([there]).collect();
+    let notifies = notifies.map(|phone| link(say!(phone_notifications), &phone.page));
+    let parts = steps.into_iter().chain([there]).chain(notifies).collect();
     line(&another, say!(add_your_phone), parts)
 }
 

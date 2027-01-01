@@ -106,7 +106,13 @@ struct Links {
     room: String,
     welcome: String,
     picture: String,
-    phone_request: Option<String>,
+    phone: Option<Phone>,
+}
+
+/// The request for phone notices and the page about them, where the founder is asked for them.
+struct Phone {
+    request: String,
+    page: String,
 }
 
 impl Links {
@@ -131,8 +137,11 @@ impl Links {
             room: to(CHAT, &[super::team::room()])?,
             welcome: task(made.welcome)?,
             picture: task(made.picture)?,
-            phone_request: match made.phone {
-                Some(number) => Some(to(APPROVALS, &[&number.to_string()])?),
+            phone: match made.phone {
+                Some(number) => Some(Phone {
+                    request: to(APPROVALS, &[&number.to_string()])?,
+                    page: page(tutorials::PHONE)?,
+                }),
                 None => None,
             },
         })
