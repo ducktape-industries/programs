@@ -1,7 +1,8 @@
 //! What a turn does once a reply's calls are made. Read from the reply as it is recorded, and again
 //! from the frame it left: whether its model is asked again at once, by what a call brings back, or
 //! only by what is heard next.
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
+use std::collections::BTreeMap;
 
 use ::program::{AccountNumber, QueryCtx};
 use serde_json::Value;
@@ -60,6 +61,7 @@ pub(crate) struct ByTool<'a> {
     ctx: &'a QueryCtx,
     agent: AccountNumber,
     kept: OnceCell<file::Kept>,
+    answers: RefCell<BTreeMap<String, Answer>>,
 }
 
 impl<'a> ByTool<'a> {
@@ -68,13 +70,17 @@ impl<'a> ByTool<'a> {
             ctx,
             agent,
             kept: OnceCell::new(),
+            answers: RefCell::default(),
         }
     }
 
     pub fn answer(&self, tool: &str) -> Answer {
-        let kept = || (self.kept).get_or_init(|| file::Kept::of(self.ctx, self.agent));
-        let known = known(self.ctx, self.agent, kept, tool);
-        known.map_or(Answer::Result, |tool| tool.answer())
+        let mut answers = self.answers.borrow_mut();
+        *answers.entry(tool.to_owned()).or_insert_with(|| {
+            let kept = || (self.kept).get_or_init(|| file::Kept::of(self.ctx, self.agent));
+            let known = known(self.ctx, self.agent, kept, tool);
+            known.map_or(Answer::Result, |tool| tool.answer())
+        })
     }
 }
 

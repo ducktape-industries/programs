@@ -8,7 +8,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map};
 
 use super::{Keeps, Schemas, ToolRead, made, settle};
-use crate::schema::{Section, kept_section};
+use crate::schema::{Section, kept_section, tool_files};
 
 pub(crate) const BROUGHT: Item<Brought> = Item::new("tools-brought");
 pub(crate) const TEXTS: Map<(String, String), BroughtText> = Map::new("tool-brought/");
@@ -117,8 +117,7 @@ pub(super) fn text(
         };
         return Ok(tool.kept(ctx.query_ctx())?.map(|kept| kept.text));
     }
-    let brings = read(ctx, roster)?;
-    let mut tools = brings.tools.into_iter();
-    let found = tools.find(|(tool, _)| tool.name == name);
-    Ok(found.map(|(_, kept)| kept.text))
+    let mut files = tool_files(ctx.query_ctx(), roster)?.into_iter();
+    let found = files.find(|(file, _)| file == name);
+    Ok(found.map(|(_, text)| text))
 }

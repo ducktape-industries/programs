@@ -873,6 +873,11 @@ transcript, its booked runs, `gather`, `open_work`, and `post`, the agent's own 
 program by the shapes its code carries (`network_*`), the accounts of the identity role, and what a model
 draws and sees.
 
+A question to a model keeps all the tools programs bring, read and checked, until what runs changes.
+Whatever names a tool before the next question, as every step of an agent from outside does on a network
+that asks no model, asks the programs role once for the tool files of all that run and checks that one tool
+(`brought::text`). So a program that runs beside costs it a row, never its code or its tools.
+
 ### A light agent's
 
 Where the settings say `light` (`src/light.rs`), the manual is a few lines (`light::manual`), there is

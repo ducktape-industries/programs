@@ -2,6 +2,7 @@
 //! names an input and the queries, ops, service and workspace calls it sends, `$` naming earlier
 //! results; checked as it or what runs changes (`folder`, `brought`) and as a call runs it.
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use ::program::within::{Sealed, filler};
 use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, code, invalid, not_found};
@@ -211,8 +212,8 @@ impl Field {
 
 #[derive(Clone)]
 enum Sends {
-    Query(Interface),
-    Op(Interface),
+    Query(Arc<Interface>),
+    Op(Arc<Interface>),
     Service {
         method: http::Method,
         target: String,
@@ -567,15 +568,18 @@ fn filled(
 // computer, which nobody says where no program has any
 #[derive(Default)]
 struct Schemas {
-    interfaces: BTreeMap<String, Result<Interface, String>>,
+    interfaces: BTreeMap<String, Result<Arc<Interface>, String>>,
     doing: Option<BTreeMap<String, String>>,
 }
 
 impl Schemas {
-    fn of(&mut self, ctx: &dyn Keeps, program: &str) -> Result<Interface, String> {
+    fn of(&mut self, ctx: &dyn Keeps, program: &str) -> Result<Arc<Interface>, String> {
         self.interfaces
             .entry(program.to_owned())
-            .or_insert_with(|| schema_of(ctx, program).map_err(|error| refusal(&error)))
+            .or_insert_with(|| {
+                let interface = schema_of(ctx, program).map(Arc::new);
+                interface.map_err(|error| refusal(&error))
+            })
             .clone()
     }
 

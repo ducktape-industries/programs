@@ -111,6 +111,51 @@ pub(crate) fn kept_section(
     Ok(asked)
 }
 
+/// The tool files in the code of each program of `roster`, read in this run, those of one program after
+/// those of another: one question to the programs role, however many run.
+pub(crate) fn tool_files(
+    ctx: &QueryCtx,
+    roster: &[(String, BlobId)],
+) -> Result<Vec<(String, String)>, Error> {
+    let mut files = Vec::new();
+    let mut after = None;
+    loop {
+        let asked = role::ask::Carries {
+            programs: roster.iter().map(|(program, _)| program.clone()).collect(),
+            sections: vec![tools::FILES_SECTION.to_owned()],
+            page: role::PageRequest::resume(after, roster.len() as u64),
+        };
+        let page = match ctx.ask_role(asked) {
+            Err(err) if err.code == code::UNSUPPORTED => return walked_tool_files(ctx, roster),
+            answer => answer?,
+        };
+        let sections = page.items.into_iter().flat_map(|one| one.sections);
+        files.extend(sections.flat_map(|section| match section {
+            role::Section::Read(bytes) => files_in(&bytes),
+            role::Section::Absent | role::Section::Unread(_) => Vec::new(),
+        }));
+        after = page.next;
+        if after.is_none() {
+            return Ok(files);
+        }
+    }
+}
+
+fn walked_tool_files(
+    ctx: &QueryCtx,
+    roster: &[(String, BlobId)],
+) -> Result<Vec<(String, String)>, Error> {
+    let each = roster
+        .iter()
+        .map(|(_, code)| section::read(ctx, *code, tools::FILES_SECTION));
+    let read = each.filter_map(|section| section.ok().flatten());
+    Ok(read.flat_map(|section| files_in(&section)).collect())
+}
+
+fn files_in(section: &[u8]) -> Vec<(String, String)> {
+    abi::decode(section).unwrap_or_default()
+}
+
 // Carries follows renames and answers for what runs now, not necessarily what a queued
 // ListProgram named. Never stamp today's interface with yesterday's code.
 fn sections(
