@@ -1,11 +1,11 @@
 //! Every table secrets keeps: each owner's secrets, owned rows keyed by (owner, name), and the
 //! accounts let read each; the key each account's copies are sealed to; each secret's value and the
-//! copies of it; and what a vault of an earlier version still keeps until its node has moved it.
+//! copies of it. What earlier versions kept beside them is in `asks` and `vault`.
 use ::program::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Kind, Map, Owned, Renamed, Set};
 
-use crate::{AccountNumber, CurrentValue, SealingKey, SecretRow, Stored};
+use crate::{AccountNumber, CurrentValue, SealingKey, SecretRow, asks, vault};
 
 pub struct SecretOwned;
 
@@ -77,15 +77,6 @@ pub const BEHIND: Map<Name, Behind> = Map::new("behind/");
 /// The name this program had as it first kept a device group, by each it was renamed to since.
 pub const NAMES: Renamed = Renamed::new("program-name/");
 
-pub const HELD: Map<Name, Key> = Map::new("h/");
-pub const HELD_BY: Set<(Key, AccountNumber, String)> = Set::new("b/");
-pub const HOLDERS: Set<Key> = Set::new("v/");
-pub const HELD_VALUE: Map<Name, u64> = Map::new("l/");
-pub const STORED: Map<Name, Stored> = Map::new("p/");
-pub const STORED_FOR: Set<(Key, AccountNumber, String)> = Set::new("q/");
-pub const STORED_VALUE: Map<Name, u64> = Map::new("w/");
-pub const DELETING: Set<(Key, AccountNumber, String, u64)> = Set::new("x/");
-
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     moves::TABLES[0],
     moves::TABLES[1],
@@ -102,15 +93,12 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     NEXT_VALUE.table(),
     BEHIND.table(),
     NAMES.table(),
-    HELD.table(),
-    HELD_BY.table(),
-    HOLDERS.table(),
-    HELD_VALUE.table(),
-    STORED.table(),
-    STORED_FOR.table(),
-    STORED_VALUE.table(),
-    DELETING.table(),
-    crate::asks::ASKS.table(),
-    crate::asks::ASK_KEY.table(),
-    crate::asks::CHOSEN.table(),
+    vault::HELD_BY.table(),
+    vault::STORED.table(),
+    vault::STORED_FOR.table(),
+    vault::STORED_VALUE.table(),
+    vault::DELETING.table(),
+    asks::ASKS.table(),
+    asks::ASK_KEY.table(),
+    asks::CHOSEN.table(),
 ];

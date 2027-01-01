@@ -1,6 +1,6 @@
 //! A working value of each secrets op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{Access, BlobId, MovedCopy, Op, PageRequest, Query, SealedCopy, SecretKind, ValueRef};
+use crate::{Access, BlobId, Op, PageRequest, Query, SealedCopy, SecretKind};
 
 fn first_page() -> PageRequest {
     PageRequest {
@@ -74,67 +74,13 @@ pub(crate) fn offered_to() -> Query {
     }
 }
 
-fn node() -> Vec<u8> {
-    vec![0x7d; 32]
-}
-
 fn github() -> (u64, String) {
     (15, "github".into())
-}
-
-pub(crate) fn node_lost() -> Op {
-    Op::Lost {
-        node: node(),
-        limit: 100,
-    }
 }
 
 pub(crate) fn follow() -> Op {
     let (owner, name) = github();
     Op::Follow { owner, name }
-}
-
-fn numbered() -> ValueRef {
-    let (owner, name) = github();
-    ValueRef {
-        owner,
-        name,
-        value: 3,
-    }
-}
-
-pub(crate) fn lost_values() -> Op {
-    Op::LostValues {
-        values: vec![numbered()],
-    }
-}
-
-pub(crate) fn deleted() -> Op {
-    Op::Deleted {
-        node: node(),
-        values: vec![numbered()],
-    }
-}
-
-pub(crate) fn sealed() -> Query {
-    Query::Sealed {
-        node: node(),
-        page: first_page(),
-    }
-}
-
-pub(crate) fn values() -> Query {
-    Query::Values {
-        node: node(),
-        page: first_page(),
-    }
-}
-
-pub(crate) fn deleting() -> Query {
-    Query::Deleting {
-        node: node(),
-        page: first_page(),
-    }
 }
 
 /// deploy-token of account 18, let read to account 66: borsh of ((18, "deploy-token"), 66), in hex.
@@ -209,20 +155,6 @@ pub(crate) fn hand() -> Op {
         name,
         value: 4,
         copies: vec![sealed_to(66)],
-    }
-}
-
-pub(crate) fn moved() -> Op {
-    let (owner, name) = github();
-    Op::Moved {
-        owner,
-        name,
-        value: 3,
-        copies: vec![MovedCopy {
-            reader: 15,
-            account_key: ACCOUNT_KEY,
-            sealed: vec![0x4d; 1392],
-        }],
     }
 }
 

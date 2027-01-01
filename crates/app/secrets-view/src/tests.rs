@@ -578,17 +578,8 @@ fn a_value_is_worth_rotating_once_a_device_that_could_open_it_left_the_account()
 }
 
 #[test]
-fn a_value_an_earlier_version_kept_is_moved_and_then_worth_rotating_until_it_is() {
+fn a_value_an_earlier_version_kept_is_worth_rotating_until_it_is() {
     let mut screen = Screen::at("github");
-    screen.hears(|query, net| {
-        let mut reply = answered(query, net)?;
-        if let Reply::Standing(Some(standing)) = &mut reply {
-            standing.plain_on = Some(vec![1; 32]);
-        }
-        Ok(reply)
-    });
-    screen.sees(&[say!(moving_to_your_devices)]);
-    screen.sees_none_of(&[say!(no_value_yet)]);
     screen.puts(TOKEN);
     let kept = OnceCell::new();
     screen.hears(move |query, net| {

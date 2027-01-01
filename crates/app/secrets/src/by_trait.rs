@@ -15,9 +15,10 @@ impl Notifier for Secrets {
     }
 }
 
+/// Nothing of secrets' is a computer's any more: one is told of as the slot of an older version goes.
 impl Placed for Secrets {
-    fn takes_less(ctx: &Ctx, node: Vec<u8>) -> impl Future<Output = Result<(), Error>> + 'static {
-        ready(crate::vault::left(ctx, node))
+    fn takes_less(_: &Ctx, _: Vec<u8>) -> impl Future<Output = Result<(), Error>> + 'static {
+        ready(Ok(()))
     }
 }
 

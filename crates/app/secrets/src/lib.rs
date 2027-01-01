@@ -19,7 +19,6 @@ mod upgrade;
 mod vault;
 mod waiting;
 
-use crate::state::{DELETING, HELD_BY, KEYS, READERS, STORED_FOR};
 pub use program::Secrets;
 pub use secrets_contract::*;
 
@@ -30,35 +29,12 @@ pub(crate) fn secret_tail(owner: AccountNumber, name: &str) -> Vec<String> {
     owned.into_iter().chain(parts).collect()
 }
 
-/// Where the sealing key an account's copies are sealed to is written.
-pub fn keys_all() -> Vec<u8> {
-    KEYS.prefix().as_bytes().to_vec()
-}
-
-/// Where who may read which secret is written.
-pub fn readers_all() -> Vec<u8> {
-    READERS.prefix().as_bytes().to_vec()
-}
-
-pub fn stored_for_of(node: &[u8]) -> Vec<u8> {
-    STORED_FOR.key(&node.to_vec())
-}
-
-pub fn held_by_of(node: &[u8]) -> Vec<u8> {
-    HELD_BY.key(&node.to_vec())
-}
-
-pub fn deleting_of(node: &[u8]) -> Vec<u8> {
-    DELETING.key(&node.to_vec())
-}
-
 /// The number of a value stored before values had numbers.
 pub const UNNUMBERED: u64 = 0;
 
 #[allow(deprecated)]
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
-    let counted = |what: &str, many: usize| vec![field(what, Value::count(many as u64))];
     let named = |accounts: &[AccountNumber]| {
         let accounts = accounts.iter().copied().map(Value::Account);
         vec![field("accounts", Value::List(accounts.collect()))]
@@ -110,22 +86,9 @@ pub fn describe(op: &Op) -> describe::Description {
             "Tell the owners of the secrets an account reads how it stands to them".to_owned(),
             named(&[*account]),
         ),
-        Op::Moved {
-            owner,
-            name,
-            copies,
-            ..
-        } => (
-            format!("Move the value of secret {owner}/{name} out of the vault to its readers"),
-            named(&copies.iter().map(|copy| copy.reader).collect::<Vec<_>>()),
-        ),
-        Op::LostValues { values } => ("Lost values".to_owned(), counted("values", values.len())),
-        Op::Deleted { values, .. } => {
-            ("Deleted values".to_owned(), counted("values", values.len()))
-        }
-        Op::Lost { node, .. } => (
-            "Let go of what a computer that runs no vault any more kept".to_owned(),
-            vec![field("computer", Value::text(abi::hex(node)))],
+        Op::Lost { .. } => (
+            "Hear that a computer runs Secrets no more, which changes nothing".to_owned(),
+            Vec::new(),
         ),
         Op::CarryOn => (
             "Move secrets' older rows on by a page".to_owned(),
@@ -135,8 +98,11 @@ pub fn describe(op: &Op) -> describe::Description {
         | Op::Held { .. }
         | Op::HeldValues { .. }
         | Op::Dropped { .. }
+        | Op::LostValues { .. }
         | Op::UntakenValues { .. }
         | Op::Unplaced { .. }
+        | Op::Deleted { .. }
+        | Op::Moved { .. }
         | Op::Register => (
             "Keep a value in a vault, which no network does any more".to_owned(),
             Vec::new(),

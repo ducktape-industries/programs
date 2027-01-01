@@ -5,9 +5,7 @@ use ::program::{Error, ExecCtx, QueryCtx, already_exists, invalid, not_found};
 use crate::following::{is_removed, removed};
 use crate::noticed::value_settled;
 use crate::state::{Name, SECRETS, VALUES};
-use crate::{
-    Access, AccountNumber, PageRequest, PageResponse, RefRow, SecretKind, SecretRow, vault,
-};
+use crate::{Access, AccountNumber, PageRequest, PageResponse, RefRow, SecretKind, SecretRow};
 
 pub(crate) fn stored(ctx: &QueryCtx, name: &Name) -> Result<SecretRow, Error> {
     SECRETS.get(ctx, name)?.ok_or_else(|| {
@@ -91,7 +89,6 @@ pub(crate) fn relabel(ctx: &ExecCtx, name: Name, label: String) -> Result<(), Er
 
 pub(crate) fn remove(ctx: &ExecCtx, name: Name) -> Result<(), Error> {
     stored(ctx, &name)?;
-    vault::removed(ctx, &name)?;
     SECRETS.remove(ctx, &name);
     VALUES.remove(ctx, &name);
     value_settled(ctx, &name)?;

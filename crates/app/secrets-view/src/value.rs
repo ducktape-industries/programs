@@ -48,7 +48,6 @@ pub(crate) fn here_said(here: &Here, from: Option<&str>) -> Option<String> {
     Some(match here {
         Here::Reading => return None,
         Here::NoValue => words::no_value(from),
-        Here::OnItsWay => say!(moving_to_your_devices).to_owned(),
         Here::NoCopy => words::no_copy(from),
         Here::Elsewhere | Here::Taken => say!(this_device_cant_open_it).to_owned(),
         Here::OldApp => say!(update_the_app).to_owned(),
@@ -82,7 +81,7 @@ pub(crate) fn drawn(
     let enters = cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| view.enter(true, cx));
     let column = match here {
         Here::Reading => column.child(reading()),
-        Here::NoValue | Here::OnItsWay | Here::NoCopy | Here::OldApp => {
+        Here::NoValue | Here::NoCopy | Here::OldApp => {
             column.child(div().id("here-said").child(design::quiet(said, theme)))
         }
         Here::Elsewhere => {

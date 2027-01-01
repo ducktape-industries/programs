@@ -78,6 +78,9 @@ secrets open/ the open ones among them: cleared by the walk "what asks were kept
 secrets open-noted how far listing the open ones had come: cleared by the walk "what asks were kept by let go"
 secrets n the number of the next ask: cleared by the walk "what asks were kept by let go"
 secrets u/ why a vault had not taken the value put in last: cleared by the walk "what asks were kept by let go"
+secrets h/ the computer each value lay on in a file, which b/ says from the computer's side: cleared by the walk "what vaults kept let go", since this code lands only where no computer has a value left
+secrets l/ the number of each such value: cleared by the walk "what vaults kept let go"
+secrets v/ the computers that had a value or a file to delete, which the rows of b/, q/ and x/ say themselves: cleared by the walk "what vaults kept let go"
 task ks/ how what a task links had ended, kept to refuse a wait there, which the link's own program now answers (LinkEnds): cleared by the walk "ends task kept of what it links let go"
 task b/ tasks by number in each status, which bn/ holds newest first: cleared by the walk "tasks by number in each status let go"
 task filing how far listing by status had come where the op was sent by hand: cleared by the walk "tasks by number in each status let go"

@@ -6,12 +6,12 @@ use std::collections::BTreeSet;
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
 use identity_contract::{Query as Identity, Reply as Identitys};
 
-use crate::copies::{current, row};
+use crate::copies::row;
 use crate::keys::{kept_as, of_accounts};
 use crate::readers::{is_picked, reads_of};
 use crate::state::{COPIES, CopyRow, Name, OWED_AT, READERS, SECRETS, Since, VALUES};
 use crate::{
-    CopyState, CurrentValue, OwedCopy, PageRequest, PageResponse, ReaderStanding, Standing, vault,
+    CopyState, CurrentValue, OwedCopy, PageRequest, PageResponse, ReaderStanding, Standing,
 };
 
 enum Among {
@@ -130,7 +130,7 @@ pub(crate) fn standing(
     if !SECRETS.has(ctx, name) {
         return Ok(None);
     }
-    let value = current(ctx, name)?;
+    let value = VALUES.get(ctx, name)?;
     let mut read = accounts(ctx, name, value.as_ref(), page)?;
     let mut asked = vec![name.0];
     asked.append(&mut read.items);
@@ -141,7 +141,7 @@ pub(crate) fn standing(
     let owner = each.remove(0);
     Ok(Some(Standing {
         value,
-        plain_on: vault::plain_on(ctx, name)?,
+        plain_on: None,
         owner,
         readers: PageResponse {
             height: read.height,

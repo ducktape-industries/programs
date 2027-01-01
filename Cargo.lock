@@ -6705,18 +6705,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "halo-extension-secrets-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "program",
- "secret-copy",
- "secrets",
- "sha2 0.10.9",
-]
-
-[[package]]
 name = "halo-extension-speech-contract"
 version = "0.1.0"
 dependencies = [
@@ -13503,7 +13491,6 @@ dependencies = [
  "describe",
  "ducklink",
  "halo-contract",
- "halo-role",
  "identity-contract",
  "identity-role",
  "moves",
@@ -13546,7 +13533,6 @@ dependencies = [
 name = "secrets-program"
 version = "0.1.0"
 dependencies = [
- "halo-extension-secrets-halo",
  "program",
  "secrets",
 ]

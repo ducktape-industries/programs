@@ -8,7 +8,7 @@ use crate::following::PAGE;
 use crate::noticed;
 use crate::rules::stored;
 use crate::state::{Name, READERS, READS, SECRETS};
-use crate::{PageRequest, PageResponse, PageRows, RefRow, SecretRef, standing, vault};
+use crate::{PageRequest, PageResponse, PageRows, RefRow, SecretRef, standing};
 
 enum Secrets {
     Own,
@@ -82,7 +82,7 @@ pub(crate) fn withdraw(ctx: &ExecCtx, name: Name, accounts: &[AccountNumber]) ->
     for &account in accounts {
         let_out(ctx, &name, account)?;
     }
-    vault::let_go_once_out(ctx, &name)
+    Ok(())
 }
 
 /// Lets the next page of a removed secret's readers out, and says whether there may be more.

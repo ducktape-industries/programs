@@ -8,45 +8,19 @@ use notifications_trait::{Noted, Relation, Report, Strength};
 use notifier_trait::{Actor, Change, Object, Reason, Words};
 
 use crate::state::{Name, Reader, SECRETS};
-use crate::{
-    COPY, IN_VAULT, KEY_LEFT, LET_IN, READER, SecretRow, VALUE, WAITS, WAS_IN_VAULT, secret_tail,
-};
+use crate::{COPY, IN_VAULT, KEY_LEFT, LET_IN, READER, VALUE, WAITS, WAS_IN_VAULT, secret_tail};
 
 const ASK: &str = "ask";
 
-/// Why a value is worth rotating, the later the more pressing.
-pub(crate) enum Why {
-    /// A vault still keeps it, till a device of the owner's can take it over.
-    InVault,
+/// Why a value is worth rotating.
+enum Why {
+    /// As an earlier version told, whether its vault still had the value then or not.
     WasInVault,
     KeyLeft(AccountNumber),
 }
 
-const STAGES: [&str; 3] = [IN_VAULT, WAS_IN_VAULT, KEY_LEFT];
-
-impl Why {
-    fn stage(&self) -> usize {
-        match self {
-            Why::InVault => 0,
-            Why::WasInVault => 1,
-            Why::KeyLeft(_) => 2,
-        }
-    }
-
-    fn detail(&self) -> Vec<u8> {
-        match self {
-            Why::KeyLeft(account) => abi::encode(account),
-            Why::InVault | Why::WasInVault => Vec::new(),
-        }
-    }
-}
-
-fn stage(told: &[Relation]) -> Option<usize> {
-    let stages = told.iter().filter_map(|told| match &told.reason {
-        Reason::Defined(reason) => STAGES.iter().position(|stage| stage == reason),
-        _ => None,
-    });
-    stages.max()
+fn says_a_key_left(told: &Relation) -> bool {
+    matches!(&told.reason, Reason::Defined(reason) if reason == KEY_LEFT)
 }
 
 fn about(kind: &str, what: &impl BorshSerialize) -> Result<Object, Error> {
@@ -92,14 +66,13 @@ pub(crate) fn let_out(ctx: &ExecCtx, name: &Name, account: AccountNumber) -> Res
     Ok(())
 }
 
-/// Tells an owner that a value is worth rotating, once: a notice that stands is replaced only by a
-/// more pressing one.
-pub(crate) fn to_change(ctx: &ExecCtx, name: &Name, why: Why) -> Result<(), Error> {
+/// Tells an owner that a value is worth rotating, since a key that could open it left `account`: once,
+/// in place of what an earlier version told of a vault.
+pub(crate) fn to_change(ctx: &ExecCtx, name: &Name, account: AccountNumber) -> Result<(), Error> {
     let object = about(VALUE, name)?;
-    let stands = stage(&notifications_trait::concerned(ctx, object.clone())?);
-    let is_new = stands.is_none_or(|stands| stands < why.stage());
-    if is_new {
-        let relations = alert(name.0, STAGES[why.stage()], why.detail());
+    let told = notifications_trait::concerned(ctx, object.clone())?;
+    if !told.iter().any(says_a_key_left) {
+        let relations = alert(name.0, KEY_LEFT, abi::encode(&account));
         tell(ctx, object, itself(ctx), relations);
     }
     Ok(())
@@ -154,8 +127,7 @@ fn said(change: &Change) -> Option<(Name, Says)> {
         }
         (VALUE, reason) => {
             let why = match reason {
-                IN_VAULT => Why::InVault,
-                WAS_IN_VAULT => Why::WasInVault,
+                IN_VAULT | WAS_IN_VAULT => Why::WasInVault,
                 KEY_LEFT => Why::KeyLeft(abi::decode(&change.detail).ok()?),
                 _ => return None,
             };
@@ -165,17 +137,8 @@ fn said(change: &Change) -> Option<(Name, Says)> {
     }
 }
 
-fn why_rotate(ctx: &QueryCtx, name: &Name, secret: &SecretRow, why: Why) -> Result<String, Error> {
+fn why_rotate(ctx: &QueryCtx, name: &Name, why: Why) -> Result<String, Error> {
     Ok(match why {
-        Why::InVault => {
-            let groups = match secret.access.read {
-                Some(_) => " The group that had access no longer does: share it with each person.",
-                None => "",
-            };
-            format!(
-                "It is stored unencrypted. Open Secrets once to move it to your devices, then consider rotating it.{groups}"
-            )
-        }
         Why::WasInVault => "It was once stored unencrypted.".to_owned(),
         Why::KeyLeft(account) if account == name.0 => {
             "A device or recovery words that could open it were removed from your account."
@@ -201,13 +164,9 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
             format!("{} shared {called} with you", ctx.called(name.0)?),
             secret.label,
         ),
-        Says::ToChange(Why::InVault) => (
-            format!("Open Secrets once to move {called}"),
-            why_rotate(ctx, &name, &secret, Why::InVault)?,
-        ),
         Says::ToChange(why) => (
             format!("Consider rotating {called}"),
-            why_rotate(ctx, &name, &secret, why)?,
+            why_rotate(ctx, &name, why)?,
         ),
         Says::Waits(account) => (
             format!("{} is waiting for {called}", ctx.called(account)?),

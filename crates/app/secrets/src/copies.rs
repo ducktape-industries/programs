@@ -4,8 +4,7 @@
 use std::collections::BTreeSet;
 
 use ::program::{
-    AccountNumber, BlobId, Error, ExecCtx, HashKind, QueryCtx, invalid, not_found, unauthorized,
-    wrong_state,
+    AccountNumber, BlobId, Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state,
 };
 
 use crate::following::PAGE;
@@ -13,30 +12,10 @@ use crate::noticed;
 use crate::readers::may_read;
 use crate::rules::stored;
 use crate::state::{COPIES, CopyRow, KeyRow, NEXT_VALUE, Name, Reader, Sealed, Since, VALUES};
-use crate::{
-    COPY_KIND, CurrentValue, KeptCopy, MovedCopy, SealedCopy, UNNUMBERED, following, keys,
-    standing, vault,
-};
+use crate::{COPY_KIND, CurrentValue, KeptCopy, SealedCopy, UNNUMBERED, following, keys, standing};
 
 pub(crate) fn of(name: &Name, reader: AccountNumber) -> Reader {
     (name.0, name.1.clone(), reader)
-}
-
-/// The value a secret has, one a vault still keeps too.
-pub(crate) fn current(ctx: &QueryCtx, name: &Name) -> Result<Option<CurrentValue>, Error> {
-    let put = VALUES.get(ctx, name)?;
-    let in_a_vault = || {
-        let left = vault::value_left(ctx, name)?;
-        Ok(left.map(|number| CurrentValue {
-            number,
-            put: None,
-            was_in_vault: true,
-        }))
-    };
-    match put {
-        Some(value) => Ok(Some(value)),
-        None => in_a_vault(),
-    }
 }
 
 /// A reader's row of the value the secret has.
@@ -82,19 +61,20 @@ fn blob_len(ctx: &QueryCtx, blob: BlobId) -> Result<u64, Error> {
 }
 
 /// The key each named reader's copy is sealed to, or why one of them cannot be brought.
-fn checked(
-    ctx: &QueryCtx,
-    name: &Name,
-    copies: &[(AccountNumber, [u8; 32])],
-) -> Result<Vec<KeyRow>, Error> {
-    let readers: Vec<AccountNumber> = copies.iter().map(|(reader, _)| *reader).collect();
+fn checked(ctx: &QueryCtx, name: &Name, copies: &[SealedCopy]) -> Result<Vec<KeyRow>, Error> {
+    let readers: Vec<AccountNumber> = copies.iter().map(|copy| copy.reader).collect();
     let named_once: BTreeSet<&AccountNumber> = readers.iter().collect();
     if named_once.len() != readers.len() {
         return Err(invalid("a reader has one copy: one is named twice"));
     }
     let mut keys = keys::of_accounts(ctx, &readers)?;
     let mut sealed_to = Vec::new();
-    for (reader, account_key) in copies {
+    for SealedCopy {
+        reader,
+        account_key,
+        ..
+    } in copies
+    {
         if !may_read(ctx, name, *reader)? {
             return Err(wrong_state(format!(
                 "account {reader} may not read this secret: Offer it to them first"
@@ -125,13 +105,16 @@ fn release(ctx: &ExecCtx, at: &Reader, row: &CopyRow) {
     }
 }
 
-fn keep(
+fn bring(
     ctx: &ExecCtx,
-    at: Reader,
+    name: &Name,
     value: u64,
+    copy: &SealedCopy,
     key: &KeyRow,
-    (blob, len): (BlobId, u64),
 ) -> Result<(), Error> {
+    let at = of(name, copy.reader);
+    let len = blob_len(ctx, copy.blob)?;
+    ctx.blob_hold_on(copy.blob, line(&at, value, &copy.account_key))?;
     let before = COPIES.get(ctx, &at)?;
     if let Some(before) = &before {
         release(ctx, &at, before);
@@ -144,32 +127,14 @@ fn keep(
     let row = CopyRow {
         value,
         sealed: Some(Sealed {
-            account_key: key.key.account_key,
-            blob,
+            account_key: copy.account_key,
+            blob: copy.blob,
             len,
         }),
         since: of_this_value.map_or(now, |row| row.since),
     };
     COPIES.put(ctx, &at, &row);
     noticed::copy_came(ctx, &at)
-}
-
-fn bring(
-    ctx: &ExecCtx,
-    name: &Name,
-    value: u64,
-    copy: &SealedCopy,
-    key: &KeyRow,
-) -> Result<(), Error> {
-    let at = of(name, copy.reader);
-    let len = blob_len(ctx, copy.blob)?;
-    ctx.blob_hold_on(copy.blob, line(&at, value, &copy.account_key))?;
-    keep(ctx, at, value, key, (copy.blob, len))
-}
-
-fn named(copies: &[SealedCopy]) -> Vec<(AccountNumber, [u8; 32])> {
-    let named = copies.iter().map(|copy| (copy.reader, copy.account_key));
-    named.collect()
 }
 
 /// Every later copy is sealed from the owner's, so a value comes with one for an owner who could open
@@ -197,7 +162,7 @@ pub(crate) fn put(
     copies: Vec<SealedCopy>,
 ) -> Result<(), Error> {
     stored(ctx, &name)?;
-    let now = current(ctx, &name)?.map(|value| value.number);
+    let now = VALUES.get(ctx, &name)?.map(|value| value.number);
     if now != over {
         return Err(wrong_state(format!(
             "the value of {} is number {now:?} and not {over:?}, the one this would take the place of: look at it again before you put another",
@@ -209,7 +174,7 @@ pub(crate) fn put(
             "a value that nobody has a copy of is lost: bring at least one",
         ));
     }
-    let sealed_to = checked(ctx, &name, &named(&copies))?;
+    let sealed_to = checked(ctx, &name, &copies)?;
     owner_opens_it(ctx, name.0, &copies)?;
     let number = NEXT_VALUE.get(ctx)?.unwrap_or(UNNUMBERED + 1);
     NEXT_VALUE.put(ctx, &(number + 1));
@@ -219,7 +184,6 @@ pub(crate) fn put(
         was_in_vault: false,
     };
     VALUES.put(ctx, &name, &value);
-    vault::replaced(ctx, &name)?;
     for (copy, key) in copies.iter().zip(&sealed_to) {
         bring(ctx, &name, number, copy, key)?;
     }
@@ -251,7 +215,7 @@ pub(crate) fn hand(
             name.0, name.1
         )));
     }
-    let sealed_to = checked(ctx, &name, &named(&copies))?;
+    let sealed_to = checked(ctx, &name, &copies)?;
     for (copy, key) in copies.iter().zip(&sealed_to) {
         let kept = row(ctx, &name, copy.reader, value)?.and_then(|row| row.sealed);
         let is_there = kept.is_some_and(|kept| kept.account_key == copy.account_key);
@@ -259,53 +223,6 @@ pub(crate) fn hand(
             bring(ctx, &name, value, copy, key)?;
         }
     }
-    Ok(())
-}
-
-/// Whether the reader has a copy of this value, under whichever of its keys.
-pub(crate) fn has_one(
-    ctx: &QueryCtx,
-    name: &Name,
-    reader: AccountNumber,
-    value: u64,
-) -> Result<bool, Error> {
-    let row = row(ctx, name, reader, value)?;
-    Ok(row.is_some_and(|row| row.sealed.is_some()))
-}
-
-/// Takes in copies of a value a vault kept, which its node sealed to some of its readers.
-pub(crate) fn moved_in(
-    ctx: &ExecCtx,
-    name: &Name,
-    value: u64,
-    copies: Vec<MovedCopy>,
-) -> Result<(), Error> {
-    if copies.is_empty() {
-        return Err(invalid(
-            "a value moves out of a vault with a copy for one of its readers at least",
-        ));
-    }
-    let named: Vec<_> = (copies.iter())
-        .map(|copy| (copy.reader, copy.account_key))
-        .collect();
-    let sealed_to = checked(ctx, name, &named)?;
-    let moved = CurrentValue {
-        number: value,
-        put: None,
-        was_in_vault: true,
-    };
-    VALUES.put(ctx, name, &moved);
-    for (copy, key) in copies.into_iter().zip(&sealed_to) {
-        if has_one(ctx, name, copy.reader, value)? {
-            continue;
-        }
-        let at = of(name, copy.reader);
-        let len = copy.sealed.len() as u64;
-        let line = line(&at, value, &copy.account_key);
-        let blob = ctx.blob_put_on(HashKind::Sha256, COPY_KIND, copy.sealed, line)?;
-        keep(ctx, at, value, key, (blob, len))?;
-    }
-    standing::owes_now(ctx, name.0);
     Ok(())
 }
 

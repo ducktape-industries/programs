@@ -1,7 +1,8 @@
 //! What a reader and an owner are told, once each, in which words, and until when.
+use ::program::within::Sealed;
 use attribution::Notice;
-use notifications_trait::Strength;
-use notifier_trait::Words;
+use notifications_trait::{Noted, Report, Strength};
+use notifier_trait::{Actor, Object, Reason, Words};
 
 use super::*;
 
@@ -151,6 +152,35 @@ fn an_owner_hears_of_a_key_that_left_their_own_account_too() {
     let told = notices(&world, ALICE);
     let body = words(&world, &told[0]).body;
     assert!(body.contains("removed from your account"), "{body}");
+}
+
+#[test]
+fn what_an_earlier_version_told_of_a_vault_suggests_a_new_value_until_a_key_leaves() {
+    let world = shared();
+    let name = abi::encode(&(ALICE, "deploy"));
+    let told = Report {
+        object: Object::new(VALUE, abi::hex(&name)).unwrap(),
+        actor: Actor::Program(PROGRAM.into()),
+        relations: vec![Noted {
+            recipient: ALICE,
+            reason: Reason::Defined(IN_VAULT.into()),
+            detail: Vec::new(),
+            strength: Some(Strength::Alert),
+        }],
+    };
+    let reports = vec![told];
+    let report =
+        Sealed::of::<notifications_trait::Op>(&notifications_trait::Op::Report { reports });
+    let secrets = Origin::Program(PROGRAM.into());
+    world.chain.submit(secrets, NOTICES, &report).unwrap();
+    let body = || words(&world, &notices(&world, ALICE)[0]).body;
+    assert_eq!(titles(&world, ALICE), ["Consider rotating deploy"]);
+    assert_eq!(body(), "It was once stored unencrypted.");
+    world.leaves(ALICE, 1);
+    says_a_key_left(&world, ALICE);
+    world.next_block_ends();
+    assert_eq!(titles(&world, ALICE), ["Consider rotating deploy"]);
+    assert!(body().contains("removed from your account"), "{}", body());
 }
 
 #[test]

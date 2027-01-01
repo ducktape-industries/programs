@@ -160,6 +160,12 @@ where nothing reads them, and nothing says so there. So `walks.txt` lists every 
 program stops declaring. Writing the interfaces again fails until they do, since the ones committed name
 the walks and tables each program had.
 
+**Code that can't look after what older code left refuses to land.** A row can stand for something off the
+chain that no walk takes away, as secrets' rows once did for files on a computer. `upgraded` then looks,
+before its walks, whether any such row is left, and refuses in words that tell people what to do. The older
+code goes on meanwhile and can still do it (`crates/app/secrets/src/vault.rs`). It counts only what can still
+be looked after: a row of a computer that is gone for good would keep the network from every later version.
+
 **`CarryOn` is a program's only op for a walk.** Whoever needs the older rows moved is the network that
 holds them, while every op stands in the interface of every network founded later, offered to its agents
 and never to be taken back. So a walk gets no op of its own that starts or steps it and no query of how

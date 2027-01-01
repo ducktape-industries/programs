@@ -229,11 +229,12 @@ scheduler: index of programs named let go
 scheduler: walk of that index let go
 scheduler: runs by who booked them
 secrets: offers that let no one read let go
-secrets: values of computers that left let go
 secrets: asks taken away
 secrets: what asks were kept by let go
-secrets: owners of values in a vault told
 secrets: the lane between vaults closed
+secrets: values no vault took ended
+secrets: what vaults kept let go
+secrets: slots of vaults given up
 sessions: commits voided one by one
 task: listed by status
 task: old link rows let go

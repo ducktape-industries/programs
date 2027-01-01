@@ -40,9 +40,6 @@ powers = ["http", "lane", "loopback", "secrets", "submit", "upload"]
 powers = ["secrets", "submit"]
 targets = ["blobs"]
 
-["ducktape-industries/secrets"]
-powers = ["secrets", "submit"]
-
 ["ducktape-industries/speech"]
 powers = ["http", "secrets", "submit"]
 

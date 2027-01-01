@@ -151,10 +151,6 @@
     "More secrets",
     "비밀 정보 더 보기"
   ],
-  "moving_to_your_devices": [
-    "Moving to your devices. This happens by itself.",
-    "본인의 기기로 자동 전송 중입니다."
-  ],
   "name_deleted": [
     "{name} deleted",
     "{name, particle, 을/를} 삭제했습니다"

@@ -9,8 +9,7 @@ use ::program::{
     Book, Env, Error, ExecCtx, IdentityAnswers, MockChain, MockHost, Origin, Program, ProgramId,
     QueryCtx, code,
 };
-use abi::open::{Later, Open};
-use halo_role::{Computer, Lent, Share, Which};
+use abi::open::Open;
 use identity_contract::{AccountLeaf, AccountMlsKey, DeviceGroup};
 use identity_role::mock::Profiles as _;
 use identity_role::{Account, Card, Category, Control, Kind, Known, Life, Profile, Reference};
@@ -21,9 +20,9 @@ use crate::*;
 mod copies;
 mod guards;
 mod keys;
-mod moving;
 mod standing;
 mod told;
+mod vault;
 
 const ALICE: u64 = 31;
 const BOB: u64 = 32;
@@ -155,22 +154,6 @@ enum Sent {
     Awaits(awaits_role::Op),
 }
 
-/// A computer that Alice claimed.
-fn alices(key: Vec<u8>) -> Open<Computer> {
-    Open::of(&Computer {
-        key,
-        owner: Some(ALICE),
-        since: 0,
-        beside: None,
-        runs: None,
-        lent: Open::of(&Lent {
-            share: Open::of(&Share::default()),
-            most: None,
-            anyone: Later(false),
-        }),
-    })
-}
-
 struct FakeHalo;
 
 impl Program for FakeHalo {
@@ -200,13 +183,20 @@ impl Program for FakeHalo {
                     since: 0,
                 })))
             }
-            Q::Computers {
-                which: Which::Keys(keys),
-                ..
-            } => Ok(R::Computers {
-                computers: keys.into_iter().map(alices).collect(),
-                next: None,
-            }),
+            Q::Nodes { .. } => {
+                let nodes = SLOTS.with_borrow(|slots| slots.keys().cloned().collect::<Vec<_>>());
+                let listed = |key| halo_contract::Node {
+                    key,
+                    owner: Some(ALICE),
+                    asks: None,
+                    since: 0,
+                };
+                Ok(R::Nodes {
+                    height: 0,
+                    nodes: nodes.into_iter().chain([vec![9; 32]]).map(listed).collect(),
+                    next: None,
+                })
+            }
             other => panic!("{other:?}"),
         }
     }
@@ -706,13 +696,27 @@ fn whoever_signs_an_offer_or_a_withdrawal_reads_which_accounts_it_names() {
 fn what_an_older_app_sends_a_vault_is_refused_saying_what_does_it_now() {
     let world = World::new();
     world.create(ALICE, "deploy").unwrap();
+    let node = vec![1; 32];
     let store = Op::Store {
         name: "deploy".into(),
-        node: vec![1; 32],
+        node: node.clone(),
         sealed: b"sealed".to_vec(),
     };
-    let refused = world.send(ALICE, store).unwrap_err();
-    assert!(refused.message.contains("ducktape-sealed secret put"));
+    let lost = Op::LostValues { values: Vec::new() };
+    let deleted = Op::Deleted {
+        node: node.clone(),
+        values: Vec::new(),
+    };
+    let moved = Op::Moved {
+        owner: ALICE,
+        name: "deploy".into(),
+        value: 1,
+        copies: Vec::new(),
+    };
+    for op in [store, lost, deleted, moved] {
+        let refused = world.send(ALICE, op).unwrap_err();
+        assert!(refused.message.contains("ducktape-sealed secret put"));
+    }
     let ask = Op::Ask {
         owner: ALICE,
         name: "deploy".into(),
@@ -721,6 +725,18 @@ fn what_an_older_app_sends_a_vault_is_refused_saying_what_does_it_now() {
     };
     let refused = world.send(ALICE, ask).unwrap_err();
     assert!(refused.message.contains("ducktape-sealed secret get"));
-    let vault: Result<Reply, Error> = world.chain.query(PROGRAM, &Query::Vault);
-    assert_eq!(vault.unwrap_err().code, code::INVALID_INPUT);
+    let page = page();
+    let values = Query::Values {
+        node: node.clone(),
+        page: page.clone(),
+    };
+    let sealed = Query::Sealed {
+        node: node.clone(),
+        page: page.clone(),
+    };
+    let deleting = Query::Deleting { node, page };
+    for query in [Query::Vault, values, sealed, deleting] {
+        let refused: Result<Reply, Error> = world.chain.query(PROGRAM, &query);
+        assert_eq!(refused.unwrap_err().code, code::INVALID_INPUT);
+    }
 }

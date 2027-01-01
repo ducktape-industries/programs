@@ -38,8 +38,6 @@ pub(crate) enum Here {
     /// This device is still read into its account.
     Reading,
     NoValue,
-    /// An earlier version kept it on a computer, and it is moved to its readers' devices.
-    OnItsWay,
     /// This account has no copy yet.
     NoCopy,
     /// Another device of this account has what opens the copy.
@@ -173,12 +171,8 @@ impl OpenSecret {
     /// What stands between this device, `entering` its account, and the value; none until that is read.
     pub(crate) fn here(&self, entering: &Entering) -> Option<Here> {
         let stands = self.standing()?;
-        let is_moved = stands.plain_on.is_some();
         if stands.value.is_none() {
-            return Some(match is_moved {
-                true => Here::OnItsWay,
-                false => Here::NoValue,
-            });
+            return Some(Here::NoValue);
         }
         Some(match entering {
             Entering::Unread => Here::Reading,
@@ -189,7 +183,6 @@ impl OpenSecret {
             Entering::Within if self.is_elsewhere => Here::Elsewhere,
             Entering::Within => match self.copy() {
                 Some(CopyState::Opens | CopyState::UnderEarlierKey) => Here::Opens,
-                _ if is_moved => Here::OnItsWay,
                 _ => Here::NoCopy,
             },
         })

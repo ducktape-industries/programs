@@ -154,7 +154,6 @@ Say so when you are asked for "the token in secrets", and never for the value.
 | a reader has `no_copy` | the maker opens Secrets once on a device that opens the value |
 | their new device opens nothing put in before it came | an older device of theirs opens Secrets once, or they sign in on the new one again with their recovery words |
 | every device that could open it is gone | the maker puts the value in again |
-| `plain_on` names a computer | an older version's file still lies there. It goes as the maker opens Secrets once |
 
 ## Links
 
@@ -305,11 +304,11 @@ account's next key by one that stayed. That ends what the lost device can fetch,
 - `behind/` (owner, name): a newer value was put, or the secret was removed, and copies or readers of it are left. The op takes the
   first page of 50 along and secrets books `Follow` for each next one, so no op grows with readers.
 - `program-name/`: the name `KeptAs` answers.
-- `h/`, `b/`, `v/`, `l/`, `p/`, `q/`, `w/` and `x/` are a vault's (What a vault leaves, below).
 
-An upgrade clears the tables of asks (`a/`, `k/`, `e/`, `open/`, `open-noted`, `c/`, `n`, `u/`), and `o/` and `t/`, the offers of an
-earlier version that let nobody read. A retired tag, op 6 (`SetInject`) and queries 4 (`Inject`) and 12 (`Judge`), does not decode. An op or
-query that an older client may still send is refused in the words that say what does it now.
+An upgrade clears the tables of asks (`a/`, `k/`, `e/`, `open/`, `open-noted`, `c/`, `n`, `u/`), those of a vault (`h/`, `b/`, `v/`, `l/`,
+`p/`, `q/`, `w/`, `x/`: What a vault left, below), and `o/` and `t/`, the offers of an earlier version that let nobody read. A retired
+tag, op 6 (`SetInject`) and queries 4 (`Inject`) and 12 (`Judge`), does not decode. An op or query that an older client may still send
+is refused in the words that say what does it now.
 
 ## Who is told
 
@@ -317,30 +316,33 @@ query that an older client may still send is refused in the words that say what 
 holds a value.
 
 - An account that is let read a secret (object `reader`, reason `let in`), until it no longer is.
-- An owner whose value should be changed (object `value`): `in a vault`, `was in a vault`, then `a key left`. Only a more pressing one takes
-  the place of one that stands, so nobody is told the same twice. A new value or a removal ends it.
+- An owner whose value should be changed, since a key that could open it left an account (object `value`, reason `a key left`), once.
+  A new value or a removal ends it. An earlier version told of a value that a computer had, under the same object (`in a vault`, `was in
+  a vault`): what still stands of those suggests a new value too, until a key leaves.
 - An owner whose reader came to keep a key and has no copy (object `copy`, reason `waits`), until one comes.
 
 secrets hears from identity that a key left an account (`openers-left`, by the subscriptions role) and tells the owners of what that
 account reads, a page a block (`TellOwners`). A missed announcement leaves a notice out, and never a wrong `Standing`.
 
-## What a vault leaves
+## What a vault left
 
-Until this version one computer, the vault, kept every value in a file. No value goes to one any more. What it still has is moved
-out by the code its slot runs, `crates/halo-extension-secrets/halo`:
+In earlier versions one computer, the vault, kept every value in a file. The one of 29 December 2026 took each value there over to its
+readers' devices and deleted the file. This one has no code on a computer and can do neither. `src/vault.rs` is what it still knows
+of vaults:
 
-- It lists the values on its node (`Values`), and those sealed to it that it had not taken (`Sealed`). For each it seals a copy to
-  every reader who keeps a key and has none, and sends them (`Moved`). It checks no signature on those keys: it reads the state
-  its own node has verified, where secrets checked it.
-- Each reader opens theirs from then on. Once the owner has a copy, whose devices serve the rest, the value is out: `Deleting`
-  lists it, the node removes the file and says `Deleted`. Where the owner is an agent with no signing key, no device of
-  theirs will ever come, so it is out once every reader who can keep a key has a copy. With more than 50 readers such a value
-  stays until its owner puts a new one or removes it.
-- A value it cannot read it says `LostValues` of. halo tells secrets when a node leaves or its slot is taken away (`Lost`), and what it
-  kept is let go of then.
-- With nothing left to move or delete, secrets gives the slot up itself (halo's `Unplace`), so this ends on each network without
-  anybody's act. A halo that lets no program do so refuses, and the slot stands idle.
+- **An update to it is refused while a computer still has a value or a file**, and the network stays as it was. It looks at `b/`
+  (values in a file), `q/` (values sealed to a computer that had not taken them) and `x/` (files to delete), each by the
+  computer it is on. Only a computer where halo still has a slot of secrets counts, running or idle: one without a slot was
+  taken out with what it had. The refusal names the computer and says what to do. Where the version of 29 December runs, everyone
+  with a secret opens Secrets once with that computer on. Where an older one runs, whoever made a secret keeps its value
+  elsewhere, removes the secret, and makes it again after the update. Where the computer is gone for good, halo's `Unplace`
+  takes its slot off.
+- Once it lands, whoever awaits that a computer takes a value hears that it did not, every row of a vault is cleared, and a slot that
+  still stands is given up (halo's `Unplace`). A halo that lets no program do so refuses, and the slot stands idle.
+- `was_in_vault` stays with a value that a computer had, until a new one is put. `plain_on` in `Standing` is always null here, and names
+  the computer on a network that runs the version before.
+- halo says that a computer runs secrets no more, by the `placed` trait and, where an earlier version asked for it, by `Lost`:
+  secrets accepts both, and they change nothing.
 
-An upgrade tells each owner of such a value to open Secrets once, which gives their account its key, and to change the value. What an
-earlier version put on chain stays in old blocks, sealed to that computer's key, so whoever has that key opens it for as long
+What an earlier version put on chain stays in old blocks, sealed to that computer's key, so whoever has that key opens it for as long
 as those blocks are kept.

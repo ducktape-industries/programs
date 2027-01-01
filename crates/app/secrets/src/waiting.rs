@@ -8,10 +8,10 @@ use subscriptions_trait::{Hears, Place, seated};
 
 use crate::copies::row;
 use crate::following::PAGE;
-use crate::noticed::{self, Why};
+use crate::noticed;
 use crate::readers::reads_of;
 use crate::state::{Name, VALUES};
-use crate::{Op, PageRequest, keys, standing, vault};
+use crate::{Op, PageRequest, keys, standing};
 
 /// Has the subscriptions role hand over what identity announces.
 pub(crate) fn hear_identity(ctx: &ExecCtx) -> Result<(), Error> {
@@ -102,15 +102,14 @@ fn tell(
     if lacks_one_it_opens {
         standing::owes_now(ctx, name.0);
     }
-    let a_vault_brings_it = vault::value_left(ctx, name)?.is_some();
     let has_none = lacks_one_it_opens & sealed_under.is_none();
-    let waits = has_none & !a_vault_brings_it & (account != name.0);
+    let waits = has_none & (account != name.0);
     if waits {
         noticed::waits(ctx, name, account)?;
     }
     let sealed: Vec<_> = row.map(|row| (account, row.since)).into_iter().collect();
     match standing::keys_left(ctx, &sealed)?.is_empty() {
         true => Ok(()),
-        false => noticed::to_change(ctx, name, Why::KeyLeft(account)),
+        false => noticed::to_change(ctx, name, account),
     }
 }

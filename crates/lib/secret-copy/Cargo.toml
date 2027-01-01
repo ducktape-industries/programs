@@ -5,8 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 # A secret's value as one reader keeps it: sealed to the key their account key makes. Used by
-# whoever seals or opens a copy: a client (crates/sdk/secrets-sealed) and the vault that moves the
-# values it still keeps out (crates/halo-extension-secrets).
+# whoever seals or opens a copy: a client (crates/sdk/secrets-sealed).
 
 [dependencies]
 borsh = { workspace = true }

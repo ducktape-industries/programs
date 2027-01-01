@@ -1,13 +1,11 @@
-//! What an upgrade does before anyone meets the new code: the rows earlier builds kept are brought to
-//! what this one reads, a page a run, and each owner whose value a vault still keeps is told.
+//! What an upgrade does before anyone meets the new code: it is refused while a computer still has a
+//! value of an earlier version's, and the rows earlier builds kept are brought to what this one reads,
+//! a page a run.
 use ::program::{Error, ExecCtx, Reply};
 use moves::Move;
 
-use crate::noticed::{self, Why};
-use crate::state::SECRETS;
-use crate::vault::{looked_at_again, value_left};
 use crate::waiting::hear_identity;
-use crate::{Op, PageRequest, asks};
+use crate::{Op, PageRequest, asks, vault};
 
 fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
     PageRequest {
@@ -30,9 +28,6 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &["o/", "t/"], after, 200))
     })
     .out_of(&["o/", "t/"]),
-    Move::new("values of computers that left let go", |ctx, after| {
-        looked_at_again(ctx, &page(after, 50))
-    }),
     Move::new("asks taken away", |ctx, after| {
         asks::let_go_page(ctx, &page(after, 50))
     })
@@ -41,11 +36,19 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, asks::TABLES, after, 200))
     })
     .out_of(asks::TABLES),
-    Move::new("owners of values in a vault told", |ctx, after| {
-        tell_owners(ctx, &page(after, 50))
-    }),
     Move::new("the lane between vaults closed", |ctx, _| {
         close_the_lane(ctx).map(|()| None)
+    }),
+    Move::new("values no vault took ended", |ctx, after| {
+        vault::end_awaited(ctx, &page(after, 50))
+    })
+    .out_of(&["p/"]),
+    Move::new("what vaults kept let go", |ctx, after| {
+        Ok(moves::clear(ctx, vault::TABLES, after, 200))
+    })
+    .out_of(vault::TABLES),
+    Move::new("slots of vaults given up", |ctx, after| {
+        vault::give_up_slots(ctx, after, 50)
     }),
 ];
 
@@ -57,16 +60,6 @@ fn close_the_lane(ctx: &ExecCtx) -> Result<(), Error> {
     };
     ctx.emit(halo, &close, Reply::Wanted);
     Ok(())
-}
-
-fn tell_owners(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
-    let secrets = SECRETS.range(ctx, page)?;
-    for (name, _) in secrets.items {
-        if value_left(ctx, &name)?.is_some() {
-            noticed::to_change(ctx, &name, Why::InVault)?;
-        }
-    }
-    Ok(secrets.next)
 }
 
 pub(crate) fn begins(ctx: &ExecCtx) -> Result<(), Error> {

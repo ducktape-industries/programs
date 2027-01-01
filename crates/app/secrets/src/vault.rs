@@ -1,27 +1,27 @@
-//! What a vault of an earlier version still keeps: values readable in a node's folder, and values
-//! sealed to a node that had not taken them. No value comes to a vault any more. The node's code
-//! seals each to its readers as they come to keep a key (`Moved`), deletes the file once the owner
-//! has a copy (`Deleted`), and has its slot taken away once nothing is left there. Each value has a
-//! number, so a late word about one never moves another.
-use ::program::{
-    Cause, Error, ExecCtx, QueryCtx, Reply, not_found, unauthorized, unexpected_reply,
-};
+//! What the vault of an earlier version left: a computer that kept each value in a file. No code here
+//! takes a value or a file off a computer, so this version lands on no network where a computer of
+//! secrets' still has one. Where it lands, the rows kept for vaults and their slots go.
+use ::program::{Error, ExecCtx, QueryCtx, Range, Reply, unexpected_reply, wrong_state};
 use awaits_role::{Ends as _, WorkEnd};
 use halo_contract::{Query as Halo, Reply as Halos, Slot};
+use store::{KeyCodec, Map, Set};
 
-use crate::copies::{has_one, moved_in};
 use crate::ends::Work;
-use crate::following::PAGE;
-use crate::noticed::{self, Why};
-use crate::state::{
-    DELETING, HELD, HELD_BY, HELD_VALUE, HOLDERS, Key, Name, READERS, STORED, STORED_FOR,
-    STORED_VALUE, VALUES,
-};
-use crate::{
-    MovedCopy, Op, PageRequest, PageResponse, Stored, UNNUMBERED, ValueRef, WaitingValue, keys,
-};
+use crate::state::{Key, Name};
+use crate::{AccountNumber, PageRequest, Stored, UNNUMBERED};
 
-const LEFT: &str = "the node it was sealed to runs no vault any more";
+/// The computer a value lies on in a file, and its secret.
+pub(crate) const HELD_BY: Set<(Key, AccountNumber, String)> = Set::new("b/");
+/// The computer a value was sealed to that had not taken it, and its secret.
+pub(crate) const STORED_FOR: Set<(Key, AccountNumber, String)> = Set::new("q/");
+/// The computer that has a file to delete, and the value in it.
+pub(crate) const DELETING: Set<(Key, AccountNumber, String, u64)> = Set::new("x/");
+/// The value sealed to a computer that had not taken it, whose sender may await its number.
+pub(crate) const STORED: Map<Name, Stored> = Map::new("p/");
+pub(crate) const STORED_VALUE: Map<Name, u64> = Map::new("w/");
+
+/// Every table of a vault's but STORED, whose rows go one by one.
+pub(crate) const TABLES: &[&str] = &["h/", "b/", "v/", "l/", "q/", "w/", "x/"];
 
 fn slot(ctx: &QueryCtx, node: &Key) -> Result<Option<Slot>, Error> {
     let asked = Halo::PlacedSlot {
@@ -35,287 +35,87 @@ fn slot(ctx: &QueryCtx, node: &Key) -> Result<Option<Slot>, Error> {
     }
 }
 
-fn value_held(ctx: &QueryCtx, name: &Name) -> Result<Option<(Key, u64)>, Error> {
-    let Some(node) = HELD.get(ctx, name)? else {
-        return Ok(None);
-    };
-    let value = HELD_VALUE.get(ctx, name)?.unwrap_or(UNNUMBERED);
-    Ok(Some((node, value)))
-}
-
-fn waiting(ctx: &QueryCtx, name: &Name) -> Result<Option<(Stored, u64)>, Error> {
-    let Some(kept) = STORED.get(ctx, name)? else {
-        return Ok(None);
-    };
-    let value = STORED_VALUE.get(ctx, name)?.unwrap_or(UNNUMBERED);
-    Ok(Some((kept, value)))
-}
-
-fn newest(ctx: &QueryCtx, name: &Name) -> Result<Option<(Key, u64)>, Error> {
-    match waiting(ctx, name)? {
-        Some((kept, value)) => Ok(Some((kept.node, value))),
-        None => value_held(ctx, name),
-    }
-}
-
-/// The number of the value a vault still has to move out.
-pub(crate) fn value_left(ctx: &QueryCtx, name: &Name) -> Result<Option<u64>, Error> {
-    Ok(newest(ctx, name)?.map(|(_, value)| value))
-}
-
-/// The node with a file of one of the secret's values in its folder.
-pub(crate) fn plain_on(ctx: &QueryCtx, name: &Name) -> Result<Option<Key>, Error> {
-    if let Some(node) = HELD.get(ctx, name)? {
-        return Ok(Some(node));
-    }
-    for node in HOLDERS.range(ctx, &PageRequest::first(PAGE))?.items {
-        let files = DELETING.prefix_of(&(node.clone(), name.0, name.1.clone()));
-        if !DELETING.scan(ctx, files.limit(1))?.is_empty() {
-            return Ok(Some(node));
+/// The slot of a computer that `table`, which names one first in each row, still has a row of. One with
+/// no slot took what it had with it.
+fn left_in<K: KeyCodec>(
+    ctx: &QueryCtx,
+    table: &Set<K>,
+    node: fn(K) -> Key,
+) -> Result<Option<Slot>, Error> {
+    let mut left = Range::prefix(table.prefix());
+    while let Some(row) = table.scan(ctx, left.clone().limit(1))?.pop() {
+        let node = node(row);
+        let placed = slot(ctx, &node)?;
+        if placed.is_some() {
+            return Ok(placed);
         }
+        let Some(past_it) = table.prefix_of(&node).end else {
+            return Ok(None);
+        };
+        left.start = past_it;
     }
     Ok(None)
 }
 
-fn noted(ctx: &ExecCtx, node: &Key) -> Result<(), Error> {
-    let first = PageRequest::first(1);
-    let holds = !HELD_BY.range_of(ctx, node, &first)?.items.is_empty();
-    let awaits = !STORED_FOR.range_of(ctx, node, &first)?.items.is_empty();
-    let deletes = !DELETING.range_of(ctx, node, &first)?.items.is_empty();
-    match holds | awaits | deletes {
-        true => HOLDERS.insert(ctx, node),
-        false => HOLDERS.remove(ctx, node),
-    }
-    Ok(())
-}
-
-fn delete(ctx: &ExecCtx, name: &Name, node: &Key, value: u64) -> Result<(), Error> {
-    DELETING.insert(ctx, &(node.clone(), name.0, name.1.clone(), value));
-    noted(ctx, node)
-}
-
-fn unhold(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
-    let Some((node, value)) = value_held(ctx, name)? else {
-        return Ok(());
+/// Refuses the landing while a computer still has a value or a file of one, which nothing would take
+/// off it afterwards.
+pub(crate) fn nothing_left(ctx: &QueryCtx) -> Result<(), Error> {
+    let held = left_in(ctx, &HELD_BY, |(node, ..)| node)?;
+    let with_a_value = match held {
+        Some(slot) => Some(slot),
+        None => left_in(ctx, &STORED_FOR, |(node, ..)| node)?,
     };
-    HELD.remove(ctx, name);
-    HELD_VALUE.remove(ctx, name);
-    HELD_BY.remove(ctx, &(node.clone(), name.0, name.1.clone()));
-    delete(ctx, name, &node, value)
-}
-
-fn unwait(ctx: &ExecCtx, name: &Name, why: WorkEnd) -> Result<(), Error> {
-    let Some((kept, value)) = waiting(ctx, name)? else {
-        return Ok(());
-    };
-    STORED.remove(ctx, name);
-    STORED_VALUE.remove(ctx, name);
-    STORED_FOR.remove(ctx, &(kept.node.clone(), name.0, name.1.clone()));
-    ctx.end(&Work::Value(value), why)?;
-    delete(ctx, name, &kept.node, value)
-}
-
-fn let_go(ctx: &ExecCtx, name: &Name, why: WorkEnd) -> Result<(), Error> {
-    unhold(ctx, name)?;
-    unwait(ctx, name, why)
-}
-
-/// A value its owner put takes the place of any that a vault still has.
-pub(crate) fn replaced(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
-    let replaced = format!("a newer value of {} took the place of this one", name.1);
-    let_go(ctx, name, WorkEnd::withdrawn(replaced))
-}
-
-pub(crate) fn removed(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
-    let removed = format!("the secret {} was removed", name.1);
-    let_go(ctx, name, WorkEnd::withdrawn(removed))
-}
-
-/// Whether nobody waits for the file of a value any more: its owner has a copy, whose devices bring
-/// the other readers theirs, or the owner never can have one and each reader who could has.
-fn is_out(ctx: &QueryCtx, name: &Name, value: u64) -> Result<bool, Error> {
-    let waits = |account| match has_one(ctx, name, account, value)? {
-        true => Ok::<_, Error>(false),
-        false => keys::may_come(ctx, account),
-    };
-    if has_one(ctx, name, name.0, value)? {
-        return Ok(true);
+    if let Some(Slot { id, node, .. }) = with_a_value {
+        return Err(wrong_state(format!(
+            "this version of Secrets takes no value off a computer, and computer {} still has some, which would be lost. With that computer on, everyone who has a secret opens Secrets once, and their devices take the values over: then update again. The Secrets of before 29 December 2026 moves none: there, whoever made a secret keeps its value elsewhere, removes the secret, and makes it again after the update. Where that computer is gone for good, its values are too: take the slot of secrets off it (halo's Unplace, id {id}), and update again",
+            abi::hex(&node)
+        )));
     }
-    if waits(name.0)? {
-        return Ok(false);
-    }
-    let readers = READERS.range_of(ctx, name, &PageRequest::first(PAGE))?;
-    for (_, _, account) in readers.items {
-        if waits(account)? {
-            return Ok(false);
-        }
-    }
-    Ok(readers.next.is_none())
-}
-
-/// Lets a vault's file of a value go once copies of it came and nobody waits for more.
-pub(crate) fn let_go_once_out(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
-    let Some(value) = value_left(ctx, name)? else {
-        return Ok(());
-    };
-    let came = VALUES.get(ctx, name)?.map(|value| value.number);
-    let has_copies = came == Some(value);
-    if !has_copies {
-        return Ok(());
-    }
-    if !is_out(ctx, name, value)? {
-        return Ok(());
-    }
-    let moved = format!("the value of {} is sealed to its readers", name.1);
-    let_go(ctx, name, WorkEnd::done(moved))?;
-    noticed::to_change(ctx, name, Why::WasInVault)
-}
-
-pub(crate) fn moved(
-    ctx: &ExecCtx,
-    name: Name,
-    value: u64,
-    copies: Vec<MovedCopy>,
-) -> Result<(), Error> {
-    let node = ctx.env().signer()?;
-    if newest(ctx, &name)? != Some((node, value)) {
-        return Ok(());
-    }
-    moved_in(ctx, &name, value, copies)?;
-    let_go_once_out(ctx, &name)
-}
-
-fn lost(ctx: &ExecCtx, name: &Name, node: &Key, value: Option<u64>) -> Result<(), Error> {
-    let is_of = |(at, number): (Key, u64)| {
-        let is_it = value.is_none_or(|value| value == number);
-        is_it & (at == *node)
-    };
-    if value_held(ctx, name)?.is_some_and(is_of) {
-        unhold(ctx, name)?;
-    }
-    let awaited = waiting(ctx, name)?.map(|(kept, value)| (kept.node, value));
-    if awaited.is_some_and(is_of) {
-        let left = format!("the value of {} was not taken: {LEFT}", name.1);
-        unwait(ctx, name, WorkEnd::failed(left))?;
-    }
-    Ok(())
-}
-
-pub(crate) fn dropped(ctx: &ExecCtx, values: Vec<ValueRef>) -> Result<(), Error> {
-    let node = ctx.env().signer()?;
-    for ValueRef { owner, name, value } in values {
-        lost(ctx, &(owner, name), &node, Some(value))?;
-    }
-    Ok(())
-}
-
-pub(crate) fn left(ctx: &ExecCtx, node: Key) -> Result<(), Error> {
-    if slot(ctx, &node)?.is_some() {
-        return Ok(());
-    }
-    let page = PageRequest::first(PAGE);
-    let held = HELD_BY.range_of(ctx, &node, &page)?.items;
-    let awaited = STORED_FOR.range_of(ctx, &node, &page)?.items;
-    for (_, owner, name) in held.into_iter().chain(awaited) {
-        lost(ctx, &(owner, name), &node, None)?;
-    }
-    for value in DELETING.range_of(ctx, &node, &page)?.items {
-        DELETING.remove(ctx, &value);
-    }
-    noted(ctx, &node)?;
-    let told_by_halo = matches!(ctx.env().cause, Cause::Scheduled { .. });
-    let goes_on = told_by_halo && HOLDERS.has(ctx, &node);
-    match goes_on {
-        true => scheduler_role::again_next_block(ctx, &Op::Lost { node, limit: PAGE }),
-        false => Ok(()),
-    }
-}
-
-pub(crate) fn looked_at_again(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
-    let holders = HOLDERS.range(ctx, page)?;
-    for node in holders.items {
-        scheduler_role::again_next_block(ctx, &Op::Lost { node, limit: PAGE })?;
-    }
-    Ok(holders.next)
-}
-
-pub(crate) fn deleted(ctx: &ExecCtx, node: Key, values: Vec<ValueRef>) -> Result<(), Error> {
-    let itself = ctx.env().signer()? == node;
-    let slot = slot(ctx, &node)?;
-    let may_say = itself | slot.is_none();
-    if !may_say {
-        return Err(unauthorized(
-            "while halo places a secrets slot on a node, that node alone says what it deleted",
-        ));
-    }
-    for ValueRef { owner, name, value } in values {
-        DELETING.remove(ctx, &(node.clone(), owner, name, value));
-    }
-    noted(ctx, &node)?;
-    let is_done = !HOLDERS.has(ctx, &node);
-    match slot.filter(|_| is_done) {
-        Some(slot) => ends_there(ctx, slot),
+    match left_in(ctx, &DELETING, |(node, ..)| node)? {
+        Some(Slot { id, node, .. }) => Err(wrong_state(format!(
+            "this version of Secrets deletes no file off a computer, and computer {} still has files of values that were moved, replaced or removed, which would stay readable there. Turn that computer on, and it deletes them by itself: then update again. Where it is gone for good, take the slot of secrets off it (halo's Unplace, id {id}), and update again",
+            abi::hex(&node)
+        ))),
         None => Ok(()),
     }
 }
 
-/// Gives up the slot of a node that has nothing left to move or delete. A halo that lets no program
-/// do so refuses, which comes back to `reply`: the node's word stands, and so does the slot.
-fn ends_there(ctx: &ExecCtx, slot: Slot) -> Result<(), Error> {
+/// Whoever awaits that a vault takes a value hears that it did not.
+pub(crate) fn end_awaited(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
+    let awaited = STORED.range(ctx, page)?;
+    for (name, _) in awaited.items {
+        let value = STORED_VALUE.get(ctx, &name)?.unwrap_or(UNNUMBERED);
+        let gone = format!(
+            "the value of {} was not taken: the computer it was sealed to runs no vault any more",
+            name.1
+        );
+        ctx.end(&Work::Value(value), WorkEnd::failed(gone))?;
+        STORED.remove(ctx, &name);
+    }
+    Ok(awaited.next)
+}
+
+/// Gives up the slot of each computer that ran a vault. A halo that lets no program do so refuses,
+/// which comes back to `reply`, and the slot stands idle.
+pub(crate) fn give_up_slots(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u32,
+) -> Result<Option<Vec<u8>>, Error> {
+    let asked = Halo::Nodes {
+        after,
+        limit: Some(limit),
+    };
     let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let unplace = halo_contract::Op::Unplace { id: slot.id };
-    ctx.emit(halo, &unplace, Reply::Wanted);
-    Ok(())
-}
-
-pub(crate) fn waiting_for(
-    ctx: &QueryCtx,
-    node: Key,
-    page: &PageRequest,
-) -> Result<PageResponse<WaitingValue>, Error> {
-    STORED_FOR
-        .range_of(ctx, &node, page)?
-        .try_map(|(_, owner, name)| {
-            let name = (owner, name);
-            let (kept, value) = waiting(ctx, &name)?.ok_or_else(|| {
-                not_found(format!(
-                    "the value of {}/{} left its index behind",
-                    name.0, name.1
-                ))
-            })?;
-            Ok(WaitingValue {
-                owner,
-                name: name.1,
-                value,
-                sealed: kept.sealed,
-            })
-        })
-}
-
-pub(crate) fn values_of(
-    ctx: &QueryCtx,
-    node: Key,
-    page: &PageRequest,
-) -> Result<PageResponse<ValueRef>, Error> {
-    HELD_BY
-        .range_of(ctx, &node, page)?
-        .try_map(|(_, owner, name)| {
-            let name = (owner, name);
-            let value = HELD_VALUE.get(ctx, &name)?.unwrap_or(UNNUMBERED);
-            Ok(ValueRef {
-                owner,
-                name: name.1,
-                value,
-            })
-        })
-}
-
-pub(crate) fn deleting(
-    ctx: &QueryCtx,
-    node: Key,
-    page: &PageRequest,
-) -> Result<PageResponse<ValueRef>, Error> {
-    Ok(DELETING
-        .range_of(ctx, &node, page)?
-        .map(|(_, owner, name, value)| ValueRef { owner, name, value }))
+    let (nodes, next) = match ctx.query(&halo, &asked)? {
+        Halos::Nodes { nodes, next, .. } => (nodes, next),
+        other => return Err(unexpected_reply(&halo, "Nodes", &other)),
+    };
+    for node in nodes {
+        if let Some(Slot { id, .. }) = slot(ctx, &node.key)? {
+            let unplace = halo_contract::Op::Unplace { id };
+            ctx.emit(halo.clone(), &unplace, Reply::Wanted);
+        }
+    }
+    Ok(next)
 }
