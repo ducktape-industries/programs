@@ -347,3 +347,15 @@ fn another_account_reads_its_own_policies_and_no_sheet_of_the_one_before() {
     let none = "No policies yet: only you may change what you own until you make one.";
     assert!(cx.has_text(none), "{:?}", cx.texts());
 }
+
+#[test]
+fn everything_lies_in_nothing_wider_and_speaks_of_no_inheriting() {
+    let mut cx = opened();
+    let row = words(cx.find("policies/default/all").expect("the widest row"));
+    assert!(row.contains("Only me"), "{row}");
+    assert!(!row.contains("Inherit"), "{row}");
+    click(&mut cx, "policies/default/all");
+    let choice = words(cx.find("policies/default/inherit").expect("the way back"));
+    assert!(choice.contains("Default"), "{choice}");
+    assert!(!choice.contains("Inherit"), "{choice}");
+}

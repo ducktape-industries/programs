@@ -16,6 +16,9 @@ section `program::owns` in that program's code. So a program added to a network 
 for what it keeps, with nothing of this view changed. A program itself goes by its screen's title in the reader's
 language (`Names::program_title`), and by its address where it has none.
 
+A scope with nothing chosen says what it inherits from the wider one. `Everything` has none wider, so it says only what
+new items start on, and the way back to nothing chosen is called the default.
+
 An edit sends what it changed and never the list it started from, so what changed elsewhere meanwhile stands: a
 policy's name and people go as `Amend`, and who may write, picked anew, as `Regrant`, which carries the pick and whom
 the sheet added and never the name it read. The sheet holds only what the reader added, took off and typed; the rest is

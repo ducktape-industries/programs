@@ -23,6 +23,10 @@
     "Anyone",
     "누구나"
   ],
+  "by_default": [
+    "Default",
+    "기본값"
+  ],
   "cancel": [
     "Cancel",
     "취소"

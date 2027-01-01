@@ -453,17 +453,14 @@ fn default(
         true => say!(in_use_hint, hint),
         false => hint,
     };
-    let inherit = design::sheet_row(
-        "policies/default/inherit",
-        say!(inherit),
-        ladder,
-        theme,
-        pick(None),
-    )
-    .hint(in_use(
-        chosen.is_none(),
-        name_of(mine, mine.inherited(scope)),
-    ));
+    let unset = match scope {
+        Scope::Global => say!(by_default),
+        Scope::Program(_) | Scope::Kind(_) => say!(inherit),
+    };
+    let inherit =
+        design::sheet_row("policies/default/inherit", unset, ladder, theme, pick(None)).hint(
+            in_use(chosen.is_none(), name_of(mine, mine.inherited(scope))),
+        );
     let saving = open.form.busy().then(|| {
         let line = line("saving", say!(saving), ladder, theme);
         design::spinner_after(line, theme)

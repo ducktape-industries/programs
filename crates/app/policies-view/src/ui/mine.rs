@@ -228,6 +228,7 @@ fn default_row(
 ) -> Stateful<Div> {
     let caption = match mine.default_of(&scope) {
         Some(id) => name_of(mine, Some(id)),
+        None if matches!(scope, Scope::Global) => name_of(mine, mine.inherited(&scope)),
         None => say!(inherit_scope, scope = name_of(mine, mine.inherited(&scope))),
     };
     let id = format!("policies/default/{}", slug(&scope));
