@@ -8,7 +8,7 @@ use shareable_trait::Shareable;
 
 use super::guards::{chain, run};
 use super::*;
-use crate::lines::LET_GO_A_CALL;
+use crate::letting_go::LET_GO_A_CALL;
 use crate::now::{Tree, walk_on};
 use crate::objects::{At, Folders};
 use crate::paths::segments;
@@ -118,7 +118,7 @@ fn with_a_tree(host: &MockHost) -> Vec<String> {
 }
 
 #[track_caller]
-fn rows_say_what_the_head_holds(host: &MockHost, after: &str) {
+pub(super) fn rows_say_what_the_head_holds(host: &MockHost, after: &str) {
     let ctx = host.query(ada());
     let folders = Folders::of(&ctx);
     let head = Tree::Of(HEAD.get(&ctx).unwrap().unwrap().root, At::Head);
@@ -169,6 +169,28 @@ fn a_file_moved_to_where_a_folder_is_still_let_go_of_takes_that_folders_tree() {
     swept(&host);
     assert_eq!(with_a_row(&host), in_the_head(&host));
     assert_eq!(with_a_tree(&host), ["/shared", "/shared/gone"]);
+}
+
+#[test]
+fn a_folder_written_in_before_its_rows_followed_a_move_leaves_none_when_it_moves_on() {
+    let host = host();
+    let more_than_a_page = (0..2 * LET_GO_A_CALL).map(|n| format!("/shared/a/{n:03}"));
+    let mut first: Vec<Change> = more_than_a_page
+        .map(|path| put(&host, &path, "a"))
+        .collect();
+    first.push(put(&host, "/shared/a/last/in", "in"));
+    change(&host, first);
+    change(&host, vec![moved("/shared/a", "/shared/b")]);
+    change(&host, vec![put(&host, "/shared/b/last/new", "new")]);
+    rows_say_what_the_head_holds(&host, "a file in it");
+    change(&host, vec![moved("/shared/b", "/shared/c")]);
+    rows_say_what_the_head_holds(&host, "it moved on");
+    swept(&host);
+    assert_eq!(with_a_row(&host), in_the_head(&host));
+    assert_eq!(
+        with_a_tree(&host),
+        ["/shared", "/shared/c", "/shared/c/last"]
+    );
 }
 
 fn before_the_rows(host: &MockHost) {

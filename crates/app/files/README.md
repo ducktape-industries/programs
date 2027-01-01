@@ -270,9 +270,11 @@ head is one row that every commit writes. So what stands at each path now has ro
 `stands/` says of a path what it is, who made it and since which commit, `folder/` which tree a folder has. A
 question about what is at a path goes down that path by them, so a commit elsewhere moves nothing it read. One
 that needs no more of a folder than that it is there, or whose it is, leaves `folder/` unread, which moves with
-all beneath the folder. A commit writes the rows of each path it named or made, the tree of each folder it
-wrote, and those of all that is in a folder it moved. A row older than one above it says nothing, since its
-folder went or was made there again: it stays until the lines of what stood there are let go (Letting go).
+all beneath the folder. A commit writes the rows of each path it named or made and the tree of each folder it
+wrote. A folder it moved has its own row say so (`Landed`), and a question about anything in it goes on down
+that folder's tree until what it holds has rows at the new path (Moving a folder). A row older than one above it
+says nothing, since its folder went or was made there again: it stays until the lines of what stood there are
+let go (Letting go), or until the rows of a folder that moved away have followed it.
 
 What names the newest snapshot still begins at the head and is asked again at every commit: `Head`, `Stat`,
 `List` and `Read` with no snapshot, `FindByExtension`, `Find` and the greps. So is a question about `/` itself,
@@ -377,13 +379,13 @@ set is refused before anything is written, with the list alone written out for t
 
 A file's bytes are `chunk` blobs of at most `CHUNK_SIZE` (1 MiB), put through the node's blob upload (a view's
 `op.put`) and held by the network before one commit names them: no transaction carries a file's bytes; trees,
-files and snapshots are blobs too, each held on its path's lines (they begin with `n` and the path's segments,
-each a u32 BE length then its bytes; a node's own line ends there with `0x00`, a page under a folder's index
-is held on the folder's line start, four zero bytes, its height and its first name with that name's length,
-and the snapshot's is `s`), so a folder or a page written again lets its old version go, and a move puts its
-subtree again on the lines where it lands. Each file also attaches its content chunks by id beneath its path:
-`n` and the length-prefixed segments, four zero bytes (an empty segment, which paths forbid), then the encoded
-blob id. Repeated chunks share a line.
+files and snapshots are blobs too, each held on the lines of the path it was first put at (they begin with `n`
+and the path's segments, each a u32 BE length then its bytes; a node's own line ends there with `0x00`, a page
+under a folder's index is held on the folder's line start, four zero bytes, its height and its first name with
+that name's length, and the snapshot's is `s`), so a folder or a page written again lets its old version go, and
+a move leaves all it moves on the lines it is on (Moving a folder). Each file also attaches its content chunks by
+id to its lines: their start, four zero bytes (an empty segment, which paths forbid), then the encoded blob id.
+Repeated chunks share a line.
 
 A commit takes a temporary `c`-prefixed hold on each chunk before it looks at its kind and length, and before any path
 is released: only a chunk nobody holds yet is asked for at the blobs program, and once. Once the commit has
@@ -434,17 +436,18 @@ folders too. Until it is through, which `stands-whole` says, what stands now is 
 ## Found by kind and by name
 
 Every commit also keeps, for each entry of the head (a file, a folder, a symlink), the commit that created it
-and its extension (the text after a file name's last dot, never its first character), a row a path
+and its extension (the text after a file name's last dot, never its first character), a row an entry
 (`extension-of/`, `src/extensions.rs`), and two indexes beside it: the files of each extension, and the words
-of each name (below). What is new at a path is dated to the commit that put it there, the folders made on the
-way too; a put over a file keeps the date (one the walk below has not reached yet is left for the walk to
-date), and a move carries the rows of all it moves, dates kept, to the new path, where a name may gain an
-extension or lose one. An entry no row dates, since it is older than the rows, stands as the oldest. What a
-remove, a symlink or a put takes from a path is answered no more and its rows go with its lines.
-`FindByExtension { extension, page }` answers a page of that index, the files of one extension newest created
-first (files created before files recorded its commits last, in path order), leaving out paths in a sealed
-folder the reader may not read; it reads the head only, and it and `WithExtension` refuse until the files that
-predate the index are all in it.
+of each name (below). An entry's rows are kept under the path its lines spell (`src/places.rs`), which no move
+changes, and a question asks where that entry stands now. What is new at a path is dated to the commit that put
+it there, the folders made on the way too; a put over a file keeps the date (one the walk below has not reached
+yet is left for the walk to date), and so does a move, in which a name may gain an extension or lose one. An
+entry no row dates, since it is older than the rows, stands as the oldest. What a remove, a symlink or a put
+takes from a path is answered no more and its rows go with its lines. `FindByExtension { extension, page }`
+answers a page of that index, the files of one extension newest created first (files created before files
+recorded its commits last, by the paths they were first put at), leaving out paths in a sealed folder the reader
+may not read; it reads the head only, and it and `WithExtension` refuse until the files that predate the index
+are all in it.
 
 An upgrade's walk gives the entries older than these rows theirs: first a tour of the head in path order, 100
 rows a run (`ROWS_A_RUN`, `src/tour.rs`), which enters no sealed folder and which a folder moved from ahead of
@@ -459,11 +462,14 @@ a folder whose own name holds each word typed, by any part of it, and reads no t
 
 `named/` holds a row for each word of each name (`crates/lib/words` cuts them as every search here does: a run
 of letters and digits is one word, a script written without spaces goes a pair of letters at a time) with the
-entry's depth, date and path, so the entries of one word stand nearest the top first and newest first.
+entry's depth, its date and what its rows are kept under, so the entries of one word stand nearest the top first
+and newest first.
 `named-by-path/` holds the same without the date, so those of one word at one depth stand by path and a
 folder's stand together: a search under a folder goes from each to the next one there, and costs by what the
 folder holds and how many words fit, never by how many entries elsewhere bear the same name. It answers those
-equally near in the order of their paths, as the folder lists them. `within-a-word/` holds, for each word some
+equally near in the order of their paths, as the folder lists them. While a folder that moved to, over or from
+below the one it searches is still followed by its rows, it goes through `named/` instead and leaves out what is
+elsewhere. `within-a-word/` holds, for each word some
 name has, what is left of it from each letter after the first on, so `shot` leads to `screenshot`: written
 once a word and not once a file, when the first name comes to hold it, and gone with the last. A word's go together, so
 the first of them says whether they are there.
@@ -621,6 +627,12 @@ however many files stand in other folders. `src/tests/growth.rs` counts the host
 small tree and on ones grown each way, and fails where one did more. A new change or query joins its
 list.
 
+A folder is one change whatever it holds, to remove as to move: the rest goes a page a call afterwards (Letting
+go, Moving a folder). Two things are done for each in the commit itself. A remove or a move takes every guard at
+or beneath its path along, since each one's policy must admit it. And a commit that names many paths does each of
+them in its one block, since they change together or not at all: 460 drawings put at once took files 0.35 s and
+the block they were in 1.8 s on a live network. Who doesn't need them to change together sends them in several.
+
 ## The limit on a new file
 
 Every op that writes a file (`Commit`, `SealedCommit`, `PublishPersonal`) runs the one commit in `commit.rs`, which
@@ -631,14 +643,14 @@ or out holds a larger file ends saying they were not kept, or only in part.
 
 ## Letting go
 
-A commit that removes, replaces or moves away a file or a folder takes it out of the tree at once,
+A commit that removes or replaces a file or a folder takes it out of the tree at once,
 and the lines it lets go of do not grow with what the folder holds: at most 64 of what its changes
 took out, a file's chunks before the file, what is in a folder before the folder, and each page of
 a wide folder as the walk passes it. Where more
 is left it keeps a `leaving/` row under the lines still held: the path, the node that was there,
 which its own line holds to the end, and where the walk of it goes on. It books `SweepRemoved` a
 block later, and each such call lets go of 64 lines more and books the next while a row is left.
-`sweeping` holds the height booked, so one chain runs whatever commits land meanwhile. 64 comes
+`sweeping` holds the height booked, zero where none is, so one chain runs whatever commits land meanwhile. 64 comes
 from the slowest removal seen on a live network, a folder whose rows the node had to read from
 disk: about 12 ms a line, so a page of them fits in a block of a second. A call takes the row last
 in order, so a folder removed above one still being let go waits for it. Any account, or a node an account claimed, may send
@@ -646,21 +658,61 @@ in order, so a folder removed above one still being let go waits for it. Any acc
 refused.
 
 What is let go is never what the head reads, because no two nodes share lines. A node put at a
-path while a `leaving/` row still names that path's lines is held on lines of its own, the path's
-with a `0xff` after them for each such row, and `lined-again/` keeps how many for as long as the
-node stands there. Only a files build from before these rows, set back for a while, could write on
-lines a row names. `sweeping` holds the newest commit seen while a row is left, so a commit or a
+path while the lines first made for it are in use is held on lines of its own: the path's, then `0xfe` and a
+number given once (`sweeping` holds the last), which `on-lines/` names for as long as the node stands there.
+Lines are in use while a `leaving/` row names them or a node is on them still, moved away or being let go
+(`TheNode` in `kept-lines/`, and `moved-to/` says where it went). All that was put in
+a folder is on lines that begin with the folder's, so letting go of these would take along what moved out of it
+or is itself still being let go. Where there is any, the folder's own lines stay in `kept-lines/`
+(`WhatIsBeneath`) and go with the last of it.
+
+The rows by which a search finds what the node held stay until the walk reaches each entry. By then a folder
+above the node may be gone too, and with it the row that said where that one stood. So beside its `leaving/` row
+the commit says in `moved-to/` that the node is `Out` of the tree, whether or not it ever moved: the way up from
+such an entry ends there, and it stands nowhere. What the commit lets go of itself needs no such row, since all
+above the node still stands then.
+
+Only a files build from before `leaving/`, set back for a while, could write on lines a row names.
+`sweeping` also holds the newest commit seen while a row is left, so a commit or a
 call that finds a newer one drops each row whose path was changed since, letting go of nothing on
 it, and the next call is booked again if the one booked never ran. What such a row still named
-stays: blobs held for nothing, until that path is next removed or moved and its own line lets go of
-them all at once, and index rows that no query answers.
+stays: blobs held for nothing, until what stands at that path is next removed and its own line lets go of
+them all at once, and index rows that no query answers. A build from before `on-lines/` marked the lines it set
+apart with a `0xff` for each row that named the path's, and kept how many in `lined-again/`: this one reads such
+lines and lets them go, and makes none. That build, set back, refuses every commit and every call, because it
+can't read `sweeping` with a number at its end.
 
 The rows an entry is found by go with its lines, so a row alone does not say its entry is there.
-`FindByExtension`, `WithExtension` and `FindByName` ask what stands now, and leave out a row with nothing at
-its path. Two costs still
-grow with what a change names, in its own commit: a remove drops every guard at or beneath its
-path, since each one's policy must admit it, and a move holds all it moves on new lines and
-carries the rows each entry of it stands and is found by.
+`FindByExtension`, `WithExtension` and `FindByName` ask what stands now, and leave out a row whose entry doesn't.
+
+## Moving a folder
+
+A commit moves a folder in one step: it writes the folder it came from and the one it landed in, and does the
+same work for 300 files in it as for 900 (`src/tests/letting_go.rs`). What is kept by path, and so would have to
+be written for each entry, is settled in three ways.
+
+- **The lines stay** (`src/lines.rs`). The moved node is on the lines it was first put on, and so is all it holds,
+  whose lines are found through the folder's. `on-lines/` says at the new name which lines those are,
+  `kept-lines/` that they are in use (`TheNode`), and `moved-to/` where the node that was put on them stands now.
+  When it moves back to where it was made, these rows go.
+- **What stands there is read from the folder's tree** (`src/now.rs`), so each path in it is right from the block
+  of the move on.
+- **The rows it is found by are kept under what its lines spell** (`src/places.rs`), so its kind, its words and
+  its date need nothing. A search goes from there to where the entry stands, by `moved-to/` for each folder
+  above it, and ends with no place for it where one of them is out of the tree (Letting go).
+
+What is left is the rows that name the new path: what stands at each, and for a search by name how deep it is and
+its path. They follow 64 entries at a time, out of the same page as what is let go: one in the commit, then one a
+block in `SweepRemoved` (`src/following.rs`). `following/` keeps, by the path a folder landed at and the commit,
+how far that came: first each entry of the folder gets its rows, then those under the path it left go, except for
+what stands there again. Where the folder was moved on or removed meanwhile, the first part is over, since what
+did that sees to them.
+
+Until the last page each entry is found, once, by kind and by name, at its new path. Two things differ. An entry
+the rows haven't reached is placed by how deep it was before, so a search read over several pages can miss it or
+meet it twice where the move changed its depth, as with a commit between two pages. And a search under a folder
+the move reached takes the order of a search of everything; one that began by path before the move is refused
+when it goes on, because it would pass over what has no row at its new path yet.
 
 ## The workspace
 

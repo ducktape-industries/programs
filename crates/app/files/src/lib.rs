@@ -13,18 +13,21 @@ mod cursor;
 mod extensions;
 mod file_limit;
 mod folder;
+mod following;
 mod gate;
 mod guards;
 mod hold;
 mod homes;
 mod inside;
 mod kept;
+mod letting_go;
 mod lines;
 mod names;
 mod now;
 mod objects;
 mod page;
 pub mod paths;
+mod places;
 mod previews;
 mod program;
 mod queries;
@@ -123,7 +126,7 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::CommitFolder { path, .. } => (format!("Commit the group of {path}"), Vec::new()),
         Op::SweepRemoved => (
-            "Let go of what commits took out of the tree".to_owned(),
+            "Let go of what commits took out of the tree, and have rows follow the folders they moved".to_owned(),
             Vec::new(),
         ),
         Op::OpenLanes => ("Open files' search lane".to_owned(), Vec::new()),

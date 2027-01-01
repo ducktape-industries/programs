@@ -1,8 +1,5 @@
-//! What stands at each path now, by rows that move as that path does and as no other: `stands/` says
-//! what a path is, who made it and since which commit, `folder/` which tree a folder has. A question
-//! that rests on these is left as it is by a commit elsewhere, where one that begins at the head's root
-//! is not. A row beneath a folder that went, or that was made there again, is older than the folder's
-//! own and says nothing: `lines.rs` clears it as it lets go what stood there.
+//! What stands at each path now. A folder that just moved answers from its tree until its rows
+//! follow it. Rows older than a parent say nothing about what stands beneath that parent.
 use std::collections::BTreeMap;
 
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, corrupt};
@@ -12,7 +9,7 @@ use crate::objects::{At, Folders};
 use crate::paths::{join, segments};
 use crate::state::{FOLDERS, HEAD, STANDS, STANDS_WHOLE, TOUCHED};
 use crate::tables::{FolderNow, Standing, Stands};
-use crate::tour::{Entry, ROWS_A_RUN, Sealed, entry_past};
+use crate::tour::{Entry, ROWS_A_RUN, entry_past};
 use crate::tree::{Reach, TreeEdit, reach};
 use crate::{AccountNumber, DiffEntry, Node};
 
@@ -75,9 +72,19 @@ impl Tree {
             }));
         };
         if let Tree::Now = self {
-            let (depth, row) = down(folders, path)?;
-            let its_own = row.filter(|_| depth + 1 == path.len());
-            return Ok(its_own.map(|Stands { is, creator, .. }| Made { is, creator }));
+            return match down(folders, path)? {
+                Way::Ends(depth, row) => {
+                    let its_own = row.filter(|_| depth + 1 == path.len());
+                    Ok(its_own.map(|Stands { is, creator, .. }| {
+                        let is = match is {
+                            Standing::Landed => Standing::Folder,
+                            other => other,
+                        };
+                        Made { is, creator }
+                    }))
+                }
+                Way::In(tree, depth) => tree.itself(folders, &path[depth..]),
+            };
         }
         let Some(folder) = self.folder(folders, above)? else {
             return Ok(None);
@@ -99,19 +106,32 @@ pub(crate) struct Made {
     pub(crate) creator: Option<AccountNumber>,
 }
 
-/// The row at the end of the way down a path, and how deep it is: the path's own, or that of the file
-/// or link above it which ends the way, or none where nothing stands.
-fn down(folders: &Folders, path: &[String]) -> Result<(usize, Option<Stands>), Error> {
+/// Where the way down a path by the rows leads.
+enum Way {
+    /// To its last row, and how deep that is: the path's own, or that of the file or link above it
+    /// which ends the way, or none where nothing stands.
+    Ends(usize, Option<Stands>),
+    /// To the tree of a folder that landed, in which the path goes on from this depth.
+    In(Tree, usize),
+}
+
+fn down(folders: &Folders, path: &[String]) -> Result<Way, Error> {
     let mut since = 0;
     for depth in 0..path.len() {
-        let row = folders.stands(join(&path[..=depth]))?;
+        let at = join(&path[..=depth]);
+        let row = folders.stands(at.clone())?;
         let row = row.filter(|row| row.since >= since);
-        match row {
-            Some(row) if row.is == Standing::Folder && depth + 1 < path.len() => since = row.since,
-            ends_here => return Ok((depth, ends_here)),
+        let goes_on = depth + 1 < path.len();
+        match (goes_on, row) {
+            (true, Some(row)) if row.is == Standing::Folder => since = row.since,
+            (true, Some(row)) if row.is == Standing::Landed => {
+                let FolderNow { tree, .. } = tree_of(folders.ctx(), &at)?;
+                return Ok(Way::In(Tree::Of(tree, At::Head), depth + 1));
+            }
+            (_, ends_here) => return Ok(Way::Ends(depth, ends_here)),
         }
     }
-    Ok((0, None))
+    Ok(Way::Ends(0, None))
 }
 
 pub(crate) fn reach_now(folders: &Folders, path: &[String]) -> Result<Reach, Error> {
@@ -121,10 +141,24 @@ pub(crate) fn reach_now(folders: &Folders, path: &[String]) -> Result<Reach, Err
             None => Ok(Reach::Missing),
         };
     }
-    let (depth, row) = down(folders, path)?;
+    let (depth, row) = match down(folders, path)? {
+        Way::Ends(depth, row) => (depth, row),
+        Way::In(tree, above) => {
+            return Ok(match reach(folders, tree, &path[above..])? {
+                Reach::Linked { depth, target } => Reach::Linked {
+                    depth: above + depth,
+                    target,
+                },
+                reached => reached,
+            });
+        }
+    };
     let is_its_own = depth + 1 == path.len();
     Ok(match row.map(|row| row.is) {
-        Some(Standing::Folder) => Reach::Reached(folder_now(folders.ctx(), join(path))?),
+        Some(Standing::Folder | Standing::Landed) => {
+            let FolderNow { tree, entries } = tree_of(folders.ctx(), &join(path))?;
+            Reach::Reached(Node::Dir { tree, entries })
+        }
         Some(Standing::File { file, size, exec }) if is_its_own => {
             Reach::Reached(Node::File { file, size, exec })
         }
@@ -133,15 +167,21 @@ pub(crate) fn reach_now(folders: &Folders, path: &[String]) -> Result<Reach, Err
     })
 }
 
-fn folder_now(ctx: &QueryCtx, path: String) -> Result<Node, Error> {
-    let FolderNow { tree, entries } = FOLDERS.get(ctx, &path)?.ok_or_else(|| {
+fn tree_of(ctx: &QueryCtx, path: &String) -> Result<FolderNow, Error> {
+    FOLDERS.get(ctx, path)?.ok_or_else(|| {
         corrupt(
             "folder/",
             path.as_bytes(),
             "a folder stands there and files keeps no tree of it",
         )
-    })?;
-    Ok(Node::Dir { tree, entries })
+    })
+}
+
+/// A folder that a commit moved.
+pub(crate) struct Landed {
+    pub(crate) from: String,
+    pub(crate) to: String,
+    pub(crate) tree: FolderNow,
 }
 
 /// What a commit leaves at each path it named, or made on the way to one.
@@ -156,62 +196,56 @@ impl Outcome {
         outcome.collect::<Result<_, _>>().map(Outcome)
     }
 
-    /// Keeps it as of the commit `seq`, whose root is `root`: with the trees of the folders it wrote,
-    /// and, of a folder it moved, all that came along.
     pub(crate) fn keep(
         self,
         ctx: &ExecCtx,
         seq: u64,
-        root: BlobId,
         written: Vec<(Vec<String>, FolderNow)>,
-        landed: &[Vec<String>],
-    ) -> Result<(), Error> {
-        for (path, stands) in self.0 {
+        landed: &[Landed],
+    ) {
+        let Outcome(mut stands) = self;
+        for Landed { to, tree, .. } in landed {
+            let at = stands.get_mut(to).and_then(Option::as_mut);
+            if let Some(made) = at.filter(|made| made.is == Standing::Folder) {
+                made.is = Standing::Landed;
+                FOLDERS.put(ctx, to, tree);
+            }
+        }
+        for (path, stands) in stands {
             match stands {
                 Some(made) => put(ctx, &path, made, seq),
                 None => forget(ctx, &path),
             }
         }
         for (path, tree) in written {
-            FOLDERS.put(ctx, &join(&path), &tree);
-        }
-        let folders = Folders::of(ctx);
-        for path in landed {
-            if let Some(node) = Tree::Of(root, At::Head).node(&folders, path)? {
-                keep_beneath(ctx, &folders, path, &node, seq)?;
+            let path = join(&path);
+            if STANDS.has(ctx, &path) {
+                FOLDERS.put(ctx, &path, &tree);
             }
         }
-        Ok(())
     }
 }
 
-fn keep_beneath(
-    ctx: &ExecCtx,
-    folders: &Folders,
-    path: &[String],
-    node: &Node,
-    since: u64,
-) -> Result<(), Error> {
-    let Node::Dir { tree, .. } = node else {
+pub(crate) fn follow(ctx: &ExecCtx, entry: Entry, since: u64) -> Result<(), Error> {
+    let path = join(&entry.path);
+    let is_kept = STANDS
+        .get(ctx, &path)?
+        .is_some_and(|row| row.since >= since);
+    if is_kept {
         return Ok(());
-    };
-    put_tree(ctx, &join(path), node);
-    let folder = folders.at(tree, At::Head)?;
-    for entry in folder.nodes() {
-        let (name, node) = entry?;
-        let beneath = [path, &[name.to_owned()]].concat();
-        keep_beneath(ctx, folders, &beneath, &node, since)?;
-        let made = Made {
-            is: node.into(),
-            creator: folder.creator(name)?,
-        };
-        put(ctx, &join(&beneath), made, since);
     }
+    put_tree(ctx, &path, &entry.node);
+    let made = Made {
+        is: entry.node.into(),
+        creator: entry.creator,
+    };
+    put(ctx, &path, made, since);
     Ok(())
 }
 
 fn put(ctx: &ExecCtx, path: &String, Made { is, creator }: Made, since: u64) {
-    if is != Standing::Folder {
+    let is_a_folder = matches!(is, Standing::Folder | Standing::Landed);
+    if !is_a_folder {
         FOLDERS.remove(ctx, path);
     }
     STANDS.put(ctx, path, &Stands { since, is, creator });
@@ -244,7 +278,7 @@ pub(crate) fn walk_on(
     let folders = Folders::of(ctx);
     for _ in 0..entries {
         let entry = match &head {
-            Some(head) => entry_past(&folders, &head.root, &past, Sealed::Entered)?,
+            Some(head) => entry_past(&folders, &head.root, &past, |_| Ok(false))?,
             None => None,
         };
         let Some(entry) = entry else {
@@ -257,12 +291,27 @@ pub(crate) fn walk_on(
             creator,
         } = entry;
         put_tree(ctx, &join(&path), &node);
-        let is = node.into();
-        let made = Made { is, creator };
-        put(ctx, &join(&path), made, last_named(ctx, &path)?);
+        let since = last_named(ctx, &path)?;
+        if !has_landed(ctx, &join(&path), since)? {
+            let is = node.into();
+            put(ctx, &join(&path), Made { is, creator }, since);
+        }
         past = path;
     }
     Ok(Some(abi::encode(&past)))
+}
+
+pub(crate) fn has_landed(ctx: &QueryCtx, path: &String, since: u64) -> Result<bool, Error> {
+    let row = STANDS.get(ctx, path)?.filter(|row| row.since >= since);
+    Ok(row.is_some_and(|row| row.is == Standing::Landed))
+}
+
+pub(crate) fn has_followed(ctx: &ExecCtx, path: &String) -> Result<(), Error> {
+    if let Some(row) = STANDS.get(ctx, path)? {
+        let is = Standing::Folder;
+        STANDS.put(ctx, path, &Stands { is, ..row });
+    }
+    Ok(())
 }
 
 fn last_named(ctx: &QueryCtx, path: &[String]) -> Result<u64, Error> {

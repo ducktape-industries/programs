@@ -1,6 +1,6 @@
-//! Reading a node at a path, and the copy-on-write edit a commit applies: only the directories on
-//! a touched path are opened and written back, each on its path's lines, and a moved or new node is
-//! put on the lines it starts there. A node's creator and write list sit beside it in its parent.
+//! Reading a node at a path, and the copy-on-write edit a commit applies: only the directories on a
+//! touched path are opened and written back, each on its own lines. A new node is put on the lines it
+//! starts there and a moved one stays on its own. Its creator and write list sit beside it in its parent.
 use std::collections::BTreeMap;
 
 use ::program::{
@@ -9,9 +9,9 @@ use ::program::{
 
 use crate::Node;
 use crate::folder::{Changes, Folder};
-use crate::lines;
+use crate::lines::{self, Left};
 use crate::now::{Made, Tree};
-use crate::objects::{Access, At, FILE, Folders, body, put_file};
+use crate::objects::{Access, At, Folders};
 use crate::paths::{Roots, join};
 use crate::tables::{FolderNow, Standing};
 
@@ -135,12 +135,6 @@ impl Met {
             Node::Dir { .. } | Node::Symlink { .. } => Met::Another,
         }
     }
-}
-
-/// What a change took from its path, on the lines it was held on there.
-pub(crate) struct Left {
-    pub(crate) lines: Vec<u8>,
-    pub(crate) node: Node,
 }
 
 enum Slot<'a> {
@@ -330,7 +324,7 @@ impl<'a> TreeEdit<'a> {
     ) -> Result<Vec<u8>, Error> {
         let (name, dirs) = split(segments)?;
         let parent = self.open(ctx, dirs, Create::Missing(by, roots))?;
-        Ok(lines::start(ctx, &parent.lines, name))
+        lines::start(ctx, &parent.lines, name)
     }
 
     pub(crate) fn put(
@@ -360,7 +354,7 @@ impl<'a> TreeEdit<'a> {
         if parent.holds(name)? {
             return Err(already_exists(format!("{} exists", join(segments))));
         }
-        let made = Dir::over(nothing, lines::start(ctx, &parent.lines, name));
+        let made = Dir::over(nothing, lines::start(ctx, &parent.lines, name)?);
         parent.put(name, Slot::Open(made));
         created(parent, segments, by, roots)
     }
@@ -397,7 +391,7 @@ impl<'a> TreeEdit<'a> {
         to: &[String],
         by: Option<AccountNumber>,
         roots: &Roots,
-    ) -> Result<Left, Error> {
+    ) -> Result<Node, Error> {
         let (from_name, from_dirs) = split(from)?;
         let (to_name, to_dirs) = split(to)?;
         let into_itself = to.len() >= from.len() && to[..from.len()] == *from;
@@ -421,13 +415,12 @@ impl<'a> TreeEdit<'a> {
         let access = source.access(from_name)?;
         source.give(from_name, None);
         let target = self.open(ctx, to_dirs, Create::Never)?;
-        let landed_on = lines::start(ctx, &target.lines, to_name);
-        hold(ctx, &left.node, &landed_on)?;
+        lines::land(ctx, &left.lines, &target.lines, to_name)?;
         target.put(to_name, Slot::Kept(left.node.clone()));
         if access.is_some() {
             target.give(to_name, access);
         }
-        Ok(left)
+        Ok(left.node)
     }
 
     pub(crate) fn build(self, ctx: &ExecCtx) -> Result<Built, Error> {
@@ -459,24 +452,6 @@ impl<'a> TreeEdit<'a> {
         let node = self.folders.at(dir, At::Head)?.node(name)?;
         Ok(node.map_or(Walk::Gone, Walk::of))
     }
-}
-
-fn hold(ctx: &ExecCtx, node: &Node, on: &[u8]) -> Result<(), Error> {
-    match node {
-        Node::File { file, .. } => {
-            put_file(ctx, body(ctx, FILE, file, At::Head)?, on)?;
-        }
-        Node::Dir { tree, .. } => {
-            let children = Folder::read(ctx, tree, At::Head)?;
-            children.hold(ctx, on)?;
-            for child in children.nodes() {
-                let (name, child) = child?;
-                hold(ctx, &child, &lines::first_named(on, name))?;
-            }
-        }
-        Node::Symlink { .. } => {}
-    }
-    Ok(())
 }
 
 fn created(
@@ -562,7 +537,7 @@ fn open_dir<'e, 'a>(
             let Create::Missing(by, roots) = opening.create else {
                 return Err(missing());
             };
-            let lines = lines::start(opening.ctx, &dir.lines, name);
+            let lines = lines::start(opening.ctx, &dir.lines, name)?;
             let empty = Dir::over(opening.folders.empty(), lines);
             dir.put(name, Slot::Open(empty));
             created(dir, path, by, roots)?;

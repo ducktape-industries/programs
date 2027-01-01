@@ -4,10 +4,12 @@
 use ::program::{AccountNumber, BlobId, Error, ExecCtx};
 
 use crate::Node;
+use crate::extensions::Index;
 use crate::folder::Folder;
 use crate::objects::{At, Folders};
 use crate::paths::join;
 use crate::state::HEAD;
+use crate::tree::TreeEdit;
 
 pub(crate) const ROWS_A_RUN: u64 = 100;
 
@@ -20,13 +22,16 @@ pub(crate) fn index_past(
         return Ok(None);
     };
     let folders = Folders::of(ctx);
+    let tree = TreeEdit::over(&folders, Some(head.root));
+    let index = Index::beside(ctx, &tree);
+    let is_sealed = |path: &[String]| Ok(crate::sealed::at(ctx, &join(path))?.is_some());
     let mut rows = 0;
     while rows < rows_at_most {
-        let Some(entry) = entry_past(&folders, &head.root, &past, Sealed::PassedBy)? else {
+        let Some(entry) = entry_past(&folders, &head.root, &past, is_sealed)? else {
             return Ok(None);
         };
         let Entry { path: at, node, .. } = entry;
-        rows += 1 + crate::extensions::put_older(ctx, join(&at), node)?;
+        rows += 1 + index.put_older(&at, node)?;
         past = at;
     }
     Ok(Some(past))
@@ -36,12 +41,6 @@ pub(crate) fn taken_back(past: &[String], from: &[String], to: &[String]) -> Opt
     let is_behind = to <= past;
     let was_toured = (from < past) & !past.starts_with(from);
     (is_behind & !was_toured).then(|| to.to_vec())
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Sealed {
-    Entered,
-    PassedBy,
 }
 
 pub(crate) struct Entry {
@@ -55,7 +54,7 @@ pub(crate) fn entry_past(
     folders: &Folders,
     root: &BlobId,
     past: &[String],
-    sealed: Sealed,
+    is_passed_by: impl Fn(&[String]) -> Result<bool, Error>,
 ) -> Result<Option<Entry>, Error> {
     let mut open: Vec<Folder> = vec![folders.at(root, At::Head)?];
     for name in past {
@@ -66,10 +65,8 @@ pub(crate) fn entry_past(
         open.push(folders.at(&tree, At::Head)?);
     }
     let is_a_folder = open.len() > past.len();
-    let is_passed_by = is_a_folder
-        && sealed == Sealed::PassedBy
-        && crate::sealed::at(folders.ctx(), &join(past))?.is_some();
-    if is_passed_by {
+    let stays_closed = is_a_folder && is_passed_by(past)?;
+    if stays_closed {
         open.pop();
     }
     while let Some(dir) = open.pop() {

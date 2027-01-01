@@ -63,7 +63,7 @@ fn worked(host: &MockHost, act: impl FnOnce()) -> Work {
 
 type Made = fn(&MockHost) -> Change;
 
-const COMMITS: [(&str, Made); 6] = [
+const COMMITS: [(&str, Made); 7] = [
     ("a new file", |host| {
         put(host, "/shared/d001/new.txt", "new\n")
     }),
@@ -79,6 +79,10 @@ const COMMITS: [(&str, Made); 6] = [
     }),
     ("a file removed", |_| Change::Remove {
         path: "/shared/d001/f1.txt".into(),
+    }),
+    ("a folder moved", |_| Change::Move {
+        from: "/shared/d001".into(),
+        to: "/shared/moved".into(),
     }),
     ("a folder removed", |_| Change::Remove {
         path: "/shared/d001".into(),

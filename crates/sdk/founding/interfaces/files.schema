@@ -854,6 +854,69 @@
       }
     ],
     [
+      "Following",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "String"
+              ],
+              [
+                "next",
+                "Follows"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Follows",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Entries",
+              "Follows__Entries"
+            ],
+            [
+              1,
+              "Left",
+              "Follows__Left"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Follows__Entries",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Follows__Left",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "FoundBy",
       {
         "enum": {
@@ -1151,6 +1214,10 @@
               [
                 "created",
                 "u64"
+              ],
+              [
+                "named_at",
+                "Later<Option<String>>"
               ]
             ]
           }
@@ -1177,6 +1244,42 @@
       }
     ],
     [
+      "KeptFor",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "TheNode",
+              "KeptFor__TheNode"
+            ],
+            [
+              1,
+              "WhatIsBeneath",
+              "KeptFor__WhatIsBeneath"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "KeptFor__TheNode",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "KeptFor__WhatIsBeneath",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "KeyPackageRow",
       {
         "struct": {
@@ -1196,6 +1299,26 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Later<Option<String>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<u64>",
+      {
+        "tuple": {
+          "elements": [
+            "u64"
+          ]
         }
       }
     ],
@@ -6627,6 +6750,11 @@
               2,
               "Symlink",
               "Standing__Symlink"
+            ],
+            [
+              3,
+              "Landed",
+              "Standing__Landed"
             ]
           ]
         }
@@ -6657,6 +6785,14 @@
     ],
     [
       "Standing__Folder",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Standing__Landed",
       {
         "struct": {
           "fields": "empty"
@@ -6789,6 +6925,10 @@
               [
                 "seen",
                 "u64"
+              ],
+              [
+                "given",
+                "Later<u64>"
               ]
             ]
           }
@@ -6962,12 +7102,28 @@
                 "Leaving"
               ],
               [
+                "kept-lines/",
+                "KeptFor"
+              ],
+              [
                 "lined-again/",
                 "u32"
               ],
               [
+                "moved-to/",
+                "Went"
+              ],
+              [
+                "on-lines/",
+                "Vec<u8>"
+              ],
+              [
                 "sweeping",
                 "Sweeping"
+              ],
+              [
+                "following/",
+                "Following"
               ],
               [
                 "mls-group/",
@@ -8026,6 +8182,53 @@
               [
                 "what stands at each path",
                 "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Went",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "To",
+              "Went__To"
+            ],
+            [
+              1,
+              "Out",
+              "Went__Out"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Went__Out",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Went__To",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "folder",
+                "String"
+              ],
+              [
+                "name",
+                "String"
               ]
             ]
           }

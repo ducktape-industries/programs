@@ -4,6 +4,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Kind, Map, Owned, Set};
 
 use crate::{DiffEntry, Node, SnapshotRow};
+use abi::open::Later;
 
 pub const HEAD: Item<SnapshotRow> = Item::new("head");
 pub const HISTORY: Map<u64, SnapshotRow> = Map::new("history/");
@@ -26,7 +27,11 @@ pub const HOME_OF: Map<u64, String> = Map::new("home-of/");
 pub const HOMES_RECORDED: Item<u64> = Item::new("homes-recorded");
 pub const LEAVING: Map<Vec<u8>, Leaving> = Map::new("leaving/");
 pub const LINED_AGAIN: Map<Vec<u8>, u32> = Map::new("lined-again/");
+pub const ON_LINES: Map<Vec<u8>, Vec<u8>> = Map::new("on-lines/");
+pub const KEPT: Map<Vec<u8>, KeptFor> = Map::new("kept-lines/");
+pub const MOVED_TO: Map<String, Went> = Map::new("moved-to/");
 pub const SWEEPING: Item<Sweeping> = Item::new("sweeping");
+pub const FOLLOWING: Map<(String, u64), Following> = Map::new("following/");
 // each program whose watch is kept from before subscriptions, and the prefix it hears commits under
 pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watchers/");
 // each program told of every commit, and the prefix it hears them under
@@ -69,12 +74,14 @@ pub struct Stands {
     pub creator: Option<AccountNumber>,
 }
 
-/// A path as it is itself, so a folder whatever it holds.
+/// A path as it is itself, so a folder whatever it holds. What is in a folder that landed is read down
+/// its tree until each path in it has a row.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Standing {
     File { file: BlobId, size: u64, exec: bool },
     Folder,
     Symlink { target: String },
+    Landed,
 }
 
 impl From<Node> for Standing {
@@ -100,6 +107,7 @@ pub struct FolderNow {
 pub struct Indexed {
     pub extension: String,
     pub created: u64,
+    pub named_at: Later<Option<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -125,11 +133,13 @@ pub struct DatedTo {
     pub after: Option<String>,
 }
 
-/// The block `SweepRemoved` is booked at, and the newest commit a build that books it has seen.
+/// The state of the lines: the block booked for work on them (zero when none), the commit it was
+/// booked from, and the last number given to lines made while their first ones were in use.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Sweeping {
     pub at: u64,
     pub seen: u64,
+    pub given: Later<u64>,
 }
 
 /// What a commit took from a path, still on lines there, and where letting them go is at.
@@ -138,6 +148,38 @@ pub struct Leaving {
     pub path: String,
     pub node: Node,
     pub next: Place,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum KeptFor {
+    /// The node is on them still: it stands at the path it was moved to, or is being let go.
+    TheNode,
+    /// The node went, and lines that begin with its own hold what stands elsewhere or is yet to go.
+    WhatIsBeneath,
+}
+
+/// Where a node went from the path its lines spell.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Went {
+    /// To a name in a folder, which is given by what its own lines spell.
+    To { folder: String, name: String },
+    /// Out of the tree, so that nothing it still holds stands anywhere.
+    Out,
+}
+
+/// How far the rows of what a folder holds have followed it from a path.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Following {
+    pub from: String,
+    pub next: Follows,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Follows {
+    /// What stands in it, past this path.
+    Entries(Vec<String>),
+    /// What stood at the path it left, past this one.
+    Left(String),
 }
 
 /// A chunk of the file at the names beneath a node, by its place in the file.

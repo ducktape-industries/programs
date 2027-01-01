@@ -1,11 +1,12 @@
-//! What the head's entries are indexed by: the commit that made each and its extension, a row a path,
-//! and from it the files of an extension, newest created first, and the words of its name (`names.rs`).
-//! Every commit keeps them, and an upgrade's walk filled them for the files before.
-use ::program::{Error, ExecCtx, QueryCtx, Range, invalid, wrong_state};
+//! What an entry is found by, under the path its lines spell: its extension, when it was made
+//! and where to find it now. The same row gives its name to the word index.
+use ::program::{Error, ExecCtx, QueryCtx, invalid, wrong_state};
 
+use crate::names::Named;
 use crate::now::Tree;
 use crate::objects::{At, Folders};
 use crate::paths::{join, segments};
+use crate::places::{Places, named_at, path_in};
 use crate::queries::info;
 use crate::sight::Sight;
 use crate::state::{
@@ -15,6 +16,7 @@ use crate::state::{
 use crate::tour;
 use crate::tree::{Met, TreeEdit};
 use crate::{DiffKind, EntryInfo, Node, PageRequest, PageResponse};
+use abi::open::Later;
 
 const UNDATED: u64 = 0;
 pub(crate) const ENTRIES_A_RUN: u64 = 25;
@@ -29,120 +31,190 @@ fn extension_of_path(path: &str) -> Option<&str> {
     path.rsplit_once('/').and_then(|(_, name)| extension(name))
 }
 
-fn index(ctx: &ExecCtx, path: String, met: Met, created: u64) -> Result<u64, Error> {
-    let (extension, file) = match met {
-        Met::File(file) => (extension_of_path(&path).unwrap_or_default(), Some(file)),
-        Met::Another => ("", None),
-    };
-    let row = Indexed {
-        extension: extension.to_owned(),
-        created,
-    };
-    let was = EXTENSION_OF.get(ctx, &path)?;
-    let named_already = was.as_ref().is_some_and(|was| was.created == created);
-    let named = match named_already {
-        true => 0,
-        false => crate::names::keep(ctx, &path, created)?,
-    };
-    if let Some(was) = was.filter(|was| *was != row) {
-        BY_EXTENSION.remove(ctx, &key(&path, &was));
-        if !named_already {
-            crate::names::forget_date(ctx, &path, was.created);
-        }
-    }
-    if let Some(file) = file.filter(|_| !row.extension.is_empty()) {
-        BY_EXTENSION.put(ctx, &key(&path, &row), &file);
-    }
-    EXTENSION_OF.put(ctx, &path, &row);
-    Ok(named)
-}
-
-fn key(path: &str, row: &Indexed) -> (String, u64, String) {
+fn key(kept: &str, row: &Indexed) -> (String, u64, String) {
     (
         row.extension.clone(),
         newest_first(row.created),
-        path.to_owned(),
+        kept.to_owned(),
     )
 }
 
-fn unindex(ctx: &ExecCtx, path: &str, row: &Indexed) {
-    BY_EXTENSION.remove(ctx, &key(path, row));
-    EXTENSION_OF.remove(ctx, &path.to_owned());
-    crate::names::forget(ctx, path, row.created);
-}
-
-fn at_or_beneath(ctx: &QueryCtx, path: &str) -> Result<Vec<(String, Indexed)>, Error> {
-    let mut rows: Vec<_> = EXTENSION_OF
-        .get(ctx, &path.to_owned())?
-        .map(|row| (path.to_owned(), row))
-        .into_iter()
-        .collect();
-    rows.extend(EXTENSION_OF.scan(ctx, beneath(path))?);
-    Ok(rows)
-}
-
-fn beneath(path: &str) -> Range {
-    let mut beneath = EXTENSION_OF.key(&());
-    beneath.extend_from_slice(path.as_bytes());
-    beneath.push(b'/');
-    Range::prefix(beneath)
-}
-
-pub(crate) fn forget(ctx: &ExecCtx, at: &[String]) -> Result<(), Error> {
-    let path = join(at);
-    if let Some(row) = EXTENSION_OF.get(ctx, &path)? {
-        unindex(ctx, &path, &row);
+fn named(kept: &str, row: &Indexed) -> Named {
+    Named {
+        at: named_at(kept, row),
+        created: row.created,
     }
-    Ok(())
 }
 
-pub(crate) fn created(ctx: &QueryCtx, at: &[String], is_kept: bool) -> Result<u64, Error> {
-    if !is_kept {
-        return this_commit(ctx);
+fn write(
+    ctx: &ExecCtx,
+    kept: &String,
+    was: Option<&Indexed>,
+    row: &Indexed,
+    file: Option<Node>,
+) -> Result<u64, Error> {
+    let (before, now) = (was.map(|was| named(kept, was)), named(kept, row));
+    let written = crate::names::change(ctx, kept, before.as_ref(), Some(&now));
+    if let Some(before) = was.filter(|was| key(kept, was) != key(kept, row)) {
+        BY_EXTENSION.remove(ctx, &key(kept, before));
     }
-    let row = EXTENSION_OF.get(ctx, &join(at))?;
-    Ok(row.map_or(UNDATED, |row| row.created))
-}
-
-pub(crate) fn put(ctx: &ExecCtx, at: &[String], met: Met, created: u64) -> Result<(), Error> {
-    index(ctx, join(at), met, created)?;
-    Ok(())
-}
-
-pub(crate) fn put_older(ctx: &ExecCtx, path: String, node: Node) -> Result<u64, Error> {
-    match EXTENSION_OF.get(ctx, &path)? {
-        Some(row) => crate::names::keep(ctx, &path, row.created),
-        None => index(ctx, path, Met::of(node), UNDATED),
+    if let Some(file) = file.filter(|_| !row.extension.is_empty()) {
+        BY_EXTENSION.put(ctx, &key(kept, row), &file);
     }
+    if was != Some(row) {
+        EXTENSION_OF.put(ctx, kept, row);
+    }
+    Ok(written)
 }
 
 fn this_commit(ctx: &QueryCtx) -> Result<u64, Error> {
     Ok(COUNT.get(ctx)?.unwrap_or(0) + 1)
 }
 
-pub(crate) fn rename(
-    ctx: &ExecCtx,
-    from: &[String],
-    to: &[String],
-    moved_to: &TreeEdit,
-) -> Result<(), Error> {
-    let (old, new) = (join(from), join(to));
-    let predates_the_index = !EXTENSION_OF.has(ctx, &old);
-    for (path, row) in at_or_beneath(ctx, &old)? {
-        let landed = format!("{new}{}", &path[old.len()..]);
-        if let Some(met) = moved_to.met(&segments(&landed)?)? {
-            index(ctx, landed, met, row.created)?;
+/// The rows entries are found by, written beside the tree that says where each of them stands.
+pub(crate) struct Index<'i, 'a> {
+    ctx: &'i ExecCtx,
+    tree: &'i TreeEdit<'a>,
+    places: Places<'i>,
+}
+
+impl<'i, 'a> Index<'i, 'a> {
+    pub(crate) fn beside(ctx: &'i ExecCtx, tree: &'i TreeEdit<'a>) -> Index<'i, 'a> {
+        Index {
+            ctx,
+            tree,
+            places: Places::of(ctx),
         }
-        unindex(ctx, &path, &row);
     }
-    let met = moved_to.met(to)?;
-    if let Some(Met::Another) = met {
-        rewind(ctx, from, to)?;
+
+    fn row(&self, at: &[String]) -> Result<Option<Indexed>, Error> {
+        EXTENSION_OF.get(self.ctx, &self.places.kept_at(at)?)
     }
-    if let (true, Some(met)) = (predates_the_index, met) {
-        index(ctx, new, met, UNDATED)?;
+
+    pub(crate) fn created(&self, at: &[String], is_kept: bool) -> Result<u64, Error> {
+        match is_kept {
+            true => Ok(self.row(at)?.map_or(UNDATED, |row| row.created)),
+            false => this_commit(self.ctx),
+        }
     }
-    Ok(())
+
+    pub(crate) fn put(&self, at: &[String], met: Met, created: u64) -> Result<u64, Error> {
+        let path = join(at);
+        let (extension, file) = match met {
+            Met::File(file) => (extension_of_path(&path).unwrap_or_default(), Some(file)),
+            Met::Another => ("", None),
+        };
+        let kept = self.places.kept_at(at)?;
+        let row = Indexed {
+            extension: extension.to_owned(),
+            created,
+            named_at: Later((path_in(&kept) != path).then(|| path.clone())),
+        };
+        let was = EXTENSION_OF.get(self.ctx, &kept)?;
+        let written = write(self.ctx, &kept, was.as_ref(), &row, file)?;
+        let before = was.map(|was| named_at(&kept, &was));
+        if let Some(before) = before.filter(|before| *before != path) {
+            self.forget_if_empty(&before)?;
+        }
+        Ok(written)
+    }
+
+    pub(crate) fn moved(&self, from: &[String], to: &[String]) -> Result<(), Error> {
+        let Some(met) = self.tree.met(to)? else {
+            return Ok(());
+        };
+        if let Met::Another = met {
+            rewind(self.ctx, from, to)?;
+        }
+        self.put(to, met, self.created(to, true)?)?;
+        Ok(())
+    }
+
+    fn forget_if_empty(&self, path: &str) -> Result<(), Error> {
+        let at = segments(path)?;
+        if self.tree.holds(&at)? {
+            let kept = self.places.kept_at(&at)?;
+            let row = EXTENSION_OF.get(self.ctx, &kept)?;
+            if row.is_some_and(|row| named_at(&kept, &row) == path) {
+                return Ok(());
+            }
+        }
+        crate::names::forget_path(self.ctx, path);
+        Ok(())
+    }
+
+    pub(crate) fn follow(&self, path: String) -> Result<(), Error> {
+        let at = segments(&path)?;
+        let kept = self.places.kept_at(&at)?;
+        let Some(row) = EXTENSION_OF.get(self.ctx, &kept)? else {
+            return Ok(());
+        };
+        let before = named_at(&kept, &row);
+        if before != path {
+            let followed = Indexed {
+                named_at: Later((path_in(&kept) != path).then_some(path)),
+                ..row.clone()
+            };
+            write(self.ctx, &kept, Some(&row), &followed, None)?;
+            self.forget_if_empty(&before)?;
+        } else {
+            crate::names::keep_path(self.ctx, &path);
+        }
+        Ok(())
+    }
+
+    fn stands(&self, kept: &str) -> Result<bool, Error> {
+        let Some(path) = self.places.path_of(kept)? else {
+            return Ok(false);
+        };
+        let at = segments(&path)?;
+        Ok(self.tree.holds(&at)? && self.places.kept_at(&at)? == kept)
+    }
+
+    pub(crate) fn forget(&self, kept: &String) -> Result<(), Error> {
+        let Some(row) = EXTENSION_OF.get(self.ctx, kept)? else {
+            return Ok(());
+        };
+        if self.stands(kept)? {
+            return Ok(());
+        }
+        let was = named(kept, &row);
+        BY_EXTENSION.remove(self.ctx, &key(kept, &row));
+        EXTENSION_OF.remove(self.ctx, kept);
+        crate::names::change(self.ctx, kept, Some(&was), None);
+        self.forget_if_empty(&was.at)
+    }
+
+    pub(crate) fn replaced(&self, kept: &String, at: &[String]) -> Result<(), Error> {
+        let Some(row) = EXTENSION_OF.get(self.ctx, kept)? else {
+            return Ok(());
+        };
+        let was = named(kept, &row);
+        BY_EXTENSION.remove(self.ctx, &key(kept, &row));
+        EXTENSION_OF.remove(self.ctx, kept);
+        crate::names::replaced(self.ctx, kept, &was);
+        if was.at != join(at) {
+            self.forget_if_empty(&was.at)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn put_older(&self, at: &[String], node: Node) -> Result<u64, Error> {
+        let Some(row) = self.row(at)? else {
+            return self.put(at, Met::of(node), UNDATED);
+        };
+        let path = join(at);
+        self.follow(path.clone())?;
+        let named = Named {
+            at: path,
+            created: row.created,
+        };
+        Ok(crate::names::keep(
+            self.ctx,
+            &self.places.kept_at(at)?,
+            &named,
+        ))
+    }
 }
 
 fn rewind(ctx: &ExecCtx, from: &[String], to: &[String]) -> Result<(), Error> {
@@ -239,31 +311,52 @@ fn date_added(
     after: Option<String>,
     room: &mut u64,
 ) -> Result<Option<String>, Error> {
-    if let Some(row) = EXTENSION_OF.get(ctx, &added.to_owned())? {
-        date_file(ctx, added.to_owned(), row, commit)?;
-    }
-    let left = match after {
-        Some(after) => beneath(added).after(EXTENSION_OF.key(&after)),
-        None => beneath(added),
+    let Some(head) = crate::state::HEAD.get(ctx)? else {
+        return Ok(None);
     };
-    let rows = EXTENSION_OF.scan(ctx, left.limit(*room))?;
-    let met = rows.len() as u64;
-    let last = rows.last().map(|(path, _)| path.clone());
-    let more_may_follow = met == *room;
-    for (path, row) in rows {
-        date_file(ctx, path, row, commit)?;
+    let places = Places::of(ctx);
+    let folders = Folders::of(ctx);
+    let root = segments(added)?;
+    let mut past = match after {
+        Some(path) => segments(&path)?,
+        None => {
+            if Tree::Of(head.root, At::Head)
+                .node(&folders, &root)?
+                .is_none()
+            {
+                *room -= 1;
+                return Ok(None);
+            }
+            date_entry(ctx, &places.kept_at(&root)?, commit)?;
+            *room -= 1;
+            root.clone()
+        }
+    };
+    while *room > 0 {
+        let next = tour::entry_past(&folders, &head.root, &past, |_| Ok(false))?;
+        let Some(entry) = next.filter(|entry| entry.path.starts_with(&root)) else {
+            return Ok(None);
+        };
+        past = entry.path;
+        date_entry(ctx, &places.kept_at(&past)?, commit)?;
+        *room -= 1;
     }
-    *room = room.saturating_sub(met + 1);
-    Ok(last.filter(|_| more_may_follow))
+    Ok(Some(join(&past)))
 }
 
-fn date_file(ctx: &ExecCtx, path: String, row: Indexed, commit: u64) -> Result<(), Error> {
-    let added_since = row.created < commit;
-    if !added_since {
+fn date_entry(ctx: &ExecCtx, kept: &String, commit: u64) -> Result<(), Error> {
+    let Some(was) = EXTENSION_OF
+        .get(ctx, kept)?
+        .filter(|row| row.created < commit)
+    else {
         return Ok(());
-    }
-    let file = BY_EXTENSION.get(ctx, &key(&path, &row))?;
-    index(ctx, path, file.map_or(Met::Another, Met::File), commit)?;
+    };
+    let file = BY_EXTENSION.get(ctx, &key(kept, &was))?;
+    let row = Indexed {
+        created: commit,
+        ..was.clone()
+    };
+    write(ctx, kept, Some(&was), &row, file)?;
     Ok(())
 }
 
@@ -292,11 +385,15 @@ pub(crate) fn find(
         .map(|(key, node)| (BY_EXTENSION.key(&key), (key.2, node)));
     let mut found = listing.reply(rows);
     let sight = Sight::of(ctx);
-    let (now, folders) = (Tree::now(ctx)?, Folders::of(ctx));
+    let (now, folders, places) = (Tree::now(ctx)?, Folders::of(ctx), Places::of(ctx));
     let mut seen = Vec::with_capacity(found.items.len());
-    for (path, node) in std::mem::take(&mut found.items) {
+    for (kept, node) in std::mem::take(&mut found.items) {
+        let Some(path) = places.path_of(&kept)? else {
+            continue;
+        };
         let at = segments(&path)?;
-        let is_there = matches!(now.node(&folders, &at)?, Some(Node::File { .. }));
+        let is_a_file = matches!(now.node(&folders, &at)?, Some(Node::File { .. }));
+        let is_there = is_a_file && places.kept_at(&at)? == kept;
         if is_there && !sight.hides(&at)? {
             seen.push(info(ctx, path, node, At::Head)?);
         }

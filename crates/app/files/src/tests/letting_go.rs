@@ -4,11 +4,13 @@
 use ::program::ProgramId;
 
 use super::*;
-use crate::lines::{LET_GO_A_CALL, chunks as chunk_lines, first_named, of, own};
+use crate::letting_go::LET_GO_A_CALL;
+use crate::lines::{chunks as chunk_lines, first_named, left_for_good, of, own, went_out};
 use crate::objects::put_file;
 use crate::paths::{join, segments};
 use crate::state::{
-    BY_EXTENSION, COUNT, EXTENSION_OF, LEAVING, LINED_AGAIN, Leaving, Place, SWEEPING, Sweeping,
+    BY_EXTENSION, COUNT, EXTENSION_OF, FOLLOWING, KEPT, LEAVING, LINED_AGAIN, Leaving, MOVED_TO,
+    ON_LINES, Place, SWEEPING, Sweeping,
 };
 
 fn held_lines(host: &MockHost) -> BTreeMap<Vec<u8>, BlobId> {
@@ -47,12 +49,13 @@ fn moved(from: &str, to: &str) -> Change {
 }
 
 fn booked(host: &MockHost) -> Option<u64> {
-    let emitted = host.take_emissions();
+    let mut emitted = host.take_emissions();
+    let scheduler = MockHost::role(abi::role::SCHEDULER);
+    emitted.retain(|message| message.target == scheduler);
     let [message] = emitted.as_slice() else {
         assert!(emitted.is_empty(), "{emitted:?}");
         return None;
     };
-    assert_eq!(message.target, MockHost::role(abi::role::SCHEDULER));
     let scheduler_role::Op::Book {
         when: scheduler_role::When::Height(height),
         payload,
@@ -83,6 +86,7 @@ fn swept(host: &MockHost) -> usize {
     }
     let ctx = host.exec(ada());
     assert!(LEAVING.all(&ctx).unwrap().is_empty());
+    assert!(FOLLOWING.all(&ctx).unwrap().is_empty());
     calls
 }
 
@@ -135,17 +139,18 @@ fn the_head_is_held(host: &MockHost, when: &str) {
 fn only_the_head_is_held(host: &MockHost) {
     assert_eq!(held_lines(host), lines_the_head_reads(host));
     let ctx = host.exec(ada());
+    let places = crate::places::Places::of(&ctx);
     let mut indexed: Vec<String> = EXTENSION_OF
         .all(&ctx)
         .unwrap()
         .into_iter()
-        .map(|(path, _)| path)
+        .map(|(kept, _)| places.path_of(&kept).unwrap().unwrap())
         .collect();
     let mut by_extension: Vec<String> = BY_EXTENSION
         .all(&ctx)
         .unwrap()
         .into_iter()
-        .map(|((_, _, path), _)| path)
+        .map(|((_, _, kept), _)| places.path_of(&kept).unwrap().unwrap())
         .collect();
     by_extension.sort();
     indexed.sort();
@@ -172,6 +177,190 @@ fn found(host: &MockHost) -> Vec<String> {
         panic!("not a listing")
     };
     entries.items.into_iter().map(|entry| entry.path).collect()
+}
+
+#[test]
+fn the_commit_that_moves_a_folder_does_the_same_work_whatever_the_folder_holds() {
+    let work_of = |files: usize| {
+        let host = host();
+        let changes = (0..files)
+            .map(|n| put(&host, &format!("/shared/big/note{n:04}.md"), "read me"))
+            .collect();
+        change(&host, changes);
+        let shared = first_named(crate::lines::ROOT, "shared");
+        let big = first_named(&shared, "big");
+        let beneath = || {
+            let mut lines = held_lines(&host);
+            lines.retain(|line, _| line.starts_with(&big));
+            lines
+        };
+        let before = beneath();
+        host.take_emissions();
+        host.borrow_mut().work = Default::default();
+        change(&host, vec![moved("/shared/big", "/shared/other")]);
+        let work = ::program::Work {
+            blob_piece_bytes: 0,
+            ..host.borrow().work
+        };
+        assert_eq!(before, beneath());
+        assert_eq!(booked(&host), Some(ada().height + 1));
+        let path = format!("/shared/other/note{:04}.md", files - 1);
+        assert_eq!(text(&host, &path, None).unwrap(), "read me");
+        ask(&host, Query::Stat { path, at: None }).unwrap();
+        searches(&host, "/shared/other");
+        work
+    };
+    assert_eq!(work_of(300), work_of(900));
+}
+
+#[track_caller]
+fn searches(host: &MockHost, under: &str) {
+    let mut files: Vec<_> = head_entries(host)
+        .into_iter()
+        .map(|entry| entry.path)
+        .filter(|path| path.ends_with(".md"))
+        .collect();
+    files.sort();
+    let mut by_kind = super::extensions::pages(host, "md", 37).concat();
+    by_kind.sort();
+    assert_eq!(by_kind, files);
+    let prefix = format!("{}/", under.trim_end_matches('/'));
+    files.retain(|path| path.starts_with(&prefix));
+    let mut by_name = super::names::pages(host, "md", under, 37).concat();
+    by_name.sort();
+    assert_eq!(by_name, files);
+}
+
+fn while_rows_follow(host: &MockHost, under: &str) {
+    the_head_is_held(host, under);
+    super::waking::rows_say_what_the_head_holds(host, under);
+    searches(host, "/");
+    searches(host, under);
+}
+
+#[test]
+fn two_folders_moved_in_one_commit_share_one_page_of_work() {
+    let host = host();
+    let mut first = filled(&host, "/shared/a", 180, "a");
+    first.extend(filled(&host, "/shared/b", 205, "b"));
+    change(&host, first);
+    change(
+        &host,
+        vec![
+            moved("/shared/a", "/shared/deeper/one"),
+            moved("/shared/b", "/shared/other"),
+        ],
+    );
+    while_rows_follow(&host, "/shared/deeper");
+    while_rows_follow(&host, "/shared/other");
+    swept(&host);
+    while_rows_follow(&host, "/shared/deeper");
+    while_rows_follow(&host, "/shared/other");
+    only_the_head_is_held(&host);
+}
+
+#[test]
+fn folders_can_trade_places_and_move_again_before_the_first_page_has_been_followed_by_the_next() {
+    let host = host();
+    let mut first = filled(&host, "/shared/a", 180, "a");
+    first.extend(filled(&host, "/shared/b", 205, "b"));
+    change(&host, first);
+    change(&host, vec![moved("/shared/a", "/shared/deeper/one")]);
+    while_rows_follow(&host, "/shared/deeper");
+    change(&host, vec![moved("/shared/b", "/shared/a")]);
+    change(&host, vec![moved("/shared/deeper/one", "/shared/b")]);
+    while_rows_follow(&host, "/shared/b");
+    assert_eq!(
+        text(&host, "/shared/a/95.md", None).unwrap(),
+        "b /shared/b 95"
+    );
+    change(
+        &host,
+        vec![
+            moved("/shared/b", "/shared/c"),
+            put(&host, "/shared/c/0.md", "same commit"),
+        ],
+    );
+    change(
+        &host,
+        vec![
+            put(&host, "/shared/b/0.md", "new"),
+            put(&host, "/shared/c/00.md", "during"),
+        ],
+    );
+    assert_eq!(text(&host, "/shared/c/0.md", None).unwrap(), "same commit");
+    while_rows_follow(&host, "/shared/b");
+    while sweep(&host) {
+        searches(&host, "/shared/c");
+    }
+    while_rows_follow(&host, "/shared/a");
+    only_the_head_is_held(&host);
+}
+
+#[test]
+fn a_moved_folder_can_go_back_and_its_parent_can_move_while_rows_follow_both() {
+    let host = host();
+    change(&host, filled(&host, "/shared/a/in", 250, "a"));
+    change(&host, vec![moved("/shared/a/in", "/shared/a/out")]);
+    change(&host, vec![moved("/shared/a/out", "/shared/a/in")]);
+    change(&host, vec![moved("/shared/a", "/shared/b")]);
+    while_rows_follow(&host, "/shared/b/in");
+    change(&host, vec![removed("/shared/b")]);
+    change(&host, vec![put(&host, "/shared/a/in/9.md", "new")]);
+    while_rows_follow(&host, "/shared/a");
+    swept(&host);
+    only_the_head_is_held(&host);
+    while_rows_follow(&host, "/shared/a");
+}
+
+#[test]
+fn a_file_moved_out_keeps_its_chunks_when_the_folder_above_its_old_parent_goes() {
+    let host = host();
+    let contents = "x".repeat(CHUNK_SIZE as usize + 13);
+    let mut first = filled(&host, "/shared/a/in", 149, "a");
+    first.push(put(&host, "/shared/a/in/more/large.md", &contents));
+    first.push(Change::Symlink {
+        path: "/shared/a/latest".into(),
+        target: "in/more/large.md".into(),
+    });
+    change(&host, first);
+    change(&host, vec![moved("/shared/a", "/shared/b")]);
+    assert_eq!(
+        text(&host, "/shared/b/latest", None).unwrap().len(),
+        contents.len()
+    );
+    change(
+        &host,
+        vec![moved("/shared/b/in/more/large.md", "/shared/still.md")],
+    );
+    change(&host, vec![removed("/shared/b")]);
+    swept(&host);
+    while_rows_follow(&host, "/shared");
+    assert_eq!(
+        text(&host, "/shared/still.md", None).unwrap().len(),
+        contents.len()
+    );
+    change(&host, vec![removed("/shared/still.md")]);
+    swept(&host);
+    only_the_head_is_held(&host);
+    assert!(LEAVING.all(&host.exec(ada())).unwrap().is_empty());
+}
+
+#[test]
+fn a_folder_can_move_into_one_that_was_taken_out_of_it() {
+    let host = host();
+    let mut first = filled(&host, "/shared/a/in", 140, "in");
+    first.push(put(&host, "/shared/a/one.md", "one"));
+    change(&host, first);
+    change(&host, vec![moved("/shared/a/in", "/shared/b")]);
+    change(&host, vec![moved("/shared/a", "/shared/b/a")]);
+    while_rows_follow(&host, "/shared/b");
+    change(&host, vec![removed("/shared/b/a")]);
+    swept(&host);
+    while_rows_follow(&host, "/shared/b");
+    change(&host, vec![removed("/shared/b")]);
+    swept(&host);
+    only_the_head_is_held(&host);
 }
 
 #[test]
@@ -270,7 +459,59 @@ fn a_path_made_again_while_it_is_let_go_keeps_all_that_is_put_there() {
     change(&host, vec![removed(folder)]);
     swept(&host);
     only_the_head_is_held(&host);
-    assert!(LINED_AGAIN.all(&host.exec(ada())).unwrap().is_empty());
+    let ctx = host.exec(ada());
+    assert!(LINED_AGAIN.all(&ctx).unwrap().is_empty());
+    assert!(ON_LINES.all(&ctx).unwrap().is_empty());
+    assert!(KEPT.all(&ctx).unwrap().is_empty());
+    assert!(MOVED_TO.all(&ctx).unwrap().is_empty());
+}
+
+#[test]
+fn what_a_removed_folder_held_stands_nowhere_though_the_folders_above_it_are_gone_first() {
+    let once_moved = (
+        ["/shared/p/f", "/shared/k"],
+        vec![
+            ("/shared/p/f", "/shared/f"),
+            ("/shared/p", "/shared/k/p"),
+            ("/shared/k", "/shared/f/k"),
+        ],
+        ["/shared/f/k", "/shared/f"],
+    );
+    let never_moved = (
+        ["/shared/x", "/shared/x/g/t"],
+        vec![("/shared/x/g", "/shared/g"), ("/shared/x", "/shared/g/t/x")],
+        ["/shared/g/t", "/shared/g"],
+    );
+    for (made, moves, removes) in [once_moved, never_moved] {
+        for are_in_one_commit in [false, true] {
+            let host = host();
+            let ctx = host.exec(ada());
+            let [beside, folder] = made;
+            let path = beside.into();
+            change(&host, vec![Change::Mkdir { path }]);
+            change(&host, filled(&host, folder, 40, "gone"));
+            change(&host, vec![put(&host, "/shared/kept.md", "kept")]);
+            for (from, to) in &moves {
+                change(&host, vec![moved(from, to)]);
+            }
+            searches(&host, "/");
+            let each = if are_in_one_commit { 2 } else { 1 };
+            for removes in removes.chunks(each) {
+                change(&host, removes.iter().map(|path| removed(path)).collect());
+            }
+            assert_eq!(LEAVING.all(&ctx).unwrap().len(), 1, "one is still let go");
+            loop {
+                searches(&host, "/");
+                searches(&host, "/shared");
+                if !sweep(&host) {
+                    break;
+                }
+            }
+            only_the_head_is_held(&host);
+            assert!(KEPT.all(&ctx).unwrap().is_empty());
+            assert!(MOVED_TO.all(&ctx).unwrap().is_empty());
+        }
+    }
 }
 
 #[test]
@@ -340,7 +581,7 @@ fn a_file_is_let_go_a_page_of_its_chunks_a_call() {
 }
 
 #[test]
-fn a_moved_folder_reads_where_it_landed_while_the_lines_it_left_are_let_go() {
+fn a_moved_folder_reads_where_it_landed_while_its_rows_follow() {
     let host = host();
     commit(&host, ada(), None, filled(&host, "/shared/d", 300, "v1")).unwrap();
     change(&host, vec![moved("/shared/d", "/shared/m")]);
@@ -370,8 +611,15 @@ fn a_commit_writing_over_more_files_than_a_page_reads_as_written_and_ends_on_the
 }
 
 fn call_never_ran(host: &MockHost, seen: u64) {
-    let at = ada().height - 1;
-    SWEEPING.put(&host.exec(ada()), &Sweeping { at, seen });
+    let at = ada().height;
+    SWEEPING.put(
+        &host.exec(ada()),
+        &Sweeping {
+            at,
+            seen,
+            given: abi::open::Later(0),
+        },
+    );
 }
 
 fn marked_before_an_older_build_wrote_there(host: &MockHost, folder: &str) {
@@ -413,10 +661,12 @@ fn an_older_build_commits(host: &MockHost, changes: Vec<Change>) {
     let seen = SWEEPING.get(&ctx).unwrap().unwrap().seen;
     for (lines, _) in &rows {
         LEAVING.remove(&ctx, lines);
+        left_for_good(&ctx, lines).unwrap();
     }
     change(host, changes);
     for (lines, leaving) in &rows {
         LEAVING.put(&ctx, lines, leaving);
+        went_out(&ctx, lines);
     }
     call_never_ran(host, seen);
 }
@@ -438,11 +688,19 @@ fn a_row_left_of_a_removed_file_is_never_answered_though_nothing_is_being_let_go
     let removed_again = with_rows_left();
     change(&removed_again, vec![removed("/shared/d")]);
     assert!(found(&removed_again).is_empty());
+    assert_eq!(
+        held_lines(&removed_again),
+        lines_the_head_reads(&removed_again)
+    );
 
     let moved_away = with_rows_left();
     change(&moved_away, vec![moved("/shared/d", "/shared/m")]);
     assert_eq!(found(&moved_away), ["/shared/m/new.md"]);
-    only_the_head_is_held(&moved_away);
+    the_head_is_held(&moved_away, "after it moved");
+    change(&moved_away, vec![removed("/shared/m")]);
+    swept(&moved_away);
+    assert!(found(&moved_away).is_empty());
+    assert_eq!(held_lines(&moved_away), lines_the_head_reads(&moved_away));
 }
 
 #[test]
@@ -553,9 +811,62 @@ fn whatever_commits_and_calls_come_in_any_order_the_head_is_held_and_at_the_end_
                 let _ = host.attempt(|| Files::execute(&host.exec(ada()), op));
                 host.take_output();
             }
+            searches(&host, "/");
             the_head_is_held(&host, &format!("seed {seed}, turn {turn}, act {act}"));
         }
         swept(&host);
         only_the_head_is_held(&host);
     }
+}
+
+#[test]
+fn the_build_before_moves_on_the_same_lines_cannot_commit_or_sweep_them() {
+    const BEFORE: store::Item<(u64, u64)> = store::Item::new("sweeping");
+    let host = host();
+    let ctx = host.exec(ada());
+    change(&host, filled(&host, "/shared/d", 100, "d"));
+    let seen = COUNT.get(&ctx).unwrap().unwrap();
+    BEFORE.put(&ctx, &(ada().height, seen));
+    assert_eq!(SWEEPING.get(&ctx).unwrap().unwrap().given.0, 0);
+    change(&host, vec![moved("/shared/d", "/shared/m")]);
+    assert!(BEFORE.get(&ctx).is_err());
+    swept(&host);
+    assert_eq!(SWEEPING.get(&ctx).unwrap().unwrap().at, 0);
+    assert!(BEFORE.get(&ctx).is_err());
+    only_the_head_is_held(&host);
+}
+
+#[test]
+fn lines_set_apart_by_an_older_build_move_and_leave_too() {
+    let host = host();
+    let ctx = host.exec(ada());
+    change(&host, filled(&host, "/shared/a", 7, "old"));
+    let at = segments("/shared/a").unwrap();
+    let first = of(&ctx, &at).unwrap();
+    let mut again = first.clone();
+    again.extend([0xff, 0xff]);
+    for (line, id) in held_lines(&host) {
+        if let Some(end) = line.strip_prefix(first.as_slice()) {
+            ctx.blob_hold_on(id, [again.as_slice(), end].concat())
+                .unwrap();
+        }
+    }
+    LINED_AGAIN.put(&ctx, &first, &2);
+    ctx.blob_release_lines(own(&first));
+    assert_eq!(of(&ctx, &at).unwrap(), again);
+    only_the_head_is_held(&host);
+    change(&host, vec![moved("/shared/a", "/shared/b")]);
+    change(&host, filled(&host, "/shared/a", 5, "new"));
+    searches(&host, "/");
+    assert_eq!(
+        text(&host, "/shared/b/2.md", None).unwrap(),
+        "old /shared/a 2"
+    );
+    change(&host, vec![removed("/shared/a"), removed("/shared/b")]);
+    swept(&host);
+    only_the_head_is_held(&host);
+    assert!(LINED_AGAIN.all(&ctx).unwrap().is_empty());
+    assert!(ON_LINES.all(&ctx).unwrap().is_empty());
+    assert!(MOVED_TO.all(&ctx).unwrap().is_empty());
+    assert!(KEPT.all(&ctx).unwrap().is_empty());
 }

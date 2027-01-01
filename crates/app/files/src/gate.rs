@@ -74,7 +74,7 @@ fn kept_to_its_creator(ctx: &QueryCtx, stands: Option<Made>) -> Result<Option<Ow
     let file = match stands.map(|made| made.is) {
         Some(Standing::File { file, .. }) => file,
         Some(Standing::Symlink { .. }) => return Ok(Some(Ownership::Owner)),
-        Some(Standing::Folder) | None => return Ok(None),
+        Some(Standing::Folder | Standing::Landed) | None => return Ok(None),
     };
     let meta = file_at(ctx, &file, At::Head)?.meta;
     Ok(Some(match crate::guards::taken_out_by(&meta) {

@@ -10,7 +10,7 @@ use crate::state::{
 use crate::tour::ROWS_A_RUN;
 use crate::*;
 
-fn pages(host: &MockHost, extension: &str, limit: u64) -> Vec<Vec<String>> {
+pub(super) fn pages(host: &MockHost, extension: &str, limit: u64) -> Vec<Vec<String>> {
     let mut pages = Vec::new();
     let mut after = None;
     loop {
@@ -49,13 +49,13 @@ fn moved(from: &str, to: &str) -> Change {
 }
 
 fn forget_the_index(host: &MockHost) {
+    super::names::forget_the_names(host);
     let exec = host.exec(ada());
     for (path, row) in EXTENSION_OF.all(&exec).unwrap() {
         EXTENSION_OF.remove(&exec, &path);
         BY_EXTENSION.remove(&exec, &(row.extension, newest_first(row.created), path));
     }
     EXTENSION_WALK.remove(&exec);
-    super::names::forget_the_names(host);
 }
 
 fn refused(host: &MockHost, extension: &str) {
@@ -292,10 +292,12 @@ fn a_file_a_rename_gives_an_extension_keeps_when_it_was_created() {
 }
 
 fn dates(host: &MockHost) -> BTreeMap<String, u64> {
-    let rows = EXTENSION_OF.all(&host.exec(ada())).unwrap();
+    let ctx = host.exec(ada());
+    let places = crate::places::Places::of(&ctx);
+    let rows = EXTENSION_OF.all(&ctx).unwrap();
     rows.into_iter()
         .filter(|(_, row)| !row.extension.is_empty())
-        .map(|(path, row)| (path, row.created))
+        .map(|(kept, row)| (places.path_of(&kept).unwrap().unwrap(), row.created))
         .collect()
 }
 

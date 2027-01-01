@@ -1,8 +1,6 @@
 //! The name index: each word of every entry's own name with the entries that hold it, nearest the top
-//! first, and each middle of a word with the word, so that any part of a name finds it. A word's
-//! entries stand in two orders: newest created first for a search of everything, and by path for one
-//! of a folder, which so passes over what lies elsewhere unread. Kept with an entry's row
-//! (`extensions.rs`), and filled for older entries by a walk.
+//! first, and each middle of a word with the word. A word's entries stand in two orders: newest first
+//! for a search of everything, and by path for one of a folder, which so passes over what lies elsewhere.
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt, invalid, wrong_state};
@@ -14,10 +12,12 @@ use crate::budget::Spent;
 use crate::now::Tree;
 use crate::objects::{At, Folders};
 use crate::paths::{join, segments};
+use crate::places::{Places, named_at, path_in};
 use crate::queries::{info, opened};
 use crate::sight::Sight;
 use crate::state::{
-    NAMED, NAMED_BY_PATH, NAMED_BY_PATH_WHOLE, NAMES_WALK, NamesWalk, WITHIN_A_WORD, newest_first,
+    EXTENSION_OF, NAMED, NAMED_BY_PATH, NAMED_BY_PATH_WHOLE, NAMES_WALK, NamesWalk, WITHIN_A_WORD,
+    newest_first,
 };
 use crate::tour;
 use crate::{EntryInfo, PageRequest, PageResponse};
@@ -38,7 +38,7 @@ fn name_of(path: &str) -> &str {
     path.rsplit_once('/').map_or(path, |(_, name)| name)
 }
 
-fn depth(path: &str) -> u32 {
+pub(crate) fn depth(path: &str) -> u32 {
     path.matches('/').count() as u32
 }
 
@@ -74,43 +74,91 @@ fn is_in_use(ctx: &QueryCtx, word: &str) -> bool {
     !ctx.scan(rows).is_empty()
 }
 
-fn by_path((word, depth, _, path): (String, u32, u64, String)) -> (String, u32, String) {
-    (word, depth, path)
+/// The path an entry's words are kept under, and the commit that made it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Named {
+    pub(crate) at: String,
+    pub(crate) created: u64,
 }
 
-pub(crate) fn keep(ctx: &ExecCtx, path: &str, created: u64) -> Result<u64, Error> {
+impl Named {
+    fn words(&self) -> BTreeSet<String> {
+        words_of(name_of(&self.at))
+    }
+
+    fn row(&self, kept: &str, word: &str) -> (String, u32, u64, String) {
+        let created = newest_first(self.created);
+        (word.to_owned(), depth(&self.at), created, kept.to_owned())
+    }
+}
+
+fn by_path(path: &str, word: &str) -> (String, u32, String) {
+    (word.to_owned(), depth(path), path.to_owned())
+}
+
+pub(crate) fn keep(ctx: &ExecCtx, kept: &str, named: &Named) -> u64 {
     let mut written = 0;
-    for word in words_of(name_of(path)) {
+    for word in named.words() {
         written += keep_middles(ctx, &word);
-        let row = (word, depth(path), newest_first(created), path.to_owned());
+        let row = named.row(kept, &word);
         if !NAMED.has(ctx, &row) {
             NAMED.insert(ctx, &row);
-            NAMED_BY_PATH.insert(ctx, &by_path(row));
-            written += 2;
+            written += 1;
+        }
+        let row = by_path(&named.at, &word);
+        if !NAMED_BY_PATH.has(ctx, &row) {
+            NAMED_BY_PATH.insert(ctx, &row);
+            written += 1;
         }
     }
-    Ok(written)
+    written
 }
 
-/// Lets go what an entry that `keep` just gave another date was kept under before.
-pub(crate) fn forget_date(ctx: &ExecCtx, path: &str, created: u64) {
-    for word in words_of(name_of(path)) {
-        let row = (word, depth(path), newest_first(created), path.to_owned());
-        NAMED.remove(ctx, &row);
+pub(crate) fn change(ctx: &ExecCtx, kept: &str, was: Option<&Named>, now: Option<&Named>) -> u64 {
+    if was == now {
+        return 0;
     }
-}
-
-pub(crate) fn forget(ctx: &ExecCtx, path: &str, created: u64) {
-    forget_date(ctx, path, created);
-    for word in words_of(name_of(path)) {
-        let row = (word, depth(path), path.to_owned());
-        NAMED_BY_PATH.remove(ctx, &row);
-        let (word, ..) = row;
-        if !is_in_use(ctx, &word) {
+    let written = now.map_or(0, |now| keep(ctx, kept, now));
+    let Some(was) = was else {
+        return written;
+    };
+    let words = now.map(Named::words).unwrap_or_default();
+    for word in was.words() {
+        let row = was.row(kept, &word);
+        let is_still_there = now.is_some_and(|now| now.row(kept, &word) == row);
+        let keeps_the_word = words.contains(&word);
+        let keeps_the_row = keeps_the_word && is_still_there;
+        if !keeps_the_row {
+            NAMED.remove(ctx, &row);
+        }
+        let in_use = keeps_the_word || is_in_use(ctx, &word);
+        if !in_use {
             for middle in middles(&word) {
                 WITHIN_A_WORD.remove(ctx, &middle);
             }
         }
+    }
+    written
+}
+
+pub(crate) fn replaced(ctx: &ExecCtx, kept: &str, was: &Named) {
+    for word in was.words() {
+        NAMED.remove(ctx, &was.row(kept, &word));
+    }
+}
+
+pub(crate) fn keep_path(ctx: &ExecCtx, path: &str) {
+    for word in words_of(name_of(path)) {
+        let key = by_path(path, &word);
+        if !NAMED_BY_PATH.has(ctx, &key) {
+            NAMED_BY_PATH.insert(ctx, &key);
+        }
+    }
+}
+
+pub(crate) fn forget_path(ctx: &ExecCtx, path: &str) {
+    for word in words_of(name_of(path)) {
+        NAMED_BY_PATH.remove(ctx, &by_path(path, &word));
     }
 }
 
@@ -141,8 +189,12 @@ pub(crate) fn by_path_page(
     after: Option<Vec<u8>>,
 ) -> Result<Option<Vec<u8>>, Error> {
     let batch = NAMED.batch(ctx, after.as_deref(), tour::ROWS_A_RUN)?;
-    for (row, ()) in batch.rows {
-        NAMED_BY_PATH.insert(ctx, &by_path(row));
+    for ((word, _, _, kept), ()) in batch.rows {
+        let path = match EXTENSION_OF.get(ctx, &kept)? {
+            Some(row) => named_at(&kept, &row),
+            None => path_in(&kept),
+        };
+        NAMED_BY_PATH.insert(ctx, &by_path(&path, &word));
     }
     if batch.next.is_none() {
         NAMED_BY_PATH_WHOLE.put(ctx, &true);
@@ -166,6 +218,13 @@ struct Place {
 struct Goes {
     place: Place,
     row: Vec<u8>,
+}
+
+/// Which order of the words a search began in, which it keeps to its end, and where it goes on.
+#[derive(BorshSerialize, BorshDeserialize)]
+struct Cursor {
+    goes: Goes,
+    is_by_path: abi::open::Later<Option<bool>>,
 }
 
 pub(crate) fn links(
@@ -193,14 +252,13 @@ enum Entries {
     Beneath(Vec<u8>),
 }
 
-impl Entries {
-    fn below(folder: &[String]) -> Entries {
-        match folder.is_empty() {
-            true => Entries::Everywhere,
-            false => Entries::Beneath(format!("{}/", join(folder)).into_bytes()),
-        }
-    }
+/// What a row names: an entry by what its rows are kept under, or the path one stands at.
+enum Row {
+    Entry(String),
+    Path(String),
+}
 
+impl Entries {
     fn of(&self, word: &str) -> Vec<u8> {
         let word = (word.to_owned(),);
         match self {
@@ -237,15 +295,17 @@ impl Entries {
         Some([&depth.key_bytes(), folder.as_slice()].concat())
     }
 
-    fn path(&self, row: &[u8]) -> Result<String, Error> {
+    fn read(&self, row: &[u8]) -> Result<Row, Error> {
         let mut rest = row;
-        let path = match self {
+        let read = match self {
             Entries::Everywhere => {
-                <(u32, u64, String)>::decode_key(&mut rest).map(|(.., path)| path)
+                <(u32, u64, String)>::decode_key(&mut rest).map(|(.., kept)| Row::Entry(kept))
             }
-            Entries::Beneath(_) => <(u32, String)>::decode_key(&mut rest).map(|(_, path)| path),
+            Entries::Beneath(_) => {
+                <(u32, String)>::decode_key(&mut rest).map(|(_, path)| Row::Path(path))
+            }
         };
-        path.ok_or_else(|| corrupt("a word's entries", row, "a row does not decode"))
+        read.ok_or_else(|| corrupt("a word's entries", row, "a row does not decode"))
     }
 }
 
@@ -253,6 +313,8 @@ struct Search<'a> {
     ctx: &'a QueryCtx,
     now: Tree,
     entries: Entries,
+    within: String,
+    places: Places<'a>,
     terms: Vec<String>,
     piece: String,
     most: usize,
@@ -275,12 +337,13 @@ pub(crate) fn find(
         ctx,
         PageRequest::scope_of(&("found by name", &terms, &under)),
     )?;
-    let from = match listing.after() {
-        None => Goes::default(),
-        Some(bytes) => abi::decode(bytes).map_err(|_| {
-            invalid("a cursor of this search does not decode: search again without one")
-        })?,
-    };
+    let from: Option<Cursor> = (listing.after())
+        .map(|bytes| {
+            abi::decode(bytes).map_err(|_| {
+                invalid("a cursor of this search does not decode: search again without one")
+            })
+        })
+        .transpose()?;
     let sight = Sight::of(ctx);
     let folders = Folders::of(ctx);
     let folder = match under.is_empty() {
@@ -294,7 +357,22 @@ pub(crate) fn find(
     let (Some(under), Some(piece)) = (folder, longest) else {
         return Ok(listing.page(Vec::new(), None));
     };
-    let entries = Entries::below(&under);
+    let within = format!("{}/", join(&under).trim_end_matches('/'));
+    let paths_are_whole = !under.is_empty() && !crate::following::is_beside(ctx, &within)?;
+    let is_by_path = match &from {
+        Some(cursor) => cursor.is_by_path.0.unwrap_or(!under.is_empty()),
+        None => paths_are_whole,
+    };
+    let would_pass_over_some = is_by_path && !paths_are_whole;
+    if would_pass_over_some {
+        return Err(wrong_state(
+            "a folder was moved here since this search began, and the order of the paths it goes on by is being mended: search again from the start",
+        ));
+    }
+    let entries = match is_by_path {
+        true => Entries::Beneath(within.clone().into_bytes()),
+        false => Entries::Everywhere,
+    };
     let is_filled = NAMES_WALK.get(ctx)? == Some(NamesWalk::Done)
         && match entries {
             Entries::Everywhere => true,
@@ -310,13 +388,21 @@ pub(crate) fn find(
         now: Tree::now(ctx)?,
         piece: piece.to_owned(),
         entries,
+        within,
+        places: Places::of(ctx),
         most: usize::try_from(listing.limit()).unwrap_or(usize::MAX),
         folders,
         sight,
         terms,
     };
-    let (found, next) = search.read(from)?;
-    Ok(listing.page(found, next.map(|goes| abi::encode(&goes))))
+    let (found, next) = search.read(from.map(|cursor| cursor.goes).unwrap_or_default())?;
+    let next = next.map(|goes| {
+        abi::encode(&Cursor {
+            goes,
+            is_by_path: abi::open::Later(Some(is_by_path)),
+        })
+    });
+    Ok(listing.page(found, next))
 }
 
 impl Search<'_> {
@@ -415,8 +501,7 @@ impl Search<'_> {
             if spent.is_all() {
                 return Ok(Some(row));
             }
-            let path = self.entries.path(&row)?;
-            if let Some(entry) = self.shown(path, &from.place, spent)? {
+            if let Some(entry) = self.shown(&row, &from.place, spent)? {
                 if found.len() >= self.most {
                     return Ok(Some(row));
                 }
@@ -445,10 +530,18 @@ impl Search<'_> {
 
     fn shown(
         &self,
-        path: String,
+        row: &[u8],
         first: &Place,
         spent: &mut Spent,
     ) -> Result<Option<EntryInfo>, Error> {
+        let (path, kept) = match self.entries.read(row)? {
+            Row::Entry(kept) => (self.places.path_of(&kept)?, Some(kept)),
+            Row::Path(path) => (Some(path), None),
+        };
+        spent.steps(self.places.newly_asked());
+        let Some(path) = path.filter(|path| path.starts_with(&self.within)) else {
+            return Ok(None);
+        };
         let name = name_of(&path);
         spent.letters(&path, name);
         let folded = words::fold(name);
@@ -472,6 +565,14 @@ impl Search<'_> {
         }
         let node = self.now.node(&self.folders, &at)?;
         spent.pages(self.folders.newly_read());
+        let is_another = match (&node, kept) {
+            (Some(_), Some(kept)) => self.places.kept_at(&at)? != kept,
+            _ => false,
+        };
+        spent.steps(self.places.newly_asked());
+        if is_another {
+            return Ok(None);
+        }
         node.map(|node| info(self.ctx, path, node, At::Head))
             .transpose()
     }

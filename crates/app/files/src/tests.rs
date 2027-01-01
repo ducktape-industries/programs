@@ -245,10 +245,12 @@ fn commit(
 
 fn swept(host: &MockHost) {
     let ctx = host.exec(ada());
-    while !crate::state::LEAVING.all(&ctx).unwrap().is_empty() {
+    loop {
         host.attempt(|| Files::execute(&ctx, Op::SweepRemoved))
             .unwrap();
-        host.take_output();
+        if !abi::decode::<bool>(&host.take_output()).unwrap() {
+            break;
+        }
     }
 }
 

@@ -1,5 +1,5 @@
-//! Each object on its path's line: a newer put lets the old version go, a remove or a move lets
-//! go of every line beneath, a base is checked by the rows commits wrote, a diff folds them, and
+//! Each object on its path's line: a newer put lets the old version go, a move keeps its lines,
+//! a remove lets them go, a base is checked by the rows commits wrote, a diff folds them, and
 //! an upgrade's walk puts the head's objects back on their lines.
 use ::program::ProgramId;
 
@@ -140,7 +140,7 @@ fn each_object_sits_on_its_paths_line_and_a_newer_put_lets_the_old_one_go() {
 }
 
 #[test]
-fn a_move_holds_its_subtree_where_it_lands_and_a_remove_lets_go_of_everything_beneath() {
+fn a_move_keeps_its_lines_and_a_remove_lets_go_of_everything_beneath() {
     let host = host();
     commit(
         &host,
@@ -159,26 +159,26 @@ fn a_move_holds_its_subtree_where_it_lands_and_a_remove_lets_go_of_everything_be
     assert!(
         after
             .keys()
-            .all(|line| !line.starts_with(&beneath("/shared/d"))),
-        "nothing stays on the old lines"
+            .all(|line| !line.starts_with(&beneath("/shared/m"))),
+        "nothing is held twice"
     );
-    for path in ["/shared/m", "/shared/m/x", "/shared/m/e", "/shared/m/e/y"] {
+    for path in ["/shared/d", "/shared/d/x", "/shared/d/e", "/shared/d/e/y"] {
         assert!(after.contains_key(&on(path)), "{path}");
     }
-    assert_eq!(after[&on("/shared/m/x")], x);
+    assert_eq!(after[&on("/shared/d/x")], x);
     assert_eq!(text(&host, "/shared/m/e/y", None).unwrap(), "y");
     let base = head(&host);
     commit(&host, ada(), base, vec![removed("/shared/m")]).unwrap();
     assert!(
         lines(&host)
             .keys()
-            .all(|line| !line.starts_with(&beneath("/shared/m")))
+            .all(|line| !line.starts_with(&beneath("/shared/d")))
     );
     assert!(!held(&host, &x));
 }
 
 #[test]
-fn writes_into_a_folder_moved_in_the_same_commit_land_on_the_new_lines() {
+fn writes_into_a_folder_moved_in_the_same_commit_use_its_original_lines() {
     let host = host();
     commit(&host, ada(), None, vec![put(&host, "/shared/d/x", "x")]).unwrap();
     let base = head(&host);
@@ -204,20 +204,20 @@ fn writes_into_a_folder_moved_in_the_same_commit_land_on_the_new_lines() {
         ],
     )
     .unwrap();
-    for (path, written) in [
-        ("/shared/m/x", "x"),
-        ("/shared/m/z", "z"),
-        ("/shared/o/w", "w"),
-        ("/shared/o/v", "v"),
+    for (path, original, written) in [
+        ("/shared/m/x", "/shared/d/x", "x"),
+        ("/shared/m/z", "/shared/d/z", "z"),
+        ("/shared/o/w", "/shared/n/w", "w"),
+        ("/shared/o/v", "/shared/n/v", "v"),
     ] {
         assert_eq!(text(&host, path, None).unwrap(), written);
         assert_eq!(
-            lines(&host).get(&on(path)),
+            lines(&host).get(&on(original)),
             Some(&file_of(&host, path)),
             "{path}"
         );
     }
-    for gone in ["/shared/d", "/shared/n"] {
+    for gone in ["/shared/m", "/shared/o"] {
         assert!(
             lines(&host)
                 .keys()

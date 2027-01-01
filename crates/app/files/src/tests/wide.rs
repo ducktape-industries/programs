@@ -2,7 +2,7 @@
 //! list, find or seek in one, whatever stands beside it; and it is moved, let go of and put back on
 //! its lines page by page.
 use super::*;
-use crate::lines::LET_GO_A_CALL;
+use crate::letting_go::LET_GO_A_CALL;
 use crate::objects::{Access, Tree, put_on};
 use crate::page::TREE;
 use crate::state::{FOLDERS, HEAD, STANDS};
@@ -195,7 +195,7 @@ fn a_find_goes_through_a_wide_folder_and_reads_each_page_of_it_about_once() {
 }
 
 #[test]
-fn a_wide_folder_moves_goes_back_on_its_lines_and_is_let_go_page_by_page() {
+fn a_wide_folder_moves_on_its_lines_and_is_let_go_page_by_page() {
     let host = host();
     let changes = (0..700).map(|n| put(&host, &at(n), &n.to_string()));
     commit(&host, ada(), None, changes.collect()).unwrap();
@@ -235,15 +235,10 @@ fn a_wide_folder_moves_goes_back_on_its_lines_and_is_let_go_page_by_page() {
     holds(&landed);
 
     let ctx = host.exec(ada());
-    while !crate::state::LEAVING.all(&ctx).unwrap().is_empty() {
-        let before = lines().len();
-        host.attempt(|| Files::execute(&ctx, Op::SweepRemoved))
-            .unwrap();
-        host.take_output();
-        let let_go = before - lines().len();
-        assert!(let_go as u64 <= LET_GO_A_CALL + 2, "{let_go}");
-    }
-    assert!(left.keys().all(|line| !lines().contains_key(line)));
+    assert_eq!(left, landed);
+    let before = lines();
+    swept(&host);
+    assert_eq!(lines(), before);
     holds(&landed);
 
     for (line, id) in &landed {
@@ -262,4 +257,18 @@ fn a_wide_folder_moves_goes_back_on_its_lines_and_is_let_go_page_by_page() {
         text(&host, &format!("{to}/{}", name(699)), None).unwrap(),
         "699"
     );
+    let remove = Change::Remove { path: to.into() };
+    commit(&host, ada(), head(&host), vec![remove]).unwrap();
+    loop {
+        let before = lines().len();
+        host.attempt(|| Files::execute(&ctx, Op::SweepRemoved))
+            .unwrap();
+        let more = abi::decode::<bool>(&host.take_output()).unwrap();
+        let let_go = before - lines().len();
+        assert!(let_go as u64 <= LET_GO_A_CALL + 2, "{let_go}");
+        if !more {
+            break;
+        }
+    }
+    assert!(left.keys().all(|line| !lines().contains_key(line)));
 }

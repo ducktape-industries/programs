@@ -22,7 +22,7 @@ fn asked(host: &MockHost, text: &str, under: &str, page: PageRequest) -> PageRow
     rows
 }
 
-fn pages(host: &MockHost, text: &str, under: &str, limit: u64) -> Vec<Vec<String>> {
+pub(super) fn pages(host: &MockHost, text: &str, under: &str, limit: u64) -> Vec<Vec<String>> {
     let mut pages = Vec::new();
     let mut after = None;
     loop {
@@ -70,8 +70,11 @@ type Index = (Vec<(String, u32, u64, String)>, Vec<(String, String)>);
 fn index(host: &MockHost) -> Index {
     let ctx = host.exec(ada());
     let named = NAMED.all(&ctx).unwrap();
-    let undated =
-        |(word, depth, _, path): &(String, u32, u64, String)| (word.clone(), *depth, path.clone());
+    let undated = |(word, _, _, kept): &(String, u32, u64, String)| {
+        let row = EXTENSION_OF.get(&ctx, kept).unwrap().unwrap();
+        let at = crate::places::named_at(kept, &row);
+        (word.clone(), crate::names::depth(&at), at)
+    };
     let mut by_path: Vec<_> = named.iter().map(undated).collect();
     by_path.sort();
     assert_eq!(
@@ -97,6 +100,7 @@ fn step(host: &MockHost) -> bool {
 }
 
 fn is_the_index_a_walk_makes(host: &MockHost) {
+    swept(host);
     let kept = index(host);
     forget_the_names(host);
     while step(host) {}
@@ -470,6 +474,7 @@ fn a_folder_moved_while_the_walk_goes_on_loses_none_of_its_names() {
         }
         change(&host, vec![moved(from, to)]);
         while step(&host) {}
+        swept(&host);
         let kept = index(&host);
         is_the_index_a_walk_makes(&host);
         assert_eq!(kept, index(&host), "{from} to {to}");
@@ -586,4 +591,76 @@ fn what_a_search_opens_to_show_an_entry_is_counted_once_and_page_by_page() {
     assert_eq!(opened_for(&wide(1)), (1, Read::default()));
     let (asked, a_page_more) = opened_for(&wide(699));
     assert_eq!((asked, a_page_more.pages), (1, 1));
+}
+
+fn notes(folder: &str, many: usize) -> Vec<String> {
+    (0..many)
+        .map(|n| format!("{folder}/note{n:03}.md"))
+        .collect()
+}
+
+fn noted(host: &MockHost, folder: &str, many: usize) {
+    let notes = notes(folder, many);
+    change(host, notes.iter().map(|at| put(host, at, "n")).collect());
+}
+
+#[test]
+fn a_search_that_goes_on_while_rows_follow_a_folder_loses_and_repeats_nothing() {
+    for under in ["/", "/shared/new"] {
+        let host = host();
+        noted(&host, "/shared/old", 300);
+        change(&host, vec![moved("/shared/old", "/shared/new")]);
+        let mut paths = Vec::new();
+        let mut after = None;
+        loop {
+            let page = asked(&host, "note", under, PageRequest::resume(after, 17));
+            paths.extend(page.items.into_iter().map(|row| row.path));
+            after = page.next;
+            if after.is_none() {
+                break;
+            }
+            host.attempt(|| Files::execute(&host.exec(ada()), Op::SweepRemoved))
+                .unwrap();
+            host.take_output();
+        }
+        paths.sort();
+        assert_eq!(paths, notes("/shared/new", 300));
+        is_the_index_a_walk_makes(&host);
+    }
+}
+
+#[test]
+fn a_folder_moved_deeper_is_found_at_once_and_stands_by_its_new_depth_once_its_rows_followed() {
+    let host = host();
+    noted(&host, "/shared/old", 300);
+    noted(&host, "/shared/less/deep", 1);
+    change(&host, vec![moved("/shared/old", "/shared/far/down/below")]);
+    let mut all = notes("/shared/far/down/below", 300);
+    all.push("/shared/less/deep/note000.md".to_owned());
+    let mut at_once = found(&host, "note");
+    at_once.sort();
+    assert_eq!(at_once, all);
+    swept(&host);
+    all.rotate_right(1);
+    assert_eq!(pages(&host, "note", "/", 400).concat(), all);
+    assert_eq!(pages(&host, "note", "/shared", 400).concat(), all);
+    is_the_index_a_walk_makes(&host);
+}
+
+#[test]
+fn a_search_by_path_that_a_moved_folder_came_into_is_refused_and_can_begin_again() {
+    let host = host();
+    noted(&host, "/shared/a/b", 300);
+    let first = asked(&host, "note", "/shared/a", PageRequest::first(17));
+    assert!(first.next.is_some());
+    change(&host, vec![moved("/shared/a/b", "/shared/a/c")]);
+    let goes_on = Query::FindByName {
+        text: "note".into(),
+        under: "/shared/a".into(),
+        page: PageRequest::resume(first.next, 17),
+    };
+    assert_eq!(ask(&host, goes_on).unwrap_err().code, code::WRONG_STATE);
+    let mut again = pages(&host, "note", "/shared/a", 17).concat();
+    again.sort();
+    assert_eq!(again, notes("/shared/a/c", 300));
 }

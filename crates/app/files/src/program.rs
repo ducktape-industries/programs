@@ -77,7 +77,7 @@ impl Program for Files {
             return open_lanes(ctx);
         }
         if let Op::SweepRemoved = op {
-            return crate::lines::sweep_removed(ctx);
+            return crate::letting_go::sweep_removed(ctx);
         }
         if let Op::CarryOn = op {
             return crate::upgrade::carry_on(ctx);
