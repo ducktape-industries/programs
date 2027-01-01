@@ -1,4 +1,4 @@
-description = "Read a chat message and the replies in its thread. A reaction names who gave it, the first ten; conversations' ReactorsOf lists everyone."
+description = "Read a chat message and the replies in its thread. A reaction names who gave it, the first ten; conversations' ReactorsOf lists everyone. `unanswered` lists the messages here that an agent could not answer, each by its seq and its thread's, with which agent and why; what to do is in harness's guide, ## An agent that does not answer."
 name = "chat_thread"
 doing = "reading chat"
 icon = "messages-square"
@@ -18,6 +18,12 @@ type = "integer"
 
 [returns]
 json = "$said.tool.json"
+
+[returns.unanswered_at]
+id = "$channel"
+kind = "room"
+program = "ducktape-industries/chat"
+thread = "$root"
 
 [[step]]
 as = "said"

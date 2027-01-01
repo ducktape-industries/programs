@@ -25,6 +25,8 @@ pub struct Chat;
 
 impl Program for Chat {
     const NAME: &'static str = crate::PROGRAM;
+    // Its tool files name what an older harness leaves a file out for (`unanswered_at`).
+    const LANDS_AFTER: &'static [&'static str] = &["ducktape-industries/harness"];
     const FILLS: &'static [&'static str] = &[crate::ROLE];
     const IMPLEMENTS: Option<::program::implements::Implements> = Some(
         ::program::implements!(Chat: confirming_trait, rooms_trait, deeds_trait, subscriber_trait, resource_trait, written_trait),

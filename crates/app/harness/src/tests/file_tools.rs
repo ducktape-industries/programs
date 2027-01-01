@@ -195,7 +195,7 @@ fn each_tool_an_agent_gets_says_what_kind_of_act_it_is_before_a_model_call_and_a
 }
 
 #[test]
-fn a_tool_of_an_op_says_itself_that_it_only_looks_and_elsewhere_stands_beside_json_alone() {
+fn a_tool_of_an_op_says_itself_that_it_only_looks_and_what_harness_adds_stands_beside_json_alone() {
     let world = tooled();
     let of_kind = |name: &str, kind: &str| {
         let opens = format!("name = \"{name}\"\nkind = \"{kind}\"");
@@ -204,10 +204,15 @@ fn a_tool_of_an_op_says_itself_that_it_only_looks_and_elsewhere_stands_beside_js
     let beside_text = CHANNEL
         .replace("channel_name", "beside_text")
         .replace("[returns]", "[returns]\nelsewhere = \"$found\"");
+    let here = "unanswered_at = { program = \"chat\", kind = \"room\", id = \"general\" }";
+    let place_beside_text = CHANNEL
+        .replace("channel_name", "place_beside_text")
+        .replace("[returns]", &format!("[returns]\n{here}"));
     for (name, text) in [
         ("only_looks", of_kind("only_looks", "looks")),
         ("only_writes", of_kind("only_writes", "writes")),
         ("beside_text", beside_text),
+        ("place_beside_text", place_beside_text),
     ] {
         commit(
             &world.chain,
@@ -222,12 +227,14 @@ fn a_tool_of_an_op_says_itself_that_it_only_looks_and_elsewhere_stands_beside_js
     };
     assert!(tool_kinds(&world).contains(&looks));
     let problems = agent_tools(&world).problems;
-    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert_eq!(problems.len(), 3, "{problems:?}");
     let says = |of: &str, why: &str| {
-        let said = |problem: &String| problem.contains(of) && problem.contains(why);
+        let named = format!("tool {of}:");
+        let said = |problem: &String| problem.contains(&named) && problem.contains(why);
         assert!(problems.iter().any(said), "{of}: {problems:?}");
     };
-    says("beside_text", "[returns] elsewhere goes with json");
+    says("beside_text", "go with json");
+    says("place_beside_text", "go with json");
     says("only_writes", "expected `looks`");
 }
 
@@ -412,6 +419,34 @@ fn an_agents_own_tool_file_takes_the_place_of_a_shared_one_and_its_query_answers
             "unsaid": "returns: $found.channel has no channel: it is null",
         })
     );
+}
+
+#[test]
+fn a_tool_whose_json_is_a_list_says_that_harness_can_add_nothing_to_it() {
+    let world = tooled();
+    let chain = &world.chain;
+    let here = "unanswered_at = { program = \"chat\", kind = \"room\", id = \"general\" }";
+    for (name, adds) in [
+        ("list_here", here),
+        ("list_elsewhere", "elsewhere = \"true\""),
+    ] {
+        let text = CHANNEL.replace("channel_name", name);
+        let (steps, _) = text.split_once("[returns]").unwrap();
+        let text = format!("{steps}[returns]\njson = \"[1]\"\n{adds}\n");
+        commit(chain, ADA, &format!("/shared/tools/{name}.toml"), &text);
+    }
+    let thread = world.opened("m1", "what is here?", Some(WINDOW));
+    let asked = json!({ "channel": "general" });
+    let calls = [
+        ("l1", "list_here", asked.clone()),
+        ("l2", "list_elsewhere", asked),
+    ];
+    turn(chain, 5, &calls);
+    for call in ["l1", "l2"] {
+        let told = answered(chain, thread, call);
+        let unsaid = told["unsaid"].as_str().unwrap_or_else(|| panic!("{told}"));
+        assert!(unsaid.contains("add to an object"), "{unsaid}");
+    }
 }
 
 pub(super) const CHANNEL_FILE: &str = "/shared/tools/channel_name.toml";

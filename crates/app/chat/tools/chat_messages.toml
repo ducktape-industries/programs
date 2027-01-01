@@ -1,4 +1,4 @@
-description = "Read a chat channel's messages, newest first, with the count of each one's thread replies and the newest of them, cut short (chat_thread reads them all): the newest limit of them (20 if omitted), and `next` reads the older ones. A reaction names who gave it, the first ten; conversations' ReactorsOf lists everyone."
+description = "Read a chat channel's messages, newest first, with the count of each one's thread replies and the newest of them, cut short (chat_thread reads them all): the newest limit of them (20 if omitted), and `next` reads the older ones. A reaction names who gave it, the first ten; conversations' ReactorsOf lists everyone. `unanswered` lists the messages here that an agent could not answer, each by its seq and its thread's, with which agent and why; what to do is in harness's guide, ## An agent that does not answer."
 name = "chat_messages"
 doing = "reading chat"
 icon = "messages-square"
@@ -22,6 +22,11 @@ minimum = 1
 
 [returns]
 json = "$said.tool.json"
+
+[returns.unanswered_at]
+id = "$channel"
+kind = "room"
+program = "ducktape-industries/chat"
 
 [[step]]
 as = "said"

@@ -118,6 +118,17 @@ struct Returns {
     text: Option<String>,
     json: Option<String>,
     elsewhere: Option<String>,
+    unanswered_at: Option<UnansweredAt>,
+}
+
+// the place whose messages the answer holds: harness adds those an agent left without an answer
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UnansweredAt {
+    program: String,
+    kind: String,
+    id: String,
+    thread: Option<String>,
 }
 
 #[derive(Clone)]
@@ -127,6 +138,7 @@ enum Returned {
         json: String,
         // where it is true, the answer brings the search of the whole network
         elsewhere: Option<String>,
+        unanswered_at: Option<UnansweredAt>,
     },
 }
 
@@ -138,11 +150,20 @@ impl Returned {
     }
 
     fn texts(&self) -> impl Iterator<Item = &str> {
-        let elsewhere = match self {
-            Returned::Text(_) => None,
-            Returned::Json { elsewhere, .. } => elsewhere.as_deref(),
+        let (elsewhere, place) = match self {
+            Returned::Text(_) => (None, None),
+            Returned::Json {
+                elsewhere,
+                unanswered_at,
+                ..
+            } => (elsewhere.as_deref(), unanswered_at.as_ref()),
         };
-        [self.said()].into_iter().chain(elsewhere)
+        let place = place.into_iter().flat_map(|place| {
+            [Some(place.id.as_str()), place.thread.as_deref()]
+                .into_iter()
+                .flatten()
+        });
+        [self.said()].into_iter().chain(elsewhere).chain(place)
     }
 }
 
@@ -151,15 +172,21 @@ fn returned(returns: Option<Returns>) -> Result<Option<Returned>, String> {
         text,
         json,
         elsewhere,
+        unanswered_at,
     }) = returns
     else {
         return Ok(None);
     };
-    match (text, json, elsewhere) {
-        (Some(text), None, None) => Ok(Some(Returned::Text(text))),
-        (None, Some(json), elsewhere) => Ok(Some(Returned::Json { json, elsewhere })),
-        (Some(_), None, Some(_)) => {
-            Err("[returns] elsewhere goes with json, which it adds to".to_owned())
+    let adds = elsewhere.is_some() || unanswered_at.is_some();
+    match (text, json) {
+        (Some(text), None) if !adds => Ok(Some(Returned::Text(text))),
+        (None, Some(json)) => Ok(Some(Returned::Json {
+            json,
+            elsewhere,
+            unanswered_at,
+        })),
+        (Some(_), None) => {
+            Err("[returns] elsewhere and unanswered_at go with json, which they add to".to_owned())
         }
         _ => Err("[returns] holds text or json, one of them".to_owned()),
     }
@@ -1220,7 +1247,7 @@ pub(crate) fn answer(
         let payload = asked(interface, &label, body)?;
         answered_here(ctx, &mut walk, index, &label, payload)?;
     }
-    Ok(finished(&walk))
+    Ok(finished(ctx, &walk))
 }
 
 fn asked(interface: &Interface, label: &str, body: Option<Value>) -> Result<Vec<u8>, Error> {
@@ -1522,7 +1549,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
             }
         }
     }
-    Ok(Run::Done(finished(&walk)))
+    Ok(Run::Done(finished(ctx, &walk)))
 }
 
 enum Served {
@@ -1860,7 +1887,7 @@ fn bind(bound: &mut Map<String, Value>, name: Option<String>, value: Value) {
     }
 }
 
-fn finished(walk: &Walk) -> Value {
+fn finished(ctx: &QueryCtx, walk: &Walk) -> Value {
     let Some(returns) = &walk.tool.returns else {
         let steps = walk.tool.steps.iter().filter_map(|step| step.bind.as_ref());
         let bound: Map<String, Value> = steps
@@ -1874,14 +1901,30 @@ fn finished(walk: &Walk) -> Value {
     let filled_in = |text: &str| pieces(text).and_then(|pieces| written(&pieces, &walk.bound));
     let answered = match returns {
         Returned::Text(text) => filled_in(text).map(|text| json!({ "ok": true, "text": text })),
-        Returned::Json { json, elsewhere } => filled_in(json).and_then(|text| {
-            let mut answer = serde_json::from_str(&text)
+        Returned::Json {
+            json,
+            elsewhere,
+            unanswered_at,
+        } => filled_in(json).and_then(|text| {
+            let mut answer: Value = serde_json::from_str(&text)
                 .map_err(|_| "json: what it names is no JSON text".to_owned())?;
+            if (elsewhere.is_some() || unanswered_at.is_some()) && !answer.is_object() {
+                return Err(
+                    "elsewhere and unanswered_at add to an object, which json does not name"
+                        .to_owned(),
+                );
+            }
             let elsewhere = elsewhere.as_deref().map(|named| said(named, &walk.bound));
             let found_nothing = elsewhere.transpose()? == Some(Value::Bool(true));
             if let Some(searched) = walk.tool.steps.last().filter(|_| found_nothing) {
                 let texts = super::page::sought(&walk.bound);
                 crate::network_list::say_elsewhere(&searched.program, &texts, &mut answer);
+            }
+            if let Some(place) = unanswered_at {
+                let left = unanswered(ctx, place, filled_in)?;
+                if !left.is_empty() {
+                    answer["unanswered"] = Value::Array(left);
+                }
             }
             Ok(answer)
         }),
@@ -1890,6 +1933,23 @@ fn finished(walk: &Walk) -> Value {
         Ok(value) => value,
         Err(why) => json!({ "ok": true, "unsaid": format!("returns: {why}") }),
     }
+}
+
+fn unanswered(
+    ctx: &QueryCtx,
+    place: &UnansweredAt,
+    filled_in: impl Fn(&str) -> Result<String, String>,
+) -> Result<Vec<Value>, String> {
+    let resource =
+        messaging_trait::Resource::new(&place.program, &place.kind, &filled_in(&place.id)?);
+    let thread = place.thread.as_deref().map(|thread| {
+        let root = filled_in(thread)?;
+        root.parse().map_err(|_| {
+            format!("unanswered_at: a thread is its first message's number, not {root}")
+        })
+    });
+    crate::left_unanswered::at(ctx, resource, thread.transpose()?)
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

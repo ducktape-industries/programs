@@ -452,6 +452,10 @@ they show (`src/tool_answer.rs`). `chat_messages`, `chat_thread` and `chat_searc
 `chat_react` sends its `React`, each naming the room as a resource, `{program: chat, kind: room, id}`: what is said in a
 room is conversations', and chat hosts it. So a network that runs this chat beside a conversations without `Tool` has
 those three left out of its agents' tools, each with the reason among their tool files, until conversations is updated.
+What an agent left unanswered in the room stands beside the messages (`unanswered`), as the app shows it to people. harness
+keeps that and runs these tools, so their files only name the room (`[returns.unanswered_at]`) and harness says it: asked
+beneath its own read, by conversations, it could not answer. An update of chat therefore lands after harness's
+(`Program::LANDS_AFTER`).
 
 `chat_channels` with `name` asks for the rooms so named (`RoomsNamed`, by the start of any word of a name, so archived
 and direct rooms are not among them), and its first page opens with the room whose id the name is. It never filters a

@@ -1034,6 +1034,107 @@ fn an_agent_reads_its_direct_room_through_its_tools() {
 }
 
 #[test]
+fn an_agent_that_reads_a_room_is_told_which_message_another_left_unanswered_and_why() {
+    let world = schemed();
+    let chain = &world.chain;
+    let stuck = world.opened("m1", "when do we open?", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "At ten." }]),
+        "end_turn",
+    );
+    let asks = format!("<@{}> on Sundays too?", world.agent);
+    super::buried::in_thread(&world, BO, "m2", &asks);
+    chain.at(5, 0);
+    super::final_errors::fails(chain);
+    let reader = super::buried::another_agent(&world, "reader");
+    let thread = super::accounts::mention_of(&world, reader, "m3", "look after the room");
+    let thread_of = |root: u64| json!({ "channel": "general", "root": root });
+    let calls = [
+        ("m_room", "chat_messages", json!({ "channel": "general" })),
+        ("t_stuck", "chat_thread", thread_of(1)),
+    ];
+    turn(chain, 7, &calls);
+    let read = json_result(chain, thread, "t_stuck");
+    let replies = read["replies"].as_array().unwrap();
+    let sundays = replies.iter().find(|reply| reply["text"] == asks.as_str());
+    let sundays = sundays.unwrap_or_else(|| panic!("{read}"));
+    for call in ["m_room", "t_stuck"] {
+        let read = json_result(chain, thread, call);
+        let [left] = read["unanswered"].as_array().unwrap().as_slice() else {
+            panic!("the reader itself is at work: {read}")
+        };
+        let agent = left["agent"].as_str().unwrap();
+        assert!(
+            agent.ends_with(&format!("(account {})", world.agent)),
+            "{agent}"
+        );
+        assert_eq!(left["conversation"], stuck);
+        assert_eq!(
+            (&left["message"], &left["thread"], &left["state"]),
+            (&sundays["seq"], &json!(1), &json!("stopped")),
+            "the first message has its answer"
+        );
+        let why = left["why"].as_str().unwrap();
+        assert!(why.contains("malformed request"), "{why}");
+    }
+    let room = json_result(chain, thread, "m_room");
+    let own = room["messages"][0]["seq"].as_u64().unwrap();
+    assert_ne!(own, 1);
+    turn(chain, 9, &[("t_own", "chat_thread", thread_of(own))]);
+    let own = json_result(chain, thread, "t_own");
+    assert!(own.get("unanswered").is_none(), "{own}");
+}
+
+#[test]
+fn one_that_answers_in_place_left_the_message_that_asked_it() {
+    let world = schemed();
+    let chain = &world.chain;
+    let room = a_dm_with_the_agent(&world);
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    chain.at(3, 0);
+    super::final_errors::fails(chain);
+    let general = Place::Channel {
+        channel: "general".into(),
+    };
+    let thread = super::buried::opened(&world, world.agent, general);
+    world.mention("m2", "how is our room?");
+    let dm = json!({ "channel": room });
+    turn(chain, 5, &[("m_dm", "chat_messages", dm)]);
+    let read = json_result(chain, thread, "m_dm");
+    let root = read["messages"][0]["seq"].as_u64().unwrap();
+    assert_eq!(read["messages"][0]["text"], "only for the two of us");
+    let left = &read["unanswered"][0];
+    assert_eq!(
+        (&left["message"], &left["thread"]),
+        (&json!(root), &json!(root))
+    );
+    chain.at(7, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Nobody answered." }]),
+        "end_turn",
+    );
+    let under = ::conversations::Address::in_thread(chat::room(&room), Some(root));
+    super::buried::said(&world, BO, under, "dm-2", "and now?");
+    chain.at(9, 0);
+    super::final_errors::fails(chain);
+    world.mention("m3", "and the thread there?");
+    let asked = json!({ "channel": room, "root": root });
+    turn(chain, 11, &[("t_dm", "chat_thread", asked)]);
+    let read = json_result(chain, thread, "t_dm");
+    let left = &read["unanswered"][0];
+    assert_eq!(read["replies"][0]["text"], "and now?", "{read}");
+    assert_eq!(
+        (&left["message"], &left["thread"]),
+        (&read["replies"][0]["seq"], &json!(root)),
+        "{read}"
+    );
+}
+
+#[test]
 fn an_agents_own_as_naming_another_reader_is_refused() {
     let world = schemed();
     let room = a_dm_with_the_agent(&world);

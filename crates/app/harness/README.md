@@ -251,7 +251,8 @@ reads the message is not told that it was written beforehand; `activity` says wh
 1. `Agent { agent }`: its standing, and what is wrong with its settings file, if anything. `Serving { of }`:
    why nobody would take a new turn of it now, or the next of the one conversation you name, whether accounts answer
    it or its person's own computer does, and whether an account is what is missing.
-2. `FinalErrors { agent }`: what the model's provider said to each conversation it left unanswered.
+2. `FinalErrors { agent }`: what the model's provider said to each conversation it left unanswered. Whoever
+   reads the room hears it there too: `chat_messages` and `chat_thread` say it under `unanswered`.
    A model the provider does not know is changed in the settings file and, for a conversation
    already open, with `ChangeModel`. No ready account is a person's to add, in the app.
 3. `Retry { thread }` asks again at once; nothing said is lost. A message the model refused is in neither: whoever
@@ -502,7 +503,10 @@ text = "Merged #$number → $merged.merged.oid"
   boolean: where it is `true`, a search that found nothing at all, harness adds `elsewhere`, a call
   of `network_search` with the words this one looked for (its inputs called `text`, `name`,
   `pattern`, `texts` or `patterns`), so that nobody takes a word for unwritten because one program
-  does not keep it.
+  does not keep it. `[returns.unanswered_at]` beside `json` names the place whose messages the JSON holds
+  (`program`, `kind`, `id`, and `thread`, its first message's number, for one thread): harness adds
+  `unanswered`, each message there an agent of its own could not answer, with the thread it is in, the agent,
+  its conversation, how it stands and why, or nothing where there is none. Both add to a JSON object alone.
 - A `[returns]` whose references don't resolve once the steps ran answers `unsaid` alone,
   naming the reference and what it found there, and none of the steps' bindings.
 - `answer = "nil"` (top level; `"result"` when left out) makes the tool a nil tool: each call is
