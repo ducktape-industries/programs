@@ -12,7 +12,8 @@
     "not_linked_yet_why": "Not linked yet. The last try failed: {why}",
     "open_egress_in_software": "Open Egress in Software",
     "this_network_can_take_no": "This network can take no updates from another yet.",
-    "try_again": "Try again"
+    "try_again": "Try again",
+    "updates_from": "Updates from"
   },
   "no_network_may_word": {
     "follow": "Follow",
@@ -32,7 +33,7 @@
     "updates_may_no_longer_install": "New versions may no longer install here by themselves"
   },
   "the_manifest_says": {
-    "updates_from": "Updates from",
+    "releases": "Releases",
     "what_it_is": "Choose whose new versions this network takes, and whether they install by themselves."
   }
 }

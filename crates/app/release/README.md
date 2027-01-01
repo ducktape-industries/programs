@@ -766,7 +766,8 @@ the code before it.
 
 ## On a screen
 
-`release-view` is release's screen, **Updates from**, which **About this network** frames for whichever program fills release's role.
+`release-view` is release's app, called **Releases** as the catalog offers it. **About this network** frames its screen,
+**Updates from**, for whichever program fills release's role.
 It asks and tells release by the name it runs under (crates/sdk/releaser). It has a line for each network release could
 follow (`Followable`), follows, or will follow once there is a link to it (`Wanted`), as a founded network's first one:
 

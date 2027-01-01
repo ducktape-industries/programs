@@ -658,3 +658,13 @@ fn a_network_with_nobody_to_follow_says_so_in_a_frame_as_on_its_own() {
     has_none(&cx, &["setting-title"]);
     reads(&cx, &[none]);
 }
+
+#[test]
+fn software_offers_the_app_under_the_name_the_request_to_add_it_says() {
+    let offered = include_str!("../../../sdk/founding/catalog.toml");
+    let entry = format!(
+        "id = \"ducktape-industries/release\"\ntitle = \"{}\"",
+        UpdatesFrom::NAME
+    );
+    assert!(offered.contains(&entry), "{entry}");
+}

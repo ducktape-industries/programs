@@ -75,6 +75,10 @@
     "{more, plural, one {# other change} other {# other changes}}",
     "다른 변경 {more}개"
   ],
+  "releases": [
+    "Releases",
+    "릴리스"
+  ],
   "sent_does": [
     "Sent: {does}",
     "보냄: {does}"

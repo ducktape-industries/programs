@@ -1,5 +1,5 @@
-//! Updates from: whose new versions this network takes, and whether they install by themselves (release's README,
-//! "On a screen").
+//! Releases, whose screen is headed Updates from: whose new versions this network takes, and whether they install by
+//! themselves (release's README, "On a screen").
 
 #[macro_use(say)]
 extern crate view as _;
@@ -27,7 +27,7 @@ pub struct UpdatesFrom {
 }
 
 impl View for UpdatesFrom {
-    const NAME: &'static str = crate::sentences::updates_from.english();
+    const NAME: &'static str = crate::sentences::releases.english();
     const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const DOORLESS: bool = true;
