@@ -167,6 +167,11 @@ fn press(cx: &mut TestAppContext, name: &str) {
     cx.run_until_parked();
 }
 
+#[track_caller]
+fn checked(cx: &TestAppContext, id: &str, on: bool) {
+    assert_eq!(cx.interactivity(id).aria.toggled, Some(on.into()), "{id}");
+}
+
 fn types(cx: &mut TestAppContext, field: &str, words: &str) {
     cx.simulate_input(field, words);
     cx.run_until_parked();

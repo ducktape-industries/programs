@@ -254,6 +254,7 @@ impl View for Calendar {
         self.clocks.country = places::country_of(&window.locale());
         self.hears_the_rows(cx);
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        self.people = Found::who_answer();
         view::Visits::follow_links(cx, |view| &mut view.visits, route_of, Self::go);
         self.visits = view::Visits::follow(
             cx,
@@ -543,7 +544,13 @@ impl Calendar {
     }
 
     pub(crate) fn named(&self, account: AccountNumber) -> String {
-        words::account(account, self.accounts.faces().name(account))
+        match self.accounts.faces().name(account) {
+            Some(name) => name.to_owned(),
+            None if self.accounts.names().holds(account) | self.accounts.refused().is_some() => {
+                say!(name_unknown).to_owned()
+            }
+            None => as_is!("…").to_owned(),
+        }
     }
 
     /// Several of them by name, the first few and how many others.

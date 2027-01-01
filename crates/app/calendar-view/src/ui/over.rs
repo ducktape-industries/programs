@@ -156,7 +156,7 @@ fn moves(view: &Calendar, moving: &Moving, look: Look, cx: &Context<Calendar>) -
         id: "calendar-move-days",
         label: say!(move_it_to),
         shown: moving.month,
-        picked: moving.to.0.day,
+        picked: Some(moving.to.0.day),
         least: None,
         by_week: look.alone,
         takes: |view, day, cx| {
@@ -600,9 +600,14 @@ fn whose(view: &Calendar, typed: &TextField, look: Look, cx: &Context<Calendar>)
         true => view.everybody.all().take(FOUND).collect(),
         false => found.iter().take(FOUND).map(|known| known.number).collect(),
     };
+    let asked = whom.asked(&view.only, &view.everybody, view.account);
     let people = everybody.into_iter().map(|account| {
-        let is_on = whom.is_on(account);
+        let is_on = asked.contains(&account);
         let turns = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
+            if !view.only.is_everybody() {
+                view.presses_person(account, cx);
+                return;
+            }
             view.keeps(
                 |kept| match is_on {
                     true => kept.whom.turns(account),
@@ -624,9 +629,12 @@ fn whose(view: &Calendar, typed: &TextField, look: Look, cx: &Context<Calendar>)
             .child(design::beside(div().child(tick)))
     });
     let people: Vec<_> = people.collect();
-    let nobody = people
-        .is_empty()
-        .then(|| design::quiet(say!(nobody_by_that_name), theme));
+    let ready = match typed.is_blank() {
+        true => view.everybody.is_known(),
+        false => !view.people.is_loading(),
+    };
+    let nobody =
+        (ready & people.is_empty()).then(|| design::quiet(say!(nobody_by_that_name), theme));
     let people = div()
         .flex()
         .flex_col()

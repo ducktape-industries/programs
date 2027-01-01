@@ -268,10 +268,10 @@
     "your_words_are_on_their_way": "What you wrote is being encrypted and sent."
   },
   "no_network_may_word": {
-    "account_number": "account {number}",
     "call_off": "Call it off",
     "call_off_all": "Call off all of it",
     "call_off_this_time": "Call off this time",
+    "name_unknown": "Unknown name",
     "private_event": "Private event",
     "put_it_back": "Put it back",
     "tell_others_my_clock": "Tell others which clock I go by",

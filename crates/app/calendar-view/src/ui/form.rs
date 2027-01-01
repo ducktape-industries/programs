@@ -291,6 +291,7 @@ fn unfolds(
     } else {
         "chevron-down"
     };
+    let whole = form.is_whole_days() & matches!(part, Part::Starts | Part::LastDay);
     let field = div()
         .id(id)
         .role(Role::ComboBox)
@@ -298,8 +299,10 @@ fn unfolds(
         .aria_expanded(is_open)
         .focusable()
         .on_click(toggles)
-        .flex_1()
-        .min_w(design::rem(140.))
+        .map(|field| match whole {
+            true => field.flex_none().w_full(),
+            false => field.flex_1().min_w(design::rem(140.)),
+        })
         .min_h(ladder.control)
         .flex()
         .items_center()
@@ -317,7 +320,7 @@ fn unfolds(
 
 fn days(
     form: &Form,
-    (id, label, picked, least): (&'static str, &'static str, Day, Option<Day>),
+    (id, label, picked, least): (&'static str, &'static str, Option<Day>, Option<Day>),
     takes: picks::Takes,
     view: &Calendar,
     look: Look,
@@ -395,7 +398,12 @@ fn when(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> Any
         .children(last);
     let picks = match form.opens {
         Some(Part::Starts) => {
-            let of = ("calendar-form-days", say!(which_day), form.starts.day, None);
+            let of = (
+                "calendar-form-days",
+                say!(which_day),
+                Some(form.starts.day),
+                None,
+            );
             let takes: picks::Takes = |view, day, cx| {
                 if let Some(form) = &mut view.form {
                     form.takes_the_day(day);
@@ -410,7 +418,7 @@ fn when(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> Any
             let of = (
                 "calendar-form-lasts",
                 say!(which_day_is_the_last),
-                form.ends.day,
+                Some(form.ends.day),
                 first,
             );
             let takes: picks::Takes = |view, day, cx| {
@@ -505,7 +513,7 @@ fn who(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> AnyE
     let found = view
         .finds(&form.who)
         .into_iter()
-        .filter(|known| known.is_somebody() & !(is_agent(known) & !form.takes_agents()));
+        .filter(|known| !is_agent(known) | form.takes_agents());
     let found = found.take(FOUND).map(|known| {
         let (account, is_agent) = (known.number, is_agent(known));
         let brings = cx.listener(move |view: &mut Calendar, _: &ClickEvent, window, cx| {
@@ -665,8 +673,8 @@ fn repeats(view: &Calendar, form: &Form, look: Look, cx: &Context<Calendar>) -> 
         Some(Part::Until) => {
             let first = Some(day);
             let picked = match form.last {
-                Some(Last::Day(last)) => last,
-                _ => day,
+                Some(Last::Day(last)) => Some(last),
+                _ => None,
             };
             let of = ("calendar-form-until-days", say!(until), picked, first);
             let takes: picks::Takes = |view, day, cx| {

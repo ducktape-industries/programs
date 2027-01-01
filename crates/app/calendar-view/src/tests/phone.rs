@@ -243,12 +243,44 @@ fn a_reader_has_their_own_days_alone_at_a_press_and_everybodys_again() {
     press(&mut cx, "calendar-spans");
     picks(&mut cx, say!(what_stands_here));
     press(&mut cx, "calendar-of-mine");
+    checked(&cx, "calendar-shows-15", true);
+    checked(&cx, "calendar-shows-18", false);
+    press(&mut cx, "calendar-shows-18");
+    checked(&cx, "calendar-shows-18", true);
+    assert_eq!(read_of(&cx), [MINA, JUN]);
+    press(&mut cx, "calendar-shows-18");
+    checked(&cx, "calendar-shows-18", false);
     cx.simulate_dismiss("calendar-whose-sheet");
     cx.run_until_parked();
     assert_eq!(read_of(&cx), [MINA]);
     press(&mut cx, "calendar-narrowed");
     assert_eq!(read_of(&cx), everybodys);
     assert!(cx.find("calendar-narrowed").is_none());
+}
+
+#[test]
+fn the_people_search_does_not_offer_programs_with_matching_names() {
+    let mut cx = on_a_phone(Net::default(), "");
+    press(&mut cx, "calendar-spans");
+    picks(&mut cx, say!(what_stands_here));
+    cx.host().handle::<Asked<identity_role::Contract>>(|asked| {
+        let accounts = [
+            Known::from(Profile {
+                number: JUN,
+                name: "Jun".into(),
+                kind: Whose::User,
+            }),
+            Known::from(Profile {
+                number: 30,
+                name: "journal".into(),
+                kind: Whose::System("journal".into()),
+            }),
+        ];
+        Ok(found(&accounts, &asked).expect("identity"))
+    });
+    types(&mut cx, "calendar-look-for-whom", "j");
+    assert!(cx.find("calendar-shows-18").is_some());
+    assert!(cx.find("calendar-shows-30").is_none());
 }
 
 #[test]

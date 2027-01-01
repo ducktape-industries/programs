@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use abi::AccountNumber;
 use borsh::{BorshDeserialize, BorshSerialize};
 use calendar_contract::{AT_ONCE, List, PageRequest};
-use identity_role::{Sort, Which};
+use identity_role::{Known, Sort, Which};
 use view::host::Error;
 use view::prelude::*;
 
@@ -80,26 +80,26 @@ impl Only {
 
 #[derive(Default)]
 pub(crate) struct Everybody {
-    people: Reread<Vec<AccountNumber>>,
-    agents: Reread<Vec<AccountNumber>>,
+    people: Reread<Vec<Known>>,
+    agents: Reread<Vec<Known>>,
 }
 
 impl Everybody {
     pub(crate) fn is_known(&self) -> bool {
-        let is_known =
-            |some: &Reread<Vec<AccountNumber>>| some.ready().is_some() | some.failed().is_some();
+        let is_known = |some: &Reread<Vec<Known>>| some.ready().is_some() | some.failed().is_some();
         is_known(&self.people) & is_known(&self.agents)
     }
 
     pub(crate) fn is_agent(&self, account: AccountNumber) -> bool {
         self.agents
             .ready()
-            .is_some_and(|agents| agents.contains(&account))
+            .is_some_and(|agents| agents.iter().any(|agent| agent.number == account))
     }
 
     pub(crate) fn all(&self) -> impl Iterator<Item = AccountNumber> {
         let both = [&self.people, &self.agents].into_iter();
-        both.flat_map(|some| some.ready().into_iter().flatten().copied())
+        both.flat_map(|some| some.ready().into_iter().flatten())
+            .map(|known| known.number)
     }
 
     pub(crate) fn refused(&self) -> Option<&Error> {
@@ -170,8 +170,9 @@ impl Whom {
         everybody: &Everybody,
         reader: Option<AccountNumber>,
     ) -> Vec<AccountNumber> {
-        let all = only.of.iter().chain(&only.seen).chain(&self.added);
-        let all: BTreeSet<AccountNumber> = all.copied().filter(|one| self.is_on(*one)).collect();
+        let usual = only.seen.iter().chain(&self.added).copied();
+        let usual = usual.filter(|one| self.is_on(*one));
+        let all: BTreeSet<AccountNumber> = usual.chain(only.of.iter().copied()).collect();
         let mut all: Vec<AccountNumber> = all.into_iter().collect();
         all.sort_by_key(|account| {
             let is_the_reader = Some(*account) == reader;
@@ -188,28 +189,45 @@ impl Calendar {
         cx.notify();
     }
 
+    pub(crate) fn presses_person(&mut self, account: AccountNumber, cx: &mut Context<Self>) {
+        self.only.presses(account);
+        self.read_days(cx);
+        cx.notify();
+    }
+
     pub(crate) fn read_everybody(&mut self, cx: &mut Context<Self>) {
-        let of = |sort: Sort, limit: u64| identity_role::ask::Find {
+        self.read_some(Sort::Person, PEOPLE, |all| &mut all.people, cx);
+        self.read_some(Sort::Agent, AGENTS, |all| &mut all.agents, cx);
+    }
+
+    fn read_some(
+        &mut self,
+        sort: Sort,
+        limit: u64,
+        at: fn(&mut Everybody) -> &mut Reread<Vec<Known>>,
+        cx: &mut Context<Self>,
+    ) {
+        let question = identity_role::ask::Find {
             which: Which::Of(sort),
             page: PageRequest::first(limit),
         };
-        let numbers = |found: identity_role::KnownPage| -> Vec<AccountNumber> {
-            let known = found.accounts.items.iter().filter_map(|known| known.read());
-            known.map(|known| known.number).collect()
-        };
         cx.stand(
             self,
-            |view| &mut view.everybody.people,
-            of(Sort::Person, PEOPLE),
-            numbers,
-            Self::read_days,
-        );
-        cx.stand(
-            self,
-            |view| &mut view.everybody.agents,
-            of(Sort::Agent, AGENTS),
-            numbers,
-            Self::read_days,
+            move |view| at(&mut view.everybody),
+            question,
+            |found| {
+                found
+                    .accounts
+                    .items
+                    .iter()
+                    .filter_map(|known| known.read())
+                    .collect()
+            },
+            move |view, cx| {
+                let known = at(&mut view.everybody).ready().into_iter().flatten();
+                view.accounts.meet(known.cloned());
+                view.read_days(cx);
+            },
         );
     }
 }

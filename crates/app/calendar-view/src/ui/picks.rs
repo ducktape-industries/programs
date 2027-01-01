@@ -14,7 +14,7 @@ pub(super) struct Days<'a> {
     pub(super) label: &'a str,
     /// A day among those that are shown.
     pub(super) shown: Day,
-    pub(super) picked: Day,
+    pub(super) picked: Option<Day>,
     /// What comes before it can't be chosen.
     pub(super) least: Option<Day>,
     /// The week around it alone.
@@ -92,7 +92,7 @@ impl Days<'_> {
 
     fn day(&self, view: &Calendar, day: Day, look: Look, cx: &Context<Calendar>) -> AnyElement {
         let Look { ladder, theme, .. } = look;
-        let is_picked = day == self.picked;
+        let is_picked = self.picked == Some(day);
         let is_elsewhere = !self.by_week & (date(day).month != date(self.shown).month);
         let is_shut = self.least.is_some_and(|least| day < least);
         let side = if look.alone { 40. } else { 28. };

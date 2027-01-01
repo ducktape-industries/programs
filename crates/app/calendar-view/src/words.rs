@@ -5,10 +5,6 @@ use calendar_contract::{Answer, When};
 use crate::days::{At, Date, Day, HOUR, Minute, date, monday, weekday};
 use crate::places;
 
-pub(crate) fn account(number: u64, name: Option<&str>) -> String {
-    name.map_or_else(|| say!(account_number, number), str::to_owned)
-}
-
 pub(crate) fn weekday_name(day: Day) -> &'static str {
     match weekday(day) {
         0 => say!(monday),

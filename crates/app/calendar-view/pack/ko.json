@@ -3,10 +3,6 @@
     "What it is for, in your words",
     "무엇을 하는 일정인지 적어 주세요"
   ],
-  "account_number": [
-    "account {number}",
-    "계정 {number}"
-  ],
   "add_by_its_address": [
     "Add a calendar by its address",
     "주소로 캘린더 추가"
@@ -554,6 +550,10 @@
   "name_does": [
     "{name}: {does}",
     "{name}: {does}"
+  ],
+  "name_unknown": [
+    "Unknown name",
+    "이름을 알 수 없음"
   ],
   "names_and_last": [
     "{names} and {last}",

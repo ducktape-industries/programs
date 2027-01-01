@@ -584,6 +584,50 @@ fn what_is_made_at_an_hour_that_was_pressed_leaves_the_hours_where_they_were() {
 }
 
 #[test]
+fn a_name_that_comes_late_never_starts_as_an_account_number() {
+    let mut cx = handled(Net::default());
+    cx.host().never::<Asked<identity_role::Contract>>();
+    cx.simulate_resize(1440., 900.);
+    cx.open::<Calendar>();
+    seat(&mut cx, "");
+    press(&mut cx, "calendar-new");
+    says_no(&cx, "account 15");
+    cx.host()
+        .handle::<Asked<identity_role::Contract>>(|asked| Ok(who(&asked)));
+    cx.host().answer_held::<Asked<identity_role::Contract>>();
+    cx.run_until_parked();
+    says(&cx, "Mina");
+}
+
+#[test]
+fn a_whole_day_has_a_line_for_each_date() {
+    let mut cx = opened(Net::default(), "");
+    press(&mut cx, "calendar-new");
+    press(&mut cx, "calendar-form-whole");
+    for id in ["calendar-form-day", "calendar-form-last"] {
+        assert_eq!(cx.style(id).size.width, Some(view::relative(1.).into()));
+    }
+}
+
+#[test]
+fn a_rule_with_no_end_marks_no_last_day() {
+    let mut cx = opened(Net::default(), "day/2027-02-03");
+    press(&mut cx, "calendar-new");
+    press(&mut cx, "calendar-form-repeats");
+    press(&mut cx, "calendar-form-Weekly");
+    let opens = "calendar-form-until-day";
+    let day = "calendar-form-until-days-20852";
+    press(&mut cx, opens);
+    checked(&cx, day, false);
+    press(&mut cx, day);
+    press(&mut cx, opens);
+    checked(&cx, day, true);
+    press(&mut cx, "calendar-form-no-end");
+    press(&mut cx, opens);
+    checked(&cx, day, false);
+}
+
+#[test]
 fn a_press_on_save_says_what_is_missing_and_puts_the_keys_there() {
     let mut cx = opened(Net::default(), "");
     press(&mut cx, "calendar-new");

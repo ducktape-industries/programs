@@ -198,9 +198,7 @@ pub(super) fn whose(
     let stand = whom.stand(&view.only, &view.everybody, view.account);
     let people = stand.into_iter().map(|account| {
         let presses = cx.listener(move |view: &mut Calendar, _: &ClickEvent, _, cx| {
-            view.only.presses(account);
-            view.read_days(cx);
-            cx.notify();
+            view.presses_person(account, cx);
         });
         let face = block::face(view, account, look).into_any_element();
         let id = format!("calendar-whose-{account}");

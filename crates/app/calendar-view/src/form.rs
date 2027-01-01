@@ -1005,7 +1005,12 @@ impl Calendar {
         let typed = typed.text();
         match typed.trim() {
             "" => Vec::new(),
-            typed => self.people.finds(typed, self.accounts.names()),
+            typed => self
+                .people
+                .finds(typed, self.accounts.names())
+                .into_iter()
+                .filter(|known| known.is_somebody())
+                .collect(),
         }
     }
 }
