@@ -1,6 +1,7 @@
 //! The first day's words send a founder to a button by the label it shows, in English and in Korean.
 //! A view that words one otherwise is named here, with the sentence that has to follow it. A label that
 //! goes on, as in "Updates from {from} come" or "Follow the progress note", names no button.
+//! No English sentence of them begins with a network's name.
 
 use std::collections::BTreeMap;
 
@@ -95,6 +96,24 @@ fn the_words_name_each_button_as_its_view_does() {
             assert!(first.is_some(), "no sentence names {label}");
             for [_, said] in first.into_iter().chain(naming) {
                 assert!(said.contains(korean), "{said} calls {korean} otherwise");
+            }
+        }
+    }
+}
+
+/// A network's name is lower case, so a sentence that begins with one reads as a slip.
+#[test]
+fn no_english_sentence_begins_with_a_networks_name() {
+    for [english, _] in worded(".") {
+        for name in ["{network}", "{linked}"] {
+            for (at, _) in english.match_indices(name) {
+                let before = &english[..at];
+                let begins = [". ", "? ", "! ", "\n", "- "];
+                let begins = begins.iter().any(|end| before.ends_with(end));
+                assert!(
+                    !begins & !before.is_empty(),
+                    "{name} begins one in {english}"
+                );
             }
         }
     }

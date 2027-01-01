@@ -604,7 +604,7 @@ const OFF: &str = "Off.";
 const COMING: &str =
     "Connecting to harbor. If this still stands here in a few minutes, press Turn on again.";
 const NOT_MADE: &str =
-    "pond could not connect to harbor. To try again, press Turn on. The reason was:";
+    "Your workspace could not connect to harbor. To try again, press Turn on. The reason was:";
 const ENDED: &str = "The connection with harbor has ended, so nothing comes from there. Press Turn on to connect again.";
 
 #[test]
@@ -618,7 +618,7 @@ fn the_switch_for_updates_says_one_thing_whatever_release_and_crosspond_answer()
     let refused = json!({ "refused": { "why": "nobody publishes here" } });
     let on = "On. New versions from harbor install by themselves.";
     let by_hand = "On. Each new version from harbor waits until you approve it.";
-    let no = "harbor does not send its updates here. The reason was:";
+    let no = "No updates come from harbor. The reason was:";
     let cases: [(Value, &Value, &[&str]); 9] = [
         (Value::Null, &Value::Null, &[OFF]),
         (Value::Null, &failed, &[OFF]),
@@ -626,7 +626,7 @@ fn the_switch_for_updates_says_one_thing_whatever_release_and_crosspond_answer()
         (
             follow(true, Value::Null),
             &failed,
-            &["it does not answer", NOT_MADE],
+            &[NOT_MADE, "it does not answer"],
         ),
         (follow(true, json!("asking")), &Value::Null, &[COMING]),
         (follow(true, json!("following")), &Value::Null, &[on]),
@@ -666,7 +666,7 @@ fn the_switch_for_chat_says_one_thing_whatever_crosspond_answers() {
             true,
             &Value::Null,
             &failed,
-            &["it does not answer", NOT_MADE],
+            &[NOT_MADE, "it does not answer"],
         ),
         (Value::Null, true, &closed, &Value::Null, &[ENDED]),
         (link.clone(), true, &open, &Value::Null, &[on]),

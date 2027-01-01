@@ -215,7 +215,7 @@ fn receiving_updates(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>
             ]
         }
         None => vec![
-            Some(say!(updates_from_nobody, network)),
+            Some(say!(updates_from_nobody).to_owned()),
             in_software(say!(updates_until_then, network)),
             Some(say!(
                 updates_from_one_you_connect,
@@ -238,7 +238,7 @@ fn connecting(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> P
     ];
     if let Some(switches) = switches {
         parts.extend([
-            say!(ask_who_makes_your_apps, network, linked = switches.linked()),
+            say!(ask_who_makes_your_apps, linked = switches.linked()),
             switches.chat(),
             say!(chat_when_on, linked = switches.linked()),
             say!(chat_when_off).to_owned(),

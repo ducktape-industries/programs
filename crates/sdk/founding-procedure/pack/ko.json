@@ -104,8 +104,8 @@
     "\"무엇을 해 줄 수 있어?\" 물어보기"
   ],
   "ask_who_makes_your_apps": [
-    "## Ask the people who make your apps\n\nIf you'd like to talk to the team at {linked}, choose **Turn on** below, review the request, choose **Send as you** and confirm. {network} connects if it needs to. Everyone in both workspaces can read and post in this channel. Replies from your agents use your AI account.",
-    "## 앱을 만드는 사람들에게 물어보기\n\n{linked} 팀과 이야기하고 싶으면 아래에서 ‘켜기’를 누르고, 내용을 살펴본 뒤 ‘내 이름으로 보내기’를 누르고 확인하세요. 아직 연결되어 있지 않으면 {network} 워크스페이스가 연결부터 합니다. 이 채널은 두 워크스페이스의 모든 구성원이 읽고 쓸 수 있습니다. 내 에이전트가 답할 때는 내 AI 계정을 사용합니다."
+    "## Ask the people who make your apps\n\nIf you'd like to talk to the team at {linked}, choose **Turn on** below, review the request, choose **Send as you** and confirm. Your workspace connects first if it needs to. Everyone in both workspaces can read and post in this channel. Replies from your agents use your AI account.",
+    "## 앱을 만드는 사람들에게 물어보기\n\n{linked} 팀과 이야기하고 싶으면 아래에서 ‘켜기’를 누르고, 내용을 살펴본 뒤 ‘내 이름으로 보내기’를 누르고 확인하세요. 아직 연결되어 있지 않으면 연결부터 합니다. 이 채널은 두 워크스페이스의 모든 구성원이 읽고 쓸 수 있습니다. 내 에이전트가 답할 때는 내 AI 계정을 사용합니다."
   ],
   "blank_on_providers_page": [
     "You find it on the provider's page (for example {example}).",
@@ -224,8 +224,8 @@
     "## 함께 일하는 팀의 코드 복사해 오기\n\n두 팀이 모두 ‘저장소’를 허용했다면 Crosspond에서 상대 워크스페이스를 여세요. ‘저장소 복사해 오기…’를 누르고 저장소 이름을 입력한 다음 ‘복사해 오기’를 누르세요. 복사한 저장소는 Forge에서 볼 수 있고, 고칠 수는 없습니다. 새로 바뀐 내용을 받으려면 Crosspond로 돌아와 ‘새 내용 가져오기’를 누르세요."
   ],
   "could_not_connect": [
-    "{network} could not connect to {linked}. To try again, press Turn on. The reason was:",
-    "{network} 워크스페이스를 {linked} 워크스페이스에 연결하지 못했습니다. 다시 시도하려면 ‘켜기’를 누르세요. 연결하지 못한 이유:"
+    "Your workspace could not connect to {linked}. To try again, press Turn on. The reason was:",
+    "이 워크스페이스를 {linked} 워크스페이스에 연결하지 못했습니다. 다시 시도하려면 ‘켜기’를 누르세요. 연결하지 못한 이유:"
   ],
   "creating_the_network": [
     "Creating the workspace",
@@ -332,7 +332,7 @@
     "꺼져 있습니다."
   ],
   "keep_a_second_copy": [
-    "**Keep a second copy.** While the first computer still works, open Nodes there. Choose Add a computer → Make full node invite, then Make computer invite. Run the line on a second computer you keep on most of the time.\n\nWhen Ducktape offers to save the first computer's key, keep it somewhere private, away from both computers. Never paste it into {network}. If the first computer is lost for good, you'll need both the copy and this key to recover {network}. The second computer won't take over on its own.",
+    "**Keep a second copy.** While the first computer still works, open Nodes there. Choose **Add a computer** → **Make full node invite**, then **Make computer invite**. Run the line on a second computer you keep on most of the time.\n\nWhen Ducktape offers to save the first computer's key, keep it somewhere private, away from both computers. Never paste it into {network}. If the first computer is lost for good, you'll need both the copy and this key to recover {network}. The second computer won't take over on its own.",
     "**사본을 하나 더 두세요.** 첫 번째 컴퓨터가 잘 작동하는 동안 그 컴퓨터에서 ‘노드’를 여세요. ‘컴퓨터 추가’, ‘풀 노드 초대 만들기’, ‘컴퓨터 초대 만들기’를 차례로 누르고, 나온 명령어를 거의 늘 켜 두는 두 번째 컴퓨터에서 실행하세요.\n\nDucktape에서 첫 번째 컴퓨터의 키를 저장하라고 하면 두 컴퓨터가 아닌 안전한 곳에 나만 볼 수 있게 보관하세요. {network} 워크스페이스에는 절대 붙여 넣지 마세요. 첫 번째 컴퓨터를 완전히 잃으면 사본과 이 키가 모두 있어야 {network} 워크스페이스를 복구할 수 있습니다. 두 번째 컴퓨터가 저절로 이어받지는 않습니다."
   ],
   "letting_agents_intro": [
@@ -372,8 +372,8 @@
     "팀을 만들고 있습니다"
   ],
   "message_for_them": [
-    "Can you lend a hand at Saturday's repair café? We're planning it in {network}.\n\nInstall Ducktape: {download}\nOpen [invite link] and choose your name.\nThe link works once, until [day and time].\n\nIn #founders, tell us which job you'd like: greeting people at the door or helping fix bikes.",
-    "토요일에 고장 난 물건을 함께 고치는 행사를 엽니다. 도와주실 수 있나요? {network} 워크스페이스에서 준비하고 있습니다.\n\nDucktape를 설치하세요: {download}\n[초대 링크]를 열고 이름을 정하세요.\n링크는 한 번만 쓸 수 있고 [날짜와 시간]에 만료됩니다.\n\n#founders 채널에서 하고 싶은 일을 알려 주세요. 입구에서 손님을 맞이하거나 자전거 수리를 도울 수 있습니다."
+    "Can you lend a hand at Saturday's repair café?\nWe're planning it in {network}.\n\nInstall Ducktape: {download}\nOpen [invite link] and choose your name.\nThe link works once, until [day and time].\n\nIn #founders, tell us which job you'd like:\ngreeting people at the door or helping fix bikes.",
+    "토요일에 고장 난 물건을 함께 고치는 행사를 엽니다. 도와주실 수 있나요?\n{network} 워크스페이스에서 준비하고 있습니다.\n\nDucktape를 설치하세요: {download}\n[초대 링크]를 열고 이름을 정하세요.\n링크는 한 번만 쓸 수 있고 [날짜와 시간]에 만료됩니다.\n\n#founders 채널에서 하고 싶은 일을 알려 주세요.\n입구에서 손님을 맞이하거나 자전거 수리를 도울 수 있습니다."
   ],
   "model_offers_no_sign_in": [
     "model offers no sign-in called {way}",
@@ -500,12 +500,12 @@
     "4. 컴퓨터에서 내 이름을 누르고 ‘기기 추가…’를 고른 다음 그 코드를 입력하세요. 이제 휴대폰에서도 내 계정을 쓸 수 있습니다."
   ],
   "phone_notices_asked": [
-    "You approved this. {network} has asked {linked} to pass your notifications on and is waiting for its answer. You don't have to approve it again.",
-    "이미 승인했습니다. {network} 워크스페이스에서 {linked} 워크스페이스에 알림 전달을 요청하고 응답을 기다리고 있습니다. 다시 승인할 필요는 없습니다."
+    "You approved this. Your workspace has asked {linked} to pass your notifications on and is waiting for its answer. You don't have to approve it again.",
+    "이미 승인했습니다. 이 워크스페이스에서 {linked} 워크스페이스에 알림 전달을 요청하고 응답을 기다리고 있습니다. 다시 승인할 필요는 없습니다."
   ],
   "phone_notices_cannot_connect": [
-    "{network} could not connect to {linked}, so no notifications come yet. To try again, turn on chat with {linked} or its updates. The reason was:",
-    "{network} 워크스페이스를 {linked} 워크스페이스에 연결하지 못해 아직 알림이 오지 않습니다. 다시 시도하려면 {linked} 워크스페이스와의 채팅이나 업데이트를 켜세요. 연결하지 못한 이유:"
+    "Your workspace could not connect to {linked}, so no notifications come yet. To try again, turn on chat with {linked} or its updates. The reason was:",
+    "이 워크스페이스를 {linked} 워크스페이스에 연결하지 못해 아직 알림이 오지 않습니다. 다시 시도하려면 {linked} 워크스페이스와의 채팅이나 업데이트를 켜세요. 연결하지 못한 이유:"
   ],
   "phone_notices_come_through": [
     "## Get phone notifications while Ducktape is closed\n\nChoose **See the request** to check what you'd be allowing. Approving it starts an app on the computer running {network} and connects to {linked} if needed. Your phone can read the alerts; {linked} only passes them along, encrypted.",
@@ -528,7 +528,7 @@
     "거절하면 지금처럼 휴대폰에서 Ducktape 앱을 열어 둔 동안에만 알림이 옵니다. 다른 기능은 그대로 사용할 수 있습니다."
   ],
   "phone_notices_on": [
-    "Notifications reach your phone even when Ducktape is closed. {linked} passes them on to your phone and can't read what they say.",
+    "Notifications reach your phone even when Ducktape is closed. They go through {linked}, which can't read what they say.",
     "Ducktape 앱을 닫아도 휴대폰에 알림이 옵니다. 알림을 전달하는 {linked} 워크스페이스에서는 내용을 읽을 수 없습니다."
   ],
   "phone_notices_on_already": [
@@ -836,7 +836,7 @@
     "두 워크스페이스 사이에 새 글이 오가지 않습니다. 지금까지 공유 채널에 쓴 글은 양쪽에 그대로 남습니다. 업데이트와 다른 기능은 바뀌지 않습니다."
   ],
   "turning_chat_on": [
-    "{network} connects to {linked}, and one channel opens in both workspaces. Everyone in both can read it and write in it. When one of your agents answers there, it uses your AI account.",
+    "This connects {network} to {linked} and opens one channel in both workspaces. Everyone in both can read it and write in it. When one of your agents answers there, it uses your AI account.",
     "{network} 워크스페이스가 {linked} 워크스페이스에 연결되고, 양쪽에 공유 채널이 하나 열립니다. 두 워크스페이스의 모든 구성원이 이 채널에서 글을 읽고 쓸 수 있습니다. 이 채널에서 내 에이전트가 답하면 내 AI 계정을 사용합니다."
   ],
   "turning_updates_off": [
@@ -844,7 +844,7 @@
     "새 버전이 더는 자동으로 오지 않으며, 보안 문제를 고친 버전도 마찬가지입니다. 앱은 지금 그대로 계속 쓸 수 있고, {network} 워크스페이스와 {linked} 워크스페이스의 연결은 유지됩니다."
   ],
   "turning_updates_on": [
-    "{network} connects to {linked}, and new versions of your apps install without asking you. {linked} then decides how these apps change. You can turn this off again on the same page.",
+    "This connects {network} to {linked}, and new versions of your apps install without asking you. From then on {linked} decides how these apps change. You can turn this off again on the same page.",
     "{network} 워크스페이스가 {linked} 워크스페이스에 연결되고, 앱의 새 버전이 묻지 않고 설치됩니다. 앱을 어떻게 바꿀지는 {linked}에서 정합니다. 같은 페이지에서 언제든 다시 끌 수 있습니다."
   ],
   "tutorials": [
@@ -884,15 +884,15 @@
     "{linked} 워크스페이스의 업데이트가 켜져 있습니다."
   ],
   "updates_from_nobody": [
-    "{network} doesn't yet know where to get new versions of its apps. Even security fixes won't arrive automatically.",
-    "{network} 워크스페이스에는 앱의 새 버전을 받을 곳이 아직 정해져 있지 않습니다. 보안 문제를 고친 버전도 자동으로 오지 않습니다."
+    "Your workspace doesn't yet know where to get new versions of its apps. Even security fixes won't arrive automatically.",
+    "앱의 새 버전을 받을 곳이 아직 정해져 있지 않습니다. 보안 문제를 고친 버전도 자동으로 오지 않습니다."
   ],
   "updates_from_one_you_connect": [
     "If you know who makes your apps, see [{title}]({page}). Select {network}'s name → **Updates from** → **Follow** beside that workspace. Turn on **Automatic** only if you trust that team to install updates without asking.",
     "앱을 누가 만드는지 안다면 [{title}]({page}) 페이지를 보고 그 워크스페이스와 연결하세요. 그런 다음 {network} 워크스페이스의 이름을 누르고 ‘업데이트 출처’에서 그곳 옆의 ‘업데이트 받기’를 누르세요. ‘자동’은 그 팀이 묻지 않고 업데이트를 설치해도 될 만큼 믿을 때만 켜세요."
   ],
   "updates_take_trust": [
-    "Choose **Turn on** only if you trust {linked} to decide how your apps change. {network} will connect to {linked} and install new versions without asking you first. Review the changes, choose **Send as you**, then confirm.",
+    "Choose **Turn on** only if you trust {linked} to decide how your apps change. This connects {network} to {linked} and installs new versions without asking you first. Review the changes, choose **Send as you**, then confirm.",
     "앱을 어떻게 바꿀지 {linked} 팀에 맡길 수 있을 때만 ‘켜기’를 누르세요. 켜면 {network} 워크스페이스가 {linked} 워크스페이스와 연결되고, 새 버전이 먼저 묻지 않고 설치됩니다. 변경 내용을 살펴보고 ‘내 이름으로 보내기’를 누른 다음 확인하세요."
   ],
   "updates_that_still_wait": [
@@ -912,11 +912,11 @@
     "켜져 있습니다. {linked} 워크스페이스에서 만든 새 버전은 승인해야 설치됩니다."
   ],
   "updates_were_refused": [
-    "{linked} does not send its updates here. The reason was:",
+    "No updates come from {linked}. The reason was:",
     "{linked} 워크스페이스에서 업데이트를 보내지 않습니다. 이유:"
   ],
   "updates_when_off": [
-    "## Stop receiving updates\n\nChoose **Turn off** above. {network} keeps the versions you have and stays connected to {linked}. If you share a channel, you can keep talking there. To end the connection too, see [{title}]({page}).",
+    "## Stop receiving updates\n\nChoose **Turn off** above. You keep the versions you have, and {network} stays connected to {linked}. If you share a channel, you can keep talking there. To end the connection too, see [{title}]({page}).",
     "## 업데이트 그만 받기\n\n위에서 ‘끄기’를 누르세요. {network} 워크스페이스의 앱은 지금 버전 그대로이고 {linked} 워크스페이스와의 연결도 유지됩니다. 공유 채널이 있으면 거기서 계속 대화할 수 있습니다. 연결까지 끊는 방법은 [{title}]({page}) 페이지에 있습니다."
   ],
   "vote_is_counted": [

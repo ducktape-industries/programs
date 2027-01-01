@@ -162,10 +162,7 @@ impl<'a> Switches<'a> {
                 text(say!(updates_wait_for_you, linked)),
             ),
             when(connecting, text(say!(connecting_to, linked))),
-            when(
-                not_made.clone(),
-                text(say!(could_not_connect, network, linked)),
-            ),
+            when(not_made.clone(), text(say!(could_not_connect, linked))),
             when(not_made, text(read("/reaching/why"))),
             when(refused.so.clone(), text(say!(updates_were_refused, linked))),
             when(refused.so, text(read("/updates/state/refused/why"))),
@@ -217,10 +214,7 @@ impl<'a> Switches<'a> {
             when(vec![open.not, decided.not], text(say!(it_is_off))),
             when(open.so, text(say!(chat_is_on, linked))),
             when(connecting, text(say!(connecting_to, linked))),
-            when(
-                not_made.clone(),
-                text(say!(could_not_connect, network, linked)),
-            ),
+            when(not_made.clone(), text(say!(could_not_connect, linked))),
             when(not_made, text(read("/reaching/why"))),
             when(ended, text(say!(connection_has_ended, linked))),
         ];
@@ -309,13 +303,10 @@ impl<'a> Switches<'a> {
             ),
             when(
                 not_made.clone(),
-                text(say!(phone_notices_cannot_connect, network, linked)),
+                text(say!(phone_notices_cannot_connect, linked)),
             ),
             when(not_made, text(read("/reaching/why"))),
-            when(
-                for_its_answer,
-                quiet(&say!(phone_notices_asked, network, linked)),
-            ),
+            when(for_its_answer, quiet(&say!(phone_notices_asked, linked))),
             when(ended.clone(), text(say!(phone_notices_failed))),
             when(ended, text(read("/asked/stands/ended/why"))),
             link(say!(see_the_request), request),
