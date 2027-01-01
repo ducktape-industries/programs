@@ -267,10 +267,10 @@ impl Now {
             .iter()
             .copied()
             .chain(lines.rows().iter().map(|line| line.did.who));
-        let known = self.has_said_who || !self.reads_who(who);
-        let ready = self.work().tells(AtWork::is_read) & known;
-        self.has_said_who = ready & !lines.is_loading();
-        let waiting = (!ready || (busy.is_empty() && lines.is_loading())).then(|| {
+        let known = self.has_stood || !self.reads_who(who);
+        let ready = self.has_stood | (self.work().tells(AtWork::is_read) & known);
+        self.has_stood |= ready & (!busy.is_empty() | !lines.is_loading());
+        let waiting = (!self.has_stood).then(|| {
             design::reading("now-reading", say!(reading_what_everyone_does), theme).p(space::BLOCK)
         });
         let busy = if ready { busy } else { Vec::new() };
@@ -312,15 +312,20 @@ impl Now {
         if self.seek_wait && waiting.is_none() {
             self.seek_wait = !self.waits.reveal_first();
         }
+        let is_waiting = waiting.is_some();
         let panel = self.panel(look, cx);
         let fold = self.history_fold(look, cx);
-        let tail = if !self.history_open {
+        let tail = if !self.history_open | is_waiting {
             None
         } else if let Some(refusal) = lines.failed() {
             let again = cx.listener(|view, _: &ClickEvent, _, cx| view.read_on(cx));
             let why = design::sentence(refusal);
             Some(design::refused("now", why, ladder, theme, again).into_any_element())
-        } else if ready && !lines.is_loading() && lines.rows().is_empty() {
+        } else if lines.is_loading() {
+            let reading =
+                design::reading("now-rest-reading", say!(reading_what_everyone_does), theme);
+            Some(reading.p(space::BLOCK).into_any_element())
+        } else if lines.rows().is_empty() {
             Some(
                 design::empty_scene(
                     "now-quiet",
@@ -354,9 +359,9 @@ impl Now {
             .children(waiting)
             .children(everyone_asleep)
             .children(at_work)
-            .children(panel)
-            .child(rule("now-rule", look))
-            .child(fold)
+            .children(panel.map(|panel| unseen_while(is_waiting, panel)))
+            .child(unseen_while(is_waiting, rule("now-rule", look)))
+            .child(unseen_while(is_waiting, fold))
             .children(at_rest)
             .children(tail);
         div()
@@ -561,6 +566,12 @@ fn opens(
     cx.listener(move |_, _: &ClickEvent, _, cx| {
         cx.host().open_link(&link);
     })
+}
+
+/// While it is not known who works or sleeps above it, `part` is laid out and read but not seen and
+/// takes no press, so it is first seen where it stays.
+fn unseen_while(is_waiting: bool, part: Stateful<Div>) -> Stateful<Div> {
+    part.when(is_waiting, |part| part.invisible())
 }
 
 fn rule(id: &'static str, look: &Look) -> Stateful<Div> {

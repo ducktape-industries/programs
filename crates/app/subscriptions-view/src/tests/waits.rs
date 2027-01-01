@@ -333,6 +333,77 @@ fn a_hand_on_the_questions_keeps_the_first_work_that_arrives_under_it() {
     assert!(waits.stands(&head(TASK, 2)));
 }
 
+/// Seen at once under the spinner, the requests were pushed down as whoever works or sleeps came to
+/// stand over them.
+#[test]
+fn what_stands_under_the_faces_is_first_seen_where_it_stays() {
+    let net = ada_at_three_things();
+    let cx = TestAppContext::new();
+    net.serve(&cx);
+    cx.host().never::<Asked<agents_trait::Asked>>();
+    let mut waits = Waits::show(cx, vec![a_task(1)]);
+    let below = ["now-panel", "now-rule", "now-history"];
+    assert!(waits.stands("now-reading"));
+    assert_eq!(below.map(|key| is_hidden(&waits.cx, key)), [true; 3]);
+
+    net.serve_agents(&waits.cx);
+    waits.cx.host().answer_held::<Asked<agents_trait::Asked>>();
+    waits.cx.run_until_parked();
+    assert!(!waits.stands("now-reading"));
+    assert_eq!(rows(&waits.cx)[0], [ADA]);
+    assert_eq!(below.map(|key| is_hidden(&waits.cx, key)), [false; 3]);
+}
+
+#[test]
+fn lines_that_come_later_wait_for_their_names_and_take_nothing_back() {
+    let net = ada_at_three_things();
+    let cx = TestAppContext::new();
+    net.serve(&cx);
+    cx.host().never::<Asked<subscriptions_trait::Asked>>();
+    let mut waits = Waits::show(cx, vec![a_task(1)]);
+    let below = ["now-panel", "now-rule", "now-history"];
+    assert_eq!(rows(&waits.cx)[0], [ADA]);
+    assert_eq!(below.map(|key| is_hidden(&waits.cx, key)), [false; 3]);
+
+    serve(&waits.cx, &net.kept);
+    names_wait(&waits.cx, None);
+    let host = waits.cx.host();
+    host.answer_held::<Asked<subscriptions_trait::Asked>>();
+    waits.cx.run_until_parked();
+    assert_eq!(rows(&waits.cx)[0], [ADA]);
+    assert_eq!(below.map(|key| is_hidden(&waits.cx, key)), [false; 3]);
+
+    waits.press("now-history");
+    assert!(
+        waits_for_its_name(&waits.cx, CLO),
+        "the line waits by itself"
+    );
+    assert_eq!(rows(&waits.cx)[0], [ADA]);
+}
+
+#[test]
+fn recent_activity_tried_again_says_it_reads_and_leaves_the_rest_standing() {
+    let net = Net::of(a_busy_network());
+    let cx = TestAppContext::new();
+    net.serve(&cx);
+    cx.host()
+        .refuse::<Asked<subscriptions_trait::Asked>>("busy", "not at the moment");
+    let mut waits = Waits::show(cx, vec![a_task(1)]);
+    let below = ["now-panel", "now-rule", "now-history"];
+    waits.press("now-history");
+    waits.cx.host().never::<Asked<subscriptions_trait::Asked>>();
+    waits.press("now-retry");
+    assert_eq!(below.map(|key| is_hidden(&waits.cx, key)), [false; 3]);
+    assert!(!waits.stands("now-reading"));
+    assert!(waits.stands("now-rest-reading"), "under the fold");
+}
+
+fn is_hidden(cx: &TestAppContext, key: &str) -> bool {
+    let hidden = Some(view::wire::gpui::Visibility::Hidden);
+    let style = cx.node(key).style().map(|style| &cx.styles()[style]);
+    style.is_some_and(|style| style.visibility == hidden)
+}
+
 #[test]
 fn leaving_the_keys_on_a_request_does_not_stop_work_or_requests_from_moving() {
     let net = ada_at_three_things();

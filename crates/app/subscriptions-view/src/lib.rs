@@ -57,8 +57,9 @@ pub struct Now {
     at_work: Option<Entity<AtWork>>,
     #[serde(skip)]
     lines: Option<Paged<Line, Now>>,
+    /// The screen has stood for this reader: nothing read later takes it back.
     #[serde(skip)]
-    has_said_who: bool,
+    has_stood: bool,
     #[serde(skip)]
     accounts: Accounts,
     #[serde(skip)]
@@ -198,7 +199,7 @@ impl Now {
         self.attention = ui::Attention::default();
         self.follow_waits(cx);
         self.lines = None;
-        self.has_said_who = false;
+        self.has_stood = false;
         self.work().update(cx, |work, cx| work.follow(&chain, cx));
         self.lines = Some(Paged::new(
             move |reading, after| lines(reading.host(), chain.clone(), after),

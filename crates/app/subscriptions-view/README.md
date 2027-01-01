@@ -79,8 +79,12 @@ only some may read it (a post in a direct room). Then the others see the last on
   account not seen before comes in; a first drawing and a scroll move nothing.
 - **Who they are comes first.** Whether an account is an agent, and so asleep over the list or in it, is read with
   its name. So the screen first stands once everyone on its first page is read, or a read of names is refused, and
-  until then says that it is reading. A line that comes later takes its place at once, and its head waits unseen for
-  the name (`Accounts::once_named`), which would push aside what stands after it.
+  until then says that it is reading. What stands below the faces (what waits for the reader, the tasks and recent
+  activity) is read meanwhile and stays unseen and out of a press's reach, so it is first seen where it stays.
+  While someone is at work it stands without waiting for the first page of recent activity.
+  Once it has stood for a reader nothing read later takes it back: a line that comes later takes its place at once,
+  its head unseen until its name is read (`Accounts::once_named`), and recent activity that is still being read, or
+  read again, says so under the fold.
 - **Keys and a screen reader.** Everyone at rest is one Tab stop (`src/walk.rs`): the arrows, Home and End go from row
   to row, each named by who, where and when, with the words of what was done as its description, and Enter opens what
   was done. The cards of an agent at several things, and the faces of those asleep, are one stop each whose arrows
