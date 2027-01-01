@@ -72,7 +72,7 @@ pub struct Terms {
     pub except: Vec<String>,
     /// For how many readings in a row it has to be so, and then no longer so to be back.
     pub readings: u32,
-    /// Who is woken, in this order: the first of them who acts then.
+    /// Whom to ask in order before the setter if nobody answers.
     pub wake: Vec<AccountNumber>,
 }
 

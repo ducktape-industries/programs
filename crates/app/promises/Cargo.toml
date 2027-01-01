@@ -7,12 +7,14 @@ license.workspace = true
 [dependencies]
 promises-contract = { path = "contract" }
 abi = { workspace = true }
+agents-trait = { path = "../../traits/agents" }
 borsh = { workspace = true }
 crosspond-trait = { path = "../../traits/crosspond" }
 describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
 # whether a taker acts, is suspended or is revoked
 identity-role = { path = "../../roles/identity" }
+messaging-trait = { path = "../../traits/messaging" }
 # the network's owners, who agree
 ownership-role = { path = "../../roles/ownership" }
 program = { path = "../../sdk/program" }
@@ -27,7 +29,6 @@ tasks-trait = { path = "../../traits/tasks" }
 [dev-dependencies]
 awaits = { path = "../../system/awaits" }
 identity = { path = "../../system/identity" }
-messaging-trait = { path = "../../traits/messaging" }
 other-messaging = { path = "../../lib/other-messaging" }
 ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }

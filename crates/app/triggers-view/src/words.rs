@@ -126,7 +126,7 @@ pub(crate) fn time_stands(firing: &Firing, holder: &str, now: u64) -> Said {
 pub(crate) fn came_of_it(firing: &Firing, holder: &str) -> Said {
     match (&firing.found, firing.over) {
         (Some(found), _) => quiet(found.what.clone()),
-        (None, None) => bad(say!(who_is_on_it, who = holder)),
+        (None, None) => bad(say!(sent_to_who, who = holder)),
         (None, Some(_)) => quiet(say!(nobody_wrote_down_what_it_was)),
     }
 }

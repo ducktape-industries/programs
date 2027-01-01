@@ -33,7 +33,7 @@ Mina says: "the shop's backup has to be there every morning, last month we found
 3. **Say how much of it.** `share` is how many of the last how many have to be kept: 9 of 10 lets one be
    late, 1 of 1 breaks at the first. Take it from what people said they want, not from what the last few
    came to.
-4. **Say who takes it up.** `takers`, in order: the first of them who acts when it breaks. Name who can
+4. **Say who takes it up.** `takers` lists whom to ask, in order. Name who can
    mend it, most often an agent.
 5. **Propose it.** Here the agent that makes the backup says each time how it went:
 
@@ -100,6 +100,10 @@ A promise may be about promises: `@ducktape-industries/promises/*/break/*` with 
 
 ## When one breaks
 
+**Reply in the task to take it.** If the promise is still broken after 15 minutes and the person asked
+has not replied, the task goes to the next available taker. An agent working in the task keeps it while
+it works. An automatic notice or somebody else's comment does not count. The last taker keeps the task.
+
 It opens a task, titled with the sentence, for the first taker who acts. If that task is still open when the
 promise breaks again, the break goes there too, and its holder is told there which time it is. The brief links
 up to five earlier tasks. Five breaks on the same task give one link, not five, and each link names the latest
@@ -115,7 +119,7 @@ If the task is yours:
 3. Record the cause and the fix or link the task you opened. You are told when the promise is back. Until
    then nobody can finish this task.
 
-You can hand the task to somebody else. If you put it down, it stays open with nobody on it until someone
+You can hand the task to somebody else. That choice stands even without a reply. If you put it down, it stays open with nobody on it until someone
 takes it. Where its holder is suspended or revoked, it goes to the next taker by itself.
 
 If the promise asks for more than people want by now, that is theirs to say: propose it otherwise.
@@ -172,6 +176,8 @@ At one address the first clock of a beat starts with the promise itself, so one 
 `Tend` brings the work in line with how the promise stands. Anyone may send it, as often as they like; promises books it itself after each thing that may have moved it. The work is asked by the `tasks` trait of whichever program fills that role, so promises knows no other's name.
 
 - Broken with no open task, it opens one: titled with the promise's words, linked to the promise, owned by the first taker who acts, or the first who is only suspended where none acts. It has no requester, so nobody is told but its owner. The trait's `KeepOpen` names `<promise>/break/<n>`, and the program that keeps the task asks promises whether that is over as somebody tries to finish it, so nobody finishes or cancels it by saying so, and no second copy of the answer can go stale. It can still be handed to someone else.
+- For a break task it assigns itself, promises books `Tend` in 15 minutes. At that time it checks that the promise is still broken and the same account still holds the open task. It reads a page of the task conversation from the last message checked. A reply by that holder keeps the assignment for the life of that task. A different owner or nobody on it ends that check. An older task without a record of an automatic assignment is left alone.
+- While more messages remain to check, or the holder is working on the task or waiting for a result there according to `agents`, it books another check in 15 minutes. A model request no provider account has taken does not count. On silence the next active taker who has not already let a turn pass gets the same task. If none remains, it stays put. A new break on the same unanswered task gives its holder a fresh 15 minutes; an earlier booking cannot shorten that. Individual cases of `done` keep their own due times instead: lateness already counts against the promise.
 - Held by an account that is suspended or revoked, or that stopped with one above it the network suspended, it goes to the next taker who acts. promises hears that at identity's addresses, and there too that an account above it is another now.
 - Put down by whoever held it, it stays open with nobody on it and is shown so, until somebody takes it. It is not handed out again by itself, since that would give it back to who put it down.
 - Back, its holder is told and finishes it, having said what had broken it. Where nobody holds it, it is done.
@@ -205,6 +211,7 @@ A promise's conversation is at `promise/<n>`: everyone writes there, also once i
 | `breaks/` | (promise, n) → `Break` |
 | `task-at/` | (promise, n) → the address of the task that break opened, or goes on in |
 | `heard-at/` | (line, address, promise, work): who listens there. The first subscribes at subscriptions and the last lets go |
+| `asked/` | promise → `Asked`: the break task and account promises asked, when to check, messages checked through and takers already passed |
 | `work-at/` | (promise, work) → the addresses its work is heard of at: its task first, which names the program that keeps it, then its holder, its takers and each account above them |
 | `heard-name/` | the programs those addresses name, so a rename moves none |
 | `line/` | line → `Waiting`: its first and next number, how far the first was judged, and the block a count is booked for |

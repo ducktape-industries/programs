@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 triggers-contract = { path = "contract" }
 abi = { workspace = true }
+agents-trait = { path = "../../traits/agents" }
 borsh = { workspace = true }
 crosspond-trait = { path = "../../traits/crosspond" }
 describe = { path = "../../sdk/describe" }

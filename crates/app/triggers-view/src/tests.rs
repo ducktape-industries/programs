@@ -294,7 +294,7 @@ fn the_list_says_how_each_stands_and_who_has_one_that_is_met() {
     let quiet = watching(8, "Answers cost twice what they did");
     let triggers = vec![quiet, met(), refused, fresh, unread];
     let cx = opened_by(CY, a_world(triggers), "");
-    says(&cx, "Since 9:00 AM, ada is on it");
+    says(&cx, "Since 9:00 AM · Sent to ada");
     says(&cx, "Not judged since 11:00 AM");
     says(&cx, "Not judged since 10:00 AM");
     says(&cx, say!(judged_from_the_next_reading));
@@ -354,7 +354,7 @@ fn one_that_is_met_says_as_well_why_it_is_judged_no_more() {
         why: "no program acme/orders runs here.".into(),
     });
     let cx = opened_by(CY, a_world(vec![card]), "7");
-    says(&cx, "Since 9:00 AM, ada is on it");
+    says(&cx, "Since 9:00 AM · Sent to ada");
     says(
         &cx,
         "Orders taken is not read now, so nothing is judged by it: no program acme/orders runs here.",
@@ -366,7 +366,7 @@ fn one_that_is_met_says_as_well_why_it_is_judged_no_more() {
 fn what_crossed_reads_against_the_limit_of_then() {
     let mut cx = opened_by(CY, a_world(vec![met()]), "7");
     press(&mut cx, "time-2");
-    says(&cx, "Since 9:00 AM, ada is on it");
+    says(&cx, "Since 9:00 AM · Sent to ada");
     says(&cx, "harbour-cafe");
     says(
         &cx,

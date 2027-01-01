@@ -11875,6 +11875,7 @@ name = "promises"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "agents-trait",
  "awaits",
  "borsh",
  "crosspond-trait",
@@ -15933,6 +15934,7 @@ name = "triggers"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "agents-trait",
  "awaits",
  "borsh",
  "crosspond-trait",

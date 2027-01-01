@@ -14,7 +14,7 @@ fn found(what: &str) -> Op {
 }
 
 /// Orders piled up at the Quay for three readings.
-fn piled_up() -> World {
+pub(super) fn piled_up() -> World {
     let world = world();
     world.sets(world.terms());
     world.shop("Quay", 23, 100);
@@ -66,6 +66,7 @@ fn whoever_can_mend_it_is_woken_once_with_all_there_is_to_know() {
     assert_eq!((firing.holder, firing.over), (world.ada, None));
     assert_eq!(world.stands_as("1-1"), Some(Stage::UnderWay));
     assert!(is("crossed")(world.stands_as("1")));
+    world.answers(world.ada);
     world.readings(6);
     assert_eq!(world.posts().len(), 1, "it is still so, and that is known");
 }
@@ -99,6 +100,7 @@ fn what_went_live_before_it_is_told_and_where_that_is_not_all_so_is_that() {
 #[test]
 fn what_crosses_beside_it_is_said_in_the_same_conversation_and_one_back_is_not() {
     let world = piled_up();
+    world.answers(world.ada);
     world.shop("Mill", 40, 100);
     world.readings(3);
     let (at, status, text) = world.said().pop().unwrap();
@@ -164,6 +166,7 @@ fn what_it_was_may_be_known_before_it_is_back_and_then_nobody_is_asked() {
     let world = piled_up();
     world.submit(OTHER, &found("The courier was ill.")).unwrap();
     assert_eq!(posting(&world, "1-1"), Posting::Anyone);
+    world.readings(6);
     world.shop("Quay", 3, 100);
     world.readings(3);
     assert_eq!(world.posts().len(), 1);
@@ -263,6 +266,7 @@ fn what_crosses_before_anybody_wrote_what_it_was_is_the_same_time_still() {
     assert!(!text.contains("Earlier alerts"));
     let firing = world.firing(1, 1).unwrap();
     assert_eq!(firing.over, None);
+    assert_eq!(firing.holder, world.bo, "no one answered the first time");
     assert_eq!((firing.crossed, firing.still), (2, 1));
     assert!(matches!(world.ends_with("1-1"), Some(WaitEnd::Comes)));
     assert_eq!(world.firing(1, 2), None);

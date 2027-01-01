@@ -1,10 +1,11 @@
 //! Conditions on the network's figures, and who is woken once one is met. `set` is what people and agents do
 //! with a trigger, `figures` what is asked of metrics, `said` what a program says of a figure of its own that
 //! metrics has not come to, `weighed` what a reading says of each thing, `judging` when that turns a trigger,
-//! `firing` the time it was met from its opening to its end, `saying` what whoever is woken is told, `talked`
+//! `firing` the time it was met from its opening to its end, `answer` whether to pass it on, `saying` what to say, `talked`
 //! the conversation that is told in, `telling` how all of it is announced, `accounts` what is asked of who is
 //! who, and `queries` and `by_trait` what is answered.
 mod accounts;
+mod answer;
 mod by_trait;
 mod figures;
 mod firing;
@@ -55,6 +56,7 @@ impl Program for Triggers {
         figures_trait
     ));
     const ASKS: ::program::implements::Traits = ::program::asks!();
+    const ASKS_WHERE_KNOWN: &'static [&'static str] = &[agents_trait::NAME];
 
     const TABLES: &'static [Table] = state::TABLES;
 

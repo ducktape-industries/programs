@@ -74,6 +74,17 @@ pub struct Waiting {
     pub one_by_one: bool,
 }
 
+/// A break task assigned by this program, until its holder speaks or somebody chooses another.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Asked {
+    pub task: crate::TaskId,
+    pub holder: crate::AccountNumber,
+    pub due: u64,
+    pub through: u64,
+    pub passed: Vec<crate::AccountNumber>,
+}
+
+pub const ASKED: Map<PromiseId, Asked> = Map::new("asked/");
 pub const LAST: Item<PromiseId> = Item::new("last");
 pub const PROMISES: Map<PromiseId, Promise> = Map::new("promises/");
 pub const STANDING: Set<PromiseId> = Set::new("standing/");
@@ -108,6 +119,7 @@ pub const TABLES: &[Table] = &[
     TASK_AT.table(),
     HEARD_AT.table(),
     WORK_AT.table(),
+    ASKED.table(),
     NAMES.table(),
     WAITING.table(),
     TAKEN.table(),

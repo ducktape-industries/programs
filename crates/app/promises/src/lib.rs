@@ -1,8 +1,9 @@
 //! What this network agreed to keep. `agreed` is what people do with a promise, `hearing` where
 //! promises listens and what it takes down there, `counting` what that comes to and whether a promise
-//! still holds, `work` the task a broken one opens, `telling` how it is announced, and `queries`,
+//! still holds, `work` the task a broken one opens, `answer` who takes it, `telling` how it is announced, and `queries`,
 //! `discussed` and `by_trait` what is answered.
 mod agreed;
+mod answer;
 mod by_trait;
 mod counting;
 mod discussed;
@@ -44,6 +45,7 @@ impl Program for Promises {
     const IMPLEMENTS: Option<::program::implements::Implements> =
         Some(::program::implements!(Promises: resource_trait, subscriber_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
+    const ASKS_WHERE_KNOWN: &'static [&'static str] = &[agents_trait::NAME, messaging_trait::NAME];
 
     const TABLES: &'static [Table] = state::TABLES;
 

@@ -21,7 +21,7 @@ pub struct Terms {
     pub why: String,
     pub measure: Measure,
     pub share: Share,
-    /// Who takes it up when it breaks: the first of them who acts then.
+    /// Whom to ask in order when it breaks and a taker has not answered.
     pub takers: Vec<AccountNumber>,
 }
 

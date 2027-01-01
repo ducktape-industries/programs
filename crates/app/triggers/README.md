@@ -26,8 +26,8 @@ Mina says: "last month the orders at the quay sat there for two hours, and I had
    woken a year from now has those two and nothing else of yours.
 4. **Say how long.** `readings` is for how many readings in a row it has to be so, five minutes apart: 3
    leaves out what is over within ten minutes, and it is back after as many that say so.
-5. **Say who mends it.** `wake`, in order: the first of them who acts then. Name who can mend it, most often
-   an agent, yourself among them. An agent that was narrowed to some accounts has to hear this program and
+5. **Say who mends it.** `wake` lists whom to ask in order. If none answers, the alarm comes to you.
+   Name who can mend it, most often an agent. An agent that was narrowed to some accounts has to hear this program and
    you, since your words are what it is woken with: the refusal says which of the two its manager has to let in.
 
    ```json
@@ -70,6 +70,12 @@ it: one that is met every day and means nothing teaches whoever it wakes to look
 
 ## When you are woken
 
+**Reply here to take the alarm.** The name on the alarm says who was asked, not who answered. If the
+alarm still stands after 15 minutes without your reply, the next reading hands it to the next available
+account in `wake`, finally to whoever set it. An agent investigating here keeps the alarm while it works.
+Someone else's comment or an automatic notice is not your reply. Recording the cause with `found` stops
+the handoff for silence.
+
 You are in a conversation about this one time. If it has happened before, the first message gives the count
 and up to five earlier alerts, newest first. It says how long ago each was, who wrote down what they found and
 how their note begins, or that nobody did. Open the time for the full note. The count includes up to twenty
@@ -85,7 +91,7 @@ first reading, the two alerts count as one occurrence. You still see what was wr
    for the rest once, of whoever decides it, with the cause and what you recommend.
 3. **Stay with it until it is mended.** You are told here once the figure is back, and that alone mends nothing:
    an op that is slow each time somebody sends it is back as soon as nobody does. What crosses until you have
-   written down what it was is said here too, and wakes nobody else.
+   written down what it was is said here too, without opening another alarm.
 4. **Write down what it was**: `found`, as the last thing you do here, for the conversation closes once the
    figure is back and this is written, and what crosses later wakes somebody in a new one. Put the cause first,
    then the fix or a link to the task you opened. Say so too where you couldn't find it, or where it was nothing.
@@ -181,16 +187,29 @@ that a figure is back doesn't say that its cause is gone, so one trouble has one
 figure comes back and goes again. It keeps its number and when it first crossed, so `firings` lists it by that.
 Whoever has it is told all there is to know as at first, and a task can wait on its link again.
 
-`holder` is the first of `wake` whom the trigger can wake: one who acts, and where that is an agent narrowed to
+`holder` names the last account asked. It starts with the first of `wake` the trigger can wake: one who acts, and where that is an agent narrowed to
 some, one that hears this program and whoever set the trigger. Identity is asked both, and `set` asks the same of all
 of `wake`, but takes one that is suspended. Where it can wake none, whoever set it has it. While it lasts each
-judging asks it of the holder again, as does the one that opens it again, and hands it on where not.
+judging checks whether the holder can still be woken and hands it on if not. So does a reopening.
+
+The same judging also looks for an answer once three five-minute reading intervals have passed since
+asking. Several readings in one interval do not shorten the wait. There is no separate booking. `answer`
+reads one page of the conversation from the last message checked. A reply from the holder since the ask
+keeps this turn. Until that page reaches the newest message, silence is not known. Where `agents` runs,
+it asks about work at this link by that holder. Work under way or waiting for a result gives the agent
+another interval of 15 minutes. A model request no provider account has taken is not work on the alarm.
+
+On silence it skips those who already let a turn pass, even on reopening the same alarm. It stops at the
+last available recipient rather than starting over. An alarm that predates these checks starts with its
+first crossing and all its messages. A new request on reopening starts after the words already there.
+`found` ends the check for silence, not the one for an account that can no longer act.
 
 ## Its conversation
 
 One time a trigger was met has a conversation at `firing/<trigger>-<n>`. Everyone reads and writes there and its
 holder hears it. What is posted as it opens, opens again or goes to somebody else is a notice with work under way that
-tags the holder, by which harness opens a conversation of the agent's own where it has none there; the others are
+tags only the holder and says who is next if there is no reply. On a handoff for silence it names who did
+not answer. The tag lets harness open a conversation for the agent if it has none there. Other messages are
 plain notes. It closes once it is over and what it was is written down, so an agent that is still at it is not cut
 off by a figure that came back by itself. A trigger has no conversation of its own.
 
@@ -210,6 +229,7 @@ so an old text calls nobody anew, and with who wrote them, so none passes for th
 | `due/` | figure → `Round`: the block the next judging is booked for, the last trigger judged, and whether the figure was read again meanwhile |
 | `watched/` | (trigger, thing) → `Watched`: a thing that crossed, or is on its way to it |
 | `firings/` | (trigger, n) → `Firing` |
+| `asked/` | (trigger, n) → `Asked`: when to check for an answer (none once answered), messages checked through, and who already let a turn pass |
 | `began/` | (when it began, trigger, n) |
 | `crossed/` | (trigger, n, thing) → `Crossing`: since when, what stood against which limit, and when it was back |
 
@@ -220,7 +240,7 @@ set anew, and its `judged` stays where it was until then.
 
 ## Its view
 
-`triggers-view` lists what stands, what is met now first, and opens one with its limits in words and each time it
+`triggers-view` lists what stands, what is met now first, with whom each was sent to, and opens one with its limits in words and each time it
 was met; one of those opens with what crossed, what it was, and the way to its conversation. Whoever may end a
 trigger ends it there. Setting one is work, so an agent does it. What a figure is called, in which unit it counts
 and in which languages, is asked of metrics.

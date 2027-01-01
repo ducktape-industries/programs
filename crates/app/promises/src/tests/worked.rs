@@ -57,6 +57,10 @@ fn one_that_breaks_again_before_its_task_is_finished_goes_on_in_it() {
     assert_eq!((broke.n, broke.task), (2, Some(task)));
     let early = world.finishes(task, Status::Cancelled).unwrap_err();
     assert_eq!(early.code, code::WRONG_STATE, "the second break holds it");
+    world.passes(14);
+    assert_eq!(world.task(task).owner, Some(world.ada));
+    world.passes(1);
+    assert_eq!(world.task(task).owner, Some(world.bo));
 }
 
 const FROM_THE_THIRD_ON: &str = "From the third time on, ask first what the breaks have in common.";
@@ -133,10 +137,7 @@ fn broke_55_times(world: &World) -> (PromiseId, TaskId, TaskId) {
     (promise, first, second)
 }
 
-#[test]
-fn a_break_in_an_open_task_tells_its_holder_once_and_everyone_plainly_which_time_it_is() {
-    let mut world = world();
-    let (promise, first, second) = broke_55_times(&world);
+fn board(world: &mut World) -> &'static str {
     let board = "acme/board";
     world.chain.seat::<other_messaging::Board>(board);
     let register = abi::kernel::identity::Ask::RegisterProgram {
@@ -147,6 +148,14 @@ fn a_break_in_an_open_task_tells_its_holder_once_and_everyone_plainly_which_time
         .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
     world.chain.give_role(messaging_trait::NAME, board);
+    board
+}
+
+#[test]
+fn a_break_in_an_open_task_tells_its_holder_once_and_everyone_plainly_which_time_it_is() {
+    let mut world = world();
+    let (promise, first, second) = broke_55_times(&world);
+    let board = board(&mut world);
     world.orders(5..6, false);
     assert_eq!(world.works(promise).id, second);
     let posts = other_messaging::posts(&world.chain, board);
@@ -365,4 +374,73 @@ fn news_somebody_has_to_answer_becomes_a_task_that_has_to_be_done_in_time() {
     world.finishes(task_of("3"), Status::Done).unwrap();
     let (_, kept, came) = world.counted(promise).pop().unwrap();
     assert!(!kept && matches!(came, Came::At(_)), "{came:?}");
+}
+
+#[test]
+fn a_break_task_no_one_answers_goes_on_even_without_another_order() {
+    let (world, promise) = broken();
+    let task = world.works(promise).id;
+    assert!(brief(&world, task).contains("Reply in this task"));
+    world.passes(14);
+    assert_eq!(world.task(task).owner, Some(world.ada));
+    world.passes(1);
+    assert_eq!(world.task(task).owner, Some(world.bo));
+    world.passes(15);
+    assert_eq!(world.task(task).owner, Some(world.cy));
+    world.passes(60);
+    assert_eq!(world.task(task).owner, Some(world.cy));
+    assert_eq!(world.works(promise).id, task);
+}
+
+#[test]
+fn a_task_reply_by_the_person_asked_keeps_the_work() {
+    let mut world = world();
+    let board = board(&mut world);
+    let terms = Terms {
+        takers: vec![world.owner, world.ada],
+        ..world.terms(sent_within(20))
+    };
+    let promise = world.proposes(terms, None);
+    world.agrees(promise);
+    world.orders(1..3, false);
+    let task = world.works(promise).id;
+    let resource =
+        messaging_trait::Resource::new(task_contract::PROGRAM, "task", &task.to_string());
+    let post = messaging_trait::Post {
+        at: messaging_trait::Address::of(resource),
+        message_id: "looking".into(),
+        said: messaging_trait::Said::typed("I am checking."),
+        author: None,
+    };
+    let op = ::program::within::Sealed::of::<messaging_trait::Op>(&messaging_trait::Op::Post(post));
+    world.chain.submit(signed(OWNER), board, &op).unwrap();
+    world.passes(30);
+    assert_eq!(world.task(task).owner, Some(world.owner));
+    let ctx = world.chain.host(PROGRAM).exec(world.chain.env(PROGRAM));
+    assert!(!crate::state::ASKED.has(&ctx, &promise));
+}
+
+#[test]
+fn a_manual_assignment_is_not_a_new_turn_even_for_a_named_taker() {
+    let (world, promise) = broken();
+    let task = world.works(promise).id;
+    let owner = Some(world.bo);
+    world
+        .acts_on_a_task(&Tasks::Assign { task, owner })
+        .unwrap();
+    world.passes(30);
+    assert_eq!(world.task(task).owner, owner);
+}
+
+#[test]
+fn an_old_booking_gives_the_new_holder_a_whole_turn_and_stops_once_back() {
+    let (world, promise) = broken();
+    world.passes(14);
+    world.identity(MAKER, &identity::Op::Suspend { account: world.ada });
+    world.passes(1);
+    assert_eq!(world.works(promise).owner, Some(world.bo));
+    world.orders(3..5, true);
+    world.passes(30);
+    assert_eq!(world.stands(promise), Stands::Kept);
+    assert_eq!(world.works(promise).owner, Some(world.bo));
 }

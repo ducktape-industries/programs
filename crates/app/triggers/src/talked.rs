@@ -64,7 +64,7 @@ pub(crate) fn describe(ctx: &QueryCtx, what: What) -> Result<Option<Described>, 
     }))
 }
 
-fn resource(ctx: &QueryCtx, firing: &Firing) -> Resource {
+pub(crate) fn resource(ctx: &QueryCtx, firing: &Firing) -> Resource {
     crate::resource(ctx.env().program.as_str(), firing.trigger, firing.n)
 }
 

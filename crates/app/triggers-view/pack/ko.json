@@ -100,8 +100,8 @@
     "그대로 두기"
   ],
   "met_since_who": [
-    "Since {since}, {who} is on it",
-    "{since}부터 작동 중 · {who, particle, 이/가} 담당"
+    "Since {since} · Sent to {who}",
+    "{since}부터 작동 중 · {who}에게 알림"
   ],
   "met_when": [
     "Met when",
@@ -179,6 +179,10 @@
     "See what replaced it",
     "대체 트리거 보기"
   ],
+  "sent_to_who": [
+    "Sent to {who}",
+    "{who}에게 알림"
+  ],
   "set_by": [
     "Set by {who}, {when}",
     "{who, particle, 이/가} 설정 · {when}"
@@ -254,10 +258,6 @@
   "what_it_was": [
     "What it was",
     "원인"
-  ],
-  "who_is_on_it": [
-    "{who} is on it",
-    "{who, particle, 이/가} 맡음"
   ],
   "who_writes_it_down": [
     "{who} writes it down once it is known.",

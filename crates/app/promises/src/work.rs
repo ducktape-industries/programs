@@ -1,7 +1,7 @@
 //! The work on a promise: the task its breaking opened, which stays open until it is back, or, where
 //! its cases are work themselves, the task of each. Tend brings either in line with how things
 //! stand, whoever sends it and however often: opened where there is none, handed on where its holder
-//! acts no more, done where nobody holds what is over. Any program that fills the `tasks` role keeps it.
+//! stops or leaves a break unanswered, done where nobody holds what is over.
 use std::collections::BTreeSet;
 
 use ::program::{AccountNumber, Ctx, Error, ExecCtx, QueryCtx, invalid, not_found};
@@ -11,8 +11,8 @@ use tasks_trait::{Over, Stands as TaskStands, Task};
 
 use crate::state::{BREAKS, CASES, PROMISES, Path, TASK_AT, WORK_AT, Work, case, promise};
 use crate::{
-    Break, BreakOf, Came, Case, Measure, Op, Promise, PromiseId, Stands, TaskId, Which, counting,
-    hearing, telling,
+    Break, BreakOf, Came, Case, Measure, Op, Promise, PromiseId, Stands, TaskId, Which, answer,
+    counting, hearing, telling,
 };
 
 const EARLIER_TASKS: usize = 5;
@@ -55,6 +55,23 @@ fn who_takes_it(ctx: &QueryCtx, takers: &[AccountNumber]) -> Result<Option<Accou
         found.map(|(taker, _)| *taker)
     };
     Ok(first(Standing::Active).or_else(|| first(Standing::Suspended)))
+}
+
+pub(crate) fn next_active(
+    ctx: &QueryCtx,
+    promise: &Promise,
+    asked: &crate::state::Asked,
+) -> Result<Option<AccountNumber>, Error> {
+    let left: Vec<_> = promise
+        .terms
+        .takers
+        .iter()
+        .copied()
+        .filter(|t| *t != asked.holder && !asked.passed.contains(t))
+        .collect();
+    let states = standings(ctx, &left)?;
+    let mut choices = left.into_iter().zip(states);
+    Ok(choices.find_map(|(t, state)| (state == Some(Standing::Active)).then_some(t)))
 }
 
 fn task_where_it_was_opened(
@@ -187,6 +204,9 @@ pub(crate) fn leave(ctx: &ExecCtx, promise: PromiseId, work: &Work) -> Result<()
     for place in WORK_AT.get(ctx, &kept_at)?.unwrap_or_default() {
         hearing::leave(ctx, Which::Agreed, &place, promise, Some(work.clone()))?;
     }
+    if work.is_none() {
+        answer::leave(ctx, promise);
+    }
     WORK_AT.remove(ctx, &kept_at);
     Ok(())
 }
@@ -201,6 +221,7 @@ pub(crate) fn task_goes_on_under(
         hearing::hear(ctx, Which::Agreed, place, promise, Some(None))?;
     }
     WORK_AT.put(ctx, &(promise, None), &places);
+    answer::carry(ctx, before, promise)?;
     leave(ctx, before, &None)
 }
 
@@ -261,7 +282,7 @@ async fn tend_a_break(ctx: &Ctx, as_it_broke: Promise) -> Result<(), Error> {
     let id = as_it_broke.id;
     let before = task_where_it_was_opened(ctx, id, &None, as_it_broke.task)?;
     let Some(n) = as_it_broke.broken else {
-        return let_go(ctx, before).await;
+        return let_go(ctx, id, before).await;
     };
     let link = linked(ctx, telling::of_a_promise(ctx, id))?;
     let still_open = match before {
@@ -282,6 +303,9 @@ async fn tend_a_break(ctx: &Ctx, as_it_broke: Promise) -> Result<(), Error> {
     let broke = BREAKS.get(ctx, &(id, n))?;
     let is_its_own = |broke: &Break| goes_on && broke.task == Some(task.id);
     if let Some(mut broke) = broke.filter(|broke| !is_its_own(broke)) {
+        if goes_on {
+            answer::again(ctx, id)?;
+        }
         broke.task = Some(task.id);
         BREAKS.put(ctx, &(id, n), &broke);
         TASK_AT.put(ctx, &(id, n), &address(ctx, &task.kept_by, task.id.into())?);
@@ -321,6 +345,9 @@ async fn open_and_listen(
     };
     let task = Task::open(ctx, asked).await?;
     listen(ctx, promise, work, &task, owner)?;
+    if work.is_none() {
+        answer::asked(ctx, promise, &task, owner, Vec::new());
+    }
     Ok(task)
 }
 
@@ -335,35 +362,63 @@ fn standing_of(ctx: &QueryCtx, account: Option<AccountNumber>) -> Result<Option<
     Ok(standings(ctx, &[account])?.first().copied().flatten())
 }
 
-/// A task stays with whoever holds it while they act, and goes to the next who does once they are
-/// suspended or revoked. One that somebody put down stays without a holder, and is seen so.
 async fn hand_on(ctx: &Ctx, promise: &Promise, work: &Work, task: &Task) -> Result<(), Error> {
     let Some(TaskStands { owner: holder, .. }) = unfinished(ctx, task)? else {
         return Ok(());
     };
-    let acts = standing_of(ctx, holder)?;
     listen(ctx, promise, work, task, holder)?;
-    let next = who_takes_it(ctx, &promise.terms.takers)?;
-    let owner = match (holder, acts) {
-        (None, _) | (_, Some(Standing::Active)) => return Ok(()),
-        (Some(_), Some(Standing::Suspended)) => next.or(holder),
-        (Some(_), Some(Standing::Revoked) | None) => next,
+    let asked = match work {
+        None => answer::outstanding(ctx, promise.id, task, holder)?,
+        Some(_) => None,
+    };
+    if holder.is_none() {
+        return Ok(());
+    }
+    let acts = standing_of(ctx, holder)?;
+    let (owner, passed) = match acts {
+        Some(Standing::Active) => {
+            let Some(asked) = asked else { return Ok(()) };
+            let Some((next, passed)) = answer::passes(ctx, promise, task, asked)? else {
+                return Ok(());
+            };
+            (Some(next), passed)
+        }
+        _ => {
+            let left = match &asked {
+                Some(asked) => next_active(ctx, promise, asked)?,
+                None => None,
+            };
+            let owner = match left {
+                Some(_) => left,
+                None => who_takes_it(ctx, &promise.terms.takers)?,
+            };
+            let owner = match acts {
+                Some(Standing::Suspended) => owner.or(holder),
+                _ => owner,
+            };
+            (owner, asked.map(|a| a.passed).unwrap_or_default())
+        }
     };
     if owner == holder {
         return Ok(());
     }
     listen(ctx, promise, work, task, owner)?;
-    task.assign(ctx, owner).await
+    task.assign(ctx, owner).await?;
+    if work.is_none() {
+        answer::asked(ctx, promise, task, owner, passed);
+    }
+    Ok(())
 }
 
 /// What is over and nobody holds is done; whoever holds it was told, and finishes it.
-async fn let_go(ctx: &Ctx, task: Option<Task>) -> Result<(), Error> {
+async fn let_go(ctx: &Ctx, id: PromiseId, task: Option<Task>) -> Result<(), Error> {
     let Some(task) = task else {
         return Ok(());
     };
     let Some(TaskStands { owner: holder, .. }) = unfinished(ctx, &task)? else {
         return Ok(());
     };
+    answer::outstanding(ctx, id, &task, holder)?;
     match standing_of(ctx, holder)? {
         Some(Standing::Active | Standing::Suspended) => Ok(()),
         Some(Standing::Revoked) | None => task.finish(ctx).await,
@@ -410,7 +465,7 @@ fn why(promise: &Promise) -> String {
 
 fn brief_of_a_break(ctx: &QueryCtx, promise: &Promise, n: u64, link: &str) -> String {
     format!(
-        "This network agreed to keep this: {}{}\n\n{} [The promise]({link}) shows each one that counted against it, where, and since when. Find what changed and mend that, so that it holds again: this task can be finished once the promise itself is back, and not before. {} If it comes back by itself, say here what had broken it and what you did about that before you finish. If it can no longer be kept beside something else that was promised, look first for a way that keeps both; else propose it otherwise (promises Propose, with over {}) and say what that costs, and an owner of the network decides.",
+        "This network agreed to keep this: {}{}\n\n{} [The promise]({link}) shows each one that counted against it, where, and since when. Reply in this task to take it. While the promise is broken, after 15 minutes without a reply or work here, the task goes to the next available taker, if any. Find what changed and mend that, so that it holds again: this task can be finished once the promise itself is back, and not before. {} If it comes back by itself, say here what had broken it and what you did about that before you finish. If it can no longer be kept beside something else that was promised, look first for a way that keeps both; else propose it otherwise (promises Propose, with over {}) and say what that costs, and an owner of the network decides.",
         promise.terms.words,
         why(promise),
         telling::which_time(ctx, promise.id, n),

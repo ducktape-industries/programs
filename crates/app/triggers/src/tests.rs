@@ -21,6 +21,7 @@ use store::standings::{LinkStandings, Stage};
 use crate::figures::{DAY, Of, Unit};
 use crate::*;
 
+mod answering;
 mod judged;
 mod met;
 mod stands;
@@ -28,6 +29,7 @@ mod stands;
 const SHOP: &str = "acme/orders";
 const FIGURES: &str = metrics_contract::PROGRAM;
 const ROOMS: &str = "acme/board";
+const AGENTS: &str = "acme/agents";
 const OWNER: &[u8] = b"owner-key";
 const MAKER: &[u8] = b"maker-key";
 const OTHER: &[u8] = b"other-key";
@@ -262,6 +264,7 @@ fn world() -> World {
         FIGURES,
         PROGRAM,
         ROOMS,
+        AGENTS,
         subscriptions::PROGRAM,
         scheduler::PROGRAM,
         identity::PROGRAM,
@@ -272,6 +275,19 @@ fn world() -> World {
         };
         let register = abi::kernel::Ask::Identity(register);
         chain.kernel(identity::PROGRAM, register).unwrap();
+    }
+    for account in [ada, bo] {
+        let script = identity::Script {
+            calls: AGENTS.into(),
+            config: String::new(),
+        };
+        let set = identity::Op::SetScript {
+            account,
+            script: Some(script),
+        };
+        chain
+            .submit(signed(MAKER), identity::PROGRAM, &set)
+            .unwrap();
     }
     let group = Owning::CreateGroup {
         name: "owners".into(),
@@ -468,9 +484,11 @@ impl World {
             .collect()
     }
 
-    /// Everything that was said in the conversations of firings, the first first.
     fn posts(&self) -> Vec<Post> {
         other_messaging::posts(&self.chain, ROOMS)
+            .into_iter()
+            .filter(|post| messaging_trait::is_named_by(&post.message_id, PROGRAM))
+            .collect()
     }
 
     /// Where each was said, at which status, and the text.

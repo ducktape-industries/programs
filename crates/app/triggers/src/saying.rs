@@ -599,6 +599,8 @@ pub(crate) fn asked(
     firing: &Firing,
     crossings: &[Crossing],
     was_over: Option<Over>,
+    silent: Option<crate::AccountNumber>,
+    next: Option<crate::AccountNumber>,
 ) -> Result<Words, Error> {
     let terms = &trigger.terms;
     let figures = figures(ctx, terms)?;
@@ -611,8 +613,22 @@ pub(crate) fn asked(
         listed(crossed.iter().cloned())
     );
     let (times, history) = earlier(ctx, trigger, firing)?;
+    let passed = silent
+        .map(|who| ctx.called(who))
+        .transpose()?
+        .map(|name| name.replace("<@", "< @"));
+    let taking = match next {
+        Some(who) => format!(
+            "Reply here to keep this alarm. If it still stands after {} without a reply or work here, {} is next.",
+            lasting(crate::answer::TIME_TO_ANSWER),
+            ctx.called(who)?.replace("<@", "< @")
+        ),
+        None => "Reply here so others know you have taken this alarm.".to_owned(),
+    };
     let paragraphs = [
         Some(opening),
+        passed.map(|who| format!("{who} did not answer here, so this alarm has come to you.")),
+        Some(taking),
         again(was_over, since),
         from_the_start(trigger, since),
         Some(set_by(ctx, trigger, firing)?),

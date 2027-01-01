@@ -41,6 +41,29 @@
       }
     ],
     [
+      "Asked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "due",
+                "Option<u64>"
+              ],
+              [
+                "through",
+                "u64"
+              ],
+              [
+                "passed",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Card",
       {
         "struct": {
@@ -1849,6 +1872,10 @@
               [
                 "firings/",
                 "Firing"
+              ],
+              [
+                "asked/",
+                "Asked"
               ],
               [
                 "began/",

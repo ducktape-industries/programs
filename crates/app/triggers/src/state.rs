@@ -40,6 +40,15 @@ pub const ON: Set<(String, TriggerId)> = Set::new("on/");
 pub const DUE: Map<String, Round> = Map::new("due/");
 pub const WATCHED: Map<(TriggerId, String), Watched> = Map::new("watched/");
 
+/// How far the current recipient had the chance to answer, and who let their turn pass.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Asked {
+    pub due: Option<u64>,
+    pub through: u64,
+    pub passed: Vec<::program::AccountNumber>,
+}
+
+pub const ASKED: Map<(TriggerId, u64), Asked> = Map::new("asked/");
 pub const FIRINGS: Map<(TriggerId, u64), Firing> = Map::new("firings/");
 /// Every one of them by when it began.
 pub const BEGAN: Set<(u64, TriggerId, u64)> = Set::new("began/");
@@ -55,6 +64,7 @@ pub const TABLES: &[Table] = &[
     DUE.table(),
     WATCHED.table(),
     FIRINGS.table(),
+    ASKED.table(),
     BEGAN.table(),
     CROSSED.table(),
 ];

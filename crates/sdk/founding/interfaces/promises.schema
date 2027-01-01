@@ -127,6 +127,37 @@
       }
     ],
     [
+      "Asked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "holder",
+                "u64"
+              ],
+              [
+                "due",
+                "u64"
+              ],
+              [
+                "through",
+                "u64"
+              ],
+              [
+                "passed",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Break",
       {
         "struct": {
@@ -2696,6 +2727,10 @@
               [
                 "work-at/",
                 "Vec<String>"
+              ],
+              [
+                "asked/",
+                "Asked"
               ],
               [
                 "heard-name/",
