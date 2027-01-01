@@ -5,7 +5,7 @@ use crosspond_role::{Query as Asked, Reply as Told, Unlinked};
 use super::*;
 use crate::NetworkId;
 
-const OFFERED: NetworkId = [3; 32];
+pub(super) const OFFERED: NetworkId = [3; 32];
 const UNHEARD_OF: NetworkId = [4; 32];
 /// As if crosspond kept no offers, which its role leaves to it.
 const NEVER_ASKED: NetworkId = [5; 32];

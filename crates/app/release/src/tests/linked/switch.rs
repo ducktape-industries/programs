@@ -55,6 +55,43 @@ fn by(role: &str, op: &impl borsh::BorshSerialize) -> Part {
     }
 }
 
+/// A network gives its programs what names it likes, and may have its links kept by one that is no crosspond.
+#[test]
+fn the_switch_is_offered_where_crosspond_links_the_networks_under_whatever_name_it_runs() {
+    const LINKS_THEM: &str = "here/links";
+    let called_where_crosspond_runs_as = |runs_as: &'static str| {
+        let host = host();
+        let programs = move |env: Env, request: &[u8]| match decoded(request)? {
+            programs_role::Query::Program(asked) if asked == CROSSPOND => {
+                let entry = Entry {
+                    program: runs_as.into(),
+                    code: LIVE,
+                    params: Vec::new(),
+                };
+                Ok(abi::encode(&programs_role::Reply::Program {
+                    height: env.height,
+                    entry: Some(entry),
+                }))
+            }
+            _ => asks_programs(env, request),
+        };
+        {
+            let mut held = host.borrow_mut();
+            held.siblings.insert("programs".into(), Box::new(programs));
+            held.siblings
+                .insert(LINKS_THEM.into(), Box::new(asks_crosspond));
+        }
+        let env = Env {
+            roles: MockHost::roles_and(roles(), abi::role::CROSSPOND, LINKS_THEM),
+            ..base()
+        };
+        crate::offered::label(&host.query(env), &path(confirming::OFFERED)).unwrap()
+    };
+    let called = called_where_crosspond_runs_as(LINKS_THEM);
+    assert_eq!(called.as_deref(), Some("Updates from harbor"));
+    assert_eq!(called_where_crosspond_runs_as(CROSSPOND), None);
+}
+
 #[test]
 fn a_followed_network_is_turned_off_and_then_on_again_in_the_order_its_programs_take() {
     let chain = founded();

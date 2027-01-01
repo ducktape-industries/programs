@@ -38,5 +38,6 @@ rides = "crosspond"
 asks_first = ["forge-sync"]
 
 [dev-dependencies]
+programs-role = { path = "../../roles/programs" }
 setting-view = { path = "../../sdk/setting-view", features = ["testing"] }
 software-trait = { path = "../../traits/software" }

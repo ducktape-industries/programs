@@ -60,9 +60,14 @@ fn reaching(why: Option<&str>) -> Option<Reaching> {
 
 fn opens(world: World, votes: Votes, network: NetworkId) -> TestAppContext {
     let (mut cx, _, _) = opened_as(DESKTOP, world, votes);
-    let route = format!("channel/{}/https/harbor.example", abi::hex(&network));
-    goes_to(&mut cx, &route);
+    follows(&mut cx, network);
     cx
+}
+
+/// Follows the link to the switch.
+fn follows(cx: &mut TestAppContext, network: NetworkId) {
+    let route = format!("channel/{}/https/harbor.example", abi::hex(&network));
+    goes_to(cx, &route);
 }
 
 #[test]
@@ -188,6 +193,44 @@ fn a_switch_that_is_on_leads_to_the_channel_once_chat_opened_it() {
     let link = ducklink::Link::parse(&visited[0].link).expect("a link");
     assert_eq!(link.program, chat_contract::PROGRAM);
     assert_eq!(link.tail, [channel]);
+}
+
+/// A network gives its programs what names it likes.
+#[test]
+fn a_switch_that_is_on_leads_to_the_channel_also_where_chat_runs_under_another_name() {
+    const CHAT: &str = "here/talk";
+    let chat = Chatting {
+        decided: true,
+        offers: vec![decides(TURN_OFF, stops_taking())],
+        ..Chatting::default()
+    };
+    let world = World {
+        chat,
+        room: true,
+        ..world(vec![harbor(&[MESSAGES], &[])])
+    };
+    let (mut cx, _, _) = opened_as(DESKTOP, world, Votes::of_five());
+    cx.host().fills(MESSAGES, Some(CHAT));
+    cx.host().handle::<Query<programs_role::Contract>>(|asked| {
+        let programs_role::Query::Program(program) = asked else {
+            panic!("{asked:?}");
+        };
+        let runs_as = match program.as_str() {
+            chat_contract::PROGRAM => CHAT.to_owned(),
+            _ => program,
+        };
+        let entry = programs_role::Entry {
+            program: runs_as,
+            code: abi::BlobId::Sha256([1; 32]),
+            params: Vec::new(),
+        };
+        Ok(programs_role::Reply::Program {
+            height: TIP,
+            entry: Some(entry),
+        })
+    });
+    follows(&mut cx, HARBOR);
+    assert!(cx.find("switch-opens").is_some(), "{:?}", cx.texts());
 }
 
 #[test]

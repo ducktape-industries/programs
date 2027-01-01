@@ -8,6 +8,7 @@ use forge_sync_contract::{Mirror, Shared, Sharing};
 use identity_role::{AccountNumber, Nature, Reference};
 use view::host::Page;
 use view::prelude::*;
+use view::renamed::Names;
 
 use crate::words;
 
@@ -221,12 +222,16 @@ pub(crate) async fn uses(
     })
 }
 
+/// Whether `program` is what fills `role`, under whatever name it runs here.
 pub(crate) async fn is_seated(
     host: &Host,
     role: &'static str,
     program: &str,
 ) -> Result<bool, Error> {
-    Ok(host.seated(role).await?.as_deref() == Some(program))
+    match host.seated(role).await? {
+        Some(seated) => Names::default().same(host, &seated, program).await,
+        None => Ok(false),
+    }
 }
 
 async fn copies(

@@ -16,20 +16,20 @@ struct Shown {
     why: Option<String>,
 }
 
-/// None for a network that a link only says is there, and where another program links the networks here: a
-/// press sends this one's own ops (`Reach`, `Decide`).
+/// None for a network that a link only says is there, and where another program than crosspond links the
+/// networks here: a press sends crosspond's own ops (`Reach`, `Decide`). A network gives crosspond what name
+/// it likes, so programs says which one it runs under.
 fn shown(ctx: &QueryCtx, path: &[String]) -> Result<Option<Shown>, Error> {
-    let env = ctx.env();
-    let links_networks = env.roles.get(role::CROSSPOND);
-    if links_networks.is_none_or(|program| program != crosspond_contract::PROGRAM) {
-        return Ok(None);
-    }
     let Some((kind, rest)) = path.split_first() else {
         return Ok(None);
     };
     let Some(offered) = Offered::read(rest).filter(|_| kind == FROM) else {
         return Ok(None);
     };
+    let crosspond = ctx.runs_as(crosspond_contract::PROGRAM)?;
+    if ctx.env().roles.get(role::CROSSPOND) != Some(&crosspond) {
+        return Ok(None);
+    }
     if let Some(unlinked) = offered.unlinked(ctx)? {
         return Ok(Some(Shown {
             offered,

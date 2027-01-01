@@ -111,7 +111,7 @@ fn turns(motion: &Motion, network: NetworkId) -> Option<Turns> {
         return None;
     };
     let op = abi::decode::<Op>(op).ok();
-    let op = op.filter(|_| role == crosspond_contract::PROGRAM)?;
+    let op = op.filter(|_| role == abi::role::CROSSPOND)?;
     let Op::Decide {
         network: of,
         decision,
