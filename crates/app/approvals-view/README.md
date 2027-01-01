@@ -7,6 +7,10 @@ request with the lists beside it, or one press away where both do not fit. Drawn
 page's embed or a chat message and chat's link preview in place of the link, it is that request's
 card and nothing else.
 
+On touch screens the request and group pages leave half a scroll pane after the last row. That
+lets the reader bring even the last button to the middle, clear of the floating chat and its reply.
+Embedded cards leave scrolling to the page that holds them.
+
 ## A decision
 
 A decision opens alone. Its card in a thread and its own screen use `decision::show`. The original
@@ -18,7 +22,9 @@ A single point has two answers. For several, each starts at the recommendation e
 yes, which the reader must choose. Sending any irreversible yes takes a slide. The reader can instead
 write an answer or clear the question without a yes. These send only `AnswerDecision` for the number
 shown. Decisions never join a bulk signature. A replaced question links to the next and offers no
-answer. History shows each answer against its own words.
+answer. The empty field says “Answer in your own words”. After a choice is sent, a check and
+“Chosen” stand beside the recorded side of each point, separately from the recommendation. A
+written answer or a cleared question marks neither side. History shows each answer against its own words.
 
 ## What the reader can sign from a summary
 

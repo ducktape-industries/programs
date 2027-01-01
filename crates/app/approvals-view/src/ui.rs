@@ -124,7 +124,8 @@ fn request_page(
 ) -> Page {
     let request = body("approval-picked")
         .p(space::BLOCK)
-        .child(showing(view, ladder, theme, cx));
+        .child(showing(view, ladder, theme, cx))
+        .children(scroll_end(ladder));
     let deciding = deciding(view);
     let title = if deciding {
         say!(decision)
@@ -172,6 +173,15 @@ fn nothing_picked(view: &Requests, nav: Nav, ladder: &Ladder, theme: &Theme) -> 
 
 pub(crate) fn body(id: &'static str) -> Stateful<Div> {
     div().id(id).flex_1().min_h_0().overflow_y_scroll()
+}
+
+pub(crate) fn scroll_end(ladder: &Ladder) -> Option<Stateful<Div>> {
+    ladder.touch.then(|| {
+        div()
+            .id("approval-scroll-end")
+            .flex_none()
+            .h(view::relative(0.5))
+    })
 }
 
 fn reading(ladder: &Ladder, theme: &Theme) -> AnyElement {

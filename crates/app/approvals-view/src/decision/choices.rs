@@ -1,13 +1,13 @@
 //! The draft belongs to this reader and this edition. Changing even one choice lets go of the slide.
 use std::collections::BTreeMap;
 
-use approvals_contract::{Decision, DecisionAnswer, Point, Undo};
+use approvals_contract::{Decision, DecisionAnswer, Point, Response, Undo};
 use view::design::{Kind, Ladder, space};
 use view::prelude::*;
 use view::wire::TextChange;
 use view::{Div, FontWeight, Stateful, TextField};
 
-use super::side;
+use super::{picked_yes, side};
 use crate::read::Shown;
 use crate::{Requests, ui};
 
@@ -147,6 +147,7 @@ impl Form<'_> {
             let checked = choice == Some(yes);
             let row = self
                 .description(i, point, yes)
+                .min_h(self.ladder.hit)
                 .aria_toggled(checked.into())
                 .aria_label(format!("{}: {}", side(yes), point.side(yes).says))
                 .child(
@@ -158,7 +159,11 @@ impl Form<'_> {
                         .child(div().min_w_0().child(point.side(yes).says.clone())),
                 );
             let row = if self.free() {
-                items.item(index, design::pressed(row, self.ladder), Role::RadioButton)
+                items.item(
+                    index,
+                    design::pressed_row(row, self.ladder),
+                    Role::RadioButton,
+                )
             } else {
                 items.placed(index, row.aria_disabled(true), Role::RadioButton)
             };
@@ -182,6 +187,21 @@ impl Form<'_> {
                     .font_weight(FontWeight::MEDIUM)
                     .child(side(yes)),
             );
+        let answer = self.shown.answers.last().map(|reply| &reply.answered);
+        let chosen =
+            matches!(answer, Some(Response::Decided { yes: picks }) if picked_yes(picks, i) == yes);
+        if chosen {
+            head = head.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(space::XS)
+                    .text_type(ladder.secondary)
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(design::icon("check", ladder.icon_row))
+                    .child(say!(chosen)),
+            );
+        }
         if recommended {
             let who = ui::called(view.names(), asker);
             head = head.child(ui::tag(
@@ -302,6 +322,7 @@ impl Form<'_> {
         let changed = cx.listener(|_: &mut Requests, _: &TextChange, _, cx| cx.notify());
         let field = &self.view.choices.words;
         let input = Input::new("decision-words", field, say!(answer_in_words))
+            .placeholder(say!(answer_in_words))
             .read_only(!self.free())
             .on_change(changed)
             .on_submit(enter);

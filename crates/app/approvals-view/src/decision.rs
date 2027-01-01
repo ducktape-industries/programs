@@ -91,6 +91,10 @@ fn side(yes: bool) -> &'static str {
     if yes { say!(yes) } else { say!(no) }
 }
 
+fn picked_yes(yes: &[u32], i: usize) -> bool {
+    yes.contains(&(i as u32))
+}
+
 pub(crate) fn outcome(d: &Decision, answer: &Response) -> String {
     match answer {
         Response::Decided { yes } => d
@@ -98,7 +102,7 @@ pub(crate) fn outcome(d: &Decision, answer: &Response) -> String {
             .iter()
             .enumerate()
             .map(|(i, p)| {
-                let picked = yes.contains(&(i as u32));
+                let picked = picked_yes(yes, i);
                 let answer = format!("{}: {}", side(picked), p.side(picked).says);
                 match &p.asks {
                     Some(q) => format!("{q} {answer}"),

@@ -87,6 +87,10 @@
     "Choose an answer to each question before sending.",
     "질문마다 답을 골라 주세요."
   ],
+  "chosen": [
+    "Chosen",
+    "선택한 답"
+  ],
   "clear": [
     "Clear",
     "비우기"

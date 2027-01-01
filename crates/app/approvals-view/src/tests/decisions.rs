@@ -40,6 +40,8 @@ fn an_answer_in_the_thread_still_leaves_the_exact_post_and_the_work_with_the_ans
         })
     );
     assert!(cx.has_text("Yes: Approve"), "{:?}", cx.texts());
+    assert!(seen_in(&cx, "decision-side-0-true").contains(&"Chosen".to_owned()));
+    assert!(!seen_in(&cx, "decision-side-0-false").contains(&"Chosen".to_owned()));
     assert!(!shows(&cx, "decision-yes"));
     assert!(shows(&cx, "decision-work"));
     press(&mut cx, "decision-origin");
@@ -85,6 +87,94 @@ fn an_irreversible_recommendation_is_not_a_preselected_yes() {
             answer: DecisionAnswer::Points { yes: vec![1] }
         })
     );
+}
+
+fn on_a_phone() -> TestAppContext {
+    let ask = question(3, |d| {
+        d.points[0].asks = Some("Weekdays?".into());
+        d.points.push(d.points[0].clone());
+        d.points[1].asks = Some("Weekends?".into());
+        d.points[1].undo = Undo::Cannot {
+            why: "The shift will already be paid for.".into(),
+        };
+    });
+    let book = Book::of(vec![ask]).came_from(3, POST);
+    let mut cx = hosting(&book);
+    let framing = cx.host().stream::<FramingGiven>();
+    cx.open::<Requests>();
+    framing.send(Framing::default());
+    cx.host().stream::<HostRoute>().send("3".into());
+    cx.simulate_resize(390., 844.);
+    cx.simulate_touch(true);
+    cx.simulate_theme(true);
+    cx.run_until_parked();
+    sign_in(&cx, ORTHORY);
+    cx.run_until_parked();
+    press(&mut cx, "decision-side-1-false");
+    cx
+}
+
+#[test]
+fn both_sends_can_scroll_above_an_unread_reply_and_each_point_keeps_its_own_answer() {
+    let mut cx = on_a_phone();
+    let page =
+        view::testing::laid::laid_within(cx.node("approval-page"), cx.styles(), (390., 844.));
+    let pane = page.place("approval-picked").unwrap();
+    let end = page.place("approval-scroll-end").unwrap();
+    let scroll = (end.bottom - pane.bottom).max(0.);
+    let unread_top_from_bottom = 144. + 54. + 20.;
+    for send in ["decision-all", "decision-write"] {
+        let button = page.place(send).unwrap();
+        assert!(button.top - scroll > pane.top, "{send}");
+        assert!(
+            button.bottom - scroll < pane.bottom - unread_top_from_bottom,
+            "{send}"
+        );
+    }
+    assert!(!cx.has_text("Chosen"));
+    press(&mut cx, "decision-all");
+    let sends = cx.host().requests::<NamedSubmit>();
+    assert_eq!(sends.len(), 1);
+    assert_eq!(
+        sends[0].body,
+        abi::encode(&Op::AnswerDecision {
+            n: 3,
+            answer: DecisionAnswer::Points { yes: vec![0] }
+        })
+    );
+    for (i, yes) in [true, false].into_iter().enumerate() {
+        for side in [true, false] {
+            let row = format!("decision-side-{i}-{side}");
+            assert_eq!(
+                seen_in(&cx, &row).contains(&"Chosen".to_owned()),
+                side == yes
+            );
+        }
+    }
+}
+
+#[test]
+fn sending_words_marks_neither_the_recommendation_nor_the_draft() {
+    let mut cx = on_a_phone();
+    let Node::Field { placeholder, .. } = cx.node("decision-words") else {
+        panic!("missing words field");
+    };
+    assert_eq!(placeholder, "Answer in your own words");
+    let text = "Only on Mondays.";
+    cx.simulate_input("decision-words", text);
+    cx.run_until_parked();
+    press(&mut cx, "decision-write");
+    let sends = cx.host().requests::<NamedSubmit>();
+    assert_eq!(sends.len(), 1);
+    assert_eq!(
+        sends[0].body,
+        abi::encode(&Op::AnswerDecision {
+            n: 3,
+            answer: DecisionAnswer::Words { text: text.into() }
+        })
+    );
+    assert!(cx.has_text(text));
+    assert!(!cx.has_text("Chosen"));
 }
 
 #[test]

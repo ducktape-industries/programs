@@ -122,6 +122,7 @@
     "approved_in_text": "approved",
     "approving_count": "Approving {count}",
     "cannot_undo": "Can’t be undone. {why}",
+    "chosen": "Chosen",
     "cleared": "Cleared",
     "cleared_by_by": "cleared by {by}",
     "cleared_without_answering": "Taken off the list without an answer.",

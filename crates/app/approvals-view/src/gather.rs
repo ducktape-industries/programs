@@ -107,7 +107,7 @@ pub(crate) fn chosen(
     );
     let verbs = ui::verb_row(verbs.collect(), ladder);
     let verbs = ui::under(elsewhere, verbs);
-    page.child(laid(listed, verbs, theme))
+    page.child(laid(listed, verbs, ladder, theme))
 }
 
 pub(crate) fn batch(
@@ -187,7 +187,7 @@ pub(crate) fn batch(
             ui::verb_row(vec![done.into_any_element()], ladder)
         }
     };
-    page.child(laid(listed, foot, theme))
+    page.child(laid(listed, foot, ladder, theme))
 }
 
 pub(crate) fn answered(
@@ -244,10 +244,14 @@ pub(crate) fn answered(
         theme,
     ));
     let page = design::page("approval-page", title, nav, ladder, theme);
-    page.child(ui::body("approval-answered").child(listed))
+    page.child(
+        ui::body("approval-answered")
+            .child(listed)
+            .children(ui::scroll_end(ladder)),
+    )
 }
 
-fn laid(listed: Div, foot: Div, theme: &Theme) -> Stateful<Div> {
+fn laid(listed: Div, foot: Div, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let foot = div()
         .p(space::BLOCK)
         .border_t_1()
@@ -256,6 +260,7 @@ fn laid(listed: Div, foot: Div, theme: &Theme) -> Stateful<Div> {
     ui::body("approval-gathered")
         .child(listed.p(space::BLOCK))
         .child(foot)
+        .children(ui::scroll_end(ladder))
 }
 
 fn written_out(
