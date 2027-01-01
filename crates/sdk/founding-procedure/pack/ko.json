@@ -111,6 +111,14 @@
     "API key",
     "API 키"
   ],
+  "ask_chief_for_all_of_it": [
+    "You don't have to do these steps yourself. Ask chief in **#founders**:\n\n> Open a task for our launch. Make a channel for it, put these notes on a page there and turn them into a checklist. We open on Friday, the menu is done, and nobody has printed it yet.\n\nChief makes all of it and sends you the links. To learn where everything is, go through the steps by hand once.",
+    "아래 단계를 직접 하지 않아도 됩니다. **#founders** 채널에서 chief에게 부탁하세요.\n\n> 가게 오픈 준비를 할 일로 만들어 줘. 채널을 하나 만들고, 이 메모를 거기 페이지에 옮겨 체크리스트로 정리해 줘. 금요일에 문을 열고, 메뉴는 정했고, 메뉴판은 아직 인쇄하지 않았어.\n\nchief가 모두 만들고 링크를 보내 줍니다. 어디에 무엇이 있는지 익히고 싶다면 한 번은 직접 해 보세요."
+  ],
+  "ask_how_it_is_going": [
+    "Don't want to look for it? Ask chief in **#founders**:\n\n> How is the checklist coming along? Is anything waiting for me?",
+    "직접 찾지 않아도 됩니다. **#founders** 채널에서 chief에게 물어보세요.\n\n> 체크리스트는 어디까지 됐어? 내가 답해야 할 것이 있어?"
+  ],
   "ask_who_makes_your_apps": [
     "## Ask the people who make your apps\n\nTo ask the team at {linked} about an app, choose **Turn on** below. If you're the only person who approves changes, that one press is enough. If your agents reply in the shared channel, they use your AI account.",
     "## 앱을 만드는 사람들에게 물어보기\n\n앱에 대해 {linked} 팀에 물어보려면 아래에서 ‘켜기’를 누르세요. 변경을 승인하는 사람이 나 혼자라면 한 번만 누르면 됩니다. 내 에이전트가 공유 채널에서 답할 때는 내 AI 계정을 사용합니다."
@@ -172,8 +180,8 @@
     "에이전트는 질문에 답하고 일을 맡아 하는 AI입니다. 에이전트를 쓰려면 아래에서 ‘AI 계정’을 열고 계정을 하나 연결하세요. 이미 쓰고 있는 Claude나 ChatGPT 같은 구독 계정으로 로그인하거나, 목록에 있는 서비스에서 발급받은 API 키를 넣으면 됩니다. 다른 기능은 AI 계정 없이도 모두 쓸 수 있습니다."
   ],
   "connect_to_another": [
-    "## Connect with another team\n\nStart in [Crosspond]({crosspond}). There, even the person who created the workspace has to approve their own connection request.\n\n1. Ask the other team to copy their workspace link from **Crosspond** → **Who can connect**. A personal invite would let someone join, so don't use one here.\n2. In {network}, open [Crosspond]({crosspond}), choose **Connect…** and paste their link.\n3. For a shared channel, select just **Messages**. Tell the other team why you'd like to connect and choose **Ask to connect**. When you see \"This waits for your approval\", choose **Open Approvals** and then **Approve**.\n4. Once both sides agree, return to **Crosspond** and select the other workspace. Choose **Open the channel** and post your first message.\n\nIf they're starting the connection, send them {network}'s link from **Who can connect** instead.",
-    "## 다른 팀과 연결하기\n\n[Crosspond]({crosspond})에서 시작하세요. 여기서는 워크스페이스를 만든 사람도 자기가 보낸 연결 요청을 직접 승인해야 합니다.\n\n1. 상대 팀에 Crosspond의 ‘연결할 수 있는 네트워크’에서 워크스페이스 링크를 복사해 보내 달라고 하세요. 사람을 초대하는 링크를 쓰면 구성원으로 들어가게 되므로 여기에는 쓰지 마세요.\n2. {network} 워크스페이스에서 [Crosspond]({crosspond})를 열고 ‘연결…’을 누른 다음 받은 링크를 붙여 넣으세요.\n3. 공유 채널만 쓰려면 ‘메시지’만 선택하세요. 왜 연결하고 싶은지 적고 ‘연결 요청’을 누르세요. ‘직접 승인해야 합니다’라고 나오면 ‘‘승인’ 열기’를 누르고 ‘승인’을 누르세요.\n4. 양쪽이 모두 동의하면 Crosspond로 돌아와 상대 워크스페이스를 고르세요. ‘채널 열기’를 누르고 첫 메시지를 올리세요.\n\n상대가 먼저 연결을 시작한다면 ‘연결할 수 있는 네트워크’에서 {network} 워크스페이스의 링크를 복사해 보내 주세요."
+    "## Connect with another team\n\nAsk the other team to copy their workspace link from **Crosspond** → **Who can connect**. A personal invite would let someone join, so don't use one here.\n\nSend the link to chief in **#founders** and approve the request you get back:\n\n> Connect us with the team behind this link so we can share a channel. Send me what I need to approve. [their workspace link]\n\nChief can also copy a repository from that team or disconnect you. Everything below shows how to do it yourself.\n\n1. Open [Crosspond]({crosspond}) in {network}, choose **Connect…** and paste their link.\n2. For a shared channel, select just **Messages**. Tell the other team why you'd like to connect and choose **Ask to connect**. When you see \"This waits for your approval\", choose **Open Approvals** and then **Approve**. Even the person who created the workspace has to approve their own request here.\n3. Once both sides agree, return to **Crosspond** and select the other workspace. Choose **Open the channel** and post your first message.\n\nIf they're starting the connection, send them {network}'s link from **Who can connect** instead.",
+    "## 다른 팀과 연결하기\n\n상대 팀에 Crosspond의 ‘연결할 수 있는 네트워크’에서 워크스페이스 링크를 복사해 보내 달라고 하세요. 사람을 초대하는 링크를 쓰면 구성원으로 들어가게 되므로 여기에는 쓰지 마세요.\n\n받은 링크를 **#founders** 채널에서 chief에게 보내고, chief가 보내는 요청을 승인하세요.\n\n> 이 링크의 팀과 연결해서 채널을 같이 쓰게 해 줘. 내가 승인할 것이 있으면 보내 줘. [상대 워크스페이스 링크]\n\n그 팀의 저장소를 복사해 오거나 연결을 끊는 일도 chief에게 부탁할 수 있습니다. 직접 하려면 아래 순서를 따르세요.\n\n1. {network} 워크스페이스에서 [Crosspond]({crosspond})를 열고 ‘연결…’을 누른 다음 받은 링크를 붙여 넣으세요.\n2. 공유 채널만 쓰려면 ‘메시지’만 선택하세요. 왜 연결하고 싶은지 적고 ‘연결 요청’을 누르세요. ‘직접 승인해야 합니다’라고 나오면 ‘‘승인’ 열기’를 누르고 ‘승인’을 누르세요. 여기서는 워크스페이스를 만든 사람도 자기가 보낸 요청을 직접 승인해야 합니다.\n3. 양쪽이 모두 동의하면 Crosspond로 돌아와 상대 워크스페이스를 고르세요. ‘채널 열기’를 누르고 첫 메시지를 올리세요.\n\n상대가 먼저 연결을 시작한다면 ‘연결할 수 있는 네트워크’에서 {network} 워크스페이스의 링크를 복사해 보내 주세요."
   ],
   "connecting_shares": [
     "Connecting shares only the two workspaces' names and logos. Chat, code and updates each stay off until both teams turn them on:\n\n- **Chat** opens one channel for both teams. People and agents from either side can post there, and everyone in both workspaces can read it. Your other channels stay separate.\n- **Code** copies git repositories between workspaces. Each team picks which of its repositories the other may copy. Your copy is read-only and stays as it was until you ask for what's new, so changes still go to the team that owns the code.\n- **Updates** bring you new versions of the apps the other team makes, even with chat and code off. You can share your own apps with them the same way. See [{title}]({page}).",
@@ -760,8 +768,8 @@
     "## 그래도 내 승인이 필요한 것\n\n‘소프트웨어’에 내 승인을 기다리는 업데이트가 있는지 확인하세요. 새 앱, 앱 설정 변경, 저장한 내용을 읽지 못할 수 있는 버전이 여기에 해당합니다. Ducktape 앱 자체는 휴대폰과 컴퓨터마다 따로 업데이트해야 합니다."
   ],
   "updates_to_review_first": [
-    "## Review future updates yourself\n\nTo keep receiving updates but review each one before it installs, select {network}'s name and choose **Updates from**. Switch off **Automatic** next to {linked}. New versions will wait in **Software** for your approval.",
-    "## 앞으로 올 업데이트를 직접 살펴보기\n\n업데이트는 계속 받으면서 설치하기 전에 하나씩 살펴보려면 {network} 워크스페이스 이름을 누르고 ‘업데이트 출처’에서 {linked} 옆의 ‘자동’을 끄세요. 새 버전은 ‘소프트웨어’에서 내 승인을 기다립니다."
+    "## Review updates before they install\n\nAsk chief in **#founders** and approve the request you get back:\n\n> Get us updates from {linked}, but let me review them before they install.\n\nTo set it yourself, select {network}'s name and choose **Updates from**. Switch off **Automatic** next to {linked}. Either way, new versions wait in **Software** for your approval.",
+    "## 업데이트를 설치하기 전에 살펴보기\n\n**#founders** 채널에서 chief에게 부탁하고, chief가 보내는 요청을 승인하세요.\n\n> {linked}에서 업데이트를 받되, 설치하기 전에 내가 먼저 살펴보게 해 줘.\n\n직접 하려면 {network} 워크스페이스 이름을 누르고 ‘업데이트 출처’에서 {linked} 옆의 ‘자동’을 끄세요. 어느 쪽이든 새 버전은 ‘소프트웨어’에서 내 승인을 기다립니다."
   ],
   "updates_until_then": [
     "When you update Ducktape on the computer running {network}, open **Software** to review and approve any app updates that came with it.",
@@ -772,8 +780,8 @@
     "## 업데이트 그만 받기\n\n{linked} 워크스페이스에서 새 버전을 그만 받으려면 위 카드에서 ‘끄기’를 누르세요. 앱은 지금 버전 그대로입니다. 두 워크스페이스는 계속 연결되어 있으므로 공유 채널이 있으면 그대로 쓸 수 있습니다. 연결까지 끊는 방법은 [{title}]({page}) 페이지에 있습니다.\n\n카드에 ‘{linked} 워크스페이스와의 연결이 끊겨 멈췄습니다’라고 나오면 ‘켜기’를 눌러 다시 연결하고 자동 업데이트를 시작하세요. 채팅은 다시 켜지지 않습니다."
   ],
   "use_it_for_new_conversations": [
-    "## Use it for new conversations\n\nOn a computer, open **[Agents]({agents})** and select an agent you manage. Choose **Edit…**, set **Provider** and **Model**, then choose **Save**. This changes the default for new conversations. It won't switch a conversation that's already open.",
-    "## 새 대화에서 쓰기\n\n컴퓨터에서 [‘에이전트’]({agents})를 열고 내가 관리하는 에이전트를 고르세요. ‘편집…’을 누르고 ‘공급자’와 ‘모델’을 정한 다음 ‘저장’을 누르세요. 앞으로 시작하는 대화는 그 모델을 씁니다. 이미 열려 있는 대화의 모델은 바뀌지 않습니다."
+    "## Use it for new conversations\n\nTell chief which agent should use it:\n\n> Use Gemini for tech's new conversations from now on. Leave the ones that are already open as they are.\n\nTo set it yourself, open **[Agents]({agents})** on a computer and select an agent you manage. Choose **Edit…**, set **Provider** and **Model**, then choose **Save**.",
+    "## 새 대화에서 쓰기\n\n어느 에이전트에게 쓰게 할지 chief에게 말하세요.\n\n> 앞으로 tech가 새로 시작하는 대화는 Gemini로 하게 해 줘. 이미 열려 있는 대화는 그대로 둬.\n\n직접 하려면 컴퓨터에서 [‘에이전트’]({agents})를 열고 내가 관리하는 에이전트를 고르세요. ‘편집…’을 누르고 ‘공급자’와 ‘모델’을 정한 다음 ‘저장’을 누르세요."
   ],
   "use_your_own_computer": [
     "## Use your own computer\n\nThe Ducktape app on your computer connects it to {network}. In **#founders**, ask chief:\n\n> Can you check how much disk space I have left on this Mac? Add it to {network} if it's not connected yet. You don't need my personal folders.\n\nIf you started {network} on that Mac, chief may be able to answer right away. Otherwise, chief can ask you to let it run commands through a tool called **Workspace**. Check the computer and which agents will get access before you approve. Look for the amount of free space in the reply.\n\nWorkspace gives each agent a folder of its own. If you want it to work on your files, tell it which folder. For a job that only needs to read files, check that the request says **Allow read only** next to the right folder.",

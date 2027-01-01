@@ -61,6 +61,7 @@ fn your_first_task(day: Day<'_>, links: &Links) -> Page {
                 title = set_up,
                 list = links.list
             ),
+            say!(ask_chief_for_all_of_it).to_owned(),
             say!(start_a_channel, network),
             say!(put_your_notes_on_a_page).to_owned(),
             say!(give_chief_the_task).to_owned(),
@@ -76,6 +77,7 @@ fn track_tasks(day: Day<'_>, links: &Links) -> Page {
         say!(track_tasks),
         [
             say!(track_tasks_intro, title = first, page = links.first_task),
+            say!(ask_how_it_is_going).to_owned(),
             say!(find_the_task).to_owned(),
             pictures::TASK.shown(say!(picture_of_the_task)),
             say!(a_finished_task, network),
