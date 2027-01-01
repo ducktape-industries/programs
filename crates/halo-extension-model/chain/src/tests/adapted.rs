@@ -406,7 +406,7 @@ fn models_offers_the_keys_and_sign_ins_of_every_provider_and_adapters_also_a_ser
 }
 
 #[test]
-fn a_way_that_asks_more_than_a_key_or_a_plans_sign_in_is_offered_and_let_in_nowhere() {
+fn an_account_at_an_address_of_ones_own_is_offered_with_what_it_asks_and_let_in_there_alone() {
     const AZURE: &str = "ducktape-industries/model-adapter-azure";
     let mut chain = MockChain::founded(MockHost::roles());
     seated(&mut chain);
@@ -418,12 +418,25 @@ fn a_way_that_asks_more_than_a_key_or_a_plans_sign_in_is_offered_and_let_in_nowh
     let Reply::WaysToAdd(ways) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!("WaysToAdd answered in another shape");
     };
-    let mut ways = ways.items.iter().filter_map(Open::read);
-    assert!(ways.all(|way| way.provider != "azure"));
+    let azure = ways
+        .items
+        .iter()
+        .filter_map(Open::read)
+        .find(|way| way.provider == "azure")
+        .unwrap();
+    assert_eq!(azure.name, "Azure OpenAI API 키");
+    assert_eq!(azure.blanks()[0].label, "Resource name");
+    assert!(azure.terms.is_some_and(|terms| !terms.is_ascii()));
+    let page = PageRequest::first(10);
+    let Reply::Ways(older) = chain.query(PROGRAM, &Query::Ways { page }).unwrap() else {
+        panic!("Ways answered in another shape");
+    };
+    assert!(older.items.iter().all(|way| way.provider != "azure"));
 
-    let base = "https://contoso.openai.azure.com/openai/v1";
-    let refused = join(&chain, OWNER_KEY, "azure", base, b"sealed").unwrap_err();
+    let at = |base: &str| join(&chain, OWNER_KEY, "azure", base, b"sealed");
+    let refused = at("https://contoso.openai.azure.com.evil.example/openai/v1").unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT, "{}", refused.message);
+    at("https://contoso.openai.azure.com/openai/v1").unwrap();
 }
 
 #[test]

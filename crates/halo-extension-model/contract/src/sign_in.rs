@@ -17,16 +17,6 @@ pub fn lane(program: &str) -> String {
     format!("{program}/sign-in")
 }
 
-/// Whether model takes a way an adapter names, on the chain and on the node that makes the account. A way
-/// that asks more of its person than a key or a plan's sign-in is held back, and passed over as a model
-/// older than these passes it over: one with a part of its address to fill in (`KeyAt`), a sign-in that
-/// hands over a key (`KeyPage`), or terms to read first.
-pub fn takes(way: &model_adapter_trait::Way) -> bool {
-    use model_adapter_trait::Entry;
-    let asks_no_more = matches!(way.entry, Entry::Nothing | Entry::Key(_) | Entry::Plan(_));
-    asks_no_more && way.terms.0.is_empty()
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Request {
     pub sealed: Vec<u8>,

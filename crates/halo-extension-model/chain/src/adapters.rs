@@ -7,7 +7,6 @@ use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, invalid, wrong_stat
 use abi::open::{Later, Open};
 use adapter_rule::Stands;
 use contract::address::{is_at, is_outside, is_served_by, origin};
-use contract::sign_in::takes;
 use contract::{Adapter, AdapterOf, Chosen, Needs, WayIn};
 use identity_role::AsksAccount as _;
 use model_adapter_trait::{self as model_adapter, About, Entry, Way};
@@ -82,8 +81,7 @@ pub(crate) fn name_of(ctx: &QueryCtx, provider: &str) -> Result<String, Error> {
 }
 
 pub(crate) fn ways(about: &About) -> Vec<Way> {
-    let ways = about.ways.iter().filter_map(Open::read);
-    ways.filter(takes).collect()
+    about.ways.iter().filter_map(Open::read).collect()
 }
 
 /// The providers a program adapts or was turned on for, those the network has an account of first.

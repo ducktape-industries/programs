@@ -31,8 +31,6 @@ Puts the models of one AI company within reach of a network's agents: the one th
 | `xiaomi` | Xiaomi MiMo, and its token plan by region | a key |
 | `zai` | Z.ai's GLM and its coding plan, here and in China | a key |
 
-For now model takes a key or a plan's sign-in alone. So `amazon-bedrock`, `azure`, `cloudflare` and `kimi-code` take no account and Software doesn't offer them, and `openrouter` takes its key alone. What is said here of the other ways in holds once model takes them.
-
 ## Use one of these companies
 
 1. Have the network run the company's program beside model, if it does not yet: updates' `## Add an app`.

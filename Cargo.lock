@@ -358,6 +358,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "acp-adapter-grok-build"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-grok-build-contract",
+ "acp-adapter-trait",
+ "describe",
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-grok-build-contract"
+version = "0.1.0"
+dependencies = [
+ "program",
+]
+
+[[package]]
+name = "acp-adapter-grok-build-describe"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-grok-build",
+ "describe",
+]
+
+[[package]]
+name = "acp-adapter-grok-build-program"
+version = "0.1.0"
+dependencies = [
+ "acp-adapter-grok-build",
+ "program",
+]
+
+[[package]]
 name = "acp-adapter-opencode"
 version = "0.1.0"
 dependencies = [
@@ -5807,6 +5840,7 @@ dependencies = [
  "acp-adapter-copilot",
  "acp-adapter-cursor",
  "acp-adapter-gemini-cli",
+ "acp-adapter-grok-build",
  "acp-adapter-opencode",
  "activity",
  "approvals",
@@ -11604,6 +11638,7 @@ dependencies = [
  "acp-adapter-copilot",
  "acp-adapter-cursor",
  "acp-adapter-gemini-cli",
+ "acp-adapter-grok-build",
  "acp-adapter-opencode",
  "activity",
  "approvals",

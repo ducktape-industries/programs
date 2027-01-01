@@ -208,28 +208,40 @@ fn a_code_that_makes_no_account_is_said_with_why() {
 }
 
 #[test]
-fn a_way_that_asks_more_than_a_key_or_a_plans_sign_in_makes_no_account() {
+fn a_page_that_hands_over_a_key_makes_an_account_of_that_key() {
     let begun = Begun::new(&[3; DRAWN]).unwrap();
     let returned = "http://localhost:1456/auth/callback?code=c0de";
-    let page = begun
+    let given = begun
         .given(1, "openrouter", "openrouter", "openrouter-15-1", returned)
         .unwrap();
-    let at_its_own = Given::KeyAt {
-        owner: 1,
-        provider: "azure".to_owned(),
-        way: "azure-key".to_owned(),
-        name: "azure-key-15-1".to_owned(),
-        key: "sk-made-up".to_owned(),
-        blanks: vec![("resource".to_owned(), "contoso-east".to_owned())],
+    let went = asked(&given, (200, r#"{"key":"sk-or-made-up","user_id":"u"}"#));
+    let [sent] = went.sent.as_slice() else {
+        panic!("a code is traded once: {:?}", went.sent);
     };
-    for (given, said) in [
-        (page, "openrouter offers no way called openrouter"),
-        (at_its_own, "azure offers no way called azure-key"),
-    ] {
-        let went = asked(&given, (200, r#"{"key":"sk-or-made-up"}"#));
-        assert_eq!(went.answer, Answer::Failed(said.to_owned()));
-        assert!(went.sent.is_empty() && went.sealed.is_empty());
-    }
+    let asked_for = ["c0de", begun.verifier.as_str(), "S256"];
+    assert!(asked_for.iter().all(|said| sent.contains(said)), "{sent}");
+    let base = "https://openrouter.ai/api/v1";
+    let made = Answer::Made {
+        base: base.to_owned(),
+        kind: Kind::Key,
+        sealed: b"sealed".to_vec(),
+    };
+    assert_eq!(went.answer, made);
+    let account = account_in(&went, "openrouter", "openrouter-15-1", base);
+    assert!(matches!(account.auth, Auth::Key { value, .. } if value == "Bearer sk-or-made-up"));
+
+    let none = asked(&given, (200, r#"{"key":7,"secret":"sk-or-made-up"}"#));
+    assert!(
+        matches!(&none.answer, Answer::Failed(why) if !why.contains("made-up")),
+        "{:?}",
+        none.answer
+    );
+    let refused = asked(&given, (403, r#"{"error":{"message":"Invalid code"}}"#));
+    assert!(
+        matches!(&refused.answer, Answer::Failed(why) if why.contains("Invalid code")),
+        "{:?}",
+        refused.answer
+    );
 }
 
 #[test]
@@ -242,4 +254,26 @@ fn a_code_for_a_way_that_takes_a_key_is_traded_nowhere() {
     let said = "openai-key is no sign-in".to_owned();
     assert_eq!(went.answer, Answer::Failed(said));
     assert!(went.sent.is_empty());
+}
+
+#[test]
+fn a_key_is_made_into_an_account_at_the_address_that_came_with_it() {
+    let given = |resource: &str| Given::KeyAt {
+        owner: 1,
+        provider: "azure".to_owned(),
+        way: "azure-key".to_owned(),
+        name: "azure-key-15-1".to_owned(),
+        key: "sk-made-up".to_owned(),
+        blanks: vec![("resource".to_owned(), resource.to_owned())],
+    };
+    let went = asked(&given("contoso-east"), (200, ""));
+    let base = "https://contoso-east.openai.azure.com/openai/v1";
+    assert!(
+        matches!(&went.answer, Answer::Made { base: at, kind: Kind::Key, .. } if at == base),
+        "{:?}",
+        went.answer
+    );
+    let elsewhere = asked(&given("evil.example/"), (200, ""));
+    assert!(matches!(elsewhere.answer, Answer::Failed(_)));
+    assert!(elsewhere.sealed.is_empty());
 }

@@ -21,6 +21,7 @@ acp-adapter-codex = { path = "../../app/acp-adapter-codex", optional = true }
 acp-adapter-copilot = { path = "../../app/acp-adapter-copilot", optional = true }
 acp-adapter-cursor = { path = "../../app/acp-adapter-cursor", optional = true }
 acp-adapter-gemini-cli = { path = "../../app/acp-adapter-gemini-cli", optional = true }
+acp-adapter-grok-build = { path = "../../app/acp-adapter-grok-build", optional = true }
 acp-adapter-opencode = { path = "../../app/acp-adapter-opencode", optional = true }
 activity = { path = "../../app/activity", optional = true }
 approvals = { path = "../../app/approvals", optional = true }

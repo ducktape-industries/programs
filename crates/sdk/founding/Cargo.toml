@@ -55,6 +55,7 @@ acp-adapter-codex = { path = "../../app/acp-adapter-codex" }
 acp-adapter-copilot = { path = "../../app/acp-adapter-copilot" }
 acp-adapter-cursor = { path = "../../app/acp-adapter-cursor" }
 acp-adapter-gemini-cli = { path = "../../app/acp-adapter-gemini-cli" }
+acp-adapter-grok-build = { path = "../../app/acp-adapter-grok-build" }
 acp-adapter-opencode = { path = "../../app/acp-adapter-opencode" }
 activity = { path = "../../app/activity" }
 approvals = { path = "../../app/approvals" }

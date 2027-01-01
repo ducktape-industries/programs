@@ -133,14 +133,23 @@ id = "ducktape-industries/model-adapter-google"
 title = "Google models"
 summary = "lets agents use Gemini, by an API key"
 
-# model-adapter-hosted runs as amazon-bedrock, azure, cloudflare and kimi-code too, and none of the four
-# is offered: model takes no way of theirs yet (`takes`, in halo-extension-model's contract).
+[[programs]]
+id = "ducktape-industries/model-adapter-amazon-bedrock"
+runs = "model-adapter-hosted"
+title = "Amazon Bedrock models"
+summary = "lets agents use the models Amazon Bedrock serves, by a Bedrock API key"
 
 [[programs]]
 id = "ducktape-industries/model-adapter-ant-ling"
 runs = "model-adapter-hosted"
 title = "Ant Ling models"
 summary = "lets agents use Ling, by an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-azure"
+runs = "model-adapter-hosted"
+title = "Azure OpenAI models"
+summary = "lets agents use the models you deployed on Azure, by an API key"
 
 [[programs]]
 id = "ducktape-industries/model-adapter-baseten"
@@ -153,6 +162,12 @@ id = "ducktape-industries/model-adapter-cerebras"
 runs = "model-adapter-hosted"
 title = "Cerebras models"
 summary = "lets agents use the open models Cerebras serves, by an API key"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-cloudflare"
+runs = "model-adapter-hosted"
+title = "Cloudflare models"
+summary = "lets agents use the models of Workers AI, by a Cloudflare API token"
 
 [[programs]]
 id = "ducktape-industries/model-adapter-deepseek"
@@ -177,6 +192,12 @@ id = "ducktape-industries/model-adapter-huggingface"
 runs = "model-adapter-hosted"
 title = "Hugging Face models"
 summary = "lets agents use the open models Hugging Face leads to, by an access token"
+
+[[programs]]
+id = "ducktape-industries/model-adapter-kimi-code"
+runs = "model-adapter-hosted"
+title = "Kimi Code models"
+summary = "lets agents use Kimi, by the key of a Kimi Code plan"
 
 [[programs]]
 id = "ducktape-industries/model-adapter-meta"
@@ -462,6 +483,10 @@ why = "acp alone asks it, and acp is left out; it is an entry above once acp is"
 
 [[left_out]]
 id = "ducktape-industries/acp-adapter-gemini-cli"
+why = "acp alone asks it, and acp is left out; it is an entry above once acp is"
+
+[[left_out]]
+id = "ducktape-industries/acp-adapter-grok-build"
 why = "acp alone asks it, and acp is left out; it is an entry above once acp is"
 
 [[left_out]]
