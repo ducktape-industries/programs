@@ -14,7 +14,7 @@ use view::wire::TextRange;
 
 use crate::compose::{says_nothing, spent};
 use crate::composer::{Draft, Target, Upload};
-use crate::delivery::Stage;
+use crate::delivery::{Attempt, Stage};
 use crate::seals::Seal;
 use crate::{Conversation, Mode};
 
@@ -173,6 +173,16 @@ fn drafts_in(words: &[u8]) -> Option<BTreeMap<String, Draft>> {
 }
 
 impl Conversation {
+    pub(crate) fn record_write_ended(&self, draft: &Draft) -> bool {
+        let Some(label) = draft.record.as_deref() else {
+            return false;
+        };
+        self.records.by_label.get(label).is_some_and(|record| {
+            let words = self.words_under(label);
+            record.holds(&words) | (record.refused.as_ref() == Some(&words))
+        })
+    }
+
     fn carriers(&self, label: &str) -> impl Iterator<Item = (&String, Ref<'_, Draft>)> {
         (self.drafts.iter()).filter(move |(_, draft)| draft.record.as_deref() == Some(label))
     }
@@ -241,13 +251,20 @@ impl Conversation {
         }
         let unnamed: Vec<String> = (self.drafts.iter())
             .filter(|(key, draft)| draft.record.is_none() & !says_nothing(key, draft))
-            .filter(|(key, _)| !self.records.naming.contains(*key))
             .map(|(key, _)| key.clone())
             .collect();
         for key in unnamed {
-            match self.row_taken(&key) {
+            let posting = self.drafts.get(&key).and_then(|draft| {
+                let mut posts = draft
+                    .waiting
+                    .iter()
+                    .filter(|post| post.stage == Stage::Minting);
+                posts.find_map(|post| post.message_id.as_ref().map(|id| format!("post-{id}")))
+            });
+            match self.row_taken(&key).or(posting) {
                 Some(id) => self.names_record(&key, &id),
-                None => self.name_record(key, cx),
+                None if !self.records.naming.contains(&key) => self.name_record(key, cx),
+                None => (),
             }
         }
         let mut labels = self.carried();
@@ -336,13 +353,22 @@ impl Conversation {
 
     fn keep_record(&mut self, label: String, cx: &mut Context<Self>) {
         let words = self.words_under(&label);
+        let mut minted = Vec::new();
+        for (_, draft) in self.carriers(&label) {
+            let posts = draft
+                .waiting
+                .iter()
+                .filter(|post| post.here & (post.stage == Stage::Minting));
+            minted.extend(posts.map(|post| post.attempt()));
+        }
         let record = self.records.by_label.entry(label.clone()).or_default();
         let is_plain = label.starts_with(PLAIN);
         let is_kept = record.holds(&words);
         let is_asked = is_kept | record.is_writing(&words);
         let is_refused = record.refused.as_ref() == Some(&words);
-        let is_due = !is_asked & !is_refused & (is_plain | record.writing.is_none());
-        let is_recorded = is_kept | (is_plain & (is_asked | is_due));
+        let can_replace = is_plain & minted.is_empty();
+        let is_due = !is_asked & !is_refused & (can_replace | record.writing.is_none());
+        let is_recorded = is_kept | (can_replace & (is_asked | is_due));
         let is_under_way = self.carriers(&label).any(|(_, draft)| draft.is_under_way());
         let is_held = self.records.turns.contains_key(&label);
         if is_under_way & !is_held {
@@ -365,11 +391,17 @@ impl Conversation {
             });
         }
         if is_due {
-            self.write_record(label, words, cx);
+            self.write_record(label, words, minted, cx);
         }
     }
 
-    fn write_record(&mut self, label: String, words: Vec<u8>, cx: &mut Context<Self>) {
+    fn write_record(
+        &mut self,
+        label: String,
+        words: Vec<u8>,
+        minted: Vec<Attempt>,
+        cx: &mut Context<Self>,
+    ) {
         let host = cx.host();
         let (under, asked) = (label.clone(), words.clone());
         let written = async move {
@@ -386,7 +418,7 @@ impl Conversation {
         let written = cx.land(written, move |chat, written, cx| {
             if let Some(record) = chat.records.by_label.get_mut(&label) {
                 let words = record.writing.take().map(|writing| writing.words);
-                match written {
+                match &written {
                     Ok(()) => {
                         record.kept = words;
                         record.refused = None;
@@ -394,9 +426,21 @@ impl Conversation {
                     Err(refusal) => {
                         record.kept = None;
                         record.refused = words;
-                        cx.log_refused("keeping a draft", &refusal);
+                        cx.log_refused("keeping a draft", refusal);
                         cx.notify();
                     }
+                }
+            }
+            for attempt in minted {
+                let waiting = chat.drafts.get(&attempt.key).is_some_and(|draft| {
+                    let same = draft.record.as_ref() == Some(&label);
+                    let minted = draft
+                        .delivery_of(&attempt)
+                        .is_some_and(|post| post.stage == Stage::Minting);
+                    same & minted
+                });
+                if waiting {
+                    chat.post_after_write(attempt, cx);
                 }
             }
             chat.settle_kept_drafts(cx);

@@ -599,6 +599,20 @@ fn waiting_id(view: &Entity<Conversation>) -> String {
     ids.into_iter().next().expect("a post waits under its id")
 }
 
+/// Presses the button `name` and stops at the frame the press made, before the host answers what
+/// that frame asked of it. A command to a piece, such as the microphone, stands in that frame alone.
+fn press_for_one_frame(cx: &mut TestAppContext, name: &str) {
+    use view::wire::{Event, click};
+    let handler = cx.interactivity(name).on_click.expect("a button");
+    cx.tick(vec![Event::Click {
+        handler,
+        event: click::Click::Keyboard {
+            button: click::KeyboardButton::Enter,
+            bounds: Default::default(),
+        },
+    }]);
+}
+
 fn quiet_methods(cx: &mut TestAppContext) {
     cx.host().runs(&[::chat::PROGRAM]);
     cx.host().fills(rooms_trait::NAME, Some(::chat::PROGRAM));

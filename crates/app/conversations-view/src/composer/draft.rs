@@ -6,8 +6,8 @@
 use super::{Attaching, Outcome, Target};
 use crate::quoting::Quoting;
 use conversations_contract::message::{Attachment, MarkupKind, markup};
-use serde::{Deserialize, Serialize};
-use std::ops::Range;
+use serde::{Deserialize, Serialize, Serializer};
+use std::ops::{Deref, DerefMut, Range};
 use view::methods::{Call, HeldEnd, Submitted};
 use view::{ElementId, Modifiers, Window, wire};
 use wire::keyboard::{Key, Named};
@@ -65,6 +65,89 @@ pub(crate) enum Save {
     Refused,
 }
 
+/// The host's field and the spans a send has asked it to clear, where they now lie. A new view
+/// has none of the old view's queued edits, so it takes only the words left after those clears.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(transparent)]
+pub struct DraftField {
+    writing: Writing,
+    #[serde(skip)]
+    clearing: Option<Clearing>,
+}
+
+/// The spans and the words outside them at one edit. The host can already have changed the
+/// bound field before the listener gets that edit, so its text cannot be sliced by older spans.
+#[derive(Clone, Debug)]
+struct Clearing {
+    ranges: Vec<wire::TextRange>,
+    left: Writing,
+}
+
+impl Deref for DraftField {
+    type Target = Writing;
+
+    fn deref(&self) -> &Writing {
+        &self.writing
+    }
+}
+
+impl DerefMut for DraftField {
+    fn deref_mut(&mut self) -> &mut Writing {
+        &mut self.writing
+    }
+}
+
+impl DraftField {
+    pub(crate) fn cleared(&self) -> &[wire::TextRange] {
+        self.clearing.as_ref().map_or(&[], |clear| &clear.ranges)
+    }
+
+    pub(super) fn unsent(&self) -> &view::TextField {
+        match &self.clearing {
+            Some(clear) => &clear.left,
+            None => &self.writing,
+        }
+    }
+
+    fn follow_clear(&mut self, edit: wire::Edit, change: &wire::TextChange) {
+        let Some(clear) = self.clearing.take() else {
+            return;
+        };
+        let ranges: Vec<_> = clear
+            .ranges
+            .into_iter()
+            .flat_map(|piece| edit.cut(piece))
+            .collect();
+        if ranges.is_empty() {
+            return;
+        }
+        let mut text = change.text.clone();
+        let mut tokens = change.tokens.clone();
+        for &range in ranges.iter().rev() {
+            text.replace_range(range.range(), "");
+            let clear = wire::Edit { range, len: 0 };
+            tokens.retain_mut(|token| {
+                let before = token.range.end <= range.start;
+                let after = token.range.start >= range.end;
+                if after {
+                    token.range.start = clear.map(token.range.start);
+                    token.range.end = clear.map(token.range.end);
+                }
+                before | after
+            });
+        }
+        let mut left = Writing::default();
+        left.holds(text, tokens);
+        self.clearing = Some(Clearing { ranges, left });
+    }
+}
+
+impl Serialize for DraftField {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.unsent().serialize(serializer)
+    }
+}
+
 /// A mention is an atomic span of the field whose token is what it means.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -81,7 +164,7 @@ pub struct Draft {
     #[serde(skip)]
     pub quote_preview: Option<String>,
     pub to_channel: bool,
-    pub field: Writing,
+    pub field: DraftField,
     pub failed_send: Option<Send>,
     pub submitted: Option<Send>,
     pub in_flight: Vec<Send>,
@@ -92,12 +175,6 @@ pub struct Draft {
     #[serde(rename = "menu_index")]
     pub highlight: mention_view::Highlight,
     pub menu_dismissed: bool,
-    /// Bytes of the field a send asked the host to clear, where they now
-    /// lie: spoken for, not the draft's to send again, until the host's word
-    /// shows them gone. A replacement view starts with none: the old
-    /// view's ask went with its queue.
-    #[serde(skip)]
-    pub cleared: Vec<wire::TextRange>,
     // the message it becomes, minted with the first file that goes up for it: conversations keeps
     // the file's copy under that name
     pub message_id: Option<String>,
@@ -241,16 +318,16 @@ impl Draft {
 
     pub(crate) fn says(&mut self, text: String, tokens: Vec<wire::TextToken>) {
         self.field.holds(text, tokens);
-        self.cleared.clear();
+        self.field.clearing = None;
         self.highlight.restart();
         self.menu_dismissed = false;
     }
 
-    /// The text with every mention as its token, less what a send asked the
-    /// host to clear. A mention in code is what it reads as.
+    /// The unsent words with each mention as its token, except in code where it reads literally.
     pub fn body(&self) -> String {
-        let text = self.field.text();
-        let mut tokens = self.field.tokens();
+        let unsent = self.field.unsent();
+        let text = unsent.text();
+        let mut tokens = unsent.tokens();
         if !tokens.is_empty() {
             let code = code_in(&text);
             tokens.retain(|token| {
@@ -260,20 +337,13 @@ impl Draft {
             });
         }
         let mut body = String::new();
-        let mut at = 0;
-        let end = wire::TextRange::caret(text.len());
-        for piece in self.cleared.iter().chain([&end]) {
-            let mut from = at;
-            for token in &tokens {
-                if token.range.start as usize >= at && token.range.end <= piece.start {
-                    body.push_str(&text[from..token.range.start as usize]);
-                    body.push_str(&token.id);
-                    from = token.range.end as usize;
-                }
-            }
-            body.push_str(&text[from..piece.start as usize]);
-            at = piece.end as usize;
+        let mut from = 0;
+        for token in tokens {
+            body.push_str(&text[from..token.range.start as usize]);
+            body.push_str(&token.id);
+            from = token.range.end as usize;
         }
+        body.push_str(&text[from..]);
         body
     }
 
@@ -322,13 +392,9 @@ impl Draft {
         if let Some(edit) = change.edit {
             self.highlight.restart();
             self.menu_dismissed = false;
-            self.cleared = self
-                .cleared
-                .iter()
-                .flat_map(|piece| edit.cut(*piece))
-                .collect();
+            self.field.follow_clear(edit, change);
         }
-        heard.finishes.filter(|_| self.cleared.is_empty())
+        heard.finishes.filter(|_| self.field.clearing.is_none())
     }
 
     pub(crate) fn commit_enabled(&self, key: &str) -> bool {
@@ -346,15 +412,12 @@ impl Draft {
 
     pub(crate) fn holds_something(&self) -> bool {
         let files = !self.kept.is_empty() || self.attachments.iter().any(|file| !file.sent);
-        let words = match self.cleared.is_empty() {
-            true => !self.field.is_blank(),
-            false => !self.body().trim().is_empty(),
-        };
+        let words = !self.field.unsent().is_blank();
         files || words || self.quote.is_some() || self.sends_a_voice()
     }
 
     pub(crate) fn is_written(&self) -> bool {
-        !self.cleared.is_empty() || self.holds_something()
+        self.field.clearing.is_some() || self.holds_something()
     }
 
     pub(crate) fn needs_seal(&self, next_is_sealed: bool) -> bool {
@@ -419,7 +482,7 @@ impl Draft {
     }
 
     fn on_enter(&self) -> &'static str {
-        let is_codes = self.cleared.is_empty() && self.field.enters_code().is_some();
+        let is_codes = self.field.clearing.is_none() && self.field.enters_code().is_some();
         if is_codes {
             return "code-enter";
         }
@@ -439,7 +502,7 @@ impl Draft {
         let line = text[..caret.min(text.len())]
             .rfind('\n')
             .map_or(0, |at| at + 1);
-        let sent = (self.cleared.iter())
+        let sent = (self.field.cleared().iter())
             .any(|piece| piece.range().end > line && piece.range().start <= caret);
         (self.field.next_item()).filter(|item| item.is_numbered && !sent)
     }
@@ -538,8 +601,11 @@ impl Draft {
                 // the whole text is spoken for until the host's word shows
                 // the clear landed: a second Enter before then sends only
                 // what was typed since
-                self.cleared = vec![wire::TextRange::from(0..len)];
                 let clear = field.replace_all(target, "");
+                self.field.clearing = Some(Clearing {
+                    ranges: vec![wire::TextRange::from(0..len)],
+                    left: Writing::default(),
+                });
                 return (vec![clear], Outcome::Action("send".into()));
             }
             "code-enter" | "list-next" | "list-end" if self.on_enter() != tag => Vec::new(),
@@ -720,6 +786,7 @@ impl Draft {
     pub fn becomes(&mut self, said: Draft) {
         let mut field = std::mem::take(&mut self.field);
         field.becomes(&said.field);
+        field.clearing = said.field.clearing;
         let box_focus = self.box_focus.take();
         *self = Draft {
             field,
@@ -1347,29 +1414,65 @@ mod tests {
         };
         change(&mut draft, 1, (7..7, 1), "hi @Ada y", vec![ada(3..7)]);
         change(&mut draft, 2, (8..8, 1), "hi @Ada yo", vec![ada(3..7)]);
-        assert_eq!(draft.cleared, [wire::TextRange::from(0..7)]);
+        assert_eq!(draft.field.cleared(), [wire::TextRange::from(0..7)]);
         assert_eq!(draft.body(), " yo");
         assert_eq!(send(&mut draft), (Some(0..10), Some("yo".into())));
         // the first clear lands, then the second (rebased over the first by
         // the host): nothing is spoken for
         change(&mut draft, 3, (0..7, 0), " yo", Vec::new());
-        assert_eq!(draft.cleared, [wire::TextRange::from(0..3)]);
+        assert_eq!(draft.field.cleared(), [wire::TextRange::from(0..3)]);
         assert!(!draft.can_send());
         change(&mut draft, 4, (0..3, 0), "", Vec::new());
-        assert!(draft.cleared.is_empty());
+        assert!(draft.field.cleared().is_empty());
         // typed into the span being cleared: still the writer's, the clear
         // lands round it as one edit that puts the kept byte back
         change(&mut draft, 5, (0..0, 3), "abc", Vec::new());
         assert_eq!(send(&mut draft), (Some(0..3), Some("abc".into())));
         change(&mut draft, 6, (2..2, 1), "abXc", Vec::new());
         assert_eq!(
-            draft.cleared,
+            draft.field.cleared(),
             [wire::TextRange::from(0..2), wire::TextRange::from(3..4)]
         );
         assert_eq!(draft.body(), "X");
+        let restart = |draft: &Draft| {
+            let bytes = serde_json::to_vec(draft).unwrap();
+            assert_eq!(serde_json::to_vec(draft).unwrap(), bytes);
+            serde_json::from_slice::<Draft>(&bytes).unwrap()
+        };
+        assert_eq!(restart(&draft).field.text(), "X");
         change(&mut draft, 7, (0..4, 1), "X", Vec::new());
-        assert!(draft.cleared.is_empty());
+        assert!(draft.field.cleared().is_empty());
         assert_eq!(draft.body(), "X");
+        assert_eq!(send(&mut draft), (Some(0..1), Some("X".into())));
+        change(&mut draft, 8, (1..1, 4), "X@Ada", vec![ada(1..5)]);
+        let kept = restart(&draft);
+        assert_eq!(kept.field.text(), "@Ada");
+        assert_eq!(kept.field.tokens(), [ada(0..4)]);
+        assert_eq!(kept.body(), "<@7>");
+        assert_eq!(draft.field.text(), "X@Ada");
+    }
+
+    #[test]
+    fn a_snapshot_between_the_host_clear_and_its_listener_keeps_the_typing_inside_it() {
+        let mut draft = Draft::from_body("abc", &[]);
+        let generation = draft.field.generation();
+        draft.act("send", "c/editor", &[]);
+        draft.changed(&change(generation, 1, Some((2..2, 3)), "ab한c", Vec::new()));
+        assert_eq!(draft.body(), "한");
+        let before = serde_json::to_vec(&draft).unwrap();
+
+        // Input applies the edit to the bound field before the listener enters the view.
+        let landed = change(generation, 2, Some((0..6, 3)), "한", Vec::new());
+        assert!(draft.field.apply(&landed));
+        let between = serde_json::to_vec(&draft).unwrap();
+        assert_eq!(between, before);
+        let restored: Draft = serde_json::from_slice(&between).unwrap();
+        assert_eq!(restored.field.text(), "한");
+        assert_eq!(restored.submitted.unwrap().body, "abc");
+
+        draft.changed(&landed);
+        assert!(draft.field.cleared().is_empty());
+        assert_eq!(draft.body(), "한");
     }
 
     /// The host tells the edit it made; the draft never diffs it out. "ok"
@@ -1402,7 +1505,7 @@ mod tests {
         change(&mut draft, 2, (0..2, 0), "o");
         assert_eq!(
             (
-                draft.cleared.as_slice(),
+                draft.field.cleared(),
                 draft.body().as_str(),
                 draft.can_send()
             ),
@@ -1458,11 +1561,11 @@ mod tests {
         );
         // the host adopts the seeded text: not an edit of anything
         draft.changed(&change(seeded, 6, None, "hello", Vec::new()));
-        assert_eq!(draft.cleared, [wire::TextRange::from(0..5)]);
+        assert_eq!(draft.field.cleared(), [wire::TextRange::from(0..5)]);
         assert_eq!((draft.body().as_str(), draft.can_send()), ("", false));
         // the clear lands
         draft.changed(&change(seeded, 7, Some((0..5, 0)), "", Vec::new()));
-        assert!(draft.cleared.is_empty());
+        assert!(draft.field.cleared().is_empty());
         assert_eq!(
             (draft.body().as_str(), host::revision(&draft.field)),
             ("", 7)

@@ -1598,7 +1598,21 @@ device too, in their record and out of the view's snapshot, though the place sta
 every draft with something unsent (`compose::says_nothing` says which) also has a record in the
 device's store, under its place and an id of its own (`src/kept_drafts.rs`), or that of the
 account's row its words were taken in from, so panes that take in one row keep one record. The
-record is written as its words change and goes once nothing in it is unsent. When a place opens,
+record is written as its words change and goes once nothing in it is unsent. If a post has its id
+before its draft has a record, the post can name the record too.
+
+Send moves the words into the post at the press. Between the press and the host clearing the field,
+`DraftField` gives the record and the snapshot just what was typed since, with its mentions.
+The host updates its field before the view hears the edit. Each edit carries the sent spans forward
+and gives the draft the words outside those spans in that same edit, so even a snapshot taken in
+between never reads the new field with the old spans. Once the clear lands the field itself holds
+the unsent words again. Before handing a new post to its embedder or submitting
+it itself, the view waits for the store's answer to the write with that attempt and its message id.
+If the app stops after the write succeeds, what comes back is the outgoing post. If the store refuses,
+the view logs the refusal and sends anyway. A full disk can leave an older draft on the device, but
+it does not stop a message.
+
+When a place opens,
 each of its records whose composer holds nothing is taken up. Where the composer is in use, what it
 holds goes on in the record if that is posts alone, beside them; any other stays for the next time, so
 two panes that write in one place lose neither's words. A draft that several panes
@@ -1615,7 +1629,8 @@ or uploads for a record it stands in its place's line (`store.turn`), asked for 
 so. Whoever reads or hears such a record leaves the whole of it to that view, what was typed in its
 box since with it: shows its posts as they go, offers nothing for them, and asks for the same turn.
 That comes once every view that stood before it is done or gone, and then the record says how the
-post ended, or, still sending, that its view was cut off. A record counts as written once its write
+post ended, or, still sending, that its view was cut off. Except while a post waits for that write,
+an open record counts as written once its write
 is asked for, as the app makes a write it was asked for even where the pane is gone, and until the
 store refuses it; so newer words replace a write still out, and typing redraws nothing. A sealed
 record counts only once the store has it, since its words are sealed before the write is asked for,

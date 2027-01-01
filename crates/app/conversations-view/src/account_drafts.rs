@@ -246,7 +246,7 @@ fn kept_under(key: &str) -> String {
 
 impl Draft {
     fn to_share(&self) -> Option<Words> {
-        let is_between = !self.cleared.is_empty() | self.is_said_into();
+        let is_between = !self.field.cleared().is_empty() | self.is_said_into();
         if is_between {
             return None;
         }

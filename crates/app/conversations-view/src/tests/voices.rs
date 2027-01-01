@@ -368,8 +368,9 @@ fn a_send_while_recording_waits_for_the_voice_and_goes_out_with_it() {
         cx.simulate_click(&mic(touch));
         records(&mut cx, 1, 12);
         cx.simulate_input(&editor(), "listen to this");
-        cx.simulate_click(&send(touch));
+        press_for_one_frame(&mut cx, &send(touch));
         assert_eq!(asked_of_the_microphone(&cx, 1), [MicCommand::Keep]);
+        // the field's clear lands, and the words still wait for the voice
         cx.run_until_parked();
         assert!(posted(&talk).is_empty(), "the words wait");
         hands_over(&mut cx, 1, 1200);

@@ -81,10 +81,15 @@ impl Draft {
     ) -> Outcome {
         let tag = match event {
             Event::Changed(change) => {
+                // Ordinary typing is already in the bound field. While a clear is pending the
+                // listener also changes the field a snapshot keeps, even if the buttons stay put.
+                let before = self.field.unsent().clone();
                 if let Some(asked) = self.changed(&change) {
                     window.dispatch(self.field.asks(format!("{key}/editor"), asked));
                 }
-                return match self.drawn_as == Some(self.drawn(key)) {
+                return match before == *self.field.unsent()
+                    && self.drawn_as == Some(self.drawn(key))
+                {
                     true => Outcome::Unchanged,
                     false => Outcome::Updated,
                 };

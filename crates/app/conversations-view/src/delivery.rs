@@ -625,6 +625,18 @@ impl Conversation {
     }
 
     pub(crate) fn post_minted(&mut self, attempt: Attempt, cx: &mut Context<Self>) {
+        let Some(draft) = self.drafts.get(&attempt.key) else {
+            return;
+        };
+        let handed = draft.delivery_of(&attempt).is_some_and(Waiting::goes_again);
+        let ready = handed || self.record_write_ended(&draft);
+        drop(draft);
+        if ready {
+            self.post_after_write(attempt, cx);
+        }
+    }
+
+    pub(crate) fn post_after_write(&mut self, attempt: Attempt, cx: &mut Context<Self>) {
         let waits = self.drafts.get(&attempt.key).and_then(|draft| {
             let post = draft.delivery_of(&attempt)?;
             let channel = post.target.channel().to_owned();

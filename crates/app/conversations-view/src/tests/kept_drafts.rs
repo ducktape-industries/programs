@@ -68,6 +68,119 @@ fn a_draft_of_an_open_place_outlives_the_app_that_held_it() {
     assert_eq!(said(&next), SAID);
 }
 
+fn phone(cx: &mut TestAppContext, agent: bool) {
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 640.);
+    if agent {
+        cx.host()
+            .stream::<FramingGiven>()
+            .hold(super::seals::takes_posts(1, 0));
+        Embedder::says(super::seals::TO_ADA).answers(cx);
+        super::seals::ada_answers_sealed(cx, None);
+    }
+}
+
+#[test]
+fn the_first_record_after_send_resumes_the_post_without_offering_its_words_again() {
+    for agent in [false, true] {
+        let (mut first, view, talk) = opened_with(|cx| phone(cx, agent));
+        typed(&mut first, SAID);
+        let label = record(&view);
+        assert_eq!(label.starts_with("sealed-drafts/"), agent);
+        let before = first.host().requests::<StoreSet>().len();
+        first.host().never::<StoreSet>();
+        first.simulate_click("send");
+        first.run_until_parked();
+        let id = waiting_id(&view);
+        let writes = first.host().requests::<StoreSet>();
+        let (_, bytes) = writes[before..]
+            .iter()
+            .find(|(key, _)| key == &label)
+            .unwrap();
+        let bytes = borsh::from_slice::<Vec<u8>>(bytes.as_ref().unwrap()).unwrap();
+        first.close();
+        first.host().keep(&label, &bytes);
+        let (next, _view, talk) = open_on(talk, |cx| {
+            cx.host().share_store(&first.host());
+            cx.host().mints(1);
+            phone(cx, agent);
+        });
+        assert_eq!(said(&next), "");
+        if agent {
+            let posts = handed(&next);
+            assert_eq!(posts.len(), 1);
+            assert_eq!(posts[0].message_id, id);
+            assert_eq!(posts[0].blocks, [conversations::Block::paragraph(SAID)]);
+            assert!(posted(&talk).is_empty());
+        } else {
+            assert_eq!(posted(&talk), [id]);
+        }
+    }
+}
+
+#[test]
+fn send_waits_for_the_post_to_replace_the_draft_even_while_the_writer_types_more() {
+    for agent in [false, true] {
+        let (mut cx, view, talk) = opened_with(|cx| phone(cx, agent));
+        typed(&mut cx, SAID);
+        cx.host().never::<StoreSet>();
+        cx.simulate_click("send");
+        typed(&mut cx, SAID);
+        let id = waiting_id(&view);
+        assert!(handed(&cx).is_empty());
+        assert!(posted(&talk).is_empty());
+        cx.host().handle::<StoreSet>(|_| Ok(()));
+        cx.host().answer_held::<StoreSet>();
+        cx.run_until_parked();
+        assert_eq!(said(&cx), SAID);
+        if agent {
+            let posts = handed(&cx);
+            assert_eq!(posts.len(), 1);
+            assert_eq!(posts[0].message_id, id);
+        } else {
+            assert_eq!(posted(&talk), [id]);
+        }
+    }
+}
+
+#[test]
+fn an_open_snapshot_taken_at_send_has_no_second_copy_in_the_box() {
+    let (mut cx, _view, _talk) = opened_with(|cx| phone(cx, false));
+    typed(&mut cx, SAID);
+    press_for_one_frame(&mut cx, "send");
+    let snapshot = cx.snapshot().unwrap();
+    let view = cx.restore::<Conversation>(&snapshot).unwrap();
+    view.read(|chat| {
+        let kept = chat.drafts.get(&draft()).unwrap();
+        assert_eq!(kept.field.text(), "");
+        assert_eq!(kept.waiting[0].send.body, SAID);
+    });
+}
+
+#[test]
+fn a_full_disk_does_not_stop_a_post_even_when_its_seal_comes_later() {
+    for later in [false, true] {
+        let talk = Talk::new();
+        talk.seal_unheard.set(later);
+        let (mut cx, _view, talk) = open_on(talk, |_| {});
+        typed(&mut cx, SAID);
+        cx.host()
+            .refuse::<StoreSet>("host_fault", "the disk is full");
+        sent(&mut cx);
+        if later {
+            assert!(posted(&talk).is_empty());
+            talk.seal_unheard.set(false);
+            cx.host().stream::<ChainHeads>().send(Head {
+                height: 2,
+                ..Head::default()
+            });
+            cx.run_until_parked();
+        }
+        assert_eq!(posted(&talk).len(), 1);
+        assert_eq!(said(&cx), "");
+    }
+}
+
 #[test]
 fn a_cleared_draft_leaves_nothing_in_the_store() {
     let (mut cx, view, talk) = opened();
