@@ -65,7 +65,7 @@ pub fn fence(queries: Value, parts: Vec<Value>) -> String {
     as_is!("```json-render\n{}\n```", screen)
 }
 
-pub fn column(gap: &str, parts: Vec<Value>) -> Value {
+fn column(gap: &str, parts: Vec<Value>) -> Value {
     let props = json!({ "direction": "vertical", "gap": gap });
     element(as_is!("Stack"), props, parts)
 }
@@ -111,11 +111,6 @@ pub fn line(done: &Whether, title: &str, parts: Vec<Value>) -> Value {
 pub fn metric(label: &str, value: Value) -> Value {
     let props = json!({ "label": label, "value": value });
     element(as_is!("Metric"), props, Vec::new())
-}
-
-pub fn table(columns: &[&str], rows: &str) -> Value {
-    let props = json!({ "columns": columns, "rows": read(rows) });
-    element(as_is!("Table"), props, Vec::new())
 }
 
 /// What one press asks its reader to send, on a card that says it first.

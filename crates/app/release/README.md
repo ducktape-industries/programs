@@ -6,7 +6,7 @@ fetches the code once, holds it against what runs there, and puts it in or asks 
 built already. The source stays with whoever made it, and what an app keeps on one network never leaves it.
 
 A network follows nobody until its people say so. One that was founded from another's programs has the switch for it on its
-tutorial "Receiving automatic updates". Its Turn on links with that network, follows it and lets its versions in, by one
+tutorial "Turning on automatic updates". Its Turn on links with that network, follows it and lets its versions in, by one
 vote of the founder's. Its Turn off only stops following. `followed` answers how one network's channel stands, and `follows` lists them all. Once it is on, most
 new versions go in by themselves and nobody has to be asked anything.
 
@@ -36,7 +36,7 @@ validators' people asked for the rest, once, with valset `propose`:
   `who`, by its program).
 - Which network: the one its founding offered (crosspond `offered`), by the name it has there. `origin` is the address of a public
   node of it: `reaching` answers it, or `introduction` on a network an earlier build founded. Both are null where nobody here
-  has asked for that link yet. Then the switch on the tutorial "Receiving automatic updates" has it, so give a founder that page
+  has asked for that link yet. Then the switch on the tutorial "Turning on automatic updates" has it, so give a founder that page
   instead of asking for a vote. Without that page no program here knows the address, and the people of that network have to say
   it, as they say the id too of a network that was never offered.
 - Leave out what stands: the first part where crosspond `to` names an open link to it, the second where its `role_from` has

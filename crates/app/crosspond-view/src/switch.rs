@@ -6,6 +6,8 @@ use crosspond_contract::offered::{CHANNEL, MESSAGES, Offered, Stands};
 use crosspond_contract::{Decision, NetworkId, Op, ask};
 use identity_role::AccountNumber;
 use setting_view::ui;
+use store::PageRequest;
+use store::labels::LinkPreviews;
 use switch_card::{Switch, Turns, card, leads_nowhere, state, vote};
 use validators_role::Motion;
 use view::Div;
@@ -15,7 +17,7 @@ use view::prelude::*;
 use crate::Links;
 use crate::reads::is_seated;
 
-/// What is read of it. None of it where the link names a network that nothing here knows.
+/// What is read of it. None of it where the link names a network that crosspond has no label for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Chat {
     network: NetworkId,
@@ -48,6 +50,10 @@ pub(crate) async fn read(
         return Ok(None);
     };
     let network = offered.network;
+    let label = ask::LinkPreviews(LinkPreviews {
+        paths: vec![path.clone()],
+        page: PageRequest::first(1),
+    });
     let offers = async {
         match reader {
             Some(reader) => host.query(ask::LinkActions { path, reader }).await,
@@ -55,7 +61,8 @@ pub(crate) async fn read(
         }
     };
     let role = MESSAGES.to_owned();
-    let (role, tie, reaching, unlinked, connection, offers) = futures::try_join!(
+    let (label, role, tie, reaching, unlinked, connection, offers) = futures::try_join!(
+        host.query(label),
         host.query(ask::RoleFrom { network, role }),
         host.query(ask::LinkedWith { network }),
         host.query(ask::Reaching { network }),
@@ -63,10 +70,14 @@ pub(crate) async fn read(
         host.query(ask::Connection { network }),
         offers,
     )?;
+    if label.items.iter().all(|(_, label)| label.is_none()) {
+        return Ok(None);
+    }
     let unlinked = unlinked.and_then(|unlinked| unlinked.read());
-    let linked = connection.filter(|connection| connection.link.is_some());
-    let linked = linked.map(|connection| crate::ui::named(&connection));
-    let Some(name) = linked.or(unlinked.map(|unlinked| unlinked.name)) else {
+    // Crosspond labels the switch of a network it has a link to or was offered, and only the second is unlinked.
+    let is_linked = unlinked.is_none();
+    let linked = || connection.map(|connection| crate::ui::named(&connection));
+    let Some(name) = unlinked.map(|unlinked| unlinked.name).or_else(linked) else {
         return Ok(None);
     };
     let channel = match role.open.map(pond_channel_id) {
@@ -76,7 +87,7 @@ pub(crate) async fn read(
     Ok(Some(Chat {
         network,
         name,
-        stands: Stands::of(&role, tie.as_ref(), reaching.as_ref()),
+        stands: Stands::of(&role, (is_linked, tie.as_ref()), reaching.as_ref()),
         channel,
         offers,
     }))

@@ -23,6 +23,7 @@ identity-role = { path = "../../roles/identity" }
 program = { path = "../../sdk/program" }
 serde.workspace = true
 setting-view = { path = "../../sdk/setting-view" }
+store = { path = "../../sdk/store" }
 switch-card = { path = "../../lib/switch-card" }
 validators-role = { path = "../../roles/validators" }
 view = { path = "../../sdk/view" }

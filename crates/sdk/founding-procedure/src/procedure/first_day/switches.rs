@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::super::call;
 use super::super::pack::Recommended;
-use super::screen::{Whether, asked, column, fence, link, quiet, read, text, when};
+use super::screen::{Whether, asked, quiet, read, text, when};
 use super::{CROSSPOND, PUSH};
 use crate::port::{Port, Refused};
 
@@ -73,19 +73,18 @@ impl<'a> Switches<'a> {
         asked(release::PROGRAM, query, "/followed")
     }
 
+    /// How phone notices stand, for the line of the list that asks `queries` and is ticked as they are on.
     /// Somebody who switched the sender off leaves the route behind it, which is how a stop is told from
     /// what was never approved.
-    pub fn phone_notices(&self, request: &str) -> String {
+    pub fn phone_notices(&self, queries: &mut Value) -> (Whether, Vec<Value>) {
         let (network, linked) = (self.network, self.linked.name);
         let tie = json!({ "linked_with": { "network": self.id() } });
         let reaching = json!({ "reaching": { "network": self.id() } });
-        let queries = json!({
-            "/waking": asked(PUSH, json!("waking"), "/waking"),
-            "/route": asked(PUSH, json!("routed"), "/routed"),
-            "/asked": asked(PUSH, json!("route_asked"), "/route_asked"),
-            "/tie": asked(CROSSPOND, tie, "/linked_with"),
-            "/reaching": asked(CROSSPOND, reaching, "/reaching"),
-        });
+        queries["/waking"] = asked(PUSH, json!("waking"), "/waking");
+        queries["/route"] = asked(PUSH, json!("routed"), "/routed");
+        queries["/asked"] = asked(PUSH, json!("route_asked"), "/route_asked");
+        queries["/tie"] = asked(CROSSPOND, tie, "/linked_with");
+        queries["/reaching"] = asked(CROSSPOND, reaching, "/reaching");
         let (on, routed) = (Whether::answered("/waking"), Whether::answered("/route"));
         let by_linked = Whether::is("/waking/through", &self.id());
         let failed = Whether::answered("/reaching/why");
@@ -93,14 +92,16 @@ impl<'a> Switches<'a> {
         let for_its_answer = Whether::there("/asked/stands/for_its_answer").so;
         let ended = Whether::there("/asked/stands/ended").so;
         let unasked = Whether::answered("/asked").not;
+        let untouched = vec![on.not.clone(), routed.not, unasked.clone()];
         let nothing_comes = json!({ "$or": [routed.so.clone(), unasked] });
         let while_open = vec![on.not.clone(), nothing_comes];
-        let switched_off = vec![on.not, routed.so, Whether::answered("/tie/open").so];
+        let switched_off = vec![on.not.clone(), routed.so, Whether::answered("/tie/open").so];
         let not_made = vec![for_a_link.clone(), failed.so];
         let parts = vec![
+            when(untouched, text(say!(phone_notices_about, network, linked))),
             when(by_linked.so, text(say!(phone_notices_on, linked))),
             when(
-                vec![on.so, by_linked.not],
+                vec![on.so.clone(), by_linked.not],
                 text(say!(phone_notices_on_already)),
             ),
             when(while_open, text(say!(phone_notices_stopped))),
@@ -117,8 +118,7 @@ impl<'a> Switches<'a> {
             when(for_its_answer, quiet(&say!(phone_notices_asked, linked))),
             when(ended.clone(), text(say!(phone_notices_failed))),
             when(ended, text(read("/asked/stands/ended/why"))),
-            link(say!(see_the_request), request),
         ];
-        fence(queries, vec![column("sm", parts)])
+        (on, parts)
     }
 }

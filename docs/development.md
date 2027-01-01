@@ -473,8 +473,8 @@ founding taken up again leaves one. The sidebar opens that room on the founder's
 if they were being written (`crates/app/conversations-view/README.md`).
 Between the rooms and the team it leaves the founder a first day (`procedure/first_day.rs`), made by
 frames they sign themselves, so all of it is theirs to delete: a shared page, first in Workspace, that lists what is
-left to set up; a folder of tutorials, each a page or a task that works on that network; and, where the pack recommends
-a network, a request for phone notices that come through it, which a tutorial of its own explains. A line of the list is ticked by a
+left to set up; a folder of tutorials, each a page that works on that network; and, where the pack recommends
+a network, a request for phone notices that come through it, which a line of the list explains. A line of the list is ticked by a
 query its page asks of the program that knows (`first_day/pages.rs`), so no agent and no program keeps the
 list, and one more line is one more such query. What the founder turns on and off with the recommended network
 (updates, chat) stands on two tutorials as the link to a switch alone on its line (`first_day/switches.rs`), which
@@ -488,6 +488,10 @@ packs. A network whose founding began on a pack without one of
 the programs this asks (`first_day::TAKES`) opens without it; one without push or the Software page loses
 what is said of it alone. Deleting the list or the tutorials is final:
 the founding makes them once, and nothing else makes them.
+The pictures in the tutorials (`pictures/<language>/`, one set for each language of the pack) are screens of such a network at twice
+their size, with a ring drawn around what the words speak of and no words of their own, so one ring serves every
+language. Nothing notices when a screen they show changes, so whoever changes it takes them again: found a network, do
+what "Your first task" says with one point of the notes left open, and take them while the agent waits for the answer.
 The founding screens speak the language the founder reads. The node hands over the languages the founder's
 device named (`Answer::OpenedFor`), and the whole procedure runs in the first of them its pack brings
 (`wasm.rs`, `drive.rs`), so a sentence is `say!(..)` and none of them chooses. No network is there to put

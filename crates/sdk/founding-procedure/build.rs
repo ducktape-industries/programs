@@ -1,5 +1,6 @@
 //! Writes what the founding offers, read from the pack: `FOUNDED` from founding.toml and
-//! catalog.toml, and `RECOMMENDED` and `PUBLIC_LINKS` from the anchors file FOUNDING_ANCHORS names.
+//! catalog.toml, and `RECOMMENDED` and `PUBLIC_LINKS` from the anchors file FOUNDING_ANCHORS names. Beside them
+//! `PICTURES`, each picture of the tutorials by its name, as pictures/<language>/<name>.webp draws it in each.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -113,8 +114,39 @@ fn public_links(out: &mut String, anchors: &toml::Table) {
     .expect("a string takes a write");
 }
 
+/// The names of the files in `dir`, less `ending`.
+fn files(dir: &str, ending: &str) -> Vec<String> {
+    println!("cargo::rerun-if-changed={dir}");
+    let held = std::fs::read_dir(dir).unwrap_or_else(|error| panic!("{dir}: {error}"));
+    let named = held.map(|entry| entry.expect("a folder lists its files").file_name());
+    let named = named.filter_map(|name| Some(name.to_str()?.strip_suffix(ending)?.to_owned()));
+    let mut named: Vec<String> = named.collect();
+    named.sort_unstable();
+    named
+}
+
+fn pictures(out: &mut String) {
+    let languages = files("pack", ".json");
+    let drawn = |language: &str| files(&format!("pictures/{language}"), ".webp");
+    let names = drawn(&languages[0]);
+    for language in &languages {
+        assert_eq!(drawn(language), names, "pictures/{language} draws each");
+    }
+    let root = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
+    let rows = names.iter().map(|name| {
+        let held = languages.iter().map(|language| {
+            let path = format!("{root}/pictures/{language}/{name}.webp");
+            format!("({language:?}, include_bytes!({path:?}))")
+        });
+        format!("({name:?}, &[{}])", held.collect::<Vec<_>>().join(", "))
+    });
+    let rows = rows.collect::<Vec<_>>().join(", ");
+    writeln!(out, "pub const PICTURES: &[Picture] = &[{rows}];").expect("a string takes a write");
+}
+
 fn main() {
     let mut out = String::new();
+    pictures(&mut out);
     founded(&mut out);
     let anchors = anchors();
     recommended(&mut out, &anchors);

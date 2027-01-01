@@ -71,7 +71,16 @@ struct World {
 struct Chatting {
     decided: bool,
     reaching: Option<Reaching>,
+    /// Whether a link to it is open that its other end has not confirmed yet.
+    is_half_open: bool,
     offers: Vec<LinkAction>,
+}
+
+impl Chatting {
+    fn is_linked(&self, networks: &[Connection]) -> bool {
+        let mut networks = networks.iter();
+        self.is_half_open || networks.any(|found| found.network == HARBOR && found.link.is_some())
+    }
 }
 
 type Net = Rc<RefCell<World>>;
@@ -319,7 +328,20 @@ impl World {
                     name: "harbor".into(),
                     why: reaching.and_then(|reaching| reaching.why),
                 };
-                Reply::Unlinked((network == HARBOR).then(|| abi::open::Open::of(&harbor)))
+                let is_offered = network == HARBOR && !self.chat.is_linked(&self.networks);
+                Reply::Unlinked(is_offered.then(|| abi::open::Open::of(&harbor)))
+            }
+            Ask::LinkPreviews(ask) => {
+                let harbor = abi::hex(&HARBOR);
+                let labelled = ask.paths.into_iter().map(|path| {
+                    let is_harbor = path.get(1) == Some(&harbor);
+                    (path, is_harbor.then(|| "Chat with harbor".to_owned()))
+                });
+                Reply::LinkPreviews(PageResponse {
+                    height: TIP,
+                    items: labelled.collect(),
+                    next: None,
+                })
             }
             Ask::LinkActions { reader, .. } => {
                 assert_eq!(reader, READER);

@@ -782,6 +782,18 @@ fn a_channel_wanted_of_a_network_is_followed_as_a_link_whose_other_end_is_known_
     assert_eq!(followed_over(&chain, known), [(STABLE.to_owned(), true)]);
 }
 
+#[test]
+fn a_network_followed_over_a_link_that_closed_is_no_longer_followed_once_another_link_is_open() {
+    let chain = founded();
+    vote(&chain, CROSSPOND, &takes_releases_from(FAR_NETWORK));
+    vote(&chain, PROGRAM, &wants(FAR_NETWORK, STABLE));
+    let link = opens_to_the_far_network(&chain, Some(5));
+    vote(&chain, CROSSPOND, &crosspond::Op::Close { link });
+    assert!(followed_of(&chain, FAR_NETWORK).is_some(), "it has stopped");
+    opens_to_the_far_network(&chain, None);
+    assert_eq!(followed_of(&chain, FAR_NETWORK), None);
+}
+
 /// A link opened later, for a channel both networks share say, starts no updates by itself.
 #[test]
 fn what_was_wanted_of_a_network_is_gone_once_release_is_shut_to_it_by_itself_or_with_everything() {

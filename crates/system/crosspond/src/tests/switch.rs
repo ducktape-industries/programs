@@ -132,6 +132,13 @@ fn a_switch_is_turned_on_off_and_on_again_as_the_link_comes_up_and_ends() {
     assert_eq!(labels(&now()), [TURN_OFF], "over the link that stands");
     vote(&chain, &Op::Close { link }).unwrap();
     assert_eq!(labels(&now()), [TURN_ON], "the link ended");
+    passes(&chain, &now()[0]);
+    opens(&chain, None);
+    assert_eq!(
+        labels(&now()),
+        [TURN_OFF],
+        "a new link waits for its other end"
+    );
 }
 
 #[test]

@@ -81,9 +81,10 @@ pub(crate) fn followed(
     network: NetworkId,
     channel: String,
 ) -> Result<Option<Followed>, Error> {
-    let mut over_a_closed_link = None;
+    let (mut over_a_closed_link, mut is_linked) = (None, false);
     for link in crosspond_trait::links_to(ctx, network)? {
         let Some(follow) = FOLLOWS.get(ctx, &(link, channel.clone()))? else {
+            is_linked |= crosspond_trait::is_open(ctx, link)?;
             continue;
         };
         let Follow {
@@ -107,7 +108,7 @@ pub(crate) fn followed(
         ring,
         state: None,
     });
-    Ok(waits.or(over_a_closed_link))
+    Ok(waits.or(over_a_closed_link.filter(|_| !is_linked)))
 }
 
 fn forget(ctx: &ExecCtx, key: &(NetworkId, String)) -> Result<(), Error> {

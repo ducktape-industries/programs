@@ -6,7 +6,7 @@ use super::*;
 const TOLD: &str = "You and people you invite can open this workspace from anywhere with its link. The workspace name and the public keys of its computers are stored at relay.example:9100, not their addresses.";
 const ONE_IS_ON: &str = "To turn this off, press the workspace name.";
 
-fn server(key: u8, at: &str) -> halo::Coordinator {
+pub(super) fn server(key: u8, at: &str) -> halo::Coordinator {
     halo::Coordinator {
         key: vec![key; 32],
         at: at.to_owned(),

@@ -172,14 +172,20 @@ pub enum Stands {
 }
 
 impl Stands {
-    pub fn of(role: &RoleFrom, tie: Option<&Tie>, reaching: Option<&Reaching>) -> Self {
+    /// `is_linked` is whether a link to that network is open, also one whose other end is still to be known.
+    /// `tie` names none of that kind, so a link that comes after one that closed would read as closed.
+    pub fn of(
+        role: &RoleFrom,
+        (is_linked, tie): (bool, Option<&Tie>),
+        reaching: Option<&Reaching>,
+    ) -> Self {
         let why = reaching.and_then(|reaching| reaching.why.clone());
-        let was_linked = tie.is_some_and(|tie| tie.open.is_none());
+        let has_ended = !is_linked & tie.is_some();
         match (role.open, role.decided, why) {
             (Some(_), ..) => Self::On,
             (None, false, _) => Self::Off,
             (None, true, Some(why)) => Self::Failed(why),
-            (None, true, None) if was_linked & reaching.is_none() => Self::Ended,
+            (None, true, None) if has_ended & reaching.is_none() => Self::Ended,
             (None, true, None) => Self::Connecting,
         }
     }

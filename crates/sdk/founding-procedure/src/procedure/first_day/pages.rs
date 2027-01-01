@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::screen::{Press, Whether, asked, button, fence, line, link, text, when};
 use super::switches::Switches;
-use super::{CHAT, CONVERSATIONS, Day, HARNESS, LIST, Links, MODEL, PAGES, Page, Phone};
+use super::{CHAT, CONVERSATIONS, Day, HARNESS, LIST, Links, MODEL, PAGES, Page};
 
 const IDENTITY: &str = identity_contract::PROGRAM;
 
@@ -98,17 +98,20 @@ fn here(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> String 
                 link(say!(add_people), &links.people),
             ],
         ),
-        phone(day.network, links.phone.as_ref()),
-        line(
-            &words,
-            say!(recovery_words),
-            vec![
-                text(say!(recovery_words_about)),
-                when(words.not.clone(), text(say!(recovery_words_to_make))),
-                when(words.so.clone(), text(say!(recovery_words_are_made))),
-            ],
-        ),
+        phone(day.network),
     ]);
+    if let Some((switches, request)) = switches.zip(links.phone.as_ref()) {
+        lines.push(phone_notices(day.network, switches, request, &mut queries));
+    }
+    lines.push(line(
+        &words,
+        say!(recovery_words),
+        vec![
+            text(say!(recovery_words_about)),
+            when(words.not.clone(), text(say!(recovery_words_to_make))),
+            when(words.so.clone(), text(say!(recovery_words_are_made))),
+        ],
+    ));
     fence(queries, lines)
 }
 
@@ -120,12 +123,12 @@ fn updates(linked: &str, links: &Links) -> Value {
         vec![
             when(come.not.clone(), text(say!(turn_on_updates_about))),
             when(come.so.clone(), text(say!(updates_from_are_on, linked))),
-            link(say!(receiving_updates), &links.updates),
+            link(say!(automatic_updates), &links.updates),
         ],
     )
 }
 
-fn phone(network: &str, notifies: Option<&Phone>) -> Value {
+fn phone(network: &str) -> Value {
     let another = Whether::holds_above("/keys", 1);
     let steps = [
         say!(phone_has_ducktape).to_owned(),
@@ -135,9 +138,23 @@ fn phone(network: &str, notifies: Option<&Phone>) -> Value {
     ];
     let steps = steps.map(|step| when(another.not.clone(), text(step)));
     let there = when(another.so.clone(), text(say!(another_device_is_there)));
-    let notifies = notifies.map(|phone| link(say!(phone_notifications), &phone.page));
-    let parts = steps.into_iter().chain([there]).chain(notifies).collect();
+    let parts = steps.into_iter().chain([there]).collect();
     line(&another, say!(add_your_phone), parts)
+}
+
+/// A link stands beside what is read and never within it, so the request is there whatever became of it.
+fn phone_notices(
+    network: &str,
+    switches: &Switches<'_>,
+    request: &str,
+    queries: &mut Value,
+) -> Value {
+    let (on, mut parts) = switches.phone_notices(queries);
+    parts.extend([
+        link(say!(see_the_request), request),
+        text(say!(phone_notices_on_an_iphone, network)),
+    ]);
+    line(&on, say!(phone_notifications), parts)
 }
 
 fn put_away() -> String {

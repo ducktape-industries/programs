@@ -1,70 +1,38 @@
-//! The tutorials: one page for each thing to do, every one of them read, pressed and tried on the
-//! network it stands in, and the two tasks the last one gives. What a program is and how it is used
-//! is its own manual's; these say what a person does first, and what they allow by it.
+//! The tutorials, in the order a founder reads them: one page for each thing to do, every one of them read,
+//! pressed and tried on the network it stands in. What a program is and how it is used is its own manual's;
+//! these say what a person does first, and what they allow by it.
 
 use pages_contract::PageId;
 use profile_trait::Publisher;
 use serde_json::json;
 
-use super::screen::{
-    Press, Whether, asked, button, column, fence, link, metric, quiet, read, table, text, when,
-};
+use super::pictures;
+use super::screen::{asked, fence, metric, read};
 use super::switches::Switches;
-use super::{CHAT, CONVERSATIONS, Day, LIST, Links, Page, Phone, TASK};
+use super::{Day, LIST, Links, Page};
 
 const IDENTITY: &str = identity_contract::PROGRAM;
 
-const ASK: PageId = LIST + 1;
-const APPROVE: PageId = LIST + 2;
-pub const UPDATES: PageId = LIST + 3;
-pub const CONNECTING: PageId = LIST + 4;
-pub const PEOPLE: PageId = LIST + 5;
-const COMPUTERS: PageId = LIST + 6;
-pub const LETTING_AGENTS_WORK: PageId = LIST + 7;
-pub const TASKS: PageId = LIST + 8;
-pub const PHONE: PageId = LIST + 9;
-const CHANNEL_AND_PAGE: PageId = LIST + 10;
+pub const FIRST_TASK: PageId = LIST + 1;
+const TRACK_TASKS: PageId = LIST + 2;
+pub const LETTING_AGENTS_WORK: PageId = LIST + 3;
+pub const PEOPLE: PageId = LIST + 4;
+const MORE_AGENTS: PageId = LIST + 5;
+pub const TALKING: PageId = LIST + 6;
+pub const UPDATES: PageId = LIST + 7;
+const OTHER_PROVIDERS: PageId = LIST + 8;
 
-pub struct Task {
-    pub title: String,
-    pub now: String,
-    pub brief: String,
-}
-
-/// Neither names anybody, so nobody is told of one and no agent starts on it.
-pub fn tasks(day: Day<'_>) -> [Task; 2] {
-    let Day { network, name, .. } = day;
+pub fn pages(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> [Page; 8] {
     [
-        Task {
-            title: say!(write_a_welcome).to_owned(),
-            now: say!(write_a_welcome_now).to_owned(),
-            brief: say!(write_a_welcome_brief, network, founder = name),
-        },
-        Task {
-            title: say!(choose_your_picture).to_owned(),
-            now: say!(choose_your_picture_now).to_owned(),
-            brief: say!(choose_your_picture_brief).to_owned(),
-        },
-    ]
-}
-
-pub fn pages(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> Vec<Page> {
-    let phone = switches.zip(links.phone.as_ref());
-    let phone = phone.map(|(switches, phone)| phone_notifications(day, links, switches, phone));
-    let first = [
-        ask_an_agent(day, links),
-        create_a_channel_and_a_page(day),
-        approve_a_request(day),
-    ];
-    let rest = [
-        receiving_updates(day, links, switches),
-        connecting(day, links, switches),
-        add_people(day, links),
-        computers(day, links),
+        your_first_task(day, links),
+        track_tasks(day, links),
         letting_agents_work(day, links),
-        try_two_tasks(day, links),
-    ];
-    first.into_iter().chain(phone).chain(rest).collect()
+        add_people(day, links),
+        add_and_manage_agents(day, links),
+        talking_to_another(day, links, switches),
+        automatic_updates(day, links, switches),
+        other_providers(day, links),
+    ]
 }
 
 fn page(number: PageId, title: &str, parts: impl AsRef<[String]>) -> Page {
@@ -80,188 +48,62 @@ fn alone(link: &str) -> String {
     format!("<{link}>")
 }
 
-fn takes_agents(day: Day<'_>, links: &Links) -> String {
-    let title = say!(set_up, network = day.network);
-    say!(takes_an_account_and_a_team, title, list = links.list)
-}
-
-/// A button that posts `words` in the first room, in the name of whoever presses it, and says so once
-/// they stand there: they are posted once, whoever presses again.
-fn posting(links: &Links, label: &str, words: &str, message_id: &str) -> String {
-    let room = json!({ "program": CHAT, "kind": "room", "id": super::super::team::room() });
-    let post = json!({ "post_text": {
-        "at": { "resource": room, "anchor": [] },
-        "message_id": message_id,
-        "text": words,
-    }});
-    let press = button(Press {
-        label,
-        variant: "primary",
-        program: CONVERSATIONS,
-        op: post,
-        title: say!(post_in_founders),
-        message: words,
-    });
-    let posted = json!({ "message_by_id": { "message_id": message_id } });
-    let queries = json!({ "/posted": asked(CONVERSATIONS, posted, "/message") });
-    let stands = Whether::answered("/posted").so;
-    let parts = vec![
-        press,
-        when(stands, text(say!(the_message_is_there))),
-        link(say!(open_founders), &links.room),
-    ];
-    fence(queries, vec![column("sm", parts)])
-}
-
-fn ask_an_agent(day: Day<'_>, links: &Links) -> Page {
-    let question = posting(
-        links,
-        say!(ask_what_you_can_do),
-        say!(what_can_you_do),
-        "first-day-question",
-    );
-    let under_way = json!({ "newest_in_status": { "status": "active", "page": {} } });
-    let mut under_way = asked(TASK, under_way, "/tasks/items");
-    under_way["each"] = json!([{ "$item": "title" }, { "$item": "now" }]);
-    let some = Whether::holds_any("/tasks");
-    let columns = [say!(task), say!(where_it_stands)];
-    let shown = vec![
-        when(some.so, table(&columns, "/tasks")),
-        when(some.not, quiet(say!(nothing_is_under_way))),
-    ];
-    page(
-        ASK,
-        say!(ask_an_agent),
-        [
-            say!(ask_an_agent_intro, network = day.network),
-            takes_agents(day, links),
-            say!(write_what_you_want).to_owned(),
-            say!(ask_for_one_of_these).to_owned(),
-            say!(this_button_asks).to_owned(),
-            question,
-            say!(what_takes_longer, network = day.network),
-            say!(under_way_now).to_owned(),
-            fence(json!({ "/tasks": under_way }), shown),
-        ],
-    )
-}
-
-fn create_a_channel_and_a_page(day: Day<'_>) -> Page {
+fn your_first_task(day: Day<'_>, links: &Links) -> Page {
     let Day { network, .. } = day;
-    page(
-        CHANNEL_AND_PAGE,
-        say!(channel_and_page),
-        [
-            say!(channel_and_page_intro).to_owned(),
-            say!(start_the_conversation, network),
-            say!(share_the_plan, network),
-        ],
-    )
-}
-
-fn approve_a_request(day: Day<'_>) -> Page {
-    page(
-        APPROVE,
-        say!(approve_a_request),
-        [
-            say!(approve_intro).to_owned(),
-            say!(one_file_to_edit, network = day.network),
-            say!(take_the_permission_back).to_owned(),
-            say!(what_always_approve_covers).to_owned(),
-        ],
-    )
-}
-
-fn phone_notifications(
-    day: Day<'_>,
-    links: &Links,
-    switches: &Switches<'_>,
-    phone: &Phone,
-) -> Page {
-    let (network, linked) = (day.network, switches.linked());
     let set_up = say!(set_up, network);
     page(
-        PHONE,
-        say!(phone_notifications),
+        FIRST_TASK,
+        say!(your_first_task),
         [
-            say!(phone_notifications_intro).to_owned(),
-            say!(phone_notifications_for_everyone, network, linked),
-            switches.phone_notices(&phone.request),
+            say!(first_task_intro, network),
             say!(
-                allow_them_on_your_phone,
-                network,
+                takes_an_account_and_a_team,
                 title = set_up,
                 list = links.list
             ),
-            say!(try_a_phone_notification).to_owned(),
-            say!(what_reaches_a_phone).to_owned(),
-            say!(when_a_phone_stays_quiet, network),
+            say!(start_a_channel, network),
+            say!(put_your_notes_on_a_page).to_owned(),
+            say!(give_chief_the_task).to_owned(),
         ],
     )
 }
 
-fn receiving_updates(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> Page {
+fn track_tasks(day: Day<'_>, links: &Links) -> Page {
     let Day { network, .. } = day;
-    let in_software = |words: String| day.runs_updates.then_some(words);
-    let (title, connecting) = (say!(connecting), &links.connecting);
-    let parts = match switches {
-        Some(switches) => {
-            let linked = switches.linked();
-            vec![
-                Some(say!(updates_come_from, network, linked)),
-                in_software(say!(updates_until_then, network)),
-                Some(alone(&switches.updates)),
-                Some(say!(updates_bring_nothing_else, network, linked)),
-                in_software(say!(updates_that_still_wait).to_owned()),
-                in_software(say!(updates_to_review_first, network, linked)),
-                Some(say!(updates_when_off, linked, title, page = connecting)),
-            ]
-        }
-        None => vec![
-            Some(say!(updates_from_nobody).to_owned()),
-            in_software(say!(updates_until_then, network)),
-            Some(say!(
-                updates_from_one_you_connect,
-                network,
-                title,
-                page = connecting
-            )),
+    let first = say!(your_first_task);
+    page(
+        TRACK_TASKS,
+        say!(track_tasks),
+        [
+            say!(track_tasks_intro, title = first, page = links.first_task),
+            say!(find_the_task).to_owned(),
+            pictures::TASK.shown(say!(picture_of_the_task)),
+            say!(a_finished_task, network),
+            say!(when_chief_needs_a_decision).to_owned(),
+            pictures::REPLIES.shown(say!(picture_of_the_replies)),
+            say!(a_question_you_missed).to_owned(),
+            pictures::NOW.shown(say!(picture_of_now)),
+            say!(a_question_in_tasks).to_owned(),
+            pictures::WAITING.shown(say!(picture_of_a_waiting_task)),
+            say!(answer_the_question).to_owned(),
+            say!(keep_the_page_with_the_conversation).to_owned(),
+            say!(organize_several_channels, network),
         ],
-    };
-    let parts: Vec<String> = parts.into_iter().flatten().collect();
-    page(UPDATES, say!(receiving_updates), parts)
+    )
 }
 
-fn connecting(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> Page {
+fn letting_agents_work(day: Day<'_>, links: &Links) -> Page {
     let Day { network, .. } = day;
-    let updates = say!(receiving_updates);
-    let mut parts = vec![
-        say!(connecting_intro, network),
-        say!(connecting_shares, title = updates, page = links.updates),
-    ];
-    if let Some((switches, phone)) = switches.zip(links.phone.as_ref()) {
-        let (linked, title) = (switches.linked(), say!(phone_notifications));
-        let page = &phone.page;
-        parts.push(say!(phone_notices_come_through, linked, title, page));
-    }
-    if let Some(switches) = switches {
-        parts.extend([
-            say!(ask_who_makes_your_apps, linked = switches.linked()),
-            alone(&switches.chat),
-            say!(chat_when_on).to_owned(),
-            say!(chat_when_off).to_owned(),
-        ]);
-    }
-    let crosspond = &links.crosspond;
-    parts.extend([
-        say!(copy_code, crosspond),
-        say!(connect_to_another, network, crosspond),
-        say!(end_a_connection, crosspond),
-    ]);
-    if let Some(switches) = switches {
-        parts.push(say!(end_the_first_one, linked = switches.linked()));
-    }
-    page(CONNECTING, say!(connecting), parts)
+    page(
+        LETTING_AGENTS_WORK,
+        say!(letting_agents_work),
+        [
+            say!(letting_agents_intro, network),
+            say!(use_your_own_computer, network),
+            say!(run_builds_and_tests).to_owned(),
+            say!(check_who_has_access, network, nodes = links.nodes),
+        ],
+    )
 }
 
 fn add_people(day: Day<'_>, links: &Links) -> Page {
@@ -271,77 +113,118 @@ fn add_people(day: Day<'_>, links: &Links) -> Page {
     let people = metric(&say!(people_right_now, network), read("/people"));
     let download = Publisher::unless_named().download();
     let message = say!(message_for_them, network, download);
-    page(
-        PEOPLE,
-        say!(add_people),
-        [
-            fence(queries, vec![people]),
-            say!(how_to_invite, network),
-            say!(what_to_tell_them).to_owned(),
-            as_is!("```text\n{}\n```", message),
-            say!(sent_to_the_wrong_person).to_owned(),
-            say!(when_they_arrive, network, page = links.letting_agents_work),
-        ],
-    )
+    let mut parts = vec![
+        say!(add_people_intro, network),
+        fence(queries, vec![people]),
+        say!(how_to_invite, network),
+        say!(what_to_tell_them).to_owned(),
+        as_is!("```\n{}\n```", message),
+        say!(sent_to_the_wrong_person).to_owned(),
+        say!(when_they_arrive, network, page = links.letting_agents_work),
+    ];
+    if day.opens_from_anywhere {
+        parts.push(say!(how_teammates_connect, network));
+    }
+    page(PEOPLE, say!(add_people), parts)
 }
 
-fn computers(day: Day<'_>, links: &Links) -> Page {
+fn add_and_manage_agents(day: Day<'_>, links: &Links) -> Page {
     let Day { network, .. } = day;
-    let nodes = &links.nodes;
-    let allowing = say!(letting_agents_work);
+    let (first, agents) = (say!(your_first_task), &links.agents);
     page(
-        COMPUTERS,
-        say!(computers),
+        MORE_AGENTS,
+        say!(add_and_manage_agents),
         [
-            say!(computers_keep_it, network),
-            say!(see_whats_running, network),
-            say!(keep_a_second_copy, network),
-            say!(who_can_use_a_computer, network, nodes),
             say!(
-                does_an_agent_need_it,
-                title = allowing,
-                page = links.letting_agents_work
+                add_an_agent,
+                network,
+                agents,
+                title = first,
+                page = links.first_task
             ),
-            say!(how_to_add_a_computer, network, nodes),
+            say!(what_else_to_ask_of_an_agent, network),
+            say!(what_an_agent_remembers).to_owned(),
+            say!(which_conversations_to_keep, agents),
         ],
     )
 }
 
-fn letting_agents_work(day: Day<'_>, links: &Links) -> Page {
+fn talking_to_another(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> Page {
     let Day { network, .. } = day;
-    let nodes = &links.nodes;
-    let asking = posting(
-        links,
-        say!(ask_how_much_space),
-        say!(how_much_space),
-        "first-day-computer",
-    );
-    page(
-        LETTING_AGENTS_WORK,
-        say!(letting_agents_work),
-        [
-            say!(letting_agents_intro).to_owned(),
-            say!(what_you_allow, network),
-            say!(choose_an_agent, network, nodes),
-            say!(check_the_free_space).to_owned(),
-            asking,
-            say!(open_a_folder).to_owned(),
-            say!(turn_workspace_off).to_owned(),
-        ],
-    )
+    let (updates, crosspond) = (say!(automatic_updates), &links.crosspond);
+    let mut parts = vec![
+        say!(talking_intro, network),
+        say!(connecting_shares, title = updates, page = links.updates),
+    ];
+    if day.runs_push {
+        parts.push(say!(notifications_through_a_connection).to_owned());
+    }
+    parts.push(say!(a_connection_does_not, network));
+    if let Some(switches) = switches {
+        parts.extend([
+            say!(ask_who_makes_your_apps, linked = switches.linked()),
+            alone(&switches.chat),
+            say!(chat_when_on).to_owned(),
+            say!(chat_when_off).to_owned(),
+        ]);
+    }
+    parts.extend([
+        say!(connect_to_another, network, crosspond),
+        say!(copy_code, crosspond),
+        say!(end_a_connection, crosspond),
+    ]);
+    if let Some(switches) = switches {
+        parts.push(say!(end_the_first_one, linked = switches.linked()));
+    }
+    page(TALKING, say!(talking_to_another), parts)
 }
 
-fn try_two_tasks(day: Day<'_>, links: &Links) -> Page {
+fn automatic_updates(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> Page {
     let Day { network, .. } = day;
-    page(
-        TASKS,
-        say!(try_two_tasks),
-        [
-            say!(what_a_task_is).to_owned(),
-            say!(first_task, network, task = say!(write_a_welcome)),
-            alone(&links.welcome),
-            say!(second_task, task = say!(choose_your_picture)),
-            alone(&links.picture),
+    let in_software = |words: String| day.runs_updates.then_some(words);
+    let (title, talking) = (say!(talking_to_another), &links.talking);
+    let parts = match switches {
+        Some(switches) => {
+            let linked = switches.linked();
+            vec![
+                Some(say!(updates_come_from, network, linked)),
+                in_software(say!(updates_until_then, network)),
+                Some(alone(&switches.updates)),
+                Some(say!(updates_bring_nothing_else, network, linked)),
+                Some(say!(did_the_update_arrive, network, linked)),
+                in_software(say!(updates_that_still_wait).to_owned()),
+                in_software(say!(updates_to_review_first, network, linked)),
+                Some(say!(updates_when_off, linked, title, page = talking)),
+            ]
+        }
+        None => vec![
+            Some(say!(updates_from_nobody).to_owned()),
+            in_software(say!(updates_until_then, network)),
+            Some(say!(
+                updates_from_one_you_connect,
+                network,
+                title,
+                page = talking
+            )),
         ],
-    )
+    };
+    let parts: Vec<String> = parts.into_iter().flatten().collect();
+    page(UPDATES, say!(automatic_updates), parts)
+}
+
+fn other_providers(day: Day<'_>, links: &Links) -> Page {
+    let Day { network, .. } = day;
+    let mut parts = vec![
+        say!(other_providers_intro, network),
+        say!(connect_a_provider, accounts = links.models),
+    ];
+    if let Some(software) = &links.software {
+        parts.push(say!(a_provider_not_listed, software));
+    }
+    parts.extend([
+        say!(give_it_a_sign_in_or_a_key, network),
+        say!(try_it_in_one_conversation).to_owned(),
+        say!(use_it_for_new_conversations, agents = links.agents),
+    ]);
+    page(OTHER_PROVIDERS, say!(other_providers), parts)
 }

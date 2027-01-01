@@ -84,6 +84,7 @@ fn each_way_it_stands_says_what_it_does_and_offers_what_crosspond_offers() {
                 decided: true,
                 reaching: reaching(None),
                 offers: vec![off.clone()],
+                ..Chatting::default()
             },
             "Connecting to harbor…",
         ),
@@ -91,8 +92,18 @@ fn each_way_it_stands_says_what_it_does_and_offers_what_crosspond_offers() {
             vec![apart(HARBOR, "harbor")],
             Chatting {
                 decided: true,
-                reaching: None,
+                is_half_open: true,
+                offers: vec![off.clone()],
+                ..Chatting::default()
+            },
+            "Connecting to harbor…",
+        ),
+        (
+            vec![apart(HARBOR, "harbor")],
+            Chatting {
+                decided: true,
                 offers: vec![on],
+                ..Chatting::default()
             },
             "Stopped, because the connection to harbor has ended. Turn this on to share one channel.",
         ),
@@ -100,8 +111,8 @@ fn each_way_it_stands_says_what_it_does_and_offers_what_crosspond_offers() {
             vec![harbor(&[MESSAGES], &[])],
             Chatting {
                 decided: true,
-                reaching: None,
                 offers: vec![off],
+                ..Chatting::default()
             },
             "On. Everyone in both workspaces can read and post messages in the channel.",
         ),
@@ -124,6 +135,7 @@ fn a_try_that_failed_says_why_and_is_made_again_or_given_up() {
         decided: true,
         reaching: reaching(Some(WHY)),
         offers: vec![tries_again(), decides(TURN_OFF, stops_taking())],
+        ..Chatting::default()
     };
     let world = World {
         chat,
@@ -161,8 +173,8 @@ fn what_is_sent_is_crossponds_own_and_whom_it_asks_stands_before_the_press() {
 fn a_switch_that_is_on_leads_to_the_channel_once_chat_opened_it() {
     let chat = Chatting {
         decided: true,
-        reaching: None,
         offers: vec![decides(TURN_OFF, stops_taking())],
+        ..Chatting::default()
     };
     let world = World {
         chat,

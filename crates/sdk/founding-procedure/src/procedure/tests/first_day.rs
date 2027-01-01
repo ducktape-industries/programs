@@ -1,5 +1,5 @@
 //! What a new network opens with, read off a desk that keeps what the founding made: each page, each
-//! place in the Workspace, both tasks and each request, and each screen held to the program it asks.
+//! place in the Workspace and the request, and each screen held to the program it asks.
 
 use std::collections::BTreeSet;
 
@@ -13,7 +13,6 @@ use serde_json::{Value, json};
 use starting_team::ONBOARDING;
 use store::things::{LinkThings, Thing};
 use store::{PageResponse, PageRows};
-use task_contract as task;
 
 use super::super::first_day::UPDATES;
 use super::*;
@@ -21,8 +20,10 @@ use super::*;
 pub(super) const HOME: [u8; 32] = [6; 32];
 const CHAIN: &str = "pond-06060606";
 
-const RECEIVING: &str = "Receiving automatic updates";
-const CONNECTING: &str = "Connecting to other workspaces";
+const SET_UP: &str = "Set up pond";
+const TALKING: &str = "Talking to another workspace";
+const RECEIVING: &str = "Turning on automatic updates";
+/// The line of the list about phone notices.
 const PHONE: &str = "Get notifications on your phone";
 
 #[derive(Clone, Default)]
@@ -30,11 +31,9 @@ pub(super) struct Desk {
     pages: Vec<(u64, String, String)>,
     /// Each folder by its place here, with what it is for.
     folders: Vec<(String, String)>,
-    /// What stands at the top and under each entry, in order.
+    /// What stands at the top, in order.
     top: Vec<Child>,
-    under: Vec<(String, String)>,
     in_folders: Vec<(String, String)>,
-    tasks: Vec<task::TaskRow>,
     requests: Vec<approvals::Approval>,
     unfollowed: Vec<String>,
 }
@@ -55,10 +54,6 @@ impl Desk {
     pub(super) fn within(&self, folder: &str) -> Vec<String> {
         let held = self.in_folders.iter().filter(|(named, _)| named == folder);
         held.map(|(_, address)| address.clone()).collect()
-    }
-
-    fn has(&self, title: &str) -> bool {
-        self.pages.iter().any(|(_, titled, _)| titled == title)
     }
 
     fn page(&self, title: &str) -> (u64, &str) {
@@ -110,16 +105,6 @@ impl Desk {
                 });
                 abi::encode(&hierarchy::Reply::Level(whole(held.collect())))
             }
-            task::PROGRAM => {
-                let task::Query::NewestInStatus {
-                    status: task::Status::Todo,
-                    ..
-                } = decoded(query)
-                else {
-                    panic!("the founding looks for tasks nobody has started");
-                };
-                abi::encode(&task::Reply::Tasks(whole(self.tasks.clone())))
-            }
             _ => {
                 let approvals::Query::Asked { by, .. } = decoded(query) else {
                     panic!("the founding looks for what its founder asked");
@@ -137,42 +122,6 @@ impl Desk {
                 Vec::new()
             }
             hierarchy::PROGRAM => self.placed(decoded(op)),
-            task::PROGRAM => {
-                let task::Op::Open {
-                    title,
-                    owner: None,
-                    requester: None,
-                    now,
-                    links,
-                    ..
-                } = decoded(op)
-                else {
-                    panic!("a task to try is nobody's until somebody takes it");
-                };
-                assert!(links.is_empty());
-                let id = 1 + self.tasks.len() as u32;
-                let stamp = task::Stamp {
-                    by: FOUNDER_ACCOUNT,
-                    height: 1,
-                    time: 0,
-                };
-                self.tasks.insert(
-                    0,
-                    task::TaskRow {
-                        id,
-                        title,
-                        status: task::Status::Todo,
-                        owner: None,
-                        requester: None,
-                        now,
-                        created: stamp,
-                        updated: stamp,
-                        finished: None,
-                        steps: 1,
-                    },
-                );
-                abi::encode(&id)
-            }
             _ => {
                 let approvals::Op::AskFrom {
                     target,
@@ -261,9 +210,6 @@ impl Desk {
                         (Parent::Top, Spot::First) => {
                             self.top.insert(0, Child::Entry(filing.address));
                         }
-                        (Parent::Entry(above), Spot::Last) => {
-                            self.under.push((above, filing.address));
-                        }
                         other => panic!("{} is filed at {other:?}", filing.address),
                     }
                 }
@@ -322,7 +268,7 @@ fn the_link_to_add_an_account_opens_the_tab_only_where_the_channel_has_it() {
         };
         recommending(None, &fake, new()).unwrap();
         let desk = &fake.chain.borrow().desk;
-        let (_, list) = desk.page("Set up pond");
+        let (_, list) = desk.page(SET_UP);
         let link = format!("duck://{CHAIN}/@ducktape-industries/{destination}");
         assert!(list.contains(&link), "{link}");
     }
@@ -342,12 +288,21 @@ fn a_founder_finds_the_list_first_then_the_rooms_and_the_tutorials() {
     let others = desk.pages.iter().filter(|(number, ..)| *number != list);
     let others = others.map(|(number, ..)| format!("@{}/{number}", pages::PROGRAM));
     assert_eq!(desk.within(&tutorials), others.collect::<Vec<_>>());
-    let (tasks, _) = desk.page("Try two tasks");
-    let tasks = format!("@{}/{tasks}", pages::PROGRAM);
-    let under: Vec<_> = (1..=2)
-        .map(|n| (tasks.clone(), format!("@{}/{n}", task::PROGRAM)))
-        .collect();
-    assert_eq!(desk.under, under);
+    let titles = desk.pages.iter().map(|(_, title, _)| title.as_str());
+    assert_eq!(
+        titles.collect::<Vec<_>>(),
+        [
+            SET_UP,
+            "Your first task",
+            "Track tasks across the workspace",
+            "Letting agents work on your computer and sandboxes",
+            "Add people",
+            "Add and manage agents",
+            TALKING,
+            RECEIVING,
+            "Setting up other AI providers",
+        ]
+    );
     let numbers: BTreeSet<u64> = desk.pages.iter().map(|(number, ..)| *number).collect();
     let read_whole_by_json = numbers.iter().all(|number| *number < 1 << 53);
     assert!(read_whole_by_json & (numbers.len() == desk.pages.len()));
@@ -408,12 +363,32 @@ fn each_request_is_an_op_its_program_reads_and_says_first_what_changes() {
         let read = interface(&program).decode_op(&op);
         assert!(read.is_ok(), "{program}: {read:?}");
     }
-    let (_, page) = desk.page(PHONE);
+    let (_, page) = desk.page(SET_UP);
     for request in &desk.requests {
         let link = format!("duck://{CHAIN}/@{}/{}", approvals::PROGRAM, request.n);
         assert!(page.contains(&link), "{link}");
     }
     assert_eq!(desk.requests.len(), 1);
+}
+
+/// A picture stands in files under the name its page asks for, and none stands there unasked.
+#[test]
+fn each_picture_a_page_shows_is_left_in_files() {
+    let fake = founded("en", None);
+    let chain = fake.chain.borrow();
+    let shown = chain.desk.pages.iter().flat_map(|(_, _, text)| {
+        let lines = text.lines().filter(|line| line.starts_with("!["));
+        lines.map(|line| {
+            let (words, path) = line[2..].split_once("](").unwrap();
+            assert!(!words.is_empty(), "{line} tells nobody what it shows");
+            path.strip_suffix(')').unwrap()
+        })
+    });
+    let shown: BTreeSet<&str> = shown.collect();
+    let left = chain.written.iter().map(String::as_str);
+    let left = left.filter(|path| path.starts_with("/shared/tutorials/"));
+    assert!(!shown.is_empty());
+    assert_eq!(shown, left.collect());
 }
 
 fn without(missing: &str) -> Fake {
@@ -426,19 +401,18 @@ fn without(missing: &str) -> Fake {
 
 fn names_nobody_to_link_with(fake: &Fake) {
     let desk = &fake.chain.borrow().desk;
-    let (_, list) = desk.page("Set up pond");
+    let (_, list) = desk.page(SET_UP);
     assert_eq!(
         screens(list).len(),
         2,
         "the list and the way to put it away"
     );
-    assert!(!list.contains("##") & !list.contains("crosspond"));
-    for title in [RECEIVING, CONNECTING] {
+    assert!(!list.contains("##") & !list.contains("crosspond") & !list.contains(PHONE));
+    for title in [RECEIVING, TALKING] {
         let (_, text) = desk.page(title);
         let pressed = screens(text).len() + alone(text).len();
         assert_eq!(pressed, 0, "{title} has nothing to press");
     }
-    assert!(!desk.has(PHONE));
     assert!(desk.requests.is_empty());
 }
 
@@ -475,15 +449,32 @@ fn a_pack_without_phone_notices_or_the_software_page_loses_what_is_said_of_it_al
         let fake = without(missing);
         recommending(Some(RECOMMENDED), &fake, new()).unwrap();
         let desk = &fake.chain.borrow().desk;
-        assert_eq!(desk.has(PHONE), missing != push);
-        for title in ["Set up pond", CONNECTING] {
-            let (_, text) = desk.page(title);
-            assert_eq!(text.contains(PHONE), missing != push, "{title}");
-        }
+        let (_, list) = desk.page(SET_UP);
+        assert_eq!(list.contains(PHONE), missing != push);
         let (_, receiving) = desk.page(RECEIVING);
         assert_eq!(receiving.contains("Software"), missing != UPDATES);
+        let (_, providers) = desk.page("Setting up other AI providers");
+        assert_eq!(providers.contains("Software"), missing != UPDATES);
         let asked = usize::from(missing != push);
         assert_eq!(desk.requests.len(), asked, "without {missing}");
+    }
+}
+
+/// Without a coordinator an invite leads in on the founder's own Wi-Fi alone.
+#[test]
+fn how_teammates_connect_from_elsewhere_is_told_only_where_a_coordinator_leads_them_in() {
+    for (coordinators, is_told) in [
+        (vec![by_link::server(7, "relay.example:9100")], true),
+        (Vec::new(), false),
+    ] {
+        let fake = Fake {
+            coordinators,
+            ..Fake::default()
+        };
+        run(&fake, new()).unwrap();
+        let desk = &fake.chain.borrow().desk;
+        let (_, text) = desk.page("Add people");
+        assert_eq!(text.contains("**coordinator**"), is_told);
     }
 }
 
@@ -505,7 +496,7 @@ fn each_switch_is_the_link_by_which_its_own_program_knows_the_network_the_pack_r
     };
     for (title, program, what) in [
         (RECEIVING, release::PROGRAM, release::FROM),
-        (CONNECTING, crosspond::PROGRAM, CHANNEL),
+        (TALKING, crosspond::PROGRAM, CHANNEL),
     ] {
         let (_, text) = desk.page(title);
         let [switch] = alone(text)[..] else {
@@ -543,14 +534,18 @@ fn holds(condition: &Value, state: &Value) -> bool {
     outcome != (condition["not"] == json!(true))
 }
 
-/// What a page's screen that asks `path` says of `state`, in no order.
-fn said(desk: &Desk, title: &str, path: &str, state: &Value) -> Vec<String> {
-    let (_, text) = desk.page(title);
+/// What the list says of phone notices as `state` has them, in no order.
+fn said_of_phone_notices(desk: &Desk, state: &Value) -> Vec<String> {
+    const ASKED: [&str; 5] = ["/waking", "/route", "/asked", "/tie", "/reaching"];
+    let (_, text) = desk.page(SET_UP);
     let mut specs = screens(text).into_iter().map(|screen| spec(&screen));
-    let asks = specs.find(|spec| spec.queries.keys().any(|it| it == path));
-    let spec = asks.unwrap_or_else(|| panic!("no screen of {title} asks {path}"));
+    let asks = specs.find(|spec| ASKED.iter().all(|path| spec.queries.contains_key(*path)));
+    let spec = asks.expect("a screen of the list asks how phone notices stand");
     let shown = spec.elements.values().filter(|element| {
-        let stands = element.visible.as_ref();
+        let stands = element.visible.as_ref().filter(|stands| {
+            let stands = stands.to_string();
+            ASKED.iter().any(|path| stands.contains(path))
+        });
         (element.kind == "Text") & stands.is_some_and(|stands| holds(stands, state))
     });
     let mut said: Vec<String> = shown
@@ -567,7 +562,7 @@ fn said(desk: &Desk, title: &str, path: &str, state: &Value) -> Vec<String> {
 }
 
 #[test]
-fn the_page_about_phones_says_how_notices_stand_whatever_push_and_crosspond_answer() {
+fn the_list_says_how_phone_notices_stand_whatever_push_and_crosspond_answer() {
     let fake = founded("en", Some(RECOMMENDED));
     let desk = &fake.chain.borrow().desk;
     let harbor = abi::hex(&RECOMMENDED.network);
@@ -580,6 +575,7 @@ fn the_page_about_phones_says_how_notices_stand_whatever_push_and_crosspond_answ
     let switched_off = json!({ "route": {}, "tie": open });
     let mut not_made = after_the_yes(json!("for_a_link"));
     not_made["reaching"] = failed;
+    let about = "Your iPhone can alert you when someone mentions you, even when Ducktape is closed. Choose See the request, then Approve. You only need to do this once for all of pond. Notifications go through harbor, but they're encrypted so nobody there can read them.";
     let by_harbor = "Notifications reach your phone even when Ducktape is closed. They go through harbor, which can't read what they say.";
     let by_another = "Notifications reach your phone even when Ducktape is closed.";
     let while_open = "Notifications now reach your phone only while Ducktape is open.";
@@ -590,7 +586,7 @@ fn the_page_about_phones_says_how_notices_stand_whatever_push_and_crosspond_answ
     let not_started = "Notifications for when Ducktape is closed could not be started. If you have your team of agents, tell chief in #founders what it says below.";
     let ended = json!({ "ended": { "why": "nobody passes them on" } });
     let cases: [(Value, &[&str]); 9] = [
-        (json!({}), &[while_open]),
+        (json!({}), &[while_open, about]),
         (through(&harbor), &[by_harbor]),
         (through("06"), &[by_another]),
         (json!({ "route": {} }), &[while_open]),
@@ -604,7 +600,7 @@ fn the_page_about_phones_says_how_notices_stand_whatever_push_and_crosspond_answ
         ),
     ];
     for (state, expected) in cases {
-        assert_eq!(said(desk, PHONE, "/waking", &state), expected, "{state}");
+        assert_eq!(said_of_phone_notices(desk, &state), expected, "{state}");
     }
 }
 
@@ -618,18 +614,16 @@ fn a_founding_cut_anywhere_makes_nothing_twice() {
         desk.in_folders
             .retain(|(folder, _)| folder == ONBOARDING.folder);
         desk.folders.truncate(1);
-        desk.under.clear();
         desk.top = vec![Child::Folder(1)];
     }
     fake.sent.borrow_mut().clear();
     recommending(Some(RECOMMENDED), &fake, resume(Action::Continue)).unwrap();
-    assert!(ops(&fake, task::PROGRAM).is_empty());
     assert!(ops(&fake, approvals::PROGRAM).is_empty());
     assert_eq!(fake.chain.borrow().desk.pages, whole.pages);
     assert_eq!(fake.chain.borrow().desk.top, whole.top);
     fake.sent.borrow_mut().clear();
     recommending(Some(RECOMMENDED), &fake, resume(Action::Continue)).unwrap();
-    for program in [pages::PROGRAM, hierarchy::PROGRAM, task::PROGRAM] {
+    for program in [pages::PROGRAM, hierarchy::PROGRAM] {
         assert!(ops(&fake, program).is_empty(), "{program}");
     }
 }

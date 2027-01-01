@@ -373,11 +373,11 @@ pub(crate) async fn founding(
     let day = runs.first_day.then_some(Day {
         network: &named.network,
         founder: number,
-        name: &named.name,
         node: &genesis.halo,
         linked: recommended,
         runs_push: runs.push,
         runs_updates: runs.updates,
+        opens_from_anywhere: !runs.found_through.is_empty(),
         accounts_in_agents: runs.accounts_in_agents,
     });
     if day.is_none() {

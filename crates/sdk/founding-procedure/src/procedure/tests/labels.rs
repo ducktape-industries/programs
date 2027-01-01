@@ -5,12 +5,13 @@
 
 use std::collections::BTreeMap;
 
-const SHOWN: [(&str, &[&str]); 16] = [
-    ("app/approvals-view", &["Approve", "Decline"]),
+const SHOWN: [(&str, &[&str]); 14] = [
+    ("app/approvals-view", &["Approve"]),
     (
         "app/chat-view",
-        &["Create channel", "Owner and members only", "Who may post"],
+        &["Anyone", "Create channel", "Who may post"],
     ),
+    ("app/conversations-view", &["Open thread"]),
     (
         "app/crosspond-view",
         &[
@@ -32,65 +33,48 @@ const SHOWN: [(&str, &[&str]); 16] = [
         ],
     ),
     (
-        "app/files-view",
-        &[
-            "Files",
-            "New text file",
-            "Only me",
-            "Shared",
-            "Who can edit it",
-        ],
-    ),
-    (
         "app/harness-view",
-        &["Agents", "AI accounts", "Set up the team"],
+        &[
+            "Agents",
+            "AI accounts",
+            "Conversations",
+            "Edit…",
+            "Set up the team",
+        ],
     ),
     (
         "app/members-view",
         &[
-            "Members",
             "Copy invite link",
-            "Ask me again",
-            "Auto approvals",
             "Invite someone…",
             "Make invite",
+            "Members",
             "Withdraw invite",
+        ],
+    ),
+    (
+        "app/model-view",
+        &[
+            "Add an account…",
+            "API key",
+            "Continue",
+            "Provider",
+            "Ready",
         ],
     ),
     ("app/network-view", &["Members", "Updates from"]),
     (
         "app/node-view",
-        &[
-            "Add a computer",
-            "Change",
-            "Make computer invite",
-            "Make full node invite",
-            "Make invite",
-            "Nodes",
-            "Save",
-            "Your computers",
-        ],
+        &["Change", "Nodes", "Save", "What it runs", "Your computers"],
     ),
     ("app/pages-view", &["New page"]),
     ("app/release-view", &["Automatic", "Follow"]),
     (
-        "app/settings-view",
-        &[
-            "Add a device…",
-            "Approvals",
-            "Change photo…",
-            "Notifications",
-            "Profile and keys",
-        ],
+        "app/sidebar-view",
+        &["Copy link", "Desk", "New folder", "Resources"],
     ),
-    ("app/sidebar-view", &["Copy link", "Desk"]),
     ("app/software-view", &["Choose where it runs", "Software"]),
-    (
-        "app/task-view",
-        &["Brief", "Details", "Mark done", "Who does it"],
-    ),
-    ("sdk/json-render", &["Send as you"]),
-    ("sdk/policy-view", &["Change policy…", "Who can edit"]),
+    ("sdk/vote-view", &["Open Approvals"]),
 ];
 
 fn worded(at: &str) -> Vec<[String; 2]> {

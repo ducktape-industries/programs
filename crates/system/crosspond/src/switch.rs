@@ -38,6 +38,7 @@ pub(crate) fn actions(
     };
     let network = offered.network;
     let role = role_from(ctx, network, MESSAGES.to_owned())?;
+    let is_linked = !open_links(ctx, network)?.is_empty();
     let tie = linked_with(ctx, network)?;
     let reaching = REACHING.get(ctx, &network)?;
     let turn_on = || {
@@ -52,9 +53,11 @@ pub(crate) fn actions(
         );
         voted(ctx, reader, TURN_OFF, vec![offered.shuts(MESSAGES)], note)
     };
-    Ok(match Stands::of(&role, tie.as_ref(), reaching.as_ref()) {
-        Stands::Off | Stands::Ended => vec![turn_on()?],
-        Stands::Connecting | Stands::On => vec![turn_off()?],
-        Stands::Failed(_) => vec![offered.tries_again(ctx)?, turn_off()?],
-    })
+    Ok(
+        match Stands::of(&role, (is_linked, tie.as_ref()), reaching.as_ref()) {
+            Stands::Off | Stands::Ended => vec![turn_on()?],
+            Stands::Connecting | Stands::On => vec![turn_off()?],
+            Stands::Failed(_) => vec![offered.tries_again(ctx)?, turn_off()?],
+        },
+    )
 }

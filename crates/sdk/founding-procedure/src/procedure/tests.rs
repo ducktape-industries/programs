@@ -727,10 +727,9 @@ impl Fake {
                 }
                 other => panic!("files is asked {other:?}"),
             }),
-            hierarchy_contract::PROGRAM
-            | pages_contract::PROGRAM
-            | task_contract::PROGRAM
-            | approvals_contract::PROGRAM => chain.desk.answers(program, query),
+            hierarchy_contract::PROGRAM | pages_contract::PROGRAM | approvals_contract::PROGRAM => {
+                chain.desk.answers(program, query)
+            }
             other => panic!("the procedure asks {other} {shape}"),
         };
         self.read(program, |read| {
@@ -959,10 +958,9 @@ impl Fake {
                 }
                 Vec::new()
             }
-            hierarchy_contract::PROGRAM
-            | pages_contract::PROGRAM
-            | task_contract::PROGRAM
-            | approvals_contract::PROGRAM => chain.desk.takes(program, op),
+            hierarchy_contract::PROGRAM | pages_contract::PROGRAM | approvals_contract::PROGRAM => {
+                chain.desk.takes(program, op)
+            }
             files::PROGRAM => {
                 if let files::Op::Commit { changes, .. } = decoded(op) {
                     chain.committed(self.founder, changes);
@@ -1403,7 +1401,6 @@ fn what_no_answer_separates_is_one_frame() {
         "the agents' workspace on this node",
         "the team: its agents, files, writers, scripts, managers, rooms and whose computers it may use",
         "the tools in each home",
-        "the tasks and the requests, whose numbers the pages link",
         "the pages and where they stand",
         "the notice",
     ];
