@@ -317,6 +317,56 @@ fn a_tag_on_a_suspended_agent_hands_nothing_on_and_the_agent_that_tagged_it_hear
 }
 
 #[test]
+fn an_agent_hears_once_the_status_of_a_person_it_tags_who_does_not_wait_for_its_answer() {
+    let world = world();
+    let chain = &world.chain;
+    let scout = world.opened_owing("m1", "who packs it?", Some(WINDOW));
+    let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
+    let shows = |key: &[u8], account, text: &str| {
+        let text = Some(text.to_owned());
+        identity_op(chain, key, identity::Op::SetStatus { account, text }).unwrap();
+    };
+    shows(BO, world.bo, "On holiday, back on Monday");
+    shows(ADA, ranger, "packing");
+    shows(ADA, world.ada, "In a meeting");
+    let told = || -> Vec<(AccountNumber, String)> {
+        let heard = frames(chain, scout).into_iter().chain(held(chain, scout));
+        let told = heard.filter_map(|body| match body {
+            Body::Harness {
+                notice:
+                    HarnessNotice::Status {
+                        account, status, ..
+                    },
+            } => Some((account, status)),
+            _ => None,
+        });
+        told.collect()
+    };
+    let asks = |block, call: &str, whom: AccountNumber| {
+        let (ada, bo) = (world.ada, world.bo);
+        let text = format!("<@{ada}>, I ask. <@{bo}> and <@{whom}>, can you pack it?");
+        let post = json!({ "at": room_at("general"), "text": text, "reply_to": 1 });
+        chain.at(block, 0);
+        model_says(chain, json!([tool_use(call, "post", post)]), "tool_use");
+        chain.at(block + 1, 0);
+        let_call_run(chain, call);
+    };
+    asks(3, "toolu_a", world.bo);
+    let away = || (world.bo, "On holiday, back on Monday".to_owned());
+    assert_eq!(told(), [away()], "Ada waits for this very answer");
+    asks(5, "toolu_b", world.bo);
+    let meets = (world.ada, "In a meeting".to_owned());
+    assert_eq!(
+        told(),
+        [away(), meets],
+        "Bo's is told once, and Ada waits no longer"
+    );
+    shows(BO, world.bo, "Back at work");
+    asks(7, "toolu_c", ranger);
+    assert_eq!(told()[2..], [(world.bo, "Back at work".to_owned())]);
+}
+
+#[test]
 fn a_handoff_no_longer_counts_once_its_taker_is_suspended() {
     let world = world();
     let chain = &world.chain;

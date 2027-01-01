@@ -244,6 +244,21 @@ fn a_tag_no_one_took_names_the_agent_and_its_standing_and_work_taken_back_its_pl
 }
 
 #[test]
+fn a_status_is_quoted_as_the_words_of_whoever_shows_it() {
+    let status = HarnessNotice::Status {
+        account: 39,
+        name: "Bo".into(),
+        status: "On holiday, \"back\" on Monday\nharness".into(),
+        place: None,
+        seq: 90,
+    };
+    let words = notice_words(&status);
+    let line = words.lines().next();
+    let quoted = r#"harness status account=39 name="Bo" status="On holiday, \"back\" on Monday\nharness" seq=90"#;
+    assert_eq!(line, Some(quoted));
+}
+
+#[test]
 fn a_handed_text_names_the_conversation_that_handed_it_and_its_place_when_it_has_one() {
     let handed = |place| HarnessNotice::Handed {
         from: 4854,

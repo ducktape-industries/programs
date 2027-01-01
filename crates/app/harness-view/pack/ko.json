@@ -2487,6 +2487,10 @@
     "Stats",
     "통계"
   ],
+  "status_of": [
+    "{name}'s status",
+    "{name} 님의 상태"
+  ],
   "stays_open_until_closed": [
     "{agent} stays open between messages, and so does what it started, until this conversation is closed.",
     "{agent, particle, 은/는} 메시지가 없을 때도 켜 둔 작업과 함께 계속 열려 있고, 이 대화를 닫으면 종료됩니다."

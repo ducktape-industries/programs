@@ -121,6 +121,15 @@ pub enum HarnessNotice {
     HandedOn { to: Option<u64>, place: Place },
     /// The notes of an encrypted conversation as they stand now, or none where the person cleared them.
     Notes { text: Option<String> },
+    /// A person this agent tagged or wrote to directly shows a status, such as that they are away. A
+    /// conversation is told each once.
+    Status {
+        account: AccountNumber,
+        name: String,
+        status: String,
+        place: Option<Place>,
+        seq: u64,
+    },
 }
 
 /// A tool as a model is offered it, its schema as JSON text.
@@ -254,6 +263,7 @@ impl HarnessNotice {
             HarnessNotice::SaidByAnother { .. } => "said-by-another",
             HarnessNotice::HandedOn { .. } => "handed-on",
             HarnessNotice::Notes { .. } => "notes",
+            HarnessNotice::Status { .. } => "status",
         }
     }
 

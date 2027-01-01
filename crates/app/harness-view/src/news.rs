@@ -127,6 +127,9 @@ impl News {
                 };
                 News::named("triangle-alert", say!(not_heard), words).toned(Tone::Warning)
             }
+            HarnessNotice::Status { name, status, .. } => {
+                News::named("bell", &say!(status_of, name), status.clone())
+            }
             HarnessNotice::TakenBack { by, .. } => {
                 let by = format!("<@{by}>");
                 News::named("undo-2", say!(work_taken_back), say!(taken_back_by, by))

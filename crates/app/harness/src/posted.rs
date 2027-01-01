@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, all, invalid, unexpected_reply};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_role::{AccountNumber, Nature, Standing};
+use identity_role::{AccountNumber, Kind, Known, Nature, Reference, Standing};
 use messaging_trait::message::{RoomMention, Status, room_mentions};
 use messaging_trait::{
     ACCESS_KIND, AccessChanged, Address, Hears, Message, POSTED_KIND, Posted, Resource, Which,
@@ -32,6 +32,7 @@ pub type Taking = (String, Option<u64>, AccountNumber, AccountNumber);
 pub const HANDERS: Set<Taking> = Set::new("handers/");
 pub type Handing = (AccountNumber, String, Option<u64>, AccountNumber);
 pub const HANDED_BY: Set<Handing> = Set::new("handed-by/");
+pub const STATUS_TOLD: Map<(u64, AccountNumber), String> = Map::new("status-told/");
 pub const THE_ONE_HANDER_KEPT_BEFORE: Map<Handoff, AccountNumber> = Map::new("handed/");
 
 pub(crate) type Part = (String, Option<u64>);
@@ -116,6 +117,64 @@ struct NotTaken {
     stopped: Vec<Stopped>,
 }
 
+/// The people a post of an agent is for who show a status, but for those who wait for its answer: they
+/// have just written. The conversation hears each status once.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Statuses {
+    agent: AccountNumber,
+    part: Part,
+    place: crate::Place,
+    seq: u64,
+    shown: Vec<StatusShown>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+struct StatusShown {
+    account: AccountNumber,
+    name: String,
+    status: String,
+}
+
+impl Statuses {
+    pub(crate) fn hearer(&self) -> AccountNumber {
+        self.agent
+    }
+
+    pub(crate) async fn reach(self, ctx: &Ctx) -> Result<(), Error> {
+        let (root_key, thread) = &self.part;
+        let Some(mut thread) = crate::wakes::hearing(ctx, self.agent, root_key, *thread)? else {
+            return Ok(());
+        };
+        let mut is_news = false;
+        for StatusShown {
+            account,
+            name,
+            status,
+        } in self.shown
+        {
+            let told = (thread.id, account);
+            if STATUS_TOLD.get(ctx, &told)?.as_ref() == Some(&status) {
+                continue;
+            }
+            STATUS_TOLD.put(ctx, &told, &status);
+            let notice = HarnessNotice::Status {
+                account,
+                name,
+                status,
+                place: Some(self.place.clone()),
+                seq: self.seq,
+            };
+            say(ctx, &mut thread, Body::Harness { notice })?;
+            is_news = true;
+        }
+        if !is_news {
+            return Ok(());
+        }
+        THREADS.put(ctx, &thread.id, &thread);
+        crate::agents::settle(ctx, crate::agents::Hearing::waking(thread.id)).await
+    }
+}
+
 fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
     let author = posted.author;
     let Some(row) = crate::messages::said_by(ctx, &author, &posted.message_id)? else {
@@ -149,6 +208,8 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
         let is_an_answer = !says_no_answer_comes(&row);
         let names = crate::light::names(ctx, agent, &posted.message_id)?;
         carried = buried_threads(ctx, agent, &row);
+        let written_for = carried.first().map_or_else(|| part.clone(), part_of);
+        hear_statuses(ctx, agent, written_for, &row)?;
         answers_above(ctx, agent, &row, &carried)?;
         let answered_in = answered_in(ctx, agent, &row, &carried)?;
         for AnsweredIn { at, of, .. } in &answered_in {
@@ -364,6 +425,66 @@ fn stopped(place: &Gathered, tags: &[AccountNumber]) -> Result<Vec<Stopped>, Err
         }
     }
     Ok(stopped)
+}
+
+fn hear_statuses(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    part: Part,
+    row: &Message,
+) -> Result<(), Error> {
+    let mut shown = shown_by_whom_it_is_for(ctx, row)?;
+    if shown.is_empty() {
+        return Ok(());
+    }
+    let Some(conversation) = crate::wakes::hearing(ctx, agent, &part.0, part.1)? else {
+        return Ok(());
+    };
+    if crate::external::is_external(ctx, conversation.id) {
+        return Ok(());
+    }
+    let waiting = crate::owed::to_people(ctx, conversation.id)?;
+    shown.retain(|shown| waiting.iter().all(|(waits, _)| *waits != shown.account));
+    if shown.is_empty() {
+        return Ok(());
+    }
+    let statuses = Statuses {
+        agent,
+        part,
+        place: crate::Place::at(&crate::timelines::room(row), row.thread())?,
+        seq: row.seq,
+        shown,
+    };
+    hear(ctx, Unheard::Statuses(Box::new(statuses)))
+}
+
+fn shown_by_whom_it_is_for(ctx: &QueryCtx, row: &Message) -> Result<Vec<StatusShown>, Error> {
+    use identity_role::{Query, Reply};
+    let is_in_its_own_words = row.notice().is_none();
+    if !is_in_its_own_words {
+        return Ok(Vec::new());
+    }
+    let mut to = crate::asked::peers(ctx, &crate::timelines::room(row))?;
+    to.extend(crate::hearing::tagged(row));
+    if to.is_empty() {
+        return Ok(Vec::new());
+    }
+    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
+    let are = to.into_iter().map(Reference::Account).collect();
+    let known = match ctx.query::<Query, Reply>(identity, &Query::Who { are })? {
+        Reply::Known(known) => known,
+        other => return Err(unexpected_reply(identity, "Known", &other)),
+    };
+    let known = known.into_iter().flatten().filter_map(|known| known.read());
+    let people = known.filter(|known: &Known| matches!(known.kind(), Some(Kind::User)));
+    let shown = people.filter_map(|known| {
+        Some(StatusShown {
+            account: known.number,
+            name: known.name,
+            status: known.status?.text,
+        })
+    });
+    Ok(shown.collect())
 }
 
 fn say_not_taken(

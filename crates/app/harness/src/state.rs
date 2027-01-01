@@ -592,6 +592,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::posted::THE_ONE_HANDER_KEPT_BEFORE.table(),
     crate::posted::HANDERS.table(),
     crate::posted::HANDED_BY.table(),
+    crate::posted::STATUS_TOLD.table(),
     crate::given::GIVEN.table(),
     crate::given::GIVEN_AT.table(),
     crate::given::TOLD.table(),

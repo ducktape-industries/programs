@@ -398,7 +398,9 @@ impl<'a> Origins<'a> {
             HarnessNotice::Unanswered { calls } => {
                 Ok(self.private(calls.iter().map(|call| &call.place.resource)))
             }
-            HarnessNotice::NotTaken { place, .. } | HarnessNotice::TakenBack { place, .. } => {
+            HarnessNotice::NotTaken { place, .. }
+            | HarnessNotice::TakenBack { place, .. }
+            | HarnessNotice::Status { place, .. } => {
                 let resource = place.as_ref().map(|place| place.address().resource);
                 Ok(self.private(&resource))
             }

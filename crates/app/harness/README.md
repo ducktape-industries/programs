@@ -757,7 +757,8 @@ An agent's op reaches its target carried (`carry_raw_as`): the target sees the a
 No call has a deadline: its machine may be slow or asleep, and only the one who asked knows whether it still matters. So harness asks each under a name of its own, made from the tool call, the command under it or the booked run that sent it, and keeps who holds it (`call-asked-of/`, `run-asked-of/`). `LetGo { of }` (whoever may close the conversation: the agent, its manager, the owners group or whom the policy it was claimed under admits) ends the wait: the program that holds the ask withdraws it by that name, which refuses the waiting call, and workspace's machine stops the command it still runs. A stream is let go by its watch, with what its command sent, and a compute run with it. Each is asked of the program it went to by the `pending` trait, so harness knows none of their ops. A call that waits for anything else, such as `Revise`, is failed at once with a note that what it sent may still run, and a later step of it is not sent.
 
 `network_account` and `network_accounts` say `you` where the account is the agent's own: one asked what Bo
-did had looked up itself, and told of itself as of him.
+did had looked up itself, and told of itself as of him. They say the status an account shows, as the app does
+beside its name.
 
 Where a search begins with nothing (a tool file's `elsewhere`, and a `network_query` as below), `elsewhere`
 beside the answer is a call of `network_search` with the same words, ready to send (`say_elsewhere`): an
@@ -1684,7 +1685,10 @@ a model change asked (`ModelChange`), what a streamed tool call said or how its 
 that belongs to this one (`SaidByAnother`, which gives no turn), that words this one wrote for a place where another
 one talks went to that one to say (`HandedOn`, which gives none either), the messages a turn ended without answering (`Unanswered`), that a conversation given work rests with nothing left to wake it (`Resting`), that a turn a person's
 message gave had done nothing but post (`OnlyPosted`, in frames from when that was asked after), that an agent it
-tagged is suspended or revoked and never heard it (`NotTaken`), that work it was given is no
+tagged is suspended or revoked and never heard it (`NotTaken`), the status shown by a person it
+tagged or wrote to directly (`Status`, once for each status in a conversation: an agent asked a colleague on
+holiday five times over to pack a parcel, and nothing it read said that he was away. Who waits for the very
+answer that tags them has just written, so nothing is told of them then), that work it was given is no
 longer its agent's (`TakenBack`), that fewer of its agent's conversations are at work than the
 agent keeps (`RoomForWork`), and what a voice it was asked over says once it is written down
 (`WrittenDown`). `wire::notice` alone renders it: `harness <kind>` and the keys that have a value on one

@@ -4556,6 +4556,11 @@
               26,
               "Notes",
               "HarnessNotice__Notes"
+            ],
+            [
+              27,
+              "Status",
+              "HarnessNotice__Status"
             ]
           ]
         }
@@ -4908,6 +4913,37 @@
               [
                 "text",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__Status",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "status",
+                "String"
+              ],
+              [
+                "place",
+                "Option<Place>"
+              ],
+              [
+                "seq",
+                "u64"
               ]
             ]
           }
@@ -20730,6 +20766,60 @@
       }
     ],
     [
+      "StatusShown",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "status",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Statuses",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "part",
+                "(String, Option<u64>)"
+              ],
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "shown",
+                "Vec<StatusShown>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "StepsBy",
       {
         "struct": {
@@ -22200,6 +22290,10 @@
               [
                 "handed-by/",
                 "()"
+              ],
+              [
+                "status-told/",
+                "String"
               ],
               [
                 "given/",
@@ -24155,6 +24249,11 @@
               4,
               "Over",
               "Unheard__Over"
+            ],
+            [
+              5,
+              "Statuses",
+              "Unheard__Statuses"
             ]
           ]
         }
@@ -24232,6 +24331,18 @@
                 "thread",
                 "u64"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unheard__Statuses",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Statuses"
             ]
           }
         }
@@ -26346,6 +26457,19 @@
       {
         "sequence": {
           "elements": "Spoken",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<StatusShown>",
+      {
+        "sequence": {
+          "elements": "StatusShown",
           "length_range": {
             "end": 4294967295,
             "start": 0

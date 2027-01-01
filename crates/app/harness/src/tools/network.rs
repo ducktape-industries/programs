@@ -73,7 +73,11 @@ fn accounts(ctx: &QueryCtx, agent: AccountNumber, found: &[Known]) -> Result<Vec
         };
         let name = called.get(&known.number);
         let kind = is_the_agent(agent, known.number, &kind);
-        json!({ "number": known.number, "name": name, "kind": kind })
+        let mut said = json!({ "number": known.number, "name": name, "kind": kind });
+        if let Some(status) = &known.status {
+            said["status"] = json!(status.text);
+        }
+        said
     };
     Ok(found.iter().map(said).collect())
 }
@@ -96,7 +100,7 @@ impl Look for Accounts {
     const NAME: &'static str = "network_accounts";
     const DOING: &'static str = "looking up accounts";
     const ICON: &'static str = "users";
-    const DESCRIPTION: &'static str = "List the network's accounts in number order, or with name find those whose name starts with it or has a word that does: each one's number, its name and whether it is a user, a program account (as an agent is) or a system account. A name someone says may be a person's or an agent's: look here first. A page holds limit accounts (20 if omitted), and `next` reads on.";
+    const DESCRIPTION: &'static str = "List the network's accounts in number order, or with name find those whose name starts with it or has a word that does: each one's number, its name, whether it is a user, a program account (as an agent is) or a system account, and the status it shows, such as that somebody is away. A name someone says may be a person's or an agent's: look here first. A page holds limit accounts (20 if omitted), and `next` reads on.";
     type Args = AccountsArgs;
 
     fn schema() -> Value {
@@ -147,7 +151,7 @@ impl Look for Account {
     const NAME: &'static str = "network_account";
     const DOING: &'static str = "looking up accounts";
     const ICON: &'static str = "users";
-    const DESCRIPTION: &'static str = "One account of the network by number: its name and kind.";
+    const DESCRIPTION: &'static str = "One account of the network by number: its name, its kind and the status it shows, if it does.";
     type Args = AccountArgs;
 
     fn schema() -> Value {

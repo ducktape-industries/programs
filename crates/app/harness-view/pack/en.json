@@ -583,6 +583,7 @@
     "starts_from_nothing": "starts from nothing",
     "stat_calls_failed_failed": "{stat, number} calls · {failed, number} failed",
     "stat_tokens": "{stat} tokens",
+    "status_of": "{name}'s status",
     "stays_open_until_closed": "{agent} stays open between messages, and so does what it started, until this conversation is closed.",
     "step_changes": "changing something",
     "step_deletes": "deleting something",

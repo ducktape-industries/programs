@@ -182,6 +182,22 @@ fn parts(notice: &HarnessNotice) -> (Vec<String>, String) {
             keys.push(format!("seq={seq}"));
             (keys, NOT_TAKEN.to_owned())
         }
+        HarnessNotice::Status {
+            account,
+            name,
+            status,
+            place,
+            seq,
+        } => {
+            let mut keys = vec![
+                format!("account={account}"),
+                format!("name={}", super::heard::quoted(name)),
+                format!("status={}", super::heard::quoted(status)),
+            ];
+            keys.extend(place_keys(place.as_ref()));
+            keys.push(format!("seq={seq}"));
+            (keys, STATUS.to_owned())
+        }
         HarnessNotice::TakenBack { place, by } => {
             let mut keys = place_keys(place.as_ref());
             keys.push(format!("by={by}"));
@@ -346,6 +362,7 @@ const RESTING: &str = "This conversation carries work given to you, and your tur
 const ONLY_POSTED: &str = "All you did in that turn was post, which tells them something and does nothing else. If you told them of something as done, or as yours to do, and no call of yours has done it, do it now, and then say there what came of it. If your post was the whole answer, or asked them for what only they can say, end the turn with no call: post nothing more. You are asked this once.";
 const SAID_BY_ANOTHER: &str = "Another conversation of yours posted this for a thread that belongs to you. Whoever writes in that thread is talking with you, so this is for you to know what was said there. It asks nothing of you now. What is answered to it reaches you: answer what you can, and hand on to that conversation (harness hand, with what you owe named in owed) what only it can answer or do.";
 const NOT_TAKEN: &str = "The agent you tagged in that message takes no turn, so it never heard you and no answer of its is coming. If no other agent you tagged there takes it on, do it yourself or tag an agent that acts; what you owe there is still yours to answer.";
+const STATUS: &str = "The person that message was for shows this status, in their own words. Where it says that they won't see to this in time, go to somebody who can, or tell whoever waits for it. Otherwise it asks nothing of you.";
 const TAKEN_BACK: &str = "The work this conversation was given there is no longer yours: it was given to someone else, or to no one. End what you still run or wait for on it and leave it to whoever has it now, who is named there.";
 const ROOM_FOR_WORK: &str = "Fewer of your conversations are at work than your settings file keeps (keep_at_work). Start the next work you already have leave for and that can start now, as much of it as there is room for. If none can start, say so once to whoever gives you work, with what you would do next, and end your turn. You are told this again only after a conversation of yours opens, so let work that can't start yet wait on what holds it, where the end of that wait wakes you.";
 const CALL_REPLACED: &str = "Its result is lost: run it again if you still need it.";

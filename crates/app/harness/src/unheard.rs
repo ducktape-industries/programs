@@ -10,7 +10,7 @@ use messaging_trait::Resource;
 use notifier_trait::Change;
 use store::Map;
 
-use crate::posted::Passed;
+use crate::posted::{Passed, Statuses};
 use crate::{Op, copies};
 
 /// The block it was kept at and its place among those kept there.
@@ -34,6 +34,7 @@ pub enum Unheard {
     Over {
         resource: Resource,
     },
+    Statuses(Box<Statuses>),
 }
 
 impl Unheard {
@@ -46,6 +47,7 @@ impl Unheard {
                 BTreeSet::from([crate::agents::thread(ctx, *thread)?.agent])
             }
             Unheard::Over { .. } => BTreeSet::new(),
+            Unheard::Statuses(statuses) => BTreeSet::from([statuses.hearer()]),
         })
     }
 
@@ -73,6 +75,7 @@ impl Unheard {
             }
             Unheard::Rest { thread } => crate::at_work::rested(ctx, thread),
             Unheard::Over { resource } => crate::agents::over(ctx, resource).await,
+            Unheard::Statuses(statuses) => statuses.reach(ctx).await,
         }
     }
 }

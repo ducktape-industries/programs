@@ -38,7 +38,15 @@ pub(crate) fn taken(said: &Message, agent: AccountNumber, by_a_person: bool) -> 
 }
 
 pub(crate) fn tags(said: &Message, agent: AccountNumber) -> bool {
+    tagged(said).contains(&agent)
+}
+
+pub(crate) fn tagged(said: &Message) -> Vec<AccountNumber> {
     let spans = every_block(&said.blocks).flat_map(Block::spans);
-    (spans.flat_map(|span| &span.marks))
-        .any(|mark| matches!(mark, Mark::Mention(Principal::Account(tagged)) if *tagged == agent))
+    let marks = spans.flat_map(|span| &span.marks);
+    let accounts = marks.filter_map(|mark| match mark {
+        Mark::Mention(Principal::Account(tagged)) => Some(*tagged),
+        _ => None,
+    });
+    accounts.collect()
 }
