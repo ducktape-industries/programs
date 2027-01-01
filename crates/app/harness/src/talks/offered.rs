@@ -241,6 +241,18 @@ pub(crate) fn conversation_words(person: AccountNumber, bound: Option<&Place>) -
     )
 }
 
+/// What a talk's agent is told where it is offered the tool that names the talk. The manual says of any other
+/// call that the text beside it goes, so this one's being the answer has to be said.
+pub(crate) fn name_words() -> String {
+    format!(
+        "\n- Name: they find this conversation again among many by its name, and until it has one it goes by \
+         the first line they wrote. So in the reply that answers them first, write the answer and call \
+         {NAMES_ITS_TALK} beside it, however short the question was. Your turn ends with that reply, \
+         and the text beside the call is the answer they keep. Name it again only when what it is about has \
+         clearly changed."
+    )
+}
+
 /// What an agent that starts light is told in a talk, in place of the manual.
 pub(crate) fn light_manual(agent: &Agent, light: &Light) -> String {
     let mut manual = format!(

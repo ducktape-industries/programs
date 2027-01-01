@@ -825,6 +825,8 @@ fn a_talk_kept_by_another_program_than_takes_questions_is_given_no_name() {
     let talk = talk_in(world);
     let asked = talk.begun("m-1", "what do I cook for Mina?");
     assert!(!asked.tools().contains(&NAMES_ITS_TALK));
+    let told = asked.request.system.join("\n");
+    assert!(!told.contains(NAMES_ITS_TALK), "{told}");
 }
 
 #[test]
@@ -832,6 +834,9 @@ fn an_agent_names_a_quickchat_beside_its_answer_and_nobody_else_reads_the_name()
     let talk = talk_that_takes_a_name();
     let asked = talk.begun("m-1", "what do I cook for Mina?");
     assert!(asked.tools().contains(&NAMES_ITS_TALK));
+    let own_words = asked.request.system.last().unwrap();
+    assert!(own_words.starts_with("- Conversation: "), "{own_words}");
+    assert!(own_words.contains(NAMES_ITS_TALK), "{own_words}");
     let names = asked.calls(1, ["call-1", NAMES_ITS_TALK, &name("Dinner for Mina")]);
     let said = vec![asked.writes(0, "Something green."), names];
     talk.replied(said, Stopped::ToolUse, 10);

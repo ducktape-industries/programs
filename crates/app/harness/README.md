@@ -3261,7 +3261,9 @@ is there only when the program in the `questions` role keeps the talk. It names 
 the agent, and is told where the program keeps no encrypted names. What the talk is called tells what was said in it, so this one act's input stays
 encrypted (`Tool::STAYS_SEALED`) and is handed on as it came: the program that keeps the name reads it no more
 than harness does. It goes in the reply that answers, whose text is the answer all the same
-(`turn_end::goes_with_an_answer`), so a name costs the person no wait. What would take
+(`turn_end::goes_with_an_answer`), so a name costs the person no wait. The manual says of every other call that
+the text beside it goes, so wherever this tool is offered the conversation's own words end on what it is for and
+that this text stays (`talks::name_words`); told by the tool alone, agents left their talks unnamed. What would take
 the conversation from its place or end it with its notes is refused: `Bind`, `Renew` and `Close`
 (`talks::stays`). It ends when the agent is gone.
 

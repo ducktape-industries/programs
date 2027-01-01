@@ -36,7 +36,7 @@ pub(crate) use looked::{found, look_up};
 pub(crate) use news::{asked, came_to_nothing, is_here, rested, words};
 pub(crate) use offered::{
     OFFERED, answered_here, conversation_words, is_its_own, light_conversation_words, light_manual,
-    manual, offers, tools,
+    manual, name_words, offers, tools,
 };
 pub(crate) use said::{
     TOO_MUCH, attached_after, files_left_out, of_others, tell_notes, tells_notes_anew,

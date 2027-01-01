@@ -16,10 +16,10 @@ use crate::config::{Config, Pin, ServerTool};
 use crate::copies::{self, Unread};
 use crate::network_context::{self, ContextStands};
 use crate::network_list::{self, Told};
-use crate::tools::Tool;
 use crate::tools::file;
 use crate::tools::image::{View, shows_too};
 use crate::tools::turn_end::within_a_whole_turn;
+use crate::tools::{NAMES_ITS_TALK, Tool};
 use crate::turns::held_on;
 use crate::whole_turns::{self, Known};
 use crate::wire::{self, Header};
@@ -227,7 +227,7 @@ pub(crate) fn opening(
         Some(_) => Answers::InWholeTurns,
         None => Answers::ByReplies,
     };
-    let system = system(
+    let mut system = system(
         ctx,
         (&sources, &managed),
         pin,
@@ -239,7 +239,6 @@ pub(crate) fn opening(
             network_context::words(ctx, agent)?,
         ],
     );
-    let system = kept_system::planned(ctx, thread, system)?;
     let named = named.as_deref();
     let offered_here = (sources.rooms.as_str(), written.tools.as_slice());
     let mut offers = match person {
@@ -259,6 +258,11 @@ pub(crate) fn opening(
         let views = offers.iter_mut().filter(|offer| offer.name == View::NAME);
         views.for_each(|view| view.description.push_str(&shows_too(reads)));
     }
+    let is_named_here = offers.iter().any(|offer| offer.name == NAMES_ITS_TALK);
+    if let Some(own_words) = system.last_mut().filter(|_| is_named_here) {
+        own_words.push_str(&crate::talks::name_words());
+    }
+    let system = kept_system::planned(ctx, thread, system)?;
     let tools = kept_tools::planned(ctx, thread, offers)?;
     let cache_key = whole_turns::name(ctx, thread, whole)?;
     let parts = held(ctx, thread.id, &asks, &system.sent, &tools.sent, &cache_key)?;
