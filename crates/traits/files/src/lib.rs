@@ -3,7 +3,8 @@
 //! what a file holds, whichever program keeps the tree. What a file holds is a list of blobs, each
 //! `BLOB_SIZE` bytes but the last, so a program passes a large file on by its blobs.
 //!
-//! No block reads what a file holds: a query asks `read_here`, an op `read_all`.
+//! No block reads what a file holds: a query asks `read_here`, or `bytes` where it knows the file by its
+//! id, and an op `read_all`.
 use std::collections::BTreeMap;
 use std::str::FromStr;
 
@@ -557,6 +558,22 @@ fn known(ctx: &QueryCtx, file: BlobId) -> Result<Held, Error> {
 /// The blobs of a file the caller knows to be there.
 pub fn blobs(ctx: &QueryCtx, file: BlobId) -> Result<Vec<BlobId>, Error> {
     Ok(known(ctx, file)?.blobs())
+}
+
+/// Every byte of a file the caller knows to be there, for a query. It reads the file's blobs itself, where
+/// `read_here` has them handed on by the program that keeps the tree: a run pays for each byte another
+/// program hands it, and where runs are limited a long file leaves no room for that.
+pub fn bytes(ctx: &QueryCtx, file: BlobId) -> Result<Vec<u8>, Error> {
+    if ctx.in_op() {
+        return Err(wrong_state("what a file holds is read outside the block"));
+    }
+    let Held { size, pieces, .. } = known(ctx, file)?;
+    let mut bytes = Vec::with_capacity(size as usize);
+    for Piece { blob, len } in pieces {
+        let piece = ctx.blob_read_stowed(blob, 0, len)?;
+        bytes.extend(piece.ok_or_else(|| not_found("the network let go of what the file holds"))?);
+    }
+    Ok(bytes)
 }
 
 /// The most bytes a new file holds on this network, which a file kept outside the tree keeps to as

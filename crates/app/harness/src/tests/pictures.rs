@@ -305,7 +305,7 @@ fn an_image_larger_than_the_model_looks_at_or_heavier_than_its_jpeg_is_shown_as_
     let large = speckled(1600, 100);
     let heavy = speckled(400, 200);
     let wide = png(6000, 300);
-    let too_wide = png(9000, 300);
+    let too_wide = png(16_385, 10);
     let fake = b"not a picture".to_vec();
     let mut files = Vec::new();
     for (path, bytes) in [
@@ -365,7 +365,7 @@ fn an_image_larger_than_the_model_looks_at_or_heavier_than_its_jpeg_is_shown_as_
     }
     assert!(
         said("too-wide.png").ends_with(
-            ": not shown, 9000×300 px, too large to show: an image may be at most 8000 px on a side"
+            ": not shown, 16385×10 px, too large to show: an image may be at most 16384 px on a side"
         ),
         "{words:?}"
     );

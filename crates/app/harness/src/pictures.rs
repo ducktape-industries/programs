@@ -24,7 +24,7 @@ use crate::calls::refusal;
 use crate::state::{
     CALL_PICTURES, HELD_PICTURES, HIDDEN, LOOKING, PICTURE_WORDS, PICTURES, PICTURES_SHOWN, THREADS,
 };
-use crate::tools::files::{Content, begins, content, hold_blobs, read_here, resolved, stat};
+use crate::tools::files::{Content, begins, bytes, content, hold_blobs, resolved, stat};
 use crate::turns::held_on;
 use crate::{Frame, PART, ThreadRow, Wire};
 
@@ -884,7 +884,7 @@ impl Found {
     }
 
     fn bytes(&self, ctx: &QueryCtx) -> Result<Vec<u8>, String> {
-        read_here(ctx, self.agent, &self.path, self.at.as_ref()).map_err(unread_file)
+        bytes(ctx, self.agent, self.file).map_err(unread_file)
     }
 
     fn chunks(&self, ctx: &QueryCtx) -> Result<Vec<BlobId>, String> {

@@ -34,7 +34,7 @@ fn signed(key: &[u8]) -> Origin {
     Origin::Signed(key.to_vec())
 }
 
-fn commit(chain: &MockChain, key: &[u8], changes: Vec<Change>) -> Result<(), String> {
+pub(super) fn commit(chain: &MockChain, key: &[u8], changes: Vec<Change>) -> Result<(), String> {
     let Reply::Head(head) = chain.query(PROGRAM, &Query::Head).unwrap() else {
         panic!("a head");
     };

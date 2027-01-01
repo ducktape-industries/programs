@@ -241,6 +241,32 @@ fn a_program_s_op_is_refused_what_a_file_holds_once_a_storage_does_and_a_query_r
 }
 
 #[test]
+fn a_program_s_query_reads_a_file_it_knows_from_its_chunks_wherever_they_are_kept_and_no_op_does() {
+    let (chain, _) = holding_a_file();
+    let kept = [vec![b'a'; CHUNK_SIZE as usize], b"end".to_vec()];
+    let chunks = kept
+        .clone()
+        .map(|chunk| chain.put_blob(CHUNK, chunk).unwrap());
+    let long = put_ids("/shared/long", CHUNK_SIZE + 3, chunks.to_vec());
+    guards::commit(&chain, b"ada", vec![long]).unwrap();
+    chunks.iter().for_each(|id| chain.stow_away(id));
+    let reads = chain.host("reader").query(chain.env("reader"));
+    let named = files_trait::file_at(&reads, "/shared/long", None).unwrap();
+    let file = named.unwrap().file;
+    assert!(files_trait::bytes(&reads, file).unwrap() == kept.concat());
+    let op = chain.host("reader").exec(chain.env("reader"));
+    assert_eq!(
+        files_trait::bytes(&op, file).unwrap_err().code,
+        code::WRONG_STATE
+    );
+    chain.drop_blob(&chunks[1]);
+    assert_eq!(
+        files_trait::bytes(&reads, file).unwrap_err().code,
+        code::NOT_FOUND
+    );
+}
+
+#[test]
 fn an_op_of_a_network_that_lists_a_storage_is_refused_just_what_reads_contents_names() {
     let (chain, _) = holding_a_file();
     chain.list_a_storage();

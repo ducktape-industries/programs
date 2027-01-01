@@ -86,16 +86,8 @@ pub(crate) fn begins(
 
 // a file's bytes, for a tool that answers outside the block; one that runs in a block asks
 // `with_file`
-pub(crate) fn read_here(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    path: &str,
-    at: Option<&BlobId>,
-) -> Result<Vec<u8>, Error> {
-    read(ctx, agent, |ctx| {
-        let (_, bytes) = files_trait::read_here(ctx, path, at.copied().map(Snapshot::named))?;
-        Ok(bytes)
-    })
+pub(crate) fn bytes(ctx: &QueryCtx, agent: AccountNumber, file: BlobId) -> Result<Vec<u8>, Error> {
+    read(ctx, agent, |ctx| files_trait::bytes(ctx, file))
 }
 
 // the run a file's bytes lead to, for a tool that works on them: they cross a block, so one that only

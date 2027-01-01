@@ -7,6 +7,12 @@ license.workspace = true
 [dependencies]
 # how many bytes a picture is, in the words of whoever tells of a file
 heard-text = { path = "../heard-text" }
-# an image with more pixels than a model looks at is sent scaled to them, as a JPEG
+# what is neither a common JPEG nor a PNG that comes row by row is read whole
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 model-wire = { path = "../model-wire" }
+# a PNG row by row, by what `image` reads one with
+png = "0.18"
+
+[dev-dependencies]
+# JPEGs of each making a camera or an editor has
+jpeg-encoder = "0.7"

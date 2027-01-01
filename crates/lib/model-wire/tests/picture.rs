@@ -35,6 +35,28 @@ fn a_jpeg_any_reader_takes_is_plain_and_one_of_a_rare_coding_is_not() {
 }
 
 #[test]
+fn a_jpeg_seen_another_way_than_it_is_kept_is_not_plain() {
+    let little: fn(u16) -> [u8; 2] = u16::to_le_bytes;
+    let big: fn(u16) -> [u8; 2] = u16::to_be_bytes;
+    let whole = jpeg(BASELINE, 8, 3);
+    let of = |order: &[u8], two: fn(u16) -> [u8; 2], begins: &[u8], turn: u16| {
+        let made = [two(0x10F), two(2), two(0), two(0), two(0), two(0)].concat();
+        let turned = [two(0x112), two(3), two(0), two(0), two(turn), two(0)].concat();
+        let part = [b"Exif\0\0", order, begins, &two(2), &made, &turned].concat();
+        let len = (part.len() as u16 + 2).to_be_bytes();
+        [&whole[..2], &[0xFF, 0xE1], &len, &part, &whole[2..]].concat()
+    };
+    for turn in 1..=8 {
+        let of_little = of(b"II*\0", little, &[8, 0, 0, 0], turn);
+        let of_big = of(b"MM\0*", big, &[0, 0, 0, 8], turn);
+        for bytes in [of_little, of_big] {
+            assert_eq!(dimensions(&bytes, Format::Jpeg), Some((64, 40)));
+            assert_eq!(plain_jpeg(&bytes), turn == 1, "{turn}");
+        }
+    }
+}
+
+#[test]
 fn a_jpeg_that_says_its_height_after_its_picture_is_not_plain() {
     let mut later = jpeg(BASELINE, 8, 3);
     let height = later.windows(2).position(|at| at == [0, 40]).unwrap();

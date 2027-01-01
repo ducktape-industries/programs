@@ -85,8 +85,9 @@ fn jpeg(bytes: &[u8]) -> Option<(u32, u32)> {
 }
 
 /// Whether these bytes are a JPEG any reader of JPEGs takes, as far as they say it themselves: baseline or
-/// progressive, eight bits a sample, in grey or three colours, its sides said before its picture, and closed
-/// by its end marker, which a file cut short, as one still being written, is not.
+/// progressive, eight bits a sample, in grey or three colours, its sides said before its picture, kept the way
+/// it is seen, since not every reader turns one as its Exif says, and closed by its end marker, which a file
+/// cut short, as one still being written, is not.
 pub fn plain_jpeg(bytes: &[u8]) -> bool {
     let frame = match format(bytes) {
         Some(Format::Jpeg) => jpeg_frame(bytes),
@@ -100,27 +101,73 @@ pub fn plain_jpeg(bytes: &[u8]) -> bool {
     let sampled = said(4) == Some(8);
     let coloured = matches!(said(9), Some(1 | 3));
     let sized = matches!(jpeg(bytes), Some((1.., 1..)));
-    coded && sampled && coloured && sized && bytes.ends_with(&[0xFF, 0xD9])
+    let closed = bytes.ends_with(&[0xFF, 0xD9]);
+    coded && sampled && coloured && sized && closed && !is_turned(bytes)
+}
+
+// each marker of a JPEG that opens a part, up to its frame, and where it stands
+fn jpeg_parts(bytes: &[u8]) -> impl Iterator<Item = (u8, usize)> {
+    let mut next = Some(2);
+    std::iter::from_fn(move || {
+        let mut at = next?;
+        loop {
+            if *bytes.get(at)? != 0xFF {
+                return None;
+            }
+            let marker = *bytes.get(at + 1)?;
+            match marker {
+                0xFF => at += 1,
+                0x01 | 0xD0..=0xD7 => at += 2,
+                _ => {
+                    let len = be16(bytes, at + 2);
+                    next = len
+                        .filter(|_| !is_frame(marker))
+                        .map(|len| at + 2 + len as usize);
+                    return Some((marker, at));
+                }
+            }
+        }
+    })
+}
+
+fn is_frame(marker: u8) -> bool {
+    matches!(marker, 0xC0..=0xCF) && !matches!(marker, 0xC4 | 0xC8 | 0xCC)
 }
 
 // where the header of a JPEG's frame starts
 fn jpeg_frame(bytes: &[u8]) -> Option<usize> {
-    let mut at = 2;
-    loop {
-        if *bytes.get(at)? != 0xFF {
-            return None;
-        }
-        let marker = *bytes.get(at + 1)?;
-        match marker {
-            0xFF => at += 1,
-            0x01 | 0xD0..=0xD7 => at += 2,
-            0xC0..=0xCF if !matches!(marker, 0xC4 | 0xC8 | 0xCC) => {
-                return Some(at);
-            }
-            _ => at += 2 + be16(bytes, at + 2)? as usize,
-        }
-    }
+    let mut parts = jpeg_parts(bytes);
+    parts
+        .find(|(marker, _)| is_frame(*marker))
+        .map(|(_, at)| at)
 }
+
+fn is_turned(bytes: &[u8]) -> bool {
+    let of = |(marker, at): (u8, usize)| match marker {
+        0xE1 => turn(bytes.get(at + 4..)?),
+        _ => None,
+    };
+    jpeg_parts(bytes)
+        .filter_map(of)
+        .any(|turn| matches!(turn, 2..=8))
+}
+
+// how a part says its picture is turned to be seen, where it is Exif: 1 for not at all, and to 8 for the others
+fn turn(part: &[u8]) -> Option<u32> {
+    let exif = part.strip_prefix(b"Exif\0\0")?;
+    let (two, four): (Reads, Reads) = match exif.get(..4)? {
+        b"II*\0" => (le16, le32),
+        b"MM\0*" => (be16, be32),
+        _ => return None,
+    };
+    let entries = four(exif, 4)? as usize;
+    let count = two(exif, entries)? as usize;
+    let mut entries = (0..count).map(|entry| entries + 2 + entry * 12);
+    let orientation = entries.find(|at| two(exif, *at) == Some(0x112))?;
+    two(exif, orientation + 8)
+}
+
+type Reads = fn(&[u8], usize) -> Option<u32>;
 
 fn webp(bytes: &[u8]) -> Option<(u32, u32)> {
     match bytes.get(12..16)? {
