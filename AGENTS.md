@@ -153,7 +153,9 @@ know of it decides the road it takes.
   lands. A change that adds a step, a build or a crate's whole test suite to `gates.toml` says in its body how
   many minutes a round took before and after, both read from rounds that ended. No job has a time limit, so a
   test that waits for what never comes holds the line until somebody looks: a change that adds a test which
-  waits names in its body what in the test itself ends each wait. Either is refused without it.
+  waits names in its body what in the test itself ends each wait, and one that has something wait where it
+  answered or failed before names the tests that waited for that answer, which nothing ends any more. Each is
+  refused without it.
 - A check that fails on a push to `main` is told in the conversation of the
   change that made the commit, tagging its author, who reads the failing test in
   the log. What the change broke, its author fixes forward in a new change. What
