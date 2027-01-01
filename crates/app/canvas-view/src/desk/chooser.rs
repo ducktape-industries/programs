@@ -21,6 +21,8 @@ const PICTURES: &str = "canvas/pictures";
 const ACROSS: usize = 3;
 const PICTURE: f32 = 112.;
 const TALL: f32 = 84.;
+/// What a card keeps round its picture, for the line that says where the keys are.
+const RIM: view::Rems = design::space::XXS;
 /// The lanes that are in sight at once.
 const SEEN: [f32; 2] = [352., 340.];
 
@@ -492,7 +494,9 @@ impl Chooser {
         });
         let lane = move |at: usize, window: &mut Window, app: &mut App| lane(at, window, app);
         let lanes = view::list("canvas/picture-lanes", self.drawn.clone(), lane);
-        let pictures = pictures.build().flex_1().min_h_0().flex().flex_col();
+        // As much further out as a card keeps round its picture.
+        let pictures = pictures.build().m(-RIM);
+        let pictures = pictures.flex_1().min_h_0().flex().flex_col();
         pictures.child(lanes.flex_1().min_h_0()).into_any_element()
     }
 
@@ -506,8 +510,6 @@ impl Chooser {
         div()
             .id(("canvas/picture-lane", at))
             .flex()
-            .gap(design::space::SM)
-            .pb(design::space::SM)
             .children(pictures)
             .into_any_element()
     }
@@ -546,7 +548,9 @@ impl Offered {
             .group(PICTURES)
             .aria_label(name)
             .aria_selected(false)
-            .w(px(PICTURE))
+            .w(view::relative(1. / ACROSS as f32))
+            .min_w_0()
+            .p(RIM)
             .flex()
             .flex_col()
             .child(picture)

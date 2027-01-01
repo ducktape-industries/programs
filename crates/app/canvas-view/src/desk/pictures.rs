@@ -97,7 +97,13 @@ async fn read(host: Host, sources: Vec<Source>) -> Read {
             Ok(None) => others.push(source.name()),
             Err(refusal) => {
                 let why = design::sentence(&refusal);
-                read.untaken = Some(say!(file_couldnt_be_read, file = source.name(), why));
+                read.untaken = Some(match source {
+                    // The app names the file itself.
+                    Source::Computer(_) => why,
+                    Source::Files { .. } => {
+                        say!(file_couldnt_be_read, file = source.name(), why)
+                    }
+                });
             }
         }
     }
