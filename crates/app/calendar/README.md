@@ -153,8 +153,8 @@ Speak the trait `dated`: `lists` names what you keep with a date, `between` answ
 `moves`, where you have it, gives the op that moves one. Answer a date as you keep it, with its zone and its rule, and
 calendar works out the days. It finds your program by itself. Tables, Feeds and Agents do it this way.
 
-A program that can read an address somebody pastes speaks the trait `pasted`: it answers with its own op that brings
-what the address leads to, and then with where that is.
+A program that brings dates here from elsewhere, and can read an address somebody pastes, answers `takes` too: with
+its own op that brings what the address leads to, and then with where that is.
 
 To show in your own program on which days a thing of yours stands, ask the trait `calendar` with its links: whatever
 calendar a network runs answers, with the link of a form that makes a new day for it. A view does both with

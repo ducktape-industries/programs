@@ -77,6 +77,26 @@ impl Dated {
     }
 }
 
+/// What a program makes of an address somebody pasted where they wanted a calendar.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Taken {
+    /// It can't read it.
+    No = 0,
+    /// It brings the list that is there here once the reader sends it this op of its own.
+    ByOp(Vec<u8>) = 1,
+    /// The list is here, by its path. `silent` says why nothing of it was read yet, where that is so, and
+    /// `lets_go` is its op by which the reader has it brought no more, where they may.
+    Here {
+        path: Vec<String>,
+        silent: Option<String>,
+        lets_go: Option<Vec<u8>>,
+    } = 2,
+    /// It reads such an address, and doesn't take this one, for this reason.
+    Not(String) = 3,
+}
+
 /// The days that are asked for, both of them in it: `2027-02-04`.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Days {
@@ -117,6 +137,13 @@ pub enum Query {
         ends: Option<String>,
         reader: AccountNumber,
     } = 2,
+    /// What the program makes of words that `reader` pasted, such as the address of a calendar elsewhere,
+    /// whose dates a program brings here and then has a list of.
+    #[ask(Reply::Takes(Taken))]
+    Takes {
+        words: String,
+        reader: AccountNumber,
+    } = 3,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -126,6 +153,7 @@ pub enum Reply {
     Lists(PageRows<Open<List>>) = 0,
     Between(PageRows<Open<Dated>>) = 1,
     Moves(Option<Vec<u8>>) = 2,
+    Takes(Taken) = 3,
 }
 
 pub trait HasDates {
@@ -154,6 +182,11 @@ pub trait HasDates {
     ) -> Result<Option<Vec<u8>>, Error> {
         Ok(None)
     }
+
+    /// One that brings nothing here from elsewhere reads no such address.
+    fn takes(_: &QueryCtx, _words: String, _reader: AccountNumber) -> Result<Taken, Error> {
+        Ok(Taken::No)
+    }
 }
 
 pub fn take<P: HasDates>(_: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -176,6 +209,7 @@ pub fn answer<P: HasDates>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error>
             ends,
             reader,
         } => P::moves(ctx, path, starts, ends, reader).map(Reply::Moves),
+        Query::Takes { words, reader } => P::takes(ctx, words, reader).map(Reply::Takes),
     }
 }
 
@@ -201,6 +235,23 @@ pub fn between(
     match ask_of::<Op>(ctx, program.clone(), asked)? {
         Reply::Between(dated) => Ok(dated),
         other => Err(unexpected_reply(program, "Between", &other)),
+    }
+}
+
+/// What a program makes of what `reader` pasted.
+pub fn takes(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    words: &str,
+    reader: AccountNumber,
+) -> Result<Taken, Error> {
+    let asked = Query::Takes {
+        words: words.to_owned(),
+        reader,
+    };
+    match ask_of::<Op>(ctx, program.clone(), &asked)? {
+        Reply::Takes(taken) => Ok(taken),
+        other => Err(unexpected_reply(program, "Takes", &other)),
     }
 }
 

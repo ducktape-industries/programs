@@ -68,17 +68,17 @@ fn two_people_and_two_agents() -> MockHost {
 /// Whoever keeps the conversations, which says whether what is said in each quickchat is encrypted.
 fn keeps_conversations(host: &MockHost, is_encrypted: bool) {
     let answer: ::program::Sibling = Box::new(move |_, asked| {
-        let asked = Called::opened::<sealed_answers_trait::Op, sealed_answers_trait::Query>(asked);
-        let Some(sealed_answers_trait::Query::AgentWords { .. }) = asked else {
+        let asked = Called::opened::<sealed_posts_trait::Op, sealed_posts_trait::Query>(asked);
+        let Some(sealed_posts_trait::Query::AgentWords { .. }) = asked else {
             panic!("only what was said to an agent is asked: {asked:?}");
         };
-        let said = is_encrypted.then(|| sealed_answers_trait::AgentWords {
+        let said = is_encrypted.then(|| sealed_posts_trait::AgentWords {
             person: ORTHORY,
             agent: TECH,
             since: 0,
             said: Vec::new(),
         });
-        Ok(abi::encode(&sealed_answers_trait::Reply::AgentWords(said)))
+        Ok(abi::encode(&sealed_posts_trait::Reply::AgentWords(said)))
     });
     let mut state = host.borrow_mut();
     state.siblings.insert(conversations::PROGRAM.into(), answer);
@@ -1066,24 +1066,29 @@ fn a_quickchat_is_read_by_its_two_peers_whichever_query_names_it() {
     assert!(!shows(asked(an_agents_runner(), title)));
 }
 
+/// A reader by their key alone, on a host that `knows_keys`.
 fn told_as(account: u64) -> Env {
     env().signed(format!("key-{account}").into_bytes(), None)
+}
+
+fn knows_keys(host: &MockHost) {
+    let keys = [ORTHORY, EDDY, TECH].map(|one| (format!("key-{one}").into_bytes(), one));
+    host.identity(Roster {
+        keys: keys.into(),
+        ..Roster::from(profiles())
+    });
 }
 
 #[test]
 fn a_link_into_a_quickchat_leads_to_its_line_for_its_two_peers_alone_as_their_lists_do() {
     let host = MockHost::default();
-    let keys =
-        [ORTHORY, EDDY, TECH].map(|account| (format!("key-{account}").into_bytes(), account));
-    host.identity(Roster {
-        keys: keys.into(),
-        ..Roster::from(profiles())
-    });
+    knows_keys(&host);
     open(&host, ORTHORY, TECH);
     open(&host, EDDY, TECH);
     retitle(&host, TECH, 1, "Release build").unwrap();
     let line = |id: &str, title: &str| Thing::named(vec![id.into()], title);
-    let (first, second) = (line("1", "Release build"), line("2", WITH_TECH));
+    let first = line("1", "Release build").is_a_label(false);
+    let second = line("2", WITH_TECH).is_a_label(true);
     let said = |account| {
         let paths: [&[&str]; 4] = [&["1", "12"], &["2"], &["9"], &["mine"]];
         conformance::things::of::<Quickchat>(&host, told_as(account), &paths)
@@ -1147,39 +1152,23 @@ fn a_screen_puts_a_question_by_the_trait_and_is_told_where_it_stands() {
 }
 
 #[test]
-fn only_peers_learn_that_a_title_is_local() {
-    use sealed_questions_trait::{Query as Asks, Reply as Said};
+fn only_peers_learn_that_what_it_is_called_is_a_label() {
     let host = two_people_and_two_agents();
-    let keys = [ORTHORY, EDDY, TECH].map(|one| (format!("key-{one}").into_bytes(), one));
-    host.identity(Roster {
-        keys: keys.into(),
-        ..Roster::from(profiles())
-    });
+    knows_keys(&host);
     let quickchat = go_on(&host, ORTHORY, TECH);
-    let asks = |reader, query: Asks| {
+    let thing = |reader: u64, path: &[String]| {
         let env = told_as(reader);
         let roles = MockHost::roles_and(env.roles.clone(), encryption_role::ROLE, "example/keys");
-        sealed_questions_trait::answer::<Quickchat>(&host.query(Env { roles, ..env }), query)
-            .unwrap()
+        crate::things::thing(&host.query(Env { roles, ..env }), path).unwrap()
     };
-    let paths = vec![vec![], vec![quickchat.to_string()], vec!["9".into()]];
-    let titles = |reader, after| {
-        let page = PageRequest::resume(after, 2);
-        let query = Asks::LocalTitles {
-            paths: paths.clone(),
-            page,
-        };
-        let Said::LocalTitles(titles) = asks(reader, query);
-        titles
-    };
+    let the_talk = [quickchat.to_string()];
     for peer in [ORTHORY, TECH] {
-        let page = titles(peer, None);
-        assert_eq!(page.items, [false, true]);
-        let last = titles(peer, Some(page.next.unwrap()));
-        assert_eq!(last.items, [false]);
-        assert!(last.next.is_none());
+        assert_eq!(thing(peer, &the_talk).unwrap().is_a_label.0, Some(true));
     }
-    assert_eq!(titles(EDDY, None).items, [false, false]);
+    let to_another = thing(EDDY, &the_talk).unwrap();
+    assert!(to_another.leaves_lists);
+    assert_eq!(to_another.is_a_label.0, None);
+    assert_eq!(thing(ORTHORY, &["9".into()]), None);
 }
 
 #[test]
@@ -1194,12 +1183,11 @@ fn a_question_by_the_trait_is_told_as_quickchats_own_is() {
     let sealed = ::program::within::Sealed::of::<Asked>(&opens);
     let own = crate::describe(&Op::GoOn { agent: TECH });
     assert_eq!(crate::describe_by_trait(&sealed.bytes()), Some(own));
-    use sealed_questions_trait::Op as Sealed;
-    let names = Sealed::Name {
+    let names = Asked::Name {
         at: the_quickchat(12),
         words: "encrypted".into(),
     };
-    let sealed = ::program::within::Sealed::of::<Sealed>(&names);
+    let sealed = ::program::within::Sealed::of::<Asked>(&names);
     let own = crate::describe(&Op::Name {
         quickchat: 12,
         words: "encrypted".into(),

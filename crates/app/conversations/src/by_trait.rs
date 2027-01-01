@@ -1,7 +1,6 @@
 //! What the other programs of the network ask conversations by a trait: `messaging`, each act of it
 //! run as the op of this program's own that does the same and what stands read as it answers it;
-//! `sealed-posts`, what a person says to an agent encrypted;
-//! `sealed-answers`, for whichever runs the agent of an encrypted conversation; `resource`, of its
+//! `sealed-posts`, what a person and an agent say to each other encrypted; `resource`, of its
 //! messages; `notifier`, the words of the notices it reports; and `ahead`, which ops are its author's own
 //! words. And what it says to a resource's program of a write there (`written`).
 use ::program::implements::Called;
@@ -17,7 +16,7 @@ use messaging_trait::{
 };
 use notifier_trait::{Change, Drawn};
 use resource_trait::{Described, Label, Resources, What};
-use sealed_answers_trait::{AgentWords, AnswerSealed, SealedAnswers};
+use sealed_posts_trait::{AgentWords, PostedFile, SealedPosts};
 use written_trait::Did;
 
 use crate::agent_words::Pair;
@@ -91,12 +90,7 @@ pub(crate) fn post_of(op: Op) -> Option<Post> {
     })
 }
 
-fn sealed_post(
-    at: Resource,
-    message_id: String,
-    words: String,
-    files: Vec<sealed_posts_trait::PostedFile>,
-) -> Op {
+fn sealed_post(at: Resource, message_id: String, words: String, files: Vec<PostedFile>) -> Op {
     Op::PostSealed {
         at: Address::of(at),
         message_id,
@@ -115,18 +109,6 @@ pub(crate) fn posted_sealed(op: &[u8]) -> Option<Op> {
         files,
     } = Called::opened::<Asked, Asked>(op)?;
     Some(sealed_post(at, message_id, words, files))
-}
-
-impl sealed_posts_trait::SealedPosts for Conversations {
-    fn post(
-        ctx: &ExecCtx,
-        at: Resource,
-        message_id: String,
-        words: String,
-        files: Vec<sealed_posts_trait::PostedFile>,
-    ) -> Result<(), Error> {
-        Conversations::execute(ctx, sealed_post(at, message_id, words, files))
-    }
 }
 
 impl Ahead for Conversations {
@@ -699,13 +681,16 @@ impl Messaging for Conversations {
     }
 }
 
-/// What the agent of an encrypted conversation reads and says there, by whichever program runs it.
-impl SealedAnswers for Conversations {
-    fn answer_sealed(ctx: &ExecCtx, said: AnswerSealed) -> Result<(), Error> {
-        let mut resource = said.resource.clone();
-        resource.check()?;
-        Names::stored(ctx).resource(&mut resource)?;
-        crate::agent_words::answer(ctx, &ctx.sender()?, &resource.key(), said)
+/// What one person and one agent say to each other encrypted, by whichever program is between them and this.
+impl SealedPosts for Conversations {
+    fn post(
+        ctx: &ExecCtx,
+        at: Resource,
+        message_id: String,
+        words: String,
+        files: Vec<PostedFile>,
+    ) -> Result<(), Error> {
+        Conversations::execute(ctx, sealed_post(at, message_id, words, files))
     }
 
     fn agent_words(

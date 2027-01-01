@@ -8,7 +8,7 @@ use ::program::{
 use conversations_contract::{EncryptedWords, PostedFile};
 use encryption_role::{chain, in_thing};
 use mls_groups::{Asked, Registry};
-use sealed_answers_trait::{AnswerSealed, EncryptedWord, Kept};
+use sealed_posts_trait::{EncryptedWord, Kept};
 use store::Map;
 
 use crate::names::Names;
@@ -105,10 +105,11 @@ pub(crate) fn post(
     (root_key, thread): (RootKey, Option<Seq>),
     post: Post,
 ) -> Result<(), Error> {
-    let person = talk(ctx, &root_key)?.person;
-    if *sender != Principal::Account(person) {
+    let Pair { person, agent } = talk(ctx, &root_key)?;
+    let is_its_agent = *sender == Principal::Account(agent);
+    if !is_its_agent & (*sender != Principal::Account(person)) {
         return Err(unauthorized(format!(
-            "account {person} posts in {root_key} with PostSealed: what the agent answers comes in from whatever runs it"
+            "{root_key} is between account {person} and its agent, account {agent}, and nobody else says anything there"
         )));
     }
     let Post {
@@ -121,6 +122,14 @@ pub(crate) fn post(
         return Err(invalid(format!(
             "a person and an agent talk in one line in {root_key}: nothing encrypted is said there in a thread"
         )));
+    }
+    if is_its_agent {
+        if !files.is_empty() {
+            return Err(invalid(format!(
+                "account {agent} answers in {root_key} in words alone: a file there comes from a device of its person's"
+            )));
+        }
+        return answer(ctx, sender, (&root_key, agent), &message_id, &words);
     }
     may_stand(ctx, &root_key, &format!("{person}/{message_id}"), &words)?;
     crate::sealed_files::may_attach(ctx, &root_key, &files)?;
@@ -137,29 +146,21 @@ fn begun(ctx: &ExecCtx, root_key: &str, seq: Seq) -> Result<(), Error> {
     crate::live::refresh(ctx, root_key)
 }
 
-pub(crate) fn answer(
+/// The agent's words are encrypted before a message has them, so they go by its number alone.
+fn answer(
     ctx: &ExecCtx,
     sender: &Principal,
-    root_key: &str,
-    answer: AnswerSealed,
+    (root_key, agent): (&str, AccountNumber),
+    message_id: &String,
+    words: &String,
 ) -> Result<(), Error> {
-    let AnswerSealed {
-        message_id, words, ..
-    } = answer;
-    let agent = talk(ctx, root_key)?.agent;
-    if *sender != Principal::Account(agent) {
-        return Err(unauthorized(format!(
-            "account {agent} answers in {root_key}: a person posts there from a device, with PostSealed"
-        )));
-    }
     if !is_encrypted(ctx, root_key) {
         return Err(wrong_state(format!(
             "nothing encrypted was said in {root_key} yet: its person says the first"
         )));
     }
-    may_stand(ctx, root_key, &agent.to_string(), &words)?;
-    write(ctx, sender, root_key, &message_id, &words)?;
-    Ok(())
+    may_stand(ctx, root_key, &agent.to_string(), words)?;
+    write(ctx, sender, root_key, message_id, words).map(|_| ())
 }
 
 fn write(

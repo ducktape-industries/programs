@@ -60,7 +60,7 @@ one is read by whoever has it: `## Hand in a page that only you can read`.
 
 What has a date in it can stand on the network's calendar, each feed by itself: the calendar asks by the trait
 `dated`, and somebody shows it there. Pasted into a calendar's box, an address is followed every hour under
-`calendars/<site>/…`, by the op that the trait `pasted` answers.
+`calendars/<site>/…`, by the op that the same trait's `Takes` answers.
 
 `change` moves a feed to another address or another rhythm, and `unfollow` ends it, by whoever followed it
 or an owner of the network.

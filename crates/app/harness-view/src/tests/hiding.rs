@@ -1,11 +1,19 @@
 //! Whoever manages an agent has what it reads and thinks stay on the computer it runs on, by a switch on its
 //! Setup tab, and its steps then read as the kind of step each was, in the reader's words.
-use harness_provider_trait::{Asked, Op as Act};
-
 use super::coding_agent::run_by_a_program;
 use super::conversation::{tells, tells_none};
 use super::roster::on_a_phone;
 use super::*;
+
+/// The program that takes the agent's turns, by the op it gives: whether the steps are hidden from then on.
+struct TakesThem;
+
+impl Interface for TakesThem {
+    const NAME: &'static str = WORKS_THROUGH;
+    type Op = bool;
+    type Query = ();
+    type Reply = ();
+}
 
 const SETUP: [&str; 2] = ["agent-12", "agent-tab-setup"];
 const SWITCH: &str = "agent-hides-switch";
@@ -26,14 +34,7 @@ fn hiding(hides_steps: Option<bool>) -> Net {
 /// The network's program takes the choice, and says it from then on.
 fn takes_the_choice(cx: &TestAppContext, shared: &Shared) {
     let net = shared.clone();
-    cx.host().handle::<Submit<Asked>>(move |op| {
-        let Act::HideSteps {
-            agent: SCOUT,
-            hidden,
-        } = op
-        else {
-            panic!("nothing else is sent: {op:?}");
-        };
+    cx.host().handle::<Submit<TakesThem>>(move |hidden| {
         net.borrow_mut().hides_steps = Some(hidden);
         Ok(applied(Vec::new()))
     });
@@ -54,10 +55,7 @@ fn whoever_manages_an_agent_has_it_hide_its_steps_and_show_them_again() {
             presses(&mut cx, &[SWITCH]);
             assert_eq!(is_on(&cx), hidden);
         }
-        let sent = cx.host().requests::<Submit<Asked>>();
-        let agent = SCOUT;
-        let each = [true, false].map(|hidden| Act::HideSteps { agent, hidden });
-        assert_eq!(sent, each);
+        assert_eq!(cx.host().requests::<Submit<TakesThem>>(), [true, false]);
     }
 }
 

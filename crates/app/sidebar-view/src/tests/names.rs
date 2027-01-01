@@ -1,7 +1,7 @@
 //! What a thing is called while its title is written, told late, opened again or not told yet, what
 //! Workspace calls its rows as the sidebar starts, and what Desk says above its rows while a hand
 //! is there.
-use super::network::{Network, rooms, thing};
+use super::network::{Network, labelled, named, rooms, thing, things_asked};
 use super::phone::turned_to;
 use super::*;
 use view::methods::{SetSlotFindable, SetSlotTrails, StoreChanges, WaitDevice, WatchSlotWindows};
@@ -119,9 +119,8 @@ fn a_public_label_cannot_replace_a_private_title_while_who_takes_questions_is_un
     held.cx.update(&view, |sidebar, _, _| {
         sidebar.tidy.questions = Default::default()
     });
-    let hidden = network.question("talks", "7", "Quickchat with chief");
-    network.says("talks", vec![hidden]);
-    network.says("pages", vec![thing("7", "The ferry timetable")]);
+    network.says("talks", vec![named("7", "Quickchat with chief")]);
+    network.says("pages", vec![named("7", "The ferry timetable")]);
     held.cx.run_until_parked();
     assert_eq!(held.kept("talks", "7"), "Harbor");
     assert_eq!(held.on_desk("talks", "7"), "Harbor");
@@ -142,7 +141,7 @@ fn desk_keeps_the_title_the_pane_opened_without_asking_to_open_any_message() {
     let clear = "Quickchat with chief";
     questions_are_taken(&mut held.cx, Some("talks"));
     let talks = Network::of(&held.cx, &["talks"], &[]);
-    let local = talks.question("talks", "7", clear);
+    let local = labelled("7", clear);
     let public = thing("8", "Harbor walk");
     talks.says("talks", vec![local.clone(), public.clone()]);
     held.opens(opened(1, "talks", "7", ""));
@@ -189,31 +188,21 @@ fn a_private_rename_can_reach_desk_before_the_program_says_the_old_title_is_only
     };
     let (mut first, talks) = started();
     first.shows(&[(1, "talks", "7")]);
-    let label = talks.question("talks", "7", public);
-    let reads = |first: &Named| {
-        use sealed_questions_trait::{Op, Query};
-        let asks = first.cx.host().requests::<view::methods::NamedQuery>();
-        asks.into_iter()
-            .filter(|call| {
-                matches!(
-                    program::implements::Called::opened::<Op, Query>(&call.body),
-                    Some(Query::LocalTitles { .. })
-                )
-            })
-            .count()
-    };
+    let label = labelled("7", public);
+    talks.would_say("talks", vec![label.clone()]);
+    let reads = |first: &Named| things_asked(&first.cx, "talks").len();
     let before = reads(&first);
     assert!(before > 0);
     first.opens(retitled(1, "talks", "7", mine));
     assert_eq!(reads(&first), before + 1);
     first.shows(&[]);
-    talks.says("talks", vec![label]);
+    talks.says("talks", vec![label.clone()]);
     first.cx.run_until_parked();
     assert_eq!(first.kept("talks", "7"), mine);
     assert_eq!(first.on_desk("talks", "7"), mine);
 
     let (mut beside, talks) = started();
-    let label = talks.question("talks", "7", public);
+    talks.would_say("talks", vec![label.clone()]);
     let key = "files-settings/values";
     let values = first
         .cx

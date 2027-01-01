@@ -78,7 +78,7 @@ pub use resource_trait::{
 };
 pub use restarts::Restart;
 pub use saved::SavedMessage;
-pub use sealed_answers_trait::{EncryptedWord, Kept};
+pub use sealed_posts_trait::{EncryptedWord, Kept};
 use serde::{Deserialize, Serialize};
 pub use speakers::{Speaker, Speakers};
 pub use state::{Authored, MESSAGE_IDS, RootKey, Seq, newest_first};
@@ -385,7 +385,7 @@ pub enum Op {
         kept_as: String,
         chunks: Vec<[u8; 32]>,
     } = 77,
-    #[tool_op(ends = at_once, description = "Post in the direct conversation of one person and one agent, as that person, with words nobody but the two reads. words are text parts and nothing beside them: what is said, encrypted by a device of the person under the key of the conversation (the program in the role encryption) by the name <the person's number>/<message_id>, so message_id is letters, digits and hyphens, and the files it attaches in a part of their own, <the person's number>/<message_id>/files. files names the chunks those stand in, as PostMlsFiles does. All of it stands in one line there, so at is the conversation itself and in_timeline is false. The first such post makes the conversation encrypted for good: from then on the person says nothing there in the clear. It is refused with no_key while no device has made the key yet, and with key_behind where a newer one stands: encrypt it again and send it anew. The app and the ducktape command send it, and an agent never does.", example = examples::post_sealed)]
+    #[tool_op(ends = at_once, description = "Post in the direct conversation of one person and one agent, as either of the two, with words nobody but they read. words are text parts and nothing beside them: what the person says, encrypted by a device of theirs under the key of the conversation (the program in the role encryption) by the name <the person's number>/<message_id>, so message_id is letters, digits and hyphens, and the files it attaches in a part of their own, <the person's number>/<message_id>/files. What the agent says goes by names that begin with its own number, attaches no file, and is refused before the person said something encrypted. files names the chunks those stand in, as PostMlsFiles does. All of it stands in one line there, so at is the conversation itself and in_timeline is false. The first such post makes the conversation encrypted for good: from then on the person says nothing there in the clear. It is refused with no_key while no device has made the key yet, and with key_behind where a newer one stands: encrypt it again and send it anew. The app, the ducktape command and whatever runs the agent send it: no tool of an agent's does, since an agent encrypts nothing.", example = examples::post_sealed)]
     PostSealed {
         at: Address,
         message_id: String,

@@ -12,8 +12,8 @@ use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, unauthorized
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use messaging_trait::{Address, Message, Resource};
 use pending_trait::Delivery;
-use sealed_answers_trait::{AgentWords, Kept};
 use sealed_asks_trait::Own;
+use sealed_posts_trait::{AgentWords, Kept};
 use sealed_talk_trait::{NotAnswered, SealedTalk};
 use store::Map;
 
@@ -208,7 +208,8 @@ pub(crate) fn is_answering(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     Ok(is_talk(ctx, id) && !crate::resting::rests(ctx, &thread(ctx, id)?)?)
 }
 
-/// The talk as its program names it, where that program takes a name for it encrypted.
+/// The talk as its program names it, where that program is the one that takes questions, which keeps what its
+/// conversations are called. One that keeps no encrypted names says so as it is given one.
 pub(crate) fn takes_a_name(ctx: &QueryCtx, id: u64) -> Result<Option<Resource>, Error> {
     let place = match is_talk(ctx, id) {
         true => binding(ctx, &thread(ctx, id)?)?,
@@ -218,21 +219,8 @@ pub(crate) fn takes_a_name(ctx: &QueryCtx, id: u64) -> Result<Option<Resource>, 
         return Ok(None);
     };
     let at = crate::place_names::now_named(ctx, &place.resource())?;
-    let Some(program) = filled_by::<questions_trait::Op>(ctx).filter(|name| name == &at.program)
-    else {
-        return Ok(None);
-    };
-    let titles = sealed_questions_trait::Query::LocalTitles {
-        paths: Vec::new(),
-        page: sealed_questions_trait::PageRequest::first(1),
-    };
-    let answered =
-        ::program::within::asked_of::<sealed_questions_trait::Op>(ctx, program, &titles)?;
-    Ok(matches!(
-        answered,
-        Some(sealed_questions_trait::Reply::LocalTitles(_))
-    )
-    .then_some(at))
+    let names_it = filled_by::<questions_trait::Op>(ctx).is_some_and(|name| name == at.program);
+    Ok(names_it.then_some(at))
 }
 
 /// How a talk's one open request is delivered: whole, and by a name it is withdrawn with.
@@ -313,15 +301,10 @@ fn provider_of(ctx: &QueryCtx, agent: &Agent, id: Option<u64>) -> Result<Option<
     Ok(kept.or_else(|| agents::provider(ctx, &agent.path)))
 }
 
-/// Whether an agent of that provider can answer what is encrypted: a program here has keys made, and the
-/// one that takes the agent's turns hears words from an app.
-fn answers(ctx: &QueryCtx, provider: &str) -> Result<bool, Error> {
-    let has_keys = ctx.env().roles.get(encryption_role::ROLE).is_some();
-    Ok(has_keys && model_program::answers_own(ctx, provider)?)
-}
-
 /// How the agent stands in a direct conversation, or would in one that is not opened yet. None where it
-/// can answer nothing encrypted there, so that nobody encrypts for it.
+/// can answer nothing encrypted there, so that nobody encrypts for it: no program here has keys made, or the
+/// one that takes the agent's turns hears no words from an app. None also to a reader who is nobody, whose
+/// words would go to no computer.
 pub(crate) fn read(
     ctx: &QueryCtx,
     sight: &Sight,
@@ -346,8 +329,8 @@ pub(crate) fn read(
         Some(id) => TALKS.get(ctx, &id)?,
         None => None,
     };
-    let provider = provider_of(ctx, &agent, id)?.unwrap_or_default();
-    if talk.is_none() && !answers(ctx, &provider)? {
+    let has_keys = ctx.env().roles.get(encryption_role::ROLE).is_some();
+    if talk.is_none() && !has_keys {
         return Ok(None);
     }
     let person = match (&talk, &resource) {
@@ -355,15 +338,19 @@ pub(crate) fn read(
         (None, Some(resource)) => as_it_stands(ctx, number, resource)?.map(|words| words.person),
         (None, None) => None,
     };
-    let person = person.or_else(|| sight.reader().filter(|reader| *reader != number));
-    let computers = match person {
-        Some(person) => model_program::own_answered_on(ctx, &provider, (person, number))?,
-        None => Vec::new(),
+    let reader = || sight.reader().filter(|reader| *reader != number);
+    let Some(person) = person.or_else(reader) else {
+        return Ok(None);
     };
+    let provider = provider_of(ctx, &agent, id)?.unwrap_or_default();
+    let computers = model_program::own_answered_on(ctx, &provider, (person, number))?;
+    if talk.is_none() && computers.is_none() {
+        return Ok(None);
+    }
     Ok(Some(SealedTalk {
         agent: number,
         provider: model_program::called(ctx, &provider),
-        computers,
+        computers: computers.unwrap_or_default(),
         notes: talk.and_then(|talk| talk.notes),
         stopped: not_answered(ctx, number, person, id)?,
         feed: match id {
@@ -381,17 +368,13 @@ fn is_asked_anew(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
 fn not_answered(
     ctx: &QueryCtx,
     agent: AccountNumber,
-    person: Option<AccountNumber>,
+    person: AccountNumber,
     id: Option<u64>,
 ) -> Result<Option<NotAnswered>, Error> {
     if running(ctx, agent)?.is_none() {
         return Ok(Some(NotAnswered::Paused));
     }
-    let is_heard = match person {
-        Some(person) => agents::answers(ctx, agent, &Principal::Account(person))?,
-        None => true,
-    };
-    if !is_heard {
+    if !agents::answers(ctx, agent, &Principal::Account(person))? {
         return Ok(Some(NotAnswered::Unheard));
     }
     let Some(id) = id else {

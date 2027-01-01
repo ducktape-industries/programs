@@ -393,7 +393,7 @@ fn put(cx: &TestAppContext, known: Option<Opened>) {
         Ok(sealed_talk_trait::Reply::SealedTalk(None))
     });
     cx.host()
-        .handle::<Asked<SealedAnswers>>(|_| Ok(sealed_answers_trait::Reply::AgentWords(None)));
+        .handle::<Asked<SealedPosts>>(|_| Ok(sealed_posts_trait::Reply::AgentWords(None)));
     says(&cx.host(), known);
 }
 
@@ -438,7 +438,7 @@ fn spoken<'a>(
     })
 }
 
-type SealedAnswers = program::within::ByTrait<sealed_answers_trait::Op>;
+type SealedPosts = program::within::ByTrait<sealed_posts_trait::Op>;
 
 fn doubted(held: &Held) -> TestAppContext {
     doubted_in(held, seated(Some(ORTHORY)))
@@ -1924,7 +1924,7 @@ fn the_notifier_lists_one_page_newest_first_and_tells_each_title_that_moves() {
     let host = notifier.host();
     let read = held.clone();
     host.handle::<view::methods::Query<quickchat::Quickchat>>(move |query| answer(&read, query));
-    host.handle::<Asked<SealedAnswers>>(|_| Ok(sealed_answers_trait::Reply::AgentWords(None)));
+    host.handle::<Asked<SealedPosts>>(|_| Ok(sealed_posts_trait::Reply::AgentWords(None)));
     says(&host, None);
     let list_asks = host.stream::<WatchListAsks>();
     let title_asks = host.stream::<WatchTitleAsks>();

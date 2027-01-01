@@ -873,6 +873,16 @@
       }
     ],
     [
+      "Later<Option<bool>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<bool>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Option<u64>>",
       {
         "tuple": {
@@ -4631,6 +4641,10 @@
               [
                 "is_found",
                 "bool"
+              ],
+              [
+                "is_a_label",
+                "Later<Option<bool>>"
               ]
             ]
           }

@@ -6,7 +6,7 @@ use messaging_trait::{
     Address, Block, Hears, Message, Notice, PageRequest, PageResponse, Post, Resource, Said, Which,
 };
 use resource_trait::{Access, Described, To, What};
-use sealed_answers_trait::AgentWords;
+use sealed_posts_trait::AgentWords;
 
 use crate::place_names::{self, now_at, now_named};
 
@@ -111,7 +111,7 @@ pub(crate) fn agent_words(
 ) -> Result<Option<AgentWords>, Error> {
     let resource = now_named(ctx, resource)?;
     crate::readers::read(ctx, reader, &keeper(ctx)?, |ctx| {
-        sealed_answers_trait::agent_words(ctx, resource, page, Some(reader))
+        sealed_posts_trait::agent_words(ctx, resource, page, Some(reader))
     })
 }
 

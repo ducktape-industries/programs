@@ -1,10 +1,10 @@
 //! What comes of an address somebody pastes where its things would be shown: it is followed from then on,
 //! by an op they send themselves, unless somebody follows it already.
 use ::program::{AccountNumber, Error, QueryCtx};
-use pasted_trait::{Taken, TakesPasted};
+use dated_trait::Taken;
 
 use crate::state::{FEEDS, FeedRow};
-use crate::{Feeds, Op, following, text};
+use crate::{Op, following, text};
 
 /// How often what was pasted is looked at, in minutes.
 const EVERY: u32 = 60;
@@ -24,29 +24,27 @@ const SAY_NOTHING: &[&str] = &[
     "feed",
 ];
 
-impl TakesPasted for Feeds {
-    fn takes(ctx: &QueryCtx, words: String, reader: AccountNumber) -> Result<Taken, Error> {
-        let words = words.trim();
-        let is_an_address = !words.contains(char::is_whitespace) & words.contains("://");
-        if !is_an_address {
-            return Ok(Taken::No);
-        }
-        let url = match following::opened(words.to_owned()) {
-            Ok(url) => url,
-            Err(refused) => return Ok(Taken::Not(refused.message)),
-        };
-        let feeds = FEEDS.all(ctx)?.into_iter();
-        let known = feeds.map(|(_, row)| row).find(|row| row.url == url);
-        Ok(match known {
-            Some(row) => here(row, reader),
-            None => Taken::ByOp(abi::encode(&Op::Follow {
-                name: a_name(ctx, &url),
-                url,
-                every: EVERY,
-                how: None,
-            })),
-        })
+pub(crate) fn takes(ctx: &QueryCtx, words: &str, reader: AccountNumber) -> Result<Taken, Error> {
+    let words = words.trim();
+    let is_an_address = !words.contains(char::is_whitespace) & words.contains("://");
+    if !is_an_address {
+        return Ok(Taken::No);
     }
+    let url = match following::opened(words.to_owned()) {
+        Ok(url) => url,
+        Err(refused) => return Ok(Taken::Not(refused.message)),
+    };
+    let feeds = FEEDS.all(ctx)?.into_iter();
+    let known = feeds.map(|(_, row)| row).find(|row| row.url == url);
+    Ok(match known {
+        Some(row) => here(row, reader),
+        None => Taken::ByOp(abi::encode(&Op::Follow {
+            name: a_name(ctx, &url),
+            url,
+            every: EVERY,
+            how: None,
+        })),
+    })
 }
 
 fn here(row: FeedRow, reader: AccountNumber) -> Taken {

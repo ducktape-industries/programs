@@ -420,9 +420,10 @@ was itself written since, read from those rows with no tree read; a base older t
 wrote them is stale. A stale refusal on a base files records names the newest commit since that base that
 changed the path or wrote a folder above it: its snapshot, sequence, author, block and message, read from
 those rows and never from old file bytes. A commit with no base that finds the path already there, and a
-commit on a base older than the records, are refused naming no commit. The files trait's `ChangedAt` answers
+commit on a base older than the records, are refused naming no commit. The files trait's `Records` answers
 when each of many paths last changed from the same rows, so that another program's list of files can begin
-with the newest. A path that changed last before there were records has none.
+with the newest, and who made what stands there, so that its maker can be asked about it. A path that changed
+last before there were records has no time.
 
 ## After an upgrade
 

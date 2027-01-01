@@ -1801,7 +1801,6 @@ dependencies = [
  "notifier-trait",
  "other-encryption",
  "other-messaging",
- "pasted-trait",
  "program",
  "programs-role",
  "recurring",
@@ -2294,7 +2293,7 @@ dependencies = [
  "resource-trait",
  "rig",
  "scheduler",
- "sealed-answers-trait",
+ "sealed-posts-trait",
  "sealed-talk-trait",
  "sealed-words",
  "sentences",
@@ -3243,7 +3242,6 @@ dependencies = [
  "resource-trait",
  "scheduler",
  "scheduler-role",
- "sealed-answers-trait",
  "sealed-posts-trait",
  "sealed-words",
  "sentence",
@@ -3274,7 +3272,7 @@ dependencies = [
  "notifier-trait",
  "program",
  "resource-trait",
- "sealed-answers-trait",
+ "sealed-posts-trait",
  "serde",
  "sha2 0.10.9",
  "store",
@@ -3333,7 +3331,6 @@ dependencies = [
  "program",
  "protocol",
  "scheduler",
- "sealed-answers-trait",
  "sealed-posts-trait",
  "sealed-talk-trait",
  "sealed-words",
@@ -4436,7 +4433,7 @@ dependencies = [
  "quickchat",
  "quickchat-contract",
  "scheduler",
- "sealed-answers-trait",
+ "sealed-posts-trait",
  "sealed-talk-trait",
  "sealed-words",
  "secrets",
@@ -5151,7 +5148,6 @@ dependencies = [
  "moves",
  "ownership",
  "ownership-role",
- "pasted-trait",
  "pending-trait",
  "program",
  "quick-xml",
@@ -6979,9 +6975,8 @@ dependencies = [
  "runner-trait",
  "scheduler",
  "scheduler-role",
- "sealed-answers-trait",
  "sealed-asks-trait",
- "sealed-questions-trait",
+ "sealed-posts-trait",
  "sealed-talk-trait",
  "sealed-words",
  "sentence",
@@ -11084,17 +11079,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
-name = "pasted-trait"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "pack",
- "program",
- "records",
-]
-
-[[package]]
 name = "pastey"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -12228,8 +12212,7 @@ dependencies = [
  "quickchat-contract",
  "resource-trait",
  "scheduler-role",
- "sealed-answers-trait",
- "sealed-questions-trait",
+ "sealed-posts-trait",
  "sealed-words",
  "store",
  "written-trait",
@@ -12288,7 +12271,6 @@ dependencies = [
  "questions-trait",
  "quickchat",
  "quickchat-contract",
- "sealed-answers-trait",
  "sealed-posts-trait",
  "sealed-talk-trait",
  "sealed-words",
@@ -13365,19 +13347,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sealed-answers-trait"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "messaging-trait",
- "pack",
- "program",
- "records",
- "resource-trait",
-]
-
-[[package]]
 name = "sealed-asks-trait"
 version = "0.1.0"
 dependencies = [
@@ -13412,24 +13381,14 @@ dependencies = [
 name = "sealed-posts-trait"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "borsh",
  "conversation",
+ "messaging-trait",
  "pack",
  "program",
  "records",
  "resource-trait",
-]
-
-[[package]]
-name = "sealed-questions-trait"
-version = "0.1.0"
-dependencies = [
- "borsh",
- "pack",
- "program",
- "questions-trait",
- "records",
- "store",
 ]
 
 [[package]]
@@ -14161,7 +14120,6 @@ dependencies = [
  "resource-trait",
  "rig",
  "rooms-trait",
- "sealed-questions-trait",
  "sentences",
  "serde",
  "serde_json",

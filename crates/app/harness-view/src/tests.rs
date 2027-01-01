@@ -161,6 +161,7 @@ fn known_of(net: &Net, provider: &str) -> Option<Open<harness_provider_trait::Pr
         hides_steps: Later(None),
         takes: Later(None),
         closing_ends: Later(None),
+        switches_hiding: Later(None),
     }))
 }
 
@@ -3926,6 +3927,8 @@ const WORKS_THROUGH: &str = "ducktape-industries/acp";
 
 fn takes_turns(net: &Net, asker: Option<u64>) -> Open<harness_provider_trait::Provider> {
     let plans = net.plans.iter().filter(|_| asker.is_some());
+    let hides_steps = net.hides_steps.filter(|_| asker.is_some());
+    let switches = hides_steps.map(|is_hidden| vec![u8::from(!is_hidden)]);
     Open::of(&harness_provider_trait::Provider {
         word: TAKES_TURNS.into(),
         remembers: None,
@@ -3936,9 +3939,10 @@ fn takes_turns(net: &Net, asker: Option<u64>) -> Open<harness_provider_trait::Pr
         reads: Later::default(),
         accounts: Later(None),
         standstill: Later(None),
-        hides_steps: Later(net.hides_steps.filter(|_| asker.is_some())),
+        hides_steps: Later(hides_steps),
         takes: Later(None),
         closing_ends: Later(net.closing_ends),
+        switches_hiding: Later(switches),
     })
 }
 

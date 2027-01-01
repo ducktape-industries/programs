@@ -5,8 +5,6 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-# the encrypted name an agent gives the conversation it answers in
-sealed-questions-trait = { path = "../../traits/sealed-questions" }
 agents-trait = { path = "../../traits/agents" }
 notifier-trait = { path = "../../traits/notifier" }
 notifications-trait = { path = "../../traits/notifications" }
@@ -23,7 +21,7 @@ pending-trait = { path = "../../traits/pending" }
 # it, and whose words it holds
 sealed-asks-trait = { path = "../../traits/sealed-asks" }
 sealed-talk-trait = { path = "../../traits/sealed-talk" }
-sealed-answers-trait = { path = "../../traits/sealed-answers" }
+sealed-posts-trait = { path = "../../traits/sealed-posts" }
 asker-trait = { path = "../../traits/asker" }
 runner-trait = { path = "../../traits/runner" }
 crosspond-trait = { path = "../../traits/crosspond" }

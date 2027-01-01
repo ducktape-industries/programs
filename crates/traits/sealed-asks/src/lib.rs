@@ -137,31 +137,29 @@ pub enum Op {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
-    /// Whether it answers such requests of `provider`.
-    AnswersOwn { provider: String } = 0,
-    /// The computers that may answer what `person` said to `agent`: each that does reads it.
+    /// The computers that may answer what `person` said to `agent`: each that does reads it. None where it
+    /// answers no such request of `provider`.
     OwnAnsweredOn {
         provider: String,
         person: AccountNumber,
         agent: AccountNumber,
-    } = 1,
+    } = 0,
     /// The computer that answers the asking program's request, delivered so. A look-up is answered to that
     /// one alone.
-    AnsweredAt { delivery: Delivery } = 2,
+    AnsweredAt { delivery: Delivery } = 1,
     /// Whether a computer has the words of an agent's talk ([`Own`]), so that its next request waits for no
     /// app of the person's.
-    OwnHeld { agent: AccountNumber, talk: String } = 3,
+    OwnHeld { agent: AccountNumber, talk: String } = 2,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Reply {
-    AnswersOwn(bool) = 0,
-    OwnAnsweredOn(Vec<Vec<u8>>) = 1,
+    OwnAnsweredOn(Option<Vec<Vec<u8>>>) = 0,
     /// None while nobody has it, or where no such request is open.
-    AnsweredAt(Option<Vec<u8>>) = 2,
-    OwnHeld(bool) = 3,
+    AnsweredAt(Option<Vec<u8>>) = 1,
+    OwnHeld(bool) = 2,
 }
 
 pub trait SealedAsks {
@@ -189,14 +187,12 @@ pub trait SealedAsks {
         words: String,
     ) -> Result<(), Error>;
 
-    fn answers_own(ctx: &QueryCtx, provider: String) -> Result<bool, Error>;
-
     fn own_answered_on(
         ctx: &QueryCtx,
         provider: String,
         person: AccountNumber,
         agent: AccountNumber,
-    ) -> Result<Vec<Vec<u8>>, Error>;
+    ) -> Result<Option<Vec<Vec<u8>>>, Error>;
 
     fn answered_at(
         ctx: &QueryCtx,
@@ -223,7 +219,6 @@ pub fn take<T: SealedAsks>(ctx: &Ctx, op: Op) -> Root {
 
 pub fn answer<T: SealedAsks>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     match query {
-        Query::AnswersOwn { provider } => T::answers_own(ctx, provider).map(Reply::AnswersOwn),
         Query::OwnAnsweredOn {
             provider,
             person,
@@ -234,16 +229,6 @@ pub fn answer<T: SealedAsks>(ctx: &QueryCtx, query: Query) -> Result<Reply, Erro
             T::answered_at(ctx, asker, delivery).map(Reply::AnsweredAt)
         }
         Query::OwnHeld { agent, talk } => T::own_held(ctx, agent, talk).map(Reply::OwnHeld),
-    }
-}
-
-/// Whether `program` answers a request of `provider` whose words are encrypted. No for one that knows nothing
-/// of this trait.
-pub fn answers_own(ctx: &QueryCtx, program: ProgramId, provider: String) -> Result<bool, Error> {
-    match asked_of::<Op>(ctx, program.clone(), &Query::AnswersOwn { provider })? {
-        None => Ok(false),
-        Some(Reply::AnswersOwn(answers)) => Ok(answers),
-        Some(other) => Err(unexpected_reply(&program, "AnswersOwn", &other)),
     }
 }
 
@@ -270,21 +255,23 @@ pub fn own_is_held(
     matches!(said, Ok(Reply::OwnHeld(true)))
 }
 
-/// The computers that may answer what `person` said to `agent`, by the program that knows `provider`.
+/// The computers that may answer what `person` said to `agent`, by the program that knows `provider`. None
+/// where it answers no request whose words are encrypted, as one that knows nothing of this trait.
 pub fn own_answered_on(
     ctx: &QueryCtx,
     program: ProgramId,
     provider: String,
     (person, agent): (AccountNumber, AccountNumber),
-) -> Result<Vec<Vec<u8>>, Error> {
+) -> Result<Option<Vec<Vec<u8>>>, Error> {
     let asked = Query::OwnAnsweredOn {
         provider,
         person,
         agent,
     };
-    match ask_of::<Op>(ctx, program.clone(), &asked)? {
-        Reply::OwnAnsweredOn(nodes) => Ok(nodes),
-        other => Err(unexpected_reply(&program, "OwnAnsweredOn", &other)),
+    match asked_of::<Op>(ctx, program.clone(), &asked)? {
+        None => Ok(None),
+        Some(Reply::OwnAnsweredOn(nodes)) => Ok(nodes),
+        Some(other) => Err(unexpected_reply(&program, "OwnAnsweredOn", &other)),
     }
 }
 

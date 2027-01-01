@@ -820,9 +820,8 @@ fn name(words: &str) -> String {
 }
 
 #[test]
-fn the_questions_role_alone_does_not_take_an_encrypted_name() {
-    let mut world = world();
-    world.chain.give_role(questions_trait::NAME, chat::PROGRAM);
+fn a_talk_kept_by_another_program_than_takes_questions_is_given_no_name() {
+    let Talk { world, .. } = talk_that_takes_a_name();
     let talk = talk_in(world);
     let asked = talk.begun("m-1", "what do I cook for Mina?");
     assert!(!asked.tools().contains(&NAMES_ITS_TALK));

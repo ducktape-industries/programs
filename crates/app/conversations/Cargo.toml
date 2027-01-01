@@ -10,8 +10,6 @@ license.workspace = true
 document = ["conversations-contract/document"]
 
 [dependencies]
-# a person's encrypted post to an agent, from a client speaking only traits
-sealed-posts-trait = { path = "../../traits/sealed-posts" }
 # which of its ops are done in person, for whoever offers to agree ahead
 ahead-trait = { path = "../../traits/ahead" }
 notifier-trait = { path = "../../traits/notifier" }
@@ -42,7 +40,7 @@ describe = { path = "../../sdk/describe" }
 both-edits = { path = "../../lib/both-edits" }
 # the key of a conversation with an agent, whose words are parts of text under it
 encryption-role = { path = "../../roles/encryption" }
-sealed-answers-trait = { path = "../../traits/sealed-answers" }
+sealed-posts-trait = { path = "../../traits/sealed-posts" }
 sealed-words = { path = "../../lib/sealed-words" }
 mls-check = { path = "../../lib/mls-check" }
 mls-groups = { path = "../../lib/mls-groups" }

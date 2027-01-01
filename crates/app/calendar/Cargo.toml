@@ -28,7 +28,6 @@ messaging-trait = { path = "../../traits/messaging" }
 # telling people when they are asked in and when something moves
 notifications-trait = { path = "../../traits/notifications" }
 notifier-trait = { path = "../../traits/notifier" }
-pasted-trait = { path = "../../traits/pasted" }
 program = { path = "../../sdk/program" }
 # which programs keep something with a date
 programs-role = { path = "../../roles/programs" }

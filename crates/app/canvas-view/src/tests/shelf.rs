@@ -71,12 +71,15 @@ impl Files {
                     next: (from + 2 < held.len()).then(|| vec![from as u8 + 2]),
                 })
             }
-            files_trait::Query::ChangedAt { paths } => {
+            files_trait::Query::Records { paths } => {
                 let of = |path: &String| held.iter().find(|held| held.path == *path);
-                let changed = paths
-                    .iter()
-                    .map(|path| of(path).and_then(|held| held.changed));
-                Reply::ChangedAt(changed.collect())
+                let records = paths.iter().map(|path| {
+                    Open::of(&files_trait::Record {
+                        maker: None,
+                        changed_at: of(path).and_then(|held| held.changed),
+                    })
+                });
+                Reply::Records(records.collect())
             }
             other => answered(other, "", None),
         }
@@ -286,7 +289,7 @@ fn files_that_does_not_say_when_a_canvas_changed_lists_them_as_they_were_made() 
         .cx
         .host()
         .handle::<Query<files_trait::Asked>>(move |query| match query {
-            files_trait::Query::ChangedAt { .. } => {
+            files_trait::Query::Records { .. } => {
                 let refused = "unknown variant".to_owned();
                 Err(Error::new("invalid_input", refused))
             }

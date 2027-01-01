@@ -1,7 +1,6 @@
 //! A quickchat whose words are encrypted: which has a key and who alone opens it, the one opened for a
 //! message, and what it is named by.
 use encryption_role::{Key, Public, ROLE, Sealed};
-use sealed_questions_trait::{Query as Asks, Reply as Said};
 use sealed_words::{Holds, Part, Text};
 use store::PageRows;
 
@@ -88,22 +87,17 @@ fn names(host: &MockHost, quickchats: &[QuickchatId]) -> Vec<(QuickchatId, Optio
     }
 }
 
-fn local_title(host: &MockHost, quickchat: QuickchatId) -> bool {
-    let asked = Asks::LocalTitles {
-        paths: vec![vec![quickchat.to_string()]],
-        page: first(1),
-    };
-    let env = Env {
-        origin: Origin::Root,
-        ..env()
-    };
+/// Whether what the lists call it is a label, as anyone is told alone and in the list of its two.
+fn is_a_label(host: &MockHost, quickchat: QuickchatId) -> bool {
+    knows_keys(host);
+    let env = told_as(ORTHORY);
     let roles = MockHost::roles_and(env.roles.clone(), ROLE, KEEPS_KEYS);
     let ctx = host.query(Env { roles, ..env });
-    let Said::LocalTitles(mut titles) =
-        sealed_questions_trait::answer::<Quickchat>(&ctx, asked).unwrap();
-    assert!(titles.next.is_none());
-    assert_eq!(titles.items.len(), 1);
-    titles.items.pop().unwrap()
+    let alone = crate::things::thing(&ctx, &[quickchat.to_string()]);
+    let alone = alone.unwrap().unwrap();
+    let listed = crate::things::listed(&ctx, &first(10)).unwrap();
+    assert!(listed.items.contains(&alone), "{listed:?}");
+    alone.is_a_label.0.expect("it says so of each")
 }
 
 fn open_for(message_id: &str, is_aside: bool) -> Op {
@@ -247,13 +241,13 @@ fn an_encrypted_one_is_named_encrypted_by_either_and_the_openers_name_stands() {
         assert_eq!(refused.code, ::program::code::WRONG_STATE, "{refused:?}");
     }
     assert_eq!(names(&host, &[quickchat]), [(quickchat, None)]);
-    assert!(local_title(&host, quickchat));
+    assert!(is_a_label(&host, quickchat));
     sends(&host, TECH, name(the_agents.clone())).unwrap();
     assert_eq!(
         names(&host, &[quickchat, 9]),
         [(quickchat, Some(the_agents.clone()))]
     );
-    assert!(local_title(&host, quickchat));
+    assert!(is_a_label(&host, quickchat));
     let the_openers = a_name("15/name/b2", 1);
     let refused = sends(&host, TECH, name(the_openers.clone())).unwrap_err();
     assert_eq!(refused.code, ::program::code::INVALID_INPUT);
@@ -287,10 +281,10 @@ fn the_openers_title_from_before_encryption_still_belongs_to_them() {
     let refused = sends(&host, TECH, name(a_name("21/name/agent", 1))).unwrap_err();
     assert_eq!(refused.code, ::program::code::WRONG_STATE);
     assert_eq!(names(&host, &[quickchat]), [(quickchat, None)]);
-    assert!(!local_title(&host, quickchat));
+    assert!(!is_a_label(&host, quickchat));
     let renamed = a_name("15/name/person", 1);
     sends(&host, ORTHORY, name(renamed)).unwrap();
-    assert!(local_title(&host, quickchat));
+    assert!(is_a_label(&host, quickchat));
     assert_eq!(row(&host, quickchat).title.unwrap().text, "Spring opening");
 }
 

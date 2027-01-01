@@ -3,7 +3,7 @@
 //! agent that made it.
 use ::program::{AccountNumber, Error, QueryCtx};
 use canvas_files::EXTENSION;
-use files_trait::{item, maker, stood, way_up};
+use files_trait::{item, recorded, stood, way_up};
 use identity_role::{Nature, known};
 use ownership_role::{Of, Party};
 use resource_trait::{
@@ -25,7 +25,7 @@ fn stands(ctx: &QueryCtx, kind: &str, id: &str) -> Result<bool, Error> {
 /// The agent that made a canvas. A person or a program that put one there is not who to ask for a change
 /// of it.
 fn agent_that_made(ctx: &QueryCtx, canvas: &str) -> Result<Option<AccountNumber>, Error> {
-    let Some(maker) = maker(ctx, canvas)? else {
+    let Some(maker) = recorded(ctx, canvas)?.maker else {
         return Ok(None);
     };
     let is_agent = known(ctx, maker)?.is_some_and(|maker| {

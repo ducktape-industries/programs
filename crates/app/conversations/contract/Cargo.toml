@@ -21,7 +21,7 @@ design = { path = "../../../sdk/design" }
 notifier-trait = { path = "../../../traits/notifier" }
 messaging-trait = { path = "../../../traits/messaging" }
 # what stands of a message in an encrypted conversation
-sealed-answers-trait = { path = "../../../traits/sealed-answers" }
+sealed-posts-trait = { path = "../../../traits/sealed-posts" }
 resource-trait = { path = "../../../traits/resource" }
 mls-groups = { path = "../../../lib/mls-groups" }
 sha2.workspace = true

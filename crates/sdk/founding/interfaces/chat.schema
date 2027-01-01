@@ -1478,6 +1478,16 @@
       }
     ],
     [
+      "Later<Option<bool>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<bool>"
+          ]
+        }
+      }
+    ],
+    [
       "Leaf",
       {
         "struct": {
@@ -7026,6 +7036,10 @@
               [
                 "is_found",
                 "bool"
+              ],
+              [
+                "is_a_label",
+                "Later<Option<bool>>"
               ]
             ]
           }

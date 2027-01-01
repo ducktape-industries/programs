@@ -15,6 +15,7 @@ use harness_provider_trait::{
     Accounts, Answering, BackBy, Capability, Feed, HarnessProvider, Provider, Request, Returned,
     Standstill, Turns, Waits,
 };
+use model_adapter_trait::About;
 use notifier_trait::{Change, Drawn, Notifier, Panel, PanelsFor};
 use pending_trait::Pending;
 use placed_trait::Placed;
@@ -36,6 +37,28 @@ fn whose(asker: Option<AccountNumber>) -> Whose {
     match asker {
         Some(_) => Whose::Of(asker),
         None => Whose::Anybodys,
+    }
+}
+
+/// A provider by its word, what its program says of it, and how many accounts of it there are.
+struct Known {
+    word: String,
+    about: Option<About>,
+    held: u64,
+}
+
+impl Model {
+    /// One whose program is gone is known by the accounts that are left of it.
+    fn known(ctx: &QueryCtx, provider: String) -> Result<Option<Known>, Error> {
+        let about = match adapters::named(ctx, &provider)? {
+            Some(about) => Some(about),
+            None => adapters::about(ctx, &provider)?,
+        };
+        let word = about.as_ref().map(|about| about.provider.clone());
+        let word = word.unwrap_or(provider);
+        let held = ACCOUNTS.scan(ctx, ACCOUNTS.prefix_of(&word))?.len() as u64;
+        let is_known = about.is_some() || held > 0;
+        Ok(is_known.then_some(Known { word, about, held }))
     }
 }
 
@@ -92,24 +115,16 @@ impl HarnessProvider for Model {
         Ok(Turns::Replies)
     }
 
-    /// One whose program is gone is known by the accounts that are left of it. No plan of the asker's own:
-    /// its turns go by the accounts of the pool, which `Status` and `Usage` tell of.
+    /// No plan of the asker's own: its turns go by the accounts of the pool, which `Status` and `Usage` tell
+    /// of.
     fn of(
         ctx: &QueryCtx,
         provider: String,
         asker: Option<AccountNumber>,
     ) -> Result<Option<Provider>, Error> {
-        let about = match adapters::named(ctx, &provider)? {
-            Some(about) => Some(about),
-            None => adapters::about(ctx, &provider)?,
-        };
-        let word = about.as_ref().map(|about| about.provider.clone());
-        let word = word.unwrap_or(provider);
-        let held = ACCOUNTS.scan(ctx, ACCOUNTS.prefix_of(&word))?.len() as u64;
-        let is_known = about.is_some() || held > 0;
-        if !is_known {
+        let Some(Known { word, about, held }) = Self::known(ctx, provider)? else {
             return Ok(None);
-        }
+        };
         let pool = destinations(ctx, &word, Purpose::Route, None)?;
         let ready = pool.routable();
         let takes = pool.with_room(ctx, whose(asker))?;
@@ -127,6 +142,7 @@ impl HarnessProvider for Model {
             hides_steps: Later(None),
             takes: Later(Some(takes)),
             closing_ends: Later(None),
+            switches_hiding: Later(None),
             word,
         }))
     }
@@ -228,20 +244,20 @@ impl SealedAsks for Model {
         own::said(ctx, (agent, talk), words)
     }
 
-    fn answers_own(ctx: &QueryCtx, provider: String) -> Result<bool, Error> {
-        Ok(Self::of(ctx, provider, None)?.is_some())
-    }
-
     fn own_answered_on(
         ctx: &QueryCtx,
         provider: String,
         person: AccountNumber,
         agent: AccountNumber,
-    ) -> Result<Vec<Vec<u8>>, Error> {
-        match adapters::word_of(ctx, provider)? {
-            Ok(provider) => Whose::own(ctx, &provider, (person, agent))?.taken_on(ctx, &provider),
-            Err(_) => Ok(Vec::new()),
+    ) -> Result<Option<Vec<Vec<u8>>>, Error> {
+        if Self::known(ctx, provider.clone())?.is_none() {
+            return Ok(None);
         }
+        let Ok(provider) = adapters::word_of(ctx, provider)? else {
+            return Ok(Some(Vec::new()));
+        };
+        let whose = Whose::own(ctx, &provider, (person, agent))?;
+        whose.taken_on(ctx, &provider).map(Some)
     }
 
     fn answered_at(

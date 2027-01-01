@@ -19,6 +19,7 @@ use resource_trait::Address;
 use view::accounts::Names;
 use view::design::wanted::Wanted;
 use view::host::{self, Page};
+use view::methods::Call;
 use view::prelude::*;
 use view::renamed;
 use working_view::Doing;
@@ -498,11 +499,11 @@ pub(crate) struct DoneWhole {
     pub closing_ends: Option<bool>,
 }
 
-/// Whether an agent hides what its steps hold, by the program that has it do so.
+/// Whether an agent hides what its steps hold, and the op that turns that the other way.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Hiding {
-    pub by: String,
     pub is_on: bool,
+    pub switches: Call,
 }
 
 /// Which of an agent's conversations its list shows: its open or its closed ones, and how many
@@ -582,10 +583,13 @@ async fn said_by_who_does(host: &Host, provider: String, asker: u64) -> Result<D
     let Some(known) = known.and_then(|known| known.read()) else {
         return Ok(DoneWhole::default());
     };
-    let hiding = known
-        .hides_steps
-        .0
-        .map(|is_on| Hiding { by: program, is_on });
+    let hiding = (known.hides_steps.0.zip(known.switches_hiding.0)).map(|(is_on, body)| Hiding {
+        is_on,
+        switches: Call {
+            target: program,
+            body,
+        },
+    });
     Ok(DoneWhole {
         plans: known.plans.0.iter().filter_map(Open::read).collect(),
         hiding,

@@ -36,7 +36,7 @@ pub(crate) fn keyed(ctx: &ExecCtx, row: &QuickchatRow) -> Result<(), Error> {
 
 /// Whether something was said there encrypted, as whoever keeps the conversations says.
 pub(crate) fn is_encrypted(ctx: &QueryCtx, row: &QuickchatRow) -> Result<bool, Error> {
-    use sealed_answers_trait::{Op, Query, Reply};
+    use sealed_posts_trait::{Op, Query, Reply};
     if crate::state::NAMES.get(ctx, &row.id)?.is_some() {
         return Ok(true);
     }

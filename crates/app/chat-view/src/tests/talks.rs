@@ -9,8 +9,8 @@ use conversation::frame::{
     self as talk, POST, PostAsk, Posted, SEALED_OPEN, SealedOpen, SealedOpened,
 };
 use conversations::{Address, Op as Said};
-use sealed_answers_trait::{AgentWords, EncryptedWord, Kept};
-type SealedAnswers = program::within::ByTrait<sealed_answers_trait::Op>;
+use sealed_posts_trait::{AgentWords, EncryptedWord, Kept};
+type SealedPosts = program::within::ByTrait<sealed_posts_trait::Op>;
 use conversations_sealed::frame::{HEARD_KEY, HeardKey, NEXT_POST, NextPost, NextPostAsk};
 use encryption_role::device::Call;
 use encryption_role::{Ask as KeysAsk, NO_KEY, Sealed, Until};
@@ -192,9 +192,9 @@ impl Told {
             })
         });
         let told = self.clone();
-        host.handle::<Ask<SealedAnswers>>(move |query| {
-            let sealed_answers_trait::Query::AgentWords { after, .. } = query;
-            Ok(sealed_answers_trait::Reply::AgentWords(told.words(after)))
+        host.handle::<Ask<SealedPosts>>(move |query| {
+            let sealed_posts_trait::Query::AgentWords { after, .. } = query;
+            Ok(sealed_posts_trait::Reply::AgentWords(told.words(after)))
         });
         host.fills("agents", Some(RUNS_AGENTS));
         let told = self.clone();
@@ -262,7 +262,7 @@ fn next_post(cx: &mut TestAppContext, ask: u64) -> Option<NextPost> {
 
 fn moved(cx: &mut TestAppContext) {
     cx.host().stand::<sealed_talk_trait::Asked>().moved();
-    cx.host().stand::<SealedAnswers>().moved();
+    cx.host().stand::<SealedPosts>().moved();
     cx.host().stand::<messaging_trait::Asked>().moved();
     cx.run_until_parked();
 }

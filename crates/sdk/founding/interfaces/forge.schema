@@ -2100,6 +2100,16 @@
       }
     ],
     [
+      "Later<Option<bool>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<bool>"
+          ]
+        }
+      }
+    ],
+    [
       "LineComment",
       {
         "struct": {
@@ -11599,6 +11609,10 @@
               [
                 "is_found",
                 "bool"
+              ],
+              [
+                "is_a_label",
+                "Later<Option<bool>>"
               ]
             ]
           }

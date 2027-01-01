@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Range};
 use abi::open::Open;
-use dated_trait::{Dated, Days, HasDates, List, Stage};
+use dated_trait::{Dated, Days, HasDates, List, Stage, Taken};
 use store::standings::Tone;
 use store::{PageRequest, PageRows};
 
@@ -126,6 +126,10 @@ impl HasDates for Feeds {
             may_be_on(&dated, &days).then(|| (n.to_be_bytes().to_vec(), Open::from(dated)))
         });
         Ok(listing.reply(rows).into())
+    }
+
+    fn takes(ctx: &QueryCtx, words: String, reader: AccountNumber) -> Result<Taken, Error> {
+        crate::pasted::takes(ctx, &words, reader)
     }
 }
 

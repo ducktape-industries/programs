@@ -35,7 +35,7 @@ pub mod testing;
 
 pub use crate::Sent as Outcome;
 use mls_view::Device;
-use sealed_answers_trait::{AgentWords, Kept};
+use sealed_posts_trait::{AgentWords, Kept};
 
 const PAGE: u64 = 100;
 
@@ -137,21 +137,21 @@ async fn stands<H: Device>(
     talk.map(|talk| talk.read().ok_or_else(unread)).transpose()
 }
 
-/// `sealed-answers` is addressed to the program that keeps the conversation, in the messaging role.
+/// `sealed-posts` is addressed to the program that keeps the conversation, in the messaging role.
 struct AnswersOf;
 
 impl program::Interface for AnswersOf {
-    const NAME: &'static str = sealed_answers_trait::NAME;
+    const NAME: &'static str = sealed_posts_trait::NAME;
     const ROLE: Option<&'static str> = Some(messaging_trait::NAME);
-    const TRAIT: Option<&'static str> = Some(sealed_answers_trait::NAME);
-    type Op = sealed_answers_trait::Op;
-    type Query = sealed_answers_trait::Query;
-    type Reply = sealed_answers_trait::Reply;
+    const TRAIT: Option<&'static str> = Some(sealed_posts_trait::NAME);
+    type Op = sealed_posts_trait::Op;
+    type Query = sealed_posts_trait::Query;
+    type Reply = sealed_posts_trait::Reply;
 }
 
-struct WordsOf(sealed_answers_trait::Query);
+struct WordsOf(sealed_posts_trait::Query);
 
-impl From<WordsOf> for sealed_answers_trait::Query {
+impl From<WordsOf> for sealed_posts_trait::Query {
     fn from(asked: WordsOf) -> Self {
         asked.0
     }
@@ -162,8 +162,8 @@ impl program::Ask for WordsOf {
     type Reply = Option<AgentWords>;
     const ROUTE: &'static str = "AgentWords AgentWords";
 
-    fn answer(reply: sealed_answers_trait::Reply) -> Option<Self::Reply> {
-        let sealed_answers_trait::Reply::AgentWords(words) = reply;
+    fn answer(reply: sealed_posts_trait::Reply) -> Option<Self::Reply> {
+        let sealed_posts_trait::Reply::AgentWords(words) = reply;
         Some(words)
     }
 
@@ -178,7 +178,7 @@ async fn said_after<H: Device>(
     after: u64,
     limit: u64,
 ) -> Result<Option<AgentWords>, Error> {
-    let asked = sealed_answers_trait::Query::AgentWords {
+    let asked = sealed_posts_trait::Query::AgentWords {
         resource: at.clone(),
         after,
         limit: limit.min(PAGE) as u32,

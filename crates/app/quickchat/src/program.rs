@@ -28,7 +28,6 @@ impl Program for Quickchat {
     const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
         Quickchat: ahead_trait,
         questions_trait,
-        sealed_questions_trait,
         resource_trait,
         written_trait
     ));

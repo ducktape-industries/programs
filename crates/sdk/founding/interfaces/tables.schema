@@ -1333,6 +1333,16 @@
       }
     ],
     [
+      "Later<Option<bool>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<bool>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Option<u64>>",
       {
         "tuple": {
@@ -5177,6 +5187,10 @@
               [
                 "is_found",
                 "bool"
+              ],
+              [
+                "is_a_label",
+                "Later<Option<bool>>"
               ]
             ]
           }
@@ -5353,6 +5367,11 @@
             [
               3617819813334614864,
               "dated/query/Moves",
+              "()"
+            ],
+            [
+              341032393891144421,
+              "dated/query/Takes",
               "()"
             ]
           ]

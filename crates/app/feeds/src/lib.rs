@@ -59,7 +59,7 @@ impl Program for Feeds {
     };
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Feeds: figures_trait, dated_trait, pasted_trait));
+        Some(::program::implements!(Feeds: figures_trait, dated_trait));
     const ASKS: ::program::implements::Traits = ::program::asks!();
 
     const TABLES: &'static [Table] = state::TABLES;

@@ -5,10 +5,13 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+abi = { workspace = true }
 borsh = { workspace = true }
 conversation = { path = "../../lib/conversation" }
-resource-trait = { path = "../resource" }
+# whom the messages of a conversation are by, and the role its program is asked by
+messaging-trait = { path = "../messaging" }
 program = { path = "../../sdk/program" }
+resource-trait = { path = "../resource" }
 
 [build-dependencies]
 records = { path = "../../sdk/records" }

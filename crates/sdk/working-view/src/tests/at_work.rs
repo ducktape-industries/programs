@@ -150,6 +150,7 @@ fn answered_by(provider: &str) -> Provider {
         hides_steps: Later(None),
         takes: Later(None),
         closing_ends: Later(None),
+        switches_hiding: Later(None),
     }
 }
 

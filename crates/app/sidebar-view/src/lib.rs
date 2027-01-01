@@ -118,7 +118,7 @@ pub struct Sidebar {
     #[serde(skip)]
     things: Things,
     #[serde(skip)]
-    local_titles: local_titles::Titles,
+    doubted: local_titles::Doubted,
     #[serde(skip)]
     written: Stamped<BTreeMap<titles::Id, String>>,
     #[serde(skip)]
@@ -471,7 +471,6 @@ impl Sidebar {
         self.once_moved(Step::Trails, Self::follow_trails, cx);
         self.once_moved(Step::ReadPlaces, Self::follow_read_places, cx);
         self.once_moved(Step::Things, Self::ask_of_things, cx);
-        self.once_moved(Step::LocalTitles, Self::read_local_titles, cx);
         self.once_moved(Step::Labels, Self::ask_labels_of_what_no_program_titles, cx);
         self.once_moved(Step::Known, Self::remember_what_workspace_was_told, cx);
         self.once_moved(Step::Stood, Self::remember_what_desk_stood_as, cx);

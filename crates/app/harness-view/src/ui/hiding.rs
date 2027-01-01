@@ -21,7 +21,7 @@ pub(super) fn setting(
     let hiding = detail.done_whole.hiding.clone().filter(|_| manages)?;
     let (agent, is_on) = (setup.agent, hiding.is_on);
     let flip = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-        view.hide_steps(agent, &hiding.by, !is_on, cx);
+        view.switch_hiding(agent, &hiding, cx);
     });
     let switch = design::switch(
         "agent-hides-switch",

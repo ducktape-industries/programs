@@ -77,6 +77,7 @@ use identity_role::Change;
 use identity_role::act::{Pause, RevokeMany, SetAccount, SetName};
 pub use look::Look;
 use offers::Offers;
+use read::Hiding;
 use roll::Roll;
 use sends::{Act, Sent, Undone};
 use setup::SetupDraft;
@@ -1609,25 +1610,16 @@ impl Agents {
         cx.notify();
     }
 
-    /// Has the program that does an agent's turns, `by`, hide what its steps hold, or show it.
-    pub(crate) fn hide_steps(
-        &mut self,
-        agent: u64,
-        by: &str,
-        hidden: bool,
-        cx: &mut Context<Self>,
-    ) {
+    /// Has the program that does an agent's turns hide what its steps hold, or show it where it hides it.
+    pub(crate) fn switch_hiding(&mut self, agent: u64, hiding: &Hiding, cx: &mut Context<Self>) {
         let name = self.agent_name(agent);
-        let doing = match hidden {
-            true => say!(hiding_what_agent_reads, agent = name),
-            false => say!(showing_what_agent_reads, agent = name),
+        let doing = match hiding.is_on {
+            true => say!(showing_what_agent_reads, agent = name),
+            false => say!(hiding_what_agent_reads, agent = name),
         };
         let (sent, host) = self.acts(doing, None, cx);
-        let by = by.to_owned();
-        let work = async move {
-            let hide = harness_provider_trait::act::HideSteps { agent, hidden };
-            sends::to(&host, &by, hide).await
-        };
+        let steps = vec![hiding.switches.clone().into()];
+        let work = async move { sends::output(sends::steps(&host, steps).await, "") };
         cx.hear(work, move |view, ended, cx| {
             view.act_ended(&sent, ended.err(), cx);
         })

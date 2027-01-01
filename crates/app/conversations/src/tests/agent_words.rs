@@ -8,7 +8,7 @@ use ::program::{BlobId, Error, HashKind, Sibling};
 use conversations_contract::PostedFile;
 use encryption_role::{KEY_BEHIND, Key, NO_KEY, Noted, Sealed};
 use messaging_trait::Messaging;
-use sealed_answers_trait::{AgentWords, AnswerSealed, EncryptedWord, Kept, SealedAnswers};
+use sealed_posts_trait::{AgentWords, EncryptedWord, Kept, SealedPosts};
 use sealed_words::{Holds, Part as Piece, Text};
 
 use super::attachments::held;
@@ -90,17 +90,16 @@ fn says(message_id: &str) -> Op {
 
 fn answers(chat: &mut Talk, who: &Principal, message_id: &str, words: String) -> Result<(), Error> {
     let ctx = chat.next(who);
-    let said = AnswerSealed {
-        resource: room(TALK),
-        message_id: message_id.into(),
-        words,
+    let post = || {
+        let (at, files) = (room(TALK), Vec::new());
+        <Conversations as SealedPosts>::post(&ctx, at, message_id.into(), words, files)
     };
-    (chat.store).attempt(|| <Conversations as SealedAnswers>::answer_sealed(&ctx, said))
+    (chat.store).attempt(post)
 }
 
 fn page(chat: &Talk, after: u64, limit: u32) -> Option<AgentWords> {
     let reads = chat.reads();
-    <Conversations as SealedAnswers>::agent_words(&reads, room(TALK), (after, limit), None).unwrap()
+    <Conversations as SealedPosts>::agent_words(&reads, room(TALK), (after, limit), None).unwrap()
 }
 
 fn said(chat: &Talk) -> Vec<EncryptedWord> {
@@ -162,7 +161,7 @@ fn asking_by_the_trait_is_the_same_post_with_the_same_requirements_on_who_sends_
     let on_behalf = chat.store.sent_for(1, 5, env);
     let ctx = chat.store.exec(on_behalf);
     assert_eq!(chat.store.refused(|| send(&ctx)).code, code::UNAUTHORIZED);
-    let ctx = chat.next(&ANSWERER);
+    let ctx = chat.next(&BO);
     assert_eq!(chat.store.refused(|| send(&ctx)).code, code::UNAUTHORIZED);
     let ctx = chat.next(&ADA);
     chat.store.attempt(|| send(&ctx)).unwrap();
@@ -338,7 +337,7 @@ fn nothing_is_said_there_before_a_device_made_the_key() {
 #[test]
 fn each_of_the_two_says_what_is_theirs_and_nobody_else_says_it_as_the_person() {
     let (mut chat, _) = talk();
-    assert_eq!(chat.refused(&ANSWERER, says("m-1")), code::UNAUTHORIZED);
+    assert_eq!(chat.refused(&ANSWERER, says("m-1")), code::WRONG_STATE);
     const HELPER: u64 = 5;
     let env = Env {
         time: 1000,
@@ -350,7 +349,22 @@ fn each_of_the_two_says_what_is_theirs_and_nobody_else_says_it_as_the_person() {
     assert_eq!(refused.code, code::UNAUTHORIZED);
     chat.ok(&ADA, says("m-1"));
     let as_the_agent = answers(&mut chat, &ADA, "a-1", part("10/7/0", "noted", 1));
-    assert_eq!(as_the_agent.unwrap_err().code, code::UNAUTHORIZED);
+    assert_eq!(as_the_agent.unwrap_err().code, code::INVALID_INPUT);
+    assert_eq!(chat.refused(&ANSWERER, says("m-2")), code::INVALID_INPUT);
+    assert_eq!(chat.refused(&BO, says("m-2")), code::UNAUTHORIZED);
+}
+
+#[test]
+fn a_file_there_comes_from_the_person_alone() {
+    let (mut chat, _) = talk();
+    chat.ok(&ADA, says("m-1"));
+    let shown = PostedFile {
+        chunks: vec![[3; 32]],
+        kept_as: None,
+    };
+    let answer = post_with("a-1", part("10/7/0", "noted", 1), vec![shown]);
+    assert_eq!(chat.refused(&ANSWERER, answer), code::INVALID_INPUT);
+    assert_eq!(said(&chat).len(), 1);
 }
 
 #[test]

@@ -406,15 +406,15 @@ draws by it at once.
   off Desk, unless it is starred, and only while an account is seated, since that is whom the answer is for.
   A program that will not name such a thing leaves the title empty: a starred row keeps the title it had, and
   Workspace draws no line of it. A finished task is no such thing: it is still there to read, and keeps its row.
-- A program that takes questions can name them privately. The sidebar asks `LocalTitles` of
-  `sealed-questions` about the paths on Desk, in Workspace and in its list. A page at a time, it says
-  which public labels are not titles. There the pane gives Desk the title, for example the first line
-  it opened or a name the reader gave the conversation. The sidebar asks for no key or message to
-  name a row. Until the pane knows the name, Desk keeps the title it has or shows the public label
-  where it has none. It does not write that label over a kept title while it learns who takes questions.
-  When the pane or another device gives Desk a different title, a public title remembered from
-  before that change no longer decides: Desk asks again whether the public label is still the title.
-  Only the path goes into the question.
+- A thing can have a title that is encrypted, as a conversation with an agent does. Its program then says
+  that the title it answers is a label (`is_a_label`), and the pane gives Desk the title itself, for example
+  the first line it opened or a name the reader gave the conversation. The sidebar asks for no key or message
+  to name a row. Until the pane knows the name, Desk keeps the title it has or shows the label where it has
+  none. Where the program that takes questions says nothing of it, or nobody has said yet which program that
+  is, Desk writes no answered title over a kept one either.
+  When the pane or another device gives Desk a title that such a program doesn't say, what it said before
+  that change no longer decides: Desk asks it once more what the thing is called, and keeps the new title
+  until the answer is there.
 - A thing nobody named keeps an empty title, on Desk and in what this device remembers of Workspace, and is
   worded where it is drawn, `Untitled`: that word is never written, or two devices of the account in two
   languages would rename a row at each other.
@@ -900,7 +900,7 @@ The draw only reads, and lowers again only the rows of which something shown mov
   it. `answering.rs`: which programs answer one question, read off their code.
 - `titles.rs`: what each thing is called: the title a pane's view wrote, the one its program said or told last
   on this device, the labels asked where a program says nothing, what each app on Desk or in Workspace is
-  called, and the icons. `local_titles.rs` asks which public labels are not titles.
+  called, and the icons. `local_titles.rs` keeps a title that is encrypted over the label everybody is shown.
 - `menu_bar.rs`: what the notifier has the computer's menu bar list of the notices this device holds.
 - `menu.rs`: what is over the lines, a menu, a name being written or what Tidy asks, which `asking.rs`
   holds and draws. `offered.rs` is who may tidy, as `agents` answers it. `carried.rs` is what the pointer holds, `picks.rs` the row picked and what a press or a key does to it.

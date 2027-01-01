@@ -21,7 +21,7 @@ use store::PageRequest;
 use subscriber_trait::{Announcement, Subscriber};
 
 use crate::commands::{Stands, stands};
-use crate::{Acp, ITS_OWN_CHOICE, adapters, hiding, plans, questions, staying, turns};
+use crate::{Acp, ITS_OWN_CHOICE, Op, adapters, hiding, plans, questions, staying, turns};
 
 fn waits(ctx: &QueryCtx, asker: &ProgramId, delivery: Delivery) -> Result<Option<Waits>, Error> {
     let one = PageRequest::first(1);
@@ -121,6 +121,11 @@ impl HarnessProvider for Acp {
             None => Vec::new(),
         };
         let reads = adapters::reads(ctx, &provider, stands.as_ref())?;
+        let hides_steps = asker.map(|agent| hiding::hides(ctx, agent));
+        let switches_hiding = asker.zip(hides_steps).map(|(agent, is_hidden)| {
+            let hidden = !is_hidden;
+            abi::encode(&Op::HideSteps { agent, hidden })
+        });
         Ok(Some(Provider {
             word: provider,
             remembers: None,
@@ -131,14 +136,11 @@ impl HarnessProvider for Acp {
             reads: Later(Some(reads)),
             accounts: Later(None),
             standstill: Later(None),
-            hides_steps: Later(asker.map(|agent| hiding::hides(ctx, agent))),
+            hides_steps: Later(hides_steps),
             takes: Later(None),
             closing_ends: Later(Some(subscriptions_trait::seated(ctx).is_some())),
+            switches_hiding: Later(switches_hiding),
         }))
-    }
-
-    fn hide_steps(ctx: &Ctx, agent: AccountNumber, hidden: bool) -> Result<(), Error> {
-        hiding::hide(ctx, agent, hidden)
     }
 
     fn draws(

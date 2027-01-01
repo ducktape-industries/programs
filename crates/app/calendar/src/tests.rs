@@ -8,7 +8,7 @@ use ::program::{
 };
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use dated_trait::{Dated, HasDates};
+use dated_trait::{Dated, HasDates, Taken};
 use messaging_trait::{Post, Said as Posted};
 use other_encryption::Circle;
 use programs_role::{Query as Asked, Reply as Answered, Section, mock};
@@ -85,7 +85,7 @@ impl Program for Shop {
     const NAME: &'static str = SHOP;
     const TABLES: &'static [::program::schema::Table] = &[JOBS.table()];
     const IMPLEMENTS: Option<::program::implements::Implements> =
-        Some(::program::implements!(Shop: dated_trait, pasted_trait));
+        Some(::program::implements!(Shop: dated_trait));
     type Op = Put;
     type Query = Orders;
     type Reply = Counter;
@@ -194,15 +194,8 @@ impl HasDates for Shop {
         };
         Ok(PageRows { items, next: None })
     }
-}
 
-impl pasted_trait::TakesPasted for Shop {
-    fn takes(
-        ctx: &QueryCtx,
-        words: String,
-        _: AccountNumber,
-    ) -> Result<pasted_trait::Taken, Error> {
-        use pasted_trait::Taken;
+    fn takes(ctx: &QueryCtx, words: String, _: AccountNumber) -> Result<Taken, Error> {
         Ok(match words.strip_prefix("https://orders.example.org/") {
             None => Taken::No,
             Some("private") => Taken::Not("whoever has it reads all of it".to_owned()),

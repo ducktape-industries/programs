@@ -1508,13 +1508,13 @@ on there and encrypts what it answers by the public half of that key, which open
 (`crates/halo-extension-model/chain/README.md`, Words that stay the person's).
 
 - **The person posts with `PostSealed`.** A client that knows the program only by its role (`messaging`)
-  addresses `sealed-posts`' `Post` to it. It is the same op at the resource itself, outside the timeline,
+  sends the trait `sealed-posts`' `Post` there. It is the same op at the resource itself, outside the timeline,
   with the same author and file checks. `words` is parts and nothing beside them but space, each
   `[[sealed:<item>:<check>:<sealed>]]` (`crates/lib/sealed-words`). `<item>` is the name the text is encrypted by,
   `<person's number>/<message_id>` for what is said, so the message id is letters, digits and hyphens: every name
   begins with the number of whoever says it.
-- **The agent answers by the trait `sealed-answers`** (`AnswerSealed`), which whatever runs it sends as the agent. Its
-  parts go by names that begin with the agent's number. A part of an answer may carry the words of a notice, made as the
+- **The agent answers by the same `Post`**, which whatever runs it sends as the agent, once something was said there
+  encrypted. It attaches no file. Its parts go by names that begin with the agent's number. A part of an answer may carry the words of a notice, made as the
   part was and encrypted by themselves.
 - **conversations checks what it cannot read** (`src/agent_words.rs`): that the words are encrypted from end to end,
   each by a name that belongs there, and under the key the conversation has now. It refuses anything else, with

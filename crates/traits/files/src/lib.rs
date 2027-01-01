@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 use std::str::FromStr;
 
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::within::{ask, filled_by, filler, unopened, wait, wait_as, wanted_of};
 use program::{
@@ -245,13 +246,19 @@ pub enum Query {
         at: Option<Snapshot>,
         len: u64,
     } = 10,
-    /// The account that made what stands at a path, so that somebody who knows it can be asked about
-    /// it. None where no account did, where nothing stands, or where the tree keeps no such record.
-    #[ask(Reply::Maker(Option<AccountNumber>))]
-    Maker { path: String } = 11,
-    /// Last change in milliseconds, in path order as asked. None where there is no record.
-    #[ask(Reply::ChangedAt(Vec<Option<u64>>))]
-    ChangedAt { paths: Vec<String> } = 12,
+    /// What the tree has on record of each path, in the order asked.
+    #[ask(Reply::Records(Vec<Open<Record>>))]
+    Records { paths: Vec<String> } = 11,
+}
+
+/// What a tree has on record of a path: nothing where nobody may tell the reader, or it keeps none.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Record {
+    /// The account that made what stands there, so that somebody who knows it can be asked about it. None
+    /// where no account did.
+    pub maker: Option<AccountNumber>,
+    /// The time (ms) of its last change.
+    pub changed_at: Option<u64>,
 }
 
 /// What an op leaves at a path, past any link it writes through.
@@ -337,8 +344,7 @@ pub enum Reply {
     Leaves(Vec<Left>) = 6,
     ReadsContents(bool) = 7,
     Home(Option<String>) = 8,
-    Maker(Option<AccountNumber>) = 9,
-    ChangedAt(Vec<Option<u64>>) = 10,
+    Records(Vec<Open<Record>>) = 9,
 }
 
 pub trait Files {
@@ -383,13 +389,9 @@ pub trait Files {
 
     fn home(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<String>, Error>;
 
-    /// None, as by default, where no record says who made a path.
-    fn maker(_: &QueryCtx, _: &str) -> Result<Option<AccountNumber>, Error> {
-        Ok(None)
-    }
-
-    fn changed_at(_: &QueryCtx, paths: &[String]) -> Result<Vec<Option<u64>>, Error> {
-        Ok(vec![None; paths.len()])
+    /// One of each path. By default the tree has nothing on record.
+    fn records(_: &QueryCtx, paths: &[String]) -> Result<Vec<Record>, Error> {
+        Ok(vec![Record::default(); paths.len()])
     }
 }
 
@@ -420,8 +422,10 @@ pub fn answer<F: Files>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Query::Begins { path, at, len } => {
             F::read(ctx, &path, at, 0, len.min(PART)).map(Reply::Contents)
         }
-        Query::Maker { path } => F::maker(ctx, &path).map(Reply::Maker),
-        Query::ChangedAt { paths } => F::changed_at(ctx, &paths).map(Reply::ChangedAt),
+        Query::Records { paths } => {
+            let records = F::records(ctx, &paths)?;
+            Ok(Reply::Records(records.iter().map(Open::of).collect()))
+        }
     }
 }
 
@@ -617,15 +621,18 @@ pub fn home(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<String>, Er
     }
 }
 
-/// Who made what stands at a path. A files program from before the question names nobody.
-pub fn maker(ctx: &QueryCtx, path: &str) -> Result<Option<AccountNumber>, Error> {
-    let asked = Query::Maker {
-        path: path.to_owned(),
+/// What the tree has on record of a path: nothing by a files program from before the question.
+pub fn recorded(ctx: &QueryCtx, path: &str) -> Result<Record, Error> {
+    let asked = Query::Records {
+        paths: vec![path.to_owned()],
     };
     match ask::<Op>(ctx, &asked) {
-        Ok(Reply::Maker(maker)) => Ok(maker),
-        Ok(other) => Err(unread(ctx, "Maker", &other)),
-        Err(refused) if refused.code == code::UNSUPPORTED => Ok(None),
+        Ok(Reply::Records(records)) => {
+            let record = records.first().and_then(Open::read);
+            Ok(record.unwrap_or_default())
+        }
+        Ok(other) => Err(unread(ctx, "Records", &other)),
+        Err(refused) if refused.code == code::UNSUPPORTED => Ok(Record::default()),
         Err(refused) => Err(refused),
     }
 }

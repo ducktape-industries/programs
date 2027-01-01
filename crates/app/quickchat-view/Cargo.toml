@@ -53,7 +53,6 @@ files-trait = { path = "../../traits/files" }
 transcripts-trait = { path = "../../traits/transcripts" }
 # the protected questions and words as the programs that keep them see them
 program = { path = "../../sdk/program" }
-sealed-answers-trait = { path = "../../traits/sealed-answers" }
 sealed-posts-trait = { path = "../../traits/sealed-posts" }
 conversations-sealed = { path = "../../sdk/conversations-sealed", features = ["testing"] }
 # its own `laid`: where the parts of a drawn screen stand

@@ -214,23 +214,17 @@ fn known_to(
     }
 }
 
-/// Whether a request whose words are encrypted is answered under that name.
-pub(crate) fn answers_own(ctx: &QueryCtx, provider: &str) -> Result<bool, Error> {
-    let answers = of(ctx, provider)
-        .and_then(|program| sealed_asks_trait::answers_own(ctx, program, provider.to_owned()));
-    Ok(spoken(answers)?.unwrap_or_default())
-}
-
-/// The computers that may answer what `person` says to `agent` in an encrypted conversation.
+/// The computers that may answer what `person` says to `agent` in an encrypted conversation. None where no
+/// request whose words are encrypted is answered under that name.
 pub(crate) fn own_answered_on(
     ctx: &QueryCtx,
     provider: &str,
     between: (AccountNumber, AccountNumber),
-) -> Result<Vec<Vec<u8>>, Error> {
+) -> Result<Option<Vec<Vec<u8>>>, Error> {
     let on = of(ctx, provider).and_then(|program| {
         sealed_asks_trait::own_answered_on(ctx, program, provider.to_owned(), between)
     });
-    Ok(spoken(on)?.unwrap_or_default())
+    Ok(spoken(on)?.flatten())
 }
 
 /// The word that a provider's prices, windows, models and usage are kept by, the same whichever way

@@ -1,12 +1,12 @@
 //! What each op a call sends does, read once before any of them goes out: what it says and where, what
 //! it sets of whoever sends it, who hears a place by it. The program it goes to says so (the trait
-//! `deeds`), but for one sent by the traits `messaging` and `sealed-answers`, whose words are the same
+//! `deeds`), but for one sent by the traits `messaging` and `sealed-posts`, whose words are the same
 //! whoever keeps the conversations. An op harness books does what the op in it will do. Places are spelled as the rows are.
 use ::program::implements::Called;
 use ::program::{Error, ProgramId, QueryCtx};
 use deeds_trait::Deed;
 use messaging_trait::{Address, Op as Asked, Resource, Said as Words};
-use sealed_answers_trait::{AnswerSealed, Op as Encrypted};
+use sealed_posts_trait::Op as Encrypted;
 
 use super::Write;
 use crate::Op;
@@ -146,9 +146,9 @@ fn told(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Result<Vec<Deed>, Error
     }
     let mut deeds = match (Called::opened::<Asked, Asked>(payload), encrypted(payload)) {
         (Some(asked), _) => by_messaging(ctx, asked)?,
-        (None, Some(answer)) => vec![Deed::Says {
-            at: Address::of(answer.resource),
-            message_id: answer.message_id,
+        (None, Some(Encrypted::Post { at, message_id, .. })) => vec![Deed::Says {
+            at: Address::of(at),
+            message_id,
             links: Vec::new(),
         }],
         (None, None) => deeds_trait::of(ctx, target, payload)?,
@@ -165,9 +165,8 @@ fn told(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Result<Vec<Deed>, Error
     Ok(deeds)
 }
 
-fn encrypted(payload: &[u8]) -> Option<AnswerSealed> {
-    let asked = Called::opened::<Encrypted, Encrypted>(payload);
-    asked.map(|Encrypted::AnswerSealed(answer)| answer)
+fn encrypted(payload: &[u8]) -> Option<Encrypted> {
+    Called::opened::<Encrypted, Encrypted>(payload)
 }
 
 fn by_messaging(ctx: &QueryCtx, asked: Asked) -> Result<Vec<Deed>, Error> {

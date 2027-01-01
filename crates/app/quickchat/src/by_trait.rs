@@ -12,19 +12,18 @@ use crate::{Op, QUICKCHAT, QuickchatId, rules};
 /// An op somebody sent by a trait, in the words of the one of this program's own that does the same.
 pub fn describe_by_trait(op: &[u8]) -> Option<describe::Description> {
     use questions_trait::Op as Asked;
-    use sealed_questions_trait::Op as Sealed;
-    if let Some(Sealed::Name { at, words }) = Called::opened::<Sealed, Sealed>(op) {
-        return Some(crate::describe(&Op::Name {
-            quickchat: at.id.parse().ok()?,
-            words,
-        }));
-    }
-    let Asked::Ask {
-        agent,
-        message_id,
-        blocks,
-        talk,
-    } = Called::opened::<Asked, Asked>(op)?;
+    let (agent, message_id, blocks, talk) = match Called::opened::<Asked, Asked>(op)? {
+        Asked::Ask {
+            agent,
+            message_id,
+            blocks,
+            talk,
+        } => (agent, message_id, blocks, talk),
+        Asked::Name { at, words } => {
+            let quickchat = at.id.parse().ok()?;
+            return Some(crate::describe(&Op::Name { quickchat, words }));
+        }
+    };
     let op = match talk {
         Talk::Own if blocks.is_empty() => Op::OpenFor {
             agent,
@@ -88,18 +87,12 @@ impl Questions for Quickchat {
         };
         Ok(stands_at(ctx, quickchat))
     }
-}
 
-impl sealed_questions_trait::SealedQuestions for Quickchat {
     fn name(ctx: &ExecCtx, at: Resource, words: String) -> Result<(), Error> {
         ctx.signed_by_an_account()?;
         let quickchat = quickchat_of(ctx, &at)
             .ok_or_else(|| invalid(format!("{} is no quickchat of this program's", at.key())))?;
         rules::name(ctx, quickchat, words)
-    }
-
-    fn local_title(ctx: &QueryCtx, path: &[String]) -> Result<bool, Error> {
-        crate::things::local_title(ctx, path)
     }
 }
 

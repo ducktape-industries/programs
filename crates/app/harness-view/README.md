@@ -640,9 +640,9 @@ nobody could read, or whose product doesn't say what is used, is told as that an
 holds it.
 
 The same answer says whether the agent hides what it reads and thinks (`hides_steps`), or nothing where that program can
-hide none. `src/ui/hiding.rs` draws it as a switch on the Setup tab, for whoever manages the agent and nobody else, since
-only they may send the trait's `HideSteps`, which goes to the program that answered. `src/tests/hiding.rs` holds that,
-and how a hidden step reads.
+hide none, and carries the op of that program that turns it the other way (`switches_hiding`). `src/ui/hiding.rs` draws
+it as a switch on the Setup tab, for whoever manages the agent and nobody else, since only they may send that op, which
+goes as it came to the program that answered. `src/tests/hiding.rs` holds that, and how a hidden step reads.
 
 It also says whether closing a conversation ends the agent there (`closing_ends`), or nothing of an agent that is handed
 its conversation anew for each answer. Where it does, a conversation's usage says that the agent stays open between

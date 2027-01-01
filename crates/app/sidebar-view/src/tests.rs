@@ -4980,6 +4980,7 @@ impl TidiersTurn {
                         hides_steps: Later(None),
                         takes: Later(None),
                         closing_ends: Later(None),
+                        switches_hiding: Later(None),
                     };
                     Ok(harness_provider_trait::Reply::Provider(Some(Open::of(
                         &said,

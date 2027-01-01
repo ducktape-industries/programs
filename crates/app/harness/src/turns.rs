@@ -1507,7 +1507,13 @@ fn plan(
             return Ok(None);
         }
     };
-    let is_told_by_nobody = is_talk && !model_program::answers_own(ctx, &model.provider)?;
+    let is_told_by_nobody = match talks::person(ctx, thread.id)? {
+        Some(person) => {
+            let between = (person, agent.number);
+            model_program::own_answered_on(ctx, &model.provider, between)?.is_none()
+        }
+        None => false,
+    };
     if is_told_by_nobody {
         give_up(ctx, thread, talks::TOLD_BY_NOBODY.to_owned())?;
         return Ok(None);

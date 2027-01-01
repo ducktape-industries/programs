@@ -169,7 +169,7 @@ impl Sharing for crate::Sidebar {
         }
         for key in keys.iter().filter(|key| key.starts_with(ROW)) {
             if let Some([program, item, title]) = member(&self.shared, key) {
-                self.title_arrived(&program, &item, &title);
+                self.title_arrived(&program, &item, &title, cx);
             }
         }
         self.take_shared_rows();

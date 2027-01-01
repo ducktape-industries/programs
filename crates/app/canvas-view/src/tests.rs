@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use abi::open::Open;
 use canvas_document::testing::{canvas, container, rectangle, text};
 use files_trait::{BlobId, EntryInfo, Held, Node, PageResponse, Piece, Reply};
 use grida::cg::types::{BlendMode, LayerBlendMode};
@@ -51,7 +52,10 @@ fn nothing_stands() -> Reply {
 fn answered(query: files_trait::Query, at: &str, text: Option<&[u8]>) -> Reply {
     match query {
         files_trait::Query::List { .. } => listing(&[], None),
-        files_trait::Query::ChangedAt { paths } => Reply::ChangedAt(vec![None; paths.len()]),
+        files_trait::Query::Records { paths } => {
+            let nothing = Open::of(&files_trait::Record::default());
+            Reply::Records(vec![nothing; paths.len()])
+        }
         files_trait::Query::Stands { path } | files_trait::Query::Stat { path, .. } => {
             Reply::Stood(files_trait::Stood {
                 snapshot: None,

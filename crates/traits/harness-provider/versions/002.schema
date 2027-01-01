@@ -476,6 +476,26 @@
       }
     ],
     [
+      "Later<Option<Vec<String>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Vec<String>>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<Vec<u8>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Vec<u8>>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Option<bool>>",
       {
         "tuple": {
@@ -759,32 +779,8 @@
               1,
               "Returned",
               "Op__Returned"
-            ],
-            [
-              2,
-              "HideSteps",
-              "Op__HideSteps"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Op__HideSteps",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "agent",
-                "u64"
-              ],
-              [
-                "hidden",
-                "bool"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -1098,6 +1094,26 @@
       }
     ],
     [
+      "Option<Vec<String>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<String>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -1252,6 +1268,18 @@
               [
                 "hides_steps",
                 "Later<Option<bool>>"
+              ],
+              [
+                "takes",
+                "Later<Option<Vec<String>>>"
+              ],
+              [
+                "closing_ends",
+                "Later<Option<bool>>"
+              ],
+              [
+                "switches_hiding",
+                "Later<Option<Vec<u8>>>"
               ]
             ]
           }

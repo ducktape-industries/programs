@@ -1,4 +1,4 @@
-//! Names an encrypted talk where the program that keeps it takes a name (`sealed-questions`): the input stays
+//! Names an encrypted talk where the program that keeps it is the one that takes questions: the input stays
 //! encrypted, and harness hands it on as it came.
 use ::program::implements::Called;
 use ::program::{Error, ExecCtx, wrong_state};
@@ -28,10 +28,7 @@ impl Tool for NameTalk {
         let at = crate::talks::takes_a_name(ctx, seat.thread)?
             .ok_or_else(|| wrong_state("nothing keeps a name for this conversation"))?;
         let target = at.program.clone();
-        let name = sealed_questions_trait::Op::Name { at, words };
-        Ok(write(
-            target,
-            Called::sealed(sealed_questions_trait::NAME, &name),
-        ))
+        let name = questions_trait::Op::Name { at, words };
+        Ok(write(target, Called::sealed(questions_trait::NAME, &name)))
     }
 }

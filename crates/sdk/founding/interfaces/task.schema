@@ -977,6 +977,16 @@
       }
     ],
     [
+      "Later<Option<bool>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<bool>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Option<u64>>",
       {
         "tuple": {
@@ -3244,6 +3254,26 @@
               1,
               "Some",
               "[u8; 3]"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<bool>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "bool"
             ]
           ]
         }
@@ -7812,6 +7842,10 @@
               [
                 "is_found",
                 "bool"
+              ],
+              [
+                "is_a_label",
+                "Later<Option<bool>>"
               ]
             ]
           }

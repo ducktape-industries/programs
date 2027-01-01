@@ -62,18 +62,22 @@ impl Sidebar {
                 said.insert((led.program, led.tail.join("/")), answer.cloned());
             }
         }
+        self.take_what_was_said(said);
+        cx.notify();
+    }
+
+    pub(crate) fn take_what_was_said(&mut self, said: BTreeMap<Id, Option<Thing>>) {
         if *self.desk.rows.said != said {
             *self.desk.rows.said = said;
             self.desk.rows.mark_unread();
         }
-        cx.notify();
     }
 
     /// What was said is for whoever asked, so what the reader before was told says nothing of this
     /// one's things.
     pub(crate) fn ask_of_things_anew(&mut self) {
         self.things = Default::default();
-        self.local_titles = Default::default();
+        self.doubted = Default::default();
         *self.desk.rows.said = BTreeMap::new();
         self.desk.rows.mark_unread();
     }

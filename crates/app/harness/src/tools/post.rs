@@ -7,7 +7,6 @@ use files_trait::Node;
 use harness_contract::post_input::{At, POST, message_id};
 use identity_role::AccountNumber;
 use messaging_trait::{Address, Attachment, Block, Citation, Message, Op, Said, parse_message};
-use sealed_answers_trait::AnswerSealed;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -261,11 +260,8 @@ fn answered_encrypted(ctx: &ExecCtx, seat: &Seat, args: PostArgs) -> Result<Run,
     if standing(ctx, seat, &message_id)?.is_some() {
         return Ok(Run::Done(json!({ "ok": true })));
     }
-    let said = sealed_answers_trait::answering(AnswerSealed {
-        resource: now_named(ctx, &args.at.resource)?,
-        message_id,
-        words: args.text,
-    });
+    let at = now_named(ctx, &args.at.resource)?;
+    let said = sealed_posts_trait::answering(at, message_id, args.text);
     Ok(Run::Write(vec![to_its_keeper(ctx, said)?]))
 }
 

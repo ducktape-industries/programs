@@ -151,7 +151,7 @@ fn may_answer(chain: &MockChain, person: AccountNumber, agent: AccountNumber) ->
     let provider::Reply::OwnAnsweredOn(nodes) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!("OwnAnsweredOn answers OwnAnsweredOn");
     };
-    nodes
+    nodes.expect("it answers what is encrypted for that provider")
 }
 
 fn answers_at(chain: &MockChain, person: AccountNumber) -> Vec<u8> {

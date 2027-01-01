@@ -7,7 +7,7 @@ use chat_sealed::Unsent;
 use conversations_contract::Resource;
 use encryption_role::in_thing;
 use program::implements::Called;
-use sealed_answers_trait::{AnswerSealed, Kept, answering};
+use sealed_posts_trait::{Kept, answering};
 use sealed_talk_trait::{NotAnswered, Op, Query, Reply, SealedTalk};
 use sealed_words::{Holds, Part, Text};
 
@@ -156,11 +156,8 @@ impl Talk {
 
     fn answers_in(&self, place: (&Resource, &'static str), message_id: &str, text: &str) {
         let item = format!("{CONVERSATION}/{message_id}");
-        let answer = answering(AnswerSealed {
-            resource: place.0.clone(),
-            message_id: message_id.into(),
-            words: self.encrypted_in(place, &item, text),
-        });
+        let words = self.encrypted_in(place, &item, text);
+        let answer = answering(place.0.clone(), message_id.into(), words);
         let answered = (self.chain).submit(signed(AGENT_KEY), conversations::PROGRAM, &answer);
         answered.unwrap();
     }

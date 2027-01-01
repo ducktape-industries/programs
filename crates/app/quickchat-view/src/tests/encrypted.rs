@@ -17,7 +17,7 @@ use conversations_sealed::talk::testing::{
 };
 use encryption_role::device::Call;
 use messaging_trait::{Address, Places};
-use sealed_answers_trait::{AgentWords, EncryptedWord, Kept};
+use sealed_posts_trait::{AgentWords, EncryptedWord, Kept};
 use sealed_talk_trait::{NotAnswered, SealedTalk};
 use view::accounts::Principal;
 use view::methods::{ConfirmDevice, FrameAnswer, PartRead, WaitDevice, WatchReadParts};
@@ -187,14 +187,14 @@ impl Network {
         });
         host.handle::<Submit<sealed_talk_trait::Asked>>(|_| Ok(applied(Vec::new())));
         let kept = self.clone();
-        host.handle::<Asked<SealedAnswers>>(move |query| {
-            let sealed_answers_trait::Query::AgentWords {
+        host.handle::<Asked<SealedPosts>>(move |query| {
+            let sealed_posts_trait::Query::AgentWords {
                 resource,
                 after,
                 limit,
                 ..
             } = query;
-            Ok(sealed_answers_trait::Reply::AgentWords(
+            Ok(sealed_posts_trait::Reply::AgentWords(
                 kept.encrypted_in(&resource, after, limit),
             ))
         });
@@ -326,7 +326,7 @@ fn seven() -> messaging_trait::Resource {
 fn a_block(cx: &mut TestAppContext) {
     cx.host().stand::<agents_trait::Asked>().moved();
     cx.host().stand::<messaging_trait::Asked>().moved();
-    cx.host().stand::<SealedAnswers>().moved();
+    cx.host().stand::<SealedPosts>().moved();
     cx.host().stand::<sealed_talk_trait::Asked>().moved();
     block(cx);
 }
@@ -475,7 +475,7 @@ fn the_first_file_and_its_name_go_under_the_same_seal_as_the_question() {
                 }]
             );
             kept.keeps((7, ORTHORY), |_| Kept::Sealed(post.words.clone()));
-            cx.host().stand::<SealedAnswers>().moved();
+            cx.host().stand::<SealedPosts>().moved();
             cx.host().stand::<messaging_trait::Asked>().moved();
             cx.run_until_parked();
             let title = question.unwrap_or("plan.md");
@@ -1182,8 +1182,8 @@ fn a_transcribed_voice_before_the_seal_is_found_by_its_words_and_an_ordinary_sou
 }
 
 fn deleted_after_messages(cx: &TestAppContext, kept: Rc<Network>) {
-    cx.host().handle::<Asked<SealedAnswers>>(move |query| {
-        let sealed_answers_trait::Query::AgentWords {
+    cx.host().handle::<Asked<SealedPosts>>(move |query| {
+        let sealed_posts_trait::Query::AgentWords {
             resource,
             after,
             limit,
@@ -1195,9 +1195,9 @@ fn deleted_after_messages(cx: &TestAppContext, kept: Rc<Network>) {
                 word.words = Kept::Deleted;
             }
         }
-        Ok(sealed_answers_trait::Reply::AgentWords(page))
+        Ok(sealed_posts_trait::Reply::AgentWords(page))
     });
-    cx.host().stand::<SealedAnswers>().moved();
+    cx.host().stand::<SealedPosts>().moved();
 }
 
 #[test]

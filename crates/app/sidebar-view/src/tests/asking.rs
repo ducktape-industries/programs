@@ -331,7 +331,7 @@ fn a_quickchat_is_asked_about_by_its_title_and_nothing_else_is() {
     tidy_host(&cx, &Quickchat::default());
     let network = Network::of(&cx, &[QUICKCHAT], &[]);
     let title = "The signup form for mobile";
-    let hidden = network.question(QUICKCHAT, "6", "Quickchat with chief");
+    let hidden = network::labelled("6", "Quickchat with chief");
     network.says(QUICKCHAT, vec![thing("5", title), hidden]);
     let openings = seated(&mut cx);
     openings.send(opened(0, "programs", "a", "Roster"));

@@ -2,7 +2,7 @@
 //! of, as a sidebar does. link_things: the thing each of a program's own duck:// link paths belongs
 //! to, what a line calls it and whether the line stands. links_listed: the things the program lists
 //! for whoever asks, in its own order.
-use abi::open::Open;
+use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Error, QueryCtx};
 use serde::{Deserialize, Serialize};
@@ -81,6 +81,26 @@ pub struct Thing {
     /// beside that need not find this one too.
     #[serde(default)]
     pub is_found: bool,
+    /// Whether `title` is only what anyone may be shown, since what the thing is called is encrypted: a
+    /// reader that has the title from its own device keeps it over this. None where the program does not say.
+    #[serde(default, with = "alone")]
+    pub is_a_label: Later<Option<bool>>,
+}
+
+/// `Later` as the JSON of a reply has it: the value alone.
+mod alone {
+    use abi::open::Later;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    type Said = Later<Option<bool>>;
+
+    pub fn serialize<S: Serializer>(said: &Said, to: S) -> Result<S::Ok, S::Error> {
+        said.0.serialize(to)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Said, D::Error> {
+        Option::deserialize(from).map(Later)
+    }
 }
 
 impl Thing {
@@ -102,6 +122,13 @@ impl Thing {
     pub fn leaves_lists(self) -> Thing {
         Thing {
             leaves_lists: true,
+            ..self
+        }
+    }
+
+    pub fn is_a_label(self, is_a_label: bool) -> Thing {
+        Thing {
+            is_a_label: Later(Some(is_a_label)),
             ..self
         }
     }

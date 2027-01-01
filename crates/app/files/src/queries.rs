@@ -6,11 +6,13 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ops::{Bound, RangeInclusive};
 
-use ::program::{BlobId, Error, QueryCtx, corrupt, invalid, not_found, stale};
+use ::program::{BlobId, Error, Party, QueryCtx, corrupt, invalid, not_found, stale};
+use files_trait::Record;
 
 use crate::budget::Spent;
 use crate::cursor::Walk;
 use crate::folder::{Folder, Nodes, Only};
+use crate::gate::Owners;
 use crate::now::Tree;
 use crate::objects::{At, Folders, digest, file_at, read as read_file};
 use crate::paths::{Roots, join, segments};
@@ -1089,18 +1091,25 @@ pub(crate) fn last_changes(ctx: &QueryCtx, paths: &[String]) -> Result<Vec<Optio
     paths.iter().map(id_of).collect()
 }
 
-pub(crate) fn changed_at(ctx: &QueryCtx, paths: &[String]) -> Result<Vec<Option<u64>>, Error> {
-    let sight = Sight::of(ctx);
-    let time_of = |path: &String| {
+/// Who made what stands at each path and when it last changed, and nothing of one that is hidden.
+pub(crate) fn records(ctx: &QueryCtx, paths: &[String]) -> Result<Vec<Record>, Error> {
+    let (sight, owners) = (Sight::of(ctx), Owners::read(ctx)?);
+    let record_of = |path: &String| {
         let path = segments(path)?;
-        let changed = match sight.hides(&path)? {
-            true => None,
-            false => changed_after(ctx, &path, 0)?,
-        };
-        let row = changed.map(|(seq, _)| committed(ctx, seq)).transpose()?;
-        Ok(row.map(|row| row.time))
+        if sight.hides(&path)? {
+            return Ok(Record::default());
+        }
+        let changed = changed_after(ctx, &path, 0)?;
+        let changed = changed.map(|(seq, _)| committed(ctx, seq)).transpose()?;
+        Ok(Record {
+            maker: match owners.of(&path)? {
+                Some(Party::Account(account)) => Some(account),
+                Some(Party::Program(_)) | None => None,
+            },
+            changed_at: changed.map(|row| row.time),
+        })
     };
-    paths.iter().map(time_of).collect()
+    paths.iter().map(record_of).collect()
 }
 
 fn committed(ctx: &QueryCtx, seq: u64) -> Result<SnapshotRow, Error> {

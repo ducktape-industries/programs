@@ -79,7 +79,7 @@ encryption = { path = "../../app/encryption" }
 files = { path = "../../app/files" }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
-sealed-answers-trait = { path = "../../traits/sealed-answers" }
+sealed-posts-trait = { path = "../../traits/sealed-posts" }
 mls = { path = "../../app/mls" }
 ownership = { path = "../../system/ownership" }
 quickchat = { path = "../../app/quickchat" }

@@ -10037,11 +10037,6 @@
               "()"
             ],
             [
-              8695646489419091757,
-              "harness-provider/op/HideSteps",
-              "()"
-            ],
-            [
               3061867874078730847,
               "harness-provider/query/Through",
               "()"
@@ -10189,11 +10184,6 @@
             [
               3085563010002828549,
               "sealed-asks/op/OwnSaid",
-              "()"
-            ],
-            [
-              1182923621636641365,
-              "sealed-asks/query/AnswersOwn",
               "()"
             ],
             [

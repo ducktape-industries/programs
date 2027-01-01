@@ -8,7 +8,7 @@ publish = false
 [features]
 # a view as the client: its ops sent and seen to land
 testing = ["view"]
-view = ["dep:files-trait", "dep:transcripts-trait", "dep:halo-role", "dep:harness-provider-trait", "dep:identity-role", "encryption-role/view", "dep:sealed-posts-trait", "dep:mls-role", "dep:view", "devices-sealed/view", "mls-view/view"]
+view = ["dep:files-trait", "dep:transcripts-trait", "dep:halo-role", "dep:harness-provider-trait", "dep:identity-role", "encryption-role/view", "dep:mls-role", "dep:view", "devices-sealed/view", "mls-view/view"]
 
 # A client's side of conversations' sealed conversations over devices-sealed: each place's group, the
 # account's one seat in it and the archive its devices keep of each epoch they enter, for any client
@@ -24,8 +24,7 @@ transcripts-trait = { path = "../../traits/transcripts", optional = true }
 # An agent's conversation, as its person reads it in any client.
 messaging-trait = { path = "../../traits/messaging" }
 program = { path = "../program" }
-sealed-answers-trait = { path = "../../traits/sealed-answers" }
-sealed-posts-trait = { path = "../../traits/sealed-posts", optional = true }
+sealed-posts-trait = { path = "../../traits/sealed-posts" }
 sealed-talk-trait = { path = "../../traits/sealed-talk" }
 serde_json.workspace = true
 borsh.workspace = true

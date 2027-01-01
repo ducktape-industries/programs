@@ -13080,21 +13080,6 @@
               "()"
             ],
             [
-              5828190020747720319,
-              "sealed-answers",
-              "()"
-            ],
-            [
-              8131060451596306295,
-              "sealed-answers/op/AnswerSealed",
-              "()"
-            ],
-            [
-              6822143341678851291,
-              "sealed-answers/query/AgentWords",
-              "()"
-            ],
-            [
               5115149148281156755,
               "sealed-posts",
               "()"
@@ -13102,6 +13087,11 @@
             [
               4020195032566953485,
               "sealed-posts/op/Post",
+              "()"
+            ],
+            [
+              5019419091180112415,
+              "sealed-posts/query/AgentWords",
               "()"
             ]
           ]

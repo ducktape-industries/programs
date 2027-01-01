@@ -4,9 +4,8 @@
 use ::program::crosspond::{SECTION, Spoken, versions_in};
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
 use abi::open::{Later, Open};
-use dated_trait::{Dated, Query};
+use dated_trait::{Dated, Query, Taken};
 use identity_role::ReadingAccount as _;
-use pasted_trait::Taken;
 use programs_role::{CarriedSections, Section, ask};
 use recurring::{Clock, Date, Series, Zone, days_from};
 
@@ -240,7 +239,7 @@ fn kept_by(
     }
 }
 
-/// What each program that takes pasted addresses makes of these words. One that doesn't answer now makes
+/// What each program that has dates makes of these words. One that doesn't answer now makes
 /// nothing of them.
 pub(crate) fn pasted(
     ctx: &QueryCtx,
@@ -249,8 +248,8 @@ pub(crate) fn pasted(
 ) -> Result<Vec<Open<Takes>>, Error> {
     let mut takes = Vec::new();
     let itself = ctx.reading()?.account();
-    for program in speakers(ctx, pasted_trait::NAME)? {
-        let Ok(taken) = pasted_trait::takes(ctx, &program, words, reader) else {
+    for program in speakers(ctx, dated_trait::NAME)? {
+        let Ok(taken) = dated_trait::takes(ctx, &program, words, reader) else {
             continue;
         };
         takes.push(match taken {

@@ -120,7 +120,6 @@ type Told<T> = BTreeMap<(String, String), T>;
 #[derive(Default)]
 pub(super) struct Held {
     things: Told<Thing>,
-    local_titles: std::collections::BTreeSet<(String, String)>,
     lists: BTreeMap<String, Vec<Thing>>,
     labels: Told<String>,
     glances: BTreeMap<String, Glance>,
@@ -138,8 +137,18 @@ pub(super) struct Network {
 const SAYS: [u8; 32] = [0xc1; 32];
 const LABELS: [u8; 32] = [0xc2; 32];
 
-pub(super) fn thing(path: &str, title: &str) -> Thing {
+/// One whose program says nothing of whether its title is a label.
+pub(super) fn named(path: &str, title: &str) -> Thing {
     Thing::named(path.split('/').map(str::to_owned).collect(), title)
+}
+
+pub(super) fn thing(path: &str, title: &str) -> Thing {
+    named(path, title).is_a_label(false)
+}
+
+/// One whose title is encrypted: anyone is shown `label`.
+pub(super) fn labelled(path: &str, label: &str) -> Thing {
+    thing(path, label).is_a_label(true)
 }
 
 pub(super) fn rooms(named: &[&str]) -> Vec<Thing> {
@@ -148,12 +157,6 @@ pub(super) fn rooms(named: &[&str]) -> Vec<Thing> {
 }
 
 impl Network {
-    pub(super) fn question(&self, program: &str, path: &str, clear: &str) -> Thing {
-        let key = (program.to_owned(), path.to_owned());
-        self.held.borrow_mut().local_titles.insert(key);
-        thing(path, clear)
-    }
-
     /// It runs `says`, which are asked everything above, and `labels`, which are asked labels alone.
     pub(super) fn of(
         cx: &TestAppContext,
@@ -230,14 +233,18 @@ impl Network {
     /// `program` says of each of `things`, by its own path, that it is that thing, and nothing of any
     /// other.
     pub(super) fn says(&self, program: &str, things: Vec<Thing>) {
+        self.would_say(program, things);
+        self.host.landed();
+    }
+
+    /// `says`, while nothing landed that would have the view ask anew.
+    pub(super) fn would_say(&self, program: &str, things: Vec<Thing>) {
         let mut held = self.held.borrow_mut();
         held.things.retain(|(of, _), _| of != program);
         let by_path = things
             .into_iter()
             .map(|thing| ((program.to_owned(), thing.path.join("/")), thing));
         held.things.extend(by_path);
-        drop(held);
-        self.host.landed();
     }
 
     /// `program` says that the link at `item` belongs to `thing`.
@@ -293,21 +300,6 @@ impl Network {
 impl Held {
     fn answer(&self, call: &Call) -> Result<Vec<u8>, view::prelude::Error> {
         let id = |path: &[String]| (call.target.clone(), path.join("/"));
-        use sealed_questions_trait::{Op, Query, Reply};
-        if let Some(Query::LocalTitles { paths, page }) =
-            program::implements::Called::opened::<Op, Query>(&call.body)
-        {
-            let start = page
-                .after
-                .map_or(0, |after| usize::from_le_bytes(after.try_into().unwrap()));
-            let end = (start + 1).min(paths.len());
-            let items = paths[start..end]
-                .iter()
-                .map(|path| self.local_titles.contains(&id(path)))
-                .collect();
-            let next = (end < paths.len()).then(|| end.to_le_bytes().to_vec());
-            return Ok(abi::encode(&Reply::LocalTitles(PageRows { items, next })));
-        }
         let asked = abi::decode::<Asks>(&call.body).expect("a question of a program that says");
         let answer = match asked {
             Asks::LinkPreviews(asked) => Answers::LinkPreviews(PageResponse {

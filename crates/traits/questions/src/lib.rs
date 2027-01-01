@@ -4,7 +4,7 @@ pub use abi::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use messaging_trait::Block;
 use program::within::Nothing;
-use program::{Error, ExecCtx, QueryCtx, invalid};
+use program::{Error, ExecCtx, QueryCtx, code, invalid};
 pub use resource_trait::Resource;
 use serde::{Deserialize, Serialize};
 
@@ -63,7 +63,7 @@ pub enum Talk {
     Going = 2,
 }
 
-/// What an op answers, by whoever sent it ([`opened`]).
+/// What `Ask` answers, by whoever sent it ([`opened`]).
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Act,
 )]
@@ -80,6 +80,10 @@ pub enum Op {
         blocks: Vec<Block>,
         talk: Talk,
     } = 0,
+    /// Names a conversation that is encrypted, as either of its two: `words` are encrypted parts of text under
+    /// the key the conversation has now, each by a name that begins with the sender's number. Refused as
+    /// `unsupported` by a program that keeps no encrypted names.
+    Name { at: Resource, words: String } = 1,
 }
 
 pub type Query = Nothing;
@@ -93,28 +97,37 @@ pub trait Questions {
         blocks: Vec<Block>,
         talk: Talk,
     ) -> Result<Opened, Error>;
+
+    fn name(_: &ExecCtx, _: Resource, _: String) -> Result<(), Error> {
+        let why = "this program keeps no encrypted names";
+        Err(Error::new(code::UNSUPPORTED, why))
+    }
 }
 
 pub fn take<Q: Questions>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-    let Op::Ask {
-        agent,
-        message_id,
-        blocks,
-        talk,
-    } = op;
-    if (talk == Talk::Aside) & blocks.is_empty() {
-        return Err(invalid("a question asked aside says something"));
+    match op {
+        Op::Ask {
+            agent,
+            message_id,
+            blocks,
+            talk,
+        } => {
+            if (talk == Talk::Aside) & blocks.is_empty() {
+                return Err(invalid("a question asked aside says something"));
+            }
+            let opened = Q::ask(ctx, agent, message_id, blocks, talk)?;
+            ctx.set_return_data(abi::encode(&opened));
+            Ok(())
+        }
+        Op::Name { at, words } => Q::name(ctx, at, words),
     }
-    let opened = Q::ask(ctx, agent, message_id, blocks, talk)?;
-    ctx.set_return_data(abi::encode(&opened));
-    Ok(())
 }
 
 pub fn answer<Q: Questions>(_: &QueryCtx, query: Query) -> Result<Reply, Error> {
     match query {}
 }
 
-/// What an op answered.
+/// What `Ask` answered.
 pub fn opened(output: &[u8]) -> Option<Opened> {
     abi::decode(output).ok()
 }

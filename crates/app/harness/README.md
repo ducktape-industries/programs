@@ -3172,7 +3172,7 @@ and the app they wrote it in tells them all.
 
 **The text a turn ends on is its answer**, as a light agent's is (`src/light.rs`), with every tool still there.
 It goes to that room and nowhere else, whatever else waits, since nobody could read it anywhere else, and harness
-posts it as the agent by `AnswerSealed` of the `sealed-answers` trait. A person who writes again before it is done gets
+posts it as the agent by `Post` of the `sealed-posts` trait. A person who writes again before it is done gets
 both answered, one after the other: their app shows the words as they come, and what somebody may be reading is
 finished. What a message heard from elsewhere is owed is answered there with `post`. A turn that ended on
 no words is asked for them once more, and `SealedTalk` then says `silent`, since the room takes no notice in the
@@ -3232,8 +3232,8 @@ Three tools are its alone. `keep_notes` writes its notes anew as one text of at 
 was, and is offered whatever tools the agent's file names. The person reads them and clears them (`ClearNotes`),
 after which nothing is kept until the agent was told so. They are told anew after a summary. `wake_me` books a
 moment and takes no words, since a booking stands open: what it is for goes into the notes. `name_conversation`
-is there only when the program in the `questions` role keeps the talk and answers `sealed-questions`' `LocalTitles`.
-It names the talk by `sealed-questions`' `Name` as the agent. What the talk is called tells what was said in it, so this one act's input stays
+is there only when the program in the `questions` role keeps the talk. It names the talk by that trait's `Name` as
+the agent, and is told where the program keeps no encrypted names. What the talk is called tells what was said in it, so this one act's input stays
 encrypted (`Tool::STAYS_SEALED`) and is handed on as it came: the program that keeps the name reads it no more
 than harness does. It goes in the reply that answers, whose text is the answer all the same
 (`turn_end::goes_with_an_answer`), so a name costs the person no wait. What would take

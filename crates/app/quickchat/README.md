@@ -133,11 +133,10 @@ trait `messaging`. It takes no params, and quickchats are numbered from 1.
 With a question in the clear `questions` still takes it in one call. Without blocks its `Ask` returns
 `Opened` for the sender to post there next. `Own` opens once for that sender and message id, and
 `Going` opens only if none is going. `questions` still refuses a wordless `Aside`.
-Quickchat also answers `sealed-questions` by address. `Name` takes the encrypted title. `LocalTitles`
-answers one bit per list path in
-order, a page at a time. True means the public label is not authoritative: this reader can open the
-quickchat and it has no public title or has one replaced under seal. It gives no address, key or words.
-A link and the ordinary list still say whom a quickchat is with where they have no title to give.
+Its `Name` takes the encrypted title, by either of the two.
+A link and the ordinary list still say whom a quickchat is with where they have no title to give, and say that
+this is a label (`is_a_label`): the quickchat has no public title, or has one replaced under seal. Whoever
+may not open it is told neither.
 
 ## Rows
 

@@ -4,7 +4,7 @@
 use ::program::implements::Called;
 use ::program::within::read;
 use ::program::{BlobId, Error, ExecCtx, Need, QueryCtx, invalid, not_found};
-use files_trait::{Commit, Contents, Held, Left, Piece, Snapshot, Stood, Which};
+use files_trait::{Commit, Contents, Held, Left, Piece, Record, Snapshot, Stood, Which};
 use resource_trait::{Access, Address, Described, Label, Resource, Resources, What};
 use store::{PageRequest, PageResponse};
 
@@ -13,7 +13,7 @@ use crate::paths::segments;
 use crate::program::Files;
 use crate::sealed::WRAP;
 use crate::state::{GUARDED, HEAD};
-use crate::{AccountNumber, Change, Content, EntryInfo, FILE, Op, Party, Query, guards, queries};
+use crate::{AccountNumber, Change, Content, EntryInfo, FILE, Op, Query, guards, queries};
 
 impl Resources for Files {
     fn access(_: &QueryCtx, _: &str, _: &str) -> Result<Option<Access>, Error> {
@@ -225,14 +225,7 @@ impl files_trait::Files for Files {
             .flatten())
     }
 
-    fn maker(ctx: &QueryCtx, path: &str) -> Result<Option<AccountNumber>, Error> {
-        Ok(match guards::owner_shown(ctx, path)? {
-            Some(Party::Account(account)) => Some(account),
-            Some(Party::Program(_)) | None => None,
-        })
-    }
-
-    fn changed_at(ctx: &QueryCtx, paths: &[String]) -> Result<Vec<Option<u64>>, Error> {
-        queries::changed_at(ctx, paths)
+    fn records(ctx: &QueryCtx, paths: &[String]) -> Result<Vec<Record>, Error> {
+        queries::records(ctx, paths)
     }
 }

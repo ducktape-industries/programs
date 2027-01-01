@@ -205,12 +205,15 @@ async fn listed(host: Host) -> Result<Vec<Rc<Listed>>, Error> {
     let files: Vec<(String, BlobId)> = files.collect();
     let asked = files.chunks(ASKED).map(|files| {
         let paths = files.iter().map(|(path, _)| path.clone()).collect();
-        let asked = host.query_where_known(files_trait::ask::ChangedAt { paths });
+        let asked = host.query_where_known(files_trait::ask::Records { paths });
         async move { Ok::<_, Error>((files, asked.await?.unwrap_or_default())) }
     });
     let mut listed = Vec::with_capacity(files.len());
-    for (files, changed) in try_join_all(asked).await? {
-        let changed = changed.into_iter().chain(std::iter::repeat(None));
+    for (files, records) in try_join_all(asked).await? {
+        let changed = records
+            .iter()
+            .map(|record| record.read().and_then(|record| record.changed_at))
+            .chain(std::iter::repeat(None));
         let files = files
             .iter()
             .zip(changed)

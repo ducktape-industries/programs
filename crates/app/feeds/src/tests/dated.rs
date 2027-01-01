@@ -1,8 +1,7 @@
 //! What a calendar is told of the entries with a date, and what comes of an address pasted into one.
 use abi::open::Open;
-use dated_trait::{Dated, Days, HasDates, List};
+use dated_trait::{Dated, Days, HasDates, List, Taken};
 use jiff::ToSpan as _;
-use pasted_trait::{Taken, TakesPasted};
 
 use super::*;
 

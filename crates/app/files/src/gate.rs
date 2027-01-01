@@ -44,25 +44,47 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
     })
 }
 
+/// Whose each path is, for a question that names many: what the paths share is read once.
+pub(crate) struct Owners<'a> {
+    roots: Roots,
+    folders: Folders<'a>,
+}
+
+impl<'a> Owners<'a> {
+    pub(crate) fn read(ctx: &'a QueryCtx) -> Result<Self, Error> {
+        Ok(Owners {
+            roots: Roots::read(ctx)?,
+            folders: Folders::of(ctx),
+        })
+    }
+
+    fn stands(&self, path: &[String]) -> Result<Option<Made>, Error> {
+        Tree::now(self.folders.ctx())?.itself(&self.folders, path)
+    }
+
+    pub(crate) fn of(&self, path: &[String]) -> Result<Option<Party>, Error> {
+        Ok(match self.roots.keeper(path) {
+            Some(Keeper::Home(home)) => {
+                crate::homes::owner(self.folders.ctx(), &path[0], home)?.map(Party::Account)
+            }
+            Some(Keeper::Program(program)) => Some(Party::Program(program.into())),
+            None => {
+                let creator = self.stands(path)?.and_then(|made| made.creator);
+                creator.map(Party::Account)
+            }
+        })
+    }
+}
+
 pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
     let Ok(segments) = change_path(key) else {
         return Ok(Resource::default());
     };
-    let roots = Roots::read(ctx)?;
-    let stands = || Tree::now(ctx)?.itself(&Folders::of(ctx), &segments);
-    let owner = match roots.keeper(&segments) {
-        Some(Keeper::Home(home)) => {
-            crate::homes::owner(ctx, &segments[0], home)?.map(Party::Account)
-        }
-        Some(Keeper::Program(program)) => Some(Party::Program(program.into())),
-        None => {
-            let creator = stands()?.and_then(|made| made.creator);
-            creator.map(Party::Account)
-        }
-    };
-    let carried = roots.carried(&segments) && owner.is_some();
+    let owners = Owners::read(ctx)?;
+    let owner = owners.of(&segments)?;
+    let carried = owners.roots.carried(&segments) && owner.is_some();
     let default = match carried {
-        true => kept_to_its_creator(ctx, stands()?)?,
+        true => kept_to_its_creator(ctx, owners.stands(&segments)?)?,
         false => None,
     };
     Ok(Resource { owner, default })

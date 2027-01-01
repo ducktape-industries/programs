@@ -473,6 +473,26 @@
       }
     ],
     [
+      "Option<Vec<Vec<u8>>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<Vec<u8>>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -535,21 +555,16 @@
           "variants": [
             [
               0,
-              "AnswersOwn",
-              "Query__AnswersOwn"
-            ],
-            [
-              1,
               "OwnAnsweredOn",
               "Query__OwnAnsweredOn"
             ],
             [
-              2,
+              1,
               "AnsweredAt",
               "Query__AnsweredAt"
             ],
             [
-              3,
+              2,
               "OwnHeld",
               "Query__OwnHeld"
             ]
@@ -566,21 +581,6 @@
               [
                 "delivery",
                 "Delivery"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__AnswersOwn",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "provider",
-                "String"
               ]
             ]
           }
@@ -637,21 +637,16 @@
           "variants": [
             [
               0,
-              "AnswersOwn",
-              "Reply__AnswersOwn"
-            ],
-            [
-              1,
               "OwnAnsweredOn",
               "Reply__OwnAnsweredOn"
             ],
             [
-              2,
+              1,
               "AnsweredAt",
               "Reply__AnsweredAt"
             ],
             [
-              3,
+              2,
               "OwnHeld",
               "Reply__OwnHeld"
             ]
@@ -672,24 +667,12 @@
       }
     ],
     [
-      "Reply__AnswersOwn",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "bool"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__OwnAnsweredOn",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Vec<Vec<u8>>"
+              "Option<Vec<Vec<u8>>>"
             ]
           }
         }

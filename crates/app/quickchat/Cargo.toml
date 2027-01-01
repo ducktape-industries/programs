@@ -6,9 +6,7 @@ license.workspace = true
 
 [dependencies]
 # whether the first encrypted message already stands
-sealed-answers-trait = { path = "../../traits/sealed-answers" }
-# a conversation opened for encrypted words, and what to open for its title
-sealed-questions-trait = { path = "../../traits/sealed-questions" }
+sealed-posts-trait = { path = "../../traits/sealed-posts" }
 # which of its ops are done in person, for whoever offers to agree ahead
 ahead-trait = { path = "../../traits/ahead" }
 quickchat-contract = { path = "contract" }

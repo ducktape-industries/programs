@@ -71,7 +71,7 @@ borsh-json = { workspace = true }
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
-sealed-answers-trait = { path = "../../traits/sealed-answers" }
+sealed-posts-trait = { path = "../../traits/sealed-posts" }
 # whose a computer that answers for an agent is
 halo-role = { path = "../../roles/halo" }
 # which program asks the agents' models: it has what is said to them without a card

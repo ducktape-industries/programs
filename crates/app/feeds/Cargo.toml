@@ -29,8 +29,6 @@ moves = { path = "../../sdk/moves" }
 ownership-role = { path = "../../roles/ownership" }
 # a request nobody waits for any more is taken back
 pending-trait = { path = "../../traits/pending" }
-# an address somebody pastes where it would be shown
-pasted-trait = { path = "../../traits/pasted" }
 program = { path = "../../sdk/program" }
 # Atom and RSS, read as they stream by: no tree is built of a page a stranger wrote
 quick-xml = { version = "0.43", features = ["escape-html"] }
