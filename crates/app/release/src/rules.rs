@@ -3036,16 +3036,21 @@ pub(crate) fn followable(
 }
 
 pub(crate) fn follows(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Follow>, Error> {
-    let mut page = FOLLOWS
-        .range(ctx, &page.bounded(PAGE))?
-        .map(|(_, follow)| follow);
-    for follow in &mut page.items {
-        follow.auto = AUTO.has(ctx, &(follow.link, follow.channel.clone()));
-        if !crosspond_trait::is_open(ctx, follow.link)? {
-            follow.state = Following::LinkClosed;
-        }
-    }
-    Ok(page)
+    let page = FOLLOWS.range(ctx, &page.bounded(PAGE))?;
+    page.try_map(|(_, follow)| standing(ctx, follow))
+}
+
+pub(crate) fn standing(ctx: &QueryCtx, follow: Follow) -> Result<Follow, Error> {
+    let auto = AUTO.has(ctx, &(follow.link, follow.channel.clone()));
+    let state = match crosspond_trait::is_open(ctx, follow.link)? {
+        true => follow.state,
+        false => Following::LinkClosed,
+    };
+    Ok(Follow {
+        auto,
+        state,
+        ..follow
+    })
 }
 
 pub(crate) fn answers(

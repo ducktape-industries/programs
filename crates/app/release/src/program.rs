@@ -328,6 +328,9 @@ impl Program for Release {
             }
             Query::Origins { link, codes } => Ok(Reply::Origins(rules::origins(ctx, link, codes)?)),
             Query::Wanted { page } => Ok(Reply::Wanted(wanted::page(ctx, &page)?)),
+            Query::Followed { network, channel } => {
+                Ok(Reply::Followed(wanted::followed(ctx, network, channel)?))
+            }
             Query::Followable { page } => Ok(Reply::Followable(rules::followable(ctx, &page)?)),
             Query::Coming { page } => Ok(Reply::Coming(coming::coming(ctx, &page)?)),
             Query::Latest { page, asker } => Ok(Reply::Latest(rules::latest(ctx, &page, asker)?)),

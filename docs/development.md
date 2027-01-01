@@ -469,14 +469,17 @@ if they were being written (`crates/app/conversations-view/README.md`).
 Between the rooms and the team it leaves the founder a first day (`procedure/first_day.rs`), made by
 frames they sign themselves, so all of it is theirs to delete: a shared page, first in Workspace, that lists what is
 left to set up; a folder of tutorials, each a page or a task that works on that network; and, where the pack recommends
-a network, a request for each thing over that link that needs their yes. A line of the list is ticked by a
+a network, a request for phone notices that come through it. A line of the list is ticked by a
 query its page asks of the program that knows (`first_day/pages.rs`), so no agent and no program keeps the
-list, and one more line is one more such query. The first message carries the list's link. The list and tutorials get
+list, and one more line is one more such query. What the founder turns on and off with the recommended network
+(updates, chat, the end of the link) stands on two tutorials as buttons (`first_day/switches.rs`). Each sends the
+founder's own vote for a `Together`, whose parts valset carries out one by one, so a part that is done already is
+refused alone and the same press works again. What a switch says of itself is read live of release and crosspond. The first message carries the list's link. The list and tutorials get
 their words from the crate's `pack/`, in every language the founding speaks. They hold the names and rooms of
 `onboarding.toml` and the labels of the buttons they send a founder to, which tests compare with the views' own
 packs. A network whose founding began on a pack without one of
-the programs this asks (`first_day::TAKES`) opens without it; one without push or the Software page loses the
-line that names it alone. Deleting the list or the tutorials is final:
+the programs this asks (`first_day::TAKES`) opens without it; one without push or the Software page loses
+what is said of it alone. Deleting the list or the tutorials is final:
 the founding makes them once, and nothing else makes them.
 The founding screens speak the language the founder reads. The node hands over the languages the founder's
 device named (`Answer::OpenedFor`), and the whole procedure runs in the first of them its pack brings
@@ -532,15 +535,16 @@ repository names none, so a pack built without it offers nobody. The file is tom
 `[[offered]]` is a network the founded one may link to later by its validators' vote alone, each `[[links]]` one it is linked to
 from its first block, both with `network` (its id), `name`, `epoch_length`, `epoch`, `validators`,
 the `ports` (roles) linked and any `[[….relays]]` (`key`, `at`). The one offer that also names
-`bootstrap`, the origin of a public node there, is the network the pack recommends: the founder's own
-votes link with it as they found (crosspond `Reach`), follow its `stable` channel and let release install
-what it sends by itself, and the founding tells them so. A pack that founds without crosspond, egress or
-release recommends nobody. Its `ports` hold `crosspond/release` and leave out
-`crosspond/messaging`, or the pack does not build: over messaging everyone of the recommended network could write
-to the new one's people and agents, whose answers its founder pays for, so that is asked of the founder on the first day
+`bootstrap`, the origin of a public node there, is the network the pack recommends: the tutorials name it and have
+the buttons that link with it (crosspond `Reach`), follow its `stable` channel and let release install
+what it sends by itself. The founding itself links with nobody and follows nobody, so a vote that is refused or a node
+that does not answer stops no founding, and whoever publishes changes nothing here before the founder said so.
+A pack that founds without crosspond, egress or release recommends nobody. Its `ports` hold `crosspond/release`
+and leave out `crosspond/messaging`, or the pack does not build: over messaging everyone of the recommended network could
+write in the new one, whose agents answer at its founder's cost, so that is a switch of its own
 (crosspond `Decide`). Where halo lists coordinators once the network is made (whoever releases the pack
 names them, never this repository), the founder's votes have it found by its network link through each of them
-(halo `OpenByLink`), and the founding tells them that too; with none listed, no server knows of the network.
+(halo `OpenByLink`), and the founding tells them so; with none listed, no server knows of the network.
 
 The same file can recommend the web page that opens links to a single page or file (profile's README,
 `## Say which web page opens this network's links`), whether or not it recommends a network:

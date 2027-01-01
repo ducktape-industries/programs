@@ -697,6 +697,29 @@
       }
     ],
     [
+      "Followed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "auto",
+                "bool"
+              ],
+              [
+                "ring",
+                "Option<u64>"
+              ],
+              [
+                "state",
+                "Option<Following>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Following",
       {
         "enum": {
@@ -2370,6 +2393,46 @@
       }
     ],
     [
+      "Option<Followed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Followed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Following>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Following"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Note>",
       {
         "enum": {
@@ -3201,6 +3264,11 @@
               16,
               "Wanted",
               "Query__Wanted"
+            ],
+            [
+              17,
+              "Followed",
+              "Query__Followed"
             ]
           ]
         }
@@ -3313,6 +3381,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Followed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "channel",
+                "String"
               ]
             ]
           }
@@ -3633,6 +3720,11 @@
               16,
               "Wanted",
               "Reply__Wanted"
+            ],
+            [
+              17,
+              "Followed",
+              "Reply__Followed"
             ]
           ]
         }
@@ -3717,6 +3809,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Followed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Followed>"
             ]
           }
         }

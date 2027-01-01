@@ -14,7 +14,6 @@ mod setup;
 mod team;
 #[cfg(test)]
 mod tests;
-mod updates;
 
 use std::future::Future;
 use std::ops::Range;
@@ -114,18 +113,13 @@ impl<'a, P: Port> Stages<'a, P> {
         self.port.show(self.steps.clone());
     }
 
-    fn says_what_is_on(&mut self, updates_from: Option<&str>, found_through: &[Coordinator]) {
-        let mut on = Vec::new();
-        on.extend(updates_from.map(|from| say!(updates_install_by_themselves, from)));
-        if !found_through.is_empty() {
-            let servers: Vec<&str> = found_through.iter().map(|it| it.at.as_str()).collect();
-            on.push(say!(opens_from_anywhere, servers = servers.join(", ")));
-        }
-        if on.is_empty() {
+    fn says_what_is_on(&mut self, found_through: &[Coordinator]) {
+        if found_through.is_empty() {
             return;
         }
-        on.push(say!(turned_off_in_network_settings, count = on.len()));
-        self.steps[0].about = on.join(" ");
+        let servers: Vec<&str> = found_through.iter().map(|it| it.at.as_str()).collect();
+        let on = say!(opens_from_anywhere, servers = servers.join(", "));
+        self.steps[0].about = [on.as_str(), say!(turned_off_in_network_settings)].join(" ");
     }
 
     /// Not so on a network an earlier pack founded, whose founding this one goes on with.
@@ -388,19 +382,9 @@ pub(crate) async fn founding(
         Works::Here if placing.keeps_off(WORKSPACE) => Works::Later,
         works => works,
     };
-    let updates_from = recommended.filter(|_| runs.egress);
-    let updates_from = updates_from.map(|linked| linked.name);
-    stages.says_what_is_on(updates_from, &runs.found_through);
+    stages.says_what_is_on(&runs.found_through);
     let runs_there = (&runs, &placing);
-    let started = network::start(
-        port,
-        &genesis.halo,
-        number,
-        voter,
-        runs_there,
-        recommended,
-        public_links,
-    );
+    let started = network::start(port, &genesis.halo, number, voter, runs_there, public_links);
     let starting = doing(
         say!(starting_what_the_network_runs_on),
         say!(network_not_running_yet),

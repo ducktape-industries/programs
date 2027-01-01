@@ -36,7 +36,11 @@ impl Whether {
     }
 
     pub fn holds_any(path: &str) -> Self {
-        Self::of(json!({ "$value": counted(path), "gt": 0 }))
+        Self::holds_above(path, 0)
+    }
+
+    pub fn holds_above(path: &str, number: u64) -> Self {
+        Self::of(json!({ "$value": counted(path), "gt": number }))
     }
 }
 
@@ -93,33 +97,29 @@ fn icon(name: &str, color: &str) -> Value {
 
 /// One line of the list, ticked while it is `done`.
 pub fn line(done: &Whether, title: &str, parts: Vec<Value>) -> Value {
-    let marks = vec![
-        when(done.so.clone(), icon("CircleCheck", "success")),
-        when(done.not.clone(), icon(as_is!("Circle"), "muted")),
-    ];
-    beside(marks, title, parts)
-}
-
-/// A line that says how something is and asks for nothing.
-pub fn said(title: &str, parts: Vec<Value>) -> Value {
-    beside(vec![icon(as_is!("Info"), "muted")], title, parts)
-}
-
-fn beside(mut marks: Vec<Value>, title: &str, parts: Vec<Value>) -> Value {
     let props = json!({ "text": title, "level": "h4" });
     let title = element(as_is!("Heading"), props, Vec::new());
-    marks.push(column("sm", std::iter::once(title).chain(parts).collect()));
+    let beside = vec![
+        when(done.so.clone(), icon("CircleCheck", "success")),
+        when(done.not.clone(), icon(as_is!("Circle"), "muted")),
+        column("sm", std::iter::once(title).chain(parts).collect()),
+    ];
     let props = json!({ "direction": "horizontal", "gap": "md", "align": "start" });
-    element(as_is!("Stack"), props, marks)
+    element(as_is!("Stack"), props, beside)
 }
 
-pub fn metrics(numbers: &[(&str, Value)]) -> Value {
-    let shown = numbers.iter().map(|(label, value)| {
-        let props = json!({ "label": label, "value": value });
-        element(as_is!("Metric"), props, Vec::new())
-    });
-    let props = json!({ "columns": numbers.len() });
-    element(as_is!("Grid"), props, shown.collect())
+/// How a thing stands, over both presses: which one is of use is read off the words.
+pub fn switch(title: &str, mut stands: Vec<Value>, presses: [Press<'_>; 2]) -> Value {
+    let side_by_side = json!({ "direction": "horizontal", "gap": "sm" });
+    let presses = presses.map(button).into();
+    stands.push(element(as_is!("Stack"), side_by_side, presses));
+    let props = json!({ "title": title });
+    element(as_is!("Card"), props, vec![column("sm", stands)])
+}
+
+pub fn metric(label: &str, value: Value) -> Value {
+    let props = json!({ "label": label, "value": value });
+    element(as_is!("Metric"), props, Vec::new())
 }
 
 pub fn table(columns: &[&str], rows: &str) -> Value {

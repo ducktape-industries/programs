@@ -400,6 +400,15 @@ pub struct Wanted {
     pub ring: Option<AccountNumber>,
 }
 
+/// How following a channel of one network stands, whichever link it goes over.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Followed {
+    pub auto: bool,
+    pub ring: Option<AccountNumber>,
+    /// Null while this network waits for a link to that one.
+    pub state: Option<Following>,
+}
+
 /// Whom a followed channel tells of what waits and what stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Ring {
@@ -488,6 +497,9 @@ pub enum Query {
     #[ask(Reply::Wanted(PageResponse<Wanted>))]
     #[tool_query(description = "The channels this network follows as soon as it is linked with their network, a page at a time, by network id. Why there is no link yet is crosspond's reaching.", example = crate::examples::wanted)]
     Wanted { page: PageRequest } = 16,
+    #[ask(Reply::Followed(Option<Followed>))]
+    #[tool_query(description = "How this network follows channel of one network, named by its id: whether updates go in by themselves (auto), who is told (ring), and how it stands (state) as in follows, null while it waits for a link. Null where it does not follow that channel. Ask it after follow_network or unfollow_network, which name a network the same way.", example = crate::examples::followed)]
+    Followed { network: NetworkId, channel: String } = 17,
 }
 
 /// How a file stands against a checksum copied from the network that issued it.
@@ -534,6 +546,7 @@ pub enum Reply {
     Checksums(Vec<Option<String>>),
     Compared(Compared),
     Wanted(PageResponse<Wanted>),
+    Followed(Option<Followed>),
 }
 
 pub struct Contract;

@@ -4,19 +4,39 @@
 
 use std::collections::BTreeMap;
 
-const SHOWN: [(&str, &[&str]); 11] = [
+const SHOWN: [(&str, &[&str]); 12] = [
     ("app/approvals-view", &["Approve", "Decline"]),
+    (
+        "app/crosspond-view",
+        &["Connect…", "Crosspond", "Disconnect…", "Who can connect"],
+    ),
     (
         "app/harness-view",
         &["Agents", "AI accounts", "Set up the team"],
     ),
     (
         "app/members-view",
-        &["Members", "Edit status", "Clear status", "Invite someone…"],
+        &[
+            "Members",
+            "Edit status",
+            "Clear status",
+            "Invite someone…",
+            "Make invite",
+        ],
     ),
     ("app/network-view", &["Members", "Updates from"]),
-    ("app/node-view", &["Add a computer", "Your computers"]),
-    ("app/release-view", &["Automatic"]),
+    (
+        "app/node-view",
+        &[
+            "Add a computer",
+            "Change",
+            "Make full node invite",
+            "Make invite",
+            "Nodes",
+            "Your computers",
+        ],
+    ),
+    ("app/release-view", &["Automatic", "Follow"]),
     (
         "app/settings-view",
         &["Add a device…", "Change photo…", "Profile and keys"],

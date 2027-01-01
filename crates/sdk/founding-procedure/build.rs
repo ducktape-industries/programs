@@ -80,7 +80,7 @@ fn recommended(out: &mut String, anchors: &toml::Table) {
             );
             assert!(
                 !ports.contains(&MESSAGING),
-                "the network a pack recommends is offered without {MESSAGING}: it lets everyone there write here and ask agents at the founder's cost, so the founding asks its founder"
+                "the network a pack recommends is offered without {MESSAGING}: it lets everyone there write here and ask agents at the founder's cost, so the founder turns it on by itself"
             );
             format!(
                 "Some(Recommended {{ network: {:?}, name: {:?}, origin: {:?} }})",

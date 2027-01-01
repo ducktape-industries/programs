@@ -155,6 +155,13 @@ pub(crate) fn wanted() -> Query {
     }
 }
 
+pub(crate) fn followed() -> Query {
+    Query::Followed {
+        network: [7; 32],
+        channel: "stable".into(),
+    }
+}
+
 pub(crate) fn followable() -> Query {
     Query::Followable {
         page: PageRequest::default(),

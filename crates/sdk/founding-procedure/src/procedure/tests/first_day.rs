@@ -1,24 +1,27 @@
 //! What a new network opens with, read off a desk that keeps what the founding made: each page, each
 //! place in the Workspace, both tasks and each request, and each screen held to the program it asks.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
 use approvals_contract as approvals;
 use hierarchy_contract::{self as hierarchy, Child, Parent, Placed, Spot};
-use json_render_spec::{Spec, check, misfit, read_whole};
+use json_render_spec::{Spec, check, misfit, pointer, read_whole};
 use pages_contract as pages;
-use serde_json::Value;
+use serde_json::{Value, json};
 use starting_team::ONBOARDING;
 use store::things::{LinkThings, Thing};
 use store::{PageResponse, PageRows};
 use task_contract as task;
 
-use super::super::first_day::{ACTIVE, DONE, UPDATES};
+use super::super::first_day::UPDATES;
 use super::*;
 
 pub(super) const HOME: [u8; 32] = [6; 32];
 const CHAIN: &str = "pond-06060606";
+
+const RECEIVING: &str = "Receiving automatic updates";
+const CONNECTING: &str = "Connecting to other workspaces";
 
 #[derive(Clone, Default)]
 pub(super) struct Desk {
@@ -287,16 +290,18 @@ fn spec(screen: &str) -> Spec {
     read_whole(screen).unwrap()
 }
 
-fn sent_by(spec: &Spec) -> Vec<(String, Value)> {
+/// Each op a press sends, under what the card over it asks first.
+fn sent_by(spec: &Spec) -> Vec<(String, String, Value)> {
     let actions = spec.elements.values().flat_map(|element| &element.on);
     let actions = actions.flat_map(|(_, actions)| actions);
     actions
         .map(|action| {
             let confirm = &action["confirm"];
-            assert!(confirm["title"].is_string() & confirm["message"].is_string());
+            assert!(confirm["message"].is_string());
+            let asked = confirm["title"].as_str().unwrap().to_owned();
             let params = &action["params"];
             let program = params["program"].as_str().unwrap().to_owned();
-            (program, params["op"].clone())
+            (asked, program, params["op"].clone())
         })
         .collect()
 }
@@ -367,7 +372,7 @@ fn every_screen_asks_and_sends_what_its_program_reads() {
                     let wrong = misfit(&spec, path, question, &interface, None);
                     assert_eq!(wrong, None, "{title}, {path}");
                 }
-                for (program, op) in sent_by(&spec) {
+                for (_, program, op) in sent_by(&spec) {
                     let written = interface(&program).encode_op(&op);
                     assert!(written.is_ok(), "{title}: {written:?} of {op}");
                 }
@@ -384,7 +389,6 @@ fn each_request_is_an_op_its_program_reads_and_says_first_what_changes() {
     for request in &desk.requests {
         assert!(request.why.lines().count() > 1, "{}", request.why);
         match &request.target {
-            approvals::Target::Vote { role, op } => asked.push((role.clone(), op.clone())),
             approvals::Target::Ops(ops) => {
                 asked.extend(
                     ops.iter()
@@ -398,17 +402,23 @@ fn each_request_is_an_op_its_program_reads_and_says_first_what_changes() {
         let read = interface(&program).decode_op(&op);
         assert!(read.is_ok(), "{program}: {read:?}");
     }
-    let (_, list) = desk.page("Set up pond");
+    let (_, page) = desk.page(CONNECTING);
     for request in &desk.requests {
         let link = format!("duck://{CHAIN}/@{}/{}", approvals::PROGRAM, request.n);
-        assert!(list.contains(&link), "{link}");
+        assert!(page.contains(&link), "{link}");
     }
-    assert_eq!(desk.requests.len(), 2);
+    assert_eq!(desk.requests.len(), 1);
 }
 
-#[test]
-fn a_network_no_other_is_recommended_to_reads_of_no_link_and_is_asked_for_nothing() {
-    let fake = founded("en", None);
+fn without(missing: &str) -> Fake {
+    let founded = super::super::pack::FOUNDED.iter().copied();
+    Fake {
+        running: Some(founded.filter(|id| *id != missing).collect()),
+        ..Fake::default()
+    }
+}
+
+fn names_nobody_to_link_with(fake: &Fake) {
     let desk = &fake.chain.borrow().desk;
     let (_, list) = desk.page("Set up pond");
     assert_eq!(
@@ -417,29 +427,255 @@ fn a_network_no_other_is_recommended_to_reads_of_no_link_and_is_asked_for_nothin
         "the list and the way to put it away"
     );
     assert!(!list.contains("##") & !list.contains("crosspond"));
+    for title in [RECEIVING, CONNECTING] {
+        let (_, text) = desk.page(title);
+        assert!(screens(text).is_empty(), "{title} has nothing to press");
+    }
     assert!(desk.requests.is_empty());
 }
 
 #[test]
-fn a_pack_without_phone_notices_or_the_software_page_loses_that_line_alone() {
+fn where_nobody_is_recommended_the_pages_explain_and_press_nothing() {
+    names_nobody_to_link_with(&founded("en", None));
+}
+
+#[test]
+fn a_network_that_runs_less_than_updates_take_is_offered_no_switch() {
+    for missing in [egress_contract::PROGRAM, release::PROGRAM] {
+        let fake = without(missing);
+        recommending(Some(RECOMMENDED), &fake, new()).unwrap();
+        names_nobody_to_link_with(&fake);
+    }
+}
+
+#[test]
+fn a_pack_without_phone_notices_or_the_software_page_loses_what_is_said_of_it_alone() {
     let push = push_contract::PROGRAM;
     for missing in [push, UPDATES] {
-        let founded = super::super::pack::FOUNDED.iter().copied();
-        let fake = Fake {
-            running: Some(founded.filter(|id| *id != missing).collect()),
-            ..Fake::default()
-        };
+        let fake = without(missing);
         recommending(Some(RECOMMENDED), &fake, new()).unwrap();
         let desk = &fake.chain.borrow().desk;
-        assert_eq!(desk.pages.len(), 6, "without {missing}");
-        let (_, list) = desk.page("Set up pond");
-        assert_eq!(
-            list.contains("Notifications on your phone"),
-            missing != push
-        );
-        assert_eq!(list.contains(r#""Software""#), missing != UPDATES);
-        let asked = 1 + usize::from(missing != push);
+        assert_eq!(desk.pages.len(), 9, "without {missing}");
+        let (_, connecting) = desk.page(CONNECTING);
+        let notifies = connecting.contains("**Notifications on your phone**");
+        assert_eq!(notifies, missing != push);
+        let (_, receiving) = desk.page(RECEIVING);
+        assert_eq!(receiving.contains("Software"), missing != UPDATES);
+        let asked = usize::from(missing != push);
         assert_eq!(desk.requests.len(), asked, "without {missing}");
+    }
+}
+
+/// The parts of the vote behind each press of a page, by what its card asks.
+fn votes(desk: &Desk, title: &str) -> BTreeMap<String, Vec<(String, Vec<u8>)>> {
+    let (_, text) = desk.page(title);
+    let pressed = screens(text).into_iter().flat_map(|it| sent_by(&spec(&it)));
+    let votes = pressed.map(|(asked, program, op)| {
+        assert_eq!(program, valset::PROGRAM);
+        let sent = interface(&program).encode_op(&op).unwrap();
+        let valset::Op::Vote(valset::Motion::Together(parts)) = decoded(&sent) else {
+            panic!("{asked} sends {op}");
+        };
+        let parts = parts.into_iter().map(|part| match part {
+            valset::Part::Role { role, op, with } if with.is_empty() => (role, op),
+            other => panic!("{asked} votes for {other:?}"),
+        });
+        let parts: Vec<(String, Vec<u8>)> = parts.collect();
+        (asked, parts)
+    });
+    votes.collect()
+}
+
+fn decides(decision: crosspond::Decision) -> (String, Vec<u8>) {
+    let decides = crosspond::Op::Decide {
+        network: RECOMMENDED.network,
+        decision,
+    };
+    (abi::role::CROSSPOND.to_owned(), abi::encode(&decides))
+}
+
+#[test]
+fn each_press_votes_for_what_its_card_asks_and_leaves_the_other_switch() {
+    let fake = founded("en", Some(RECOMMENDED));
+    let desk = &fake.chain.borrow().desk;
+    let Recommended {
+        network, origin, ..
+    } = RECOMMENDED;
+    let reach = crosspond::Op::Reach {
+        network,
+        origin: origin.to_owned(),
+    };
+    let reach = (abi::role::CROSSPOND.to_owned(), abi::encode(&reach));
+    let channel = release::STABLE.to_owned();
+    let follow = release::Op::FollowNetwork {
+        network,
+        channel: channel.clone(),
+        auto: true,
+        ring: Some(FOUNDER_ACCOUNT),
+    };
+    let unfollow = release::Op::UnfollowNetwork { network, channel };
+    let [follow, unfollow] =
+        [follow, unfollow].map(|op| (release::ROLE.to_owned(), abi::encode(&op)));
+    let lets_it = programs_contract::Op::LetUpdate {
+        account: RELEASES,
+        may: true,
+    };
+    let lets_it = (abi::role::PROGRAMS.to_owned(), abi::encode(&lets_it));
+    let role = || "crosspond/messaging".to_owned();
+    let greeting = "This channel is shared by pond and harbor. Everyone in both workspaces can read it and write here.";
+    let greeting = conversations_contract::parse_message(greeting);
+    let messages = decides(crosspond::Decision::Take {
+        role: role(),
+        welcome: Some(chat_contract::pond_welcome(greeting)),
+    });
+    let releases = decides(crosspond::Decision::Take {
+        role: release::ROLE.to_owned(),
+        welcome: None,
+    });
+    let no_messages = decides(crosspond::Decision::StopTaking { role: role() });
+    let parts = decides(crosspond::Decision::Part);
+    let updates = BTreeMap::from([
+        (
+            "Turn on updates from harbor?".to_owned(),
+            vec![reach.clone(), releases, follow, lets_it],
+        ),
+        (
+            "Turn off updates from harbor?".to_owned(),
+            vec![unfollow.clone()],
+        ),
+    ]);
+    assert_eq!(votes(desk, RECEIVING), updates);
+    let connecting = BTreeMap::from([
+        (
+            "Turn on chat with harbor?".to_owned(),
+            vec![reach, messages],
+        ),
+        ("Turn off chat with harbor?".to_owned(), vec![no_messages]),
+        (
+            "End the connection with harbor?".to_owned(),
+            vec![unfollow, parts],
+        ),
+    ]);
+    assert_eq!(votes(desk, CONNECTING), connecting);
+}
+
+/// As json-render judges what these pages show by.
+fn holds(condition: &Value, state: &Value) -> bool {
+    if let Some(all) = condition.as_array().or(condition["$and"].as_array()) {
+        return all.iter().all(|one| holds(one, state));
+    }
+    if let Some(any) = condition["$or"].as_array() {
+        return any.iter().any(|one| holds(one, state));
+    }
+    let read = pointer::get(state, condition["$state"].as_str().unwrap());
+    let read = read.unwrap_or(&Value::Null);
+    let outcome = match (condition.get("eq"), condition.get("neq")) {
+        (Some(same), _) => read == same,
+        (None, Some(other)) => read != other,
+        (None, None) => !matches!(read, Value::Null | Value::Bool(false)),
+    };
+    outcome != (condition["not"] == json!(true))
+}
+
+/// What a page's screen that asks `path` says of `state`, in no order.
+fn said(desk: &Desk, title: &str, path: &str, state: &Value) -> Vec<String> {
+    let (_, text) = desk.page(title);
+    let mut specs = screens(text).into_iter().map(|screen| spec(&screen));
+    let asks = specs.find(|spec| spec.queries.keys().any(|it| it == path));
+    let spec = asks.unwrap_or_else(|| panic!("no screen of {title} asks {path}"));
+    let shown = spec.elements.values().filter(|element| {
+        let stands = element.visible.as_ref();
+        (element.kind == "Text") & stands.is_some_and(|stands| holds(stands, state))
+    });
+    let mut said: Vec<String> = shown
+        .map(|element| match &element.props["text"] {
+            Value::String(words) => words.clone(),
+            read => pointer::get(state, read["$state"].as_str().unwrap())
+                .and_then(Value::as_str)
+                .unwrap()
+                .to_owned(),
+        })
+        .collect();
+    said.sort();
+    said
+}
+
+const OFF: &str = "Off.";
+const COMING: &str =
+    "Connecting to harbor. If this still stands here in a few minutes, press Turn on again.";
+const NOT_MADE: &str =
+    "pond could not connect to harbor. To try again, press Turn on. The reason was:";
+const ENDED: &str = "The connection with harbor has ended, so nothing comes from there. Press Turn on to connect again.";
+
+#[test]
+fn the_switch_for_updates_says_one_thing_whatever_release_and_crosspond_answer() {
+    let fake = founded("en", Some(RECOMMENDED));
+    let desk = &fake.chain.borrow().desk;
+    let follow = |auto: bool, state: Value| json!({ "auto": auto, "ring": 1, "state": state });
+    let tries = json!({ "origin": "https://harbor.example", "attempt": 1, "why": null });
+    let mut failed = tries.clone();
+    failed["why"] = json!("it does not answer");
+    let refused = json!({ "refused": { "why": "nobody publishes here" } });
+    let on = "On. New versions from harbor install by themselves.";
+    let by_hand = "On. Each new version from harbor waits until you approve it.";
+    let no = "harbor does not send its updates here. The reason was:";
+    let cases: [(Value, &Value, &[&str]); 9] = [
+        (Value::Null, &Value::Null, &[OFF]),
+        (Value::Null, &failed, &[OFF]),
+        (follow(true, Value::Null), &tries, &[COMING]),
+        (
+            follow(true, Value::Null),
+            &failed,
+            &["it does not answer", NOT_MADE],
+        ),
+        (follow(true, json!("asking")), &Value::Null, &[COMING]),
+        (follow(true, json!("following")), &Value::Null, &[on]),
+        (follow(false, json!("following")), &Value::Null, &[by_hand]),
+        (
+            follow(true, refused),
+            &Value::Null,
+            &[no, "nobody publishes here"],
+        ),
+        (follow(true, json!("link_closed")), &Value::Null, &[ENDED]),
+    ];
+    for (updates, reaching, expected) in cases {
+        let state = json!({ "updates": updates, "reaching": reaching });
+        let said = said(desk, RECEIVING, "/updates", &state);
+        assert_eq!(said, expected, "{state}");
+    }
+}
+
+#[test]
+fn the_switch_for_chat_says_one_thing_whatever_crosspond_answers() {
+    let fake = founded("en", Some(RECOMMENDED));
+    let desk = &fake.chain.borrow().desk;
+    let link = json!(vec![7; 32]);
+    let tries = json!({ "origin": "https://harbor.example", "attempt": 1, "why": null });
+    let mut failed = tries.clone();
+    failed["why"] = json!("it does not answer");
+    let (open, closed) = (json!({ "open": link }), json!({ "open": null }));
+    let on = "On. To find the channel, type harbor in the search box.";
+    let cases: [(Value, bool, &Value, &Value, &[&str]); 8] = [
+        (Value::Null, false, &Value::Null, &Value::Null, &[OFF]),
+        (Value::Null, false, &open, &Value::Null, &[OFF]),
+        (Value::Null, false, &Value::Null, &failed, &[OFF]),
+        (Value::Null, true, &Value::Null, &tries, &[COMING]),
+        (Value::Null, true, &closed, &tries, &[COMING]),
+        (
+            Value::Null,
+            true,
+            &Value::Null,
+            &failed,
+            &["it does not answer", NOT_MADE],
+        ),
+        (Value::Null, true, &closed, &Value::Null, &[ENDED]),
+        (link.clone(), true, &open, &Value::Null, &[on]),
+    ];
+    for (over, decided, tie, reaching, expected) in cases {
+        let chat = json!({ "open": over, "decided": decided });
+        let state = json!({ "chat": chat, "tie": tie, "reaching": reaching });
+        let said = said(desk, CONNECTING, "/chat", &state);
+        assert_eq!(said, expected, "{state}");
     }
 }
 
@@ -467,13 +703,6 @@ fn a_founding_cut_anywhere_makes_nothing_twice() {
     for program in [pages::PROGRAM, hierarchy::PROGRAM, task::PROGRAM] {
         assert!(ops(&fake, program).is_empty(), "{program}");
     }
-}
-
-#[test]
-fn task_answers_its_counts_where_the_page_reads_them() {
-    let place = |status: task::Status| usize::from(abi::encode(&status)[0]);
-    assert_eq!(place(task::Status::Active), ACTIVE);
-    assert_eq!(place(task::Status::Done), DONE);
 }
 
 /// The pages name the team and its rooms in their sentences, since what stands round a name in Korean

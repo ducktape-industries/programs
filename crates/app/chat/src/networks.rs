@@ -17,8 +17,8 @@ use crate::state::{CHANNELS, ChannelId, room};
 
 pub(crate) const WRITE_DIRECTLY: Set<NetworkId> = Set::new("writes-directly/");
 
-/// The shared rooms whose link closed, until their rows are written again: a room's row takes its
-/// owner's writes alone.
+/// The shared rooms whose link closed or whose network may write here no longer, until they stand open
+/// again: the network may write here once more, or whoever owns the room says whether it is archived.
 pub(crate) const LEFT: Set<ChannelId> = Set::new("link-closed/");
 
 pub(crate) fn hear_of_networks(ctx: &ExecCtx) -> Result<(), Error> {
@@ -63,8 +63,9 @@ pub(crate) fn announced(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Er
     }
 }
 
-/// Nothing written in the room reaches the other network once the link is closed, and a later link has a
-/// room of its own.
+/// The room is put away: once the link is closed nothing written there reaches the other network, and a
+/// later link has a room of its own. While only messages are shut to that network, nothing written there
+/// could be answered.
 fn leave_its_room(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
     let id = crate::pond_channel_id(link);
     let Some(was) = room(ctx, &id)?.filter(|room| !room.archived) else {
@@ -75,9 +76,23 @@ fn leave_its_room(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
         archived: true,
         ..was.clone()
     };
-    crate::opened::lists(ctx, Some(&was), &now);
-    crate::discussed::retell(ctx, &id);
-    crate::workspace::tell_again(ctx, &id)
+    stands_otherwise(ctx, &was, &now)
+}
+
+/// A room put away while messages were shut to its network opens again as it was.
+fn take_its_room_up(ctx: &ExecCtx, id: &String) -> Result<(), Error> {
+    let Some(was) = room(ctx, id)?.filter(|_| LEFT.has(ctx, id)) else {
+        return Ok(());
+    };
+    LEFT.remove(ctx, id);
+    let now = crate::state::channel(ctx, id)?;
+    stands_otherwise(ctx, &was, &now)
+}
+
+fn stands_otherwise(ctx: &ExecCtx, was: &ChannelRow, now: &ChannelRow) -> Result<(), Error> {
+    crate::opened::lists(ctx, Some(was), now);
+    crate::discussed::retell(ctx, &now.id);
+    crate::workspace::tell_again(ctx, &now.id)
 }
 
 fn what_is_let_changed(ctx: &ExecCtx, change: Let) -> Result<(), Error> {
@@ -88,15 +103,19 @@ fn what_is_let_changed(ctx: &ExecCtx, change: Let) -> Result<(), Error> {
     match by {
         None => {
             WRITE_DIRECTLY.remove(ctx, &network);
+            for link in crosspond_trait::links_to(ctx, network)? {
+                if crosspond_trait::is_open(ctx, link)? {
+                    leave_its_room(ctx, link)?;
+                }
+            }
             Ok(())
         }
-        Some(OpenedBy::Name) => {
+        Some(_) => {
             for link in crosspond_trait::links_to(ctx, network)? {
                 share_a_room(ctx, link)?;
             }
             Ok(())
         }
-        Some(_) => Ok(()),
     }
 }
 
@@ -105,11 +124,13 @@ fn what_is_let_changed(ctx: &ExecCtx, change: Let) -> Result<(), Error> {
 fn share_a_room(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
     let row = crosspond_trait::link(ctx, link)?;
     let stands = row.is_some_and(|row| !row.closed && row.peer.is_some());
-    let has_one = CHANNELS.has(ctx, &crate::pond_channel_id(link));
-    if has_one || !stands {
+    if !stands {
         return Ok(());
     }
+    let id = crate::pond_channel_id(link);
+    let has_one = CHANNELS.has(ctx, &id);
     match crosspond_trait::opened_by(ctx, link, Wire::ROLE)? {
+        Some(_) if has_one => take_its_room_up(ctx, &id),
         Some(OpenedBy::Name) => crate::linked::open_pond(ctx, link),
         _ => Ok(()),
     }

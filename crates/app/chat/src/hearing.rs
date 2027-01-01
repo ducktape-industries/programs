@@ -46,7 +46,7 @@ fn now(ctx: &QueryCtx, kept: &str) -> Result<Path, Error> {
 pub(crate) fn hear(ctx: &ExecCtx, id: &str, address: &str, on: bool) -> Result<(), Error> {
     let room = channel(ctx, id)?;
     let path = kept(ctx, address)?;
-    crate::ops::touch_channel_for_policy(ctx, &room);
+    crate::ops::touch_channel_for_policy(ctx, &room)?;
     let of_the_room = (room.id.clone(), path.clone());
     let of_the_address = (path.clone(), room.id.clone());
     match on {

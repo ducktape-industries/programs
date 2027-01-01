@@ -7,6 +7,7 @@
 mod pages;
 mod requests;
 mod screen;
+mod switches;
 mod tutorials;
 
 use abi::founding::Part;
@@ -18,13 +19,11 @@ use store::things::LinkThings;
 use store::{PageRequest, PageResponse};
 use task_contract::{Op as Tasks, Status, TaskId};
 
-#[cfg(test)]
-pub use tutorials::{ACTIVE, DONE};
-
 use super::call::{self, Batch};
 use super::pack::Recommended;
 use super::part;
 use crate::port::{Port, Refused};
+use switches::Switches;
 
 const APPROVALS: &str = approvals_contract::PROGRAM;
 const CHAT: &str = chat_contract::PROGRAM;
@@ -38,8 +37,8 @@ pub const PUSH: &str = push_contract::PROGRAM;
 const TASK: &str = task_contract::PROGRAM;
 pub const UPDATES: &str = "ducktape-industries/updates";
 
-/// What it sends to and what its pages ask, beside the programs every network runs. Of a link's half,
-/// phone notices and updates each stand only where their own program runs (`Day`).
+/// What it sends to and what its pages ask, beside the programs every network runs. What the pages say of
+/// phone notices and of Software each stands only where their own program runs (`Day`).
 pub const TAKES: [&str; 9] = [
     APPROVALS,
     CHAT,
@@ -89,7 +88,6 @@ struct Page {
 struct Made {
     welcome: TaskId,
     picture: TaskId,
-    room: Option<u64>,
     phone: Option<u64>,
 }
 
@@ -97,16 +95,17 @@ struct Made {
 struct Links {
     list: String,
     approving: String,
+    updates: String,
+    connecting: String,
+    people: String,
+    letting_agents_work: String,
     profile: String,
     models: String,
     agents: String,
-    software: Option<String>,
-    settings: String,
     nodes: String,
     room: String,
     welcome: String,
     picture: String,
-    room_request: Option<String>,
     phone_request: Option<String>,
 }
 
@@ -115,31 +114,27 @@ impl Links {
         let to = |program: &str, tail: &[&str]| ducklink::mint(chain, program, tail);
         let page = |number: PageId| to(PAGES, &[&number.to_string()]);
         let task = |number: TaskId| to(TASK, &[&number.to_string()]);
-        let request = |number: Option<u64>| match number {
-            Some(number) => to(APPROVALS, &[&number.to_string()]).map(Some),
-            None => Some(None),
-        };
-        let software = match day.runs_updates {
-            true => Some(to(UPDATES, &[])?),
-            false => None,
-        };
         Some(Self {
             list: page(LIST)?,
             approving: page(tutorials::APPROVE)?,
+            updates: page(tutorials::UPDATES)?,
+            connecting: page(tutorials::CONNECTING)?,
+            people: page(tutorials::PEOPLE)?,
+            letting_agents_work: page(tutorials::LETTING_AGENTS_WORK)?,
             profile: to(identity_contract::PROGRAM, &[&day.founder.to_string()])?,
             models: match day.accounts_in_agents {
                 true => to(HARNESS, &[harness_contract::AI_ACCOUNTS])?,
                 false => to(MODEL, &[])?,
             },
             agents: to(HARNESS, &[])?,
-            software,
-            settings: to(valset_contract::PROGRAM, &["settings"])?,
-            nodes: to(halo_contract::PROGRAM, &["add"])?,
+            nodes: to(halo_contract::PROGRAM, &[])?,
             room: to(CHAT, &[super::team::room()])?,
             welcome: task(made.welcome)?,
             picture: task(made.picture)?,
-            room_request: request(made.room)?,
-            phone_request: request(made.phone)?,
+            phone_request: match made.phone {
+                Some(number) => Some(to(APPROVALS, &[&number.to_string()])?),
+                None => None,
+            },
         })
     }
 }
@@ -162,7 +157,8 @@ pub async fn leave(port: &impl Port, day: Day<'_>) -> Result<String, Refused> {
     if !was_left(port).await? {
         let made = first_frame(port, day, &list).await?;
         let links = Links::of(&chain, day, made).ok_or_else(no_link)?;
-        second_frame(port, day, &links, made).await?;
+        let switches = Switches::of(port, day).await?;
+        second_frame(port, day, &links, switches.as_ref(), made).await?;
     }
     Ok(list)
 }
@@ -194,14 +190,14 @@ async fn every<T, A: Ask<Reply = PageResponse<T>>>(
 }
 
 async fn first_frame(port: &impl Port, day: Day<'_>, list: &str) -> Result<Made, Refused> {
-    let requests = requests::of(day);
+    let phone = requests::phone(day);
     let tasks = tutorials::tasks(day);
-    if let Some(made) = made_before(port, day, &requests, &tasks).await? {
+    if let Some(made) = made_before(port, day, phone.as_ref(), &tasks).await? {
         return Ok(made);
     }
     let mut batch = Batch::default();
     let tasks = tasks.map(|task| batch.add(TASK, &task.opened()));
-    let mut ask = |request: requests::Request| {
+    let phone = phone.map(|request| {
         let asked = approvals_contract::Op::AskFrom {
             target: request.target,
             why: request.why,
@@ -209,16 +205,13 @@ async fn first_frame(port: &impl Port, day: Day<'_>, list: &str) -> Result<Made,
             from: list.to_owned(),
         };
         batch.add(APPROVALS, &asked)
-    };
-    let room = requests.room.map(&mut ask);
-    let phone = requests.phone.map(&mut ask);
+    });
     let outputs = batch.send(port).await?;
     let task = |step: usize| -> Result<TaskId, Refused> { read(TASK, &outputs[step]) };
     let request = |step: usize| -> Result<u64, Refused> { read(APPROVALS, &outputs[step]) };
     Ok(Made {
         welcome: task(tasks[0])?,
         picture: task(tasks[1])?,
-        room: room.map(request).transpose()?,
         phone: phone.map(request).transpose()?,
     })
 }
@@ -231,7 +224,7 @@ fn read<T: borsh::BorshDeserialize>(program: &str, output: &[u8]) -> Result<T, R
 async fn made_before(
     port: &impl Port,
     day: Day<'_>,
-    requests: &requests::Requests,
+    phone: Option<&requests::Request>,
     [welcome, picture]: &[tutorials::Task; 2],
 ) -> Result<Option<Made>, Refused> {
     let open = |page| task_contract::ask::NewestInStatus {
@@ -248,20 +241,18 @@ async fn made_before(
         let mut open = open.iter().filter(|row| row.created.by == day.founder);
         open.find(|row| row.title == named.title).map(|row| row.id)
     };
-    let request = |wanted: &Option<requests::Request>| match wanted {
-        None => Some(None),
-        Some(wanted) => {
-            let mut asked = asked.iter();
-            let same = asked.find(|asked| asked.target == wanted.target);
-            same.map(|asked| Some(asked.n))
-        }
+    let request = |wanted: &requests::Request| {
+        let same = asked.iter().find(|asked| asked.target == wanted.target);
+        same.map(|asked| asked.n)
     };
     let made = || {
         Some(Made {
             welcome: task(welcome)?,
             picture: task(picture)?,
-            room: request(&requests.room)?,
-            phone: request(&requests.phone)?,
+            phone: match phone {
+                Some(wanted) => Some(request(wanted)?),
+                None => None,
+            },
         })
     };
     Ok(made())
@@ -271,10 +262,11 @@ async fn second_frame(
     port: &impl Port,
     day: Day<'_>,
     links: &Links,
+    switches: Option<&Switches<'_>>,
     made: Made,
 ) -> Result<(), Refused> {
     let mut batch = Batch::default();
-    let list = pages::list(day, links);
+    let list = pages::list(day, links, switches);
     let first = Filing {
         address: address(PAGES, list.number)?,
         parent: Parent::Top,
@@ -295,7 +287,7 @@ async fn second_frame(
         spot: Spot::Last,
     };
     batch.add(HIERARCHY, &made_folder);
-    for tutorial in tutorials::pages(day, links) {
+    for tutorial in tutorials::pages(day, links, switches) {
         let filed = Tree::FileByPath {
             address: address(PAGES, tutorial.number)?,
             folders: vec![folder.clone()],

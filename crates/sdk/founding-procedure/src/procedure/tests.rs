@@ -84,9 +84,6 @@ struct Chain {
     link_page: Option<profile::Entry>,
     halos: Vec<crosspond::Relay>,
     found_through: Vec<Vec<u8>>,
-    reached: Vec<([u8; 32], String)>,
-    followed: Vec<release::Op>,
-    installer: Option<u64>,
     decided: Vec<valset::Motion>,
     spoken: Vec<(conversations::Address, String)>,
     lent: Vec<u64>,
@@ -852,29 +849,8 @@ impl Fake {
                 match role.as_str() {
                     abi::role::CROSSPOND => match decoded::<crosspond::Op>(&op) {
                         crosspond::Op::Halos { halos } => chain.halos = halos,
-                        crosspond::Op::Reach { network, origin } => {
-                            let egress = egress_contract::PROGRAM;
-                            let runs = chain.placed.iter().any(|program| program == egress);
-                            let is_in_time = runs || !chain.let_in.contains_key(egress);
-                            assert!(is_in_time, "crosspond tries once, through egress");
-                            chain.reached.push((network, origin));
-                        }
                         other => panic!("unexpected crosspond vote {other:?}"),
                     },
-                    release::ROLE => chain.followed.push(decoded(&op)),
-                    abi::role::PROGRAMS => {
-                        let lets_it = decoded(&op);
-                        let programs_contract::Op::LetUpdate { account, may: true } = lets_it
-                        else {
-                            panic!("the vote lets nobody update: {lets_it:?}");
-                        };
-                        let asks = !chain.followed.is_empty();
-                        assert!(
-                            asks,
-                            "programs lets in who asks, and release asks as it follows"
-                        );
-                        assert!(chain.installer.replace(account).is_none());
-                    }
                     abi::role::OWNERSHIP => {
                         let ownership::Op::NameOwners { group } = decoded(&op) else {
                             panic!("the vote sends ownership another op than NameOwners");
@@ -1377,8 +1353,6 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
         at: String::new(),
     };
     assert_eq!(fake.chain.borrow().halos, [own]);
-    assert!(fake.chain.borrow().reached.is_empty());
-    assert!(fake.chain.borrow().followed.is_empty());
     let agents = fake
         .chain
         .borrow()
@@ -1427,65 +1401,17 @@ fn what_is_on(fake: &Fake) -> Vec<String> {
 }
 
 #[test]
-fn a_pack_that_recommends_a_network_links_with_it_and_lets_its_updates_install_themselves() {
+fn a_founding_links_with_nobody_and_follows_nobody_by_itself() {
     let fake = Fake::default();
     recommending(Some(RECOMMENDED), &fake, new()).unwrap();
-    let Recommended {
-        network,
-        name,
-        origin,
-    } = RECOMMENDED;
-    let told = format!(
-        "Updates come from {name} and install by themselves. To turn this off, press the workspace name."
-    );
-    assert_eq!(what_is_on(&fake), ["", told.as_str()]);
+    assert_eq!(what_is_on(&fake), [""]);
     let chain = fake.chain.borrow();
-    assert_eq!(chain.reached, [(network, origin.to_owned())]);
-    let follow = release::Op::FollowNetwork {
-        network,
-        channel: release::STABLE.to_owned(),
-        auto: true,
-        ring: Some(FOUNDER_ACCOUNT),
-    };
-    assert_eq!(chain.followed, [follow]);
-    assert_eq!(chain.installer, Some(RELEASES));
-}
-
-#[test]
-fn a_founding_that_goes_on_leaves_updates_as_its_founder_left_them() {
-    let fake = Fake::default();
-    recommending(Some(RECOMMENDED), &fake, new()).unwrap();
-    fake.chain.borrow_mut().followed.clear();
-    fake.chain.borrow_mut().installer = None;
-    recommending(Some(RECOMMENDED), &fake, resume(Action::Continue)).unwrap();
-    let chain = fake.chain.borrow();
-    assert!(chain.followed.is_empty() & chain.installer.is_none());
-}
-
-#[test]
-fn a_network_that_runs_less_than_updates_take_is_told_of_none_and_linked_with_nobody() {
-    let takes = [
-        crosspond::PROGRAM,
-        egress_contract::PROGRAM,
-        release::PROGRAM,
-    ];
-    let with = |running: Vec<&'static str>| {
-        let fake = Fake {
-            running: Some(running),
-            ..Fake::default()
-        };
-        recommending(Some(RECOMMENDED), &fake, new()).unwrap();
-        fake
-    };
-    let whole = with(takes.to_vec());
-    assert_eq!(whole.chain.borrow().reached.len(), 1);
-    assert!(!whole.shown.borrow()[0].about.is_empty());
-    for missing in takes {
-        let fake = with(takes.into_iter().filter(|id| *id != missing).collect());
-        let chain = fake.chain.borrow();
-        assert!(chain.reached.is_empty() & chain.followed.is_empty() & chain.installer.is_none());
-        assert_eq!(fake.shown.borrow()[0].about, "", "without {missing}");
-    }
+    let roles = chain.decided.iter().filter_map(|motion| match motion {
+        valset::Motion::Role { role, .. } => Some(role.as_str()),
+        _ => None,
+    });
+    let of_a_link = [release::ROLE, abi::role::PROGRAMS];
+    assert!(roles.into_iter().all(|role| !of_a_link.contains(&role)));
 }
 
 fn new() -> Opened {

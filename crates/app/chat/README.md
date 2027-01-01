@@ -248,11 +248,14 @@ somebody must act on is a message that tags them, and what your own work waits f
 ## Share a room with another network
 
 Every linked network has one room for both, `pond@<link>` here, with the same words on each side.
+While messages are off for that network the room is put away here, with what was written still there to read, and
+turning them on again opens it as it was. Nothing written in any other room goes there either while they are off,
+also where that network would take it, and each message says so.
 `OpenPond {link}` opens it where it isn't, by crosspond's number for the network, and `SetMembership`
 seats whom it is for. To share a room you have already, each side's owner links their own with `Link`.
 
 A message there counts here at once, and `Deliveries` says when the other side has it. One it refused,
-or that a closed link kept back, is never sent again by itself: write it once more when the reason is
+or that was kept back by a closed link or while messages were off, is never sent again by itself: write it once more when the reason is
 gone. Someone there is an account here too, named `network/name`, whom you can mention in that room
 and in no other.
 
@@ -544,7 +547,8 @@ the same kind on the same message (or its delete): `Query::Untaken { channel_id,
 them, and `Deliveries` answers `Refused`, naming the write, for a message the peer took and whose
 later write it did not. The `delivery` module owns what became of each write.
 
-Over a link that closed, or one not confirmed yet, crosspond carries nothing, and the room is written
+Over a link that closed, or one not confirmed yet, crosspond carries nothing, and to a network that may not
+use messages here chat sends nothing (`ToPeer::carried_nowhere`). The room is then written
 in as any room of this network: the write stands, no packet is sent, and it is kept as not taken with
 that as the reason, through the same place as a peer's refusal. So a direct room with a user there, which no one can unlink, still
 takes its people's deletes. A write whose packet crosspond refuses for another reason (one past

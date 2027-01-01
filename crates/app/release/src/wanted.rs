@@ -6,8 +6,8 @@ use awaits_role::{Ending, Ends as _, Unhindered};
 use crosspond_trait::Known;
 
 use crate::rules::{self, Subscribing};
-use crate::state::{WANTED, WANTED_AUTO};
-use crate::{LinkId, NetworkId, PageRequest, PageResponse, Wanted};
+use crate::state::{FOLLOWS, WANTED, WANTED_AUTO};
+use crate::{Follow, Followed, Following, LinkId, NetworkId, PageRequest, PageResponse, Wanted};
 
 pub(crate) fn follow(ctx: &ExecCtx, wanted: Wanted) -> Result<(), Error> {
     if let Some(link) = rules::link_to_follow_over(ctx, wanted.network, &wanted.channel)? {
@@ -52,6 +52,39 @@ pub(crate) fn linked(ctx: &ExecCtx, Known { link, network }: Known) -> Result<()
 pub(crate) fn page(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Wanted>, Error> {
     let page = WANTED.range(ctx, &page.bounded(rules::PAGE))?;
     Ok(page.map(|(_, wanted)| wanted))
+}
+
+pub(crate) fn followed(
+    ctx: &QueryCtx,
+    network: NetworkId,
+    channel: String,
+) -> Result<Option<Followed>, Error> {
+    let mut over_a_closed_link = None;
+    for link in crosspond_trait::links_to(ctx, network)? {
+        let Some(follow) = FOLLOWS.get(ctx, &(link, channel.clone()))? else {
+            continue;
+        };
+        let Follow {
+            auto, ring, state, ..
+        } = rules::standing(ctx, follow)?;
+        let is_over_a_closed_link = state == Following::LinkClosed;
+        let followed = Followed {
+            auto,
+            ring,
+            state: Some(state),
+        };
+        if !is_over_a_closed_link {
+            return Ok(Some(followed));
+        }
+        over_a_closed_link = Some(followed);
+    }
+    let wanted = WANTED.get(ctx, &(network, channel))?;
+    let waits = wanted.map(|Wanted { auto, ring, .. }| Followed {
+        auto,
+        ring,
+        state: None,
+    });
+    Ok(waits.or(over_a_closed_link))
 }
 
 fn forget(ctx: &ExecCtx, key: &(NetworkId, String)) -> Result<(), Error> {

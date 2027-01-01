@@ -149,6 +149,7 @@ fn opened(chain: MockChain) -> MockChain {
         chain.submit(signed(ADA), crate::PROGRAM, &create).unwrap();
     }
     heard_to_speak(&chain, Some(Wire::VERSIONS));
+    let_in_by_the_door(&chain);
     chain
         .submit(signed(ADA), crate::PROGRAM, &link("general", LINK))
         .unwrap();

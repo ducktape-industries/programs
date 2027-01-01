@@ -23,6 +23,20 @@ pub(crate) fn as_it_stands(ctx: &QueryCtx, row: ChannelRow) -> Result<ChannelRow
     })
 }
 
+/// Writes the room's row. Whether a room is archived is for [`crate::ops::set_archived`] alone to say, so
+/// one that is only put away ([`LEFT`]) keeps in its row what its owner had said before.
+pub(crate) fn write(ctx: &ExecCtx, room: &ChannelRow) -> Result<(), Error> {
+    let put_away = CHANNELS
+        .get(ctx, &room.id)?
+        .filter(|_| LEFT.has(ctx, &room.id));
+    let row = ChannelRow {
+        archived: put_away.map_or(room.archived, |before| before.archived),
+        ..room.clone()
+    };
+    CHANNELS.put(ctx, &room.id, &row);
+    Ok(())
+}
+
 fn owner_on_record(ctx: &QueryCtx, row: &ChannelRow) -> Result<Principal, Error> {
     let recorded = recorded_owner(ctx, crate::owned_key(&row.id))?;
     let handed_on = recorded.filter(|owner| *owner != owner_of(&row.owner, &ctx.env().program));

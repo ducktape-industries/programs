@@ -5,8 +5,10 @@ app, a line on what it changes, and the address its source stands at. Every netw
 fetches the code once, holds it against what runs there, and puts it in or asks its people. What goes over is code that is
 built already. The source stays with whoever made it, and what an app keeps on one network never leaves it.
 
-A network that was founded from another one's programs is often linked with it and follows it from the first day. `follows`
-says so. Then most new versions go in by themselves and nobody has to be asked anything.
+A network follows nobody until its people say so. One that was founded from another's programs has the press for it on its
+tutorial "Receiving automatic updates", which links with that network, follows it and lets its versions in by one vote
+of the founder's. `followed` answers how one network's channel stands, and `follows` lists them all. Once it is on, most
+new versions go in by themselves and nobody has to be asked anything.
 
 ## Turning updates on
 
@@ -32,8 +34,9 @@ validators' people asked for the rest, once, with valset `propose`:
   `who`, by its program).
 - Which network: the one its founding offered (crosspond `offered`), by the name it has there. `origin` is the address of a public
   node of it: `reaching` answers it, or `introduction` on a network an earlier build founded. Both are null where nobody here
-  has asked for that link yet. Then no program here knows the address, and the people of that network have to say it, as they say
-  the id too of a network that was never offered.
+  has asked for that link yet. Then the button on the tutorial "Receiving automatic updates" has it, so give a founder that page
+  instead of asking for a vote. Without that page no program here knows the address, and the people of that network have to say
+  it, as they say the id too of a network that was never offered.
 - Leave out what stands: the first part where crosspond `to` names an open link to it, the second where `follows` has the
   channel with `auto` on, or `wanted` does, the third where programs `may_update` of release's account says true. A link opened
   by hand may not carry `crosspond/release`, and `follow_network` is refused until it does. Then crosspond's
@@ -275,14 +278,16 @@ next channel that sends one, even the release it had from the closed one, and `U
 row without asking anyone.
 
 `FollowNetwork { network, channel, auto, ring }` names the network by its id, for whoever is to follow
-one that is not linked yet, as a founding is. Over an open link whose other end is known it is `Follow`,
+one that is not linked yet, as a new network is. Over an open link whose other end is known it is `Follow`,
 and where that network is linked more than once, over the link its channel is followed over already.
 Else the wish is kept (`WANTED`, read with `Wanted`) and release subscribes to what crosspond announces:
 as such a link is known (`Linked`) it follows over it, with `auto` and `ring` as they were said, and the
 wish is gone. The vote that turns a channel `auto` says so in the wish, so nobody is asked again, and a
 wish for an `auto` channel counts as one: release asks programs for its right as it is kept, and gives it
 back where `UnfollowNetwork` drops the last. Who opens the link is crosspond's (`Reach`), and so is why
-there is none yet (`Unlinked`). `UnfollowNetwork` ends the wish and every follow of the channel, over open
+there is none yet (`Unlinked`). `Followed { network, channel }` answers how that stands under the same two
+names, so a reader needs no link's number: as `Follows` has it where a link carries it, `state` null while
+the wish waits for one, null once nothing follows. `UnfollowNetwork` ends the wish and every follow of the channel, over open
 links to that network and closed ones.
 
 Two people may follow, stop following and answer at once, and a press may arrive twice. `Follow` of a

@@ -9,9 +9,9 @@ use identity_contract::{self as identity, PageRequest};
 use valset_contract::{self as valset, web};
 
 use super::call::{self, Batch};
-use super::pack::{PublicLinks, Recommended};
+use super::pack::PublicLinks;
 use super::placing::Placing;
-use super::{Runs, by_link, owners, updates};
+use super::{Runs, by_link, owners};
 use crate::port::{Port, Refused};
 
 pub const IDENTITY: &str = identity::PROGRAM;
@@ -121,7 +121,6 @@ pub async fn start(
     founder: u64,
     voter: Option<identity::Op>,
     (runs, placing): (&Runs, &Placing),
-    recommended: Option<Recommended>,
     public_links: Option<PublicLinks>,
 ) -> Result<(), Refused> {
     let mut batch = Batch::default();
@@ -136,9 +135,6 @@ pub async fn start(
     }
     if is_new {
         votes.extend(by_link::open(&runs.found_through, &mut batch));
-    }
-    if let Some(recommended) = recommended {
-        votes.extend(updates::from(port, founder, recommended, &mut batch).await?);
     }
     if runs.ownership {
         let naming = owners::name(port, founder, &mut batch).await?;

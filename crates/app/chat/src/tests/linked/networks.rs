@@ -113,6 +113,99 @@ fn the_shared_room_is_archived_as_its_link_closes() {
 }
 
 #[test]
+fn the_shared_room_is_put_away_while_messages_are_off_and_opens_again_as_it_was() {
+    let chain = told_of_networks();
+    ported(&chain, vec![LINK]);
+    soon(&chain);
+    let pond = crate::pond_channel_id(LINK);
+    write(&chain, ADA, &post(&pond, "w1", "anyone here?", None)).unwrap();
+    let sent = outbound(&chain).len();
+    ported(&chain, Vec::new());
+    soon(&chain);
+    assert!(pond_room(&chain).archived & !is_at_the_top(&chain));
+    let while_off = write(&chain, ADA, &post(&pond, "w2", "and now?", None));
+    assert!(while_off.is_err(), "nobody there could answer");
+    assert!(outbound(&chain).len() <= sent, "nothing goes there");
+    ported(&chain, vec![LINK]);
+    soon(&chain);
+    assert!(!pond_room(&chain).archived & is_at_the_top(&chain));
+    write(&chain, ADA, &post(&pond, "w3", "back again", None)).unwrap();
+}
+
+#[test]
+fn whoever_owns_a_room_put_away_still_says_what_it_is_called_and_whether_it_is_archived() {
+    let chain = told_of_networks();
+    let pond = crate::pond_channel_id(LINK);
+    let while_messages_are_off = |op: Op| {
+        ported(&chain, vec![LINK]);
+        soon(&chain);
+        ported(&chain, Vec::new());
+        soon(&chain);
+        chain.submit(signed(ADA), crate::PROGRAM, &op).unwrap();
+        assert!(pond_room(&chain).archived & !is_at_the_top(&chain));
+        ported(&chain, vec![LINK]);
+        soon(&chain);
+        pond_room(&chain)
+    };
+    let renamed = while_messages_are_off(Op::RenameChannel {
+        channel_id: pond.clone(),
+        name: "harbor".into(),
+    });
+    assert_eq!((renamed.name.as_str(), renamed.archived), ("harbor", false));
+    let described = while_messages_are_off(Op::SetChannelMeta {
+        channel_id: pond.clone(),
+        key: "description".into(),
+        value: "the people next door".into(),
+    });
+    assert!(!described.archived & is_at_the_top(&chain));
+    let archived = while_messages_are_off(Op::SetChannelArchived {
+        channel_id: pond,
+        archived: true,
+    });
+    assert!(archived.archived & !is_at_the_top(&chain));
+}
+
+#[test]
+fn nothing_goes_to_a_network_that_may_not_use_messages_here() {
+    let chain = told_of_networks();
+    ported(&chain, vec![LINK]);
+    let open = foreign_dm(CHIEF);
+    chain.submit(signed(ADA), crate::PROGRAM, &open).unwrap();
+    let direct = crate::foreign_dm_channel_id(1, 18, LINK);
+    write(&chain, ADA, &post(&direct, "d1", "between us", None)).unwrap();
+    write(&chain, ADA, &post("general", "g1", "hi", None)).unwrap();
+    ported(&chain, Vec::new());
+    soon(&chain);
+    let sent = packets_there(&chain).len();
+    let edit = conversations::Op::Edit {
+        resource: room("general"),
+        seq: by_id(&chain, "g1").seq,
+        blocks: vec![Block::paragraph("hello")],
+        base_rev: None,
+    };
+    for written in [
+        edit,
+        reacting(&chain, "g1", true),
+        deleting(&chain, &direct, "d1"),
+        post(&direct, "d2", "still there?", None),
+        post("general", "g2", "anyone?", None),
+    ] {
+        write(&chain, ADA, &written).unwrap();
+    }
+    assert_eq!(packets_there(&chain).len(), sent);
+    for (channel, id) in [(direct.as_str(), "d2"), ("general", "g2")] {
+        let told = deliveries_in(&chain, channel, &[id]);
+        let [(_, crate::PeerDelivery::Refused(refusal))] = told.as_slice() else {
+            panic!("{channel} says it was not sent: {told:?}");
+        };
+        assert!(refusal.sentence.contains("turned off here"), "{refusal}");
+    }
+    ported(&chain, vec![LINK]);
+    write(&chain, ADA, &post("general", "g3", "back again", None)).unwrap();
+    assert_eq!(packets_there(&chain).len(), sent + 1);
+}
+
+#[test]
 fn a_network_the_door_let_in_gets_its_shared_room_with_its_first_message() {
     let chain = told_of_networks();
     let_in_by_the_door(&chain);

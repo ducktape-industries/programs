@@ -8,7 +8,7 @@ use programs::{Genesis, Holder, NOTICE, Programs, Step};
 use protocol::{Delivered, Envelope};
 
 use super::*;
-use crate::{PageRequest, Wanted};
+use crate::{Followed, Following, PageRequest, Wanted};
 
 const HERE_NETWORK: NetworkId = [0x11; 32];
 const THERE_NETWORK: NetworkId = [0x22; 32];
@@ -721,6 +721,17 @@ fn followed_over(chain: &MockChain, link: u64) -> Vec<(String, bool)> {
     over.map(|follow| (follow.channel, follow.auto)).collect()
 }
 
+fn followed_of(chain: &MockChain, network: NetworkId) -> Option<Followed> {
+    let asks = Query::Followed {
+        network,
+        channel: STABLE.into(),
+    };
+    match chain.query(PROGRAM, &asks).unwrap() {
+        Reply::Followed(followed) => followed,
+        other => panic!("{other:?}"),
+    }
+}
+
 fn takes_releases_from(network: NetworkId) -> crosspond::Op {
     let decision = crosspond::Decision::Take {
         role: <release_protocol::Op as Protocol>::ROLE.to_owned(),
@@ -761,6 +772,29 @@ fn a_channel_wanted_of_a_network_is_followed_as_a_link_whose_other_end_is_known_
     assert_eq!(wanted(&chain), []);
     assert_eq!(followed_over(&chain, unanswered), []);
     assert_eq!(followed_over(&chain, known), [(STABLE.to_owned(), true)]);
+}
+
+#[test]
+fn how_a_network_is_followed_reads_by_its_id_before_there_is_a_link_over_one_and_after_it_closed() {
+    let chain = founded();
+    let automatic = |state| Followed {
+        auto: true,
+        ring: Some(RING),
+        state,
+    };
+    assert_eq!(followed_of(&chain, FAR_NETWORK), None);
+    vote(&chain, PROGRAM, &wants(FAR_NETWORK, STABLE));
+    assert_eq!(followed_of(&chain, FAR_NETWORK), Some(automatic(None)));
+    let link = opens_to_the_far_network(&chain, Some(5));
+    let over_it = followed_of(&chain, FAR_NETWORK).unwrap();
+    assert!(over_it.auto & over_it.state.is_some());
+    vote(&chain, CROSSPOND, &crosspond::Op::Close { link });
+    let closed = automatic(Some(Following::LinkClosed));
+    assert_eq!(followed_of(&chain, FAR_NETWORK), Some(closed));
+    vote(&chain, PROGRAM, &wants(FAR_NETWORK, STABLE));
+    assert_eq!(followed_of(&chain, FAR_NETWORK), Some(automatic(None)));
+    vote(&chain, PROGRAM, &drops(FAR_NETWORK, STABLE));
+    assert_eq!(followed_of(&chain, FAR_NETWORK), None);
 }
 
 #[test]

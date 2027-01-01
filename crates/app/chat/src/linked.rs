@@ -181,7 +181,7 @@ pub(crate) fn link(
         rules::id("the peer's channel_id", &peer.channel_id)?;
         open_link(ctx, peer.link)?;
     }
-    crate::ops::touch_channel_for_policy(ctx, &room);
+    crate::ops::touch_channel_for_policy(ctx, &room)?;
     let unlinked = peer.is_none();
     match &peer {
         Some(peer) => PEERS.put(ctx, &room.id, peer),
@@ -539,14 +539,21 @@ impl ToPeer<'_> {
         Ok(())
     }
 
+    /// A network this one doesn't let use messages gets none either, whatever it would take: whoever
+    /// writes here would wait for an answer that is turned away.
     pub(crate) fn carried_nowhere(&self, ctx: &QueryCtx) -> Result<Option<Refusal>, Error> {
         let Some(link) = crosspond_trait::link(ctx, self.link)? else {
             return Ok(None);
         };
-        let (reason, why) = match (link.closed, link.peer) {
-            (true, _) => (code::WRONG_STATE, "is closed"),
-            (false, None) => (code::NOT_YET, "is not confirmed yet"),
-            (false, Some(_)) => return Ok(None),
+        let may_write_here = crosspond_trait::opened_by(ctx, self.link, Wire::ROLE)?.is_some();
+        let (reason, why) = match (link.closed, link.peer, may_write_here) {
+            (true, _, _) => (code::WRONG_STATE, "is closed"),
+            (false, None, _) => (code::NOT_YET, "is not confirmed yet"),
+            (false, Some(_), false) => (
+                code::WRONG_STATE,
+                "carries no messages while they are turned off here",
+            ),
+            (false, Some(_), true) => return Ok(None),
         };
         let sentence = format!("the link to {} {why}", link.name);
         Ok(Some(Refusal::new(reason, sentence)))

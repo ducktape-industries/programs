@@ -44,14 +44,14 @@ What most often goes wrong: `peer` stays null. Read `refused` first. Where it is
 
 ### Link with a network the founding offered
 
-Whoever packed this network's programs may name networks to be linked with. `Offered` answers each with its name and the roles the link would carry (`ports`), and `{"to": {"network": "<id>", "after": null, "limit": 8}}` the link, once there is one. Often the founder's own votes have asked for it already, and there is nothing to offer and nothing to sign, so read how it stands before you speak of it.
+Whoever packed this network's programs may name networks to be linked with. `Offered` answers each with its name and the roles the link would carry (`ports`), and `{"to": {"network": "<id>", "after": null, "limit": 8}}` the link, once there is one. A new network is linked with none of them. Its tutorials "Receiving automatic updates" and "Connecting to other workspaces" have the presses by which its founder links with the one that was recommended, so lead somebody who may vote there, and read how it stands before you speak of it.
 
 - `{"reach": {"network": "<id>", "origin": "https://harbor.example"}}` opens it, by the holder of links or the validators' vote. `origin` is a public node of that network. crosspond asks it who carries that network's links now and takes nothing on trust, so nobody has to copy a key or an address.
 - `{"reaching": {"network": "<id>"}}` says how that goes. `why` tells what kept the last try from opening one, such as a node that does not answer, or the public web being off on this network (egress).
 - Once that cause is gone, send `{"seek": {"network": "<id>"}}` yourself, once. The vote for the link stands until it is open, so nobody signs again, and a loop of tries only repeats the same answer.
 - Where `why` says that the other network's validators have changed past what was offered, no try mends it: take the way by `Open` above.
 
-`{"role_from": {"network": "<id>", "role": "crosspond/messaging"}}` says over which link one role is `open` to that network, and as `decided` whether the yes to it was given already, which the link carries out as it opens. `Ported` lists the roles by link. A founding's own link carries `crosspond/release` alone: updates come over it, each network shows the other's logo, and nobody of that network can write here until this one opens a room with it (below). Release's `Follows` (`Wanted` until the link is up) says whether the updates install by themselves, and its guide's `## Turning updates on` how to change that. The link lets no computer and no other network in.
+`{"role_from": {"network": "<id>", "role": "crosspond/messaging"}}` says over which link one role is `open` to that network, and as `decided` whether the yes to it was given already, which the link carries out as it opens. `Ported` lists the roles by link. A link `Reach` opened carries `crosspond/release` and no messages: updates can come over it, each network shows the other's logo, and nobody of that network can write here until this one opens a room with it (below). Release's `Follows` (`Wanted` until the link is up) says whether the updates install by themselves, and its guide's `## Turning updates on` how to change that. The link lets no computer and no other network in.
 
 ## Answer a network that asks
 

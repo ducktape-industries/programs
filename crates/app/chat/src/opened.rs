@@ -12,10 +12,19 @@ use crate::{ChannelRow, Principal, Room, is_direct};
 
 pub(crate) fn keep(ctx: &ExecCtx, channel: &ChannelRow) -> Result<(), Error> {
     let was = crate::state::room(ctx, &channel.id)?;
-    CHANNELS.put(ctx, &channel.id, channel);
+    rewrite(ctx, was.as_ref(), channel)
+}
+
+/// `was` is the room as it stood until this run.
+pub(crate) fn rewrite(
+    ctx: &ExecCtx,
+    was: Option<&ChannelRow>,
+    channel: &ChannelRow,
+) -> Result<(), Error> {
+    crate::whose::write(ctx, channel)?;
     crate::whose::HANDED_TO.remove(ctx, &channel.id);
-    crate::networks::LEFT.remove(ctx, &channel.id);
-    lists(ctx, was.as_ref(), channel);
+    let now = crate::state::channel(ctx, &channel.id)?;
+    lists(ctx, was, &now);
     Ok(())
 }
 

@@ -42,17 +42,6 @@ fn a_network_that_lists_a_coordinator_opens_by_its_link_and_its_founder_is_told(
 }
 
 #[test]
-fn what_else_is_on_is_told_beside_it() {
-    let fake = listing_one();
-    recommending(Some(RECOMMENDED), &fake, new()).unwrap();
-    let told = format!(
-        "Updates come from {} and install by themselves. {TOLD} To turn either off, press the workspace name.",
-        RECOMMENDED.name
-    );
-    assert_eq!(what_is_on(&fake), ["", told.as_str()]);
-}
-
-#[test]
 fn a_network_that_lists_none_or_runs_an_older_halo_is_found_nowhere_and_told_nothing() {
     let older = Fake {
         has_an_older_halo: true,

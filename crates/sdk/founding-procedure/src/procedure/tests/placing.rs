@@ -127,16 +127,6 @@ fn what_its_founder_took_off_stays_off_as_the_founding_goes_on() {
 }
 
 #[test]
-fn a_founder_who_took_egress_off_is_promised_no_updates() {
-    let fake = Fake::default();
-    recommending(Some(RECOMMENDED), &fake, new()).unwrap();
-    takes_off(&fake, EGRESS);
-    fake.showings.borrow_mut().clear();
-    recommending(Some(RECOMMENDED), &fake, resume(Action::Continue)).unwrap();
-    assert_eq!(what_is_on(&fake), [""]);
-}
-
-#[test]
 fn a_founder_who_took_the_commands_off_is_told_the_team_runs_none_there() {
     let fake = Fake {
         unpooled: true,

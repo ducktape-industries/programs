@@ -1,22 +1,27 @@
 //! The tutorials: one page for each thing to do, every one of them read, pressed and tried on the
 //! network it stands in, and the two tasks the last one gives. What a program is and how it is used
-//! is its own manual's; these say what a person does first.
+//! is its own manual's; these say what a person does first, and what they allow by it.
 
 use pages_contract::PageId;
-use serde_json::{Value, json};
+use profile_trait::Publisher;
+use serde_json::json;
 
 use super::screen::{
-    Press, Whether, asked, button, column, fence, link, metrics, quiet, read, table, text, when,
+    Press, Whether, asked, button, column, fence, link, metric, quiet, read, table, text, when,
 };
+use super::switches::Switches;
 use super::{APPROVALS, CHAT, CONVERSATIONS, Day, LIST, Links, Page, TASK};
 
 const IDENTITY: &str = identity_contract::PROGRAM;
 
 const ASK: PageId = LIST + 1;
-const LIVE: PageId = LIST + 2;
-pub const APPROVE: PageId = LIST + 3;
-const ADD: PageId = LIST + 4;
-pub const TASKS: PageId = LIST + 5;
+pub const APPROVE: PageId = LIST + 2;
+pub const UPDATES: PageId = LIST + 3;
+pub const CONNECTING: PageId = LIST + 4;
+pub const PEOPLE: PageId = LIST + 5;
+const COMPUTERS: PageId = LIST + 6;
+pub const LETTING_AGENTS_WORK: PageId = LIST + 7;
+pub const TASKS: PageId = LIST + 8;
 
 pub struct Task {
     pub title: String,
@@ -41,21 +46,24 @@ pub fn tasks(day: Day<'_>) -> [Task; 2] {
     ]
 }
 
-pub fn pages(day: Day<'_>, links: &Links) -> [Page; 5] {
+pub fn pages(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> [Page; 8] {
     [
         ask_an_agent(day, links),
-        pages_that_stay_current(day, links),
         approve_a_request(day, links),
-        add_people_and_computers(day, links),
+        receiving_updates(day, links, switches),
+        connecting(day, links, switches),
+        add_people(day, links),
+        computers(day, links),
+        letting_agents_work(day, links),
         try_two_tasks(links),
     ]
 }
 
-fn page<const N: usize>(number: PageId, title: &str, parts: [String; N]) -> Page {
+fn page(number: PageId, title: &str, parts: impl AsRef<[String]>) -> Page {
     Page {
         number,
         title: title.to_owned(),
-        text: parts.join("\n\n"),
+        text: parts.as_ref().join("\n\n"),
     }
 }
 
@@ -115,58 +123,12 @@ fn ask_an_agent(day: Day<'_>, links: &Links) -> Page {
             say!(ask_an_agent_intro).to_owned(),
             takes_agents(day, links),
             say!(write_what_you_want).to_owned(),
+            say!(ask_for_one_of_these).to_owned(),
             say!(this_button_asks).to_owned(),
             question,
             say!(what_takes_longer, network = day.network),
             say!(under_way_now).to_owned(),
             fence(json!({ "/tasks": under_way }), shown),
-        ],
-    )
-}
-
-fn people_here() -> Value {
-    asked(IDENTITY, json!({ "count": { "sort": "person" } }), "/count")
-}
-
-/// How many tasks stand in one status, by its place in the order task answers them in.
-fn tasks_in(status: usize) -> Value {
-    asked(TASK, json!("counts"), &format!("/counts/{status}/1"))
-}
-
-pub const ACTIVE: usize = 1;
-pub const DONE: usize = 3;
-
-fn pages_that_stay_current(day: Day<'_>, links: &Links) -> Page {
-    let queries = json!({
-        "/people": people_here(),
-        "/active": tasks_in(ACTIVE),
-        "/done": tasks_in(DONE),
-    });
-    let numbers = metrics(&[
-        (say!(people), read("/people")),
-        (say!(tasks_under_way), read("/active")),
-        (say!(tasks_done), read("/done")),
-    ]);
-    let asking = posting(
-        links,
-        say!(ask_for_a_page),
-        say!(make_a_page_of_open_tasks),
-        "first-day-page",
-    );
-    let examples = [say!(page_of_who_does_what), say!(page_of_finished_tasks)];
-    let examples = examples.map(|example| format!("- {example}"));
-    page(
-        LIVE,
-        say!(pages_that_stay_current),
-        [
-            say!(live_intro, network = day.network),
-            fence(queries, vec![numbers]),
-            say!(live_how).to_owned(),
-            takes_agents(day, links),
-            say!(live_copy_one).to_owned(),
-            examples.join("\n"),
-            say!(live_or_press).to_owned(),
-            asking,
         ],
     )
 }
@@ -219,39 +181,147 @@ fn approve_a_request(day: Day<'_>, links: &Links) -> Page {
         [
             say!(approve_intro).to_owned(),
             say!(what_a_request_says).to_owned(),
-            say!(try_a_small_request, status, network = day.network),
+            say!(try_a_small_request, status),
+            say!(request_steps, network = day.network),
             fence(queries, vec![sending, now]),
             say!(clearing_the_status, profile = links.profile),
         ],
     )
 }
 
-fn add_people_and_computers(day: Day<'_>, links: &Links) -> Page {
+fn receiving_updates(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> Page {
     let Day { network, .. } = day;
-    let queries = json!({ "/people": people_here() });
-    let numbers = metrics(&[(say!(people), read("/people"))]);
-    let steps = [
-        say!(phone_scans, network),
-        say!(phone_shows_a_code).to_owned(),
-        say!(phone_is_added).to_owned(),
+    let in_software = |words: String| day.runs_updates.then_some(words);
+    let (title, connecting) = (say!(connecting), &links.connecting);
+    let parts = match switches {
+        Some(switches) => {
+            let linked = switches.linked();
+            vec![
+                Some(say!(updates_come_from, network, linked)),
+                Some(say!(updates_are_off_at_first).to_owned()),
+                in_software(say!(updates_until_then, network)),
+                Some(switches.updates()),
+                Some(say!(updates_when_on, network, linked)),
+                in_software(say!(updates_that_still_wait, network)),
+                Some(say!(updates_bring_nothing_else, network, linked)),
+                in_software(say!(updates_to_review_first).to_owned()),
+                Some(say!(
+                    updates_when_off,
+                    network,
+                    linked,
+                    title,
+                    page = connecting
+                )),
+            ]
+        }
+        None => vec![
+            Some(say!(updates_from_nobody, network)),
+            in_software(say!(updates_until_then, network)),
+            Some(say!(updates_from_one_you_connect, title, page = connecting)),
+        ],
+    };
+    let parts: Vec<String> = parts.into_iter().flatten().collect();
+    page(UPDATES, say!(receiving_updates), parts)
+}
+
+fn connecting(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> Page {
+    let Day { network, .. } = day;
+    let updates = say!(receiving_updates);
+    let mut parts = vec![
+        say!(connecting_intro).to_owned(),
+        say!(connecting_shares, title = updates, page = links.updates),
     ];
-    let steps: Vec<String> = (1..)
-        .zip(steps)
-        .map(|(nth, step)| format!("{nth}. {step}"))
-        .collect();
-    let to_nodes = link(say!(nodes), &links.nodes);
+    if let Some(switches) = switches {
+        let linked = switches.linked();
+        parts.extend([
+            say!(a_good_first_one, network, linked),
+            switches.chat(),
+            say!(chat_when_on, network, linked),
+            say!(chat_when_off).to_owned(),
+        ]);
+        if let Some(request) = &links.phone_request {
+            parts.push(say!(phone_notices_come_through, network, linked));
+            parts.push(switches.phone_notices(request));
+        }
+    }
+    parts.push(say!(connect_to_another, network));
+    parts.push(say!(end_a_connection).to_owned());
+    if let Some(switches) = switches {
+        parts.push(say!(end_the_first_one, linked = switches.linked()));
+        parts.push(switches.end());
+    }
+    page(CONNECTING, say!(connecting), parts)
+}
+
+fn add_people(day: Day<'_>, links: &Links) -> Page {
+    let Day { network, .. } = day;
+    let here = json!({ "count": { "sort": "person" } });
+    let queries = json!({ "/people": asked(IDENTITY, here, "/count") });
+    let people = metric(&say!(people_right_now, network), read("/people"));
+    let download = Publisher::unless_named().download();
+    let message = say!(message_for_them, network, download);
+    let allowing = say!(letting_agents_work);
     page(
-        ADD,
-        say!(add_people_and_computers),
+        PEOPLE,
+        say!(add_people),
         [
-            say!(add_intro, network),
-            fence(queries, vec![numbers]),
-            say!(add_someone).to_owned(),
-            say!(add_your_phone).to_owned(),
-            steps.join("\n"),
-            say!(add_a_computer).to_owned(),
-            fence(json!({}), vec![to_nodes]),
-            say!(where_it_runs, network),
+            fence(queries, vec![people]),
+            say!(how_to_invite).to_owned(),
+            say!(what_to_tell_them, network),
+            as_is!("```text\n{}\n```", message),
+            say!(leave_out_the_last_sentence).to_owned(),
+            say!(
+                what_they_can_do,
+                network,
+                title = allowing,
+                page = links.letting_agents_work
+            ),
+        ],
+    )
+}
+
+fn computers(day: Day<'_>, links: &Links) -> Page {
+    let Day { network, .. } = day;
+    let nodes = &links.nodes;
+    let allowing = say!(letting_agents_work);
+    page(
+        COMPUTERS,
+        say!(computers),
+        [
+            say!(computers_keep_it, network),
+            say!(what_computers_do, network),
+            say!(if_the_first_breaks, network),
+            say!(what_a_computer_may_do, network, nodes),
+            say!(
+                where_agents_come_in,
+                title = allowing,
+                page = links.letting_agents_work
+            ),
+            say!(how_to_add_a_computer, nodes),
+        ],
+    )
+}
+
+fn letting_agents_work(day: Day<'_>, links: &Links) -> Page {
+    let Day { network, .. } = day;
+    let nodes = &links.nodes;
+    let asking = posting(
+        links,
+        say!(ask_how_much_space),
+        say!(how_much_space),
+        "first-day-computer",
+    );
+    page(
+        LETTING_AGENTS_WORK,
+        say!(letting_agents_work),
+        [
+            say!(letting_agents_intro).to_owned(),
+            say!(what_you_allow, network),
+            say!(turn_workspace_on, network, nodes),
+            say!(see_it_work).to_owned(),
+            asking,
+            say!(open_a_folder).to_owned(),
+            say!(turn_workspace_off).to_owned(),
         ],
     )
 }

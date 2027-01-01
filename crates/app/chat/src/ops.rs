@@ -255,10 +255,14 @@ pub(crate) fn rename(ctx: &ExecCtx, id: &str, name: String) -> Result<(), Error>
 }
 
 pub(crate) fn set_archived(ctx: &ExecCtx, id: &str, archived: bool) -> Result<(), Error> {
-    let mut channel = channel(ctx, id)?;
-    rules::not_dm(&channel)?;
-    channel.archived = archived;
-    keep(ctx, &channel)?;
+    let was = channel(ctx, id)?;
+    rules::not_dm(&was)?;
+    crate::networks::LEFT.remove(ctx, &was.id);
+    let now = ChannelRow {
+        archived,
+        ..was.clone()
+    };
+    crate::opened::rewrite(ctx, Some(&was), &now)?;
     crate::discussed::retell(ctx, id);
     crate::workspace::tell_again(ctx, id)
 }
@@ -287,14 +291,14 @@ fn follow_for_each_seat(ctx: &ExecCtx, id: &str) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn touch_channel_for_policy(ctx: &ExecCtx, channel: &ChannelRow) {
-    CHANNELS.put(ctx, &channel.id, channel);
+pub(crate) fn touch_channel_for_policy(ctx: &ExecCtx, channel: &ChannelRow) -> Result<(), Error> {
+    crate::whose::write(ctx, channel)
 }
 
 pub(crate) fn set_meta(ctx: &ExecCtx, id: &str, key: String, value: String) -> Result<(), Error> {
     let channel = channel(ctx, id)?;
     rules::not_dm(&channel)?;
-    touch_channel_for_policy(ctx, &channel);
+    touch_channel_for_policy(ctx, &channel)?;
     let mut meta = CHANNEL_META.get(ctx, &channel.id)?.unwrap_or_default();
     meta.insert(key, value);
     CHANNEL_META.put(ctx, &channel.id, &meta);
@@ -315,7 +319,7 @@ pub(crate) fn set_meta_over(
     let stands = meta.get(&key).map(String::as_str).unwrap_or_default();
     let text = both_edits::both(began, stands, written);
     if text == stands {
-        touch_channel_for_policy(ctx, &channel);
+        touch_channel_for_policy(ctx, &channel)?;
         return Ok(());
     }
     match text.trim().is_empty() {
@@ -331,7 +335,7 @@ pub(crate) fn remove_meta(ctx: &ExecCtx, id: &str, key: &str) -> Result<(), Erro
     if meta.remove(key).is_none() {
         return Ok(());
     }
-    touch_channel_for_policy(ctx, &channel);
+    touch_channel_for_policy(ctx, &channel)?;
     if meta.is_empty() {
         CHANNEL_META.remove(ctx, &channel.id);
     } else {
@@ -359,7 +363,7 @@ pub(crate) fn set_membership(
     let channel = channel(ctx, id)?;
     rules::not_dm(&channel)?;
     if !rules::seats_by_anyone(&channel, member) {
-        touch_channel_for_policy(ctx, &channel);
+        touch_channel_for_policy(ctx, &channel)?;
     }
     match member {
         true => {
@@ -472,7 +476,7 @@ pub(crate) fn lists_for_involved(ctx: &ExecCtx, id: &str) -> Result<bool, Error>
 
 pub(crate) fn moderate(ctx: &ExecCtx, channel_id: &str, seq: u64) -> Result<(), Error> {
     let room = channel(ctx, channel_id)?;
-    touch_channel_for_policy(ctx, &room);
+    touch_channel_for_policy(ctx, &room)?;
     let peers_alone_read_it = crate::is_direct(&room.id);
     let reader = (room.owner.account()).filter(|_| peers_alone_read_it);
     let at = crate::discussed::resource(&room.id);
