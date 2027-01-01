@@ -45,8 +45,10 @@ fn an_op_a_reader_cancelled_stays_so_for_them_and_is_offered_to_another() {
     a_network_of_no_programs(&cx);
     let reads = cx.open::<Reads>();
     read_by(&mut cx, &reads, "ada");
+    assert_eq!(cx.interactivity("doc-send").aria.expanded, Some(false));
     cx.simulate_click("doc-send");
     cx.run_until_parked();
+    assert_eq!(cx.interactivity("doc-send").aria.expanded, Some(true));
     cx.simulate_click("doc-approval-cancel");
     cx.run_until_parked();
     assert!(cx.has_text("Cancelled"), "{:?}", cx.texts());

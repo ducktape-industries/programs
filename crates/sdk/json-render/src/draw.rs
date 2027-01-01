@@ -2061,15 +2061,18 @@ impl Draw<'_> {
         }
         let ran_last = is_offered_again && self.surface.get().ran_last(&press, scope);
         let sent = ran_last.then(|| self.settled(&format!("{id}-sent"), Settled::Approved));
-        let is_op = |binding: &Value| {
-            binding.get("action").and_then(Value::as_str) == Some(catalog::OP_ACTION)
-        };
-        let is_kept_in = scope.withheld & press.iter().any(is_op);
+        let is_kept_in = scope.withheld & press.iter().any(Surface::is_op);
         let enabled = !(is_kept_in | flag(props, "disabled").unwrap_or(false));
         let asks_op = self.surface.get().asks_op(&press, scope);
         let may_say_no = asks_op & self.hooks.asks_its_reader;
         let reject = may_say_no.then(|| self.reject(id, press.clone(), scope, enabled));
-        let click = self.click(Vec::new(), press, scope);
+        let expanded = self.surface.get().expanded(id, &press, scope);
+        let (runs, scope, from) = (self.runs(), scope.clone(), id.to_owned());
+        let click = move |_: &ClickEvent, window: &mut Window, app: &mut App| {
+            runs.run(window, app, |surface| {
+                surface.handle_from(Some(&from), &[], &press, &scope)
+            });
+        };
         let button = design::button(
             id.to_owned(),
             text(props, "label").unwrap_or_default(),
@@ -2079,6 +2082,10 @@ impl Draw<'_> {
         )
         .kind(kind)
         .enabled(enabled);
+        let button = match expanded {
+            Some(open) => button.shows_more(open),
+            None => button,
+        };
         match (reject, sent) {
             (Some(reject), _) => at_right().child(reject).child(button).into_any_element(),
             (None, Some(sent)) => beside().child(button).child(sent).into_any_element(),

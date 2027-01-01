@@ -23,6 +23,7 @@ struct Page {
     surfaces: Surfaces,
     source: String,
     quoted: bool,
+    touch: bool,
 }
 
 impl View for Page {
@@ -33,7 +34,10 @@ impl View for Page {
 impl Render for Page {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<view::Theme>();
-        let ladder = design::POINTER;
+        let ladder = match self.touch {
+            true => design::TOUCH,
+            false => design::POINTER,
+        };
         let screen = (self.surfaces).draw("doc", &self.source, &ladder, &theme, cx);
         let quote = self.quoted.then(|| {
             let setting = Setting {
@@ -89,9 +93,42 @@ impl Shown {
 }
 
 #[test]
+fn only_the_button_pressed_opens_the_question_below_the_block() {
+    let source = r#"{"root":"card","elements":{
+        "card":{"type":"Card","props":{"title":"Connection"},"children":["row"]},
+        "row":{"type":"Stack","props":{"direction":"horizontal"},"children":["end","off"]},
+        "end":{"type":"Button","props":{"label":"End the connection"},"on":{"press":{"action":"op","params":{"program":"chat","op":{"end":{}}}}}},
+        "off":{"type":"Button","props":{"label":"Turn off"},"on":{"press":{"action":"op","params":{"program":"chat","op":{"end":{}}}}}}
+    }}"#;
+    for (touch, pressed, other) in [(true, "doc-off", "doc-end"), (false, "doc-end", "doc-off")] {
+        let mut shown = Shown::new(source);
+        shown.cx.update(&shown.page, |page, _, cx| {
+            page.touch = touch;
+            cx.notify();
+        });
+        shown.reads(&source.replace("Connection", "Connection with more details"));
+        assert_eq!(shown.cx.interactivity(pressed).aria.expanded, Some(false));
+        assert!(shown.cx.find("doc-approval").is_none());
+        shown.press(pressed);
+        let control = shown.cx.interactivity(pressed);
+        assert_eq!(control.aria.expanded, Some(true));
+        assert!(control.aria.has_popup.is_none());
+        assert_eq!(shown.cx.interactivity(other).aria.expanded, Some(false));
+        let children = shown.cx.node("doc-spec").children();
+        assert_eq!(children[0].key(), Some("doc-card"));
+        assert_eq!(children[1].key(), Some("doc-approval"));
+        assert!(shown.keys_stand_at("doc-approval-cancel"));
+        assert!(shown.cx.find("doc-approval-approve").is_some());
+        shown.press("doc-approval-cancel");
+        assert_eq!(shown.cx.interactivity(pressed).aria.expanded, Some(false));
+    }
+}
+
+#[test]
 fn a_card_and_a_dialog_that_come_of_a_press_take_the_keys_and_a_cancel_is_said() {
     let mut shown = Shown::new(SCREEN);
     shown.press("doc-send");
+    assert_eq!(shown.cx.interactivity("doc-fill").aria.expanded, None);
     assert!(shown.keys_stand_at("doc-approval-cancel"));
     let card = shown.cx.interactivity("doc-approval");
     let about = card.aria.description.as_deref();

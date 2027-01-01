@@ -291,7 +291,10 @@ A screen says the same to someone who hears it or has only the keys as to someon
   What came of a press (`Effect::Say`, `Surface::tell`) and an alert that came while the screen stood
   are told once from one place at its root (`Surface::told`).
 - **What a press opens away from it takes the keys**: an approval card, a dialog
-  (`Surface::waits_for_its_reader`). An option taken gives them back to the trigger it hangs from.
+  (`Surface::waits_for_its_reader`). A button that asks for approval says `aria_expanded` while its
+  own question stands under the screen. The app follows that opening into sight as the program's
+  words arrive, without treating a longer screen alone as a press. An option taken gives the keys
+  back to the trigger it hangs from.
   One screen may stand in several places at once, and a name two elements share takes no keys: a view
   that draws it so names each place (`Setting::place`), and what takes the keys is named by it.
 - A `Slider` turns by a screen reader's own keys as well as by its two buttons.

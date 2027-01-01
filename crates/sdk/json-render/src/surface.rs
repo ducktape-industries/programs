@@ -225,6 +225,11 @@ pub struct Pending {
     pub scope: Scope,
 }
 
+struct Approval {
+    button: Option<String>,
+    pending: Pending,
+}
+
 /// What a spec's source says, read once for as far as it goes, whichever draw meets it first, and
 /// the state model: what its reader wrote, over what the source starts it with.
 #[derive(Default)]
@@ -249,7 +254,7 @@ pub struct Surface {
     local: HashMap<String, Value>,
     open: BTreeSet<String>,
     touched: BTreeSet<String>,
-    pending: BTreeMap<bool, Pending>,
+    pending: BTreeMap<bool, Approval>,
     record: Rc<Record>,
     following: BTreeMap<Mark, (Value, Scope)>,
     /// The op that ran last while this screen is open, until another is sent from it.
@@ -383,9 +388,16 @@ impl Surface {
             .unwrap_or_default()
     }
 
+    pub(crate) fn is_op(binding: &Value) -> bool {
+        binding.get("action").and_then(Value::as_str) == Some(OP_ACTION)
+    }
+
+    fn asks_first(binding: &Value) -> bool {
+        Self::is_op(binding) || binding.get("confirm").is_some()
+    }
+
     fn request(&self, binding: &Value, scope: &Scope) -> Option<OpRequest> {
-        let is_op = binding.get("action").and_then(Value::as_str) == Some(OP_ACTION);
-        if scope.withheld | !is_op {
+        if scope.withheld | !Self::is_op(binding) {
             return None;
         }
         let params = self.params(binding, scope);
@@ -458,7 +470,7 @@ impl Surface {
                 }
             }
             if step.get("action").is_some() {
-                let _ = self.run(std::slice::from_ref(step), scope);
+                let _ = self.run(None, std::slice::from_ref(step), scope);
             }
         }
     }
@@ -538,21 +550,18 @@ impl Surface {
         fired
     }
 
-    fn run(&mut self, bindings: &[Value], scope: &Scope) -> Vec<OpRequest> {
+    fn run(&mut self, button: Option<&str>, bindings: &[Value], scope: &Scope) -> Vec<OpRequest> {
         let mut ops = Vec::new();
         for (at, binding) in bindings.iter().enumerate() {
-            let action = binding
-                .get("action")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            let confirm = binding.get("confirm");
-            let is_op = action == OP_ACTION;
-            if is_op & scope.withheld {
+            if Self::is_op(binding) & scope.withheld {
                 self.tell(say!(not_sent_it_could_tell));
                 return ops;
             }
-            if is_op | confirm.is_some() {
-                let held = self.hold(binding, confirm, &bindings[at..], scope);
+            if Self::asks_first(binding) {
+                let held = Approval {
+                    button: button.map(str::to_owned),
+                    pending: self.hold(binding, &bindings[at..], scope),
+                };
                 self.pending.insert(scope.withheld, held);
                 return ops;
             }
@@ -561,15 +570,10 @@ impl Surface {
         ops
     }
 
-    fn hold(
-        &self,
-        binding: &Value,
-        confirm: Option<&Value>,
-        rest: &[Value],
-        scope: &Scope,
-    ) -> Pending {
+    fn hold(&self, binding: &Value, rest: &[Value], scope: &Scope) -> Pending {
         let said = |name: &str| {
-            confirm
+            binding
+                .get("confirm")
                 .and_then(|confirm| confirm.get(name))
                 .and_then(Value::as_str)
                 .map(str::to_owned)
@@ -733,18 +737,25 @@ impl Surface {
 
     /// What waits for approval of what an answer may have set off (`withheld`), or of the rest.
     pub fn pending(&self, withheld: bool) -> Option<Pending> {
-        self.pending.get(&withheld).cloned()
+        self.pending.get(&withheld).map(|held| held.pending.clone())
+    }
+
+    pub(crate) fn expanded(&self, button: &str, bindings: &[Value], scope: &Scope) -> Option<bool> {
+        bindings.iter().any(Self::asks_first).then(|| {
+            let held = self.pending.get(&scope.withheld);
+            held.and_then(|held| held.button.as_deref()) == Some(button)
+        })
     }
 
     /// The op held for approval that its program was not asked about yet.
     pub(crate) fn unasked_op(&self) -> Option<OpRequest> {
-        let mut held = self.pending.values();
+        let mut held = self.pending.values().map(|held| &held.pending);
         let unasked = held.find(|pending| pending.sends.is_some())?;
         (unasked.shows == Shows::Unasked).then(|| unasked.sends.clone())?
     }
 
     pub(crate) fn show_op(&mut self, op: &OpRequest, shows: &Shows) {
-        let held = self.pending.values_mut();
+        let held = self.pending.values_mut().map(|held| &mut held.pending);
         for pending in held.filter(|pending| pending.sends.as_ref() == Some(op)) {
             pending.shows = shows.clone();
         }
@@ -779,11 +790,21 @@ impl Surface {
         bindings: &[Value],
         scope: &Scope,
     ) -> Vec<OpRequest> {
+        self.handle_from(None, effects, bindings, scope)
+    }
+
+    pub(crate) fn handle_from(
+        &mut self,
+        button: Option<&str>,
+        effects: &[Effect],
+        bindings: &[Value],
+        scope: &Scope,
+    ) -> Vec<OpRequest> {
         let before = self.state();
         for effect in effects {
             self.apply(effect);
         }
-        let mut ops = self.run(bindings, scope);
+        let mut ops = self.run(button, bindings, scope);
         ops.extend(self.run_watchers(&before));
         ops
     }
@@ -791,13 +812,13 @@ impl Surface {
     fn run_watchers(&mut self, before: &Value) -> Vec<OpRequest> {
         let mut ops = Vec::new();
         for (bindings, scope) in self.watchers(before) {
-            ops.extend(self.run(&bindings, &scope));
+            ops.extend(self.run(None, &bindings, &scope));
         }
         ops
     }
 
     pub fn approve(&mut self, withheld: bool) -> Vec<OpRequest> {
-        let Some(pending) = self.pending.remove(&withheld) else {
+        let Some(Approval { pending, button }) = self.pending.remove(&withheld) else {
             return Vec::new();
         };
         let before = self.state();
@@ -815,7 +836,7 @@ impl Surface {
             }
             None => self.perform(first, &pending.scope).into_iter().collect(),
         };
-        ops.extend(self.run(rest, &pending.scope));
+        ops.extend(self.run(button.as_deref(), rest, &pending.scope));
         ops.extend(self.run_watchers(&before));
         ops
     }
@@ -825,7 +846,7 @@ impl Surface {
             return;
         };
         self.results.say(say!(cancelled));
-        if let Some(op) = held.sends {
+        if let Some(op) = held.pending.sends {
             self.record.settle(self.mark(&op), Settled::Cancelled);
         }
     }
@@ -842,7 +863,7 @@ impl Surface {
             return;
         };
         let held = self.pending.get(&scope.withheld);
-        let held = held.and_then(|pending| pending.sends.as_ref());
+        let held = held.and_then(|held| held.pending.sends.as_ref());
         if held.map(|op| self.mark(op)) == Some(asks) {
             self.pending.remove(&scope.withheld);
         }
