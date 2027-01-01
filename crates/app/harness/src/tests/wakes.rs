@@ -163,6 +163,7 @@ fn a_pending_booking_wakes_the_bound_heir_but_not_an_unrelated_conversation() {
     };
     assert_eq!(wait(heir), Some(store::standings::On::Words("#30".into())));
     assert_eq!(wait(canonical), None);
+    assert!(standing.iter().all(|row| row.booked_for.0.is_none()));
     assert!(!wakes_of(chain, predecessor).contains(&pending));
     assert!(!wakes_of(chain, canonical).contains(&pending));
     chain.at(31, 0);
@@ -317,6 +318,7 @@ fn a_conversation_finds_its_own_among_all_its_agent_handed_on_and_booked() {
             ran: None,
         };
         crate::state::BOOKINGS.put(&ctx, &entry, &run);
+        crate::state::BOOKED_FOR.put(&ctx, &entry, &1_798_758_900_000);
         crate::state::BOOKED.insert(&ctx, &(world.agent, entry));
         crate::state::AHEAD.insert(&ctx, &(world.agent, entry));
     }
@@ -349,6 +351,7 @@ fn a_conversation_finds_its_own_among_all_its_agent_handed_on_and_booked() {
     assert_eq!(standing.len(), 3);
     for row in standing {
         assert_eq!(row.waits_on, Some(store::standings::On::Account(ranger)));
+        assert_eq!(row.booked_for.0, None);
     }
     for id in every {
         let mut told = wakes_of(chain, id);

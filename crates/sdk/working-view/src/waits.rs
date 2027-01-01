@@ -91,7 +91,7 @@ pub fn follow_waits<V: SaysWaits>(
 ) {
     let links = holds.into_iter().filter_map(|hold| match hold {
         Hold::Link(link) => Some(link),
-        Hold::Account(_) | Hold::Accounts(_) | Hold::Words(_) => None,
+        Hold::Account(_) | Hold::Accounts(_) | Hold::Words(_) | Hold::Until(_) => None,
     });
     let links: Vec<String> = links.collect();
     let waits = view.waits();

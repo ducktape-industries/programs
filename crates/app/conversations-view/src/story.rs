@@ -658,7 +658,7 @@ impl Conversation {
             .filter(|work| self.tells && is_told(work));
         let holds = told
             .chain(working.related())
-            .filter_map(|work| Some((work.conversation, Hold::by(work.waits_on.as_ref()?))));
+            .filter_map(|work| Some((work.conversation, Hold::of_work(work)?)));
         holds.collect::<Vec<_>>().into_iter()
     }
 

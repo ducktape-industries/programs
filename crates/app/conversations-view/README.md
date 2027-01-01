@@ -1119,7 +1119,8 @@ says who stands there, from the marks of this place and the conversations the em
 - A press on an agent with one conversation opens that. One with several lists them right under its name, those at
   work first, each by its topic, what it does and since when (working-view's `session_line`, as a task's Details draw
   them). Each session follows the resource it is held for, not the one showing the list. Its resource’s
-  wait comes before a booking. An idle session says `Stopped` only for a resource under way with no wait.
+  wait comes before a booking. Session lists and the steps beside an answer use working-view’s `Hold::of_work`
+  to show a booked time on the reader’s clock. An idle session says `Stopped` only for a resource under way with no wait.
   The first one's list takes the place of its steps, which are the steps of one of them alone. While
   the embedder knows some only, one conversation is listed too, never opened as if there were no other.
 - An answer being written stands for the conversation that writes it. Its agent has a place at the end meanwhile only

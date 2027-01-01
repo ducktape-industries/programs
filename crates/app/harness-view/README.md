@@ -81,7 +81,8 @@ it moved (`AllFinalErrors` and the `notifications` trait's `Asks`, then `working
 The agent’s row names the newest work its calls started and how many more there are (`UnderWayOf`);
 its open conversation’s usage page lists all of it (`UnderWay`). The shelves, session rows and
 conversation itself use working-view’s `Stood`: the resource’s own wait first, then the wait its session names
-(`Work.waits_on`), including a handoff or a scheduled return. An open session of a resource under way
+(`Work.waits_on`), including a handoff or a scheduled return. `Hold::of_work` keeps a return time
+(`Work.booked_for`) as an instant so the reader sees it on their clock. An open session of a resource under way
 that has neither work nor a wait says `Stopped`, not a model error. Without a resource an explicit
 session wait still stands, but silence never means a stop. A wait is worded by
 `working-view`'s `Hold` (`src/waits.rs`), as the cards in chat word it: by what its own program calls

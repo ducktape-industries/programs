@@ -24,6 +24,7 @@ impl SaysWaits for Reader {
 
 impl View for Reader {
     const NAME: &'static str = "Reader";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const CAPABILITIES: &'static [Capability] =
         &[Capability::Program, Capability::Store, Capability::Blob];
 
@@ -113,4 +114,34 @@ fn each_kind_of_wait_is_said_in_words_a_person_reads() {
     });
     cx.run_until_parked();
     assert_eq!(cx.texts(), waits.map(|(_, words)| words));
+}
+
+#[test]
+fn a_booked_wait_follows_the_readers_clock_without_another_answer() {
+    let row = There {
+        booked_for: abi::open::Later(Some(1_798_758_907_000)),
+        ..rests(1, Some(On::Words("2026-12-31 23:15:07 UTC".into())))
+    };
+    let mut cx = a_node();
+    let reader = cx.open::<Reader>();
+    cx.update(&reader, |reader, _, cx| {
+        reader.holds = vec![
+            Hold::of_work(&row).unwrap(),
+            Hold::by(row.waits_on.as_ref().unwrap()),
+        ];
+        cx.notify();
+    });
+    cx.simulate_offset(-210);
+    cx.run_until_parked();
+    assert_eq!(
+        cx.texts(),
+        ["until 31 Dec 2026, 19:45:07", "on 2026-12-31 23:15:07 UTC"]
+    );
+    cx.simulate_locale(&["ko-KR"]);
+    cx.simulate_offset(540);
+    cx.run_until_parked();
+    assert_eq!(
+        cx.texts(),
+        ["2027년 1월 1일 08:15:07까지", "2026-12-31 23:15:07 UTC"]
+    );
 }

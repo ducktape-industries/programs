@@ -324,21 +324,47 @@ fn what_brings_the_owner_back_is_said_in_place_of_a_rest() {
     }
 }
 
+fn booked() -> Work {
+    Work {
+        rests_since: Some(1_798_738_200_000),
+        waits_on: Some(On::Words("2026-12-31 17:50 UTC".into())),
+        booked_for: abi::open::Later(Some(1_798_739_400_000)),
+        ..session_for(TASK, 11675, 21)
+    }
+}
+
+#[test]
+fn the_end_of_a_wait_is_on_the_same_clock_as_its_start() {
+    for touch in [false, true] {
+        let stands = Stands {
+            sessions: vec![booked()],
+            ..Stands::default()
+        };
+        let mut cx = opened(stands, touch);
+        press(&mut cx, "task-summary");
+        cx.simulate_locale(&["ko-KR"]);
+        cx.simulate_offset(540);
+        cx.run_until_parked();
+        let idle = end(&cx).first.unwrap().rests.unwrap();
+        assert_eq!(idle.said, "오전 2:50까지 기다리는 중");
+        assert_eq!(idle.since, booked().rests_since);
+        assert_eq!(idle.opens, None);
+        cx.simulate_offset(375);
+        cx.run_until_parked();
+        let idle = end(&cx).first.unwrap().rests.unwrap();
+        assert_eq!(idle.said, "2027년 1월 1일 오전 12:05까지 기다리는 중");
+    }
+}
+
 #[test]
 fn a_task_wait_comes_before_a_booking_and_one_working_session_rules_out_a_stop() {
-    let booked = Work {
-        waits_on: Some(On::Words("2026-12-31 23:15 UTC".into())),
-        ..session_for(TASK, 11675, 21)
-    };
+    let booked = booked();
     let mut stands = Stands {
         sessions: vec![session_for(TASK, 30, 21), booked],
         ..Stands::default()
     };
     let first = |stands| end(&opened(stands, true)).first.unwrap().rests;
-    assert_eq!(
-        first(stands.clone()).unwrap().said,
-        "Waiting on 2026-12-31 23:15 UTC"
-    );
+    assert_eq!(first(stands.clone()).unwrap().said, "Waiting until 5:50 PM");
     stands.works.push((56, ::task::resource(TASK)));
     assert!(first(stands.clone()).is_none());
     stands.works.clear();

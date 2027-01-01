@@ -37,6 +37,8 @@ pub enum Hold {
     Link(String),
     /// What it is, in its program's words.
     Words(String),
+    /// An agent's booked wake in Unix milliseconds.
+    Until(u64),
 }
 
 /// How a thing stands and the time (ms) it last moved, none while that is still read.
@@ -52,7 +54,25 @@ pub struct Names<'a> {
     pub waits: &'a Waits,
 }
 
+fn booked_time(at: u64, beside: Option<u64>) -> String {
+    if !(at / 1_000).is_multiple_of(60) {
+        return design::date(at);
+    }
+    match beside {
+        Some(start) => design::moment(at, start),
+        None => format!("{} {}", design::day(at), design::clock(at)),
+    }
+}
+
 impl Hold {
+    pub fn of_work(work: &There) -> Option<Hold> {
+        let on = work.waits_on.as_ref()?;
+        Some(match (on, work.booked_for.0) {
+            (On::Words(_), Some(time)) => Hold::Until(time),
+            _ => Hold::by(on),
+        })
+    }
+
     pub fn by(on: &On) -> Hold {
         match on {
             On::Account(account) => Hold::Account(*account),
@@ -66,7 +86,7 @@ impl Hold {
         match self {
             Hold::Account(account) => vec![*account],
             Hold::Accounts(accounts) => accounts.clone(),
-            Hold::Link(_) | Hold::Words(_) => Vec::new(),
+            Hold::Link(_) | Hold::Words(_) | Hold::Until(_) => Vec::new(),
         }
     }
 
@@ -74,8 +94,19 @@ impl Hold {
         self.accounts().contains(&account)
     }
 
+    pub fn waiting_until(&self, beside: Option<u64>) -> Option<String> {
+        let Hold::Until(at) = self else {
+            return None;
+        };
+        Some(say!(waiting_until_time, time = booked_time(*at, beside)))
+    }
+
     pub fn said(&self, names: &mut Names) -> String {
-        say!(on_what, what = self.called(names))
+        let what = self.called(names);
+        match self {
+            Hold::Until(_) => say!(until_time, time = what),
+            _ => say!(on_what, what),
+        }
     }
 
     fn called(&self, names: &mut Names) -> String {
@@ -87,6 +118,7 @@ impl Hold {
             }
             Hold::Link(link) => names.waits.called(link),
             Hold::Words(words) => words.clone(),
+            Hold::Until(at) => booked_time(*at, None),
         }
     }
 }
@@ -125,9 +157,9 @@ impl Stood {
         }
         let waiting = known
             .iter()
-            .filter_map(|row| Some((row, row.waits_on.as_ref()?)))
-            .max_by_key(|(row, _)| turns.moved(row))
-            .map(|(row, on)| (Hold::by(on), (), turns.moved(row)));
+            .filter(|row| row.waits_on.is_some())
+            .max_by_key(|row| turns.moved(row))
+            .and_then(|row| Some((Hold::of_work(row)?, (), turns.moved(row))));
         Self::at_rest(owner, there.is_some(), waiting).map(|(stood, _)| stood)
     }
 
@@ -199,6 +231,7 @@ pub fn doing(row: &There, turns: &Turns) -> Doing {
 enum State {
     Working,
     WaitingOn,
+    WaitingUntil,
     Stopped,
     /// In its program's word.
     Said(String),
@@ -209,6 +242,7 @@ impl State {
         Some(match self {
             State::Working => return None,
             State::WaitingOn => say!(waiting_on),
+            State::WaitingUntil => say!(waiting_until),
             State::Stopped => say!(stopped),
             State::Said(word) => word,
         })
@@ -283,7 +317,11 @@ impl Line {
             Stands::Held(hold) => {
                 let tone = design::Tone::Warning;
                 let on = vec![Span::Strong(hold.called(names))];
-                (Lead::Dot(tone), State::WaitingOn, on)
+                let state = match hold {
+                    Hold::Until(_) => State::WaitingUntil,
+                    _ => State::WaitingOn,
+                };
+                (Lead::Dot(tone), state, on)
             }
             Stands::Stopped => {
                 let why = say!(nothing_says_what_this_waits);
@@ -312,9 +350,13 @@ impl Line {
     }
 
     pub fn stands_as(&self, other: &Line) -> bool {
+        let waiting = |state: &State| matches!(state, State::WaitingOn | State::WaitingUntil);
+        let both_wait = waiting(&self.state) && waiting(&other.state);
         match (&self.lead, &other.lead) {
             (Lead::Face(_), Lead::Face(_)) => true,
-            (Lead::Dot(tone), Lead::Dot(others)) => tone == others && self.state == other.state,
+            (Lead::Dot(tone), Lead::Dot(others)) => {
+                tone == others && (both_wait || self.state == other.state)
+            }
             _ => false,
         }
     }

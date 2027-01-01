@@ -355,6 +355,7 @@ fn what_a_wait_is_on_said_anew_is_no_move_in_any_language_nor_is_the_language() 
             let by_its_title = waits_on(Hold::Words("payments #12 · Refunds".into()));
             assert!(by_its_title.stands_as(&by_its_path));
             assert!(waits_on(Hold::Account(18)).stands_as(&by_its_path));
+            assert!(waits_on(Hold::Until(60_000)).stands_as(&by_its_path));
             assert!(!stands(Stands::Stopped).stands_as(&by_its_path));
         });
     }

@@ -47,6 +47,7 @@ struct Works {
     draft: Option<&'static str>,
     may_give_way: bool,
     waits: Option<On>,
+    booked_for: Option<u64>,
     /// The agent's name and what it says it is up to, where a test gives it others.
     called: Option<(&'static str, Option<&'static str>)>,
     tells_nothing: bool,
@@ -190,6 +191,7 @@ impl Works {
             is_at_work: false,
             rests_since: Some(at_minute(3)),
             waits_on: self.waits.clone(),
+            booked_for: abi::open::Later(self.booked_for),
             wrote: wrote.collect(),
             ..Work::of(8, id)
         }
@@ -891,6 +893,20 @@ fn an_answer_that_took_no_step_stands_as_any_message_does() {
     let seen = agent.seen(rows, false);
     seen.says("Hello.");
     assert!(!seen.shows(&of_answer(ANSWER, "steps")));
+}
+
+#[test]
+fn waiting_for_a_booking_it_names_the_time_on_the_readers_clock() {
+    for phone in [false, true] {
+        let agent = Agent::at_work(ActivityState::Waiting, its_steps());
+        agent.0.borrow_mut().waits = Some(On::Words("2026-12-31 23:15 UTC".into()));
+        agent.0.borrow_mut().booked_for = Some(1_798_758_900_000);
+        let mut seen = agent.seen(asked(), phone);
+        seen.cx.simulate_offset(540);
+        seen.cx.run_until_parked();
+        seen.says("Waiting until 1 Jan 2027 8:15 AM");
+        seen.never_says("UTC");
+    }
 }
 
 #[test]

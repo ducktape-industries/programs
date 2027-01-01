@@ -30,10 +30,13 @@ pub(crate) async fn first_sessions(
     Ok(here)
 }
 
-pub(crate) fn said(hold: Option<&Hold>, faces: &Faces, waits: &Waits) -> String {
+fn said(hold: Option<&Hold>, since: Option<u64>, faces: &Faces, waits: &Waits) -> String {
     let Some(hold) = hold else {
         return say!(stopped).to_owned();
     };
+    if let Some(until) = hold.waiting_until(since) {
+        return until;
+    }
     let held = hold.said(&mut Names {
         account: &mut |account| words::who(faces, Some(account)),
         waits,
@@ -115,7 +118,7 @@ impl Sessions {
         let rows = self.pages().flat_map(|pages| pages.rows());
         let idle = self.waits.idle(owner, rows)?;
         Some(Rests {
-            said: said(idle.hold(), faces, &self.waits),
+            said: said(idle.hold(), idle.since, faces, &self.waits),
             since: idle.since,
             opens: match idle.hold() {
                 Some(Hold::Link(link)) => Some(link.clone()),

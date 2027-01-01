@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use ::program::{Error, QueryCtx, corrupt};
-use abi::open::Open;
+use abi::open::{Later, Open};
 use agents_trait::{
     AskedIn, Followed, LiveFeed, Made, Now, PostFate, PostHeld, Stood, Turn, Which, Work, Wrote,
 };
@@ -62,6 +62,11 @@ pub(crate) fn at(
     Ok(told.map(|work| Open::of(&work)).into())
 }
 
+enum Rest {
+    On(On),
+    Until(u64),
+}
+
 struct Works<'a> {
     ctx: &'a QueryCtx,
     sight: Sight<'a>,
@@ -96,21 +101,27 @@ impl Works<'_> {
         if sessions::is_at_work(self.ctx, &row)? {
             return Ok(work);
         }
+        let (waits_on, booked_for) = match self.rests_until(&row)? {
+            Some(Rest::On(on)) => (Some(on), None),
+            Some(Rest::Until(time)) => (Some(On::Words(booked_time(time))), Some(time)),
+            None => (None, None),
+        };
         Ok(Work {
             is_at_work: false,
             rests_since: moved_at(row.last_time),
-            waits_on: self.rests_until(&row)?,
+            waits_on,
+            booked_for: Later(booked_for),
             ..work
         })
     }
 
-    fn rests_until(&self, row: &crate::ThreadRow) -> Result<Option<On>, Error> {
+    fn rests_until(&self, row: &crate::ThreadRow) -> Result<Option<Rest>, Error> {
         let ctx = self.ctx;
         if row.closed {
             return Ok(None);
         }
         if let Some(work) = under_way::waited(ctx, row.id)? {
-            return Ok(Some(waits_on(work)));
+            return Ok(Some(Rest::On(waits_on(work))));
         }
         if crate::external::is_external(ctx, row.id) {
             return Ok(None);
@@ -118,7 +129,7 @@ impl Works<'_> {
         if let Some(crate::Wake::Handed { taker, .. }) =
             crate::wakes::handed(ctx, row)?.next().transpose()?
         {
-            return Ok(Some(On::Account(taker)));
+            return Ok(Some(Rest::On(On::Account(taker))));
         }
         let mut time = None;
         let mut height = None;
@@ -134,17 +145,9 @@ impl Works<'_> {
                 }
             }
         }
-        let when = time.map(|time| {
-            let utc = crate::clock::utc(time);
-            let date = utc
-                .strip_suffix(":00Z")
-                .unwrap_or_else(|| utc.trim_end_matches('Z'))
-                .replace('T', " ");
-            format!("{date} UTC")
-        });
-        Ok(when
-            .or_else(|| height.map(|at| format!("#{at}")))
-            .map(On::Words))
+        Ok(time
+            .map(Rest::Until)
+            .or_else(|| height.map(|at| Rest::On(On::Words(format!("#{at}"))))))
     }
 
     fn marked(&self, mark: Mark) -> Result<Work, Error> {
@@ -239,6 +242,15 @@ fn stood(ctx: &QueryCtx, place: &Place) -> Result<Stood, Error> {
         at: place_names::now_at(ctx, &place.threaded())?,
         is_a_room: place.is_a_room(),
     })
+}
+
+fn booked_time(time: u64) -> String {
+    let utc = crate::clock::utc(time);
+    let date = utc
+        .strip_suffix(":00Z")
+        .unwrap_or_else(|| utc.trim_end_matches('Z'))
+        .replace('T', " ");
+    format!("{date} UTC")
 }
 
 fn waits_on(wait: WaitFor) -> On {

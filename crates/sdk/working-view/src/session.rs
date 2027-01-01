@@ -35,8 +35,11 @@ fn activity(row: &Work, turns: &Turns, names: &mut Names) -> Option<(String, boo
             Some((design::capital(&doing.act()), doing.under_way()))
         }
         Some(Stands::Held(hold)) => {
-            let held = hold.said(names);
-            Some((design::capital(&say!(waiting_held, held)), false))
+            let said = hold.waiting_until(None).unwrap_or_else(|| {
+                let held = hold.said(names);
+                design::capital(&say!(waiting_held, held))
+            });
+            Some((said, false))
         }
         Some(Stands::Stopped) => Some((say!(stopped).into(), false)),
         None => None,

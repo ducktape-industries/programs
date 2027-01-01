@@ -529,7 +529,7 @@ fn the_tasks_own_link_takes_precedence_over_a_booking() {
         .0
     };
     assert_eq!(standing(&seat, Stage::UnderWay), Stands::Stopped);
-    let booked = Hold::Words("2026-12-31 23:15 UTC".into());
+    let booked = Hold::Until(1_798_758_900_000);
     seat.open.as_mut().unwrap().hold = Some(booked.clone());
     assert_eq!(standing(&seat, Stage::UnderWay), Stands::Held(booked));
     let on = On::Link("duck://garage-0a1b2c3d/@ducktape-industries/task/3302".into());

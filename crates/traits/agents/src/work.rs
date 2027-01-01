@@ -1,5 +1,6 @@
 //! The rows that say in which conversations an agent works, where and on what.
 use abi::AccountNumber;
+use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::Principal;
 use resource_trait::{Address, Resource};
@@ -60,6 +61,8 @@ pub struct Work {
     pub model: Option<String>,
     /// Those of the posts asked about that it wrote.
     pub wrote: Vec<Wrote>,
+    /// The instant (Unix ms) named by `waits_on`'s words, only when the wait is for a booked time.
+    pub booked_for: Later<Option<u64>>,
 }
 
 impl Work {
@@ -84,6 +87,7 @@ impl Work {
             waits_on: None,
             model: None,
             wrote: Vec::new(),
+            booked_for: Later(None),
         }
     }
 }

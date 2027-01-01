@@ -561,7 +561,7 @@ async fn block(host: Host, conversations: Vec<u64>) -> Result<Seats, Error> {
         .into_iter()
         .map(|row| {
             let session = open.get(&row.conversation);
-            let hold = session.and_then(|row| row.waits_on.as_ref()).map(Hold::by);
+            let hold = session.and_then(Hold::of_work);
             (
                 row.conversation,
                 OpenSeat {

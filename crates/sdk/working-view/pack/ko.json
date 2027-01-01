@@ -111,6 +111,10 @@
     "thinking",
     "생각하는 중"
   ],
+  "until_time": [
+    "until {time}",
+    "{time}까지"
+  ],
   "waiting": [
     "waiting",
     "기다리는 중"
@@ -130,6 +134,14 @@
   "waiting_on": [
     "Waiting on",
     "기다리는 중:"
+  ],
+  "waiting_until": [
+    "Waiting until",
+    "재개 예정:"
+  ],
+  "waiting_until_time": [
+    "Waiting until {time}",
+    "{time}까지 기다리는 중"
   ],
   "what_waits_on_you": [
     "What waits on you",

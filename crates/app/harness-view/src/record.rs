@@ -877,7 +877,7 @@ impl State {
             .ready()
             .into_iter()
             .flat_map(|open| open.values());
-        let holds = listed.filter_map(|row| row.waits_on.as_ref().map(Hold::by));
+        let holds = listed.filter_map(Hold::of_work);
         of_things.chain(of_the_work).chain(holds)
     }
 

@@ -140,9 +140,12 @@ the `Gist`s of its work with. It asks the program that fills the role `agents`, 
   than its half takes no more than its own width. A view that lays a thing out in more than one line takes
   the pieces instead: `words` and `ago`.
 - `Hold`, `Waits` and `follow_waits` (`src/waits.rs`): the one wording of a wait, for every view that says
-  one, whether a program says it holds its thing or an agent rests until it (`Hold::by`): an account by its name,
-  a link as its own program labels it, and by the screen or the app and path it leads to where that labels
-  nothing. A view keeps a `Waits`, says where it is (`SaysWaits`), or gives it an entity of its own that the parts
+  one. `Hold::by` takes a program's wait, `Hold::of_work` an agent's. Both name an account or say a link
+  as its own program labels it, using the screen or the app and path it leads to where that labels nothing.
+  A session waiting on a time gives `Work.booked_for` beside its words. `Hold::Until` keeps the instant
+  until the view draws it on the reader's clock. It shows the date unless the start of the same day’s wait
+  is beside it, and always shows the full date and time for a booking with nonzero seconds. Without an
+  instant the words stand as sent, even if they look like a time. A view keeps a `Waits`, says where it is (`SaysWaits`), or gives it an entity of its own that the parts
   which say a wait read and nothing else is drawn by, and calls `follow_waits` with exactly the holds it draws, once
   what it draws has changed and never while it draws.
 - `story` (`src/story.rs`): what a conversation's agent did, for a view that tells it beside the messages it

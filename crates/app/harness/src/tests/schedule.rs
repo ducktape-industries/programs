@@ -872,6 +872,31 @@ fn booked_for(chain: &MockChain, entry: u64) -> Option<u64> {
     time
 }
 
+/// One booking a turn: of calls made together, a result that lands while the model is asked wakes the
+/// conversation again, and it would not rest yet.
+#[test]
+fn the_words_and_the_instant_name_the_same_earliest_booking() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "come back", Some(WINDOW));
+    let later = note_at("2027-01-01T08:15:00+09:00");
+    turn(&world, 3, &[("later", "schedule_run", later)]);
+    let height = book(30, "general", "wake");
+    turn(&world, 5, &[("height", "schedule_run", height)]);
+    let first = note_at("2027-01-01T02:50:07+09:00");
+    turn(&world, 7, &[("first", "schedule_run", first)]);
+    said(chain, 9, "I'll come back.");
+    for call in ["later", "height", "first"] {
+        succeeded(chain, thread, call);
+    }
+    let which = agents_trait::Which::These(vec![thread]);
+    let work = super::by_trait::works(chain, which).pop().expect("open");
+    assert!(!work.is_at_work);
+    let at = store::standings::On::Words("2026-12-31 17:50:07 UTC".into());
+    assert_eq!(work.waits_on, Some(at));
+    assert_eq!(work.booked_for.0, Some(1_798_739_407_000));
+}
+
 #[test]
 fn an_idle_conversation_gives_its_scheduled_time_not_the_block_that_booked_it() {
     let world = schemed();
@@ -885,10 +910,12 @@ fn an_idle_conversation_gives_its_scheduled_time_not_the_block_that_booked_it() 
     };
     assert!(work().is_at_work);
     assert_eq!(work().waits_on, None);
+    assert_eq!(work().booked_for.0, None);
     said(chain, 5, "I'll come back.");
     assert!(!work().is_at_work);
     let at = store::standings::On::Words("2026-12-31 23:15 UTC".into());
     assert_eq!(work().waits_on, Some(at));
+    assert_eq!(work().booked_for.0, Some(1_798_758_900_000));
     chain.at(7, 1_798_758_900_000);
     chain.at(9, 1_798_758_900_000);
     assert!(work().is_at_work);
@@ -900,6 +927,7 @@ fn an_idle_conversation_gives_its_scheduled_time_not_the_block_that_booked_it() 
     );
     assert!(!work().is_at_work);
     assert_eq!(work().waits_on, None);
+    assert_eq!(work().booked_for.0, None);
 }
 
 #[test]

@@ -961,8 +961,10 @@ what only it keeps, such as a conversation's frames and what the turns cost.
 For an open conversation not at work, the trait's `Work.waits_on` names the newest work still
 under way (its address only where visible), else the model it will ask again, the agent whose reply
 it will hear, or a run that will wake it. The latter two use the same handoffs and outstanding
-bookings as `Wakes`, including bookings inherited from a closed conversation. Only the date in UTC
-or the block number is shown, never the action or note. A time comes before a height, earliest
+bookings as `Wakes`, including bookings inherited from a closed conversation. A timed wait gives
+`Work.booked_for` in milliseconds so the reader can show it by their own clock. `waits_on` keeps
+its UTC words for readers without that field. A block number has no time. Neither gives the action
+or note. A time comes before a height, earliest
 first within each: there is no translation between a block and a clock. An outside agent reports
 whether it is working itself. The thing the conversation works on names its own waits separately.
 

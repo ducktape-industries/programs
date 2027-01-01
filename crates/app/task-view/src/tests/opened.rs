@@ -1057,6 +1057,7 @@ fn a_session_with_a_booking_names_it_and_one_without_work_or_a_wait_says_stopped
                 session(41, 21),
                 Work {
                     waits_on: Some(On::Words("2026-12-31 23:15 UTC".into())),
+                    booked_for: abi::open::Later(Some(1_798_758_900_000)),
                     ..session(42, 56)
                 },
             ],
@@ -1066,6 +1067,9 @@ fn a_session_with_a_booking_names_it_and_one_without_work_or_a_wait_says_stopped
         cx.run_until_parked();
         details(&mut cx);
         press(&mut cx, "task-sessions");
-        has(&cx, &["Stopped", "Waiting on 2026-12-31 23:15 UTC"]);
+        cx.simulate_offset(540);
+        cx.run_until_parked();
+        has(&cx, &["Stopped", "Waiting until 1 Jan 2027 8:15 AM"]);
+        lacks(&cx, &["Waiting on 2026-12-31 23:15 UTC"]);
     }
 }
