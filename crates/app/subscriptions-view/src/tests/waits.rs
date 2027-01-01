@@ -714,3 +714,11 @@ fn a_reread_before_the_answer_returns_keeps_its_receipt_in_the_same_place() {
     assert!(waits.cx.has_text("1 thing waits on you"));
     assert_eq!(waits.sent().len(), 1);
 }
+
+#[test]
+fn who_asks_never_gives_up_room_to_the_rest_of_the_line() {
+    let waits = Waits::of(vec![a_task(1)]);
+    let asker = waits.cx.node(&action(TASK, 1, "who"));
+    let style = asker.style().map(|id| &waits.cx.styles()[id]);
+    assert_eq!(style.and_then(|style| style.flex_shrink), Some(0.));
+}

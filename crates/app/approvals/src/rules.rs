@@ -633,11 +633,34 @@ pub(crate) fn history(
         .try_map(|listed| answered_request(ctx, listed))
 }
 
+/// What approvals calls what it keeps at `path`: a request by its number, and `yes` or `no` under a
+/// decision that asks one thing by the words on that button.
 pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
+    if let [_, side] = path {
+        return button(ctx, &path[..1], side);
+    }
     let Some(approval) = linked(ctx, path)? else {
         return Ok(None);
     };
     Ok(Some(titled(&approval)))
+}
+
+fn button(ctx: &QueryCtx, request: &[String], side: &str) -> Result<Option<String>, Error> {
+    let yes = match side {
+        "yes" => true,
+        "no" => false,
+        _ => return Ok(None),
+    };
+    let Some(approval) = linked(ctx, request)? else {
+        return Ok(None);
+    };
+    let Subject::Decision(decision) = &approval.target else {
+        return Ok(None);
+    };
+    Ok(match decision.points.as_slice() {
+        [point] => Some(point.side(yes).says.clone()),
+        _ => None,
+    })
 }
 
 fn titled(approval: &Request) -> String {

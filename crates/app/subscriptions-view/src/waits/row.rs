@@ -1,5 +1,6 @@
 //! One question and the actions its sender offers, folded or told in full.
 use super::*;
+use view::relative;
 
 impl Now {
     pub(crate) fn requests(
@@ -186,11 +187,13 @@ impl Now {
             .text_type(ladder.secondary)
             .text_color(theme.muted);
         let dot = || div().flex_none().child("·");
+        // Who asks never gives up room to the rest of the line, which is cut instead.
+        let asker = who.as_ref().map(|name| {
+            let asker = div().id(format!("wait-{id}-who")).flex_none();
+            asker.max_w(relative(0.4)).line_clamp(1).child(name.clone())
+        });
         let caption = caption
-            .children(
-                who.as_ref()
-                    .map(|name| div().min_w_0().line_clamp(1).child(name.clone())),
-            )
+            .children(asker)
             .when(context && who.is_some(), |d| d.child(dot()))
             .when(context, |d| {
                 d.child(

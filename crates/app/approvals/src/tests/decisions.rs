@@ -480,3 +480,35 @@ fn only_one_question_and_a_later_reply_in_its_thread_end_the_wait() {
         Some(WaitEnd::Comes)
     );
 }
+
+#[test]
+fn the_card_for_a_press_from_now_names_the_question_and_the_button() {
+    let chain = desk();
+    let n = send(&chain, question(|_| {}));
+    let press = panels::waiting_on(&chain, ORTHORY)
+        .remove(0)
+        .press
+        .0
+        .unwrap();
+    let card = crate::describe(&abi::decode::<Op>(&press.op).unwrap());
+    // The app calls each thing the card names by what that program's link labels say of it.
+    let paths = card.fields.into_iter().map(|field| match field.value {
+        describe::Value::Item { program, path, .. } if program == PROGRAM => path,
+        other => panic!("the card shows {} as {other:?}", field.label),
+    });
+    let named = Query::LinkPreviews(::store::labels::LinkPreviews {
+        paths: paths.collect(),
+        page: PageRequest::first(2),
+    });
+    let Reply::LinkPreviews(named) = chain.query(PROGRAM, &named).unwrap() else {
+        panic!("labels")
+    };
+    let names = named.items.into_iter().map(|(_, name)| name.unwrap());
+    assert_eq!(
+        names.collect::<Vec<_>>(),
+        [
+            format!("Decision {n}: Open the desk an hour earlier on weekdays?"),
+            press.says,
+        ]
+    );
+}

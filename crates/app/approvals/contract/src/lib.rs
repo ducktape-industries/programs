@@ -313,7 +313,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
-    #[tool_query(description = "Plain-text labels of request links (each path [n]), a page at a time; null for a path that names no request. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
+    #[tool_query(description = "Plain-text labels of request links (each path [n]), and of the two buttons of a decision with one point ([n, \"yes\"] or [n, \"no\"]: the words on that button), a page at a time; null for any other path. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::LinkPreview(Option<Preview>))]
     #[tool_query(description = "A preview of the link to request [n]: its why's first line as title, who asked it and how it stands as caption, and its op as the body a reader describes by the target program's schema, or for several ops how many and of which programs; null for none.", example = crate::examples::link_preview)]

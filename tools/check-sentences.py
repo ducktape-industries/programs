@@ -387,7 +387,8 @@ def languages(crate):
 OTHER_MEANINGS = {
     "app/acp-adapter-aside/src/command.rs": {"id": "a JSON-RPC field"},
     "app/acp-adapter-cursor/src/adapter.rs": {"id": "a sign-in method"},
-    "app/approvals/src/lib.rs": {"to": "who is asked"},
+    "app/approvals/src/lib.rs": {"to": "who is asked", "no": "not yes"},
+    "app/approvals/src/rules.rs": {"no": "not yes"},
     "app/calendar-view/src/words.rs": dict.fromkeys(("MO", "TH", "FR", "SA", "SU"), "a weekday in iCalendar"),
     "app/calendar/src/queries.rs": {"No": "an answer to an invitation"},
     "app/calendar/src/telling.rs": {"No": "an answer to an invitation"},

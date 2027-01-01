@@ -365,6 +365,11 @@ Decisions open alone, even from Now. The same card in a thread has the original 
 `Asks` carries the question, work title and explanation, a press for the recommended answer only
 on one reversible point, and a press to clear without answering.
 
+Those presses are signed by the view that lists what waits, so the app asks on a card of its own,
+which knows only the op's bytes. The description of an answer and of a decline therefore names the
+request, and a one-question decision's yes or no, as things kept here: the card shows their link
+labels (`LinkPreviews`), the question and the words on the pressed button.
+
 `crates/app/approvals-view` lists the requests that wait for the reader
 (`WaitingFor`) and the answers the reader gave (`Answers`). Only signature requests may be grouped,
 approved or declined together. A signature request opens in a pane beside those lists,

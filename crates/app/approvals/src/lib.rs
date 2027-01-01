@@ -20,6 +20,11 @@ pub use program::Approvals;
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
+    let kept = |path: Vec<String>, said: String| Value::Item {
+        program: PROGRAM.to_owned(),
+        path,
+        said,
+    };
     let suggested = |target: &Target, why: &str, signers: &[AccountNumber]| {
         let sends = match target {
             Target::Op { program, .. } => format!("an operation of {program}"),
@@ -67,16 +72,37 @@ pub fn describe(op: &Op) -> describe::Description {
                 ),
             ],
         ),
-        Op::AnswerDecision { n, answer } => (
-            format!("Answer decision {n}"),
-            vec![field("answer", Value::text(answer.describe()))],
-        ),
+        // Now's list signs these two from its own view, so the app asks on a card of its own. The card
+        // knows only these bytes: what it names as kept here, it calls by this program's link labels.
+        Op::AnswerDecision { n, answer } => {
+            let side = match answer {
+                DecisionAnswer::Points { yes } if yes.is_empty() => Some("no"),
+                DecisionAnswer::Points { yes } if yes.as_slice() == [0] => Some("yes"),
+                _ => None,
+            };
+            let said = answer.describe();
+            let answered = match side {
+                Some(side) => kept(vec![n.to_string(), side.to_owned()], said),
+                None => Value::text(said),
+            };
+            let question = kept(vec![n.to_string()], format!("decision {n}"));
+            (
+                format!("Answer decision {n}"),
+                vec![field("question", question), field("answer", answered)],
+            )
+        }
         Op::AnsweredAt { n, at } => (
             format!("Record the reply to decision {n}"),
             vec![field("at", Value::text(at))],
         ),
         Op::TellEarlier { n } => (format!("Tell those waiting on decision {n}"), Vec::new()),
-        Op::Decline { n } => (format!("Decline request {n}"), Vec::new()),
+        Op::Decline { n } => (
+            format!("Decline request {n}"),
+            vec![field(
+                "request",
+                kept(vec![n.to_string()], format!("request {n}")),
+            )],
+        ),
         Op::Withdraw { n } => (format!("Withdraw request {n}"), Vec::new()),
         Op::Ran { n } => (format!("Mark request {n} as completed"), Vec::new()),
         Op::RanAs { n, called } => {
