@@ -4,6 +4,7 @@
 mod chrome;
 mod commands;
 pub mod facts;
+pub mod photos;
 pub mod sheet;
 
 use std::rc::Rc;
@@ -734,12 +735,12 @@ impl Editing {
     }
 
     /// Puts down what the clipboard had, a step beside where it was copied, or in the middle of what
-    /// is seen where that place is out of sight.
-    pub fn paste(&mut self, words: &str, stage: &Stage) {
+    /// is seen where that place is out of sight. Says whether that was a part of a canvas.
+    pub fn paste(&mut self, words: &str, stage: &Stage) -> bool {
         let file = STANDARD.decode(words.trim()).ok();
         let copied = file.and_then(|file| Document::read(&file, self.changes.draft()).ok());
         let Some(copied) = copied else {
-            return;
+            return false;
         };
         let roots = copied.scene_ids().iter().flat_map(|id| copied.children(id));
         let roots = roots.filter_map(|id| Some((id, copied.nodes.get(id)?)));
@@ -790,5 +791,6 @@ impl Editing {
             self.editor.set_selection(chosen);
         }
         self.settle();
+        true
     }
 }

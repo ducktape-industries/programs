@@ -83,7 +83,7 @@ A colour is one of the app's by its name, such as `surface`, `muted` or `danger`
 - `box`: a card, a field, a sheet, a line 1 high. `look` has its `fill`, `border` and how `thick` that is, `corner`, and `shadow` for what floats over a screen.
 - `icon`: `{"icon": {"lucide": "trash"}}`, by the name lucide.dev/icons has for it. The answer to a name that is none says which are near. Its colour is `fill`, and `change` with `{"icon": "archive"}` makes it another one in the same place.
 - `shape`: `{"shape": {"path": "M0 30 L50 0 L100 20", "look": {"border": "success", "thick": 2}}}` for a line of a chart, a curve or a mark that is no icon. It stands by the corner of what its lines cover, wherever the path begins.
-- `picture`: `{"picture": {"file": "/shared/design/till.png", "width": 160}}`, as high as its proportions make it. The canvas holds the picture itself from then on, once however many boxes show it, so the file may go.
+- `picture`: `{"picture": {"file": "/shared/design/till.png", "width": 160}}`, as high as its proportions make it. The canvas holds the picture itself from then on, once however many boxes show it, so the file may go. People put one there by hand as well: with the Picture tool, out of Files or off their computer, by dropping the file on the canvas, or by pasting a copied picture.
 - `copy`: what is drawn already.
 
 Anything can have `opacity`, in hundredths. A look that a thing doesn't have refuses the step and says what it has.
@@ -141,6 +141,16 @@ While a hand zooms in, the paper shows what was drawn before, larger, up to four
 An SVG can name only the fonts of the computer it is drawn on, so `glyphs.rs` writes letters as outlines, from the Instrument Sans the view carries. A text with a letter that font lacks, such as a Korean one, stays text of the host's without what only an outline can show. The app opens no SVG inside another, so a node that shows an SVG file stays the host's as well. So does all that stands in one group or under one mask with either.
 
 `crates/app/canvas-view/src/drawing/left_out.rs` names what the paper cannot show as it stands in the file, such as a gradient on Korean words or noise. The notice on the paper covers the frames in sight. Showing a frame never changes its file.
+
+## A picture a person puts down
+
+A file let go over the paper, a copied picture and one chosen with the Picture tool all go through `crates/app/canvas-view/src/desk/pictures.rs`. It reads the first bytes, and the rest only where those begin a PNG, a JPEG, a GIF or a WebP, which are the pictures Grida opens: from the file the app holds for the view, or from the blobs files has for it. `editor/photos.rs` has the document keep the picture and fills a rectangle of the picture's own size with it. Its middle is where the file was let go, and else the middle of what is seen, as in Grida. Several stand in a row and are one step to undo. What is not taken is named over the tools.
+
+The app says that files were let go, and not where. The button that carried them comes up just before, so the paper keeps where that was. A picture that arrives while a hand is in the middle of a drag or a text waits until that is done. Leaving the desk ends the reading of those that have not arrived.
+
+A paste asks for the clipboard once, since the app answers one request a paste. A copied part of a canvas comes before a picture beside it. The app gives the clipboard to the paste key and to no press, so the menu on the canvas has no Paste.
+
+`desk/chooser.rs` offers the pictures in files. Files lists files by what their names end in, the newest made first. Of the first picture of each list the chooser takes the one that changed last, and it reads no further than somebody scrolls. So a picture saved over under its old name stays where its making put it in its list. The files role knows no search by name. The chooser asks the program in that role for its `links_found`, by that program's own interface, with the typed name and each ending. Where the program has none, there is no field. A sealed picture is not offered, since this view can't open it.
 
 ## How a draw comes about
 

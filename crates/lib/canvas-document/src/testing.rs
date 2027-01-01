@@ -1,16 +1,13 @@
 //! Canvases for tests: what stands in what, and what of a node is not as Grida makes one. A node
 //! made here has no fill and cuts nothing off till it is told to.
-use grida::cg::prelude::{
-    Alignment, BlendMode, CGColor, CGPoint, ImageFilters, ImagePaint, ImagePaintFit, Paint, Paints,
-    ResourceRef, SolidPaint,
-};
-use grida::math2::box_fit::BoxFit;
+use grida::cg::prelude::{CGColor, CGPoint, Paint, Paints, ResourceRef, SolidPaint};
 use grida::node::factory::NodeFactory;
 use grida::node::schema::{
     ContainerNodeRec, LayoutPositioningBasis, Node as Record, RectangleNodeRec, Size,
     TextSpanNodeRec,
 };
 
+pub use crate::document::photo;
 use crate::document::{Document, Node, SCENES, Scene};
 use crate::fields::put_corner;
 use crate::file;
@@ -81,20 +78,6 @@ pub fn rectangle(
 /// A box filled with a picture its canvas has.
 pub fn pictured(id: &str, area: [f32; 4], picture: ResourceRef) -> Stands {
     rectangle(id, area, |node| node.fills = photo(picture))
-}
-
-/// A picture its canvas has, over the whole of what it fills.
-pub fn photo(picture: ResourceRef) -> Paints {
-    Paints::new([Paint::Image(ImagePaint {
-        active: true,
-        image: picture,
-        quarter_turns: 0,
-        alignement: Alignment::CENTER,
-        fit: ImagePaintFit::Fit(BoxFit::Cover),
-        opacity: 1.,
-        blend_mode: BlendMode::default(),
-        filters: ImageFilters::default(),
-    })])
 }
 
 pub fn text(id: &str, at: [f32; 2], words: &str, is: impl FnOnce(&mut TextSpanNodeRec)) -> Stands {

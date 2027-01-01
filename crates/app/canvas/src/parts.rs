@@ -3,16 +3,16 @@
 //! was drawn on the one ground in the colours of the other.
 use std::sync::LazyLock;
 
+use canvas_document::document::photo;
 use design::type_scale::{Set as Letters, Step};
 use design::{height, palette, spacing, weight, width};
 use grida::cg::color::CGColor;
 use grida::cg::fe::{FeShadow, FilterShadowEffect};
 use grida::cg::stroke_width::StrokeWidth;
 use grida::cg::types::{
-    CGPoint, FontWeight, ImagePaintFit, LayoutPositioning, Paint, Paints, RectangularCornerRadius,
-    ResourceRef, TextAlign, TextDecorationRec, TextLineHeight,
+    CGPoint, FontWeight, LayoutPositioning, Paint, Paints, RectangularCornerRadius, ResourceRef,
+    TextAlign, TextDecorationRec, TextLineHeight,
 };
-use grida::math2::box_fit::BoxFit;
 use grida::node::factory::NodeFactory;
 use grida::node::schema::{
     ContainerNodeRec, LayoutChildStyle, LayoutPositioningBasis, Node, TextSpanNodeRec,
@@ -386,12 +386,7 @@ impl Ground {
         size: [f32; 2],
         look: Option<&Look>,
     ) -> Result<Fragment, Error> {
-        let mut paint = NodeFactory::new().create_image_node().fill;
-        paint.image = source;
-        paint.fit = ImagePaintFit::Fit(BoxFit::Cover);
-        self.framed(id, name, size, look, |frame| {
-            frame.fills = Paints::new([Paint::Image(paint)]);
-        })
+        self.framed(id, name, size, look, |frame| frame.fills = photo(source))
     }
 
     pub fn text(

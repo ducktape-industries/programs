@@ -120,13 +120,18 @@ impl Canvas {
         let left_out = shown_without(drawings.map(Option::as_ref), cx.global::<Theme>());
         let talked_over = self.talked_over(cx);
         let paper = self.under_the_hand("canvas/paper", shown, cx);
-        self.takes_hold(paper, cx)
+        let paper = self
+            .takes_hold(paper, cx)
             .children(talked_over)
             .children(left_out)
             .when_some(self.ground().filter(|_| !cx.touch()), |paper, ground| {
                 paper.bg(color(ground))
-            })
-            .into_any_element()
+            });
+        let is_edited_here = !cx.touch() & !self.in_place & self.can_be_edited();
+        match is_edited_here {
+            true => self.takes_files(paper, cx).into_any_element(),
+            false => paper.into_any_element(),
+        }
     }
 
     /// The colour of the scene the paper shows.

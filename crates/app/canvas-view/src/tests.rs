@@ -16,6 +16,7 @@ use super::*;
 mod drew;
 mod edits;
 mod look;
+mod pictures;
 mod saves;
 mod shelf;
 mod talks;

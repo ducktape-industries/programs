@@ -6,6 +6,7 @@ use grida_editor::tool::{ShapeKind, Tool};
 
 use super::hands::now;
 use super::*;
+use crate::editor::photos::Place;
 
 /// The tools in their order, with the key Grida has for each.
 fn tools() -> [(Command, &'static str, &'static str, &'static str); 12] {
@@ -52,7 +53,6 @@ fn tools() -> [(Command, &'static str, &'static str, &'static str); 12] {
 fn name_of(command: Command, was: &'static str) -> Option<&'static str> {
     let name = match command {
         Command::Copy => say!(copy),
-        Command::Paste => say!(paste),
         Command::CopyName => say!(copy_name),
         Command::CopyId => say!(copy_id),
         Command::BringToFront => say!(bring_to_front),
@@ -153,6 +153,21 @@ impl Canvas {
                 tool.toggled(is_held(command)).into_any_element()
             })
             .collect();
+        let chooses = cx.listener(|view: &mut Canvas, _: &ClickEvent, window, cx| {
+            view.chooses_a_picture(Place::Seen, None, window, cx);
+        });
+        let glyph = design::icon("image", ladder.icon);
+        let picture = design::icon_button(
+            "canvas/tool:picture",
+            glyph,
+            say!(picture),
+            ladder,
+            &theme,
+            chooses,
+        );
+        let picture = picture
+            .told_on_hover()
+            .toggled(matches!(desk.popup, Some(Popup::Picture(_))));
         let undo = press(Command::Undo, "undo-2", say!(undo).to_owned(), cx);
         let undo = undo.enabled(editing.editor.can_undo());
         let redo = press(Command::Redo, "redo-2", say!(redo).to_owned(), cx);
@@ -187,20 +202,22 @@ impl Canvas {
             .bg(theme.background)
             .shadow_md()
             .children(tools)
+            .child(picture)
             .child(rule())
             .child(undo)
             .child(redo)
             .child(rule())
             .children(percent)
             .child(whole);
-        div()
-            .absolute()
-            .bottom(design::space::MD)
-            .left(design::space::SM)
-            .right(design::space::SM)
-            .flex()
-            .justify_center()
-            .child(bar)
-            .into_any_element()
+        bar.into_any_element()
+    }
+
+    /// The middle of the paper's foot in the window, clear of the tools.
+    pub fn over_tools(&self, ladder: &design::Ladder, cx: &Context<Self>) -> view::Point<Pixels> {
+        let bar = design::space::XXS + ladder.control + design::space::XXS;
+        let clear = design::space::MD + bar + design::space::SM;
+        let [wide, high] = self.stage.size();
+        let clear = f32::from(clear.to_pixels(cx.rem_size()));
+        self.stage.in_window([wide / 2., high - clear])
     }
 }

@@ -8,8 +8,11 @@ use std::collections::BTreeMap;
 use std::ops::Deref;
 use std::sync::{Arc, LazyLock};
 
-use grida::cg::CGColor;
-use grida::cg::types::ResourceRef;
+use grida::cg::prelude::{
+    Alignment, BlendMode, CGColor, ImageFilters, ImagePaint, ImagePaintFit, Paint, Paints,
+    ResourceRef,
+};
+use grida::math2::box_fit::BoxFit;
 use grida::math2::transform::AffineTransform;
 use grida::node::schema::{Node as Record, NodeTrait, Size};
 use grida_editor::document::Guide;
@@ -361,6 +364,20 @@ pub fn keep_picture(pictures: &mut Pictures, ext: &str, bytes: &[u8]) -> Resourc
     let called = file::picture_called(&name);
     pictures.entry(name).or_insert_with(picture);
     called
+}
+
+/// A picture its canvas has, over the whole of what it fills.
+pub fn photo(picture: ResourceRef) -> Paints {
+    Paints::new([Paint::Image(ImagePaint {
+        active: true,
+        image: picture,
+        quarter_turns: 0,
+        alignement: Alignment::CENTER,
+        fit: ImagePaintFit::Fit(BoxFit::Cover),
+        opacity: 1.,
+        blend_mode: BlendMode::default(),
+        filters: ImageFilters::default(),
+    })])
 }
 
 /// What each node stands in, a scene in `SCENES`.

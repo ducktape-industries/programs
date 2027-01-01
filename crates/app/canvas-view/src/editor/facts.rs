@@ -32,8 +32,8 @@ pub enum Shown {
     /// One of these.
     One(usize, Vec<&'static str>),
     Colour(CGColor),
-    /// A picture's paint, which is not chosen here.
-    Picture,
+    /// The picture one of its paints is.
+    Picture(PaintTarget, usize),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -323,7 +323,10 @@ impl Editing {
             let here = Some(index);
             let share = entry(say!(opacity), share, here, Shown::Share(paint.opacity()));
             let facts = match paint {
-                Paint::Image(_) => vec![entry(say!(picture), colour, here, Shown::Picture), share],
+                Paint::Image(_) => {
+                    let picture = Shown::Picture(target, index);
+                    vec![entry(say!(picture), colour, here, picture), share]
+                }
                 _ => vec![
                     entry(say!(colour), colour, here, Shown::Colour(swatch(paint))),
                     entry(

@@ -21,12 +21,16 @@ conversation = { path = "../../lib/conversation" }
 messaging-trait = { path = "../../traits/messaging" }
 model-wire = { path = "../../lib/model-wire" }
 words = { path = "../../lib/words" }
+store = { path = "../../sdk/store", features = ["json"] }
+borsh-json.workspace = true
+ducklink.workspace = true
 grida = { path = "../../vendor/grida/model" }
 grida_editor = { path = "../../vendor/grida/editor" }
 futures.workspace = true
 gpui.workspace = true
 skia-safe = { path = "../../vendor/grida/skia" }
 serde.workspace = true
+serde_json.workspace = true
 base64.workspace = true
 png = "0.18"
 ttf-parser = { version = "0.25", default-features = false, features = ["opentype-layout", "std", "variable-fonts"] }
@@ -35,8 +39,10 @@ ttf-parser = { version = "0.25", default-features = false, features = ["opentype
 canvas-document = { path = "../../lib/canvas-document", features = ["testing"] }
 view = { path = "../../sdk/view", features = ["laid"] }
 abi.workspace = true
+borsh.workspace = true
 identity-role = { path = "../../roles/identity" }
-serde_json.workspace = true
+program = { path = "../../sdk/program" }
+programs-role = { path = "../../roles/programs" }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }

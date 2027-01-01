@@ -1,13 +1,15 @@
 //! The desk a canvas is edited on: its paper with Grida's editor under the hand, the layers at one
 //! side, what the chosen of them have at the other, the tools over it. What was edited goes to the
 //! file's store as soon as the hand is done with it, and what others saved comes in from there.
+mod chooser;
 mod colour;
 mod hands;
 mod layers;
+mod pictures;
 mod properties;
 mod tools;
 
-use view::methods::{ClipboardRead, ClipboardWrite, HostRandom};
+use view::methods::{ClipboardFiles, ClipboardWrite, HostRandom};
 
 use super::*;
 use crate::drawing::Typed;
@@ -28,6 +30,7 @@ pub struct Desk {
     layers: layers::Layers,
     fields: properties::Fields,
     popup: Option<Popup>,
+    coming: pictures::Coming,
     /// The item the arrows are on in the menu that is open.
     lit: usize,
     /// Whether a button is down on the paper.
@@ -41,6 +44,7 @@ enum Popup {
     /// The choices of a fact.
     Choices(properties::Choices),
     Colour(colour::Picker),
+    Picture(Box<chooser::Chooser>),
 }
 
 impl Canvas {
@@ -81,6 +85,7 @@ impl Canvas {
             layers: layers::Layers::default(),
             fields: properties::Fields::default(),
             popup: None,
+            coming: pictures::Coming::default(),
             lit: 0,
             is_pressed: false,
             is_typing: false,
@@ -97,6 +102,7 @@ impl Canvas {
         };
         desk.takes_typed();
         desk.editing.lets_go(&self.stage);
+        desk.puts_what_came(&self.stage);
         self.saves(cx);
         let drawn = self.desk.take().and_then(|desk| desk.editing.drawn());
         self.drawn = drawn.or(self.drawn.take());
@@ -134,6 +140,7 @@ impl Canvas {
     ) -> Option<R> {
         let desk = self.desk.as_mut()?;
         let done = act(desk, &mut self.stage);
+        desk.puts_what_came(&self.stage);
         for asks in desk.editing.asks() {
             self.asks(asks, cx);
         }
@@ -154,13 +161,8 @@ impl Canvas {
                 })
             }
             Asks::Paste => {
-                let read = cx.host().ask::<ClipboardRead>(());
-                cx.land(read, |view: &mut Canvas, read, cx| match read {
-                    Ok(held) => {
-                        view.acts(cx, |desk, stage| desk.editing.paste(&held.text, stage));
-                    }
-                    Err(refusal) => cx.log_refused("the clipboard", &refusal),
-                })
+                let pasted = cx.host().ask::<ClipboardFiles>(());
+                cx.land(pasted, Canvas::pasted)
             }
         };
         asked.detach();
@@ -176,6 +178,17 @@ impl Canvas {
         let layers = has_sides.then(|| self.layers(&ladder, cx));
         let properties = has_sides.then(|| self.properties(&ladder, cx));
         let tools = (!is_alone).then(|| self.tools(&ladder, cx));
+        let foot = div()
+            .absolute()
+            .bottom(design::space::MD)
+            .left(design::space::SM)
+            .right(design::space::SM)
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(design::space::SM)
+            .children(self.said_of_pictures(&ladder, cx))
+            .children(tools);
         let popup = self.popup(&ladder, cx);
         let paper = self.desk_paper(window, cx);
         let middle = div()
@@ -184,7 +197,7 @@ impl Canvas {
             .min_w_0()
             .h_full()
             .children(paper)
-            .children(tools);
+            .child(foot);
         let body = div()
             .flex()
             .flex_1()
@@ -240,6 +253,10 @@ impl Canvas {
                     .into_any_element(),
             ),
             Some(Popup::Colour(picker)) => Some(picker.drawn(&theme, cx)),
+            Some(Popup::Picture(chooser)) => {
+                let over_tools = self.over_tools(ladder, cx);
+                Some(chooser.drawn(over_tools, ladder, &theme, cx))
+            }
             None => {
                 let (menu, at) = desk.editing.menu.as_ref()?;
                 let at = self.stage.in_window(*at);
@@ -327,7 +344,8 @@ impl Canvas {
             .children(chrome)
             .children(left_out)
             .cursor(cursor);
-        let paper = hands::heard(paper, has_any, cx).into_any_element();
+        let paper = hands::heard(paper, has_any, cx);
+        let paper = self.takes_files(paper, cx).into_any_element();
         let words = words.map(|words| hands::typed(words, cx));
         if let Some(desk) = &mut self.desk {
             let is_typing = desk.editing.words.is_some();

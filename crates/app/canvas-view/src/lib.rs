@@ -79,6 +79,9 @@ pub struct Canvas {
     /// What the canvas is edited on, while it is.
     #[serde(skip)]
     desk: Option<Desk>,
+    /// Where on the canvas a button last came up, which is where a file let go over it is.
+    #[serde(skip)]
+    let_go_at: Option<[f32; 2]>,
     #[serde(skip)]
     words: String,
     #[serde(skip)]
@@ -102,6 +105,8 @@ impl View for Canvas {
         Capability::Op,
         Capability::Blob,
         Capability::Clock,
+        Capability::Clipboard,
+        Capability::File,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
     const OPENS: &'static [&'static str] = &[EXTENSION];
@@ -405,6 +410,12 @@ impl Canvas {
         Some(middle.child(shown).into_any_element())
     }
 
+    /// Whether the file keeps all it has when it is written here.
+    fn can_be_edited(&self) -> bool {
+        let document = self.on_screen().and_then(Store::document);
+        document.is_some_and(|document| document.unknown == 0)
+    }
+
     fn viewing(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.global::<Theme>();
         let ladder = window.ladder();
@@ -463,11 +474,7 @@ impl Canvas {
             let glyph = design::icon("pencil", ladder.icon);
             let edit =
                 design::icon_button("canvas/edit", glyph, say!(edit), &ladder, &theme, press);
-            edit.enabled(
-                self.on_screen()
-                    .and_then(Store::document)
-                    .is_some_and(|document| document.unknown == 0),
-            )
+            edit.enabled(self.can_be_edited())
         });
         let whole = design::icon_button(
             "canvas/whole",

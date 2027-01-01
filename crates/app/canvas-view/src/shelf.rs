@@ -190,6 +190,21 @@ impl Shelf {
     }
 }
 
+/// When each of `files` was changed last, none where files keeps no record of it.
+pub async fn changed(host: &Host, files: &[(String, BlobId)]) -> Result<Vec<Option<u64>>, Error> {
+    if files.is_empty() {
+        return Ok(Vec::new());
+    }
+    let paths = files.iter().map(|(path, _)| path.clone()).collect();
+    let asked = host.query_where_known(files_trait::ask::Records { paths });
+    let records = asked.await?.unwrap_or_default();
+    let changed = records
+        .iter()
+        .map(|record| record.read().and_then(|record| record.changed_at));
+    let changed = changed.chain(std::iter::repeat(None));
+    Ok(changed.take(files.len()).collect())
+}
+
 async fn listed(host: Host) -> Result<Vec<Rc<Listed>>, Error> {
     let entries = host.query_all(|page| files_trait::ask::List {
         which: Which::WithExtension(EXTENSION.to_owned()),
@@ -204,17 +219,13 @@ async fn listed(host: Host) -> Result<Vec<Rc<Listed>>, Error> {
             _ => None,
         });
     let files: Vec<(String, BlobId)> = files.collect();
-    let asked = files.chunks(ASKED).map(|files| {
-        let paths = files.iter().map(|(path, _)| path.clone()).collect();
-        let asked = host.query_where_known(files_trait::ask::Records { paths });
-        async move { Ok::<_, Error>((files, asked.await?.unwrap_or_default())) }
+    let host = &host;
+    let asked = files.chunks(ASKED).map(|files| async move {
+        let changed = changed(host, files).await?;
+        Ok::<_, Error>((files, changed))
     });
     let mut listed = Vec::with_capacity(files.len());
-    for (files, records) in try_join_all(asked).await? {
-        let changed = records
-            .iter()
-            .map(|record| record.read().and_then(|record| record.changed_at))
-            .chain(std::iter::repeat(None));
+    for (files, changed) in try_join_all(asked).await? {
         let files = files
             .iter()
             .zip(changed)

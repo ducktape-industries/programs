@@ -44,7 +44,7 @@ fn worded(shown: &Shown) -> Option<String> {
         Shown::Share(share) => Some(format!("{}%", figure(share * 100.))),
         Shown::Words(words) => Some(words.clone()),
         Shown::Colour(colour) => Some(colour::hex(*colour)),
-        Shown::Is(_) | Shown::One(..) | Shown::Picture => None,
+        Shown::Is(_) | Shown::One(..) | Shown::Picture(..) => None,
     }
 }
 
@@ -60,7 +60,7 @@ fn read(shown: &Shown, typed: &str) -> Option<Value> {
         Shown::Share(_) => number().map(|number| Value::Number((number / 100.).clamp(0., 1.))),
         Shown::Words(_) => Some(Value::Text(typed.to_owned())),
         Shown::Colour(was) => colour::read(typed, *was).map(Value::Color),
-        Shown::Is(_) | Shown::One(..) | Shown::Picture => None,
+        Shown::Is(_) | Shown::One(..) | Shown::Picture(..) => None,
     }
 }
 
@@ -336,12 +336,16 @@ impl Canvas {
                     .child(div().flex_1().min_w_0().child(field))
                     .into_any_element()
             }
-            Shown::Picture => div()
-                .flex_1()
-                .text_type(ladder.secondary)
-                .text_color(theme.muted)
-                .child(fact.name)
-                .into_any_element(),
+            Shown::Picture(target, index) => {
+                let (target, index) = (*target, *index);
+                let opens =
+                    cx.listener(move |view: &mut Canvas, event: &ClickEvent, window, cx| {
+                        view.replaces_a_picture(target, index, event.position(), window, cx);
+                    });
+                let id = ElementId::Name(id.into());
+                let replaces = design::button(id, say!(replace_picture), ladder, theme, opens);
+                div().flex_1().child(replaces.small()).into_any_element()
+            }
         }
     }
 
