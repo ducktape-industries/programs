@@ -39,7 +39,7 @@ What they approve lets a program of this network start one command on their comp
 what that is before you ask.
 
 1. **See whether this network knows the agent.** Where `network_schema` doesn't list acp, somebody adds it first: it is
-   the app called Local agents (updates' guide, `## Add an app`).
+   the app called ACP (updates' guide, `## Add an app`).
    `{"adapters": {"page": {"after": null, "limit": 20}}}` lists the products it can set up, each with its `program`. One
    that is missing there has an app of its own, `ducktape-industries/acp-adapter-<product>`, added the same way, and one
    that is off says in `off` what ends that. Tell the person what `terms` says of their plan, and where `tried` is null,
