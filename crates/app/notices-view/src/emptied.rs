@@ -35,8 +35,8 @@ const LOWERED: Nod = Nod {
 const EYES_SHUT: Timing = along(1, 986, EVENLY);
 const EYES_OPEN: Timing = along(1, 1_472, EVENLY);
 
-static AWAKE: LazyLock<Arc<Image>> = LazyLock::new(|| held(include_bytes!("../assets/awake.webp")));
-static SHUT: LazyLock<Arc<Image>> = LazyLock::new(|| held(include_bytes!("../assets/shut.webp")));
+static AWAKE: LazyLock<Arc<Image>> = LazyLock::new(|| held(include_bytes!("../assets/look.webp")));
+static SHUT: LazyLock<Arc<Image>> = LazyLock::new(|| held(include_bytes!("../assets/blink.webp")));
 
 fn held(picture: &[u8]) -> Arc<Image> {
     Arc::new(Image::from_bytes(ImageFormat::Webp, picture.to_vec()))
@@ -63,16 +63,12 @@ pub(crate) fn leaves(nth: usize) -> Motion {
     }
 }
 
-/// The duck, `side` across on its round ground, and `lines` under it: coming up as the rows go, or
-/// simply there.
-pub(crate) fn quiet(side: f64, comes: bool, lines: [Div; 2], theme: &Theme) -> Div {
+pub(crate) fn quiet(side: f64, comes: bool, lines: [Div; 2]) -> Div {
     let moved = |motion: Motion| comes.then_some(motion);
-    let ground = div()
+    let duck = div()
         .id("notices-duck")
         .relative()
         .size(design::rem(side))
-        .rounded_full()
-        .bg(theme.highlight_soft)
         .child(match comes {
             true => nodding(side as f32),
             false => worn("notices-duck-worn", &AWAKE),
@@ -94,7 +90,7 @@ pub(crate) fn quiet(side: f64, comes: bool, lines: [Div; 2], theme: &Theme) -> D
         .items_center()
         .gap(space::XXS)
         .text_center()
-        .child(div().pb(space::MD).child(ground))
+        .child(div().pb(space::MD).child(duck))
         .children(lines)
 }
 

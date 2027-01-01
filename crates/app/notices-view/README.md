@@ -20,9 +20,10 @@ network that names none, so the list is never missing; after a change here that 
 on such a network should have too, the app's copy is built again (app's `assets/notices/README.md`).
 
 With every notice let go, the duck comes up in their place, nods once and is still (`src/emptied.rs`).
-`assets/awake.webp` and `assets/shut.webp` are its two pictures, clear around the drawing. The second is
-laid over the first, so a redrawn one keeps every pixel but the eyes and the bill. `Nod` (`src/nod.rs`) is
-how far its head goes down and the way back up.
+Like the duck in the guides, it is printed in black and white. The page shows through around the
+portrait in both themes. `assets/look.webp` lies over `assets/blink.webp` and vanishes for the blink,
+so only the eye differs between the two. `Nod` (`src/nod.rs`) sets how far the head goes down and
+the way back up.
 
 To list notices another way, start from this crate and name yours in your sidebar's view: a view
 whose manifest asks for `Capability::Notify` and `Capability::Host` and follows `WatchNotifyHeld`. Where

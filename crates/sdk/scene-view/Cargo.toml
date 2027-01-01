@@ -10,3 +10,6 @@ doctest = false
 
 [dependencies]
 view = { path = "../view" }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["webp"] }

@@ -53,3 +53,24 @@ fn a_scene_is_drawn_and_never_said() {
         );
     }
 }
+
+#[test]
+fn every_empty_scene_is_printed_in_black_and_white_on_clear_ground() {
+    for scene in scenes() {
+        for node in nodes(&scene) {
+            let Node::Image { data, .. } = node else {
+                continue;
+            };
+            let Some(view::wire::ImageData::Encoded(bytes)) = data else {
+                panic!("the first drawing carries its picture");
+            };
+            let picture = image::load_from_memory(bytes).unwrap().to_rgba8();
+            assert!(picture.pixels().any(|p| p[3] == 0));
+            assert!(picture.pixels().any(|p| p[3] != 0));
+            for pixel in picture.pixels().filter(|p| p[3] != 0) {
+                let [r, g, b, _] = pixel.0;
+                assert_eq!([r, g, b], [r; 3]);
+            }
+        }
+    }
+}

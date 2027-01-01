@@ -320,6 +320,22 @@ fn a_list_read_to_its_end_goes_row_by_row_and_the_duck_comes() {
     device.says(&mut cx, &[], &[1, 2]);
     assert!(cx.has_text("I’ll be here."));
     assert!(cx.find("notices-duck-nods").is_some());
+    for id in ["notices-duck-shut", "notices-duck-before"] {
+        let wire::Node::Image {
+            data: Some(wire::ImageData::Encoded(bytes)),
+            ..
+        } = &cx.find(id).unwrap().children()[0]
+        else {
+            panic!("the first nod carries both pictures");
+        };
+        let picture = image::load_from_memory(bytes).unwrap().to_rgba8();
+        assert!(picture.pixels().any(|p| p[3] == 0));
+        assert!(picture.pixels().any(|p| p[3] != 0));
+        for pixel in picture.pixels().filter(|p| p[3] != 0) {
+            let [r, g, b, _] = pixel.0;
+            assert_eq!([r, g, b], [r; 3]);
+        }
+    }
     cx.simulate_drawn(false);
     cx.run_until_parked();
     cx.simulate_drawn(true);

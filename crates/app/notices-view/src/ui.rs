@@ -269,8 +269,8 @@ fn quiet(view: &Notices, fits: bool, ladder: &Ladder, theme: &Theme) -> Stateful
             .text_color(theme.muted)
             .child(words::HERE),
     ];
-    let quiet = design::announced(div().id("notices-none"))
-        .child(emptied::quiet(side, comes, lines, theme));
+    let quiet =
+        design::announced(div().id("notices-none")).child(emptied::quiet(side, comes, lines));
     let room = div()
         .id("notices-quiet")
         .flex()

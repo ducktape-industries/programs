@@ -13,6 +13,9 @@ doctest = false
 view = { path = "../../sdk/view" }
 serde.workspace = true
 
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["webp"] }
+
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
 
