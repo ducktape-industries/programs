@@ -521,6 +521,30 @@ fn back_on_a_phone_leads_from_a_folder_to_the_list_it_stood_in() {
 }
 
 #[test]
+fn a_phones_back_climbs_one_level_from_a_canvas_to_its_folder_and_to_the_first_screen() {
+    // The app draws the page under this one as a finger draws it off only while the view takes the
+    // Back itself: left to the window's history it draws an empty screen over a folder.
+    let mut shelf = on_a_phone();
+    assert!(
+        shelf.cx.back_handler().is_none(),
+        "the program is the phone's to leave"
+    );
+    view::testing::sweep(&mut shelf.cx, |cx| {
+        for press in [within(DESIGN), at(TILL)] {
+            cx.simulate_click(&press);
+            cx.run_until_parked();
+        }
+        assert!(cx.find("canvas/viewer").is_some());
+        cx.simulate_back();
+        cx.run_until_parked();
+        assert!(cx.find(&at(TILL)).is_some(), "its folder stands again");
+        cx.simulate_back();
+        cx.run_until_parked();
+        assert!(cx.find("canvas/recent").is_some() && cx.back_handler().is_none());
+    });
+}
+
+#[test]
 fn a_long_folder_keeps_the_folder_it_ends_in_in_a_part_of_its_own() {
     let files = Files::default();
     files.has(

@@ -253,6 +253,9 @@ fn a_frame_drawn_in_a_page_that_hears_it_shows_that_frame_alone_at_its_shape() {
         "no frame bar in a page"
     );
     assert_eq!(cx.style("canvas/in-place").aspect_ratio, Some(2.));
+    // The page sizes it: a root as tall as its body would take all the height the page allows.
+    let root = cx.root().style().and_then(|id| cx.styles().get(id));
+    assert_eq!(root.and_then(|style| style.size.height), None);
     assert!(
         cx.find("canvas/open").is_none(),
         "the canvas is live in place"

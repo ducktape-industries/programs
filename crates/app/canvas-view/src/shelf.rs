@@ -286,7 +286,7 @@ impl Canvas {
         self.shelf.list.stand_on(left);
     }
 
-    fn leaves_the_folder(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn leaves_the_folder(&mut self, cx: &mut Context<Self>) {
         match self.visits.pops(depth(&self.shelf.folder)) {
             true => self.goes_up(cx),
             false => self.visits.back(cx),

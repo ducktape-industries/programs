@@ -166,16 +166,30 @@ impl View for Canvas {
 
 impl Render for Canvas {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.path.is_empty() {
-            return self.shelf(window, cx);
-        }
-        if self.in_place {
+        // In place it is a part of somebody else's page, which sizes it and keeps its own Back.
+        if !self.path.is_empty() && self.in_place {
             return self.in_place(window, cx);
         }
-        match self.desk.is_some() {
-            true => self.edits(window, cx),
-            false => self.viewing(window, cx),
-        }
+        // The phone's Back is the view's while it has a level of its own to leave, so the app draws the
+        // page under this one as a finger draws it off. Left to the window's history, a step back to a
+        // folder shows an empty screen until it is taken.
+        let back = self
+            .visits
+            .pops(self.depth())
+            .then(|| cx.listener(|view: &mut Canvas, _: &BackEvent, _, cx| view.leaves(cx)));
+        let drawn = match (self.path.is_empty(), self.desk.is_some()) {
+            (true, _) => self.shelf(window, cx),
+            (false, true) => self.edits(window, cx),
+            (false, false) => self.viewing(window, cx),
+        };
+        div()
+            .id("canvas/screen")
+            .size_full()
+            .flex()
+            .flex_col()
+            .when_some(back, |screen, back| screen.on_back(back))
+            .child(drawn)
+            .into_any_element()
     }
 }
 
@@ -274,6 +288,14 @@ impl Canvas {
         match self.visits.pops(self.depth()) {
             true => self.shelve(cx),
             false => self.visits.back(cx),
+        }
+    }
+
+    /// One level back from wherever the view stands, as the Back of its title row takes it.
+    fn leaves(&mut self, cx: &mut Context<Self>) {
+        match self.path.is_empty() {
+            true => self.leaves_the_folder(cx),
+            false => self.leave(cx),
         }
     }
 
